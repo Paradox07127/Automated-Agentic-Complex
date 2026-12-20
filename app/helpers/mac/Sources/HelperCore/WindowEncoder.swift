@@ -78,7 +78,7 @@ final class WindowEncoder {
             out.append(address, count: size)
         }
         let bytes = CMBlockBufferGetDataLength(block)
-        guard bytes > 0, bytes <= FrameEncoding.maxBytes else { return nil }
+        guard bytes > 0 else { return nil }
         var raw = Data(count: bytes)
         guard raw.withUnsafeMutableBytes({ ptr in
             CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: bytes, destination: ptr.baseAddress!)

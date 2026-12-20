@@ -42,20 +42,22 @@ enum ScreenGrant {
     static let denied = Outcome.failure(code: "permission_denied", message: "the helper lacks the Screen Recording grant")
 }
 
+/// A failure that answers the op as `outcome`.
+struct OutcomeError: Error {
+    let outcome: Outcome
+}
+
 /// `capture.window`.
 enum Capture {
     /// Under the ops' 5 s timeout_ms.
     static let limit: TimeInterval = 4
 
     /// SCContentFilter asserts (CGS_REQUIRE_INIT) in a process without a window-server connection; this call opens it.
-    private static let connected: Void = { _ = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) }()
-
-    /// Opens the window-server connection once, before a capture's first SCContentFilter.
-    static func connect() { _ = connected }
+    static let connected: Void = { _ = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) }()
 
     /// One window at its backing pixel size without the cursor, and its points-to-pixels scale; the failure is an outcome.
-    static func windowImage(_ id: Int, cancelled: () -> Bool = { false }) -> Result<(image: CGImage, scale: Double), Failure> {
-        guard ScreenGrant.granted else { return .failure(Failure(ScreenGrant.denied)) }
+    static func windowImage(_ id: Int, cancelled: () -> Bool) -> Result<(image: CGImage, scale: Double), OutcomeError> {
+        guard ScreenGrant.granted else { return .failure(OutcomeError(outcome: ScreenGrant.denied)) }
         _ = connected
         let got = waitFor(limit, cancelled: cancelled) { () async throws -> (CGImage, Double)? in
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
@@ -71,20 +73,14 @@ enum Capture {
         }
         switch got {
         case nil:
-            return .failure(Failure(.failure(code: "timeout", message: "the capture took longer than 4 s", retryable: true)))
+            return .failure(OutcomeError(outcome: .failure(code: "timeout", message: "the capture took longer than 4 s", retryable: true)))
         case let .failure(error)?:
-            return .failure(Failure(.failure(code: "capture_failed", message: "ScreenCaptureKit failed: \(error)")))
+            return .failure(OutcomeError(outcome: .failure(code: "capture_failed", message: "ScreenCaptureKit failed: \(error)")))
         case .success(nil)?:
-            return .failure(Failure(.failure(code: "window_gone", message: "window \(id) is not on screen")))
+            return .failure(OutcomeError(outcome: .failure(code: "window_gone", message: "window \(id) is not on screen")))
         case let .success(found?)?:
             return .success((found.0, found.1))
         }
-    }
-
-    struct Failure: Error {
-        let outcome: Outcome
-
-        init(_ outcome: Outcome) { self.outcome = outcome }
     }
 
     static func window(_ params: [String: Any], _ cancelled: @escaping () -> Bool) -> Outcome {

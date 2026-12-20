@@ -39,8 +39,6 @@ enum ControlListen {
     private static var lastConn = 0
     private static let queue = DispatchQueue(label: "ac-helper.control-listen")
 
-    private static func unavailable(_ why: String) -> Outcome { .failure(code: "endpoint_unavailable", message: why) }
-
     /// The checks on the path alone; nil when they pass.
     static func pathProblem(endpoint: String) -> String? {
         guard endpoint.hasPrefix("/") else { return "the endpoint needs an absolute path" }
@@ -64,15 +62,7 @@ enum ControlListen {
 
     static func listen(_ params: [String: Any], _ request: Request) -> Outcome {
         let endpoint = params["endpoint"] as! String
-        let tokenBytes: [UInt8]?
-        if let rawToken = params["token"] {
-            guard let tokenString = rawToken as? String, !tokenString.isEmpty else {
-                return .failure(code: "bad_request", message: "token must be a non-empty string")
-            }
-            tokenBytes = Array(tokenString.utf8)
-        } else {
-            tokenBytes = nil
-        }
+        let tokenBytes = (params["token"] as? String).map { Array($0.utf8) }
         let first = lock.withLock { () -> Bool in
             guard listener == nil, !starting else { return false }
             starting = true
@@ -80,29 +70,29 @@ enum ControlListen {
         }
         guard first else { return .failure(code: "already_running", message: "this helper listens already") }
         defer { lock.withLock { starting = false } }
-        if let problem = pathProblem(endpoint: endpoint) { return unavailable(problem) }
+        if let problem = pathProblem(endpoint: endpoint) { return .failure(code: "endpoint_unavailable", message: problem) }
         let dir = (endpoint as NSString).deletingLastPathComponent
         do {
             try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         } catch {
-            return unavailable("the endpoint's directory could not be made")
+            return .failure(code: "endpoint_unavailable", message: "the endpoint's directory could not be made")
         }
         var info = stat()
         guard lstat(dir, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, info.st_uid == getuid(), chmod(dir, 0o700) == 0 else {
-            return unavailable("the endpoint's directory is no directory of this user")
+            return .failure(code: "endpoint_unavailable", message: "the endpoint's directory is no directory of this user")
         }
         if accepts(endpoint) { return .failure(code: "already_running", message: "another process listens on the endpoint") }
         // Only what an earlier listener leaves is replaced: this user's socket.
         if lstat(endpoint, &info) == 0 {
             guard info.st_mode & S_IFMT == S_IFSOCK, info.st_uid == getuid() else {
-                return unavailable("\(endpoint) exists and is no socket of this user")
+                return .failure(code: "endpoint_unavailable", message: "\(endpoint) exists and is no socket of this user")
             }
         }
         unlink(endpoint)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0, var address = address(endpoint) else {
             if fd >= 0 { close(fd) }
-            return unavailable("no socket could be made")
+            return .failure(code: "endpoint_unavailable", message: "no socket could be made")
         }
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
         _ = fcntl(fd, F_SETFL, O_NONBLOCK)
@@ -112,7 +102,7 @@ enum ControlListen {
         guard bound, chmod(endpoint, 0o600) == 0, Darwin.listen(fd, Int32(maxConnections)) == 0 else {
             close(fd)
             unlink(endpoint)
-            return unavailable("the endpoint could not be bound")
+            return .failure(code: "endpoint_unavailable", message: "the endpoint could not be bound")
         }
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         let made = Listener(fd: fd, source: source, endpoint: endpoint, token: tokenBytes)
@@ -267,24 +257,17 @@ enum ControlListen {
         var data: [UInt8] = []
         var buffer = [UInt8](repeating: 0, count: 4096)
         while true {
-            if let newline = data.firstIndex(of: 0x0A) { return newline <= most ? data[..<newline] : nil }
             guard data.count <= most else { return nil }
             let got = read(fd, &buffer, buffer.count)
             if got < 0 && errno == EINTR { continue }
             guard got > 0 else { return nil }
+            if let found = buffer[..<got].firstIndex(of: 0x0A) {
+                guard data.count + found <= most else { return nil }
+                data += buffer[..<found]
+                return data[...]
+            }
             data += buffer[..<got]
         }
-    }
-
-    static func writeAll(_ fd: Int32, _ bytes: [UInt8]) -> Bool {
-        var offset = 0
-        while offset < bytes.count {
-            let wrote = bytes[offset...].withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
-            if wrote < 0 && errno == EINTR { continue }
-            guard wrote > 0 else { return false }
-            offset += wrote
-        }
-        return true
     }
 
     /// The user id of the process at the other end of a Unix socket.
@@ -295,4 +278,16 @@ enum ControlListen {
               length == socklen_t(MemoryLayout<xucred>.size), credentials.cr_version == UInt32(XUCRED_VERSION) else { return nil }
         return credentials.cr_uid
     }
+}
+
+/// Writes all of `bytes` to `fd`; false once a write fails or the peer is gone.
+func writeAll(_ fd: Int32, _ bytes: [UInt8]) -> Bool {
+    var offset = 0
+    while offset < bytes.count {
+        let wrote = bytes[offset...].withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
+        if wrote < 0 && errno == EINTR { continue }
+        guard wrote > 0 else { return false }
+        offset += wrote
+    }
+    return true
 }

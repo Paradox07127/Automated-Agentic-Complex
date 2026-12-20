@@ -8,7 +8,7 @@ enum Apps {
         let regularOnly = flag(params, "regular_only")
         let candidates: [NSRunningApplication]
         if let pid = JSON.int(params["pid"]) {
-            guard let native = pid_t(exactly: pid), native > 0,
+            guard let native = pid_t(exactly: pid),
                   let app = NSRunningApplication(processIdentifier: native), !app.isTerminated else {
                 return .success(["apps": []])
             }
@@ -30,10 +30,10 @@ enum Apps {
     /// Main thread. `activated` is what NSRunningApplication.activate answers: macOS may still keep another app in front.
     static func activate(_ params: [String: Any]) -> Outcome {
         var app: NSRunningApplication?
-        if let pid = JSON.int(params["pid"]) {
-            guard pid <= Int(Int32.max), alive(Int32(pid)) else { return .failure(code: "process_gone", message: "no process has that pid") }
-            app = withInterface(Int32(pid))
-            if app == nil && flag(params, "ancestors") { app = interfaceAncestor(of: Int32(pid)) }
+        if let asked = JSON.int(params["pid"]) {
+            guard let pid = AX.livePid(asked) else { return AX.gone }
+            app = withInterface(pid)
+            if app == nil && flag(params, "ancestors") { app = ancestor(of: pid) { $0.activationPolicy != .prohibited } }
         } else {
             let found = NSRunningApplication.runningApplications(withBundleIdentifier: params["app_id"] as! String)
             app = found.first { $0.activationPolicy == .regular } ?? found.first
@@ -51,11 +51,11 @@ enum Apps {
         return app
     }
 
-    /// The nearest ancestor of `pid` with an interface.
-    static func interfaceAncestor(of pid: Int32) -> NSRunningApplication? {
+    /// The nearest ancestor of `pid` whose app `matches`.
+    static func ancestor(of pid: Int32, where matches: (NSRunningApplication) -> Bool) -> NSRunningApplication? {
         var current = pid
         while let parent = parentPid(of: current), parent > 1 {
-            if let app = withInterface(parent) { return app }
+            if let app = NSRunningApplication(processIdentifier: parent), matches(app) { return app }
             current = parent
         }
         return nil

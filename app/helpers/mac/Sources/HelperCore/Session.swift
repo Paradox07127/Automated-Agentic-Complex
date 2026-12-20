@@ -71,10 +71,7 @@ public final class Session: @unchecked Sendable {
         if !pending.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }) { protocolError("the last line has no newline") }
         // stdin closed: a shutdown without an answer.
         lock.lock()
-        ControlListen.stop()
-        WindowStream.shared.shutdown()
-        DesktopStream.shared.shutdown()
-        exit(0)
+        stopAll()
     }
 
     /// Nil once the message is out; else what keeps it from being one line, and nothing was written.
@@ -82,15 +79,7 @@ public final class Session: @unchecked Sendable {
         guard var data = JSON.dump(message) else { return "holds a value JSON cannot write" }
         guard data.count < C12Ops.maxLineBytes else { return "is longer than max_line_bytes" }
         data.append(0x0A)
-        data.withUnsafeBytes { raw in
-            var offset = 0
-            while offset < raw.count {
-                let wrote = Darwin.write(output, raw.baseAddress! + offset, raw.count - offset)
-                if wrote < 0 && errno == EINTR { continue }
-                if wrote <= 0 { return }  // the main process is gone
-                offset += wrote
-            }
-        }
+        _ = writeAll(output, Array(data))  // false when the main process is gone
         return nil
     }
 
@@ -227,6 +216,10 @@ public final class Session: @unchecked Sendable {
         for target in running.keys.sorted() { answer(target, .failure(code: "cancelled", message: "the helper is shutting down")) }
         running.removeAll()
         answer(id, .success([:]))
+        stopAll()
+    }
+
+    private func stopAll() -> Never {
         ControlListen.stop()
         WindowStream.shared.shutdown()
         DesktopStream.shared.shutdown()

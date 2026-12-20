@@ -117,7 +117,8 @@ enum AXOps {
             reader.element(owner, name).flatMap { reader.describe($0).frame }
         }
         if reader.timedOut { return AX.timeout(AX.probe) }
-        return .success(["buttons": AXRules.dialogButtons(windowSubrole: subrole, hasSheet: sheet != nil, buttons: buttons).map(rectJSON)])
+        guard sheet != nil || subrole == "AXDialog" || subrole == "AXSystemDialog" else { return .success(["buttons": []]) }
+        return .success(["buttons": buttons.map(rectJSON)])
     }
 
     /// `ax.overlays`: Notification Center banners and input method windows.

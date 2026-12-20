@@ -62,6 +62,77 @@ struct FrameGate {
     mutating func sent(_ grid: LumaGrid, at now: TimeInterval) { last = (now, grid) }
 }
 
+/// One stream target's pacing, only touched on its stream's queue: the gate, an encode under way, and the newest frame
+/// held back while the gate or the encode keeps it.
+final class FramePacer<Extra>: @unchecked Sendable {
+    typealias Frame = (image: WindowSample, extra: Extra, grid: LumaGrid, wall: Double, captured: TimeInterval)
+    /// Sends a frame the gate let through, with its change_ratio, at `now`.
+    typealias Send = (_ frame: Frame, _ change: Double, _ now: TimeInterval) -> Void
+
+    var gate: FrameGate
+    var encoding = false
+    private var held: Frame?
+    private var flushing = false
+
+    init(interval: TimeInterval) { gate = FrameGate(interval: interval) }
+
+    func decide(_ frame: Frame, on queue: DispatchQueue, running: @escaping () -> Bool, send: @escaping Send) {
+        if encoding {
+            held = frame
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        switch gate.decide(frame.grid, at: now) {
+        case .skip:
+            held = nil
+        case let .wait(until):
+            held = frame
+            guard !flushing else { return }
+            flushing = true
+            queue.asyncAfter(deadline: .now() + max(0, until - now)) { [self] in
+                flushing = false
+                guard let held, running() else { return }
+                self.held = nil
+                decide(held, on: queue, running: running, send: send)
+            }
+        case let .send(change):
+            held = nil
+            send(frame, change, now)
+        }
+    }
+
+    /// An encode came back: false when the stream ends. Else `deliver` takes the encoded bytes; a dropped picture or one
+    /// `deliver` refuses lets the next frame through the gate at once, and a held frame goes to `next`.
+    func encoded(_ outcome: KeyFrame, maxBytes: Int, deliver: (Data) -> Bool, next: (Frame) -> Void) -> Bool {
+        encoding = false
+        switch outcome {
+        case .failed:
+            return false
+        case .dropped:
+            gate = FrameGate(interval: gate.interval)
+        case let .encoded(bytes):
+            guard bytes.count <= maxBytes else { return false }
+            if !deliver(bytes) { gate = FrameGate(interval: gate.interval) }
+        }
+        if let held {
+            self.held = nil
+            next(held)
+        }
+        return true
+    }
+}
+
+/// A complete ScreenCaptureKit frame shown at or after `since` (0 takes any); nil for every other sample.
+func completeFrame(_ sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType, since: UInt64) -> WindowSample? {
+    guard type == .screen, let pixels = sampleBuffer.imageBuffer,
+          let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
+          let info = attachments.first, let raw = info[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete,
+          since == 0 || ((info[.displayTime] as? NSNumber)?.uint64Value ?? 0) >= since else { return nil }
+    var image: CGImage?
+    guard VTCreateCGImageFromCVPixelBuffer(pixels, options: nil, imageOut: &image) == noErr, let image else { return nil }
+    return WindowSample(image: image, pixels: pixels)
+}
+
 enum FrameEncoding {
     /// The most JPEG bytes whose base64 leaves 64 KiB of max_line_bytes for the rest of the event.
     static let maxBytes = (C12Ops.maxLineBytes - 65536) / 4 * 3
@@ -140,7 +211,7 @@ final class WindowStream: @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     private var seq = 0
 
-    /// One window of the stream. Its gate and held frame are only touched on `queue`.
+    /// One window of the stream. Its bounds and pacer are only touched on `queue`.
     final class Target: @unchecked Sendable {
         let windowId: Int
         let pid: Int
@@ -148,13 +219,10 @@ final class WindowStream: @unchecked Sendable {
         let quality: Double
         let generation: Int
         var bounds: CGRect
-        var gate: FrameGate
+        let pacer: FramePacer<Void>
         let encoder: KeyFrameEncoder?
-        var encoding = false
-        var held: (image: WindowSample, grid: LumaGrid, wall: Double, captured: TimeInterval)?  // replaceable while paced or encoding
-        var flushing = false
 
-        init(windowId: Int, pid: Int, maxSide: Int, quality: Double, generation: Int, bounds: CGRect, gate: FrameGate,
+        init(windowId: Int, pid: Int, maxSide: Int, quality: Double, generation: Int, bounds: CGRect, interval: TimeInterval,
              encoder: KeyFrameEncoder?) {
             self.encoder = encoder
             self.windowId = windowId
@@ -163,10 +231,12 @@ final class WindowStream: @unchecked Sendable {
             self.quality = quality
             self.generation = generation
             self.bounds = bounds
-            self.gate = gate
+            pacer = FramePacer(interval: interval)
         }
 
-        var stream: StreamTarget { StreamTarget(windowId: windowId, maxSide: maxSide, interval: gate.interval, video: encoder != nil) }
+        var stream: StreamTarget {
+            StreamTarget(windowId: windowId, maxSide: maxSide, interval: pacer.gate.interval, video: encoder != nil)
+        }
     }
 
     /// `tick`: how often the window is looked for, and its size checked.
@@ -190,16 +260,14 @@ final class WindowStream: @unchecked Sendable {
         return Window(pid: Int(found.pid), bounds: found.bounds)
     }
 
-    private static func bad(_ why: String) -> Outcome { .failure(code: "bad_request", message: why) }
-
     func start(_ params: [String: Any], _ request: Request) -> Outcome {
         let mostFps = Double(C12Ops.Limits.streamStartMaxFps), mostSide = C12Ops.Limits.streamStartMaxSide
         let fps = JSON.number(params["max_fps"]) ?? mostFps
-        guard fps > 0, fps <= mostFps else { return Self.bad("max_fps must be above 0 and at most \(C12Ops.Limits.streamStartMaxFps)") }
+        guard fps > 0, fps <= mostFps else { return .failure(code: "bad_request", message: "max_fps must be above 0 and at most \(C12Ops.Limits.streamStartMaxFps)") }
         let maxSide = JSON.int(params["max_side"]) ?? mostSide
-        guard maxSide <= mostSide else { return Self.bad("max_side must be at most \(mostSide)") }
+        guard maxSide <= mostSide else { return .failure(code: "bad_request", message: "max_side must be at most \(mostSide)") }
         let quality = JSON.number(params["quality"]) ?? Double(C12Ops.Limits.streamStartQualityPercent) / 100
-        guard quality > 0, quality <= 1 else { return Self.bad("quality must be above 0 and at most 1") }
+        guard quality > 0, quality <= 1 else { return .failure(code: "bad_request", message: "quality must be above 0 and at most 1") }
         let id = JSON.int(params["window_id"])!, pid = JSON.int(params["pid"])!
         guard granted() else { return ScreenGrant.denied }
         // CGWindowList also opens the window-server connection SCContentFilter needs.
@@ -210,7 +278,7 @@ final class WindowStream: @unchecked Sendable {
         defer { starting.unlock() }
         guard request.commit() else { return .cancelled }
         let target = Target(windowId: id, pid: pid, maxSide: maxSide, quality: quality, generation: state.start(),
-                            bounds: window.bounds, gate: FrameGate(interval: 1 / fps),
+                            bounds: window.bounds, interval: 1 / fps,
                             encoder: params["video"] as? Bool == true ? encoder() : nil)
         let (capture, replaced) = lock.withLock { () -> (StreamCapture, Bool) in
             let capture = self.capture ?? make()
@@ -259,18 +327,26 @@ final class WindowStream: @unchecked Sendable {
 
     /// Ends the stream without an event and hands back its capture, which the caller stops.
     private func takeDown() -> StreamCapture? {
-        let capture = lock.withLock { () -> StreamCapture? in
+        let capture = release() ?? nil
+        state.stop()
+        return capture
+    }
+
+    /// Clears the stream, while `only` is the one running when given, and hands back its capture; nil when `only` is not.
+    private func release(only target: Target? = nil) -> StreamCapture?? {
+        lock.withLock {
+            if let target, running !== target { return nil }
             defer {
-                self.capture = nil
+                capture = nil
                 running = nil
                 timer?.cancel()
                 timer = nil
             }
-            return self.capture
+            return .some(capture)
         }
-        state.stop()
-        return capture
     }
+
+    private func nextSeq() -> Int { lock.withLock { seq += 1; return seq } }
 
     private func stopInBackground(_ capture: StreamCapture?) {
         guard let capture else { return }
@@ -312,108 +388,62 @@ final class WindowStream: @unchecked Sendable {
     private func offer(_ image: WindowSample, _ target: Target) {
         let at = Date().timeIntervalSince1970, captured = ProcessInfo.processInfo.systemUptime
         guard isRunning(target), let grid = LumaGrid(image.image) else { return }
-        decide(image, grid, wall: at, captured: captured, target)
+        decide((image, (), grid, at, captured), target)
     }
 
-    private func decide(_ image: WindowSample, _ grid: LumaGrid, wall: Double, captured: TimeInterval, _ target: Target) {
-        if target.encoding {
-            target.held = (image, grid, wall, captured)
-            return
-        }
-        let now = ProcessInfo.processInfo.systemUptime
-        switch target.gate.decide(grid, at: now) {
-        case .skip:
-            target.held = nil
-        case let .wait(until):
-            target.held = (image, grid, wall, captured)
-            guard !target.flushing else { return }
-            target.flushing = true
-            queue.asyncAfter(deadline: .now() + max(0, until - now)) { [weak self] in
-                target.flushing = false
-                guard let self, let held = target.held, isRunning(target) else { return }
-                target.held = nil
-                decide(held.image, held.grid, wall: held.wall, captured: held.captured, target)
-            }
-        case let .send(change):
-            target.held = nil
+    private func decide(_ frame: FramePacer<Void>.Frame, _ target: Target) {
+        target.pacer.decide(frame, on: queue, running: { [weak self] in self?.isRunning(target) ?? false }) { [weak self] frame, change, now in
+            guard let self else { return }
             if let encoder = target.encoder {
-                video(encoder, image, grid, change, at: now, wall: wall, captured: captured, target)
+                video(encoder, frame, change, at: now, target)
             } else {
-                send(image.image, grid, change, at: now, wall: wall, captured: captured, target)
+                send(frame, change, at: now, target)
             }
         }
     }
 
-    private func video(_ encoder: KeyFrameEncoder, _ image: WindowSample, _ grid: LumaGrid, _ change: Double,
-                       at now: TimeInterval, wall: Double, captured: TimeInterval, _ target: Target) {
-        guard let pixels = image.pixels, let window = lookup(target.windowId), window.pid == target.pid else { return end(target) }
+    /// The window's bounds are the ones check() last saw: a frame does not look the window up again.
+    private func video(_ encoder: KeyFrameEncoder, _ frame: FramePacer<Void>.Frame, _ change: Double, at now: TimeInterval,
+                       _ target: Target) {
+        guard let pixels = frame.image.pixels else { return end(target) }
         let width = CVPixelBufferGetWidth(pixels), height = CVPixelBufferGetHeight(pixels)
-        let size = window.bounds.size
-        target.encoding = true
-        target.gate.sent(grid, at: now)
+        let size = target.bounds.size, wall = frame.wall, captured = frame.captured
+        target.pacer.encoding = true
+        target.pacer.gate.sent(frame.grid, at: now)
         let accepted = encoder.submit(pixels, at: now, quality: target.quality) { [weak self, weak target] outcome in
             guard let self, let target else { return }
             self.queue.async {
                 guard self.isRunning(target) else { return }
-                target.encoding = false
-                switch outcome {
-                case .failed:
-                    return self.end(target)
-                case .dropped:
-                    target.gate = FrameGate(interval: target.gate.interval)
-                case let .encoded(bytes):
-                    guard bytes.count <= self.maxBytes else { return self.end(target) }
-                    guard let current = self.lookup(target.windowId), current.pid == target.pid else { return self.end(target) }
+                let going = target.pacer.encoded(outcome, maxBytes: self.maxBytes, deliver: { bytes in
                     // A move keeps the window's content; a picture of its old size does not go.
-                    if current.bounds.size == size {
-                        let seq = self.lock.withLock { self.seq += 1; return self.seq }
-                        self.state.send("stream.video", ["seq": seq, "window_id": target.windowId, "width": width,
-                            "height": height, "bounds": rectJSON(current.bounds), "captured_at": wall, "change_ratio": change,
-                            "capture_ms": (ProcessInfo.processInfo.systemUptime - captured) * 1000, "avc": bytes.base64EncodedString()], target.generation)
-                    } else {
-                        target.gate = FrameGate(interval: target.gate.interval)
-                    }
-                }
-                if let held = target.held {
-                    target.held = nil
-                    self.decide(held.image, held.grid, wall: held.wall, captured: held.captured, target)
-                }
+                    guard target.bounds.size == size else { return false }
+                    self.state.send("stream.video", ["seq": self.nextSeq(), "window_id": target.windowId, "width": width,
+                        "height": height, "bounds": rectJSON(target.bounds), "captured_at": wall, "change_ratio": change,
+                        "capture_ms": (ProcessInfo.processInfo.systemUptime - captured) * 1000, "avc": bytes.base64EncodedString()], target.generation)
+                    return true
+                }, next: { self.decide($0, target) })
+                if !going { self.end(target) }
             }
         }
         if !accepted { end(target) }
     }
 
-    private func send(_ image: CGImage, _ grid: LumaGrid, _ change: Double, at now: TimeInterval, wall: Double, captured: TimeInterval, _ target: Target) {
-        guard let window = lookup(target.windowId), window.pid == target.pid else { return end(target) }
-        guard let jpeg = FrameEncoding.jpeg(image, maxSide: target.maxSide, quality: target.quality, maxBytes: maxBytes) else {
+    private func send(_ frame: FramePacer<Void>.Frame, _ change: Double, at now: TimeInterval, _ target: Target) {
+        guard let jpeg = FrameEncoding.jpeg(frame.image.image, maxSide: target.maxSide, quality: target.quality, maxBytes: maxBytes) else {
             FileHandle.standardError.write(Data("ac-helper: dropped a stream frame that no JPEG fits a line for\n".utf8))
             return
         }
-        target.gate.sent(grid, at: now)
-        let seq = lock.withLock { () -> Int in
-            self.seq += 1
-            return self.seq
-        }
-        state.send("stream.frame", ["seq": seq, "window_id": target.windowId, "width": jpeg.width, "height": jpeg.height,
-                                    "bounds": rectJSON(window.bounds), "captured_at": wall, "change_ratio": change,
-                                    "capture_ms": (ProcessInfo.processInfo.systemUptime - captured) * 1000,
+        target.pacer.gate.sent(frame.grid, at: now)
+        state.send("stream.frame", ["seq": nextSeq(), "window_id": target.windowId, "width": jpeg.width, "height": jpeg.height,
+                                    "bounds": rectJSON(target.bounds), "captured_at": frame.wall, "change_ratio": change,
+                                    "capture_ms": (ProcessInfo.processInfo.systemUptime - frame.captured) * 1000,
                                     "jpeg": jpeg.data.base64EncodedString(), "downscaled": jpeg.downscaled],
                    target.generation)
     }
 
     /// On `queue`: the window went or the capture stopped by itself; stream.ended goes and the capture stops.
     private func end(_ target: Target) {
-        let found = lock.withLock { () -> StreamCapture?? in
-            guard running === target else { return nil }
-            defer {
-                capture = nil
-                running = nil
-                timer?.cancel()
-                timer = nil
-            }
-            return .some(capture)
-        }
-        guard let capture = found else { return }
+        guard let capture = release(only: target) else { return }
         let reason = lookup(target.windowId)?.pid == target.pid ? "failed" : "window_gone"
         state.send("stream.ended", ["window_id": target.windowId, "reason": reason], target.generation)
         stopInBackground(capture)
@@ -501,14 +531,9 @@ final class ScreenStream: NSObject, StreamCapture, SCStreamOutput, SCStreamDeleg
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, let pixels = sampleBuffer.imageBuffer,
-              let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
-              let info = attachments.first, let raw = info[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete else { return }
         let (frame, since) = lock.withLock { (self.frame, self.since) }
-        guard let frame, since == 0 || ((info[.displayTime] as? NSNumber)?.uint64Value ?? 0) >= since else { return }
-        var image: CGImage?
-        guard VTCreateCGImageFromCVPixelBuffer(pixels, options: nil, imageOut: &image) == noErr, let image else { return }
-        frame(WindowSample(image: image, pixels: pixels))
+        guard let frame, let sample = completeFrame(sampleBuffer, of: type, since: since) else { return }
+        frame(sample)
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {

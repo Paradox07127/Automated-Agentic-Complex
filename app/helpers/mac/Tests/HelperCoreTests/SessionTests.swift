@@ -176,7 +176,7 @@ final class SessionTests: XCTestCase {
     }
 
     func testOCRStopsWhenCancelled() throws {
-        try XCTSkipIf(OCR.supported().isEmpty, "Vision offers no language here")
+        try XCTSkipIf(OCR.languages.isEmpty, "Vision offers no language here")
         let context = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         let png = Capture.encode(context.makeImage()!, jpeg: false, maxLongSide: nil)!

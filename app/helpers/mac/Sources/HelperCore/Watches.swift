@@ -159,8 +159,7 @@ enum InputWatch {
     /// The marker `control.act` sets on the events it generates.
     static let marker: Int64 = 0x454E44464355
     static let state = WatchState()
-    private static var tap: CFMachPort?
-    private static var source: CFRunLoopSource?
+    private static var tap = ListenTap()
     private static var started = 0
     private static var throttle = ActivityThrottle()
     private static var pointer = PointerMotion()
@@ -199,21 +198,16 @@ enum InputWatch {
     /// Escape reports after an input.watch request: an enable's `escape`, else kept while the watch runs; off with a stop.
     static func escapeWanted(enabled: Bool, asked: Bool?, running: Bool, was: Bool) -> Bool { enabled && (asked ?? (running && was)) }
 
-    /// A key down that input.activity reports as an Escape press: asked for, a first press, and not control.act's own.
-    static func escapePress(asked: Bool, type: CGEventType, userData: Int64, key: () -> (code: Int64, autorepeat: Int64)) -> Bool {
-        guard asked, type == .keyDown, userData != marker else { return false }
+    /// A key down that input.activity reports as an Escape press: asked for and a first press.
+    static func escapePress(asked: Bool, type: CGEventType, key: () -> (code: Int64, autorepeat: Int64)) -> Bool {
+        guard asked, type == .keyDown else { return false }
         let key = key()
         return key.code == escapeKeyCode && key.autorepeat == 0
     }
 
-    /// The process a key goes to: the event's target, else the one with the keyboard focus.
-    static func keyTarget(event pid: Int32, focused: () -> Int32?) -> Int32? { pid > 0 ? pid : focused() }
-
-    /// The process a pointer input goes to: that of the window the event names as able to take it, which leaves out
+    /// The process a pointer input goes to: `owner` of the window the event names as able to take it, which leaves out
     /// click-through windows; none when the event names no window.
-    static func pointerTarget(window id: Int, in windows: [Windows.Window]) -> Int32? {
-        id > 0 ? windows.first { $0.id == id }?.pid : nil
-    }
+    static func pointerTarget(window id: Int, owner: (Int) -> Int32?) -> Int32? { id > 0 ? owner(id) : nil }
 
     /// The app with the keyboard focus, from the system-wide element; a non-activating panel's app while it has the focus.
     private static func focusedPid() -> Int32? {
@@ -230,39 +224,22 @@ enum InputWatch {
         guard enabled != state.on else { return .success(["watching": enabled]) }
         guard enabled else {
             state.stop()
-            if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
-            if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-            tap = nil
-            source = nil
+            tap.stop()
             return .success(["watching": false])
         }
-        // Checked before the tap: creating one without a grant can show the Input Monitoring prompt.
-        guard AX.trusted else { return AX.denied }
-        let mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
         // Annotated: only there does a mouse event name the window that takes it; before, that field is 0.
-        guard let created = CGEvent.tapCreate(tap: .cgAnnotatedSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
-                                              eventsOfInterest: mask, callback: tapped, userInfo: nil) else {
-            return AX.denied
-        }
+        guard tap.start(.cgAnnotatedSessionEventTap, types, tapped) else { return AX.denied }
         started = state.start()
         throttle = ActivityThrottle()
         pointer = PointerMotion()
-        tap = created
-        source = CFMachPortCreateRunLoopSource(nil, created, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: created, enable: true)
         if WatchState.probe { state.send("input.activity", ["kind": "key"], started) }
         return .success(["watching": true])
     }
 
     private static let tapped: CGEventTapCallBack = { _, type, event, _ in
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
-            return Unmanaged.passUnretained(event)
-        }
-        guard event.getIntegerValueField(.eventSourceUserData) != marker else { return Unmanaged.passUnretained(event) }
+        guard !tap.reenable(type), event.getIntegerValueField(.eventSourceUserData) != marker else { return Unmanaged.passUnretained(event) }
         let kind = kind(type), now = ProcessInfo.processInfo.systemUptime
-        if escapePress(asked: escape, type: type, userData: event.getIntegerValueField(.eventSourceUserData), key: {
+        if escapePress(asked: escape, type: type, key: {
             (event.getIntegerValueField(.keyboardEventKeycode), event.getIntegerValueField(.keyboardEventAutorepeat))
         }) {
             send(kind, nil, event, escapeAt: now)
@@ -287,11 +264,45 @@ enum InputWatch {
         let window = Int(event.getIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent))
         reads.async {
             guard state.live(generation) else { return }
-            let target = kind == "key" ? keyTarget(event: pid, focused: focusedPid)
-                : pointerTarget(window: window, in: Windows.onScreen(titles: false))
+            let target = kind == "key" ? (pid > 0 ? pid : focusedPid())
+                : pointerTarget(window: window) { WindowStream.window($0).map { Int32($0.pid) } }
             state.send("input.activity", activityData(kind: kind, motion: motion, own: own, target: target, escapeAt: escapeAt),
                        generation)
         }
+    }
+}
+
+/// A listen-only event tap on the main run loop, which the input watches' callbacks run on.
+struct ListenTap {
+    private var tap: CFMachPort?
+    private var source: CFRunLoopSource?
+
+    /// False without the Accessibility grant, checked first since creating a tap without one can show the Input
+    /// Monitoring prompt, or when the tap cannot be made.
+    mutating func start(_ location: CGEventTapLocation, _ types: [CGEventType], _ callback: CGEventTapCallBack) -> Bool {
+        guard AX.trusted else { return false }
+        let mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
+        guard let created = CGEvent.tapCreate(tap: location, place: .tailAppendEventTap, options: .listenOnly,
+                                              eventsOfInterest: mask, callback: callback, userInfo: nil) else { return false }
+        tap = created
+        source = CFMachPortCreateRunLoopSource(nil, created, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: created, enable: true)
+        return true
+    }
+
+    mutating func stop() {
+        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        tap = nil
+        source = nil
+    }
+
+    /// True for the system's notice that it turned the tap off, which turns it on again.
+    func reenable(_ type: CGEventType) -> Bool {
+        guard type == .tapDisabledByTimeout || type == .tapDisabledByUserInput else { return false }
+        if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+        return true
     }
 }
 
@@ -317,8 +328,7 @@ enum ActionWatch {
     }
 
     static let state = WatchState()
-    private static var tap: CFMachPort?
-    private static var source: CFRunLoopSource?
+    private static var tap = ListenTap()
     private static var started = 0
     /// The AX reads run here, off the main thread that runs the tap's callback, in the events' order.
     private static let reads = DispatchQueue(label: "ac-helper.input-actions")
@@ -333,8 +343,6 @@ enum ActionWatch {
 
     /// Scalars of a clicked static text's label (the timeline keeps 200 of a target field).
     private static let textLabel = 200
-
-    static func mouseKind(_ type: CGEventType) -> String { type == .rightMouseDown ? "context_menu" : "click" }
 
     /// A shortcut (with command, control or option) or a submit (Return or Enter without them); nil for every other key,
     /// whose character is not read.
@@ -365,35 +373,20 @@ enum ActionWatch {
         guard enabled != state.on else { return .success(["watching": enabled]) }
         guard enabled else {
             state.stop()
-            if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
-            if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-            tap = nil
-            source = nil
+            tap.stop()
             return .success(["watching": false])
         }
-        // Checked before the tap: creating one without a grant can show the Input Monitoring prompt.
-        guard AX.trusted else { return AX.denied }
-        let mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
-        guard let created = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
-                                              eventsOfInterest: mask, callback: tapped, userInfo: nil) else {
-            return AX.denied
-        }
+        guard tap.start(.cgSessionEventTap, types, tapped) else { return AX.denied }
         started = state.start()
         reads.async { throttle = ClickThrottle() }
-        tap = created
-        source = CFMachPortCreateRunLoopSource(nil, created, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: created, enable: true)
         if WatchState.probe { state.send("input.action", actionData(kind: "click", pid: getpid(), target: nil, keys: nil), started) }
         return .success(["watching": true])
     }
 
     private static let tapped: CGEventTapCallBack = { _, type, event, _ in
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+        guard !tap.reenable(type), event.getIntegerValueField(.eventSourceUserData) != InputWatch.marker else {
             return Unmanaged.passUnretained(event)
         }
-        guard event.getIntegerValueField(.eventSourceUserData) != InputWatch.marker else { return Unmanaged.passUnretained(event) }
         let generation = started
         if type == .keyDown {
             let code = event.getIntegerValueField(.keyboardEventKeycode)
@@ -408,7 +401,7 @@ enum ActionWatch {
                                                       keys: action.keys), generation)
             }
         } else {
-            let kind = mouseKind(type), point = event.location, now = ProcessInfo.processInfo.systemUptime
+            let kind = type == .rightMouseDown ? "context_menu" : "click", point = event.location, now = ProcessInfo.processInfo.systemUptime
             reads.async {
                 guard state.live(generation), let hit = clicked(point) else { return }
                 if kind == "click", !throttle.allow("\(hit.pid):\(CFHash(hit.element))", at: now) { return }
@@ -535,7 +528,7 @@ enum AXWatch {
         // For Electron and Chromium apps, which build their AX tree only when asked.
         let manual = flag(params, "manual_accessibility")
             ? AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success : nil
-        let wanted = Set((params["notifications"] as? [String]) ?? [])
+        let wanted = Set(params["notifications"] as! [String])
         var subscribed: [String] = []
         for (kind, list) in names where wanted.contains(kind) && kind != "geometry" {
             let results = list.map { AXObserverAddNotification(created, app, $0 as CFString, nil) }
@@ -606,9 +599,6 @@ enum AXWatch {
         }
     }
 
-    /// Window and title notifications carry the focused window.
-    static func readsWindow(_ kind: String) -> Bool { kind == "window" || kind == "title" }
-
     static func notificationData(pid: Int32, kind: String, element: Any, sourceKey: String?, window: Any?, watchId: String) -> [String: Any] {
         var data: [String: Any] = ["pid": Int(pid), "notification": kind, "element": element]
         if let sourceKey { data["source_key"] = sourceKey }
@@ -632,7 +622,8 @@ enum AXWatch {
             if current.geometry && kind == "window" { _ = watchGeometry(current) }
             let skipped = AX.skipped(current.pid)
             let element = skipped || kind == "geometry" ? nil : focusedElement(current)
-            let window = readsWindow(kind) ? JSON.optional(skipped ? nil : AXOps.focusedWindow(current.pid).map(windowJSON)) : nil
+            // Window and title notifications carry the focused window.
+            let window = kind == "window" || kind == "title" ? JSON.optional(skipped ? nil : AXOps.focusedWindow(current.pid).map(windowJSON)) : nil
             state.send("ax.notification", notificationData(pid: current.pid, kind: kind, element: element ?? NSNull(), sourceKey: sourceKey,
                                                            window: window, watchId: current.id), current.generation)
         }

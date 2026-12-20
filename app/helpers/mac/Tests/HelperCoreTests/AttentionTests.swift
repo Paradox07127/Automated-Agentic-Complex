@@ -75,8 +75,8 @@ final class AttentionTests: XCTestCase {
 
     func testOnlyAnAskedFirstRealEscapePressIsReportedWithItsTime() {
         var reads = 0
-        func press(asked: Bool = true, type: CGEventType = .keyDown, code: Int64 = 53, repeats: Int64 = 0, data: Int64 = 0) -> Bool {
-            InputWatch.escapePress(asked: asked, type: type, userData: data) {
+        func press(asked: Bool = true, type: CGEventType = .keyDown, code: Int64 = 53, repeats: Int64 = 0) -> Bool {
+            InputWatch.escapePress(asked: asked, type: type) {
                 reads += 1
                 return (code, repeats)
             }
@@ -84,8 +84,7 @@ final class AttentionTests: XCTestCase {
         XCTAssertFalse(press(asked: false))
         XCTAssertFalse(press(type: .leftMouseDown))
         XCTAssertFalse(press(asked: false, type: .scrollWheel))
-        XCTAssertFalse(press(data: InputWatch.marker))
-        XCTAssertEqual(reads, 0, "no key code from unrequested or synthetic input")
+        XCTAssertEqual(reads, 0, "no key code from unrequested input")
         XCTAssertTrue(press())
         XCTAssertEqual(reads, 1)
         XCTAssertFalse(press(code: 0))
@@ -103,15 +102,11 @@ final class AttentionTests: XCTestCase {
     }
 
     func testPointerInputUsesTheReceivingWindowOrCountsAsUserInput() {
-        func window(_ id: Int, _ pid: Int32) -> Windows.Window {
-            Windows.Window(id: id, pid: pid, bounds: CGRect(x: 0, y: 0, width: 400, height: 300), layer: 0, alpha: 1,
-                           title: nil, owner: nil)
-        }
         // A click-through panel of the app over another app's window.
-        let windows = [window(1, 501), window(2, 77)]
-        XCTAssertEqual(InputWatch.pointerTarget(window: 2, in: windows), 77)
+        let owners: [Int: Int32] = [1: 501, 2: 77]
+        XCTAssertEqual(InputWatch.pointerTarget(window: 2) { owners[$0] }, 77)
         for id in [0, 3] {
-            let target = InputWatch.pointerTarget(window: id, in: windows)
+            let target = InputWatch.pointerTarget(window: id) { owners[$0] }
             XCTAssertNil(target)
             XCTAssertEqual(InputWatch.activityData(kind: "mouse_down", motion: nil, own: [501], target: target) as NSDictionary,
                            ["kind": "mouse_down", "own": false] as NSDictionary)

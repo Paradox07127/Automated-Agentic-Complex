@@ -123,21 +123,17 @@ enum Windows {
         }
         guard AX.trusted else { return AX.denied }
         let gone = Outcome.failure(code: "window_gone", message: "window changed before contact")
-        guard let pid = AX.livePid(params["pid"]), let id = JSON.int(params["window_id"]),
-              let r = params["expected"] as? [String: Any], let x = JSON.number(r["x"]), let y = JSON.number(r["y"]),
-              let width = JSON.number(r["width"]), let height = JSON.number(r["height"]) else { return gone }
-        let expected = CGRect(x: x, y: y, width: width, height: height)
-        let contact = CGPoint(x: direction > 0 ? expected.minX + 1 : expected.maxX - 1, y: JSON.number(params["contact_y"]) ?? .nan)
+        guard let pid = AX.livePid(params["pid"]) else { return gone }
+        let id = JSON.int(params["window_id"])!, expected = rectParam(params["expected"])!
+        let x = expected.origin.x, y = expected.origin.y, width = expected.size.width
+        let contact = CGPoint(x: direction > 0 ? expected.minX + 1 : expected.maxX - 1, y: JSON.number(params["contact_y"])!)
         let listed = onScreen(titles: false).filter { $0.layer == 0 && $0.alpha > 0 }
         let peers = listed.filter { $0.pid == pid && $0.bounds == expected }
         guard peers.count == 1, peers[0].id == id, expected.contains(contact),
               listed.first(where: { $0.bounds.contains(contact) })?.id == id else { return gone }
         let reader = AXReader(pid: pid, limit: AX.probe)
-        let windows = reader.elements(reader.app(), kAXWindowsAttribute)
-        guard let index = AXRules.matchWindow(frames: windows.map(reader.frame), target: expected) else {
-            return reader.timedOut ? AX.timeout(AX.probe) : gone
-        }
-        let window = windows[index], fixed = Outcome.success(["moved": false])
+        guard let window = reader.window(matching: expected) else { return reader.timedOut ? AX.timeout(AX.probe) : gone }
+        let fixed = Outcome.success(["moved": false])
         let fields = reader.attributes(window, [kAXSubroleAttribute, "AXFullScreen", kAXMinimizedAttribute])
         guard fields[0] as? String == kAXStandardWindowSubrole, fields[1] as? Bool != true, fields[2] as? Bool != true else { return fixed }
         let work: CGRect? = DispatchQueue.main.sync {

@@ -347,41 +347,60 @@ final class ControlTests: XCTestCase {
         XCTAssertNil(ControlKeys.refusal("r", ["shift"], refused: ["cmd"]))
     }
 
-    func testADragStoppedPartWayLetsTheButtonGoWhereItIsAndPostsNoMore() throws {
+    /// The fields of each `recorded input` line ControlInput writes to stderr while `body` runs.
+    private func recordedInput(_ body: () -> Void) -> [[String: String]] {
         let was = ControlInput.record
         ControlInput.record = true
         defer { ControlInput.record = was }
-        let before = ControlInput.recorded.count
+        let pipe = Pipe(), saved = dup(STDERR_FILENO)
+        dup2(pipe.fileHandleForWriting.fileDescriptor, STDERR_FILENO)
+        body()
+        dup2(saved, STDERR_FILENO)
+        close(saved)
+        try? pipe.fileHandleForWriting.close()
+        let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        return text.split(separator: "\n").filter { $0.hasPrefix("ac-helper: recorded input ") }.map { line in
+            Dictionary(line.split(separator: " ").compactMap { field -> (String, String)? in
+                let pair = field.split(separator: "=", maxSplits: 1)
+                return pair.count == 2 ? (String(pair[0]), String(pair[1])) : nil
+            }, uniquingKeysWith: { _, last in last })
+        }
+    }
+
+    private func types(_ recorded: [[String: String]]) -> [CGEventType?] {
+        recorded.map { $0["type"].flatMap(UInt32.init).flatMap(CGEventType.init(rawValue:)) }
+    }
+
+    func testADragStoppedPartWayLetsTheButtonGoWhereItIsAndPostsNoMore() throws {
         let events = try XCTUnwrap(ControlInput.drag(from: CGPoint(x: 10, y: 20), to: CGPoint(x: 90, y: 60), window: 7, origin: .zero))
-        var checks = 0
-        let all = ControlInput.post(events, to: getpid(), gap: 0.001, stop: {
-            checks += 1
-            return checks >= 3
-        })
-        let recorded = Array(ControlInput.recorded.dropFirst(before))
+        var checks = 0, all = true
+        let recorded = recordedInput {
+            all = ControlInput.post(events, to: getpid(), gap: 0.001, stop: {
+                checks += 1
+                return checks >= 3
+            })
+        }
         XCTAssertFalse(all)
-        XCTAssertEqual(recorded.map(\.type), [.leftMouseDown, .leftMouseDragged, .leftMouseDragged, .leftMouseUp])
-        XCTAssertEqual(recorded.last?.location, events[2].location)
-        XCTAssertEqual(recorded.last?.getIntegerValueField(ControlInput.windowNumberField), 7)
-        XCTAssertEqual(recorded.last?.getIntegerValueField(.eventSourceUserData), InputWatch.marker)
+        XCTAssertEqual(types(recorded), [.leftMouseDown, .leftMouseDragged, .leftMouseDragged, .leftMouseUp])
+        XCTAssertEqual(recorded.last?["x"], "\(events[2].location.x)")
+        XCTAssertEqual(recorded.last?["y"], "\(events[2].location.y)")
+        XCTAssertEqual(recorded.last?["marker"], "\(InputWatch.marker)")
     }
 
     func testTypingStopsOnceTheWindowLeavesTheFront() throws {
-        let was = ControlInput.record
-        ControlInput.record = true
-        defer { ControlInput.record = was }
-        let before = ControlInput.recorded.count
         let events = try XCTUnwrap(ControlInput.typing(String(repeating: "a", count: 3 * 20)))
         var checks = 0
-        let stopped = Control.postKeys(events, to: getpid(), inFront: {
-            checks += 1
-            return checks < 2
-        })
-        let recorded = Array(ControlInput.recorded.dropFirst(before))
+        var stopped: Outcome?
+        let recorded = recordedInput {
+            stopped = Control.postKeys(events, to: getpid(), inFront: {
+                checks += 1
+                return checks < 2
+            })
+        }
         guard case let .failure(code, message, _)? = stopped else { return XCTFail("typing went on behind another window") }
         XCTAssertEqual(code, "target_changed")
         XCTAssertTrue(message.hasSuffix("; 2 of 3 keys went out"), message)
-        XCTAssertEqual(recorded.map(\.type), [.keyDown, .keyUp, .keyDown, .keyUp], "a key went out after the window left the front")
+        XCTAssertEqual(types(recorded), [.keyDown, .keyUp, .keyDown, .keyUp], "a key went out after the window left the front")
     }
 
     /// `keyboard`'s steps over made-up elements: the focus `focus` gives before and after the raise, and what went.
@@ -566,7 +585,7 @@ final class ControlTests: XCTestCase {
         for (size, kept) in [(3, true), (C12Ops.Limits.controlListenLineBytes, true), (C12Ops.Limits.controlListenLineBytes + 1, false)] {
             let (reader, writer) = pair()
             let sender = Thread {
-                _ = ControlListen.writeAll(writer, [UInt8](repeating: 0x61, count: size) + [0x0A, 0x62])
+                _ = writeAll(writer, [UInt8](repeating: 0x61, count: size) + [0x0A, 0x62])
                 close(writer)
             }
             sender.start()
@@ -575,7 +594,7 @@ final class ControlTests: XCTestCase {
             close(reader)
         }
         let (reader, writer) = pair()
-        _ = ControlListen.writeAll(writer, Array("no newline".utf8))
+        _ = writeAll(writer, Array("no newline".utf8))
         close(writer)
         XCTAssertNil(ControlListen.readLine(reader, most: C12Ops.Limits.controlListenLineBytes), "the stream ends before the newline")
         close(reader)
@@ -605,15 +624,11 @@ final class ControlTests: XCTestCase {
         XCTAssertTrue(ControlListen.constantTimeEqual([], []))
     }
 
+    /// The session answers these bad_request before control.listen runs.
     func testListenRejectsInvalidTokenParam() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("c12-badtok-\(getpid())").path
-        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let op = try XCTUnwrap(OpTable.find("control.listen"))
         for bad in ["", 123, NSNull()] as [Any] {
-            guard case let .failure(code, _, _) = ControlListen.listen(["endpoint": "\(dir)/cc.sock", "token": bad], liveRequest) else {
-                ControlListen.stop()
-                return XCTFail("control.listen accepted invalid token \(bad)")
-            }
-            XCTAssertEqual(code, "bad_request")
+            XCTAssertNotNil(OpTable.paramsError(op, ["endpoint": "/tmp/cc.sock", "token": bad]), "control.listen took token \(bad)")
         }
     }
 
@@ -653,7 +668,7 @@ final class ControlTests: XCTestCase {
             XCTAssertTrue(connected)
             var payload = try XCTUnwrap(JSON.dump(body))
             payload.append(0x0A)
-            XCTAssertTrue(ControlListen.writeAll(fd, Array(payload)))
+            XCTAssertTrue(writeAll(fd, Array(payload)))
             let line = try XCTUnwrap(ControlListen.readLine(fd, most: C12Ops.Limits.controlListenLineBytes))
             return try XCTUnwrap(JSON.parse(line) as? [String: Any])
         }

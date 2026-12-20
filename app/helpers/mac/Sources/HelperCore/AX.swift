@@ -103,14 +103,6 @@ final class AXReader {
 
     func string(_ element: AXUIElement, _ attribute: String) -> String? { value(element, attribute) as? String }
 
-    /// Up to `limit` items of an array attribute from `offset`.
-    func elements(_ parent: AXUIElement, _ attribute: String, offset: Int, limit: Int) -> [AXUIElement]? {
-        guard prepare(parent) else { return nil }
-        var values: CFArray?
-        guard note(AXUIElementCopyAttributeValues(parent, attribute as CFString, offset, limit, &values)) else { return nil }
-        return (values as? [AXUIElement]) ?? []
-    }
-
     /// One message for several attributes; a missing one is nil.
     func attributes(_ element: AXUIElement, _ names: [String]) -> [CFTypeRef?] {
         let missing = [CFTypeRef?](repeating: nil, count: names.count)
@@ -136,6 +128,12 @@ final class AXReader {
     func describe(_ element: AXUIElement) -> (role: String?, subrole: String?, frame: CGRect?) {
         let v = attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXPositionAttribute, kAXSizeAttribute])
         return (v[0] as? String, v[1] as? String, AXReader.rect(v[2], v[3]))
+    }
+
+    /// The app's one AX window whose frame is within 2 points of `bounds`.
+    func window(matching bounds: CGRect) -> AXUIElement? {
+        let windows = elements(app(), kAXWindowsAttribute)
+        return AXRules.matchWindow(frames: windows.map { frame($0) }, target: bounds).map { windows[$0] }
     }
 
     func frame(_ element: AXUIElement) -> CGRect? {
@@ -185,12 +183,6 @@ enum AXRules {
         return CGRect(x: bounds.minX, y: bounds.minY, width: max(bounds.width, 2), height: bounds.height)
     }
 
-    /// `buttons` are the default and cancel button frames of the focused window or its sheet.
-    static func dialogButtons(windowSubrole: String?, hasSheet: Bool, buttons: [CGRect]) -> [CGRect] {
-        guard hasSheet || windowSubrole == "AXDialog" || windowSubrole == "AXSystemDialog" else { return [] }
-        return buttons
-    }
-
     /// Notification Center element frames to banner frames; the full-screen container is not a banner.
     static func banners(_ frames: [CGRect], screen: CGRect) -> [CGRect] {
         frames.filter { bannerWidth.contains($0.width) && bannerHeight.contains($0.height) && screen.contains($0) }
@@ -214,11 +206,6 @@ enum AXRules {
                 && abs(f.width - target.width) <= tolerance && abs(f.height - target.height) <= tolerance
         }
         return matches.count == 1 ? matches[0] : nil
-    }
-
-    /// `ancestors` runs from the focused element upward; the index of the first window or sheet.
-    static func focusWindow(ancestors: [(role: String?, subrole: String?)]) -> Int? {
-        ancestors.firstIndex { $0.role == "AXWindow" || $0.role == "AXSheet" }
     }
 
     static func label(_ candidates: [String?]) -> String? {

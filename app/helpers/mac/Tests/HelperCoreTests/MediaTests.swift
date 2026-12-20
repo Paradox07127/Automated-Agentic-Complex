@@ -120,7 +120,7 @@ final class MediaTests: XCTestCase {
     func testReconfigureRebuildsConverterAndPreservesSilenceWatch() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-hotswap"))
         defer { Mic.release(recording) }
-        try Mic.open(recording) { (nil, nil) }
+        try Mic.open(recording) { (nil, nil, nil, nil) }
         Mic.answered(["session": "v-hotswap"])
         let sent = expectation(description: "mic.silence")
         let got = Recorder()
@@ -171,7 +171,7 @@ final class MediaTests: XCTestCase {
         let session = beforeAnswer ? "v-early" : "v-started"
         let recording = try XCTUnwrap(Mic.reserve(session))
         defer { Mic.release(recording) }
-        try Mic.open(recording) { (nil, nil) }
+        try Mic.open(recording) { (nil, nil, nil, nil) }
         if !beforeAnswer { Mic.answered(["session": session]) }
 
         let event = selected ? "mic.lost" : "mic.silence"
@@ -237,7 +237,7 @@ final class MediaTests: XCTestCase {
     func testStallTickFiresSilenceWhenCallbacksStop() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-stall"))
         defer { Mic.release(recording) }
-        try Mic.open(recording) { (nil, nil) }
+        try Mic.open(recording) { (nil, nil, nil, nil) }
         Mic.answered(["session": "v-stall"])
         let sent = expectation(description: "mic.silence on stall")
         let got = Recorder()
@@ -266,7 +266,7 @@ final class MediaTests: XCTestCase {
         let opened = Recorder()
         XCTAssertThrowsError(try Mic.open(recording) {
             opened.add("input")
-            return (nil, nil)
+            return (nil, nil, nil, nil)
         })
         XCTAssertEqual(opened.names, [])
         XCTAssertFalse(recording.running)
@@ -277,7 +277,7 @@ final class MediaTests: XCTestCase {
     func testACancelledStartLeavesNothingRecording() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-cancel"))
         defer { Mic.release(recording) }
-        try Mic.open(recording) { (nil, Tone.start(Mic.feeder(recording, converter: nil, input: nil, levels: false))) }
+        try Mic.open(recording) { (nil, nil, nil, Tone.start(Mic.feeder(recording, converter: nil, input: nil, levels: false))) }
         XCTAssertTrue(recording.running)
         XCTAssertFalse(Mic.kept(recording, cancelledRequest))
         XCTAssertFalse(Mic.active, "the session still holds the microphone")

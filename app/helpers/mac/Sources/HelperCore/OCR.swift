@@ -11,11 +11,13 @@ enum OCR {
     /// Vision refuses images with a side of 2 pixels or less; nothing on them is text.
     static let smallestSide = 3
 
-    static func supported() -> [String] {
+    /// The default languages Vision offers; they do not change while the helper runs.
+    static let languages: [String] = {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
-        return (try? request.supportedRecognitionLanguages()) ?? []
-    }
+        let supported = (try? request.supportedRecognitionLanguages()) ?? []
+        return defaultLanguages.filter(supported.contains)
+    }()
 
     static let unavailable = Outcome.failure(code: "ocr_unavailable", message: "Vision offers none of the languages")
 
@@ -32,8 +34,6 @@ enum OCR {
     }
 
     static func recognize(_ params: [String: Any], _ cancelled: @escaping () -> Bool = { false }) -> Outcome {
-        let available = supported()
-        let languages = defaultLanguages.filter(available.contains)
         guard !languages.isEmpty else { return unavailable }
         let image: CGImage
         if let id = JSON.int(params["window_id"]) {

@@ -196,9 +196,9 @@ enum Mic {
         let input: AsyncStream<AnalyzerInput>.Continuation?
         let levels: Bool
         var converter: AVAudioConverter?
-        var watch: SilenceWatch?
-        var speechAccum: TimeInterval = 0
-        var heardSpeech = false
+        var watch: SilenceWatch
+        /// mic.start asked for end_silence_ms or no_speech_ms; else `watch` only keeps `heard` for endStream.
+        let timed: Bool
         var silenceSent = false
         var lastBufferAt: TimeInterval = ProcessInfo.processInfo.systemUptime
         var limit = RateLimit(interval: levelInterval)
@@ -209,7 +209,8 @@ enum Mic {
             self.converter = converter
             self.input = input
             self.levels = levels
-            self.watch = watch
+            self.timed = watch != nil
+            self.watch = watch ?? SilenceWatch(endSilence: nil, noSpeech: nil)
         }
 
         func setConverter(_ converter: AVAudioConverter?) {
@@ -235,14 +236,8 @@ enum Mic {
                 var silenceHeard: Bool?
                 if let measured, sampleRate > 0 {
                     let seconds = Double(count) / sampleRate
-                    if measured >= SilenceWatch.speechLevel {
-                        speechAccum += seconds
-                        if speechAccum >= SilenceWatch.minSpeech - 1e-9 { heardSpeech = true }
-                    } else {
-                        speechAccum = 0
-                    }
-                    // The watch counts from mic.start's answer on: its one mic.silence cannot go before that.
-                    if !silenceSent, watch != nil, isLive, let heard = watch?.add(level: measured, seconds: seconds) {
+                    // A timed watch counts from mic.start's answer on: its one mic.silence cannot go before that.
+                    if !silenceSent, isLive || !timed, let heard = watch.add(level: measured, seconds: seconds) {
                         silenceSent = true
                         silenceHeard = heard
                     }
@@ -284,8 +279,7 @@ enum Mic {
         func tickSilence(_ seconds: TimeInterval, for recording: Recording) {
             guard seconds > 0, live(recording) else { return }
             let emit: Bool? = lock.withLock {
-                guard !silenceSent, watch != nil else { return nil }
-                guard let heard = watch?.add(level: 0, seconds: seconds) else { return nil }
+                guard !silenceSent, timed, let heard = watch.add(level: 0, seconds: seconds) else { return nil }
                 silenceSent = true
                 return heard
             }
@@ -299,8 +293,7 @@ enum Mic {
             lock.withLock {
                 guard !silenceSent else { return nil }
                 silenceSent = true
-                if watch != nil { return watch?.endStream() }
-                return heardSpeech
+                return watch.endStream()
             }
         }
     }
@@ -524,8 +517,7 @@ enum Mic {
         }
         var converter: AVAudioConverter?
         if let analyzerFormat {
-            guard let made = AVAudioConverter(from: inputFormat, to: analyzerFormat) else { throw Failure.noConverter }
-            made.primeMethod = .none
+            guard let made = makeConverter(from: inputFormat, to: analyzerFormat) else { throw Failure.noConverter }
             converter = made
         }
         let feed = feeder(recording, converter: converter, input: recording.lock.withLock { recording.input }, levels: levels,
@@ -536,17 +528,7 @@ enum Mic {
         }
         try open(recording) {
             guard let engine else { return (nil, nil, nil, Tone.start(feed, seconds: toneSeconds)) }
-            let observer = observeConfigurationChange(of: engine, for: recording)
-            do {
-                engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { buffer, _ in feed(buffer) }
-                engine.prepare()
-                try engine.start()
-            } catch {
-                NotificationCenter.default.removeObserver(observer)
-                engine.inputNode.removeTap(onBus: 0)
-                engine.stop()
-                throw error
-            }
+            let observer = try startEngine(engine, format: inputFormat, for: recording, feed: feed)
             let stallTimer = watch != nil ? startStallWatch(for: recording) : nil
             return (engine, observer, stallTimer, nil)
         }
@@ -554,14 +536,7 @@ enum Mic {
     }
 
     /// Opens the input with `start` and keeps what it opened; a session mic.start no longer waits for opens nothing.
-    static func open(_ recording: Recording, _ start: () throws -> (engine: AVAudioEngine?, tone: DispatchSourceTimer?)) throws {
-        try open(recording) {
-            let (engine, tone) = try start()
-            return (engine, nil, nil, tone)
-        }
-    }
-
-    private static func open(_ recording: Recording,
+    static func open(_ recording: Recording,
                              _ start: () throws -> (engine: AVAudioEngine?, observer: NSObjectProtocol?,
                                                     stallTimer: DispatchSourceTimer?, tone: DispatchSourceTimer?)) throws {
         guard isCurrent(recording) else { throw CancellationError() }
@@ -585,6 +560,29 @@ enum Mic {
         let feed = Feed(converter: converter, input: input, levels: levels, watch: watch)
         recording.lock.withLock { recording.feed = feed }
         return { buffer in feed.process(buffer, for: recording) }
+    }
+
+    private static func makeConverter(from input: AVAudioFormat, to output: AVAudioFormat) -> AVAudioConverter? {
+        let converter = AVAudioConverter(from: input, to: output)
+        converter?.primeMethod = .none
+        return converter
+    }
+
+    /// Taps `engine`'s input into `feed` and starts it; the configuration observer it returns is the caller's to remove.
+    private static func startEngine(_ engine: AVAudioEngine, format: AVAudioFormat, for recording: Recording,
+                                    feed: @escaping (AVAudioPCMBuffer) -> Void) throws -> NSObjectProtocol {
+        let observer = observeConfigurationChange(of: engine, for: recording)
+        do {
+            engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in feed(buffer) }
+            engine.prepare()
+            try engine.start()
+        } catch {
+            NotificationCenter.default.removeObserver(observer)
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+            throw error
+        }
+        return observer
     }
 
     private static func observeConfigurationChange(of engine: AVAudioEngine, for recording: Recording) -> NSObjectProtocol {
@@ -636,23 +634,12 @@ enum Mic {
             guard newFormat.sampleRate > 0, newFormat.channelCount > 0 else { return nil }
             var newConverter: AVAudioConverter?
             if let analyzerFormat {
-                guard let made = AVAudioConverter(from: newFormat, to: analyzerFormat) else { return nil }
-                made.primeMethod = .none
+                guard let made = makeConverter(from: newFormat, to: analyzerFormat) else { return nil }
                 newConverter = made
             }
             feed.setConverter(newConverter)
-            let newObserver = observeConfigurationChange(of: newEngine, for: recording)
-            do {
-                newEngine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: newFormat) { buffer, _ in
-                    feed.process(buffer, for: recording)
-                }
-                newEngine.prepare()
-                try newEngine.start()
-            } catch {
-                NotificationCenter.default.removeObserver(newObserver)
-                newEngine.inputNode.removeTap(onBus: 0)
-                newEngine.stop()
-                throw error
+            let newObserver = try startEngine(newEngine, format: newFormat, for: recording) { buffer in
+                feed.process(buffer, for: recording)
             }
             return (newEngine, newObserver, newConverter)
         }
@@ -746,7 +733,15 @@ enum Mic {
 
     /// Closes the input and the analyzer without waiting for a transcript; safe to call more than once.
     private static func teardown(_ recording: Recording) {
-        let (engine, observer, stallTimer, tone, analyzer, input) = recording.lock.withLock { () -> (AVAudioEngine?, NSObjectProtocol?, DispatchSourceTimer?, DispatchSourceTimer?, SpeechAnalyzer?, AsyncStream<AnalyzerInput>.Continuation?) in
+        let (analyzer, input, _, _) = stopInput(recording)
+        input?.finish()
+        if let analyzer { Task.detached { await analyzer.cancelAndFinishNow() } }
+    }
+
+    /// Stops the audio and takes the session's analyzer, its input, the transcript task and when the input opened.
+    private static func stopInput(_ recording: Recording)
+        -> (SpeechAnalyzer?, AsyncStream<AnalyzerInput>.Continuation?, Task<String, Never>?, TimeInterval) {
+        let (engine, observer, stallTimer, tone, analyzer, input, text, startedAt) = recording.lock.withLock {
             defer {
                 recording.engine = nil
                 recording.observer = nil
@@ -754,14 +749,14 @@ enum Mic {
                 recording.tone = nil
                 recording.analyzer = nil
                 recording.input = nil
+                recording.text = nil
                 recording.running = false
             }
-            return (recording.engine, recording.observer, recording.stallTimer, recording.tone, recording.analyzer, recording.input)
+            return (recording.engine, recording.observer, recording.stallTimer, recording.tone, recording.analyzer, recording.input, recording.text, recording.startedAt)
         }
         recording.signalStop()
         stopAudio(engine, observer, stallTimer, tone)
-        input?.finish()
-        if let analyzer { Task.detached { await analyzer.cancelAndFinishNow() } }
+        return (analyzer, input, text, startedAt)
     }
 
     private static func stopAudio(_ engine: AVAudioEngine?, _ observer: NSObjectProtocol?,
@@ -785,21 +780,7 @@ enum Mic {
             return true
         }
         guard taken else { return notRecording }
-        let (engine, observer, stallTimer, tone, analyzer, input, text, startedAt) = recording.lock.withLock {
-            defer {
-                recording.engine = nil
-                recording.observer = nil
-                recording.stallTimer = nil
-                recording.tone = nil
-                recording.analyzer = nil
-                recording.input = nil
-                recording.text = nil
-                recording.running = false
-            }
-            return (recording.engine, recording.observer, recording.stallTimer, recording.tone, recording.analyzer, recording.input, recording.text, recording.startedAt)
-        }
-        recording.signalStop()
-        stopAudio(engine, observer, stallTimer, tone)
+        let (analyzer, input, text, startedAt) = stopInput(recording)
         let duration = Int(((ProcessInfo.processInfo.systemUptime - startedAt) * 1000).rounded())
         input?.finish()
         var said = ""

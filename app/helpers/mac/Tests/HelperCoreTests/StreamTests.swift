@@ -338,10 +338,11 @@ final class StreamTests: XCTestCase {
 
     func testAWindowThatResizesWhileItsPictureEncodesDropsItAndSendsTheNext() throws {
         let capture = FakeCapture(), encoder = HeldKeyFrames()
-        let stream = stream(capture, tick: 60, encoder: encoder)
+        let stream = stream(capture, tick: 0.05, encoder: encoder)
         XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11, "video": true]))
         capture.show(try videoSample())
         resize(11)
+        XCTAssertTrue(eventually(2) { capture.windows.count == 2 }, "the window check saw the resize")
         encoder.answer(.encoded(Data("old size".utf8)))
         XCTAssertFalse(events.wait(for: 1, 0.3), "the picture of the old size went")
         capture.show(try videoSample())

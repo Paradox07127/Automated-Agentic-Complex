@@ -152,17 +152,12 @@ enum AccessibilitySwitch {
 
 /// The events `control.act` posts for its mouse actions, `key` and typed text, each marked so that `input.watch` skips it.
 /// Posted to the target's process, they leave the pointer where the user has it. Under AC_HELPER_INPUT_RECORD they are
-/// written to stderr and kept in `recorded` instead of posted: the tests' switch, so that no test sends input into the
-/// user's session.
+/// written to stderr instead of posted: the tests' switch, so that no test sends input into the user's session.
 enum ControlInput {
     static let scrollLimit = 600
     /// UTF-16 units one typed event carries, CGEventKeyboardSetUnicodeString's most.
     static let typedUnits = 20
     static var record = ProcessInfo.processInfo.environment["AC_HELPER_INPUT_RECORD"] != nil
-    private static let lock = NSLock()
-    private static var kept: [CGEvent] = []
-
-    static var recorded: [CGEvent] { lock.withLock { kept } }
 
     static func clampScroll(_ deltaY: Int) -> Int { max(-scrollLimit, min(scrollLimit, deltaY)) }
 
@@ -291,7 +286,6 @@ enum ControlInput {
             + "keycode=\(event.getIntegerValueField(.keyboardEventKeycode)) flags=\(event.flags.rawValue) "
             + "marker=\(event.getIntegerValueField(.eventSourceUserData)) pid=\(pid)\n"
         FileHandle.standardError.write(Data(line.utf8))
-        lock.withLock { kept.append(event) }
     }
 }
 
@@ -370,10 +364,9 @@ enum Control {
     /// The tests' switch: secure event input is a session-wide state they do not turn on.
     static var secureInputOn: () -> Bool = { IsSecureEventInputEnabled() }
 
-    private static func fail(_ code: String, _ message: String) -> Outcome { .failure(code: code, message: message) }
-    private static let stale = fail("stale_snapshot", "no live snapshot has that id; observe again")
-    private static let secureInput = fail("secure_input", "secure event input is on")
-    private static let cancelledOutcome = fail("cancelled", "the request was cancelled")
+    private static let stale = Outcome.failure(code: "stale_snapshot", message: "no live snapshot has that id; observe again")
+    private static let secureInput = Outcome.failure(code: "secure_input", message: "secure event input is on")
+    private static let cancelledOutcome = Outcome.failure(code: "cancelled", message: "the request was cancelled")
     private static let timedOut = Outcome.failure(code: "timeout", message: "the app did not answer within its AX limit", retryable: true)
 
     /// The window as it is on screen now; nil when it is gone, belongs to another process or is not a normal window.
@@ -382,12 +375,6 @@ enum Control {
         let app = NSRunningApplication(processIdentifier: pid)
         return ControlTarget(pid: pid, appId: app?.bundleIdentifier ?? "", windowId: windowId, bounds: window.bounds,
                              launchedAt: app?.launchDate?.timeIntervalSince1970 ?? 0)
-    }
-
-    /// The target's AX window: the one window whose frame is within 2 points of its bounds.
-    static func axWindow(_ reader: AXReader, _ target: ControlTarget) -> AXUIElement? {
-        let windows = reader.elements(reader.app(), kAXWindowsAttribute)
-        return AXRules.matchWindow(frames: windows.map { reader.frame($0) }, target: target.bounds).map { windows[$0] }
     }
 
     /// A startup sample can only end a wait. It never becomes a snapshot or grants an input.
@@ -402,7 +389,7 @@ enum Control {
 
     private static func page(_ target: ControlTarget, until deadline: Date, cancelled: () -> Bool) -> Page? {
         let reader = AXReader(pid: target.pid, limit: AX.probe, deadline: deadline)
-        guard let window = axWindow(reader, target),
+        guard let window = reader.window(matching: target.bounds),
               let active = reader.value(reader.app(), kAXFrontmostAttribute) as? Bool else { return nil }
         let focus = reader.element(reader.app(), kAXFocusedUIElementAttribute)
         guard !active || focus != nil else { return nil }
@@ -453,14 +440,14 @@ enum Control {
     static func observe(_ params: [String: Any], cancelled: @escaping () -> Bool) -> Outcome {
         guard let lifetimeMs = JSON.int(params["lifetime_ms"]),
               (C12Ops.Limits.controlObserveMinLifetimeMs...C12Ops.Limits.controlObserveMaxLifetimeMs).contains(lifetimeMs) else {
-            return fail("bad_request", "lifetime_ms must be \(C12Ops.Limits.controlObserveMinLifetimeMs) to \(C12Ops.Limits.controlObserveMaxLifetimeMs)")
+            return .failure(code: "bad_request", message: "lifetime_ms must be \(C12Ops.Limits.controlObserveMinLifetimeMs) to \(C12Ops.Limits.controlObserveMaxLifetimeMs)")
         }
         guard AX.trusted else { return AX.denied }
         let text = flag(params, "include_text"), image = flag(params, "include_image")
         if image && !ScreenGrant.granted { return ScreenGrant.denied }
         guard let pid = JSON.int(params["pid"]).flatMap(Int32.init(exactly:)),
               var target = target(pid: pid, windowId: JSON.int(params["window_id"])!) else {
-            return fail("window_gone", "that process has no such window on screen")
+            return .failure(code: "window_gone", message: "that process has no such window on screen")
         }
         guard !secureInputOn() else { return secureInput }
         let begin = ProcessInfo.processInfo.systemUptime
@@ -477,7 +464,7 @@ enum Control {
             guard !secureInputOn() else { return secureInput }
             guard let current = self.target(pid: pid, windowId: target.windowId), current.appId == target.appId,
                   current.launchedAt == target.launchedAt else {
-                return fail("window_gone", "the requested window changed during startup")
+                return .failure(code: "window_gone", message: "the requested window changed during startup")
             }
             // A new window may finish its opening animation while AX starts. Read its actual bounds.
             // The host still rejects a changed frame before publishing any snapshot for live control.
@@ -487,8 +474,8 @@ enum Control {
         let young = self.young(target.launchedAt)
         let deadline = walkDeadline(young: young)
         let first = AXReader(pid: pid, limit: young ? youngWait : AX.probe, deadline: deadline)
-        guard let window = axWindow(first, target) else {
-            return first.timedOut ? AX.timeout(young ? youngWait : AX.probe) : fail("window_gone", "no AX window of the app matches that window")
+        guard let window = first.window(matching: target.bounds) else {
+            return first.timedOut ? AX.timeout(young ? youngWait : AX.probe) : .failure(code: "window_gone", message: "no AX window of the app matches that window")
         }
         let probe = AXReader(pid: pid, limit: AX.probe, deadline: Date().addingTimeInterval(afterSeconds))
         let focus = probe.element(probe.app(), kAXFocusedUIElementAttribute)
@@ -550,10 +537,10 @@ enum Control {
                 // A password sheet may have taken the focus while the capture ran.
                 guard !secureInputOn() else { return secureInput }
                 guard let encoded = Capture.encode(picture, jpeg: false, maxLongSide: nil) else {
-                    return fail("internal", "the window image could not be encoded")
+                    return .failure(code: "internal", message: "the window image could not be encoded")
                 }
                 guard encoded.data.count <= C12Ops.Limits.controlObserveImageBytes else {
-                    return fail("too_large", "the window image has \(encoded.data.count) bytes, over \(C12Ops.Limits.controlObserveImageBytes)")
+                    return .failure(code: "too_large", message: "the window image has \(encoded.data.count) bytes, over \(C12Ops.Limits.controlObserveImageBytes)")
                 }
                 result["image"] = ["format": "png", "width": encoded.width, "height": encoded.height,
                                    "data": encoded.data.base64EncodedString()]
@@ -689,70 +676,70 @@ enum Control {
         let action = params["action"] as? String ?? ""
         switch action {
         case "press":
-            if params["element_id"] == nil { return fail("element_required", "press needs an element_id from the snapshot") }
+            if params["element_id"] == nil { return .failure(code: "element_required", message: "press needs an element_id from the snapshot") }
         case "set_value", "type":
-            if params["element_id"] == nil { return fail("element_required", "\(action) needs an element_id from the snapshot") }
+            if params["element_id"] == nil { return .failure(code: "element_required", message: "\(action) needs an element_id from the snapshot") }
             guard let text = params["text"] as? String, text.utf8.count <= C12Ops.Limits.controlActTextBytes else {
-                return fail("invalid_text", "\(action) needs a text of at most \(C12Ops.Limits.controlActTextBytes) bytes")
+                return .failure(code: "invalid_text", message: "\(action) needs a text of at most \(C12Ops.Limits.controlActTextBytes) bytes")
             }
         case "insert_text":
             guard let text = params["text"] as? String, !text.isEmpty, text.utf8.count <= C12Ops.Limits.controlActTextBytes else {
-                return fail("invalid_text", "insert_text needs a text of 1 to \(C12Ops.Limits.controlActTextBytes) bytes")
+                return .failure(code: "invalid_text", message: "insert_text needs a text of 1 to \(C12Ops.Limits.controlActTextBytes) bytes")
             }
         case "key":
-            guard let key = params["key"] as? String else { return fail("invalid_key", "key needs a key name") }
+            guard let key = params["key"] as? String else { return .failure(code: "invalid_key", message: "key needs a key name") }
             let modifiers = params["modifiers"] as? [String] ?? []
-            guard Set(modifiers).count == modifiers.count else { return fail("invalid_key", "key names a modifier twice") }
+            guard Set(modifiers).count == modifiers.count else { return .failure(code: "invalid_key", message: "key names a modifier twice") }
             if let entry = ControlKeys.refusal(key, modifiers) {
-                return fail("action_refused", "\((modifiers + [key]).joined(separator: "+")) is refused as \(entry): it acts outside the target window")
+                return .failure(code: "action_refused", message: "\((modifiers + [key]).joined(separator: "+")) is refused as \(entry): it acts outside the target window")
             }
         case "select":
-            if params["element_id"] == nil { return fail("element_required", "select needs an element_id from the snapshot") }
+            if params["element_id"] == nil { return .failure(code: "element_required", message: "select needs an element_id from the snapshot") }
             let byText = params["text"] != nil, byRange = params["start"] != nil || params["length"] != nil
             guard byText != byRange, byText ? (params["text"] as? String)?.isEmpty == false : params["start"] != nil && params["length"] != nil else {
-                return fail("invalid_range", "select needs a non-empty text, or start and length")
+                return .failure(code: "invalid_range", message: "select needs a non-empty text, or start and length")
             }
         case "drag":
             guard ["x", "y", "to_x", "to_y"].allSatisfy({ JSON.number(params[$0])?.isFinite == true }) else {
-                return fail("invalid_point", "drag needs x, y, to_x and to_y in the window")
+                return .failure(code: "invalid_point", message: "drag needs x, y, to_x and to_y in the window")
             }
         default:
             guard JSON.number(params["x"])?.isFinite == true, JSON.number(params["y"])?.isFinite == true else {
-                return fail("invalid_point", "\(action) needs x and y in the window")
+                return .failure(code: "invalid_point", message: "\(action) needs x and y in the window")
             }
-            if action == "scroll" && JSON.int(params["delta_y"]) == nil { return fail("invalid_scroll", "scroll needs an integer delta_y") }
+            if action == "scroll" && JSON.int(params["delta_y"]) == nil { return .failure(code: "invalid_scroll", message: "scroll needs an integer delta_y") }
         }
         return nil
     }
 
     /// The snapshot's element after the checks `control.act` and `control.read` share: it exists, it is in the target's
     /// window, which has not moved, and it is no password field.
-    private static func element(_ snapshot: ControlSnapshots.Snapshot, _ id: String, _ reader: AXReader) -> Result<AXUIElement, Failure> {
+    private static func element(_ snapshot: ControlSnapshots.Snapshot, _ id: String, _ reader: AXReader)
+        -> Result<(element: AXUIElement, window: AXUIElement), OutcomeError> {
         guard target(pid: snapshot.target.pid, windowId: snapshot.target.windowId) == snapshot.target else {
-            return .failure(Failure(fail("target_changed", "the window moved, changed or closed since the snapshot")))
+            return .failure(OutcomeError(outcome: .failure(code: "target_changed", message: "the window moved, changed or closed since the snapshot")))
         }
-        guard let element = snapshot.elements[id] else { return .failure(Failure(fail("element_gone", "the snapshot has no such element"))) }
+        guard let element = snapshot.elements[id] else { return .failure(OutcomeError(outcome: .failure(code: "element_gone", message: "the snapshot has no such element"))) }
         let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
                                             kAXWindowAttribute])
         guard let role = v[0] as? String else {
-            return .failure(Failure(reader.timedOut ? timedOut : fail("element_gone", "the element no longer exists")))
+            return .failure(OutcomeError(outcome: reader.timedOut ? timedOut : .failure(code: "element_gone", message: "the element no longer exists")))
         }
-        guard let window = axWindow(reader, snapshot.target) else {
-            return .failure(Failure(reader.timedOut ? timedOut : fail("target_changed", "the window has no AX window now")))
+        guard let window = reader.window(matching: snapshot.target.bounds) else {
+            return .failure(OutcomeError(outcome: reader.timedOut ? timedOut : .failure(code: "target_changed", message: "the window has no AX window now")))
         }
-        let owner = v[4].flatMap { CFGetTypeID($0) == AXUIElementGetTypeID() ? ($0 as! AXUIElement) : nil }
-        let belongs = role == "AXWindow" ? CFEqual(element, window) : owner.map { CFEqual($0, window) } ?? false
-        guard belongs else { return .failure(Failure(fail("target_changed", "the element left the snapshot's window"))) }
+        guard inWindow(element, role: role, owner: v[4], window) else { return .failure(OutcomeError(outcome: .failure(code: "target_changed", message: "the element left the snapshot's window"))) }
         guard !AXRules.isSecure(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String) else {
-            return .failure(Failure(fail("secure_element", "the element is a password field")))
+            return .failure(OutcomeError(outcome: .failure(code: "secure_element", message: "the element is a password field")))
         }
-        return .success(element)
+        return .success((element, window))
     }
 
-    struct Failure: Error {
-        let outcome: Outcome
-
-        init(_ outcome: Outcome) { self.outcome = outcome }
+    /// `element`, whose role and AXWindow are `role` and `owner`, is `window` or in it.
+    private static func inWindow(_ element: AXUIElement, role: String?, owner: CFTypeRef?, _ window: AXUIElement) -> Bool {
+        if role == "AXWindow" { return CFEqual(element, window) }
+        guard let owner, CFGetTypeID(owner) == AXUIElementGetTypeID() else { return false }
+        return CFEqual(owner, window)
     }
 
     static func act(_ params: [String: Any], _ request: Request) -> Outcome {
@@ -768,91 +755,98 @@ enum Control {
         let target = snapshot.target
         let reader = AXReader(pid: target.pid, limit: AX.text)
         var element: AXUIElement?
+        let window: AXUIElement
         if let id = params["element_id"] as? String {
             switch self.element(snapshot, id, reader) {
             case let .failure(failure): return failure.outcome
-            case let .success(found): element = found
+            case let .success(found):
+                element = found.element
+                window = found.window
             }
-        } else if self.target(pid: target.pid, windowId: target.windowId) != target {
-            return fail("target_changed", "the window moved, changed or closed since the snapshot")
+        } else {
+            guard self.target(pid: target.pid, windowId: target.windowId) == target else {
+                return .failure(code: "target_changed", message: "the window moved, changed or closed since the snapshot")
+            }
+            guard let found = reader.window(matching: target.bounds) else {
+                return reader.timedOut ? timedOut : .failure(code: "target_changed", message: "the window has no AX window now")
+            }
+            window = found
         }
         let action = params["action"] as! String
         if flag(params, "streaming") {
-            guard let window = axWindow(reader, target), Foreground.inFront(target, window) else {
-                return fail("target_changed", "the shared window is no longer in front")
+            guard Foreground.inFront(target, window) else {
+                return .failure(code: "target_changed", message: "the shared window is no longer in front")
             }
             // macOS does not expose an arbitrary other process's NSTextInputClient. Respect visible candidates,
             // including those above our own layer. This read asks for neither titles nor composition text.
             let windows = Windows.onScreen(titles: false)
             if AXRules.choosingText(windows, pids: AXOps.inputMethodPids(windows), over: target.bounds) {
-                return fail("composition_active", "finish choosing text in the input method first")
+                return .failure(code: "composition_active", message: "finish choosing text in the input method first")
             }
         }
         switch action {
         case "press":
-            guard let element else { return fail("element_required", "press needs an element_id from the snapshot") }
+            let element = element!
             AXUIElementSetMessagingTimeout(element, 0.15)
             var names: CFArray?
             _ = AXUIElementCopyActionNames(element, &names)
             let name = pressAction((names as? [String]) ?? []) ?? kAXPressAction
             // A control that sends its action to the keyboard focus (a format bar's) does nothing in an app that is not active.
-            if let refused = forward(target, reader, request, raise: !flag(params, "streaming")) { return refused }
+            if let refused = front(target, window, request, raise: !flag(params, "streaming"), clear: nil) { return refused }
             return perform(request) {
                 guard AXUIElementPerformAction(element, name as CFString) == .success else {
-                    return fail("action_refused", "the element did not take \(name)")
+                    return .failure(code: "action_refused", message: "the element did not take \(name)")
                 }
                 return .success(["effect": "unverifiable"])
             }
         case "set_value", "type":
-            guard let element else { return fail("element_required", "\(action) needs an element_id from the snapshot") }
+            let element = element!
             let text = params["text"] as! String
-            var settable = DarwinBoolean(false)
-            guard AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &settable) == .success, settable.boolValue else {
-                return fail("action_refused", "the element's AXValue cannot be set")
+            guard settable(element, kAXValueAttribute) else {
+                return .failure(code: "action_refused", message: "the element's AXValue cannot be set")
             }
             let confirm = confirms(role: reader.string(element, kAXRoleAttribute), actions: actionNames(element, reader))
-            if confirm, let refused = forward(target, reader, request, raise: !flag(params, "streaming")) { return refused }
+            if confirm, let refused = front(target, window, request, raise: !flag(params, "streaming"), clear: nil) { return refused }
             return perform(request) {
                 // The app takes a confirmed value only from the box being edited, which is the one with the keyboard focus.
                 if confirm && !focused(element, reader) {
                     AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
                     guard focused(element, reader) else {
-                        return fail("action_refused", "the combo box takes a value only with the keyboard focus, which AX cannot give it; click it first")
+                        return .failure(code: "action_refused", message: "the combo box takes a value only with the keyboard focus, which AX cannot give it; click it first")
                     }
                 }
                 guard AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, text as CFString) == .success else {
-                    return fail("action_refused", "the element did not take the text")
+                    return .failure(code: "action_refused", message: "the element did not take the text")
                 }
                 if confirm && AXUIElementPerformAction(element, kAXConfirmAction as CFString) != .success {
-                    return fail("action_refused", "the element took the text but not AXConfirm")
+                    return .failure(code: "action_refused", message: "the element took the text but not AXConfirm")
                 }
                 return .success(["effect": reader.string(element, kAXValueAttribute) == text ? "confirmed" : "unverifiable"])
             }
         case "select":
-            guard let element else { return fail("element_required", "select needs an element_id from the snapshot") }
-            return select(element, params, reader, request)
+            return select(element!, params, reader, request)
         case "key", "insert_text":
-            return keyboard(action, element, params, target, reader, request)
+            return keyboard(action, element, params, target, window, reader, request)
         default:
             let ends = action == "drag" ? [("x", "y"), ("to_x", "to_y")] : [("x", "y")]
             var points: [CGPoint] = []
             for (x, y) in ends {
                 let local = CGPoint(x: JSON.number(params[x])!, y: JSON.number(params[y])!)
                 guard CGRect(origin: .zero, size: target.bounds.size).contains(local) else {
-                    return fail("invalid_point", "the point is outside the window")
+                    return .failure(code: "invalid_point", message: "the point is outside the window")
                 }
                 points.append(CGPoint(x: target.bounds.minX + local.x, y: target.bounds.minY + local.y))
             }
-            if let refused = forward(target, reader, request, raise: !flag(params, "streaming"),
-                                     clear: { points.allSatisfy { hits($0, target, reader) } }) { return refused }
-            let window = target.windowId, origin = target.bounds.origin
-            let events = action == "drag" ? ControlInput.drag(from: points[0], to: points[1], window: window, origin: origin)
-                : ControlInput.events(action, at: points[0], deltaY: JSON.int(params["delta_y"]) ?? 0, window: window, origin: origin)
-            guard let events else { return fail("internal", "the input events could not be made") }
+            if let refused = front(target, window, request, raise: !flag(params, "streaming"),
+                                   clear: { points.allSatisfy { hits($0, target, window, reader) } }) { return refused }
+            let windowId = target.windowId, origin = target.bounds.origin
+            let events = action == "drag" ? ControlInput.drag(from: points[0], to: points[1], window: windowId, origin: origin)
+                : ControlInput.events(action, at: points[0], deltaY: JSON.int(params["delta_y"]) ?? 0, window: windowId, origin: origin)
+            guard let events else { return .failure(code: "internal", message: "the input events could not be made") }
             let gap = action == "drag" ? TimeInterval(C12Ops.Limits.controlActDragMs) / 1000 / TimeInterval(events.count - 1) : 0
             return perform(request) {
                 guard ControlInput.post(events, to: target.pid, gap: gap, stop: action == "drag" ? request.cancelled : { false }) else {
-                    return fail("cancelled", "the drag was cancelled part way; its button was let go where it was")
+                    return .failure(code: "cancelled", message: "the drag was cancelled part way; its button was let go where it was")
                 }
                 return .success(["effect": "unverifiable"])
             }
@@ -876,18 +870,16 @@ enum Control {
     /// select: the element's AXSelectedTextRange set to the range, confirmed when it reads back the same. An element
     /// without a settable range or a text value is `unsupported_action`; no drag stands in for it.
     private static func select(_ element: AXUIElement, _ params: [String: Any], _ reader: AXReader, _ request: Request) -> Outcome {
-        var settable = DarwinBoolean(false)
-        guard AXUIElementIsAttributeSettable(element, kAXSelectedTextRangeAttribute as CFString, &settable) == .success, settable.boolValue,
-              let value = reader.string(element, kAXValueAttribute) else {
-            return fail("unsupported_action", "the element has no text whose selection can be set")
+        guard settable(element, kAXSelectedTextRangeAttribute), let value = reader.string(element, kAXValueAttribute) else {
+            return .failure(code: "unsupported_action", message: "the element has no text whose selection can be set")
         }
         guard let range = textRange(value, start: JSON.int(params["start"]), length: JSON.int(params["length"]), text: params["text"] as? String)
-        else { return fail("invalid_range", "the element's text has no such range") }
+        else { return .failure(code: "invalid_range", message: "the element's text has no such range") }
         var wanted = CFRange(location: range.location, length: range.length)
-        guard let ax = AXValueCreate(.cfRange, &wanted) else { return fail("internal", "the range could not be made") }
+        guard let ax = AXValueCreate(.cfRange, &wanted) else { return .failure(code: "internal", message: "the range could not be made") }
         return perform(request) {
             guard AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, ax) == .success else {
-                return fail("action_refused", "the element did not take the selection")
+                return .failure(code: "action_refused", message: "the element did not take the selection")
             }
             var now = CFRange()
             let back = reader.value(element, kAXSelectedTextRangeAttribute)
@@ -901,21 +893,21 @@ enum Control {
     /// can be set, which replaces the selection and touches no clipboard; else, as key, as events to the window brought
     /// in front, with its focus moved to the element first.
     private static func keyboard(_ action: String, _ element: AXUIElement?, _ params: [String: Any], _ target: ControlTarget,
-                                 _ reader: AXReader, _ request: Request) -> Outcome {
+                                 _ window: AXUIElement, _ reader: AXReader, _ request: Request) -> Outcome {
         let text = params["text"] as? String ?? ""
         let events = action == "key" ? ControlInput.key(params["key"] as! String, modifiers: params["modifiers"] as? [String] ?? [])
             : ControlInput.typing(text)
-        guard let events else { return fail("internal", "the input events could not be made") }
+        guard let events else { return .failure(code: "internal", message: "the input events could not be made") }
         // An Electron editor's accessibility text area is a projection. Its selected-text setter
         // can return success without changing the document. Use the focused app's input events once.
         let app = NSRunningApplication(processIdentifier: target.pid)
         let projected = action == "insert_text" && AccessibilitySwitch.kind(bundleId: target.appId, bundleURL: app?.bundleURL) == .electron
         return keyboard(action, text, element, KeyboardSteps(
-            focus: { focus(target, reader) },
+            focus: { focus(window, reader) },
             insertable: { !(projected && reader.string($0, kAXRoleAttribute) == kAXTextAreaRole)
                 && settable($0, kAXSelectedTextAttribute) },
             insert: { insert(text, into: $0, reader, request) },
-            forward: { forward(target, reader, request, raise: !flag(params, "streaming")) },
+            forward: { front(target, window, request, raise: !flag(params, "streaming"), clear: nil) },
             moveFocus: { AXUIElementSetAttributeValue($0, kAXFocusedAttribute as CFString, kCFBooleanTrue) },
             focused: { reader.element(reader.app(), kAXFocusedUIElementAttribute) },
             parent: { reader.element($0, kAXParentAttribute) },
@@ -925,10 +917,7 @@ enum Control {
                 return v[0] == nil || AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String,
                                                        description: v[3] as? String)
             },
-            post: {
-                guard let window = axWindow(reader, target) else { return fail("target_changed", "the window has no AX window now") }
-                return postKeys(events, to: target.pid, inFront: { Foreground.inFront(target, window) })
-            }), request)
+            post: { postKeys(events, to: target.pid, inFront: { Foreground.inFront(target, window) }) }), request)
     }
 
     /// `events`, key downs and ups in pairs, posted to `pid` while `inFront` holds before each key; nil once all went.
@@ -939,18 +928,18 @@ enum Control {
             return posted % 2 == 1 && !inFront()
         })
         if all { return nil }
-        return fail("target_changed", "the window left the front while typing; \((posted - 1) / 2) of \(events.count / 2) keys went out")
+        return .failure(code: "target_changed", message: "the window left the front while typing; \((posted - 1) / 2) of \(events.count / 2) keys went out")
     }
 
     /// The AX steps of `keyboard`, over `Node` so that tests can take them on a made-up window.
     struct KeyboardSteps<Node> {
         /// The app's keyboard focus after the checks a key or typed text needs (`focus`).
-        let focus: () -> Result<Node?, Failure>
+        let focus: () -> Result<Node?, OutcomeError>
         /// The element's AXSelectedText can be set.
         let insertable: (Node) -> Bool
         /// The text goes in as the element's AXSelectedText.
         let insert: (Node) -> Outcome
-        /// Nil once the target's window is in front (`forward`).
+        /// Nil once the target's window is in front (`front`).
         let forward: () -> Outcome?
         let moveFocus: (Node) -> Void
         /// The app's keyboard focus as it is.
@@ -978,13 +967,13 @@ enum Control {
         case let .failure(failure): return failure.outcome
         case let .success(focus):
             if action == "insert_text" && element == nil {
-                guard let focus else { return fail("element_required", "insert_text needs an element_id or a focused control") }
+                guard let focus else { return .failure(code: "element_required", message: "insert_text needs an element_id or a focused control") }
                 if steps.insertable(focus) { return steps.insert(focus) }
             }
         }
         // A typed line break is a Return key, which can send a form or a message.
         if action == "insert_text" && text.unicodeScalars.contains(where: { $0 == "\n" || $0 == "\r" }) {
-            return fail("action_refused", "multi-line text goes in only as the field's value")
+            return .failure(code: "action_refused", message: "multi-line text goes in only as the field's value")
         }
         return perform(request) {
             if let element {
@@ -1004,10 +993,10 @@ enum Control {
         for _ in 0..<64 {
             guard let current = node else { break }
             if current == element { return nil }
-            if secure(current) { return fail("secure_element", "the keyboard focus went to a password field") }
+            if secure(current) { return .failure(code: "secure_element", message: "the keyboard focus went to a password field") }
             node = parent(current)
         }
-        return fail("action_refused", "the element did not take the keyboard focus")
+        return .failure(code: "action_refused", message: "the element did not take the keyboard focus")
     }
 
     /// The app's keyboard focus is `element` or inside it.
@@ -1022,25 +1011,16 @@ enum Control {
         role == kAXComboBoxRole && actions.contains(kAXConfirmAction)
     }
 
-    /// nil once the target's window is the key window of the app in front, brought there if need be and `raise` allows,
-    /// and `clear` (that nothing covers the action's points) holds; else why the action does not go.
-    private static func forward(_ target: ControlTarget, _ reader: AXReader, _ request: Request, raise: Bool,
-                                clear: (() -> Bool)? = nil) -> Outcome? {
-        guard let window = axWindow(reader, target) else {
-            return reader.timedOut ? timedOut : fail("target_changed", "the window has no AX window now")
-        }
-        return front(target, window, request, raise: raise, clear: clear)
-    }
-
-    /// `forward` once the target's AX window is found.
+    /// nil once the target's AX window `window` is the key window of the app in front, brought there if need be and `raise`
+    /// allows, and `clear` (that nothing covers the action's points) holds; else why the action does not go.
     static func front(_ target: ControlTarget, _ window: AXUIElement, _ request: Request, raise: Bool, clear: (() -> Bool)?) -> Outcome? {
         guard !request.cancelled() else { return cancelledOutcome }
         let there = raise ? Foreground.bring(target, window, request, clear: clear ?? { true })
             : Foreground.inFront(target, window) && (clear?() ?? true)
         if there { return nil }
         if request.cancelled() { return cancelledOutcome }
-        return clear != nil && Foreground.inFront(target, window) ? fail("occluded_target", "another window or element is at that point")
-            : fail("foreground_required", "the target window did not come to the front")
+        return clear != nil && Foreground.inFront(target, window) ? .failure(code: "occluded_target", message: "another window or element is at that point")
+            : .failure(code: "foreground_required", message: "the target window did not come to the front")
     }
 
     private static func settable(_ element: AXUIElement, _ attribute: String) -> Bool {
@@ -1062,7 +1042,7 @@ enum Control {
         let expected = known ? inserting(text, in: reader.string(element, kAXValueAttribute), at: selection) : nil
         return perform(request) {
             guard AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success else {
-                return fail("action_refused", "the element did not take the text")
+                return .failure(code: "action_refused", message: "the element did not take the text")
             }
             // A successful setter is not a readback, and retransmitting text could insert it twice.
             let confirmed = expected != nil && reader.string(element, kAXValueAttribute) == expected
@@ -1072,20 +1052,16 @@ enum Control {
 
     /// The app's keyboard focus after the checks a key or typed text needs: no password field, in the target's window;
     /// nil when nothing has it.
-    private static func focus(_ target: ControlTarget, _ reader: AXReader) -> Result<AXUIElement?, Failure> {
+    private static func focus(_ window: AXUIElement, _ reader: AXReader) -> Result<AXUIElement?, OutcomeError> {
         guard let focus = reader.element(reader.app(), kAXFocusedUIElementAttribute) else {
-            return reader.timedOut ? .failure(Failure(timedOut)) : .success(nil)
+            return reader.timedOut ? .failure(OutcomeError(outcome: timedOut)) : .success(nil)
         }
         let v = reader.attributes(focus, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXWindowAttribute])
         guard !AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String) else {
-            return .failure(Failure(fail("secure_element", "the keyboard focus is on a password field")))
+            return .failure(OutcomeError(outcome: .failure(code: "secure_element", message: "the keyboard focus is on a password field")))
         }
-        guard let window = axWindow(reader, target) else {
-            return .failure(Failure(reader.timedOut ? timedOut : fail("target_changed", "the window has no AX window now")))
-        }
-        let owner = v[4].flatMap { CFGetTypeID($0) == AXUIElementGetTypeID() ? ($0 as! AXUIElement) : nil }
-        guard (v[0] as? String) == "AXWindow" ? CFEqual(focus, window) : owner.map({ CFEqual($0, window) }) ?? false else {
-            return .failure(Failure(fail("foreground_required", "the keyboard focus is in another window")))
+        guard inWindow(focus, role: v[0] as? String, owner: v[4], window) else {
+            return .failure(OutcomeError(outcome: .failure(code: "foreground_required", message: "the keyboard focus is in another window")))
         }
         return .success(focus)
     }
@@ -1105,19 +1081,17 @@ enum Control {
     }
 
     /// The element at `point` is the target's window or in it, and no password field.
-    private static func hits(_ point: CGPoint, _ target: ControlTarget, _ reader: AXReader) -> Bool {
+    private static func hits(_ point: CGPoint, _ target: ControlTarget, _ window: AXUIElement, _ reader: AXReader) -> Bool {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, AX.probe)
         var hit: AXUIElement?
         var owner: pid_t = 0
         guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &hit) == .success, let hit,
-              AXUIElementGetPid(hit, &owner) == .success, owner == target.pid, let window = axWindow(reader, target) else { return false }
+              AXUIElementGetPid(hit, &owner) == .success, owner == target.pid else { return false }
         let v = reader.attributes(hit, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXWindowAttribute])
         let role = v[0] as? String
         guard !AXRules.isSecure(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String) else { return false }
-        if role == "AXWindow" { return CFEqual(hit, window) }
-        guard let owned = v[4], CFGetTypeID(owned) == AXUIElementGetTypeID() else { return false }
-        return CFEqual(owned, window)
+        return inWindow(hit, role: role, owner: v[4], window)
     }
 
     static func read(_ params: [String: Any], cancelled: @escaping () -> Bool) -> Outcome {
@@ -1127,7 +1101,7 @@ enum Control {
         switch element(snapshot, params["element_id"] as! String, reader) {
         case let .failure(failure):
             return failure.outcome
-        case let .success(element):
+        case let .success((element, _)):
             guard !cancelled() else { return cancelledOutcome }
             let v = reader.attributes(element, [kAXValueAttribute, kAXTitleAttribute])
             if reader.timedOut { return timedOut }

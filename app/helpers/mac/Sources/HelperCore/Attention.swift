@@ -151,17 +151,14 @@ enum Attention {
             let d = reader.describe(window)
             return (role, d.role, d.subrole)
         }
-        var ancestors: [(role: String?, subrole: String?)] = []
         var current = focused
         for _ in 0..<16 {
             guard let parent = reader.element(current, kAXParentAttribute) else { break }
             let d = reader.describe(parent)
-            ancestors.append((d.role, d.subrole))
-            if AXRules.focusWindow(ancestors: [(d.role, d.subrole)]) != nil { break }
+            if d.role == "AXWindow" || d.role == "AXSheet" { return (role, d.role, d.subrole) }
             current = parent
         }
-        guard let k = AXRules.focusWindow(ancestors: ancestors) else { return (role, nil, nil) }
-        return (role, ancestors[k].role, ancestors[k].subrole)
+        return (role, nil, nil)
     }
 
     /// Apps holding a display-sleep assertion; one held for another process counts for that process's app.
@@ -182,16 +179,9 @@ enum Attention {
 
     /// The pid itself or its nearest ancestor that is a regular (Dock) app.
     private static func appPid(_ pid: pid_t) -> pid_t? {
-        var p = pid
-        while p > 1 {
-            if NSRunningApplication(processIdentifier: p)?.activationPolicy == .regular { return p }
-            var info = kinfo_proc()
-            var size = MemoryLayout<kinfo_proc>.stride
-            var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, p]
-            guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0, info.kp_eproc.e_ppid != p else { return nil }
-            p = info.kp_eproc.e_ppid
-        }
-        return nil
+        guard pid > 1 else { return nil }
+        if NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular { return pid }
+        return Apps.ancestor(of: pid) { $0.activationPolicy == .regular }?.processIdentifier
     }
 
     /// The pid's share of GPU time since the previous read, 0...1; nil on the first read for a pid. A read less than
@@ -366,11 +356,10 @@ enum Devices {
 
 /// `input.modifiers`.
 enum Modifiers {
-    static func read(_ params: [String: Any]) -> Outcome { .success(json(CGEventSource.flagsState(.combinedSessionState))) }
-
-    static func json(_ flags: CGEventFlags) -> [String: Any] {
-        ["alt": flags.contains(.maskAlternate), "shift": flags.contains(.maskShift), "control": flags.contains(.maskControl),
-         "meta": flags.contains(.maskCommand)]
+    static func read(_ params: [String: Any]) -> Outcome {
+        let flags = CGEventSource.flagsState(.combinedSessionState)
+        return .success(["alt": flags.contains(.maskAlternate), "shift": flags.contains(.maskShift),
+                         "control": flags.contains(.maskControl), "meta": flags.contains(.maskCommand)])
     }
 }
 
@@ -409,12 +398,7 @@ enum Browser {
     /// Without it, a browser that does not answer in 2 s reads as one that is not running: a hung app never answers,
     /// and the op this runs in would never return.
     static func permission(_ appId: String, ask: Bool) -> OSStatus {
-        let determine: () -> OSStatus = {
-            let target = NSAppleEventDescriptor(bundleIdentifier: appId)
-            return withExtendedLifetime(target) {
-                AEDeterminePermissionToAutomateTarget(target.aeDesc, AEEventClass(typeWildCard), AEEventID(typeWildCard), ask)
-            }
-        }
+        let determine = { Permissions.automate(appId, ask: ask) }
         return ask ? determine() : bounded(appId, seconds: 2, determine) ?? OSStatus(procNotFound)
     }
 

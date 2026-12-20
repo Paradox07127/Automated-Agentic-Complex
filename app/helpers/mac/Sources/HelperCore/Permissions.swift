@@ -73,16 +73,16 @@ enum Permissions {
 
     /// Terminal is the session jump's target; macOS asks per target the first time.
     static func automation() -> String {
-        switch Int(automationStatus(ask: false)) {
+        switch Int(automate("com.apple.Terminal", ask: false)) {
         case Int(noErr): return "granted"
         case Int(errAEEventNotPermitted): return "denied"
         default: return "notDetermined"  // errAEEventWouldRequireUserConsent, or Terminal not running (procNotFound)
         }
     }
 
-    /// With `ask`, shows the Automation prompt for Terminal if it is running.
-    static func automationStatus(ask: Bool) -> OSStatus {
-        let target = NSAppleEventDescriptor(bundleIdentifier: "com.apple.Terminal")
+    /// The Automation decision for the app `appId`; with `ask`, shows its prompt while the app runs and the decision is open.
+    static func automate(_ appId: String, ask: Bool) -> OSStatus {
+        let target = NSAppleEventDescriptor(bundleIdentifier: appId)
         return withExtendedLifetime(target) {
             AEDeterminePermissionToAutomateTarget(target.aeDesc, AEEventClass(typeWildCard), AEEventID(typeWildCard), ask)
         }
@@ -117,7 +117,7 @@ struct PermissionPrompts {
             AVCaptureDevice.requestAccess(for: .audio) { _ in done.signal() }
             done.wait()
         },
-        automation: { _ = Permissions.automationStatus(ask: true) },
+        automation: { _ = Permissions.automate("com.apple.Terminal", ask: true) },
         // Only a running browser can be asked; one after the other, as each prompt waits for its answer.
         browserAutomation: { for appId in Browser.all { _ = Browser.permission(appId, ask: true) } },
         inputMonitoring: { _ = CGRequestListenEventAccess() },

@@ -55,23 +55,20 @@ final class DesktopStream: @unchecked Sendable {
     private var running: [Int: Target] = [:]
     private var seq = 0
 
-    /// One display of one start. Its gate and held frame are only touched on `queue`.
+    /// One display of one start. Its pacer, whose frames carry the windows they leave out, is only touched on `queue`.
     final class Target: @unchecked Sendable {
         let displayId: Int
         let generation: Int
         let quality: Double
         let encoder: KeyFrameEncoder
-        var gate: FrameGate
-        var encoding = false
-        var held: (image: WindowSample, excluded: [Int], grid: LumaGrid, wall: Double, captured: TimeInterval)?
-        var flushing = false
+        let pacer: FramePacer<[Int]>
 
         init(displayId: Int, generation: Int, quality: Double, encoder: KeyFrameEncoder, interval: TimeInterval) {
             self.displayId = displayId
             self.generation = generation
             self.quality = quality
             self.encoder = encoder
-            gate = FrameGate(interval: interval)
+            pacer = FramePacer(interval: interval)
         }
     }
 
@@ -83,18 +80,16 @@ final class DesktopStream: @unchecked Sendable {
         self.startLimit = startLimit
     }
 
-    private static func bad(_ why: String) -> Outcome { .failure(code: "bad_request", message: why) }
-
     func start(_ params: [String: Any], _ request: Request) -> Outcome {
         let mostFps = Double(C12Ops.Limits.desktopStartMaxFps), mostSide = C12Ops.Limits.desktopStartMaxSide
         let fps = JSON.number(params["max_fps"]) ?? mostFps
-        guard fps > 0, fps <= mostFps else { return Self.bad("max_fps must be above 0 and at most \(C12Ops.Limits.desktopStartMaxFps)") }
+        guard fps > 0, fps <= mostFps else { return .failure(code: "bad_request", message: "max_fps must be above 0 and at most \(C12Ops.Limits.desktopStartMaxFps)") }
         let maxSide = JSON.int(params["max_side"]) ?? mostSide
-        guard maxSide <= mostSide else { return Self.bad("max_side must be at most \(mostSide)") }
+        guard maxSide <= mostSide else { return .failure(code: "bad_request", message: "max_side must be at most \(mostSide)") }
         let quality = JSON.number(params["quality"]) ?? Double(C12Ops.Limits.desktopStartQualityPercent) / 100
-        guard quality > 0, quality <= 1 else { return Self.bad("quality must be above 0 and at most 1") }
+        guard quality > 0, quality <= 1 else { return .failure(code: "bad_request", message: "quality must be above 0 and at most 1") }
         let ids = ((params["displays"] as? [Any]) ?? []).compactMap { JSON.int($0) }
-        guard !ids.isEmpty, Set(ids).count == ids.count else { return Self.bad("displays must name each display once") }
+        guard !ids.isEmpty, Set(ids).count == ids.count else { return .failure(code: "bad_request", message: "displays must name each display once") }
         let exclude = ((params["exclude"] as? [Any]) ?? []).compactMap { JSON.int($0) }
         guard granted() else { return ScreenGrant.denied }
         starting.lock()
@@ -187,63 +182,34 @@ final class DesktopStream: @unchecked Sendable {
     private func offer(_ image: WindowSample, _ excluded: [Int], _ target: Target) {
         let at = Date().timeIntervalSince1970, captured = ProcessInfo.processInfo.systemUptime
         guard isRunning(target), let grid = LumaGrid(image.image) else { return }
-        decide(image, excluded, grid, wall: at, captured: captured, target)
+        decide((image, excluded, grid, at, captured), target)
     }
 
-    private func decide(_ image: WindowSample, _ excluded: [Int], _ grid: LumaGrid, wall: Double, captured: TimeInterval,
-                        _ target: Target) {
-        if target.encoding {
-            target.held = (image, excluded, grid, wall, captured)
-            return
-        }
-        let now = ProcessInfo.processInfo.systemUptime
-        switch target.gate.decide(grid, at: now) {
-        case .skip:
-            target.held = nil
-        case let .wait(until):
-            target.held = (image, excluded, grid, wall, captured)
-            guard !target.flushing else { return }
-            target.flushing = true
-            queue.asyncAfter(deadline: .now() + max(0, until - now)) { [weak self] in
-                target.flushing = false
-                guard let self, let held = target.held, isRunning(target) else { return }
-                target.held = nil
-                decide(held.image, held.excluded, held.grid, wall: held.wall, captured: held.captured, target)
-            }
-        case let .send(change):
-            target.held = nil
-            encode(image, excluded, grid, change, at: now, wall: wall, captured: captured, target)
+    private func decide(_ frame: FramePacer<[Int]>.Frame, _ target: Target) {
+        target.pacer.decide(frame, on: queue, running: { [weak self] in self?.isRunning(target) ?? false }) { [weak self] frame, change, now in
+            self?.encode(frame, change, at: now, target)
         }
     }
 
-    private func encode(_ image: WindowSample, _ excluded: [Int], _ grid: LumaGrid, _ change: Double, at now: TimeInterval,
-                        wall: Double, captured: TimeInterval, _ target: Target) {
-        guard let pixels = image.pixels else { return end(target) }
+    private func encode(_ frame: FramePacer<[Int]>.Frame, _ change: Double, at now: TimeInterval, _ target: Target) {
+        guard let pixels = frame.image.pixels else { return end(target) }
         let width = CVPixelBufferGetWidth(pixels), height = CVPixelBufferGetHeight(pixels)
-        target.encoding = true
-        target.gate.sent(grid, at: now)
+        let wall = frame.wall, captured = frame.captured, excluded = frame.extra
+        target.pacer.encoding = true
+        target.pacer.gate.sent(frame.grid, at: now)
         let accepted = target.encoder.submit(pixels, at: now, quality: target.quality) { [weak self, weak target] outcome in
             guard let self, let target else { return }
             self.queue.async {
                 guard self.isRunning(target) else { return }
-                target.encoding = false
-                switch outcome {
-                case .failed:
-                    return self.end(target)
-                case .dropped:
-                    target.gate = FrameGate(interval: target.gate.interval)
-                case let .encoded(bytes):
-                    guard bytes.count <= FrameEncoding.maxBytes else { return self.end(target) }
+                let going = target.pacer.encoded(outcome, maxBytes: FrameEncoding.maxBytes, deliver: { bytes in
                     let seq = self.lock.withLock { self.seq += 1; return self.seq }
                     self.state.send("desktop.video", ["seq": seq, "display_id": target.displayId, "width": width, "height": height,
                         "captured_at": wall, "change_ratio": change, "excluded": excluded,
                         "capture_ms": (ProcessInfo.processInfo.systemUptime - captured) * 1000,
                         "avc": bytes.base64EncodedString()], target.generation)
-                }
-                if let held = target.held {
-                    target.held = nil
-                    self.decide(held.image, held.excluded, held.grid, wall: held.wall, captured: held.captured, target)
-                }
+                    return true
+                }, next: { self.decide($0, target) })
+                if !going { self.end(target) }
             }
         }
         if !accepted { end(target) }
@@ -288,7 +254,7 @@ final class ScreenDisplayStream: NSObject, DisplayCapture, SCStreamOutput, SCStr
             throw DesktopStream.Failure.displayGone
         }
         let left = content.windows.filter { target.exclude.contains(Int($0.windowID)) }
-        Capture.connect()
+        _ = Capture.connected
         let filter = SCContentFilter(display: display, excludingWindows: left)
         let scale = CGFloat(filter.pointPixelScale)
         let size = Capture.scaledSize(width: Int((CGFloat(display.width) * scale).rounded()),
@@ -350,14 +316,9 @@ final class ScreenDisplayStream: NSObject, DisplayCapture, SCStreamOutput, SCStr
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, let pixels = sampleBuffer.imageBuffer,
-              let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
-              let info = attachments.first, let raw = info[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete else { return }
         let (frame, excluded, since) = lock.withLock { (self.frame, self.excluded, self.since) }
-        guard let frame, since == 0 || ((info[.displayTime] as? NSNumber)?.uint64Value ?? 0) >= since else { return }
-        var image: CGImage?
-        guard VTCreateCGImageFromCVPixelBuffer(pixels, options: nil, imageOut: &image) == noErr, let image else { return }
-        frame(WindowSample(image: image, pixels: pixels), excluded)
+        guard let frame, let sample = completeFrame(sampleBuffer, of: type, since: since) else { return }
+        frame(sample, excluded)
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
