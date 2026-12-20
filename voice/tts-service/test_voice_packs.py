@@ -76,12 +76,34 @@ class InstallTest(unittest.TestCase):
         cases=[('extra member',None,[*FILES.items(),('zh/extra.bin',b'x')],'invalid_pack'),
                ('parent path',*escape('../x.wav'),'invalid_pack'),
                ('absolute path',*escape('/tmp/x.wav'),'invalid_pack'),
+               ('drive path',*escape('C:/x.wav'),'invalid_pack'),
+               ('repeated reference id',changed(lambda zh:zh['references'].append({'id':'a','file':'zh/ref/b.wav','text':'参考','duration_s':1.})),[*FILES.items(),('zh/ref/b.wav',b'RIFFb')],'invalid_pack'),
                ('symlink member',None,{**FILES,'zh/ref/a.wav':'/etc/passwd'}.items(),'invalid_pack'),
                ('base file missing',{**voice_json(),'base':{voice_packs.TURBO:'0'*64,'gsv-v5-pretrained/s2Gv5dev.pth':'0'*64}},FILES.items(),'base_mismatch')]
         for label,pack,members,code in cases:
             with self.subTest(label),self.assertRaises(voice_packs.PackError) as caught:
                 self.install(pack,members)
             self.assertEqual(caught.exception.code,code,caught.exception.detail);self.assertNothingLeft()
+    def test_a_manifest_with_a_bom_installs_readable(self):
+        with tarfile.open(self.body,'w',format=tarfile.PAX_FORMAT) as tar:
+            for name,data in [('voice.json',b'\xef\xbb\xbf'+json.dumps(voice_json()).encode()),*FILES.items()]:
+                info=tarfile.TarInfo(name);info.size=len(data);tar.addfile(info,io.BytesIO(data))
+        voice_packs.replace(self.root,'si',voice_packs.install(self.root,'si',self.body,self.pre))
+        self.assertEqual(sorted(voice_packs.installed(self.root)),['si:zh','si:zh@dev'])
+
+class RegistryTest(unittest.TestCase):
+    def setUp(self):self.root=pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+    def test_a_broken_pack_leaves_the_other_voices_in_the_registry(self):
+        write_voice(self.root/'voices/si');write_voice(self.root/'voices/pe',voice_json('pe'))
+        (self.root/'voices/pe/voice.json').write_text('{',encoding='utf-8')
+        with mock.patch('sys.stderr',io.StringIO()):self.assertEqual(sorted(voice_packs.installed(self.root)),['si:zh','si:zh@dev'])
+        broken=voice_json('pe');del broken['languages']['zh']['default_reference_id']
+        (self.root/'voices/pe/voice.json').write_text(json.dumps(broken),encoding='utf-8')
+        with mock.patch('sys.stderr',io.StringIO()):self.assertEqual(sorted(voice_packs.installed(self.root)),['si:zh','si:zh@dev'])
+    def test_a_failed_publish_puts_the_installed_voice_back(self):
+        write_voice(self.root/'voices/si')
+        with self.assertRaises(FileNotFoundError):voice_packs.replace(self.root,'si',self.root/'voices/.incoming/missing')
+        self.assertEqual(sorted(voice_packs.installed(self.root)),['si:zh','si:zh@dev'])
 
 class Upload:
     def __init__(self,body,length=None):self.body=body;self.headers={} if length is False else {'content-length':str(len(body) if length is None else length)}

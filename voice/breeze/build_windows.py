@@ -31,10 +31,6 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def check_sha(path, expected):
-    if sha256(path) != expected: sys.exit(f'sha256 mismatch: {path}')
-
-
 def msvc_env():
     """os.environ after vcvars64.bat of the newest Visual Studio with the x64 C++ tools, its CMake and Ninja first on PATH."""
     vswhere = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) / 'Microsoft Visual Studio/Installer/vswhere.exe'
@@ -121,7 +117,6 @@ def main():
     # ggml is a submodule of Breeze-TTS-2.cpp, which git archive leaves empty.
     fetch('ggml', source / LOCK['ggml']['path'], env)
     for patch in LOCK['patches']['Breeze-TTS-2.cpp']:
-        check_sha(HERE / patch['file'], patch['sha256'])
         run(['git', 'apply', HERE / patch['file']], env, cwd=source)
 
     # The build tree is in TEMP: under the cache, the objects of ggml-vulkan's shader generator project

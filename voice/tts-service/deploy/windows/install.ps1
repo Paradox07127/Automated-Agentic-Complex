@@ -23,7 +23,7 @@ Run uv pip install --python "$Root\venv\Scripts\python.exe" --require-hashes --n
 Run "$Root\venv\Scripts\python.exe" -c "import pyopenjtalk; pyopenjtalk.g2p('a')"
 Run icacls "$Root\venv" /reset /T /Q
 
-$files = 'serve_tts.py', 'tts_runtime.py', 'auth.py', 'model_residency.py', 'segment_meta.py', 'cues.py', 'gsv_shared.py', 'postprocess.py', 'voice_packs.py'
+$files = 'serve_tts.py', 'tts_runtime.py', 'auth.py', 'model_residency.py', 'segment_meta.py', 'cues.py', 'gsv_shared.py', 'postprocess.py', 'voice_packs.py', 'mfa_worker.py'
 foreach ($f in $files) { Copy-Item "$service\$f" "$Root\service\" -Force }
 Copy-Item "$repo\protocol\C2-speech-stream\phone-vowel-map.json" "$Root\service\" -Force
 Copy-Item "$PSScriptRoot\start.ps1" "$Root\" -Force

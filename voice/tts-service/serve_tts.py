@@ -104,10 +104,10 @@ def preload():
     holds the GPU lock per model, and a request waiting behind more loads would start later than loading its own model."""
     if not LAST_LOADED.exists():return
     key=tuple(json.loads(LAST_LOADED.read_text(encoding='utf-8')))
-    # Nothing when that voice pack has been replaced or removed since.
-    entry=next((e for e in entries.values() if residency_key(e)==key),None)
-    if entry is None:return
     with gpu():
+        # Nothing when that voice pack has been replaced or removed since.
+        entry=next((e for e in entries.values() if residency_key(e)==key),None)
+        if entry is None:return
         load_entry(entry)
         # A runtime's first synthesis costs about a second more than later ones; pay it here.
         loaded.synthesize({'zh':'你好。','ja':'こんにちは。'}[loaded.lang],'preload-warmup',True,keep_files=False)
@@ -218,12 +218,14 @@ async def install_voice(upload:HttpRequest,voice_id:str=Path(pattern=voice_packs
             async for chunk in upload.stream():
                 received+=len(chunk)
                 if received>int(length):return JSONResponse({'error':'too_large'},413)
-                f.write(chunk)
+                await anyio.to_thread.run_sync(f.write,chunk)
         try:unpacked=await anyio.to_thread.run_sync(voice_packs.install,ROOT,voice_id,tar,PRETRAINED)
         except voice_packs.PackError as error:return JSONResponse({'error':error.code,'detail':error.detail},PACK_STATUS[error.code])
         await anyio.to_thread.run_sync(swap,voice_id,unpacked)
-        path=ROOT/'voices'/voice_id;pack=json.loads((path/'voice.json').read_text(encoding='utf-8'))
-        return {'voice_id':voice_id,'version':pack['version'],'languages':{lang:{'profiles':sorted(spec['profiles'])} for lang,spec in pack['languages'].items()},'bytes':voice_packs.size(path)}
+        def installed():
+            path=ROOT/'voices'/voice_id;pack=json.loads((path/'voice.json').read_text(encoding='utf-8'))
+            return {'voice_id':voice_id,'version':pack['version'],'languages':{lang:{'profiles':sorted(spec['profiles'])} for lang,spec in pack['languages'].items()},'bytes':voice_packs.size(path)}
+        return await anyio.to_thread.run_sync(installed)
     finally:
         if tar is not None:tar.unlink(missing_ok=True)
         uploading.release()
@@ -232,7 +234,9 @@ def speech_stream(request:SpeechRequest):
     """C2 speech timeline (protocol/C2-speech-stream): speech.begin, then segment+audio+cues(revision 1) per sentence fragment; cues revision 2 as MFA replies arrive."""
     try:clause=clause_fields(request.model_dump())
     except ValueError as exc:raise HTTPException(422,str(exc))
-    entry=resolve(request);post=postprocess_mode(entry,request);messages=queue.Queue(maxsize=4);cancelled=threading.Event()
+    # Admission and lexicon refusals answer with their HTTP status here, before the stream commits 200; the worker loads again only if another request changed the runtime since.
+    with gpu():entry=resolve(request);load_entry(entry)
+    post=postprocess_mode(entry,request);messages=queue.Queue(maxsize=4);cancelled=threading.Event()
     def put(value):
         while not cancelled.is_set():
             try:messages.put(value,timeout=.2);return
@@ -244,6 +248,8 @@ def speech_stream(request:SpeechRequest):
         try:
             stream.begin(request.language,{'kind':'gsv','gpt_sovits_commit':GPT_SOVITS_COMMIT,'variant':entry['variant'],'voice_id':entry.voice_id,'version':entry['version'],'postprocess':post},request.expires_at_ms,clause=clause)
             with gpu():
+                # An upload's swap replaces voices/<voice_id> under this lock; begin named the entry resolved before it.
+                if resolve(request) is not entry:raise RuntimeError('The voice pack was replaced during this request')
                 load_entry(entry);artifact_id=uuid.uuid4().hex;runtime=loaded
                 fragment=lambda sr,chunk,elapsed:send_fragment(cues,runtime,post,sr,chunk,elapsed)
                 runtime.synthesize(request.text,'api-speech-'+artifact_id,request.accelerated,on_chunk=fragment,cancel=cancelled,keep_files=KEEP_FILES,reference_id=request.reference_id,**parameters(entry,request))

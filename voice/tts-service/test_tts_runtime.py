@@ -51,11 +51,10 @@ class TtsRuntimeLoadTest(unittest.TestCase):
 
     def test_a_plain_voice_is_refused_once_the_game_lexicon_patched_its_frontend(self):
         write_voice(self.repo/'voices/si')
-        lexicon=types.ModuleType('frontend_lexicon');lexicon.installed=lexicon.ja_installed=False;lexicon.LEXICON_SHA256='zh-lexicon';lexicon.JA_LEXICON_SHA256='ja-lexicon'
+        lexicon=types.ModuleType('frontend_lexicon');lexicon.installed=lexicon.ja_installed=False
         lexicon.install=lambda:setattr(lexicon,'installed',True);lexicon.install_ja=lambda root:setattr(lexicon,'ja_installed',True)
         self.enterContext(mock.patch.dict(sys.modules,{'frontend_lexicon':lexicon}))
-        self.assertIsNone(self.load().identity['frontend_lexicon_sha256'])
-        self.assertEqual(self.load(game_lexicon=True).identity['frontend_lexicon_sha256'],'zh-lexicon')
+        self.load();self.load(game_lexicon=True);self.assertTrue(lexicon.installed)
         with self.assertRaisesRegex(self.runtime.LexiconInstalled,'restart'):self.load()
 
     def test_switch_loads_the_other_voice_into_the_same_modules_and_takes_its_references(self):

@@ -53,7 +53,7 @@ class Runtime:
         self.identity={**getattr(self,'identity',{}),'voice_id':pack['voice_id'],'version':pack['version'],'variant':self.variant,'gpt_checkpoint':str(s1)}
         return s1
     def frontend(self):
-        """Installs the game lexicon for self.lang when the voice wants it, or refuses a voice without it once it is installed; records which lexicon applies."""
+        """Installs the game lexicon for self.lang when the voice wants it, or refuses a voice without it once it is installed."""
         lexicon=sys.modules.get('frontend_lexicon')
         # frontend_lexicon patches the process-wide frontend and has no uninstall.
         if not self.game_lexicon and lexicon is not None and (lexicon.installed if self.lang=='zh' else lexicon.ja_installed):
@@ -62,16 +62,12 @@ class Runtime:
             from frontend_lexicon import install,install_ja
             if self.lang=='zh':install()
             else:install_ja(ROOT)
-        lexicon=sys.modules.get('frontend_lexicon');self.identity['frontend_lexicon_sha256']=None
-        if lexicon is not None:
-            if self.lang=='zh' and lexicon.installed:self.identity['frontend_lexicon_sha256']=lexicon.LEXICON_SHA256
-            if self.lang=='ja' and lexicon.ja_installed:self.identity['frontend_lexicon_sha256']=lexicon.JA_LEXICON_SHA256
     def switch(self,voice,lang):
         """Points a v5turbo runtime at another voice or language with the same game_lexicon. The base SoVITS, BERT, HuBERT and vocoder serve every voice;
         the voice's AR weights are copied into the loaded T2S modules in place, so the CUDA graphs the accelerated decoder captured keep valid addresses."""
         assert self.variant=='v5turbo'
         start=time.perf_counter();s1=self.bind(voice,lang);self.frontend()
-        checkpoint=torch.load(s1,map_location='cpu',weights_only=False)
+        checkpoint=torch.load(s1,map_location='cpu',weights_only=True)
         self.engine.t2s_model.load_state_dict(checkpoint['weight'])
         accel=getattr(self.engine,'t2s_accel',None)
         if accel is not None and accel.decoder is not None:accel.decoder.load_state_dict(checkpoint['weight'])

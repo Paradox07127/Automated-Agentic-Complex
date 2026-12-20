@@ -66,26 +66,31 @@ def split_text_stream(text, min_chars=4, max_chars=60):
     return out or [text]
 
 
-def upstream_text(text):
-    """Upstream pre_seg_text's padding: a leading 。 when the text's first clause is under 4 characters (else a short
-    line is spoken too fast)."""
+def upstream_mark(lang):
+    """The mark upstream pads and ends text with: . for English, else 。."""
+    return "." if lang == "en" else "。"
+
+
+def upstream_text(text, lang):
+    """Upstream pre_seg_text's padding: a leading mark when the text's first clause is under 4 characters (else a
+    short line is spoken too fast)."""
     text = text.strip("\n")
     if text and text[0] not in UP_SPLITS and len(re.split(f"[{re.escape(UP_SPLITS)}]", text)[0].strip()) < 4:
-        text = "。" + text
+        text = upstream_mark(lang) + text
     return text
 
 
-def end_stop(text):
-    """text with a trailing 。 unless it already ends in one of upstream's splits, as upstream does per segment and
-    for the reference text."""
-    return text if text[-1:] in tuple(UP_SPLITS) else text + "。"
+def end_stop(text, lang):
+    """text with a trailing mark unless it is empty or already ends in one of upstream's splits, as upstream does per
+    segment and for the reference text."""
+    return text if not text or text[-1] in UP_SPLITS else text + upstream_mark(lang)
 
 
-def text_segments(text):
+def text_segments(text, lang):
     """text's streamed segments as gsv_server cuts them: split first, then pad the first segment, end each."""
     segs = split_text_stream(text.strip("\n"))
-    segs[0] = upstream_text(segs[0])
-    return [end_stop(s) for s in segs]
+    segs[0] = upstream_text(segs[0], lang)
+    return [end_stop(s, lang) for s in segs]
 
 
 class LRU(OrderedDict):
@@ -176,11 +181,13 @@ class Engine:
                     self.lock.release()
 
     def voices(self):
-        """{name: ar path} of every voices/<dir>/manifest.json."""
+        """{name: ar path} of every v5turbo voices/<dir>/manifest.json."""
         found = {}
         for path in glob.glob(os.path.join(self.models_dir, "voices", "*", "manifest.json")):
             doc = json.load(open(path, encoding="utf-8"))
-            found[doc["name"]] = os.path.join(os.path.dirname(path), doc["ar"])
+            # The base files are always v5turbo's; a voice of another variant would speak on the wrong ones.
+            if doc.get("version") == "v5turbo":
+                found[doc["name"]] = os.path.join(os.path.dirname(path), doc["ar"])
         return found
 
     def _ar_path(self, name):
@@ -190,17 +197,16 @@ class Engine:
 
     def switch_voice(self, name):
         """Load name's AR unless it is current; KeyError when no manifest names it."""
-        ar = self._ar_path(name)
         with self.lock:
-            self.run(self._switch, name, ar)
+            self.run(self._switch, name, self._ar_path(name))
 
     def _switch(self, name, ar):
         self._load()
         if self.voice_ar != (name, ar):
             t = time.perf_counter()
-            self.gpt = FastAR(load_ar(ar))
-            self.gpt.warm((15, 1.0, 1.0, 1.35))  # gsv_server's sampling defaults; agentd sends none
-            self.voice_ar, self.voice = (name, ar), name
+            gpt = FastAR(load_ar(ar))
+            gpt.warm((15, 1.0, 1.0, 1.35))  # gsv_server's sampling defaults; agentd sends none
+            self.gpt, self.voice_ar, self.voice = gpt, (name, ar), name
             self.refs.clear()
             self.log(f"voice {name} loaded in {time.perf_counter() - t:.2f} s")
 
@@ -237,7 +243,7 @@ class Engine:
         return self.texts.get_or((text, lang), make)
 
     def ref_prep(self, ref_path, prompt_text, prompt_lang):
-        prompt_text = end_stop(prompt_text.strip("\n"))
+        prompt_text = end_stop(prompt_text.strip("\n"), prompt_lang)
         return self.refs.get_or((ref_path, os.path.getmtime(ref_path), prompt_text, prompt_lang), lambda: self._ref(
             load_audio(ref_path, 16000), load_audio(ref_path, 32000), *self.text_prep(prompt_text, prompt_lang)))
 
@@ -281,11 +287,12 @@ class Engine:
         return np.array(audio, np.float32)[0, 0]
 
     def synth_stream(self, p, timing):
-        """Yields float32 48 kHz PCM: each text segment's audio, with fragment_interval of silence between them."""
-        name = p["voice"] or self.voice  # the current voice's AR is gone after an idle unload
-        ar = self._ar_path(name) if name else None
+        """Yields float32 48 kHz PCM: each text segment's audio, with fragment_interval of silence between them.
+        timing["voice"]: the voice it speaks with."""
         with self.lock:
             self.last_used = time.monotonic()
+            name = timing["voice"] = p["voice"] or self.voice  # the current voice's AR is gone after an idle unload
+            ar = self._ar_path(name) if name else None
 
             def begin():
                 if name:
@@ -295,7 +302,7 @@ class Engine:
                     raise RuntimeError("no voice loaded")
                 p["key"] = mx.random.key(p["seed"] if p["seed"] >= 0 else random.getrandbits(31))
                 return self.ref_prep(p["ref_audio_path"], p["prompt_text"], p["prompt_lang"])
-            segs = text_segments(p["text"])
+            segs = text_segments(p["text"], p["text_lang"])
             timing["segments"] = len(segs)
             lang = p["text_lang"]
             g2ps = [None if (seg, lang) in self.texts else self._g2p.submit(self.g2p, seg, lang) for seg in segs]

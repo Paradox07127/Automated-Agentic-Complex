@@ -34,8 +34,7 @@ class DeployFilesTest(unittest.TestCase):
             with contextlib.chdir(root),mock.patch.dict(os.environ,AAC_VOICE_ROOT=tmp,AAC_GPT_SOVITS=tmp), \
                     mock.patch.object(sys,'path',sys.path.copy()),mock.patch.dict(sys.modules,{**modules,'frontend_lexicon':None}):
                 sys.modules.pop('gsv_shared',None)  # it reads the two paths when first imported
-                runtime=runpy.run_path(str(HERE/'tts_runtime.py'))['Runtime'](voice,'zh')
-            self.assertIsNone(runtime.identity['frontend_lexicon_sha256'])
+                runpy.run_path(str(HERE/'tts_runtime.py'))['Runtime'](voice,'zh')
             self.assertTrue((root/'output/plain/runtime-zh-v5dev.yaml').is_file())
 
     def test_image_and_windows_install_copy_every_local_module_the_server_imports(self):

@@ -65,8 +65,8 @@ class GpuAdmission:
     def load(self):
         # Serialize the admission check and allocation with other shared GPU jobs.
         # Wait briefly for the lock, then fail closed; a request must not wait indefinitely.
-        try:
-            with contextlib.ExitStack() as stack:
+        with contextlib.ExitStack() as stack:
+            with unavailable():
                 if self.job:
                     import fcntl  # only the ws launcher sets a job file; Windows has no fcntl
                     lock = stack.enter_context((self.job.parent / '.admit.lock').open('a'))
@@ -80,10 +80,18 @@ class GpuAdmission:
                                 raise GpuBudgetUnavailable('GPU admission is busy; retry later') from error
                             time.sleep(0.05)
                 self._check(loading=True)
-                yield
+            yield
+            with unavailable():
                 self._check(loading=False)
-        except (OSError, ValueError, subprocess.SubprocessError) as error:
-            raise GpuBudgetUnavailable('GPU admission state is unavailable') from error
+
+
+@contextlib.contextmanager
+def unavailable():
+    """Admission state that cannot be read becomes GpuBudgetUnavailable; errors of the allocation itself pass through."""
+    try:
+        yield
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise GpuBudgetUnavailable('GPU admission state is unavailable') from error
 
 
 class ModelResidency:
@@ -106,12 +114,20 @@ class ModelResidency:
                 break
             except InsufficientHeadroom:
                 # A card with room for fewer than MAX_MODELS (8 GiB) makes room from its own residents first.
-                self._close(model)
+                try:
+                    self._close(model)
+                finally:
+                    model = None
+                    self.cleanup()
                 if not self.models:
                     raise
                 self._evict_oldest()
             except BaseException:
-                self._close(model)
+                try:
+                    self._close(model)
+                finally:
+                    model = None
+                    self.cleanup()
                 raise
         self.models[name] = model
         return model
@@ -124,9 +140,7 @@ class ModelResidency:
             del old
             self.cleanup()
 
-    def _close(self, model):
-        try:
-            if model is not None:
-                model.close()
-        finally:
-            self.cleanup()
+    @staticmethod
+    def _close(model):
+        if model is not None:
+            model.close()

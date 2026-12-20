@@ -25,8 +25,7 @@ def eval_tree(*roots) -> None:
             arrays.append(obj)
             return
         if hasattr(obj, "parameters") and callable(getattr(obj, "parameters")):
-            for p in obj.parameters():
-                walk(p)
+            walk(obj.parameters())
             return
         oid = id(obj)
         if oid in seen:

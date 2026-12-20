@@ -1,10 +1,12 @@
 """GPU admission and real residency-controller regressions; no model or GPU required."""
 import fcntl
+import gc
 from pathlib import Path
 import tempfile
 import threading
 import unittest
 from unittest import mock
+import weakref
 
 from model_residency import GpuAdmission, GpuBudgetUnavailable, ModelResidency, PEAK_MIB, RESERVED_MIB, LOCAL_HEADROOM_MIB, MIB
 from voice_packs import Entry
@@ -73,6 +75,30 @@ class ResidencyTest(unittest.TestCase):
             self.cache.load('si', allocate)
         self.assertEqual(self.cache.models, {})
         self.assertIn('close:si', self.events)
+
+    def test_a_rejected_model_is_unreachable_when_the_cache_is_collected(self):
+        free = [32 * 1024 * MIB]
+        self.cache.admission.free_bytes = lambda: free[0]
+        refs, alive = [], []
+        def allocate():
+            free[0] = (LOCAL_HEADROOM_MIB - 1) * MIB
+            model = self.factory('si')
+            model.cycle = model
+            refs.append(weakref.ref(model))
+            return model
+        def collect():
+            gc.collect()
+            alive.append(refs[-1]() is not None)
+        self.cache.cleanup = collect
+        with self.assertRaises(GpuBudgetUnavailable):
+            self.cache.load('si', allocate)
+        self.assertEqual(alive, [False])
+
+    def test_a_model_load_error_is_not_an_admission_failure(self):
+        def fail():
+            raise FileNotFoundError('s1.ckpt')
+        with self.assertRaises(FileNotFoundError):
+            self.cache.load('si', fail)
 
 
 class SharedAdmissionTest(unittest.TestCase):
@@ -151,7 +177,7 @@ class LoadEntryTest(unittest.TestCase):
         class Runtime:
             def __init__(self, voice, lang, variant='v5dev', game_lexicon=False):
                 built.append((voice.name, game_lexicon))
-                self.identity = {'voice_id': voice.name, 'frontend_lexicon_sha256': 'lexicon-sha' if game_lexicon else None}
+                self.identity = {'voice_id': voice.name, 'game_lexicon': game_lexicon}
             def switch(self, voice, lang):
                 built.append(('switch', voice.name))
                 self.identity = {**self.identity, 'voice_id': voice.name}
@@ -169,9 +195,9 @@ class LoadEntryTest(unittest.TestCase):
 
     def test_entries_sharing_a_voice_get_their_own_lexicon_runtime(self):
         plain, lexicon = entry('X'), entry('X', game_lexicon=True)
-        for voice, sha in ((plain, None), (lexicon, 'lexicon-sha'), (lexicon, 'lexicon-sha')):
+        for voice, game_lexicon in ((plain, False), (lexicon, True), (lexicon, True)):
             self.namespace['load_entry'](voice)
-            self.assertEqual(self.namespace['loaded'].identity['frontend_lexicon_sha256'], sha)
+            self.assertEqual(self.namespace['loaded'].identity['game_lexicon'], game_lexicon)
         self.assertEqual(self.built, [('X', False), ('X', True)])
 
     def test_turbo_voices_share_one_runtime_that_switches_and_dev_voices_get_their_own(self):

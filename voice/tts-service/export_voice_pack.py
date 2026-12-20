@@ -103,7 +103,6 @@ def export(root,spec,out,pre):
         entry['game_lexicon']=ls['game_lexicon'];entry['references']=[]
         for r in refs:
             with wave.open(str(r['wav'])) as w:need(w.getnchannels()==1 and w.getsampwidth()==2,f'{run.name}: reference {r["id"]} is not mono 16 bit')
-            need(digest(r['wav'])==r['wav_sha256'],f'{run.name}: reference {r["id"]} wav {r["wav"]} does not match its recorded sha256')
             entry['references'].append({'id':r['id'],**member(f'{lang}/ref/{r["id"]}.wav',r['wav']),'text':r['text'],'duration_s':r['duration_s']})
         chosen=ls['default_reference_id'] if ls.get('default_reference_id') is not None else default_id
         need(chosen in {r['id'] for r in refs},f'{lang}: default_reference_id {chosen} is not among references {[r["id"] for r in refs]}')

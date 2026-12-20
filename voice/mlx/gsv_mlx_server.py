@@ -3,11 +3,13 @@ gsv_api --tts_api-url) speaks through it: GET /health, GET /set_gpt_weights, POS
 mono WAV, PCM per segment), GET --list-devices output in gsv_server's format."""
 import argparse
 import hmac
+import itertools
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import struct
 import sys
+import tempfile
 import threading
 import time
 from urllib.parse import parse_qs, urlsplit
@@ -15,7 +17,8 @@ from urllib.parse import parse_qs, urlsplit
 import mlx.core as mx
 import numpy as np
 
-from engine import SR, Engine
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I leaves the script's directory off sys.path
+from engine import SR, Engine  # noqa: E402
 
 
 def wav_header(n_bytes=0xFFFFFFFF):
@@ -67,13 +70,15 @@ def main():
     ap.add_argument("--cache-mb", type=int, default=int(os.environ.get("GSV_MLX_CACHE_MB", 512)),
                     help="MLX buffer cache limit; unlimited it grew to tens of GB under load")
     a = ap.parse_args()
+    if a.host not in ("127.0.0.1", "::1", "localhost") and not a.token:
+        ap.error("a --host other than loopback needs --token")
+    if a.device not in ("gpu", "gpu:0"):
+        ap.error("--device must be gpu:0: the AR decoder runs Metal kernels")
     if a.list_devices:
         info = mx.device_info()
         gib = info["memory_size"] / 2**30
         print(f"  #0 iGPU {info['device_name']} Metal ({gib:.1f}/{gib:.1f} GiB free)")
         return
-    if a.device == "cpu":
-        mx.set_default_device(mx.cpu)
     mx.set_cache_limit(a.cache_mb << 20)
     log_file = open(os.path.join(a.log_dir, "gsv_mlx_server.log"), "a", encoding="utf-8") if a.log_dir and os.makedirs(
         a.log_dir, exist_ok=True) is None else None
@@ -88,7 +93,8 @@ def main():
     host, port = a.sidecar.rsplit(":", 1)
     engine = Engine(a.models, (host, int(port)), a.idle_unload, log)
     engine.ensure_loaded()
-    allowed = [os.path.realpath(p) + os.sep for p in a.allow_path]
+    # gsv_server's default when no --allow-path is given.
+    allowed = [os.path.realpath(p) for p in a.allow_path or [os.getcwd(), os.path.join(tempfile.gettempdir(), "gsv_refs")]]
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -131,7 +137,7 @@ def main():
                     engine.switch_voice(want)
                 except KeyError:
                     return self._error(400, "bad_request", f"unknown voice '{want}'")
-                return self._json(200, {"voice": engine.voice, "load_ms": (time.perf_counter() - t) * 1000})
+                return self._json(200, {"voice": want, "load_ms": (time.perf_counter() - t) * 1000})
             self._error(404, "not_found", url.path)
 
         def do_POST(self):
@@ -145,13 +151,22 @@ def main():
             except ValueError as e:
                 return self._error(400, "bad_request", str(e))
             ref = os.path.realpath(p["ref_audio_path"])
+            if not any(os.path.commonpath([ref, d]) == d for d in allowed):
+                return self._error(403, "forbidden", "ref_audio_path is outside --allow-path")
             if not p["text"] or not os.path.isfile(ref):
                 return self._error(400, "bad_request", "text and an existing ref_audio_path are required")
-            if allowed and not any(ref.startswith(d) for d in allowed):
-                return self._error(403, "forbidden", "ref_audio_path is outside --allow-path")
             p["ref_audio_path"] = ref
             timing = {"text": 0.0, "ar": 0.0, "synth": 0.0, "tokens": 0}
             t0 = time.perf_counter()
+            wavs = engine.synth_stream(p, timing)
+            try:
+                # Synthesis starts before any response, so an unknown voice or a failed reference still gets an HTTP error.
+                head = [next(wavs)] if p["stream"] else list(wavs)
+            except KeyError as e:
+                return self._error(400, "bad_request", f"unknown voice {e}")
+            except (OSError, RuntimeError, ValueError) as e:
+                log(f"tts failed: {e!r}")
+                return self._error(500, "synthesis_failed", str(e))
             try:
                 if p["stream"]:
                     self.send_response(200)
@@ -162,13 +177,13 @@ def main():
                     first = None
                     self._chunk(wav_header())
                     n = 0
-                    for wav in engine.synth_stream(p, timing):
+                    for wav in itertools.chain(head, wavs):
                         first = first or time.perf_counter() - t0
                         n += len(wav)
                         self._chunk(pcm16(wav))
                     self._chunk(b"")
                 else:
-                    pcm = b"".join(pcm16(w) for w in engine.synth_stream(p, timing))
+                    pcm = b"".join(pcm16(w) for w in head)
                     n, first = len(pcm) // 2, None
                     body = wav_header(len(pcm)) + pcm
                     self.send_response(200)
@@ -180,7 +195,7 @@ def main():
                 log("client disconnected")
                 return
             total = time.perf_counter() - t0
-            log(f"tts voice={engine.voice} segs={timing.get('segments')} tokens={timing['tokens']} | "
+            log(f"tts voice={timing.get('voice')} segs={timing.get('segments')} tokens={timing['tokens']} | "
                 f"ref {timing.get('ref', 0) * 1000:.0f} text {timing['text'] * 1000:.0f} ar {timing['ar'] * 1000:.0f} "
                 f"synth {timing['synth'] * 1000:.0f} | first {(first or total) * 1000:.0f} total {total * 1000:.0f} ms "
                 f"audio {n / SR:.2f} s")

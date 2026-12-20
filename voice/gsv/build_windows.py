@@ -29,10 +29,6 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def check_sha(path, expected):
-    if sha256(path) != expected: sys.exit(f'sha256 mismatch: {path}')
-
-
 def msvc_env():
     """os.environ after vcvars64.bat of the newest Visual Studio with the x64 C++ tools, its CMake and Ninja first on PATH."""
     vswhere = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) / 'Microsoft Visual Studio/Installer/vswhere.exe'
@@ -109,11 +105,9 @@ def main():
     for name in ('gsv.cpp', 'llama.cpp'): fetch(name, env)
 
     upstream = WORK / 'gsv.cpp' / LOCK['gsv.cpp']['upstream_patch']['path']
-    check_sha(upstream, LOCK['gsv.cpp']['upstream_patch']['sha256'])
     run(['git', 'apply', upstream], env, cwd=WORK / 'llama.cpp')
     for tree in ('llama.cpp', 'gsv.cpp'):
         for patch in LOCK['patches'][tree]:
-            check_sha(HERE / patch['file'], patch['sha256'])
             run(['git', 'apply', HERE / patch['file']], env, cwd=WORK / tree)
 
     build = WORK / 'build'

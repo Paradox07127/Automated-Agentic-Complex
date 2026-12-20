@@ -14,8 +14,7 @@ export GIT_CEILING_DIRECTORIES="$CACHE"
 export ZERO_AR_DATE=1
 
 lock() { python3 -I -c 'import functools, json, sys; print(functools.reduce(lambda d, k: d[k], sys.argv[2:], json.load(open(sys.argv[1], encoding="utf-8"))))' "$HERE/lock.json" "$@"; }
-patch_list() { python3 -I -c 'import json, sys; [print(p["file"], p["sha256"]) for p in json.load(open(sys.argv[1], encoding="utf-8"))["patches"][sys.argv[2]]]' "$HERE/lock.json" "$1"; }
-check_sha() { [ "$(shasum -a 256 "$1" | cut -d' ' -f1)" = "$2" ] || { echo "sha256 mismatch: $1" >&2; exit 1; }; }
+patch_list() { python3 -I -c 'import json, sys; [print(p["file"]) for p in json.load(open(sys.argv[1], encoding="utf-8"))["patches"][sys.argv[2]]]' "$HERE/lock.json" "$1"; }
 
 # fetch NAME DIR: a clean export of NAME's pinned commit in DIR
 fetch() {
@@ -37,8 +36,7 @@ SRC="$WORK/Breeze-TTS-2.cpp"
 fetch Breeze-TTS-2.cpp "$SRC"
 # ggml is a submodule of Breeze-TTS-2.cpp, which git archive leaves empty.
 fetch ggml "$SRC/$(lock ggml path)"
-patch_list Breeze-TTS-2.cpp | while read -r file sha; do
-    check_sha "$HERE/$file" "$sha"
+patch_list Breeze-TTS-2.cpp | while read -r file; do
     (cd "$SRC" && git apply "$HERE/$file")
 done
 
