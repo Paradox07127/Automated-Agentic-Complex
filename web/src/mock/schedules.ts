@@ -2,7 +2,8 @@
 import schedulesFixture from '../../../protocol/C6-agentd-api/fixtures/schedules.json';
 import type { ScheduleTrigger, WireSchedule } from '../domain/schedules';
 import { NOW } from './fixtures';
-import type { MockResponse, MockRoute } from './types';
+import type { MockRoute } from './types';
+import { bad, ok } from './respond';
 
 const NOW_S = NOW / 1000;
 /** C6's `GET /schedules` first reply; the fixture's other items are type samples, not demo rows. The JSON import widens trigger.kind to string. */
@@ -31,16 +32,15 @@ const INITIAL_SCHEDULES: readonly WireSchedule[] = [
   },
 ];
 
-let schedules: WireSchedule[] = INITIAL_SCHEDULES.map((s) => ({ ...s, trigger: { ...s.trigger } }));
-let seq = 3;
+let schedules: WireSchedule[] = [];
+let seq = 0;
 
 export function resetSchedules(): void {
   schedules = INITIAL_SCHEDULES.map((s) => ({ ...s, trigger: { ...s.trigger } }));
   seq = 3;
 }
+resetSchedules();
 
-const ok = (body: unknown, status = 200): MockResponse => ({ status, body });
-const bad = (error: string, status = 400): MockResponse => ({ status, body: { error } });
 const isText = (v: unknown, limit: number): v is string => typeof v === 'string' && v.trim().length >= 1 && v.trim().length <= limit;
 
 function parseTrigger(raw: unknown): ScheduleTrigger | null {

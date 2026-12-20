@@ -4,7 +4,7 @@ import type { WireRun } from '../../domain/wire';
 import { at, MINUTE, NOW, SECOND, seeded } from './clock';
 import { C2, C3, T1, T3 } from './ids';
 import { TASKS } from './tasks';
-import { conversationRun, WIRE_ITEMS, WIRE_STEPS, WIRE_TASK_RUNS } from './wire/runs';
+import { run, WIRE_ITEMS, WIRE_STEPS, WIRE_TASK_RUNS } from './wire/runs';
 
 /**
  * Conversation runs filling the morning. Durations are log-normal with two long tails, so they
@@ -25,7 +25,7 @@ function conversationRuns(count: number): WireRun[] {
       t = clash[1] + 2 * MINUTE;
       continue;
     }
-    out.push(conversationRun(`run-${(4096 + i * 37).toString(16)}`, out.length % 3 === 0 ? C3 : C2, t / SECOND, (t + dur) / SECOND, out.length === 20 ? 'cancelled' : 'completed'));
+    out.push(run(`run-${(4096 + i * 37).toString(16)}`, false, 0, out.length === 20 ? 'cancelled' : 'completed', t / SECOND, (t + dur) / SECOND, out.length % 3 === 0 ? C3 : C2));
     t += dur + Math.round((1 + rnd() * 4) * MINUTE);
   }
   return out;
@@ -51,10 +51,8 @@ export const ACTIVE_RUNS: Record<string, ActiveRun> = Object.fromEntries(
   Object.entries(indexActiveRuns(WIRE_RUNS, TASKS)).map(([k, r]) => [k, { ...r, ...LIVE[k as TaskKey] }]),
 );
 
-const runIdsOf = (taskId: string) => [...new Set((WIRE_STEPS[taskId] ?? []).flatMap((e) => (e.run_id ? [e.run_id] : [])))];
-
 /** Tool calls per task: the items of every run in its steps (`/agent/runs/{id}/items`). */
 export const TOOL_ITEMS: Record<string, ToolItem[]> = Object.fromEntries(
-  Object.keys(WIRE_STEPS).map((k) => [k, runIdsOf(k).flatMap((r) => (WIRE_ITEMS[r] ?? []).flatMap((x) => fromToolItem(x) ?? []))]),
+  Object.keys(WIRE_STEPS).map((k) => [k, [...new Set((WIRE_STEPS[k] ?? []).flatMap((e) => (e.run_id ? [e.run_id] : [])))].flatMap((r) => (WIRE_ITEMS[r] ?? []).flatMap((x) => fromToolItem(x) ?? []))]),
 );
 

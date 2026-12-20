@@ -4,11 +4,10 @@ import type { WireCommitment, WireDaySegments, WireDaySession, WireState } from 
 import { atS, BOARD_DELIVERIES, BOARD_INTERACTIONS, BOARD_TASK_ROWS, DAY, hashParam, MINUTE, NOW, PRESENCE_ROLE, TODAY, WIRE_APPROVALS, WIRE_DELIVERIES, WIRE_INTERACTIONS, WIRE_LEDGER, WIRE_OBSERVATION, WIRE_SESSIONS, WIRE_TASK_ROWS } from './fixtures';
 import { C1, CHARACTER, S_3C77, S_41B0, S_5E10, S_9A41, S_C07A, S_D0C2, T2_LEDGER } from './fixtures/ids';
 import type { MockResponse, MockRoute } from './types';
+import { obj, ok } from './respond';
 
 const NOW_S = NOW / 1000;
 /** agentd's default `date` (server.py: today); the fixtures' day. */
-const ok = (body: unknown): MockResponse => ({ status: 200, body });
-const obj = (body: unknown): Record<string, unknown> => (body != null && typeof body === 'object' ? (body as Record<string, unknown>) : {});
 
 /** `commitments` rows (commitments.py COLUMNS): two went off this morning (the first one's card was shown), two armed this afternoon, one tomorrow morning. */
 const WIRE_COMMITMENTS: Array<WireCommitment & { revision: number }> = [
@@ -38,8 +37,8 @@ function daySegments(date: string): WireDaySegments {
     date,
     projects: [
       {
-        project: 'Users-me-Endfield',
-        name: 'Endfield',
+        project: 'Users-me-demo-app',
+        name: 'demo-app',
         sessions: [
           ledgerSession(S_41B0, atS(10, 5), atS(11, 40), { at: atS(11, 40), passed: false }, 1),
           ledgerSession(S_3C77, atS(12, 10), atS(12, 55), { at: atS(12, 54), passed: true }),
@@ -58,7 +57,7 @@ function daySegments(date: string): WireDaySegments {
           },
         ],
       },
-      { project: 'Users-me-Endfield-pipeline', name: 'pipeline', sessions: [ledgerSession(S_9A41, atS(13, 32), atS(14, 32))], own: [] },
+      { project: 'Users-me-demo-app-pipeline', name: 'pipeline', sessions: [ledgerSession(S_9A41, atS(13, 32), atS(14, 32))], own: [] },
     ],
   };
 }

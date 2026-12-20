@@ -9,7 +9,7 @@ import { fromConversation } from '../../src/domain';
 import type { MockResponse, MockRoute } from '../../src/mock';
 import { NOW, WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
-import { WIRE_TURNS } from '../../src/mock/fixtures/wire/chat';
+import { WIRE_TURNS } from './chatTurns';
 import { createChatActions, type ChatDeps } from '../../src/pages/chat/actions';
 import { ChatPage } from '../../src/pages/chat/Page';
 import type { LiveReply } from '../../src/pages/chat/useChatFeed';

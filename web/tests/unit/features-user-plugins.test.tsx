@@ -99,7 +99,7 @@ describe('功能 canvas from GET /plugins', () => {
   it('takes a built-in\'s section from the table, not from a list of its own', async () => {
     // agentd moving 打牌 into 屏幕感知 moves its node there.
     const moved: MockRoute = { method: 'GET', path: '/plugins', handler: () => {
-      const body = pluginsBody({ light_ai: true });
+      const body = pluginsBody({ light_ai: true }, null, false, [USER_PLUGIN]);
       return { status: 200, body: { ...body, plugins: body.plugins.map((p) => (p.id === 'card_game' ? { ...p, section: 'screen' } : p)) } };
     } };
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: [moved] });

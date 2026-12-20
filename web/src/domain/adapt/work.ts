@@ -253,6 +253,23 @@ export function fromCodingReview(t: Task & { task_id: string; delivery_id: Deliv
   };
 }
 
+/** The 待处理 item of a delivery waiting for accept / reject; its title falls back to the delivery's own when the task is unknown. */
+export function fromDeliveryReview(d: Delivery, task: Task | undefined): Review {
+  const title = task?.title || d.title;
+  return {
+    id: `r-${d.id}`,
+    kind: 'review',
+    task_id: d.task_id,
+    delivery_id: d.id,
+    title: `${title} v${d.version}`,
+    source: i18next.t('overview:load.reviewSource', { title }),
+    since: d.presented_at ?? d.produced_at,
+    revision: d.revision,
+    generation: d.generation,
+    verification_source: d.verification_source,
+  };
+}
+
 /** A session as its own task row: an external one as `ext:<display_session>`, an own one no dispatch card names under its session id. */
 function sessionTask(s: Session): Task {
   return {

@@ -16,14 +16,12 @@ import {
 } from './fixtures';
 import { CODE_FAILED, CODE_REVIEW, S_C07A, T1, T3, T4, T6 } from './fixtures/ids';
 import type { MockRoute, MockResponse } from './types';
+import { bad, obj, ok } from './respond';
 
 // Task page endpoints in agentd's shapes (http.py, deliveries.py, server.py). `?fail=…` selects an error demo; the page
 // only adds it under the fake bridge.
 
 const NOW_S = NOW / 1000;
-const ok = (body: unknown, status = 200): MockResponse => ({ status, body });
-const bad = (error: string, status = 400): MockResponse => ({ status, body: { error } });
-const obj = (b: unknown): Record<string, unknown> => (b != null && typeof b === 'object' ? (b as Record<string, unknown>) : {});
 
 /** own.py `manage`: PUT/DELETE /sessions/<own id> with {expected_version, …}; the fixture row is not changed, so every demo write starts from revision 1. */
 function manageSession(id: string, body: unknown, del: boolean): MockResponse {
@@ -46,8 +44,6 @@ const keysAre = (b: unknown, ...keys: string[]) => {
   return k.length === keys.length && [...keys].sort().every((x, i) => x === k[i]);
 };
 const hex32 = (n: number) => n.toString(16).padStart(32, '0');
-
-/** Delivery decision failure codes (deliveries.py:276-283). */
 
 /** What `result` a finished task run stores (store.py finish: `{error, failure}` or verify_run's checks). */
 const RESULTS: Record<string, unknown> = {
@@ -82,7 +78,7 @@ const CODE_LEDGER: WireLedgerTask[] = [
   {
     task_id: CODE_REVIEW.slice('task:'.length),
     target: 'codex',
-    cwd: '/Users/me/Endfield/app',
+    cwd: '/Users/me/demo-app/app',
     title: '给快速输入加「这一轮不记」开关',
     mode: 'workspace_write',
     state: 'needs_review',
@@ -96,7 +92,7 @@ const CODE_LEDGER: WireLedgerTask[] = [
   {
     task_id: CODE_FAILED.slice('task:'.length),
     target: 'claude',
-    cwd: '/Users/me/Endfield/app',
+    cwd: '/Users/me/demo-app/app',
     title: '修 Supervisor 端口冲突重试',
     mode: 'workspace_write',
     state: 'failed',

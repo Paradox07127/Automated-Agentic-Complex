@@ -80,7 +80,7 @@ function evidenceOf(s: Seed): string[] {
 export const V31_VERSIONS: Record<string, WireFactVersion[]> = Object.fromEntries(
   (
     [
-      ['a3', [['在 Endfield 仓库工作', day(10, 26, 21, 30), 'pipeline', 'observed_context'], ['在 Endfield 仓库开发角色应用，主要改 app/ 和 agent/', at(14, 20), 'pipeline', 'observed_context']]],
+      ['a3', [['在 demo-app 仓库工作', day(10, 26, 21, 30), 'pipeline', 'observed_context'], ['在 demo-app 仓库开发角色应用，主要改 app/ 和 agent/', at(14, 20), 'pipeline', 'observed_context']]],
       ['p1', [['回答尽量简短', day(10, 12, 22, 40), 'pipeline', 'inferred_hypothesis'], ['回答先给结论，再给细节', day(10, 18, 10, 3), 'user', 'asserted_by_user']]],
       ['g1', [['周五写周报', day(10, 17, 21, 30), 'pipeline', 'inferred_hypothesis'], ['每周五下午写周报', day(10, 24, 16, 5), 'user', 'confirmed_by_user'], ['每周五下午写周报', at(21, 30) - DAY, 'pipeline', 'confirmed_by_user']]],
       ['g2', [['提交前跑测试', day(10, 21, 21, 30), 'pipeline', 'inferred_hypothesis'], ['提交前先跑 swift test', day(10, 21, 21, 42), 'character', 'asserted_by_user']]],
@@ -126,7 +126,7 @@ const chat = (m: number, d: number, h: number, min: number, quote: string): Orig
 const SEEDS: Seed[] = [
   { key: 'a1', kind: 'name', text: '小林', src: 'confirmed_by_user', upd: 21, uses: 31, n14: 18, idle: 0, origin: chat(10, 8, 20, 14, '叫我小林就行。') },
   { key: 'a2', kind: 'birthday', text: '3月2日', src: 'confirmed_by_user', upd: 21, uses: 1, n14: 0, idle: 40, origin: chat(10, 8, 20, 16, '我生日是 3 月 2 号。') },
-  { key: 'a3', kind: 'fact', text: '在 Endfield 仓库开发角色应用，主要改 app/ 和 agent/', src: 'observed_context', upd: 0, uses: 9, n14: 9, idle: 0, origin: { ep: E3 } },
+  { key: 'a3', kind: 'fact', text: '在 demo-app 仓库开发角色应用，主要改 app/ 和 agent/', src: 'observed_context', upd: 0, uses: 9, n14: 9, idle: 0, origin: { ep: E3 } },
   { key: 'a4', kind: 'fact', text: '时区：上海', src: 'confirmed_by_user', upd: 21, uses: 4, n14: 3, idle: 2, origin: chat(10, 8, 20, 18, '对，我在上海。') },
   { key: 'p1', kind: 'preference', text: '回答先给结论，再给细节', src: 'asserted_by_user', upd: 11, uses: 12, n14: 10, idle: 0, origin: chat(10, 18, 10, 2, '先说结论，细节放后面。') },
   { key: 'p2', kind: 'preference', text: '晚上 10 点后不主动提醒', src: 'asserted_by_user', upd: 14, uses: 2, n14: 2, idle: 9, origin: chat(10, 15, 22, 31, '十点以后别提醒我了。') },
@@ -186,7 +186,7 @@ const extractRun = (id: string, finished: number, ops: Op[]) => ({
 const R3 = extractRun('mrun-v31-r3', at(14, 20), [
   ['add', 'x2', '近期在调 Metal 角色渲染的帧率'],
   ['add', 'p4', '查文档常用 developer.apple.com'],
-  ['correct', 'a3', '在 Endfield 仓库开发角色应用，主要改 app/ 和 agent/', '在 Endfield 仓库工作'],
+  ['correct', 'a3', '在 demo-app 仓库开发角色应用，主要改 app/ 和 agent/', '在 demo-app 仓库工作'],
 ]);
 const R2 = extractRun('mrun-v31-r2', at(11, 52), [
   ['add', 'x1', '10-27 改了 HostLink 心跳超时，之后开始断线'],

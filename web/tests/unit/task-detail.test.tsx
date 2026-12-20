@@ -3,20 +3,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { TasksBase } from '../../src/data/tasksBase';
 import type { Question } from '../../src/domain';
-import { APPROVALS, DELIVERIES, GOALS, NOW, pick, QUESTIONS, TASKS } from '../../src/mock/fixtures';
+import { APPROVALS, DELIVERIES, NOW, pick, QUESTIONS, TASKS, WIRE_GOALS } from '../../src/mock/fixtures';
 import { A3, DLV_T1_V1, DLV_T1_V2, Q1, S_C07A, T2, T3 } from '../../src/mock/fixtures/ids';
 import { createTasksActions } from '../../src/pages/tasks/actions';
 import { Artifacts } from '../../src/pages/tasks/Artifacts';
 import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
 import { AskPaper } from '../../src/pages/tasks/Papers';
 import type { TaskDetailProps } from '../../src/pages/tasks/TaskDetail';
-import { fromDelivery } from '../../src/domain';
+import { fromDelivery, fromGoal } from '../../src/domain';
 import { WIRE_DELIVERIES } from '../../src/mock/fixtures/wire/work';
 import { useState } from 'react';
 import { useDeliveryVisibility } from '../../src/features/delivery';
 import { sendReceipt } from '../../src/pages/tasks/deliveryCalls';
 import { useReceipts } from '../../src/pages/tasks/live';
 import { actionDeps as deps, mountTaskDetail } from './taskDetailMount';
+
+const GOALS = WIRE_GOALS.map((g) => fromGoal(g, TASKS));
 
 vi.mock('../../src/pages/tasks/deliveryCalls', async (original) => {
   const real = await original<typeof import('../../src/pages/tasks/deliveryCalls')>();
@@ -31,7 +33,7 @@ afterEach(() => {
 });
 
 const noop = () => {};
-const OWN = { id: S_C07A, task_id: T2, kind: 'code' as const, own: true, target: 'codex' as const, display_session: null, agent: 'Codex', title: 'companion', state: 'running' as const, since: NOW, cwd: '~/Endfield/app' };
+const OWN = { id: S_C07A, task_id: T2, kind: 'code' as const, own: true, target: 'codex' as const, display_session: null, agent: 'Codex', title: 'companion', state: 'running' as const, since: NOW, cwd: '~/demo-app/app' };
 /** A role call approval of T3 that may be let through for the rest of the task. */
 const ROLE_ASK: Question & { interaction_kind: 'approval' } = { ...pick(QUESTIONS, Q1), id: 'q-role-ask', task_id: T3, conversation_id: null, interaction_kind: 'approval', approval_answers: ['allow', 'allow_session', 'deny'], preview_text: '{"tool": "read_file"}' };
 

@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse, StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
-import { fromDelivery, type Delivery } from '../../src/domain';
-import { APPROVALS, atS, GOALS, NOW, pick, QUESTIONS, TASKS, WIRE_DELIVERIES, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
+import { fromDelivery, fromGoal, type Delivery } from '../../src/domain';
+import { APPROVALS, atS, NOW, pick, QUESTIONS, TASKS, WIRE_DELIVERIES, WIRE_GOALS, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
 import { A1, A2, DLV_T1_V2, Q1, S_C07A, S_5E10, T1, T2, T3, T5, T6 } from '../../src/mock/fixtures/ids';
 import { resetSchedules } from '../../src/mock/schedules';
 import type { WireSchedule } from '../../src/domain/schedules';
@@ -23,6 +23,8 @@ import { useTaskDesk } from '../../src/pages/tasks/useTaskDesk';
 import { loadTaskExtras, useTasksFeed } from '../../src/pages/tasks/useTasksData';
 import { ToastHost } from '../../src/shell/toast';
 import { actionDeps, mountDetailIn } from './taskDetailMount';
+
+const GOALS = WIRE_GOALS.map((g) => fromGoal(g, TASKS));
 
 type Call = { method: string; path: string; body: unknown };
 
@@ -98,8 +100,8 @@ function view(): TasksView {
   const deliveries = WIRE_DELIVERIES.map(fromDelivery);
   const base: TasksBase = { tasks: TASKS, deliveries, sessions: [], approvals: APPROVALS, questions: QUESTIONS, goals: GOALS, activeRuns: {}, roleMissing: false };
   base.sessions = [
-    { id: S_C07A, task_id: T2, kind: 'code', own: true, target: 'codex', display_session: null, agent: 'Codex', title: 'companion', state: 'running', since: NOW, cwd: '~/Endfield/app' },
-    { id: S_5E10, task_id: T5, kind: 'ext', own: false, target: 'claude', display_session: S_5E10, agent: 'Claude Code', title: 'Endfield', state: 'running', since: NOW, cwd: '~/Endfield' },
+    { id: S_C07A, task_id: T2, kind: 'code', own: true, target: 'codex', display_session: null, agent: 'Codex', title: 'companion', state: 'running', since: NOW, cwd: '~/demo-app/app' },
+    { id: S_5E10, task_id: T5, kind: 'ext', own: false, target: 'claude', display_session: S_5E10, agent: 'Claude Code', title: 'demo-app', state: 'running', since: NOW, cwd: '~/demo-app' },
   ];
   return deriveView(base, emptyLocal());
 }

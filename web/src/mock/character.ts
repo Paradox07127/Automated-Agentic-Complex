@@ -1,7 +1,8 @@
 import type { AvatarAction } from '../bridge/protocol';
-import { fromCharacterState, isoToMs, isoWithOffset, msToEpochSec, type CharacterState, type WireCharacterState, type WireStatePoint } from '../domain';
+import { fromCharacterState, isoToMs, isoWithOffset, msToEpochSec, type CharacterState, type WireCharacterState } from '../domain';
 import { demo as slot } from '../pages/character/demoSlot';
 import type { MockRoute } from './types';
+import { obj, ok } from './respond';
 import { at, hashParam, HOUR, NOW, STATE_LOG, WIRE_CHARACTER_STATE } from './fixtures';
 
 // Character page endpoints in agentd's shapes (server.py:1407-1415, 4649-4662, 4102-4111).
@@ -19,7 +20,7 @@ const EXTRA_CAUSES: WireCharacterState['causes'] = [
 const CAUSE_LIMIT = 8;
 
 /** `GET /character/state` with every log jump explained, newest 8 causes; `activity` is a real DOING key. */
-export const WIRE_STATE_WITH_CAUSES: WireCharacterState = {
+const WIRE_STATE_WITH_CAUSES: WireCharacterState = {
   ...WIRE_CHARACTER_STATE,
   activity: 'sit',
   causes: [...WIRE_CHARACTER_STATE.causes, ...EXTRA_CAUSES].sort((a, b) => isoToMs(b.at) - isoToMs(a.at)).slice(0, CAUSE_LIMIT),
@@ -38,9 +39,6 @@ const WIRE_STATE_FRESH: WireCharacterState = {
   labels: { energy: 'lively', mood: 'steady', engagement: 'idle' },
   causes: [],
 };
-
-const toWire = (p: { at: number; energy: number; valence: number; cause: string | null }): WireStatePoint => ({ ...p, at: msToEpochSec(p.at) });
-const LOG = { d24: STATE_LOG.d24.map(toWire), d7: STATE_LOG.d7.map(toWire) };
 
 const act = (section: string, id: string, label: string, enabled: boolean, extra: Partial<AvatarAction> = {}): AvatarAction => ({ id, label, enabled, defaultEnabled: true, section, ...extra });
 
@@ -84,7 +82,6 @@ Object.assign(slot, {
   voicePicked: () => (hashParam('board') === '1' ? 'poke' : null),
 });
 
-const ok =(body: unknown) => ({ status: 200, body });
 /** `?demo=state-none`: agentd runs without a character state. */
 const noState = () => hashParam('demo') === 'state-none';
 /** `?demo=sparse`: the log starts at 13:20. */
@@ -103,7 +100,7 @@ export const routes: MockRoute[] = [
       if (Number.isNaN(since)) return { status: 400, body: { error: 'invalid_since' } };
       if (!(limit >= 1 && limit <= 5000)) return { status: 400, body: { error: 'invalid_limit' } };
       // The fixture keeps a fine day and a coarse week; a range longer than a day reads the week.
-      const all = since < msToEpochSec(NOW) - 25 * 3600 ? LOG.d7 : LOG.d24;
+      const all = since < msToEpochSec(NOW) - 25 * 3600 ? STATE_LOG.d7 : STATE_LOG.d24;
       const rows = hashParam('demo') === 'sparse' ? all.filter((p) => p.at >= SPARSE_FROM) : all;
       return ok({ items: rows.filter((p) => p.at >= since).slice(-limit) });
     },
@@ -112,7 +109,7 @@ export const routes: MockRoute[] = [
     method: 'DELETE',
     path: '/character/state',
     handler: ({ body }) => {
-      const id = body != null && typeof body === 'object' ? (body as { character_id?: unknown }).character_id : undefined;
+      const id = obj(body).character_id;
       if (typeof id !== 'string' || !id) return { status: 400, body: { error: 'invalid_character_id' } };
       if (noState()) return NO_STATE;
       if (id !== WIRE_STATE_WITH_CAUSES.character_id) return { status: 409, body: { error: 'character_changed', character_id: WIRE_STATE_WITH_CAUSES.character_id } };

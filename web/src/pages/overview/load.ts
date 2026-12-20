@@ -9,6 +9,7 @@ import {
   fromApproval,
   fromCodingReview,
   fromDelivery,
+  fromDeliveryReview,
   fromDiagBudget,
   fromInteraction,
   fromLedgerTask,
@@ -28,7 +29,6 @@ import {
   type Delivery,
   type Health,
   type PendingItem,
-  type Review,
   type Run,
   type RunState,
   type RuntimeInfo,
@@ -114,22 +114,6 @@ function part<W, D>(r: PromiseSettledResult<W>, adapt: (w: W) => D): D | null {
   } catch {
     return null;
   }
-}
-
-function reviewOf(d: Delivery, task: Task | undefined): Review {
-  const title = task?.title || d.title;
-  return {
-    id: `r-${d.id}`,
-    kind: 'review',
-    task_id: d.task_id,
-    delivery_id: d.id,
-    title: `${title} v${d.version}`,
-    source: i18next.t('overview:load.reviewSource', { title }),
-    since: d.presented_at ?? d.produced_at,
-    revision: d.revision,
-    generation: d.generation,
-    verification_source: d.verification_source,
-  };
 }
 
 /** The version the task row names, else the newest listed one of its task. */
@@ -306,7 +290,7 @@ export function overviewOf(p: OverviewParts): OverviewSnapshot {
   const pending: PendingItem[] = [
     ...(s?.interactions?.requests ?? []).map((q) => fromInteraction(q, now)),
     ...(s?.approvals?.approvals ?? []).map((a) => fromApproval(a, now)),
-    ...deliveries.filter((d) => isReviewableDelivery(d, tasks.find((t) => t.id === d.task_id)) && isCurrent(d, deliveries, tasks)).map((d) => reviewOf(d, tasks.find((t) => t.id === d.task_id))),
+    ...deliveries.filter((d) => isReviewableDelivery(d, tasks.find((t) => t.id === d.task_id)) && isCurrent(d, deliveries, tasks)).map((d) => fromDeliveryReview(d, tasks.find((t) => t.id === d.task_id))),
     ...tasks.filter(isCodingReview).map(fromCodingReview),
   ];
   const { connection: roleConnection, ...role } = p.role ?? NO_ROLE;

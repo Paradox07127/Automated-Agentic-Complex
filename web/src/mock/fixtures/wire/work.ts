@@ -175,8 +175,8 @@ const ledger = (l: Pick<WireLedgerTask, 'task_id' | 'target' | 'cwd' | 'title' |
 
 /** `GET /tasks` ledger rows (tasks.py COLUMNS): only coding tasks dispatched from a card; external sessions are not here. */
 export const WIRE_LEDGER: WireLedgerTask[] = [
-  ledger({ task_id: id.T8_LEDGER, target: 'claude', cwd: '~/Endfield/agent', title: '给 agentd 的 /feed line 加 lane 字段', state: 'approved', created_at: atS(14, 32, 10), updated_at: atS(14, 32, 10) }),
-  ledger({ task_id: id.T2_LEDGER, target: 'codex', cwd: '~/Endfield/app', title: '修 HostLink 断线重连', state: 'running', session_id: id.S_C07A, mode: 'workspace_write', created_at: atS(14, 20), updated_at: atS(14, 31, 38) }),
+  ledger({ task_id: id.T8_LEDGER, target: 'claude', cwd: '~/demo-app/agent', title: '给 agentd 的 /feed line 加 lane 字段', state: 'approved', created_at: atS(14, 32, 10), updated_at: atS(14, 32, 10) }),
+  ledger({ task_id: id.T2_LEDGER, target: 'codex', cwd: '~/demo-app/app', title: '修 HostLink 断线重连', state: 'running', session_id: id.S_C07A, mode: 'workspace_write', created_at: atS(14, 20), updated_at: atS(14, 31, 38) }),
   ledger({ task_id: id.T7_LEDGER, target: 'claude', cwd: '~/Library/Caches', title: '清理旧截图缓存', state: 'interrupted', created_at: atS(22, 31) - YESTERDAY_S, updated_at: atS(22, 40) - YESTERDAY_S }),
 ];
 
@@ -263,7 +263,7 @@ export const WIRE_APPROVALS: WireApproval[] = [
     content_preview:
       '@@ -212,7 +212,7 @@ func reconnect() {\n-    let timeout: TimeInterval = 1.5\n+    let timeout: TimeInterval = 3.0\n     let backoff = Backoff(max: 30)',
     content_preview_length: 120,
-    cwd: '~/Endfield/app',
+    cwd: '~/demo-app/app',
     trace_id: 'tr7',
     window_s: 55,
     seconds_left: 23,
@@ -276,7 +276,7 @@ export const WIRE_APPROVALS: WireApproval[] = [
     session_id: id.S_C07A,
     tool_name: 'Bash',
     tool_summary: 'swift test --filter HostLinkTests',
-    cwd: '~/Endfield/app',
+    cwd: '~/demo-app/app',
     window_s: 50,
     seconds_left: 34,
   }),
@@ -290,7 +290,7 @@ export const WIRE_APPROVALS: WireApproval[] = [
     tool_summary: 'rm -rf build/ .build/release && swift build -c release',
     summary_truncated: true,
     summary_length: 212,
-    cwd: '~/Endfield/app',
+    cwd: '~/demo-app/app',
     dangerous: true,
     danger_rule: 'rm_recursive',
     options: ['allow', 'deny'],
@@ -397,14 +397,14 @@ export const WIRE_INTERACTION_APPROVAL_AGENTD: WireInteraction = interaction({
 
 /** `GET /sessions`: external rows (registry) then own rows (own.py to_dict). */
 export const WIRE_SESSIONS: WireSession[] = [
-  { session_id: id.S_5E10, own: false, target: 'claude', cwd: '~/Endfield', title: null, state: 'awaiting_approval', last_line: null, started_at: null, updated_at: atS(14, 32, 6), observed_at: atS(14, 32, 6), capabilities: ['observe'] },
-  { session_id: id.S_9A41, own: false, target: 'codex', cwd: '~/Endfield/pipeline', title: null, state: 'running_tool', last_line: null, started_at: null, updated_at: atS(13, 32), observed_at: atS(14, 32), capabilities: ['observe'] },
-  { session_id: id.S_D0C2, own: false, target: 'claude', cwd: '~/Endfield/docs', title: null, state: 'idle', last_line: null, started_at: null, updated_at: atS(14, 25), observed_at: atS(14, 31), capabilities: ['observe'] },
+  { session_id: id.S_5E10, own: false, target: 'claude', cwd: '~/demo-app', title: null, state: 'awaiting_approval', last_line: null, started_at: null, updated_at: atS(14, 32, 6), observed_at: atS(14, 32, 6), capabilities: ['observe'] },
+  { session_id: id.S_9A41, own: false, target: 'codex', cwd: '~/demo-app/pipeline', title: null, state: 'running_tool', last_line: null, started_at: null, updated_at: atS(13, 32), observed_at: atS(14, 32), capabilities: ['observe'] },
+  { session_id: id.S_D0C2, own: false, target: 'claude', cwd: '~/demo-app/docs', title: null, state: 'idle', last_line: null, started_at: null, updated_at: atS(14, 25), observed_at: atS(14, 31), capabilities: ['observe'] },
   {
     session_id: id.S_C07A,
     own: true,
     target: 'codex',
-    cwd: '~/Endfield/app',
+    cwd: '~/demo-app/app',
     title: '修 HostLink 断线重连',
     state: 'awaiting_approval',
     last_line: '待批准：Edit Sources/CompanionCore/HostLink.swift',

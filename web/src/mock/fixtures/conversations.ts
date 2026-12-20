@@ -14,7 +14,7 @@ function itemMs(name: string): number {
 export const MESSAGES: Record<string, Message[]> = {
   [C1]: [
     { kind: 'me', at: at(14, 14), text: '帮我整理这周的提交，出一份周报，放到 ~/Documents/周报。' },
-    { kind: 'ai', at: at(14, 14, 12), text: '好，我先看这周 Endfield 仓库的提交记录，再按目录归到项目里。', ttft_ms: 1800, turn_ms: 12_000, turn_id: 'tr8' },
+    { kind: 'ai', at: at(14, 14, 12), text: '好，我先看这周 demo-app 仓库的提交记录，再按目录归到项目里。', ttft_ms: 1800, turn_ms: 12_000, turn_id: 'tr8' },
     {
       kind: 'tool',
       label: '执行命令',

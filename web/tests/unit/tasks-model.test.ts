@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { effectiveState } from '../../src/domain';
-import { ACTIVE_RUNS, APPROVALS, DELIVERIES, GOALS, NOW, QUESTIONS, SESSIONS, TASKS } from '../../src/mock/fixtures';
+import { effectiveState, fromGoal } from '../../src/domain';
+import { ACTIVE_RUNS, APPROVALS, DELIVERIES, NOW, QUESTIONS, SESSIONS, TASKS, WIRE_GOALS } from '../../src/mock/fixtures';
 import type { TasksBase } from '../../src/data/tasksBase';
 import { stoppable } from '../../src/domain';
 import { deriveView, emptyLocal, pendingOf, stopMark } from '../../src/pages/tasks/model';
 import { A2, S_C07A, T1, T2, T3 } from '../../src/mock/fixtures/ids';
+
+const GOALS = WIRE_GOALS.map((g) => fromGoal(g, TASKS));
 
 const base: TasksBase = {
   tasks: TASKS,

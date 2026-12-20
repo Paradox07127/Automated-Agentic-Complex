@@ -92,7 +92,7 @@ export function userPluginStore(initial: readonly UserPlugin[] = [USER_PLUGIN]) 
 }
 
 /** GET /plugins as agentd answers it: the built-ins in plugins.json order with agentd's reading of each, then the user's. */
-export function pluginsBody(on: Readonly<Record<string, boolean>>, demo: string | null = null, liveKey = false, users: readonly UserPlugin[] = [USER_PLUGIN]) {
+export function pluginsBody(on: Readonly<Record<string, boolean>>, demo: string | null, liveKey: boolean, users: readonly UserPlugin[]) {
   const state = builtinState(on, demo, liveKey);
   const builtins = PLUGINS.map((p) => ({
     id: p.id, icon: p.icon, section: p.section, entries: p.entries, default: p.default, requires: p.requires, permissions: p.permissions,

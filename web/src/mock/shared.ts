@@ -5,13 +5,12 @@ import { isoWithOffset } from '../domain/units';
 import type { WireRuntimeSettings } from '../domain/wire';
 import { NOW, WIRE_APPROVALS, WIRE_RUNTIME, WIRE_SESSIONS, WIRE_TASK_ROWS } from './fixtures';
 import { runtime } from './runtime';
-import type { MockResponse, MockRoute } from './types';
+import type { MockRoute } from './types';
+import { bad, obj } from './respond';
 
 const PAUSE_MAX_MIN = 1440;
 const NOW_S = NOW / 1000;
-const bad = (error: string): MockResponse => ({ status: 400, body: { error } });
 const iso = (s: number | null) => (s == null ? null : isoWithOffset(s * 1000));
-const obj = (body: unknown): Record<string, unknown> => (body != null && typeof body === 'object' ? (body as Record<string, unknown>) : {});
 
 export const routes: MockRoute[] = [
   { method: 'GET', path: '/approvals', handler: () => ({ status: 200, body: { approvals: WIRE_APPROVALS } }) },

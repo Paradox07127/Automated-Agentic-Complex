@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { fromCharacterState } from '../../src/domain/adapt';
 import { approvalDecision, characterStateReset, runtimeSettings } from '../../src/domain/bodies';
-import { APPROVALS, CHARACTER_STATE, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { APPROVALS, WIRE_CHARACTER_STATE, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { A1 } from '../../src/mock/fixtures/ids';
 
 const one = <T>(list: readonly T[], pred: (x: T) => boolean): T => {
@@ -19,8 +20,9 @@ describe('decision bodies carry the concurrency fields', () => {
   });
 
   it('character state reset names the character it read', () => {
-    expect(characterStateReset(CHARACTER_STATE)).toEqual({ character_id: CHARACTER_STATE.character_id });
-    expect(() => characterStateReset({ ...CHARACTER_STATE, character_id: null })).toThrow(RangeError);
+    const state = fromCharacterState(WIRE_CHARACTER_STATE);
+    expect(characterStateReset(state)).toEqual({ character_id: state.character_id });
+    expect(() => characterStateReset({ ...state, character_id: null })).toThrow(RangeError);
   });
 });
 

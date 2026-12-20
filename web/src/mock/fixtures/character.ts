@@ -1,5 +1,4 @@
-import type { CharacterProfile, CharacterState, StatePoint } from '../../domain';
-import { fromCharacterState, fromStatePoint } from '../../domain/adapt';
+import type { CharacterProfile } from '../../domain';
 import type { WireStatePoint } from '../../domain/wire';
 import type { ModSettingsTable } from '../../pages/character/modSettingsTable';
 import { at, HOUR, MINUTE, NOW, SECOND } from './clock';
@@ -25,11 +24,8 @@ const VALENCE_SPAN = 0.6;
 /** Mood baseline of her card; agentd does not send it yet, so only demos and the history chart use it. */
 const BASELINE = 0.2;
 
-/** `/character/state`. baseline is not sent; the demo adds it. */
-export const CHARACTER_STATE: CharacterState = { ...fromCharacterState(WIRE_CHARACTER_STATE), baseline: BASELINE };
-
-const ENERGY = WIRE_CHARACTER_STATE.energy ?? 0;
-const VALENCE = WIRE_CHARACTER_STATE.valence ?? 0;
+const ENERGY = WIRE_CHARACTER_STATE.energy!;
+const VALENCE = WIRE_CHARACTER_STATE.valence!;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -60,7 +56,7 @@ function week(): WireStatePoint[] {
 }
 
 /** `/character/state/history` items (character_state_log). */
-export const STATE_LOG: { d24: StatePoint[]; d7: StatePoint[] } = { d24: day().map(fromStatePoint), d7: week().map(fromStatePoint) };
+export const STATE_LOG: { d24: WireStatePoint[]; d7: WireStatePoint[] } = { d24: day(), d7: week() };
 
 /** Appearances per character (`CharacterEntry.appearances`). */
 export const CHARACTER_LOOKS: Record<string, Array<{ id: string; name: string; desc: string; kind?: 'original' | 'imported'; importedAt?: number }>> = {

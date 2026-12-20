@@ -39,7 +39,7 @@ describe('tasks and pending', () => {
     expect(fromLedgerTask(one(WIRE_LEDGER, (l) => `task:${l.task_id}` === T7))).toMatchObject({ id: T7, source: 'code', agent: 'Claude Code', status: 'interrupted' });
     const all = tasks();
     expect(all.filter((t) => t.id === T2)).toHaveLength(1);
-    expect(all.find((t) => t.id === T5)).toMatchObject({ source: 'ext', agent: 'Claude Code', title: 'Endfield' });
+    expect(all.find((t) => t.id === T5)).toMatchObject({ source: 'ext', agent: 'Claude Code', title: 'demo-app' });
   });
 
   it('mergeTasks: a job row whose task_id is a ledger row (its run) hides that ledger row', () => {
@@ -53,7 +53,7 @@ describe('tasks and pending', () => {
     const own = fromSession(one(WIRE_SESSIONS, (s) => s.session_id === S_C07A));
     expect(own).toMatchObject({ id: S_C07A, own: true, kind: 'code', task_id: T2, agent: 'Codex', state: 'awaiting_approval', since: at(14, 31, 38) });
     const ext = fromSession(one(WIRE_SESSIONS, (s) => s.session_id === S_5E10));
-    expect(ext).toMatchObject({ kind: 'ext', task_id: T5, display_session: S_5E10, title: 'Endfield' });
+    expect(ext).toMatchObject({ kind: 'ext', task_id: T5, display_session: S_5E10, title: 'demo-app' });
     expect(fromSession({ ...one(WIRE_SESSIONS, (s) => s.session_id === S_5E10), state: 'subagent' }).state).toBe('running');
   });
 

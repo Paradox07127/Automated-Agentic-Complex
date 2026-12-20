@@ -1,5 +1,6 @@
 import type { WireFact, WireFactVersion } from '../domain/wire';
 import type { MockRoute } from './types';
+import { obj } from './respond';
 import { V31_VERSIONS } from './memory-v31';
 
 // GET /memory/facts/{id}/versions and PUT …/locked, …/quiet over the facts src/mock/memory.ts keeps.
@@ -27,7 +28,7 @@ export const factVersionRoutes = (facts: () => WireFact[]): MockRoute[] => [
       method: 'PUT',
       path: `/memory/facts/:id/${mark}`,
       handler: ({ params, body }) => {
-        const on = body != null && typeof body === 'object' ? (body as Record<string, unknown>)[mark] : undefined;
+        const on = obj(body)[mark];
         if (typeof on !== 'boolean') return { status: 400, body: { error: 'invalid_payload' } };
         const f = facts().find((x) => x.fact_id === params.id);
         if (!f) return unknown;

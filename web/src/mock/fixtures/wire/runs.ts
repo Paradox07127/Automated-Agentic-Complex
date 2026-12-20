@@ -3,7 +3,7 @@ import type { WireRun, WireRunItem, WireStep } from '../../../domain/wire';
 import { atS } from '../clock';
 import * as id from '../ids';
 
-const run = (run_id: string, task: boolean, generation: number, state: string, started_at: number, ended_at: number | null, conversation_id: string): WireRun => ({
+export const run = (run_id: string, task: boolean, generation: number, state: string, started_at: number, ended_at: number | null, conversation_id: string): WireRun => ({
   run_id,
   conversation_id,
   character_id: id.CHARACTER,
@@ -27,10 +27,6 @@ export const WIRE_TASK_RUNS: WireRun[] = [
   run('run-8d03', true, 1, 'running', atS(14, 22, 5), null, id.C1),
   run('run-9c1e', true, 0, 'running', atS(14, 26), null, id.C3),
 ];
-
-/** Conversation-run factory for runs.ts (which spreads them over the morning). */
-export const conversationRun = (run_id: string, conversation_id: string, started_at: number, ended_at: number, state: string): WireRun =>
-  run(run_id, false, 0, state, started_at, ended_at, conversation_id);
 
 const step = (run_id: string, generation: number, n: number, phase: string, name: string | null, at: number, status: string | null = phase): WireStep => ({
   step_id: `${run_id}:event:${n}`,

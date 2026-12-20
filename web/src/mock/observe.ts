@@ -9,12 +9,13 @@ import type {
 } from '../bridge/agentd-routes.generated';
 import { at, atS, hashParam, MINUTE } from './fixtures';
 import { CHARACTER } from './fixtures/ids';
-import type { MockResponse, MockRoute } from './types';
+import type { MockRoute } from './types';
+import { ok } from './respond';
 import type { ObsSegment, ObsShot } from '../pages/observe/model';
 
 /** Foreground window title per app (the screenshot hover card). */
 export const OBS_TITLES: Readonly<Record<string, string>> = {
-  Terminal: 'Terminal — ~/Endfield/app — swift test',
+  Terminal: 'Terminal — ~/demo-app/app — swift test',
   Xcode: 'Xcode — HostLink.swift',
   Safari: 'Safari — MTLRenderPipelineState | Apple Developer',
   Zoom: 'Zoom 会议 — 周会',
@@ -63,7 +64,6 @@ export const OBS_BLOCKED: Array<{ t: number; why: string }> = [
 /** `paused` demo: observation paused at 14:12 for an hour. */
 export const OBS_PAUSE = { from: at(14, 12), until: at(15, 12) };
 
-const ok = (body: unknown): MockResponse => ({ status: 200, body });
 
 const FAILED = 'obs-5c1d9e2a7b3f4c6d8e0a1b2c3d4e5f60';
 const PASSED = 'obs-6d2e0f3b8c4a5d7e9f1b2c3d4e5f6a71';
@@ -136,8 +136,6 @@ const SETTINGS: ObservationBriefsSettingsResponse = { enabled: true, daily: true
 const SEGMENTS = ['segment:seg-8cf7a49da1084eb8a4561230bbe6523d', 'segment:seg-be3b667196ee4860a0e9b9aca0f32a7a'];
 const refs = SEGMENTS.map((source_id) => ({ source_id, quote: '预算报告' }));
 
-type Brief = ObservationBriefsResponse['reports'][number];
-
 /** Yesterday's daily brief (2026-10-28 in America/New_York) and last week's (from Monday 2026-10-19). */
 const BRIEFS: ObservationBriefsResponse = {
   settings: SETTINGS,
@@ -202,8 +200,6 @@ const BRIEFS: ObservationBriefsResponse = {
   ],
 };
 
-const briefOf = (id: string | undefined): Brief | undefined => BRIEFS.reports.find((r) => r.id === id);
-
 export const routes: MockRoute[] = [
   { method: 'GET', path: '/observation/state', handler: ({ query }) => ok(query.get('demo') === 'unauthorized' ? { available: false, state: 'paused', tasks: [] } : STATE) },
   {
@@ -227,7 +223,7 @@ export const routes: MockRoute[] = [
     method: 'GET',
     path: '/observation/briefs/:id',
     handler: ({ params }) => {
-      const r = briefOf(params.id);
+      const r = BRIEFS.reports.find((x) => x.id === params.id);
       return r ? ok(r) : { status: 404, body: { error: 'brief_not_found' } };
     },
   },

@@ -1,9 +1,10 @@
 // GET /brief/day?date=YYYY-MM-DD and GET /brief/range?from=&to=：今天按假数据钟点截断，别的日子按日期种子缩放同一模板，
 // 所以多天读回的每一天和单天读回的同一天对得上；请求或页面地址里的 sw=scr,voice 只开列出的开关（演示用）。
 import { appNow } from '../bridge/clock';
+import { dayKey } from '../domain/time';
 import type { WireBriefError } from '../domain/wire';
 import { ITEM_NEED, ITEM_ORDER, type BriefClip, type BriefDay, type BriefItemId, type BriefRange, type BriefRangeDay, type BriefSwitch, type Stance } from '../pages/overview/briefDay';
-import { hashParam } from './fixtures';
+import { hashParam, seeded } from './fixtures';
 import type { MockRoute } from './types';
 
 const SWITCHES: BriefSwitch[] = ['scr', 'read', 'sites', 'shot', 'code', 'agent', 'voice'];
@@ -54,16 +55,9 @@ const CLIPS: Array<[string, string, number, number]> = [
   ['A_clip_wave', '开心地挥手', 2, 6],
 ];
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const dayOf = (ms: number) => {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
-const seeded = (s: number) => () => ((s = (s * 9301 + 49297) % 233280), s / 233280);
-
 function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
   const now = appNow();
-  const today = dayOf(now) === date;
+  const today = dayKey(now) === date;
   const nowHour = new Date(now).getHours() + new Date(now).getMinutes() / 60;
   const day0 = new Date(`${date}T00:00:00`).getTime() / 1000;
   const end = today ? now / 1000 : day0 + 86400;
@@ -187,7 +181,7 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
 
 // Days back from today the app did not run in the demo: one this week, and the oldest of 30.
 const UNRECORDED = (date: string) => {
-  const back = Math.round((new Date(`${dayOf(appNow())}T12:00:00`).getTime() - new Date(`${date}T12:00:00`).getTime()) / 86400_000);
+  const back = Math.round((new Date(`${dayKey(appNow())}T12:00:00`).getTime() - new Date(`${date}T12:00:00`).getTime()) / 86400_000);
   return back === 2 || back >= 28;
 };
 
@@ -227,8 +221,8 @@ function rangeDay(d: BriefDay): BriefRangeDay {
 
 function range(from: string, to: string, on: Record<BriefSwitch, boolean>): BriefRange {
   const days: BriefDay[] = [];
-  for (let t = new Date(`${from}T12:00:00`).getTime(); dayOf(t) <= to; t += 86400_000) days.push(day(dayOf(t), on));
-  const appsFrom = dayOf(new Date(`${to}T12:00:00`).getTime() - 6 * 86400_000);
+  for (let t = new Date(`${from}T12:00:00`).getTime(); dayKey(t) <= to; t += 86400_000) days.push(day(dayKey(t), on));
+  const appsFrom = dayKey(new Date(`${to}T12:00:00`).getTime() - 6 * 86400_000);
   const recent = days.filter((d) => d.date >= appsFrom);
   const apps = new Map<string, number>();
   for (const d of recent) for (const a of d.focus.apps) apps.set(a.name, (apps.get(a.name) ?? 0) + a.minutes);

@@ -13,10 +13,8 @@ import { ACP_AGENTS, ACP_INSTALL } from './fixtures/acpAgents';
 import { CATALOG, CHATGPT, MODELS } from './fixtures/modelSettings';
 import { runtime } from './runtime';
 import type { MockResponse, MockRoute } from './types';
+import { bad, obj, ok } from './respond';
 
-const ok = (body: unknown): MockResponse => ({ status: 200, body });
-const bad = (error: string): MockResponse => ({ status: 400, body: { error } });
-const obj = (body: unknown): Record<string, unknown> => (body != null && typeof body === 'object' ? (body as Record<string, unknown>) : {});
 
 // ---- native settings (rows of the registry and the character page) ----
 type Slide = Required<Pick<SchemaRow, 'min' | 'max' | 'step' | 'format'>>;
@@ -127,7 +125,7 @@ const DESTRUCTIVE = new Set(['wintext', 'web', 'typing', 'agent_sessions']);
 const itemLabel = (key: string) => tKey(key.startsWith('plugins.') ? `plugins:${key.slice('plugins.'.length)}` : `settingsItems:items.${key}`);
 const optionLabel = (key: string, value: string) => tKey(`settingsItems:options.${key.startsWith('notify_') ? 'notify' : key}.${value}`);
 
-export const DEMO_SCHEMA: SchemaRow[] = ROWS.map(([id, group, key, def, restart, options]) => ({
+const DEMO_SCHEMA: SchemaRow[] = ROWS.map(([id, group, key, def, restart, options]) => ({
   id,
   group,
   get label() {
@@ -229,7 +227,7 @@ const SCOPES: WireScope[] = [
     scope_id: '5c0be1f2a3d4e5f60718293a4b5c6d7e',
     revision: 1,
     roots: [{ path: '/Users/lin/Documents/周报' }],
-    output: { path: '/Users/lin/Documents/Endfield 产物' },
+    output: { path: '/Users/lin/Documents/demo-app 产物' },
     created_at: atS(9, 10),
     expires_at: atS(9, 10) + 86_400,
     revoked: false,

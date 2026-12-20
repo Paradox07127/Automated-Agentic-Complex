@@ -1,10 +1,10 @@
-import type { FileEffect, Goal, Task, TaskKey } from '../../domain';
-import { fromGoal, fromLedgerTask, fromTaskRow, mergeTasks } from '../../domain/adapt';
+import type { FileEffect, Task, TaskKey } from '../../domain';
+import { fromLedgerTask, fromTaskRow, mergeTasks } from '../../domain/adapt';
 import { at } from './clock';
 import { T1, T2, T3, T4, T6 } from './ids';
 import { SESSIONS } from './sessions';
 import { WIRE_TASK_RUNS } from './wire/runs';
-import { WIRE_GOALS, WIRE_LEDGER, WIRE_TASK_ROWS } from './wire/work';
+import { WIRE_LEDGER, WIRE_TASK_ROWS } from './wire/work';
 
 /**
  * What a page adds from `/feed` plan and job events and from the own session row (T2's start): agentd's task rows
@@ -54,16 +54,12 @@ const FEED: Partial<Record<TaskKey, Partial<Task>>> = {
   },
 };
 
-const runOf = (runId: string | null) => WIRE_TASK_RUNS.find((r) => r.run_id === runId);
-
 /** Task list: `/agent/tasks` rows (with their `/tasks` ledger row), ledger-only rows, and one `ext:` row per external session. */
 export const TASKS: Task[] = mergeTasks(
-  WIRE_TASK_ROWS.map((r) => fromTaskRow(r, WIRE_LEDGER.find((l) => l.task_id === r.task_id), runOf(r.run_id))),
+  WIRE_TASK_ROWS.map((r) => fromTaskRow(r, WIRE_LEDGER.find((l) => l.task_id === r.task_id), WIRE_TASK_RUNS.find((x) => x.run_id === r.run_id))),
   WIRE_LEDGER.map(fromLedgerTask),
   SESSIONS,
 ).map((t) => ({ ...t, ...FEED[t.id] }));
-
-export const GOALS: Goal[] = WIRE_GOALS.map((g) => fromGoal(g, TASKS));
 
 /** File impact per task. Writes match the delivered artifacts. */
 export const FILE_EFFECTS: Record<string, FileEffect[]> = {

@@ -28,18 +28,19 @@ import {
 } from './fixtures';
 import { BY_CHANNEL, SPARSE_BY_CALL, SPARSE_BY_CHANNEL, SPARSE_TURNS, use } from './diagDemo';
 import type { MockRoute } from './types';
+import { ok } from './respond';
 
 const stamp = <T extends object>(block: T, at: string) => ({ ...block, updated_at: at });
 
 /** `GET /diag/state`: the 16 blocks of server.py `diag_state`. */
 export const DIAG_STATE: WireDiagState = {
   hooks: stamp(WIRE_DIAG_HOOKS, isoAt(14, 29)),
-  turn: stamp(WIRE_DIAG_TURN, WIRE_DIAG_TURN.updated_at ?? isoAt(14, 32, 4)),
+  turn: stamp(WIRE_DIAG_TURN, WIRE_DIAG_TURN.updated_at!),
   mouth_voice: stamp(
     { mouth: 'busy' as const, voice: 'synthesizing', muted: false, avatar_visible: true, character_voice: true, speech_failed: { speech_id: 'sp-tr7', reason: 'unreachable', at: isoAt(14, 31, 5) } },
     isoAt(14, 32, 5),
   ),
-  gate: stamp(WIRE_DIAG_GATE, WIRE_DIAG_GATE.updated_at ?? isoAt(14, 31, 2)),
+  gate: stamp(WIRE_DIAG_GATE, WIRE_DIAG_GATE.updated_at!),
   proactive: stamp(
     { focus: { category: 'coding', dwell_s: 840 }, next_judge_at: isoAt(14, 35), held: null, last_judge: { backend: 'haiku', answers: [{ id: 'want_comment', value: false, prob: 0.9 }], at: isoAt(14, 31, 2) }, misses: 1, factor: 1 },
     isoAt(14, 31, 2),
@@ -70,13 +71,13 @@ export const DIAG_STATE: WireDiagState = {
     },
     isoAt(14, 32),
   ),
-  budget: stamp({ ...WIRE_DIAG_BUDGET, ...(WIRE_DIAG_BUDGET.model ? { model: { ...WIRE_DIAG_BUDGET.model, by_channel: BY_CHANNEL } } : {}) }, WIRE_DIAG_BUDGET.updated_at ?? isoAt(14, 32)),
+  budget: stamp({ ...WIRE_DIAG_BUDGET, model: { ...WIRE_DIAG_BUDGET.model!, by_channel: BY_CHANNEL } }, WIRE_DIAG_BUDGET.updated_at!),
   connections: stamp(WIRE_DIAG_CONNECTIONS, isoAt(14, 31)),
   // server.py `_diag_context`: `sources` is always present.
   context: stamp(
     {
       items: [{ type: 'window_text', observation_id: null, at: isoAt(14, 31, 40), expires_at: isoAt(14, 36, 40), expired: false }],
-      window: { app: 'Terminal', title: { len: 18, head: 'endfiel' } },
+      window: { app: 'Terminal', title: { len: 18, head: 'demo-ap' } },
       page: null,
       selection: null,
       activity: { activity: 'editing_code', confidence: 0.82, corrected: false, until: null, mode: 'coding', state: 'flowing', evidence: ['scene_coding'] },
@@ -196,25 +197,29 @@ const SPARSE_TRACE: WireTraceTurn[] = SPARSE_TURNS.map(([h, m, source, result, d
 
 /** `demo=sparse`: the diag state with a light day's usage. */
 const SPARSE_STATE = (): WireDiagState => {
-  const m = WIRE_DIAG_BUDGET.model;
+  const m = WIRE_DIAG_BUDGET.model!;
   const calls = Object.values(SPARSE_BY_CALL);
   const sum = (k: 'calls' | 'input_tokens' | 'cache_read_input_tokens' | 'output_tokens') => calls.reduce((a, u) => a + u[k], 0);
-  const model = m && { ...m, ...use(sum('calls'), sum('input_tokens'), sum('cache_read_input_tokens'), sum('output_tokens'), 0.06), by_call: SPARSE_BY_CALL, by_channel: SPARSE_BY_CHANNEL };
+  const model = { ...m, ...use(sum('calls'), sum('input_tokens'), sum('cache_read_input_tokens'), sum('output_tokens'), 0.06), by_call: SPARSE_BY_CALL, by_channel: SPARSE_BY_CHANNEL };
   return { ...DIAG_STATE, budget: { ...DIAG_STATE.budget, model } };
 };
 
-const ev =(r: WireTraceTurn, i: number, kind: string, at: number, attrs: Record<string, unknown> = {}, status = 'ok', duration_ms?: number): WireTraceEvent => ({
-  event_id: `${r.trace_id}-e${i}`,
-  trace_id: r.trace_id,
-  turn_id: r.turn_id,
+const event = (event_id: string, trace_id: string, turn_id: string | null, kind: string, at: number, attrs: Record<string, unknown>, status = 'ok'): WireTraceEvent => ({
+  event_id,
+  trace_id,
+  turn_id,
   kind,
   status,
   t_wall: isoWithOffset(at),
+  attrs,
+});
+
+const ev = (r: WireTraceTurn, i: number, kind: string, at: number, attrs: Record<string, unknown> = {}, status = 'ok', duration_ms?: number): WireTraceEvent => ({
+  ...event(`${r.trace_id}-e${i}`, r.trace_id, r.turn_id, kind, at, attrs, status),
   producer: kind.startsWith('playback.') ? 'avatar' : 'agentd',
   span_id: `${r.trace_id}-s${i}`.padEnd(16, '0').slice(0, 16),
   parent_span_id: null,
   ...(duration_ms != null ? { duration_ms } : {}),
-  attrs,
 });
 
 /** One turn's events as trace_store.py records them, shaped by its result. */
@@ -251,26 +256,16 @@ function eventsOf(r: WireTraceTurn, withText: boolean): WireTraceEvent[] {
   });
 }
 
-const devent = (id: string, trace: string, turn: string | null, kind: string, at: number, attrs: Record<string, unknown>, status = 'ok'): WireTraceEvent => ({
-  event_id: id,
-  trace_id: trace,
-  turn_id: turn,
-  kind,
-  status,
-  t_wall: isoWithOffset(at),
-  attrs,
-});
-
 /** `/trace/decisions` events, newest first. */
 export const DECISIONS: WireTraceEvent[] = [
-  devent('d1', 'tr2', 'tr2', 'gate.decided', NOW - 68_000, { kind: 'proactive', level: 'low', speak: false, reason: 'said' }, 'blocked'),
-  devent('d2', 'tr2', 'tr2', 'judge.decided', NOW - 69_000, { backend: 'haiku', answers: { speak: 'yes' } }),
-  devent('d3', 'tr4', 'tr4', 'dispatch.decided', NOW - 359_000, { request_id: 'rq-4', decision: 'allow' }),
-  devent('d4', 'bh-tick', null, 'behavior.ticked', NOW - 1_810_000, { chosen: 'fidget', reason: null }),
-  devent('d5', 'ap-2', null, 'approval.opened', NOW - 420_000, { request_id: 'ap-2', tool: 'Bash' }),
-  devent('d6', 'ap-1', null, 'approval.decided', NOW - 1_500_000, { request_id: 'ap-1', tool: 'Edit', decision: 'allow' }),
-  devent('d7', 'ap-1', null, 'approval.opened', NOW - 1_520_000, { request_id: 'ap-1', tool: 'Edit' }),
-  devent('d8', 'rq-3', null, 'dispatch.proposed', NOW - 2_400_000, { request_id: 'rq-3' }),
+  event('d1', 'tr2', 'tr2', 'gate.decided', NOW - 68_000, { kind: 'proactive', level: 'low', speak: false, reason: 'said' }, 'blocked'),
+  event('d2', 'tr2', 'tr2', 'judge.decided', NOW - 69_000, { backend: 'haiku', answers: { speak: 'yes' } }),
+  event('d3', 'tr4', 'tr4', 'dispatch.decided', NOW - 359_000, { request_id: 'rq-4', decision: 'allow' }),
+  event('d4', 'bh-tick', null, 'behavior.ticked', NOW - 1_810_000, { chosen: 'fidget', reason: null }),
+  event('d5', 'ap-2', null, 'approval.opened', NOW - 420_000, { request_id: 'ap-2', tool: 'Bash' }),
+  event('d6', 'ap-1', null, 'approval.decided', NOW - 1_500_000, { request_id: 'ap-1', tool: 'Edit', decision: 'allow' }),
+  event('d7', 'ap-1', null, 'approval.opened', NOW - 1_520_000, { request_id: 'ap-1', tool: 'Edit' }),
+  event('d8', 'rq-3', null, 'dispatch.proposed', NOW - 2_400_000, { request_id: 'rq-3' }),
 ];
 
 /** `GET /trace/turns/{id}`: the turn's events plus the decisions on its trace, in time order; null for an unknown trace. */
@@ -329,7 +324,6 @@ const SUMMARY_RUNS: WireSummaryRun[] = [
   sumRun('mr-1', isoAt(9, 50), 'committed', 6400, 'claude_agent_sdk', [isoAt(9, 2), isoAt(9, 48)], E1),
 ];
 
-const ok = (body: unknown) => ({ status: 200, body });
 /** The voice demos: `voice-builtin` / `voice-builtin-base` speak through the built-in engine, ready or with its base model downloading;
  *  `voice-builtin-nomodel` has it picked but the current package carries no voice model; `voice-breeze`, `-mine`, `-en` and `-ja` speak through Breeze, `voice-breeze-none`, `-job` and
  *  `-failed` have it picked with no model yet (voiceModels.ts has the library); `voice-api`, `voice-openai` and

@@ -3,6 +3,7 @@ import { CLEARABLE } from '../pages/observe/data';
 import { CORRECTABLE_ACTIVITIES } from '../domain/activity';
 import { isoWithOffset } from '../domain/units';
 import type { MockResponse, MockRoute } from './types';
+import { bad, obj, ok } from './respond';
 import { CHARACTER, E3, F1, F5 } from './fixtures/ids';
 import {
   MINUTE,
@@ -29,9 +30,6 @@ import { factCascadeRoutes } from './factCascade';
 const NOW_S = NOW / 1000;
 const KINDS = ['fact', 'preference', 'experience', 'agreement', 'name', 'birthday'];
 
-const ok = (body: unknown, status = 200): MockResponse => ({ status, body });
-const bad = (error: string, status = 400, extra: object = {}): MockResponse => ({ status, body: { error, ...extra } });
-const obj = (body: unknown): Record<string, unknown> => (body != null && typeof body === 'object' ? (body as Record<string, unknown>) : {});
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
 const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim().length > 0 && v.trim().length <= max ? v.trim() : null);
 

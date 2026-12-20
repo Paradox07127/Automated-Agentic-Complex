@@ -1,5 +1,4 @@
 // Pure state for the task page: local decisions applied on top of what agentd returned.
-import i18next from '../../i18n';
 import {
   countWaiting,
   effectiveState,
@@ -7,6 +6,7 @@ import {
   sortPending,
   type ActiveRun,
   fromCodingReview,
+  fromDeliveryReview,
   isCodingReview,
   type Delivery,
   type EffectiveContext,
@@ -14,7 +14,6 @@ import {
   type Goal,
   type PendingItem,
   type Plan,
-  type Review,
   type Session,
   type Task,
 } from '../../domain';
@@ -48,22 +47,6 @@ export interface TasksView {
   goals: Goal[];
 }
 
-function reviewOf(d: Delivery, task: Task | undefined): Review {
-  const title = task?.title ?? d.task_id;
-  return {
-    id: `r-${d.id}`,
-    kind: 'review',
-    task_id: d.task_id,
-    delivery_id: d.id,
-    title: `${title} v${d.version}`,
-    source: i18next.t('tasks:model.reviewSource', { title }),
-    since: d.presented_at ?? d.produced_at,
-    revision: d.revision,
-    generation: d.generation,
-    verification_source: d.verification_source,
-  };
-}
-
 /** What a stop ends: the own session's turn as it stands, else the live run, else the row as it stands. */
 export function stopMark(t: Pick<Task, 'id' | 'status' | 'updated_at'>, base: Pick<TasksBase, 'sessions' | 'activeRuns'>): string {
   const s = base.sessions.find((x) => x.own && x.task_id === t.id);
@@ -93,7 +76,7 @@ export function deriveView(base: TasksBase, local: TasksLocal): TasksView {
   const byId = new Map(tasks.map((t) => [t.id, t]));
   // An earlier version left undecided by a rerun is superseded: deciding it fails.
   const reviews = [
-    ...deliveries.filter((d) => isReviewableDelivery(d, byId.get(d.task_id)) && byId.get(d.task_id)?.delivery?.id === d.id).map((d) => reviewOf(d, byId.get(d.task_id))),
+    ...deliveries.filter((d) => isReviewableDelivery(d, byId.get(d.task_id)) && byId.get(d.task_id)?.delivery?.id === d.id).map((d) => fromDeliveryReview(d, byId.get(d.task_id))),
     ...tasks.filter(isCodingReview).map(fromCodingReview),
   ];
   // A foreground run asks with no job, so with no task id: it belongs to the task whose live run it is.
