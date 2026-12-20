@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
@@ -19,8 +20,8 @@ from character.binding import Bindings  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from brain.markers import EMOTIONS  # noqa: E402
-from voice.tuning import (BREEZE_EXPRESSIVE_CFG, EMOTION_STRENGTH, EMPTY, EMPTY_BREEZE, VoiceTuning,  # noqa: E402
-                          breeze_clause_cfg, is_short_expressive_clause, request_fields)
+from voice.providers.breeze_cpp import speech_fields  # noqa: E402
+from voice.tuning import BREEZE_EXPRESSIVE_CFG, EMOTION_STRENGTH, EMPTY, EMPTY_BREEZE, VoiceTuning, request_fields  # noqa: E402
 import support  # noqa: E402
 from support import serve_in_thread, wait_for  # noqa: E402
 import test_gsv_api_engine as api_helpers  # noqa: E402
@@ -133,20 +134,22 @@ class BreezeTuningTest(unittest.TestCase):
 
     def test_short_expressive_clauses_cap_breeze_cfg_so_laughter_and_sighs_are_not_swallowed(self):
         strong = {**EMPTY_BREEZE, "emotion_strength": 2.4}
+
+        def cfg(tuning, text, emotion):
+            request = SimpleNamespace(text=text, emotion=emotion, text_language="zh", language="zh")
+            return float(speech_fields(tuning, request)["cfg_scale"])
+
         for clause in ("[笑]", "[笑] 好呀。", "[叹气] 算了。", "[laugh] Sure!", "[Sigh] Okay.", "(laugh) Ha.", "(sigh) Oh."):
             with self.subTest(clause=clause):
-                self.assertTrue(is_short_expressive_clause(clause))
-                self.assertEqual(breeze_clause_cfg(strong, clause, "happy"), BREEZE_EXPRESSIVE_CFG)
-                self.assertEqual(breeze_clause_cfg(EMPTY_BREEZE, clause, "happy"), BREEZE_EXPRESSIVE_CFG)
+                self.assertEqual(cfg(strong, clause, "happy"), BREEZE_EXPRESSIVE_CFG)
+                self.assertEqual(cfg(EMPTY_BREEZE, clause, "happy"), BREEZE_EXPRESSIVE_CFG)
         # Longer clauses and plain clauses without expressive cues keep the character's configured cfg.
-        long_clause = "[笑] 今天天气真好，我们一起去公园散步顺便买杯咖啡吧。"
-        self.assertFalse(is_short_expressive_clause(long_clause))
-        self.assertEqual(breeze_clause_cfg(strong, long_clause, "happy"), 2.4)
-        self.assertEqual(breeze_clause_cfg(strong, "好呀。", "happy"), 2.4)
-        self.assertEqual(breeze_clause_cfg(EMPTY_BREEZE, "好呀。", "happy"), EMOTION_STRENGTH)
-        # Calm / no emotion always stays at 1.0.
-        self.assertEqual(breeze_clause_cfg(strong, "好呀。", "calm"), 1.0)
-        self.assertEqual(breeze_clause_cfg(strong, "好呀。", None), 1.0)
+        self.assertEqual(cfg(strong, "[笑] 今天天气真好，我们一起去公园散步顺便买杯咖啡吧。", "happy"), 2.4)
+        self.assertEqual(cfg(strong, "好呀。", "happy"), 2.4)
+        self.assertEqual(cfg(EMPTY_BREEZE, "好呀。", "happy"), EMOTION_STRENGTH)
+        # Calm / no emotion always stays at 1.
+        self.assertEqual(cfg(strong, "好呀。", "calm"), 1.0)
+        self.assertEqual(cfg(strong, "好呀。", None), 1.0)
 
 
 class RouteCase(unittest.TestCase):

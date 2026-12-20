@@ -20,7 +20,7 @@ from voice.providers.breeze_cpp_proc import FAILED, READY, STOPPED, BreezeCppSta
 from voice.providers.local_engine import HEALTH_S, REASON_CHARS, LocalEngine, LocalStream, refused
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE, UNSUPPORTED_NO_REFERENCE
 from voice.speech import CONNECT_S, auth_headers, connect, read_capped, with_ensurer
-from voice.tuning import BREEZE_INSTRUCTIONS, EMOTION_STRENGTH
+from voice.tuning import BREEZE_INSTRUCTIONS, breeze_clause_cfg
 
 STREAM_S = 120  # seconds without a byte from breeze-server before its stream counts as lost
 SAMPLE_RATE = 24000  # the stream's PCM is 24 kHz mono s16le
@@ -33,12 +33,12 @@ def speech_fields(tuning, request):
     """The /v1/audio/speech form fields of request for a character with Breeze tuning. instruction is always sent:
     breeze-server adds one of its own when it is missing."""
     if request.emotion in (None, "calm"):
-        instruction, cfg = "", 1
+        instruction = ""
     else:
         language = "zh" if (request.text_language or request.language or "").startswith("zh") else "en"
         instruction = ((tuning["instructions"] or {}).get(language) or {}).get(
             request.emotion, BREEZE_INSTRUCTIONS[language][request.emotion])
-        cfg = EMOTION_STRENGTH if tuning["emotion_strength"] is None else tuning["emotion_strength"]
+    cfg = breeze_clause_cfg(tuning, request.text, request.emotion)
     # breeze-server's own seed is a fixed 42, which would say each line alike.
     seed = secrets.randbelow(2**31) if tuning["seed"] is None else tuning["seed"]
     fields = {"text": request.text, "instruction": instruction, "cfg_scale": str(cfg), "seed": str(seed)}

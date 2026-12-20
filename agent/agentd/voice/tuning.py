@@ -97,20 +97,19 @@ def speech_gain(volume, loudness_db):
 
 def is_short_expressive_clause(text):
     """True when text carries an inline expressive sound cue and at most BREEZE_SHORT_EXPRESSIVE_CHARS other words."""
-    if not isinstance(text, str) or not _BREEZE_EXPRESSIVE_RE.search(text):
+    if not _BREEZE_EXPRESSIVE_RE.search(text):
         return False
     remainder = _CLAUSE_PUNCT_RE.sub("", _BREEZE_EXPRESSIVE_RE.sub("", text))
     return len(remainder) <= BREEZE_SHORT_EXPRESSIVE_CHARS
 
 
 def breeze_clause_cfg(tuning, text, emotion):
-    """Effective Breeze cfg_scale for one clause: 1.0 without emotion or calm, else the character's emotion_strength
+    """Effective Breeze cfg_scale for one clause: 1 without emotion or calm, else the character's emotion_strength
     (or EMOTION_STRENGTH), capped at BREEZE_EXPRESSIVE_CFG on short expressive clauses so high cfg does not swallow
     laughter or sighs."""
     if emotion in (None, "calm"):
-        return 1.0
-    strength = tuning.get("emotion_strength") if isinstance(tuning, dict) else None
-    cfg = EMOTION_STRENGTH if strength is None else strength
+        return 1
+    cfg = EMOTION_STRENGTH if tuning["emotion_strength"] is None else tuning["emotion_strength"]
     if cfg > BREEZE_EXPRESSIVE_CFG and is_short_expressive_clause(text):
         return BREEZE_EXPRESSIVE_CFG
     return cfg
