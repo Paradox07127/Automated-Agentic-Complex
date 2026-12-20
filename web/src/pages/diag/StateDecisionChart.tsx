@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useWidth } from '../../charts/useWidth';
-import { formatClock, type StateCause, type StatePoint } from '../../domain';
+import type { StateCause, StatePoint } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { HOUR } from '../../domain/units';
 import type { Beat, BeatSource } from './beats';
 import { BEHAVIOR } from '../../features/character/labels';

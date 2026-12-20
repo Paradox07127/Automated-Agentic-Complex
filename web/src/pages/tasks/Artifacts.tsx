@@ -4,7 +4,8 @@
 import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { revealText } from '../../bridge/platformText';
-import { formatClock, type Artifact, type Delivery } from '../../domain';
+import type { Artifact, Delivery } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
 import { Btn, ContextMenu, Dialog, type MenuItem } from '../../ui';
 import { ItemSlot, KitGlyph } from '../../ui/game';

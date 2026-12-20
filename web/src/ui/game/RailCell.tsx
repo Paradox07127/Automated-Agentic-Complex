@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import '../../i18n';
 import { gameClips } from '../../design/gameClips.generated';
 import { Icon } from '../Icon';
-import { playClip } from '../ToggleClip';
+import { startClip } from '../ToggleClip';
 import { KitGlyph, type KitGlyphName } from './KitGlyph';
 import styles from './RailCell.module.css';
 
@@ -31,7 +31,7 @@ export function RailCell({ label, icon, current = false, mark = false, dormant, 
   useLayoutEffect(() => {
     if (was.current === current) return;
     was.current = current;
-    playClip(current ? gameClips.charMenuSelectIn : gameClips.charMenuSelectOut, ref.current);
+    startClip(current ? gameClips.charMenuSelectIn : gameClips.charMenuSelectOut, ref.current);
   }, [current]);
 
   return (

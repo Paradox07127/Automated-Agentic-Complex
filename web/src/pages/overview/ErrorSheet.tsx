@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { formatClock } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { toCanonical } from '../../domain/ids';
 import { secToMs } from '../../domain/units';
 import type { WireBriefError } from '../../domain/wire';

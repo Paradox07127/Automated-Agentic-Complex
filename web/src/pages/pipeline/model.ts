@@ -1,6 +1,6 @@
 // 记忆管线的读法：四个工位的状态、传送带、顶栏一句话，全部由回包推出，不另取数据。
 import type { VisualStateKey } from '../../domain/states';
-import { formatClock } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { stateVisual } from '../../domain/status';
 import { isoToMsOrNull } from '../../domain/units';
 import i18next from '../../i18n';

@@ -1,8 +1,7 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clamp } from '../../../protocol/ui-bridge/values.mts';
-import { TypeIn } from './fieldParts';
-import { tidy } from './NumberField';
+import { tidy, TypeIn } from './fieldParts';
 import styles from './OrbitPad.module.css';
 
 /** 方向球的一根轴：连续取值（min–max，按 step），或给了 stops 时只取这些值。 */
@@ -132,7 +131,7 @@ export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (disabled || e.button !== 0) return;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     box.current = disc.current!.getBoundingClientRect();
     setDrag(read(e));
   };

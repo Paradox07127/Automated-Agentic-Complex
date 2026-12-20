@@ -1928,7 +1928,6 @@ export interface Resources {
       "switching": "正在切换角色，请稍后重试",
       "no_task": "当前无运行中的任务",
       "ambiguous_task": "当前有多个运行中的任务，请在任务页选择指定任务停止",
-      "no_cwd": "缺少工作目录：请先在对话或授权范围中指定目录",
       "no_pending_approval": "当前无待处理的审批",
       "ambiguous_approval": "当前存在多张待处理审批卡片，请在对应卡片上拒绝",
       "scope_changed": "工作目录已变动或不可用",
@@ -11160,8 +11159,7 @@ export interface Resources {
     "missing": {
       "none": "无",
       "tipLabel": "无数据说明",
-      "unsupported": "后台服务暂未提供",
-      "unknownReason": "原因未知"
+      "unsupported": "后台服务暂未提供"
     },
     "moreLines": {
       "collapse": "收起",

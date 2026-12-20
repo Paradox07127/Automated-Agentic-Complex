@@ -14,8 +14,3 @@ const TOKEN: Record<FxTone, string> = {
 export function toneVar(tone: FxTone): string {
   return `var(--ef-${TOKEN[tone]})`;
 }
-
-/** A sprite the app bundles under /art (e.g. `watch/ui-out-ring`), as a CSS image. */
-export function artUrl(sprite: string): string {
-  return `url('/art/${sprite}.png')`;
-}

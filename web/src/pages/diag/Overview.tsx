@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AppInfo } from '../../bridge/protocol';
-import { formatClock, formatDuration, type Health, type VisualStateKey, type WireDiagState, type WireRuntimePublic } from '../../domain';
+import { formatDuration, type Health, type VisualStateKey, type WireDiagState, type WireRuntimePublic } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { ttsText, voiceSource, voiceText } from '../../domain/voiceState';
 import i18next from '../../i18n';
 import { Btn, ErrBar, SecHead, Skel } from '../../ui';

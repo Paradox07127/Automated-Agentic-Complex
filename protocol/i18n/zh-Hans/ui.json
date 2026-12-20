@@ -45,8 +45,7 @@
   "missing": {
     "none": "无",
     "tipLabel": "无数据说明",
-    "unsupported": "后台服务暂未提供",
-    "unknownReason": "原因未知"
+    "unsupported": "后台服务暂未提供"
   },
   "moreLines": {
     "collapse": "收起",

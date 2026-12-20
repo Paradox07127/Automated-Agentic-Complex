@@ -2,22 +2,17 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { gameClips } from '../../../design/gameClips.generated';
-import { formatClock } from '../../../domain';
+import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import { messageBlocks } from '../../../features/message';
 import { useGameClip } from '../../../ui/fx/useGameClip';
 import { Btn } from '../../../ui/Btn';
 import { IconBtn } from '../../../ui/IconBtn';
 import { Bubble, CommFloat } from '../../../ui/game';
 import type { SayReplyTo } from '../../../bridge/desktop';
-import { StopAct, type ActsProps, type Vote } from './Acts';
+import { StopAct, VOTES, type ActsProps } from './Acts';
 import { rowId, type TalkRow } from './useTalkLog';
 import bubble from './Bubble.module.css';
 import styles from './TalkFloat.module.css';
-
-const VOTES: { value: Vote; icon: 'thumbup' | 'thumbdown' }[] = [
-  { value: 'useful', icon: 'thumbup' },
-  { value: 'less', icon: 'thumbdown' },
-];
 
 /** Her head picture from the shell's active character; null without one (the bubble's head shows the first character of her name, or a person icon without a name). */
 export function useHead(): string | null {

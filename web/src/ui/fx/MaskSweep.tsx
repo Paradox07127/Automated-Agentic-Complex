@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import { playOnce, tokenEase, tokenMs } from './motion';
+import { playOnce, tokenMs } from './motion';
 import styles from './MaskSweep.module.css';
 
 /**
@@ -23,7 +23,7 @@ export function MaskSweep({ from = 'top', play = true, g, children }: MaskSweepP
     if (!el || !play) return;
     const a = playOnce(el, [{ '--mask-y': 0 }, { '--mask-y': 1 }], {
       duration: tokenMs(el, 'dur-g-panel-in', 417),
-      easing: tokenEase(el, 'ease-g-enter', 'cubic-bezier(.333,0,0,1)'),
+      easing: getComputedStyle(el).getPropertyValue('--ef-ease-g-enter').trim() || 'cubic-bezier(.333,0,0,1)',
     });
     return () => a?.cancel();
   }, [play]);

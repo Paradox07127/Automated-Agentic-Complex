@@ -1,7 +1,7 @@
 import { Fragment, memo, useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Message, Question } from '../../domain';
-import { formatClock } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next, { intlLocale } from '../../i18n';
 import { Btn } from '../../ui';
 import { TimeMark } from '../../ui/game';

@@ -1,8 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCompact } from './compact';
-import { TypeIn, type TypeInHandle } from './fieldParts';
-import { tidy } from './NumberField';
+import { tidy, TypeIn, type TypeInHandle } from './fieldParts';
 import { useControlled } from './useControlled';
 import styles from './Slider.module.css';
 

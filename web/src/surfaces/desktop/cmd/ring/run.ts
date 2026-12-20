@@ -1,7 +1,8 @@
 // Carries out one wheel item through the bridge; every item ends in a closed panel or a receipt.
 import type { DesktopState, AgenticComplexBridge } from '../../../../bridge';
 import { AgentdCallError, setMeeting, setQuiet } from '../../../../bridge/agentd';
-import { formatClock, nextMorning, type Severity } from '../../../../domain';
+import { nextMorning, type Severity } from '../../../../domain';
+import { formatClock } from '../../../../../../protocol/ui-bridge/time.mts';
 import { bridgeFailure, failureText } from '../../../../domain/errorText';
 import i18next from '../../../../i18n';
 import { navRoute, type NavTarget } from '../../../../shell/nav';

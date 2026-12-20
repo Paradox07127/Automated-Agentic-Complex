@@ -1,4 +1,5 @@
-import { formatClock, localMidnight, type Fact, type FactKind, type MemorySource, type WireFactVersion } from '../../domain';
+import { localMidnight, type Fact, type FactKind, type MemorySource, type WireFactVersion } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { DAY } from '../../domain/units';
 import i18next from '../../i18n';
 import type { PluginState } from '../../shell/plugins';

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { gameClips } from '../design/gameClips.generated';
 import { Icon } from './Icon';
-import { playClip } from './ToggleClip';
+import { startClip } from './ToggleClip';
 import styles from './OptionRow.module.css';
 
 /** 选项胶囊：提问卡的选项；照游戏对话选项，左端圆点放勾，悬停和键盘焦点加白框，选中换实心胶囊并在外缘加一圈框。 */
@@ -23,7 +23,7 @@ export function OptionRow({ label, selected = false, size = 'main', onClick }: O
   useLayoutEffect(() => {
     if (was.current === selected) return;
     was.current = selected;
-    if (selected) playClip(gameClips.snsCellSelectIn, ref.current);
+    if (selected) startClip(gameClips.snsCellSelectIn, ref.current);
   }, [selected]);
   const mark = selected ? 'check' : null;
   return (

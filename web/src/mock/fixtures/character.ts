@@ -1,3 +1,4 @@
+import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import type { CharacterProfile } from '../../domain';
 import type { WireStatePoint } from '../../domain/wire';
 import type { ModSettingsTable } from '../../pages/character/modSettingsTable';
@@ -27,7 +28,6 @@ const BASELINE = 0.2;
 const ENERGY = WIRE_CHARACTER_STATE.energy!;
 const VALENCE = WIRE_CHARACTER_STATE.valence!;
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const round2 = (v: number) => Math.round(v * 100) / 100;
 const valence = (v: number) => round2(clamp(v, BASELINE - VALENCE_SPAN, BASELINE + VALENCE_SPAN));
 const point = (t: number, energy: number, v: number, cause: string | null = null): WireStatePoint => ({ at: t / SECOND, energy, valence: v, cause });

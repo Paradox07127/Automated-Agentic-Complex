@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { formatMs, localMidnight, type Turn } from '../../domain';
-import { pad2 } from '../../domain/time';
+import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import { DAY, HOUR } from '../../domain/units';
 import { SecHead } from '../../ui';
 import { GameFrame, GameSeg } from '../../ui/game';

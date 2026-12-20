@@ -1,4 +1,4 @@
-import { pad2 } from '../../domain/time';
+import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import styles from './GuideCard.module.css';
 
 interface GuideCardProps {

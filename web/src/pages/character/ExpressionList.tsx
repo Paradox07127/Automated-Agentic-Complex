@@ -1,6 +1,7 @@
 // 角色页 动作 →「表情」: the emotion poses her face can show, by their Chinese names, four to a line; a click holds one on the live
 // preview, a second click or the foot bar's 停止表情 lets it go.
 import { useState } from 'react';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { getBridge, type CharacterExpression } from '../../bridge';
@@ -43,7 +44,7 @@ export function ExpressionList(p: ExpressionListProps) {
   // Read once per character; a package install or removal invalidates 'character' and reads it again.
   const read = useQuery({ queryKey: ['character', 'expressions', p.character], queryFn: () => getBridge().character.expressions(), staleTime: Infinity });
   const [q, setQ] = useState('');
-  const mine: { rows: CharacterExpression[] } | { error: string } | null = read.data ? { rows: read.data } : read.isError ? { error: read.error instanceof Error ? read.error.message : String(read.error) } : null;
+  const mine: { rows: CharacterExpression[] } | { error: string } | null = read.data ? { rows: read.data } : read.isError ? { error: errorText(read.error) } : null;
 
   const pick = (id: string) => {
     const next = p.playing === id ? null : id;

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { dayKey, formatClock, secToMs } from '../../domain';
+import { dayKey, secToMs } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { useDemo } from '../../shell/demo';
 import { useGo } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';

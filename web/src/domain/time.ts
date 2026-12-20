@@ -1,15 +1,6 @@
 // Time formatting shared by every readout. Inputs are epoch ms or durations in ms.
+import { pad2 } from '../../../protocol/ui-bridge/time.mts';
 import i18next from '../i18n';
-
-/** Two digits, zero-padded: `07`. */
-export const pad2 = (n: number) => String(n).padStart(2, '0');
-
-/** Local wall clock: `14:32`, or `14:32:04` with seconds. */
-export function formatClock(at: number, opts: { seconds?: boolean } = {}): string {
-  const d = new Date(at);
-  const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-  return opts.seconds ? `${hm}:${pad2(d.getSeconds())}` : hm;
-}
 
 /** Next 07:00 local after `now`: 免打扰's 到明早. */
 export function nextMorning(now: number): number {

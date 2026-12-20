@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OnboardingDestination, OnboardingStep } from '../../bridge';
 import { voiceLamp, voiceSource } from '../../domain/voiceState';
-import { pad2 } from '../../domain/time';
+import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';

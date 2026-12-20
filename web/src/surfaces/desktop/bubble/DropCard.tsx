@@ -80,7 +80,7 @@ export function DropCard({ kind, items, truncated, acts, tail = null, busy, wait
   const cut = text != null && (truncated || acts.some((a) => (a === 'explain' || a === 'translate') && [...selectionSay(a, text).text].length > MAX_SAY));
   return (
     <div className={paper.card} data-theme="light" data-region="" data-drop="" data-tail={tail ?? undefined} role="dialog" aria-label={t('bubble.drop.tag')}>
-      <Paper priority={1}>
+      <Paper>
       <p className={styles.tag}>
         <span aria-hidden="true">◆</span> {t('bubble.drop.tag')}
         <CloseKey box={{ width: 22, height: 22 }} label={t('common:actions.close')} onClick={onClose} />

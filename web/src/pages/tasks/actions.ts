@@ -1,10 +1,11 @@
 import type { Dispatch, SetStateAction } from 'react';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
+import { baseName } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge } from '../../bridge';
 import { AgentdCallError, isConflict, post, seg } from '../../bridge/agentd';
 import { revealText } from '../../bridge/platformText';
 import {
   deliveryDecision,
-  formatClock,
   interactionDismiss,
   runCancel,
   type Approval,
@@ -57,8 +58,6 @@ export const NATIVE_OFF: Readonly<Record<NativeEntry, string>> = {
 };
 
 export type NativeOff = Partial<Record<NativeEntry, string>>;
-
-const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** Codes the task page's writes return that have a short reason; others show their code. */
 const REASON_CODES = [
@@ -273,7 +272,7 @@ export function createTasksActions(d: ActionDeps) {
         navigate({ page: 'diag', tab: 'turns', turn: d.view.activeRuns[task.id]?.run_id ?? task.run_id ?? undefined });
         return;
       case 'open_artifact':
-        if (!(await native('artifact', () => bridge.open.artifact(a.path), i18next.t('tasks:actions.opened', { name: fileName(a.path) })))) return;
+        if (!(await native('artifact', () => bridge.open.artifact(a.path), i18next.t('tasks:actions.opened', { name: baseName(a.path) })))) return;
         try {
           if (await sendOpened(d.view.deliveries, task.id, a.path)) d.reload();
         } catch (e) {
@@ -282,7 +281,7 @@ export function createTasksActions(d: ActionDeps) {
         return;
       case 'reveal_artifact':
         // Gated by capabilities.revealInFinder, so a refusal does not turn off opening.
-        await native(null, () => bridge.open.revealInFinder(a.path), revealText(i18next.t('tasks:actions.revealed', { where: i18next.t('shell:platform.mac.fileManager'), name: fileName(a.path) })));
+        await native(null, () => bridge.open.revealInFinder(a.path), revealText(i18next.t('tasks:actions.revealed', { where: i18next.t('shell:platform.mac.fileManager'), name: baseName(a.path) })));
         return;
       case 'copy_path':
         await native('copy', () => bridge.clipboard.writeText(a.path), i18next.t('tasks:actions.copied', { path: a.path }));

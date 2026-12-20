@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { formatClock, fpsReadout, type RenderSample } from '../../domain';
+import { fpsReadout, type RenderSample } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { useThrottled } from './useThrottled';
 import type { AvatarDetails } from '../../bridge/protocol';
 import { LineChart, type Pt } from '../../charts';

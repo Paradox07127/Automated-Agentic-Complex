@@ -1,5 +1,6 @@
 // The tour engine's DOM-free parts and its anchor lookup: which step shows next, where the card goes, the key names in the text.
 import { hotkeyText } from '../bridge/platformText';
+import { clamp } from '../../../protocol/ui-bridge/values.mts';
 import i18next from '../i18n';
 import type { GuideStep, GuideTour } from './tours';
 
@@ -84,8 +85,6 @@ export interface Placement {
   /** The arrow's offset along the card's edge that faces the target. */
   arrow: number;
 }
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
 /**
  * A tip card beside `target`: on its right when it fits, else on its left, else below or above, whichever has more room;

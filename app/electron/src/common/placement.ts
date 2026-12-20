@@ -2,7 +2,8 @@
 // the shapes of placements.json and the placement keys of state.json. Every point and rect is in
 // one global space with y up and `screens[0]` the main display (src/main/platform/screens.ts maps each platform onto it).
 import { type Box, boxContains, boxIntersection } from './c3.ts';
-import { finiteNumber, isObject } from './json.ts';
+import { isObject } from './json.ts';
+import { finiteNumber } from '../../../../protocol/ui-bridge/values.mts';
 
 export interface Point { x: number; y: number }
 /** `x`, `y` is the bottom-left corner. */

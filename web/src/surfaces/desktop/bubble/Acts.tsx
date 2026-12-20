@@ -6,7 +6,7 @@ import styles from './Bubble.module.css';
 /** The votes 有用 and 少说点 post as POST /feedback `value`. */
 export type Vote = 'useful' | 'less';
 
-const VOTES: { value: Vote; icon: IconName }[] = [
+export const VOTES: { value: Vote; icon: IconName }[] = [
   { value: 'useful', icon: 'thumbup' },
   { value: 'less', icon: 'thumbdown' },
 ];

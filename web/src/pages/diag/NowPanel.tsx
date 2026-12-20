@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { formatClock } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { labelTable } from '../../features/labelTable';
 import i18next from '../../i18n';
 import { isoToMsOrNull } from '../../domain/units';

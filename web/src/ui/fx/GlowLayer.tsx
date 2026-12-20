@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { artUrl, toneVar, type FxTone } from './tone';
+import { toneVar, type FxTone } from './tone';
 import styles from './GlowLayer.module.css';
 
 /** 加色光层（plus-lighter）：叠在内容上发光，对应游戏的 bloom 贴图和加色材质。 */
@@ -22,7 +22,7 @@ export interface GlowLayerProps {
 
 export function GlowLayer({ w, h, sprite, tone = 'white', opacity = 1, g, children }: GlowLayerProps) {
   const style = { width: w, height: h, '--glow-c': toneVar(tone) } as CSSProperties;
-  const glow = { opacity, ...(sprite ? { '--glow-src': artUrl(sprite) } : {}) } as CSSProperties;
+  const glow = { opacity, ...(sprite ? { '--glow-src': `url('/art/${sprite}.png')` } : {}) } as CSSProperties;
   return (
     <span className={styles.root} style={style} data-stub="GlowLayer">
       {children}

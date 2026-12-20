@@ -20,7 +20,7 @@ import { parseSay, say } from '../../common/desktop-say.ts';
 import type { MenuAnnouncement } from '../../common/menus.ts';
 import type { Cancel, EventSource, PageSession, StreamEvent } from '../../common/page.ts';
 import { boxContains } from '../../common/c3.ts';
-import { finiteNumber } from '../../common/json.ts';
+import { finiteNumber } from '../../../../../protocol/ui-bridge/values.mts';
 import type { AvatarPlacement, Point, Rect, ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { type Notify, StackDecisions, StackSource, type StackSourceOptions } from '../../common/stack-source.ts';

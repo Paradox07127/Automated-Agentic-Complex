@@ -2,7 +2,8 @@
 // the rest run at once.
 import { giftAction } from '../../../../../protocol/ui-bridge/desktop.mts';
 import type { AvatarAction, DesktopState } from '../../../bridge';
-import { formatClock, formatElapsed, nextMorning } from '../../../domain';
+import { formatElapsed, nextMorning } from '../../../domain';
+import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../../i18n';
 import type { NavTarget } from '../../../shell/nav';
 import { offReason, switchRoute } from '../../../shell/switches';

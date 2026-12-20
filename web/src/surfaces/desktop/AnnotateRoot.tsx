@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
+import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge } from '../../bridge';
 import type { AnnotateOverlayState, Rect } from '../../bridge/protocol';
 import { bridgeFailure, failureText } from '../../domain/errorText';
@@ -28,7 +29,6 @@ const CLOSE_HALF = 12;
 
 type Point = { x: number; y: number };
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 const center = (r: Rect): Point => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 
 /** The arrow from `from` to the edge of `r` facing it, with its head; from inside `r` it ends at the centre. */

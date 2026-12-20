@@ -3,6 +3,9 @@ import { useTranslation } from 'react-i18next';
 import styles from './Field.module.css';
 
 /** Field and TextArea's shared outer frame: the line under the box says why it is disabled, or what is wrong. */
+/** Drops float noise such as 0.30000000000000004. */
+export const tidy = (v: number) => Number(v.toFixed(6));
+
 export function useFieldNote({ disabled, disabledReason, invalid, error }: { disabled?: boolean; disabledReason?: string; invalid?: boolean; error?: string }) {
   const id = useId();
   const err = invalid && error ? error : undefined;

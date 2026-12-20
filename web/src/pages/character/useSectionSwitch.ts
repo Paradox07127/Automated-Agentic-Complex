@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { animate, fxCalm } from '../../ui/fx';
+import { keyframes, targets } from '../../ui/fx/useGameClip';
 
 /** waitOutDuration's floor. */
 const WAIT = 200;
@@ -50,15 +51,13 @@ interface Run {
 /** Calm, or no Web Animations (jsdom): nothing plays, so nothing waits. */
 const instant = () => fxCalm() || typeof document.body.animate !== 'function';
 
-const frames = (t: GameClip['tracks'][number]): Keyframe[] => t.keyframes.map((k) => ({ offset: k.offset, easing: k.easing, [t.property]: k.value }));
-
 /** Plays `use` on el after `delay`; `from` replaces the first frame of el's own tracks (a run cut mid-way). */
 function play(el: Element, use: Use, delay: number, fill: FillMode, from?: Record<string, string>): Animation[] {
   const runs: Animation[] = [];
   for (const t of use.clip.tracks) {
-    const on = use.key != null ? (t.key === use.key ? [el] : []) : [...(el.matches(`[data-g="${t.key}"]`) ? [el] : []), ...el.querySelectorAll(`[data-g="${t.key}"]`)];
+    const on = use.key != null ? (t.key === use.key ? [el] : []) : targets(el, t.key);
     for (const node of on) {
-      const kf = frames(t);
+      const kf = keyframes(t);
       const now = node === el ? from?.[t.property] : undefined;
       if (now) kf[0] = { ...kf[0], [t.property]: now };
       const a = animate(node, kf, { duration: use.clip.duration, delay, fill });

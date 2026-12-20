@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ICON_PATHS } from '../iconPaths';
 import { KitGlyph, type KitGlyphName } from './KitGlyph';
+import { capCount } from '../CountBadge';
 import styles from './StatusMark.module.css';
 
 /** 圆标里的形状：主图标（要你处理或没看的）和次图标（她在做什么）。 */
@@ -131,7 +132,7 @@ export function StatusMark({ shape, label, state, cap, count, mirror, flash, onC
         {sprite ? <KitGlyph name={sprite[0]} size={sprite[1]} plain={drawn} /> : drawn}
         {count != null && count > 0 && (
           <span className={state ? styles.note : styles.badge} aria-hidden="true">
-            {count > 99 ? '99+' : count}
+            {capCount(count)}
           </span>
         )}
       </span>

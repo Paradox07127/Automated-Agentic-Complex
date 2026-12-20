@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { formatClock, formatMs, type VisualStateKey } from '../../domain';
+import { formatMs, type VisualStateKey } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { Btn, SecHead, Sheet, Skel } from '../../ui';
 import { GameTable, ReadTick, StatusLamp } from '../../ui/game';
 import { DgFlow } from './DgFlow';

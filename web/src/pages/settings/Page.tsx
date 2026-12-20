@@ -15,7 +15,7 @@ import { navigate as navTo } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { Btn, ErrBar, Region, SRowFootScope, type RegionSource } from '../../ui';
 import { PageMark, PowerState } from '../../ui/game';
-import { playClip } from '../../ui/ToggleClip';
+import { startClip } from '../../ui/ToggleClip';
 import { ApplyBar } from './ApplyBar';
 import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
 import type { Target } from './fields';
@@ -295,11 +295,13 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
 
   // settingIn on mount; settingChange on the list whenever another group or the search takes it.
   const shown = useRef(view);
-  useLayoutEffect(() => playClip(gameClips.settingIn, page.current), []);
+  useLayoutEffect(() => {
+    startClip(gameClips.settingIn, page.current);
+  }, []);
   useLayoutEffect(() => {
     if (shown.current === view) return;
     shown.current = view;
-    playClip(gameClips.settingChange, main.current);
+    startClip(gameClips.settingChange, main.current);
   }, [view]);
   const Group = GROUPS[group];
   const focusRow = (e: FocusEvent<HTMLElement>) => {

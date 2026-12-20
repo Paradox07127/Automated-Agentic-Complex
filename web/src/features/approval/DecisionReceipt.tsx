@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { formatClock, type ApprovalOutcome } from '../../domain';
+import type { ApprovalOutcome } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { Btn } from '../../ui';
 import { receiptText, type ApprovalOrigin } from './approvalView';
 import styles from './DecisionReceipt.module.css';

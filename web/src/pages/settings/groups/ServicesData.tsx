@@ -10,7 +10,7 @@ import { useSettings } from '../ctx';
 import { SERVICE_NAME } from '../servicesDraft';
 import type { Components } from './Components';
 import { ServicesGroup, type ServiceCard } from './Services';
-import type { ServiceId, ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
+import { SERVICE_IDS, type ServiceId, type ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
 
 type Act = 'start' | 'stop' | 'restart';
 /** ensure_failed and stop_failed say nothing beyond the verb; the script's line, when there is one, says why. */
@@ -42,7 +42,7 @@ export function useServices() {
     [],
   );
   // The bottom bar's 应用 writes what it saved into the model: the record and its state are read again.
-  const applied = [model.vals.svc_tts, model.vals.svc_tts_api, model.vals.svc_tts_openai, model.vals.svc_tts_breeze, model.vals.svc_motion, model.vals.svc_mocap, model.vals.svc_llm].join('\n');
+  const applied = SERVICE_IDS.map((id) => model.vals[`svc_${id}`]).join('\n');
   useEffect(() => {
     void read();
     rereadRuntimes();

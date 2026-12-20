@@ -3,7 +3,8 @@ import { AgentdCallError, get, isConflict, post, seg } from '../../bridge/agentd
 import { appNow } from '../../bridge/clock';
 import { formatScheduleTime } from '../../domain/schedules';
 import i18next from '../../i18n';
-import { conversationCreate, conversationDelete, formatClock, fromConversation, type Conversation, type WireConversation } from '../../domain';
+import { conversationCreate, conversationDelete, fromConversation, type Conversation, type WireConversation } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import type { WireScope } from '../settings/wire';
 import type { ChatDeps, SendTarget } from './actions';
 import { moveDraft, type SendOptions, type SendResult } from './Composer';

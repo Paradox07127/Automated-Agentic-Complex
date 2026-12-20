@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { useDevMode } from '../../../shell/devMode';
@@ -24,7 +25,7 @@ export function AvatarLoadingStackCard({ card, act }: AvatarLoadingStackCardProp
     setRestart({ state: 'busy' });
     getBridge().supervisor.restart('avatar').then(
       () => setRestart({ state: 'sent' }),
-      (e: unknown) => setRestart({ state: 'failed', text: e instanceof Error ? e.message : String(e) }),
+      (e: unknown) => setRestart({ state: 'failed', text: errorText(e) }),
     );
   };
   return (

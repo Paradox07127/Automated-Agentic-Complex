@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { formatClock } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { MINUTE } from '../../domain/units';
 import { LineChart, type Pt } from '../../charts';
 import { Btn, Icon, type IconName } from '../../ui';

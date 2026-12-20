@@ -4,7 +4,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import type { Schedule } from '../../domain/schedules';
 import { Btn, KV, Pill, SecHead, Switch } from '../../ui';
 import { Clock, Pin, Warn } from './Glyphs';
-import { dayText, scheduleError, spanText, triggerText, type Choice } from './schedules';
+import { dayText, scheduleError, spanText, toolLabel, triggerText, type Choice } from './schedules';
 import page from './Page.module.css';
 import paper from './Paper.module.css';
 import styles from './Detail.module.css';
@@ -32,7 +32,7 @@ export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, o
   const scope = s.scope_id ? scopes?.find((x) => x.id === s.scope_id) : null;
   const unread = !!s.scope_id && scopes === null;
   const tr = s.trigger;
-  const tool = tr.kind === 'session_done' ? (tr.target === 'codex' ? 'Codex' : tr.target === 'claude' ? 'Claude Code' : t('form.agentTool')) : '';
+  const tool = tr.kind === 'session_done' ? toolLabel(tr.target) : '';
   const expires = scope ? new Date(scope.expires) : null;
   return (
     <>

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { formatClock } from '../domain';
+import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { Empty } from './Empty';
 import { useBannerAt, usePageIssue } from './PageIssues';
 import { SkelShapes } from './Skel';

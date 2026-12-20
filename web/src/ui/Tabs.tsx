@@ -4,7 +4,7 @@ import { gameClips } from '../design/gameClips.generated';
 import { isKitGlyph, KitGlyph, type KitGlyphName } from './game/KitGlyph';
 import { Icon, type IconName } from './Icon';
 import { pageKeysOff } from './overlay';
-import { playClip } from './ToggleClip';
+import { startClip } from './ToggleClip';
 import { useControlled } from './useControlled';
 import styles from './Tabs.module.css';
 import stepStyles from './TabsSteps.module.css';
@@ -81,8 +81,8 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
     if (old === current) return;
     prev.current = current;
     const cell = (id: string) => root.current?.querySelector(`[data-icon][data-tab="${id}"]`);
-    playClip(gameClips.tabSelectOut, cell(old));
-    playClip(gameClips.tabSelectIn, cell(current));
+    startClip(gameClips.tabSelectOut, cell(old));
+    startClip(gameClips.tabSelectIn, cell(current));
     // Q / E (here, the command bar or a page) pick without focusing; focus left on a tab moves with the pick so it never rings a tab that is not selected.
     if (root.current?.contains(document.activeElement)) root.current.querySelector<HTMLElement>(`[data-tab="${current}"]`)?.focus();
   }, [current]);

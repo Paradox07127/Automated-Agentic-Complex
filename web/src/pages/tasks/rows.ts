@@ -1,5 +1,6 @@
 // List rows of the three tabs: what each row says, its end shape and its corner tag, from the task view and the schedules.
-import { AGENT_NAME, formatClock, formatDuration, type Approval, type Question, type Task } from '../../domain';
+import { AGENT_NAME, formatDuration, type Approval, type Question, type Task } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import type { Schedule } from '../../domain/schedules';
 import i18next from '../../i18n';
 import type { BoardCard } from './board';

@@ -207,8 +207,8 @@ const FAKE_VERSIONS: Readonly<Record<string, string>> = { si: '1.2.105', voice_a
 const FAKE_BYTES: Readonly<Record<string, number>> = { si: 431030272, voice_a: 289406976, cedar: 153092096, argentflow: 268435456 };
 /** `pkg=damaged` in the page address: the library also holds a package that cannot be read. */
 const DAMAGED = { id: 'unnamed', name: '未命名角色包', en: 'UNKNOWN', damaged: true, appearances: [], active: false, voice: false };
-/** A preview built with `VITE_EF_ART=1` serves the demo roster's art under `characters/<id>/`; without it there is none to ask for. */
-const DEMO_ART = import.meta.env.VITE_EF_ART === '1';
+/** A preview built with `VITE_AC_ART=1` serves the demo roster's art under `characters/<id>/`; without it there is none to ask for. */
+const DEMO_ART = import.meta.env.VITE_AC_ART === '1';
 const art = (id: string, file: string) => (DEMO_ART ? { [file]: `characters/${id}/${file}.png` } : {});
 const thumb = (id: string, look: string) => (DEMO_ART ? { thumb: `characters/${id}/looks/${look}.png` } : {});
 

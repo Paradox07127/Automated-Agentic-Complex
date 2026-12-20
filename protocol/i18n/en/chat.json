@@ -260,7 +260,6 @@
     "switching": "Switching Operators; try again shortly",
     "no_task": "No task is running",
     "ambiguous_task": "Several tasks are running; pick the one to stop on the Tasks page",
-    "no_cwd": "No work folder: choose a folder in the chat or its access scope first",
     "no_pending_approval": "No approvals are waiting",
     "ambiguous_approval": "Several approval cards are waiting; deny on the card itself",
     "scope_changed": "The work folder changed or is unavailable",

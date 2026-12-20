@@ -45,8 +45,7 @@
   "missing": {
     "none": "なし",
     "tipLabel": "データがない理由",
-    "unsupported": "バックグラウンドサービスはまだ対応していません",
-    "unknownReason": "原因不明"
+    "unsupported": "バックグラウンドサービスはまだ対応していません"
   },
   "moreLines": {
     "collapse": "折りたたむ",

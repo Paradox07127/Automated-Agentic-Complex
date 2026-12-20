@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { appNow } from '../../bridge/clock';
-import { formatClock, formatMs, type WireDiagState } from '../../domain';
+import { formatMs, type WireDiagState } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { isoToMs } from '../../domain/units';
 import { useDemo } from '../../shell/demo';
 import { useNow } from '../overview/nav';

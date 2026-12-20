@@ -1,5 +1,6 @@
 // Reminder times worked out from the overview's reads; no drawing here.
-import { formatClock, localMidnight } from '../../domain';
+import { localMidnight } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
 import type { Reminder } from './load';
 

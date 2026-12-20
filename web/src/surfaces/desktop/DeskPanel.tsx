@@ -1,7 +1,6 @@
 import { useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
+import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import styles from './DeskPanel.module.css';
-
-export const clampTo = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
 /** A dark row: the ◇ lead, then on one line the label, the control and the reading at the right; `below`, a control that
  *  needs the row's whole width, goes on a second line. */
@@ -45,7 +44,7 @@ export function ValueBox({ label, value, min, max, unit, digits = 0, onCommit }:
     setDraft(null);
     const n = Number(text);
     if (text === null || text.trim() === '' || !Number.isFinite(n)) return;
-    const next = clampTo(Number(n.toFixed(digits)), min, max);
+    const next = clamp(Number(n.toFixed(digits)), min, max);
     if (next !== value) onCommit(next);
   };
   // Enter and Esc stay in the box: the page's own Enter and Esc finish or leave the overlay. The shell takes Esc before the page.

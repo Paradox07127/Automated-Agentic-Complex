@@ -1,7 +1,8 @@
 // 每日简报 │ 日：数字块，每小时柱（下面事件标记、状态带、观察状态带和遮盖次数），右栏「她 | 动作 | 应用」，底部这一天发生的事和她写的观察日报。
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { dayKey, formatClock } from '../../domain';
+import { dayKey } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { Btn, Region, Sheet } from '../../ui';
 import { secToMs } from '../../domain/units';
 import i18next, { tKey } from '../../i18n';

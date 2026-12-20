@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
+import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import { getBridge, type CharacterAppearance, type CharacterLayer } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
 import { ROSTER_KEY } from '../../data/roster';
@@ -12,7 +13,7 @@ import { outfitImportWarning } from './labels';
 import { readModSettings, type ModSettingRow } from './modSettingsTable';
 import { ModSettings } from './ModSettings';
 import { importStageLabel } from '../../features/character/useImportState';
-import { monthDay, pad } from './Manage';
+import { monthDay } from './Manage';
 import type { OutfitImport } from './useOutfitImport';
 import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import imp from './LookImport.module.css';
@@ -138,7 +139,7 @@ function Warns({ name, warnings }: { name: string; warnings: string[] }) {
       {warnings.map((w, i) => (
         <li key={i}>
           <span className={imp.wix} aria-hidden="true">
-            {pad(i + 1)}
+            {pad2(i + 1)}
           </span>
           <span>{outfitImportWarning(w)}</span>
         </li>

@@ -2,6 +2,7 @@
 // the shop's catalogue and icons (shop/), and the table's HUD pieces by their game names (hud/). Every URL of it is built here.
 import { useEffect, useState } from 'react';
 import type { CardEnh, CardFaces, CardRainbow, CardStyle, CardSuit, ShopArt, ShopEntry } from '../../../bridge';
+import { finiteNumber } from '../../../../../protocol/ui-bridge/values.mts';
 
 const ROOT = '/game-ui/cardtable/';
 
@@ -31,8 +32,7 @@ function bySuit<T>(v: unknown, read: (v: unknown) => T | null): Record<CardSuit,
   return values.length > 0 && values.every((x) => x !== null) ? (Object.fromEntries(SUITS.map((s, i) => [s, values[i]!])) as Record<CardSuit, T>) : null;
 }
 
-const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-const pair = (v: unknown) => (Array.isArray(v) && v.length === 2 && v.every((n) => num(n) !== null) ? (v as [number, number]) : null);
+const pair = (v: unknown) => (Array.isArray(v) && v.length === 2 && v.every((n) => finiteNumber(n) !== null) ? (v as [number, number]) : null);
 
 /** A texture property's scale and offset as [sx, sy, ox, oy]; null where either does not read. */
 function st(m: Doc): [number, number, number, number] | null {
@@ -47,8 +47,8 @@ function rainbowOf(side: unknown): CardRainbow | null {
   const p = side.properties, lutMap = p._RainbowLUT, noiseMap = p._RainbowNoise, tint = colour(p._RainbowTint);
   const lut = isDoc(lutMap) ? image(lutMap.png) : null;
   const lutST = isDoc(lutMap) ? st(lutMap) : null, noiseST = isDoc(noiseMap) ? st(noiseMap) : null;
-  const intensity = num(p._RainbowIntensity), flow = num(p._RainbowLutFlowSpeed);
-  const affectBase = num(p._RainbowAffectBaseColor), affectEmissive = num(p._RainbowAffectEmissive);
+  const intensity = finiteNumber(p._RainbowIntensity), flow = finiteNumber(p._RainbowLutFlowSpeed);
+  const affectBase = finiteNumber(p._RainbowAffectBaseColor), affectEmissive = finiteNumber(p._RainbowAffectEmissive);
   if (!lut || !lutST || !noiseST || !tint || intensity === null || flow === null || affectBase === null || affectEmissive === null) return null;
   return { lut, noise: image((noiseMap as Doc).png), lutST, noiseST, intensity, tint: [tint[0], tint[1], tint[2]], flow, affectBase, affectEmissive };
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { getBridge } from '../../../bridge';
-import { formatClock } from '../../../domain';
+import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import { get, post } from '../../../bridge/agentd';
 import type { ComponentInUse, WireComponentEntry, WireComponentJob, WireComponents } from '../../../bridge/components';
 import { Btn } from '../../../ui';

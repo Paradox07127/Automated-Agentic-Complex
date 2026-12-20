@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { formatClock } from '../domain';
+import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { Icon } from './Icon';
 import styles from './Receipt.module.css';
 

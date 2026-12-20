@@ -1,6 +1,7 @@
 // 检查镜头：角色页每个分区都能看她。左键（一根手指）拖动转向、俯仰，右键、中键或 Shift + 左键平移，滚轮和触控板捏合在指针处放大缩小；
 // 松手即停。镜头跨分区保留，换人和离开角色页回正。
 import { useEffect, useRef, useState } from 'react';
+import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type PreviewView } from '../../bridge';
 import { clampZoom } from '../../ui/canvas';
 import { PREVIEW_LAYER } from '../../features/character/usePreview';
@@ -13,8 +14,6 @@ const ZOOM_PER_PX = 0.0015;
 const PINCH_PER_PX = 0.01;
 /** Pixels a line of a line-mode wheel counts. */
 const LINE_PX = 33;
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 interface Camera {
   turn: number;

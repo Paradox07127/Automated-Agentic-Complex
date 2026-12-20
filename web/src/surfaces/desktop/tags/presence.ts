@@ -6,6 +6,7 @@ import { presenceSessions } from '../../stack/sessions';
 import type { Bar } from '../comm/commReducer';
 import type { Ritual } from './useRitual';
 import { pageQuery } from '../../../ui/pageQuery';
+import { asObject, finiteNumber, nonEmptyString } from '../../../../../protocol/ui-bridge/values.mts';
 
 /** Session and run states that count as in progress (desktop_presence.py `ACTIVE`). */
 export const ACTIVE: ReadonlySet<string> = new Set(['thinking', 'running_tool', 'awaiting_approval', 'awaiting_input', 'compacting', 'subagent']);
@@ -101,72 +102,69 @@ export interface PresenceView {
 }
 
 type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
-const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
 
 function count(pending: Obj | null, key: string): number {
   const rows = pending?.[key];
-  return (Array.isArray(rows) ? rows.length : 0) + Math.max(0, num(pending?.[`${key}_more`]) ?? 0);
+  return (Array.isArray(rows) ? rows.length : 0) + Math.max(0, finiteNumber(pending?.[`${key}_more`]) ?? 0);
 }
 
 export function readPresence(raw: unknown): PresenceView {
-  const p = obj(raw);
-  const r = obj(p?.role);
-  const pending = obj(p?.pending);
+  const p = asObject(raw);
+  const r = asObject(p?.role);
+  const pending = asObject(p?.pending);
   const sessions = Array.isArray(p?.sessions) ? p.sessions : [];
-  const rit = obj(p?.ritual);
-  const ritualKind = str(rit?.kind);
-  const ritualSince = num(rit?.since);
-  const agent = obj(p?.agent);
-  const agentState = str(agent?.state);
-  const focus = obj(p?.focus);
-  const focusUntil = num(focus?.until);
-  const thought = obj(p?.thought);
-  const thoughtId = str(thought?.id);
-  const thoughtText = str(thought?.text);
-  const voice = obj(p?.voice);
-  const voiceState = str(voice?.state);
-  const body = obj(r?.body);
-  const observation = obj(p?.observation);
+  const rit = asObject(p?.ritual);
+  const ritualKind = nonEmptyString(rit?.kind);
+  const ritualSince = finiteNumber(rit?.since);
+  const agent = asObject(p?.agent);
+  const agentState = nonEmptyString(agent?.state);
+  const focus = asObject(p?.focus);
+  const focusUntil = finiteNumber(focus?.until);
+  const thought = asObject(p?.thought);
+  const thoughtId = nonEmptyString(thought?.id);
+  const thoughtText = nonEmptyString(thought?.text);
+  const voice = asObject(p?.voice);
+  const voiceState = nonEmptyString(voice?.state);
+  const body = asObject(r?.body);
+  const observation = asObject(p?.observation);
   return {
-    sampledAt: num(p?.sampled_at),
+    sampledAt: finiteNumber(p?.sampled_at),
     role: r && {
-      state: str(r.state) ?? 'idle',
-      intention: str(r.intention),
-      backend: str(r.backend),
-      runId: str(r.run_id),
-      outcome: str(r.outcome),
-      additionalRuns: Math.max(0, num(r.additional_runs) ?? 0),
-      backgroundRuns: Math.max(0, num(r.background_runs) ?? 0),
+      state: nonEmptyString(r.state) ?? 'idle',
+      intention: nonEmptyString(r.intention),
+      backend: nonEmptyString(r.backend),
+      runId: nonEmptyString(r.run_id),
+      outcome: nonEmptyString(r.outcome),
+      additionalRuns: Math.max(0, finiteNumber(r.additional_runs) ?? 0),
+      backgroundRuns: Math.max(0, finiteNumber(r.background_runs) ?? 0),
       background: (Array.isArray(r.background) ? r.background : []).flatMap((b) => {
-        const row = obj(b);
-        const runId = str(row?.run_id);
-        const generation = num(row?.generation);
-        return runId && generation != null ? [{ runId, generation, title: str(row?.title) ?? i18next.t('surfaces:presence.backgroundTask') }] : [];
+        const row = asObject(b);
+        const runId = nonEmptyString(row?.run_id);
+        const generation = finiteNumber(row?.generation);
+        return runId && generation != null ? [{ runId, generation, title: nonEmptyString(row?.title) ?? i18next.t('surfaces:presence.backgroundTask') }] : [];
       }),
-      since: num(r.since),
-      body: body && { activity: str(body.activity), mood: str(body.mood) },
+      since: finiteNumber(r.since),
+      body: body && { activity: nonEmptyString(body.activity), mood: nonEmptyString(body.mood) },
       doing: text(r.doing),
       activity: text(r.activity),
     },
     pending: { approvals: count(pending, 'approvals'), questions: count(pending, 'questions'), reviews: count(pending, 'results') },
-    observedWaiting: Math.max(0, num(pending?.observed_waiting) ?? 0),
+    observedWaiting: Math.max(0, finiteNumber(pending?.observed_waiting) ?? 0),
     sessions: sessions.flatMap((s) => {
-      const row = obj(s);
-      const id = str(row?.id);
-      return id ? [{ id, title: str(row?.title) ?? sessionName(), state: str(row?.state) ?? 'idle', status: str(row?.status) ?? 'running', ownApp: row?.own_app === true }] : [];
+      const row = asObject(s);
+      const id = nonEmptyString(row?.id);
+      return id ? [{ id, title: nonEmptyString(row?.title) ?? sessionName(), state: nonEmptyString(row?.state) ?? 'idle', status: nonEmptyString(row?.status) ?? 'running', ownApp: row?.own_app === true }] : [];
     }),
-    moreSessions: Math.max(0, num(p?.additional_sessions) ?? 0),
+    moreSessions: Math.max(0, finiteNumber(p?.additional_sessions) ?? 0),
     ritual: ritualKind ? { kind: ritualKind, since: ritualSince != null ? ritualSince * 1000 : Date.now() } : null,
     agent:
       agentState && AGENT_STATES.has(agentState)
-        ? { state: agentState as PresenceAgent['state'], since: num(agent?.since), count: Math.max(0, num(agent?.count) ?? 0) }
+        ? { state: agentState as PresenceAgent['state'], since: finiteNumber(agent?.since), count: Math.max(0, finiteNumber(agent?.count) ?? 0) }
         : { state: 'idle', since: null, count: 0 },
-    focus: focusUntil != null ? { until: focusUntil, minutes: num(focus?.minutes) ?? 0 } : null,
-    thought: p?.proactive_speech !== false && thoughtId && thoughtText ? { id: thoughtId, text: thoughtText, offer: str(thought?.offer), reply: str(thought?.reply) } : null,
-    reminders: (Array.isArray(pending?.reminders) ? pending.reminders : []).map((x) => ({ dueAt: num(obj(x)?.due_at), state: str(obj(x)?.state) })),
+    focus: focusUntil != null ? { until: focusUntil, minutes: finiteNumber(focus?.minutes) ?? 0 } : null,
+    thought: p?.proactive_speech !== false && thoughtId && thoughtText ? { id: thoughtId, text: thoughtText, offer: nonEmptyString(thought?.offer), reply: nonEmptyString(thought?.reply) } : null,
+    reminders: (Array.isArray(pending?.reminders) ? pending.reminders : []).map((x) => ({ dueAt: finiteNumber(asObject(x)?.due_at), state: nonEmptyString(asObject(x)?.state) })),
     offline: p?.offline === true,
     voice: voiceState ? { state: voiceState, muted: voice?.muted === true } : null,
     observation: { paused: observation?.paused === true, active: observation?.active === true },
@@ -175,7 +173,7 @@ export function readPresence(raw: unknown): PresenceView {
 
 /** The presence after native's push `raw`: its `{offline: true}` keeps the last presence, marked offline. */
 export function nextPresence(last: unknown, raw: unknown): unknown {
-  return obj(raw)?.offline === true ? { ...obj(last), offline: true } : raw;
+  return asObject(raw)?.offline === true ? { ...asObject(last), offline: true } : raw;
 }
 
 /** `role.body.mood` values that have a face of their own. */

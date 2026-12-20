@@ -45,8 +45,7 @@
   "missing": {
     "none": "None",
     "tipLabel": "Why there is no data",
-    "unsupported": "The background service doesn't provide this yet",
-    "unknownReason": "Unknown reason"
+    "unsupported": "The background service doesn't provide this yet"
   },
   "moreLines": {
     "collapse": "Show Less",

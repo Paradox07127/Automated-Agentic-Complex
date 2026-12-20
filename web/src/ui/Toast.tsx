@@ -5,6 +5,7 @@ import type { Severity } from '../domain';
 import { Btn } from './Btn';
 import { fxCalm, useGameClip } from './fx';
 import { animate } from './fx/motion';
+import { targets } from './fx/useGameClip';
 import { Icon, type IconName } from './Icon';
 import { IconBtn } from './IconBtn';
 import { isStill } from './still';
@@ -44,7 +45,7 @@ function sysValue(property: string, v: number | string): number | string {
   const [x = 1, y = x] = String(v).split(' ').map(Number);
   return `${x} ${y * SYS_REST_Y}`;
 }
-const GLYPH: Partial<Record<Severity, string>> = {
+export const GLYPH: Partial<Record<Severity, string>> = {
   danger: 'M1.2 1.2h7.6v7.6H1.2z',
   warning: 'M5 .8 9.6 9.2H.4z',
   success: 'M1.2 5.2 4 8l5-5.6',
@@ -60,7 +61,7 @@ function useSystemClip(root: RefObject<HTMLDivElement | null>, on: boolean): () 
     const clip = gameClips.systemToastIn;
     const timing: KeyframeAnimationOptions = { duration: clip.duration, endDelay: SYS_HOLD - clip.duration, fill: 'both' };
     anims.current = clip.tracks.flatMap((t) =>
-      [...el.querySelectorAll(`[data-g="${t.key}"]`), ...(el.matches(`[data-g="${t.key}"]`) ? [el] : [])].flatMap(
+      targets(el, t.key).flatMap(
         (n) => animate(n, t.keyframes.map((k) => ({ offset: k.offset, easing: k.easing, [t.property]: sysValue(t.property, k.value) })), timing) ?? [],
       ),
     );

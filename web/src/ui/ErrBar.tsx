@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatClock } from '../domain';
+import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { Btn } from './Btn';
 import styles from './ErrBar.module.css';
+import { GLYPH } from './Toast';
 
 /** 出错条：浅一级底色加 1 px 墨色框，文字前一个黄色小旗（失败 ■ 或注意 ▲），写原因、数据时间和重试。 */
 export interface ErrBarProps {
@@ -33,7 +34,7 @@ export function ErrBar({ message, tone = 'danger', staleAt, onRetry, extra, deta
   return (
     <div role="alert" className={styles.bar} data-stub="ErrBar" data-tone={tone}>
       <svg className={styles.glyph} width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-        {tone === 'danger' ? <rect x="1.2" y="1.2" width="7.6" height="7.6" fill="currentColor" /> : <path d="M5 .8 9.6 9.2H.4z" fill="currentColor" />}
+        <path d={GLYPH[tone]} fill="currentColor" />
       </svg>
       <span className={styles.vh}>{t(tone === 'danger' ? 'errBar.failedPrefix' : 'errBar.warningPrefix')}</span>
       {detail == null ? (

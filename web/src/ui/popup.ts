@@ -20,6 +20,9 @@ export function placePopup(r: Pick<DOMRect, 'top' | 'bottom' | 'left' | 'right'>
   return up ? { left, bottom: vh - r.top + GAP, maxHeight } : { left, top: r.bottom + GAP, maxHeight };
 }
 
+const samePlace = (a: CSSProperties, b: CSSProperties) =>
+  Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k as keyof CSSProperties] === v);
+
 /**
  * Where an open popup renders: the catalog's [data-modal-inline] figures show it in place; elsewhere it is portalled to
  * document.body, where no ancestor's overflow, isolation or z-index clips or covers it. There it keeps the trigger's theme
@@ -41,7 +44,7 @@ export function usePopupLayer(open: boolean, root: RefObject<HTMLElement | null>
     const theme = root.current?.closest('[data-theme]')?.getAttribute('data-theme') ?? undefined;
     const update = () => {
       const p = place();
-      if (p) setLayer({ theme, place: p });
+      if (p) setLayer((now) => (now && now.theme === theme && samePlace(now.place, p) ? now : { theme, place: p }));
     };
     update();
     window.addEventListener('resize', update);

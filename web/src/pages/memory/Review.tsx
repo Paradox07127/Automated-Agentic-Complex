@@ -16,7 +16,8 @@ import { LeftCol } from './Index';
 import { Block, DetailCol, DetailHead, Glyph, List, Lnk, Panel, Quote, Row, useNarrow } from './parts';
 import styles from './Cols.module.css';
 import { isAccessChange } from '../../data/accessReset';
-import { dayKey, formatClock } from '../../domain';
+import { dayKey } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 
 type SourceKind = 'work_events' | 'raw';
 type Metadata = Record<string, unknown>;

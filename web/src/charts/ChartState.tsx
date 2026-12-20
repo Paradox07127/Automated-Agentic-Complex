@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import '../i18n';
-import { formatClock } from '../domain';
+import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { SkelShapes } from '../ui';
 import { ShapeGlyph } from './StateMark';
 import styles from './ChartState.module.css';

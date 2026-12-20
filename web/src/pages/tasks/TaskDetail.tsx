@@ -4,7 +4,8 @@
 import { useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import { formatClock, formatDuration, type Question, type Task } from '../../domain';
+import { formatDuration, type Question, type Task } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { verifyText } from '../../domain/errorText';
 import { unmarked } from '../../domain/markers';
 import { useDeliveryVisibility } from '../../features/delivery';

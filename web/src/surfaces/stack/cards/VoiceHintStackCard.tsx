@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { cancelVoiceBase, importVoiceBase, retryVoiceBase } from '../../../bridge/agentd';
@@ -38,7 +39,7 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
     setRetry({ state: 'busy' });
     start().then(
       () => setRetry({ state: 'idle' }),
-      (e: unknown) => setRetry({ state: 'failed', what, text: e instanceof Error ? e.message : String(e) }),
+      (e: unknown) => setRetry({ state: 'failed', what, text: errorText(e) }),
     );
   };
   const onRetry = () => (base ? run(ask ? 'download' : 'retry', retryVoiceBase) : act({ type: 'download', id: card.id }));

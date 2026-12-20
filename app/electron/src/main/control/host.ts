@@ -865,7 +865,7 @@ export class ControlHost {
     try {
       rmSync(this.tokenPath(), { force: true });
     } catch (e) {
-      this.ports.log(`computer control: token file not removed: ${e instanceof Error ? e.message : String(e)}`);
+      this.ports.log(`computer control: token file not removed: ${errorText(e)}`);
     }
   }
 

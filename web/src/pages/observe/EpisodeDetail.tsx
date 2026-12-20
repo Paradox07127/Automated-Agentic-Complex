@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { formatClock, formatDuration, unhidden, type Episode, type Fact } from '../../domain';
+import { formatDuration, unhidden, type Episode, type Fact } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { Btn, Plate, Row } from '../../ui';
 import { catOf, colorOf, type AppRank } from './model';
 import s from './Timeline.module.css';

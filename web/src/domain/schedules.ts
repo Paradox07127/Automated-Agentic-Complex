@@ -1,6 +1,6 @@
 import type { SchedulesResponse } from '../bridge/agentd-routes.generated';
 import i18next, { intlLocale } from '../i18n';
-import { formatClock } from './time';
+import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { secToMsOrNull } from './units';
 
 export type ScheduleTrigger = SchedulesResponse['schedules'][number]['trigger'];

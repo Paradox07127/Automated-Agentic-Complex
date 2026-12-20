@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../bridge';
-import { formatClock } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { bridgeFailure, failureText } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { navRoute } from '../../shell/nav';

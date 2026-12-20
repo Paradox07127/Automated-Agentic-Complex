@@ -19,10 +19,6 @@ export function tokenMs(el: Element, name: string, fallback: number): number {
   return v.endsWith('ms') ? n : v.endsWith('s') ? n * 1000 : n;
 }
 
-export function tokenEase(el: Element, name: string, fallback: string): string {
-  return getComputedStyle(el).getPropertyValue(`--ef-${name}`).trim() || fallback;
-}
-
 /** `el.animate`, or null where the element cannot animate (jsdom has no Web Animations). */
 export function animate(el: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions): Animation | null {
   return typeof el.animate === 'function' ? el.animate(keyframes, options) : null;

@@ -1,4 +1,5 @@
 import { useCallback, useContext, useMemo } from 'react';
+import { SERVICE_IDS } from '../../../../protocol/ui-bridge/shell.mts';
 import { SettingsCtx } from './ctx';
 import { ROUTES, routeIds } from './fields';
 import { getBridge, type Capabilities } from '../../bridge';
@@ -51,7 +52,7 @@ export const DRAFT_SECTION: Record<string, string> = {
   ...Object.fromEntries(ROUTES.flatMap((p) => Object.values(routeIds(p)).map((id) => [id, 'kernel']))),
   maxCost: 'kernel', piApproval: 'kernel',
   svc: 'm_acct', piProvider: 'm_acct', apiBase: 'm_acct', chatModel: 'm_chat', ctxWindow: 'm_chat', maxOut: 'm_chat', images: 'm_chat', reasoning: 'm_chat', think: 'm_chat',
-  svc_tts: 'services', svc_tts_api: 'services', svc_tts_openai: 'services', svc_tts_breeze: 'services', svc_motion: 'services', svc_mocap: 'services', svc_llm: 'llm',
+  ...Object.fromEntries(SERVICE_IDS.map((id) => [`svc_${id}`, id === 'llm' ? 'llm' : 'services'])),
 };
 
 /** Which group a draft section belongs to (the tab's draft mark). */

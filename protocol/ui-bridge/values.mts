@@ -7,6 +7,12 @@ export const clamp = (v: number, lo: number, hi: number): number => Math.min(Mat
 export const asObject = (v: unknown): Record<string, unknown> | null =>
   (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
+/** `v` when it is a non-empty string, else null. */
+export const nonEmptyString = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+
+/** `v` when it is a finite number, else null. */
+export const finiteNumber = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
 /** A thrown value as one line of text: an Error's message, anything else as a string. */
 export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 

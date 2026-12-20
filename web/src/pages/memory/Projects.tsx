@@ -4,7 +4,7 @@ import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
 import { get, isConflict, patch, seg } from '../../bridge/agentd';
 import type { MemoryTaskResponse, MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
-import { formatClock } from '../../domain/time';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { secToMs } from '../../domain/units';
 import { useDevMode } from '../../shell/devMode';
 import { toast } from '../../shell/toast';

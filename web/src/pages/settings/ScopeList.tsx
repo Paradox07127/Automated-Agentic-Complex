@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { baseName } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge } from '../../bridge';
 import { formatDuration, secToMs } from '../../domain';
 import { clock, createScope, failure, revokeScope } from './api';
@@ -9,8 +10,6 @@ import { labelOf } from './registry';
 import { Slab } from './Slab';
 import type { WireScope } from './wire';
 import styles from './groups.module.css';
-
-const name = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 
 /** 她能读的文件夹: agentd scopes (folders the role may read, where it writes), the default one, revoke. Folders come as picked handles. */
 export function ScopeList() {
@@ -51,7 +50,7 @@ export function ScopeList() {
   };
   const revoke = (s: WireScope) =>
     model.ask({
-      title: t('scope.revokeTitle', { name: name(s.roots[0]?.path ?? '') }),
+      title: t('scope.revokeTitle', { name: baseName(s.roots[0]?.path ?? '') }),
       danger: true,
       warning: t('scope.revokeWarning'),
       // agentd's revoke cancels every run and clears these stores, whichever scope fed them.

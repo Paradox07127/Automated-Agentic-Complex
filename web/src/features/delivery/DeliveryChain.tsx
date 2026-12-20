@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { formatClock, formatDuration, type Delivery } from '../../domain';
+import { formatDuration, type Delivery } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
 import { NodeChain, type ChainNode, type ChainSegment } from '../../charts';
 import styles from './DeliveryChain.module.css';

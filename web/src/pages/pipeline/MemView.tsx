@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatClock } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { Btn } from '../../ui';
 import { GameTable, StatusLamp, type GameTableRow } from '../../ui/game';
 import { purposeLabel, type Change, type Digest, type Run } from './data';

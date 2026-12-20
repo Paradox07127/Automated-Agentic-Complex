@@ -10,11 +10,14 @@ export interface CountBadgeProps {
   kind?: 'number' | 'square';
 }
 
+/** A count as a badge shows it: above 99 it reads `99+`. */
+export const capCount = (n: number) => (n > 99 ? '99+' : n);
+
 export function CountBadge({ count, label, kind = 'number' }: CountBadgeProps) {
   if (count <= 0) return null;
   return (
     <span className={styles.badge} data-stub="CountBadge" data-kind={kind} role="img" aria-label={label ? `${label} ${count}` : String(count)}>
-      <span aria-hidden="true">{count > 99 ? '99+' : count}</span>
+      <span aria-hidden="true">{capCount(count)}</span>
     </span>
   );
 }

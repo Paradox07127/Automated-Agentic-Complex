@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import { getBridge, type CharacterEntry } from '../../bridge';
 import type { CharacterProfile } from '../../domain';
 import { ImportRun } from '../../features/character/ImportRun';
@@ -43,11 +44,10 @@ const MB = 1024 ** 2;
 /** A package's size: whole MB, GB with one decimal from 1 GB. */
 export const sizeText = (bytes: number) => (bytes >= 1024 * MB ? `${(bytes / 1024 / MB).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / MB))} MB`);
 
-export const pad = (n: number) => String(n).padStart(2, '0');
 /** A day as `MM.DD` (样机「10.02 装上」). */
 export const monthDay = (ms: number) => {
   const d = new Date(ms);
-  return `${pad(d.getMonth() + 1)}.${pad(d.getDate())}`;
+  return `${pad2(d.getMonth() + 1)}.${pad2(d.getDate())}`;
 };
 
 /** What the packages take on disk, a damaged one counting nothing; null when no size is known. */

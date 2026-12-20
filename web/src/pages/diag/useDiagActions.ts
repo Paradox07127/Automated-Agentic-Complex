@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import type { ProcessState, SupervisorTarget } from '../../bridge/protocol';
-import { formatClock } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import { useToast, type PushToast } from '../../shell/toast';

@@ -1,5 +1,5 @@
 // Shared helpers of the charts and time tracks: colours, number and time formats, ticks.
-import { formatClock } from '../domain';
+import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 
 const INK = ['var(--v3-ink-1)', 'var(--v3-ink-2)', 'var(--v3-ink-3)'] as const;
 

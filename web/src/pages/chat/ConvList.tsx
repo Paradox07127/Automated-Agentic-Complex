@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
-import { formatClock, type Conversation } from '../../domain';
+import type { Conversation } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { intlLocale, pronounOf } from '../../i18n';
-import { ContextMenu, Field, Icon, Pill, SearchField, type MenuItem } from '../../ui';
+import { capCount, ContextMenu, Field, Icon, Pill, SearchField, type MenuItem } from '../../ui';
 import { Diamond, FieldKey, TopicCell, TopicGroup } from '../../ui/game';
-import { playClip } from '../../ui/ToggleClip';
+import { startClip } from '../../ui/ToggleClip';
 import { Face } from './CharTabs';
 import { Play } from './motion';
 import { useUnread, type ChatCharacter } from './useChatData';
@@ -103,7 +104,7 @@ function TopicCard({ c, on, home, ta, now, unread, editing, onOpen, onDone }: {
   useLayoutEffect(() => {
     if (was.current === on) return;
     was.current = on;
-    if (on) playClip(gameClips.snsCellSelectIn, ref.current);
+    if (on) startClip(gameClips.snsCellSelectIn, ref.current);
   }, [on]);
   return (
     <TopicCell
@@ -152,7 +153,7 @@ function Contact({ c, topics, unread }: { c: ChatCharacter; topics: Conversation
       {unread > 0 && (
         <span className={styles.unread} data-unread={unread} role="img" aria-label={t('topics.unread', { count: unread })}>
           <Diamond />
-          {unread > 99 ? '99+' : unread}
+          {capCount(unread)}
         </span>
       )}
     </div>

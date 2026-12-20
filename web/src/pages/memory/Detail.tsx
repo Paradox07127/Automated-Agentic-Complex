@@ -1,7 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
-import { formatClock, type Fact } from '../../domain';
+import type { Fact } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { DAY } from '../../domain/units';
 import { Btn, Fold, KV, Menu, Pill, TextArea, useGameClip } from '../../ui';
 import { useDevMode } from '../../shell/devMode';

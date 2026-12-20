@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import '../i18n';
 import { ChartBox, Hatch, useChart, useSvgId, zh, type ChartCommonProps } from './ChartBox';
 import { linePath, niceTicks } from './scale';
-import { formatClock } from '../domain';
+import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { cx, fmtN, rulerTicks, seriesColors } from './v3';
 import { clamp } from '../../../protocol/ui-bridge/values.mts';
 import s from './ChartBox.module.css';

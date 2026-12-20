@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Btn } from './Btn';
 import { Field } from './Field';
+import { tidy } from './fieldParts';
 import { useControlled } from './useControlled';
 import styles from './NumberField.module.css';
 
@@ -43,9 +44,6 @@ export interface NumberFieldProps {
   /** 保存 */
   onChange?: (value: number | null) => void;
 }
-
-/** Drops float noise such as 0.30000000000000004. */
-export const tidy = (v: number) => Number(v.toFixed(6));
 
 export function NumberField({ label, value, min = -Infinity, max = Infinity, step = 1, int, nullable, prefix, unit, format, snap, freeInput, unread, autoFocus, disabled, disabledReason, onChange }: NumberFieldProps) {
   const { t } = useTranslation('ui');

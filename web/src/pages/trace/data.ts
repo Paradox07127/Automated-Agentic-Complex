@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
 import type { TraceEvent } from '../../bridge/traceEvents';
 import { readConversations } from '../../data/conversations';
-import { formatClock, type VisualStateKey } from '../../domain';
+import type { VisualStateKey } from '../../domain';
+import { formatClock, pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import type { WireRunItem, WireTraceTurn } from '../../domain/wire';
 import i18next, { intlLocale } from '../../i18n';
 import type { ChatDemoSource } from '../chat/demoTypes';
@@ -104,7 +105,7 @@ export type ResFilter = 'all' | 'fail' | 'cut' | 'live';
 export const inFilter = (f: ResFilter, s: Shape) => f === 'all' || (f === 'fail' ? s === 'fail' : f === 'cut' ? s === 'cut' || s === 'unk' : s === 'run' || s === 'wait');
 
 const WEEK = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
-const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+const pad = (n: number, w: number) => String(n).padStart(w, '0');
 export const clockOf = (t: number, ms = false) => `${formatClock(t, { seconds: true })}${ms ? `.${pad(new Date(t).getMilliseconds(), 3)}` : ''}`;
 export const dayOf = (t: number) => {
   const d = new Date(t);
@@ -112,7 +113,7 @@ export const dayOf = (t: number) => {
 };
 export const hourOf = (t: number) => {
   const d = new Date(t);
-  return i18next.t('trace:date.hour', { month: d.getMonth() + 1, date: d.getDate(), hour: pad(d.getHours()) });
+  return i18next.t('trace:date.hour', { month: d.getMonth() + 1, date: d.getDate(), hour: pad2(d.getHours()) });
 };
 export const no4 = (n: number) => pad(n, 4);
 

@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { activityLabel, CORRECTABLE_ACTIVITIES, formatClock, formatMs } from '../../domain';
+import { activityLabel, CORRECTABLE_ACTIVITIES, formatMs } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { Btn, Menu, Pill } from '../../ui';
 import { DarkRow, GameTable, StatusLamp, type GameTableRow } from '../../ui/game';
 import type { NowData, TaskGuess } from '../observe/data';

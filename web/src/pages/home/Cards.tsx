@@ -1,5 +1,6 @@
 import { getBridge } from '../../bridge';
-import { formatClock, fpsReadout } from '../../domain';
+import { fpsReadout } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { weekdayLabel } from '../../domain/schedules';
 import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';

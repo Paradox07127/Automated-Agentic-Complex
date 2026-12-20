@@ -1,6 +1,7 @@
 // 角色页 动作 →「生成」: a line of text to the user's motion model, the clip it makes played once on the live preview and selected
 // for the bar's 桌面预览. Without a model connected, only the way to connect one.
 import { useEffect, useRef, useState } from 'react';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { Toast } from '../../shell/feedback';
@@ -91,7 +92,7 @@ export function GenerateTry(p: GenerateTryProps) {
           }
           setRun({ character, run: r.ok ? { phase: 'done', id: r.id, seconds: r.seconds, prompt } : { phase: 'failed', reason: tryReason(r.reason) } });
         },
-        (e: unknown) => mine() && setRun({ character, run: { phase: 'failed', reason: tryReason(e instanceof Error ? e.message : String(e)) } }),
+        (e: unknown) => mine() && setRun({ character, run: { phase: 'failed', reason: tryReason(errorText(e)) } }),
       );
   };
 

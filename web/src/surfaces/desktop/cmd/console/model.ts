@@ -7,10 +7,7 @@ import { voiceText } from '../../../../domain/voiceState';
 import i18next from '../../../../i18n';
 import type { NavTarget } from '../../../../shell/nav';
 import { pendingCount } from '../actions';
-
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
-const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+import { asObject, nonEmptyString } from '../../../../../../protocol/ui-bridge/values.mts';
 
 /** What waits on the user, as the popover's row says it: the first one's kind and title, and how many in all. */
 interface Waiting {
@@ -27,14 +24,14 @@ const KINDS = [
 ] as const;
 
 export function waitingOf(presence: unknown, live?: DesktopState['live']): Waiting | null {
-  const pending = obj(obj(presence)?.pending);
+  const pending = asObject(asObject(presence)?.pending);
   const total = pendingCount(presence, live);
   if (live?.on && live.pending) return { kind: i18next.t('surfaces:live.focus'),
     title: i18next.t(live.phase === 'manual' ? 'surfaces:live.manual' : 'surfaces:live.review'), total };
   if (!pending || total === 0) return null;
   for (const [key, kind] of KINDS) {
     const rows = pending[key];
-    const first = Array.isArray(rows) ? str(obj(rows[0])?.title) : null;
+    const first = Array.isArray(rows) ? nonEmptyString(asObject(rows[0])?.title) : null;
     if (first) return { kind: i18next.t(kind), title: first, total };
   }
   return { kind: i18next.t('common:status.pending'), title: i18next.t('surfaces:console.waiting.total', { count: total }), total };

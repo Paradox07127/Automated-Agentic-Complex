@@ -1,6 +1,7 @@
 // The 日志 tab's lines: each source's tail once, then what was written since every POLL_MS while `poll` is on. Each line
 // gets a sequence number in arrival order; a paused view shows the lines up to the one it paused at.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge } from '../../bridge';
 import type { LogSourceInfo } from '../../bridge/logs';
 import type { LogLevel, LogLine, LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
@@ -56,7 +57,7 @@ export function useLogs(enabled: boolean, poll: boolean): Logs {
     let live = true;
     const bridge = getBridge();
     cursor.current = null;
-    const fail = (e: unknown) => live && setState((s) => ({ ...s, status: codeOf(e) === 'not_implemented' ? 'missing' : 'error', error: e instanceof Error ? e.message : String(e) }));
+    const fail = (e: unknown) => live && setState((s) => ({ ...s, status: codeOf(e) === 'not_implemented' ? 'missing' : 'error', error: errorText(e) }));
     void Promise.all([bridge.logs.sources(), ...LOG_IDS.map((id) => bridge.logs.read({ sources: [id] }))])
       .then(([info, ...reads]) => {
         if (!live) return;

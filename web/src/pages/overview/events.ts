@@ -1,5 +1,6 @@
 // 这一天发生的事：任务、异常、等你处理的、提醒、对话、她开口、坐窗口顶上、新记住、暂停观察和离开电脑，按时刻排；只取记录，不经模型总结。
-import { formatClock, type PendingItem } from '../../domain';
+import type { PendingItem } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { codeText } from '../../domain/errorText';
 import { toCanonical } from '../../domain/ids';
 import { secToMs } from '../../domain/units';

@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
 import { EPISODES_KEY, useEpisodes } from '../../data/episodes';
-import { formatClock, fromEpisode, type Fact } from '../../domain';
+import { fromEpisode, type Fact } from '../../domain';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
 import { dayText, stamp } from './model';
 

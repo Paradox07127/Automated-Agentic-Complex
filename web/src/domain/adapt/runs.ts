@@ -1,5 +1,6 @@
 // agentd run rows → domain objects.
 import i18next from '../../i18n';
+import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import { codeText } from '../errorText';
 import type { RunPhase, RunState } from '../states';
 import { secToMs, secToMsOrNull } from '../units';
@@ -25,15 +26,13 @@ export function failureReason(failure: { code?: unknown; public_message?: unknow
   return { reason: codeText(code) ?? (typeof message === 'string' ? message : fallback), code };
 }
 
-const record = (v: unknown): Record<string, unknown> | null => (v != null && typeof v === 'object' ? (v as Record<string, unknown>) : null);
-
 /** Why a failed run failed (failureReason; a code without words reads as itself), with the model service's own
  *  text for it when agentd kept one; null unless the run failed. */
 export function runFailure(w: WireRun | undefined): { reason: string; fix?: string; detail?: string } | null {
-  const result = record(w?.result);
+  const result = asObject(w?.result);
   if (!w || w.state !== 'failed' || !result) return null;
   const code = typeof result.error === 'string' ? result.error : '';
-  const failure = record(result.failure);
+  const failure = asObject(result.failure);
   const detail = typeof failure?.detail === 'string' && failure.detail ? { detail: failure.detail } : {};
   const { reason } = failureReason(failure, code, code || i18next.t('domain:run.failed'));
   return { reason, ...(code === 'scope_revoked' ? { fix: i18next.t('domain:run.restoreAccess') } : {}), ...detail };

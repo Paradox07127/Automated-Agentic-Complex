@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type MouseEvent, type WheelEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type CameraAction, type CameraOverlayState, type CameraValue } from '../../bridge';
 import { bridgeFailure, failureText } from '../../domain/errorText';
 import { ViewCube } from '../../features/character/ViewCube';
 import { coverBarText } from '../../bridge/platformText';
 import { Btn, Slider, Switch } from '../../ui';
-import { clampTo, DeskRow, ValueBox } from './DeskPanel';
+import { DeskRow, ValueBox } from './DeskPanel';
 import panel from './DeskPanel.module.css';
 import { useNote } from './hooks/useNote';
 import { useOwnSize } from './hooks/useOwnSize';
@@ -25,7 +26,7 @@ const wrapYaw = (turn: number) => (turn > 180 ? turn - 360 : turn < -180 ? turn 
 
 /** The camera `set` for the cube's `turn` and `tilt`, the tilt kept in the framing's pitch. */
 const fromCube = (turn: number, tilt: number, framing: CameraOverlayState['framing']) =>
-  ({ yaw: wrapYaw(turn), pitch: clampTo(tilt, -PITCH_MAX[framing], PITCH_MAX[framing]) });
+  ({ yaw: wrapYaw(turn), pitch: clamp(tilt, -PITCH_MAX[framing], PITCH_MAX[framing]) });
 
 /** `stack.html#/camera`: 调整镜头 (AvatarCameraOverlayView). Native covers her screen with the page and owns the camera; the
  *  page draws the receiving area over her (drag turns, wheel and pinch zoom) and one panel beside her: the view cube, the
