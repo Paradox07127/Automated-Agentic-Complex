@@ -9,18 +9,12 @@ holds the lock, prints it and exits; any other run holding the lock leads a batc
 <main checkout>/.claude/worktrees/land-batch (a request based on the stack's head goes on as it is, any other is
 cherry-picked), runs that worktree's `tools/qa/gate.py --profile dev --changed main`, with its output in
 <main checkout>/.local/gate-logs/land-<branch>-<time>.log, and on GATE PASS fast-forwards main to the stack.
-A red stack runs its red suites and those skipped behind them once more and lands when they pass there; else it is
-searched by prefixes: the longest green prefix lands, the request after it is the one that turns the gate
-red, and the requests after that are stacked again on the new main. A FAIL with no red suite (sources changed during
-the run) is run once more; a second one, or a run with no receipt, refuses the batch and blames no request. Each gate
-run first links the stack (`gate_daemon.py link`) for the commit it holds. A request that does not cherry-pick onto the
-requests before it waits for the next batch. A landed request whose worktree still holds the requested commit moves to
-its landed copy.
-The request found red is checked before it is blamed: its prefix, unless it is the whole stack, runs the red suites and those skipped behind them
-again, and a pass there lands the prefix; it is blamed only if its base alone passes the red suites its base knows
-(else, on main, the batch is blocked; on a later prefix, that prefix lands and the request is stacked again). The stack
-path must be land.py's own worktree of the repository, and each git step on it must leave it on the commit intended;
-else the requests it holds are refused and nothing is merged.
+A red stack retries its failed and blocked suites. For a persistent failure, bisect prefixes using just the failed
+suites and their dependencies. A probe never qualifies a prefix to land. Check the candidate prefix again with
+--changed main; if it has another failure, search that shorter stack first. A request is blamed only if its base
+passes the failed suites it knows. A red base on main blocks the batch. Stack the remaining requests again on main.
+A run with changed sources or no verdict is retried once. Each run links the stack at its intended commit. A request
+that does not cherry-pick waits for the next batch. A landed worktree still at the requested commit moves to its copy.
 Exit codes: 0 landed, 1 the request turns the stack's gate red, 5 blocked (main is red on those suites without any
 request), 2 conflict with main (a rebase left for the session to resolve, or the request does not apply on main in the
 stack), 3 main moved in
@@ -66,7 +60,8 @@ def gate(worktree, log, only=None):
     runs; returns (passed, red suite ids, receipt path). A FAIL without a red suite runs once more, then raises
     GateError."""
     env = dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'})
-    for attempt in range(2):
+    head = rev(worktree, 'HEAD')
+    for _ in range(2):
         lines = []
         with open(log, 'a', encoding='utf-8') as f:
             run = subprocess.Popen([sys.executable, '-I', str(worktree / 'tools/qa/gate.py'), '--profile', 'dev',
@@ -81,14 +76,24 @@ def gate(worktree, log, only=None):
                 lines.append(line.rstrip('\n'))
             code = run.wait()
         receipt = next((line[len('receipt: '):] for line in reversed(lines) if line.startswith('receipt: ')), None)
-        red = []
-        if receipt and Path(receipt).is_file():
-            red = [s['id'] for s in json.loads(Path(receipt).read_text(encoding='utf-8')).get('suites', []) if s.get('status') == 'FAIL']
-        passed = code == 0 and lines[-1:] == ['GATE PASS']
+        if not receipt or not Path(receipt).is_file():
+            continue
+        data = json.loads(Path(receipt).read_text(encoding='utf-8'))
+        # Shipping or test inputs can drift even when a suite also failed. Repeat the same selection.
+        if 'SOURCES-CHANGED FAIL' in lines or data.get('source', {}).get('changed_during_run'):
+            continue
+        if data.get('profile') != 'dev' or data.get('head') != head:
+            continue
+        if not only and (data.get('selection') or {}).get('base') != 'main':
+            continue
+        red = [s['id'] for s in data.get('suites', []) if s.get('status') == 'FAIL']
+        passed = code == 0 and lines[-1:] == ['GATE PASS'] and data.get('result') == 'PASS' and not red
+        if passed and Path(receipt).resolve().parent != (worktree / '.local/gate-receipts/dev').resolve():
+            raise GateError(f'LAND REFUSED: GATE PASS without a stored dev receipt for {head[:12]}; log {log}')
         if passed or red:
             return passed, red, receipt
-    raise GateError(f'LAND REFUSED: the gate in {worktree} exited {code} twice with no failed suite in '
-                    f'{receipt or "a receipt"}; nothing merged; log {log}')
+    raise GateError(f'LAND REFUSED: no stable dev gate verdict after two runs in {worktree}; '
+                    f'nothing merged; log {log}')
 
 
 def unpassed(receipt):
@@ -244,14 +249,20 @@ class Batch:
             self.settle(request, 0, out=f'LANDED {old[:12]}..{tip[:12]}\nlanded as {mine}\n{wait}\n')
 
     def suites(self):
-        """The suite ids the stack's gate knows: those its tools/qa/suites.json and private/suites.json define."""
-        ids = set(json.loads((self.stack / 'tools/qa/suites.json').read_text(encoding='utf-8'))['suites'])
-        private = self.stack / 'private/suites.json'
-        if private.is_file():
-            ids |= set(json.loads(private.read_text(encoding='utf-8'))['suites'])
+        """Only dev members can be probed. Public dev may inherit and swap entries before private lanes join."""
+        ids = set()
+        for path in (self.stack / 'tools/qa/suites.json', self.stack / 'private/suites.json'):
+            if not path.is_file():
+                continue
+            profiles = json.loads(path.read_text(encoding='utf-8'))['profiles']
+            dev = profiles.get('dev', {})
+            phases = profiles[dev['from']]['phases'] if 'from' in dev else dev.get('phases', [])
+            swap = dev.get('swap', {})
+            for item in (item for phase in phases for lane in phase['lanes'] for item in lane):
+                ids.update(swap.get(sid, sid) for sid in (item['suites'] if isinstance(item, dict) else [item]))
         return ids
 
-    def gated(self, sha, step, only=None):
+    def gated(self, sha, step, only=None, *, probe=False):
         self.moved_to(sha)
         leader = self.queue / LEADER
         leader.with_suffix('.tmp').write_text(json.dumps(dict(
@@ -267,8 +278,15 @@ class Batch:
         if linked.returncode:
             raise StackError(f'LAND REFUSED: `gate_daemon.py link {self.stack}` exited {linked.returncode} on '
                              f'{sha[:12]}; nothing merged; log {self.log}')
-        result = gate(self.stack, self.log, only)
-        self.runs += 1
+        if probe:
+            # A later request may introduce a new suite. An empty --only would accidentally run --changed.
+            known = self.suites()
+            only = [sid for sid in only if sid in known]
+        if probe and not only:
+            result = True, [], None
+        else:
+            result = gate(self.stack, self.log, only)
+            self.runs += 1
         after = rev(self.stack, 'HEAD')
         if after != sha:
             raise StackError(f'LAND REFUSED: {self.stack} moved from {sha[:12]} to {after[:12] or "nothing"} during '
@@ -292,6 +310,55 @@ class Batch:
         finally:
             (self.queue / LEADER).unlink(missing_ok=True)
 
+    def checked(self, sha, step):
+        """Every candidate first runs --changed. Supplement it only on the same inputs."""
+        for _ in range(2):
+            result = self.gated(sha, step)
+            if result[0]:
+                return result
+            first = json.loads(Path(result[2]).read_text(encoding='utf-8'))
+            again = unpassed(result[2])
+            retry = self.gated(sha, 'again', only=again)
+            second = json.loads(Path(retry[2]).read_text(encoding='utf-8'))
+            if any(first.get(k) != second.get(k) for k in ('head', 'main', 'source', 'suites_sha256', 'runner_sha256')):
+                self.say('LAND inputs changed between runs: checking the candidate again')
+                continue
+            if retry[0]:
+                self.say(f'LAND flaky: {", ".join(again)} passed on rerun')
+            return retry
+        raise GateError(f'LAND REFUSED: inputs kept changing at {sha[:12]}; log {self.log}')
+
+    def candidate(self, placed):
+        """Return the verified prefix length and any failure immediately after it. Each new search is shorter."""
+        end, fault = len(placed), None
+        while end:
+            step = 'batch' if end == len(placed) else f'check prefix {end}'
+            passed, red, receipt = self.checked(placed[end - 1]['range'][1], step)
+            if passed:
+                break
+            # Only actual failures guide the probes. gate.py --only adds their transitive prerequisites.
+            lo, hi, green = 0, end, set()
+            while hi - lo > 1:
+                mid = (lo + hi) // 2
+                probe = self.gated(placed[mid - 1]['range'][1], f'prefix {mid} of {end}', only=red, probe=True)
+                if probe[0]:
+                    lo, green = mid, set(red)
+                else:
+                    hi = mid
+                    _, red, receipt = probe
+            if hi < end:
+                # Only the top of the search was already retried. Recheck a red probe and its blocked suites.
+                passed, red, receipt = self.gated(placed[hi - 1]['range'][1], 'again', only=unpassed(receipt))
+                if passed:
+                    end, fault = hi, None
+                    continue
+            # A nonempty lower bound has already passed the probe. Recheck it only if the failure changed.
+            end, fault = lo, (red, receipt)
+            if lo and set(red) - green:
+                if not self.gated(placed[lo - 1]['range'][1], 'base', only=red, probe=True)[0]:
+                    fault = None  # shared failure: validate the prefix and restack the next request
+        return end, fault
+
     def led(self, batch):
         moves = 0
         self.prepare()
@@ -302,21 +369,20 @@ class Batch:
                 return
             self.branches = [r['branch'] for r in placed]
             self.say(f'LAND batch of {len(placed)} on main {old[:12]}: {", ".join(self.branches)}; log {self.log}')
-            tip = placed[-1]['range'][1]
-            passed, red, receipt = self.gated(tip, 'batch')
-            if not passed:
-                again = unpassed(receipt)
-                passed, red, receipt = self.gated(tip, 'again', only=again)
-                if passed:
-                    with open(self.log, 'a', encoding='utf-8') as f:
-                        f.write(f'LAND flaky: {", ".join(again)} passed on rerun\n')
-                    self.say(f'LAND flaky: {", ".join(again)} passed on rerun')
-            if passed:
-                refused = self.merged(tip, old)
-                if refused is None:
-                    self.say(f'LANDED {old[:12]}..{tip[:12]}')
-                    self.landed(placed, old, tip)
+            count, fault = self.candidate(placed)
+            if not count:
+                # Main, unlike any other lower bound, has not yet been probed.
+                _, red, receipt = self.gated(old, 'base', only=fault[0], probe=True)
+                if red and rev(self.main, 'main') == old:
+                    self.say(f'LAND main is red on {", ".join(red)} without any request')
+                    for request in placed:
+                        self.settle(request, 5, err=f'LAND BLOCKED: main {old[:12]} is red on {", ".join(red)} '
+                                    f'without any request; nothing merged; log {self.log}; receipt {receipt}. Run '
+                                    'land.py again once main or the private directory is fixed\n')
                     return
+            tip = placed[count - 1]['range'][1] if count else old
+            refused = self.merged(tip, old) if count else ('moved' if rev(self.main, 'main') != old else None)
+            if refused:
                 if refused != 'moved':
                     for request in placed:
                         self.settle(request, 4, err=refused + '\n')
@@ -328,60 +394,17 @@ class Batch:
                                                     'run land.py again\n')
                     return
                 self.say(f'LAND main moved to {rev(self.main, "main")[:12]} since the gate; stacking again')
+                batch = placed
                 continue
-            # Prefix i is main plus placed[:i]: prefix lo passed (prefix 0 is main), prefix hi is red.
-            lo, hi, last = 0, len(placed), (red, receipt)
-            while hi - lo > 1:
-                mid = (lo + hi) // 2
-                passed, red, receipt = self.gated(placed[mid - 1]['range'][1], f'prefix {mid} of {len(placed)}')
-                if passed:
-                    lo = mid
-                else:
-                    hi, last = mid, (red, receipt)
-            culprit = placed[hi - 1]
-            # Prefix hi is red once: its red suites and those skipped behind them run on it again, and a pass there
-            # (every other suite of the selection passed in the red run) means the red was the machine's load. The
-            # whole stack ran them again above.
-            again = unpassed(last[1])
-            if hi < len(placed) and self.gated(culprit['range'][1], 'again', only=again)[0]:
-                self.say(f'LAND {", ".join(again)} passed again with {culprit["branch"]}: not its red')
-                lo = hi
-            else:
-                # A request is red only if its base alone passes the same suites: a suite red on main, or on the
-                # private directory every checkout shares, would otherwise blame each batch's first request in turn,
-                # and the prefix before it may not have selected that suite. A suite its base does not know passes
-                # there.
-                base = culprit['range'][0]
-                self.moved_to(base)
-                known = [suite for suite in last[0] if suite in self.suites()]
-                _, red, receipt = self.gated(base, 'base', only=known) if known else (True, [], None)
-                red = [suite for suite in red if suite in last[0]]
-                if red and lo == 0:
-                    self.say(f'LAND main is red on {", ".join(red)} without any request')
-                    for request in placed:
-                        self.settle(request, 5, err=f'LAND BLOCKED: main {old[:12]} is red on {", ".join(red)} '
-                                    f'without any request; nothing merged; log {self.log}; receipt {receipt}. Run '
-                                    'land.py again once main or the private directory is fixed\n')
-                    return
-                if red:
-                    self.say(f'LAND {", ".join(red)} red before {culprit["branch"]} too: not its red; it is stacked '
-                             'again')
-                    hi = lo
-                else:
-                    self.say(f'LAND red: {culprit["branch"]} turns the gate red ({", ".join(last[0])})')
-                    self.red(culprit, *last, culprit['range'][0])
-            batch = placed[hi:]
-            if lo:
-                tip = placed[lo - 1]['range'][1]
-                refused = self.merged(tip, old)
-                if refused is None:
-                    self.say(f'LANDED {old[:12]}..{tip[:12]}')
-                    self.landed(placed[:lo], old, tip)
-                elif refused == 'moved':
-                    batch = placed[:lo] + batch
-                else:
-                    for request in placed[:lo]:
-                        self.settle(request, 4, err=refused + '\n')
+            if count:
+                self.say(f'LANDED {old[:12]}..{tip[:12]}')
+                self.landed(placed[:count], old, tip)
+            if fault:
+                culprit = placed[count]
+                self.say(f'LAND red: {culprit["branch"]} turns the gate red ({", ".join(fault[0])})')
+                self.red(culprit, *fault, culprit['range'][0])
+                count += 1
+            batch = placed[count:]
 
 
 def main(argv=None):

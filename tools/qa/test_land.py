@@ -23,7 +23,7 @@ git = lambda where, *args: subprocess.run(['git', '-C', str(where), *args], capt
 head = git(checkout, 'rev-parse', 'HEAD')
 with open(ctl / 'calls.jsonl', 'a') as f:
     f.write(json.dumps(dict(argv=a, head=head, first=os.environ.get('AAC_LOCK_FIRST'))) + '\\n')
-known = set(json.loads((checkout / 'tools/qa/suites.json').read_text())['suites'])
+known = set(json.loads((checkout / 'tools/qa/suites.json').read_text())['profiles']['dev']['phases'][0]['lanes'][0])
 if opt('--only') and set(opt('--only').split(',')) - known:
     print('gate.py: error: --only names suites not in dev: ' + ', '.join(sorted(set(opt('--only').split(',')) - known)))
     sys.exit(2)
@@ -42,6 +42,8 @@ if (ctl / 'red-once').exists():
     (ctl / 'red-once').unlink()
 if (ctl / 'red-file').exists() and (checkout / (ctl / 'red-file').read_text()).exists():
     red.append('web-unit')
+elif (checkout / 'early-failure.txt').exists():
+    red.append('repo-scan')
 red = [s for s in red if s in known]
 if opt('--only'):
     red = [s for s in red if s in opt('--only').split(',')]
@@ -53,7 +55,8 @@ receipts = checkout / '.local/gate-receipts' / ('none' if (ctl / 'no-receipt').e
 receipts.mkdir(parents=True, exist_ok=True)
 suites = [dict(id=s, status='FAIL', log=s + '.log') for s in red] + [dict(id='swift', status='PASS', log='swift.log')]
 receipt = receipts / f'{n}.json'
-receipt.write_text(json.dumps(dict(profile='dev', head=head, result='FAIL' if red else 'PASS', suites=suites,
+receipt.write_text(json.dumps(dict(profile='dev', head=head, selection=dict(base=opt('--changed')),
+                                   result='FAIL' if red else 'PASS', suites=suites,
                                    skipped_suites=[dict(id=s, reason='after failed ' + red[0]) for s in skipped])))
 print('receipt: ' + str(receipt))
 print('GATE FAIL' if red else 'GATE PASS')
@@ -61,6 +64,7 @@ sys.exit(1 if red else 0)
 '''
 LINK_STUB = ''
 SUITES = {'suites': {name: {} for name in ('swift', 'web-unit', 'web-ci', 'repo-scan')}}
+SUITES['profiles'] = {'dev': {'phases': [{'lanes': [list(SUITES['suites'])]}]}}
 
 
 class LandTest(unittest.TestCase):
@@ -176,10 +180,28 @@ class LandTest(unittest.TestCase):
         (code1, out1), (code2, out2) = self.finish(*lands)
         self.assertEqual((code1, code2), (0, 1), out1 + out2)
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
-        # After the stack: its red suites once more, then the prefix without the second request.
-        self.assertEqual(self.calls()[1]['argv'][-2:], ['--only', 'web-unit'])
-        self.assertEqual([c['head'] for c in self.calls()][2:3], [self.work])
         self.assertIn('web-unit', out2)
+        prefix = [c['argv'][-2:] for c in self.calls() if c['head'] == self.work]
+        self.assertIn(['--only', 'web-unit'], prefix)
+        self.assertIn(['--changed', 'main'], prefix)
+
+    def test_a_green_probe_cannot_land_a_prefix_that_fails_another_suite(self):
+        # The last request hides an earlier failure from the initial gate. Probing just web-unit misses it.
+        early, _ = self.worktree('early', {'early-failure.txt': 'red\n'})
+        late, _ = self.worktree('late', {'bad.txt': 'red\n'})
+        release = self.hold_land_lock()
+        lands = self.queued(self.wt), self.queued(early), self.queued(late)
+        (self.ctl / 'red-file').write_text('bad.txt', encoding='utf-8')
+        release()
+        first, second, third = self.finish(*lands)
+        self.assertEqual((first[0], second[0], third[0]), (0, 1, 1), (first, second, third))
+        self.assertIn('LAND RED: repo-scan with early', second[1])
+        self.assertIn('LAND RED: web-unit with late', third[1])
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
+        # The stack cherry-picks early on top of the first request, giving it a different commit id.
+        probes = {c['head'] for c in self.calls() if c['argv'][-2:] == ['--only', 'web-unit']}
+        checked = {c['head'] for c in self.calls() if c['argv'][-2:] == ['--changed', 'main']}
+        self.assertTrue(any(self.git(self.main, 'log', '-1', '--format=%s', sha) == 'early' for sha in probes & checked))
 
     def test_a_request_that_conflicts_with_an_earlier_one_in_the_stack_gets_exit_2_after_it_lands(self):
         self.write(self.wt, 'shared.txt', 'work side\n')
