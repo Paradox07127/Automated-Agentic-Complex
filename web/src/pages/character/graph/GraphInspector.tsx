@@ -5,7 +5,7 @@ import type { MotionGroups } from '../../../bridge/motionGroups';
 import { getBridge } from '../../../bridge';
 import { Btn, Fold, Icon, IconBtn, KV, Pill, SecHead, Select, Slider, Switch } from '../../../ui';
 import { GameSeg, MiniStep, ParamRow, Stepper } from '../../../ui/game';
-import { BLEND_MAX, candidates, fixBlend, holdOf, poseGap, proposedSegs } from './chainEdit';
+import { BLEND_MAX, candidates, fixBlend, holdOf, poseGap, proposedSegs, worst } from './chainEdit';
 import { baseLabel, chainPath, gapBand, lengthText, type GraphIndex } from './chainPath';
 import { setBlend, setChain, setPool, withEdit, type GraphDraft } from './draft';
 import { DEFAULT_CROSSFADE_S, shortName, type ChainRow, type MotionGraph } from './graph';
@@ -49,6 +49,10 @@ export interface GraphCtx {
 
 const cm = (gap: number | null | undefined, unmeasured: string) => (gap == null ? unmeasured : `${Math.round(gap * 10) / 10} cm`);
 const BAND_TONE = { 0: 'neutral', 1: 'success', 2: 'neutral', 3: 'warn', 4: 'danger' } as const;
+
+/** The blend into `clip`: the draft's, else the saved one, else `pack`. */
+const blendInto = <P extends number | null>(c: GraphCtx, clip: string, pack: P): number | P =>
+  (clip in c.draft.over.blend ? c.draft.over.blend[clip] : c.stored.blend_in[clip]) ?? pack;
 
 function Head({ tags, title, sub }: { tags: ReactNode; title: string; sub?: string | null }) {
   return (
@@ -201,8 +205,7 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
   const into = joints.find((j) => j.to === clip);
   const out = joints.find((j) => j.from === clip);
   const pack = (index === 0 ? into?.blend : seg.blend_in_s) ?? c.g.crossfade_s ?? DEFAULT_CROSSFADE_S;
-  const blendKey = clip in c.draft.over.blend ? c.draft.over.blend[clip] : c.stored.blend_in[clip];
-  const blend = blendKey ?? pack;
+  const blend = blendInto(c, clip, pack);
   const held = holdOf(c.draft.edits, clip);
   const range: [number, number] | null = held != null ? [held, held] : (seg.hold_range_s ?? (meta?.hold_s != null ? [meta.hold_s, meta.hold_s] : null));
   const drawers = c.pools.filter((p) => c.entriesOf(p).some((e) => e.clip === chain));
@@ -214,7 +217,7 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
   const segs = proposedSegs(c.g, c.ix, chain, c.draft.edits);
   const now = segs.map((s) => s.clip);
   const options = index > 0 ? candidates(c.g, c.ix, now, index).filter((o) => !isDance(c.ix.clips.get(o.clip)!)) : [];
-  const after = index === count - 1 ? ghosts(c.g, c.ix, now.slice(0, count)).filter((x) => !isDance(c.ix.clips.get(x.clip)!)) : [];
+  const after = ghosts(c.g, c.ix, now.slice(0, count)).filter((x) => x.at === index && !isDance(c.ix.clips.get(x.clip)!));
   const roleAt = (i: number) => segs[i] && c.ix.clips.get(segs[i]!.clip) ? (chainPath(c.ix, chain, segs).segs[i]?.role ?? null) : null;
   // Within the chain a joint names the neighbouring segment by its role; at either end by the stance.
   const inName = into ? (into.where === 'inner' ? t('graph.fromRole', { role: roleAt(index - 1) ?? '' }) : t('graph.fromBase', { name: endName(into.from, c) })) : null;
@@ -268,12 +271,13 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
                   digits={2}
                   unit=" s"
                   disabled={off}
+                  {...(lockWhy ? { disabledReason: lockWhy } : {})}
                   onChange={(v) => c.change((d) => setBlend(d, c.stored, clip, fixBlend(v)))}
                 />
               }
             />
           )}
-          {!game && blendKey != null && !off && (
+          {blendInto(c, clip, null) != null && !off && (
             <Btn size="xs" icon="refresh" onClick={() => c.change((d) => setBlend(d, c.stored, clip, null))}>
               {t('common:actions.resetToDefault')}
             </Btn>
@@ -307,7 +311,8 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
                   max={max}
                   step={unit === 'loop' ? 1 : 0.5}
                   digits={unit === 'loop' ? 0 : 1}
-                  disabled={off}
+                  disabled={off || game}
+                  {...(off || game ? { disabledReason: lockWhy ?? t('graph.gameKeeps') } : {})}
                   onChange={(v) => c.change((d) => withEdit(d, { op: 'set', clip, hold: unit === 'loop' && len ? Math.round(v * len * 10) / 10 : v }))}
                 />
               </div>
@@ -348,7 +353,7 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
               {options.map((o) => (
                 <div key={o.clip} className={styles.entry} data-cand={o.clip}>
                   <span className={styles.ename}>{c.nameOf(o.clip)}</span>
-                  <Gap gap={Math.max(o.before ?? Infinity, o.after ?? 0) === Infinity ? null : Math.max(o.before ?? 0, o.after ?? 0)} />
+                  <Gap gap={worst(o) === Infinity ? null : worst(o)} />
                   <Btn size="sm" variant="ghost" disabled={off} {...(lockWhy ? { disabledReason: lockWhy } : {})} onClick={() => c.change((d) => withEdit(d, { op: 'replace', chain, index, clip: o.clip }))}>
                     {t('candidates.replace')}
                   </Btn>
@@ -446,8 +451,9 @@ function GapPane({ c, gap }: { c: GraphCtx; gap: Extract<GraphRef, { kind: 'gap'
   const j = gap.junction;
   const from = c.ix.clips.get(j.from)?.stance?.end;
   const to = c.ix.clips.get(j.to)?.stance?.start;
+  const inChain = new Set(proposedSegs(c.g, c.ix, gap.chain, c.draft.edits).map((s) => s.clip));
   const fixes = c.g.clips
-    .filter((x) => !isDance(x) && !c.ix.bases.has(x.name) && x.stance?.start === from && x.stance?.end === to)
+    .filter((x) => !isDance(x) && !c.ix.bases.has(x.name) && !inChain.has(x.name) && x.stance?.start === from && x.stance?.end === to)
     .map((x) => ({ clip: x.name, a: poseGap(c.g, c.ix, j.from, x.name), b: poseGap(c.g, c.ix, x.name, j.to) }))
     .sort((p, q) => Math.max(p.a ?? Infinity, p.b ?? Infinity) - Math.max(q.a ?? Infinity, q.b ?? Infinity) || (p.clip < q.clip ? -1 : 1));
   const off = c.lock != null;
@@ -484,6 +490,7 @@ function GapPane({ c, gap }: { c: GraphCtx; gap: Extract<GraphRef, { kind: 'gap'
 function WirePane({ c, chain, j, hard }: { c: GraphCtx; chain: string; j: Junction; hard: boolean }) {
   const { t } = useTranslation('motions');
   const via = j.where === 'exit' && c.ix.bridges.has(j.to) ? j.to : null;
+  const blend = blendInto(c, j.to, j.blend);
   return (
     <div data-inspector="wire">
       <Head
@@ -501,7 +508,7 @@ function WirePane({ c, chain, j, hard }: { c: GraphCtx; chain: string; j: Juncti
         items={[
           { key: t('graph.poses'), value: `${stanceWord(c.ix.clips.get(j.from)?.stance?.end)} › ${stanceWord(c.ix.clips.get(j.to)?.stance?.start)}` },
           { key: t('graph.wire.gap'), value: <Gap gap={j.gap} /> },
-          { key: t('graph.blendIn'), value: j.blend != null ? secText(j.blend) : null },
+          { key: t('graph.blendIn'), value: blend != null ? secText(blend) : null },
           { key: t('graph.wire.via'), value: via ? c.nameOf(via) : hard ? t('graph.wire.noViaHard') : t('graph.wire.noVia') },
         ]}
       />
@@ -533,6 +540,7 @@ export function GraphInspector({ c, sel, wire }: { c: GraphCtx; sel: GraphRef | 
     );
   }
   const b = sel.back;
+  const blend = b ? blendInto(c, b.via ?? b.base.clip, b.joint.blend) : null;
   return (
     <div data-inspector="back">
       <Head tags={<Pill tone="paper">{t('graph.returnTag')}</Pill>} title={b ? baseLabel(b.base) : t('strip.noBack')} sub={c.labelOf(sel.chain)} />
@@ -541,7 +549,7 @@ export function GraphInspector({ c, sel, wire }: { c: GraphCtx; sel: GraphRef | 
           look="row"
           items={[
             { key: t('graph.joint'), value: <Gap gap={b.joint.gap} /> },
-            { key: t('graph.blendIn'), value: b.joint.blend != null ? secText(b.joint.blend) : null },
+            { key: t('graph.blendIn'), value: blend != null ? secText(blend) : null },
             ...(b.via ? [{ key: t('graph.via'), value: c.nameOf(b.via) }] : []),
           ]}
         />

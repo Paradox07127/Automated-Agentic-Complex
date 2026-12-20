@@ -72,6 +72,9 @@ export interface Candidate {
   after?: number | null;
 }
 
+/** The worse of a candidate's two joints; Infinity when either is unmeasured. */
+export const worst = (c: Candidate) => Math.max(c.before ?? Infinity, c.after === undefined ? 0 : (c.after ?? Infinity));
+
 /**
  * Clips that can take segment `index` of `clips`: the same stance and pose families as it, not already in the chain; nearest first
  * by the worse of its two joints (unmeasured last), then by name.
@@ -80,7 +83,6 @@ export function candidates(g: MotionGraph, ix: GraphIndex, clips: string[], inde
   const cur = ix.clips.get(clips[index]!);
   const prev = clips[index - 1]!;
   const next = clips[index + 1];
-  const worst = (c: Candidate) => Math.max(c.before ?? Infinity, c.after === undefined ? 0 : (c.after ?? Infinity));
   return g.clips
     .filter(
       (c) =>

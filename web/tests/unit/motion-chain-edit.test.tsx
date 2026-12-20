@@ -65,7 +65,7 @@ describe('gap 用 17 根关键骨骼重新量', () => {
 });
 
 describe('动作编排 › 改结构', () => {
-  it('sets a loop\'s hold and inserts before a segment, checks both on 保存, then rebuilds once agreed', async () => {
+  it('keeps a game loop\'s hold, inserts before a segment, checks it on 保存, then rebuilds once agreed', async () => {
     const check = vi.spyOn(bridge.avatar.motionChain, 'check');
     const apply = vi.spyOn(bridge.avatar.motionChain, 'apply');
     const request = vi.spyOn(bridge.agentd, 'request');
@@ -73,17 +73,13 @@ describe('动作编排 › 改结构', () => {
     await pick(node(PONDER_LOOP));
     const hold = within(inspector()).getByRole('slider', { name: `「${PONDER_LOOP}」保持秒数` });
     expect(hold.getAttribute('aria-valuenow')).toBe('2');
-    // Half a second a step.
-    for (let i = 0; i < 2; i++) await act(async () => void fireEvent.keyDown(hold, { key: 'ArrowRight' }));
+    expect((hold as HTMLInputElement).disabled).toBe(true);
     await openFold('替换或前插');
     await click(within(cand(FIDGET)).getByRole('button', { name: '前插' }));
     expect(ponderNodes()).toEqual([PONDER, FIDGET, PONDER_LOOP, PONDER_END]);
     const reads = request.mock.calls.filter((c) => String(c[1]).endsWith('/motion-graph')).length;
     await save();
-    const edits = [
-      { op: 'set', clip: PONDER_LOOP, hold: 3 },
-      { op: 'insert', chain: PONDER, index: 1, clip: FIDGET },
-    ];
+    const edits = [{ op: 'insert', chain: PONDER, index: 1, clip: FIDGET }];
     expect(check).toHaveBeenLastCalledWith({ schema: 'endfield-motion-chain-proposal/v1', character: 'si', package_key: KEY, edits });
     expect(ask.mock.lastCall![0].note).toContain('1–2 分钟');
     await waitFor(() => expect(apply).toHaveBeenLastCalledWith(expect.objectContaining({ edits })));

@@ -25,6 +25,8 @@ export interface SliderProps {
   digits?: number;
   /** 禁用 */
   disabled?: boolean;
+  /** 禁用时说明原因 */
+  disabledReason?: string;
   /** 槽的宽度 px，默认 190 */
   width?: number;
   /** 变更 */
@@ -36,7 +38,7 @@ const tidy = (v: number) => Number(v.toFixed(6));
 /** Keys that move the value, in steps; Shift multiplies them by ten. */
 const MOVE: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 };
 
-export function Slider({ value, min, max, label, step = 1, defaultValue, unit, digits, disabled, width, onChange }: SliderProps) {
+export function Slider({ value, min, max, label, step = 1, defaultValue, unit, digits, disabled, disabledReason, width, onChange }: SliderProps) {
   const { t } = useTranslation('ui');
   const [current, setCurrent] = useControlled(value, onChange);
   const typeIn = useRef<TypeInHandle>(null);
@@ -85,7 +87,7 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
   const style = { '--fill-n': frac(current, min, max), '--tick-n': defaultValue != null ? frac(defaultValue, min, max) : undefined, '--track-w': width ? `${width}px` : undefined } as CSSProperties;
 
   return (
-    <div className={styles.slider} data-stub="Slider" data-default={defaultValue} data-disabled={disabled || undefined} style={style}>
+    <div className={styles.slider} data-stub="Slider" data-default={defaultValue} data-disabled={disabled || undefined} title={disabled ? disabledReason : undefined} style={style}>
       <span className={styles.track}>
         <input
           ref={range}

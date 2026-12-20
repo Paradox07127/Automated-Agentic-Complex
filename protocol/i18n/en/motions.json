@@ -450,7 +450,7 @@
     "bySec": "Seconds",
     "byLoop": "Loops",
     "drawnBy": "What starts this chain",
-    "gameNote": "Game clips keep the game's own length, speed and blend. Here you can change only how long a loop stays and how often this chain is drawn.",
+    "gameNote": "Game clips keep the game's own length, speed, blend and hold. Here you can change only how often this chain is drawn.",
     "ownNote": "A blend only helps where both poses already match; where they do not, add a transition. A blend does not hide the jump.",
     "previewOne": "Preview alone",
     "removeChain": "Remove from graph",
