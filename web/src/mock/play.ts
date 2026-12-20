@@ -262,7 +262,7 @@ const DEMOS: Record<string, () => Game | null> = {
   suit: () => shop(3, SHELF.map((s, i) => (i === 0 ? { ...s, sold: true } : s)), { pending: { kind: 'suit', relic: 'R74', counts: { spades: 2, hearts: 3, diamonds: 4, clubs: 2 }, last: 'diamonds' } }),
   peek: () => {
     const g = layer(staged({ round: 3, user: [card(9, 'hearts'), card(4, 'spades')], character: [card(13, 'clubs'), card(3, 'diamonds')], hp: [8, 10] }));
-    g.patch = { pending: { kind: 'peek', offer: [card(2, 'clubs'), { ...card(7, 'hearts'), enh: 'colorful' }, card(10, 'spades')] } };
+    g.patch = { pending: { kind: 'peek', offer: [card(2, 'clubs'), { ...card(7, 'hearts'), enh: 'colorful' }, { ...card(10, 'spades'), enh: 'gold' }] } };
     return g;
   },
   rewind: () => {

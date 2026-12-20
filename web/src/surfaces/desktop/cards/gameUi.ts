@@ -1,7 +1,7 @@
 // The game's card-table art the app carries, served under game-ui/cardtable/ of the page's origin: the 2D cards (face2d.json),
 // the shop's catalogue and icons (shop/), and the table's HUD pieces by their game names (hud/). Every URL of it is built here.
 import { useEffect, useState } from 'react';
-import type { CardEnh, CardFaces, CardStyle, CardSuit, ShopArt, ShopEntry } from '../../../bridge';
+import type { CardEnh, CardFaces, CardRainbow, CardStyle, CardSuit, ShopArt, ShopEntry } from '../../../bridge';
 
 const ROOT = '/game-ui/cardtable/';
 
@@ -31,8 +31,30 @@ function bySuit<T>(v: unknown, read: (v: unknown) => T | null): Record<CardSuit,
   return values.length > 0 && values.every((x) => x !== null) ? (Object.fromEntries(SUITS.map((s, i) => [s, values[i]!])) as Record<CardSuit, T>) : null;
 }
 
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const pair = (v: unknown) => (Array.isArray(v) && v.length === 2 && v.every((n) => num(n) !== null) ? (v as [number, number]) : null);
+
+/** A texture property's scale and offset as [sx, sy, ox, oy]; null where either does not read. */
+function st(m: Doc): [number, number, number, number] | null {
+  const s = pair(m.scale), o = pair(m.offset);
+  return s && o ? [...s, ...o] : null;
+}
+
+/** The rainbow layer of a style's front material: none without the _PLAYINGCARD_RAINBOW keyword, a strip image, or with a value
+ *  that does not read. */
+function rainbowOf(side: unknown): CardRainbow | null {
+  if (!isDoc(side) || !Array.isArray(side.keywords) || !side.keywords.includes('_PLAYINGCARD_RAINBOW') || !isDoc(side.properties)) return null;
+  const p = side.properties, lutMap = p._RainbowLUT, noiseMap = p._RainbowNoise, tint = colour(p._RainbowTint);
+  const lut = isDoc(lutMap) ? image(lutMap.png) : null;
+  const lutST = isDoc(lutMap) ? st(lutMap) : null, noiseST = isDoc(noiseMap) ? st(noiseMap) : null;
+  const intensity = num(p._RainbowIntensity), flow = num(p._RainbowLutFlowSpeed);
+  const affectBase = num(p._RainbowAffectBaseColor), affectEmissive = num(p._RainbowAffectEmissive);
+  if (!lut || !lutST || !noiseST || !tint || intensity === null || flow === null || affectBase === null || affectEmissive === null) return null;
+  return { lut, noise: image((noiseMap as Doc).png), lutST, noiseST, intensity, tint: [tint[0], tint[1], tint[2]], flow, affectBase, affectEmissive };
+}
+
 /** face2d.json `styles`: each enhance whose back reads, its face the style's base map (the plain face where that map is a rank
- *  image) tinted by its base colour. */
+ *  image) tinted by its base colour, with the rainbow layer where its material has one. */
 function cardStyles(v: unknown, face: string, ranks: Set<string>): Partial<Record<CardEnh, CardStyle>> | null {
   if (!isDoc(v)) return null;
   const prop = (s: unknown, side: string, key: string) => {
@@ -46,7 +68,8 @@ function cardStyles(v: unknown, face: string, ranks: Set<string>): Partial<Recor
   const styles = ENHS.flatMap((e) => {
     const front = map(v[e], 'front'), back = map(v[e], 'back');
     const tint = colour(prop(v[e], 'front', '_BaseColor')) ?? ([1, 1, 1, 1] as [number, number, number, number]);
-    return back ? [[e, { face: front && !ranks.has(front) ? front : face, back, tint }] as const] : [];
+    const rainbow = rainbowOf(isDoc(v[e]) ? v[e].front : null);
+    return back ? [[e, { face: front && !ranks.has(front) ? front : face, back, tint, ...(rainbow && { rainbow }) }] as const] : [];
   });
   return styles.length > 0 ? Object.fromEntries(styles) : null;
 }

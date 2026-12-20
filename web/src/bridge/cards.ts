@@ -32,11 +32,35 @@ export interface CardFaces {
 
 export type CardEnh = 'colorful' | 'gold' | 'rewind' | 'kingdom';
 
-/** An enhanced card: `face` in place of the plain face, multiplied by `tint` (RGBA, 0 to 1), and its own back. */
+/** An enhanced card: `face` in place of the plain face, multiplied by `tint` (RGBA, 0 to 1), and its own back; `rainbow` where the
+ *  style's material draws the game's rainbow layer over the card. */
 export interface CardStyle {
   face: string;
   back: string;
   tint: [number, number, number, number];
+  rainbow?: CardRainbow;
+}
+
+/** The game's rainbow layer (_PLAYINGCARD_RAINBOW) of a style's 2D material; colours are sRGB, 0 to 1. */
+export interface CardRainbow {
+  /** _RainbowLUT: the colour strip, a URL. */
+  lut: string;
+  /** _RainbowNoise: the noise whose red picks the place on the strip, a URL; null for none. */
+  noise: string | null;
+  /** _RainbowLUT's scale and offset: [sx, sy, ox, oy]. */
+  lutST: [number, number, number, number];
+  /** _RainbowNoise's scale and offset: [sx, sy, ox, oy]. */
+  noiseST: [number, number, number, number];
+  /** _RainbowIntensity. */
+  intensity: number;
+  /** _RainbowTint, RGB. */
+  tint: [number, number, number];
+  /** _RainbowLutFlowSpeed: strip lengths per second the colours run by. */
+  flow: number;
+  /** _RainbowAffectBaseColor: how far the rainbow replaces the card's colour. */
+  affectBase: number;
+  /** _RainbowAffectEmissive: how much of the rainbow is added over the card. */
+  affectEmissive: number;
 }
 
 /** The game's name, description and icon (a URL, or null) for one of agentd's ids. */

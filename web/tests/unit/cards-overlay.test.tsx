@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { CardsSeat, StreamEvent } from '../../src/bridge';
 import type { WireCard, WireGame } from '../../src/surfaces/desktop/cards/api';
+import { gameUi, readFace2d } from '../../src/surfaces/desktop/cards/gameUi';
 import { tableOf } from '../../src/surfaces/desktop/cards/table';
 import { stepFailure } from '../../src/surfaces/desktop/cards/usePlayTable';
 import { CardsRoot } from '../../src/surfaces/desktop/CardsRoot';
@@ -749,5 +750,32 @@ describe('tableOf', () => {
     const { hand } = MEASURED;
     const bigger = { x: hand.x - hand.width / 8, y: hand.y - hand.height / 8, width: hand.width * 1.25, height: hand.height * 1.25 };
     expect(tableOf({ ...MEASURED, hand: bigger }, { width: 1920, height: 1050 })).toEqual(tableOf(MEASURED, { width: 1920, height: 1050 }));
+  });
+});
+
+describe('readFace2d', () => {
+  it('gives a style the rainbow layer only when its material has the rainbow keyword', () => {
+    const map = (png: string | null, scale = [1, 1], offset = [0, 0]) => ({ png, scale, offset });
+    const rainbow = {
+      _BaseColorMap: map('cards/2d/colorful_face.png'), _BaseColor: [0.9, 0.85, 1, 1],
+      _RainbowLUT: map('cards/2d/lut.png', [6, 1], [0.1, 0]), _RainbowNoise: map('cards/2d/noise.png', [2, 3], [0.5, 0.25]),
+      _RainbowIntensity: 0.45, _RainbowTint: [0.82, 0.85, 0.92, 1], _RainbowLutFlowSpeed: 0.08, _RainbowAffectBaseColor: 0.25, _RainbowAffectEmissive: 1,
+    };
+    const side = (keywords: string[], properties: object) => ({ keywords, properties });
+    const faces = readFace2d({
+      ...(FACES.face2d as object),
+      styles: {
+        colorful: { front: side(['LINEAR_TO_GAMMA', '_PLAYINGCARD_RAINBOW'], rainbow), back: side(['_PLAYINGCARD_RAINBOW'], { _BaseColorMap: map('cards/2d/colorful_back.png') }) },
+        gold: { front: side(['_PLAYINGCARD_RAINBOW'], { ...rainbow, _RainbowNoise: map(null), _RainbowLutFlowSpeed: 0 }), back: side([], { _BaseColorMap: map('cards/2d/gold_back.png') }) },
+        rewind: { front: side(['_PLAYINGCARD_PARALLAX'], rainbow), back: side([], { _BaseColorMap: map('cards/2d/rewind_back.png') }) },
+      },
+    });
+    expect(faces?.enh?.colorful?.rainbow).toEqual({
+      lut: gameUi('cards/2d/lut.png'), noise: gameUi('cards/2d/noise.png'), lutST: [6, 1, 0.1, 0], noiseST: [2, 3, 0.5, 0.25],
+      intensity: 0.45, tint: [0.82, 0.85, 0.92], flow: 0.08, affectBase: 0.25, affectEmissive: 1,
+    });
+    expect(faces?.enh?.gold?.rainbow).toMatchObject({ lut: gameUi('cards/2d/lut.png'), noise: null, flow: 0 });
+    expect(faces?.enh?.rewind).toBeDefined();
+    expect(faces?.enh?.rewind?.rainbow).toBeUndefined();
   });
 });

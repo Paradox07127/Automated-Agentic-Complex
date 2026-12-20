@@ -26,13 +26,6 @@
   mix-blend-mode: multiply;
 }
 
-/* An enhance's own coat over the tinted face, by `data-coat`; none is drawn yet. */
-.coat {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
 /* The rank glyph is a white mask: it shows in the suit's colour by its alpha. */
 .rank {
   position: absolute;
@@ -40,4 +33,13 @@
   background: var(--ink);
   -webkit-mask: var(--glyph) center / 100% 100% no-repeat;
   mask: var(--glyph) center / 100% 100% no-repeat;
+}
+
+/* The game's rainbow layer: the whole card drawn over the other layers; the card's overflow rounds its corners. */
+.rainbow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
