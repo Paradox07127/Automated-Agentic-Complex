@@ -2,6 +2,7 @@
 // `not_implemented`, after the argument checks.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { clamp } from '../../../../../protocol/ui-bridge/values.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { finite, isObject } from '../../common/json.ts';
@@ -48,7 +49,6 @@ export function generatedClipDir(supportDir: string): string {
 
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 const numbers = (v: unknown, n: number): v is number[] => Array.isArray(v) && v.length === n && v.every(finite);
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 /** A frame of the output: x, y, w, h shares with w, h > 0, inside 0–1. */
 const inside = ([x, y, w, h]: number[]) => x! >= 0 && y! >= 0 && w! > 0 && h! > 0 && x! + w! <= 1 && y! + h! <= 1;
 

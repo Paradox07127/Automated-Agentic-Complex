@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { availableParallelism, loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
+import { APP_ACTIONS } from '../../../../../protocol/ui-bridge/shell.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { SERVICE_IDS, type ShellPlatform } from '../../common/config.ts';
@@ -16,8 +17,7 @@ import { watch } from './events.ts';
 import { clearGuideSeen } from './guide.ts';
 import { readTail } from './logs.ts';
 
-const ACTIONS = new Set(['restart_backend', 'reveal_logs', 'copy_diagnostics', 'open_onboarding', 'adjust_camera', 'open_data_folder', 'open_config',
-  'quit', 'check_updates']);
+const ACTIONS: ReadonlySet<string> = new Set(APP_ACTIONS);
 
 /** `<devResources>/dev-receipt.json`, read at each call since a deployment replaces it; empty without
  *  one or with any of its four fields missing. */

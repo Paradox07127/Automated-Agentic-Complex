@@ -1,7 +1,7 @@
 // The agentd rows behind the desktop stack's question, review, delivery, coding review and reminder cards, and those cards
 // as web `StackCard`s, with the voice hint and drop cards.
+import { baseName } from '../../../../protocol/ui-bridge/values.mts';
 import { i18n } from './i18n.ts';
-import { fileName } from './imports.ts';
 import { oneOf } from './json.ts';
 import type { VoiceHint } from './push-to-talk.ts';
 
@@ -106,7 +106,7 @@ export function questionCard(q: Interaction, now: number): Json {
 function artifactsJson(artifacts: Artifact[] | null | undefined): Json[] {
   return (artifacts ?? []).map((a) => {
     const path = a.path ?? '';
-    return { artifact_id: a.artifact_id ?? '', name: fileName(path), path,
+    return { artifact_id: a.artifact_id ?? '', name: baseName(path), path,
       absolute_path: a.absolute_path ?? '', version: a.version ?? 1, sha256: a.sha256 ?? '', self_checked: a.self_checked ?? false };
   });
 }
@@ -221,7 +221,7 @@ export function voiceBaseCard(wire: unknown): Json | null {
 }
 
 export function dropItems(items: HandedItem[]): Record<string, string>[] {
-  return items.map((i): Record<string, string> => (i.kind === 'file' ? { kind: 'file', path: i.path, name: fileName(i.path),
+  return items.map((i): Record<string, string> => (i.kind === 'file' ? { kind: 'file', path: i.path, name: baseName(i.path),
     handle: i.handle }
     : i.kind === 'url' ? { kind: 'url', url: i.url } : { kind: 'text', text: i.text }));
 }

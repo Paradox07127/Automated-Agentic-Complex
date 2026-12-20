@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CHIP_COLUMN, CHIP_PANEL } from '../../../../protocol/ui-bridge/desktop.mts';
 import { getBridge } from '../../bridge';
 import type { AvatarStats } from '../../bridge/avatar';
 import { bridgeFailure, failureText } from '../../domain/errorText';
@@ -25,18 +26,6 @@ import { useRitual, type Ritual } from './tags/useRitual';
 import { TaskTrack } from './TaskTrack';
 import styles from './ChipRoot.module.css';
 
-/** A mark's disc, her face's too. */
-const MARK = 34;
-const GAP = 8;
-/** How far a capsule reaches past the column's far edge: its 88 px, less the 10 under the disc. */
-const REACH = 78;
-/** The tip's widest line and its gap from what it tells. */
-const TIP_W = 240;
-const TIP_GAP = 6;
-/** Her face, up to three primary marks and up to four state marks, top down. */
-const CHIP_COLUMN = { width: MARK, height: 8 * MARK + 7 * GAP };
-/** The column at the panel's centre, with room for the capsules and the tips on either side, and for a two-line tip by the last mark. */
-export const CHIP_PANEL = { width: MARK + 2 * (REACH + TIP_GAP + TIP_W), height: CHIP_COLUMN.height + 8 };
 /** A screen read lights the eye this long. */
 const LOOK_MS = 2000;
 

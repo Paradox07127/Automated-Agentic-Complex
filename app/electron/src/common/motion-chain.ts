@@ -1,5 +1,6 @@
 // `avatar.motionChain.*`: motion_tool `chain` (C9) on a structure proposal, and
 // `avatar.playChain`'s argument and failures.
+import { CHAIN_SCHEMA } from '../../../../protocol/ui-bridge/motion.mts';
 import { BridgeFailure } from './bridge.ts';
 import { SPEEDS, toolFailure } from './character.ts';
 import { i18n } from './i18n.ts';
@@ -9,8 +10,6 @@ const bytesIn = (v: unknown, min: number, max: number): v is string =>
   typeof v === 'string' && utf8Bytes(v) >= min && utf8Bytes(v) <= max;
 const key = (v: unknown) => bytesIn(v, 1, 128);
 const sameKeys = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).sort().join(',') === [...keys].sort().join(',');
-
-const CHAIN_SCHEMA = 'endfield-motion-chain-proposal/v1';
 
 /** Exactly `{schema, character, package_key, edits}` (`package_key` 1–200 bytes, agentd's `<id>@<version>#<overlay revision>`),
  *  and each edit with exactly its op's keys and types (`index` ≥ 1, `hold` ≥ 0, `seconds` 0–2); null otherwise. Whether its clips and chains exist is the tool's. */

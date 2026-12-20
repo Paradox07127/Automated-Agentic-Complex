@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge } from '../../bridge';
 import { get, seg } from '../../bridge/agentd';
 import { useRuntimePublic } from '../../data/runtime';
@@ -92,12 +93,11 @@ export interface TaskExtras {
 
 const NONE: TaskExtras = { steps: [], tools: [], files: [], plan: null, runs: [], failure: null, stepsFailed: false, moreSteps: false };
 
-const record = (v: unknown): Record<string, unknown> | null => (v != null && typeof v === 'object' ? (v as Record<string, unknown>) : null);
 
 function outcomeOf(w: WireRun): RunOutcome {
   const run = fromRun(w);
-  const result = record(w.result);
-  const checks = Array.isArray(result?.checks) ? (result.checks as unknown[]).map(record) : null;
+  const result = asObject(w.result);
+  const checks = Array.isArray(result?.checks) ? (result.checks as unknown[]).map(asObject) : null;
   return {
     run_id: w.run_id,
     generation: w.generation,
@@ -235,7 +235,7 @@ function parsePlanEvent(data: string): (Plan & { run_id: string }) | null {
   } catch {
     return null;
   }
-  const o = record(v);
+  const o = asObject(v);
   if (!o || typeof o.run_id !== 'string' || !Array.isArray(o.steps)) return null;
   return {
     revision: typeof o.revision === 'number' ? o.revision : 0,
@@ -300,7 +300,7 @@ export function watchTasksFeed(
 
 function parseRecord(data: string): Record<string, unknown> | null {
   try {
-    return record(JSON.parse(data));
+    return asObject(JSON.parse(data));
   } catch {
     return null;
   }

@@ -1,5 +1,8 @@
 // The annotations she draws over other apps' windows (feed event `annotations`): the list read from agentd's body, each
 // annotation's global rect from the window it hangs on, and that rect in the annotation page's CSS px.
+import {
+  ANNOTATION_KINDS, type AnnotationKind, type AnnotationStyle, type InlineSpace, type PageAnnotation, type PageTypography,
+} from '../../../../protocol/ui-bridge/annotations.mts';
 import type { HelperY } from './attention.ts';
 import { type Box, boxContains } from './c3.ts';
 import { placementToCss } from './desktop-layout.ts';
@@ -7,22 +10,7 @@ import { finite, isObject } from './json.ts';
 import type { Point, Rect } from './placement.ts';
 import type { RawWindow } from './surfaces.ts';
 
-/** Measured by the host only. Offsets from the original anchor, in native units until page projection. */
-export interface InlineSpace {
-  x: number; y: number; width: number; height: number;
-  above: number; size: number; lineHeight: number;
-}
-
-export interface PageTypography {
-  family: 'sans' | 'serif' | 'mono';
-  size: number;
-  weight: number;
-  ink: string;
-  paper: string;
-  layout: 'inline' | 'aside' | 'card';
-}
-
-export type AnnotationKind = 'box' | 'ring' | 'arrow' | 'label' | 'pointer' | 'line' | 'arc' | 'path' | 'ink' | 'highlight' | 'hand' | 'note' | 'sketch';
+export type { AnnotationStyle, InlineSpace, PageTypography };
 
 /** `rect` and `from` are in global points (top-left origin, y down, as `windows.list` bounds), or inside the window
  *  `window_id` with its top left as origin. */
@@ -43,36 +31,13 @@ export interface Annotation {
   draw_ms: number;
 }
 
-/** How the character draws her annotations; without one they are the page's plain lines. */
-export interface AnnotationStyle {
-  stroke: 'ink';
-  /** `#RRGGBB`. */
-  color: string;
-}
-
-/** An annotation as the page draws it: rects and points in its CSS px, top-left origin. */
-export interface PageAnnotation {
-  id: string;
-  kind: AnnotationKind;
-  rect: { x: number; y: number; width: number; height: number };
-  from?: Point;
-  points?: Point[];
-  fading?: boolean;
-  breaks?: number[];
-  typography?: PageTypography;
-  space?: InlineSpace;
-  angles?: [number, number];
-  text?: string;
-  drawMs: number;
-}
-
 const MAX_ANNOTATIONS = 8;
 export const MAX_ID = 64;
 export const MAX_TEXT = 80;
 const MAX_DRAW_MS = 2000;
 const DEFAULT_DRAW_MS = 300;
 
-const KINDS: readonly string[] = ['box', 'ring', 'arrow', 'label', 'pointer', 'line', 'arc', 'path', 'ink', 'highlight', 'hand', 'note', 'sketch'];
+const KINDS: readonly string[] = ANNOTATION_KINDS;
 const STROKES: readonly string[] = ['ink'];
 const HEX = /^#[0-9a-f]{6}$/i;
 const absent = (v: unknown) => v === undefined || v === null;

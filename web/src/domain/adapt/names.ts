@@ -1,8 +1,8 @@
 // Readable names for sessions and windows that agentd reports by path or placeholder.
+import { pathParts } from '../../../../protocol/ui-bridge/values.mts';
 import i18next from '../../i18n';
 
-/** A path's segments for display, split on both `/` and `\`: `C:\w\repo` gives C:, w, repo; a UNC path drops its leading `\\`. */
-export const pathParts = (path: string): string[] => path.split(/[\\/]+/).filter(Boolean);
+export { pathParts };
 
 /** A session's name from its cwd; Claude Code names its `<repo>/.claude/worktrees/<name>` worktrees with a random id. */
 export function sessionName(cwd?: string | null): string {

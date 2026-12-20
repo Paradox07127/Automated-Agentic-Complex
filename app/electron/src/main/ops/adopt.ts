@@ -4,13 +4,14 @@
 import type { Surface } from '../../common/bridge.ts';
 import type { PageSession } from '../../common/page.ts';
 import { ORIGIN } from '../../common/ui.ts';
-import { imageExtensions, MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES, MAX_SCOPE_FILES, pastedImages } from '../../common/adoption.ts';
+import { IMAGE_FILE_TYPES, MAX_IMAGE_BYTES, MAX_SCOPE_FILES } from '../../../../../protocol/ui-bridge/shell.mts';
+import { imageExtensions, MAX_DOCUMENT_BYTES, pastedImages } from '../../common/adoption.ts';
 import { rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 
-const IMAGE_SCOPE_TYPES = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp']);
+const IMAGE_SCOPE_TYPES = new Set(IMAGE_FILE_TYPES);
 
 export const SCOPE_FILE_TYPES = [
   'md', 'txt', 'csv', 'tsv', 'json', 'jsonl', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf',

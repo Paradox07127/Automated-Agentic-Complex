@@ -1,6 +1,11 @@
 // Desktop panel types and the `desktop` ops of the bridge, re-exported by protocol.ts.
 import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
+import type { AnnotationStyle, PageAnnotation } from '../../../protocol/ui-bridge/annotations.mts';
+import type { DesktopActionName } from '../../../protocol/ui-bridge/desktop.mts';
 import type { AnchorState, ProcessState, Rect, Unsubscribe } from './protocol';
+
+export type { AnnotationKind, AnnotationStyle, PageAnnotation, PageTypography } from '../../../protocol/ui-bridge/annotations.mts';
+export type { DesktopActionName } from '../../../protocol/ui-bridge/desktop.mts';
 
 /** `hud` is the stack cards' page, which native no longer opens as a panel. */
 export type DesktopPanel = 'cmd' | 'console' | 'bubble' | 'chip' | 'dock' | 'hud';
@@ -31,43 +36,9 @@ export interface GlassRect {
   h: number;
 }
 
-export interface PageTypography {
-  family: 'sans' | 'serif' | 'mono';
-  size: number;
-  weight: number;
-  ink: string;
-  paper: string;
-  layout: 'inline' | 'aside' | 'card';
-}
 
-export type AnnotationKind = 'box' | 'ring' | 'arrow' | 'label' | 'pointer' | 'line' | 'arc' | 'path' | 'ink' | 'highlight' | 'hand' | 'note' | 'sketch';
 
-/** One of her annotations over another app's window, in page px (top left of the page). */
-export interface PageAnnotation {
-  id: string;
-  kind: AnnotationKind;
-  rect: Rect;
-  /** arrow and pointer: where the arrow starts and the pointer flies from. */
-  from?: { x: number; y: number };
-  points?: { x: number; y: number }[];
-  fading?: boolean;
-  breaks?: number[];
-  typography?: PageTypography;
-  /** A locally measured text column relative to rect, in CSS px. */
-  space?: { x: number; y: number; width: number; height: number; above: number; size: number; lineHeight: number };
-  angles?: [number, number];
-  /** label always; the other kinds may have one. */
-  text?: string;
-  /** How long the line takes to draw. */
-  drawMs: number;
-}
 
-/** How her character draws them; without one they are the plain lines. */
-export interface AnnotationStyle {
-  stroke: 'ink';
-  /** `#RRGGBB`. */
-  color: string;
-}
 
 export interface AnnotateOverlayState {
   annotations: PageAnnotation[];
@@ -108,42 +79,6 @@ export type DesktopCommand =
   | { kind: 'ringPointer'; phase: 'move'; x: number; y: number }
   | { kind: 'ringPointer'; phase: 'up'; x: number; y: number; ms: number };
 
-export type DesktopActionName =
-  | 'look'
-  | 'hide'
-  | 'show'
-  | 'clickThroughAll'
-  /** Her wheel's 暂停观察 1 小时: agentd keeps the pause from the desktop panels. */
-  | 'pauseObservation'
-  /** Her wheel's 结束免打扰: the pause ends now. */
-  | 'resumeObservation'
-  | 'gift'
-  | 'freeRoam'
-  | 'resetPosition'
-  /** Her wheel's 拍照: the photo bar under her. */
-  | 'photo'
-  /** Her wheel's 调整大小: the resize frame on her. */
-  | 'resize'
-  | 'quit'
-  | 'resetBoxes'
-  | 'openStack'
-  | 'claimRitual'
-  | 'quickInput'
-  /** 说话 on her hover buttons: `start` as a press of the push-to-talk key, `stop` as its release. */
-  | 'talk'
-  /** 停止 on her wheel: ends the user's play on her, whichever page or panel started it. */
-  | 'stopPlay'
-  /** Her wheel's 姿态: holds the pose row `arg`; none is 自动. */
-  | 'pose'
-  /** 半身 / 全身: flips config.json `framing`. */
-  | 'framing'
-  /** 调整镜头: camera mode on her. */
-  | 'adjustCamera'
-  /** No `arg`: a visible wheel starts 协作 on the saved scope; `stop` ends it, `focus` brings its panel forward. Only the
-   *  dedicated panel can approve an operation. */
-  | 'collaborate'
-  /** The status chip's 未读: the newest unread line or thought again in the bubble. */
-  | 'openUnread';
 
 export interface CollaborationState {
   on: boolean;

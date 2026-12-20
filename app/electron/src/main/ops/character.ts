@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
+import { type ImportStage, type MmdScan, MOTION_EXTENSIONS, MOTION_PROMPT_MAX } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, type Failure, MAX_DETAIL } from '../../common/c3.ts';
@@ -20,7 +21,7 @@ import { MMD_SYNC_IDLE, MmdSync, mmdSyncArgs, mmdSyncResult } from '../../common
 import { DEFAULT_PLUGINS } from '../../common/plugins.ts';
 import {
   BGM_EXTENSIONS, importedMotion, importedOutfit, MMD_SCAN_EXTENSIONS, mmdImportArgs, mmdMediaArgs,
-  mmdPlanArg, type MmdScan, mmdScanArgs, MOTION_EXTENSIONS, motionFiles, motionImportArgs, motionImportTitle, outfitFailure,
+  mmdPlanArg, mmdScanArgs, motionFiles, motionImportArgs, motionImportTitle, outfitFailure,
   outfitImportArgs, outfitRemoveArgs, scannedMmd,
 } from '../../common/imports.ts';
 import { PushSource } from '../../common/push.ts';
@@ -400,8 +401,6 @@ function packageExpressions(catalog: string, id: string): { id: string; name: st
 /** The infix of an emotion pose's name (`data_facialmorph_emotion_happym`); the other poses are mouth shapes and gaze. */
 const EMOTION = '_emotion_';
 
-/** `motion.tryGenerate`'s prompt limit in characters: agentd's performer.PROMPT_MAX. */
-const PROMPT_MAX = 300;
 /** `motion.tryGenerate`'s seconds without a byte: agentd answers once the clip is made, after the service's cold start (up to
  *  200 s), the generate (up to 30 s) and the retarget. */
 const TRY_IDLE_S = 300;
@@ -509,7 +508,7 @@ async function uploadVoicePack(agentd: AgentdClient, path: string, character: st
     if (line.event !== 'progress' || typeof line.fraction !== 'number') return;
     const f = Math.min(Math.max(line.fraction, 0), 1);
     shown = Math.max(shown, line.stage === 'install' ? 0.9 + 0.1 * f : line.stage === 'upload' ? 0.9 * f : 0);
-    progress({ stage: typeof line.stage === 'string' ? line.stage : null, fraction: shown });
+    progress({ stage: typeof line.stage === 'string' ? line.stage as ImportStage : null, fraction: shown });
   }, VOICE_PACK_IDLE_TIMEOUT);
   if (status !== 200) throw new VoicePackFailure(typeof body?.error === 'string' ? body.error : `HTTP ${status}`, body?.detail);
   const r = result as Record<string, unknown> | null;
@@ -1122,7 +1121,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     },
     'motion.tryGenerate': async ([prompt]) => {
       if (typeof prompt !== 'string') throw new BridgeFailure('invalid_args', 'prompt: a string');
-      if ([...prompt].length > PROMPT_MAX) return { ok: false, reason: 'invalid' };
+      if ([...prompt].length > MOTION_PROMPT_MAX) return { ok: false, reason: 'invalid' };
       if (!ctx.agentd) return { ok: false, reason: 'offline' };
       let reply: { status: number; body: Record<string, unknown> | null };
       try {

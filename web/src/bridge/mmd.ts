@@ -1,5 +1,8 @@
 // `mmd.*` types: the MMD library every character shares, re-exported by protocol.ts.
+import type { ImportState, MmdImportPlan, MmdScan, MmdSyncState } from '../../../protocol/ui-bridge/motion.mts';
 import type { ImportedMotion, Unsubscribe } from './protocol';
+
+export type { ImportStage, ImportState, MmdImportPlan, MmdScan, MmdSyncState } from '../../../protocol/ui-bridge/motion.mts';
 
 /** A dance in the MMD library every character shares, with its bake state on each character; `reason` is motion_tool's code of a failed bake.
  *  `project` is the song it was imported from and `role` the part of it this dance is; both null for a single VMD. */
@@ -18,36 +21,10 @@ export interface MmdEntry {
 
 export type MmdListResult = { ok: true; entries: MmdEntry[] } | { ok: false; reason: string; detail: string };
 
-/** motion_tool mmd-scan's sorting of an MMD project (a folder, a ZIP or files): the VMDs with bone keys, with morph keys only,
- *  with camera keys, the music, the files it left out, and its choice of each. `placeFrame` is a `[fN]` stem's N (30 fps). */
-export interface MmdScan {
-  /** The folder's name, the ZIP's stem or the file's stem. */
-  title: string;
-  root: string;
-  bodies: Array<{ path: string; name: string; label: string; model: string; durationS: number; placeFrame: number | null; hasMorph: boolean }>;
-  faces: Array<{ path: string; name: string; durationS: number; morphs: number }>;
-  cameras: Array<{ path: string; name: string; durationS: number; placeFrame: number | null }>;
-  audio: Array<{ path: string; name: string }>;
-  /** `reason`: `not_motion`, `no_keys`, `bad_vmd`. */
-  ignored: Array<{ name: string; reason: string }>;
-  /** Indices into the lists; `bgmStartS` is the body's `placeFrame / 30`. */
-  suggested: { body: number; face: number | null; camera: number | null; audio: number | null; bgmStartS: number | null };
-}
 
 /** `token` names the one scan the shell keeps until it is imported, dropped or scanned again. */
 export type MmdScanResult = { ok: true; token: string; scan: MmdScan } | { ok: false; reason: string; detail?: string };
 
-/** What to import of a scan: each body as its own dance with its title, the face, camera and music they share (indices, null for
- *  none), the music's offset in seconds (negative: silence before it), and the song's title. */
-export interface MmdImportPlan {
-  token: string;
-  items: Array<{ body: number; title: string }>;
-  face: number | null;
-  camera: number | null;
-  audio: number | null;
-  bgmStartS: number | null;
-  project: string;
-}
 
 /** The dances imported, in plan order; a failure stops the rest and lists those done before it. `scan_gone`: the scan was dropped. */
 export type MmdImportScanResult = { ok: true; actions: ImportedMotion[] } | { ok: false; reason: string; detail?: string; actions: ImportedMotion[] };
@@ -76,33 +53,8 @@ export type MmdDetailResult = { ok: true; detail: MmdDetail } | { ok: false; rea
 /** The same id with other music: the current character's bake gets it now, the others on their next sync. */
 export type MmdMediaResult = { ok: true; action: ImportedMotion } | { ok: false; reason: string; detail?: string };
 
-/** The background bake of the library into `character` after a switch. */
-export interface MmdSyncState {
-  running: boolean;
-  character: string | null;
-  total: number;
-  done: number;
-  failed: number;
-  /** An `ImportStage`; null while idle and on a run that reports only `done`/`total`. */
-  stage: string | null;
-  /** 0–1. */
-  fraction: number;
-}
 
-/** A tool's stages (`read` … `publish`), then `reload` while the avatar restarts after the tool exited; a voice pack's are
- *  `upload` and `install`. */
-export type ImportStage = 'read' | 'sample' | 'retarget' | 'compose' | 'write' | 'validate' | 'publish' | 'upload' | 'install' | 'reload';
 
-/** The motion, MMD, outfit, package or voice pack import running now; `stage` is null before the tool's first stage and while idle. */
-export interface ImportState {
-  running: boolean;
-  kind: 'motion' | 'mmd' | 'outfit' | 'package' | 'voice' | null;
-  /** The chosen file's name without its extension. */
-  title: string | null;
-  stage: ImportStage | null;
-  /** 0–1. */
-  fraction: number;
-}
 
 /** `character.importState` and `character.onImport`. Main surface only. */
 export interface ImportStateOps {

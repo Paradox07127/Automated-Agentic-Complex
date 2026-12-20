@@ -1,20 +1,18 @@
 // The motion, MMD and outfit imports' rules: which files the panels offer, the tools' command lines after the script, their result and failure lines.
+import type { MmdImportPlan, MmdScan } from '../../../../protocol/ui-bridge/motion.mts';
+import { baseName } from '../../../../protocol/ui-bridge/values.mts';
 import { BridgeFailure } from './bridge.ts';
 import { MotionFailureError, motionTitle, resultLine, toolFailure } from './character.ts';
 import { isObject } from './json.ts';
 
 type Json = Record<string, unknown>;
 
-/** No VMD: MMD files are imported on the dance page only. */
-export const MOTION_EXTENSIONS = ['bvh', 'glb', 'gltf', 'vrma', 'fbx'];
 /** motion/zip_import.py AUDIO. */
 export const BGM_EXTENSIONS = ['wav', 'mp3', 'm4a', 'aac', 'flac', 'aif', 'aiff'];
 
-/** The last non-empty path component, by either separator. */
-export const fileName = (path: string): string => path.split(/[\\/]/).filter((s) => s !== '').at(-1) ?? path;
 /** NSString `pathExtension`, lowercased: none for a name that only starts with a dot. */
 export const extensionOf = (path: string): string => {
-  const name = fileName(path), dot = name.lastIndexOf('.');
+  const name = baseName(path), dot = name.lastIndexOf('.');
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 };
 
@@ -24,14 +22,14 @@ interface MotionFiles { source: string; extras: string[]; asksBgm: boolean }
  *  is `unsupported_format`. */
 export function motionFiles(paths: string[], motion: string[]): MotionFiles {
   const wrong = paths.find((p) => !motion.includes(extensionOf(p)));
-  if (wrong !== undefined) throw new MotionFailureError({ reason: 'unsupported_format', detail: fileName(wrong) });
+  if (wrong !== undefined) throw new MotionFailureError({ reason: 'unsupported_format', detail: baseName(wrong) });
   const [source, ...extras] = paths as [string, ...string[]];
   return { source, extras, asksBgm: extras.length === 0 };
 }
 
 /** The source file's name without its extension. */
 export function motionImportTitle(source: string): string {
-  const name = fileName(source), dot = name.lastIndexOf('.');
+  const name = baseName(source), dot = name.lastIndexOf('.');
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
@@ -58,17 +56,6 @@ export const MMD_SCAN_EXTENSIONS = ['vmd', 'zip', ...BGM_EXTENSIONS];
 /** motion_tool mmd-scan: the first chosen path is the source, the rest extras; it unpacks a ZIP into `unpackTo`, which must not exist. */
 export function mmdScanArgs(paths: string[], unpackTo: string): string[] {
   return ['mmd-scan', '--source', paths[0]!, ...paths.slice(1).flatMap((p) => ['--extra', p]), '--unpack-to', unpackTo];
-}
-
-interface MmdScanBody { path: string; name: string; label: string; model: string; durationS: number; placeFrame: number | null; hasMorph: boolean }
-export interface MmdScan {
-  title: string; root: string;
-  bodies: MmdScanBody[];
-  faces: { path: string; name: string; durationS: number; morphs: number }[];
-  cameras: { path: string; name: string; durationS: number; placeFrame: number | null }[];
-  audio: { path: string; name: string }[];
-  ignored: { name: string; reason: string }[];
-  suggested: { body: number; face: number | null; camera: number | null; audio: number | null; bgmStartS: number | null };
 }
 
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -102,14 +89,6 @@ export function scannedMmd(line: string): MmdScan {
     ignored: o.ignored.map((i) => ({ name: i.name, reason: i.reason })),
     suggested: { body: s.body, face: s.face, camera: s.camera, audio: s.audio, bgmStartS: s.bgm_start_s },
   };
-}
-
-export interface MmdImportPlan {
-  token: string;
-  items: { body: number; title: string }[];
-  face: number | null; camera: number | null; audio: number | null;
-  bgmStartS: number | null;
-  project: string;
 }
 
 /** `mmd.importScan`'s plan against the pending `scan`: one or more distinct bodies with 1–64-character titles, a face, camera

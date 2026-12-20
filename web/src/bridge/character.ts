@@ -128,8 +128,7 @@ export interface CharacterExpression {
   name: string;
 }
 
-/** The prompt limit of `motion.tryGenerate`, in characters. */
-export const MOTION_PROMPT_MAX = 300;
+export { MOTION_PROMPT_MAX } from '../../../protocol/ui-bridge/motion.mts';
 
 /** `seconds`: the clip's length. `no_service`: no motion model is connected; `invalid`: agentd refused the prompt; `offline`: agentd
  *  did not answer; else agentd's reason (`generate_failed`, `retarget_failed`, …). */

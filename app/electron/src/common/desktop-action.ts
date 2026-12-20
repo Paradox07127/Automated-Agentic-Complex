@@ -1,15 +1,15 @@
 // `desktop.action`: each name on the shell function her wheel, her hover buttons and the console run; a name whose port the
 // shell does not give answers not_implemented. Also the clicks on her that claim a ritual, the gift action's pick and what
 // the user plays on her.
+import { DESKTOP_ACTIONS, type DesktopActionName } from '../../../../protocol/ui-bridge/desktop.mts';
 import { BridgeFailure, type Handler } from './bridge.ts';
-import type { ActionPlayed, ActionRow, C3Message } from './c3.ts';
+import type { ActionPlayed, C3Message } from './c3.ts';
 import { i18n } from './i18n.ts';
 import { asObject, utf8Bytes } from './json.ts';
 
-const DESKTOP_ACTIONS = ['look', 'hide', 'show', 'clickThroughAll', 'pauseObservation', 'resumeObservation', 'gift', 'freeRoam', 'resetPosition',
-  'resize', 'photo', 'quit', 'resetBoxes', 'openStack', 'claimRitual', 'quickInput', 'talk', 'stopPlay', 'pose', 'framing', 'adjustCamera', 'openUnread', 'collaborate'] as const;
+export { giftAction } from '../../../../protocol/ui-bridge/desktop.mts';
+export { localIso } from '../../../../protocol/ui-bridge/time.mts';
 export type CollaborationAction = 'start' | 'stop' | 'focus';
-export type DesktopActionName = (typeof DESKTOP_ACTIONS)[number];
 
 /** The optional ports below answer not_implemented while the shell gives none. */
 export interface DesktopActionPorts {
@@ -226,15 +226,6 @@ export class RitualTap {
   }
 }
 
-/** An ISO 8601 time with the current time zone's offset: `2026-11-20T09:05:00+08:00`, with `millis` `09:05:00.123+08:00`.
- *  `offset` is Date.getTimezoneOffset's. */
-export function localIso(ms: number, offset: number, millis = false): string {
-  const d = new Date(ms - offset * 60_000), p = (n: number, w = 2) => String(n).padStart(w, '0');
-  const zone = `${offset > 0 ? '-' : '+'}${p(Math.floor(Math.abs(offset) / 60))}:${p(Math.abs(offset) % 60)}`;
-  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`
-    + `${millis ? `.${p(d.getUTCMilliseconds(), 3)}` : ''}${zone}`;
-}
-
 /** The answer to `POST /interaction/tap`: null when nothing needs saying. `count` is null
  *  for the ritual tag's tap; `status` 0 when agentd did not answer. */
 export function ritualFailure(status: number, body: unknown, count: number | null): string | null {
@@ -246,18 +237,6 @@ export function ritualFailure(status: number, body: unknown, count: number | nul
   if (status === 409 && o.error === 'switching') return i18n.t('appCommon:desktopAction.ritual.switching');
   if (status === 200) return count === null ? i18n.t('appCommon:desktopAction.ritual.nothingToPlay') : null;
   return i18n.t('appCommon:desktopAction.ritual.noResponse');
-}
-
-/** In order of preference. */
-export const GIFT_IDS = ['receive_gift', 'library_interact_receive_gift', 'interact_receive_gift'];
-
-/** The first of `GIFT_IDS` her list has. */
-export function giftAction(actions: ActionRow[]): ActionRow | null {
-  for (const id of GIFT_IDS) {
-    const a = actions.find((x) => x.id === id);
-    if (a) return a;
-  }
-  return null;
 }
 
 /** The user's play on her, whichever page or panel sent it: from its `started` until a final `action_played` of

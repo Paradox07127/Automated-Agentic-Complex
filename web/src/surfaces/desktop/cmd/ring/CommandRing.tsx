@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { WHEEL_BOX } from '../../../../../../protocol/ui-bridge/desktop.mts';
 import { commandKey } from '../../../../bridge/platformText';
 import { GameWheel, type GameWheelCenter, type WheelPress } from '../../../../ui/game/GameWheel';
 import type { CmdItem } from '../actions';
 
-/** The wheel's page is a square of this many CSS px (GameWheel's box; DesktopLayout's `WHEEL_PANEL`). */
-export const WHEEL_BOX = 520;
+export { WHEEL_BOX };
 
 interface CommandRingProps {
   /** The level's 8 slots clockwise from the top; null leaves a slot empty. */

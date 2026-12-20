@@ -1,6 +1,7 @@
 // The editor's changes with undo and redo, and 保存: the override set through avatar.motionOverrides.set, then the structure
 // edits checked and, once the user agrees to the rebuild, applied through avatar.motionChain.
 import { useEffect, useRef, useState } from 'react';
+import { CHAIN_SCHEMA } from '../../../../../protocol/ui-bridge/motion.mts';
 import { getBridge, type ChainEdit, type ChainProblem, type ChainProposal, type MotionOverrideAdjusted, type MotionOverrides } from '../../../bridge';
 import { bridgeFailure } from '../../../domain/errorText';
 import i18next from '../../../i18n';
@@ -98,7 +99,7 @@ export function useGraphEdit(d: GraphEditDeps) {
   // Said when the graph was read again from another pack since the first edit: its positions may no longer be the ones edited.
   const stale = now.edits.length > 0 && pinned !== d.packageKey ? i18next.t('motions:chainEdit.stale') : null;
   const structureBlock = !d.packageKey ? i18next.t('motions:settings.noPackageKey') : stale;
-  const proposal = (edits: ChainEdit[]): ChainProposal => ({ schema: 'endfield-motion-chain-proposal/v1', character: d.character, package_key: pinned ?? '', edits });
+  const proposal = (edits: ChainEdit[]): ChainProposal => ({ schema: CHAIN_SCHEMA, character: d.character, package_key: pinned ?? '', edits });
 
   const refuse = (e: unknown) => {
     const f = chainFailure(e);

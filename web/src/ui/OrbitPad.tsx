@@ -1,5 +1,6 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { clamp } from '../../../protocol/ui-bridge/values.mts';
 import { TypeIn } from './fieldParts';
 import { tidy } from './NumberField';
 import styles from './OrbitPad.module.css';
@@ -33,7 +34,6 @@ export interface OrbitPadProps {
   onChange: (x: number, y: number) => void | Promise<unknown>;
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** The index of the stop nearest to `v`. */
 const nearest = (stops: readonly number[], v: number) => stops.reduce((best, s, k) => (Math.abs(s - v) < Math.abs(stops[best]! - v) ? k : best), 0);

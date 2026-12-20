@@ -1,9 +1,9 @@
 // The shell's log files 诊断's 日志 tab reads (`logs.*`): each source's fixed file name, and its lines read as time,
 // level, text and continuation lines. The page names a source by id, never by path.
+import type { LogLevel, LogLine, LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 import { isAgentdError, isCompanionError } from './diagnostics.ts';
 
-export type LogSourceId = 'agentd' | 'companion' | 'avatar' | 'helper' | 'services' | 'voice' | 'voiceText' | 'ui' | 'motion';
-export type LogLevel = 'err' | 'warn' | 'info' | 'dbg';
+export type { LogLine, LogSourceId };
 
 /** `dir`: `support` is `<support dir>/logs`, `web` the pages' logs dir (config.ts `webLogsDir`), `agentd` agentd's state dir
  *  (config.ts `agentdStateDir`). `voice` and `voiceText` are the stdout and stderr of agentd's gsv_server and text sidecar
@@ -27,19 +27,6 @@ export const ERROR_FILES = { shell: 'error.jsonl', agentd: 'agentd-error.jsonl' 
 
 /** A traceback, JSON block or stack keeps at most this many continuation lines. */
 const MAX_MORE = 200;
-
-export interface LogLine {
-  source: LogSourceId;
-  /** Byte offset of the line in its file; with `source`, the line's identity. */
-  off: number;
-  /** Epoch ms; a line without its own time carries the one before it, else the read's `fallback`. */
-  at: number | null;
-  level: LogLevel;
-  text: string;
-  more: string[];
-  /** The `turn_id=` or `trace_id=` the line names. */
-  turn: string | null;
-}
 
 /** One line of a file and its byte offset, without the line break. */
 export interface RawLine { off: number; text: string }

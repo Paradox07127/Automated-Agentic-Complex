@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MAX_SAY } from '../../../../../../protocol/ui-bridge/desktop.mts';
 import { getBridge, type DesktopCommand, type DropItem, type SayRequest } from '../../../../bridge';
 import i18next from '../../../../i18n';
 
@@ -14,8 +15,7 @@ interface ScopeAttachment {
 /** What native sends (or a drop stages) just before the open of 快速输入 it belongs to. */
 export type Attachment = Extract<DesktopCommand, { kind: 'selection' | 'selectionRefused' | 'window' }> | ScopeAttachment;
 
-/** /say takes at most 2000 characters (agentd api/speech.py MAX_SAY). */
-export const MAX_SAY = 2000;
+export { MAX_SAY };
 
 let stagedDrop: ScopeAttachment | null = null;
 

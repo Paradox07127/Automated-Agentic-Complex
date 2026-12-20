@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { IMAGE_FILE_TYPES, MAX_IMAGE_BYTES, MAX_SCOPE_FILES } from '../../../../protocol/ui-bridge/shell.mts';
 import { getBridge, type DesktopState, type PickedHandle } from '../../bridge';
 import type { DroppedHandle } from '../../bridge/adopt';
 import { post } from '../../bridge/agentd';
@@ -103,16 +104,13 @@ export function moveDraft(from: string, to: string) {
 const NO_MODEL = new Set(['no_llm', 'missing_api_key', 'native_login_required', 'local_runtime_missing', 'credentials_rejected',
   'subscription_sharing_usage_limit_exceeded', 'subscription_sharing_usage_unavailable', 'pi_connection_missing']);
 
-/** The image types among the picker's scope_file types (app/electron SCOPE_FILE_TYPES). */
-const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
+const IMAGE = new RegExp(`\\.(${IMAGE_FILE_TYPES.join('|')})$`, 'i');
 
 /** A typing pause this long warms the quick session before 发送. */
 const PREWARM_PAUSE_MS = 600;
 
 /** What one line may carry: agentd's text limit (invalid_text), its scope's file count and its image size. */
 export const MAX_TEXT = 8000;
-const MAX_FILES = 16;
-const MAX_IMAGE = 5 * 1024 * 1024;
 
 /** The draft's files other than those the line took. */
 const unsent = (cur: Draft, sent: Draft) => cur.files.filter((f) => !sent.files.some((s) => s.handle === f.handle));
@@ -297,7 +295,7 @@ export function Composer(p: ComposerProps) {
   const take = (k: string | null, got: PickedHandle[], text: string | null) =>
     update(k, (cur) => {
       tell(k, text);
-      return { ...cur, files: [...cur.files, ...got].slice(0, MAX_FILES) };
+      return { ...cur, files: [...cur.files, ...got].slice(0, MAX_SCOPE_FILES) };
     });
   const addFile = async () => {
     const k = key;
@@ -313,9 +311,9 @@ export function Composer(p: ComposerProps) {
     const k = key;
     if (!canAttach) return setNote(noAttach);
     const f = getBridge().files;
-    const asked = files.slice(0, Math.max(MAX_FILES - now.current.d.files.length, 0));
+    const asked = files.slice(0, Math.max(MAX_SCOPE_FILES - now.current.d.files.length, 0));
     const images = pasted ? asked.filter((x) => x.type.startsWith('image/')) : [];
-    const fit = images.filter((x) => x.size <= MAX_IMAGE);
+    const fit = images.filter((x) => x.size <= MAX_IMAGE_BYTES);
     const rest = asked.filter((x) => !images.includes(x));
     const got: DroppedHandle[] = [];
     let why: string | null = null;
@@ -326,11 +324,11 @@ export function Composer(p: ComposerProps) {
       why = reasonOf(e);
     }
     const left = files.length - got.length;
-    const reason = why ?? (files.length > asked.length ? t('composer.maxFilesShort', { max: MAX_FILES }) : images.length > fit.length ? t('composer.imageTooBig') : null);
+    const reason = why ?? (files.length > asked.length ? t('composer.maxFilesShort', { max: MAX_SCOPE_FILES }) : images.length > fit.length ? t('composer.imageTooBig') : null);
     take(k, got, left > 0 ? (reason ? t('composer.notAttachedWhy', { count: left, reason }) : t('composer.notAttached', { count: left })) : null);
   };
   const plus: MenuItem[] = [
-    { kind: 'item', label: t('composer.addFile'), disabled: !canAttach || d.files.length >= MAX_FILES, ...(!canAttach ? { reason: noAttach } : d.files.length >= MAX_FILES ? { reason: t('composer.maxFiles', { max: MAX_FILES }) } : {}), onSelect: () => void addFile() },
+    { kind: 'item', label: t('composer.addFile'), disabled: !canAttach || d.files.length >= MAX_SCOPE_FILES, ...(!canAttach ? { reason: noAttach } : d.files.length >= MAX_SCOPE_FILES ? { reason: t('composer.maxFiles', { max: MAX_SCOPE_FILES }) } : {}), onSelect: () => void addFile() },
     { kind: 'item', label: t('composer.attachLook'), checked: look, disabled: p.lookOff != null, ...(p.lookOff ? { reason: p.lookOff } : {}), onSelect: () => edit({ look: !d.look }) },
   ];
   const tray: TrayItem[] = [

@@ -1,6 +1,7 @@
 // 角色页 动作 → 动作库「导入动作…」: the motion import. What it imported is listed in the 动作库 itself.
 import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
+import { MOTION_EXTENSIONS } from '../../../../protocol/ui-bridge/motion.mts';
 import type { ImportState } from '../../bridge';
 import { Btn, SecHead } from '../../ui';
 import { DarkRow } from '../../ui/game';
@@ -18,8 +19,7 @@ interface ImportPaneProps {
 /** motion_tool's stages in order for a motion that is not a VMD (TAKE_STAGES), then the reload; a VMD inserts `sample` after `read`. */
 const TAKE = ['read', 'retarget', 'write', 'publish', 'reload'];
 const VMD = ['read', 'sample', 'retarget', 'write', 'publish', 'reload'];
-/** app/electron/src/common/imports.ts MOTION_EXTENSIONS, less VMD: dances are imported on the 舞蹈 page. */
-const FORMATS = 'BVH / GLB / GLTF / VRMA / FBX';
+const FORMATS = MOTION_EXTENSIONS.map((e) => e.toUpperCase()).join(' / ');
 
 /** 动作 → 导入: the import key, the running import's stages and the last result. */
 export function ImportPane(p: ImportPaneProps) {

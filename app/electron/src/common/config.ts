@@ -1,9 +1,14 @@
 // config.json decoded: the keys the main process uses, with their defaults and error texts. Reading files is the caller's: `src/main/config.ts`.
+import {
+  SERVICE_IDS, SERVICE_MODES, type ServiceId, type ServiceMode, type ServiceRecord, type ShellPlatform,
+} from '../../../../protocol/ui-bridge/shell.mts';
 import { i18n } from './i18n.ts';
 import { isObject } from './json.ts';
 import { DEFAULT_PLUGINS, isPluginId, type Plugins } from './plugins.ts';
 import { current, unsafeSshHost } from './settings.ts';
 import { errorText } from './error-text.ts';
+
+export { SERVICE_IDS, type ServiceId, type ServiceMode, type ServiceRecord, type ShellPlatform };
 
 /** Paths under the home directory. */
 export const IDS = {
@@ -13,25 +18,6 @@ export const IDS = {
   agentdStateDir: 'Library/Application Support/AgenticComplex/agentd',
   webLogsDir: 'Library/Logs/AgenticComplex',
 } as const;
-
-/** The external services config.json's `services` connects. */
-export const SERVICE_IDS = ['tts', 'tts_api', 'tts_openai', 'tts_breeze', 'motion', 'mocap', 'llm'] as const;
-export type ServiceId = typeof SERVICE_IDS[number];
-export const SERVICE_MODES = ['off', 'url', 'ssh', 'local'] as const;
-export type ServiceMode = typeof SERVICE_MODES[number];
-
-/** One entry of `services`, as config.json keeps it. */
-export interface ServiceRecord {
-  mode: ServiceMode;
-  url: string;
-  ssh_host: string;
-  /** Run over ssh on `ssh_host` with `ensure`, `stop` or `status`; only under `ssh`. */
-  start_script: string;
-  /** argv run on this machine under `local`. */
-  command: string[];
-  /** `command`'s working directory; empty leaves it unset. */
-  cwd: string;
-}
 
 const service = (url: string): ServiceRecord => ({ mode: 'off', url, ssh_host: '', start_script: '', command: [], cwd: '' });
 export const SERVICE_DEFAULTS: Readonly<Record<ServiceId, ServiceRecord>> = {
@@ -149,9 +135,6 @@ const services = (warnings: string[]): Check<Record<ServiceId, ServiceRecord>> =
     }
   })) as Record<ServiceId, ServiceRecord>;
 };
-
-/** The platform a caller passes in. */
-export type ShellPlatform = 'mac' | 'windows';
 
 export class ConfigError extends Error {}
 

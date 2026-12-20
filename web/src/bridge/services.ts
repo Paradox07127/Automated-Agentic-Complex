@@ -1,23 +1,10 @@
 // `services.*` types: the external services config.json's `services` connects (app/electron/src/common/config.ts
 // `ServiceRecord`), re-exported by protocol.ts.
+import type { ServiceId, ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
-/** `tts` the 口型同步接口, `tts_api` the GPT-SoVITS 接口, `tts_openai` the OpenAI 兼容接口, `tts_breeze` the Breeze 服务; each keeps its own address and token. */
-export type ServiceId = 'tts' | 'tts_api' | 'tts_openai' | 'tts_breeze' | 'motion' | 'mocap' | 'llm';
-/** `off` not used; `url` connected as it is; `ssh` through a tunnel to `ssh_host`; `local` a command the shell runs here. */
-export type ServiceMode = 'off' | 'url' | 'ssh' | 'local';
+export type { ServiceId, ServiceMode, ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
-export interface ServiceRecord {
-  mode: ServiceMode;
-  /** Under `ssh` and `local` a loopback address with a port. */
-  url: string;
-  ssh_host: string;
-  /** Run over ssh on `ssh_host` with `ensure`, `stop` or `status`; only under `ssh`. */
-  start_script: string;
-  /** argv run under `local`. */
-  command: string[];
-  /** `command`'s working directory; empty leaves it unset. */
-  cwd: string;
-}
+
 
 export type ServicesSaveResult =
   | { ok: true; /** The TTS address moved to another scheme, host or port, or off: the old service's token is gone. */ ttsTokenCleared?: true }

@@ -1,15 +1,18 @@
 // The motion, MMD, outfit, character package and voice pack imports' progress: the tools' progress lines, and the state
 // `character.importState` answers and `character.onImport` sends.
+import { IMPORT_IDLE, type ImportKind, type ImportStage, type ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import { MotionFailureError } from './character.ts';
 import { i18n } from './i18n.ts';
 import { isObject } from './json.ts';
 
-const STAGES = new Set(['read', 'sample', 'retarget', 'compose', 'write', 'publish']);
+export { IMPORT_IDLE, type ImportKind, type ImportState };
+
+const STAGES: ReadonlySet<string> = new Set(['read', 'sample', 'retarget', 'compose', 'write', 'publish']);
 
 /** A motion_tool or outfit_tool `{"event": "progress", ...}` stdout line, printed before the result line. */
 export interface ImportProgress {
   /** One of the tools' stages; null on a line without one. */
-  stage: string | null;
+  stage: ImportStage | null;
   /** The whole subcommand's progress, 0–1. */
   fraction: number;
   /** `mmd-sync`'s entry counts. */
@@ -35,7 +38,7 @@ export function parseProgress(line: string): ImportProgress | null {
   if (typeof fraction === 'number') value = fraction;
   else if (typeof total === 'number' && typeof done === 'number') value = total > 0 ? done / total : 0;
   else return null;
-  return { stage: typeof stage === 'string' && STAGES.has(stage) ? stage : null, fraction: Math.min(Math.max(value, 0), 1),
+  return { stage: typeof stage === 'string' && STAGES.has(stage) ? stage as ImportStage : null, fraction: Math.min(Math.max(value, 0), 1),
     ...(typeof total === 'number' ? { total } : {}), ...(typeof done === 'number' ? { done } : {}) };
 }
 
@@ -43,21 +46,6 @@ export function parseProgress(line: string): ImportProgress | null {
 export function moves(p: ImportProgress, stage: string | null, fraction: number): boolean {
   return p.stage !== stage || Math.abs(p.fraction - fraction) >= 0.01;
 }
-
-export type ImportKind = 'motion' | 'mmd' | 'outfit' | 'package' | 'voice';
-
-/** `character.importState`: the import running now. `stage` is a progress line's, `reload` once the tool has exited and the
- *  renderer restarts, or null before the tool's first stage and while idle. */
-export interface ImportState {
-  running: boolean;
-  kind: ImportKind | null;
-  /** The chosen file's name without its extension, or the chosen folder's name. */
-  title: string | null;
-  stage: string | null;
-  fraction: number;
-}
-
-export const IMPORT_IDLE: ImportState = { running: false, kind: null, title: null, stage: null, fraction: 0 };
 
 const same = (a: ImportState, b: ImportState) =>
   a.running === b.running && a.kind === b.kind && a.title === b.title && a.stage === b.stage && a.fraction === b.fraction;

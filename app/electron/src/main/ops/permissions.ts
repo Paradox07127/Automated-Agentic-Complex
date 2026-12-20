@@ -5,13 +5,11 @@ import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { ShellPlatform } from '../../common/config.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
-import { DRAG_GRANTS } from '../grant/guide.ts';
+import { DRAG_GRANTS, type DragGrantKind, PERMISSION_KINDS, type PermissionKind } from '../../../../../protocol/ui-bridge/shell.mts';
 import { finite } from '../interactive-overlay.ts';
 import { grantPrompts } from '../platform/index.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { errorText } from '../../common/error-text.ts';
-
-export const PERMISSION_KINDS = ['accessibility', 'screenRecording', 'microphone', 'automation', 'browserAutomation', 'inputMonitoring', 'notifications'];
 
 type WebState = 'granted' | 'denied' | 'notDetermined' | 'unsupported';
 type Helper = NonNullable<OpsContext['helper']>;
@@ -108,23 +106,23 @@ export function permissionsOps(ctx: OpsContext): Ops {
       return Object.fromEntries(kinds.map((k) => [k, status ? webState(k, status[k], ctx.helper) : 'unsupported']));
     },
     'permissions.request': async ([kind]) => {
-      if (typeof kind !== 'string' || !PERMISSION_KINDS.includes(kind)) throw new BridgeFailure('invalid_args', 'permission kind');
+      if (typeof kind !== 'string' || !PERMISSION_KINDS.includes(kind as PermissionKind)) throw new BridgeFailure('invalid_args', 'permission kind');
       if (!prompts && kind === 'notifications') return 'unsupported';
       const state = await helperRequest(ctx, kind);
       return state === null ? 'unsupported' : webState(kind, state, ctx.helper);
     },
     'permissions.guide': async ([kind, from]) => {
-      if (typeof kind !== 'string' || !DRAG_GRANTS.includes(kind)) throw new BridgeFailure('invalid_args', 'permission kind');
+      if (typeof kind !== 'string' || !DRAG_GRANTS.includes(kind as DragGrantKind)) throw new BridgeFailure('invalid_args', 'permission kind');
       const r = from as Record<string, unknown> | null;
       if (!finite(r?.x, r?.y, r?.width, r?.height)) throw new BridgeFailure('invalid_args', '{x, y, width, height}');
       if (!ctx.grantGuide) throw new BridgeFailure('not_implemented', 'permissions.guide');
       // A list that takes no drop offers the app under its + only after the app asked.
       if (!ctx.grantGuide.drops) await helperRequest(ctx, kind);
       await openSettings(ctx, kind, false);
-      return ctx.grantGuide.open(kind, { x: r!.x as number, y: r!.y as number, width: r!.width as number, height: r!.height as number });
+      return ctx.grantGuide.open(kind as DragGrantKind, { x: r!.x as number, y: r!.y as number, width: r!.width as number, height: r!.height as number });
     },
     'permissions.openSettings': async ([pane]) => {
-      if (typeof pane !== 'string' || !(PERMISSION_KINDS.includes(pane) || pane === 'loginItems')) {
+      if (typeof pane !== 'string' || !(PERMISSION_KINDS.includes(pane as PermissionKind) || pane === 'loginItems')) {
         throw new BridgeFailure('invalid_args', 'settings pane');
       }
       await openSettings(ctx, pane);

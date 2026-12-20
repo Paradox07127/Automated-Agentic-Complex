@@ -1,9 +1,8 @@
 // Pure scale, tick and threshold helpers shared by the charts.
+import { clamp } from '../../../protocol/ui-bridge/values.mts';
 import i18next from '../i18n';
 
-export function clamp(v: number, lo: number, hi: number): number {
-  return Math.min(hi, Math.max(lo, v));
-}
+export { clamp };
 
 /** Share of `value` in `[0, max]`, clamped to 0..1; 0 when max is not positive. */
 export function fraction(value: number, max: number): number {

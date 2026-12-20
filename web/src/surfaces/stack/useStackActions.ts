@@ -1,4 +1,5 @@
 // Carries out card and key actions through the bridge; every action ends in a visible change or toast.
+import { baseName, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type StackDecision } from '../../bridge';
 import { revealedKey } from '../../bridge/platformText';
 import { AgentdCallError, call } from '../../bridge/agentd';
@@ -26,7 +27,7 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
   const t = i18next.t;
   const say = (text: string, tone: Severity = 'neutral') => ui.toast({ text, tone });
   // Native rejects with `declined` when the user said no to its confirm dialog.
-  const notSent = (e: unknown) => say(bridgeFailure(e).code === 'declined' ? t('surfaces:stack.toast.declined') : t('surfaces:stack.toast.notSent', { reason: e instanceof Error ? e.message : String(e) }), 'danger');
+  const notSent = (e: unknown) => say(bridgeFailure(e).code === 'declined' ? t('surfaces:stack.toast.declined') : t('surfaces:stack.toast.notSent', { reason: errorText(e) }), 'danger');
 
   /** A card agentd already settled elsewhere (`stale`, 404, 409) needs no word. */
   const send = async (id: string, decision: StackDecision, confirmed = false) => {
@@ -108,7 +109,7 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
             say(t('surfaces:stack.toast.jumped', { id: a.sessionId }));
             void call('POST', '/desktop/sessions/seen', { session_id: a.sessionId }).catch(() => say(t('surfaces:stack.toast.markSessionFailed'), 'warning'));
           },
-          (e: unknown) => say(t('surfaces:stack.toast.jumpFailed', { reason: e instanceof Error ? e.message : String(e) }), 'danger'),
+          (e: unknown) => say(t('surfaces:stack.toast.jumpFailed', { reason: errorText(e) }), 'danger'),
         );
         return;
       case 'open-session':
@@ -118,7 +119,7 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
             // agentd marks only a done or error row seen; running work is untouched.
             void call('POST', '/desktop/sessions/seen', { session_id: a.sessionId }).catch(() => say(t('surfaces:stack.toast.markReadFailed'), 'warning'));
           },
-          (e: unknown) => say(t('surfaces:stack.toast.openSessionFailed', { reason: e instanceof Error ? e.message : String(e) }), 'danger'),
+          (e: unknown) => say(t('surfaces:stack.toast.openSessionFailed', { reason: errorText(e) }), 'danger'),
         );
         return;
       case 'copy':
@@ -126,8 +127,8 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
         return say(t('surfaces:stack.toast.copied', { text: a.text }));
       case 'reveal':
         bridge.open.revealInFinder(a.path).then(
-          () => say(t(revealedKey(), { name: a.path.split(/[\\/]/).at(-1) ?? a.path })),
-          (e: unknown) => say(t('surfaces:stack.toast.revealFailed', { reason: e instanceof Error ? e.message : String(e) }), 'danger'),
+          () => say(t(revealedKey(), { name: baseName(a.path) })),
+          (e: unknown) => say(t('surfaces:stack.toast.revealFailed', { reason: errorText(e) }), 'danger'),
         );
         return;
       case 'run-in-terminal':
@@ -135,7 +136,7 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
           bridge.open.runInTerminal(a.command).then(
             () => say(t('surfaces:stack.toast.ranInTerminal', { command: a.command })),
             (e: unknown) => {
-              if (bridgeFailure(e).code !== 'declined') say(t('surfaces:stack.toast.runFailed', { reason: e instanceof Error ? e.message : String(e) }), 'danger');
+              if (bridgeFailure(e).code !== 'declined') say(t('surfaces:stack.toast.runFailed', { reason: errorText(e) }), 'danger');
             },
           );
           return;

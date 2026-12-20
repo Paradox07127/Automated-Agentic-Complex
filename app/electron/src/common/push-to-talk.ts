@@ -2,10 +2,11 @@
 // sends ptt.down and ptt.up, this barges in, reads the microphone grant and whether the recognition model is there (asking
 // before speech.fetch downloads it), records with mic.start and mic.stop, keeps the recording hint and hands the transcript
 // to agentd's POST /say.
+import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
 import type { AttentionSample } from './attention.ts';
 import type { UiLanguage } from './language.ts';
 import type { AgentdApi } from './c6.ts';
-import { postSay, SAY_MAX } from './desktop-say.ts';
+import { postSay } from './desktop-say.ts';
 import { i18n } from './i18n.ts';
 import { asObject, oneOf } from './json.ts';
 import type { ShellPlatform } from './config.ts';
@@ -138,7 +139,7 @@ export function normalizeTranscript(s: string): string {
   }
   const out = collapsed.filter((c, i) => !(c === ' ' && i > 0 && i + 1 < collapsed.length
     && isChinese(collapsed[i - 1]!.codePointAt(0)!) && isChinese(collapsed[i + 1]!.codePointAt(0)!)));
-  return [...out.join('').trim()].slice(0, SAY_MAX).join('').trim();
+  return [...out.join('').trim()].slice(0, MAX_SAY).join('').trim();
 }
 
 const LOCALES = new Map([['zh-Hans', 'zh-CN'], ['en', 'en-US'], ['ja', 'ja-JP']]);

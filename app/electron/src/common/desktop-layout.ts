@@ -1,6 +1,8 @@
 // Where the desktop panels go so none covers her, for the panels this shell has: the bubble beside
 // her head and the chip under it, her hover buttons (the dock) beside her chest, the command layer (the wheel) and the console
 // under the menu bar button. Rects are in the placement space of placement.ts (y up, `screens[0]` the main one).
+import { CHIP_COLUMN, CHIP_PANEL, CONSOLE_LIFT } from '../../../../protocol/ui-bridge/desktop.mts';
+import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { boxContains, boxUnion } from './c3.ts';
 import { maxX, maxY, midX, midY, type Point, type Rect, type ScreenInfo } from './placement.ts';
 
@@ -17,8 +19,11 @@ export const ZERO_INSETS: CardInsets = { left: 0, right: 0, top: 0, bottom: 0 };
 
 /** Until the page reports its card: the pages' paddings (the `.root` padding for cmd and console). */
 export function fallbackInsets(kind: PanelKind): CardInsets {
-  // ChipRoot's `CHIP_PANEL`: its 48 × 238 status column centred in 708 × 246, the state row's, capsules' and tips' room either side.
-  if (kind === 'chip') return { left: 330, right: 330, top: 0, bottom: 8 };
+  // The chip's status column centred in its panel, the state row's, capsules' and tips' room either side.
+  if (kind === 'chip') {
+    const side = (CHIP_PANEL.width - CHIP_COLUMN.width) / 2;
+    return { left: side, right: side, top: 0, bottom: CHIP_PANEL.height - CHIP_COLUMN.height };
+  }
   if (kind === 'cmd' || kind === 'console') return { left: 16, right: 16, top: 16, bottom: 28 };
   return kind === 'bubble' ? { left: 16, right: 16, top: 22, bottom: 16 } : { left: 16, right: 16, top: 16, bottom: 16 };
 }
@@ -124,12 +129,8 @@ export const CHEST = 0.57;
  *  her head top. The host reports neither box, and her box's width is loose, so these go by its height. */
 export const TORSO = { from: 0.45, to: 0.86, half: 0.12 } as const;
 export const FACE = { from: 0.84, to: 1, half: 0.06 } as const;
-/** The wheel's page is this many CSS px a side (GameWheel's box). */
-export const WHEEL_PANEL = 520;
-/** The console card's top below the menu bar, as macOS hangs its menu bar panels; its foot above a taskbar at the bottom,
- *  where Windows 11 stands its tray flyouts. */
+/** The console card's top below the menu bar, as macOS hangs its menu bar panels. */
 const CONSOLE_DROP = 4;
-const CONSOLE_LIFT = 12;
 
 export const inset = (r: Rect, d: number): Rect => ({ x: r.x + d, y: r.y + d, w: r.w - 2 * d, h: r.h - 2 * d });
 
@@ -203,7 +204,6 @@ const KINDS: PanelKind[] = ['bubble', 'dock', 'chip', 'cmd', 'console'];
 export function wheelFrame(at: Point, size: number, screens: ScreenInfo[], unit = 1): Rect {
   const s = screens.find((x) => boxContains(x.frame, at)) ?? screens[0];
   const v = s ? inset(s.visibleFrame, EDGE * unit) : { x: at.x - size / 2, y: at.y - size / 2, w: size, h: size };
-  const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), Math.max(lo, hi));
   return { x: clamp(at.x - size / 2, v.x, maxX(v) - size), y: clamp(at.y - size / 2, v.y, maxY(v) - size), w: size, h: size };
 }
 
@@ -441,7 +441,6 @@ class Pass {
    *  One that the visible frame pushes onto her or the bubble goes below her, else to a corner. */
   above(r: PanelRequest, k: Rect, head: Rect): PanelPlacement {
     const { w, h } = r.size, v = this.v, i = r.cardInsets, by = this.out.bubble;
-    const clamp = (n: number, lo: number, hi: number) => Math.max(Math.min(n, hi), lo);
     const b = this.input.requests.find((x) => x.kind === 'bubble');
     const bubbleCard = by && by.docked === null ? cardIn(b?.cardInsets ?? ZERO_INSETS, by.frame) : null;
     let y = maxY(k) + GAP * this.u - i.bottom;

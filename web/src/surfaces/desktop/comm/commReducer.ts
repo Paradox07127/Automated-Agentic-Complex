@@ -1,5 +1,6 @@
 // 通讯条 state machine: IDLE (no bar) → STREAMING → LINGER → FADING → IDLE; INTERRUPTED and ERROR stay
 // their own time; HELD (hover or expanded) stops the clock. Pure, so the timing is unit-tested.
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import { codeText } from '../../../domain/errorText';
 import i18next from '../../../i18n';
 import { NEXT } from '../../../domain/replyFailure';
@@ -107,18 +108,16 @@ export function lingerMs(text: string): number {
   return Math.min(15000, Math.max(4000, 3500 + 70 * [...text].length));
 }
 
-const obj = (v: unknown): Record<string, unknown> | null => (v != null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
-
 /** The `data` of a `line` event; null when it is not one. */
 export function parseLine(data: string): LineEvent | null {
   let d: Record<string, unknown> | null;
   try {
-    d = obj(JSON.parse(data));
+    d = asObject(JSON.parse(data));
   } catch {
     return null;
   }
   if (!d || typeof d.line_id !== 'string' || !d.line_id) return null;
-  const r = obj(d.reason);
+  const r = asObject(d.reason);
   return {
     id: d.line_id,
     delta: typeof d.text_delta === 'string' ? d.text_delta : '',
@@ -136,7 +135,7 @@ export function parseLine(data: string): LineEvent | null {
 export function parseAccepted(data: string): { id: string; side: boolean; plugin?: string } | null {
   let d: Record<string, unknown> | null;
   try {
-    d = obj(JSON.parse(data));
+    d = asObject(JSON.parse(data));
   } catch {
     return null;
   }

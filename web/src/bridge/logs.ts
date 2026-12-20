@@ -1,7 +1,7 @@
 // `logs.*` types: the shell's log files, read for 诊断's 日志 tab (app/electron/src/common/log-line.ts), re-exported by protocol.ts.
+import type { LogLine, LogSourceId } from '../../../protocol/ui-bridge/shell.mts';
 
-export type LogSourceId = 'agentd' | 'companion' | 'avatar' | 'helper' | 'services' | 'voice' | 'voiceText' | 'ui' | 'motion';
-export type LogLevel = 'err' | 'warn' | 'info' | 'dbg';
+export type { LogLevel, LogLine, LogSourceId } from '../../../protocol/ui-bridge/shell.mts';
 
 export interface LogSourceInfo {
   id: LogSourceId;
@@ -12,19 +12,6 @@ export interface LogSourceInfo {
   exists: boolean;
 }
 
-export interface LogLine {
-  source: LogSourceId;
-  /** Byte offset in its file; with `source`, the line's identity. */
-  off: number;
-  /** Epoch ms; a line without its own time carries the one before it, null when none came before. */
-  at: number | null;
-  level: LogLevel;
-  text: string;
-  /** Continuation lines: a traceback, a JSON block, a stack. */
-  more: string[];
-  /** The `turn_id=` or `trace_id=` the line names. */
-  turn: string | null;
-}
 
 export interface LogRead {
   /** Oldest first. */

@@ -1,5 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { WHEEL_BOX } from '../../../../protocol/ui-bridge/desktop.mts';
+import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { gameClips } from '../../design/gameClips.generated';
 import '../../i18n';
 import { useGameClip } from '../fx/useGameClip';
@@ -71,7 +73,7 @@ const TAP_MS = 250;
 const SETTLE_PX = 4;
 /** A held press resting this long on a `deeper` slot opens its level (menu-aim's delay). */
 const REST_MS = 300;
-const HALF = 260;
+const HALF = WHEEL_BOX / 2;
 const SLOTS = 8;
 
 const ang = (i: number) => -Math.PI / 2 + (i * Math.PI) / 4;
@@ -92,7 +94,6 @@ function wheelPick(dx: number, dy: number, count: number): Sel {
 
 /** The centre moved inward so the whole wheel and its help line stay inside `bounds`. */
 function wheelCentre(o: { x: number; y: number }, bounds: { width: number; height: number }): { x: number; y: number } {
-  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(Math.max(lo, hi), v));
   return { x: clamp(o.x, EXTENT, bounds.width - EXTENT), y: clamp(o.y, EXTENT, bounds.height - EXTENT - HELP) };
 }
 
@@ -283,7 +284,7 @@ export function GameWheel({ items, center, origin, bounds, press, label, level, 
   return (
     <div ref={root} className={styles.wheel} style={place} data-stub="GameWheel" role="menu" aria-label={label} tabIndex={-1} onKeyDown={onKey}>
       <WheelIn>
-        <svg className={styles.svg} viewBox="0 0 520 520" width="520" height="520" aria-hidden="true">
+        <svg className={styles.svg} viewBox={`0 0 ${WHEEL_BOX} ${WHEEL_BOX}`} width={WHEEL_BOX} height={WHEEL_BOX} aria-hidden="true">
           <defs>
             {/* Even under the disc, then easing out to nothing past the names: no edge to see. */}
             <radialGradient id={`${uid}s`}>

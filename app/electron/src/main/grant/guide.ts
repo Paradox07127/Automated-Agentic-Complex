@@ -5,15 +5,13 @@
 // window is in front, and ends on its ✕ or when System Settings shows no window. Windows' privacy pages are a switch per app,
 // with no list to drop an app into, so the guide is macOS only. Frames are DIP, top-left origin.
 import type { BrowserWindow, NativeImage, Rectangle, WebContents } from 'electron';
+import type { DragGrantKind, GrantGuideState } from '../../../../../protocol/ui-bridge/shell.mts';
 import type { Handler } from '../../common/bridge.ts';
 import { PageSession, pageSessionFor } from '../../common/page.ts';
 import type { Point } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { parseRegions, type Region, within } from '../interactive-overlay.ts';
 import { watch } from '../ops/events.ts';
-
-/** The grants whose System Settings list takes a dragged app. */
-export const DRAG_GRANTS: readonly string[] = ['accessibility', 'screenRecording', 'inputMonitoring'];
 
 export interface GrantGuideOptions {
   /** `stack.html#/grant`. */
@@ -34,19 +32,6 @@ export interface GrantGuideOptions {
   owner(): Promise<{ path: string; name: string; icon: NativeImage } | null>;
   /** Whether the list adds the app dropped on it (platform/index.ts `privacyListsTakeDrops`). */
   drops: boolean;
-}
-
-/** `grant.onState`: `anchor` is System Settings' window and `from` the button the guide flew from, in the page; `shown` is
- *  false while another window is in front of it; `drop` is the options' `drops`. */
-export interface GrantGuideState {
-  phase: 'wait' | 'granted' | 'leave';
-  kind: string;
-  drop: boolean;
-  app: string;
-  icon: string;
-  anchor: Region;
-  from: Region | null;
-  shown: boolean;
 }
 
 /** The window and pointer polls. */
@@ -95,7 +80,7 @@ export class GrantGuide {
    * grant's state when the guide ends. Resolves at once, without a guide, when no app or window is known; another guide open
    * ends first.
    */
-  async open(kind: string, from: Rectangle): Promise<string> {
+  async open(kind: DragGrantKind, from: Rectangle): Promise<string> {
     this.stop();
     const [owner, settings] = await Promise.all([this.o.owner(), this.waitForSettings()]);
     if (!owner || !settings) return this.o.state(kind);

@@ -2,8 +2,8 @@
 import { appendFileSync, chmodSync, lstatSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
 import { copyFile, type FileHandle, lstat, open, readdir, truncate } from 'node:fs/promises';
 import { join } from 'node:path';
+import { localIso } from '../../../../protocol/ui-bridge/time.mts';
 import { webLogsDir } from '../common/config.ts';
-import { localIso } from '../common/desktop-action.ts';
 import { ERROR_LOG, type ErrorInput, ErrorLog } from '../common/error-record.ts';
 import { ERROR_FILES, LOG_SOURCES, type LogSourceId } from '../common/log-line.ts';
 import { DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR } from './config.ts';

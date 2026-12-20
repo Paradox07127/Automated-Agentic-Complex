@@ -1,5 +1,6 @@
 // 最近消息: the last 20 feed `announce`s, newest first. Read state lives only here and is gone after a restart; a
 // `terminal` takes back the entries its slot posted since the last one.
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import type { MenuAnnouncement } from './menus.ts';
 import type { StreamEvent } from './page.ts';
 import { announceSlot, decodeAnnounce } from './stack-source.ts';
@@ -7,8 +8,6 @@ import { announceSlot, decodeAnnounce } from './stack-source.ts';
 const RECENT_LIMIT = 20;
 
 interface Entry { id: string; text: string; at: number; sessionId: string | null; unread: boolean }
-
-const pad = (n: number) => String(n).padStart(2, '0');
 
 export class RecentAnnouncements {
   private entries: Entry[] = [];
@@ -37,10 +36,7 @@ export class RecentAnnouncements {
 
   /** The submenu's rows, newest first, at the local `HH:mm` each came. */
   rows(): MenuAnnouncement[] {
-    return this.entries.map((x) => {
-      const d = new Date(x.at);
-      return { id: x.id, text: x.text, time: `${pad(d.getHours())}:${pad(d.getMinutes())}`, unread: x.unread };
-    });
+    return this.entries.map((x) => ({ id: x.id, text: x.text, time: formatClock(x.at), unread: x.unread }));
   }
 
   /** Marks it read; the session it selects, null without one or when it is gone. */

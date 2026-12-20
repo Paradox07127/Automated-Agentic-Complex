@@ -1,30 +1,9 @@
+import { activity } from '../../../protocol/i18n/zh-Hans/domain.json';
 import i18next from '../i18n';
 
-/** activity.py ACTIVITIES; `unknown` cannot be chosen as a correction. */
-const ACTIVITIES = [
-  'editing_code',
-  'terminal',
-  'using_assistant',
-  'writing',
-  'chatting',
-  'browsing',
-  'designing',
-  'spreadsheet',
-  'managing_files',
-  'with_character',
-  'build_failed',
-  'comparing_sources',
-  'watching_video',
-  'waiting_approval',
-  'typing',
-  'reading',
-  'meeting',
-  'gaming',
-  'switching',
-  'away',
-  'unreadable',
-  'unknown',
-] as const;
+/** activity.py ACTIVITIES, as the activity names in protocol/i18n domain.json have them (less their `other`); `unknown` cannot be
+ *  chosen as a correction. */
+const ACTIVITIES = Object.keys(activity).filter((id) => id !== 'other') as Exclude<keyof typeof activity, 'other'>[];
 /** What PUT /context/activity accepts as a correction (api/observation.py: anything but `unknown`). */
 export const CORRECTABLE_ACTIVITIES: ReadonlyArray<string> = ACTIVITIES.filter((id) => id !== 'unknown');
 

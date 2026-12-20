@@ -1,8 +1,10 @@
 // `agentd.request`'s checks before it sends: method, path shape, the route's class and
 // surfaces in protocol/ui-bridge/routes.json, the body, and picked file handles in place of paths.
-import { MAX_SCOPE_FILES } from './adoption.ts';
+import { MAX_SCOPE_FILES } from '../../../../protocol/ui-bridge/shell.mts';
 import type { Surface } from './bridge.ts';
 import { isObject } from './json.ts';
+
+export { agentdError } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** One entry of protocol/ui-bridge/routes.json; a `path` starting with `^` is a pattern. */
 export interface Route { method: string; path: string; class: string; surfaces: string[] }
@@ -60,14 +62,6 @@ export class RouteTable {
       return found !== null && found.index === 0 && found[0].length === path.length;
     })?.route;
   }
-}
-
-/** protocol.ts `AgentdResponse`'s `error` of a non-2xx reply: agentd's `error` string, else `http_<status>`. */
-export function agentdError(status: number, body: unknown): { code: string; detail?: string } {
-  const o = isObject(body) ? body : {};
-  const error: { code: string; detail?: string } = { code: typeof o.error === 'string' ? o.error : `http_${status}` };
-  if (typeof o.detail === 'string') error.detail = o.detail;
-  return error;
 }
 
 /** A refusal before sending: status 0, no body. */

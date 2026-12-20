@@ -4,14 +4,15 @@ import { contextBridge, ipcRenderer, sharedTexture, webUtils } from 'electron';
 import { installCollaboration } from './collaboration.ts';
 import { MEDIA_ROLE, PANEL_ROLE } from '../common/capture.ts';
 import { installCapture } from './capture.ts';
-import { MAX_SCOPE_FILES, pastedImages } from '../common/adoption.ts';
+import { HTML_LANG, type UiLanguage } from '../../../../protocol/i18n/language.mts';
+import { MAX_SCOPE_FILES } from '../../../../protocol/ui-bridge/shell.mts';
+import { pastedImages } from '../common/adoption.ts';
 import { applyPage, type PageAppearance } from '../common/appearance.ts';
 import type { Boot, Reply } from '../common/bridge.ts';
 import {
   APPEARANCE_CHANNEL, BRIDGE_BOOT, LANGUAGE_CHANNEL, BRIDGE_INVOKE, BRIDGE_PUSH, FILES_ADOPT, FILES_PASTE, FILES_RELEASE, PREVIEW_CLEAR, PREVIEW_HIDE,
   PREVIEW_PLACE,
 } from '../common/channels.ts';
-import { HTML_LANG, type UiLanguage } from '../common/language.ts';
 import { installBridge, type Push } from '../common/shim.ts';
 
 /** Frames from the main process, fitted inside the rect the page reported; clicks pass through to the page. The canvas fills the

@@ -2,6 +2,7 @@
 // the caller's.
 import type { ShellPlatform } from './config.ts';
 import { isObject } from './json.ts';
+import { itemKey, optionKey } from '../../../../protocol/i18n/settings-keys.mts';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { QUALITY_ROWS, QUALITY_TIERS, qualityPreset, type QualityTier } from '../../../../protocol/settings/quality.mts';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
@@ -62,14 +63,14 @@ function tableItem(s: typeof SETTINGS[number]): Item {
   }
 }
 
-/** A row's name in the display language: protocol/i18n settingsItems `items.<key>`, a plug-in's its `plugins` name. */
+/** A row's name in the display language. */
 export function itemLabel(key: string): string {
-  return tKey(key.startsWith('plugins.') ? `plugins:${key.slice('plugins.'.length)}` : `settingsItems:items.${key}`);
+  return tKey(itemKey(key));
 }
 
-/** An option's name: settingsItems `options.<key>.<value>`; the notify rows share `options.notify`. */
+/** An option's name in the display language. */
 export function optionLabel(key: string, value: string): string {
-  return tKey(`settingsItems:options.${key.startsWith('notify_') ? 'notify' : key}.${value}`);
+  return tKey(optionKey(key, value));
 }
 
 /** The items the web rows use (the first item of each key). */

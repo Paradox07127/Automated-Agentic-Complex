@@ -1,4 +1,5 @@
 // The 服务 cards' edits as drafts of the page: each service's fields as typed, saved whole by the bottom bar's 应用.
+import { SERVICE_IDS } from '../../../../protocol/ui-bridge/shell.mts';
 import { getBridge } from '../../bridge';
 import type { ServiceId, ServiceRecord, ServicesSaveResult } from '../../bridge/services';
 import i18next from '../../i18n';
@@ -59,10 +60,8 @@ export const SERVICE_NAME: Record<ServiceId, string> = {
 
 /** The card's row id, which is also its draft key. */
 export const serviceRow = (id: ServiceId) => `svc_${id}`;
-const ROW_SERVICE: Readonly<Record<string, ServiceId>> = {
-  svc_tts: 'tts', svc_tts_api: 'tts_api', svc_tts_openai: 'tts_openai', svc_tts_breeze: 'tts_breeze', svc_motion: 'motion', svc_mocap: 'mocap', svc_llm: 'llm',
-};
-export const serviceOf = (row: string): ServiceId | null => ROW_SERVICE[row] ?? null;
+const ROW_SERVICE: ReadonlyMap<string, ServiceId> = new Map(SERVICE_IDS.map((id) => [serviceRow(id), id]));
+export const serviceOf = (row: string): ServiceId | null => ROW_SERVICE.get(row) ?? null;
 
 /** Whether applying these drafts needs agentd: the service cards and the voice interface drafted with one save through the shell, which runs without it. */
 export const draftNeedsAgentd = (ids: readonly string[]): boolean => ids.some((id) => !serviceOf(id) && id !== 'voiceProvider');

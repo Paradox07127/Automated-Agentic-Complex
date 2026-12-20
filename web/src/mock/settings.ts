@@ -1,5 +1,6 @@
 // Settings page reads and writes in agentd's shapes, plus the demo stand-in for the native settings schema.
 // `?demo=…` reaches these handlers only from the fake bridge.
+import { itemKey, optionKey } from '../../../protocol/i18n/settings-keys.mts';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import type { SettingValue } from '../bridge/protocol';
 import { VOICE_PROVIDERS } from '../domain/voiceState';
@@ -122,8 +123,8 @@ const ROWS: Row[] = [
 const DESTRUCTIVE = new Set(['wintext', 'web', 'typing', 'agent_sessions']);
 
 /** A row's name and an option's in the display language, as app/electron/src/common/settings.ts reads them. */
-const itemLabel = (key: string) => tKey(key.startsWith('plugins.') ? `plugins:${key.slice('plugins.'.length)}` : `settingsItems:items.${key}`);
-const optionLabel = (key: string, value: string) => tKey(`settingsItems:options.${key.startsWith('notify_') ? 'notify' : key}.${value}`);
+const itemLabel = (key: string) => tKey(itemKey(key));
+const optionLabel = (key: string, value: string) => tKey(optionKey(key, value));
 
 const DEMO_SCHEMA: SchemaRow[] = ROWS.map(([id, group, key, def, restart, options]) => ({
   id,

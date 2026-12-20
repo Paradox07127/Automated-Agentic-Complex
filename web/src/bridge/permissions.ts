@@ -1,15 +1,8 @@
 // The system permissions the shell can report, request and open settings for.
-export type PermissionKind =
-  | 'accessibility'
-  | 'screenRecording'
-  | 'microphone'
-  | 'automation'
-  | 'browserAutomation'
-  | 'inputMonitoring'
-  | 'notifications';
+import type { PermissionKind } from '../../../protocol/ui-bridge/shell.mts';
 
-/** The grants whose System Settings list takes a dragged app (`permissions.guide`). */
-export type DragGrantKind = Extract<PermissionKind, 'accessibility' | 'screenRecording' | 'inputMonitoring'>;
+export type { DragGrantKind, PermissionKind } from '../../../protocol/ui-bridge/shell.mts';
+
 
 export type PermissionState = 'granted' | 'denied' | 'notDetermined' | 'unsupported';
 

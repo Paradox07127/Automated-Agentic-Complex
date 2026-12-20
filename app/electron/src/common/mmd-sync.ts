@@ -1,23 +1,11 @@
 // The shared MMD library's bake into the current character: `mmd.syncState`, the `mmd.onSync` events, and the `busy` the imports, renames and removals answer meanwhile.
+import { MMD_SYNC_IDLE, type MmdSyncState } from '../../../../protocol/ui-bridge/motion.mts';
 import { MotionFailureError, resultLine } from './character.ts';
 import { i18n } from './i18n.ts';
 import { type ImportProgress, moves } from './import-state.ts';
 import { errorText } from './error-text.ts';
 
-/** `mmd.syncState`: `character` and `stage` are null while idle; `total`, `done`, `failed` (dances that did not bake) and
- *  `fraction` stay from the last run. */
-export interface MmdSyncState {
-  running: boolean;
-  character: string | null;
-  total: number;
-  done: number;
-  failed: number;
-  /** An ImportProgress stage. */
-  stage: string | null;
-  fraction: number;
-}
-
-export const MMD_SYNC_IDLE: MmdSyncState = { running: false, character: null, total: 0, done: 0, failed: 0, stage: null, fraction: 0 };
+export { MMD_SYNC_IDLE, type MmdSyncState };
 
 /** The result line of `motion_tool.py mmd-sync`. */
 export interface MmdSyncResult {

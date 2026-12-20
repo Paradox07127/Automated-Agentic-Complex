@@ -1,5 +1,6 @@
 // Bridge contract between the web UI and the shell.
 // Single source of truth for bridge types; the web layer degrades by capability bits, never by platform name (`platform` only words text).
+import type { AppActionName, ShellPlatform } from '../../../protocol/ui-bridge/shell.mts';
 import type { FileAdopt } from './adopt';
 import type { AppInfo } from './appInfo';
 import type { AvatarOps } from './avatar';
@@ -98,16 +99,7 @@ export interface StreamEvent {
   data: string;
 }
 
-export type AppActionName =
-  | 'restart_backend'
-  | 'open_onboarding'
-  | 'adjust_camera'
-  | 'open_data_folder'
-  | 'reveal_logs'
-  | 'open_config'
-  | 'copy_diagnostics'
-  | 'quit'
-  | 'check_updates';
+export type { AppActionName } from '../../../protocol/ui-bridge/shell.mts';
 
 export type SupervisorTarget = 'agentd' | 'avatar';
 
@@ -202,7 +194,7 @@ export interface PointerState {
 
 export interface AgenticComplexBridge {
   readonly surface: Surface;
-  readonly platform: 'mac' | 'windows';
+  readonly platform: ShellPlatform;
   readonly capabilities: Readonly<Capabilities>;
   /** The display language the page starts in (src/i18n.ts); later changes come as `<html lang>`. */
   readonly language: 'zh-Hans' | 'en' | 'ja';

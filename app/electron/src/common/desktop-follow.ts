@@ -4,13 +4,14 @@
 // console and 快速输入 in the bubble are here
 // too, and so are the panels the user dragged: their offsets from her, their pins and their resets, and the renderer's
 // presents: a presented panel shows once she has made her gesture for it.
+import { WHEEL_BOX } from '../../../../protocol/ui-bridge/desktop.mts';
 import { type AnchorInput, type AnchorSnapshot, AnchorTracker, shift } from './desktop-anchor.ts';
 import type { SelectionCommand } from './desktop-hotkey.ts';
 import type { WindowCommand } from './handover.ts';
 import {
   anchorPayload, type AnchorPayload, type Bust, cardIn, type CardInsets, type CmdMode, type DockReason, EDGE, facingInset, fallbackInsets, type FollowState, GAP,
   headTop, inset, keepOut, keepOutOf, type LayoutInput, type LayoutMemory, layoutScreen, overlaps, place, type PanelKind, type PanelPlacement, type PanelSide,
-  type UserOffset, userOffset, WHEEL_PANEL, wheelFrame,
+  type UserOffset, userOffset, wheelFrame,
 } from './desktop-layout.ts';
 import { contains, maxX, maxY, midX, midY, offset, type Point, type Rect, sameRect, type ScreenInfo } from './placement.ts';
 import type { UnreadItem } from './unread-lines.ts';
@@ -238,7 +239,7 @@ export class DesktopFollow {
     if (wheel) {
       const c = wheel.centre, screen = wheel.screens.find((x) => contains(x.frame, c.x, c.y)) ?? wheel.screens[0];
       const ratio = screen ? this.pixelsPerDip(screen) : 1;
-      const f = this.wheel = wheelFrame(c, WHEEL_PANEL * ratio, wheel.screens, ratio);
+      const f = this.wheel = wheelFrame(c, WHEEL_BOX * ratio, wheel.screens, ratio);
       if (wheel.at) at = { x: Math.round((c.x - f.x) / ratio), y: Math.round((maxY(f) - c.y) / ratio) };
     }
     this.lastOpen = { kind: 'open', mode, ...(prefill === undefined ? {} : { prefill }), ...(at ? { at } : {}) };

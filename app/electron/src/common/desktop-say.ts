@@ -1,6 +1,7 @@
 // `desktop.say`: 快速输入's send as agentd's
 // `POST /say`. A refusal because the chat kernel is not ready is `kernel`, another refusal is `rejected`, each with
 // agentd's status and error code for the page to put in words; no answer is `agentd`.
+import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
 import { BridgeFailure } from './bridge.ts';
 import type { AgentdApi } from './c6.ts';
 import { asObject } from './json.ts';
@@ -17,9 +18,7 @@ export type SayResult = { ok: true } | { ok: false; reason: 'agentd' } | { ok: f
 const SURFACES = new Set(['quick_input', 'bubble_reply', 'thought_offer']);
 const ARGS = '{text, attachWindow, noMemory?, scopeId?, surface?, quote?, replyTo?, lookWindow?, readUrl?}';
 
-/** agentd's `POST /say` limit (`MAX_SAY`), counted in Unicode scalars once its surrounding whitespace is off (`say_text`). */
-export const SAY_MAX = 2000;
-const sayable = (t: unknown): t is string => typeof t === 'string' && t.trim() !== '' && [...t.trim()].length <= SAY_MAX;
+const sayable = (t: unknown): t is string => typeof t === 'string' && t.trim() !== '' && [...t.trim()].length <= MAX_SAY;
 const whole = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max;
 
 export function parseSay(arg: unknown): SayRequest {

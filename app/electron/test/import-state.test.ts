@@ -16,7 +16,7 @@ function tracked(): { tracker: ImportTracker; sent: ImportState[] } {
   return { tracker: new ImportTracker((s) => sent.push(s)), sent };
 }
 
-const running = (stage: string | null, fraction: number): ImportState => ({ running: true, kind: 'motion', title: 'dance', stage, fraction });
+const running = (stage: ImportState['stage'], fraction: number): ImportState => ({ running: true, kind: 'motion', title: 'dance', stage, fraction });
 
 test('ImportTracker.run: a failed tool goes idle without reloading and passes the failure on', async () => {
   const { tracker, sent } = tracked();

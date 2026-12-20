@@ -1,5 +1,6 @@
 // Her wheel's action table: 8 slots a level. 动作, 免打扰, 展示, 位置与大小 and 玩法 open their level in place, 动作's 舞蹈 and 姿态 theirs;
 // the rest run at once.
+import { giftAction } from '../../../../../protocol/ui-bridge/desktop.mts';
 import type { AvatarAction, DesktopState } from '../../../bridge';
 import { formatClock, formatElapsed, nextMorning } from '../../../domain';
 import i18next from '../../../i18n';
@@ -32,12 +33,10 @@ export interface CmdItem extends GameWheelItem {
 
 /** How many dances 舞蹈's level holds; 打开 MMD 页 takes its last slot. */
 const DANCES = 7;
-/** Her gift actions in order of preference, as the shell picks one (app/electron common/desktop-action.ts `GIFT_IDS`). */
-const GIFT_IDS = ['receive_gift', 'library_interact_receive_gift', 'interact_receive_gift'];
 
 /** Why 送礼物 cannot play with her action list, as the shell would refuse it; null when it can. */
 export function giftOff(actions: readonly AvatarAction[]): string | null {
-  const gift = GIFT_IDS.map((id) => actions.find((a) => a.id === id)).find((a) => a !== undefined);
+  const gift = giftAction(actions);
   if (!gift || gift.missing) return gift?.missingReason || i18next.t('surfaces:ring.noGift');
   return null;
 }

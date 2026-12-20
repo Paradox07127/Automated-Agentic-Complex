@@ -1,8 +1,8 @@
 // The screen context capture's rules over the platform helper's answers, and the bodies of agentd's `/context/text`, `/context/image` and `/look`.
 // The privacy rules are attention.ts's and capture-rules.ts's; this file only applies them.
+import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
 import { type AttentionSample, type BlacklistRules, decodeRect, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
-import { SAY_MAX } from './desktop-say.ts';
 import { i18n } from './i18n.ts';
 import { asObject } from './json.ts';
 
@@ -439,8 +439,8 @@ export function lookTitle(sample: AttentionSample | null): string | null {
 
 // ---- Selection
 
-/** 100 scalars under `SAY_MAX` leave room for a quick input action's instruction or prefix. */
-export const SELECTION_LIMIT = SAY_MAX - 100;
+/** 100 scalars under `MAX_SAY` leave room for a quick input action's instruction or prefix. */
+export const SELECTION_LIMIT = MAX_SAY - 100;
 /** nspasteboard.org markers of a password or a one-off item. */
 const SKIPPED_TYPES = ['org.nspasteboard.ConcealedType', 'org.nspasteboard.TransientType'];
 

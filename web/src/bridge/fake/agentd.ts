@@ -1,18 +1,10 @@
 import type { AgentdHeaders, AgentdResponse, BridgeError, HttpMethod } from '../protocol';
 import { matchPath, noBody } from '../agentd';
 import type { MockRoute } from '../../mock/types';
-
-/** The bridge's `error` for a non-2xx agentd reply (AgentdTransport `AgentdError`). */
-function errorOf(status: number, body: unknown): BridgeError | undefined {
-  if (status >= 200 && status < 300) return undefined;
-  const o = body != null && typeof body === 'object' ? (body as Record<string, unknown>) : {};
-  const error: BridgeError = { code: typeof o.error === 'string' ? o.error : `http_${status}` };
-  if (typeof o.detail === 'string') error.detail = o.detail;
-  return error;
-}
+import { agentdError } from '../../../../protocol/ui-bridge/shell.mts';
 
 function reply<T>(status: number, body: unknown, error?: BridgeError): AgentdResponse<T> {
-  const e = error ?? errorOf(status, body);
+  const e = error ?? (status >= 200 && status < 300 ? undefined : agentdError(status, body));
   return { status, body: (body ?? null) as T | null, ...(e ? { error: e } : {}) };
 }
 

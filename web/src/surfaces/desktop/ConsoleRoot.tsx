@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CONSOLE_LIFT } from '../../../../protocol/ui-bridge/desktop.mts';
 import { getBridge } from '../../bridge';
 import { ConsoleSlot } from './cmd/console/ConsoleSlot';
 import { useAnchor } from './hooks/useAnchor';
@@ -18,8 +19,8 @@ export function ConsoleRoot() {
   // The native host waits for this subscription even while the menu is closed.
   const anchor = useAnchor();
   const room = anchor?.room.height ?? 0;
-  // desktop-layout.ts's CONSOLE_LIFT, the larger of its gaps from the menu bar or taskbar, and as much at the far edge.
-  const clear = 24;
+  // The console's larger gap from the menu bar or taskbar, and as much at the far edge.
+  const clear = 2 * CONSOLE_LIFT;
   const maxHeight = room > clear ? Math.floor(room) - clear : undefined;
   const state = useDesktopState();
   const presence = usePresence();
