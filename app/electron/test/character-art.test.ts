@@ -15,7 +15,22 @@ writeFileSync(join(tmp, 'secret.png'), 'secret');
 const ref = (file: string) => ({ file });
 const definition = (id: string, ui: Record<string, unknown>) => ({ id, display: { name: { 'zh-Hans': id } }, components: { ui } });
 
-test('uiServer makes a portrait again when its bytes change (a new package or an overlay file) or invalidateCharacters() is called', async () => {
+test('uiServer answers a cached portrait without reading the package', async () => {
+  const uiRoot = mkdtempSync(join(tmp, 'hit-'));
+  let reads = 0;
+  const image = (bytes: Buffer): ArtImage => ({ isEmpty: () => false, getSize: () => ({ width: 200, height: 200 }),
+    toPNG: () => bytes, resize: () => { throw new Error('not resized'); } });
+  const serve = uiServer(uiRoot, null, { bytes: () => { reads += 1; return Buffer.from('p'); }, image });
+  const portrait = async () => (await serve('agentic-complex-ui://app/characters/si/portrait.png')).text();
+  assert.equal(await portrait(), 'p');
+  assert.equal(await portrait(), 'p');
+  assert.equal(reads, 1, 'a cache hit reads no bytes');
+  serve.invalidateCharacters?.();
+  assert.equal(await portrait(), 'p');
+  assert.equal(reads, 2, 'invalidateCharacters makes the next request read again');
+});
+
+test('uiServer makes a portrait again from a new package or an overlay file after invalidateCharacters()', async () => {
   const dir = mkdtempSync(join(tmp, 'replace-'));
   const write = (bytes: string, overlay?: string) => writeLibrary(dir, [{ id: 'si',
     entries: { 'character.json': definition('si', { portrait: ref('ui/portrait.png') }), 'ui/portrait.png': bytes },
@@ -37,7 +52,9 @@ test('uiServer makes a portrait again when its bytes change (a new package or an
   serve.invalidateCharacters?.();
   assert.equal(await portrait(), 'v1-portrait#2', 'invalidateCharacters clears cache');
   write('v2-longer-portrait');
+  serve.invalidateCharacters?.();
   assert.equal(await portrait(), 'v2-longer-portrait#3', 'a replaced package');
   write('v2-longer-portrait', 'mine');
+  serve.invalidateCharacters?.();
   assert.equal(await portrait(), 'mine#4', 'the overlay\'s portrait');
 });

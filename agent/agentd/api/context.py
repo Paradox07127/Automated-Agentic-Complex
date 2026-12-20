@@ -5,7 +5,6 @@ import datetime
 import logging
 import math
 import time
-from types import MappingProxyType
 from urllib.parse import parse_qs, urlparse
 
 from infra import plugins
@@ -72,12 +71,6 @@ class ContextInputMixin:
         self._json(200, {"presence": now["presence"], "stage": now["stage"], "doing": now["doing"],
                          "absence": now["absence"] and dict(now["absence"]), "revision": now["revision"],
                          "typing": gate.typing, "paused": self.server.screen_paused()})
-
-    def _user_now(self):
-        user_now = self.server.user_now
-        events = user_now.events()  # before the snapshot, so no event is newer than it
-        snapshot = {k: dict(v) if isinstance(v, MappingProxyType) else v for k, v in user_now.snapshot().items()}
-        self._json(200, {"snapshot": snapshot, "events": events})
 
     def _attention_beat(self, body):
         store = self.server.attention

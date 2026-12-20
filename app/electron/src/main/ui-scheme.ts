@@ -122,8 +122,8 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
   const fsStat = options?.fs?.stat ?? stat;
   const fsReadFile = options?.fs?.readFile ?? readFile;
   const fsOpen = options?.fs?.open ?? open;
-  /** Downscaled portraits by character id, with the bytes they were made from (bounded LRU). */
-  const portraits = new Map<string, { source: Buffer; png: Buffer }>();
+  /** Downscaled portraits by character id (bounded LRU); a package change clears them (invalidateCharacters). */
+  const portraits = new Map<string, Buffer>();
   /** Static image responses keyed by resolved file path, validated against `(mtimeMs, size)` (bounded LRU). */
   const images = new Map<string, { mtimeMs: number; size: number; body: Uint8Array<ArrayBuffer> }>();
 
@@ -136,17 +136,19 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
     }
     const kind = name?.endsWith('.png') ? name.slice(0, -4) : null;
     if (characters === null || parts.length !== 3 || top !== 'characters' || (kind !== 'head' && kind !== 'portrait')) return null;
+    if (kind === 'portrait') {
+      const cached = lruGet(portraits, id!);
+      if (cached !== undefined) return cached;
+    }
     const bytes = characters.bytes(id!, kind);
     if (bytes === null || kind !== 'portrait') return bytes;
-    const cached = lruGet(portraits, id!);
-    if (cached !== undefined && cached.source.equals(bytes)) return cached.png;
     const image = characters.image(bytes);
     if (image.isEmpty()) return null;
     const { width, height } = image.getSize();
     const scale = PORTRAIT_MAX_PIXELS / Math.max(width, height);
     const png = scale >= 1 ? image.toPNG()
       : image.resize({ width: Math.round(width * scale), height: Math.round(height * scale), quality: 'best' }).toPNG();
-    lruSet(portraits, id!, { source: bytes, png }, maxCache);
+    lruSet(portraits, id!, png, maxCache);
     return png;
   };
 

@@ -39,7 +39,6 @@
   {"method": "GET", "path": "/diag/stream", "class": "stream", "surfaces": []},
   {"method": "GET", "path": "/blacklist", "class": "read", "surfaces": ["main"], "plugin": "screen_awareness"},
   {"method": "GET", "path": "/desktop/presence", "class": "host_only", "surfaces": []},
-  {"method": "GET", "path": "/user/now", "class": "host_only", "surfaces": []},
   {"method": "POST", "path": "/desktop/sessions/seen", "class": "write", "surfaces": ["main", "stack"], "plugin": "coding_sessions"},
   {"method": "GET", "path": "/model/settings", "class": "read", "surfaces": ["main", "onboarding"], "plugin": "light_ai"},
   {"method": "GET", "path": "/motion/settings", "class": "read", "surfaces": ["main"], "plugin": "motion_generation"},

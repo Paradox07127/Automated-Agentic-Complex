@@ -84,7 +84,7 @@ Development builds include `tests/fixtures/catalog/index.html#?c=<Name>&d=<demo>
 
 ## Mock
 
-The fake bridge's `agentd.request(method, path)` dispatches by method and path pattern (`:name` segments allowed) to handlers. The sources are, in order, the example endpoints in `src/bridge/fake/endpoints.ts` (such as `/health` and `/user/now`) and `src/mock/*.ts`; a later registration of the same pattern overrides an earlier one.
+The fake bridge's `agentd.request(method, path)` dispatches by method and path pattern (`:name` segments allowed) to handlers. The sources are, in order, the example endpoints in `src/bridge/fake/endpoints.ts` (such as `/health` and `/user/coarse`) and `src/mock/*.ts`; a later registration of the same pattern overrides an earlier one.
 
 To add a mock, create `src/mock/<page id>.ts` and export `routes: MockRoute[]`. `src/mock/index.ts` collects it with no change.
 

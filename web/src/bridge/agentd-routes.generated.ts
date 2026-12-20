@@ -62,7 +62,6 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/diag/stream', templates: ['/diag/stream'], class: 'stream', surfaces: [] },
   { method: 'GET', path: '/blacklist', templates: ['/blacklist'], class: 'read', surfaces: ['main'], plugin: 'screen_awareness' },
   { method: 'GET', path: '/desktop/presence', templates: ['/desktop/presence'], class: 'host_only', surfaces: [], response: 'desktop-presence.json' },
-  { method: 'GET', path: '/user/now', templates: ['/user/now'], class: 'host_only', surfaces: [], response: 'user-now.json' },
   { method: 'POST', path: '/desktop/sessions/seen', templates: ['/desktop/sessions/seen'], class: 'write', surfaces: ['main', 'stack'], plugin: 'coding_sessions' },
   { method: 'GET', path: '/model/settings', templates: ['/model/settings'], class: 'read', surfaces: ['main', 'onboarding'], plugin: 'light_ai', response: 'model-settings.json' },
   { method: 'GET', path: '/motion/settings', templates: ['/motion/settings'], class: 'read', surfaces: ['main'], plugin: 'motion_generation' },
@@ -1065,29 +1064,6 @@ export interface DesktopPresenceResponse {
   } | null;
   voice: { state: string; muted: boolean };
   observation: { paused: boolean; active: boolean };
-}
-
-/** protocol/C6-agentd-api/fixtures/user-now.json */
-export interface UserNowResponse {
-  snapshot: {
-    revision: number;
-    presence: string;
-    doing: string;
-    input_active: boolean;
-    typing: boolean | null;
-    flags: {
-      fullscreen: boolean;
-      music: boolean;
-      late_night: boolean;
-      user_speaking: boolean;
-      focused: boolean | null;
-    };
-    overrides: { meeting_manual: boolean; dnd_until: unknown; focus_timer: boolean; hidden: boolean };
-    stage: string;
-    absence: { id: string; since: number } | null;
-    paused: boolean;
-  };
-  events: Array<{ revision: number; ts: number; name: string; data: Record<string, unknown> }>;
 }
 
 /** protocol/C6-agentd-api/fixtures/model-settings.json */
@@ -2402,7 +2378,6 @@ export interface AgentdResponses {
   'GET /memory/facts/:fact_id/versions': MemoryVersionsResponse;
   'GET /diag/state': DiagStateResponse;
   'GET /desktop/presence': DesktopPresenceResponse;
-  'GET /user/now': UserNowResponse;
   'GET /model/settings': ModelSettingsResponse;
   'GET /tasks': TasksResponse;
   'GET /capabilities': CapabilitiesResponse;

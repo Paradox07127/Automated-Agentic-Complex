@@ -1,7 +1,6 @@
 {
   "nullable": {
     "agent-web-search.json": ["provider", "url"],
-    "user-now.json": ["snapshot.typing", "snapshot.flags.focused", "snapshot.overrides.dnd_until", "snapshot.absence"],
     "diag-state.json": [
       "hooks.*.installed", "hooks.*.last_at", "turn.turn_id", "turn.trace_id", "turn.source", "turn.generation",
       "turn.phase", "mouth_voice.voice", "mouth_voice.speech_failed", "mouth_voice.speech_failed.reason",
@@ -131,7 +130,6 @@
     "plugins-install.json": ["preview.name", "preview.description", "preview.settings[].title",
                              "preview.settings[].description", "preview.settings[].options[].label",
                              "preview.actions[].title"],
-    "user-now.json": ["events[].data"],
     "trace-events.json": ["events[].attrs"],
     "task-understanding.json": ["task_corrections"],
     "diag-state.json": [

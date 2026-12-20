@@ -67,11 +67,6 @@ class UserRoutesTest(unittest.TestCase):
         self.server.server_port = 48810
         self.addCleanup(self.server.server_close)
 
-    def now(self):
-        status, body = self.request("GET", "/user/now")
-        self.assertEqual(status, 200)
-        return body
-
     def test_coarse_rejects_content_keys(self):
         with tempfile.TemporaryDirectory() as directory:
             policy = Path(directory) / "privacy.json"
@@ -85,7 +80,7 @@ class UserRoutesTest(unittest.TestCase):
                                      (400, {"error": "invalid_coarse"}))
             self.assertEqual(self.request("POST", "/user/coarse", {**beat, "input": {"keys_10s": 3, "app": "Code"}}),
                              (400, {"error": "invalid_coarse"}))
-            self.assertEqual(self.now()["snapshot"]["revision"], 0)
+            self.assertEqual(self.server.user_now.snapshot()["revision"], 0)
 
 
 class UserNowReadersTest(unittest.TestCase):

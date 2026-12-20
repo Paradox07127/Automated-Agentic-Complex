@@ -482,11 +482,6 @@ class C6FixtureTest(unittest.TestCase):
             with self.subTest(name=name):
                 beat = json.loads((FIXTURES / f"user-coarse-{name}.json").read_text(encoding="utf-8"))
                 self.assertEqual(request(self.server, "POST", "/user/coarse", beat), expected)
-        reply = json.loads((FIXTURES / "user-now.json").read_text(encoding="utf-8"))
-        status, real = self.get("/user/now", UI)
-        self.assertIsInstance(real["snapshot"]["flags"].pop("late_night"), bool)  # the local hour of the fixture ts
-        reply["snapshot"]["flags"].pop("late_night")
-        self.assertEqual((status, real), (200, reply))
         unread = {**json.loads((FIXTURES / "user-coarse-minimal.json").read_text(encoding="utf-8")), "idle_s": None}
         self.assertEqual(request(self.server, "POST", "/user/coarse", unread)[0], 200)  # the helper read no input time
 
