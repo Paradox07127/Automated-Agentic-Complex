@@ -64,16 +64,19 @@ process.stdin.on('end', () => process.exit(0));
 
 test('ptt.down → barge-in, mic.start, the partial hint, ptt.up → mic.stop → POST /say with the text', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ptt-'));
-  const said: unknown[] = [], cancels: unknown[] = [];
+  const said: unknown[] = [], cancels: unknown[] = [], prewarms: unknown[] = [];
   const server = createServer((req, res) => {
     let body = '';
     req.on('data', (c: Buffer) => { body += c.toString('utf8'); });
     req.on('end', () => {
       assert.equal(req.headers.authorization, 'Bearer token');
       if (req.url === '/turn/cancel') cancels.push(JSON.parse(body));
+      if (req.url === '/chat/prewarm') prewarms.push(JSON.parse(body));
       if (req.url === '/say') said.push(JSON.parse(body));
-      const answer = req.url === '/turn/cancel' ? { generation: 3 } : { line_id: 'l1', trace_id: 't1', generation: 3 };
-      res.writeHead(202, { 'Content-Type': 'application/json' }).end(JSON.stringify(answer));
+      const answer = req.url === '/turn/cancel' ? { generation: 3 }
+        : req.url === '/chat/prewarm' ? { ready: true }
+        : { line_id: 'l1', trace_id: 't1', generation: 3 };
+      res.writeHead(req.url === '/chat/prewarm' ? 200 : 202, { 'Content-Type': 'application/json' }).end(JSON.stringify(answer));
     });
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -106,6 +109,7 @@ test('ptt.down → barge-in, mic.start, the partial hint, ptt.up → mic.stop �
     const ops = readFileSync(received, 'utf8').split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { op: string }).op);
     assert.deepEqual(ops, ['hello', 'ptt.register', 'permissions.status', 'speech.model', 'mic.start', 'mic.stop']);
     assert.deepEqual(cancels, [{ reason: 'barge_in' }]);
+    assert.deepEqual(prewarms, [{}]);
     assert.deepEqual(stops, [undefined, 3]);
     const sent = said[0] as { text: string; source: string; voice_timing: Record<string, number> };
     assert.equal(sent.text, '明天下午三点');

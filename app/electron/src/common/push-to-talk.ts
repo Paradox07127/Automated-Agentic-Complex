@@ -58,6 +58,8 @@ const MIN_HOLD_MS = 300;
  *  long without speech (`no_speech_ms`), which records nothing. */
 export const END_SILENCE_MS = 800;
 export const NO_SPEECH_MS = 8000;
+/** Minimum gap between mid-speech chat prewarm requests across utterances. */
+export const PREWARM_COOLDOWN_MS = 30_000;
 /** The hint's bars. */
 const HINT_BARS = 12;
 /** The trial readout's bars and their height. */
@@ -102,6 +104,8 @@ export interface PushToTalkPorts {
   /** Asked once at each press (voiceFrontWindow): the window in front then, which its `/say` names as `look_window`; null
    *  names none. */
   frontWindow?(): Promise<LookWindow | null>;
+  /** Fire-and-forget prewarm triggered on the first non-empty partial transcript; absent posts `POST /chat/prewarm` to agentd. */
+  prewarm?(): Promise<unknown> | void;
   /** Absent is macOS. */
   platform?: ShellPlatform;
 }
@@ -295,6 +299,10 @@ export class PushToTalk {
   private share: SharedVoicePress | null = null;
   private session: string | null = null;
   private sessions = 0;
+  /** Session for which mid-speech prewarm already fired. */
+  private prewarmedSession: string | null = null;
+  /** Unix ms of the last mid-speech prewarm request; reset when agentd stops. */
+  private lastPrewarmAt = -Infinity;
   private cancelConfirm: (() => void) | null = null;
   private cancelDismissal: (() => void) | null = null;
   /** The recording is 按一下说话's, which the helper's mic.silence, a second tap or Esc ends. */
@@ -348,6 +356,8 @@ export class PushToTalk {
       this.agentdEpoch += 1;
       this.cachedLocale = null;
       this.localeRefresh = null;
+      this.prewarmedSession = null;
+      this.lastPrewarmAt = -Infinity;
       this.dropAsk();
       // A recording of 按一下说话 or 说话 ends without /say, and before the hot key's unregistering could send it.
       if (this.phase !== 'idle') {
@@ -479,7 +489,23 @@ export class PushToTalk {
     const now = this.ports.now();
     if (name === 'mic.silence') return data.heard === true ? this.released() : this.drop(HINT.nothingHeard);
     if (name === 'mic.level' && typeof data.rms === 'number') this.emit((h) => h.level(data.rms as number, now));
-    else if (name === 'speech.partial' && typeof data.text === 'string') this.emit((h) => h.transcript(data.text as string, now));
+    else if (name === 'speech.partial' && typeof data.text === 'string') {
+      this.emit((h) => h.transcript(data.text as string, now));
+      if (normalizeTranscript(data.text) !== '') this.maybePrewarm(now);
+    }
+  }
+
+  /** Warms the chat session once the user starts speaking, at most once per press and cooldown window. */
+  private maybePrewarm(now: number): void {
+    if (!this.agentdRunning || (this.phase !== 'starting' && this.phase !== 'recording')
+      || this.releasedAt !== null || this.typedWhileHeld || this.session === null) return;
+    if (this.prewarmedSession === this.session || now - this.lastPrewarmAt < PREWARM_COOLDOWN_MS) return;
+    this.prewarmedSession = this.session;
+    this.lastPrewarmAt = now;
+    try {
+      const pending = this.ports.prewarm ? this.ports.prewarm() : this.ports.agentd('POST', '/chat/prewarm', {});
+      void Promise.resolve(pending).catch(() => {});
+    } catch { /* fire-and-forget prewarm never blocks or disrupts recording */ }
   }
 
   private sync(): void {

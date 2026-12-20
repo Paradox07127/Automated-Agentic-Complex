@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  END_SILENCE_MS, type HelperAnswer, HINT, NO_SPEECH_MS, normalizeTranscript, PushToTalk, rejectedHint, replyLocale, speechLocale,
-  type VoiceHint, type SharedVoicePress,
+  END_SILENCE_MS, type HelperAnswer, HINT, NO_SPEECH_MS, normalizeTranscript, PREWARM_COOLDOWN_MS, PushToTalk, rejectedHint, replyLocale,
+  speechLocale, type VoiceHint, type SharedVoicePress,
 } from '../src/common/push-to-talk.ts';
 import { TurnMarks } from '../src/common/turn-marks.ts';
 import { settle } from './wait.ts';
@@ -38,7 +38,7 @@ function later<T>() {
 
 function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress | null; name?: string; helper?: Record<string, Answer>; ops?: string[]; agentd?: Record<string, AgentdAnswer>;
   marks?: TurnMarks; locale?: () => Promise<string>; platform?: 'mac' | 'windows'; micDevice?: () => string;
-  frontWindow?: () => Promise<{ windowId: number; pid: number } | null> } = {}) {
+  frontWindow?: () => Promise<{ windowId: number; pid: number } | null>; prewarm?: () => Promise<unknown> | void } = {}) {
   let clock = 1_800_000_000_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const requests: [string, Record<string, unknown>][] = [];
@@ -65,6 +65,7 @@ function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress
   const advertised = o.ops ?? ['hello', 'cancel', 'shutdown', ...Object.keys(helper)];
   const agentd: Record<string, AgentdAnswer> = {
     'POST /turn/cancel': { status: 202, body: { generation: 7 } },
+    'POST /chat/prewarm': { status: 200, body: { ready: true } },
     'POST /say': { status: 202, body: { line_id: 'l1', trace_id: 't1', generation: 8 } },
     ...o.agentd,
   };
@@ -112,6 +113,7 @@ function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress
     ...(o.micDevice && { micDevice: o.micDevice }),
     sharedVoice: o.sharedVoice, onDockEnd: o.onDockEnd,
     ...(o.frontWindow && { frontWindow: o.frontWindow }),
+    ...(o.prewarm && { prewarm: o.prewarm }),
   });
   const s = {
     ptt, requests, signals, posts, headers, stops, hints, logs, settle, escape,
@@ -438,7 +440,8 @@ test('a hold barges in, records and sends the transcript to POST /say as voice w
   await s.event('ptt.up');
   assert.deepEqual(s.requests.find(([op]) => op === 'mic.stop')![1], { session: start[1].session });
   const t = 1_800_000_000_000;
-  assert.deepEqual(s.posts[1], ['POST /say', { text: '明天下午三点开会', source: 'voice',
+  assert.deepEqual(s.posts[1], ['POST /chat/prewarm', {}]);
+  assert.deepEqual(s.posts[2], ['POST /say', { text: '明天下午三点开会', source: 'voice',
     voice_timing: { pressed_ms: t, released_ms: t + 900, final_ms: t + 900 } }]);
   assert.deepEqual(s.last(), { phase: 'sent', partial: '明天下午三点开会' });
   await s.advance(1499);
@@ -1219,4 +1222,101 @@ test('repeated push-to-talk presses skip redundant permission, locale and model 
   assert.equal(s.ops().filter((op) => op === 'permissions.status').length, 2, 're-checked after permission_denied');
   assert.equal(s.ptt.voice, 'on');
   assert.equal(s.ops().filter((op) => op === 'mic.start').length, 6);
+});
+
+test('first non-empty speech.partial triggers POST /chat/prewarm once per utterance with cooldown and restart reset', async () => {
+  const s = setup();
+  const prewarms = () => s.posts.filter(([p]) => p === 'POST /chat/prewarm');
+  await s.up();
+
+  // First press: blank partials and other sessions do not prewarm; repeated non-empty partials fire once.
+  await s.event('ptt.down');
+  const firstSession = s.requests.filter(([op]) => op === 'mic.start').at(-1)![1].session;
+  assert.equal(prewarms().length, 0, 'not before speech starts');
+  await s.event('speech.partial', { session: firstSession, text: '   \n ' });
+  await s.event('speech.partial', { session: 'other', text: '别人' });
+  assert.equal(prewarms().length, 0);
+  await s.event('speech.partial', { session: firstSession, text: '你好' });
+  await s.event('speech.partial', { session: firstSession, text: '你好世界' });
+  assert.equal(prewarms().length, 1);
+  assert.deepEqual(prewarms()[0], ['POST /chat/prewarm', {}]);
+  await s.advance(500);
+  await s.event('ptt.up');
+
+  // Second press within cooldown does not spam /chat/prewarm.
+  await s.advance(PREWARM_COOLDOWN_MS - 1000);
+  await s.event('ptt.down');
+  const secondSession = s.requests.filter(([op]) => op === 'mic.start').at(-1)![1].session;
+  await s.event('speech.partial', { session: secondSession, text: '再说一句' });
+  assert.equal(prewarms().length, 1, 'throttled within cooldown');
+  await s.advance(500);
+  await s.event('ptt.up');
+
+  // Press once cooldown elapses fires prewarm again.
+  await s.advance(1000);
+  await s.event('ptt.down');
+  const thirdSession = s.requests.filter(([op]) => op === 'mic.start').at(-1)![1].session;
+  await s.event('speech.partial', { session: thirdSession, text: '又过了很久' });
+  assert.equal(prewarms().length, 2, 'fires again after cooldown');
+  await s.advance(500);
+  await s.event('ptt.up');
+
+  // Restarting agentd clears the cooldown so the next utterance prewarms immediately.
+  s.ptt.agentd(false);
+  s.ptt.agentd(true);
+  await s.settle(20);
+  await s.event('ptt.down');
+  const fourthSession = s.requests.filter(([op]) => op === 'mic.start').at(-1)![1].session;
+  await s.event('speech.partial', { session: fourthSession, text: '重启后第一句' });
+  assert.equal(prewarms().length, 3);
+  await s.advance(500);
+  await s.event('ptt.up');
+});
+
+test('custom prewarm port and failing prewarms never block recording or submit and swallow errors silently', async () => {
+  // Pending custom prewarm never blocks /say submit and bypasses POST /chat/prewarm.
+  let calls = 0;
+  const never = later<void>();
+  const custom = setup({ prewarm: () => { calls += 1; return never.promise; } });
+  await custom.up();
+  await custom.event('ptt.down');
+  const s1 = custom.requests.filter(([op]) => op === 'mic.start').at(-1)![1].session;
+  await custom.event('speech.partial', { session: s1, text: '开始说' });
+  await custom.event('speech.partial', { session: s1, text: '开始说了' });
+  assert.equal(calls, 1);
+  assert.equal(custom.posts.filter(([p]) => p === 'POST /chat/prewarm').length, 0);
+  await custom.advance(600);
+  await custom.event('ptt.up');
+  assert.equal(custom.posts.filter(([p]) => p === 'POST /say').length, 1, 'submit does not wait for prewarm');
+  assert.equal(custom.last()?.phase, 'sent');
+
+  // Synchronous throw and async rejection are both swallowed silently.
+  for (const mode of ['sync', 'async', 'down'] as const) {
+    const s = setup(mode === 'down'
+      ? { agentd: { 'POST /chat/prewarm': 'down' } }
+      : { prewarm: () => {
+        if (mode === 'sync') throw new Error('boom');
+        return Promise.reject(new Error('async boom'));
+      } });
+    await s.up();
+    await s.event('ptt.down');
+    const sid = s.requests.filter(([op]) => op === 'mic.start').at(-1)![1].session;
+    await s.event('speech.partial', { session: sid, text: '测试' });
+    await s.advance(600);
+    await s.event('ptt.up');
+    assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1, mode);
+    assert.equal(s.last()?.phase, 'sent', mode);
+  }
+
+  // Option-typing while held suppresses prewarm.
+  const typed = setup({ name: 'right_option' });
+  await typed.up();
+  await typed.event('ptt.down');
+  await typed.advance(150);
+  await typed.event('ptt.typed');
+  const sid = typed.requests.filter(([op]) => op === 'mic.start').at(-1)![1].session;
+  await typed.event('speech.partial', { session: sid, text: '误触' });
+  assert.equal(typed.posts.filter(([p]) => p === 'POST /chat/prewarm').length, 0);
+  await typed.advance(400);
+  await typed.event('ptt.up');
 });

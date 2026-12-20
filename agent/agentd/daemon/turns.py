@@ -27,6 +27,8 @@ from models.model_auth import ModelError
 
 LOG = logging.getLogger(__name__)
 LOOK_WAIT = 20.0  # seconds a 「看一下」 line waits for the image description before answering anyway
+LOOK_POLL_MIN = 0.005  # initial poll interval while waiting for a look or prior speech to settle
+LOOK_POLL_MAX = 0.05  # maximum poll interval during a longer wait
 SIDE_SPEECH_WAIT = 5.0  # seconds a side line's reply waits for the speech before it to end
 # How long the host keeps her speaking after a completed text-only line: ms per shown character, at most ms.
 TEXT_HOLD_MS, TEXT_HOLD_MAX_MS = 60, 3000
@@ -185,6 +187,8 @@ class TurnsMixin:
                 self.spatial.wake()  # its next poll sends the think of a speaking line now
                 if not self._text_only(source):
                     self.voice.wake()  # a stopped local engine starts and warms while the model writes the reply
+                    if self.tts_ensurer is not None and self.voice.voiced():
+                        self.tts_ensurer.request()  # a cold TTS service starts while look and model run
                 threading.Thread(target=self._run_character_line,
                                  args=(line_id, text, cancel, generation, wait, refused, source, trace),
                                  kwargs=options, daemon=True).start()
@@ -339,26 +343,27 @@ class TurnsMixin:
             if recheck is not None and not recheck():
                 cancel.set()
                 return
-            if motion_service_available(self):  # its text encoder loads while the model writes the reply
-                self.motion.warm(effective(self)["motion"]["driver"])
             looked = time.monotonic()
-            if controls is not None and plugins.on("screen_reading"):
-                read, trace["controls_read"] = self.guide.observe(controls)
-                if read is not None and self._stale(cancel, generation):
-                    LOG.info("guide snapshot dropped: the turn went stale")
-                    trace["controls_read"] = {"reason": "stale"}
-                elif read is not None and "look_window" not in trace and self.screen_paused():
-                    LOG.info("guide snapshot dropped: she is hidden or observation is paused")
-                    trace["controls_read"] = {"reason": "paused"}
-                elif read is not None:
-                    trace["snapshot_id"], trace["controls"] = read
-                    refused = None
-                    if wait is not None:
-                        # The line waits for neither the window's text nor its image; as their withdrawn request, the
-                        # context lets no older view stand in.
-                        self.capture.cancel(wait, "controls_read")
-                        self._step(trace, "observation.settled", trace["observation"], status="cancelled",
-                                   attrs={"request_id": wait, "state": "cancelled"}, duration_ms=ms_since(looked))
+            if not self._stale(cancel, generation):
+                if motion_service_available(self):  # its text encoder loads while the model writes the reply
+                    self.motion.warm(effective(self)["motion"]["driver"])
+                if controls is not None and plugins.on("screen_reading"):
+                    read, trace["controls_read"] = self.guide.observe(controls)
+                    if read is not None and self._stale(cancel, generation):
+                        LOG.info("guide snapshot dropped: the turn went stale")
+                        trace["controls_read"] = {"reason": "stale"}
+                    elif read is not None and "look_window" not in trace and self.screen_paused():
+                        LOG.info("guide snapshot dropped: she is hidden or observation is paused")
+                        trace["controls_read"] = {"reason": "paused"}
+                    elif read is not None:
+                        trace["snapshot_id"], trace["controls"] = read
+                        refused = None
+                        if wait is not None:
+                            # The line waits for neither the window's text nor its image; as their withdrawn request, the
+                            # context lets no older view stand in.
+                            self.capture.cancel(wait, "controls_read")
+                            self._step(trace, "observation.settled", trace["observation"], status="cancelled",
+                                       attrs={"request_id": wait, "state": "cancelled"}, duration_ms=ms_since(looked))
             if wait is not None and "controls" not in trace:
                 wait = self._await_look(wait, cancel, generation, cancel.wait)
                 seen = self.capture.result(wait)
@@ -367,7 +372,8 @@ class TurnsMixin:
                 seen = seen if seen in OBSERVATION_STATES else "failed"
                 self._step(trace, "observation.settled", trace["observation"], status=OBSERVED.get(seen, "failed"),
                            attrs={"request_id": wait, "state": seen}, duration_ms=ms_since(looked))
-            if self.closing:  # shutting down: _run_line ends the line cancelled without reading a reply
+            if self.closing or self._stale(cancel, generation):
+                # Shutting down or already cancelled: _run_line ends the line cancelled without starting prepare.
                 self._run_line(line_id, text, cancel, generation, source, trace,
                                remember=remember, voice_timing=voice_timing, reason=reason, on_voiced=on_voiced)
                 return
@@ -378,22 +384,28 @@ class TurnsMixin:
             prepare = lambda: self.character_agent.prepare(line_id, text, cancel, generation, source, trace,
                 scope_id=scope_id, expected_outputs=expected_outputs, wait=wait, refused=refused,
                 resume_run_id=resume_run_id, side=side, look_wait_ms=ms_since(looked), read_url=read_url)
-            worker = None
-            if side:
-                prepared = prepare()
-            else:
-                prepared, worker = self._prepare_streamed(prepare, line_id, text, cancel, source, trace, reason)
-            trace['final_item_id'] = prepared.final_item_id
-            speech = self.speech
-            if side and speech is not None:
-                deadline = time.monotonic() + SIDE_SPEECH_WAIT
-                while speech.busy() and not self._stale(cancel, generation) and time.monotonic() < deadline:
-                    cancel.wait(0.05)
-            self._run_line(line_id, text, cancel, generation, source, trace,
-                           remember=remember, voice_timing=voice_timing, prepared=prepared, recheck=recheck, reason=reason,
-                           on_voiced=on_voiced)
-            if worker is not None:
-                worker.join()
+            prepared, worker = self._prepare_streamed(prepare, line_id, text, cancel, source, trace, reason)
+            try:
+                trace['final_item_id'] = prepared.final_item_id
+                speech = self.speech
+                if side and speech is not None:
+                    deadline = time.monotonic() + SIDE_SPEECH_WAIT
+                    step = LOOK_POLL_MIN
+                    while speech.busy() and not self._stale(cancel, generation):
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            break
+                        cancel.wait(min(step, remaining))
+                        step = min(step * 2, LOOK_POLL_MAX)
+                self._run_line(line_id, text, cancel, generation, source, trace,
+                               remember=remember, voice_timing=voice_timing, prepared=prepared, recheck=recheck, reason=reason,
+                               on_voiced=on_voiced)
+            except Exception:
+                cancel.set()
+                raise
+            finally:
+                if worker is not None:
+                    worker.join()
             # The foreground session's projection is its own; a side reply does not move it.
             if not side and not self._stale(cancel, generation):
                 with self._mouth_lock:
@@ -470,10 +482,16 @@ class TurnsMixin:
         waited for last. A look_window text read that found no text asks once for that window's image in the same wait."""
         deadline = time.monotonic() + LOOK_WAIT
         while True:
-            while not self._stale(cancel, generation) and time.monotonic() < deadline \
-                    and self.capture.result(wait) == "pending":
-                pause(0.05)
-            if self._stale(cancel, generation) or time.monotonic() >= deadline:
+            step = LOOK_POLL_MIN
+            stale = self._stale(cancel, generation)
+            while not stale:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or self.capture.result(wait) != "pending":
+                    break
+                pause(min(step, remaining))
+                step = min(step * 2, LOOK_POLL_MAX)
+                stale = self._stale(cancel, generation)
+            if stale or time.monotonic() >= deadline:
                 return wait
             seen = self.capture.observation(wait)
             if self._stale(cancel, generation) or time.monotonic() >= deadline or seen is None \
@@ -482,7 +500,10 @@ class TurnsMixin:
             status, looked = self.capture.look(window_id=seen["window_id"], mode="image")
             if status != 202:
                 return wait
+            previous = wait
             wait = looked["request_id"]
+            if self._look == previous:
+                self._look = wait
 
     def _context_assembled(self, trace, used, lore):
         """context.assembled, before the model call: used as context(..., used) fills it, lore as pick_lore returns."""

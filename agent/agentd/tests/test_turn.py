@@ -1001,6 +1001,134 @@ class TurnTest(test_server.FeedServerCase):
         self.assertEqual(sum("disk I/O error" in line for line in logs.output), 2)
         self.assertEqual([(row["conversation_id"], row["state"]) for row in rows], [(None, "completed")] * 2)
 
+    def test_await_look_polls_adaptively_and_tracks_fallback_image_request(self):
+        from daemon import turns as daemon_turns
+        pauses = []
+        polls = 0
+        fallback_asked = []
+
+        def result(request_id):
+            nonlocal polls
+            if request_id == "text-1":
+                polls += 1
+                return "pending" if polls <= 3 else "unavailable"
+            return "ready"
+
+        def observation(request_id):
+            if request_id == "text-1":
+                return {"mode": "text", "reason": "ax_empty", "window_id": 77}
+            return {"mode": "image", "reason": None, "window_id": 77}
+
+        def look(window_id=None, mode="text"):
+            fallback_asked.append((window_id, mode))
+            return 202, {"request_id": "img-1", "status": "pending"}
+
+        self.server.capture = SimpleNamespace(
+            share_text=False, vision=None, cancel=lambda *_: False,
+            result=result, observation=observation, look=look)
+        self.server._look = "text-1"
+        cancel = threading.Event()
+        waited = self.server._await_look("text-1", cancel, self.server.turn_generation,
+                                         lambda interval: pauses.append(interval))
+        self.assertEqual(waited, "img-1")
+        self.assertEqual(fallback_asked, [(77, "image")])
+        self.assertEqual(self.server._look, "img-1")
+        self.assertEqual(pauses, [daemon_turns.LOOK_POLL_MIN, daemon_turns.LOOK_POLL_MIN * 2,
+                                  daemon_turns.LOOK_POLL_MIN * 4])
+
+    def test_cancelled_turn_skips_guide_observe_and_prepare(self):
+        capture = self.server.capture = CaptureManager(
+            self.server.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")),
+            lambda: test_capture.CODE, None, vision=test_capture.FakeVision(), share_text=True)
+        observed = []
+        prepared = []
+        self.server.guide.observe = lambda target: (observed.append(target), (None, {"reason": "no_client"}))[1]
+        real_prepare = self.server.character_agent.prepare
+
+        def spy_prepare(*args, **kwargs):
+            prepared.append(args[0])
+            return real_prepare(*args, **kwargs)
+        self.server.character_agent.prepare = spy_prepare
+
+        # Cancel during _await_look: prepare is never called, yet the line settles cancelled.
+        def cancel_during_look(wait, cancel, generation, waiter):
+            self.server.cancel_turn("client_cancel", generation)
+            return wait
+        self.server._await_look = cancel_during_look
+        conn, response = self.open_feed()
+        status, body = self.request("POST", "/say", {"text": "看一下", "look_window": {"window_id": 2, "pid": 7}})
+        self.assertEqual(status, 202)
+        events = self.lines_until_final(response)
+        conn.close()
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual((events[-1]["line_id"], events[-1]["cancelled"]), (body["line_id"], True))
+        self.assertEqual(prepared, [])
+        self.assertEqual(len(observed), 1)
+
+        # Already stale before _run_character_line starts: skips guide.observe and prepare too.
+        observed.clear()
+        cancel = threading.Event()
+        cancel.set()
+        trace = self.server._open_trace("stale-1", self.server.turn_generation, "text", "看一下")
+        self.server._run_character_line("stale-1", "看一下", cancel, self.server.turn_generation,
+                                        source="text", trace=trace, controls={"pid": 7, "window_id": 2})
+        self.assertEqual(observed, [])
+        self.assertEqual(prepared, [])
+        self.assertEqual(trace["line_state"], "cancelled")
+        self.assertNotIn(cancel, self.server._live_lines)
+        self.assertIsNotNone(capture)
+
+    def test_side_line_streams_before_prepare_finishes(self):
+        from character_agent.presentation import PreparedReply
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def streaming_side_prepare(line_id, text, cancel, generation, source, trace, **kwargs):
+            self.assertTrue(kwargs.get("side"))
+            self.assertIsNotNone(getattr(cancel, "answer", None))
+            cancel.answer.delta("马上", item_id="side-1", final=True)
+            release.wait(5)
+            cancel.answer.delta("就好。", item_id="side-1", final=True)
+            return PreparedReply(self.server.mouth, "马上就好。", "fake", final_item_id="side-1")
+
+        self.server.mouth.max_turns = 10
+        self.server.character_agent.busy = lambda: True
+        self.server.character_agent.prepare = streaming_side_prepare
+        conn, response = self.open_feed()
+        status, body = self.say("进度怎么样")
+        self.assertEqual(status, 202)
+        first = lambda: [i["data"] for i in self.server.feed.since(0)  # noqa: E731
+                         if i["event"] == "line" and i["data"]["line_id"] == body["line_id"] and i["data"]["text_delta"]]
+        self.assertTrue(wait_for(lambda: any("马上" in e["text_delta"] for e in first())),
+                        "first delta must stream before prepare finishes")
+        self.assertFalse(any(e["final"] for e in first()))
+        release.set()
+        events = self.lines_until_final(response)
+        conn.close()
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual("".join(e["text_delta"] for e in events), "马上就好。")
+        self.assertEqual(events[-1].get("final_item_id"), "side-1")
+        self.assertEqual(events[-1]["lane"], "side")
+
+    def test_voiced_say_warms_tts_ensurer_before_prepare_and_text_only_does_not(self):
+        ensurer = self.server.tts_ensurer = FakeEnsurer()
+        seen = []
+        real_prepare = self.server.character_agent.prepare
+
+        def spy_prepare(*args, **kwargs):
+            seen.append(ensurer.requests)
+            return real_prepare(*args, **kwargs)
+        self.server.character_agent.prepare = spy_prepare
+        self.assertEqual(self.say("你好")[0], 202)
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertGreaterEqual(seen[0], 1, "tts_ensurer.request must fire before prepare runs")
+
+        silent = self.server.tts_ensurer = FakeEnsurer()
+        self.server.character_voice_enabled = False
+        self.assertEqual(self.say("静音测试")[0], 202)
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual(silent.requests, 0)
+
 
 class ClauseEmotionTest(test_server.FeedServerCase):
     """Each clause_intent carries the reply's latest [emotion:x] at or before its clause's end, else null."""
