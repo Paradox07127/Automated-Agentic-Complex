@@ -46,7 +46,7 @@ const UNIFORMS = ['baseMap', 'suitMap', 'rankMap', 'noiseMap', 'lutMap', 'baseCo
 
 /** Unity's sRGB to linear for a material colour. */
 const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-const rgb = (c: readonly number[]) => [linear(c[0]!), linear(c[1]!), linear(c[2]!)] as const;
+const linear3 = (c: readonly number[]) => [linear(c[0]!), linear(c[1]!), linear(c[2]!)] as const;
 
 /** What one card draws from: its images (URLs) and its material's values. Suit and rank only on a face. */
 interface Card {
@@ -148,9 +148,9 @@ class Rainbow {
       gl.bindSampler(i, sampler);
       gl.uniform1i(at[name], i);
     });
-    gl.uniform3fv(at.baseColor, rgb(card.baseColor));
-    gl.uniform3fv(at.rankColor, rgb(card.rankColor));
-    gl.uniform3fv(at.tint, rgb(look.tint));
+    gl.uniform3fv(at.baseColor, linear3(card.baseColor));
+    gl.uniform3fv(at.rankColor, linear3(card.rankColor));
+    gl.uniform3fv(at.tint, linear3(look.tint));
     gl.uniform4fv(at.lutST, look.lutST);
     gl.uniform4fv(at.noiseST, look.noiseST);
     gl.uniform1i(at.face, card.suit ? 1 : 0);
