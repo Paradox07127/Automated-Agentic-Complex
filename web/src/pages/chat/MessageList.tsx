@@ -293,14 +293,14 @@ export function MessageList(p: MessageListProps) {
       gap[i] = show ? m.at : null;
     }
 
-    // Her side heads every line; the user's figure only the first of his run, which tool rows and the requests line do not break,
-    // her line and a time line do.
+    // A head on the first line of each speaker's run only. Tool rows and the requests line do not break a run; another
+    // speaker, another character's reply and a time line do.
     if (gap[i] != null) lastSpeaker = null;
-    const s = m.kind === 'me' ? 'me' : m.kind === 'ai' || m.kind === 'side' ? 'her' : null;
+    const s = m.kind === 'me' ? 'me' : m.kind === 'ai' ? `ai:${m.character_id ?? roleId ?? ''}` : m.kind === 'side' ? `ai:${roleId ?? ''}` : null;
     if (s == null) {
       first[i] = false;
     } else {
-      first[i] = s === 'her' || s !== lastSpeaker;
+      first[i] = s !== lastSpeaker;
       lastSpeaker = s;
     }
   }

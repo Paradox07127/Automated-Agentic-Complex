@@ -1,4 +1,4 @@
-/* Chat line (.c-body .g-msg): a 42 px square head, r2 with a 1 px 55 % white rim (hers the head art from 15 % down at 135 %;
+/* Chat line (.c-body .g-msg): a 42 px square head, r2 with a 1 px 55 % white rim (hers the head art whole, as the head strip shows it;
    the user's the friend icon at 60 % on grey), 12 px to the bubble; the user's on the right. */
 .line {
   display: flex;
@@ -38,9 +38,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 15%;
-  transform: scale(1.35);
-  transform-origin: 50% 15%;
 }
 
 :global(html[data-kit]) .head[data-me]::before {

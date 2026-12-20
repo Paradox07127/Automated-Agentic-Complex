@@ -27,6 +27,12 @@ describe('DecoLayer', () => {
     expect(el.querySelectorAll('[data-deco]').length).toBeGreaterThan(0);
   });
 
+  it('draws no barcode or serial along the bottom edge', () => {
+    document.documentElement.dataset.kit = '';
+    const { container } = render(<DecoLayer />);
+    expect(layer(container).querySelectorAll('[data-deco="barcode"], [data-deco="serial"]')).toHaveLength(0);
+  });
+
   it('appears once the sprites load after it mounted', async () => {
     const { container } = render(<DecoLayer />);
     expect(layer(container).childElementCount).toBe(0);

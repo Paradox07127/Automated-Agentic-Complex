@@ -1,4 +1,4 @@
-// Chat: her side's square head sits on every one of her lines; the user's plain figure only on the first of his consecutive lines.
+// Chat: a speaker's head sits only on the first of their consecutive lines; another character, or a time line, starts a new run.
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Message } from '../../src/domain';
@@ -38,12 +38,12 @@ const list = (headUrl?: string) =>
 const heads = (c: HTMLElement) => [...c.querySelectorAll<HTMLElement>('[data-kind="ai"] [data-head], [data-kind="side"] [data-head]')].map((h) => h.querySelector('img')?.getAttribute('src') ?? h.textContent);
 
 describe('chat speaker heads', () => {
-  it('heads every line of her side, also the ones that follow her own line', () => {
-    expect(heads(list())).toEqual(['', '', '', '']);
+  it('heads only the first of her consecutive lines; a tool row does not break the run, another character does', () => {
+    expect(heads(list())).toEqual(['', '', '']);
   });
 
   it('shows her head picture on her lines and a grey square on another speaker’s', () => {
-    expect(heads(list('/head/si.png'))).toEqual(['/head/si.png', '/head/si.png', '', '/head/si.png']);
+    expect(heads(list('/head/si.png'))).toEqual(['/head/si.png', '', '/head/si.png']);
   });
 
   it('draws every line as the shared bubble: hers and side answers hers, the user\'s his own', () => {
