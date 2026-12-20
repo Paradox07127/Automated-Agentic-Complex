@@ -68,7 +68,10 @@ def apply(edit, entries, blends, clips, returns, keys, game_clips=()):
         need(chain in keys, 'unknown_chain:' + chain)
         segments = policy_chain(chain, lambda c: returns.get(c) or (entries.get(c) or {}).get('next'))
         after = index + (op == 'replace')
-        need(1 <= index < len(segments) + (op == 'insert'), 'bad_index')
+        last = entries.get(segments[-1]) or {}
+        # The chain shown goes on from a held loop's exit, so the policy chain's end is not the chain's end.
+        held = last.get('hold_policy') == 'while_requested' and last.get('exit')
+        need(1 <= index < len(segments) + (op == 'insert' and not held), 'bad_index')
         need(clip not in segments[:index] + segments[after:], 'cycle:' + clip)
         before, following = segments[index - 1], segments[after] if after < len(segments) else None
         need(before not in returns, 'source_return:' + before)
