@@ -1,11 +1,15 @@
-// 每日简报 │ 日：数字块，每小时柱（下面事件标记、状态带、观察状态带和遮盖次数），右栏「她 | 动作 | 应用」，底部这一天发生的事。
+// 每日简报 │ 日：数字块，每小时柱（下面事件标记、状态带、观察状态带和遮盖次数），右栏「她 | 动作 | 应用」，底部这一天发生的事和她写的观察日报。
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dayKey, formatClock } from '../../domain';
-import { Btn } from '../../ui';
+import { Btn, Region, Sheet } from '../../ui';
 import { secToMs } from '../../domain/units';
 import i18next, { tKey } from '../../i18n';
 import { hoursMinutes, STANCES, type BriefDay } from './briefDay';
 import { StatPanel } from '../../ui/game';
+import { BriefHealth } from '../observe/BriefHealth';
+import { BriefsSec } from '../observe/BriefsSec';
+import { useBriefs } from '../observe/useBriefs';
 import { Tally, HourChart, type LaneMark, type Span } from './Charts';
 import { itemLanding, LANE_KINDS, type DayEvent } from './events';
 import type { Go } from './nav';
@@ -227,6 +231,71 @@ function EventRow({ e, go, day0 }: { e: DayEvent; go: Go; day0: number }) {
   return own && e.land ? <div data-nav-target={e.land}>{row}</div> : row;
 }
 
+/** Her daily observation brief of the shown day, or of yesterday on today, which agentd writes the next day at the brief time. */
+function ObsBrief({ date, isToday }: { date: string; isToday: boolean }) {
+  const b = useBriefs();
+  const [all, setAll] = useState(false);
+  const [y = 0, m = 1, d = 1] = date.split('-').map(Number);
+  const of = isToday ? dayKey(new Date(y, m - 1, d - 1).getTime()) : date;
+  const r = b.reports.find((x) => x.period === 'daily' && x.date === of && x.state === 'completed');
+  const [oy = 0, om = 1, od = 1] = of.split('-').map(Number);
+  const minute = b.settings?.minute ?? 9 * 60;
+  const due = new Date(oy, om - 1, od + 1, 0, minute).getTime();
+  const ot = (key: string, opts?: Record<string, unknown>) => tKey(`overview:obs.${key}`, opts);
+  const parts = r && ([
+    ['details', r.observed_details.map((x) => x.detail)],
+    ['problems', r.recurring_problems.map((x) => x.problem)],
+    ['steps', r.next_steps.map((x) => x.action)],
+  ] as const);
+  return (
+    <StatPanel
+      title={ot('title', { date: md(of) })}
+      nav="obs"
+      right={
+        <Btn size="sm" variant="text" onClick={() => setAll(true)}>
+          {ot('full')}
+        </Btn>
+      }
+    >
+      <Region
+        q={b.list}
+        what={ot('what')}
+        reserve={{ rows: 2 }}
+        isEmpty={() => !r}
+        empty={{ text: Date.now() < due ? ot('pending', { time: formatClock(due) }) : ot('empty') }}
+      >
+        {() =>
+          parts && (
+            <div className={s.list}>
+              {parts.map(
+                ([key, lines]) =>
+                  lines.length > 0 && (
+                    <div key={key} className={s.obs}>
+                      <h4>{ot(key)}</h4>
+                      <ul>
+                        {lines.map((line, i) => (
+                          <li key={i} data-selectable="">
+                            {line}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ),
+              )}
+            </div>
+          )
+        }
+      </Region>
+      {!r && <BriefHealth attempts={b.list.data?.attempts} onRetry={b.generate} />}
+      {all && (
+        <Sheet open title={ot('what')} width={480} onClose={() => setAll(false)}>
+          <BriefsSec no="01" />
+        </Sheet>
+      )}
+    </StatPanel>
+  );
+}
+
 export function DayView(p: DayViewProps) {
   const { day, isToday, events, side, onSide, go } = p;
   const f = day.focus;
@@ -245,7 +314,7 @@ export function DayView(p: DayViewProps) {
         clips={<ClipRows clips={day.her.clips} />}
         apps={f.enabled ? <AppRows apps={f.apps} sites={f.sites} note={appsNote} /> : <OffNote plugin="screen_awareness" what={t('apps.off')} go={go} />}
       />
-      <StatPanel title={t('events.title')} nav="timeline" className={s.wide} right={<span className={s.note}>{t('events.note')}</span>}>
+      <StatPanel title={t('events.title')} nav="timeline" right={<span className={s.note}>{t('events.note')}</span>}>
         {p.unavailable && (
           <div className={s.off} role="note">
             <span>{t('events.unavailable')}</span>
@@ -270,6 +339,7 @@ export function DayView(p: DayViewProps) {
           </div>
         )}
       </StatPanel>
+      <ObsBrief date={day.date} isToday={isToday} />
     </div>
   );
 }

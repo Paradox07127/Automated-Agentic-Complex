@@ -163,14 +163,14 @@
     }
   },
   "obs": {
-    "label": "前一日观察日报",
-    "summary": "记录 {{details}} │ 问题 {{problems}} │ 建议 {{steps}}",
-    "full": "查看全文 ›",
+    "title": "观察日报 │ {{date}}",
+    "full": "全部简报 ›",
     "what": "观察日报",
-    "empty": "前一日无观察日报",
-    "details": "观察记录",
-    "problems": "反复问题",
-    "steps": "建议步骤"
+    "empty": "当日无观察日报",
+    "pending": "将于 {{time}} 生成",
+    "details": "观察细节",
+    "problems": "反复出现的问题",
+    "steps": "下一步建议"
   },
   "errors": {
     "title": "异常记录",

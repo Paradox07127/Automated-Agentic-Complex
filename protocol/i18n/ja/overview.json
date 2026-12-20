@@ -163,14 +163,14 @@
     }
   },
   "obs": {
-    "label": "前日の観察レポート",
-    "summary": "記録 {{details}} │ 問題 {{problems}} │ 提案 {{steps}}",
-    "full": "全文を見る ›",
+    "title": "観察レポート │ {{date}}",
+    "full": "すべてのレポート ›",
     "what": "観察レポート",
-    "empty": "前日の観察レポートはありません",
-    "details": "観察記録",
-    "problems": "繰り返す問題",
-    "steps": "提案ステップ"
+    "empty": "この日の観察レポートはありません",
+    "pending": "{{time}} に作成されます",
+    "details": "観察の詳細",
+    "problems": "繰り返し起きている問題",
+    "steps": "次のステップの提案"
   },
   "errors": {
     "title": "エラー記録",

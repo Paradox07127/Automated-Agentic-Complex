@@ -67,7 +67,7 @@
   row-gap: var(--ef-sp-10);
 }
 
-.day > :last-child {
+.day > :nth-last-child(-n + 2) {
   margin-top: var(--ef-sp-2);
 }
 
@@ -498,6 +498,30 @@
 .empty {
   color: var(--ef-text-2);
   font: var(--ef-t-table);
+}
+
+/* Her observation brief: a head per part, its lines wrapping in full. */
+.obs + .obs {
+  margin-top: var(--ef-sp-10);
+}
+
+.obs h4 {
+  margin: 0 0 var(--ef-sp-4);
+  color: var(--ef-k-w55);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 17px var(--ef-font-sans);
+}
+
+.obs ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.obs li {
+  padding: var(--ef-sp-4) 0;
+  border-bottom: 1px solid var(--ef-k-w08);
+  font: var(--ef-fw-medium) var(--ef-fs-body) / 19px var(--ef-font-sans);
+  overflow-wrap: anywhere;
 }
 
 /* Day calendar: one cell a day, shaded by the day's 对话 count; 7 days in one row, more a week a row from Monday. */

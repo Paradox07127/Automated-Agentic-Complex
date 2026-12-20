@@ -175,14 +175,14 @@
     }
   },
   "obs": {
-    "label": "Previous Day’s Observation Report",
-    "summary": "Records {{details}} │ Issues {{problems}} │ Tips {{steps}}",
-    "full": "Read All ›",
+    "title": "Observation Report │ {{date}}",
+    "full": "All Reports ›",
     "what": "observation reports",
-    "empty": "No observation report for the previous day",
-    "details": "Observations",
-    "problems": "Recurring Issues",
-    "steps": "Suggested Steps"
+    "empty": "No observation report for this day",
+    "pending": "Written at {{time}}",
+    "details": "Observed Details",
+    "problems": "Recurring Problems",
+    "steps": "Suggested Next Steps"
   },
   "errors": {
     "title": "Errors",

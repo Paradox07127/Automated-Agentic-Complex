@@ -1,4 +1,5 @@
 // 每日简报 · 日: what the figures, the side lists and 这一天发生的事 say about the day on screen.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
@@ -27,7 +28,12 @@ const today = () => dayKey(clock());
 const read = async (date: string) => (await getBridge().agentd.request<BriefDay>('GET', `/brief/day?date=${date}`)).body!;
 
 function draw(day: BriefDay, over: Partial<DayViewProps> = {}) {
-  return render(<DayView day={day} isToday={day.date === today()} avg={null} events={[]} side="her" onSide={() => {}} go={() => {}} onErrors={() => {}} {...over} />);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <DayView day={day} isToday={day.date === today()} avg={null} events={[]} side="her" onSide={() => {}} go={() => {}} onErrors={() => {}} {...over} />
+    </QueryClientProvider>,
+  );
 }
 
 const events = (day: BriefDay, over: Partial<EventInput> = {}) => dayEvents({ day, done: [], pending: [], convs: [], dev: false, ...over });
@@ -102,4 +108,12 @@ it('counts a single quiet spell or mask in the singular in English', async () =>
   } finally {
     await i18n.changeLanguage('zh-Hans');
   }
+});
+
+// The day view is where the brief she wrote is read; a rebuild of the page once dropped it and left the model call unseen.
+it('shows the observation brief she wrote about the day on screen', async () => {
+  const day = { ...(await read('2026-10-28')), date: '2026-10-28' };
+  draw(day, { isToday: false });
+  expect(await screen.findByText('在改预算报告')).toBeTruthy();
+  expect(screen.getByRole('region', { name: '观察日报 │ 10.28' })).toBeTruthy();
 });
