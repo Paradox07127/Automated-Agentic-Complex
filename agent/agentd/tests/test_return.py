@@ -200,6 +200,8 @@ class ReceiptTest(ReturnCase):
 class AbsenceTest(ReturnCase):
     def test_one_absence_of_lock_and_sleep_returns_once(self):
         user = UserNow(clock=lambda: self.now)
+        events = []
+        user.subscribe(events.append)
         user.subscribe(lambda event: event["name"] == "user.return" and self.returning.returned(event, self.greeted))
         self.spatial.stage = lambda: user.snapshot()["stage"]
         mark = len(self.sent)
@@ -219,7 +221,7 @@ class AbsenceTest(ReturnCase):
             for _ in range(10):
                 beat(1)
             self.run_clock(10)
-        returns = [e for e in user.events() if e["name"] == "user.return"]
+        returns = [e for e in events if e["name"] == "user.return"]
         self.assertEqual(len(returns), 2)
         waves = [m for m in self.sent[mark:] if m["trigger"]["source"] == "user"]
         self.assertEqual([(m["type"], m["clip"]["id"]) for m in waves], [("perform", "wave")] * 2)

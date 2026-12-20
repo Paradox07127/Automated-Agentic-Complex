@@ -17,6 +17,8 @@ class UserNowTest(unittest.TestCase):
     def setUp(self):
         self.ts = datetime.datetime(2026, 11, 21, 12).timestamp()
         self.now = UserNow(clock=lambda: self.ts)
+        self.events = []
+        self.now.subscribe(self.events.append)
 
     def beat(self, step=0, idle_s=0, **fields):
         self.ts += step
@@ -34,10 +36,10 @@ class UserNowTest(unittest.TestCase):
         return self.now.snapshot()
 
     def names(self, prefix=""):
-        return [e["name"] for e in self.now.events() if e["name"].startswith(prefix)]
+        return [e["name"] for e in self.events if e["name"].startswith(prefix)]
 
     def returns(self):
-        return [e["data"] for e in self.now.events() if e["name"] == "user.return"]
+        return [e["data"] for e in self.events if e["name"] == "user.return"]
 
     def test_watching_a_meeting_or_a_fullscreen_game_without_input_is_not_away(self):
         for fields in ({"front_video": True}, {"camera_active": True}, {"mic_active": True},
@@ -132,6 +134,7 @@ class UserNowTest(unittest.TestCase):
         written = []
         self.now = UserNow(clock=lambda: self.ts, lane=MotionLane(
             lambda kind, trace_id, causation_id=None, attrs=None: written.append((kind, attrs)) or str(len(written))))
+        self.now.subscribe(self.events.append)
         self.beat()
         self.now.set_overrides(meeting_manual=True)
         self.now.set_overrides(hidden=True)

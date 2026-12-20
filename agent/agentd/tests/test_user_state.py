@@ -23,7 +23,7 @@ def inputs(focus=CODE, counts=None, dwell=10.0, sessions=(), own=(), outcomes=()
 
 
 def scene(activity="unknown", subject=None, related=()):
-    return {"activity": activity, "subject": subject, "related_session_ids": list(related)}
+    return {"activity": activity, "subject": subject, "related_session_ids": list(related), "interpreted": None}
 
 
 def raw(ago, kind="value", app="Code", bundle="com.microsoft.VSCode", **extra):

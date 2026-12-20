@@ -178,7 +178,7 @@ def _events(records):
             events[-1] = [last[0], app, _typed(r), last[3] + fresh]
         elif kind == "selection" and previous is not None and previous["kind"] == "selection" \
                 and previous["app"] == r["app"]:
-            events[-1] = [last[0], app, f'selected "{(r["text"] or "")[:VALUE]}"', last[3] + fresh]
+            events[-1] = [last[0], app, _headline(r, 0), last[3] + fresh]
         else:
             events.append([r["ts"], app, _headline(r, len(lines)), fresh])
         previous = r
@@ -202,7 +202,7 @@ def _headline(r, changed):
     if kind == "text_input":
         return _typed(r)
     if kind == "selection":
-        return f'selected "{(r["text"] or "")[:VALUE]}"'
+        return f'selected "{r["text"][:VALUE]}"'
     return f"{kind} {r['keys'] or ''}{' in ' + where if where else ''}"  # shortcut, submit
 
 

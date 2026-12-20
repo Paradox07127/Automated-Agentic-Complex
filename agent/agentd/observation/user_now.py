@@ -35,16 +35,10 @@ STAGE_ENTER, QUIET_LEAVE = 3.0, 5.0
 FOCUS_SWITCHES = 1  # focused: fewer app switches than this in switches_60s
 ENGAGED = 60.0  # seconds a return keeps her engaged
 LATE_NIGHT = (23, 6)  # local hours [from, to): the night band of character.character_state.energy_target
-EVENTS_KEPT = 20
 TICK = 1.0
 KEEP = object()
 FLAGS = ("fullscreen", "music", "late_night", "user_speaking", "focused")
 SET = ("meeting_manual", "dnd", "focus_timer", "hidden")  # signal.changed keys of the overrides
-
-
-def typing(snapshot):
-    """Whether the user types, as user_now judged it."""
-    return snapshot["typing"]
 
 
 def _freeze(state):
@@ -68,7 +62,6 @@ class UserNow:
         self.lane = lane or MotionLane()
         self._lock = threading.Lock()
         self._subscribers = []
-        self._events = deque(maxlen=EVENTS_KEPT)
         self._boot = int(clock() * 1000)  # absence ids stay unique across restarts
         self._absences = 0
         self._beat = None  # the last accepted coarse beat
@@ -99,11 +92,6 @@ class UserNow:
     def snapshot(self):
         """The state as of the last change; reading never judges."""
         return self._snapshot
-
-    def events(self, n=20):
-        """The last n events, oldest first: {revision, ts, name, data}."""
-        with self._lock:
-            return deepcopy(list(self._events)[-n:]) if n > 0 else []
 
     def subscribe(self, fn):
         """fn(event) for each event, called outside the lock."""
@@ -379,7 +367,6 @@ class UserNow:
         if state["stage"] != before["stage"]:
             changes.append((f"stage.{state['stage']}", {}))
         events = [{"revision": revision, "ts": ts, "name": name, "data": data} for name, data in changes]
-        self._events.extend(events)
         self._state, self._snapshot = state, _freeze(state)
         self._trace(before, state, revision, source)
         return events

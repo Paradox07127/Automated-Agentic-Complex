@@ -125,9 +125,12 @@ class WindowScene:
     def reset(self):
         """Her character or motion changed: what she does among the windows starts over."""
         with self._lock:
-            self._clear_play()
-            self._partial, self._partial_since, self._partial_sent = False, None, None
-            self._seat_since, self._seat_ended = None, False
+            self._reset_play()
+
+    def _reset_play(self):
+        self._clear_play()
+        self._partial, self._partial_since, self._partial_sent = False, None, None
+        self._seat_since, self._seat_ended = None, False
 
     def _clear_play(self):
         self._anchor, self._behind, self._last = None, True, None
@@ -220,14 +223,11 @@ class WindowScene:
             self._no_climb = {k: v for k, v in self._no_climb.items() if v == self._state(k)}
             self._partial_hold = {k: v for k, v in self._partial_hold.items() if v == self._state(k)}
         if scene is None or scene["her"] == "dragging":
-            self._clear_play()
-            self._partial, self._partial_since, self._partial_sent = False, None, None
-            self._seat_since, self._seat_ended = None, False
+            self._reset_play()
             reply = _rest()
             reply["drag_gesture"] = scene is not None and scene["play"] and not ctx["reduce_motion"]
             return reply, None, False
         if scene["her"] == "attached":
-            self._clear_play()
             return self._seated(scene, now)
         self._seat_since, self._seat_ended = None, False
         reply, body, windows = _rest(), scene["body"], scene["windows"]
@@ -388,7 +388,7 @@ class WindowScene:
             recheck.append(FULL_RECHECK)
             return True
         if not ctx["stay"] and not ctx["bust"]:
-            target = max(mask, key=lambda w: union_area([r for r in [_intersection(w["frame"], body)] if r]))
+            target = max(mask, key=lambda w: (r := _intersection(w["frame"], body)) and r["w"] * r["h"] or 0)
             frame, middle = target["frame"], body["x"] + body["w"] / 2
             walk = min(middle - frame["x"], frame["x"] + frame["w"] - middle) + GAP + body["w"] / 2
             # a longer run does not clear her by FULL_LIMIT: she comes in front at once

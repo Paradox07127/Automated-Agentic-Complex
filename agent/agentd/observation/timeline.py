@@ -74,7 +74,6 @@ class Timeline:
                 if stored:
                     latest_ts = latest[0] if latest and self.state["start_id"] is not None else None
                     self._save(now_rules.advance(self.state, stored, self.clock(), latest_ts))
-        self.expire(self.clock())
         return len(kept)
 
     def now(self):

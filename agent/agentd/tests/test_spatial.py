@@ -987,7 +987,7 @@ class MotionPrefsTest(SpatialCase):
         return [i for i in self.registry.intents_since(seq) if i.get("event") == "snapshot"]
 
     def test_a_setting_that_turns_a_clip_off_publishes_the_table_without_it(self):
-        before = self.spatial.reactions()
+        before = self.spatial._reactions
         self.assertEqual((before["click"], before["hover"]), (whole_body("tap", "nod"), whole_body("glance")))
         seq = self.registry.intent_seq
         reply = self.spatial.set_motion_prefs({"touch_tap": False}, {**NO_OVERRIDES, "blend_in": {"ghost": 1.0}})
@@ -999,7 +999,7 @@ class MotionPrefsTest(SpatialCase):
         self.assertFalse(chooser.switches["touch_tap"])
         [snapshot] = self.snapshots(seq)
         self.assertEqual(snapshot["reactions"], {**before, "click": whole_body("nod")})
-        self.assertEqual(self.spatial.reactions(), snapshot["reactions"])
+        self.assertEqual(self.spatial._reactions, snapshot["reactions"])
         self.assertEqual(c1.check_message(snapshot), [])
         # The same table again publishes nothing.
         seq = self.registry.intent_seq
@@ -1144,7 +1144,7 @@ class LocalMotionsTest(SpatialCase):
         # The renderer plays the drop after the lift's list, so a lift_end left in that list lands her twice.
         roles = {"lift_start": "pat_start", "lift_end": "land", "land_start": "land"}
         self.start(local_pack(Path(self.root) / "roles", roles))
-        table = self.spatial.reactions()
+        table = self.spatial._reactions
         self.assertEqual(table["drag_lift"], [{"clip": "pat_start", "weight": 1, "layer": "base",
                                                "chain": ["pat_loop"], "hold": "pat_loop"}])
         self.assertEqual([r["clip"] for r in table["drop"]], ["land"])
@@ -1298,7 +1298,7 @@ class LocalMotionsTest(SpatialCase):
 
     def test_reactions_play_on_her_whole_body_while_she_stands_and_on_her_upper_body_while_she_sits(self):
         self.start(enter=False)
-        layers = lambda: {t: {e["layer"] for e in rows} for t, rows in self.spatial.reactions().items()}  # noqa: E731
+        layers = lambda: {t: {e["layer"] for e in rows} for t, rows in self.spatial._reactions.items()}  # noqa: E731
         self.assertEqual(set().union(*layers().values()), {"base"})
         self.sit()
         sit = self.sent[-1]

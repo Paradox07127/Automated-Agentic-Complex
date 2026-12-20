@@ -183,7 +183,7 @@ KINDS = {
     "motion.state": {"origin": _enum("agent", "local", "user"),
                      "phase": _enum("started", "cycle_end", "ended", "expired", "rejected"), "clip": _str,
                      "behavior_id": _opt_str},
-    "spatial.began": {"seed": lambda v: v is None or _int(v), "epoch": _int, "preset": _str, "stage": _enum(*STAGES)},
+    "spatial.began": {"epoch": _int, "preset": _str, "stage": _enum(*STAGES)},
     "situation.observed": {"by": _enum(*OBSERVED_BY), "fullscreen": _bool, "user_speaking": _bool, "speaking": _bool,
                            "voicing": _bool, "typing": _bool, "line_id": _opt_str, "absence_since": _opt_number,
                            "session": _opt_str, "state": _str, "needs_user": _bool, "related": lambda v: _list(v) and all(map(_str, v)),
@@ -194,7 +194,6 @@ KINDS = {
                        and _int(v.get("until_ms"))},
     "motion.intent": {"intent": _str, "state": _opt_str, "display_session": _opt_str},
     "motion.input": {"item": _item},
-    "motion.clock": {"frames": _int},
     "motion.prefs": {"action_switches": _table(_bool), "motion_overrides": _table(lambda x: isinstance(x, dict))},
     "motion.return": {"row": _opt_str, "away_s": _number, "ended": _int, "why": _opt_str},
     # a panel of the shell's opened or closed by her, the look of her own side asked for and why none was

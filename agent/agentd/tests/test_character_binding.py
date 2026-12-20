@@ -233,7 +233,7 @@ class MotionPackageTest(BindingCase):
         old = self.library.package("aster").key_text
         self.assertEqual(self.server.spatial.diag()["motion_package"], old)
         self.assertNotIn("chain", self.click("tap"))
-        self.assertEqual({r["clip"] for r in self.server.spatial.reactions()["click"]}, {"tap", "nod"})
+        self.assertEqual({r["clip"] for r in self.server.spatial._reactions["click"]}, {"tap", "nod"})
         self.server.spatial.set_motion_prefs({}, {"chains": {}, "pools": {"click.single": [{"clip": "tap", "weight": 1}]},
                                                   "blend_in": {}})
         self.server._motion_package_due()  # nothing changed
@@ -270,7 +270,7 @@ class MotionPackageTest(BindingCase):
             self.server._swap_held("aster", None)
 
     def click(self, clip):
-        return next(r for r in self.server.spatial.reactions()["click"] if r["clip"] == clip)
+        return next(r for r in self.server.spatial._reactions["click"] if r["clip"] == clip)
 
 
 if __name__ == "__main__":

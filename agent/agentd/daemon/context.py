@@ -10,7 +10,6 @@ from character.thoughts import session_names
 from infra.localtime import local_time, midnight
 from daemon.constants import VIEW_FRESH, RAW_KINDS
 from observation import user_state
-from observation.user_now import typing
 from observation.privacy import saved_value
 from api.views import _window_id
 
@@ -56,7 +55,7 @@ class ContextMixin:
                 "focus": self.focus.running(), "busy_since": focus["busy_since"], "tool_since": focus["tool_since"],
                 "own_job": bool(jobs and jobs.store.list(states=("queued", "running"), limit=1)),
                 "scene": scene and scene["activity"], "meeting": user["doing"] in ("meeting", "sharing"),
-                "typing": typing(user)}
+                "typing": user["typing"]}
 
     def spatial_situation(self):
         """For the spatial behaviors:see Spatial's observe(). Its scene goes to the thoughts too."""
@@ -71,7 +70,7 @@ class ContextMixin:
                 "speaking": self.busy() or bool(self._live_lines),
                 "voicing": self.speech is not None and self.speech.busy(), "line_id": trace and trace["turn_id"],
                 "voice_started": trace is not None and self._played_turn == trace["turn_id"],
-                "typing": typing(user), "music": user["flags"]["music"], "absence": user["absence"] and dict(user["absence"]),
+                "typing": user["typing"], "music": user["flags"]["music"], "absence": user["absence"] and dict(user["absence"]),
                 "session": focus["session"], "needs_user": focus["needs_user"],
                 "state": focus["state"], "related": scene["related_session_ids"] if scene is not None else [],
                 "window_id": window_id if _window_id(window_id) else None, "activity": scene and scene["activity"],

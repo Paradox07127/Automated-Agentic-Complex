@@ -5,7 +5,6 @@ import json
 import logging
 import math
 import random
-import secrets
 import threading
 import time
 
@@ -215,7 +214,7 @@ class Spatial:
         sends at the levels it lets a face go out.
         publish(event, data) -> seq; generation() -> the current turn_generation; epoch names the behavior ids.
         routine: her Routine, which picks the random tick's behavior and how long it lasts; None gives her one that
-        draws from rng, so a replay from the recorded seed draws the same.
+        draws from rng.
         state: her CharacterState, told what she does and weighing the random tick; None leaves it out.
         stage() -> user_now's stage: offstage, quiet, normal or engaged.
         lane: the MotionLane her proposals, the chooser's choices and the renderer's motion_state go to.
@@ -228,10 +227,8 @@ class Spatial:
         self._stage_revision = 0  # C1 snapshot stage.revision: stage.* events seen, over restarts once kept
         self._kept = None  # the state-dir file keep() names; None keeps nothing over a restart
         self._kept_base = None  # {pack, clip, until_ms}: the base loop the renderer plays until until_ms, or None
-        # her own draws start from a seed spatial.began records, unless the caller gives the RNG
-        self.seed = None if rng is not None else secrets.randbits(32)
         self.clock, self.trace_id = clock, trace_id
-        self.director = Director(self, rng or random.Random(self.seed), routine, state, interaction)
+        self.director = Director(self, rng or random.Random(), routine, state, interaction)
         self.trace_epoch = trace_epoch
         self.switches = dict(DEFAULT_SWITCHES)
         self.active = OrderedDict()  # behavior_id -> record of a behavior that still runs, oldest first
@@ -293,7 +290,7 @@ class Spatial:
         self._returned = []  # behavior ids of its clips; once it is over they lapse for the chooser's next clip
         self.last_return = None  # the last return decision with what of it played and why the rest did not
         self._return_played = None  # perform_return's played, which the receipts of the last return's parts call
-        self._began = False  # begin() has run: from then on the lane gets the inputs a replay needs
+        self._began = False  # begin() has run: from then on the lane gets Spatial's inputs
         self._observed = None  # the observe() fields the last situation.observed wrote
         self._clips = {}  # (origin, behavior_id, clip) -> clock time of its started motion_state, until it ends
         self._lock = threading.RLock()
@@ -326,11 +323,11 @@ class Spatial:
         self._motion_wake.set()
 
     def begin(self):
-        """spatial.began and the inputs that hold now, which a replay starts from."""
+        """spatial.began and the inputs that hold now."""
         with self._lock:
             self._began, self._observed = True, None
             self._trace_input("spatial.began", {
-                "seed": self.seed, "epoch": self.epoch, "preset": self.director.interaction.name,
+                "epoch": self.epoch, "preset": self.director.interaction.name,
                 "stage": self.stage()})
             self._trace_chooser(None if self._held else self._kept_base)
             self._trace_input("behavior.switches", {"switches": dict(self.switches)})
@@ -483,20 +480,15 @@ class Spatial:
                 'requested_yaw':record['behavior']['facing_yaw'],'phase':record['ended'] or record['phase'] or 'requested',
                 'execution_phase':record['phase'],'outcome':record['outcome']}
 
-    def request_facing(self, yaw, reason, hold_seconds=60, source='agent', valid=lambda:True, *,
+    def request_facing(self, yaw, reason, hold_seconds=60, valid=lambda:True, *,
                        trace_id=None, trace_turn_id=None, trace_epoch=None):
-        """An explicit model/tool decision, never derived here from focus duration."""
-        if isinstance(yaw,bool) or not isinstance(yaw,(int,float)) or not math.isfinite(yaw) or not -180<=yaw<=180 \
-                or isinstance(hold_seconds,bool) or not isinstance(hold_seconds,(int,float)) or not math.isfinite(hold_seconds) \
-                or not 1<=hold_seconds<=300 or not isinstance(reason,str) or not 1<=len(reason)<=200 \
-                or source not in ('agent','decision'):
-            raise ValueError('invalid_facing_decision')
+        """An explicit model/tool decision, never derived here from focus duration; facing_decisions.validate checks it."""
         s = self.observe()
         with self._lock:
             self._trace_observed(s, "facing")
             if not valid():return {'accepted':False,'reason':'decision_stale'}
             trace = dict(trace_id=trace_id, trace_turn_id=trace_turn_id, trace_epoch=trace_epoch) if trace_id else {}
-            return self._face(s, float(yaw), reason, hold_seconds, source, 'facing_decision', trace)
+            return self._face(s, float(yaw), reason, hold_seconds, 'agent', 'facing_decision', trace)
 
     def face_user(self, s, face):
         """FacingDecisions' face toward the user that is due (observe()'s face_user), sent only when admit lets it run
@@ -539,7 +531,6 @@ class Spatial:
                 self.cancel(record, "expired", "set_capabilities")
             if self.chooser is not None and any(r["behavior"]["behavior_id"] == self._base_id
                                                 and self._steps(r) is not None for r in unheard):
-                self._trace_clock()
                 self.chooser.interrupt(*self._played())
             self._chains_off = self._local_busy = False
             self._user_play_over()
@@ -558,7 +549,6 @@ class Spatial:
                 self.cancel(record, "switch_off", "set_capabilities")
             if self.chooser is not None and any(r["behavior"]["behavior_id"] == self._base_id
                                                 and self._steps(r) is not None for r in ended):
-                self._trace_clock()
                 self.chooser.interrupt(*self._played())
             return dict(self.capabilities)
 
@@ -703,8 +693,6 @@ class Spatial:
             if body.get("reason") == "connection_lost":
                 self._unsupported.clear()  # the next Avatar may run other types
                 self._local_busy = self._chains_off = False
-                if self._user_play:
-                    self._trace_clock()
                 self._user_play_over()
             if phase in c1.ENDED and s is not None:
                 self._flush_deferred(s, now)
@@ -756,7 +744,6 @@ class Spatial:
         replaced = self.active.get(record["behavior"]["replaces"])
         if replaced is not None and replaced["spec"].get("chosen") and replaced["spec"]["layer"] == "base":
             self._base_id = replaced["behavior"]["behavior_id"]
-        self._trace_clock()
         if phase == "rejected" and reason not in LASTING:
             self.chooser.refused(record.get("plan"), reason or phase, *self._played())
         else:
@@ -1019,7 +1006,7 @@ class Spatial:
                 chooser.set_action_switches(prefs[0])
                 chooser.set_motion_overrides(prefs[1]["chains"], prefs[1]["pools"], prefs[1]["blend_in"])
             if chooser is None or self.chooser is None:
-                self.use_motion(chooser, reactions=self.prepare_motion(chooser))
+                self.use_motion(chooser)
             else:
                 chooser.set_framing(self._framing())
                 clip, time_s = self._played()
@@ -1047,8 +1034,7 @@ class Spatial:
                 self._reactions = None
                 self._publish_reactions()
                 self._seated = self._voice = False  # the next motion step and poll tell the new chooser
-            if prefs is not None:  # a replay's new chooser takes them after its motion.chooser
-                self._trace_input("motion.prefs", {"action_switches": prefs[0], "motion_overrides": prefs[1]})
+            if prefs is not None:
                 self._prefs = prefs
 
     def keep(self, path):
@@ -1136,11 +1122,6 @@ class Spatial:
         """C1 snapshot `stage`: user_now's stage and how many times it changed."""
         with self._lock:
             return {"level": self.stage(), "revision": self._stage_revision}
-
-    def reactions(self):
-        """The current chooser's snapshot reaction table, None without a chooser."""
-        with self._lock:
-            return self._reactions
 
     def motion_intent(self, intent, withheld):
         """registry.on_intent, which carries the session her body follows (session_focus): the intent goes to the
@@ -1372,10 +1353,6 @@ class Spatial:
             # the user's play is over at the end of its clip, a busy one too: a next clip sends its own started
             over = body["origin"] == "user" and (body["phase"] == "ended"
                                                  or body["phase"] != "started" and not body["busy"])
-            if over and self._user_play \
-                    or record is not None and record["spec"].get("chosen") and body["phase"] in ("cycle_end", "ended") \
-                    or steps is not None and body["phase"] == "started" or freed:
-                self._trace_clock()
             # her own reaction and the user's play are inputs the next decisions read
             self.lane.write("motion.state", trace_id, cause,
                             {k: body[k] for k in ("origin", "phase", "clip", "behavior_id", "resting", "busy")},
@@ -1412,9 +1389,10 @@ class Spatial:
             current, time_s, _ = self.chooser.playhead()
             if current != clip:  # the chooser has moved on from it
                 return
-            length = self.chooser.pack.lengths[clip]
-            self.chooser.report_playhead(clip, max(1, round(time_s / length)) * length
-                                         if body["phase"] == "cycle_end" else length)
+            if body["phase"] == "cycle_end":
+                self._report_cycle_end(clip, time_s)
+            else:
+                self.chooser.report_playhead(clip, self.chooser.pack.lengths[clip])
 
     def body_report(self, state, traced=True):
         """POST /behavior/body_state, checked: the latest body_state, one that says something new a motion-lane input
@@ -1426,7 +1404,6 @@ class Spatial:
             if traced:
                 self.lane.write("body.state", self.trace_id(), None, dict(state), input=True)
             if before == "user" and state["holder"] != "user" and self._user_play:
-                self._trace_clock()
                 self._came_free()
                 self._user_play_over()
             if before in TAKEN and state["holder"] not in TAKEN:
@@ -1434,7 +1411,6 @@ class Spatial:
             if before == "drag" and state["holder"] != "drag":
                 self.director.dropped(self.clock())
             if taken and not self._taken_from_chooser():
-                self._trace_clock()
                 self._local_over()
 
     def user_play(self, playing):
@@ -1558,6 +1534,7 @@ class Spatial:
         # The chooser's clock is the wall clock: each wake runs the frames since the last one, so a slow wake only
         # delays the choices it makes, never their times. Hidden, it waits for set_avatar's wake.
         wait = MOTION_WAKE
+        failures = LoopFailures(LOG)
         while True:
             self._motion_wake.wait(wait)
             self._motion_wake.clear()
@@ -1568,19 +1545,16 @@ class Spatial:
                 with self._lock:
                     self._motion_at = None  # no frames run while Spatial is skipped or hidden
                 continue
-            try:
+            with failures("spatial.motion_step"):
                 self.motion_step()
-            except Exception:
-                LOG.exception("motion step failed")
 
     def _advance(self, now):
         """The chooser's frames up to now; each queued input goes in before the first frame past its time, or once
         the bridge clip the chooser plays has handed over and the clip it handed over to has blended in, as cutting it
         would leave a blend in its place; the quiet stage's, which would clear her welcome, once her return is over. A
         frame draws nothing admit would hold back (_gate)."""
-        # A new chooser's or a shown one's frames start here, as after the wall clock stepped back; a replay repeats it.
+        # A new chooser's or a shown one's frames start here, as after the wall clock stepped back.
         if self._motion_at is None or now < self._motion_at:
-            self._trace_clock()
             self._motion_at = now
         self._motion_at = max(self._motion_at, now - CATCH_UP)
         gate = self._gate()
@@ -1992,6 +1966,11 @@ class Spatial:
                 self._cancel(record, "exit", "_chain_step", condition="request_end")
             record["ending"] = True
 
+    def _report_cycle_end(self, clip, time_s):
+        """The chooser's playhead onto the end of the cycle of clip it is at time_s into."""
+        length = self.chooser.pack.lengths[clip]
+        self.chooser.report_playhead(clip, max(1, round(time_s / length)) * length)
+
     def _chain_state(self, record, steps, body):
         """A motion_state of the chain perform's step: a step the renderer started before the chooser did moves the
         chooser's playhead there, and a cycle end or a one-shot's end of the step the chooser is on as for a chosen
@@ -2012,8 +1991,7 @@ class Spatial:
             self.chooser.report_playhead(clip, 0.0)
             self._chain_step(record, steps, clip)
         elif at == on and body["phase"] == "cycle_end":
-            length = pack.lengths[clip]
-            self.chooser.report_playhead(clip, max(1, round(time_s / length)) * length)
+            self._report_cycle_end(clip, time_s)
         elif at == on and body["phase"] == "ended" and not pack.loop(clip):
             self.chooser.report_playhead(clip, pack.lengths[clip])
 
@@ -2021,7 +1999,6 @@ class Spatial:
         """The renderer ended the chain perform on the base layer. Completed: the chooser goes on as after its last
         step, and the choices that waited for the end go out from their chain's start (_from_start). Cancelled or
         expired: the chooser goes on from what the base layer plays."""
-        self._trace_clock()
         waiting, self._waiting = self._waiting, None
         if phase != "completed":
             self.chooser.interrupt(*self._played())
@@ -2158,7 +2135,6 @@ class Spatial:
         if user_held_s < LOCAL_BUSY_MAX or not self._user_play or self.body_state.holder in TAKEN \
                 or not self.body_state.known and self._user_clip is not None:
             return False
-        self._trace_clock()
         self._came_free()
         self._user_play_over()
         return True
@@ -2409,8 +2385,8 @@ class Spatial:
         return event_id
 
     def _trace_input(self, kind, attrs):
-        """One of the motion lane's inputs a replay rebuilds Spatial from, in a trace of its own; none before begin(),
-        whose spatial.began carries what holds then."""
+        """One of the motion lane's inputs Spatial decides from, in a trace of its own; none before begin(), whose
+        spatial.began carries what holds then."""
         if self._began:
             self.lane.write(kind, self.trace_id(), None, attrs)
 
@@ -2420,12 +2396,6 @@ class Spatial:
         self._trace_input("motion.chooser", {
             "pack": chooser and chooser.pack.id, "seeds": chooser and dict(chooser.seeds),
             "kept": kept and {"clip": kept["clip"], "until_ms": kept["until_ms"]}})
-
-    def _trace_clock(self):
-        """Under the lock, before an input reads the chooser's playhead outside a motion step: motion.clock with the
-        frames the motion clock has run, which depend on when its thread woke."""
-        if self.chooser is not None:
-            self._trace_input("motion.clock", {"frames": round(self.chooser.t_s / FRAME)})
 
     def _trace_observed(self, s, by):
         """Under the lock: situation.observed when what observe() says changed; by names the call that read it. No

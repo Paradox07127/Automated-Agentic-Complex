@@ -13,7 +13,7 @@ from observation.attention import BUCKETS, valid_metrics
 from observation.blacklist import HIDDEN, bare_host
 from observation.capture import TEXT_FAILURES, image_size
 from observation.privacy import saved_switch
-from observation.user_now import ABSENT, CONTENT_KINDS, SCREEN_MODES, typing
+from observation.user_now import ABSENT, CONTENT_KINDS, SCREEN_MODES
 from daemon.constants import RAW_KINDS, RAW_PAST, RAW_TEXT
 from infra.localtime import midnight
 from api.views import _number, _window_id
@@ -145,7 +145,7 @@ class ContextInputMixin:
             LOG.info("/user/coarse idle_s=%s presence=%s stage=%s doing=%s", body["idle_s"], now["presence"],
                      now["stage"], now["doing"])
         gate.fullscreen, gate.user_speaking = now["flags"]["fullscreen"], now["flags"]["user_speaking"]
-        gate.meeting, gate.typing = now["doing"] in ("meeting", "sharing"), typing(now)
+        gate.meeting, gate.typing = now["doing"] in ("meeting", "sharing"), now["typing"]
         self.json(200, {"presence": now["presence"], "stage": now["stage"], "doing": now["doing"],
                          "absence": now["absence"] and dict(now["absence"]), "revision": now["revision"],
                          "typing": gate.typing, "paused": self.server.screen_paused()})

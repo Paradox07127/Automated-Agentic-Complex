@@ -13,7 +13,7 @@ import re
 from observation.attention import WEB_PULSE
 from character.behavior import category
 from observation.blacklist import HIDDEN
-from observation.user_now import ABSENT, typing
+from observation.user_now import ABSENT
 from infra.paths import COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID
 
 ACTIVITIES = ("editing_code", "terminal", "using_assistant", "writing", "chatting", "browsing", "reading", "designing",
@@ -328,7 +328,7 @@ def _base_facts(scene):
         scene.fact("The user has left the computer", ("user", scene.user["id"]))
     if focus is not None and not scene.withheld:
         scene.flags["fullscreen"] = bool(focus.get("fullscreen"))
-    if scene.user is not None and typing(scene.user):
+    if scene.user is not None and scene.user["typing"]:
         scene.flags["typing"] = True
         scene.fact("Keyboard input keeps going", ("user", scene.user["id"]))
     if scene.user is not None and scene.user["doing"] == "sharing":  # user_now's offstage stage holds her then
@@ -534,7 +534,7 @@ def _quiet_keys(scene):
     recent = [e["input"] for e in scene.sensed if "input" in e and e["ts"] >= scene.now - READ_DWELL]
     if recent:
         return all(c.get("keys_10s", 0) == 0 for c in recent)
-    return scene.user is None or not typing(scene.user)
+    return scene.user is None or not scene.user["typing"]
 
 
 def _by_category(scene):
@@ -561,7 +561,7 @@ def _by_category(scene):
 
 def _typing(scene):
     user = scene.user
-    if user is None or not typing(user):
+    if user is None or not user["typing"]:
         return None
     return {"activity": "typing", "confidence": "user", "subject": None if scene.focus is None else scene.focus.get("app")}
 

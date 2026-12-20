@@ -26,7 +26,7 @@ REMOTE_KINDS = frozenset({"playback.started", "playback.ended", "playback.interr
                           "ui.ack", "ui.first_text", "trace.dropped"})
 # the motion lane's inputs, kept past the daily cap so trace_events shows what Spatial decided from
 REPLAY_INPUTS = frozenset({"spatial.began", "situation.observed", "motion.chooser", "motion.intent", "motion.input",
-                           "motion.clock", "motion.prefs", "motion.return", "motion.panel", "user.typing",
+                           "motion.prefs", "motion.return", "motion.panel", "user.typing",
                            "behavior.switches", "behavior.capabilities", "behavior.cancel_all", "interaction.preset",
                            "body.state"})
 LOCAL_PRODUCERS = ("agentd", "tts")  # tts: the speech relay's lines, written by agentd

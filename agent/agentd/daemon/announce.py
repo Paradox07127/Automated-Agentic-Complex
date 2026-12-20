@@ -24,7 +24,7 @@ TERMINAL = frozenset({"dispatch_done", "dispatch_returned", "dispatch_review", "
                       "session_failed", "task_expired", "task_interrupted", "reminder_set", "reminder_due",
                       "reminder_missed"})
 RITUAL_EVERY = 30.0  # seconds between checks for pending rituals the clock alone changed (see ritual_check)
-EXPIRE_EVERY = 60.0  # seconds between timeline expiries, which otherwise run only when records come in
+EXPIRE_EVERY = 60.0  # seconds between timeline expiries, which otherwise run only when the timeline opens
 JOB_REPORT_WITHIN = 24 * 3600.0  # seconds after a conversation job ends that she still tells its result
 # Announcement headlines by reply language code; "harness" (None) takes the Chinese ones.
 HEADLINES = {
@@ -112,7 +112,7 @@ class AnnounceMixin:
                 with FAILURES("timeline.expire"):
                     self.timeline.expire(self.clock())
             with FAILURES("summaries.tick"):
-                if summaries and not self.screen_paused(): summaries.tick()
+                if summaries: summaries.tick()
             with FAILURES("desk.tick"):
                 if self.desk is not None:
                     self.desk.tick()

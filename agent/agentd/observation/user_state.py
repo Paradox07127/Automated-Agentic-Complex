@@ -50,10 +50,10 @@ DIGITS = re.compile(r"\d+")
 
 
 def derive(events, inputs, scene, now):
-    focus = inputs.get("focus")
+    focus = inputs["focus"]
     hidden = focus is None or focus.get("app") == HIDDEN["app"]
     kind = None if hidden else category(focus)
-    counts = [e["input"] for e in (inputs.get("presence") or {}).get("inputs") or [] if "input" in e]
+    counts = [e["input"] for e in (inputs["presence"]["inputs"] if inputs["presence"] else []) if "input" in e]
     last = counts[-1] if counts else {}
     typed = [(e, gain) for e, gain in _typed(events) if now - e["ts"] <= TYPED_WINDOW]
     net = sum(gain for _, gain in typed)
@@ -76,14 +76,14 @@ def derive(events, inputs, scene, now):
             and not _errors(events, now) and not any(failed for _, failed in marks):
         state = "searching"
         evidence.append("switching")
-    elif mode != "away" and (inputs.get("dwell_s") or 0.0) >= IDLE_STILL and last.get("keys_60s") == 0 \
+    elif mode != "away" and (inputs["dwell_s"] or 0.0) >= IDLE_STILL and last.get("keys_60s") == 0 \
             and last.get("scrolls_30s") == 0:
         state = "idle"
         evidence.append("still")
-    task = scene.get("interpreted")
+    task = scene["interpreted"]
     if blocker is None and task is not None and task["state"] == "blocked":
         blocker = task["title"][:BLOCKER_MAX]
-    return {"mode": mode, "state": state, "thread": _thread(events, focus, hidden) or scene.get("subject"),
+    return {"mode": mode, "state": state, "thread": _thread(events, focus, hidden) or scene["subject"],
             "on_mind": _on_mind(events, focus, kind, now), "blocker": blocker, "evidence": evidence}
 
 
@@ -91,7 +91,7 @@ def _mode(scene, inputs, focus, hidden, kind, typed):
     """(mode, the code of the rule that named it or None)."""
     mode = MODE[scene["activity"]]
     host = None if hidden else focus.get("url_host") or (
-        (inputs.get("page") or {}).get("url_host") if kind == "browsing" else None)
+        (inputs["page"] or {}).get("url_host") if kind == "browsing" else None)
     if mode in RELAX_MODES and _host_in(host, RELAX_HOSTS):
         return "relaxing", "relax_host"
     if mode in RELAX_MODES and kind == "media" and not typed:
@@ -137,7 +137,7 @@ def _errors(events, now):
 def _outcomes(inputs, scene, now):
     """[(ts, failed)] of the session failures and successes in ERROR_WINDOW, oldest first; a build_failed scene that
     no session failure explains is one failure now."""
-    marks = sorted((e["ts"], e["kind"] in FAILURE_EVENTS) for e in inputs.get("events") or []
+    marks = sorted((e["ts"], e["kind"] in FAILURE_EVENTS) for e in inputs["events"]
                    if (e["kind"] in FAILURE_EVENTS or e["kind"] == SUCCESS) and now - e["ts"] <= ERROR_WINDOW)
     if scene["activity"] == "build_failed" and not any(failed for _, failed in marks):
         marks.append((now, True))
