@@ -143,6 +143,8 @@ async def _rpc(pid, payload, current):
 def request(pid, payload, current):
     try:
         reply = asyncio.run(_rpc(pid, payload, current))
+    except TimeoutError:
+        raise Refused("editor_timeout") from None
     except (OSError, ValueError, RuntimeError):
         raise Refused("editor_required") from None
     if not current():

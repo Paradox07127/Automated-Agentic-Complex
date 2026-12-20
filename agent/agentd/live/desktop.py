@@ -402,7 +402,8 @@ def mentioned(view, goal, lines=False):
     """A local name from the request, a whole label (or with lines, one of its lines), may correct a loose explanation,
     never break a tie."""
     query = canonical(goal or "")
-    return [c for c in controls(view) if c.role in _PRESS and c.rect and
+    # One scrolled out of view, without bounds, is still named.
+    return [c for c in controls(view) if c.role in _PRESSED | _ROWS and
             any(name and name in query for name in map(canonical, [c.label, c.label.replace("\\n", " "), *(
                 re.split(r"\\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]", c.label) if lines else ())]))]
 

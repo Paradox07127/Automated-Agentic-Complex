@@ -74,6 +74,7 @@ _MESSAGES = {
     "table_uncertain": ("没能核对表格的行列。请放大目标区域或提供原文。", "I couldn't verify the rows and columns. Zoom in or share the text.", "行と列を確認できません。表を拡大するか、原文を共有してください。"),
     "table_image": ("只能从画面估读，数字还没有核实。", "I can only estimate from the picture. I haven't verified the numbers.", "画像からの読み取りです。数字は未確認です。"),
     "editor_required": ("我现在只能指导。请在可信的编辑器窗口打开本机用户设置，并启用设置审阅扩展。", "I can only guide you. Open local user settings in a trusted window with Settings Review enabled.", "案内のみできます。信頼済みのウィンドウで設定確認の拡張機能を有効にしてユーザー設定を開いてください。"),
+    "editor_timeout": ("编辑器里的设置审阅扩展没有及时回应，我没有改动设置。请确认编辑器没有卡住，再试一次。", "The Settings Review extension in your editor didn't answer in time. I changed nothing. Check the editor isn't busy and try again.", "エディターの設定確認拡張機能が時間内に応答しませんでした。設定は変更していません。エディターが止まっていないか確認して、もう一度お試しください。"),
     "editor_invalid": ("没有可核对的设置改动。请检查设置名称、类型和相关扩展。", "I couldn't validate this change. Check the setting names, types and installed extensions.", "設定名、種類、拡張機能を確認してください。変更していません。"),
     "editor_changed": ("设置文件或选区有变化，已停止。请检查编辑器。", "The settings or selection changed. I stopped. Check the editor.", "設定や選択範囲が変わったため停止しました。エディターを確認してください。"),
     "editor_uncertain": ("未能确认保存结果，请在编辑器里检查。我不会重复提交。", "I couldn't verify the save. Check the editor. I won't submit it again.", "保存結果を確認できません。再実行せずに停止しました。エディターで確認してください。"),

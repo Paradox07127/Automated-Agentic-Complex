@@ -51,6 +51,16 @@ class StreamParsing(unittest.TestCase):
             with self.assertRaises(Refused):
                 resolve(command, frame, bad, "在 Draft reference 填入 ALPHA-42")
 
+    def test_a_named_tab_row_or_scrolled_out_control_counts_as_named(self):
+        from live.desktop import mentioned
+        hidden = dict(control("3", "AXButton", 0), bounds=None)
+        view = dict(elements=[control("1", "AXTab", 50), control("2", "AXRow", 100), hidden, control("4", "AXButton", 150)],
+                    tree="1 tab Billing\n2 row Invoices\n3 button Archive\n4 button Delete")
+        for goal, named in (("打开 Billing", "1"), ("open Invoices", "2"), ("点击 Archive", "3")):
+            self.assertEqual([c.id for c in mentioned(view, goal)], [named])
+        with self.assertRaisesRegex(Refused, "read_only"):
+            resolve(Command("click", ("Delete",), 1, 1), dict(width=800, height=520, bounds=BOUNDS), view, "点击 Archive")
+
     def test_a_field_value_is_bound_only_for_the_first_line_of_an_explicit_form(self):
         def first(line, **options):
             return next(Lines(14, 2, 900, 400, **options).feed(line, final=True))

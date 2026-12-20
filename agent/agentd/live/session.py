@@ -1229,9 +1229,19 @@ class LiveSessions:
                         session.frame(view["seq"], live.pixels, view["width"], view["height"],
                                       0 if view["screens"] else view["window_id"], view["captured_at"], view["views"])
                 threading.Thread(target=self._read, args=(live,), name="live-events", daemon=True).start()
+                backlog = live.backlog
+                # A stop typed meanwhile ends the cut turn and supersedes what was typed before it.
+                stop = next((i for i in reversed(range(len(backlog))) if backlog[i][0]["phase"] == "text" and
+                             stops(backlog[i][0]["text"].strip()) or
+                             backlog[i][0]["phase"] == "interrupt" and "input" not in backlog[i][0]), None)
                 if lost is not None and lost[0] is not None:
-                    self._take_up(live, lost[0])
-                backlog, live.backlog = live.backlog, None
+                    if stop is None:
+                        self._take_up(live, lost[0])
+                    else:
+                        backlog = backlog[stop + 1:]
+                        live.drop_queue()
+                        self._notice(live, "interrupted")
+                live.backlog = None
                 for data, egress in backlog:
                     try:
                         self._input(data, egress)

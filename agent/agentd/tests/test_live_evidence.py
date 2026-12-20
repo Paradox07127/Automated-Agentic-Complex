@@ -322,6 +322,18 @@ class ConsentAndEffects(unittest.TestCase):
                 link.plan({"unsupported": True}, "en")
             self.assertEqual(send.call_count, 1)
 
+    def test_an_editor_that_does_not_answer_in_time_is_told_apart_from_a_missing_one(self):
+        from live.turn import message
+
+        async def silent(pid, payload, current):
+            raise TimeoutError
+
+        with patch("live.editor._rpc", silent), self.assertRaisesRegex(Refused, "editor_timeout"):
+            editor.request(10, {"method": "describe"}, lambda: True)
+        for language in ("zh-Hans", "en", "ja"):
+            self.assertNotIn(message("editor_timeout", language),
+                             (message("editor_required", language), message("unavailable", language)))
+
 
 class ReadTable(unittest.TestCase):
     def rows(self):

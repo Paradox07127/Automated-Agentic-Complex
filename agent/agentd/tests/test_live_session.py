@@ -1574,6 +1574,34 @@ class ReconnectTest(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: question in fresh.texts))
         self.assertFalse(s.live._live.queued)
 
+    def reconnected_after(self, s, texts, asked=True):
+        """The new connection and the notices since the loss, once texts typed while it reconnects were replayed."""
+        gate = threading.Event()
+        opened = self.connections(s, gate)
+        self.acting(s).asked = asked
+        s.provider.emit(Ended("connection_lost"), wait=False)
+        self.assertTrue(support.wait_for(lambda: s.live.state()["phase"] == "reconnecting"))
+        since = len(s.events)
+        for text in texts:
+            self.assertEqual(s.live.input(dict(phase="text", session_id=s.session, mode="auto", text=text), None)[0], 200)
+        gate.set()
+        self.assertTrue(support.wait_for(lambda: opened and (s.live._live is None or s.live._live.backlog is None)))
+        with s.live._lock:
+            pass
+        return opened[0], [d["code"] for e, d in s.events[since:] if e == "live.notice"]
+
+    def test_a_stop_typed_while_it_reconnects_drops_the_cut_request_and_what_came_before_it(self):
+        s = self.stream()
+        fresh, notices = self.reconnected_after(s, ["把标题改成你好", "停下"])
+        self.assertFalse(support.wait_for(lambda: fresh.texts, timeout=.5))
+        self.assertEqual((notices, s.live._live.turn), (["interrupted"], None))
+
+    def test_a_stop_typed_while_it_reconnects_ends_only_the_act_it_cut_before_asking(self):
+        s = self.stream()
+        fresh, notices = self.reconnected_after(s, ["停下"], asked=False)
+        self.assertEqual((s.live.state()["on"], s.live.state()["ended"], notices), (True, None, ["interrupted"]))
+        self.assertIsNone(s.live._live.turn)
+
     def test_an_end_for_another_reason_is_not_reconnected(self):
         s = self.stream()
         opened = self.connections(s)
