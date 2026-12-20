@@ -333,6 +333,42 @@ class SeatRouteTest(unittest.TestCase):
         self.assertEqual((self.server.card_table.game, self.causes()[-1], self.armed()), (None, "leave", []))
         self.assertEqual(len(self.server.registry.intents_since(0)), sent)
 
+    def left_by_switch(self):
+        """The game is gone, its leave went out once and the table room was closed."""
+        self.assertEqual((self.server.card_table.game, self.causes(), self.armed()), (None, ["start", "leave"], []))
+        self.assertEqual([{k: v for k, v in data.items() if k not in ("seq", "request_id")} for data in self.rooms()],
+                         [OPEN, {"close": True}])
+        self.assertEqual([e["attrs"]["reason"] for e in self.traced("scene.room")], ["start", "leave"])
+
+    def test_switching_her_to_another_character_leaves_the_game(self):
+        support.enable_plugins(self, "card_game")
+        self.server.character = "aster"
+        self.step("/play/blackjack/start")
+        self.receipt()
+        self.assertTrue(self.server.set_character("birch"))
+        self.left_by_switch()
+
+    def test_preparing_a_character_switch_leaves_the_game(self):
+        support.enable_plugins(self, "card_game")
+        self.server.character = "aster"
+        self.step("/play/blackjack/start")
+        self.receipt()
+        status, opened = self.server.prepare_switch("birch")
+        self.assertEqual(status, 200, opened)
+        self.left_by_switch()
+        self.assertEqual(self.server.commit_switch(opened["switch_id"])[0], 200)
+        self.assertEqual(self.causes(), ["start", "leave"])
+
+    def test_a_game_started_while_a_switch_is_open_is_left_at_its_commit(self):
+        support.enable_plugins(self, "card_game")
+        self.server.character = "aster"
+        status, opened = self.server.prepare_switch("birch")
+        self.assertEqual(status, 200, opened)
+        self.step("/play/blackjack/start")
+        self.receipt()
+        self.assertEqual(self.server.commit_switch(opened["switch_id"])[0], 200)
+        self.left_by_switch()
+
     def test_a_receipt_that_lands_before_the_start_route_returns_begins_the_game(self):
         support.enable_plugins(self, "card_game")
         opened = Seat.open_table

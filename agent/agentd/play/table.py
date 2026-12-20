@@ -84,12 +84,13 @@ class Table:
         return body, rev
 
     def leave(self, game=None):
-        """Leaves the current game, or only game when given."""
+        """Leaves the current game, or only game when given; beside the body, the rev of the step that left it, or the
+        last rev when nothing was left."""
         with self._lock:
-            if game is None or self.game is game:
+            if self.game is not None and (game is None or self.game is game):
                 self.game = None
                 self._arm()
-            return self._body()
+            return self._body(), self._armed
 
     def _game(self):
         if self.game is None:

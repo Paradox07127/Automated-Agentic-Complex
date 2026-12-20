@@ -5,6 +5,7 @@ import secrets
 import threading
 import uuid
 
+from api.play import leave_table
 from brain import persona
 from character_library import PackageError, package_failure
 from daemon.error_record import exception_detail
@@ -112,9 +113,10 @@ class CharacterSwitchMixin:
         return mouth
 
     def _switch_cut(self):
-        """A character switch ends the turn: its line, and its speech as `speech_cancelled` / superseded.
-        Returns the new turn_generation."""
+        """A character switch ends the turn: its line, and its speech as `speech_cancelled` / superseded; and she leaves
+        the card table. Returns the new turn_generation."""
         self.live.stop("character_switch")
+        leave_table(self, "leave")
         return self._cut("switch")[1]
 
     def motion_chooser(self, cid):
@@ -203,6 +205,10 @@ class CharacterSwitchMixin:
                 self.switch = None
         # Written: the switch is committed, so a step failing from here is logged and the commit still answers 200.
         # Keep ticks paused until the new chooser is installed and the old foreground runtime is detached.
+        try:
+            leave_table(self, "leave")  # a game started while the switch was open
+        except Exception as error:
+            LOG.error("character switch to %s: leaving the card table failed: %s", cid, exception_detail(error))
         try:
             self.retire_foreground()
         except Exception as error:
@@ -368,12 +374,7 @@ class CharacterSwitchMixin:
             self.live.stop("hidden")
             self.guide.clear("hidden")
             if getattr(self, "card_seat", None) is not None:
-                self.card_seat.close_table("hidden")
-                if getattr(self, "card_director", None) is not None:
-                    self.card_director.step(None, lambda: False)
-                if self.card_table.game is not None:
-                    self.card_table.leave()
-                    self.feed.publish("blackjack", {"cause": "leave", "game": None})
+                leave_table(self, "hidden")
         if hiding and self.capture is not None:
             self.capture.withdraw("paused")
         return dict(self.avatar)

@@ -287,7 +287,7 @@ class PlayRoutesTest(unittest.TestCase):
         second = table.game
         play_api._opened(self.server, first, False)
         self.assertIsNone(table.begin(first))
-        self.assertIsNotNone(table.leave(first)["game"])
+        self.assertIsNotNone(table.leave(first)[0]["game"])
         self.assertIs(table.game, second)
         self.assertEqual(self.causes(), [])
 
@@ -300,6 +300,21 @@ class PlayRoutesTest(unittest.TestCase):
         timer.fn(*timer.args)
         self.assertEqual(self.call("GET", "/play/blackjack"), (200, {"game": None}))
         self.assertEqual(self.causes(), ["start", "leave"])
+
+    def test_a_timer_step_taken_before_a_leave_is_not_published_after_it(self):
+        support.enable_plugins(self, "card_game")
+        start(self.server)
+        table, left = self.server.card_table, []
+        stepped = table.stepped
+
+        def late(body, cause, rev):  # the timer's thread, after Table._expire let go of its lock
+            left.append(self.call("POST", "/play/blackjack/leave"))
+            stepped(body, cause, rev)
+        table.stepped = late
+        self.expire()
+        self.assertEqual(left, [(200, {"game": None})])
+        self.assertEqual(self.causes(), ["start", "leave"])
+        self.assertEqual(self.feed()[-1]["game"], None)
 
     def test_an_illegal_action_is_refused_and_changes_nothing(self):
         support.enable_plugins(self, "card_game")

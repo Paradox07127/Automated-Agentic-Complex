@@ -2,6 +2,7 @@
 import copy
 import importlib.util
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -211,6 +212,46 @@ class StoreTest(Scratch):
         self.assertFalse((root / ID).exists())
         self.assertEqual(json.loads((root / "state.json").read_text(encoding="utf-8")), {})
         self.assertFalse(store.remove(ID))
+
+    def test_a_remove_between_the_table_s_list_and_its_read_of_an_entry_is_no_error(self):
+        root = self.tmp / "state" / "plugins"
+        package(root / ID)
+        package(root / "bob.other", changed(id="bob.other"))
+        store = self.store()
+        entry = store._entry
+
+        def raced(*args, _once=[True]):  # another HTTP thread's DELETE lands as the table reads its first entry
+            if _once and _once.pop():
+                store.remove("bob.other")
+            return entry(*args)
+        store._entry = raced
+        self.assertEqual([e["id"] for e in store.entries()], [ID, "bob.other"])
+        self.assertEqual([e["id"] for e in store.entries()], [ID])
+
+    def test_a_linked_package_folder_is_removed_as_a_link(self):
+        root = self.tmp / "state" / "plugins"
+        root.mkdir(parents=True)
+        elsewhere = package(self.tmp / "elsewhere" / ID)
+        if sys.platform == "win32":  # a symlink needs a privilege there; a junction does not
+            import _winapi
+            _winapi.CreateJunction(str(elsewhere), str(root / ID))
+        else:
+            (root / ID).symlink_to(elsewhere, target_is_directory=True)
+        store = self.store()
+        self.assertTrue(store.remove(ID))
+        self.assertFalse(os.path.lexists(root / ID))
+        self.assertTrue((elsewhere / "plugin.json").is_file())  # only the link goes
+        self.assertEqual((store.installed(ID), store.entries(), json.loads((root / "state.json").read_text(encoding="utf-8"))),
+                         (None, [], {}))
+
+    def test_a_remove_that_fails_on_disk_keeps_the_package_listed(self):
+        store = self.store()
+        store.confirm(store.stage(package(self.tmp / "src"))["token"])
+        with patch("plugins.store.shutil.rmtree", side_effect=PermissionError("in use")):
+            with self.assertRaises(PermissionError):
+                store.remove(ID)
+        self.assertEqual(([e["id"] for e in store.entries()], store.values(ID)), ([ID], {"target": "zh-Hans"}))
+        self.assertTrue(store.remove(ID))
 
     def test_garbage_state_reads_as_defaults(self):
         root = self.tmp / "state" / "plugins"

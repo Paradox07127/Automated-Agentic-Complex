@@ -181,11 +181,16 @@ class UserPlugins:
         return staged is not None
 
     def remove(self, plugin_id):
-        """Deletes an installed package and its state; False when none has that id."""
+        """Deletes an installed package and its state; False when none has that id. A failure on disk keeps it listed."""
         with self._lock:
-            if self._installed.pop(plugin_id, None) is None:
+            if plugin_id not in self._installed:
                 return False
-            shutil.rmtree(self.root / plugin_id)
+            folder = self.root / plugin_id
+            if os.path.islink(folder) or os.path.isjunction(folder):  # rmtree refuses a link; only the link goes
+                os.unlink(folder)
+            else:
+                shutil.rmtree(folder)
+            del self._installed[plugin_id]
             del self._state[plugin_id]
             self._write()
         return True
@@ -207,23 +212,29 @@ class UserPlugins:
 
     def installed(self, plugin_id):
         """The Loaded package of an installed id, or None."""
-        return self._installed.get(plugin_id)
+        with self._lock:
+            return self._installed.get(plugin_id)
 
     def values(self, plugin_id):
         """Its current settings values by key."""
-        return dict(self._state[plugin_id]["settings"])
+        with self._lock:
+            return dict(self._state[plugin_id]["settings"])
 
     def on(self, plugin_id):
         """Whether it runs: it loaded, its switch is on and every `requires` item has a part that runs."""
-        found = self._installed.get(plugin_id)
-        return found is not None and found.manifest is not None and self._state[plugin_id]["on"] \
-            and not _unmet(found.manifest)
+        with self._lock:
+            found, record = self._installed.get(plugin_id), self._state.get(plugin_id)
+        return found is not None and found.manifest is not None and record["on"] and not _unmet(found.manifest)
 
     def entry(self, plugin_id):
-        return self._entry(plugin_id, self._installed[plugin_id], self._state[plugin_id])
+        with self._lock:
+            found, record = self._installed[plugin_id], self._state[plugin_id]
+        return self._entry(plugin_id, found, record)
 
     def entries(self):
-        return [self.entry(plugin_id) for plugin_id in sorted(self._installed)]
+        with self._lock:
+            rows = [(plugin_id, self._installed[plugin_id], self._state[plugin_id]) for plugin_id in sorted(self._installed)]
+        return [self._entry(*row) for row in rows]
 
     def _entry(self, plugin_id, found, record):
         """Its GET /plugins entry."""

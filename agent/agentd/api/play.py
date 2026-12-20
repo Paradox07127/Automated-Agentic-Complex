@@ -31,10 +31,7 @@ def route(h, method, path):
                 and (begun := table.begin(game)) is not None:
             _stepped(server, begun[0], "start", begun[1])
     elif path == "/play/blackjack/leave":
-        h._json(200, table.leave())
-        h.server.feed.publish("blackjack", {"cause": "leave", "game": None})
-        director(h.server).step(None, lambda: False)
-        seat(h.server).close_table("leave")
+        h._json(200, leave_table(h.server, "leave"))
     elif path == "/play/blackjack/receipts":
         payload = h.body_or_none()
         if not valid_receipt(payload):
@@ -114,18 +111,33 @@ def _stepped(server, body, cause, rev):
         seat(server).close_table("game_end")
 
 
+def leave_table(server, reason, game=None):
+    """Leaves the current game, or only game when given: its leave goes out unless a later step went out first, so a
+    step a table timer took before the leave is dropped; then her table's beats end and the room closes for reason
+    (Seat.close_table's). Nothing more when another game holds the table. The table's body."""
+    body, rev = server.card_table.leave(game)
+    if body["game"] is not None:
+        return body
+    with _published:
+        if rev > getattr(server, "card_rev", 0):
+            server.card_rev = rev
+            server.feed.publish("blackjack", {"cause": "leave", "game": None})
+    if getattr(server, "card_director", None) is not None:
+        server.card_director.step(None, lambda: False)
+    if getattr(server, "card_seat", None) is not None:
+        server.card_seat.close_table(reason)
+    return body
+
+
 def _opened(server, game, ok):
     """The open of game's table was answered: she sits, so its first round starts; else, as the desktop table is the only
     place to play, game is left. Nothing when another game replaced it or it was left."""
-    table = server.card_table
     if ok:
-        begun = table.begin(game)
+        begun = server.card_table.begin(game)
         if begun is not None:
             _stepped(server, begun[0], "start", begun[1])
-    elif table.game is game:
-        table.leave(game)
-        server.feed.publish("blackjack", {"cause": "leave", "game": None})
-        director(server).step(None, lambda: False)
+    else:
+        leave_table(server, "leave", game)
 
 
 def _bought(server, relic):
