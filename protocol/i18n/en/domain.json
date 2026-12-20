@@ -88,7 +88,6 @@
       "handle_required": "The app didn’t approve the request",
       "not_implemented": "This platform doesn’t support this action yet",
       "no_cwd": "No working folder was given, so the task can’t be assigned",
-      "no_memory_dispatch": "Tasks can’t be assigned in incognito chat: the chat would stay in the external AI Engine’s records",
       "no_reminder_time": "Couldn’t identify a reminder time or content; specify the time and task clearly and try again",
       "no_commitments": "Creating reminders isn’t supported yet",
       "invalid_text": "The text is empty or too long; edit it and try again",

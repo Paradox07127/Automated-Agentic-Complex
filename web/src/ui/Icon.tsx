@@ -67,7 +67,6 @@ export type IconName =
   | 'g-chat'
   | 'g-rename'
   | 'g-window'
-  | 'g-nomem'
   | 'g-file'
   | 'g-memory'
   | 'g-task'

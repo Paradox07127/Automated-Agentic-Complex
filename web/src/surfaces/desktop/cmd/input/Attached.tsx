@@ -106,7 +106,7 @@ export function Attached({ attachment: a, typed, sending, onDrop, onSend }: Atta
       </div>
       {request && (
         <div className={styles.preview}>
-          <span className={styles.label}>{request.noMemory ? t('quickInput.sendToNoMemory') : action === 'remember' ? t('quickInput.sendToRemember') : t('quickInput.sendTo')}</span>
+          <span className={styles.label}>{action === 'remember' ? t('quickInput.sendToRemember') : t('quickInput.sendTo')}</span>
           <pre className={styles.text} data-say-preview="">
             {request.text}
           </pre>

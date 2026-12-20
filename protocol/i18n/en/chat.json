@@ -34,7 +34,6 @@
   },
   "composer": {
     "noAttach": "{{reason}}; files can’t be attached",
-    "noMemFiles": "Files can’t be attached while “Off the Record” is on",
     "archived": "Archived chat",
     "restore": "Restore Chat",
     "tooLong": "Messages can be at most {{max}} characters. Please shorten it and send again.",
@@ -48,12 +47,8 @@
     "notAttachedWhy_other": "{{count}} files couldn’t be attached: {{reason}}",
     "addFile": "Add File or Image",
     "attachLook": "Include Read My Screen",
-    "noMem": "Off the Record",
-    "noMemWithFiles": "“Off the Record” can’t be turned on with files attached",
-    "noMemMic": "Voice input isn’t available while “Off the Record” is on",
     "removeFile": "Remove {{name}}",
     "removeLook": "Remove Read My Screen",
-    "cancelNoMem": "Turn Off “Off the Record”",
     "kernelNotReady": "AI Engine Not Ready",
     "kernelNameNotReady": "{{name}} isn’t ready",
     "kernelLink": "Settings › AI Engine",
@@ -72,8 +67,7 @@
   },
   "send": {
     "attachFailed": "Couldn’t attach the files: {{reason}}",
-    "scopeGone": "The work folder is no longer available and wasn’t included in this message",
-    "readOnly": "This reply is read-only and won’t be saved to chat history or memory"
+    "scopeGone": "The work folder is no longer available and wasn’t included in this message"
   },
   "command": {
     "remindAt": "Reminder set: “{{text}}” at {{time}}",
@@ -82,7 +76,6 @@
     "remindLater": "Reminder set: “{{text}}”",
     "skipped": {
       "paused": "Memory is paused; not recorded",
-      "no_memory": "“Off the Record” is on; not recorded",
       "no_memory_store": "No memory store is set up; not recorded"
     },
     "exists": "This is already in memory",
@@ -268,7 +261,6 @@
     "no_task": "No task is running",
     "ambiguous_task": "Several tasks are running; pick the one to stop on the Tasks page",
     "no_cwd": "No work folder: choose a folder in the chat or its access scope first",
-    "no_memory_dispatch": "Tasks can’t be assigned while “Off the Record” is on",
     "no_pending_approval": "No approvals are waiting",
     "ambiguous_approval": "Several approval cards are waiting; deny on the card itself",
     "scope_changed": "The work folder changed or is unavailable",

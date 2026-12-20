@@ -85,7 +85,6 @@ describe('selection actions', () => {
     expect(say).toHaveBeenCalledWith({
       text: '这段什么意思',
       attachWindow: false,
-      noMemory: false,
       surface: 'quick_input',
       quote: { text: SELECTION.text, app: '备忘录' },
     });
@@ -103,7 +102,7 @@ describe('selection actions', () => {
     const again = within(dropped.dialog).getByRole('textbox');
     fireEvent.change(again, { target: { value: '你好' } });
     await flush(async () => fireEvent.keyDown(again, { key: 'Enter' }));
-    expect(dropped.say).toHaveBeenCalledWith({ text: '你好', attachWindow: false, noMemory: false, surface: 'quick_input' });
+    expect(dropped.say).toHaveBeenCalledWith({ text: '你好', attachWindow: false, surface: 'quick_input' });
   });
 
   it('✕ discards the selection and nothing is sent', async () => {
@@ -130,7 +129,7 @@ describe('quick input scope', () => {
     const box = within(dialog).getByRole('textbox');
     fireEvent.change(box, { target: { value: '这两份讲了什么' } });
     await flush(async () => fireEvent.keyDown(box, { key: 'Enter' }));
-    expect(say).toHaveBeenCalledWith({ text: '这两份讲了什么', attachWindow: false, noMemory: false, scopeId: 's1', surface: 'quick_input' });
+    expect(say).toHaveBeenCalledWith({ text: '这两份讲了什么', attachWindow: false, scopeId: 's1', surface: 'quick_input' });
   });
 
   it('✕ on the scope sends without it', async () => {
@@ -140,6 +139,6 @@ describe('quick input scope', () => {
     const box = within(dialog).getByRole('textbox');
     fireEvent.change(box, { target: { value: '你好' } });
     await flush(async () => fireEvent.keyDown(box, { key: 'Enter' }));
-    expect(say).toHaveBeenCalledWith({ text: '你好', attachWindow: false, noMemory: false, surface: 'quick_input' });
+    expect(say).toHaveBeenCalledWith({ text: '你好', attachWindow: false, surface: 'quick_input' });
   });
 });

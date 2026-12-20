@@ -33,7 +33,7 @@ function withCommands() {
 
 describe('window attachment', () => {
   it('dropSay looks at the window instead of attaching the current one', () => {
-    const r = dropSay({ text: '这是什么', attachWindow: true, noMemory: false }, WINDOW);
+    const r = dropSay({ text: '这是什么', attachWindow: true }, WINDOW);
     expect(r.lookWindow).toEqual({ windowId: 77, pid: 123 });
     expect(r.attachWindow).toBe(false);
     expect(r.text).toBe('这是什么');
@@ -57,7 +57,7 @@ describe('window attachment', () => {
     render(<QuickInput kind="capsule" role="她" autoFocus={false} look attachment={WINDOW} surface="quick_input" onClose={() => {}} />);
     expect(screen.queryByRole('button', { name: '附上当前窗口' })).toBeNull();
     await flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
-    expect(say).toHaveBeenCalledWith({ text: '请查看当前窗口', attachWindow: false, noMemory: false, lookWindow: { windowId: 77, pid: 123 }, surface: 'quick_input' });
+    expect(say).toHaveBeenCalledWith({ text: '请查看当前窗口', attachWindow: false, lookWindow: { windowId: 77, pid: 123 }, surface: 'quick_input' });
   });
 
   describe('重新检测 after a kernel failure sends what the box holds now', () => {
@@ -71,7 +71,7 @@ describe('window attachment', () => {
       render(<Box />);
       fireEvent.change(screen.getByRole('textbox'), { target: { value: '这是什么' } });
       await flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
-      expect(say.mock.calls[0]![0]).toMatchObject({ text: '这是什么', lookWindow: { windowId: 77, pid: 123 }, noMemory: false });
+      expect(say.mock.calls[0]![0]).toMatchObject({ text: '这是什么', lookWindow: { windowId: 77, pid: 123 } });
       return say;
     }
     const recheck = () => flush(async () => fireEvent.click(screen.getByRole('button', { name: '重试发送' })));

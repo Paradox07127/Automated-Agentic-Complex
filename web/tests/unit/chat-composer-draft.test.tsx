@@ -65,23 +65,10 @@ describe('composer keeps the draft until the line is taken', () => {
     send();
     await waitFor(() => expect(onSend).toHaveBeenCalledTimes(2));
     expect(onSend.mock.calls[1]).toEqual(onSend.mock.calls[0]);
-    expect(onSend.mock.calls[0]![1]).toEqual({ look: true, no_memory: false, files: [{ handle: 'h-1', displayName: '销量.csv' }] });
+    expect(onSend.mock.calls[0]![1]).toEqual({ look: true, files: [{ handle: 'h-1', displayName: '销量.csv' }] });
     await waitFor(() => expect(box().value).toBe(''));
     // The composer hands the files over; the scope is made after the user agrees, not here.
     expect(scopes).toEqual([]);
-  });
-
-  it('a declined 这句不记 send still says no_memory the second time', async () => {
-    const answers: SendResult[] = ['kept', 'sent'];
-    const onSend = vi.fn(async (_text: string, _options: SendOptions) => answers.shift()!);
-    render(<Composer {...props({ onSend, topicId: 'keep-b' })} />);
-    flag('此轮不记录');
-    type('只说一次');
-    send();
-    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
-    send();
-    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(2));
-    expect(onSend.mock.calls[1]![1]).toEqual({ look: false, no_memory: true });
   });
 
   it('a sent line clears only the draft it left, even after another topic was opened', async () => {
@@ -133,17 +120,6 @@ describe('a finished pick, drop or paste goes to the draft that asked for it', (
     expect(screen.queryByText('销量.csv')).toBeNull();
     rerender(<Composer {...props({ topicId: 'pick-a' })} />);
     expect(screen.getByText('销量.csv')).toBeTruthy();
-  });
-
-  it('a file that arrives after 此轮不记录 was turned on stays out, and the note says why', async () => {
-    let done: (h: PickedHandle) => void = () => {};
-    pickFrom([() => new Promise((r) => (done = r))]);
-    render(<Composer {...props({ topicId: 'pick-c' })} />);
-    attach();
-    flag('此轮不记录');
-    await act(async () => done({ handle: 'h-1', displayName: '销量.csv' }));
-    expect(screen.queryByText('销量.csv')).toBeNull();
-    expect(screen.getByText('开启「此轮不记录」时不可附带文件', { selector: 'p' })).toBeTruthy();
   });
 
   it('a pasted image over 5 MiB is not read; a small one is', async () => {

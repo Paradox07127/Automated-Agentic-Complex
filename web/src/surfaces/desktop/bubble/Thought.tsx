@@ -29,7 +29,6 @@ export function Thought({ thought: shown }: { thought: PresenceThought }) {
       r = await getBridge().desktop.say({
         text,
         attachWindow: false,
-        noMemory: false,
         surface: 'thought_offer',
         replyTo: { kind: 'thought', id: at },
       });

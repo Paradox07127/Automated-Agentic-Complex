@@ -64,14 +64,12 @@ def route(h, method, path):
         if conversation and conversation[2] == 'messages' and method == 'POST':
             answered = None
             with server._switch_lock:
-                if 'reply_to' not in body and ('text' not in body or set(body) - {'text', 'look', 'no_memory', 'scope_id', 'quote_turn'} or not say_text(body.get('text'), MAX_MESSAGE)):
+                if 'reply_to' not in body and ('text' not in body or set(body) - {'text', 'look', 'scope_id', 'quote_turn'} or not say_text(body.get('text'), MAX_MESSAGE)):
                     raise ValueError('invalid_text')
                 if 'reply_to' not in body:
-                    for key in ('look', 'no_memory'):
-                        if key in body and not isinstance(body[key], bool): raise ValueError('invalid_' + key)
+                    if 'look' in body and not isinstance(body['look'], bool): raise ValueError('invalid_look')
                     if 'scope_id' in body:
                         if not isinstance(body['scope_id'], str) or not 1 <= len(body['scope_id']) <= 128: raise ValueError('invalid_scope_id')
-                        if body.get('no_memory'): raise ValueError('temporary_scope_not_allowed')
                 ident = conversation[1]
                 item = store.get(ident)
                 if item is None: raise ValueError('unknown_conversation')
@@ -94,7 +92,6 @@ def route(h, method, path):
                     answered = controller.interactions.record_answer(card['request_id'], target['revision'], body['answers'])
                 else:
                     options = {'look': body['look']} if 'look' in body else {}
-                    if 'no_memory' in body: options['remember'] = not body['no_memory']
                     if 'scope_id' in body: options['scope_id'] = body['scope_id']
                     if 'quote_turn' in body:
                         quote = body['quote_turn']

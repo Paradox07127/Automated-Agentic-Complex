@@ -223,7 +223,7 @@ export type SaySurface = 'quick_input' | 'bubble_reply' | 'thought_offer';
 export interface SayRequest {
   text: string;
   attachWindow: boolean;
-  noMemory: boolean;
+  noMemory?: boolean;
   /** A `POST /agent/scopes` scope the turn may read. */
   scopeId?: string;
   surface?: SaySurface;

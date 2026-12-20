@@ -152,7 +152,7 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.assertEqual(task_db.execute("SELECT COUNT(*) FROM task_events WHERE task_id='chat'").fetchone()[0], 0)
         self.assertIsNotNone(tasks.get('coding'))
 
-    def test_send_passes_scope_id_and_rejects_bad_or_temporary_scope(self):
+    def test_send_passes_scope_id_and_rejects_a_bad_one(self):
         item = self.conversations()[0]
         path = '/conversations/' + item['id'] + '/messages'
         self.server.say = Mock(return_value=(202, {'line_id': 'line-1'}))
@@ -160,8 +160,6 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.server.say.assert_called_once_with('汇总一下', conversation_id=item['id'], scope_id='scope-1')
         for value in (5, 'x' * 129, ''):
             self.assertEqual(self.request('POST', path, {'text': 't', 'scope_id': value}), (400, {'error': 'invalid_scope_id'}))
-        self.assertEqual(self.request('POST', path, {'text': 't', 'no_memory': True, 'scope_id': 'scope-1'}),
-                         (400, {'error': 'temporary_scope_not_allowed'}))
         self.assertEqual(self.server.say.call_count, 1)
 
     def test_owned_session_management_persists_and_prevents_resurrection(self):

@@ -115,7 +115,7 @@ describe('the bubble', () => {
       fireEvent.keyDown(box, { key: 'Enter' });
     });
     expect(say).toHaveBeenCalledTimes(1);
-    expect(say).toHaveBeenCalledWith({ text: '把测试结果整理成三条', attachWindow: false, noMemory: false, surface: 'quick_input' });
+    expect(say).toHaveBeenCalledWith({ text: '把测试结果整理成三条', attachWindow: false, surface: 'quick_input' });
   });
 
   it('a thought shown once does not come back on a new page', async () => {
@@ -309,7 +309,6 @@ describe('the bubble’s thought and acts', () => {
     expect(say).toHaveBeenCalledWith({
       text: '是同一个',
       attachWindow: false,
-      noMemory: false,
       surface: 'bubble_reply',
       replyTo: { kind: 'thought', id: 't1' },
     });

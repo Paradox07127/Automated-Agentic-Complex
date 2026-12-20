@@ -83,7 +83,7 @@ describe('看一眼屏幕 needs screenshot sharing', () => {
     fireEvent.click(look);
     fireEvent.change(screen.getByLabelText('消息'), { target: { value: '看看这个' } });
     fireEvent.keyDown(screen.getByRole('textbox', { name: '消息' }), { key: 'Enter' });
-    expect(onSend).toHaveBeenLastCalledWith('看看这个', { look: false, no_memory: false });
+    expect(onSend).toHaveBeenLastCalledWith('看看这个', { look: false });
   });
 });
 

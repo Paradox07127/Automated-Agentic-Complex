@@ -28,8 +28,8 @@ class RegistryOfferTests(integration.IntegrationFixture):
                                        side=side)
 
     def offered(self):
-        """Tool names each kind of turn offers: actions (typing), embodied_only (a gift), read_only (a side turn),
-        remember_off and background."""
+        """Tool names each kind of turn offers: actions (typing), embodied_only (a gift), read_only (a side turn)
+        and background."""
         self.desktop_on()
         scope = self.scope_id()
         names = lambda: [d['name'] for d in self.definitions[-1]]
@@ -37,7 +37,6 @@ class RegistryOfferTests(integration.IntegrationFixture):
         self.line('整理资料', scope_id=scope); result['actions'] = names()
         self.prepare('gift-1', 'gift'); result['embodied_only'] = names()
         self.prepare('side-1', 'text', side=True); result['read_only'] = names()
-        self.line('查一下资料', no_memory=True); result['remember_off'] = names()
         job = self.controller.submit_job('核对', '核对资料', '只核对资料', scope)
         deadline = time.monotonic() + 3
         while self.controller.jobs.store.get(job['job_id'])['state'] in ('queued', 'running'):
@@ -53,7 +52,6 @@ class RegistryOfferTests(integration.IntegrationFixture):
         acting = {*DESKTOP, *EMBODIED, *ORCHESTRATION, 'memory_propose'}
         for mode in ('read_only', 'background'):
             self.assertEqual(acting & set(offered[mode]), set(), mode)
-        self.assertEqual(set(ORCHESTRATION) & set(offered['remember_off']), set())
         # a gift offers what typing does that its mode allows
         self.assertEqual(offered['embodied_only'], [n for n in offered['actions'] if 'embodied_only' in BUILTIN[n].modes])
         self.assertLessEqual(set(DESKTOP) | set(EMBODIED) | set(ORCHESTRATION), set(offered['actions']))

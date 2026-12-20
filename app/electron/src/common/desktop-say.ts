@@ -15,7 +15,7 @@ export interface SayRequest {
 export type SayResult = { ok: true } | { ok: false; reason: 'agentd' } | { ok: false; reason: 'kernel' | 'rejected'; status: number; code?: string };
 
 const SURFACES = new Set(['quick_input', 'bubble_reply', 'thought_offer']);
-const ARGS = '{text, attachWindow, noMemory, scopeId?, surface?, quote?, replyTo?, lookWindow?, readUrl?}';
+const ARGS = '{text, attachWindow, noMemory?, scopeId?, surface?, quote?, replyTo?, lookWindow?, readUrl?}';
 
 /** agentd's `/say` takes 1–2000 characters once its surrounding whitespace is off (`say_text`). */
 const sayable = (t: unknown): t is string => typeof t === 'string' && t.trim() !== '' && [...t.trim()].length <= 2000;
@@ -24,8 +24,8 @@ const whole = (v: unknown, max: number): v is number => typeof v === 'number' &&
 export function parseSay(arg: unknown): SayRequest {
   const r = asObject(arg);
   const bad = () => new BridgeFailure('invalid_args', ARGS);
-  if (!r || !sayable(r.text) || typeof r.attachWindow !== 'boolean' || typeof r.noMemory !== 'boolean') throw bad();
-  const out: SayRequest = { text: r.text, attachWindow: r.attachWindow, noMemory: r.noMemory };
+  if (!r || !sayable(r.text) || typeof r.attachWindow !== 'boolean' || (r.noMemory != null && typeof r.noMemory !== 'boolean')) throw bad();
+  const out: SayRequest = { text: r.text, attachWindow: r.attachWindow, noMemory: r.noMemory === true };
   if (r.scopeId != null) {
     if (typeof r.scopeId !== 'string' || r.scopeId.length < 1 || r.scopeId.length > 128) throw bad();
     out.scopeId = r.scopeId;

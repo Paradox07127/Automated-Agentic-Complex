@@ -18,15 +18,11 @@ afterEach(() => {
 });
 
 /** A fake bridge whose sends answer `line-n` / `run-n`; `emit` plays a feed event. */
-/** The bodies of the lines sent, in order. */
-let bodies: unknown[] = [];
-
 function bridge() {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   let n = 0;
-  bodies = [];
-  const say: MockRoute = { method: 'POST', path: '/conversations/:id/messages', handler: ({ body }) => (++n, bodies.push(body), { status: 202, body: { line_id: `line-${n}`, generation: 43, run_id: `run-${n}`, runtime: 'codex' } }) };
+  const say: MockRoute = { method: 'POST', path: '/conversations/:id/messages', handler: () => (++n, { status: 202, body: { line_id: `line-${n}`, generation: 43, run_id: `run-${n}`, runtime: 'codex' } }) };
   const base = createFakeBridge({ surface: 'main', still: true, routes: [say] });
   let onEvent: ((e: StreamEvent) => void) | null = null;
   window.agenticComplex = { ...base, feed: { subscribe: (e) => ((onEvent = e), () => {}) } };
@@ -138,18 +134,5 @@ describe('a failed chat turn says why and what to do next', () => {
     const row = await send(thread, '你好', 1);
     fail(emit, 1, 'agent_run_failed', { code: 'unknown', retryable: false, public_message: '本次请求失败，请稍后再试。' });
     expect(await within(row).findByText(/本次请求失败，请稍后再试。/)).toBeTruthy();
-  });
-
-  it('重试 keeps the line out of the record when the first try was', async () => {
-    const emit = bridge();
-    const thread = await mount();
-    fireEvent.click(within(thread).getByRole('button', { name: '附加' }));
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '此轮不记录' }));
-    fireEvent.keyDown(document, { key: 'Escape' });
-    const net = await send(thread, '只说一次', 1);
-    fail(emit, 1, 'network', { code: 'network', retryable: true, public_message: '连接服务失败，请稍后重试。' });
-    fireEvent.click(await within(net).findByRole('button', { name: '重试' }));
-    await waitFor(() => expect(thread.querySelector('[data-live="line-2"]')).toBeTruthy());
-    expect(bodies).toEqual([{ text: '只说一次', no_memory: true }, { text: '只说一次', no_memory: true }]);
   });
 });

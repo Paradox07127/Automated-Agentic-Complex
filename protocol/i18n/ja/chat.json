@@ -34,7 +34,6 @@
   },
   "composer": {
     "noAttach": "{{reason}}。ファイルの添付に必要です",
-    "noMemFiles": "「今回は記録しない」がONの間はファイルを添付できません",
     "archived": "アーカイブ済みの会話",
     "restore": "会話を復元",
     "tooLong": "{{max}} 文字を超えています。短くしてから送信してください",
@@ -46,12 +45,8 @@
     "notAttachedWhy_other": "{{count}} 件のファイルを添付できませんでした：{{reason}}",
     "addFile": "ファイルまたは画像を追加",
     "attachLook": "現在の画面読み取りを添付",
-    "noMem": "今回は記録しない",
-    "noMemWithFiles": "ファイル添付中は「今回は記録しない」をONにできません",
-    "noMemMic": "「今回は記録しない」がONの間は音声入力できません",
     "removeFile": "{{name}} を削除",
     "removeLook": "画面読み取りを削除",
-    "cancelNoMem": "「今回は記録しない」を解除",
     "kernelNotReady": "AIエンジンの準備ができていません",
     "kernelNameNotReady": "{{name}} の準備ができていません",
     "kernelLink": "設定 › AIエンジン",
@@ -70,8 +65,7 @@
   },
   "send": {
     "attachFailed": "添付ファイルを追加できませんでした：{{reason}}",
-    "scopeGone": "作業フォルダが利用できないため、今回の送信には含まれませんでした",
-    "readOnly": "今回の返答は読み取り専用のため、会話履歴や記憶には保存されません"
+    "scopeGone": "作業フォルダが利用できないため、今回の送信には含まれませんでした"
   },
   "command": {
     "remindAt": "リマインダーを設定しました：{{time}} に「{{text}}」",
@@ -80,7 +74,6 @@
     "remindLater": "リマインダーを設定しました：時間になったら「{{text}}」",
     "skipped": {
       "paused": "記憶が一時停止中のため、記録していません",
-      "no_memory": "「今回は記録しない」がONのため、記録していません",
       "no_memory_store": "記憶の保存先が未設定のため、記録していません"
     },
     "exists": "この内容はすでに記憶にあります",
@@ -260,7 +253,6 @@
     "no_task": "実行中のタスクはありません",
     "ambiguous_task": "複数のタスクが実行中です。タスクページで停止するタスクを選んでください",
     "no_cwd": "作業フォルダがありません：先に会話か許可範囲でフォルダを指定してください",
-    "no_memory_dispatch": "「今回は記録しない」がONの間はタスクを依頼できません",
     "no_pending_approval": "対応待ちの承認はありません",
     "ambiguous_approval": "対応待ちの承認カードが複数あります。該当するカードで拒否してください",
     "scope_changed": "作業フォルダが変更されたか、使用できません",

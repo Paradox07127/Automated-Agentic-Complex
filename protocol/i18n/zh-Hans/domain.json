@@ -88,7 +88,6 @@
       "handle_required": "请求未获应用批准",
       "not_implemented": "当前平台暂不支持此操作",
       "no_cwd": "未指定工作目录，无法派发任务",
-      "no_memory_dispatch": "当前处于无痕对话模式，无法派发任务：对话内容会保留在外部内核记录中",
       "no_reminder_time": "未识别到提醒时间或内容，请明确说明时间与事项后重试",
       "no_commitments": "当前暂不支持创建提醒",
       "invalid_text": "内容为空或超出长度上限，请修改后重试",

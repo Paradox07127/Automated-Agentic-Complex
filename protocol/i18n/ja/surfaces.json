@@ -327,7 +327,6 @@
     "sending": "送信中",
     "withText": "テキスト操作",
     "sendTo": "オペレーターに送信",
-    "sendToNoMemory": "オペレーターに送信 │ シークレット会話（このターンは記憶しません）",
     "sendToRemember": "オペレーターに送信 │ 記憶に保存",
     "send": "送信",
     "action": {

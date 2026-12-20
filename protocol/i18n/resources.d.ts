@@ -1736,7 +1736,6 @@ export interface Resources {
     },
     "composer": {
       "noAttach": "{{reason}}，无法附带文件",
-      "noMemFiles": "开启「此轮不记录」时不可附带文件",
       "archived": "已归档对话",
       "restore": "恢复对话",
       "tooLong": "内容超过 {{max}} 字，请精简后再发送",
@@ -1748,12 +1747,8 @@ export interface Resources {
       "notAttachedWhy_other": "{{count}} 个文件未能附加：{{reason}}",
       "addFile": "添加文件或图片",
       "attachLook": "附带当前屏幕识读",
-      "noMem": "此轮不记录",
-      "noMemWithFiles": "附带文件时无法开启「此轮不记录」",
-      "noMemMic": "开启「此轮不记录」时无法使用语音输入",
       "removeFile": "移除 {{name}}",
       "removeLook": "移除屏幕识读",
-      "cancelNoMem": "取消「此轮不记录」",
       "kernelNotReady": "内核未就绪",
       "kernelNameNotReady": "{{name}} 未就绪",
       "kernelLink": "设置 › AI 引擎",
@@ -1772,8 +1767,7 @@ export interface Resources {
     },
     "send": {
       "attachFailed": "附件未能附加：{{reason}}",
-      "scopeGone": "工作目录已不可用，本次发送未附带该目录",
-      "readOnly": "本次为只读回复，不写入对话历史与记忆"
+      "scopeGone": "工作目录已不可用，本次发送未附带该目录"
     },
     "command": {
       "remindAt": "已设置提醒：{{time}} 提醒「{{text}}」",
@@ -1782,7 +1776,6 @@ export interface Resources {
       "remindLater": "已设置提醒：届时将提醒「{{text}}」",
       "skipped": {
         "paused": "记忆已暂停，未记录",
-        "no_memory": "已开启「此轮不记录」，未记录",
         "no_memory_store": "未配置记忆库，未记录"
       },
       "exists": "该条目已存在于记忆中",
@@ -1962,7 +1955,6 @@ export interface Resources {
       "no_task": "当前无运行中的任务",
       "ambiguous_task": "当前有多个运行中的任务，请在任务页选择指定任务停止",
       "no_cwd": "缺少工作目录：请先在对话或授权范围中指定目录",
-      "no_memory_dispatch": "开启「此轮不记录」时无法派发任务",
       "no_pending_approval": "当前无待处理的审批",
       "ambiguous_approval": "当前存在多张待处理审批卡片，请在对应卡片上拒绝",
       "scope_changed": "工作目录已变动或不可用",
@@ -2823,7 +2815,6 @@ export interface Resources {
         "handle_required": "请求未获应用批准",
         "not_implemented": "当前平台暂不支持此操作",
         "no_cwd": "未指定工作目录，无法派发任务",
-        "no_memory_dispatch": "当前处于无痕对话模式，无法派发任务：对话内容会保留在外部内核记录中",
         "no_reminder_time": "未识别到提醒时间或内容，请明确说明时间与事项后重试",
         "no_commitments": "当前暂不支持创建提醒",
         "invalid_text": "内容为空或超出长度上限，请修改后重试",
@@ -10202,7 +10193,6 @@ export interface Resources {
       "sending": "正在发送",
       "withText": "文字操作",
       "sendTo": "发送至{{ta}}",
-      "sendToNoMemory": "发送至{{ta}} │ 无痕对话（本轮不记入记忆）",
       "sendToRemember": "发送至{{ta}} │ 写入记忆",
       "send": "发送",
       "action": {

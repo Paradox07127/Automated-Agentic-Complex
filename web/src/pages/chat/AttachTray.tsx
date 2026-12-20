@@ -1,7 +1,7 @@
 import { Icon, IconBtn, type IconName } from '../../ui';
 import styles from './Composer.module.css';
 
-/** One chip above the input: a file goes with a thumbnail slot; a flag (看一眼屏幕, 这句不记) is framed instead. */
+/** One chip above the input: a file goes with a thumbnail slot; a flag (看一眼屏幕) is framed instead. */
 export interface TrayItem {
   key: string;
   name: string;

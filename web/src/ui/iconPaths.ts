@@ -77,7 +77,6 @@ export const ICON_PATHS: Record<IconName, string> = {
   'g-chat': 'M2 3h14v10H7l-4 4v-4H2zM5 6h3v3.5H6.8V11H5zM10 6h3v3.5h-1.2V11H10z M18 7h4v11h-2v3l-3.2-3H9v-3h11V10h-2z',
   'g-rename': 'M15.5 2.5l6 6L10 20H4v-6zM14.4 5.8l3.8 3.8-1.1 1.1-3.8-3.8z M12 21h9v2h-9z',
   'g-window': 'M2 3h20v16H2zM4 8h16v9H4z M8 21h8v2H8z',
-  'g-nomem': 'M2 3h20v13H9l-5 4v-4H2zM6.2 5.2l1.4-1.4 10.6 10.6-1.4 1.4z',
   'g-file': 'M2 4h8l2 2.5h10V21H2zM5 11h14v2H5zM5 15h9v2H5z',
   'g-memory': 'M12 1.5L22.5 12 12 22.5 1.5 12zM12 6.5L6.5 12l5.5 5.5 5.5-5.5zM12 9.5L14.5 12 12 14.5 9.5 12z',
   'g-task': 'M5 3h14v19H5zM8 7h2v2H8zM12 7h4v2h-4zM8 11h2v2H8zM12 11h4v2h-4zM8 15h2v2H8zM12 15h4v2h-4z M9 1h6v3H9z',

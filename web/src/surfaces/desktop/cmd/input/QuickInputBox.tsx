@@ -72,7 +72,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
   // agentd's say_text counts the text without its surrounding whitespace.
   const tooLong = [...p.text.trim()].length > MAX_SAY;
   const send = () => {
-    if (said && !tooLong && !p.sending) p.onSend({ text: said, attachWindow: p.attach, noMemory: false });
+    if (said && !tooLong && !p.sending) p.onSend({ text: said, attachWindow: p.attach });
   };
 
   useEffect(() => {

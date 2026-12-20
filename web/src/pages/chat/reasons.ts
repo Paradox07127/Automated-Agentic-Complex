@@ -24,7 +24,6 @@ const REASONS = [
   'no_task',
   'ambiguous_task',
   'no_cwd',
-  'no_memory_dispatch',
   'no_pending_approval',
   'ambiguous_approval',
   'scope_changed',

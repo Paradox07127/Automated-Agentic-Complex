@@ -93,7 +93,8 @@ export type RemindAt = (typeof REMIND_AT)[number];
 /** Asked of her alone, out of memory: the instruction, a blank line, then the text. */
 const hasInstruction = (a: SelectionAction): a is 'explain' | 'translate' | 'fix' => a === 'explain' || a === 'translate' || a === 'fix';
 
-/** The `/say` request of `action` on `text` in the display language; 提醒 takes `when`. */
+/** The `/say` request of `action` on `text` in the display language; 提醒 takes `when`. 解释, 翻译, 改错 and 问 go out with
+ *  `noMemory`: a one-off look at the selection stays out of memory. */
 export function selectionSay(action: SelectionAction, text: string, when?: RemindAt): SayRequest {
   if (hasInstruction(action)) return { text: `${i18next.t(`surfaces:quickInput.instruction.${action}`)}\n\n${text}`, attachWindow: false, noMemory: true };
   if (action === 'ask') return { text, attachWindow: false, noMemory: true };

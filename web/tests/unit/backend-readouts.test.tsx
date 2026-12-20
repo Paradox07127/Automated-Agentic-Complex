@@ -141,8 +141,8 @@ describe('coding review in the main window', () => {
   });
 });
 
-describe('chat composer look / no_memory', () => {
-  it('send posts look and no_memory only when on', async () => {
+describe('chat composer look', () => {
+  it('send posts look only when on', async () => {
     const { calls } = install();
     const { fromConversation } = await import('../../src/domain');
     const { WIRE_CONVERSATIONS } = await import('../../src/mock/fixtures');
@@ -166,12 +166,12 @@ describe('chat composer look / no_memory', () => {
       failSend: false,
     };
     const a = createChatActions(deps);
-    await a.send('看下这个', { look: true, no_memory: false });
-    await a.send('不用记', { look: false, no_memory: true });
+    await a.send('看下这个', { look: true });
+    await a.send('随便聊聊', { look: false });
     const posts = calls.filter((c) => c.method === 'POST' && c.path.endsWith('/messages')).map((c) => c.body);
     expect(posts).toEqual([
       { text: '看下这个', look: true },
-      { text: '不用记', no_memory: true },
+      { text: '随便聊聊' },
     ]);
   });
 });

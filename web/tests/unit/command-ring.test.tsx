@@ -524,7 +524,7 @@ describe('快速输入 under the bubble', () => {
     await flush(async () => fireEvent.keyDown(box, { key: 'Enter' }));
     await flush(async () => fireEvent.click(await screen.findByRole('button', { name: /重试发送/ })));
     expect(say).toHaveBeenCalledTimes(2);
-    expect(say).toHaveBeenLastCalledWith({ text: '你好', attachWindow: false, noMemory: false, surface: 'quick_input' });
+    expect(say).toHaveBeenLastCalledWith({ text: '你好', attachWindow: false, surface: 'quick_input' });
   });
 
   it('past 2000 characters 发送 is off and says where a long text goes; ⏎ sends nothing', async () => {

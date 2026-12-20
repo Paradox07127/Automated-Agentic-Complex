@@ -91,7 +91,7 @@ describe('the drop card', () => {
     const b = mount();
     await b.drop(REPORT);
     await press('读取文件');
-    expect(b.say).toHaveBeenCalledWith({ text: '请读取我拖入的文件，概括主要内容', attachWindow: false, noMemory: false, scopeId: 's1' });
+    expect(b.say).toHaveBeenCalledWith({ text: '请读取我拖入的文件，概括主要内容', attachWindow: false, scopeId: 's1' });
     expect(b.collapse).toHaveBeenCalledWith('drop-1');
     expect(screen.queryByRole('dialog', { name: '拖给角色' })).toBeNull();
   });
@@ -105,7 +105,7 @@ describe('the drop card', () => {
     expect(buttons()).toEqual(['关闭', '问角色…', '读取网页']);
     await press('读取网页');
     const url = LINK.kind === 'url' ? LINK.url : '';
-    expect(b.say).toHaveBeenCalledWith({ text: `请读取该网页并概括主要内容：${url}`, attachWindow: false, noMemory: false, readUrl: url });
+    expect(b.say).toHaveBeenCalledWith({ text: `请读取该网页并概括主要内容：${url}`, attachWindow: false, readUrl: url });
   });
 
   it('with web access off a link offers only 问角色…', async () => {

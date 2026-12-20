@@ -76,31 +76,25 @@ const topics = () => screen.getByRole('navigation', { name: '话题' });
 const box = (thread: HTMLElement) => within(thread).getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement;
 const type = (thread: HTMLElement, text: string) => fireEvent.change(box(thread), { target: { value: text } });
 const press = (thread: HTMLElement) => fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
-const flag = (thread: HTMLElement, name: string) => {
-  fireEvent.click(within(thread).getByRole('button', { name: '附加' }));
-  fireEvent.click(screen.getByRole('menuitemcheckbox', { name }));
-};
 const goToHer = async (thread: HTMLElement) => {
   fireEvent.click(tab('佩丽卡'));
   await within(thread).findByText('不急。看完告诉我一声就行。');
 };
 
 describe('a send to a character who is not on the desktop', () => {
-  it('先不换 leaves the whole draft, and 这句不记 still goes out when she is brought out', async () => {
+  it('先不换 leaves the draft, and it goes out when she is brought out', async () => {
     const b = bridge();
     const thread = await mount();
     await goToHer(thread);
-    flag(thread, '此轮不记录');
     type(thread, '我看完了');
     press(thread);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '取消' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(box(thread).value).toBe('我看完了');
     expect(b.switched).toEqual([]);
-    expect(within(thread).getByRole('button', { name: '取消「此轮不记录」' })).toBeTruthy();
     press(thread);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '切换并发送' }));
-    await waitFor(() => expect(b.of('POST', `/conversations/${HANDOVER}/messages`).map((c) => c.body)).toEqual([{ text: '我看完了', no_memory: true }]));
+    await waitFor(() => expect(b.of('POST', `/conversations/${HANDOVER}/messages`).map((c) => c.body)).toEqual([{ text: '我看完了' }]));
     await waitFor(() => expect(box(thread).value).toBe(''));
   });
 
@@ -309,7 +303,7 @@ describe('deliver', () => {
   it('asks for the swap once when agentd keeps saying she is not present', async () => {
     let asked = 0;
     const { a, failed } = await deps({ askSwap: async () => (asked++, true) }, [refuse]);
-    const r = await a.send('在吗', { look: false, no_memory: false });
+    const r = await a.send('在吗', { look: false });
     expect(asked).toBe(1);
     expect(r).toBe('sent');
     expect(failed.some((f) => f != null)).toBe(true);
@@ -321,7 +315,7 @@ describe('deliver', () => {
       refuse,
       { method: 'POST', path: '/conversations', handler: () => (made++, { status: 201, body: { ...WIRE_CONVERSATIONS[0]!, id: 'new-conv' } }) },
     ]);
-    await a.send('在吗', { look: false, no_memory: false });
+    await a.send('在吗', { look: false });
     expect(made).toBe(1);
   });
 
@@ -331,7 +325,7 @@ describe('deliver', () => {
       { method: 'POST', path: '/agent/scopes', handler: () => ({ status: 409, body: { error: 'plugin_off' } }) },
       { method: 'POST', path: '/conversations/:id/messages', handler: ({ body }) => (posted.push(body), { status: 202, body: { line_id: 'l', generation: 1 } }) },
     ]);
-    expect(await a.send('汇总', { look: false, no_memory: false, files: [FILE] })).toBe('spent');
+    expect(await a.send('汇总', { look: false, files: [FILE] })).toBe('spent');
     expect(posted).toEqual([]);
   });
 

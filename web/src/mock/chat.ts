@@ -242,15 +242,14 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
         if (query.get('fail')) return err(503, 'no_llm');
         const b = obj(body);
         const text = b.text;
-        if (typeof text !== 'string' || text.trim() === '' || text.length > 8000 || Object.keys(b).some((k) => !['text', 'look', 'no_memory', 'scope_id', 'quote_turn'].includes(k))) return err(400, 'invalid_text');
-        for (const k of ['look', 'no_memory']) if (k in b && typeof b[k] !== 'boolean') return err(400, `invalid_${k}`);
+        if (typeof text !== 'string' || text.trim() === '' || text.length > 8000 || Object.keys(b).some((k) => !['text', 'look', 'scope_id', 'quote_turn'].includes(k))) return err(400, 'invalid_text');
+        if ('look' in b && typeof b.look !== 'boolean') return err(400, 'invalid_look');
         if ('scope_id' in b && (typeof b.scope_id !== 'string' || b.scope_id.length < 1 || b.scope_id.length > 128)) return err(400, 'invalid_scope_id');
-        if ('scope_id' in b && b.no_memory === true) return err(400, 'temporary_scope_not_allowed');
         if ('quote_turn' in b && !quotes(b.quote_turn, turns[row.id] ?? [])) return err(400, 'invalid_quote_turn');
         if (row.archived) return err(409, 'archived');
         if (row.character_id !== present()) return ok(409, { error: 'character_not_present', character_id: row.character_id });
         if (p.actives[row.character_id] !== row.id) return err(409, 'conversation_not_active');
-        return ok(202, { ...line(row, text), ...(b.no_memory === true ? { runtime_reason: 'temporary_read_only' } : {}) });
+        return ok(202, line(row, text));
       },
     },
     {

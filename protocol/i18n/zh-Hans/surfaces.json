@@ -327,7 +327,6 @@
     "sending": "正在发送",
     "withText": "文字操作",
     "sendTo": "发送至{{ta}}",
-    "sendToNoMemory": "发送至{{ta}} │ 无痕对话（本轮不记入记忆）",
     "sendToRemember": "发送至{{ta}} │ 写入记忆",
     "send": "发送",
     "action": {

@@ -80,39 +80,6 @@ describe('语音输入 in the chat input bar', () => {
     expect(action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop']]);
   });
 
-  it('with 此轮不记录 on says why and does not talk; turned off again it talks', async () => {
-    const action = shell();
-    render(<Composer {...props} />);
-    await waitFor(() => expect(mic().getAttribute('aria-disabled')).toBeNull());
-    const toggle = () => {
-      fireEvent.click(screen.getByRole('button', { name: '附加' }));
-      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '此轮不记录' }));
-      fireEvent.keyDown(document, { key: 'Escape' });
-    };
-    toggle();
-    expect(mic().getAttribute('aria-disabled')).toBe('true');
-    expect(document.getElementById(mic().getAttribute('aria-describedby')!)?.textContent).toBe('开启「此轮不记录」时无法使用语音输入');
-    fireEvent.pointerDown(mic(), { button: 0, pointerId: 1 });
-    fireEvent.keyDown(mic(), { key: ' ' });
-    fireEvent.click(mic());
-    expect(action).not.toHaveBeenCalled();
-    expect(window.location.hash).toBe('');
-    toggle();
-    expect(mic().getAttribute('aria-disabled')).toBeNull();
-    fireEvent.pointerDown(mic(), { button: 0, pointerId: 1 });
-    expect(action.mock.calls).toEqual([['talk', 'start']]);
-  });
-
-  it('turning 此轮不记录 on during a hold ends the hold', async () => {
-    const action = shell();
-    render(<Composer {...props} />);
-    await waitFor(() => expect(mic().getAttribute('aria-disabled')).toBeNull());
-    fireEvent.pointerDown(mic(), { button: 0, pointerId: 1 });
-    fireEvent.click(screen.getByRole('button', { name: '附加' }));
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '此轮不记录' }));
-    expect(action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop']]);
-  });
-
   it('stops a recording still held when the input bar goes', async () => {
     const action = shell();
     const view = render(<Composer {...props} />);

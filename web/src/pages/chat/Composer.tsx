@@ -19,9 +19,7 @@ import styles from './Composer.module.css';
 export interface SendOptions {
   /** Attach the front window. */
   look: boolean;
-  /** Keep this turn out of the history and memory. */
-  no_memory: boolean;
-  /** The 资料 scope this turn may read; never with no_memory. */
+  /** The 资料 scope this turn may read. */
   scope_id?: string;
   /** Picker handles not yet made into a scope; the page makes it once the user has agreed to the send. */
   files?: PickedHandle[];
@@ -58,7 +56,7 @@ export interface ComposerProps {
   sending: boolean;
   /** Why 看一眼屏幕 is off (screenshot sharing is off), else null. */
   lookOff?: string | null;
-  /** One line from the last send's receipt (scope warning, read-only turn). */
+  /** One line from the last send's receipt (scope warning). */
   notice?: string | null;
   onSend: (text: string, options: SendOptions) => Promise<SendResult>;
   onResend: () => void;
@@ -82,12 +80,11 @@ interface Draft {
   text: string;
   files: PickedHandle[];
   look: boolean;
-  noMem: boolean;
   /** The scope the files of a kept line were made into; their handles are spent. */
   scope?: string;
 }
 
-const EMPTY: Draft = { text: '', files: [], look: false, noMem: false };
+const EMPTY: Draft = { text: '', files: [], look: false };
 
 /** Unsent drafts by topic id, for the life of the page. */
 const drafts = new Map<string, Draft>();
@@ -121,9 +118,8 @@ const MAX_IMAGE = 5 * 1024 * 1024;
 const without = (cur: Draft, sent: Draft): Draft => ({ ...EMPTY, text: cur.text === sent.text ? '' : cur.text, files: cur.files.filter((f) => !sent.files.some((s) => s.handle === f.handle)) });
 
 /** 语音输入: held down, the push-to-talk key's press and release (desktop.action `talk`, as her hover buttons' 说话), with the
- *  pointer or Space. Off, it says why; with the voice plug-in off a click opens its card, without the microphone its permission row.
- *  The spoken line does not carry 此轮不记录, so the key is off while it is on. */
-function MicKey({ noMem }: { noMem: boolean }) {
+ *  pointer or Space. Off, it says why; with the voice plug-in off a click opens its card, without the microphone its permission row. */
+function MicKey() {
   const { t } = useTranslation(['surfaces', 'shell', 'chat']);
   const on = usePlugins().voice;
   const [voice, setVoice] = useState<DesktopState['pips']['voice'] | null>(null);
@@ -149,16 +145,13 @@ function MicKey({ noMem }: { noMem: boolean }) {
     };
   }, []);
   useEffect(() => {
-    if (noMem) stop();
-  }, [noMem]);
-  useEffect(() => {
     if (!held) return;
     // Space may be let go after focus left the key.
     const up = (e: globalThis.KeyboardEvent) => e.key === ' ' && stop();
     window.addEventListener('keyup', up);
     return () => window.removeEventListener('keyup', up);
   }, [held]);
-  const off = noMem ? t('chat:composer.noMemMic') : !on ? offReason('voice') : voice === 'denied' ? t('dock.micDenied') : voice !== 'on' ? t('dock.voiceOff') : null;
+  const off = !on ? offReason('voice') : voice === 'denied' ? t('dock.micDenied') : voice !== 'on' ? t('dock.voiceOff') : null;
   const openOff = () => {
     if (!on) navigate(switchRoute('voice'));
     else if (voice === 'denied') navigate({ page: 'settings', group: 'privacy', item: 'microphone' });
@@ -167,7 +160,7 @@ function MicKey({ noMem }: { noMem: boolean }) {
     <span
       className={styles.round}
       data-mic=""
-      onClick={off && !noMem ? openOff : undefined}
+      onClick={off ? openOff : undefined}
       onPointerDown={(e) => {
         if (off || e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -196,7 +189,6 @@ function MicKey({ noMem }: { noMem: boolean }) {
 export function Composer(p: ComposerProps) {
   const { t } = useTranslation(['chat', 'common', 'plugins']);
   const noAttach = t('composer.noAttach', { reason: offReason('personal_agent') });
-  const noMemFiles = t('composer.noMemFiles');
   const key = p.topicId ?? null;
   const kept = (k: string | null) => {
     const a = at(k);
@@ -282,7 +274,6 @@ export function Composer(p: ComposerProps) {
     try {
       const result = await p.onSend(said, {
         look,
-        no_memory: from.noMem,
         ...(from.scope ? { scope_id: from.scope } : from.files.length > 0 ? { files: from.files } : {}),
         ...(p.quote ? { quote_turn: { turn_id: p.quote.turn_id, part: p.quote.part } } : {}),
       });
@@ -300,11 +291,11 @@ export function Composer(p: ComposerProps) {
       inflight.current.delete(k);
     }
   };
-  /** Files picked, dropped or pasted join the draft of `k`, unless 此轮不记录 turned on or the tray filled meanwhile. */
+  /** Files picked, dropped or pasted join the draft of `k`, unless the tray filled meanwhile. */
   const take = (k: string | null, got: PickedHandle[], text: string | null) =>
     update(k, (cur) => {
-      tell(k, cur.noMem ? noMemFiles : text);
-      return cur.noMem ? cur : { ...cur, files: [...cur.files, ...got].slice(0, MAX_FILES) };
+      tell(k, text);
+      return { ...cur, files: [...cur.files, ...got].slice(0, MAX_FILES) };
     });
   const addFile = async () => {
     const k = key;
@@ -319,7 +310,6 @@ export function Composer(p: ComposerProps) {
   const adopt = async (files: File[], pasted: boolean) => {
     const k = key;
     if (!canAttach) return setNote(noAttach);
-    if (now.current.d.noMem) return setNote(noMemFiles);
     const f = getBridge().files;
     const asked = files.slice(0, Math.max(MAX_FILES - now.current.d.files.length, 0));
     const images = pasted ? asked.filter((x) => x.type.startsWith('image/')) : [];
@@ -338,9 +328,8 @@ export function Composer(p: ComposerProps) {
     take(k, got, left > 0 ? (reason ? t('composer.notAttachedWhy', { count: left, reason }) : t('composer.notAttached', { count: left })) : null);
   };
   const plus: MenuItem[] = [
-    { kind: 'item', label: t('composer.addFile'), disabled: !canAttach || d.noMem || d.files.length >= MAX_FILES, ...(!canAttach ? { reason: noAttach } : d.noMem ? { reason: noMemFiles } : d.files.length >= MAX_FILES ? { reason: t('composer.maxFiles', { max: MAX_FILES }) } : {}), onSelect: () => void addFile() },
+    { kind: 'item', label: t('composer.addFile'), disabled: !canAttach || d.files.length >= MAX_FILES, ...(!canAttach ? { reason: noAttach } : d.files.length >= MAX_FILES ? { reason: t('composer.maxFiles', { max: MAX_FILES }) } : {}), onSelect: () => void addFile() },
     { kind: 'item', label: t('composer.attachLook'), checked: look, disabled: p.lookOff != null, ...(p.lookOff ? { reason: p.lookOff } : {}), onSelect: () => edit({ look: !d.look }) },
-    { kind: 'item', label: t('composer.noMem'), checked: d.noMem, disabled: d.files.length > 0 || d.scope != null, ...(d.files.length > 0 || d.scope != null ? { reason: t('composer.noMemWithFiles') } : {}), onSelect: () => edit({ noMem: !d.noMem }) },
   ];
   const tray: TrayItem[] = [
     ...d.files.map((f, i) => ({
@@ -354,7 +343,6 @@ export function Composer(p: ComposerProps) {
       },
     })),
     ...(look ? [{ key: 'look', name: t('plugins:screen_reading'), icon: 'g-window' as const, flag: true, removeLabel: t('composer.removeLook'), onRemove: () => edit({ look: false }) }] : []),
-    ...(d.noMem ? [{ key: 'nomem', name: t('composer.noMem'), icon: 'g-nomem' as const, flag: true, removeLabel: t('composer.cancelNoMem'), onRemove: () => edit({ noMem: false }) }] : []),
   ];
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -419,7 +407,7 @@ export function Composer(p: ComposerProps) {
             void adopt(files, true);
           }}
         />
-        <MicKey noMem={d.noMem} />
+        <MicKey />
         <span className={styles.round}>
           <Menu label={t('composer.attach')} icon="g-plus" align="right" items={plus} />
         </span>

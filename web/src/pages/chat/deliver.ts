@@ -18,11 +18,10 @@ interface SayReply {
   run_id?: string;
   runtime?: string;
   scope_warning?: string;
-  runtime_reason?: string;
   command?: string;
   commitment?: { text: string; due_at: number | null; trigger?: { kind: string; agent?: string | null } | null };
   reinforced?: boolean;
-  skipped?: 'paused' | 'no_memory' | 'no_memory_store';
+  skipped?: 'paused' | 'no_memory_store';
 }
 
 /** The local confirmation of a command reply that brings no line. */
@@ -92,7 +91,7 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
         return 'spent';
       }
     }
-    const sent: SendOptions = { look: !!options.look, no_memory: !!options.no_memory, ...(scope_id ? { scope_id } : {}), ...(options.quote_turn ? { quote_turn: options.quote_turn } : {}) };
+    const sent: SendOptions = { look: !!options.look, ...(scope_id ? { scope_id } : {}), ...(options.quote_turn ? { quote_turn: options.quote_turn } : {}) };
     const local = `local-${++localIds}`;
     d.addReply({ line_id: local, conversation_id: convId, ...(convId ? {} : { opened: from }), run_id: null, generation: 0, said: text, options: sent, at: clock(), side: d.busy && !away });
     let swapped = false;
@@ -119,7 +118,7 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
             d.reload.list();
           }
           // A flag goes out only when on: an explicit look:false would also stop agentd's own 看一下 keyword.
-          const body = { text, ...(sent.look ? { look: true } : {}), ...(sent.no_memory ? { no_memory: true } : {}), ...(scope_id ? { scope_id } : {}), ...(sent.quote_turn ? { quote_turn: sent.quote_turn } : {}) };
+          const body = { text, ...(sent.look ? { look: true } : {}), ...(scope_id ? { scope_id } : {}), ...(sent.quote_turn ? { quote_turn: sent.quote_turn } : {}) };
           const id = convId;
           const say = () => post<SayReply>(`/conversations/${seg(id)}/messages${demoQuery(fail, '?fail=1')}`, body);
           // Whether the topic is active is agentd's to say: the cached row lags an opening's activation and other clients.
@@ -132,7 +131,7 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
           if (to.failed) d.dropFailed(to.failed);
           if (r.line_id) d.settleReply(local, { line_id: r.line_id, conversation_id: convId, run_id: r.run_id ?? null, generation: r.generation });
           else d.settleReply(local, { conversation_id: convId, side: false, note: commandNote(r) });
-          if (here()) d.setNotice(r.scope_warning ? i18next.t('chat:send.scopeGone') : r.runtime_reason === 'temporary_read_only' ? i18next.t('chat:send.readOnly') : null);
+          if (here()) d.setNotice(r.scope_warning ? i18next.t('chat:send.scopeGone') : null);
           return 'sent';
         } catch (e) {
           if (!(e instanceof AgentdCallError && e.code === 'character_not_present') || swapped || !who) throw e;

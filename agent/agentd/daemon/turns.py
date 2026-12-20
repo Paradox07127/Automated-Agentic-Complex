@@ -67,8 +67,6 @@ class TurnsMixin:
         plugin: "<id>.<action>" of the user plug-in action this line runs, which offers her no tool."""
         if self.closing:
             return 503, {"error": "shutting_down"}
-        if not remember and (expected_outputs is not None or resume_run_id is not None):
-            return 400, {"error": "temporary_action_not_allowed"}
         if self.switch is not None:  # no new input while a character switch is open
             return 409, {"error": "switching"}
         with self._announce_lock:  # nothing slotted before the user's input is voiced after it

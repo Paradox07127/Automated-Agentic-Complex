@@ -101,18 +101,6 @@ describe('files on the chat composer', () => {
     expect(b.bodies).toEqual([{ text: '不带了' }]);
   });
 
-  it('此轮不记录 keeps files out, as agentd takes no scope for a line it does not record', async () => {
-    const b = bridge();
-    const thread = await mount();
-    fireEvent.click(within(thread).getByRole('button', { name: '附加' }));
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: '此轮不记录' }));
-    expect(screen.getByRole('menuitem', { name: /^添加文件或图片/ }).getAttribute('aria-disabled')).toBe('true');
-    fireEvent.keyDown(document, { key: 'Escape' });
-    await send(thread, '只说一次', 1);
-    expect(b.bodies).toEqual([{ text: '只说一次', no_memory: true }]);
-    expect(b.made).toEqual([]);
-  });
-
   it('a send whose swap card was declined after its scope was made keeps the scope for the next send', async () => {
     const b = bridge(1);
     const thread = await mount();

@@ -170,13 +170,9 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(history[0][0]['content'], 'first native conversation')
         self.assertFalse(any('second native conversation' in str(row) for row in history))
 
-    def test_generation_endpoints_are_private_and_temporary_turn_keeps_no_content(self):
+    def test_generation_endpoints_are_private(self):
         for path in ('/memory/runs', '/memory/runs/one'):
             self.assertEqual(self.request('GET', path, token='hook-token')[0], 401)
-        results = self.calling('memory_propose')
-        self.line('查一下资料，这轮不保存生成内容', no_memory=True)
-        self.assertEqual(self.request('GET', '/memory/runs')[1]['runs'], [])
-        self.assertEqual(results['memory_propose']['error']['code'], 'tool_not_allowed_in_mode')
         self.assertEqual(self.request('GET', '/memory/runs?limit=0')[0], 400)
         self.assertEqual(self.request('GET', '/memory/runs/missing')[0], 404)
 
@@ -500,23 +496,8 @@ class IntegrationTests(IntegrationFixture):
         self.assertNotIn('<main_session>', system)
         self.assertNotIn('task_plan', system)
 
-    def test_temporary_conversation_uses_selected_harness_without_persistent_words_or_actions(self):
-        results = self.calling('task_plan')
-        body, _ = self.line('search private-synthetic-turn', no_memory=True)
-        self.assertEqual(body['runtime'], 'pi')
-        self.assertEqual(body['runtime_reason'], 'temporary_read_only')
-        self.assertEqual(history_rows(self.server.history), [])
-        self.assertEqual(results['task_plan']['error'], {'code': 'tool_not_allowed_in_mode', 'mode': 'read_only',
-                                                          'message': "task_plan is not available in this run's read_only mode."})
-        self.assertNotIn('private-synthetic-turn', json.dumps(self.controller.store.list()))
-
-    def test_a_temporary_turn_stays_out_of_the_next_prompt_and_the_side_brief(self):
-        # Tool words take the chat route, whose prompt carries the mouth's history.
-        self.line('search private-temporary-words', no_memory=True)
-        self.assertEqual(self.controller._foreground_request, '')
+    def test_forget_clears_the_side_brief(self):
         self.line('search a remembered turn')
-        history = json.dumps(self.sessions[-1].calls[-1]['history'], ensure_ascii=False)
-        self.assertNotIn('private-temporary-words', history)
         self.assertEqual(self.controller._foreground_request, 'search a remembered turn')
         self.controller.forget()
         self.assertEqual(self.controller._foreground_request, '')
@@ -616,16 +597,13 @@ class IntegrationTests(IntegrationFixture):
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
 
-    def test_a_temporary_or_her_own_side_line_is_not_steered(self):
+    def test_her_own_side_line_is_not_steered(self):
         conn, response = self.open_feed(); self.addCleanup(conn.close)
         task = self.busy_foreground()
-        status, side = self.request('POST', '/say', {'text': '临时问一句', 'no_memory': True})
-        self.assertEqual(status, 202, side)
-        self.assertEqual(self.reply_of(response, side['line_id'])[1]['error'], None)
         status, side = self.server.say('点了一下', 'tap')
         self.assertEqual(status, 202, side)
         self.assertEqual(self.reply_of(response, side['line_id'])[1]['error'], None)
-        self.assertEqual(len(self.sessions), 3)
+        self.assertEqual(len(self.sessions), 2)
         self.assertEqual(self.sessions[0].steers, [])
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
@@ -699,37 +677,6 @@ class IntegrationTests(IntegrationFixture):
         run = self.controller.store.get(task['run_id'])
         self.assertEqual(self.request('POST', f"/agent/runs/{task['run_id']}/cancel", {'generation': run['generation']})[0], 202)
         until(self, lambda: self.state(task['run_id']) == 'cancelled', timeout=3)
-
-
-class RoleWorklogTests(IntegrationFixture):
-    """A run of her own task that ends leaves one work-memory card per task."""
-    def setUp(self):
-        super().setUp()
-        from personal.worklog import WorkLog
-        self.work = self.server.worklog = WorkLog(self.db, lambda: self.server.character)
-        self.fail_run = False
-        self.script = self.work_script
-
-    def work_script(self, session, prompt, options):
-        if 'background_assignment' in prompt or '整理' in prompt:
-            yield from session.use(options, 'task_plan', {'title': '报销汇总', 'outputs': []})
-        if self.fail_run:
-            yield {'type': 'result', 'success': False, 'error': 'quota_exhausted', 'usage': {}}
-            return
-        yield {'type': 'text_delta', 'item_id': 'answer', 'kind': 'assistant_text', 'status': 'delta', 'text': '  [intent:acknowledge]报销已汇总好了  '}
-        yield {'type': 'item', 'item_id': 'answer', 'kind': 'assistant_text', 'status': 'completed'}
-        yield {'type': 'result', 'success': True, 'final_text': '报销已汇总好了', 'usage': {}}
-
-    def say(self, text, **kwargs):
-        conn, response = self.open_feed()
-        status, body = self.request('POST', '/say', {'text': text, **kwargs})
-        self.assertEqual(status, 202, body)
-        self.lines_until_final(response); conn.close()
-        return body['run_id']
-
-    def test_temporary_conversation_leaves_no_card(self):
-        self.say('整理报销汇总', no_memory=True)
-        self.assertEqual(self.work.tasks(), [])
 
 
 class ScopedCancelTests(unittest.TestCase):
@@ -1231,50 +1178,3 @@ class IntegrationLifecycleTests(unittest.TestCase):
         self.assertEqual(body['error'], 'scope_expired')
         self.assertEqual(f.sessions, [])
         self.assertEqual(f.controller.store.list(), [])
-
-    def test_temporary_harness_only_reads_explicit_memory_and_keeps_no_persistent_words(self):
-        f = self.fixture
-        explicit = f.server.memory.add('I prefer quiet venues.', 'asserted_by_user', kind='preference')
-        confirmed = f.server.memory.add('I prefer short answers.', 'confirmed_by_user', kind='preference')
-        inferred = f.server.memory.add('Synthetic inferred preference.', 'inferred_hypothesis', kind='preference')
-
-        def script(session, prompt, options):
-            profile = yield from session.use(options, 'personal_profile', {})
-            self.assertEqual({row['id'] for row in profile['items']}, {explicit, confirmed})
-            hidden = yield from session.use(options, 'knowledge_read', {'source': 'memory', 'id': inferred})
-            self.assertEqual(hidden['error']['code'], 'source_unavailable')
-            for source in ('history', 'episodes', 'commitments'):
-                denied = yield from session.use(options, 'knowledge_read', {'source': source, 'id': 'synthetic'})
-                self.assertEqual(denied['error']['code'], 'source_not_permitted')
-            behavior = yield from session.use(options, 'behavior_context', {})
-            self.assertFalse(behavior['available'])
-            for name in ('artifact_write', 'desktop_act', 'task_plan'):
-                refused[name] = (yield from session.use(options, name, {}))['error']['code']
-            yield {'type': 'result', 'success': True, 'final_text': 'Temporary answer.'}
-
-        refused = {}
-
-        f.script = script
-        body, _ = f.line('search temporary-synthetic-private-text', no_memory=True)
-        self.assertEqual(body['runtime'], 'pi')
-        self.assertEqual(history_rows(f.server.history), [])
-        self.assertEqual(f.server.tasks.list(), [])
-        self.assertEqual(len(f.server.memory.active()), 3)
-        names = {tool['name'] for tool in f.definitions[-1]}
-        self.assertEqual(names & set(refused), set())  # a read-only turn sees none of them
-        self.assertEqual(refused, {'artifact_write': 'tool_not_allowed_in_mode', 'desktop_act': 'tool_not_available',
-                                   'task_plan': 'tool_not_allowed_in_mode'})
-        self.assertNotIn('temporary-synthetic-private-text', str(f.controller.store.list()))
-
-    def test_temporary_request_rejects_persistent_task_parameters_before_admission(self):
-        f = self.fixture
-        for options in ({'expected_outputs': {'artifacts': [{'path': 'private-goal-title.md'}]}},
-                        {'resume_run_id': 'old-run'}):
-            with self.subTest(options=options):
-                code, body = f.request('POST', '/say', {'text': '临时阅读', 'no_memory': True, **options})
-                self.assertEqual(code, 400, body)
-                self.assertEqual(body['error'], 'temporary_action_not_allowed')
-        self.assertEqual(f.sessions, [])
-        self.assertEqual(f.controller.store.list(), [])
-        self.assertEqual(f.server.tasks.list(), [])
-        self.assertEqual(f.controller.workspace.db.execute('SELECT COUNT(*) FROM expectations').fetchone()[0], 0)

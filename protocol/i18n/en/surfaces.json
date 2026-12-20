@@ -337,7 +337,6 @@
     "sending": "Sending",
     "withText": "Text Actions",
     "sendTo": "Send to the Operator",
-    "sendToNoMemory": "Send to the Operator │ Incognito Chat (this turn isn't remembered)",
     "sendToRemember": "Send to the Operator │ Saved to Memory",
     "send": "Send",
     "action": {

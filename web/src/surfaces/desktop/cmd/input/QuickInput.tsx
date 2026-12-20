@@ -313,7 +313,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initia
       onRecheck={() => {
         const t = ++turn.current;
         void recheckRuntime().then(() => {
-          if (t === turn.current) void send(last.current ?? typed({ text: text.trim(), attachWindow: attachOn, noMemory: false }));
+          if (t === turn.current) void send(last.current ?? typed({ text: text.trim(), attachWindow: attachOn }));
         });
       }}
       onOpenChat={() => {

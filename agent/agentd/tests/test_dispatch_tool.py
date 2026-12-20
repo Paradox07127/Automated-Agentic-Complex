@@ -65,8 +65,8 @@ class DispatchToolTests(unittest.TestCase):
             time.sleep(0.005)
         self.assertFalse(self.server._live_lines)
 
-    def line(self, text='查一下派发的任务', no_memory=False):
-        status, body = self.server.say(text, remember=not no_memory)
+    def line(self, text='查一下派发的任务', remember=True):
+        status, body = self.server.say(text, remember=remember)
         self.assertEqual(status, 202, body)
         self.settled()
         final = [e['data'] for e in self.server.feed.since(0) if e['event'] == 'line' and e['data']['final']][-1]
@@ -174,7 +174,7 @@ class DispatchToolTests(unittest.TestCase):
         with patch.object(self.controller, 'busy', return_value=True):
             self.line('顺便聊一句')
         self.assertFalse({'dispatch_session', 'dispatch_status'} & {d['name'] for d in self.definitions[-1]})
-        self.line('临时查一下天气', no_memory=True)
+        self.line('临时查一下天气', remember=False)
         self.assertFalse({'dispatch_session', 'dispatch_status'} & {d['name'] for d in self.definitions[-1]})
         # A proactive line offers the typing turn's tools, and its mode refuses the dispatch.
         def script(session, prompt, options):

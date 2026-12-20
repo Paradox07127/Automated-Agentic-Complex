@@ -46,3 +46,9 @@ test('a send carries one Idempotency-Key; a dropped connection is sent once more
   assert.equal(keys.length, 2, 'one retry, not more');
   assert.equal(keys[1], keys[0]);
 });
+
+test('noMemory may be left out and then is false; any other value than a boolean is refused', () => {
+  assert.equal(parseSay({ text: 'x', attachWindow: false }).noMemory, false);
+  assert.equal(parseSay({ text: 'x', attachWindow: false, noMemory: true }).noMemory, true);
+  assert.throws(() => parseSay({ text: 'x', attachWindow: false, noMemory: 'yes' }), /invalid_args/);
+});
