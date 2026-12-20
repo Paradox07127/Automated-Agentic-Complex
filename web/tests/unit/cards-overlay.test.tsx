@@ -201,7 +201,7 @@ describe('CardsRoot shop', () => {
     await settle();
     const pop = screen.getByRole('dialog', { name: '卡包' });
     const cards = pop.querySelectorAll('ol button');
-    expect(screen.getByRole('button', { name: '刷新 1' }).closest('[inert]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: '刷新，1 巫术金块' }).closest('[inert]')).not.toBeNull();
     expect(document.activeElement).toBe(cards[0]);
     expect(cards).toHaveLength(3);
     expect(cards[2]!.querySelector('img')?.getAttribute('src')).toBe(png('gold_face'));
