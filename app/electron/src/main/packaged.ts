@@ -290,7 +290,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
   if (!Object.hasOwn(config, 'agentd_state_dir')) config.agentd_state_dir = agentdStateDir;
   const text = configText(config);
   // Validate the complete prospective config before changing the old one.
-  parseConfig(text, { supportDir: support, agentdStateDir, catalog: (path) => readCatalog(path, platform), platform });
+  parseConfig(text, { supportDir: support, agentdStateDir, catalog: (path) => readCatalog(path, platform) });
   if (original !== text) {
     if (configSetAside !== null) {
       try {

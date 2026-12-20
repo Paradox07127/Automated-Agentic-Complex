@@ -26,7 +26,7 @@ import type { KeepClearRect } from '../common/keepclear.ts';
 import { boxContains, type Point, type Rect } from '../common/placement.ts';
 import { rendererPreflight } from '../common/components.ts';
 import {
-  componentStoreDir, type Config, configLogLine, launchCharacter, SERVICE_IDS, type ServiceId, startupCharacter, statusTitle,
+  componentStoreDir, type Config, launchCharacter, SERVICE_IDS, type ServiceId, startupCharacter, statusTitle,
 } from '../common/config.ts';
 import { FeedSource, SharedSource } from '../common/feed.ts';
 import { processStatus } from '../common/menus.ts';
@@ -351,7 +351,7 @@ try {
   if (blockedStartup !== null) appendLog(support, 'companion', `character ${selected} unavailable at startup`);
 } catch (e) {
   config = null;
-  appendLog(supportDir, 'companion', configLogLine(e));
+  appendLog(supportDir, 'companion', `ERROR config ${e instanceof Error ? e.message : String(e)}`);
   runtime.send({ kind: 'configError', error: e instanceof Error ? e.message : String(e) });
 }
 let agentdState: ChildState = { kind: 'stopped' };

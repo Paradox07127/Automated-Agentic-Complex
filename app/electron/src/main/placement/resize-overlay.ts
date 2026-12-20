@@ -3,7 +3,7 @@
 // reaches the page, whose number boxes keep their own and which finishes otherwise. Only this page gets the `resize.*` ops.
 // Frames are in the placement space (y up) unless named DIP or page.
 import { i18n } from '../../common/i18n.ts';
-import { ResizeMode } from '../../common/avatar-resize.ts';
+import { ResizeMode, SCALE_MAX } from '../../common/avatar-resize.ts';
 import { BridgeFailure, type Handler } from '../../common/bridge.ts';
 import { placementToCss } from '../../common/desktop-layout.ts';
 import type { PageSession } from '../../common/page.ts';
@@ -38,7 +38,7 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
     const win = this.window();
     this.visible = start.visible;
     // The line is in points, as the page and the renderer take it.
-    this.mode = new ResizeMode(start.frame, start.scale, start.maximumScale, start.ground, start.visible.h / this.scale(), {
+    this.mode = new ResizeMode(start.frame, start.scale, start.ground, start.visible.h / this.scale(), {
       onScaleChange: (scale) => this.o.target.resizePreview(scale),
       onGroundChange: (ground) => this.o.target.resizeGround(ground),
       onCommit: (scale, _frame, ground) => this.o.target.resizeCommit(scale, ground),
@@ -99,9 +99,8 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
     const m = this.mode, v = this.visible;
     if (!m || !v) return;
     const k = this.scale(v), f = placementToCss(m.frame, k), vis = placementToCss(v, k);
-    // The epsilon keeps a product like 1.15 × 100 = 114.999… on its whole percent.
     this.states.send({ frame: { x: f.x - vis.x, y: vis.y + vis.h - (f.y + f.h), width: f.w, height: f.h }, scale: m.scale,
-      ground: m.ground, maxPercent: Math.floor(m.maximumScale * 100 + 1e-9) });
+      ground: m.ground, maxPercent: SCALE_MAX * 100 });
   }
 
   /** Leaves resize mode without committing or reverting and destroys the transient overlay window. */

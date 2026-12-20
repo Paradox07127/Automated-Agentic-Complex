@@ -4,11 +4,8 @@ export class BoundedQueue<T> {
   static readonly CAPACITY = 500;
   static readonly BATCH = 50;
   private readonly items: T[] = [];
-  private droppedCount = 0;
 
   get count(): number { return this.items.length; }
-  get dropped(): number { return this.droppedCount; }
-  protected get all(): readonly T[] { return this.items; }
 
   append(more: readonly T[]): void {
     this.items.push(...more);
@@ -29,6 +26,5 @@ export class BoundedQueue<T> {
     const over = this.items.length - BoundedQueue.CAPACITY;
     if (over <= 0) return;
     this.items.splice(0, over);
-    this.droppedCount += over;
   }
 }

@@ -3,10 +3,11 @@
 // tree and the actions with what changed in it, while agentd runs and plugins.screen_awareness and share_actions are on.
 import { type ActivityEvent, captureWindow } from '../../common/activity.ts';
 import type { AttentionSample, AttentionWindow, BlacklistRules, Rect } from '../../common/attention.ts';
+import { BoundedQueue } from '../../common/bounded-queue.ts';
 import { type CaptureWindow, captureBlockReason, readGate, type ReadRefusal } from '../../common/capture-rules.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import {
-  filterRecord, type TimelineKind, type TimelinePolicy, TimelineQueue, type TimelineRecord, type TimelineTree, toTarget,
+  filterRecord, type TimelineKind, type TimelinePolicy, type TimelineRecord, type TimelineTree, toTarget,
 } from '../../common/timeline.ts';
 
 export interface TimelinePorts {
@@ -73,7 +74,7 @@ function base(kind: TimelineKind, ts: number, w: AttentionWindow): TimelineRecor
 
 export class TimelineRecorder {
   private readonly ports: TimelinePorts;
-  private readonly queue = new TimelineQueue();
+  private readonly queue = new BoundedQueue<TimelineRecord>();
   private latestSample: AttentionSample | null = null;
   private cancelTick: (() => void) | null = null;
   /** `input.actions` as last asked for; `actionsFailed` once the helper refused it, asked again at the next tick. */
@@ -363,10 +364,10 @@ export class TimelineRecorder {
     const policy = this.ports.policy(), paused = this.ports.intakePaused();
     const on = policy.allowActions && !paused;
     if (on !== this.actions || this.actionsFailed) this.setActions(on);
-    if (!policy.allowActions) this.queue.drain(TimelineQueue.CAPACITY);
+    if (!policy.allowActions) this.queue.drain(BoundedQueue.CAPACITY);
     const now = this.seconds();
     if (!this.actions || this.posting || this.queue.count === 0
-      || (this.queue.count < TimelineQueue.BATCH && now - this.lastPost < POST_SECONDS)) return;
+      || (this.queue.count < BoundedQueue.BATCH && now - this.lastPost < POST_SECONDS)) return;
     const batch = this.queue.drain();
     this.posting = true;
     this.lastPost = now;

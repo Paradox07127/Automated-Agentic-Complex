@@ -12,13 +12,14 @@ import {
   type ArtKind, artReference, characterEntry, type CharacterGender, characterGender, decodePlaylist, importCounts, type ImportCounts, importedMotions, mmdEntries, type MotionFailure,
   MotionFailureError, motionID, motionReply, motionTitle, playlistArg, resultLine, toolFailure,
 } from '../../common/character.ts';
+import { firstMissingFrom } from '../../common/config.ts';
 import { silentSource } from '../../common/feed.ts';
 import { type ImportKind, type ImportProgress, ImportTracker } from '../../common/import-state.ts';
 import { isObject } from '../../common/json.ts';
 import { MMD_SYNC_IDLE, MmdSync, mmdSyncArgs, mmdSyncResult } from '../../common/mmd-sync.ts';
 import { DEFAULT_PLUGINS } from '../../common/plugins.ts';
 import {
-  BGM_EXTENSIONS, firstMissingComponent, importedMotion, importedOutfit, mediaChanged, MMD_SCAN_EXTENSIONS, mmdImportArgs, mmdMediaArgs,
+  BGM_EXTENSIONS, importedMotion, importedOutfit, mediaChanged, MMD_SCAN_EXTENSIONS, mmdImportArgs, mmdMediaArgs,
   mmdPlanArg, type MmdScan, mmdScanArgs, MOTION_EXTENSIONS, motionFiles, motionImportArgs, motionImportTitle, outfitFailure,
   outfitImportArgs, outfitRemoveArgs, scannedMmd,
 } from '../../common/imports.ts';
@@ -118,8 +119,8 @@ export function stopTools(): void {
 
 /** The `缺 … 组件` detail the import panels are not opened with; null for none. */
 function missingComponent(ctx: OpsContext): string | null {
-  const id = firstMissingComponent(readObject(ctx.config.path).missing_components);
-  return id === null ? null : i18n.t('appMain:shared.missingComponent', { id });
+  const id = firstMissingFrom(readObject(ctx.config.path).missing_components);
+  return id === undefined ? null : i18n.t('appMain:shared.missingComponent', { id });
 }
 
 /** A thrown failure as motion_tool's `{reason, detail}`. */

@@ -26,7 +26,7 @@ export interface Boot {
 }
 
 /** The frame that sent a message. */
-export interface Sender { mainFrame: boolean; origin: string }
+interface Sender { mainFrame: boolean; origin: string }
 
 /** The helper ops each `host:helper` capability bit needs. */
 const HELPER_BIT_OPS: Readonly<Record<string, readonly string[]>> = {
@@ -39,8 +39,8 @@ const HELPER_BIT_OPS: Readonly<Record<string, readonly string[]>> = {
  *  `avatarCapabilities` is the avatar's C3 `hello.capabilities`, null before its hello: `host:actionLoop` is on when it lists
  *  `action_loop`, and while not known (a page loads before her hello; a loop she cannot play fails at the call).
  *  `avatarHost` is whether this launch has an avatar host (a renderer is configured): `host:avatar` follows it. */
-export function boot(surface: Surface, platform: ShellPlatform = 'mac', helperOps: readonly string[] | null = null,
-  avatarCapabilities: readonly string[] | null = [], avatarHost = false, language: UiLanguage = 'zh-Hans'): Boot {
+export function boot(surface: Surface, platform: ShellPlatform, helperOps: readonly string[] | null,
+  avatarCapabilities: readonly string[] | null, avatarHost: boolean, language: UiLanguage): Boot {
   const helperBit = (name: string) => helperOps === null || (HELPER_BIT_OPS[name] ?? []).every((op) => helperOps.includes(op));
   const loopBit = avatarCapabilities === null || avatarCapabilities.includes('action_loop');
   const bits = Object.fromEntries(Object.entries(ops.capabilities[surface])
@@ -79,7 +79,7 @@ const UNREPORTED: ReadonlySet<string> = new Set(['declined', 'blocked']);
 /** `message` is the page's `{op, args}`. An op without a handler is
  *  `not_implemented`; a handler's thrown error other than `BridgeFailure` is `failed`. `report` gets each handler failure's op
  *  and code, never its arguments or detail, except the UNREPORTED codes. */
-export function handle<P>(surface: Surface, sender: Sender, message: unknown, handlers: ReadonlyMap<string, Handler<P>> = new Map(),
+export function handle<P>(surface: Surface, sender: Sender, message: unknown, handlers: ReadonlyMap<string, Handler<P>>,
   page?: P, report?: (op: string, code: string) => void): Reply | Promise<Reply> {
   if (!sender.mainFrame) return fail('forbidden_frame', 'not the main frame');
   if (sender.origin !== ORIGIN) return fail('forbidden_origin', sender.origin);

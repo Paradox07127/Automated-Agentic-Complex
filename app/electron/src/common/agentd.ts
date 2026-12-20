@@ -5,7 +5,7 @@ import errors from '../../../../protocol/errors/errors.json' with { type: 'json'
 import type { FailureTable } from '../../../../protocol/errors/errors.generated.ts';
 import type { Failure } from './c3.ts';
 import type { AgentdApi } from './c6.ts';
-import { componentStoreDir, type Config, firstMissingComponent, launchAgentdDir, SERVICE_IDS, serviceInUse, type ShellPlatform } from './config.ts';
+import { componentStoreDir, type Config, firstMissingFrom, launchAgentdDir, SERVICE_IDS, serviceInUse, type ShellPlatform } from './config.ts';
 import { i18n } from './i18n.ts';
 import { PLUGIN_IDS } from './plugins.ts';
 import { firstVoice, type SettingValue, voiceUnset } from './settings.ts';
@@ -62,7 +62,7 @@ export const TIMING = {
   agentdStop: 6,
 } as const;
 
-export type BackoffDecision = { retry: number } | 'tripped';
+type BackoffDecision = { retry: number } | 'tripped';
 
 export class Backoff {
   static readonly window = 300;
@@ -144,7 +144,7 @@ export function contractFailure(got: string | undefined, required: string): Chil
   return got === want ? null : { kind: 'failed', reason: i18n.t('appCommon:child.contractMismatch', { got: got ?? i18n.t('appCommon:child.none'), want }) };
 }
 
-export type HealthStep =
+type HealthStep =
   | { action: 'ready' }
   | { action: 'wait'; stage?: string }
   | { action: 'kill'; reason: 'no_health_answer' | 'not_ready' };
@@ -177,7 +177,7 @@ export class HealthWatch {
 
 /** Why agentd does not start at all with this config, before the port check; null when it may. */
 export function preflightFailure(config: Config): ChildState | null {
-  const id = firstMissingComponent(config);
+  const id = firstMissingFrom(config.missingComponents);
   if (id !== undefined) return { kind: 'failed', reason: i18n.t('appCommon:child.missingComponent', { id }) };
   // Without --character-catalog agentd reads the development sources, which a packaged app lacks.
   if (config.characterLibraryMissing.length > 0) {
@@ -194,8 +194,7 @@ export interface LaunchContext {
   /** Empty: agentd runs without a character (an empty library). */
   character: string;
   privacyConfigPath?: string;
-  /** Absent is macOS. */
-  platform?: ShellPlatform;
+  platform: ShellPlatform;
   /** The shell's user id, for controlEndpoint. */
   uid: number;
   /** `--component-index` when config.json sets none: a packaged build's release index; absent passes none. */
@@ -204,9 +203,7 @@ export interface LaunchContext {
   uiLanguage?: UiLanguage;
 }
 
-/** The path of the TTS credential reference shared with agentd (C10). */
-export const ttsTokenFile = (supportDir: string) => `${supportDir}/tts-token`;
-/** The credential reference path of voice service `id`: tts's is ttsTokenFile. */
+/** The credential reference path of voice service `id`, shared with agentd (C10). */
 export const serviceTokenFile = (supportDir: string, id: 'tts' | 'tts_api' | 'tts_openai' | 'tts_breeze') => `${supportDir}/${id}-token`;
 
 /** sockaddr_un's 104 bytes less the NUL; the helper's ControlListen.maxPathBytes. */
@@ -251,14 +248,14 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   }
   if (config.breezeServer !== '') args.push('--breeze-server', config.breezeServer);
   args.push('--voice-provider', config.voiceProvider, '--gsv-variant', config.gsvVariant);
-  args.push('--component-store', componentStoreDir(config.agentdStateDir, ctx.platform ?? 'mac'));
+  args.push('--component-store', componentStoreDir(config.agentdStateDir, ctx.platform));
   const index = config.componentsIndex ?? ctx.componentIndex;
   if (index !== undefined) args.push('--component-index', index);
   if (ctx.privacyConfigPath !== undefined) args.push('--privacy-config', ctx.privacyConfigPath);
   if (ctx.uiLanguage !== undefined) args.push('--ui-language', ctx.uiLanguage);
   for (const id of PLUGIN_IDS) args.push(config.plugins[id] ? '--plugin-on' : '--plugin-off', id);
   if (config.plugins.screen_reading || config.plugins.computer_use) {
-    args.push('--computer-control-socket', controlEndpoint(config.supportDir, ctx.platform ?? 'mac', ctx.uid));
+    args.push('--computer-control-socket', controlEndpoint(config.supportDir, ctx.platform, ctx.uid));
   }
   for (const id of SERVICE_IDS) {
     const s = config.services[id];
@@ -268,9 +265,7 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
     if (s.mode === 'ssh' && s.start_script !== '') args.push(`--${id}-ensure-host`, s.ssh_host, `--${id}-ensure-script`, s.start_script);
   }
   // Pass the reference path even before a credential is configured (C10).
-  args.push('--tts-token-file', ttsTokenFile(config.supportDir), '--tts_api-token-file', serviceTokenFile(config.supportDir, 'tts_api'),
-    '--tts_openai-token-file', serviceTokenFile(config.supportDir, 'tts_openai'),
-    '--tts_breeze-token-file', serviceTokenFile(config.supportDir, 'tts_breeze'));
+  for (const id of ['tts', 'tts_api', 'tts_openai', 'tts_breeze'] as const) args.push(`--${id}-token-file`, serviceTokenFile(config.supportDir, id));
   return args;
 }
 

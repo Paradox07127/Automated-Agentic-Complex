@@ -19,12 +19,9 @@ export function captureBlockReason(w: CaptureWindow, rules: BlacklistRules, ownP
   return null;
 }
 
-/** Who reads a window's text: `perception` (ax.window_text) and `timeline` (ax.window_tree) read in the background on
- *  their own; `control` (control.observe) reads for the guide and computer operation; `live` (stream.start) streams the
- *  front window's pictures to the live session. */
-export type ReadPurpose = 'perception' | 'timeline' | 'control' | 'live';
-
-/** What a read is judged by. A background read needs share_window_text and observation not paused. Control needs the
+/** What a read is judged by. Its `purpose` is who reads a window's text: `perception` (ax.window_text) and `timeline`
+ *  (ax.window_tree) read in the background on their own; `control` (control.observe) reads for the guide and computer
+ *  operation; `live` (stream.start) streams the front window's pictures to the live session. A background read needs share_window_text and observation not paused. Control needs the
  *  screen_reading or computer_use plug-in, whose turning on is the consent, and agentd decides whether a pause holds it.
  *  The live stream runs only while the screen_live plug-in is on, its consent, and needs observation not paused. */
 export type ReadState = {
@@ -42,21 +39,12 @@ export type ReadRefusal = BlockReason | 'browser_driver_required' | 'window_text
 /** Whether `w`'s text may be read for `s.purpose`: the refusal, null when it may, and whether the text read is
  *  redacted. The helpers leave password controls out of every read; `isSecureNode` drops what they missed. */
 export function readGate(w: CaptureWindow, s: ReadState): { refusal: ReadRefusal | null; redact: boolean } {
-  return { refusal: readRefusal(w, s), redact: s.redact };
-}
-
-function readRefusal(w: CaptureWindow, s: ReadState): ReadRefusal | null {
-  if (s.purpose === 'control') {
-    if (!s.readPlugin) return 'disabled';
-    if (isBrowser(w.window.bundleId)) return 'browser_driver_required';
-  } else if (s.purpose === 'live') {
-    if (s.paused) return 'paused';
-  } else {
-    if (!s.shareWindowText) return 'window_text_off';
-    if (s.paused) return 'paused';
-  }
-  if (s.screenOff) return 'screen_off';
-  return captureBlockReason(w, s.rules, s.ownPids);
+  let refusal: ReadRefusal | null;
+  if (s.purpose === 'control') refusal = !s.readPlugin ? 'disabled' : isBrowser(w.window.bundleId) ? 'browser_driver_required' : null;
+  else if (s.purpose === 'live') refusal = s.paused ? 'paused' : null;
+  else refusal = !s.shareWindowText ? 'window_text_off' : s.paused ? 'paused' : null;
+  refusal ??= s.screenOff ? 'screen_off' : captureBlockReason(w, s.rules, s.ownPids);
+  return { refusal, redact: s.redact };
 }
 
 const PASSWORD_ROLES = new Set(['AXSecureTextField', 'IsPassword']);

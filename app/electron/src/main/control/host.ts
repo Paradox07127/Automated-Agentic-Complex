@@ -7,7 +7,7 @@ import { dirname } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import type { BlacklistRules } from '../../common/attention.ts';
 import {
-  ACTIONS, actEffect, actParams, chooseApp, type ComputerUseActivity, type ComputerUsePhase,
+  ACTIONS, actParams, chooseApp, type ComputerUseActivity, type ComputerUsePhase,
   computerUseState, type ControlEnabled, ControlError, type ControlReadState, controlRefusal, type ControlRequest, type ControlResponse,
   controlScreen, ControlSnapshots, type ControlTarget, controlTokenPath,
   decodeApps, decodeRequest, defaultAction, displayState, DRIVER, errorResponse, helperFailure, initialActivity, MESSAGES,
@@ -614,7 +614,8 @@ export class ControlHost {
       });
       this.dropObservations(mutated);
       const said = (effect: string) => (effect === 'confirmed' ? i18n.t('appMain:control.actConfirmed') : i18n.t('appMain:control.actSent'));
-      const sent = actEffect(r.effect);
+      // A diff can be a blinking caret or a clock. Only a readback can confirm an effect.
+      const sent = r.effect === 'confirmed' ? 'confirmed' : 'unverifiable';
       this.publish('verifying', said(sent));
       const done = { action_id: actionId, target: targetJSON(target) };
       try {

@@ -1,6 +1,7 @@
 // The character library ops' values (`character.*`, `playlist.*`, `mmd.*`): character.list entries, motion_tool
 // lines and failures, config.json `motion_playlist`.
 import { BridgeFailure } from './bridge.ts';
+import { isRelative } from './components.ts';
 import { characterDefinitionFromObject } from './config.ts';
 import { isObject } from './json.ts';
 
@@ -115,22 +116,16 @@ export function mmdEntries(line: Json): Json[] {
 /** The files `characters/<id>/<kind>.png` may name. */
 export type ArtKind = 'head' | 'portrait';
 
-export interface AssetReference { file: string }
+interface AssetReference { file: string }
 
 const EXECUTABLE_SUFFIXES = new Set(['py', 'pyc', 'sh', 'command', 'dylib', 'so', 'exe', 'dll']);
-
-/** CharacterPackage.validate's path rule: relative, `/`-separated, no empty, `.` or `..` part, no backslash or NUL. */
-export function isPackagePath(file: string): boolean {
-  return !file.startsWith('/') && !file.includes('\\') && !file.includes('\0')
-    && file.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
-}
 
 /** The head or portrait before the file is read: `components.ui.<kind>` of `character.json` when its `file` is a package
  *  path (CharacterPackage.validate); null otherwise. */
 export function artReference(def: Json, kind: ArtKind): AssetReference | null {
   if (!isObject(def.components) || !isObject(def.components.ui)) return null;
   const ref = def.components.ui[kind];
-  if (!isObject(ref) || typeof ref.file !== 'string' || !isPackagePath(ref.file)) return null;
+  if (!isObject(ref) || typeof ref.file !== 'string' || !isRelative(ref.file)) return null;
   if (EXECUTABLE_SUFFIXES.has(/\.([^./]*)$/.exec(ref.file)?.[1]?.toLowerCase() ?? '')) return null;
   return { file: ref.file };
 }

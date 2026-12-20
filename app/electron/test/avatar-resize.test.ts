@@ -14,16 +14,16 @@ const base = { w: 120, h: 200 };
 const frame = (scale: number, x = 700, y = 300): Rect => ({ x, y, w: base.w * scale, h: base.h * scale });
 const foot = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y });
 
-function mode(f: Rect, scale: number, maximumScale = 2, ground = 0, visibleHeight = 875) {
+function mode(f: Rect, scale: number, ground = 0, visibleHeight = 875) {
   const changes: number[] = [], grounds: number[] = [], commits: [number, number][] = [];
   let finished = 0;
-  const m = new ResizeMode(f, scale, maximumScale, ground, visibleHeight, { onScaleChange: (s) => changes.push(s),
+  const m = new ResizeMode(f, scale, ground, visibleHeight, { onScaleChange: (s) => changes.push(s),
     onGroundChange: (g) => grounds.push(g), onCommit: (s, _f, g) => commits.push([s, g]), onFinish: () => { finished += 1; } });
   return { m, changes, grounds, commits, finished: () => finished };
 }
 
 test('resize: 完成 commits once and finishes, cancel puts scale, frame and ground back, restore goes to 100 % on the same foot', () => {
-  const done = mode(frame(1), 1, 2, 10);
+  const done = mode(frame(1), 1, 10);
   done.m.set(1.5);
   done.m.setGround(64);
   done.m.done();
@@ -32,17 +32,17 @@ test('resize: 完成 commits once and finishes, cancel puts scale, frame and gro
   assert.deepEqual([done.commits, done.m.phase, done.finished()], [[[1.5, 64]], 'committed', 1]);
 
   const start = frame(0.8);
-  const cancel = mode(start, 0.8, 2, 30);
+  const cancel = mode(start, 0.8, 30);
   cancel.m.set(2);
   cancel.m.setGround(90);
   cancel.m.cancel();
   assert.deepEqual([cancel.m.scale, cancel.m.frame, cancel.m.ground, cancel.m.phase], [0.8, start, 30, 'cancelled']);
   assert.deepEqual([cancel.changes, cancel.grounds, cancel.commits, cancel.finished()], [[2, 0.8], [90, 30], [], 1]);
-  const still = mode(start, 0.8, 2, 30);
+  const still = mode(start, 0.8, 30);
   still.m.cancel();
   assert.deepEqual([still.changes, still.grounds, still.finished()], [[], [], 1], 'a cancel without a change sends nothing');
 
-  const restore = mode(frame(2), 2, 2, 50);
+  const restore = mode(frame(2), 2, 50);
   const at = foot(restore.m.frame);
   restore.m.restoreDefault();
   assert.deepEqual([restore.m.scale, restore.m.ground, restore.m.phase], [1, 0, 'editing']);
@@ -82,7 +82,7 @@ function fakeWindow() {
 
 type Start = (NonNullable<ReturnType<typeof resizeStart>> & { ground: number }) | null;
 
-function overlayWith(start: Start = { frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, ground: 0 },
+function overlayWith(start: Start = { frame: frame(1), scale: 1, visible: MAIN.visibleFrame, ground: 0 },
   o: { toDip?: (r: Rect) => { x: number; y: number; width: number; height: number } } = {}) {
   const { win, calls, emit } = fakeWindow();
   const placed: string[] = [];
@@ -122,7 +122,7 @@ function overlayWith(start: Start = { frame: frame(1), scale: 1, maximumScale: 2
 }
 
 test('begin covers her screen\'s visible frame without taking the front app; the page sets her size and line and 完成 commits', () => {
-  const o = overlayWith({ frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, ground: 24 });
+  const o = overlayWith({ frame: frame(1), scale: 1, visible: MAIN.visibleFrame, ground: 24 });
   assert.equal(o.overlay.open, false);
   assert.equal(o.overlay.begin(), true);
   assert.equal(o.overlay.open, true);
@@ -208,7 +208,7 @@ for (const event of ['render-process-gone', 'unresponsive']) {
 
 for (const k of [2, 1.5]) {
   test(`on a ${k * 100}% display (Windows placement units are pixels), the line goes to the renderer in points, as the page shows it`, () => {
-    const o = overlayWith({ frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, ground: 40 }, {
+    const o = overlayWith({ frame: frame(1), scale: 1, visible: MAIN.visibleFrame, ground: 40 }, {
       toDip: (r) => ({ x: r.x / k, y: (900 * k - (r.y + r.h)) / k, width: r.w / k, height: r.h / k }),
     });
     try {

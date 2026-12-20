@@ -1,8 +1,9 @@
 // The annotations she draws over other apps' windows (feed event `annotations`): the list read from agentd's body, each
 // annotation's global rect from the window it hangs on, and that rect in the annotation page's CSS px.
 import type { HelperY } from './attention.ts';
-import type { Box } from './c3.ts';
+import { type Box, boxContains } from './c3.ts';
 import { placementToCss } from './desktop-layout.ts';
+import { isObject } from './json.ts';
 import type { Point, Rect } from './placement.ts';
 import type { RawWindow } from './surfaces.ts';
 
@@ -65,22 +66,22 @@ export interface PageAnnotation {
   drawMs: number;
 }
 
-export const MAX_ANNOTATIONS = 8;
+const MAX_ANNOTATIONS = 8;
 export const MAX_ID = 64;
 export const MAX_TEXT = 80;
-export const MAX_DRAW_MS = 2000;
-export const DEFAULT_DRAW_MS = 300;
+const MAX_DRAW_MS = 2000;
+const DEFAULT_DRAW_MS = 300;
 
 const KINDS: readonly string[] = ['box', 'ring', 'arrow', 'label', 'pointer', 'line', 'arc', 'path', 'ink', 'highlight', 'hand', 'note', 'sketch'];
 const STROKES: readonly string[] = ['ink'];
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const HEX = /^#[0-9a-f]{6}$/i;
 const absent = (v: unknown) => v === undefined || v === null;
 
 function readTypography(value: unknown): PageTypography | null {
   if (!isObject(value)) return null;
   const { family, size, weight, ink, paper, layout } = value;
-  const color = (s: unknown): s is string => typeof s === 'string' && /^#[0-9a-f]{6}$/i.test(s);
+  const color = (s: unknown): s is string => typeof s === 'string' && HEX.test(s);
   if ((family !== 'sans' && family !== 'mono' && family !== 'serif') ||
       (layout !== 'inline' && layout !== 'aside' && layout !== 'card') ||
       !finite(size) || !Number.isInteger(size) || size < 12 || size > 28 ||
@@ -138,7 +139,7 @@ function readOne(v: unknown): Annotation | null {
 
 function readStyle(v: unknown): AnnotationStyle | null {
   if (!isObject(v) || typeof v.stroke !== 'string' || !STROKES.includes(v.stroke)) return null;
-  return typeof v.color === 'string' && /^#[0-9a-f]{6}$/i.test(v.color) ? { stroke: v.stroke as 'ink', color: v.color } : null;
+  return typeof v.color === 'string' && HEX.test(v.color) ? { stroke: v.stroke as 'ink', color: v.color } : null;
 }
 
 /** The `annotations` of `body` in order: an invalid one or a repeated id is dropped (`invalid`), those past
@@ -158,7 +159,7 @@ export function parseAnnotations(body: unknown): { annotations: Annotation[]; st
 }
 
 /** `r` inside a window whose `windows.list` bounds are `bounds`, in global points. */
-export function windowToGlobal(r: Box, bounds: Box): Box {
+function windowToGlobal(r: Box, bounds: Box): Box {
   return { x: bounds.x + r.x, y: bounds.y + r.y, w: r.w, h: r.h };
 }
 
@@ -195,7 +196,7 @@ export function placeAnnotations(list: readonly Annotation[], windows: readonly 
 export function boxAt(placed: readonly Annotation[], p: Point): Annotation | null {
   for (let i = placed.length - 1; i >= 0; i -= 1) {
     const { kind, rect: r } = placed[i];
-    if (kind === 'box' && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h) return placed[i];
+    if (kind === 'box' && boxContains(r, p)) return placed[i];
   }
   return null;
 }

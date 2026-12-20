@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type AttentionWindow, parseBlacklist } from '../src/common/attention.ts';
-import { type CaptureWindow, type ReadPurpose, readGate, type ReadRefusal, type ReadState } from '../src/common/capture-rules.ts';
+import { type CaptureWindow, readGate, type ReadRefusal, type ReadState } from '../src/common/capture-rules.ts';
 
 const RULES = parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['com.secret'], domains: ['bank.com'], title_patterns: ['^Private'] });
 const OWN = 4000;
@@ -35,9 +35,9 @@ const ROWS: Row[] = [
   { rule: 'browser state unknown', window: SAFARI, incognito: null, expect: ['browser_unknown', 'browser_unknown', 'browser_driver_required', 'browser_unknown'] },
 ];
 
-const PURPOSES: ReadPurpose[] = ['perception', 'timeline', 'control', 'live'];
+const PURPOSES: ReadState['purpose'][] = ['perception', 'timeline', 'control', 'live'];
 
-function judge(row: Row, purpose: ReadPurpose, redact: boolean) {
+function judge(row: Row, purpose: ReadState['purpose'], redact: boolean) {
   const w: CaptureWindow = {
     window: { app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, title: 'notes.txt', urlHost: null, ...row.window },
     incognito: row.incognito === undefined ? false : row.incognito, secureInput: row.secureInput ?? false,

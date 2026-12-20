@@ -96,9 +96,8 @@ export function decodeLine(line: string): C3Message | null {
   } catch {
     return null;
   }
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const m = value as Record<string, unknown>;
-  return m.v === 1 && typeof m.type === 'string' ? m as C3Message : null;
+  if (!isObject(value)) return null;
+  return value.v === 1 && typeof value.type === 'string' ? value as C3Message : null;
 }
 
 export class LineTooLong extends Error {
@@ -176,7 +175,7 @@ export function touchSettings(saved: Record<string, unknown>): { regions: boolea
  *  are `startupScale` times as long. */
 export const WATCHDOG = { firstHeartbeat: 10, receiving: 8.0, clickThrough: 10, stale: 0.3, renderStall: 4, startupGrace: 60, startupScale: 3 } as const;
 
-export type WatchdogVerdict = { kill: 'first_heartbeat_timeout' | 'heartbeat_timeout' | 'render_stall' } | { log: 'stale' | 'resumed' } | null;
+type WatchdogVerdict = { kill: 'first_heartbeat_timeout' | 'heartbeat_timeout' | 'render_stall' } | { log: 'stale' | 'resumed' } | null;
 
 /** Heartbeat watchdog for one connection. Use seconds from a single clock. */
 export class Watchdog {
@@ -239,7 +238,6 @@ export class Watchdog {
 /** One `hit_capsules` item: the segment `a`–`b` grown by `r`, in window or global points. */
 export interface Capsule { ax: number; ay: number; bx: number; by: number; r: number }
 export interface Box { x: number; y: number; w: number; h: number }
-export type AnyCapsule = Capsule | { a: { x: number; y: number }; b: { x: number; y: number }; r: number };
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -254,13 +252,11 @@ export function readCapsules(list: unknown): Capsule[] {
 }
 
 /** True when `p` lies within `r + grow` of a capsule's segment. */
-export function capsuleHit(p: { x: number; y: number }, capsules: readonly AnyCapsule[], grow = 0): boolean {
-  return capsules.some((c) => {
-    const ax = 'ax' in c ? c.ax : c.a.x, ay = 'ay' in c ? c.ay : c.a.y;
-    const bx = 'bx' in c ? c.bx : c.b.x, by = 'by' in c ? c.by : c.b.y;
+export function capsuleHit(p: { x: number; y: number }, capsules: readonly Capsule[], grow = 0): boolean {
+  return capsules.some(({ ax, ay, bx, by, r: cr }) => {
     const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
     const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / len2));
-    const ex = ax + t * dx - p.x, ey = ay + t * dy - p.y, r = c.r + grow;
+    const ex = ax + t * dx - p.x, ey = ay + t * dy - p.y, r = cr + grow;
     return ex * ex + ey * ey <= r * r;
   });
 }
@@ -302,7 +298,6 @@ export class CursorKinematics {
   static readonly speedWindow = 0.1;
   static readonly shakeWindow = 0.6;
   static readonly shakeReversals = 4;
-  static readonly nearDistance = 120;
   /** Leaving near takes this much, so a cursor resting near 120 pt does not flip it. */
   static readonly nearExitDistance = 160;
   /** Near is judged against the union of this long's bounds, so a retracted arm does not shrink them at once. */
@@ -318,7 +313,7 @@ export class CursorKinematics {
     this.hoverSince = hit ? this.hoverSince ?? ts : null;
     this.recentBounds = box === null ? [] : [...this.recentBounds.filter((b) => ts - b.ts <= CursorKinematics.nearBoundsWindow), { ts, box }];
     const all = this.recentBounds.reduce<Box | null>((u, b) => (u === null ? b.box : boxUnion(u, b.box)), null);
-    this.near = within(p, all, this.near ? CursorKinematics.nearExitDistance : CursorKinematics.nearDistance);
+    this.near = within(p, all, this.near ? CursorKinematics.nearExitDistance : CURSOR.near);
   }
 
   state(now: number): PointerState {
@@ -340,8 +335,8 @@ export class CursorKinematics {
 
 export const TERMINAL_BEHAVIOR_PHASES = ['rejected', 'completed', 'blocked', 'cancelled', 'expired'];
 
-export type BodyHolder = 'agent' | 'local' | 'user' | 'drag' | 'pose' | 'give_way' | 'seat' | 'window_seat' | 'edge' | 'walk' | 'turn';
-export type BodyBlock = 'local_holds' | 'body_locked:pose' | 'body_locked:give_way' | 'user_plays' | 'framing_fixed' | 'framing_locked' | 'dragging';
+type BodyHolder = 'agent' | 'local' | 'user' | 'drag' | 'pose' | 'give_way' | 'seat' | 'window_seat' | 'edge' | 'walk' | 'turn';
+type BodyBlock = 'local_holds' | 'body_locked:pose' | 'body_locked:give_way' | 'user_plays' | 'framing_fixed' | 'framing_locked' | 'dragging';
 
 /** A `body_state` without `v` and `type`: who holds her body and where she can go now. */
 export interface BodyState {

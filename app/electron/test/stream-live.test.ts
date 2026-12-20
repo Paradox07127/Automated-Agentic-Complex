@@ -21,7 +21,7 @@ function sample(windowId: number | null, o: Partial<AttentionSample> = {}): Atte
     ts: 0, front: windowId === null ? null : { app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, windowId, title: 'notes.txt', urlHost: null },
     frontIncognito: false, mouse: null, idleSeconds: 1, locked: false, asleep: false, focusRole: null, secureInput: false, fullscreen: false,
     cameraActive: false, micActive: false, userSpeaking: null, focusWindow: null, input: null, frontAudioOut: null, frontVideo: null,
-    frontGpu: null, screenCaptured: false, edge: null, frontBounds: null, ...o,
+    frontGpu: null, screenCaptured: false, screenMode: null, edge: null, frontBounds: null, ...o,
   };
 }
 

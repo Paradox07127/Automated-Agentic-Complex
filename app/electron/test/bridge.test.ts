@@ -6,11 +6,11 @@ import { ORIGIN } from '../src/common/ui.ts';
 const page = { mainFrame: true, origin: ORIGIN };
 
 test('an op outside the surface, or outside ops.json, is op_not_allowed', () => {
-  assert.deepEqual(handle('main', page, { op: 'stack.decide', args: [] }), { ok: false, error: { code: 'op_not_allowed', detail: 'stack.decide' } });
-  assert.deepEqual(handle('stack', page, { op: 'settings.save', args: [] }), { ok: false, error: { code: 'op_not_allowed', detail: 'settings.save' } });
-  assert.deepEqual(handle('onboarding', page, { op: 'app.info', args: [] }), { ok: false, error: { code: 'op_not_allowed', detail: 'app.info' } });
+  assert.deepEqual(handle('main', page, { op: 'stack.decide', args: [] }, new Map()), { ok: false, error: { code: 'op_not_allowed', detail: 'stack.decide' } });
+  assert.deepEqual(handle('stack', page, { op: 'settings.save', args: [] }, new Map()), { ok: false, error: { code: 'op_not_allowed', detail: 'settings.save' } });
+  assert.deepEqual(handle('onboarding', page, { op: 'app.info', args: [] }, new Map()), { ok: false, error: { code: 'op_not_allowed', detail: 'app.info' } });
   for (const op of ['app.nope', 'constructor', '__proto__', '', 'app.info ']) {
-    assert.deepEqual(handle('main', page, { op, args: [] }), { ok: false, error: { code: 'op_not_allowed', detail: op } }, JSON.stringify(op));
+    assert.deepEqual(handle('main', page, { op, args: [] }, new Map()), { ok: false, error: { code: 'op_not_allowed', detail: op } }, JSON.stringify(op));
   }
 });
 
@@ -31,10 +31,10 @@ test("a handler's failure is reported with the op and its code only, never the a
 
 test('malformed messages, subframes and foreign origins are refused before the op name', () => {
   for (const message of [null, 'app.info', { args: [] }, { op: 7 }, { op: 'app.info', args: 'x' }]) {
-    assert.deepEqual(handle('main', page, message), { ok: false, error: { code: 'invalid_args', detail: 'expected {op, args}' } }, JSON.stringify(message));
+    assert.deepEqual(handle('main', page, message, new Map()), { ok: false, error: { code: 'invalid_args', detail: 'expected {op, args}' } }, JSON.stringify(message));
   }
-  assert.deepEqual(handle('main', { mainFrame: false, origin: ORIGIN }, { op: 'app.info', args: [] }),
+  assert.deepEqual(handle('main', { mainFrame: false, origin: ORIGIN }, { op: 'app.info', args: [] }, new Map()),
     { ok: false, error: { code: 'forbidden_frame', detail: 'not the main frame' } });
-  assert.deepEqual(handle('main', { mainFrame: true, origin: 'https://example.com' }, { op: 'app.info', args: [] }),
+  assert.deepEqual(handle('main', { mainFrame: true, origin: 'https://example.com' }, { op: 'app.info', args: [] }, new Map()),
     { ok: false, error: { code: 'forbidden_origin', detail: 'https://example.com' } });
 });

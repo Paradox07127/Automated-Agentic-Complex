@@ -2,10 +2,11 @@
 // focus, value, selection and window changes become `POST /context/events` batches while agentd runs and
 // `plugins.screen_awareness` is on.
 import {
-  ActivityCoalescer, type ActivityElement, type ActivityEvent, ActivityEventQueue, type ActivityPolicy, appElement, captureWindow, decodeElement,
+  ActivityCoalescer, type ActivityElement, type ActivityEvent, type ActivityPolicy, appElement, captureWindow, decodeElement,
   eventsBody, filterEvent,
 } from '../../common/activity.ts';
 import { type AttentionSample, type BlacklistRules, hides } from '../../common/attention.ts';
+import { BoundedQueue } from '../../common/bounded-queue.ts';
 import { asObject } from '../../common/json.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
@@ -53,7 +54,7 @@ const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 export class ActivityRecorder {
   private readonly ports: ActivityPorts;
   private coalescer = new ActivityCoalescer();
-  private readonly queue = new ActivityEventQueue();
+  private readonly queue = new BoundedQueue<ActivityEvent>();
   private latestSample: AttentionSample | null = null;
   private cancelTick: (() => void) | null = null;
   private stopWorkspace: (() => void) | null = null;
@@ -279,7 +280,7 @@ export class ActivityRecorder {
       }
     }
     if (this.posting || this.queue.count === 0
-      || (this.queue.count < ActivityEventQueue.BATCH && now - this.lastPost < POST_SECONDS)) return;
+      || (this.queue.count < BoundedQueue.BATCH && now - this.lastPost < POST_SECONDS)) return;
     const batch = this.queue.drain();
     this.posting = true;
     this.lastPost = now;

@@ -54,7 +54,7 @@ test('missing components and a missing library fail before launch', () => {
 });
 
 test('agentd connects only to the selected voice service and keeps each credential path separate', () => {
-  const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', uid: 501 };
+  const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', platform: 'mac' as const, uid: 501 };
   const services = { tts: { mode: 'url', url: 'http://192.168.1.20:9888' },
     tts_api: { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu', start_script: '/g.sh' },
     tts_openai: { mode: 'url', url: 'https://speech.example.com/v1' }, tts_breeze: { mode: 'url', url: 'http://127.0.0.1:8090' },
@@ -113,7 +113,7 @@ test("the helper's control.listen and agentd get one endpoint: a socket in <supp
 
 test('a packaged Windows app runs its plain python.exe with -I -B before the launcher; the macOS wrapper adds them itself', () => {
   assert.deepEqual([pythonFlags(true, 'windows'), pythonFlags(false, 'windows'), pythonFlags(true, 'mac')], [['-I', '-B'], [], []]);
-  const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: '', uid: 501 };
+  const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: '', platform: 'mac' as const, uid: 501 };
   assert.deepEqual(agentdArguments(config(), { ...ctx, pythonFlags: ['-I', '-B'] }).slice(0, 4), ['-I', '-B', '/r/agentd_launcher.py', '--agentd-dir']);
   assert.equal(agentdArguments(config(), ctx)[0], '/r/agentd_launcher.py');
 });

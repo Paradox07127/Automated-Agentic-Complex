@@ -25,7 +25,7 @@ const expectedSpec = {
     sendSync: (channel: string) => {
       assert.equal(channel, BRIDGE_BOOT);
       sendSyncCalls += 1;
-      return boot('main');
+      return boot('main', 'mac', null, [], false, 'zh-Hans');
     },
     invoke: async () => ({ ok: true, value: null }),
     on: (channel: string, fn: (...args: unknown[]) => void) => handlers.set(channel, fn),
@@ -71,18 +71,18 @@ test('preload boot from additionalArguments installs the bridge synchronously wi
 
 test('resolveBoot falls back to sendSync when argv has no valid boot arg, and skips isolated roles', () => {
   let syncCount = 0;
-  const fallback = () => { syncCount += 1; return boot('main'); };
-  assert.deepEqual(mod.resolveBoot(['electron'], fallback), boot('main'));
+  const fallback = () => { syncCount += 1; return boot('main', 'mac', null, [], false, 'zh-Hans'); };
+  assert.deepEqual(mod.resolveBoot(['electron'], fallback), boot('main', 'mac', null, [], false, 'zh-Hans'));
   assert.equal(syncCount, 1);
 
-  assert.deepEqual(mod.resolveBoot(['electron', '--ac-bridge-boot=not-base64!!!'], fallback), boot('main'));
+  assert.deepEqual(mod.resolveBoot(['electron', '--ac-bridge-boot=not-base64!!!'], fallback), boot('main', 'mac', null, [], false, 'zh-Hans'));
   assert.equal(syncCount, 2);
 
-  assert.deepEqual(mod.resolveBoot(['electron', `--ac-bridge-boot=${Buffer.from('{"surface":"bad"}').toString('base64url')}`], fallback), boot('main'));
+  assert.deepEqual(mod.resolveBoot(['electron', `--ac-bridge-boot=${Buffer.from('{"surface":"bad"}').toString('base64url')}`], fallback), boot('main', 'mac', null, [], false, 'zh-Hans'));
   assert.equal(syncCount, 3);
 
   const valid = mod.encodeBridgeBoot({ surface: 'onboarding', platform: 'mac' });
-  assert.deepEqual(mod.resolveBoot(['electron', valid], fallback), boot('onboarding', 'mac'));
+  assert.deepEqual(mod.resolveBoot(['electron', valid], fallback), boot('onboarding', 'mac', null, [], false, 'zh-Hans'));
   assert.equal(syncCount, 3, 'valid argv boot avoids sendSync');
 
   assert.equal(mod.resolveBoot(['electron', MEDIA_ROLE, valid], fallback), null);

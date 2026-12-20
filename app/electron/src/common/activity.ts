@@ -2,7 +2,6 @@
 // the platform helper's `ax.notification` events in, the body of agentd's `POST /context/events` out.
 // The privacy rules are attention.ts's (`hides`, `redactText`, `mayBePrivate`); this file only applies them per event.
 import { type AttentionWindow, type BlacklistRules, mayBePrivate, redactText } from './attention.ts';
-import { BoundedQueue } from './bounded-queue.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
 import { asObject } from './json.ts';
 
@@ -242,10 +241,7 @@ export function filterEvent(e: ActivityEvent, window: CaptureWindow, rules: Blac
   return out;
 }
 
-// ---- Queue and body (ActivityEventQueue, eventsBody)
-
-/** Events waiting to be posted; past `CAPACITY` the oldest are dropped. */
-export class ActivityEventQueue extends BoundedQueue<ActivityEvent> {}
+// ---- Body (eventsBody)
 
 /** Body of `POST /context/events`. */
 export function eventsBody(batch: readonly ActivityEvent[]): { events: Record<string, unknown>[] } {

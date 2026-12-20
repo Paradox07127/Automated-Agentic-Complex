@@ -133,7 +133,7 @@ test('the window a press sends is the last beat\'s front window; none while å±å
   const beat = (f: AttentionSample['front']): AttentionSample => ({
     ts: 0, front: f, frontIncognito: false, mouse: null, idleSeconds: 0, locked: false, asleep: false, focusRole: null,
     secureInput: false, fullscreen: false, cameraActive: null, micActive: null, userSpeaking: null, focusWindow: null, input: null,
-    frontAudioOut: null, frontVideo: null, frontGpu: null, screenCaptured: null, edge: null, frontBounds: null });
+    frontAudioOut: null, frontVideo: null, frontGpu: null, screenCaptured: null, screenMode: null, edge: null, frontBounds: null });
   const reads: number[] = [];
   const now = async () => { reads.push(1); return { pid: 9, windowId: 3 }; };
   assert.deepEqual(await voiceFrontWindow(true, true, beat(front), [1], now), { windowId: 640, pid: 702 });

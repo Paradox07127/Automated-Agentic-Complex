@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type AttentionSample, attentionPayload, type BlacklistRules, browserAsks, browserState, CaptureTracker,
-  coarseBeat, composeSample, decodeAttention, EMPTY_BLACKLIST, isBrowser, hides, type InputSnapshot, parseBlacklist,
-  redactText, Reflex, sensedFields, appKitY, helperY } from '../src/common/attention.ts';
+  coarseBeat, composeSample, decodeAttention, EMPTY_BLACKLIST, isBrowser, hides, type InputActivity, parseBlacklist,
+  redactText, Reflex, appKitY, helperY } from '../src/common/attention.ts';
 
 const OWN = [4000];
 
@@ -206,15 +206,6 @@ test('Reflex: Windows keeps the helper\'s y (C3 in physical pixels, y down)', ()
 
 // ---- Microphone, audio apps, screen capture
 
-test('sensedFields: an off input switch leaves input out and the input reader is not called', () => {
-  let called = 0;
-  const input = () => { called += 1; return null; };
-  assert.deepEqual(sensedFields(false, true, input), { input: null, frontAudioOut: true });
-  assert.equal(called, 0);
-  sensedFields(true, null, input);
-  assert.equal(called, 1);
-});
-
 test('CaptureTracker: our own capture keeps the value from before it', () => {
   const t = new CaptureTracker();
   assert.equal(t.update(100, false, false, false, false), false);
@@ -226,7 +217,7 @@ test('CaptureTracker: our own capture keeps the value from before it', () => {
 
 const COARSE_KEYS = ['ts', 'idle_s', 'locked', 'asleep', 'edge', 'fullscreen', 'front_video', 'front_audio_out', 'front_gpu', 'camera_active',
   'mic_active', 'screen_captured', 'screen_mode', 'user_speaking', 'input'];
-const SNAPSHOT: InputSnapshot = { idles: { key: 1.4, pointer: 0.2, scroll: 12, click: 3.5 }, keys10s: 3, keys60s: 9, clicks10s: 2, scrolls30s: 1,
+const SNAPSHOT: ReturnType<InputActivity['record']> = { idles: { key: 1.4, pointer: 0.2, scroll: 12, click: 3.5 }, keys10s: 3, keys60s: 9, clicks10s: 2, scrolls30s: 1,
   moves10s: 5, switches60s: 1, nearClicks10s: 4 };
 
 const coarse = (r: Record<string, unknown>, o: Partial<Parameters<typeof coarseBeat>[1]> = {}, input = true) => coarseBeat(decodeAttention(r), {

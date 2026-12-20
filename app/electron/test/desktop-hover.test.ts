@@ -3,12 +3,13 @@
 // buttons. Rects are in the placement space (y up), times in seconds.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Capsule, capsuleHit, DOCK_IDLE, dockOpen, type DockState, dockStep, ENTER_GROW, HOVER_DWELL, KEEP_GROW } from '../src/common/desktop-hover.ts';
+import { type Capsule, capsuleHit } from '../src/common/c3.ts';
+import { DOCK_IDLE, dockOpen, type DockState, dockStep, ENTER_GROW, HOVER_DWELL, KEEP_GROW } from '../src/common/desktop-hover.ts';
 import type { Rect } from '../src/common/placement.ts';
 
 // Her torso, 80 wide, and a thin leg under it; her box is x 60–140, y −113–240.
-const TORSO: Capsule = { a: { x: 100, y: 100 }, b: { x: 100, y: 200 }, r: 40 };
-const LEG: Capsule = { a: { x: 100, y: -100 }, b: { x: 100, y: 60 }, r: 13 };
+const TORSO: Capsule = { ax: 100, ay: 100, bx: 100, by: 200, r: 40 };
+const LEG: Capsule = { ax: 100, ay: -100, bx: 100, by: 60, r: 13 };
 const BODY: Rect = { x: 60, y: -113, w: 80, h: 353 };
 /** The buttons on her right, 16 out from her box. */
 const RIGHT: Rect = { x: 156, y: -60, w: 196, h: 156 };

@@ -15,7 +15,7 @@ export const PERMISSIONS: readonly ControlPermission[] = ['observation', 'text',
 export interface ControlEnabled { read: boolean; act: boolean }
 
 /** The scopes `computerUse.state` reports as given. */
-export const allowedScopes = (on: ControlEnabled): ControlPermission[] =>
+const allowedScopes = (on: ControlEnabled): ControlPermission[] =>
   PERMISSIONS.filter((p) => (p === 'control' ? on.act : on.read));
 
 /** One exact window of one process generation, with its geometry. */
@@ -121,7 +121,7 @@ export const MESSAGES = {
 
 /** Display redaction, not an assertion that every secret is recognized; whitespace runs become
  *  one space, and past `limit` code points the text is cut and ends in an ellipsis. */
-export function displayText(raw: string, limit: number): string {
+function displayText(raw: string, limit: number): string {
   const safe = redactText([...raw].slice(0, 2048).join('')).split(/\s+/u).filter((s) => s !== '').join(' ');
   const points = [...safe];
   return points.length > limit ? `${points.slice(0, limit).join('')}…` : safe;
@@ -200,7 +200,7 @@ export function coordinate(v: unknown): number | null {
 }
 
 /** The scroll's delta_y clamped to ±600, or `invalid_scroll`. */
-export function scrollDelta(v: unknown): number {
+function scrollDelta(v: unknown): number {
   const n = num(v);
   if (n === null || !Number.isFinite(n) || !Number.isInteger(n) || Math.abs(n) > 10000) {
     throw new ControlError('invalid_scroll', 'deltaInteger');
@@ -226,14 +226,8 @@ export const SETTLE_BUSY_MAX_MS = 5000;
 export const AX_RETRY_MS = 2200;
 /** Independent deadlines. A later move must never shorten the quiet time of a click. */
 export const USER_QUIET_MS = { move: 180, key: 600, click: 800 } as const;
-export const WAIT_SECONDS = 180;
-export const TEXT_BYTES = 4096;
-export const DRIVER = 'endfield-native-ax-v1';
-
-/** A diff can be a blinking caret or a clock. Only a readback can confirm an effect. */
-export function actEffect(helper: unknown): 'confirmed' | 'unverifiable' {
-  return helper === 'confirmed' ? 'confirmed' : 'unverifiable';
-}
+const TEXT_BYTES = 4096;
+export const DRIVER = 'agentic-complex-native-ax-v1';
 
 /** `control.act`'s params for a checked `desktop_act`; throws the code a refusal before acting gives. */
 export function actParams(snapshotId: string, params: Record<string, unknown>, frame: Rect, elementKnown: boolean): Record<string, unknown> {
@@ -326,7 +320,7 @@ const HELPER_CODES: Record<string, [string, string]> = {
 };
 
 /** Characters of the helper's reason the agent is given. */
-export const HELPER_DETAIL = 200;
+const HELPER_DETAIL = 200;
 
 /** `message`: the helper's error message, its own fixed English words that never hold what it read. */
 export function helperFailure(code: string, message?: unknown): ControlError {

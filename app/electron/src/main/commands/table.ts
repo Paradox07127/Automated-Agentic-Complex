@@ -5,6 +5,7 @@ import { statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Box, C3Message } from '../../common/c3.ts';
 import { i18n } from '../../common/i18n.ts';
+import { isObject } from '../../common/json.ts';
 import type { StreamEvent } from '../../common/page.ts';
 import type { Rect } from '../../common/placement.ts';
 import type { CardsOverlayWindow } from '../cards-overlay.ts';
@@ -42,7 +43,6 @@ export interface RoomSeat { head: Region; hand: Region }
 
 const OPEN_KEYS = ['seq', 'request_id', 'open', 'station', 'stage'], CLOSE_KEYS = ['seq', 'request_id', 'close'];
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Null for another event or one that does not decode. */
 export function feedRoom(e: { event: string; data: string }): FeedRoom | null {

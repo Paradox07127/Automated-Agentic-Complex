@@ -3,7 +3,7 @@ import { APPEARANCE_CHANNEL } from './channels.ts';
 import type { ShellPlatform } from './config.ts';
 import type { SettingValue } from './settings.ts';
 
-export type ThemeSource = 'system' | 'light' | 'dark';
+type ThemeSource = 'system' | 'light' | 'dark';
 
 export interface Appearance {
   theme: ThemeSource;
@@ -46,7 +46,7 @@ export function mainWindowGround(platform: ShellPlatform, glass: boolean) {
     : { backgroundColor: '#00000000' };
 }
 
-export interface AppearanceTargets {
+interface AppearanceTargets {
   theme: { themeSource: ThemeSource };
   window: {
     setVibrancy(type: 'under-window' | null): void;

@@ -52,7 +52,7 @@ const round = (x: number) => Math.sign(x) * Math.round(Math.abs(x));
 const toHalf = (x: number) => round(x * 2) / 2;
 
 /** `framing`'s fields only, each in its row's range; one left out is the row's default. */
-export function clampCamera(v: CameraValue, framing: Framing = 'full'): CameraValue {
+function clampCamera(v: CameraValue, framing: Framing): CameraValue {
   const fields = Object.keys(KEYS[framing]) as Field[];
   return Object.fromEntries(fields.map((f) => [f, f === SWITCH ? v[f] ?? DEFAULTS[framing][f]
     : clamp((v[f] as number | undefined) ?? (DEFAULTS[framing][f] as number), RANGES[framing][f])])) as unknown as CameraValue;
@@ -66,16 +66,16 @@ function zoomed(v: CameraValue, factor: number, framing: Framing): CameraValue {
 
 /** `v` after one C3 `camera_gesture` event: `dx`, `dy` in screen points, right and down positive; `zoom`
  *  zooms in by that factor. Clamped. */
-export function gestured(v: CameraValue, dx: number, dy: number, zoom: number, framing: Framing = 'full'): CameraValue {
+export function gestured(v: CameraValue, dx: number, dy: number, zoom: number, framing: Framing): CameraValue {
   return clampCamera(zoomed({ ...v, yaw: v.yaw + dx * DEGREES_PER_POINT, pitch: v.pitch - dy * DEGREES_PER_POINT }, zoom, framing), framing);
 }
 
 /** Yaw and pitch to 0.5°, as 完成 stores them. */
-export const committed = (v: CameraValue, framing: Framing = 'full'): CameraValue =>
+export const committed = (v: CameraValue, framing: Framing): CameraValue =>
   clampCamera({ ...v, yaw: toHalf(v.yaw), pitch: toHalf(v.pitch) }, framing);
 
 /** The config.json values of `framing`'s camera. */
-export const cameraSettings = (v: CameraValue, framing: Framing = 'full'): Record<string, number | boolean> =>
+export const cameraSettings = (v: CameraValue, framing: Framing): Record<string, number | boolean> =>
   Object.fromEntries(Object.entries(KEYS[framing]).flatMap(([field, key]) => {
     const x = v[field as Field];
     return x === undefined ? [] : [[key, x]];
@@ -86,9 +86,9 @@ const ZOOM_PER_SCROLL_POINT = 0.01;
 /** Zoom grows by `1 + gain · magnification` per pinch event. */
 const MAGNIFY_GAIN = 1;
 
-export type CameraPhase = 'editing' | 'committed' | 'cancelled';
+type CameraPhase = 'editing' | 'committed' | 'cancelled';
 
-export interface CameraModeCallbacks {
+interface CameraModeCallbacks {
   /** Every live value while editing. */
   onChange(v: CameraValue): void;
   /** The final value, yaw and pitch to 0.5°, once, on 完成 or Return. */
@@ -111,7 +111,7 @@ export class CameraMode {
   private moved = false;
   private readonly c: CameraModeCallbacks;
 
-  constructor(value: CameraValue, closeupZoom: number | null, callbacks: CameraModeCallbacks, framing: Framing = 'full') {
+  constructor(value: CameraValue, closeupZoom: number | null, callbacks: CameraModeCallbacks, framing: Framing) {
     this.framing = framing;
     this.initial = this.value = clampCamera(value, framing);
     this.closeupZoom = closeupZoom === null || framing === 'bust' ? null : clamp(closeupZoom, ZOOM);

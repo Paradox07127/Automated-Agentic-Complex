@@ -12,7 +12,7 @@ import {
   headTop, inset, keepOut, keepOutOf, type LayoutInput, type LayoutMemory, layoutScreen, overlaps, place, type PanelKind, type PanelPlacement, type PanelSide,
   type UserOffset, userOffset, WHEEL_PANEL, wheelFrame,
 } from './desktop-layout.ts';
-import type { Point, Rect, ScreenInfo } from './placement.ts';
+import { type Point, type Rect, sameRect, type ScreenInfo } from './placement.ts';
 import type { UnreadItem } from './unread-lines.ts';
 
 /** One desktop panel as the follower drives it; frames are in the placement space. */
@@ -91,7 +91,6 @@ const midX = (r: Rect) => r.x + r.w / 2;
 const midY = (r: Rect) => r.y + r.h / 2;
 const offset = (r: Rect, dx: number, dy: number): Rect => ({ x: r.x + dx, y: r.y + dy, w: r.w, h: r.h });
 const contains = (r: Rect, x: number, y: number) => x >= r.x && x < maxX(r) && y >= r.y && y < maxY(r);
-const sameRect = (a: Rect | null, b: Rect | null) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
 const near = (a: Rect, b: Rect) => Math.abs(a.x - b.x) < TOLERANCE && Math.abs(a.y - b.y) < TOLERANCE && Math.abs(a.w - b.w) < TOLERANCE
   && Math.abs(a.h - b.h) < TOLERANCE;
 const sameAnchor = (a: AnchorPayload | undefined, b: AnchorPayload) => !!a && JSON.stringify(a) === JSON.stringify(b);

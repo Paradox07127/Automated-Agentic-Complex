@@ -1,7 +1,6 @@
 // The motion, MMD and outfit imports' rules: which files the panels offer, the tools' command lines after the script, their result and failure lines.
 import { BridgeFailure } from './bridge.ts';
 import { MotionFailureError, motionTitle, resultLine } from './character.ts';
-import { firstMissingFrom } from './config.ts';
 import { isObject } from './json.ts';
 
 type Json = Record<string, unknown>;
@@ -33,12 +32,6 @@ export function motionFiles(paths: string[], motion: string[]): MotionFiles {
 export function motionImportTitle(source: string): string {
   const name = fileName(source), dot = name.lastIndexOf('.');
   return dot > 0 ? name.slice(0, dot) : name;
-}
-
-/** The first component running agentd's scripts needs that config.json
- *  `missing_components` names; null when neither is missing. */
-export function firstMissingComponent(missing: unknown): string | null {
-  return firstMissingFrom(missing) ?? null;
 }
 
 export function motionImportArgs(library: string, character: string, source: string, extras: string[], bgm: string | null): string[] {

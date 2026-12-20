@@ -8,7 +8,7 @@ import { connect } from 'node:net';
 import { constants } from 'node:os';
 import { i18n } from '../../common/i18n.ts';
 import { Backoff, crashState, launchFailure, restartDelay, stateText } from '../../common/agentd.ts';
-import { type Config, firstMissingComponent, type ServiceId, type ServiceRecord, serviceInUse, servicePort, type ShellPlatform } from '../../common/config.ts';
+import { type Config, firstMissingFrom, type ServiceId, type ServiceRecord, serviceInUse, servicePort, type ShellPlatform } from '../../common/config.ts';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import type { ServiceView, SlotState } from '../../common/runtime.ts';
 import { portAvailable } from '../agentd/supervisor.ts';
@@ -334,7 +334,7 @@ export class ServiceSupervisor {
       return;
     }
     const r = this.record, port = servicePort(r.url)!;
-    const python = firstMissingComponent(this.current, ['runtime.python']);
+    const python = firstMissingFrom(this.current.missingComponents, ['runtime.python']);
     if (python !== undefined) return this.setState({ kind: 'failed', reason: i18n.t('appMain:shared.missingComponent', { id: python }) });
     if (this.child !== null) return;
     // A later start abandons this one's checks and rechecks.

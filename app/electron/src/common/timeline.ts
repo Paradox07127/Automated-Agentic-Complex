@@ -2,7 +2,6 @@
 // tree from `ax.window_tree`, in the body of agentd's `POST /context/timeline` out.
 // The privacy rules are capture-rules.ts's and attention.ts's; this file only applies them per record.
 import { type BlacklistRules, redactText } from './attention.ts';
-import { BoundedQueue } from './bounded-queue.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
 import { asObject } from './json.ts';
 
@@ -84,6 +83,3 @@ export function filterRecord(record: TimelineRecord, window: CaptureWindow, rule
   }
   return out;
 }
-
-/** Records waiting to be posted; past `CAPACITY` the oldest are dropped. */
-export class TimelineQueue extends BoundedQueue<TimelineRecord> {}

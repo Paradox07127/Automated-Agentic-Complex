@@ -21,7 +21,7 @@ interface FocusWindow { role: string | null; subrole: string | null }
 interface InputCounters { keys: number; leftClicks: number; rightClicks: number; scrolls: number; moves: number }
 interface InputIdles { key: number; pointer: number; scroll: number; click: number }
 /** Only counts and idle seconds; never a key code. */
-export interface InputSnapshot {
+interface InputSnapshot {
   idles: InputIdles;
   keys10s: number;
   keys60s: number;
@@ -36,7 +36,7 @@ export interface InputSnapshot {
 export type PresenceEdge = 'lock' | 'unlock' | 'sleep' | 'wake';
 
 /** The helper's `screen_mode`: exclusive and presentation only Windows reads. */
-export type ScreenMode = 'windowed' | 'fullscreen' | 'exclusive' | 'presentation';
+type ScreenMode = 'windowed' | 'fullscreen' | 'exclusive' | 'presentation';
 const SCREEN_MODES: readonly string[] = ['windowed', 'fullscreen', 'exclusive', 'presentation'] satisfies ScreenMode[];
 
 /** Null leaves an optional field out of the heartbeat. */
@@ -62,8 +62,8 @@ export interface AttentionSample {
   frontVideo: boolean | null;
   frontGpu: number | null;
   screenCaptured: boolean | null;
-  /** Absent or null: the helper did not read it. */
-  screenMode?: ScreenMode | null;
+  /** null: the helper did not read it. */
+  screenMode: ScreenMode | null;
   /** Set only on the beat sent for a presence edge. */
   edge: PresenceEdge | null;
   /** The front window's bounds in helper (CG global) coordinates; not sent to agentd. */
@@ -237,7 +237,7 @@ export function redactText(text: string): string {
   const lower = text.toLowerCase();
   return REDACTIONS.reduce((value, { markers, expression, replacement }) => {
     if (!markers.some((m) => lower.includes(m))) return value;
-    return typeof replacement === 'string' ? value.replace(expression, replacement) : value.replace(expression, replacement);
+    return value.replace(expression, replacement as never);
   }, text);
 }
 
@@ -261,12 +261,6 @@ interface AudioClient { pid: number; bundleId: string | null; app: string | null
 /** Whether the front process plays audio, null when unknown. */
 export function frontAudioOut(clients: readonly AudioClient[], frontPid: number | null): boolean | null {
   return frontPid === null ? null : anyActive(clients.filter((c) => c.pid === frontPid).map((c) => c.runningOutput));
-}
-
-/** The Settings switch `sense_input_counts`: off leaves `input` out and does not call it. */
-export function sensedFields(senseInput: boolean, frontOut: boolean | null,
-  input: () => InputSnapshot | null): { input: InputSnapshot | null; frontAudioOut: boolean | null } {
-  return { input: senseInput ? input() : null, frontAudioOut: frontOut };
 }
 
 /** The indicator stays up this long (s) after the mic or camera stops. */
@@ -297,7 +291,7 @@ export class CaptureTracker {
 }
 
 /** Seconds others than a call app must keep the mic before it counts as a call: voice input holds it for minutes. */
-export const CALL_MIC_AFTER = 300;
+const CALL_MIC_AFTER = 300;
 /** macOS bundle ids and Windows app ids of call apps: their mic use is a call at once. */
 const CALL_APPS = new Set(['us.zoom.xos', 'com.microsoft.teams2', 'com.microsoft.teams', 'com.apple.FaceTime', 'com.tencent.meeting',
   'com.bytedance.macos.feishu', 'com.electron.lark', 'Cisco-Systems.Spark',
@@ -634,7 +628,7 @@ export function attentionPayload(s: AttentionSample, rules: BlacklistRules, ownP
   const optional: [string, unknown][] = [
     ['fullscreen', s.fullscreen], ['camera_active', s.cameraActive], ['mic_active', s.micActive], ['user_speaking', s.userSpeaking],
     ['front_audio_out', s.frontAudioOut], ['front_video', s.frontVideo], ['front_gpu', s.frontGpu],
-    ['screen_captured', s.screenCaptured], ['screen_mode', s.screenMode ?? null], ['edge', s.edge],
+    ['screen_captured', s.screenCaptured], ['screen_mode', s.screenMode], ['edge', s.edge],
   ];
   for (const [key, value] of optional) if (value !== null) payload[key] = value;
   payload.focus_window = !frontHidden && s.focusWindow ? { role: s.focusWindow.role, subrole: s.focusWindow.subrole } : null;

@@ -59,13 +59,13 @@ export function servicePort(url: string): number | null {
 }
 
 /** Whether `url` names this machine. */
-export function loopbackURL(url: string): boolean {
+function loopbackURL(url: string): boolean {
   const host = URL.parse(url)?.hostname;
   return host === '127.0.0.1' || host === 'localhost' || host === '[::1]';
 }
 
 /** Whether `url` names this machine, a `.local` mDNS host, an RFC1918 LAN IPv4 address, or a Tailscale CGNAT IPv4 address. */
-export function localNetworkURL(url: string): boolean {
+function localNetworkURL(url: string): boolean {
   if (loopbackURL(url)) return true;
   const host = URL.parse(url)?.hostname?.replace(/\.$/, '').toLowerCase();
   if (!host) return false;
@@ -157,12 +157,7 @@ export class ConfigError extends Error {}
 /** A character library that does not validate; `reason` is CharacterAssets' code, e.g. `unsupported_catalog_schema`. */
 export class CatalogError extends Error {}
 
-/** The companion.log line for a launch config that failed. */
-export function configLogLine(error: unknown): string {
-  return `ERROR config ${error instanceof Error ? error.message : String(error)}`;
-}
-
-export interface AvatarCharacter {
+interface AvatarCharacter {
   id: string;
   name: string;
   avatarApp: string;
@@ -186,8 +181,6 @@ export interface ConfigContext {
   agentdStateDir: string;
   /** Reads the library at `path`; null when the file does not exist. Throws when it cannot be read. */
   catalog(path: string): Catalog | null;
-  /** Absent is macOS. */
-  platform?: ShellPlatform;
 }
 
 export interface Config {
@@ -255,7 +248,7 @@ const indexUrl: Check<string> = (v, path) => {
   return v as string;
 };
 const VOICE_PROVIDERS = ['gsv_cpp', 'breeze_cpp', 'breeze_api', 'gsv_api', 'openai_speech', 'gsv_remote'] as const;
-export type VoiceProvider = typeof VOICE_PROVIDERS[number];
+type VoiceProvider = typeof VOICE_PROVIDERS[number];
 const voiceProvider: Check<VoiceProvider> = (v, path) => {
   if (!VOICE_PROVIDERS.includes(str(v, path) as VoiceProvider)) {
     throw new ConfigError(i18n.t('appCommon:config.voiceProvider', { path }));
@@ -263,7 +256,7 @@ const voiceProvider: Check<VoiceProvider> = (v, path) => {
   return v as VoiceProvider;
 };
 const GSV_VARIANTS = ['v5turbo', 'v5dev'] as const;
-export type GsvVariant = typeof GSV_VARIANTS[number];
+type GsvVariant = typeof GSV_VARIANTS[number];
 const gsvVariant: Check<GsvVariant> = (v, path) => {
   if (!GSV_VARIANTS.includes(str(v, path) as GsvVariant)) throw new ConfigError(i18n.t('appCommon:config.gsvVariant', { path }));
   return v as GsvVariant;
@@ -391,11 +384,6 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
 /** The first of `ids` in a raw `missing_components` object; `undefined` when none match or `missing` is not an object. */
 export function firstMissingFrom(missing: unknown, ids = ['agentd', 'runtime.python']): string | undefined {
   return isObject(missing) ? ids.find((id) => Object.hasOwn(missing, id)) : undefined;
-}
-
-/** The first of `ids` in `missing_components`; the default is what running agentd's Python scripts needs. */
-export function firstMissingComponent(config: Config, ids = ['agentd', 'runtime.python']): string | undefined {
-  return firstMissingFrom(config.missingComponents, ids);
 }
 
 /** The agentd the supervisor starts: the dev directory's with `dev_resources`, else `agentd_dir`. */

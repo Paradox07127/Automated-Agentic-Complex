@@ -2,9 +2,7 @@
 // over C3, remembers them in the support dir's files, sends `set_placement`, and gives the launch its
 // `--agentic-complex-placement`. Platform-free: the displays and C3's coordinates come through `space`.
 import { type ResizeStart, resizeStart } from '../../common/avatar-resize.ts';
-import { type C3Message, MAX_COORDINATE } from '../../common/c3.ts';
-import { currentScreen } from '../../common/current-screen.ts';
-import { type Capsule, capsuleHit } from '../../common/desktop-hover.ts';
+import { type C3Message, type Capsule, capsuleHit, MAX_COORDINATE } from '../../common/c3.ts';
 import { capsuleBounds, KeepClearState, type KeepClearRect } from '../../common/keepclear.ts';
 import {
   type AvatarPlacement, defaultAnchor, type DisplayKey, launchDisplay, placementArgument, type Point, readPlacement, type Rect, savedFullscreenScale,
@@ -347,7 +345,7 @@ export class AvatarPlacer {
         return { x: q.x + q.w / 2, y: q.y + q.h / 2, r: q.w / 2 };
       };
       const ea = disc(a[0], a[1]), eb = disc(b[0], b[1]);
-      out.push({ a: ea, b: eb, r: ea.r });
+      out.push({ ax: ea.x, ay: ea.y, bx: eb.x, by: eb.y, r: ea.r });
     }
     return out;
   }
@@ -359,7 +357,8 @@ export class AvatarPlacer {
 
   /** The id of the screen she stands on; null when unknown. */
   currentScreen(): string | null {
-    return currentScreen(this.placement?.displayId ?? null);
+    const id = this.placement?.displayId;
+    return id == null ? null : String(id);
   }
 
   /** HostLink.avatarBodySample with her last placement and whether she is dragged, on `clock`, for the desktop panels. */

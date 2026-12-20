@@ -6,7 +6,7 @@
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { AgentdApi } from '../../common/c6.ts';
-import { activeQuietUntil, observationState, type ObservationState, parseWall } from '../../common/desktop-action.ts';
+import { observationState, type ObservationState, parseWall } from '../../common/desktop-action.ts';
 
 export interface ObservationPorts {
   request: AgentdApi['text'];
@@ -41,9 +41,10 @@ export class ObservationControl {
     this.ports = ports;
   }
 
-  /** `desktop.onState`'s `quietUntil`. */
+  /** `desktop.onState`'s `quietUntil`: null when quiet is off or its end has passed. */
   quietUntil(): number | null {
-    return activeQuietUntil(this.state, this.ports.now());
+    const until = this.state.quietUntil;
+    return until !== null && until > this.ports.now() ? until : null;
   }
 
   /** `desktop.onState`'s `meeting`: quiet holds meeting on until it ends, when agentd gives back the switch as it was, which the

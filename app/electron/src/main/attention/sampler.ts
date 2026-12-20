@@ -3,7 +3,7 @@ import {
   AttentionBeats, attentionPayload, type AttentionSample, AttentionSleepState, type BlacklistRules, browserAsks,
   browserState, CallMic, CaptureTracker, coarseBeat, type CoarseContext, composeSample, decodeAttention, decodeRect, focusLine, frontAudioOut,
   gateLine, helperEdge, InputActivity, type HelperY, type PresenceEdge, PresenceEdges, type RawAttention, type Rect, Reflex,
-  type ReflexState, sensedFields,
+  type ReflexState,
 } from '../../common/attention.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import type { AxWatchMux } from './ax-watch.ts';
@@ -527,12 +527,11 @@ export class AttentionSampler {
     const mainHeight = decodeRect(main?.frame)?.height ?? null;
     const ownPids = this.ports.ownPids();
     const frontOut = raw.audioClients && frontAudioOut(raw.audioClients, front?.pid ?? null);
-    const sensed = sensedFields(sensing.input, frontOut, () => {
-      if (raw.inputCounters === null || raw.inputIdles === null) return null;
-      const input = this.inputActivity.record(raw.ts, raw.inputCounters, bundleId, raw.inputIdles);
-      input.nearClicks10s = this.ports.nearClicks?.() ?? null;
-      return input;
-    });
+    // The Settings switch `sense_input_counts`: off leaves `input` out and does not record it.
+    const input = sensing.input && raw.inputCounters !== null && raw.inputIdles !== null
+      ? this.inputActivity.record(raw.ts, raw.inputCounters, bundleId, raw.inputIdles) : null;
+    if (input !== null) input.nearClicks10s = this.ports.nearClicks?.() ?? null;
+    const sensed = { input, frontAudioOut: frontOut };
     const screenCaptured = this.capture.update(previous && !media ? previous.ts : raw.ts, raw.captureIndicator, raw.micActive, raw.cameraActive,
       this.ports.ownCaptureRecent?.() ?? false);
     const userSpeaking = this.ports.userSpeaking?.() ?? null;

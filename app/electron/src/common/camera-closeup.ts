@@ -2,7 +2,7 @@
 // `camera.closeup` while the session panel stays shown and ends it once the panel stays hidden. Times are
 // seconds on one monotonic clock.
 
-export const CLOSEUP_TIMING = {
+const CLOSEUP_TIMING = {
   enterDelay: 0.8,
   exitDelay: 3,
   /** How often the link and the setting are read again while the setting is on or a close-up is held. */

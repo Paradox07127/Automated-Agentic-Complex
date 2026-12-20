@@ -1,18 +1,19 @@
 // 调整大小's resize mode: one uniform scale in 0.5–2, set from the panel with her foot's midpoint fixed, and the height of
 // her standing line; and where it starts. Rects are in the placement space (y up).
-import { type Point, type Rect, type ScreenInfo, screenUnderFoot } from './placement.ts';
+import { type Point, type Rect, sameRect, type ScreenInfo, screenUnderFoot } from './placement.ts';
 
-export type ResizePhase = 'editing' | 'committed' | 'cancelled';
+type ResizePhase = 'editing' | 'committed' | 'cancelled';
 
 /** Metrics.avatarScale. */
-const SCALE_MIN = 0.5, SCALE_MAX = 2;
+const SCALE_MIN = 0.5;
+export const SCALE_MAX = 2;
 const DEFAULT_SCALE = 1;
 /** Her standing line on the bottom of the visible frame. */
 const DEFAULT_GROUND = 0;
 
 const clampScale = (s: number) => Math.min(Math.max(s, SCALE_MIN), SCALE_MAX);
 
-export interface ResizeCallbacks {
+interface ResizeCallbacks {
   /** Live scale and frame while editing; also the entry values on a cancel that undoes a change. */
   onScaleChange(scale: number, frame: Rect): void;
   /** Live standing line while editing; also the entry one on a cancel that undoes a change. */
@@ -27,7 +28,6 @@ export class ResizeMode {
   readonly initialScale: number;
   readonly initialFrame: Rect;
   readonly initialGround: number;
-  readonly maximumScale: number;
   /** The farthest standing line either way: a third of the visible frame's height above its bottom or below it, as the
    *  page's 地面高度 row ends. */
   readonly groundMax: number;
@@ -40,10 +40,8 @@ export class ResizeMode {
   private readonly c: ResizeCallbacks;
 
   /** `frame` is her rect at `scale`; `ground` her standing line above the bottom of a visible frame `visibleHeight` high. */
-  constructor(frame: Rect, scale: number, maximumScale: number, ground: number, visibleHeight: number, callbacks: ResizeCallbacks) {
-    const upper = Number.isFinite(maximumScale) ? Math.min(Math.max(maximumScale, SCALE_MIN), SCALE_MAX) : SCALE_MAX;
-    const s = Math.min(clampScale(scale), upper);
-    this.maximumScale = upper;
+  constructor(frame: Rect, scale: number, ground: number, visibleHeight: number, callbacks: ResizeCallbacks) {
+    const s = clampScale(scale);
     this.initialScale = this.scale = s;
     this.initialFrame = this.frame = frame;
     this.groundMax = Math.max(visibleHeight / 3, 0);
@@ -52,11 +50,11 @@ export class ResizeMode {
     this.c = callbacks;
   }
 
-  /** The 大小 row: `scale` kept in 0.5–2 and below the largest, anchored at the foot's midpoint. */
+  /** The 大小 row: `scale` kept in 0.5–2, anchored at the foot's midpoint. */
   set(scale: number): void {
     if (this.phase !== 'editing') return;
     const foot = { x: this.frame.x + this.frame.w / 2, y: this.frame.y };
-    this.apply(Math.min(clampScale(scale), this.maximumScale), (w) => ({ x: foot.x - w / 2, y: foot.y }));
+    this.apply(clampScale(scale), (w) => ({ x: foot.x - w / 2, y: foot.y }));
   }
 
   /** The 地面高度 row: `ground` kept within a third of the visible frame's height of its bottom, above or below. */
@@ -109,17 +107,14 @@ export class ResizeMode {
   }
 }
 
-const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
-
 export interface ResizeStart {
   frame: Rect;
   scale: number;
-  maximumScale: number;
   /** The visible frame of the screen under her foot, which the overlay covers. */
   visible: Rect;
 }
 
-/** Her rect at her scale, the largest scale and her screen; null without a frame or a
+/** Her rect at her scale and her screen; null without a frame or a
  *  screen. `placement` is her last reported one, `windowFrame` the last `window_frame`'s; `unitAt` the placement units
  *  per point at a point. */
 export function resizeStart(placement: { x: number; y: number; scale: number } | null, windowFrame: Rect | null,
@@ -132,5 +127,5 @@ export function resizeStart(placement: { x: number; y: number; scale: number } |
   if (!frame) return null;
   const screen = screenUnderFoot(frame, screens);
   if (!screen) return null;
-  return { frame, scale: placement?.scale ?? 1, maximumScale: 2, visible: screen.visibleFrame };
+  return { frame, scale: placement?.scale ?? 1, visible: screen.visibleFrame };
 }

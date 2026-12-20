@@ -41,10 +41,10 @@ export function componentPlatform(os: ShellPlatform): ComponentPlatform {
 }
 
 const whole = (re: RegExp) => (s: unknown): s is string => typeof s === 'string' && re.test(s);
-export const isID = whole(/^[a-z][a-z0-9._-]{0,63}$/);
-export const isInterface = whole(/^[A-Z][A-Za-z0-9.-]{0,63}$/);
+const isID = whole(/^[a-z][a-z0-9._-]{0,63}$/);
+const isInterface = whole(/^[A-Z][A-Za-z0-9.-]{0,63}$/);
 export const isVersion = whole(/^[0-9]+(?:\.[0-9]+)*$/);
-export const isSHA256 = whole(/^[0-9a-f]{64}$/);
+const isSHA256 = whole(/^[0-9a-f]{64}$/);
 
 /** A relative POSIX path without empty, `.` or `..` segments, backslashes or NUL. */
 export function isRelative(path: string): boolean {

@@ -43,7 +43,7 @@ test('an empty character library is a valid config: no characters, no character,
     assert.equal(config.character, '');
     assert.equal(config.avatarApp, '');
     assert.equal(config.characterCatalog, EMPTY_LIBRARY);
-    const args = agentdArguments(config, { launcherScript: 'l.py', parentPid: 1, uid: 501, character: launchCharacter(config, 'aster') });
+    const args = agentdArguments(config, { launcherScript: 'l.py', parentPid: 1, platform: 'mac', uid: 501, character: launchCharacter(config, 'aster') });
     assert.ok(!args.includes('--character'));
     assert.deepEqual(args.slice(args.indexOf('--character-catalog'), args.indexOf('--character-catalog') + 2), ['--character-catalog', EMPTY_LIBRARY]);
   });
@@ -58,7 +58,7 @@ test('startup keeps the exact damaged preference and can tell agentd to launch w
   const chosen = parse({ ...BASE, character_catalog: '/library/catalog.json', character: 'birch' }, ctx(catalog));
   assert.equal(startupCharacter(chosen, undefined), 'birch');
   assert.equal(startupCharacter(chosen, 'aster'), 'aster');
-  const args = agentdArguments(config, { launcherScript: 'l.py', parentPid: 1, uid: 501, character: '' });
+  const args = agentdArguments(config, { launcherScript: 'l.py', parentPid: 1, platform: 'mac', uid: 501, character: '' });
   assert.deepEqual(args.slice(args.indexOf('--character'), args.indexOf('--character') + 2), ['--character', '']);
 });
 

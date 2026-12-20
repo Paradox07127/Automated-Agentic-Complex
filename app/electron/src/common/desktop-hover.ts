@@ -1,12 +1,8 @@
-// The pointer on her, for `desktop.onState`'s `dock` (her hover buttons): the capsule hit, its conditions, and the dead zone
+// The pointer on her, for `desktop.onState`'s `dock` (her hover buttons): the capsule hit's conditions and the dead zone
 // that opens the buttons after a rest and keeps them while the pointer heads for them. Rects are in the placement space.
-import { capsuleHit } from './c3.ts';
 import type { Rect } from './placement.ts';
 
 export interface Point { x: number; y: number }
-export interface Capsule { a: Point; b: Point; r: number }
-
-export { capsuleHit };
 
 /** Capsules older than this (seconds) hit nothing. */
 export const CAPSULE_FRESH = 0.5;
