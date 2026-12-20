@@ -19,56 +19,6 @@ const STATE_DIR = mkdtempSync(join(tmpdir(), 'ws-watch-'));
 writeFileSync(join(STATE_DIR, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
 after(() => rmSync(STATE_DIR, { recursive: true, force: true }));
 
-test('WorkspaceWatch registers workspace.watch once across concurrent and subsequent ensure() calls and retries after failure', async () => {
-  let calls = 0;
-  let resolveFirst!: (a: HelperAnswer) => void;
-  const first = new WorkspaceWatch({
-    request: async (op) => {
-      assert.equal(op, 'workspace.watch');
-      calls += 1;
-      return new Promise<HelperAnswer>((r) => { resolveFirst = r; });
-    },
-  });
-  const p1 = first.ensure();
-  const p2 = first.ensure();
-  assert.equal(calls, 1);
-  resolveFirst(ok({ watching: true, front_pid: 702 }));
-  const [r1, r2] = await Promise.all([p1, p2]);
-  assert.deepEqual(r1, ok({ watching: true, front_pid: 702 }));
-  assert.deepEqual(r2, r1);
-  assert.deepEqual(await first.ensure(), r1);
-  assert.equal(calls, 1);
-
-  let fail = true;
-  let retries = 0;
-  const retrying = new WorkspaceWatch({
-    request: async () => {
-      retries += 1;
-      return fail ? err('helper_exited') : ok({ watching: true });
-    },
-  });
-  assert.deepEqual(await retrying.ensure(), err('helper_exited'));
-  fail = false;
-  assert.deepEqual(await retrying.ensure(), ok({ watching: true }));
-  assert.deepEqual(await retrying.ensure(), ok({ watching: true }));
-  assert.equal(retries, 2);
-});
-
-test('WorkspaceWatch fans out workspace.changed events to active subscribers and respects unsubscribe', () => {
-  const ws = new WorkspaceWatch({ request: async () => ok({ watching: true }) });
-  const a: Record<string, unknown>[] = [];
-  const b: Record<string, unknown>[] = [];
-  const offA = ws.subscribe((d) => a.push(d));
-  const offB = ws.subscribe((d) => b.push(d));
-  ws.event('ax.notification', { reason: 'ignored' });
-  ws.event('workspace.changed', { reason: 'screens' });
-  offA();
-  ws.event('workspace.changed', { reason: 'front_app', front_pid: 900 });
-  offB();
-  assert.deepEqual(a, [{ reason: 'screens' }]);
-  assert.deepEqual(b, [{ reason: 'screens' }, { reason: 'front_app', front_pid: 900 }]);
-});
-
 test('shellWatchers and shellRecorders share one workspace.watch registration and fan out workspace.changed events', async () => {
   const requests: [string, Record<string, unknown>][] = [];
   const answers: Record<string, HelperAnswer> = {

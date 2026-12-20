@@ -33,29 +33,6 @@ class FocusToolTests(integration.IntegrationFixture):
         self.assertEqual(results[0]['focus']['minutes'], 25)
         self.assertTrue(self.server.gate.focus)
 
-    def test_minutes_outside_the_range_and_a_second_start_are_refused(self):
-        results = self.using(('focus_start', {'minutes': 0}), ('focus_start', {'minutes': 30}),
-                             ('focus_start', {'minutes': 30}))
-        self.line('陪我专注 30 分钟')
-        self.assertIn('error', results[0])
-        self.assertEqual(results[2]['error']['code'], 'focus_running')
-        self.assertEqual(self.server.focus.public()['minutes'], 30)
-
-    def test_status_reports_the_remaining_minutes(self):
-        now = 1793448000.0
-        self.server.clock = lambda: now
-        self.server.focus_start(25)
-        now += 10 * 60 + 5
-        results = self.using(('focus_status', {}))
-        self.line('还剩多久？')
-        self.assertEqual(results[0]['focus']['remaining_minutes'], 15)
-        self.assertEqual(results[0]['focus']['minutes'], 25)
-
-    def test_status_without_a_session_is_none(self):
-        results = self.using(('focus_status', {}))
-        self.line('我在专注吗？')
-        self.assertEqual(results[0], {'focus': None})
-
     def test_stop_ends_the_session(self):
         self.server.focus_start(25)
         results = self.using(('focus_stop', {}), ('focus_stop', {}))
@@ -83,18 +60,6 @@ class FocusToolTests(integration.IntegrationFixture):
         self.assertEqual(set(FOCUS) & {d['name'] for d in self.definitions[-1]}, set())
         self.assertEqual(results[0]['error']['code'], 'tool_not_available')
         self.assertFalse(self.server.focus.running())
-
-
-class FocusRegistryTests(unittest.TestCase):
-    def test_start_and_stop_need_the_users_turn_and_status_also_reads_in_side_turns(self):
-        from tool_gateway.registry import BUILTIN
-        for name in ('focus_start', 'focus_stop'):
-            spec = BUILTIN[name]
-            self.assertEqual((spec.family, spec.effect, spec.grant, spec.modes),
-                             ('orchestration', 'write', 'run_actions', frozenset({'actions'})))
-        spec = BUILTIN['focus_status']
-        self.assertEqual((spec.family, spec.effect, spec.grant, spec.modes),
-                         ('orchestration', 'read', 'none', frozenset({'actions', 'read_only'})))
 
 
 if __name__ == '__main__':

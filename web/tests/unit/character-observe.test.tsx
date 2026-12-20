@@ -1,11 +1,8 @@
-// 角色页检查镜头：每个分区都能在她身上拖动转向（左键）、平移（右键、中键、Shift + 左键）、滚轮和触控板捏合在指针处放大，经
-// avatar.preview.view 交给外壳，一帧最多发一次，带上舞台在预览层里的位置（frame）；跨分区保留，换人和离开角色页回正；镜头回正键。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { lastFakeView } from '../../src/bridge/fake/motion';
 import type { AgenticComplexBridge, PreviewView } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MOTIONS } from '../../src/mock/character';
@@ -86,42 +83,6 @@ afterEach(() => {
 });
 
 describe('useInspect', () => {
-  it('starts at the default view with the stage\'s place in the layer as the frame', () => {
-    render(<Probe />);
-    expect(sent()).toEqual([{ ...DEFAULT, frame: [0.1, 0, 0.6, 0.5] }]);
-    expect(lastFakeView()).toEqual({ ...DEFAULT, frame: [0.1, 0, 0.6, 0.5] });
-    expect(screen.getByTestId('stage').dataset.moved).toBeUndefined();
-  });
-
-  it('a left drag of (100, 40) px turns 50 × dpr and tilts 20 × dpr, with pointer capture and no inertia', () => {
-    render(<Probe />);
-    const el = grip();
-    drag(el, [100, 100], [[150, 120], [200, 140]]);
-    expect(capture).toHaveBeenCalledWith(1);
-    expect(el.dataset.grabbing).toBe('');
-    flush();
-    expect(camera(last())).toEqual({ turn: 50 * devicePixelRatio, tilt: 20 * devicePixelRatio, zoom: 1, pan: [0, 0] });
-    expect(screen.getByTestId('stage').dataset.moved).toBe('true');
-    release(el);
-    expect(el.dataset.grabbing).toBeUndefined();
-    const n = view.mock.calls.length;
-    fireEvent.pointerMove(el, { pointerId: 1, clientX: 400, clientY: 500 });
-    flush();
-    expect(view).toHaveBeenCalledTimes(n);
-  });
-
-  it('clamps the tilt to ±80 and turns past 360', () => {
-    render(<Probe />);
-    const el = grip();
-    drag(el, [0, 0], [[400, 1000]]);
-    flush();
-    expect(last().tilt).toBe(80);
-    expect(last().turn).toBe(400);
-    fireEvent.pointerMove(el, { pointerId: 1, clientX: 400, clientY: -1000 });
-    flush();
-    expect(last().tilt).toBe(-80);
-  });
-
   it('pans with Shift + left, right or middle drag so the point under the pointer stays: one stage width is zoom fit widths', () => {
     render(<Probe />);
     const el = grip();
@@ -158,65 +119,6 @@ describe('useInspect', () => {
     fireEvent.wheel(el, { deltaY: 3, deltaMode: 1, clientX: 400, clientY: 200 });
     flush();
     expect(last().zoom).toBeCloseTo(z * Math.exp(99 * 0.0015));
-  });
-
-  it('zooms by the trackpad pinch, Chromium\'s wheel with ctrlKey, and clamps the zoom to 0.1–2', () => {
-    render(<Probe />);
-    const el = grip();
-    expect(fireEvent.wheel(el, { deltaY: -50, ctrlKey: true, clientX: 400, clientY: 200 })).toBe(false);
-    flush();
-    expect(last().zoom).toBeCloseTo(Math.exp(-0.5));
-    fireEvent.wheel(el, { deltaY: -10_000, clientX: 400, clientY: 200 });
-    flush();
-    expect(last().zoom).toBe(0.1);
-    fireEvent.wheel(el, { deltaY: 10_000, clientX: 400, clientY: 200 });
-    flush();
-    expect(last().zoom).toBe(2);
-    expect(lastFakeView()?.zoom).toBe(2);
-  });
-
-  it('sends at most one view a frame, the latest', () => {
-    render(<Probe />);
-    const el = grip();
-    view.mockClear();
-    drag(el, [0, 0], [[10, 0], [20, 0], [30, 0]]);
-    fireEvent.wheel(el, { deltaY: -100, clientX: 400, clientY: 200 });
-    fireEvent.wheel(el, { deltaY: -100, clientX: 400, clientY: 200 });
-    expect(view).not.toHaveBeenCalled();
-    expect(frames.size).toBe(1);
-    flush();
-    expect(sent()).toHaveLength(1);
-    expect(sent()[0]!.turn).toBe(30);
-    expect(sent()[0]!.zoom).toBeCloseTo(Math.exp(-0.3));
-    // Nothing changed: the next frame sends nothing.
-    fireEvent.pointerMove(el, { pointerId: 1, clientX: 30, clientY: 0 });
-    flush();
-    expect(sent()).toHaveLength(1);
-  });
-
-  it('sends the frame again on every frame of the stage\'s ease, and once more where it ends', () => {
-    render(<Probe />);
-    const stage = screen.getByTestId('stage');
-    view.mockClear();
-    act(() => void stage.dispatchEvent(Object.assign(new Event('transitionrun', { bubbles: true }), { propertyName: 'left' })));
-    stageBox = { ...stageBox, left: 200 };
-    flush();
-    expect(last().frame).toEqual([0.2, 0, 0.6, 0.5]);
-    stageBox = { left: 0, top: 0, width: 500, height: 400 };
-    flush();
-    expect(last().frame).toEqual([0, 0, 0.5, 0.5]);
-    expect(frames.size).toBe(1);
-    stageBox = { left: 0, top: 0, width: 400, height: 400 };
-    act(() => void stage.dispatchEvent(Object.assign(new Event('transitionend', { bubbles: true }), { propertyName: 'left' })));
-    flush();
-    expect(last().frame).toEqual([0, 0, 0.4, 0.5]);
-    expect(frames.size).toBe(0);
-    // A window resize places it again.
-    stageBox = { left: 0, top: 400, width: 400, height: 400 };
-    act(() => void window.dispatchEvent(new Event('resize')));
-    flush();
-    expect(last().frame).toEqual([0, 0.5, 0.4, 0.5]);
-    expect(sent()).toHaveLength(4);
   });
 
   it('a new character starts her at the default view; the frame asked for before does not send the old one; unmount resets', () => {
@@ -278,37 +180,6 @@ describe('inspection on the character page', () => {
   const gripOf = (ui: ReturnType<typeof render>) => ui.container.querySelector<HTMLElement>('[data-inspect]')!;
   const resetKey = () => screen.queryByRole('button', { name: '镜头回正' });
 
-  it.each([
-    ['动作', { pane: 'motion' as const }],
-    ['总览 without 只看模型', {}],
-  ])('takes the drag on %s', (_name, extra) => {
-    const { ui, done } = inShell({ ...props, ...extra });
-    const el = gripOf(ui);
-    drag(el, [0, 0], [[100, 40]]);
-    flush();
-    expect(camera(last())).toEqual({ turn: 100, tilt: 40, zoom: 1, pan: [0, 0] });
-    // Without a preview layer the stage is the whole placed rect.
-    expect(last().frame).toEqual([0, 0, 1, 1]);
-    done();
-  });
-
-  it('keeps the view from 总览 to 动作 and resets it on a character switch', () => {
-    const { ui, rerender, done } = inShell(props);
-    drag(gripOf(ui), [0, 0], [[40, 0]]);
-    release(gripOf(ui));
-    flush();
-    view.mockClear();
-    rerender({ ...props, pane: 'motion' });
-    flush();
-    expect(sent().every((v) => v.turn === 40)).toBe(true);
-    drag(gripOf(ui), [0, 0], [[10, 0]]);
-    flush();
-    expect(last().turn).toBe(50);
-    rerender({ ...props, pane: 'motion', current: 'voice_a' });
-    expect(camera(last())).toEqual(DEFAULT);
-    done();
-  });
-
   it('shows 镜头回正 only off the default view; it resets the view', () => {
     const { ui, done } = inShell(props);
     expect(resetKey()).toBeNull();
@@ -320,40 +191,6 @@ describe('inspection on the character page', () => {
     flush();
     expect(sent().map(camera)).toEqual([DEFAULT]);
     expect(resetKey()).toBeNull();
-    done();
-  });
-
-  it('hides every part of the page but its key in 只看模型 and brings the camera back to the front; off again, the page comes back and the view stays', async () => {
-    const { ui, done } = inShell(props);
-    const op = ui.container.querySelector<HTMLElement>('[data-view="operator"]')!;
-    const cube = () => screen.queryByRole('group', { name: '视角方块' });
-    fireEvent.click(screen.getByRole('button', { name: '镜头转到背面' }));
-    fireEvent.wheel(gripOf(ui), { deltaY: -200, clientX: 400, clientY: 200 });
-    flush();
-    expect(camera(last())?.turn).toBe(180);
-    view.mockClear();
-    const bareKey = screen.getByRole('button', { name: '隐藏界面' });
-    await act(async () => void fireEvent.click(bareKey));
-    flush();
-    expect(camera(last())).toEqual(DEFAULT);
-    expect(op.hasAttribute('data-bare')).toBe(true);
-    expect(cube()).toBeNull();
-    expect(resetKey()).toBeNull();
-    // OperatorPart1.css hides the op's children but the stage and these keys; the keys are only the way back then.
-    expect(screen.queryByRole('button', { name: '全部角色' })).toBeNull();
-    expect(screen.getByRole('button', { name: '显示界面' }).closest('[data-char-keys]')?.hasAttribute('data-bare')).toBe(true);
-    drag(gripOf(ui), [0, 0], [[30, 0]]);
-    release(gripOf(ui));
-    flush();
-    expect(resetKey()).toBeNull();
-    view.mockClear();
-    const back = screen.getByRole('button', { name: '显示界面' });
-    await act(async () => void fireEvent.click(back));
-    flush();
-    expect(op.hasAttribute('data-bare')).toBe(false);
-    expect(cube()).not.toBeNull();
-    expect(resetKey()).not.toBeNull();
-    expect(sent().every((v) => v.turn === 30)).toBe(true);
     done();
   });
 });

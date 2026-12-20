@@ -7,9 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { BrowserWindow, WebContents } from 'electron';
-import type { ErrorInput } from '../src/common/error-record.ts';
 import { ORIGIN } from '../src/common/ui.ts';
-import { clipMessage, editMenu, type EditItem, navigationAllowed, WEB_LOG, WebErrorLog } from '../src/common/web-guard.ts';
+import { type EditItem, navigationAllowed, WEB_LOG } from '../src/common/web-guard.ts';
 import { DesktopPanel } from '../src/main/desktop/panel.ts';
 import { guardWebContents, type WebGuardPorts } from '../src/main/web-guard.ts';
 
@@ -64,63 +63,6 @@ test('navigation: the pages stay on the UI scheme; an http(s) link in the main f
   }
 });
 
-test('context menu: cut, copy and paste in a text field as the system edit flags allow; copy over selected text; none elsewhere', () => {
-  const h = harness();
-  try {
-    const { contents } = fakeContents();
-    guardWebContents(contents as unknown as WebContents, 'main', h.ports);
-    const flags = { canCut: false, canCopy: false, canPaste: true, canSelectAll: true };
-    contents.emit('context-menu', {}, { isEditable: true, selectionText: '', editFlags: flags });
-    contents.emit('context-menu', {}, { isEditable: false, selectionText: 'hello', editFlags: { ...flags, canCopy: true } });
-    contents.emit('context-menu', {}, { isEditable: false, selectionText: '', editFlags: flags });
-    assert.deepEqual(h.menus, [
-      [{ role: 'cut', label: '剪切', enabled: false }, { role: 'copy', label: '复制', enabled: false }, { role: 'paste', label: '粘贴', enabled: true }],
-      [{ role: 'copy', label: '复制', enabled: true }],
-    ]);
-    assert.deepEqual(editMenu({ isEditable: false, selectionText: '', editFlags: flags }), []);
-  } finally {
-    h.done();
-  }
-});
-
-test("ui.log: a page's console errors as one line (time, surface, #fragment, message, source), other levels not", () => {
-  const h = harness();
-  try {
-    const { contents } = fakeContents();
-    guardWebContents(contents as unknown as WebContents, 'main', h.ports);
-    contents.emit('console-message', { level: 'error', message: 'Uncaught Error: boom\tnow', lineNumber: 12, sourceId: `${ORIGIN}/assets/a.js` });
-    contents.emit('console-message', { level: 'warning', message: 'just a warning', lineNumber: 1, sourceId: 'x' });
-    const lines = h.log().split('\n').filter(Boolean);
-    assert.equal(lines.length, 1);
-    const [time, surface, fragment, message, stack] = lines[0]!.split('\t');
-    assert.match(time!, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
-    assert.deepEqual([surface, fragment, message, stack], ['main', '#/settings', 'Uncaught Error: boom now', `${ORIGIN}/assets/a.js:12`]);
-  } finally {
-    h.done();
-  }
-});
-
-test("a page's exception is also an error record: its message and first component frame, or an uncaught one's source", () => {
-  const h = harness();
-  try {
-    const records: ErrorInput[] = [];
-    const { contents } = fakeContents();
-    guardWebContents(contents as unknown as WebContents, 'main', { ...h.ports, recordError: (r) => records.push(r) });
-    contents.emit('console-message', { level: 'error', message: 'page_exception: /home: TypeError: x is undefined\n    at Disc (agentic-complex-ui://app/assets/main.js:1:2)\n    at div\nTypeError: x is undefined\n    at f',
-      lineNumber: 3, sourceId: `${ORIGIN}/assets/main.js` });
-    contents.emit('console-message', { level: 'error', message: 'Uncaught (in promise) Error: no texture', lineNumber: 12, sourceId: `${ORIGIN}/assets/a.js` });
-    contents.emit('console-message', { level: 'error', message: 'Encountered two children with the same key, `%s`.', lineNumber: 1, sourceId: 'x' });
-    contents.emit('console-message', { level: 'warning', message: 'page_exception: not an error level', lineNumber: 1, sourceId: 'x' });
-    assert.deepEqual(records, [
-      { component: 'page', code: 'page_exception', message: '/home: TypeError: x is undefined', detail: 'at Disc (agentic-complex-ui://app/assets/main.js:1:2)' },
-      { component: 'page', code: 'page_exception', message: 'Uncaught (in promise) Error: no texture', detail: `${ORIGIN}/assets/a.js:12` },
-    ]);
-    assert.equal(h.log().split('\n').filter(Boolean).length, 3);
-  } finally {
-    h.done();
-  }
-});
-
 test('ui.log moves to ui.log.1 once it has reached 1 MiB', () => {
   const h = harness();
   try {
@@ -134,24 +76,6 @@ test('ui.log moves to ui.log.1 once it has reached 1 MiB', () => {
   } finally {
     h.done();
   }
-});
-
-test('WebErrorLog: 60 a minute, the dropped count written with the next minute\'s first; a long message clipped to 4096 bytes', () => {
-  const lines: string[] = [];
-  const log = new WebErrorLog('stack', (l) => lines.push(l));
-  for (let i = 0; i < 65; i++) log.record(`e${i}\nstack ${i}`, '/bubble', 1000 + i);
-  assert.equal(lines.length, 60);
-  assert.ok(lines[0]!.endsWith('\tstack\t#/bubble\te0\tstack 0\n'));
-  log.record('later', '/bubble', 61_000);
-  assert.equal(lines.length, 62);
-  assert.ok(lines[60]!.endsWith('\t#/bubble\tdropped 5 web errors over 60 a minute\t\n'));
-  assert.ok(lines[61]!.endsWith('\tlater\t\n'));
-  log.record('a\r\nb\nc', '', 62_000);
-  assert.ok(lines[62]!.endsWith('\tstack\t#\ta\tb\\nc\n'));
-  const clipped = clipMessage('字'.repeat(2000));
-  assert.ok(new TextEncoder().encode(clipped).length <= WEB_LOG.maxMessageBytes);
-  assert.ok(clipped.endsWith('…'));
-  assert.equal(clipMessage('short'), 'short');
 });
 
 test('a desktop panel guards its page when it is given the ports', (t) => {

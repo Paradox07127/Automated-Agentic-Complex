@@ -2,7 +2,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import { Layout } from '../../src/shell/Layout';
 import { stubMatchMedia } from './mediaStub';
@@ -18,30 +18,22 @@ async function mountAt(path: string) {
     </QueryClientProvider>,
   );
   await screen.findByText('page');
-  return {
-    underTop: document.querySelector('main')!.hasAttribute('data-under-top'),
-    panel: document.querySelector('[data-stub="DecoLayer"]')!.hasAttribute('data-panel'),
-  };
+  const ornaments = document.querySelector('[data-stub="DecoLayer"]')!;
+  expect(ornaments.querySelector('[data-deco]')).not.toBeNull();
+  expect(ornaments.querySelector('[data-deco="barcode"], [data-deco="serial"]')).toBeNull();
+  return document.querySelector('main')!.hasAttribute('data-under-top');
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  delete document.documentElement.dataset.kit;
+});
 
-describe('the shell ground', () => {
-  it('runs every page with a ground of its own under the top, as the stage of 角色, so no band of the shell ground sits over it', async () => {
-    const seen: Record<string, boolean> = {};
-    for (const path of ['/settings', '/features', '/memory', '/tasks', '/overview', '/character', '/chat']) {
-      seen[path] = (await mountAt(path)).underTop;
-      cleanup();
-    }
-    expect(seen).toEqual({ '/settings': true, '/features': true, '/memory': true, '/tasks': true, '/overview': true, '/character': true, '/chat': false });
-  });
-
-  it('leaves the right edge mark, its ruler and the lattice out on 角色, whose rail runs along that edge', async () => {
-    const seen: Record<string, boolean> = {};
-    for (const path of ['/character', '/settings']) {
-      seen[path] = (await mountAt(path)).panel;
-      cleanup();
-    }
-    expect(seen).toEqual({ '/character': true, '/settings': false });
-  });
+it('lets each page with its own ground extend it beneath the top bar', async () => {
+  document.documentElement.dataset.kit = '';
+  for (const path of ['/settings', '/features', '/memory', '/tasks', '/overview', '/character', '/chat']) {
+    expect(await mountAt(path), path).toBe(path !== '/chat');
+    cleanup();
+  }
 });

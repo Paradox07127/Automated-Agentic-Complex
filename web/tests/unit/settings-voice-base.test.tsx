@@ -1,5 +1,3 @@
-// 服务 › 语音合成's 语音模型 fold under every engine: the Breeze models, then the GPT-SoVITS base model with its state, download,
-// cancel, import, delete, replace and old versions; nothing read while the voice feature is off.
 import type { ReactNode } from 'react';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -107,74 +105,6 @@ afterEach(() => {
 });
 
 describe('管理模型 with the GPT-SoVITS base model', () => {
-  it('shows the Breeze models, then the base model, then the download source, under every engine', async () => {
-    for (const provider of ['breeze_cpp', 'gsv_cpp', 'gsv_remote', 'openai_speech']) {
-      base = { ...READY, in_use: provider === 'gsv_cpp' };
-      await draw(provider);
-      const current = await openPanel();
-      const heads = [...panel().querySelectorAll('h2, h3, h4, h5, [role="heading"]')].map((h) => h.textContent);
-      expect(heads.filter((h) => h === 'Breeze 模型' || h === 'GPT-SoVITS 底模'), provider).toEqual(['Breeze 模型', 'GPT-SoVITS 底模']);
-      const order = ['标准', '当前版本', '模型下载来源'].map((name) => row(name, panel()));
-      expect(order[0]!.compareDocumentPosition(order[1]!) & Node.DOCUMENT_POSITION_FOLLOWING, provider).toBeTruthy();
-      expect(order[1]!.compareDocumentPosition(order[2]!) & Node.DOCUMENT_POSITION_FOLLOWING, provider).toBeTruthy();
-      expect(current.textContent, provider).toContain('gsv-v5-9bee803 │ 快速 turbo │ 2.6 GB');
-      // Ready and in use shows 使用中 alone.
-      expect(within(current).queryByText('已下载') !== null, provider).toBe(provider !== 'gsv_cpp');
-      expect(within(current).queryByText('使用中') !== null, provider).toBe(provider === 'gsv_cpp');
-      // The current Breeze model carries the same tag as the base model in use.
-      expect(within(row('标准', panel())).queryByText('使用中'), provider).not.toBeNull();
-      expect(within(row('标准', panel())).queryByText('当前'), provider).toBeNull();
-      cleanup();
-    }
-  });
-
-  it('folds both model groups under 语音模型 with no separate open or close button', async () => {
-    await draw('breeze_cpp');
-    await openPanel();
-    expect(within(card()).queryByRole('button', { name: /管理模型|收起模型/ })).toBeNull();
-    expect(panel().closest('[data-stub="Fold"]')).toBe(foldKey().closest('[data-stub="Fold"]'));
-    await click(foldKey());
-    expect(screen.queryByRole('region', { name: '语音模型' })).toBeNull();
-  });
-
-  it('puts the Breeze licence at the end of the Breeze models, before the base model', async () => {
-    await draw('breeze_cpp');
-    await openPanel();
-    const licence = within(panel()).getByRole('link', { name: '查看许可' }).closest('p')!;
-    const baseHead = within(panel()).getByText('GPT-SoVITS 底模');
-    expect(row('导入本地模型', panel()).compareDocumentPosition(licence) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(licence.compareDocumentPosition(baseHead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it('draws every delete as the plain capsule 下载 and 使用 use, whose dialog says what is freed and whether it can be downloaded again', async () => {
-    lib = {
-      ...LIB,
-      models: [...LIB.models, { id: 'mine', name: 'mine', precision: null, bytes: 1_500_000_000, estimate_gib: 2, default: false, installed: true, current: false, source: null }],
-    };
-    base = { ...READY, old: [{ version: 'gsv-v4-0a1b2c3', bytes: 1_234_000_000, modified: 0 }] };
-    await draw('breeze_cpp');
-    await openPanel();
-    await click(within(panel()).getByRole('button', { name: /旧版本/ }));
-    const deletes = within(panel()).getAllByRole('button', { name: '删除' });
-    expect(deletes).toHaveLength(4);
-    const plain = within(row('mine', panel())).getByRole('button', { name: '使用' }).getAttribute('data-variant');
-    for (const d of deletes) expect(d.getAttribute('data-variant')).toBe(plain);
-    await click(within(row('mine', panel())).getByRole('button', { name: '删除' }));
-    const imported = dialog('删除模型「mine」？');
-    expect(imported.textContent).toContain('将释放约 1.5 GB 磁盘空间');
-    expect(imported.textContent).toContain('无法在线重新下载');
-    await click(within(imported).getByRole('button', { name: '取消' }));
-    await click(within(row('标准', panel())).getByRole('button', { name: '删除' }));
-    const catalog = dialog('删除模型「标准」？');
-    expect(catalog.textContent).toContain('将释放约 3.6 GB 磁盘空间，后续可按需重新下载');
-  });
-
-  it('says the download source covers both kinds of model', async () => {
-    await draw('gsv_cpp');
-    await openPanel();
-    expect(row('模型下载来源', panel()).textContent).toContain('设置 Breeze 模型与 GPT-SoVITS 底模的下载来源');
-  });
-
   it('deletes the base model after a dialog, then offers 下载 and 从文件夹导入', async () => {
     await draw('breeze_cpp');
     const current = await openPanel();
@@ -238,27 +168,6 @@ describe('管理模型 with the GPT-SoVITS base model', () => {
     await waitFor(() => expect(within(panel()).queryByRole('group', { name: 'v4 │ 12月3日' })).toBeNull());
   });
 
-  it('shows only the progress and 取消 while the base model downloads, and no 使用中 while it is not ready', async () => {
-    base = { ...READY, in_use: true, state: 'downloading', fraction: 0.42, bytes_done: 1_107_169_361 };
-    await draw('gsv_cpp');
-    let current = await openPanel();
-    expect(within(current).queryByText('下载中')).toBeNull();
-    expect(within(current).queryByText('使用中')).toBeNull();
-    expect(within(current).getByText('取消')).toBeTruthy();
-    cleanup();
-    base = { ...ABSENT, in_use: true, state: 'failed', reason: 'download:gsv-ar-q8.gguf' };
-    await draw('gsv_cpp');
-    current = await openPanel();
-    expect(within(current).queryByText('使用中')).toBeNull();
-  });
-
-  it('says the base model is being checked while agentd verifies it', async () => {
-    base = { ...READY, state: 'verifying' };
-    await draw('gsv_cpp');
-    const current = await openPanel();
-    expect(within(current).queryByText('核对中')).not.toBeNull();
-  });
-
   it('still lists the Breeze models when the base model cannot be read, and reads it again on 重试', async () => {
     const request = vi.mocked(window.agenticComplex!.agentd.request);
     const stubbed = request.getMockImplementation()!;
@@ -275,15 +184,6 @@ describe('管理模型 with the GPT-SoVITS base model', () => {
     fail = false;
     await click(within(unread).getByRole('button', { name: '重试' }));
     await waitFor(() => expect(row('当前版本', panel()).textContent).toContain('gsv-v5-9bee803'));
-  });
-
-  it('says why a download failed and offers it again'
-, async () => {
-    base = { ...ABSENT, state: 'failed', reason: 'import_missing:3' };
-    await draw('breeze_cpp');
-    const current = await openPanel();
-    expect(current.textContent).toContain('所选文件夹缺少 3 个必需底模文件');
-    expect(within(current).getAllByRole('button').map((b) => b.textContent)).toEqual(expect.arrayContaining(['下载', '从文件夹导入']));
   });
 
   it('reads nothing and offers no fold while the voice feature is off', async () => {

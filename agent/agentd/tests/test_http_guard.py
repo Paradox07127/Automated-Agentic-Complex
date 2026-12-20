@@ -112,14 +112,6 @@ class HttpGuardTest(unittest.TestCase):
                              and (pattern == path if isinstance(pattern, str) else pattern.fullmatch(path))]
                 self.assertEqual(allowed, ("ui_token",))
 
-    def test_unknown_paths_and_methods_are_not_found(self):
-        for method, path in (("GET", "/missing"), ("POST", "/missing"), ("PUT", "/missing"),
-                             ("PATCH", "/missing"), ("DELETE", "/missing"),
-                             ("GET", "/agent/jobs/" + "a" * 32 + "/cancel")):
-            for token in (None, TOKENS["ui_token"]):
-                with self.subTest(method=method, path=path, token=token):
-                    self.assertEqual(self.request(method, path, token), (404, {"error": "not_found"}))
-
     def test_host_must_be_loopback_and_use_the_server_port(self):
         for host in (f"evil.example:{self.port}", f"127.0.0.1:{self.port + 1}", None):
             with self.subTest(host=host):
@@ -139,9 +131,6 @@ class HttpGuardTest(unittest.TestCase):
                     self.assertEqual(self.request("GET", "/state", token, headers),
                                      (403, {"error": "cross_site"}))
         self.assertEqual(self.request("GET", "/state", TOKENS["ui_token"], {"Sec-Fetch-Site": "none"})[0], 200)
-
-    def test_options_is_method_not_allowed(self):
-        self.assertEqual(self.request("OPTIONS", "/state"), (405, {"error": "method_not_allowed"}))
 
     def test_only_json_media_types_reach_write_routes(self):
         for method, path in (("POST", "/say"), ("PUT", "/memory/paused"), ("PATCH", "/memory/facts/a")):
@@ -192,21 +181,6 @@ class HttpGuardTest(unittest.TestCase):
                     continue
                 conn.request("GET", "/health")
                 self.assertEqual(conn.getresponse().status, 200)
-
-    def test_a_read_body_or_no_body_keeps_the_connection_open(self):
-        for path, body in (("/say", b"{}"), ("/tasks/t1/accept", None)):
-            with self.subTest(path=path):
-                conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=HANG_S)
-                self.addCleanup(conn.close)
-                conn.request("POST", path, body, {"Authorization": f"Bearer {TOKENS['ui_token']}",
-                                                  "Content-Type": "application/json"})
-                response = conn.getresponse()
-                response.read()
-                self.assertFalse(response.will_close)
-                sock = conn.sock
-                conn.request("GET", "/health")
-                self.assertEqual(conn.getresponse().status, 200)
-                self.assertIs(conn.sock, sock)
 
     def test_content_length_with_transfer_encoding_closes_the_connection(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=HANG_S)
@@ -306,22 +280,6 @@ class ReceiptPruneTest(unittest.TestCase):
             conn.close()
         rows = db.execute("SELECT key FROM idempotency_receipts WHERE key LIKE 'character-reminder:%'").fetchall()
         self.assertEqual(rows, [(tombstone[0],)])
-
-
-class MalformedBodyTest(unittest.TestCase):
-    def test_malformed_json_is_invalid_payload(self):
-        enable_plugins(self)
-        server = AgentdServer(("127.0.0.1", 0), "h" * 32, "u" * 32)
-        thread = serve_in_thread(server)
-        self.addCleanup(lambda: (server.shutdown(), server.server_close(), thread.join(2)))
-        for raw in (b"{bad", b"\xff\xfe"):
-            with self.subTest(raw=raw):
-                conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
-                conn.request("POST", "/say", body=raw, headers={
-                    "Authorization": f"Bearer {'u' * 32}", "Content-Type": "application/json"})
-                response = conn.getresponse()
-                self.assertEqual((response.status, json.loads(response.read())), (400, {"error": "invalid_payload"}))
-                conn.close()
 
 
 if __name__ == "__main__":

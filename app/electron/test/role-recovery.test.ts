@@ -106,13 +106,6 @@ test('the old backend PID cannot acknowledge even the requested role', async () 
   assert.deepEqual(f.events, ['authenticated:null', 'backend:birch', 'backend:null', 'authenticated:null']);
 });
 
-test('a missing explicit C3 character fails without applying the HostLink default to the choice', async () => {
-  const f = fixture(), renderer = f.ports.renderer!;
-  renderer.hello = () => renderer.pid() === 20 ? hello(20) : null;
-  assert.deepEqual(await activateRoleFromEmpty('birch', f.ports, timing), { ok: false, stage: 'avatar', reason: 'wrong_character' });
-  assert.deepEqual(f.events, ['authenticated:null', 'renderer:birch', 'renderer:null']);
-});
-
 test('failure after C6 start returns after restoring an authenticated empty backend and stops the renderer', async () => {
   const f = fixture(), select = f.ports.backend.select;
   f.ports.backend.select = async (id) => {

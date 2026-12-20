@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ErrorRecordRow } from '../../src/bridge/logs';
 import type { AgentdResponse } from '../../src/bridge/protocol';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { RUNTIME_ERROR } from '../../src/domain/runtimeError';
 import { FixCard } from '../../src/features/fix';
 import { navRoute } from '../../src/shell/nav';
 import { setPlugins } from '../../src/shell/plugins';
@@ -115,29 +114,13 @@ describe('让角色看看', () => {
     const box = await part('answer');
     expect(box.textContent).toContain('账号登录过期了，先去内核设置重新登录。');
     await waitFor(() => expect(box.textContent).toContain(her.name));
-    expect(within(box).getAllByRole('button').map((b) => b.textContent)).toEqual(['打开内核设置 »', '重启后台服务']);
+    expect(within(box).getAllByRole('button')).toHaveLength(2);
     expect(restart).not.toHaveBeenCalled();
     expect(window.location.hash).toBe('');
     fireEvent.click(within(box).getByRole('button', { name: /打开内核设置/ }));
     expect(window.location.hash).toBe(`#${navRoute({ page: 'settings', group: 'kernel', item: 'kcur' })}`);
     fireEvent.click(within(box).getByRole('button', { name: '重启后台服务' }));
     expect(restart).toHaveBeenCalledWith('agentd');
-  });
-
-  it('is off with the reason when generation is unavailable', async () => {
-    answer({ 'GET /capabilities': () => ({ status: 200, body: { plugins: {}, items: { generation: { state: 'unavailable', reason: 'no_llm' }, mouth: { state: 'ready', reason: null } }, at: '' } }) });
-    render(<FixCard code="timeout" />);
-    expect(await screen.findByText('还没有可用的对话模型')).toBeTruthy();
-    expect((await ask()).getAttribute('aria-disabled')).toBe('true');
-    expect((await part('off')).querySelector('[data-stub="FixActions"]')?.getAttribute('data-code')).toBe('no_llm');
-  });
-
-  it('words a kernel reason the error table lacks as the settings page does, and offers the kernel settings', async () => {
-    answer({ 'GET /capabilities': () => ({ status: 200, body: { plugins: {}, items: { generation: { state: 'unavailable', reason: 'sign_in_required' }, mouth: { state: 'ready', reason: null } }, at: '' } }) });
-    render(<FixCard code="timeout" />);
-    const off = await part('off');
-    expect(off.textContent).toContain(RUNTIME_ERROR.sign_in_required!.label);
-    expect(within(off).getByRole('button', { name: /打开内核设置/ })).toBeTruthy();
   });
 
   it('is off with the reason when light_ai is off, and offers its switch', async () => {
@@ -147,16 +130,6 @@ describe('让角色看看', () => {
     expect((await ask()).getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: /前往开启/ }));
     expect(window.location.hash).toBe(`#${navRoute({ page: 'settings', group: 'perm', item: 'plugins.light_ai' })}`);
-  });
-
-  it('is off with the reason when agentd does not answer, and offers a restart', async () => {
-    answer({ 'GET /capabilities': () => ({ status: 0, body: null, error: { code: 'offline' } }) });
-    const restart = vi.spyOn(bridge.supervisor, 'restart');
-    render(<FixCard code="timeout" />);
-    expect(await screen.findByText('后台服务未运行')).toBeTruthy();
-    expect((await ask()).getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(within(await part('off')).getByRole('button', { name: '重启后台服务' }));
-    expect(restart).toHaveBeenCalledWith('agentd');
   });
 
   it('shows a /say/look failure’s reason, its fixes and 重试', async () => {

@@ -826,7 +826,6 @@ def _cell(text):
 
 
 def readme(r):
-    steps = {s['name']: s for s in r['steps']}
     out = ['# Mac 打包版端到端（%s）' % (r.get('started_at') or '未启动'), '',
            '包：`%s`。驱动：`tools/qa/packaged_e2e.py`（临时支持目录 `%s`，agentd 端口 %d，DevTools 端口 %d；内核设置只读拷自已装 app：%s）。'
            % (r['app'], r.get('support_dir'), r['port'], r['cdp_port'], json.dumps(r.get('kernel'), ensure_ascii=False)),

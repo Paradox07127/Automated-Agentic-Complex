@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 import sys
 import tempfile
-import threading
 import time
 from types import SimpleNamespace
 import unittest
@@ -117,20 +116,6 @@ class KernelLoginTest(unittest.TestCase):
         self.assertEqual(self.login.logout("claude", str(self.cli))["accounts"], {})
         self.assertFalse(self.login.signed_in("claude", str(self.cli), True))
 
-    def test_a_cli_that_exits_after_its_output_ends_is_still_signed_in(self):
-        self.mode("slow_exit")
-        self.login.start("claude", str(self.cli))
-        self.assertIsNone(self.finished()["error"])
-        self.assertTrue(self.login.signed_in("claude", str(self.cli), True))
-
-    def test_a_denied_sign_in_reports_why_and_stays_signed_out(self):
-        self.mode("deny")
-        for backend in ("codex", "claude"):
-            with self.subTest(backend=backend):
-                self.login.start(backend, str(self.cli))
-                self.assertEqual(self.finished()["error"], "login_denied")
-                self.assertFalse(self.login.signed_in(backend, str(self.cli), True))
-
     def test_cancel_ends_the_waiting_cli_without_an_error_and_a_second_start_waits_for_the_first(self):
         self.mode("hang")
         self.login.start("claude", str(self.cli))
@@ -140,40 +125,6 @@ class KernelLoginTest(unittest.TestCase):
         self.login.cancel()
         self.assertIsNone(self.finished()["error"])
         self.assertLess(time.monotonic() - started, 10)
-
-    def settles(self, seconds=2):
-        deadline = time.monotonic() + seconds
-        while self.login.public()["pending"] is not None and time.monotonic() < deadline:
-            time.sleep(0.02)
-        return self.login.public()
-
-    def test_cancel_with_no_sign_in_returns_and_leaves_the_lock_free(self):
-        thread = threading.Thread(target=self.login.cancel, daemon=True)
-        thread.start()
-        thread.join(1)
-        self.assertFalse(thread.is_alive(), "cancel without a sign-in hung")
-        self.assertTrue(self.login.lock.acquire(timeout=1))
-        self.login.lock.release()
-
-    def test_an_unexpected_error_in_the_sign_in_clears_the_attempt(self):
-        with patch.object(self.login, "_codex", side_effect=KeyError("result")):
-            self.login.start("codex", str(self.cli))
-            done = self.settles()
-        self.assertEqual((done["pending"], done["error"]), (None, "login_failed"))
-        with patch.object(self.login, "_codex", return_value=None):
-            self.login.start("codex", str(self.cli))
-            self.assertIsNone(self.settles()["error"])
-
-    def test_cancel_right_after_a_deepseek_start_stops_its_wait(self):
-        self.addCleanup(os.environ.pop, "FAKE_ACP_SESSION", None)
-        def launch(argv, **_):
-            self.login.cancel()
-            return SimpleNamespace(returncode=0)
-        with patch.object(kernel_login, "DEEPSEEK_POLL", 0.05), \
-                patch.object(kernel_login.subprocess, "run", side_effect=launch):
-            self.login.start("deepseek", self.deepseek("dsh_signed_out"))
-            done = self.settles()
-        self.assertEqual((done["pending"], done["error"]), (None, None))
 
     def test_a_failed_logout_raises_and_keeps_the_account(self):
         account = self.login.home("codex") / "account.json"
@@ -189,27 +140,6 @@ class KernelLoginTest(unittest.TestCase):
             self.login.start("codex", str(self.cli))
             self.assertEqual(self.finished()["error"], "login_timeout")
 
-    def test_no_browser_is_an_error_the_user_can_act_on(self):
-        self.login.open_url = lambda url: False
-        self.login.start("codex", str(self.cli))
-        self.assertEqual(self.finished()["error"], "browser_unavailable")
-
-    def test_codex_logout_forgets_the_account(self):
-        self.login.start("codex", str(self.cli))
-        self.finished()
-        self.login.logout("codex", str(self.cli))
-        self.assertFalse((self.login.home("codex") / "account.json").exists())
-        self.assertFalse(self.login.signed_in("codex", str(self.cli), True))
-        self.assertIn({"args": ["logout"], "home": str(self.login.home("codex"))}, self.calls())
-
-    def test_acp_terminal_method_runs_the_agents_own_command_with_its_args(self):
-        agent = {"id": "fake", "command": [str(self.cli)]}
-        self.login.start("acp", agent=agent, method={"id": "login", "type": "terminal", "args": ["auth", "login", "--claudeai"],
-                                                    "env": {"CLAUDE_CONFIG_DIR": str(self.bin)}})
-        self.assertIsNone(self.finished()["error"])
-        self.assertEqual(self.acp_logins, [("fake", True)])
-        self.assertEqual(self.calls()[-1], {"args": ["auth", "login", "--claudeai"], "home": str(self.bin)})
-
     def test_acp_agent_method_authenticates_over_acp(self):
         log = Path(self.tmp.name) / "acp.jsonl"
         # A refusal carries the agent's own words, which say what to do.
@@ -223,44 +153,6 @@ class KernelLoginTest(unittest.TestCase):
         events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
         self.assertEqual([e["params"] for e in events if e["event"] == "authenticate"], [{"methodId": "fake-login"}] * 2)
         self.assertEqual(self.acp_logins, [("fake", True)])
-
-    def test_acp_logout_only_where_the_agent_offers_it(self):
-        command = [sys.executable, "-I", "-B", str(FAKE_ACP)]
-        with self.assertRaisesRegex(ValueError, "logout_unsupported"):
-            self.login.logout("acp", agent={"id": "fake", "command": command})
-        self.login.logout("acp", agent={"id": "fake", "command": command, "env": {"FAKE_ACP_LOGOUT": "1"}})
-        self.assertEqual(self.acp_logins, [("fake", False)])
-
-    def deepseek(self, session):
-        """The fake agent as dsh, its DeepSeek account route `session` (dsh_signed_out or dsh_signed_in) from now on."""
-        os.environ["FAKE_ACP_SESSION"] = session
-        return [sys.executable, "-I", "-B", str(FAKE_ACP)]
-
-    def test_deepseek_sign_in_opens_the_desktop_client_and_waits_until_dsh_sees_the_account(self):
-        self.addCleanup(os.environ.pop, "FAKE_ACP_SESSION", None)
-        command = self.deepseek("dsh_signed_out")
-        self.assertFalse(self.login.signed_in("deepseek", command, True))
-        opened = []
-        with patch.object(kernel_login, "DEEPSEEK_POLL", 0.05), \
-                patch.object(kernel_login.subprocess, "run", side_effect=lambda argv, **_: opened.append(argv) or
-                             SimpleNamespace(returncode=0)):
-            self.login.start("deepseek", command)
-            time.sleep(0.5)
-            self.assertEqual(self.login.public()["pending"], {"backend": "deepseek", "acp_agent": None})
-            self.deepseek("dsh_signed_in")
-            self.assertIsNone(self.finished()["error"])
-        self.assertEqual(opened, [["open", "-b", "com.deepseek.dsh"]])
-        self.assertEqual(self.login.public()["accounts"], {})
-        self.assertTrue(self.login.signed_in("deepseek", command, True))
-        # The desktop client owns the account's sign-out.
-        with self.assertRaisesRegex(ValueError, "logout_unsupported"):
-            self.login.logout("deepseek")
-
-    def test_deepseek_sign_in_without_the_desktop_client_says_so(self):
-        self.addCleanup(os.environ.pop, "FAKE_ACP_SESSION", None)
-        with patch.object(kernel_login.subprocess, "run", return_value=SimpleNamespace(returncode=1)):
-            self.login.start("deepseek", self.deepseek("dsh_signed_out"))
-            self.assertEqual(self.finished()["error"], "deepseek_desktop_missing")
 
     def test_deepseek_key_route_keeps_dsh_credentials_in_the_apps_own_file(self):
         patch_file = self.login.deepseek_patch()

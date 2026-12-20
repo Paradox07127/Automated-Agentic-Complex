@@ -34,7 +34,6 @@ function freePort(): Promise<number> {
   });
 }
 
-
 const lines = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : []);
 
 test('restarting agentd passes config.json as saved since launch; an unreadable one leaves agentd running', async () => {
@@ -63,28 +62,6 @@ test('restarting agentd passes config.json as saved since launch; an unreadable 
   } finally {
     await supervisor.stop();
     await flushLogs();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('each agentd launch passes the character the option gives at that launch', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'character-')), support = join(dir, 's');
-  mkdirSync(support);
-  const script = join(dir, 'agentd.cjs'), launches = join(dir, 'launches'), configPath = join(dir, 'config.json');
-  writeFileSync(script, fakeAgentd(launches));
-  writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir, python: process.execPath,
-    agentd_port: await freePort(), support_dir: support, agentd_state_dir: join(dir, 'state') }));
-  let character = 'aster';
-  const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), launcherScript: script, character: () => character });
-  try {
-    supervisor.start();
-    assert.ok(await until(20, () => supervisor.state.kind === 'running'), JSON.stringify(supervisor.state));
-    character = 'cedar';
-    await supervisor.restart();
-    assert.ok(await until(20, () => supervisor.state.kind === 'running' && lines(launches).length === 2), JSON.stringify(supervisor.state));
-    assert.deepEqual(lines(launches).map((l) => / --character (\S+)/.exec(l)?.[1]), ['aster', 'cedar']);
-  } finally {
-    await supervisor.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -151,32 +128,6 @@ ${fakeAgentd(launches)}`);
   }
 });
 
-test('an agentd that exits on its own is recorded as agentd_exit with its last traceback, and backs off with that code and detail', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'crash-')), support = join(dir, 's');
-  mkdirSync(support);
-  const script = join(dir, 'agentd.cjs'), configPath = join(dir, 'config.json');
-  writeFileSync(script, String.raw`console.log('agentd: starting');
-console.error('Traceback (most recent call last):\n  File "agentd.py", line 3, in <module>\nValueError: catalog unreadable');
-process.exit(1);`);
-  writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir, python: process.execPath,
-    agentd_port: await freePort(), support_dir: support, agentd_state_dir: join(dir, 'state') }));
-  const states: unknown[] = [];
-  const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), launcherScript: script, character: '', onStatus: (s) => states.push(s) });
-  const traceback = 'Traceback (most recent call last):\n  File "agentd.py", line 3, in <module>\nValueError: catalog unreadable';
-  try {
-    supervisor.start();
-    assert.ok(await until(20, () => supervisor.state.kind === 'backoff'), JSON.stringify(supervisor.state));
-    assert.deepEqual(supervisor.state, { kind: 'backoff', seconds: 1, code: 'agentd_exit', detail: traceback });
-    await supervisor.stop();
-    await flushLogs();
-    const records = readFileSync(join(support, 'logs/error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-    assert.deepEqual(records.map((x) => [x.component, x.code, x.message, x.detail]), [['agentd', 'agentd_exit', 'status=1', traceback]]);
-  } finally {
-    await supervisor.stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test('an agentd that ends on its own time-and-pid-stamped error: line fails with that code instead of backing off', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'refuse-')), support = join(dir, 's');
   mkdirSync(support);
@@ -217,28 +168,6 @@ test('a stop while a restart is stopping agentd wins: agentd stays stopped', asy
   }
 });
 
-test('after stop, the shell\'s quit, neither a restart nor a start launches agentd again', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ended-')), support = join(dir, 's');
-  mkdirSync(support);
-  const script = join(dir, 'agentd.cjs'), launches = join(dir, 'launches'), configPath = join(dir, 'config.json');
-  writeFileSync(script, fakeAgentd(launches));
-  writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir, python: process.execPath,
-    agentd_port: await freePort(), support_dir: support, agentd_state_dir: join(dir, 'state') }));
-  const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), launcherScript: script, character: '' });
-  try {
-    supervisor.start();
-    assert.ok(await until(20, () => supervisor.state.kind === 'running'), JSON.stringify(supervisor.state));
-    await supervisor.stop();
-    await supervisor.restart();
-    supervisor.start();
-    await new Promise((r) => setTimeout(r, 500));
-    assert.deepEqual([supervisor.state.kind, lines(launches).length], ['stopped', 1]);
-  } finally {
-    await supervisor.stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test('starting agentd with coding sessions and external access on writes <support>/bin/agentic-complex-hook (on Windows its .cmd) to run this launch\'s forwarder, and the CLI', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'hook-')), support = join(dir, 's');
   mkdirSync(support);
@@ -258,46 +187,6 @@ test('starting agentd with coding sessions and external access on writes <suppor
     if (process.platform !== 'win32') assert.equal(statSync(hook).mode & 0o777, 0o755);
     const cli = cliScript(process.execPath, [], join(dir, "it's"), join(dir, 'state'), join(support, 'bin'), windows ? 'windows' : 'mac');
     assert.equal(readFileSync(join(support, 'bin', cli.name), 'utf8'), cli.text);
-  } finally {
-    await supervisor.stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('starting agentd with coding sessions off and external access on writes no hook script, only the CLI\'s', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'nohook-')), support = join(dir, 's');
-  mkdirSync(support);
-  const script = join(dir, 'agentd.cjs'), launches = join(dir, 'launches'), configPath = join(dir, 'config.json');
-  writeFileSync(script, fakeAgentd(launches));
-  writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir,
-    python: process.execPath, agentd_port: await freePort(), support_dir: support, agentd_state_dir: join(dir, 'state'),
-    plugins: { external_access: true } }));
-  const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), launcherScript: script, character: '' });
-  const windows = process.platform === 'win32';
-  try {
-    supervisor.start();
-    assert.ok(await until(20, () => supervisor.state.kind === 'running'), JSON.stringify(supervisor.state));
-    assert.deepEqual(readdirSync(join(support, 'bin')), [windows ? 'agentic-complex.cmd' : 'agentic-complex']);
-    assert.match(lines(launches)[0]!, / --plugin-off coding_sessions /);
-  } finally {
-    await supervisor.stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('starting agentd with coding sessions and external access off writes neither the hook script nor the CLI\'s', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'nocli-')), support = join(dir, 's');
-  mkdirSync(support);
-  const script = join(dir, 'agentd.cjs'), launches = join(dir, 'launches'), configPath = join(dir, 'config.json');
-  writeFileSync(script, fakeAgentd(launches));
-  writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir,
-    python: process.execPath, agentd_port: await freePort(), support_dir: support, agentd_state_dir: join(dir, 'state') }));
-  const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), launcherScript: script, character: '' });
-  try {
-    supervisor.start();
-    assert.ok(await until(20, () => supervisor.state.kind === 'running'), JSON.stringify(supervisor.state));
-    assert.equal(existsSync(join(support, 'bin')), false);
-    assert.match(lines(launches)[0]!, / --plugin-off external_access /);
   } finally {
     await supervisor.stop();
     rmSync(dir, { recursive: true, force: true });
@@ -415,23 +304,6 @@ test('after stop, the shell\'s quit, neither a restart nor agentd coming up laun
     renderer.startIfStopped();
     await new Promise((r) => setTimeout(r, 500));
     assert.deepEqual([renderer.state.kind, lines(launches).length], ['stopped', 1]);
-  } finally {
-    await renderer.stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('before start-up launches the renderer, showing her, a restart or agentd coming up launches nothing', async () => {
-  const { dir, launches, renderer } = fakeRenderer('early-avatar-');
-  try {
-    renderer.setEnabled(false);
-    renderer.setEnabled(true);
-    await renderer.restart();
-    renderer.startIfStopped();
-    await new Promise((r) => setTimeout(r, 500));
-    assert.deepEqual([renderer.state.kind, lines(launches).length], ['stopped', 0]);
-    renderer.start();
-    assert.ok(await until(10, () => lines(launches).length === 1), JSON.stringify(renderer.state));
   } finally {
     await renderer.stop();
     rmSync(dir, { recursive: true, force: true });

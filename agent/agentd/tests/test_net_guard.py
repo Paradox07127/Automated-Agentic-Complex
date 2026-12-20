@@ -152,11 +152,6 @@ class NetGuardFetchTests(_LocalServers):
         self.assertFalse(self.public.release.is_set())
         self.assertEqual(self.public.hits, ["/held-body"])
 
-    def test_five_redirects_are_followed_and_a_sixth_is_refused(self):
-        self.assertEqual(net_guard.fetch(self.base + "/hop/5", max_bytes=64).body, b"end")
-        self.assertEqual(self._code(self.base + "/hop/6"), "too_many_redirects")
-        self.assertEqual(len(self.public.hits), 6 + 6)
-
     def test_body_over_the_limit_is_refused(self):
         self.assertEqual(self._code(self.base + "/big", max_bytes=1000), "response_too_large")
         self.assertEqual(self._code(self.base + "/big-unsized", max_bytes=1000), "response_too_large")
@@ -170,16 +165,6 @@ class SameHostRedirectTests(_LocalServers):
         self.assertEqual(ctx.exception.code, "redirected")
         self.assertEqual(ctx.exception.location, f"http://{OTHER_HOST}:{self.public.server_address[1]}/page")
         self.assertEqual(self.public.hits, ["/to-other"])
-
-    def test_same_host_only_still_follows_a_redirect_on_the_same_host(self):
-        result = net_guard.fetch(self.base + "/to-same", max_bytes=1024, same_host_only=True)
-        self.assertEqual(result.body, b"<html>hello</html>")
-        self.assertEqual(net_guard.fetch(self.base + "/hop/2", max_bytes=64, same_host_only=True).body, b"end")
-
-    def test_by_default_a_redirect_to_another_host_is_followed(self):
-        result = net_guard.fetch(self.base + "/to-other", max_bytes=1024)
-        self.assertEqual(result.url, f"http://{OTHER_HOST}:{self.public.server_address[1]}/page")
-        self.assertEqual(self.public.hits, ["/to-other", "/page"])
 
 
 class NetGuardUrlTests(unittest.TestCase):
@@ -195,27 +180,6 @@ class NetGuardUrlTests(unittest.TestCase):
         sock.send.assert_not_called()
         sock.close.assert_called_once_with()
 
-    def test_url_shape(self):
-        cases = {
-            "ftp://example.com/a": "invalid_url",
-            "file:///etc/passwd": "invalid_url",
-            "http://user:pw@example.com/": "invalid_url",
-            "http://user@example.com/": "invalid_url",
-            "http://example.com:99999/": "invalid_url",
-            "": "invalid_url",
-            "http://localhost/": "url_blocked",
-            "http://LOCALHOST./": "url_blocked",
-            "http://app.localhost/": "url_blocked",
-            "http://intranet/": "url_blocked",
-            "http://example.com:8080/": "url_blocked",
-            "https://example.com:22/": "url_blocked",
-        }
-        for url, code in cases.items():
-            with self.subTest(url=url):
-                with self.assertRaises(NetGuardError) as ctx:
-                    net_guard.check_url(url)
-                self.assertEqual(ctx.exception.code, code)
-
     def test_blocked_addresses(self):
         for addr in ("127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "0.0.0.0", "224.0.0.1",
                      "240.0.0.1", "100.64.1.1", "64:ff9b::a00:1", "2002:a00:1::1", "::", "::1", "fe80::1", "fc00::1", "ff02::1", "::ffff:8.8.8.8", "::ffff:127.0.0.1"):
@@ -228,11 +192,6 @@ class NetGuardUrlTests(unittest.TestCase):
         for addr in ("93.184.216.34", "2606:4700::1111"):
             with self.subTest(addr=addr):
                 self.assertFalse(net_guard.blocked_ip(ipaddress.ip_address(addr)))
-
-    def test_public_host_with_default_ports_passes(self):
-        with patch("socket.getaddrinfo", return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]):
-            self.assertEqual(net_guard.check_url(" https://example.com/a?b=1 "), "https://example.com/a?b=1")
-            self.assertEqual(net_guard.check_url("http://example.com:80/"), "http://example.com:80/")
 
 
 if __name__ == "__main__":

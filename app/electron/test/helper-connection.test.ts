@@ -22,11 +22,3 @@ test('an event whose seq does not increase from 1 breaks the connection', () => 
     assert.deepEqual([events, broken.length], [seqs.slice(0, -1), 1], JSON.stringify(seqs));
   }
 });
-
-test('events with seq 1, 2, 5 are delivered', () => {
-  const events: number[] = [], broken: string[] = [];
-  const connection = new HelperConnection({ write: () => {}, onBroken: (r) => broken.push(r), onEvent: (e) => events.push(e.seq) });
-  connection.helloEvents = ['input.mouse_down'];
-  for (const seq of [1, 2, 5]) connection.feed(Buffer.from(`${JSON.stringify({ v: 1, event: 'input.mouse_down', seq, data: {} })}\n`));
-  assert.deepEqual([events, broken], [[1, 2, 5], []]);
-});

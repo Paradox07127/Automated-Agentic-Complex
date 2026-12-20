@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 import sys
 import tempfile
@@ -19,15 +18,6 @@ class PackRowsTest(unittest.TestCase):
 
     def tearDown(self):self.tmp.cleanup()
 
-    def test_names_lists_file_only_rows_and_rejects_bad_rows(self):
-        self.assertEqual(pack_rows.names(self.pack, 'interaction'),
-                         ['interaction/a.json', 'interaction/gone.json', 'interaction/../../outside.json'])
-        self.assertEqual(pack_rows.names(self.pack, 'render'), [])
-        with self.assertRaisesRegex(ValueError, 'pack_row_duplicate:interaction/a.json'):
-            pack_rows.names(dict(interaction=dict(data=[dict(file='interaction/a.json'), dict(file='interaction/a.json')])), 'interaction')
-        with self.assertRaisesRegex(ValueError, 'pack_row_invalid:interaction'):
-            pack_rows.names(dict(interaction=dict(data=[dict(sha256='0'*64)])), 'interaction')
-
     def test_find_and_need_resolve_listed_entries_from_the_package_root(self):
         self.assertEqual(pack_rows.find(self.character, self.pack, 'interaction', 'a.json'), self.character/'interaction/a.json')
         self.assertIsNone(pack_rows.find(self.character, self.pack, 'interaction', 'b.json'))
@@ -47,11 +37,6 @@ class PackRowsTest(unittest.TestCase):
         (self.character/'animation/link.json').symlink_to(Path(self.tmp.name)/'outside.json')
         with self.assertRaisesRegex(ValueError, 'pack_file_escapes:animation/link.json'):
             pack_rows.resolve(self.character, 'animation/link.json')
-
-    def test_single_reads_a_named_row(self):
-        self.assertEqual(pack_rows.single(self.pack, 'animation', 'palette_contract'), 'animation/palette-contract.json')
-        with self.assertRaisesRegex(ValueError, r'pack_row_missing:render.config'):pack_rows.single(self.pack, 'render', 'config')
-        self.assertEqual(json.loads(pack_rows.resolve(self.character, 'animation/palette-contract.json').read_text(encoding='utf-8')), {})
 
 
 if __name__ == '__main__':

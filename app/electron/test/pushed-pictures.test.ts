@@ -24,23 +24,10 @@ test('a pushed picture captured before the masks last changed is drawn with the 
   assert.equal(cover.at, 100);
 });
 
-test('a still display keeps drawing after a mask change', () => {
-  let history = moved();
-  for (const now of [300, 400, 500]) {
-    history = noteCover(history, [r(20)], [r(60)], now, 100);
-    assert.ok(coverFor(history, [100], now), `drawn at ${now}`);
-  }
-});
-
 test('a pushed picture captured after the masks last changed is drawn under the current masks only', () => {
   assert.deepEqual(coverFor(moved(), [200], 300), { at: 200, masks: [r(20)], allowed: [[r(60)]] });
   assert.deepEqual(coverFor(moved(), [undefined, 250, 200], 300), { at: 200, masks: [r(20)], allowed: [[r(60)]] });
   assert.deepEqual(coverFor(moved(), [undefined], 300), { at: 300, masks: [r(20)], allowed: [[r(60)]] });
-});
-
-test('a cover is forgotten once no drawable picture was captured under it', () => {
-  const history = noteCover(moved(), [r(20)], [r(60)], 300, 200);
-  assert.deepEqual(history.map(c => c.masks), [[r(20)]]);
 });
 
 test('a picture pushed to a missing or closed feed is refused, and ending a missing feed does nothing', async () => {

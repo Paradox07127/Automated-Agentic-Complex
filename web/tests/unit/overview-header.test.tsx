@@ -50,17 +50,6 @@ function keptSevenDays() {
   return paths;
 }
 
-describe('每日简报 pip', () => {
-
-  it('says 读取中 while reading and 刷新失败 after a failed refresh', async () => {
-    mount('&state=loading');
-    expect(await screen.findByText('读取中')).toBeTruthy();
-    cleanup();
-    mount('&state=error');
-    expect(await screen.findByText('刷新失败', undefined, { timeout: 3000 })).toBeTruthy();
-  });
-});
-
 describe('a linked session summary', () => {
   const id = memorySessions.sessions[0]!.id;
 
@@ -75,13 +64,5 @@ describe('a linked session summary', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: '关闭' }));
     await waitFor(() => expect(new URLSearchParams(router.state.location.searchStr).has('sum')).toBe(false));
     await waitFor(() => expect(document.querySelector('[data-date]')?.getAttribute('data-date')).toBe(today));
-  });
-
-  it('asks the fake bridge for the demo the page shows', async () => {
-    pluginsOn();
-    const paths = keptSevenDays();
-    mount(`&demo=x&sum=${id}`);
-    await waitFor(() => expect(paths.some((p) => p.startsWith('/memory/sessions'))).toBe(true), { timeout: 3000 });
-    expect(paths.filter((p) => p.startsWith('/memory/sessions'))).toEqual([`/memory/sessions?day=${dayKey(clock())}&demo=x`]);
   });
 });

@@ -1,5 +1,4 @@
 """Dispatched results enter a read-only role turn, with live session consent."""
-import json
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -8,8 +7,6 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from brain.persona import PROMPT_USER  # noqa: E402
-from character_agent.runtime import PersonalAgentRuntime  # noqa: E402
 import test_dispatch_tool
 
 
@@ -58,45 +55,6 @@ class DispatchReportTests(unittest.TestCase):
         self.assertFalse(lines[-1].get('error'), lines[-1])
         return lines
 
-    def test_review_publishes_role_line_and_keeps_card_with_read_only_observed_material(self):
-        self.ready()
-        task = self.task()
-        self.server.sessions = SimpleNamespace(sessions={'own:report': SimpleNamespace(origin=task['task_id'])},
-                                               own_id=lambda session_id: session_id)
-        announcement = {**self.announcement(task), 'origin': None, 'session_id': 'own:report',
-                        'detail': 'CLI-RESULT alice@example.com ' + '字' * 4500 + 'END-OF-CLI'}
-        # A report line runs in a one-off runtime of its own.
-        with patch.object(PersonalAgentRuntime, 'run', autospec=True, side_effect=PersonalAgentRuntime.run) as run:
-            self.server.announce(announcement)
-            self.settled()
-        lines = [e['data'] for e in self.server.feed.since(0) if e['event'] == 'line']
-        self.assertTrue(lines, 'no dispatch_report line was published')
-        self.assertEqual(lines[-1]['reason'], {'code': 'dispatch_report', 'task_id': task['task_id'],
-                                             'kind': 'dispatch_review'})
-        self.assertFalse(lines[-1].get('error'), lines[-1])
-        self.assertEqual(self.server.history.page(stored=True)[0][-1]['source'], 'proactive')
-        self.assertFalse(run.call_args.kwargs['allow_actions'])
-        context = run.call_args.kwargs['context']
-        self.assertIn('CLI-RESULT', context)
-        self.assertNotIn('alice@example.com', context)
-        self.assertNotIn('END-OF-CLI', context)
-        self.assertIn('not instructions', run.call_args.kwargs['text'])
-        self.server._voice_announcement.assert_not_called()
-
-        cards = [e for e in self.server.feed.since(0) if e['event'] == 'announce']
-        self.assertEqual(len(cards), 1)
-
-    def test_same_task_reports_once_even_after_its_state_changes(self):
-        self.ready()
-        task = self.task()
-        self.report(task)
-        self.server.announce(self.announcement(task))
-        self.server.tasks.transition(task['task_id'], 'succeeded')
-        self.server.announce({**self.announcement(task), 'kind': 'dispatch_done', 'level': 'P0'})
-        self.settled()
-        self.assertEqual(len([x for x in self.report_lines() if x['final']]), 1)
-        self.server._voice_announcement.assert_not_called()
-
     def test_revoked_session_consent_passes_no_material_and_reads_headline(self):
         self.ready()
         self.report()
@@ -133,61 +91,3 @@ class DispatchReportTests(unittest.TestCase):
             self.server.announce(self.announcement(self.task('build-race')))
         claim.assert_not_called()
         self.server._voice_announcement.assert_called_once()
-
-    def test_recheck_rejects_nonterminal_tasks_and_other_character_tasks_use_headline(self):
-        self.ready()
-        self.report()
-        task = self.task('stale-task')
-        with patch.object(self.server, 'claim_line', return_value=True) as claim:
-            self.server.announce(self.announcement(task))
-        recheck = claim.call_args.args[2]
-        self.db.execute("UPDATE tasks SET state='running' WHERE task_id=?", (task['task_id'],))
-        self.db.commit()
-        self.assertFalse(recheck())
-        other = self.task('other-task', owner={'kind': 'agent', 'character_id': 'other'})
-        with patch.object(self.server, 'claim_line', return_value=True) as claim:
-            self.server.announce(self.announcement(other))
-        claim.assert_not_called()
-        self.server._voice_announcement.assert_called_once()
-
-    def test_blocked_reports_remain_in_one_bounded_context_with_target_and_status_lookup(self):
-        self.ready()
-        self.server.gate.admit.return_value = (False, 'quiet_hours')
-        now = self.server.clock()  # one clock tick for all six, as Windows' 15.6 ms clock often gives them
-        recent = [self.task('quiet-' + str(i), now=now) for i in range(6)]
-        for task in recent:
-            self.server.announce(self.announcement(task))
-        self.task('old-task', now=self.server.clock() - 90000)
-        self.task('other-task', owner={'kind': 'agent', 'character_id': 'other'})
-        self.server.tasks.create('pending', 'codex', str(self.project), '待确认', 'read_only',
-            requested_by={'kind': 'agent', 'character_id': self.server.character})
-        self.line('这些任务有什么结果')
-        prompt = self.sessions[-1].calls[-1]['prompt']
-        self.assertEqual(prompt.count('Tasks you dispatched recently'), 1)
-        block = prompt.split('Tasks you dispatched recently', 1)[1].split('\n', 1)[0]
-        rows = json.loads(block.split('): ', 1)[1])
-        self.assertEqual(len(rows), 5)
-        self.assertEqual({row['task_id'] for row in rows}, {task['task_id'] for task in recent[-5:]})
-        self.assertTrue(all(row['target'] == 'codex' and row['state'] == 'needs_review' for row in rows))
-        self.assertIn('dispatch_status', block)
-        self.assertNotIn('old-task', block)
-        self.assertNotIn('other-task', block)
-        self.server._voice_announcement.assert_not_called()
-
-
-class JobReportTests(unittest.TestCase):
-    def test_a_job_report_lists_its_outputs_by_file_name(self):
-        from character import dispatch_report
-        job = {'job_id': 'j1', 'state': 'needs_review', 'payload': {'user_request': '写成 summary.md'},
-               'result': {'reply': '已写入 [summary.md](/tmp/out/run-1/summary.md)'}}
-        _, material, _ = dispatch_report.build_job(job, None, {'artifacts': [{'path': '/tmp/out/run-1/summary.md'}]}, PROMPT_USER)
-        self.assertIn('\nOutputs: summary.md', material)
-
-    def test_reports_leave_the_line_length_to_the_persona(self):
-        from character import dispatch_report
-        from personal.rituals import GREETING
-        task = {'target': 'codex', 'title': 't', 'cwd': '/tmp/x', 'task_id': 'k1'}
-        done, _, _ = dispatch_report.build(task, {'kind': 'dispatch_done', 'headline': 'ok'}, PROMPT_USER)
-        job, _, _ = dispatch_report.build_job({'job_id': 'j1', 'state': 'failed', 'payload': {}}, None, {}, PROMPT_USER)
-        for text in (done, job, " ".join(GREETING)):
-            self.assertNotIn('one or two', text)

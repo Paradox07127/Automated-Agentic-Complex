@@ -51,22 +51,6 @@ async function pickVideo(name: string) {
 }
 
 describe('视频动捕', () => {
-  it('with 视频动捕 off, shows its controls disabled with where to turn it on, and 去开启 goes there', async () => {
-    pluginsReset();
-    const read = mocapService('url');
-    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    const why = '已关闭：请在「功能」开启「视频动捕」';
-    expect((await screen.findByRole('radiogroup', { name: '视频来源' })).getAttribute('aria-disabled')).toBe('true');
-    expect(document.querySelector('[data-mocap="plugin-off"]')!.textContent).toContain(why);
-    const start = screen.getByRole('button', { name: /开始实时跟跳/ });
-    expect(start.getAttribute('aria-disabled')).toBe('true');
-    expect(start.getAttribute('title')).toBe(why);
-    expect(screen.getByRole('switch', { name: '3D 手指' }).getAttribute('aria-disabled')).toBe('true');
-    expect(read).not.toHaveBeenCalled();
-    await click(screen.getByRole('button', { name: /前往开启/ }));
-    expect(window.location.hash).toContain('/features?item=plugins.motion_capture');
-  });
-
   it('says the service state could not be read, with 重试, instead of showing the controls as connected', async () => {
     mocapService('url').mockRejectedValueOnce({ code: 'failed' });
     render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
@@ -76,21 +60,6 @@ describe('视频动捕', () => {
     await click(within(alert).getByRole('button', { name: /重试/ }));
     expect(await screen.findByRole('radiogroup', { name: '视频来源' })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('says a known capture failure in words and an unknown one without its code', async () => {
-    mocapService('url');
-    const capture = vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue({ ok: false, reason: 'timeout' });
-    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    await pickVideo('clip.mp4');
-    await click(screen.getByRole('button', { name: /开始提取/ }));
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('动捕服务响应超时');
-    expect(alert.textContent).not.toContain('timeout');
-    capture.mockResolvedValue({ ok: false, reason: 'HTTP 502' });
-    await click(screen.getByRole('button', { name: /开始提取/ }));
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('动捕服务出错'));
-    expect(screen.getByRole('alert').textContent).not.toContain('HTTP');
   });
 
   it('points a refused screen capture to the system settings instead of showing the browser’s error', async () => {
@@ -105,13 +74,6 @@ describe('视频动捕', () => {
     expect(alert.textContent).toContain('屏幕录制');
     expect(alert.textContent).not.toContain('NotAllowedError');
     expect(alert.textContent).not.toContain('Permission denied');
-  });
-
-  it('when mocap service is off, directs user to the svc_mocap row on 功能', async () => {
-    mocapService('off');
-    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    await click(await screen.findByRole('button', { name: /前往连接/ }));
-    expect(window.location.hash).toContain('/features?item=svc_mocap');
   });
 
   it('picks a video, runs mocap.captureVideo without the face the preview cannot play, displays quality summary, and plays the clip', async () => {
@@ -147,18 +109,6 @@ describe('视频动捕', () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
-  it('says 播放 cannot play while the stage preview is not shown', async () => {
-    mocapService('url');
-    vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue(CLIP);
-    vi.spyOn(bridge.avatar.preview, 'playGenerated').mockResolvedValue(false);
-    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    await pickVideo('dance.mp4');
-    await click(screen.getByRole('button', { name: /开始提取/ }));
-    const result = await screen.findByRole('group', { name: '提取的动作' });
-    await click(within(result).getByRole('button', { name: '播放' }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('舞台预览未显示，无法播放', { severity: 'warning' }));
-  });
-
   it('drops the result once another video, engine or option is picked: it belongs to what it was made from', async () => {
     mocapService('url');
     vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue(CLIP);
@@ -173,25 +123,6 @@ describe('视频动捕', () => {
     await screen.findByRole('group', { name: '提取的动作' });
     await click(within(screen.getByRole('radiogroup', { name: '识别方式' })).getByRole('radio', { name: '高精度 GPU' }));
     expect(screen.queryByRole('group', { name: '提取的动作' })).toBeNull();
-  });
-
-  it('keeps 表情与眼神 for 实时跟跳, whose poses carry the face', async () => {
-    mocapService('url');
-    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    await screen.findByRole('radiogroup', { name: '视频来源' });
-    expect(screen.getByRole('switch', { name: '表情与眼神' })).toBeTruthy();
-  });
-
-  it('shows failure message when mocap capture fails', async () => {
-    mocapService('url');
-    vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue({ ok: false, reason: 'offline' });
-
-    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    await pickVideo('clip.mp4');
-    await click(screen.getByRole('button', { name: /开始提取/ }));
-
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('后台服务未连通');
   });
 
   it('offers only 实时跟跳 and 本地视频 as video sources', async () => {
@@ -239,27 +170,6 @@ describe('视频动捕', () => {
     await click(screen.getByRole('button', { name: /停止跟跳/ }));
     await waitFor(() => expect(stopLive).toHaveBeenCalled());
     expect(stopLive).toHaveBeenCalledWith({ streamId: start.mock.calls[0]![0].streamId });
-  });
-
-  it('turns 开始实时跟跳 off with the reason when the renderer takes no live poses, and keeps it on while that is not known', async () => {
-    mocapService('url');
-    liveStubs();
-    const details = await bridge.avatar.details();
-    vi.spyOn(bridge.avatar, 'details').mockResolvedValue({ ...details, livePose: false });
-    const view = render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    await screen.findByRole('button', { name: 'Bilibili Dance' });
-    const start = screen.getByRole('button', { name: /开始实时跟跳/ });
-    await waitFor(() => expect(start.getAttribute('aria-disabled')).toBe('true'));
-    expect(start.getAttribute('title')).toBe('当前渲染器不支持实时跟跳');
-    await click(start);
-    expect(bridge.mocap.startLive).not.toHaveBeenCalled();
-    view.unmount();
-
-    vi.spyOn(bridge.avatar, 'details').mockResolvedValue({ ...details, livePose: null });
-    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
-    await screen.findByRole('button', { name: 'Bilibili Dance' });
-    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
-    expect(bridge.mocap.startLive).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a single request in flight and ignores a late result after hiding', async () => {

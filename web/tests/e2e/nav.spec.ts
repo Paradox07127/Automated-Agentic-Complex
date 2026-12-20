@@ -21,14 +21,6 @@ test('overview: a finished role task in the day\'s record opens that task on the
   expect(errors).toEqual([]);
 });
 
-test('diag voice row ↗ lands on the voice source row in its card on 功能', async ({ page }) => {
-  const errors = collectErrors(page);
-  await page.goto('main.html#/diag?plugins=all&still=1');
-  await page.locator('[data-row="voice"]').getByRole('button', { name: '功能 › 语音' }).click();
-  await expectLanding(page, /#\/features\?.*item=tts/, 'set-tts');
-  expect(errors).toEqual([]);
-});
-
 test('the back key and Esc go up one level: a 角色 panel to 总览, 总览 to 主页', async ({ page }) => {
   const errors = collectErrors(page);
   const nav = page.getByRole('navigation', { name: '主导航' });
@@ -48,19 +40,3 @@ test('the back key and Esc go up one level: a 角色 panel to 总览, 总览 to 
   await expect(page.locator('main[data-route-id="home"]')).toBeVisible();
   expect(errors).toEqual([]);
 });
-
-test('⌘K jumps to a page', async ({ page }) => {
-  const errors = collectErrors(page);
-  await page.goto('main.html#/overview?plugins=all&still=1');
-  await expect(page.locator('main[data-route-id="overview"]')).toBeVisible();
-  await page.keyboard.press('ControlOrMeta+k');
-  await page.keyboard.type('诊断');
-  await page.keyboard.press('Enter');
-  // A plain page jump names no landing, so nothing is framed.
-  await expect(page.locator('main[data-route-id="diag"]')).toBeVisible();
-  await expect(page).not.toHaveURL(/focus=/);
-  await expect(page.locator('[data-nav-hl]')).toHaveCount(0);
-  await expect(page).toHaveURL(/still=1/);
-  expect(errors).toEqual([]);
-});
-

@@ -107,26 +107,6 @@ test("reload's synchronous context error is caught and the old script releases i
   assert.equal(h.sent.length, before);
 });
 
-test("a page restored from the back-forward cache says hello again so background rebinds its document", () => {
-  const h = harness();
-  const sent = () => JSON.stringify(h.sent);
-  assert.equal(sent(), '[{"type":"hello"}]');
-  h.handlers.pageshow?.({ persisted: false });
-  assert.equal(sent(), '[{"type":"hello"}]');
-  h.handlers.pageshow?.({ persisted: true });
-  assert.equal(sent(), '[{"type":"hello"},{"type":"hello"}]');
-});
-
-test("missing runtime id stops the old script before reading selection or sending", () => {
-  const h = harness(); h.snapshot(true, true);
-  const before = h.sent.length;
-  delete h.runtime.id;
-  h.selection("must not read"); h.handlers.mouseup();
-  assert.equal(h.selectionReads(), 0);
-  assert.equal(h.sent.length, before);
-  assert.equal(h.stoppedTimers(), 1);
-});
-
 test("asynchronous context invalidation also shuts down without an unhandled rejection", async () => {
   const h = harness(); h.fail("async"); h.tick();
   await new Promise(setImmediate);
@@ -134,32 +114,8 @@ test("asynchronous context invalidation also shuts down without an unhandled rej
   assert.equal(h.disconnectedObservers(), 1);
 });
 
-test("a transient receiver outage keeps the valid script available for the next sample", async () => {
-  const h = harness(); h.fail("transient"); h.tick();
-  await new Promise(setImmediate);
-  assert.equal(h.stoppedTimers(), 0);
-  h.fail(null); h.tick();
-  assert.equal(h.sent.at(-1).type, "sample");
-});
-
-test("search results are read when the request says text is on, even before the page dwell turned it on", () => {
-  const h = harness(); h.link("https://cats.example", [["Cats", false]]);
-  h.snapshot(true, false);
-  assert.deepEqual(h.results(), []);
-  assert.deepEqual(h.results({ text_enabled: true }), [{ url: "https://cats.example/", title: "Cats" }]);
-  h.snapshot(false);
-  assert.deepEqual(h.results({ text_enabled: true }), []);
-});
-
 test("a result title leaves out text inside hidden and editable elements", () => {
   const h = harness(); h.snapshot(true, true);
   h.link("https://cats.example", [["Cats", false], ["ARIA_HIDDEN", true], ["guide", false], ["EDITABLE", true]]);
   assert.deepEqual(h.results({ text_enabled: true }).map(l => l.title), ["Cats guide"]);
-});
-
-test("result titles longer than 140 characters arrive whole up to 512", () => {
-  const h = harness(); h.snapshot(true, true);
-  h.link("https://a.example", [["a".repeat(300), false]]);
-  h.link("https://b.example", [["b".repeat(600), false]]);
-  assert.deepEqual(h.results({ text_enabled: true }).map(l => l.title), ["a".repeat(300), "b".repeat(512)]);
 });

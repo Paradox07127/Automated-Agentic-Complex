@@ -8,7 +8,6 @@ import { MotionGraph } from '../../src/pages/character/graph/MotionGraph';
 import type { ConfirmSpec, Toast } from '../../src/shell/feedback';
 
 export const IDLE = 'idle_a';
-export const RELAX = 'relax_a';
 export const TO_RELAX = 'relax_in_a';
 export const THINK = 'think_a';
 export const PONDER = 'ponder_start';
@@ -25,9 +24,9 @@ export const save = () => click(screen.getByRole('button', { name: '保存' }));
 export const tierUse = () => MOTION_GRAPH.clips.find((c) => c.name === FIDGET)!.uses[0] as Record<string, unknown>;
 
 /** A confirm that agrees at once. */
-export const agree = () => vi.fn((s: ConfirmSpec) => s.onConfirm());
+const agree = () => vi.fn((s: ConfirmSpec) => s.onConfirm());
 
-export function page(toast: Toast, o: { character?: string; offline?: boolean; switching?: boolean; ask?: (s: ConfirmSpec) => void } = {}) {
+function page(toast: Toast, o: { character?: string; offline?: boolean; switching?: boolean; ask?: (s: ConfirmSpec) => void } = {}) {
   return <MotionGraph character={o.character ?? 'si'} name="祀" switching={o.switching ?? false} offline={o.offline ?? false} toast={toast} ask={o.ask ?? agree()} />;
 }
 
@@ -40,7 +39,7 @@ export async function mount(toast: Toast = vi.fn<Toast>(), o: Parameters<typeof 
   return { ...r, qc };
 }
 
-export const canvas = () => screen.getByRole('group', { name: '动作图' });
+const canvas = () => screen.getByRole('group', { name: '动作图' });
 export const nodes = () => [...canvas().querySelectorAll<HTMLElement>('[data-node]')];
 /** The node whose name starts with `name` (a segment's is `name，role，length`). */
 export const node = (name: string) => {

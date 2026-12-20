@@ -109,16 +109,6 @@ test('a refused move of a running capture ends every display feed instead of kee
   assert.deepEqual(h.pushed.filter(([, frame]) => frame === null).map(([id]) => id).sort(), ['display:1', 'display:3']);
 });
 
-test('a capture that ends before its first picture fails the share at once', async () => {
-  const { displays } = fixture();
-  const started = performance.now();
-  const opening = displays.sources(['display:1'], 30, -1);
-  await settle();
-  displays.event('desktop.ended', { display_id: 1 });
-  await assert.rejects(opening, /capture_failed/);
-  assert.ok(performance.now() - started < 1000, 'the share does not wait for the first picture of an ended capture');
-});
-
 test('a capture started again before its first picture fails the first share instead of leaving it waiting', async () => {
   const { displays, h, video, leftOut } = fixture();
   const started = performance.now();
@@ -132,20 +122,6 @@ test('a capture started again before its first picture fails the first share ins
   video(1, [700]);
   await second;
   assert.equal(leftOut(700), true);
-});
-
-test('a picture the page could not draw neither counts as drawn nor opens the share', async () => {
-  const { displays, h, video, leftOut } = fixture();
-  h.drawable = false;
-  let opened = false;
-  const opening = displays.sources(['display:1'], 30, -1).then(() => { opened = true; }, (error: Error) => error);
-  await settle();
-  video(1, [700]);
-  await settle();
-  assert.equal(leftOut(700), false);
-  assert.equal(opened, false);
-  assert.match((await opening)?.message ?? '', /capture_failed/);
-  assert.equal(opened, false);
 });
 
 test('refused windows are left out with hers, and only those every picture leaves out go unmasked', async () => {

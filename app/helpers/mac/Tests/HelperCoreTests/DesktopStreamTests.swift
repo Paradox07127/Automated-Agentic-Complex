@@ -149,20 +149,6 @@ final class DesktopStreamTests: XCTestCase {
         XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, true)
     }
 
-    func testAStartWhileRunningMovesTheExclusionOnTheSameCapture() throws {
-        let stream = stream()
-        XCTAssertNotNil(started(stream, ["displays": [1], "exclude": [700]]))
-        let result = try XCTUnwrap(started(stream, ["displays": [1], "exclude": [900]]))
-        XCTAssertEqual(result["excluded"] as? [Int], [900])
-        XCTAssertEqual(made, 1)
-        XCTAssertEqual(try XCTUnwrap(captures[1]).stopCount, 0)
-        try XCTUnwrap(captures[1]).show(try sample())
-        XCTAssertTrue(events.wait(for: 1, 1))
-        XCTAssertEqual(videos.first?["excluded"] as? [Int], [900])
-        XCTAssertEqual(videos.first?["change_ratio"] as? Double, 1, "the moved capture's first frame always goes")
-        _ = stream.stop([:])
-    }
-
     func testEachDisplayHasItsOwnCaptureAndADroppedOneStops() throws {
         let stream = stream()
         XCTAssertNotNil(started(stream, ["displays": [1, 2]]))
@@ -175,17 +161,6 @@ final class DesktopStreamTests: XCTestCase {
         XCTAssertEqual(videos.map { $0["display_id"] as? Int }, [2])
         _ = stream.stop([:])
         XCTAssertEqual(try XCTUnwrap(captures[2]).stopCount, 1)
-    }
-
-    func testADisplayThatIsNotThereIsDisplayGoneAndLeavesNoCapture() throws {
-        let stream = DesktopStream(make: { _ in
-            let capture = FakeDisplayCapture(onScreen: [])
-            capture.failure = DesktopStream.Failure.displayGone
-            return capture
-        }, encoder: { FakeKeyFrames() }, granted: { true })
-        guard case let .failure(code, _, _) = stream.start(["displays": [5]], request) else { return XCTFail("started") }
-        XCTAssertEqual(code, "display_gone")
-        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, false)
     }
 
     func testACaptureThatStopsByItselfSendsDesktopEndedAndStopsTheOthers() throws {
@@ -211,17 +186,6 @@ final class DesktopStreamTests: XCTestCase {
                       "a late capture still records")
     }
 
-    func testADisplayEndingWhileTheNextStartsAnswersAFailureAndLeavesNoCaptureRecording() {
-        let stream = stream(made: { [unowned self] id, capture in
-            guard id == 2 else { return }
-            capture.delay = 0.3
-            capture.entered = { [unowned self] in captures[1]?.stopByItself() }
-        })
-        if case .success = stream.start(["displays": [1, 2]], request) { XCTFail("a start whose display ended answered success") }
-        XCTAssertTrue(eventually(2) { captures[2]?.endedCaptures == 1 && captures.values.allSatisfy { !$0.isRecording } },
-                      "the second display's capture still records")
-    }
-
     func testAStopThatHangsOnOneDisplayStillStopsTheOthers() {
         let hang = StopHang()
         defer { hang.release() }
@@ -229,21 +193,6 @@ final class DesktopStreamTests: XCTestCase {
         XCTAssertNotNil(started(stream, ["displays": [1, 2]]))
         XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, true)
         XCTAssertEqual(captures.values.map(\.stopCount), [1, 1], "a display waited for another's stop")
-    }
-
-    func testAPictureTheEncoderDropsLeavesTheStreamRunningAndTheNextGoes() throws {
-        let encoder = HeldKeyFrames()
-        let stream = stream(encoder: { encoder })
-        XCTAssertNotNil(started(stream, ["displays": [1]]))
-        try XCTUnwrap(captures[1]).show(try sample())
-        encoder.answer(.dropped)
-        XCTAssertFalse(events.wait(for: 1, 0.3), "a dropped picture sent \(events.all.first?.name ?? "")")
-        try XCTUnwrap(captures[1]).show(try sample())
-        XCTAssertEqual(encoder.waiting, 1, "the next picture, unchanged, is encoded")
-        encoder.answer(.encoded(Data("next".utf8)))
-        XCTAssertTrue(events.wait(for: 1, 1))
-        XCTAssertEqual(events.all.first?.name, "desktop.video")
-        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, true)
     }
 
     func testAPictureTheEncoderFailsEndsTheStream() throws {

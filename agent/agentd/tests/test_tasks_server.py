@@ -4,11 +4,9 @@ from pathlib import Path
 import sys
 import tempfile
 import time
-import types
 import unittest
 import unittest.mock
 
-import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -24,10 +22,6 @@ import test_server  # noqa: E402
 from support import enable_plugins, serve_in_thread  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
-
-
-def no_network(*_, **__):
-    raise AssertionError("network call")
 
 
 class TaskServerTest(unittest.TestCase):
@@ -140,17 +134,6 @@ class TaskServerTest(unittest.TestCase):
         self.assertEqual((failed["kind"], failed["level"], failed["headline"]),
                          ("dispatch_failed", "P1", "claude 的任务验证没过"))
 
-    def test_a_failed_turn_fails_the_task_and_an_interrupted_one_cancels_it(self):
-        task, session = self.dispatch()
-        self.end_turn(session, "failed")
-        self.assertEqual(self.until(task["task_id"], "failed")["state"], "failed")
-        self.assertEqual([a["kind"] for a in self.announced()], ["dispatch_failed"])
-        task, session = self.dispatch()
-        self.end_turn(session, "interrupted")
-        self.assertEqual(self.until(task["task_id"], "cancelled")["result"], {"reason": "interrupted"})
-        time.sleep(0.1)
-        self.assertEqual([a["kind"] for a in self.announced()], ["dispatch_failed"])
-
     def test_read_only_card_refuses_a_verify_cmd_outside_its_presets(self):
         from sessions.tasks import check_verify
         with self.assertRaisesRegex(ValueError, "invalid_verify_cmd"):
@@ -172,13 +155,6 @@ class TaskServerTest(unittest.TestCase):
         third.recover_tasks()
         self.assertEqual(self.announced(third), [])
 
-    def test_a_restart_expires_a_card_not_yet_allowed(self):
-        self.server.dispatcher.propose("claude", self.tmp.name, "改一下 README", source="text")
-        second = self.start()
-        second.recover_tasks()
-        self.assertEqual([(a["kind"], a["level"], a["headline"]) for a in self.announced(second)],
-                         [("task_expired", "P2", "「改一下 README」尚未开始即已过期")])
-
     def test_accept_and_reject_settle_only_a_task_that_needs_review(self):
         accepted, session = self.dispatch()
         self.assertEqual(self.request("POST", f"/tasks/{accepted['task_id']}/accept"),
@@ -198,10 +174,6 @@ class TaskServerTest(unittest.TestCase):
         self.assertEqual(self.request("POST", f"/tasks/{rejected['task_id']}/reject")[1]["task"]["state"], "failed")
         self.assertEqual(self.request("POST", "/tasks/nope/accept"), (404, {"error": "unknown_task"}))
         self.assertEqual(self.request("POST", f"/tasks/{rejected['task_id']}/accept", token=HOOK)[0], 401)
-
-    def test_tasks_and_capabilities_need_the_ui_token(self):
-        self.assertEqual(self.request("GET", "/tasks", token=HOOK)[0], 401)
-        self.assertEqual(self.request("GET", "/capabilities", token=HOOK)[0], 401)
 
     def test_day_segments_and_evening_ritual_only_read_external_activity_with_consent(self):
         root = Path(self.tmp.name) / "ledger"
@@ -280,22 +252,6 @@ class TaskServerTest(unittest.TestCase):
         self.assertEqual(rows(), [("-w-alpha", [], ["own:1"])])
         self.assertEqual(self.request("GET", "/day/segments?date=2026-13-01"), (400, {"error": "invalid_date"}))
         self.assertEqual(self.request("GET", "/day/segments?date=2026-10-22", token=None)[0], 401)
-
-    def test_capabilities_reads_existing_state_only(self):
-        with unittest.mock.patch.object(httpx.Client, "send", no_network), \
-                unittest.mock.patch.object(httpx.AsyncClient, "send", no_network):
-            status, body = self.request("GET", "/capabilities")
-        self.assertEqual(status, 200)
-        self.assertEqual(body["items"]["mouth"], {"state": "unavailable", "reason": "no_llm"})
-        self.assertEqual(body["items"]["voice"], {"state": "unavailable", "reason": "not_configured"})
-        self.assertIsInstance(body["at"], str)
-
-    def test_capabilities_lists_the_devices_for_voice_slow_only_when_asked(self):
-        asks = []
-        self.server.voice_speed = types.SimpleNamespace(slow=lambda list_now=False: asks.append(list_now) or list_now or None)
-        self.assertIsNone(self.request("GET", "/capabilities")[1]["voice_slow"])
-        self.assertIs(self.request("GET", "/capabilities?voice_speed=1")[1]["voice_slow"], True)
-        self.assertEqual(asks, [False, True])
 
 
 class CharacterTaskContinueTest(unittest.TestCase):

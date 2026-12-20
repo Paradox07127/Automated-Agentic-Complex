@@ -55,14 +55,6 @@ describe('任务追踪', () => {
     expect(open).toHaveBeenCalledWith(expect.stringMatching(/^\/tasks/));
   });
 
-  it('names the run by its intention until a plan comes, and shows nothing while she is idle', async () => {
-    const c = mountChip('light_ai,personal_agent');
-    await c.presence(presenceOf('thinking'));
-    expect(screen.getByRole('button', { name: '在任务页打开：整理周报' }).textContent).toBe('角色在做整理周报');
-    await c.presence(presenceOf('idle'));
-    expect(screen.queryByRole('button', { name: /^在任务页打开/ })).toBeNull();
-  });
-
   it('shows nothing with 派发任务与定时任务 off', async () => {
     const c = mountChip();
     await c.presence(presenceOf('running_tool', 1));

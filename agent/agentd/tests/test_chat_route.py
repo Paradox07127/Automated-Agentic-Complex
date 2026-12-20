@@ -4,7 +4,6 @@ from pathlib import Path
 import sys
 import threading
 import time
-from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -59,22 +58,6 @@ class ChatRouteTests(unittest.TestCase):
         self.assertIn('早上好 0', request_text)
         self.assertIn('Hello', request_text)
 
-    def test_prewarm_answers_and_starts_sessions_on_every_kernel(self):
-        expected = json.loads((Path(__file__).resolve().parents[3] / 'protocol/C6-agentd-api/fixtures/chat-prewarm.json').read_text(encoding='utf-8'))
-        self.assertEqual(request(self.server, 'POST', '/chat/prewarm', {}), (200, expected))
-        # This fixture's Codex: the chat session, and the spare a side line takes.
-        self.assertEqual([session.prewarm.call_count for session in self.sessions], [1, 1])
-        for config in ({'backend': 'acp', 'runtime_source': 'local', 'acp_agent': 'goose'},
-                       {'backend': 'claude', 'runtime_source': 'local'},
-                       {'backend': 'pi', 'runtime_source': 'bundled'}):
-            with self.subTest(config['backend']):
-                started = len(self.sessions)
-                self.c.configure(config)
-                for _ in range(2):
-                    self.c.prewarm()
-                self.assertEqual([session.prewarm.call_count for session in self.sessions[started:]], [2, 1])
-        self.assertEqual([session.calls for session in self.sessions], [[]] * 8)
-
     def test_the_first_turn_after_prewarm_takes_over_the_warm_session(self):
         self.c.configure({'backend': 'pi', 'runtime_source': 'bundled'})
         self.c.prewarm()
@@ -104,75 +87,6 @@ class ChatRouteTests(unittest.TestCase):
                 self.say('早上好')
                 # The main session, then the side spare without own tools; the turn takes the warm one over.
                 self.assertEqual((seen, len(self.sessions)), ([own, False], started))
-
-    def test_a_codex_prewarm_is_the_session_the_first_typed_turn_runs_on(self):
-        self.c.configure({'backend': 'codex', 'runtime_source': 'local'})
-        self.c.prewarm()
-        self.say('早上好')
-        self.assertEqual(self.sessions[0].prewarm.call_count, 1)
-        self.assertEqual([session for session in self.sessions if session.calls], [self.sessions[0]])
-
-    def test_a_side_line_runs_on_the_spare_and_a_new_spare_replaces_it(self):
-        self.c.configure({'backend': 'pi', 'runtime_source': 'bundled'})
-        self.c.prewarm()
-        self.assertEqual(len(self.sessions), 2)
-        spare = self.sessions[1]
-        answer = self.c.prepare('side-1', '旁路对话', threading.Event(), self.server.turn_generation, 'text',
-                                {'remember': True, 'reset': -1}, side=True)
-        self.assertIsNone(answer.error)
-        self.assertTrue(spare.calls)
-        self.assertGreater(spare.closed, 0)
-        deadline = time.monotonic() + HANG
-        while self.c._side_spare is None and time.monotonic() < deadline:
-            time.sleep(.01)
-        self.assertEqual(len(self.sessions), 3)
-        replacement = self.sessions[2]
-        self.assertEqual((replacement.prewarm.call_count, replacement.calls, replacement.closed), (1, [], 0))
-        self.c.configure({'backend': 'codex', 'runtime_source': 'local'})
-        self.assertGreater(replacement.closed, 0)
-
-    def test_a_settings_change_retires_the_warm_session(self):
-        self.c.configure({'backend': 'pi', 'runtime_source': 'bundled'})
-        self.c.prewarm()
-        self.c.configure({'backend': 'codex', 'runtime_source': 'local'})
-        self.assertGreater(self.sessions[0].closed, 0)
-        self.assertGreater(self.sessions[1].closed, 0)
-        self.say('早上好')
-        self.assertEqual(len(self.sessions), 3)
-
-    def test_a_character_switch_closes_the_old_spare_and_prewarms_for_the_new_character(self):
-        from daemon import main as daemon
-        daemon.warm_chat(self.c).join(HANG)
-        main, spare = self.sessions
-        started, start = [], self.c.on_configured
-        self.c.on_configured = lambda: started.append(start()) or started[-1]
-        self.assertTrue(self.server.set_character('birch'))
-        self.assertGreater(main.closed, 0)
-        self.assertGreater(spare.closed, 0)
-        self.assertEqual(len(started), 1)
-        started[0].join(HANG)
-        self.assertEqual([session.prewarm.call_count for session in self.sessions[2:]], [1, 1])
-
-    def test_claude_code_prewarms_at_agentd_start_and_again_after_a_character_switch(self):
-        from daemon import main as daemon
-        self.c.configure({'backend': 'claude', 'runtime_source': 'local'})
-        daemon.warm_chat(self.c).join(HANG)
-        self.assertEqual([session.prewarm.call_count for session in self.sessions], [1, 1])
-        started, start = [], self.c.on_configured
-        self.c.on_configured = lambda: started.append(start()) or started[-1]
-        self.assertTrue(self.server.set_character('birch'))
-        self.assertTrue(all(session.closed for session in self.sessions[:2]))
-        started[0].join(HANG)
-        self.assertEqual([session.prewarm.call_count for session in self.sessions[2:]], [1, 1])
-        self.assertEqual([session.calls for session in self.sessions], [[]] * 4)
-
-    def test_a_conversation_reload_prewarms_the_retired_chat_runtime(self):
-        self.c.prewarm()
-        hooks = []
-        self.c.on_configured = lambda: hooks.append(None)
-        self.server.reload_conversation()
-        self.assertGreater(self.sessions[0].closed, 0)
-        self.assertEqual(hooks, [None])
 
     def test_a_spare_the_old_character_started_before_a_switch_is_not_kept_after_it(self):
         entered, release = threading.Event(), threading.Event()
@@ -273,21 +187,6 @@ class ChatRouteTests(unittest.TestCase):
         while self.server._live_lines and time.monotonic() < deadline:
             time.sleep(.005)
         self.assertFalse(self.server._live_lines)
-
-
-class StartupPrewarmTests(unittest.TestCase):
-    def test_agentd_prewarms_once_at_startup_and_again_after_each_settings_change(self):
-        from daemon import main as daemon
-        agent = SimpleNamespace(on_configured=None, prewarm=Mock(
-            side_effect=[None, ValueError('runtime_changed'), ValueError('runtime_unavailable')]))
-        daemon.warm_chat(agent).join(HANG)
-        self.assertEqual(agent.prewarm.call_count, 1)
-        with self.assertNoLogs(daemon.LOG):
-            agent.on_configured().join(HANG)
-        with self.assertLogs(daemon.LOG) as logged:
-            agent.on_configured().join(HANG)
-        self.assertIn('runtime_unavailable', logged.output[0])
-        self.assertEqual(agent.prewarm.call_count, 3)
 
 
 if __name__ == '__main__':

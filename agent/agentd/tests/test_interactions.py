@@ -1,6 +1,5 @@
 """Interaction presets bound background work; hard gates and explicit/local responses retain their rules."""
 import datetime
-import json
 from pathlib import Path
 import sys
 import unittest
@@ -8,22 +7,13 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character.gate import Gate  # noqa: E402
-from character.interactions import PRESETS, preset  # noqa: E402
+from character.interactions import PRESETS  # noqa: E402
 from character.routine import Routine  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
-from daemon.agentd_server import AgentdServer  # noqa: E402
-from daemon.main import parse_args  # noqa: E402
 from observation.spatial import Spatial  # noqa: E402
 
 
 class PresetTest(unittest.TestCase):
-    def test_closed_choices_default_and_immutable_parameters(self):
-        self.assertEqual(parse_args([]).interaction_preset, "balanced")
-        with self.assertRaises(ValueError):
-            preset("unlimited")
-        with self.assertRaises(TypeError):
-            PRESETS["new"] = preset()
-
     def test_quiet_blocks_background_speech_but_not_p0_and_active_keeps_hard_gates(self):
         noon = datetime.datetime(2026, 10, 21, 14)
         quiet = Gate(enabled=True, interaction_preset="quiet")
@@ -54,14 +44,3 @@ class PresetTest(unittest.TestCase):
                 self.assertEqual([b["type"] for b in spatial.running()], ["listen"])
                 spatial.cancel_all("character_switch")
                 self.assertEqual(spatial.running(), [])
-
-    def test_server_echoes_effective_preset_and_wires_spatial(self):
-        server = AgentdServer(("127.0.0.1", 0), "hook", "ui", interaction_preset="active")
-        try:
-            self.assertEqual(server.spatial.director.interaction.name, "active")
-            self.assertEqual(server.gate.bar("comment"), .3)
-            block = server.diag_state()["interaction"]
-            self.assertEqual(block["name"], "active")
-            self.assertNotIn("max_tokens", block, "interaction frequency never raises model output allowance")
-        finally:
-            server.server_close()

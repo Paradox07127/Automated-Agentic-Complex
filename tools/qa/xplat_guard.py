@@ -1,9 +1,4 @@
-"""Fails on tracked paths that break a Windows checkout, on a missing .gitattributes eol rule, on the Electron
-shell's layer rules: app/electron/src/common/ imports neither electron nor node:*, and only src/main/platform/index.ts
-reads process.platform (in comments too), and only src/main/platform/ names a platform ('darwin', 'win32', 'linux'); on
-agentd source files outside infra/platform/ that test the operating system more often than AGENTD_PLATFORM_LIMITS
-allows; and on Python files under tools/qa/, tools/dev/, tools/release/ and tools/platform/ that open, read or write text files without an explicit encoding=. The
-layer, agentd and QA encoding rules read working-tree files, including non-ignored untracked sources."""
+"""Catch uncheckable Windows paths, calls escaping the platform layer and ANSI text I/O on Windows."""
 import ast
 import re
 import subprocess
@@ -29,8 +24,10 @@ OS_TEST = re.compile(r'\bsys\.platform\b|\bos\.name\b|\bplatform\.system\(\)')
 AGENTD_PLATFORM_LIMITS = {
     'agent/agentd/codex_hook_forward.py': 2,
 }
-QA_DIRS = ('tools/qa/', 'tools/dev/', 'tools/release/', 'tools/platform/')
-NON_TEXT_OPENERS = {'Image', 'bz2', 'gzip', 'lzma', 'shelve', 'tarfile', 'urllib', 'wave', 'webbrowser', 'zipfile'}
+PYTHON_DIRS = ('agent/', 'protocol/', 'tools/release/', 'tools/platform/', 'tools/dev/', 'tools/qa/', 'app/helpers/')
+SUBPROCESS_TEXT = {'run', 'Popen', 'check_output', 'check_call', 'call'}
+NOT_TEXT_OPEN = {'Image', 'self', 'os', 'bz2', 'gzip', 'lzma', 'shelve', 'tarfile', 'urllib', 'wave', 'webbrowser', 'zipfile', 'sqlite3'}
+MODE = re.compile(r"[rwxa+t]{1,3}")
 
 
 def ls_files(root, *args):
@@ -45,6 +42,7 @@ def layer_violations(root):
         if not source.is_file():
             continue
         text = source.read_text(encoding='utf-8', errors='replace')
+        text = re.sub(r'^\s*//.*$', '', text, flags=re.M)
         if path.startswith(ELECTRON_COMMON):
             found += [(path, f"src/common imports '{m.group(1)}'") for m in SHELL_IMPORT.finditer(text)]
         if not path.startswith(ELECTRON_PLATFORM_DIR):
@@ -70,55 +68,60 @@ def agentd_platform_violations(root):
     return found
 
 
-def _is_binary_mode(call, mode_pos):
-    mode = call.args[mode_pos] if len(call.args) > mode_pos else None
-    for kw in call.keywords:
-        if kw.arg == 'mode':
-            mode = kw.value
-    return isinstance(mode, ast.Constant) and isinstance(mode.value, str) and 'b' in mode.value
+def argument(call, index, name):
+    return next((k.value for k in call.keywords if k.arg == name), call.args[index] if len(call.args) > index else None)
 
 
-def _has_encoding(call, encoding_pos):
-    return len(call.args) > encoding_pos or any(kw.arg == 'encoding' for kw in call.keywords)
+def text_mode(node, default):
+    if node is None:
+        return default
+    return isinstance(node, ast.Constant) and isinstance(node.value, str) and bool(MODE.fullmatch(node.value))
 
 
-def qa_encoding_violations(root):
-    found = []
-    for path in sorted(set(ls_files(root, '-c', '-o', '--exclude-standard', '--', *QA_DIRS))):
+def default_encoding(call, *, subprocess_text):
+    """True when call opens text without naming an encoding."""
+    if any(k.arg in ("encoding", None) for k in call.keywords):
+        return False
+    func = call.func
+    if isinstance(func, ast.Name):
+        return func.id == "open" and len(call.args) < 4 and text_mode(argument(call, 1, "mode"), True)
+    if not isinstance(func, ast.Attribute):
+        return False
+    owner = func.value.id if isinstance(func.value, ast.Name) else None
+    if func.attr == "open" and owner not in NOT_TEXT_OPEN:
+        return len(call.args) < 3 and text_mode(argument(call, 0, "mode"), True)
+    if func.attr == "read_text":
+        return not call.args
+    if func.attr == "write_text":
+        return len(call.args) < 2
+    if func.attr == "fdopen" and owner == "os":
+        return len(call.args) < 4 and text_mode(argument(call, 1, "mode"), True)
+    if func.attr == "TextIOWrapper":
+        return len(call.args) < 2
+    if func.attr in ("NamedTemporaryFile", "TemporaryFile") and owner == "tempfile":
+        return text_mode(argument(call, 0, "mode"), False)
+    if subprocess_text and func.attr in SUBPROCESS_TEXT and owner == "subprocess":
+        return any(k.arg in ("text", "universal_newlines") and isinstance(k.value, ast.Constant) and k.value.value
+                   for k in call.keywords)
+    return False
+
+
+def encoding_violations(root):
+    # Child processes may run with the Windows code page even when the test runner uses UTF-8.
+    for path in ls_files(root, '-c', '-o', '--exclude-standard', '--', *PYTHON_DIRS):
         source = root / path
-        if not path.endswith('.py') or not source.is_file():
+        if not path.endswith('.py') or not source.is_file() or '/tests/' in path or source.name.startswith('test_'):
             continue
-        text = source.read_text(encoding='utf-8', errors='replace')
         try:
-            tree = ast.parse(text, filename=path)
+            tree = ast.parse(source.read_bytes(), filename=path)
         except SyntaxError as error:
-            found.append((path, f'syntax error on line {error.lineno or 1}'))
+            yield path, f'syntax error on line {error.lineno}'
             continue
-        hits = []
+        # QA commands also consume native output in the host locale. Check file I/O there.
+        subprocess_text = not path.startswith('tools/qa/')
         for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            fn = node.func
-            if (isinstance(fn, ast.Name) and fn.id == 'open') or (
-                isinstance(fn, ast.Attribute) and fn.attr == 'open'
-                and isinstance(fn.value, ast.Name) and fn.value.id == 'io'
-            ):
-                if not _is_binary_mode(node, 1) and not _has_encoding(node, 3):
-                    hits.append((node.lineno, 'open'))
-            elif isinstance(fn, ast.Attribute) and fn.attr == 'open':
-                if isinstance(fn.value, ast.Name) and fn.value.id in NON_TEXT_OPENERS:
-                    continue
-                if not _is_binary_mode(node, 0) and not _has_encoding(node, 2):
-                    hits.append((node.lineno, '.open'))
-            elif isinstance(fn, ast.Attribute) and fn.attr == 'read_text':
-                if not _has_encoding(node, 0):
-                    hits.append((node.lineno, '.read_text'))
-            elif isinstance(fn, ast.Attribute) and fn.attr == 'write_text':
-                if not _has_encoding(node, 1):
-                    hits.append((node.lineno, '.write_text'))
-        for lineno, label in sorted(hits):
-            found.append((path, f'line {lineno}: {label}() without encoding='))
-    return found
+            if isinstance(node, ast.Call) and default_encoding(node, subprocess_text=subprocess_text):
+                yield path, f'line {node.lineno}: specify a text encoding or use binary mode'
 
 
 def violations(root):
@@ -142,7 +145,7 @@ def violations(root):
                 found.append((path, 'differs only by case from ' + ', '.join(p for p in group if p != path)))
     found += layer_violations(root)
     found += agentd_platform_violations(root)
-    found += qa_encoding_violations(root)
+    found += encoding_violations(root)
     attrs = root / '.gitattributes'
     if not attrs.is_file():
         found.append(('.gitattributes', 'missing'))

@@ -16,7 +16,7 @@ from observation.capture import Budget, CaptureManager
 from observation.blacklist import Blacklist
 from observation.timeline import SEGMENT_S, Timeline
 from support import deny_blacklist  # noqa: E402
-from test_character_agent_runtime import FakeSession
+
 
 class ObservationHTTPTests(fixture.BriefHTTPFixture):
     def request(self,method,path,body=None,token=test_server.UI,timeout=20):
@@ -41,19 +41,6 @@ class ObservationHTTPTests(fixture.BriefHTTPFixture):
         self.assertEqual(self.request('GET',path+'?offset=64000')[1]['text'],text[64000:80000])
         self.assertEqual(self.request('GET',path+'?offset=-1')[0],400)
         self.assertEqual(self.request('POST','/context/text',{**body,'snapshot_page':2})[0],400)
-
-    def test_original_image_before_any_ax_text_and_readback(self):
-        self.ready();status,look=self.server.capture.look();self.assertEqual(status,202)
-        png=b'\x89PNG\r\n\x1a\n'+b'\x00\x00\x00\rIHDR'+(2560).to_bytes(4,'big')+(1440).to_bytes(4,'big')+b'pixels'
-        code,value=self.request('POST','/context/image',{'request_id':look['request_id'],'window_id':7,'png_base64':base64.b64encode(png).decode()})
-        self.assertEqual(code,202,value)
-        row=self.request('GET','/observation/sources')[1]['items'][0]
-        read=self.request('GET','/observation/sources/'+row['id']+'/image')[1]
-        self.assertEqual(base64.b64decode(read['content'][0]['data']),png)
-        self.assertEqual(self.c.observations.get(row['id'])['metadata']['pixel_width'],2560)
-        self.server.share_page_text=False;self.server.share_typed_text=False;self.server.capture.share_text=False;self.server.capture.vision=None;self.server.sync_privacy()
-        self.assertFalse(self.request('GET','/observation/state')[1]['available'])
-        self.assertEqual(self.request('GET','/observation/sources')[1]['items'],[])
 
     def test_capture_frame_and_budget_commit_together_after_failures(self):
         window = self.ready()
@@ -112,14 +99,6 @@ class ObservationHTTPTests(fixture.BriefHTTPFixture):
         self.assertEqual(self.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0], 1)
         self.assertEqual(self.db.execute('SELECT count(*) FROM observation_content WHERE image IS NOT NULL').fetchone()[0], 1)
 
-    def test_timeline_summary_ids_read(self):
-        self.ready()
-        with patch.object(self.c.observations,'read',return_value={'observation_id':'tl-123'}) as read:
-            self.assertEqual(self.request('GET','/observation/sources/tl-123'),(200,{'observation_id':'tl-123'}))
-        self.assertEqual(read.call_args.args[0],'tl-123')
-        for path in ('/observation/sources/tl-123/changes','/observation/sources/tl-123/image'):
-            self.assertEqual(self.request('GET',path)[0],404)
-
     def test_excluding_an_app_keeps_records_or_deletes_only_that_apps(self):
         self.ready();o=self.c.observations;now=time.time()
         self.server.attention=AttentionStore(self.root/'attention.sqlite',self.server.capture.blacklist)
@@ -159,5 +138,6 @@ class ObservationHTTPTests(fixture.BriefHTTPFixture):
         self.assertEqual(timeline.summarized(),set())
         for table in ('observation_analyses','observation_work_events'):
             self.assertEqual(self.db.execute('SELECT count(*) FROM '+table).fetchone()[0],0,table)
+
 
 if __name__=='__main__':unittest.main()

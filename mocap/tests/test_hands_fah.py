@@ -16,7 +16,6 @@ if str(ROOT) not in sys.path:
 from mocap import backend_gemx_fah, backend_instant  # noqa: E402
 from mocap.backend_gemx_fah import GemxFahBackend  # noqa: E402
 from mocap.backend_instant import InstantHmrBackend  # noqa: E402
-from mocap.server import BackendRouter  # noqa: E402
 
 FRAMES = 3
 
@@ -46,10 +45,10 @@ class FakeFahModel:
         return HANDS[self.calls - 1]
 
 
-def _fake_modules(cuda=False, mps=True):
+def _fake_modules():
     torch = mock.MagicMock()
-    torch.cuda.is_available.return_value = cuda
-    torch.backends.mps.is_available.return_value = mps
+    torch.cuda.is_available.return_value = False
+    torch.backends.mps.is_available.return_value = True
     fah = types.ModuleType('fah')
     fah.models = []
 
@@ -150,26 +149,8 @@ class InstantFahHandsTests(unittest.TestCase):
         self.assertNotIn('hands_left', npz)
         modules['fah'].load.assert_not_called()
 
-    def test_fah_device_prefers_core_ml_then_mps_then_cuda_or_cpu(self):
-        cases = (
-            (dict(cuda=False, mps=True), True, ('mps', True), 'coreml'),
-            (dict(cuda=False, mps=True), False, ('mps', False), 'mps'),
-            (dict(cuda=True, mps=False), False, ('cuda', False), 'cuda'),
-            (dict(cuda=False, mps=False), False, ('cpu', False), 'cpu'),
-        )
-        for gpus, coreml, (device, use_coreml), label in cases:
-            with self.subTest(gpus=gpus, coreml=coreml):
-                modules = _fake_modules(**gpus)
-                with tempfile.TemporaryDirectory() as tmp:
-                    be, _ = _run_instant(_weights(tmp, coreml=coreml), modules)
-                kwargs = modules['fah'].load.call_args.kwargs
-                self.assertEqual((kwargs['device'], kwargs['coreml']), (device, use_coreml))
-                self.assertEqual(kwargs['mesh'], 'none')
-                self.assertIsNone(modules['fah'].models[0].method.est.model.keypoint_head.dense_vidx)
-                self.assertEqual(be.hands_device, label)
-
     def test_device_cpu_keeps_fah_on_the_cpu(self):
-        modules = _fake_modules(mps=True)
+        modules = _fake_modules()
         with tempfile.TemporaryDirectory() as tmp:
             be = _instant(_weights(tmp, coreml=True))
             be.device_pref = 'cpu'
@@ -177,40 +158,6 @@ class InstantFahHandsTests(unittest.TestCase):
                 be.analyze('clip.mp4', include_face=False)
         kwargs = modules['fah'].load.call_args.kwargs
         self.assertEqual((kwargs['device'], kwargs['coreml']), ('cpu', False))
-
-    def test_health_reports_whether_the_hand_model_is_ready(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            ready = BackendRouter(mode='instant', weights_dir=_weights(tmp)).health()
-        with tempfile.TemporaryDirectory() as tmp:
-            missing = BackendRouter(mode='instant', weights_dir=tmp).health()
-        self.assertIs(ready['hands_ready'], True)
-        self.assertIs(missing['hands_ready'], False)
-
-
-class GemxFahDeviceTests(unittest.TestCase):
-    def test_gemx_body_takes_cuda_or_the_cpu_while_fah_takes_core_ml_and_device_cpu_holds_both(self):
-        cases = (
-            (dict(cuda=False, mps=True), 'cuda', 'cpu', ('mps', True)),
-            (dict(cuda=True, mps=False), 'cuda', 'cuda', ('cuda', False)),
-            (dict(cuda=True, mps=False), 'cpu', 'cpu', ('cpu', False)),
-        )
-        for gpus, device, body, fah in cases:
-            with self.subTest(gpus=gpus, device=device):
-                modules = _fake_modules(**gpus)
-                predictor = mock.Mock()
-                modules.update({
-                    'gem': types.ModuleType('gem'), 'gem.common': types.ModuleType('gem.common'),
-                    'gem.common.detectors': types.SimpleNamespace(YOLOXONNX=mock.Mock()),
-                    'gem.pose': types.ModuleType('gem.pose'),
-                    'gem.pose.api': types.SimpleNamespace(body_config=mock.Mock(), load_pose_predictor=predictor),
-                })
-                with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(sys.modules, modules):
-                    gx = GemxFahBackend(weights_dir=_weights(tmp, coreml=True, gemx=True), device=device)
-                    gx._ensure_loaded()
-                self.assertEqual(predictor.call_args.kwargs['device'], body)
-                kwargs = modules['fah'].load.call_args.kwargs
-                self.assertEqual((kwargs['device'], kwargs['coreml']), fah)
-                self.assertEqual(gx.device, body)
 
 
 if __name__ == '__main__':

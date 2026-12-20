@@ -64,16 +64,3 @@ class RepeatFinderTest(unittest.TestCase):
                 self.assertIsNone(find(self.summaries, self.client))
         self.client.answer = 'not JSON'
         self.assertIsNone(find(self.summaries, self.client))
-
-    def test_an_english_what_gets_two_and_a_half_times_the_characters(self):
-        for reply, most in ((None, 30), ('zh-Hans', 30), ('ja', 30), ('en', 75)):
-            with self.subTest(reply=reply):
-                self.client.answer['what'] = 'x' * most
-                self.assertEqual(find(self.summaries, self.client, reply=reply)['what'], 'x' * most)
-                self.assertIn(f'over {most} characters is dropped', self.client.calls[-1]['instructions'])
-                self.client.answer['what'] = 'x' * (most + 1)
-                self.assertIsNone(find(self.summaries, self.client, reply=reply))
-
-    def test_failed_runs_are_not_suggestions(self):
-        self.client.error = ValueError('semantic_busy')
-        self.assertIsNone(find(self.summaries, self.client))

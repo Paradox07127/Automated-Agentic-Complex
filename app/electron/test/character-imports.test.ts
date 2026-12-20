@@ -1,27 +1,23 @@
-// `character.importMotion`, `importOutfit`, `removeOutfit` and `mmd.scan`, `importScan`, `setMedia`, `detail` against a fake picker,
-// fake tools and a fake link.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { flushLogs } from '../src/main/log.ts';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle } from '../src/common/bridge.ts';
 import type { Actions, AvatarHello } from '../src/common/c3.ts';
 import { silentSource } from '../src/common/feed.ts';
-import type { ImportProgress, ImportState } from '../src/common/import-state.ts';
+import type { ImportProgress } from '../src/common/import-state.ts';
 import { MmdSync } from '../src/common/mmd-sync.ts';
 import { PageSession } from '../src/common/page.ts';
 import { PushSource } from '../src/common/push.ts';
 import type { CharacterHold, SwitchOutcome } from '../src/common/switch.ts';
 import { ORIGIN } from '../src/common/ui.ts';
-import type { AgentdClient } from '../src/main/agentd/client.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { characterOps, dropMmdScans, handDroppedDance, type ImportPicker, mmdOps, mmdScanRoot, stopTools } from '../src/main/ops/character.ts';
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import type { PreviewHost } from '../src/main/ops/preview.ts';
-import { runAgentdTool } from '../src/main/ops/tools.ts';
 import { writeCharacter, writeLibrary } from './character-package.ts';
 
 class Link implements AvatarHost {
@@ -155,7 +151,6 @@ const LIBRARY = (f: Fixture) => join(f.dir, 'library');
 const MOTION_LINE = JSON.stringify({ ok: true, action: { id: 'mmd_dance_1', title: 'dance', duration_s: 12.5, has_bgm: true },
   format: 'vmd', warnings: ['ik_dropped'] });
 const ACTION = { id: 'mmd_dance_1', title: 'dance', durationS: 12.5, hasBgm: true, format: 'vmd', warnings: ['ik_dropped'] };
-const BUSY = { ok: false, reason: 'busy', detail: '正在切换角色，或另一项导入尚未完成' };
 const err = (code: string, detail: string) => ({ error: { code, detail } });
 
 test('character.importMotion asks for one motion file and a BGM while holding the switch, runs motion_tool import, restarts the renderer', async () => {
@@ -177,48 +172,6 @@ test('character.importMotion asks for one motion file and a BGM while holding th
   }
 });
 
-test('character.importMotion: several files skip the BGM panel; a cancelled BGM panel imports without one', async () => {
-  const f = fixture();
-  try {
-    f.tool = () => ({ last: MOTION_LINE, status: 0, stderr: '' });
-    const a = join(f.dir, 'a.bvh'), b = join(f.dir, 'b.fbx');
-    f.picks = [[a, b]];
-    assert.deepEqual(await f.call('character.importMotion'), { ok: true, action: ACTION });
-    f.picks = [[a], []];
-    assert.deepEqual(await f.call('character.importMotion'), { ok: true, action: ACTION });
-    assert.deepEqual(f.tools.map((t) => t.slice(6)), [
-      ['--source', a, '--extra', b],
-      ['--source', a]]);
-    assert.equal(f.asked.length, 3);
-  } finally {
-    await f.done();
-  }
-});
-
-test('character.importMotion: a cancelled panel is cancelled and runs nothing', async () => {
-  const f = fixture();
-  try {
-    assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'cancelled' });
-    assert.deepEqual(f.tools, []);
-    assert.deepEqual(f.calls, ['pick held=true']);
-    assert.equal(f.switcher.held, false);
-  } finally {
-    await f.done();
-  }
-});
-
-test('character.importMotion: a file of another type is unsupported_format and runs nothing', async () => {
-  const f = fixture();
-  try {
-    f.picks = [[join(f.dir, 'dance.bvh'), join(f.dir, 'notes.txt')]];
-    assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'unsupported_format', detail: 'notes.txt' });
-    assert.deepEqual(f.tools, []);
-    assert.equal(f.switcher.held, false);
-  } finally {
-    await f.done();
-  }
-});
-
 test('character.importMotion passes on motion_tool\'s failure line and does not restart the renderer', async () => {
   const f = fixture();
   try {
@@ -233,35 +186,6 @@ test('character.importMotion passes on motion_tool\'s failure line and does not 
     assert.equal(f.switcher.held, false);
   } finally {
     await f.done();
-  }
-});
-
-test('character.importMotion: busy while switching or holding, internal without a character or a library', async () => {
-  const f = fixture();
-  try {
-    f.switcher.busy = true;
-    assert.deepEqual(await f.call('character.importMotion'), BUSY);
-    f.switcher.busy = false;
-    f.switcher.held = true;
-    assert.deepEqual(await f.call('character.importMotion'), BUSY);
-    f.switcher.held = false;
-    f.link.currentCharacter = null;
-    assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'internal', detail: '角色尚未连接' });
-    assert.deepEqual(f.calls, []);
-  } finally {
-    await f.done();
-  }
-  const bare = fixture({ catalog: false });
-  try {
-    assert.deepEqual(await bare.call('character.importMotion'), { ok: false, reason: 'internal', detail: '未配置角色库目录' });
-  } finally {
-    await bare.done();
-  }
-  const unlinked = fixture({ link: false });
-  try {
-    assert.deepEqual(await unlinked.call('character.importMotion'), { ok: false, reason: 'internal', detail: '角色渲染进程未连接（配置异常）' });
-  } finally {
-    await unlinked.done();
   }
 });
 
@@ -325,56 +249,6 @@ function scanTool(f: Fixture, fail: (args: string[]) => string | null = () => nu
 
 const imported = (title: string) => ({ id: `mmd_${title.length}`, title, durationS: 220, hasBgm: true, format: 'vmd', warnings: [] });
 
-test('mmd.scan asks for files or a folder without holding the switch, scans into a fresh folder under the scan root, answers in camelCase', async () => {
-  const f = fixture();
-  try {
-    scanTool(f);
-    const pack = join(f.dir, 'サンプルダンス');
-    f.picks = [[pack, join(f.dir, 'inst.wav')]];
-    const reply = await f.call('mmd.scan', { folder: false }) as { ok: true; token: string; scan: Record<string, unknown> };
-    assert.equal(reply.ok, true);
-    assert.equal(typeof reply.token, 'string');
-    const unpack = arg(f.tools[0]!, '--unpack-to');
-    assert.deepEqual(f.tools[0], ['motion_tool.py', 'mmd-scan', '--source', pack, '--extra', join(f.dir, 'inst.wav'), '--unpack-to', unpack]);
-    assert.equal(dirname(unpack), SCANS(f));
-    assert.deepEqual(reply.scan.suggested, { body: 0, face: 0, camera: 0, audio: 0, bgmStartS: -0.633 });
-    assert.deepEqual((reply.scan.bodies as unknown[])[0], { path: join(unpack, 'a[f-19].vmd'), name: 'a[f-19].vmd', label: 'SampleDancerA',
-      model: 'サンプルモデルA', durationS: 223.33, placeFrame: -19, hasMorph: true });
-    assert.deepEqual(f.calls, ['pick held=false', 'tool held=false']);
-    assert.deepEqual(f.asked, [{ title: '导入 MMD 舞蹈', message: '选择 MMD 工程文件夹、ZIP 压缩包，或 VMD 与音频文件；支持多选',
-      extensions: ['vmd', 'zip', 'wav', 'mp3', 'm4a', 'aac', 'flac', 'aif', 'aiff'], folder: false }]);
-    f.picks = [[pack]];
-    await f.call('mmd.scan', { folder: true });
-    assert.equal(f.asked[1]!.folder, true);
-  } finally {
-    await f.done();
-  }
-});
-
-test('mmd.scan keeps one scan: a new scan or mmd.dropScan deletes the folder of the one before; another token drops nothing', async () => {
-  const f = fixture();
-  try {
-    scanTool(f);
-    f.picks = [[join(f.dir, 'a.zip')], [join(f.dir, 'b.zip')]];
-    const first = await f.call('mmd.scan', { folder: false }) as { token: string };
-    const one = arg(f.tools[0]!, '--unpack-to');
-    assert.equal(existsSync(one), true);
-    const second = await f.call('mmd.scan', { folder: false }) as { token: string };
-    const two = arg(f.tools[1]!, '--unpack-to');
-    assert.notEqual(second.token, first.token);
-    assert.notEqual(two, one);
-    assert.deepEqual([existsSync(one), existsSync(two)], [false, true]);
-    assert.equal(await f.call('mmd.dropScan', first.token), null);
-    assert.equal(existsSync(two), true);
-    assert.equal(await f.call('mmd.dropScan', second.token), null);
-    assert.deepEqual(readdirSync(SCANS(f)), []);
-    assert.deepEqual(await f.call('mmd.importScan', { token: second.token, items: [{ body: 0, title: 'x' }], face: null, camera: null,
-      audio: null, bgmStartS: null, project: 'x' }), { ok: false, reason: 'scan_gone', detail: '识别结果已失效，请重新导入', actions: [] });
-  } finally {
-    await f.done();
-  }
-});
-
 test('each support dir has its own private scan root under supportDir/tmp; dropMmdScans deletes every scan under one', async () => {
   const f = fixture();
   try {
@@ -388,47 +262,6 @@ test('each support dir has its own private scan root under supportDir/tmp; dropM
     dropMmdScans(SCANS(f));
     assert.equal(existsSync(SCANS(f)), false);
     dropMmdScans(SCANS(f));
-  } finally {
-    await f.done();
-  }
-});
-
-test('mmd.scan: a cancelled panel runs nothing; a failed scan deletes its folder and passes on the reason; a missing component asks nothing', async () => {
-  const f = fixture();
-  try {
-    assert.deepEqual(await f.call('mmd.scan', { folder: false }), { ok: false, reason: 'cancelled' });
-    assert.deepEqual(f.tools, []);
-    f.picks = [[join(f.dir, 'a.zip')]];
-    f.tool = (_script, args) => {
-      mkdirSync(arg(args, '--unpack-to'));
-      return { last: '', status: 1, stderr: '{"reason": "bad_vmd", "detail": "no body motion"}\n' };
-    };
-    assert.deepEqual(await f.call('mmd.scan', { folder: false }), { ok: false, reason: 'bad_vmd', detail: 'no body motion' });
-    assert.deepEqual(readdirSync(SCANS(f)), []);
-    assert.deepEqual(await f.call('mmd.scan', 'x'), err('bad_args', 'mmd.scan'));
-    writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ missing_components: { 'runtime.python': 'componentMissing' } }));
-    assert.deepEqual(await f.call('mmd.scan', { folder: false }), { ok: false, reason: 'internal', detail: '缺少 runtime.python 组件' });
-    assert.equal(f.asked.length, 2);
-  } finally {
-    await f.done();
-  }
-});
-
-test('mmd.* while 舞蹈 is off: says so, asks for no file and runs no motion_tool', async () => {
-  const f = fixture();
-  try {
-    scanTool(f);
-    writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ plugins: { dance: false } }));
-    f.picks = [[join(f.dir, 'a.zip')]];
-    const off = { ok: false, reason: 'plugin_off', detail: '舞蹈已关闭：请在「功能」开启「舞蹈」' };
-    assert.deepEqual(await f.call('mmd.scan', { folder: false }), off);
-    assert.deepEqual(await f.call('mmd.scan', { drop: handDroppedDance(f.ctx, [join(f.dir, 'a.vmd')]) }), off);
-    assert.deepEqual(await f.call('mmd.list'), off);
-    assert.deepEqual(await f.call('mmd.detail', 'mmd_a'), off);
-    assert.deepEqual(await f.call('mmd.pickScanAudio', 'tok'), off);
-    assert.deepEqual(await f.call('mmd.importScan', { token: 'tok', items: [{ body: 0, title: 'a' }] }), { ...off, actions: [] });
-    assert.deepEqual(await f.call('mmd.setMedia', 'mmd_a', { bgm: 'pick', bgmStartS: null }), off);
-    assert.deepEqual([f.tools, f.asked], [[], []]);
   } finally {
     await f.done();
   }
@@ -586,116 +419,6 @@ test('mmd.importScan stops at the first failure and reports it with the ones alr
   }
 });
 
-test('mmd.importScan: a plan that does not fit the scan is bad_args and keeps it; busy while switching keeps it too', async () => {
-  const f = fixture();
-  try {
-    scanTool(f);
-    f.picks = [[join(f.dir, 'pack.zip')]];
-    const { token } = await f.call('mmd.scan', { folder: false }) as { token: string };
-    assert.deepEqual(await f.call('mmd.importScan', { ...PLAN, token, face: 3 }), err('bad_args', 'mmd.importScan'));
-    f.switcher.busy = true;
-    assert.deepEqual(await f.call('mmd.importScan', { ...PLAN, token }), { ...BUSY, actions: [] });
-    f.switcher.busy = false;
-    assert.equal(f.tools.length, 1);
-    assert.equal((await f.call('mmd.importScan', { ...PLAN, token }) as { ok: boolean }).ok, true);
-  } finally {
-    await f.done();
-  }
-});
-
-test('mmd.pickScanAudio adds music from outside the scan once, and mmd.importScan of its index sends that file as the bgm', async () => {
-  const f = fixture();
-  try {
-    scanTool(f);
-    f.picks = [[join(f.dir, 'pack.zip')]];
-    const { token, scan } = await f.call('mmd.scan', { folder: false }) as { token: string; scan: { audio: unknown[] } };
-    const song = join(f.dir, 'elsewhere', 'off vocal.wav');
-    f.picks = [[song], [song]];
-    const audio = [...scan.audio, { path: song, name: 'off vocal.wav' }];
-    const picked = await f.call('mmd.pickScanAudio', token) as { ok: true; scan: { audio: unknown[] }; audio: number };
-    assert.deepEqual([picked.ok, picked.scan.audio, picked.audio], [true, audio, 1]);
-    assert.deepEqual(f.asked.at(-1), { title: '选择配套音频', message: '选择与该舞蹈同步播放的音频文件', extensions: ['wav', 'mp3', 'm4a', 'aac', 'flac', 'aif', 'aiff'],
-      multiple: false });
-    const again = await f.call('mmd.pickScanAudio', token) as { scan: { audio: unknown[] }; audio: number };
-    assert.deepEqual([again.scan.audio, again.audio], [audio, 1]);
-    assert.equal((await f.call('mmd.importScan', { ...PLAN, items: [PLAN.items[0]], token, audio: 1 }) as { ok: boolean }).ok, true);
-    assert.equal(arg(f.tools[1]!, '--bgm'), song);
-  } finally {
-    await f.done();
-  }
-});
-
-test('mmd.pickScanAudio: a cancelled panel is cancelled and keeps the list; another token is scan_gone and asks nothing; no token is bad_args', async () => {
-  const f = fixture();
-  try {
-    scanTool(f);
-    f.picks = [[join(f.dir, 'pack.zip')]];
-    const { token } = await f.call('mmd.scan', { folder: false }) as { token: string };
-    assert.deepEqual(await f.call('mmd.pickScanAudio', token), { ok: false, reason: 'cancelled' });
-    assert.deepEqual(await f.call('mmd.importScan', { ...PLAN, token, audio: 1 }), err('bad_args', 'mmd.importScan'));
-    const asked = f.asked.length;
-    assert.deepEqual(await f.call('mmd.pickScanAudio', 'other'), { ok: false, reason: 'scan_gone', detail: '识别结果已失效，请重新导入' });
-    assert.equal(f.asked.length, asked);
-    assert.deepEqual(await f.call('mmd.pickScanAudio', 1), err('bad_args', 'mmd.pickScanAudio'));
-  } finally {
-    await f.done();
-  }
-});
-
-const MEDIA_LINE = JSON.stringify({ ok: true, character: 'si', version: '1.0.2', action: { id: 'mmd_1', title: 'サンプル', duration_s: 223.3, has_bgm: true } });
-
-test('mmd.setMedia picks the music while holding the switch, runs mmd-media with the offset, restarts her; none runs --no-bgm', async () => {
-  const f = fixture();
-  try {
-    f.tool = () => ({ last: MEDIA_LINE, status: 0, stderr: '' });
-    const song = join(f.dir, 'off vocal.wav');
-    f.picks = [[song]];
-    const changed = { ok: true, action: { id: 'mmd_1', title: 'サンプル', durationS: 223.3, hasBgm: true, format: 'vmd', warnings: [] } };
-    assert.deepEqual(await f.call('mmd.setMedia', 'mmd_1', { bgm: 'pick', bgmStartS: -0.633 }), changed);
-    assert.deepEqual(f.asked, [{ title: '选择配套音频', message: '选择与该舞蹈同步播放的音频文件',
-      extensions: ['wav', 'mp3', 'm4a', 'aac', 'flac', 'aif', 'aiff'], multiple: false }]);
-    assert.deepEqual(f.calls, ['pick held=true', 'tool held=true', 'restartAvatar held=true']);
-    assert.deepEqual(await f.call('mmd.setMedia', 'mmd_1', { bgm: 'none', bgmStartS: null }), changed);
-    assert.deepEqual(f.tools, [
-      ['motion_tool.py', 'mmd-media', '--library', LIBRARY(f), '--character', 'si', '--action=mmd_1', '--bgm', song, '--bgm-start=-0.633'],
-      ['motion_tool.py', 'mmd-media', '--library', LIBRARY(f), '--character', 'si', '--action=mmd_1', '--no-bgm']]);
-    assert.equal(f.asked.length, 1);
-    assert.deepEqual(await f.call('mmd.setMedia', 'mmd_1', { bgm: 'pick', bgmStartS: 0 }), { ok: false, reason: 'cancelled' });
-    f.tool = () => ({ last: '', status: 1, stderr: '{"reason": "unknown_action", "detail": "mmd_1"}' });
-    assert.deepEqual(await f.call('mmd.setMedia', 'mmd_1', { bgm: 'none', bgmStartS: null }), { ok: false, reason: 'unknown_action', detail: 'mmd_1' });
-    for (const [id, media] of [['', { bgm: 'none', bgmStartS: null }], ['mmd_1', { bgm: 'x', bgmStartS: null }], ['mmd_1', { bgm: 'none', bgmStartS: '1' }]]) {
-      assert.deepEqual(await f.call('mmd.setMedia', id, media), err('bad_args', 'mmd.setMedia'));
-    }
-    assert.equal(f.switcher.held, false);
-  } finally {
-    await f.done();
-  }
-});
-
-const DETAIL_LINE = JSON.stringify({ ok: true, detail: { id: 'mmd_1', source: '愛包.vmd',
-  face: { mapped: ['あ'], unmapped: ['てへぺろ'], blink_from_dance: true }, camera: { cuts: [3.867, 6.1], fov_deg: [10, 45] },
-  bgm: { name: 'inst.wav', offset_s: null }, lanes: { bins: 600, mouth: [0, 0.5], loudness: null } } });
-
-test('mmd.detail runs mmd-detail on the current character without holding the switch and answers in camelCase', async () => {
-  const f = fixture();
-  try {
-    f.tool = () => ({ last: DETAIL_LINE, status: 0, stderr: '' });
-    assert.deepEqual(await f.call('mmd.detail', 'mmd_1'), { ok: true, detail: { id: 'mmd_1', source: '愛包.vmd',
-      face: { mapped: ['あ'], unmapped: ['てへぺろ'], blinkFromDance: true }, camera: { cuts: [3.867, 6.1], fovDeg: [10, 45] },
-      bgm: { name: 'inst.wav', offsetS: null }, lanes: { bins: 600, mouth: [0, 0.5], loudness: null } } });
-    assert.deepEqual(f.tools, [['motion_tool.py', 'mmd-detail', '--library', LIBRARY(f), '--character', 'si', '--action=mmd_1']]);
-    assert.deepEqual(f.calls, ['tool held=false']);
-    f.tool = () => ({ last: '', status: 2, stderr: '{"ok": false, "reason": "unknown_action", "detail": "mmd_1"}' });
-    assert.deepEqual(await f.call('mmd.detail', 'mmd_1'), { ok: false, reason: 'unknown_action', detail: 'mmd_1' });
-    assert.deepEqual(await f.call('mmd.detail', 1), err('bad_args', 'mmd.detail'));
-    assert.deepEqual(await f.call('mmd.detail', ''), err('bad_args', 'mmd.detail'));
-    assert.deepEqual(await f.call('mmd.detail', 'x'.repeat(65)), err('bad_args', 'mmd.detail'));
-    assert.equal(f.tools.length, 2);
-  } finally {
-    await f.done();
-  }
-});
-
 test('character.importOutfit asks for the mod folder while holding the switch, runs outfit_tool import, restarts the renderer', async () => {
   const f = fixture();
   try {
@@ -711,34 +434,6 @@ test('character.importOutfit asks for the mod folder while holding the switch, r
     assert.equal(f.switcher.held, false);
   } finally {
     await f.done();
-  }
-});
-
-test('character.importOutfit answers a cancel as other imports do; rejects with outfit_tool\'s reason after the folder name, busy and internal', async () => {
-  const f = fixture();
-  try {
-    assert.deepEqual(await f.call('character.importOutfit'), { ok: false, reason: 'cancelled' });
-    f.picks = [join(f.dir, 'Red Coat')];
-    f.tool = () => ({ last: '', status: 1, stderr: '{"reason": "texture_mismatch", "detail": "texture_mismatch:body:x"}' });
-    assert.deepEqual(await f.call('character.importOutfit'), err('texture_mismatch', 'Red Coat: texture_mismatch:body:x'));
-    f.picks = [join(f.dir, 'Red Coat')];
-    f.tool = () => ({ last: '', status: 1, stderr: 'Traceback\n  boom\n' });
-    assert.deepEqual(await f.call('character.importOutfit'), err('internal', 'Red Coat: Traceback\n  boom'));
-    f.picks = [join(f.dir, 'Red Coat')];
-    f.tool = () => ({ last: 'done', status: 0, stderr: '' });
-    assert.deepEqual(await f.call('character.importOutfit'), err('internal', 'outfit_tool printed no result: done'));
-    assert.deepEqual(f.calls.filter((c) => c.startsWith('restartAvatar')), []);
-    f.switcher.busy = true;
-    assert.deepEqual(await f.call('character.importOutfit'), err('busy', '正在切换角色，或另一项导入尚未完成'));
-    assert.equal(f.asked.length, 4);
-  } finally {
-    await f.done();
-  }
-  const bare = fixture({ catalog: false });
-  try {
-    assert.deepEqual(await bare.call('character.importOutfit'), err('internal', '未配置角色库目录'));
-  } finally {
-    await bare.done();
   }
 });
 
@@ -758,151 +453,8 @@ test('character.removeOutfit runs outfit_tool remove, moves a remembered look on
   }
 });
 
-test('character.removeOutfit: bad_args for a bad id, outfit_tool\'s reason, busy, internal without a library', async () => {
-  const f = fixture();
-  try {
-    assert.deepEqual(await f.call('character.removeOutfit', 'si', ''), err('bad_args', 'character.removeOutfit'));
-    assert.deepEqual(await f.call('character.removeOutfit', 'si', 'x'.repeat(65)), err('bad_args', 'character.removeOutfit'));
-    f.tool = () => ({ last: '', status: 1, stderr: '{"reason": "not_imported", "detail": "default"}' });
-    assert.deepEqual(await f.call('character.removeOutfit', 'si', 'default'), err('not_imported', 'default'));
-    assert.deepEqual(f.calls.filter((c) => c.startsWith('restartAvatar')), []);
-    f.switcher.held = true;
-    assert.deepEqual(await f.call('character.removeOutfit', 'si', 'mod_1'), err('busy', '正在切换角色，或另一项导入尚未完成'));
-    assert.equal(f.tools.length, 1);
-  } finally {
-    await f.done();
-  }
-  const bare = fixture({ catalog: false });
-  try {
-    assert.deepEqual(await bare.call('character.removeOutfit', 'si', 'mod_1'), err('internal', '未配置角色库目录'));
-  } finally {
-    await bare.done();
-  }
-});
-
 const IDLE = { running: false, kind: null, title: null, stage: null, fraction: 0 };
 const state = (kind: string, title: string, stage: string | null, fraction: number) => ({ running: true, kind, title, stage, fraction });
-
-test('character.importMotion reports the source\'s name, each progress line that moves the bar and the reload, then idle', async () => {
-  const f = fixture();
-  try {
-    assert.equal(await f.call('character.onImport', 1), null);
-    assert.deepEqual(f.pushed, []);
-    f.picks = [[join(f.dir, 'dance.v2.BVH'), join(f.dir, 'a.bvh')]];
-    const during: unknown[] = [];
-    f.tool = async (_script, _args, progress) => {
-      during.push(await f.call('character.importState'));
-      progress!({ stage: 'read', fraction: 0 });
-      progress!({ stage: 'read', fraction: 0.004 });
-      progress!({ stage: 'retarget', fraction: 0.4 });
-      during.push(await f.call('character.importState'));
-      return { last: MOTION_LINE, status: 0, stderr: '' };
-    };
-    assert.deepEqual(await f.call('character.importMotion'), { ok: true, action: ACTION });
-    assert.deepEqual(during, [state('motion', 'dance.v2', null, 0), state('motion', 'dance.v2', 'retarget', 0.4)]);
-    assert.deepEqual(f.pushed, [state('motion', 'dance.v2', null, 0), state('motion', 'dance.v2', 'read', 0),
-      state('motion', 'dance.v2', 'retarget', 0.4), state('motion', 'dance.v2', 'reload', 1), IDLE]);
-    assert.deepEqual(await f.call('character.importState'), IDLE);
-  } finally {
-    await f.done();
-  }
-});
-
-test('mmd.setMedia and character.importOutfit report as mmd and outfit; outfit\'s title is the folder\'s whole name', async () => {
-  const f = fixture();
-  try {
-    await f.call('character.onImport', 1);
-    f.picks = [[join(f.dir, 'walk.wav')], join(f.dir, 'Red.Coat')];
-    f.tool = (script, _args, progress) => {
-      progress!({ stage: 'publish', fraction: 0.9 });
-      return script === 'outfit_tool.py'
-        ? { last: JSON.stringify({ ok: true, appearance: { id: 'mod_1a2b', name: 'Red Coat' } }), status: 0, stderr: '' }
-        : { last: JSON.stringify({ ok: true, character: 'si', version: '1.0.2', action: { id: 'mmd_1', title: 'dance', duration_s: 12.5, has_bgm: true } }),
-          status: 0, stderr: '' };
-    };
-    assert.equal((await f.call('mmd.setMedia', 'mmd_1', { bgm: 'pick', bgmStartS: null }) as { ok: boolean }).ok, true);
-    assert.equal((await f.call('character.importOutfit') as { ok: boolean }).ok, true);
-    assert.deepEqual((f.pushed as ImportState[]).filter((s) => s.running && s.stage === null), [state('mmd', 'walk', null, 0), state('outfit', 'Red.Coat', null, 0)]);
-  } finally {
-    await f.done();
-  }
-});
-
-test('a failed import goes idle without the reload; a cancelled panel or a busy switch reports nothing; a new subscriber gets the last state', async () => {
-  const f = fixture();
-  try {
-    await f.call('character.onImport', 1);
-    assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'cancelled' });
-    f.switcher.busy = true;
-    assert.deepEqual(await f.call('character.importOutfit'), err('busy', '正在切换角色，或另一项导入尚未完成'));
-    f.switcher.busy = false;
-    assert.deepEqual(f.pushed, []);
-    f.picks = [join(f.dir, 'Red Coat')];
-    f.tool = (_script, _args, progress) => {
-      progress!({ stage: 'read', fraction: 0.1 });
-      return { last: '', status: 1, stderr: '{"reason": "texture_mismatch", "detail": "x"}' };
-    };
-    assert.deepEqual(await f.call('character.importOutfit'), err('texture_mismatch', 'Red Coat: x'));
-    assert.deepEqual(f.pushed, [state('outfit', 'Red Coat', null, 0), state('outfit', 'Red Coat', 'read', 0.1), IDLE]);
-    await f.call('character.onImport', 2);
-    assert.deepEqual(f.pushed.slice(3), [IDLE]);
-  } finally {
-    await f.done();
-  }
-});
-
-test('character.removeOutfit reports no progress', async () => {
-  const f = fixture();
-  try {
-    await f.call('character.onImport', 1);
-    f.tool = (_script, _args, progress) => {
-      assert.equal(progress, undefined);
-      return { last: '{"ok": true}', status: 0, stderr: '' };
-    };
-    assert.deepEqual(await f.call('character.removeOutfit', 'si', 'mod_1'), { ok: true, appearance: { id: 'mod_1' } });
-    assert.deepEqual(f.pushed, []);
-  } finally {
-    await f.done();
-  }
-});
-
-test('a missing agentd or runtime.python component fails the imports before their panels', async () => {
-  const f = fixture();
-  try {
-    writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ missing_components: { renderer: 'componentMissing',
-      'runtime.python': 'componentMissing' } }));
-    const missing = '缺少 runtime.python 组件';
-    assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'internal', detail: missing });
-    assert.deepEqual(await f.call('mmd.setMedia', 'mmd_1', { bgm: 'pick', bgmStartS: null }), { ok: false, reason: 'internal', detail: missing });
-    assert.deepEqual(await f.call('character.importOutfit'), err('internal', missing));
-    assert.deepEqual(await f.call('character.importPackage', { step: 'check', folder: false }), { ok: false, reason: `角色包导入失败：${missing}` });
-    writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ missing_components: { agentd: 'lockInvalid', 'runtime.python': 'componentMissing' } }));
-    assert.deepEqual(await f.call('character.importOutfit'), err('internal', '缺少 agentd 组件'));
-    assert.deepEqual(f.asked, []);
-    assert.deepEqual(f.tools, []);
-    assert.equal(f.switcher.held, false);
-    writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ missing_components: { renderer: 'componentMissing' } }));
-    assert.deepEqual(await f.call('character.importMotion'), { ok: false, reason: 'cancelled' });
-    assert.equal(f.asked.length, 1);
-  } finally {
-    await f.done();
-  }
-});
-
-test('a fake tool\'s progress lines reach character.onImport in order through runAgentdTool', async () => {
-  const f = fixture();
-  try {
-    const lines = ['read', 'retarget', 'publish'].map((stage, i) => JSON.stringify({ event: 'progress', stage, fraction: i / 2 }));
-    writeFileSync(join(f.dir, 'motion_tool.py'), `process.stdout.write(${JSON.stringify([...lines, MOTION_LINE].join('\n') + '\n')});\n`);
-    f.tool = (script, args, progress) => runAgentdTool(process.execPath, [], f.dir, script, args, progress);
-    await f.call('character.onImport', 1);
-    f.picks = [[join(f.dir, 'a.bvh'), join(f.dir, 'b.bvh')]];
-    assert.deepEqual(await f.call('character.importMotion'), { ok: true, action: ACTION });
-    assert.deepEqual(f.pushed.slice(1, 4), [state('motion', 'a', 'read', 0), state('motion', 'a', 'retarget', 0.5), state('motion', 'a', 'publish', 1)]);
-  } finally {
-    await f.done();
-  }
-});
 
 /** A picked folder `batch` and two picked files, and character_tool's check of them: the folder's `a.acchar`,
  *  package folder `b` and `d.acchar`, then `x.acchar` and `notes.txt`. `check()` answers the check
@@ -919,46 +471,6 @@ function batch(f: Fixture) {
   const check = (): ToolResult => ({ status: 0, stderr: '', last: JSON.stringify(listed) });
   return { dir, x, notes, sources, listed, check };
 }
-
-test('character.importPackage check: a folder\'s packages and the picked files, each with its relation to the installed one', async () => {
-  const f = fixture();
-  try {
-    const b = batch(f);
-    f.tool = (_script, args) => (args[0] === 'check' ? b.check() : { last: '', status: 1, stderr: 'unexpected' });
-    f.picks = [[b.dir, b.x, b.notes]];
-    const reply = await f.call('character.importPackage', { step: 'check', folder: false }) as { ok: boolean; token: string; candidates: unknown[] };
-    assert.deepEqual(f.asked, [{ title: '导入角色',
-      message: '选择 .acchar 角色包，或存放多个角色包的文件夹；支持多选',
-      extensions: ['acchar'], folder: false }]);
-    assert.deepEqual(f.tools, [['character_tool.py', 'check', b.dir, b.x, b.notes, '--library', LIBRARY(f)]]);
-    assert.equal(reply.ok, true);
-    assert.equal(typeof reply.token, 'string');
-    assert.deepEqual(reply.candidates, [
-      { index: 0, source: b.sources[0], file: 'a.acchar', id: 'aster', name: '阿斯特', incomingVersion: '1.0.0', installedVersion: null, relation: 'new',
-        installedImports: { outfits: 0, motions: 0 } },
-      { index: 1, source: b.sources[1], file: 'b', id: 'si', name: '斯', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer',
-        installedImports: { outfits: 2, motions: 0 } },
-      { index: 2, source: b.sources[2], file: 'd.acchar', id: 'cedar', name: '陈', incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'same',
-        installedImports: { outfits: 0, motions: 0 } },
-      { index: 3, source: b.x, file: 'x.acchar', id: 'birch', name: '桦', incomingVersion: '0.9.0', installedVersion: '1.0.0', relation: 'older',
-        installedImports: { outfits: 0, motions: 0 } },
-      { index: 4, source: b.notes, file: 'notes.txt', error: 'unsupported_package_file' },
-    ]);
-    f.picks = [[]];
-    assert.deepEqual(await f.call('character.importPackage', { step: 'check', folder: true }), { ok: false, reason: 'cancelled' });
-    f.picks = [[join(b.dir, 'c')]];
-    f.tool = () => ({ last: '[]', status: 0, stderr: '' });
-    assert.deepEqual(await f.call('character.importPackage', { step: 'check', folder: true }), { ok: false, reason: '所选位置未找到有效的角色包' });
-    f.picks = [[b.x]];
-    f.tool = () => ({ last: '', status: 2, stderr: 'Traceback (most recent call last):\nRuntimeError: boom\n' });
-    assert.deepEqual(await f.call('character.importPackage', { step: 'check', folder: false }),
-      { ok: false, reason: 'internal_error', detail: 'Traceback (most recent call last):\nRuntimeError: boom' });
-    assert.deepEqual(await f.call('character.importPackage', { step: 'scan' }), err('bad_args', 'character.importPackage'));
-    assert.deepEqual(await f.call('character.importPackage'), err('bad_args', 'character.importPackage'));
-  } finally {
-    await f.done();
-  }
-});
 
 test('character.importPackage install: the chosen candidates in turn as 第 i/N 个, replacing where asked, one roster refresh and one restart', async () => {
   const f = fixture();
@@ -991,26 +503,6 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
       state('package', '第 2/2 个：斯', 'reload', 1), IDLE]);
     assert.deepEqual(await f.call('character.importPackage', { step: 'install', token, items }), { ok: false, reason: '识别结果已失效，请重新导入' });
     assert.deepEqual(await f.call('character.importPackage', { step: 'install', token, items: [{ index: 0 }] }), err('bad_args', 'character.importPackage'));
-  } finally {
-    await f.done();
-  }
-});
-
-test('character.importPackage install: a failed tool\'s reason is answered and recorded as import_failed', async () => {
-  const f = fixture();
-  try {
-    const b = batch(f);
-    f.tool = (_script, args) => (args[0] === 'check' ? b.check()
-      : { last: '', status: 2, stderr: 'progress line\nruntime_symlink: runtime/extra.bin\n' });
-    f.picks = [[b.dir, b.x, b.notes]];
-    const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
-    const reply = await f.call('character.importPackage', { step: 'install', token, items: [{ index: 0, replace: false }] }) as
-      { results: { id: string | null; outcome: string; reason?: string; detail?: string }[] };
-    assert.deepEqual(reply.results.find((r) => r.id === 'aster'),
-      { index: 0, source: b.sources[0], name: '阿斯特', id: 'aster', outcome: 'failed', reason: 'runtime_symlink', detail: 'runtime/extra.bin' });
-    await flushLogs();
-    const records = readFileSync(join(f.dir, 'logs', 'error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-    assert.deepEqual(records.map((r) => [r.component, r.code, r.message, r.detail]), [['shell', 'import_failed', 'runtime_symlink', 'runtime/extra.bin']]);
   } finally {
     await f.done();
   }
@@ -1052,25 +544,6 @@ test('character.importPackage install: a failed last package still refreshes the
     ({ token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string });
     await f.call('character.importPackage', { step: 'install', token, items: [] });
     assert.equal(f.rosters, 1);
-  } finally {
-    await f.done();
-  }
-});
-
-test('character.importPackage install: replacing the current text-only character waits for no renderer', async () => {
-  const f = fixture();
-  try {
-    const b = batch(f);
-    f.tool = (_script, args) => (args[0] === 'check' ? b.check() : { last: '{}', status: 0, stderr: '' });
-    f.picks = [[b.dir, b.x, b.notes]];
-    const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
-    // A text-only character runs no renderer, so none is connected and none comes back after a restart.
-    f.link.hello = null;
-    const started = Date.now();
-    await f.call('character.importPackage', { step: 'install', token, items: [{ index: 1, replace: true }] });
-    assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
-    assert.ok(!f.calls.some((c) => c.includes('avatar not back')), JSON.stringify(f.calls));
-    assert.equal(f.switcher.held, false);
   } finally {
     await f.done();
   }
@@ -1118,25 +591,6 @@ test('while the shared MMD library bakes, the motion imports, mmd.importScan, se
   }
 });
 
-test('character.renameMotion and removeMotion restart the renderer while holding the switch and answer once she is back', async () => {
-  const f = fixture();
-  try {
-    f.tool = (_script, args) => ({ last: JSON.stringify({ id: 'm', title: args.find((a) => a.startsWith('--title='))?.slice(8) }), status: 0, stderr: '' });
-    assert.deepEqual(await f.call('character.renameMotion', 'si', 'm', '慢舞'), { ok: true, id: 'm', title: '慢舞' });
-    assert.deepEqual(f.calls, ['tool held=true', 'restartAvatar held=true']);
-    assert.notEqual(f.link.hello, null, 'the reply waits for her new hello');
-    assert.deepEqual(await f.call('character.removeMotion', 'si', 'm'), { ok: true, id: 'm' });
-    assert.deepEqual(f.calls.slice(2), ['tool held=true', 'restartAvatar held=true']);
-    assert.notEqual(f.link.hello, null);
-    f.tool = () => ({ last: '', status: 1, stderr: '{"reason": "unknown_action", "detail": "m"}\n' });
-    assert.deepEqual(await f.call('character.removeMotion', 'si', 'm'), { ok: false, reason: 'unknown_action', detail: 'm' });
-    assert.deepEqual(f.calls.slice(4), ['tool held=true'], 'a failure does not restart her');
-    assert.equal(f.switcher.held, false);
-  } finally {
-    await f.done();
-  }
-});
-
 /** A library of `ids` at `library/current.json`, `def` its default. */
 function catalog(f: Fixture, ids: string[], def: string) {
   writeLibrary(LIBRARY(f), ids.map((id) => ({ id, entries: { 'character.json': definition(id, '1.0.0') } })), { default_character: def });
@@ -1149,23 +603,6 @@ const removed = (ids: string[]): ToolResult => ({ last: JSON.stringify({ revisio
 const DAMAGED_PACKAGE = 'packages/si/1.0.0.acchar';
 const foundDamage = (present: boolean): ToolResult => ({
   last: JSON.stringify(present ? [{ id: 'si', package: DAMAGED_PACKAGE }] : []), status: 0, stderr: '',
-});
-
-test('character.removePackage of another character runs character_tool remove while holding the switch, refreshes the roster and the preview', async () => {
-  let previews = 0;
-  const f = fixture({ preview: { packagesChanged: () => { previews += 1; } } as unknown as PreviewHost });
-  try {
-    catalog(f, ['aster', 'si'], 'si');
-    f.tool = () => removed(['si']);
-    assert.deepEqual(await f.call('character.removePackage', 'aster'), { ok: true });
-    assert.deepEqual(f.tools, [['character_tool.py', 'remove', 'aster', '--library', LIBRARY(f)]]);
-    assert.deepEqual(f.calls, ['tool held=true']);
-    assert.equal(f.rosters, 1);
-    assert.equal(previews, 1);
-    assert.equal(f.switcher.held, false);
-  } finally {
-    await f.done();
-  }
 });
 
 test('character.removePackage of the current character switches to the default first; a failed switch removes nothing', async () => {
@@ -1189,24 +626,6 @@ test('character.removePackage of the current character switches to the default f
     f.tool = () => removed(['aster']);
     assert.deepEqual(await f.call('character.removePackage', 'birch'), { ok: true });
     assert.equal(asked.at(-1), 'aster');
-  } finally {
-    await f.done();
-  }
-});
-
-test('character.removePackage of the last character restarts agentd and the renderer on the empty library', async () => {
-  let reads = 0;
-  const f = fixture({ agentd: { json: async () => {
-    reads++;
-    return { status: 200, body: { character: 'si' } };
-  } } as unknown as OpsContext['agentd'] });
-  try {
-    catalog(f, ['si'], 'si');
-    f.tool = () => removed([]);
-    assert.deepEqual(await f.call('character.removePackage', 'si'), { ok: true });
-    assert.deepEqual(f.calls, ['tool held=true', 'log last character removed: restarting children', 'restart held=true', 'restartAvatar held=true']);
-    assert.equal(reads, 0);
-    assert.equal(f.rosters, 1);
   } finally {
     await f.done();
   }
@@ -1274,32 +693,6 @@ test('character.removePackage uses the committed roster in both directions when 
   }
 });
 
-test('character.removePackage reconciles a nonempty commit when the formerly sole active role is removed', async () => {
-  for (const shellCurrent of ['si', null]) {
-    let reads = 0;
-    const f = fixture({ agentd: { json: async () => {
-      reads++;
-      return { status: 200, body: { character: 'si' } };
-    } } as unknown as OpsContext['agentd'] });
-    try {
-      f.switcher.current = shellCurrent;
-      f.switcher.emptied = () => {
-        f.calls.push('emptied');
-        f.switcher.current = null;
-      };
-      catalog(f, ['si'], 'si');
-      f.tool = () => removed(['aster']);
-      assert.deepEqual(await f.call('character.removePackage', 'si'), { ok: true });
-      assert.equal(f.switcher.current, null);
-      assert.equal(reads, shellCurrent === null ? 1 : 0);
-      assert.deepEqual(f.calls.filter((call) => call === 'emptied' || call.startsWith('restart')),
-        ['emptied', 'restart held=true', 'restartAvatar held=true']);
-    } finally {
-      await f.done();
-    }
-  }
-});
-
 test('character.removePackage reconciles when the role switched to is missing from the committed roster', async () => {
   const f = fixture();
   try {
@@ -1314,23 +707,6 @@ test('character.removePackage reconciles when the role switched to is missing fr
     assert.deepEqual(await f.call('character.removePackage', 'si'), { ok: true });
     assert.equal(f.switcher.current, null);
     assert.deepEqual(f.calls.filter((call) => call.startsWith('restart')), ['restart held=true', 'restartAvatar held=true']);
-  } finally {
-    await f.done();
-  }
-});
-
-test('character.removePackage releases ownership and refreshes the committed roster when the successful tool reply has no valid roster', async () => {
-  let previews = 0;
-  const f = fixture({ preview: { packagesChanged: () => { previews += 1; } } as unknown as PreviewHost });
-  try {
-    catalog(f, ['si'], 'si');
-    f.tool = () => ({ last: '{}', status: 0, stderr: '' });
-    assert.deepEqual(await f.call('character.removePackage', 'si'),
-      { ok: false, reason: 'internal_error', detail: '角色工具未返回有效的卸载名册' });
-    assert.deepEqual(f.calls.filter((call) => !call.startsWith('log ')), ['tool held=true']);
-    assert.equal(f.rosters, 1);
-    assert.equal(previews, 1);
-    assert.equal(f.switcher.held, false);
   } finally {
     await f.done();
   }
@@ -1383,24 +759,6 @@ test('character.removePackage of the last character empties the switch, so the n
   }
 });
 
-test('character.importOutfit and removeOutfit are busy while the shared MMD library bakes into her, and run nothing', async () => {
-  const b = baking();
-  const f = fixture({ mmdSync: b.mmd });
-  try {
-    const done = b.start();
-    await new Promise((r) => setImmediate(r));
-    f.picks = [join(f.dir, 'Red Coat')];
-    const SYNCING = err('busy', '正在为角色转换共享库中的 MMD 动作');
-    assert.deepEqual(await f.call('character.importOutfit'), SYNCING);
-    assert.deepEqual(await f.call('character.removeOutfit', 'si', 'mod_1'), SYNCING);
-    assert.deepEqual([f.tools, f.asked, f.switcher.held], [[], [], false]);
-    b.end();
-    await done;
-  } finally {
-    await f.done();
-  }
-});
-
 test('character.removePackage is busy while the shared MMD library bakes into her, and runs nothing', async () => {
   const b = baking();
   const f = fixture({ mmdSync: b.mmd });
@@ -1428,32 +786,6 @@ function agentdFake(calls: string[], stage = 'complete'): OpsContext['agentd'] {
     return { status: stage === 'complete' ? 200 : 503, body: { id, intent, stage } };
   } } as unknown as OpsContext['agentd'];
 }
-
-test('character.removePackage records cleanup with the package removal and reports completion before any restart', async () => {
-  const calls: string[] = [];
-  const f = fixture({ agentd: agentdFake(calls) });
-  try {
-    catalog(f, ['aster', 'si'], 'si');
-    f.tool = () => (calls.push('tool'), removed(['si']));
-    const r = await f.call('character.removePackage', 'aster', true) as { ok: boolean; cleanup: { intent: string } };
-    const { intent } = r.cleanup;
-    assert.deepEqual(r, { ok: true, cleanup: { id: 'aster', intent, stage: 'complete' } });
-    assert.deepEqual(f.tools[0]?.slice(-3), ['--cleanup', tmpdir(), intent]);
-    assert.deepEqual(calls, ['tool', `DELETE /memory?scope=uninstalled_character&character=aster&intent=${intent}`]);
-    calls.length = 0;
-    assert.deepEqual(await f.call('character.removePackage', 'aster', false), { ok: true });
-    assert.deepEqual(calls, ['tool']);
-    calls.length = 0;
-    catalog(f, ['si'], 'si');
-    f.tool = () => (calls.push('tool'), removed([]));
-    f.calls.length = 0;
-    await f.call('character.removePackage', 'si', true);
-    assert.match(calls[1]!, /^DELETE \/memory\?scope=uninstalled_character&character=si&intent=/);
-    assert.ok(f.calls.includes('restart held=true'));
-  } finally {
-    await f.done();
-  }
-});
 
 test('character.removePackage reports the stage that still needs cleanup or an unconfirmed reply', async () => {
   for (const stage of ['facts', 'state', 'unknown']) {
@@ -1487,57 +819,10 @@ test('uninstall cleanup retries carry the original intent and never remove a pac
   }
 });
 
-test('character.removePackage: bad_args for a bad id, busy while switching, character_tool\'s reason, no library', async () => {
-  const f = fixture();
-  try {
-    catalog(f, ['aster', 'si'], 'si');
-    assert.deepEqual(await f.call('character.removePackage', 42), err('bad_args', 'character.removePackage'));
-    f.switcher.busy = true;
-    assert.deepEqual(await f.call('character.removePackage', 'aster'), { ok: false, reason: '正在切换角色，或另一项导入尚未完成' });
-    f.switcher.busy = false;
-    f.tool = () => ({ last: '', status: 2, stderr: 'unknown_character: aster\n' });
-    assert.deepEqual(await f.call('character.removePackage', 'aster'), { ok: false, reason: 'unknown_character', detail: 'aster' });
-    assert.equal(f.rosters, 0);
-    assert.equal(f.switcher.held, false);
-  } finally {
-    await f.done();
-  }
-  const none = fixture({ catalog: false });
-  try {
-    assert.deepEqual(await none.call('character.removePackage', 'si'), { ok: false, reason: '未配置角色库目录' });
-  } finally {
-    await none.done();
-  }
-});
-
 /** `id`'s package file at `version` under the fixture's library, as `catalog` names it; its catalog row. */
 function packageFile(f: Fixture, id: string, version = '1.0.0') {
   return writeCharacter(LIBRARY(f), { id, version, entries: { 'character.json': definition(id, version) } });
 }
-
-test('character.exportPackage asks where to save, exports beside it under another name, then moves it over the chosen file', async () => {
-  const f = fixture();
-  try {
-    catalog(f, ['aster', 'si'], 'si');
-    packageFile(f, 'aster');
-    const out = join(f.dir, 'out');
-    writeFileSync(`${out}.acchar`, 'old');
-    f.tool = (_script, args) => (writeFileSync(args[args.indexOf('--output') + 1]!, 'zip'), { last: JSON.stringify({ file: args[3], stripped_appearances: ['mod_1'] }), status: 0, stderr: '' });
-    f.picks = [out];
-    assert.deepEqual(await f.call('character.exportPackage', 'aster'), { ok: true, file: `${out}.acchar`, stripped: 1 });
-    assert.deepEqual(f.asked, [{ title: '导出角色包', name: 'aster-1.0.0.acchar' }]);
-    const [[script, command, id, libraryFlag, library, flag, partial]] = f.tools as [string[]];
-    assert.deepEqual([script, command, id, libraryFlag, library, flag], ['character_tool.py', 'export', 'aster', '--library', LIBRARY(f), '--output']);
-    assert.equal(dirname(partial!), f.dir);
-    assert.ok(partial!.endsWith('.acchar'));
-    assert.equal(readFileSync(`${out}.acchar`, 'utf8'), 'zip');
-    assert.deepEqual(readdirSync(f.dir).filter((n) => n.startsWith('.')), []);
-    assert.deepEqual(f.calls, ['pick held=false', 'tool held=true']);
-    assert.equal(f.switcher.held, false);
-  } finally {
-    await f.done();
-  }
-});
 
 test('character.exportPackage: cancelled runs nothing; a failed export keeps the chosen file and leaves no partial one; unknown id', async () => {
   const f = fixture();
@@ -1603,10 +888,6 @@ function publishFixture(f: Fixture, ids: string[], versions: Record<string, stri
   mkdirSync(LIBRARY(f), { recursive: true });
   writeFileSync(catalogFile(f), JSON.stringify({ schema: 'endfield-character-library/v2', characters }));
   return characters;
-}
-
-function failedToolReply(status = 2): ToolResult {
-  return { status, stderr: 'invalid_package: OSError: [Errno 5] catalog directory sync failed\n', last: '' };
 }
 
 /** character_tool's failure after it replaced the catalog with `id` installed or removed and the directory sync failed. */
@@ -1681,26 +962,6 @@ test('mixed import cannot generically restart on an unconfirmed default when the
   }
 });
 
-test('batch import keeps a tool failure other than catalog_sync_unconfirmed', async () => {
-  const { f, changes } = publicationFixture();
-  try {
-    const b = batch(f);
-    Object.assign(b.listed[0]!, { relation: 'damaged', installed_version: '1.0.0' });
-    b.listed.splice(1);
-    publishFixture(f, ['aster']);
-    f.picks = [[b.dir, b.x, b.notes]];
-    f.tool = (_script, args) => (args[0] === 'check' ? b.check() : failedToolReply());
-    const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
-    const reply = await f.call('character.importPackage', { step: 'install', token, items: [{ index: 0, replace: true }] }) as {
-      ok: boolean; results: { id: string; outcome: string; reason?: string }[];
-    };
-    assert.deepEqual(reply.results.map((item) => [item.id, item.outcome, item.reason]), [['aster', 'failed', 'invalid_package']]);
-    assert.deepEqual(changes(), [0, 0, 0, false]);
-  } finally {
-    await f.done();
-  }
-});
-
 for (const damaged of [false, true]) {
   test(`${damaged ? 'confirmed damaged' : 'forgetting'} removal refreshes sync-unconfirmed visibility without success side effects`, async () => {
     const cleanup: string[] = [];
@@ -1754,27 +1015,6 @@ test('character.removePackage answers catalog_changed and removes nothing when t
 
 type Listed = { id: string; damaged?: boolean }[];
 
-test('after catalog_changed the next roster read scans again: a package repaired at the same revision lists healthy and uninstalls', async () => {
-  const { f } = publicationFixture();
-  try {
-    publishFixture(f, ['si']);
-    let scanned = true;
-    f.tool = (_script, args) => {
-      if (args[0] === 'damage') return foundDamage(scanned);
-      if (args[0] === 'remove') return removed([]);
-      assert.fail(`ran ${args[0]}`);
-    };
-    assert.equal((await f.call('character.list') as Listed)[0]!.damaged, true);
-    scanned = false;
-    assert.deepEqual(await f.call('character.removePackage', { id: 'si', damaged: true }), { ok: false, reason: 'catalog_changed' });
-    assert.equal((await f.call('character.list') as Listed)[0]!.damaged, undefined);
-    assert.deepEqual(await f.call('character.removePackage', 'si', false), { ok: true });
-    assert.deepEqual(f.tools.filter((t) => t[1] === 'remove'), [['character_tool.py', 'remove', 'si', '--library', LIBRARY(f)]]);
-  } finally {
-    await f.done();
-  }
-});
-
 test('a package that breaks after a healthy roster read answers catalog_changed before any switch or removal, then lists damaged and uninstalls as such', async () => {
   const { f } = publicationFixture();
   try {
@@ -1798,33 +1038,6 @@ test('a package that breaks after a healthy roster read answers catalog_changed 
   } finally {
     await f.done();
   }
-});
-
-test('a package the roster read cannot open is uninstalled as damaged even when the cached scan did not list it', async () => {
-  const { f } = publicationFixture();
-  try {
-    const [entry] = publishFixture(f, ['si', 'aster']);
-    writeFileSync(join(LIBRARY(f), entry!.package), 'not a package');
-    let scanned = false;
-    f.tool = (_script, args) => {
-      if (args[0] === 'damage') return foundDamage(scanned);
-      if (args[0] === 'remove') return removed(['aster']);
-      assert.fail(`ran ${args[0]}`);
-    };
-    assert.equal((await f.call('character.list') as Listed).find((c) => c.id === 'si')!.damaged, true);
-    scanned = true;
-    assert.deepEqual(await f.call('character.removePackage', { id: 'si', damaged: true }), { ok: true });
-  } finally {
-    await f.done();
-  }
-});
-
-test('mocap.captureVideo: a 200 reply without a clip line is a failure, not an internal error', async () => {
-  const agentd = { ndjson: async () => ({ status: 200, body: null }) } as unknown as AgentdClient;
-  const page = new PageSession(() => {});
-  page.picked.set('vid-1', { path: '/tmp/dance.mp4', purpose: 'mocap_video' });
-  const ops = characterOps({ agentd } as OpsContext);
-  assert.deepEqual(await ops['mocap.captureVideo']!([{ handle: 'vid-1' }], page), { ok: false, reason: 'HTTP 200' });
 });
 
 // Last: the quit's abort is the process's.

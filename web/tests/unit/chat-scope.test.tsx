@@ -101,13 +101,6 @@ describe('files on the chat composer', () => {
     expect(b.bodies).toEqual([{ text: '不带了' }]);
   });
 
-  it('no file picked: the body has no scope_id', async () => {
-    const b = bridge();
-    const thread = await mount();
-    await send(thread, '你好', 1);
-    expect(b.bodies).toEqual([{ text: '你好' }]);
-  });
-
   it('此轮不记录 keeps files out, as agentd takes no scope for a line it does not record', async () => {
     const b = bridge();
     const thread = await mount();

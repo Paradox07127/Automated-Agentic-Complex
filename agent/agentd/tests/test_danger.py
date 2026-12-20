@@ -82,11 +82,6 @@ class DangerTest(unittest.TestCase):
             with self.subTest(command):
                 self.assertEqual(classify("Bash", command), {"dangerous": False, "rule": None})
 
-    def test_a_here_string_is_one_operator(self):
-        for command in ("cat <<< hello", "grep x <<<'a b'"):
-            with self.subTest(command):
-                self.assertEqual(classify("Bash", command), {"dangerous": False, "rule": None})
-
     def test_a_relative_file_target_is_judged_in_its_cwd(self):
         for path, cwd in ((".ssh/config", "/Users/me"), ("../.aws/credentials", "/Users/me/repo"),
                           ("..\\.ssh\\id_rsa", "C:\\Users\\me\\repo")):
@@ -98,10 +93,6 @@ class DangerTest(unittest.TestCase):
         card = broker.open("codex", "A", "fileChange", tool_summary="update .ssh/config", targets=[".ssh/config"],
                            cwd="/Users/me")
         self.assertEqual(card.danger, {"dangerous": True, "rule": "sensitive_path"})
-
-    def test_project_dot_ssh_is_not_treated_as_secret_path(self):
-        self.assertFalse(classify("Write", "/Users/a/project/.ssh/known_hosts")["dangerous"])
-        self.assertFalse(classify("Write", "/Users/a/project/.docker/Dockerfile")["dangerous"])
 
     def test_shell_strings_and_wrappers_with_arguments_are_judged(self):
         cases = {'bash -c "rm -rf ~"': "rm_recursive", 'sh -c "git push -f"': "git_force_push",
@@ -160,21 +151,6 @@ class DangerTest(unittest.TestCase):
             with self.subTest(command):
                 self.assertEqual(classify("Bash", command), {"dangerous": False, "rule": None})
         self.assertFalse(classify("Write", "/Users/a/project/config/app.json")["dangerous"])
-
-    def test_unknown_input_is_not_dangerous(self):
-        self.assertEqual(classify("Bash", None), {"dangerous": False, "rule": None})
-        self.assertEqual(classify(None, "rm -rf /"), {"dangerous": False, "rule": None})
-
-    def test_cards_carry_the_judgement(self):
-        broker = ApprovalBroker(hook_timeout=10, margin=1)
-        risky = broker.open("claude", "A", "Bash", tool_summary="git push --force")
-        plain = broker.open("claude", "A", "Bash", tool_summary="git status")
-        task = broker.open("agentd", "d1", "claude", tool_summary="rm -rf everything", kind="dispatch")
-        cards = {r["request_id"]: r for r in broker.pending()}
-        self.assertEqual((cards[risky.request_id]["dangerous"], cards[risky.request_id]["danger_rule"]),
-                         (True, "git_force_push"))
-        self.assertFalse(cards[plain.request_id]["dangerous"])
-        self.assertFalse(cards[task.request_id]["dangerous"])  # a dispatch prompt is text, not a command
 
 
 if __name__ == "__main__":

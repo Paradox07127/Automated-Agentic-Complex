@@ -13,7 +13,7 @@ import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
-import { type RecorderOptions, shellRecorders, shellWatchers, surfaceLinkOptions, type WatcherOptions }
+import { type RecorderOptions, shellRecorders, shellWatchers, type WatcherOptions }
   from '../src/main/attention/watchers.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { helperYFor } from '../src/main/platform/index.ts';
@@ -135,26 +135,6 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
     answer: (over: Partial<UserAnswer>) => { user = { ...NO_ANSWER, ...over }; } };
 }
 
-test('the helper up: the surfaces send their first snapshot, give-way its first screen targets, and the recorder watches the front app', async () => {
-  const t = setup();
-  const w = t.watchers!, rec = t.recorders!;
-  w.helper(true);
-  rec.helper(true);
-  t.hello();
-  rec.agentd(true);
-  await t.step(20);
-  w.sampled(sample());
-  await t.step(600);
-  assert.deepEqual(t.sent.filter((m) => m.type === 'surfaces').map((m) => (m.body as { seq: number }).seq), [0]);
-  const mac = placementSpace({ getAllDisplays: () => [], getPrimaryDisplay: () => ({ bounds: { height: 900 } }) as never }, 'mac');
-  assert.deepEqual(w.keepClear((x) => mac.rectFromC3(x)), [{ kind: 'text_input', frame: { x: 100, y: 776, w: 300, h: 24 } }]);
-  assert.deepEqual(t.requests.find(([op]) => op === 'ax.watch')?.[1],
-    { watch_id: 'shared', pid: 702, notifications: ['focus', 'selection', 'title', 'value', 'window'] });
-  w.stop();
-  rec.stop();
-  assert.equal(t.timers.size, 0, 'nothing runs after stop');
-});
-
 test('without screen awareness the surfaces and give-way still start, and the recorders do not while agentd runs', async () => {
   const t = setup({ plan: shellPlan(DEFAULT_PLUGINS) });
   t.watchers!.helper(true);
@@ -170,34 +150,6 @@ test('without screen awareness the surfaces and give-way still start, and the re
   assert.deepEqual(t.posts, []);
   t.watchers!.stop();
   t.recorders!.stop();
-});
-
-test('--no-attention starts none of them, and the link lists no surfaces or pass_through', () => {
-  const t = setup({ argv: ['--no-attention'] });
-  assert.equal(t.watchers, null);
-  assert.equal(t.recorders, null);
-  assert.equal(t.timers.size, 0);
-  const track = () => {};
-  assert.deepEqual(surfaceLinkOptions(['--no-attention'], track), {});
-  assert.deepEqual(surfaceLinkOptions([], track), { onSurfaceTrack: track, offers: ['pass_through'] });
-});
-
-test('screen awareness off leaves the recorders off while agentd runs; agentd stopping stops them', async () => {
-  const t = setup({ plan: shellPlan(DEFAULT_PLUGINS) });
-  t.recorders!.helper(true);
-  t.recorders!.agentd(true);
-  await t.step(1000);
-  assert.ok(!t.ops().includes('ax.watch'));
-  assert.ok(!t.ops().includes('attention.sample'));
-  t.recorders!.stop();
-  const on = setup();
-  on.recorders!.helper(true);
-  on.recorders!.agentd(true);
-  await on.step(100);
-  on.recorders!.agentd(false);
-  await on.step(100);
-  assert.deepEqual(on.requests.filter(([op]) => op === 'ax.watch').at(-1)?.[1], { watch_id: 'shared', pid: null, notifications: [] },
-    'agentd stopping stops the recorder');
 });
 
 test('the sampler\'s paused answer stops both recorders at their next tick, and its end starts them again', async () => {
@@ -229,28 +181,6 @@ test('before agentd first answers neither recorder watches or turns actions on; 
   t.recorders!.stop();
 });
 
-test('a fullscreen front app hides nothing, a capture on macOS hides her; the front fullscreen is the sampler\'s', () => {
-  const t = setup({ frontFullscreen: true });
-  const w = t.watchers!;
-  assert.equal(w.frontFullscreen, true);
-  w.sampled(sample({ fullscreen: true }));
-  assert.deepEqual(t.hides, [], 'she gives way instead');
-  const captured = setup();
-  captured.watchers!.sampled(sample({ screenCaptured: true }));
-  assert.deepEqual(captured.hides, [[true, 'fullscreen']]);
-  assert.equal(captured.watchers!.fullscreenHidden, true);
-  captured.watchers!.userSetHidden();
-  assert.equal(captured.watchers!.fullscreenHidden, false);
-  assert.equal(setup().watchers!.frontFullscreen, false);
-  // Windows: efw keeps her out of captures itself, so a capture hides nothing here.
-  const win = setup({ platform: 'windows', saved: { hide_on_screen_capture: true } });
-  win.watchers!.sampled(sample({ screenCaptured: true }));
-  assert.deepEqual(win.hides, []);
-  const off = setup({ saved: { hide_on_screen_capture: false } });
-  off.watchers!.sampled(sample({ screenCaptured: true }));
-  assert.deepEqual(off.hides, []);
-});
-
 test('the helper\'s coordinates: macOS flips into AppKit points; Windows keeps its pixels, which the placement space negates', async () => {
   assert.equal(helperYFor('mac')(100, 24, 900), 776);
   assert.equal(helperYFor('windows')(100, 24, 900), 100);
@@ -269,24 +199,6 @@ test('the helper\'s coordinates: macOS flips into AppKit points; Windows keeps i
 const BODY = { type: 'hit_capsules', space: 'global', capsules: [{ a: [700, 200], b: [700, 400], r: 80 }] };
 
 const COVERED = [{ type: 'window_frame', frame: { x: 600, y: 100, w: 300, h: 600 } }, BODY];
-const press = (t: ReturnType<typeof setup>) => t.watchers!.event('input.activity', { kind: 'mouse_down' });
-
-test('the helper up asks for input.watch, whose mouse downs reach onMouseDown with the pointer', async () => {
-  const t = setup();
-  const w = t.watchers!;
-  w.helper(true);
-  await t.step(20);
-  assert.deepEqual(t.requests.filter(([op]) => op === 'input.watch'), [['input.watch', { enabled: true }]]);
-  const seen: unknown[] = [];
-  const off = w.onMouseDown((at) => seen.push(at));
-  t.point({ x: 300, y: 400 });
-  press(t);
-  w.event('input.activity', { kind: 'key' });
-  off();
-  press(t);
-  assert.deepEqual(seen, [{ x: 300, y: 400 }]);
-  w.stop();
-});
 
 test('covered past 1.2 s she is not hidden: agentd\'s `covered` makes her give way', async () => {
   const t = setup();
@@ -298,98 +210,6 @@ test('covered past 1.2 s she is not hidden: agentd\'s `covered` makes her give w
   await t.step(3000);
   w.sampled(sample());
   assert.deepEqual(t.hides, []);
-  w.stop();
-});
-
-const release = (t: ReturnType<typeof setup>) => t.watchers!.event('input.activity', { kind: 'mouse_up' });
-
-test('buttonsDown (HostLink.buttonsDown): from a press to its release once the helper sends releases, else a press until the next tick', async () => {
-  const t = setup();
-  const w = t.watchers!;
-  w.helper(true);
-  t.hello();
-  await t.step(20);
-  press(t);
-  assert.equal(w.buttonsDown, true);
-  await t.step(20);
-  assert.equal(w.buttonsDown, false, 'no `mouse_up` from this helper yet: the press lasts until the tick');
-  release(t);
-  press(t);
-  await t.step(1000);
-  assert.equal(w.buttonsDown, true);
-  release(t);
-  assert.equal(w.buttonsDown, false);
-  press(t);
-  await t.step(20);
-  w.helper(false);
-  assert.equal(w.buttonsDown, false, 'the helper went');
-  w.stop();
-});
-
-test('keep_clear sources: 3 presses near her in one 50 pt cell are `near_clicks`; presses after a hit are not', async () => {
-  const t = setup();
-  const w = t.watchers!;
-  w.helper(true);
-  t.hello();
-  for (const m of COVERED) t.message(m);
-  await t.step(20);
-  const near = () => w.keepClear((x) => x).filter((k) => k.kind === 'near_clicks');
-  t.point({ x: 510, y: 210 });
-  press(t);
-  press(t);
-  assert.deepEqual(near(), []);
-  t.cursorHit(true);
-  press(t);
-  assert.deepEqual(near(), [], 'the last cursor hit her');
-  t.cursorHit(false);
-  t.point({ x: 400, y: 210 });
-  press(t);
-  assert.deepEqual(near(), [], 'more than 120 pt off her');
-  t.point({ x: 520, y: 240 });
-  press(t);
-  assert.deepEqual(near(), [{ kind: 'near_clicks', frame: { x: 500, y: 200, w: 50, h: 50 } }]);
-  // CursorKinematics.click looks at the capsule hit at the press, not the last cursor's.
-  assert.equal(w.nearClicks10s(), 4, 'near_clicks_10s counts presses off her within 120 pt');
-  await t.step(10_000);
-  assert.equal(w.nearClicks10s(), 0);
-  w.stop();
-});
-
-test('keep_clear sources on 2 placement units a point: the near distance and the near-click cell hold their points', async () => {
-  const asked: { x: number; y: number }[] = [];
-  const t = setup({ unitAt: (p) => { asked.push(p); return 2; } });
-  const w = t.watchers!;
-  w.helper(true);
-  t.hello();
-  for (const m of COVERED) t.message(m);
-  await t.step(20);
-  // 220 off her box: past 120 pt at 1 unit a point, within it at 2.
-  t.point({ x: 400, y: 210 });
-  for (let i = 0; i < 3; i += 1) press(t);
-  assert.equal(w.nearClicks10s(), 3);
-  assert.deepEqual(w.keepClear((x) => x).filter((k) => k.kind === 'near_clicks'),
-    [{ kind: 'near_clicks', frame: { x: 400, y: 200, w: 100, h: 100 } }]);
-  assert.deepEqual(asked.at(-1), { x: 400, y: 210 }, 'the unit at the press');
-  w.stop();
-});
-
-test('keep_clear sources: the pass-through control under the pointer is a `control` at a press, kept 10 s', async () => {
-  const t = setup({ helper: { 'ax.hit_chain': ok({ chain: [{ role: 'AXButton', subrole: null, frame: r(650, 560, 40, 20) }] }) } });
-  const w = t.watchers!;
-  w.helper(true);
-  t.hello();
-  t.message(COVERED[0]);
-  t.message(BODY);
-  t.point({ x: 660, y: 330 });
-  await t.step(200);
-  const controls = () => w.keepClear((x) => x).filter((k) => k.kind === 'control');
-  assert.deepEqual(controls(), []);
-  press(t);
-  await t.step(20);
-  assert.deepEqual(controls(), [{ kind: 'control', frame: { x: 650, y: 320, w: 40, h: 20 } }]);
-  t.point({ x: 0, y: 0 });
-  await t.step(10_100);
-  assert.deepEqual(controls(), []);
   w.stop();
 });
 

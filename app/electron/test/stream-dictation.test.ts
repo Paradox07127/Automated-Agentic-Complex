@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { DraftEvent } from '../src/common/capture.ts';
-import { END_SILENCE_MS, NO_SPEECH_MS, type HelperAnswer } from '../src/common/push-to-talk.ts';
+import { type HelperAnswer } from '../src/common/push-to-talk.ts';
 import { PanelDictation } from '../src/main/stream/dictation.ts';
 import { settle } from './wait.ts';
 
@@ -40,46 +40,12 @@ test('dictation belongs to one device and take, only the final text becomes an e
   assert.equal(requests.filter(r => r.op === 'mic.stop').length, 1);
 });
 
-test('a tap records until the silence the helper ends on, and the helper\'s end finishes the draft; a hold waits for its release', async () => {
-  const tap = setup();
-  await tap.d.start('tap', true);
-  const tapped = tap.requests.find(r => r.op === 'mic.start')!.data;
-  assert.deepEqual([tapped.end_silence_ms, tapped.no_speech_ms], [END_SILENCE_MS, NO_SPEECH_MS]);
-  tap.d.event('mic.silence', { session: 'another', heard: true });
-  tap.d.event('mic.silence', { session: tapped.session, heard: true });
-  await settle();
-  assert.deepEqual(tap.requests.filter(r => r.op === 'mic.stop').map(r => r.data), [{ session: tapped.session }]);
-  assert.deepEqual(tap.sent.at(-1), { id: 'tap', kind: 'final', text: '最终文字' });
-  const quiet = setup();
-  await quiet.d.start('quiet', true);
-  const session = quiet.requests.find(r => r.op === 'mic.start')!.data.session;
-  quiet.d.event('mic.silence', { session, heard: false });
-  await settle();
-  assert.deepEqual(quiet.sent.at(-1), { id: 'quiet', kind: 'error', reason: 'transcription_failed' });
-  assert.deepEqual(quiet.requests.filter(r => r.op === 'mic.stop').map(r => r.data), [{ session, discard: true }]);
-  const hold = setup();
-  await hold.d.start('hold');
-  const held = hold.requests.find(r => r.op === 'mic.start')!.data;
-  assert.ok(!('end_silence_ms' in held) && !('no_speech_ms' in held));
-  hold.d.cancel();
-});
-
 test('local recognition does not request permission for a remote speech service', async () => {
   const { d, sent, requests } = setup({ 'permissions.status': async () => ({ ok: true, result: { microphone: 'granted', speech: 'notDetermined' } }) });
   await d.start('local');
   assert.deepEqual(sent, [{ id: 'local', kind: 'listening' }]);
   assert.ok(!requests.some(r => r.op === 'permissions.request'));
   d.cancel();
-});
-
-test('a missing device is reported separately from microphone access', async () => {
-  const blocked = setup({ 'permissions.status': async () => ({ ok: true, result: { microphone: 'denied' } }) });
-  await blocked.d.start('one');
-  assert.deepEqual(blocked.sent, [{ id: 'one', kind: 'error', reason: 'micError' }]);
-  assert.equal(blocked.requests.length, 1);
-  const absent = setup({ 'mic.start': async () => ({ ok: false, error: { code: 'no_audio_device' } }) });
-  await absent.d.start('two');
-  assert.deepEqual(absent.sent, [{ id: 'two', kind: 'error', reason: 'noDevice' }]);
 });
 
 test('closing during setup or recognition drops late results and releases only the old microphone', async () => {

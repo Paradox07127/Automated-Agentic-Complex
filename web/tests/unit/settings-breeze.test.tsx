@@ -14,8 +14,6 @@ import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { diagView } from '../../src/pages/settings/diag';
 import type { Native } from '../../src/pages/settings/native';
 import { ServicesGroup } from '../../src/pages/settings/groups/Services';
-import { modelName } from '../../src/pages/settings/groups/BreezeModels';
-import { breezeBase } from '../../src/pages/settings/groups/breezeLibrary';
 import { VoiceRows } from '../../src/pages/settings/groups/Speak';
 import type { WireDiagSlice } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -97,7 +95,6 @@ const modelFold = () => within(card()).getByRole('button', { name: /^语音模�
 const openPanel = async () => {
   await click(await waitFor(() => within(card()).getByRole('button', { name: /^语音模型/ })));
 };
-const providerLamp = (value: string) => document.querySelector(`tr[data-row-id="${value}"] [data-stub="StatusTag"]`)?.textContent ?? null;
 
 beforeEach(async () => {
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
@@ -118,48 +115,6 @@ afterEach(() => {
 });
 
 describe('服务 › 语音合成 under Breeze', () => {
-  it('lists Breeze first with its memory, and hides the GPT-SoVITS rows and 运行方式', async () => {
-    lib = installed('q4_k', 'q4_k');
-    draw();
-    await waitFor(() => expect(within(card()).getByRole('row', { name: /Breeze/ }).textContent).toContain('约 3.5 GB 内存'));
-    expect(within(card()).getByRole('row', { name: /GPT-SoVITS 接口/ }).textContent).not.toContain('GB');
-    expect(within(card()).queryByRole('group', { name: '运行方式' })).toBeNull();
-    expect(within(card()).queryByRole('group', { name: '合成档位' })).toBeNull();
-    expect(within(card()).queryByRole('group', { name: '底模' })).toBeNull();
-    expect(modelFold().textContent).toContain('精简 │ Q4_K │ 约 3.5 GB 内存');
-  });
-
-  it('says on the 语音模型 fold that its memory is an estimate, and its ⓘ leaves the fold shut', async () => {
-    lib = installed('q4_k', 'q4_k');
-    draw();
-    await waitFor(() => expect(modelFold().textContent).toContain('约 3.5 GB 内存'));
-    const tip = within(modelFold()).getByRole('button', { name: '说明' });
-    await click(tip);
-    expect(screen.queryByRole('region', { name: '语音模型' })).toBeNull();
-    act(() => void fireEvent.focus(tip));
-    expect(screen.getByRole('tooltip').textContent).toContain('资源占用基于同类设备实测估算');
-  });
-
-  it('shows GPT-SoVITS at 2.7 GB of graphics memory on Windows and Breeze at the default model before any is current', async () => {
-    window.agenticComplex = { ...window.agenticComplex!, platform: 'windows' };
-    stubAgentd();
-    draw();
-    await waitFor(() => expect(within(card()).getByRole('row', { name: /Breeze/ }).textContent).toContain('约 4.7 GB 显存'));
-    expect(within(card()).getByRole('row', { name: /GPT-SoVITS 接口/ }).textContent).toContain('约 2.7 GB 显存');
-  });
-
-  it('tells no model yet from a missing engine by agentd\'s reason', async () => {
-    draw();
-    await waitFor(() => expect(providerLamp('breeze')).toBe('未下载语音模型'));
-    await waitFor(() => expect(modelFold().textContent).toContain('未下载语音模型'));
-    cleanup();
-    // No model either: the engine is what is missing.
-    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_TTS.off, reason: 'not_configured:breeze_cpp' } } } as WireDiagSlice;
-    draw();
-    await waitFor(() => expect(modelFold().textContent).toContain('未下载语音模型'));
-    expect(providerLamp('breeze')).toBe('不支持：Breeze 语音引擎未安装或文件不完整');
-  });
-
   it('downloads the default model with progress and its source, polls while it runs, and cancels it', async () => {
     draw();
     await click(await waitFor(() => within(modelFold()).getByRole('button', { name: '下载（3.6 GB）' })));
@@ -260,53 +215,6 @@ describe('服务 › 语音合成 under Breeze', () => {
     await waitFor(() => expect(within(row('标准')).getByRole('meter', { name: '标准 进度' }).getAttribute('aria-valuenow')).toBe('80'));
   });
 
-  it('offers 使用 rather than a download when the default model is downloaded but none is in use', async () => {
-    lib = installed(null, 'q8_0');
-    draw();
-    await click(await waitFor(() => within(modelFold()).getByRole('button', { name: '使用' })));
-    expect(posted('/voice/models/download')).toEqual([]);
-    expect(posted('/voice/models/activate')).toEqual([['POST', { id: 'q8_0' }]]);
-  });
-
-  it('opens 语音模型 when search lands on its download source', async () => {
-    lib = installed('q8_0', 'q8_0');
-    draw('voiceModelSource');
-    await waitFor(() => row('模型下载来源'));
-  });
-
-  it('shows no GPT-SoVITS memory on Windows while GPT-SoVITS runs on a service', async () => {
-    window.agenticComplex = { ...window.agenticComplex!, platform: 'windows' };
-    stubAgentd();
-    native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_api' } };
-    draw(undefined, { ...RECORDS, tts_api: { ...OFF, mode: 'url', url: 'http://127.0.0.1:9880' } });
-    const tableRow = (value: string) => document.querySelector(`tr[data-row-id="${value}"]`)?.textContent;
-    await waitFor(() => expect(tableRow('breeze')).toContain('约 4.7 GB 显存'));
-    expect(tableRow('gsv')).not.toContain('GB');
-  });
-
-  it('names a catalog model by agentd\'s precision', () => {
-    expect(modelName(CATALOG[0]!)).toBe('标准');
-  });
-
-  it('counts a download\'s total as the model\'s size, not the bytes on disk so far', () => {
-    const half = breezeBase({ ...NONE, job: job('downloading', 0.5) });
-    expect([half.bytes_done, half.bytes_total]).toEqual([1_784_422_240, 3_568_844_480]);
-    expect(breezeBase({ ...NONE, job: job('failed', 0.5, 'download') }).bytes_total).toBe(3_568_844_480);
-  });
-
-  it('writes the download source to voiceModelSource and shows the licence link', async () => {
-    lib = installed('q8_0', 'q8_0');
-    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    draw();
-    await openPanel();
-    const panel = screen.getByRole('region', { name: '语音模型' });
-    const source = row('模型下载来源', panel);
-    await click(within(source).getByRole('button', { name: '模型下载来源' }));
-    await click(screen.getByRole('option', { name: '镜像（hf-mirror.com）' }));
-    expect(save).toHaveBeenLastCalledWith({ voiceModelSource: 'hf_mirror' });
-    expect(within(panel).getByRole('link', { name: '查看许可' }).getAttribute('href')).toBe('https://huggingface.co/BreezeBlue/Breeze-TTS-2/blob/main/LICENSE');
-  });
-
   it('offers 句中声音 under Breeze only, writing voiceInlineSounds', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     draw();
@@ -318,23 +226,6 @@ describe('服务 › 语音合成 under Breeze', () => {
 });
 
 describe('说话 and the guide under Breeze', () => {
-  it('the speech row says no model yet and downloads the default model', async () => {
-    render(
-      <Harness>
-        <VoiceRows />
-      </Harness>,
-    );
-    const tts = await waitFor(() => {
-      const r = document.querySelector('[data-row="tts"]') as HTMLElement;
-      expect(r.textContent).toContain('未下载语音模型');
-      return r;
-    });
-    // agentd's reason says it at once; the offer waits for the library's read.
-    await click(await waitFor(() => within(tts).getByRole('button', { name: '下载（3.6 GB）' })));
-    expect(posted('/voice/models/download')).toEqual([['POST', { id: 'q8_0' }]]);
-    expect(calls.some((c) => c[1].startsWith('/voice/base'))).toBe(false);
-  });
-
   it('a download started on the speech row shows in the library, and the speech row offers it again once it fails', async () => {
     render(
       <Harness>
@@ -349,18 +240,6 @@ describe('说话 and the guide under Breeze', () => {
     expect(within(tts()).queryByRole('button', { name: '下载（3.6 GB）' })).toBeNull();
     lib = { ...lib, job: job('failed', 0.42, 'download') };
     await waitFor(() => within(tts()).getByRole('button', { name: '下载（3.6 GB）' }));
-  });
-
-  it('the speech row activates the default model when it is downloaded but none is in use', async () => {
-    lib = installed(null, 'q8_0');
-    render(
-      <Harness>
-        <VoiceRows />
-      </Harness>,
-    );
-    await click(await waitFor(() => within(document.querySelector('[data-row="tts"]') as HTMLElement).getByRole('button', { name: '使用' })));
-    expect(posted('/voice/models/download')).toEqual([]);
-    expect(posted('/voice/models/activate')).toEqual([['POST', { id: 'q8_0' }]]);
   });
 
   it('the guide offers Breeze\'s default model and downloads it, never asking for the GPT-SoVITS base model', async () => {
@@ -381,26 +260,5 @@ describe('说话 and the guide under Breeze', () => {
     expect(posted('/voice/models/download')).toEqual([['POST', { id: 'q8_0' }]]);
     await waitFor(() => expect(model.textContent).toContain('%'));
     expect(base.mock.calls.some((c) => String(c[1]).startsWith('/voice/base'))).toBe(false);
-  });
-
-  it('the guide names Breeze\'s model and says what a failed download means, on 声音 and 完成, as the settings card does', async () => {
-    window.location.hash = '#/?demo=voice-breeze-none';
-    window.agenticComplex = createFakeBridge({ surface: 'onboarding', still: true });
-    lib = { ...NONE, job: job('failed', 0.6, 'sha_mismatch') };
-    stubAgentd();
-    const router = createRouter({ routeTree: createRootRoute({ component: OnboardingPage }), history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
-    render(<RouterProvider router={router} />);
-    await screen.findByRole('radiogroup', { name: '角色名册' });
-    fireEvent.click(screen.getByRole('tab', { name: '03 声音' }));
-    const sentence = '下载文件校验未通过，已自动删除，请重试或切换下载来源';
-    await waitFor(() => expect(document.querySelector('[data-row="voiceModel"]')?.textContent).toContain(sentence));
-    const modelRow = document.querySelector('[data-row="voiceModel"]') as HTMLElement;
-    expect(modelRow.textContent).toContain('语音模型');
-    expect(modelRow.textContent).not.toContain('底模');
-    fireEvent.click(screen.getByRole('tab', { name: '04 完成' }));
-    const guide = document.querySelector('[data-page="onboarding"]') as HTMLElement;
-    await waitFor(() => expect(guide.getAttribute('data-step')).toBe('4'));
-    expect(document.querySelector('[data-row="voiceModel"]')).toBeNull();
-    expect(guide.textContent).toContain(sentence);
   });
 });

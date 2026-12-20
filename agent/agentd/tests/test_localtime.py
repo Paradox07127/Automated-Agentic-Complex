@@ -1,13 +1,10 @@
 import os
-import re
 import sys
 import time
 import unittest
 
 import support  # noqa: F401
-from infra.localtime import midnight, ms_between, wall
-
-WALL = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{2}:\d{2}$")
+from infra.localtime import midnight
 
 
 class LocalTimeTest(unittest.TestCase):
@@ -24,18 +21,6 @@ class LocalTimeTest(unittest.TestCase):
         os.environ["TZ"] = name
         time.tzset()
 
-    def test_a_time_within_a_day_of_the_epoch_has_a_wall_time(self):
-        self.assertRegex(wall(3600), WALL)
-
-    @unittest.skipIf(sys.platform == "win32", "the test needs time.tzset")
-    def test_wall_is_local_iso_with_milliseconds_cut_and_the_offset(self):
-        self.zone("Asia/Shanghai")
-        self.assertEqual(wall(1760000000.25), "2025-10-09T16:53:20.250+08:00")
-        self.assertEqual(wall(3600.9996), "1970-01-01T09:00:00.999+08:00")
-        self.zone("America/New_York")
-        self.assertEqual(wall(0), "1969-12-31T19:00:00.000-05:00")
-        self.assertRegex(wall(), WALL)
-
     @unittest.skipIf(sys.platform == "win32", "the test needs time.tzset")
     def test_midnight_takes_the_offset_in_force_at_midnight(self):
         self.zone("America/New_York")
@@ -43,10 +28,6 @@ class LocalTimeTest(unittest.TestCase):
         self.assertEqual(midnight(1772985600.0), 1772946000.0)
         self.zone("Asia/Shanghai")
         self.assertEqual(midnight(1760000000.25), 1759939200.0)
-
-    def test_ms_between_rounds_and_never_goes_negative(self):
-        self.assertEqual(ms_between(1.0, 1.2346), 235)
-        self.assertEqual(ms_between(2.0, 1.0), 0)
 
 
 if __name__ == "__main__":

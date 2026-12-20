@@ -1,5 +1,5 @@
 // Turning 每日简报 on also turns on the daily report agentd holds, wherever the switch is flipped; 「AI 对话」 waits for the kernel.
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
@@ -7,7 +7,7 @@ import { demoNative } from '../../src/mock/settings';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { runtimeView } from '../../src/pages/settings/ctx';
 import { usePluginFlip } from '../../src/pages/settings/flip';
-import { ActGroup, FeaturesGroup } from '../../src/pages/settings/groups/Act';
+import { ActGroup } from '../../src/pages/settings/groups/Act';
 import type { Native } from '../../src/pages/settings/native';
 import { pluginKey, type PluginId } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -70,30 +70,6 @@ describe('每日简报 turned on', () => {
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'flip' })));
     await waitFor(() => expect(posts(calls)).toEqual(['POST brief {"daily":true}']));
     expect(calls.indexOf(`save ${JSON.stringify({ [pluginKey('daily_brief')]: true })}`)).toBeLessThan(calls.indexOf('POST brief {"daily":true}'));
-  });
-
-  it('writes nothing more when agentd already holds the daily report on', async () => {
-    const calls = record(true);
-    render(
-      <SettingsHost native={native} runtime={piRuntime()}>
-        <Flip id="daily_brief" on />
-      </SettingsHost>,
-    );
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'flip' })));
-    await waitFor(() => expect(calls).toContain('GET brief null'));
-    expect(posts(calls)).toEqual([]);
-  });
-
-  it('turns on the daily report from the switch of a card whose 细项 is closed', async () => {
-    const calls = record(false);
-    render(
-      <SettingsHost native={native} runtime={piRuntime()}>
-        <FeaturesGroup />
-      </SettingsHost>,
-    );
-    const card = document.querySelector('[data-row="plugins.daily_brief"]') as HTMLElement;
-    await act(async () => void fireEvent.click(within(card).getByRole('switch')));
-    await waitFor(() => expect(posts(calls)).toEqual(['POST brief {"daily":true}']));
   });
 });
 

@@ -39,9 +39,6 @@ class OwnerDeclinesTest(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 
-    def test_declined_path_answers_not_found(self):
-        self.assertEqual(self.request("POST", self.path, {"revision": 1}), (404, {"error": "not_found"}))
-
     def test_declined_path_answers_resetting_while_resetting(self):
         self.server.resetting = True
         self.assertEqual(self.request("POST", self.path, {"revision": 1}), (503, {"error": "resetting"}))

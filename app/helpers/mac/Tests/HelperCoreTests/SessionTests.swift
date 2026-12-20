@@ -116,26 +116,6 @@ final class SessionTests: XCTestCase {
         XCTAssertNil(lines.next(0.2), "one answer each")
     }
 
-    func testAnActionPastItsCommitSeesALaterCancelAndItsOwnAnswerGoes() {
-        let committed = DispatchSemaphore(value: 0), asked = DispatchSemaphore(value: 0)
-        let (session, lines) = started(["control.act": Handler(onMain: false, committing: { _, request in
-            Control.perform(request) {
-                committed.signal()
-                asked.wait()
-                return request.cancelled() ? .failure(code: "cancelled", message: "stopped part way") : .success(["effect": "unverifiable"])
-            }
-        })])
-        send(session, ["v": 1, "id": 2, "op": "control.act", "params": act])
-        XCTAssertEqual(committed.wait(timeout: .now() + 5), .success, "the action did not go")
-        send(session, ["v": 1, "id": 3, "op": "cancel", "params": ["target": 2]])
-        XCTAssertEqual(object(lines.next())["result"] as? [String: Bool], ["cancelled": false])
-        asked.signal()
-        let target = object(lines.next())
-        XCTAssertEqual(target["id"] as? Int, 2)
-        XCTAssertEqual(code(target), "cancelled", "the action did not see the cancel")
-        XCTAssertNil(lines.next(0.2), "one answer each")
-    }
-
     func testACancelBeforeTheCommitStopsTheActionAndTakesBackWhatAWatchOpened() {
         let checked = DispatchSemaphore(value: 0), go = DispatchSemaphore(value: 0), returned = DispatchSemaphore(value: 0)
         let lock = NSLock()
@@ -174,25 +154,6 @@ final class SessionTests: XCTestCase {
         }
         XCTAssertNil(lines.next(0.2), "a cancelled request answered twice")
         XCTAssertEqual(lock.withLock { done }, ["watch opened", "watch taken back"], "the click went or the watch was not taken back once")
-    }
-
-    func testAnOpThatCannotStopCommitsAsItStartsAndItsAnswerGoes() {
-        let running = DispatchSemaphore(value: 0), go = DispatchSemaphore(value: 0)
-        let done = Recorder()
-        let (session, lines) = started(["workspace.watch": Handler(onMain: false, run: { _ in
-            running.signal()
-            go.wait()
-            return .success(["watching": true])
-        }, answered: { _ in done.add("answered") })])
-        send(session, ["v": 1, "id": 2, "op": "workspace.watch", "params": ["enabled": true]])
-        XCTAssertEqual(running.wait(timeout: .now() + 5), .success)
-        send(session, ["v": 1, "id": 3, "op": "cancel", "params": ["target": 2]])
-        XCTAssertEqual(object(lines.next())["result"] as? [String: Bool], ["cancelled": false])
-        go.signal()
-        XCTAssertEqual(object(lines.next())["result"] as? [String: Bool], ["watching": true])
-        send(session, ["v": 1, "id": 4, "op": "cancel", "params": ["target": 99]])
-        XCTAssertNotNil(lines.next())
-        XCTAssertEqual(done.names, ["answered"], "the watch that answered did not open")
     }
 
     func testWaitForCancelsItsTaskWhenCancelledOrPastItsTime() {

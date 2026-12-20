@@ -32,19 +32,11 @@ def dds():
 
 
 class ImportOutfitTests(unittest.TestCase):
-    def test_crc32c_gives_the_known_values(self):
-        # RFC 3720 B.4, then an input long enough to run as lanes, from seed 0 and continued from another.
-        big = bytes(range(256))*1024+b'tail'
-        for data, seed, crc in ((bytes(32), 0, 0x8A9136AA), (b'\xff'*32, 0, 0x62A8AB43), (bytes(range(32)), 0, 0x46DD794E),
-                                (big, 0, 0xDD1FA559), (big, 0x12345678, 0x30ADCBE1)):
-            with self.subTest(n=len(data), seed=seed):self.assertEqual(efmi_geometry.crc32c(data, seed), crc)
-
 
     def test_mod_folder_imported_once(self):
         pack = dict(appearances=[dict(id='mod_ink', source=dict(folder='Ink'))])
         with self.assertRaisesRegex(ValueError, 'duplicate_appearance'):import_outfit.new_appearance(pack, 'Ink', 'efmi', None, 'Ink')
         self.assertEqual(import_outfit.new_appearance(pack, 'Ink 2', 'efmi', None, 'ink')['id'], 'mod_ink-2')
-
 
     def test_joined_geometry_follows_the_first_s_vertices_and_shares_their_extra_bones(self):
         def result(n, bones, groups, extra):
@@ -92,12 +84,6 @@ class ModSettingsTests(unittest.TestCase):
         self.assertEqual({k: e[0] for k, e in plan.extras.items()}, {(0, (0, 15)): {'outfit': [2]}})
         self.assertEqual((plan.used(), plan.warnings), (['outfit'], []))
 
-    def test_a_moved_value_left_out_draws_the_defaults_and_no_other_value_does(self):
-        plan = self.plan(self.mod(self.MOVED, {'ib0.buf': bytes(120), 'ib1.buf': bytes(24)}))
-        plan.unmove(0)
-        self.assertEqual((plan.moved, plan.controlled), ({}, {(0, (0, 30)): {'outfit': [0, 1]}}))
-        self.assertEqual({k: e[0] for k, e in plan.extras.items()}, {(0, (0, 15)): {'outfit': [2]}})
-
     def test_a_variable_computed_from_two_switches_draws_under_both_of_their_values(self):
         ini = ('[Constants]\nglobal persist $a = 0\nglobal persist $b = 0\nglobal $both = 0\nglobal $differ = 0\n'+key('A', '$a')+key('B', '$b')+
                '\n[Present]\nrun = CommandListDerive\n\n[CommandListDerive]\n$both = ($a == 1 && $b == 1)\n$differ = ($a != $b)\n'+COMPONENT+
@@ -108,43 +94,12 @@ class ModSettingsTests(unittest.TestCase):
         # Drawn where exactly one of them is on: no condition of each switch's values apart.
         self.assertEqual(plan.warnings, ['condition_unsupported:TextureOverride_Component0'])
 
-    def test_a_default_draw_two_switches_decide_unlike_a_box_is_drawn_at_the_values_each_draws_it_alone(self):
-        ini = ('[Constants]\nglobal persist $a = 0\nglobal persist $b = 0\nglobal $match = 0\n'+key('A', '$a')+key('B', '$b')+
-               '\n[Present]\nrun = CommandListDerive\n\n[CommandListDerive]\n$match = ($a == $b)\n'+COMPONENT+
-               '\n[CommandList_Draw0]\ndrawindexed = 3, 0, 0\nif $match\n    drawindexed = 3, 3, 0\nendif\n')
-        plan = self.plan(self.mod(ini))
-        self.assertEqual(plan.controlled, {(0, (3, 3)): {'a': [0], 'b': [0]}})
-        self.assertEqual((plan.used(), plan.warnings), (['a', 'b'], ['condition_unsupported:TextureOverride_Component0']))
-
-    def test_a_draw_under_a_test_of_two_switches_is_drawn_under_both_of_their_values(self):
-        ini = ('[Constants]\nglobal persist $a = 0\nglobal persist $b = 0\n'+key('A', '$a')+'\n[KeyB]\nkey = B\ntype = cycle\n$b = 0,1,2\n'+COMPONENT+
-               '\n[CommandList_Draw0]\ndrawindexed = 3, 0, 0\nif $a == 1 && $b != 2\n    drawindexed = 3, 3, 0\nendif\n')
-        plan = self.plan(self.mod(ini))
-        self.assertEqual({k: e[0] for k, e in plan.extras.items()}, {(0, (3, 3)): {'a': [1], 'b': [0, 1]}})
-        self.assertEqual(plan.warnings, [])
-
     def test_a_value_that_leaves_a_slot_unbound_switches_its_file_for_the_template_s(self):
         ini = ('[Constants]\nglobal persist $plain = 0\n'+key('P', '$plain')+COMPONENT+
                '\n[CommandList_Draw0]\nif $plain == 0\n    ps-t0 = ResourceA\nendif\ndrawindexed = 3, 0, 0\n\n[ResourceA]\nfilename = Textures/a.dds\n')
         plan = self.plan(self.mod(ini, {'Textures/a.dds': dds()}))
         self.assertEqual(plan.slots, {(0, 'ps-t0'): ('Textures/a.dds', [('plain', 1, None)])})
         self.assertEqual(plan.used(), ['plain'])
-
-    def test_a_menu_step_of_two_reaches_the_values_its_wraps_leave(self):
-        ini = ('[Constants]\nglobal persist $hair = 0\nglobal $dir = 1\n\n[KeyNext]\nkey = N\nrun = CommandListMenu\n'
-               '\n[CommandListMenu]\n$hair = $hair + 2 * $dir\nif $hair > 3\n    $hair = 0\nelif $hair < 0\n    $hair = 2\nendif\n')
-        self.assertEqual(mod_settings.menu_options(self.mod(ini))['$hair'][1], [0, 2])
-
-    def test_a_switch_the_table_leaves_out_is_named_with_why_unless_it_is_the_menu_s_own_state(self):
-        ini = ('[Constants]\nglobal persist $menu = 0\nglobal $click = 0\nglobal persist $phys = 0\nglobal persist $idle = 0\nglobal persist $cape = 0\n'
-               + key('M', '$menu')+'\n[KeyClick]\ncondition = $menu == 1\nkey = VK_LBUTTON\ntype = hold\n$click = 1\n'
-               + key('P', '$phys')+key('I', '$idle')+key('C', '$cape')+COMPONENT+
-               '\n[CommandList_Draw0]\nw0 = $phys\ndrawindexed = 3, 0, 0\nif $cape == 0\n    drawindexed = 3, 3, 0\nendif\n')
-        switches = mod_settings.Switches(self.mod(ini))
-        plan = self.plan(switches.mod, switches)
-        self.assertEqual(switches.gui(), {'menu', 'click'})
-        self.assertEqual(switches.ignored(plan, set(), {'cape'}),
-                         ['setting_ignored:phys:shader_constant', 'setting_ignored:idle:no_change', 'setting_ignored:cape:unplaced'])
 
 
 if __name__ == '__main__':

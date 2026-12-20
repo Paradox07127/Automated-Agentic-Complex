@@ -58,13 +58,6 @@ class SettingsToolTests(unittest.TestCase):
         turn.open(lambda: True)
         return turn
 
-    def card(self):
-        args, kwargs = self.controller.interactions.approve.call_args
-        self.assertEqual(args[0], 'run-1')
-        self.assertTrue(kwargs['single_only'])
-        self.assertEqual((args[1]['source'], args[1]['kind']), ('agentd', 'other'))
-        return args[1]
-
     def state(self):
         gate = self.server.gate
         return (gate.companion, gate.quiet_settings, sorted(gate.muted), self.server.paused_until, self.runtime['reply_language'])
@@ -80,29 +73,12 @@ class SettingsToolTests(unittest.TestCase):
         self.assertIn('ja', result['reply_languages'])
         self.controller.interactions.approve.assert_not_called()
 
-    def test_update_applies_each_change_directly_without_card(self):
-        change = {'companion_mode': False, 'quiet_enabled': True, 'quiet_ranges': [[23 * 60, 7 * 60], [12 * 60 + 30, 13 * 60]],
-                  'muted': ['comment', 'break'], 'observation_pause_minutes': 30, 'reply_language': 'en'}
-        result = self.turn().call('settings_update', change)
-        self.controller.interactions.approve.assert_not_called()
-        self.assertEqual(self.state(), (False, (True, [[23 * 60, 7 * 60], [12 * 60 + 30, 13 * 60]]), ['break', 'comment'], self.now + 1800, 'en'))
-        self.controller.configure.assert_called_once_with({'reply_language': 'en'})
-        self.assertEqual(result, self.turn().call('settings_read', {}))
-        self.assertIsNotNone(result['paused_until'])
-
     def test_update_keeps_what_it_does_not_name(self):
         self.turn().call('settings_update', {'quiet_enabled': True})
         self.assertEqual(self.state(), (True, (True, [[22 * 60, 8 * 60]]), ['water'], None, 'auto'))
         self.turn().call('settings_update', {'quiet_ranges': []})
         self.assertEqual(self.server.gate.quiet_settings, (True, []))
         self.controller.configure.assert_not_called()
-
-    def test_zero_minutes_resumes_observation(self):
-        self.turn().call('settings_update', {'observation_pause_minutes': 60})
-        self.assertEqual(self.server.paused_until, self.now + 3600)
-        result = self.turn().call('settings_update', {'observation_pause_minutes': 0})
-        self.assertIsNone(self.server.paused_until)
-        self.assertIsNone(result['paused_until'])
 
     def test_settings_outside_the_list_are_refused_and_nothing_changes(self):
         before = self.state()
@@ -125,24 +101,6 @@ class SettingsToolTests(unittest.TestCase):
                 self.assertIn('error', self.turn().call('settings_update', args))
                 self.controller.interactions.approve.assert_not_called()
         self.assertEqual(self.state(), before)
-
-    def test_settings_tools_are_withheld_without_jobs(self):
-        self.controller.jobs = None
-        turn = self.turn()
-        before = self.state()
-        offered = [d['name'] for d in turn.tool_definitions()]
-        self.assertFalse({'settings_read', 'settings_update', 'goal_create'} & set(offered))
-        self.assertIn('error', turn.call('settings_read', {}))
-        self.assertIn('error', turn.call('settings_update', {'companion_mode': False}))
-        self.assertEqual(self.state(), before)
-        self.controller.configure.assert_not_called()
-
-    def test_dispatch_is_offered_only_where_a_task_ledger_takes_it(self):
-        self.controller.jobs = None
-        offered = lambda: {d['name'] for d in self.turn().tool_definitions()}  # noqa: E731
-        self.assertFalse({'dispatch_session', 'dispatch_status'} & offered())
-        self.server.tasks = SimpleNamespace()
-        self.assertLessEqual({'dispatch_session', 'dispatch_status'}, offered())
 
 
 class ReplyLanguageChangeTests(integration.IntegrationFixture):

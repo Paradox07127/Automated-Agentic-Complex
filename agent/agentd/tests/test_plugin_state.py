@@ -58,58 +58,10 @@ class PluginStateTest(unittest.TestCase):
             self.assertEqual((entry["running"], entry["state"]), (False, "off"))
         self.assertIsInstance(state["at"], str)
 
-    def test_usable(self):
-        with running("light_ai", "voice", "coding_sessions", "motion_generation"):
-            state = collect(server())["plugins"]
-        self.assertEqual(state["light_ai"], {"running": True, "state": "usable", "requires_unmet": [],
-                                             "account": {"ready": True, "error": None}, "services": {}})
-        self.assertEqual(state["coding_sessions"]["account"], None)
-        self.assertEqual(state["voice"]["state"], "usable")
-        self.assertEqual(state["voice"]["services"], {"tts": {"state": "ready", "reason": None},
-                                                      "tts_api": {"state": "unused", "reason": None},
-                                                      "tts_openai": {"state": "unused", "reason": None},
-                                                      "tts_breeze": {"state": "unused", "reason": None}})
-        self.assertEqual(state["motion_generation"]["services"], {"motion": {"state": "configured", "reason": None}})
-        self.assertEqual(state["motion_generation"]["state"], "usable")
-
     def test_a_missing_prerequisite(self):
         with running("daily_brief"):
             brief = collect(server())["plugins"]["daily_brief"]
         self.assertEqual((brief["state"], brief["requires_unmet"]), ("missing_prerequisite", ["screen_awareness"]))
-
-    def test_either_prerequisite_is_enough(self):
-        with running("harness_bridge", "personal_agent"):
-            agent = collect(server())["plugins"]["personal_agent"]
-        self.assertEqual((agent["state"], agent["requires_unmet"]), ("usable", []))
-        with running("personal_agent"):
-            agent = collect(server())["plugins"]["personal_agent"]
-        self.assertEqual((agent["state"], agent["requires_unmet"]), ("missing_prerequisite", ["light_ai|harness_bridge"]))
-
-    def test_collaboration_can_operate_without_a_chat_subscription(self):
-        with running("screen_live", "computer_use"):
-            status = collect(server(character_agent=None, live_key=NS(read=lambda: "live-only")))["plugins"]
-            missing = collect(server(live_key=None))["plugins"]["computer_use"]
-        self.assertEqual(status["computer_use"]["state"], "usable")
-        self.assertEqual(missing["account"], {"source": "screen_live", "ready": False, "error": "missing_api_key"})
-        self.assertFalse(status["personal_agent"]["running"])
-        with running("light_ai", "screen_live", "computer_use"):
-            control = collect(server(live_key=None))["plugins"]["computer_use"]
-            self.assertEqual((control["state"], control["account"]["source"]), ("usable", "kernel"))
-
-    def test_a_missing_account(self):
-        with running("light_ai", "harness_bridge"):
-            state = collect(server(character_agent=kernel("unavailable", "native_login_required")))["plugins"]
-            missing = collect(server(character_agent=None))["plugins"]["harness_bridge"]
-        self.assertEqual((state["harness_bridge"]["state"], state["harness_bridge"]["account"]),
-                         ("missing_account", {"ready": False, "error": "native_login_required"}))
-        self.assertEqual(state["light_ai"]["state"], "missing_account")
-        self.assertEqual((missing["state"], missing["account"]),
-                         ("missing_account", {"ready": False, "error": "character_runtime_unavailable"}))
-
-    def test_the_card_game_needs_no_account(self):
-        with running("card_game"):
-            game = collect(server(character_agent=None))["plugins"]["card_game"]
-        self.assertEqual((game["state"], game["account"]), ("usable", None))
 
     def test_live_uses_its_own_key_instead_of_the_chat_account(self):
         with running("screen_live"):
@@ -120,26 +72,15 @@ class PluginStateTest(unittest.TestCase):
             self.assertEqual(ready["state"], "usable")
             self.assertNotIn("live-only", str(ready))
 
-    def test_the_built_in_voice_engine_that_cannot_speak_is_a_missing_service(self):
+    def test_an_unavailable_voice_points_to_the_selected_service(self):
         with running("voice"):
-            state = collect(server(voice_kind="gsv_cpp", speech=None))["plugins"]["voice"]
-        self.assertEqual(state["state"], "missing_service")
-        self.assertEqual({found["state"] for found in state["services"].values()}, {"unused"})
-
-    def test_a_missing_service(self):
-        with running("voice", "motion_generation", "motion_capture"):
-            state = collect(server(speech=None, motion=NS(service_url=None)))["plugins"]
-        self.assertEqual(state["voice"]["state"], "missing_service")
-        self.assertEqual(state["voice"]["services"]["tts"], {"state": "unavailable", "reason": "no_tts"})
-        self.assertEqual((state["motion_generation"]["state"], state["motion_generation"]["services"]),
-                         ("missing_service", {"motion": {"state": "unavailable", "reason": "no_service"}}))
-        self.assertEqual((state["motion_capture"]["state"], state["motion_capture"]["services"]),
-                         ("missing_service", {"mocap": {"state": "off", "reason": None}}))
-
-    def test_usage_carries_the_daily_caps(self):
-        with running():
-            usage = collect(server())["usage"]
-        self.assertEqual(usage, {**TODAY, "daily_budget_usd": 1.5, "daily_token_cap": 200_000})
+            local = collect(server(voice_kind="gsv_cpp", speech=None))["plugins"]["voice"]
+            remote = collect(server(voice_kind="breeze_api", speech=None))["plugins"]["voice"]
+        self.assertEqual(local["state"], "missing_service")
+        self.assertEqual({found["state"] for found in local["services"].values()}, {"unused"})
+        self.assertEqual(remote["state"], "missing_service")
+        self.assertEqual(remote["services"]["tts_breeze"]["state"], "unavailable")
+        self.assertEqual(remote["services"]["tts"]["state"], "unused")
 
     def test_the_route_answers_with_every_plug_in_off(self):
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):

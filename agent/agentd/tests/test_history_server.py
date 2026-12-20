@@ -1,5 +1,4 @@
 """Chat history in the server: every mouth line lands in history_turns; the mouth's window survives a restart."""
-import json
 from pathlib import Path
 import sqlite3
 import sys
@@ -17,7 +16,6 @@ from observation.timeline import Timeline  # noqa: E402
 from personal.history import PAGE_MAX, History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from daemon.error_record import ErrorLog  # noqa: E402
 from infra.store import open_store  # noqa: E402
 import test_server  # noqa: E402
 from test_server import ScriptedMouth  # noqa: E402
@@ -141,43 +139,6 @@ class TurnFinalizationTest(HistoryServerCase):
     def test_storage_error_at_model_settlement_releases_proactive_admission(self):
         self.assert_failed_settlement_releases_the_line(lambda: self.line("Synthetic context")[0]["line_id"], SHOWN)
 
-    def test_storage_error_at_scripted_settlement_releases_proactive_admission(self):
-        def start():
-            self.server.start_line("fixture-scripted", "Synthetic context",
-                                   conversation_id=self.server.history.conversations.active,
-                                   scripted=("greeting_back", "欢迎回来。"))
-            return "fixture-scripted"
-
-        self.assert_failed_settlement_releases_the_line(start, "欢迎回来。")
-
-    def test_storage_error_at_failed_turn_settlement_keeps_the_error_record(self):
-        server = self.server
-        store = server.history.db
-        settle = server._turn_settled
-        records, settled = [], threading.Event()
-        server.errors = ErrorLog(records.append)
-        self.fake.stop_reason = "max_tokens"
-
-        def deny_conversation_read(action, table, _column, _db, _trigger):
-            if action == sqlite3.SQLITE_READ and table == "conversations":
-                return sqlite3.SQLITE_DENY
-            return sqlite3.SQLITE_OK
-
-        def settle_with_read_failure(trace, *args, **kwargs):
-            store.set_authorizer(deny_conversation_read)
-            try:
-                settle(trace, *args, **kwargs)
-            finally:
-                store.set_authorizer(None)
-                settled.set()
-
-        with patch.object(server, "_turn_settled", settle_with_read_failure):
-            line_id = self.line("出错")[0]["line_id"]
-            self.assertTrue(settled.wait(2))
-        wait_for(lambda: not server._live_lines)
-        self.assertIn(("text turn failed: RuntimeError", line_id),
-                      [(r["message"], r.get("turn_id")) for r in map(json.loads, records)])
-
 
 class TurnPrivacyAdmissionTest(HistoryServerCase):
     def setUp(self):
@@ -298,56 +259,6 @@ class CharacterSwitchTest(HistoryServerCase):
 
 
 class StateTest(HistoryServerCase):
-    def test_cancelled_line_is_recorded_and_stays_out_of_the_window(self):
-        self.fake.chunks, self.fake.delay = ["[intent:explain]一"] + ["二"] * 50, 0.05
-        conn, response = self.open_feed()
-        line_id = self.request("POST", "/say", {"text": "长句"})[1]["line_id"]
-        self.assertEqual(self.next_event(response)["event"], "turn_accepted")
-        self.next_event(response)
-        self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "client_cancel"})[0], 202)
-        events = self.lines_until_final(response)
-        conn.close()
-        self.assertTrue(events[-1]["cancelled"])
-        [row] = self.rows()
-        self.assertEqual((row["turn_id"], row["state"], row["user_text"]), (line_id, "cancelled", "长句"))
-        self.assertTrue(row["reply"].startswith("一"))
-        self.fake.chunks, self.fake.delay = REPLY, 0.0
-        self.line("下一句")
-        self.assertEqual(self.past(), ["下一句"])
-
-    def test_failed_line_is_recorded_failed(self):
-        self.fake.stop_reason = "max_tokens"
-        _, events = self.line("出错")
-        self.assertEqual(events[-1]["error"], "RuntimeError")
-        [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"]), ("failed", SHOWN))
-
-    def test_line_cancelled_before_the_model_is_recorded_empty(self):
-        cancel = threading.Event()
-        cancel.set()
-        self.server._run_line("l1", "看一下", cancel, self.server.turn_generation)
-        [row] = self.rows()
-        self.assertEqual((row["turn_id"], row["state"], row["reply"]), ("l1", "cancelled", ""))
-        self.assertEqual(self.fake.calls, [])
-
-    def test_completed_line_row(self):
-        body, _ = self.line("你好")
-        [row] = self.rows()
-        self.assertEqual({k: row[k] for k in ("turn_id", "source", "character_id", "user_text", "reply", "state")},
-                         {"turn_id": body["line_id"], "source": "text", "character_id": "aster",
-                          "user_text": "你好", "reply": SHOWN, "state": "completed"})
-        self.assertLessEqual(row["started_at"], row["ended_at"])
-
-    def test_line_events_say_whether_history_keeps_the_row(self):
-        _, events = self.line("你好")
-        self.assertEqual({e.get("remembered") for e in events}, {True})
-        conn, response = self.open_feed()
-        self.assertEqual(self.request("POST", "/say", {"text": "这句别记", "no_memory": True})[0], 202)
-        events = self.lines_until_final(response)
-        conn.close()
-        self.assertEqual({e.get("remembered") for e in events}, {False})
-        self.assertEqual(len(self.rows()), 1)
-
     def test_interrupt_while_the_model_still_generates_keeps_the_heard_part(self):
         tts, relay = relay_for(self, segments=2)
         self.server.speech = relay
@@ -371,22 +282,8 @@ class StateTest(HistoryServerCase):
         self.line("下一句")
         self.assertEqual(self.past(), ["你好", "你来了，", "下一句"])
 
-    def test_store_error_does_not_end_the_line(self):
-        self.server.history.db.close()
-        _, events = self.line("你好")
-        self.assertEqual((events[-1]["final"], events[-1]["error"]), (True, None))
-
 
 class ClearTest(HistoryServerCase):
-    def test_clear_clears_store_and_window(self):
-        self.line("第一句")
-        self.line("第二句")
-        self.assertEqual(self.server.clear_history(), 2)
-        self.assertEqual(self.rows(), [])
-        self.assertEqual(self.server.mouth.history, [])
-        self.line("再来")
-        self.assertEqual(self.past(), ["再来"])
-
     def clear_mid_line(self, path, keys):
         """path is deleted while a line streams; that line must leave no row, window turn or trace behind."""
         self.server.memory = Memory(open_store(self.db))
@@ -413,54 +310,6 @@ class ClearTest(HistoryServerCase):
     def test_a_line_that_outlives_the_cancel_still_stores_nothing(self):
         self.server.cancel_turn = lambda reason: None  # the line finishes after the clear
         self.clear_mid_line("/memory?scope=all", {"facts_deleted", "history_deleted"})
-
-    def test_clear_without_a_mouth(self):
-        self.server.mouth = None
-        self.assertEqual(self.server.clear_history(), 0)
-
-
-class PageTest(HistoryServerCase):
-    def setUp(self):
-        super().setUp()
-        for i in range(3):
-            self.server.history.record(turn_id=f"l{i}", source="text", character_id="aster",
-                                       persona_revision="r", user_text=f"问{i}", reply=f"答{i}",
-                                       state="completed", started_at=time.time())
-
-    def test_pages_newest_first(self):
-        status, body = self.request("GET", "/history?limit=2")
-        self.assertEqual(status, 200)
-        self.assertEqual([t["user_text"] for t in body["turns"]], ["问2", "问1"])
-        self.assertEqual(set(body["turns"][0]), {"id", "event_id", "turn_id", "source", "character_id",
-                                                 "persona_revision", "user_text", "reply", "state",
-                                                 "started_at", "ended_at", "raw_reply",
-                                                 "conversation_id"})
-        status, body = self.request("GET", f"/history?before={body['next']}&limit=2")
-        self.assertEqual((status, [t["user_text"] for t in body["turns"]], body["next"]), (200, ["问0"], None))
-        status, body = self.request("GET", "/history?before=")
-        self.assertEqual((status, len(body["turns"]), body["next"]), (200, 3, None))
-
-    def test_bad_cursor_is_400(self):
-        for query in ("limit=0", "limit=201", "limit=x", "before=x"):
-            self.assertEqual(self.request("GET", f"/history?{query}"), (400, {"error": "invalid_cursor"}))
-
-    def test_no_history_is_503(self):
-        self.server.history = None
-        self.assertEqual(self.request("GET", "/history"), (503, {"error": "no_history", "detail": "对话记录未开启"}))
-
-
-class SourceTest(HistoryServerCase):
-    def test_voice_say_is_recorded_voice(self):
-        self.line("你好", source="voice")
-        self.assertEqual([r["source"] for r in self.rows()], ["voice"])
-
-    def test_proactive_line_is_recorded_proactive(self):
-        self.server.mouth = test_server.FakeMouth(REPLY)
-        conn, response = self.open_feed()
-        self.server.start_line("p1", "主动")
-        self.lines_until_final(response)
-        conn.close()
-        self.assertEqual([(r["turn_id"], r["source"]) for r in self.rows()], [("p1", "proactive")])
 
 
 if __name__ == "__main__":

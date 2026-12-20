@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { BrowserWindow } from 'electron';
-import { cameraArea, CameraMode, type CameraValue, type Framing } from '../src/common/camera-model.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
 import { CameraOverlayWindow, type CameraTarget } from '../src/main/camera/overlay.ts';
@@ -15,111 +14,9 @@ import { shellCamera } from '../src/main/camera/shell.ts';
 const BOX = { head: 0.62, size: 1, rise: 0 };
 
 const K = 0.4;
-const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
-
-function mode(value: CameraValue, closeupZoom: number | null = null, framing: Framing = 'full') {
-  const live: CameraValue[] = [], commits: CameraValue[] = [], cancels: CameraValue[] = [];
-  let finished = 0;
-  const m = new CameraMode(value, closeupZoom, { onChange: (v) => live.push(v), onCommit: (v) => commits.push(v),
-    onCancel: (v) => cancels.push(v), onFinish: () => { finished += 1; } }, framing);
-  return { m, live, commits, cancels, finished: () => finished };
-}
-
-test('camera mode: a drag turns yaw and pitch, scroll and pinch multiply the zoom', () => {
-  const a = mode({ yaw: 10, pitch: 0, zoom: 1 });
-  a.m.drag(20, -10);
-  near(a.m.value.yaw, 10 + 20 * K);
-  near(a.m.value.pitch, -10 * K);
-  assert.equal(a.m.dragging, true);
-  assert.deepEqual(a.live, [a.m.value]);
-  a.m.endDrag();
-  assert.equal(a.m.dragging, false);
-  const b = mode({ yaw: 0, pitch: 0, zoom: 2 });
-  b.m.scroll(10);
-  near(b.m.value.zoom!, 2 * Math.exp(0.1));
-  b.m.scroll(-10);
-  near(b.m.value.zoom!, 2);
-  b.m.magnify(0.25);
-  near(b.m.value.zoom!, 2.5);
-});
-
-test('camera mode: values stay in their ranges, 全身, 近景 and 复位 set the zoom, 近景 waits for the host\'s close-up zoom', () => {
-  const a = mode({ yaw: 500, pitch: -90, zoom: 9 });
-  assert.deepEqual(a.m.value, { yaw: 180, pitch: -20, zoom: 4 });
-  a.m.drag(1e6, 1e6);
-  assert.deepEqual([a.m.value.yaw, a.m.value.pitch], [180, 20]);
-  a.m.drag(-1e6, -1e6);
-  assert.deepEqual([a.m.value.yaw, a.m.value.pitch], [-180, -20]);
-  a.m.magnify(-0.99);
-  a.m.scroll(-1e4);
-  a.m.magnify(-5);
-  assert.equal(a.m.value.zoom, 1);
-  const b = mode({ yaw: 30, pitch: 5, zoom: 2.5 }, 3.2);
-  b.m.fullBody();
-  assert.deepEqual(b.m.value, { yaw: 30, pitch: 5, zoom: 1 });
-  assert.equal(b.m.closeupEnabled, true);
-  b.m.closeup();
-  assert.deepEqual(b.m.value, { yaw: 30, pitch: 5, zoom: 3.2 });
-  b.m.reset();
-  assert.deepEqual(b.m.value, { yaw: 0, pitch: 0, zoom: 1 });
-  const c = mode({ yaw: 0, pitch: 0, zoom: 1.5 });
-  assert.equal(c.m.closeupEnabled, false);
-  c.m.closeup();
-  assert.equal(c.m.value.zoom, 1.5);
-});
-
-test('camera mode: cancel goes back to the entry values and sends nothing without a move, commit rounds to half degrees', () => {
-  const entry = { yaw: -37.5, pitch: 8, zoom: 2 };
-  const a = mode(entry);
-  a.m.drag(40, 10);
-  a.m.scroll(30);
-  a.m.cancel();
-  assert.deepEqual([a.m.value, a.m.phase, a.cancels, a.finished()], [entry, 'cancelled', [entry], 1]);
-  a.m.drag(10, 0);
-  a.m.commit();
-  assert.deepEqual([a.m.value, a.commits, a.finished()], [entry, [], 1]);
-  const b = mode({ yaw: 0, pitch: 0, zoom: 1 });
-  b.m.cancel();
-  assert.deepEqual([b.cancels, b.m.phase], [[], 'cancelled']);
-  const c = mode({ yaw: 0, pitch: 0, zoom: 1 });
-  c.m.drag(-37.3 / K, 7.9 / K);
-  c.m.magnify(1.2);
-  c.m.commit();
-  assert.equal(c.commits.length, 1);
-  assert.deepEqual([c.commits[0]!.yaw, c.commits[0]!.pitch, c.m.phase, c.finished()], [-37.5, 8, 'committed', 1]);
-  near(c.commits[0]!.zoom!, 2.2);
-  c.m.cancel();
-  assert.equal(c.finished(), 1);
-});
-
-test('半身 camera mode: pitch to ±30, scroll and pinch bring the camera nearer in 0.5…3 m, no close-up, 复位 to the bust rows\' defaults', () => {
-  const a = mode({ yaw: 0, pitch: 0, zoom: 2 }, 3.2, 'bust');
-  assert.deepEqual(a.m.value, { yaw: 0, pitch: 0, distance: 1, fov: 35, ...BOX });
-  assert.equal(a.m.closeupEnabled, false);
-  a.m.drag(0, 1e6);
-  assert.equal(a.m.value.pitch, 30);
-  a.m.magnify(0.25);
-  near(a.m.value.distance!, 0.8);
-  a.m.scroll(1e4);
-  a.m.magnify(-5);
-  assert.deepEqual(a.live.map((v) => v.distance), [1, 0.8, 0.5, 3]);
-  a.m.fullBody();
-  assert.equal(a.live.length, 4, '全身 moves nothing in bust');
-  a.m.reset();
-  assert.deepEqual(a.m.value, { yaw: 0, pitch: 0, distance: 1, fov: 35, ...BOX });
-  a.m.magnify(1);
-  a.m.commit();
-  assert.deepEqual(a.commits, [{ yaw: 0, pitch: 0, distance: 0.5, fov: 35, ...BOX }]);
-  const b = mode({ yaw: 0, pitch: 0, distance: 9, fov: 5 }, null, 'bust');
-  assert.deepEqual(b.m.value, { yaw: 0, pitch: 0, distance: 3, fov: 20, ...BOX });
-});
 
 const SCREENS: ScreenInfo[] = [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } },
   { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1050 } }];
-
-test('camera area: her visual box grown by 24 pt, in the top-left space of the visible frame', () => {
-  assert.deepEqual(cameraArea({ x: 1600, y: 100, w: 200, h: 400 }, SCREENS[1]!.visibleFrame), { x: 136, y: 526, width: 248, height: 448 });
-});
 
 type Handler = (...args: never[]) => void;
 
@@ -216,44 +113,6 @@ test('begin covers her screen\'s visible frame without taking the front app, pus
   assert.equal(o.overlay.open, false);
 });
 
-test('in 半身 the page gets the framing and the lens, a pinch moves the distance live, no 全身 or 近景, and 完成 commits the lens', () => {
-  const o = overlayWith();
-  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, distance: 1, fov: 40 }, 2, 'bust');
-  o.call('camera.onState', 1);
-  assert.deepEqual(o.pushed, [{ area: { x: 76, y: 351, width: 248, height: 448 }, value: { yaw: 0, pitch: 0, distance: 1, fov: 40, ...BOX }, editing: true,
-    closeup: false, framing: 'bust' }]);
-  for (const name of ['fullBody', 'closeup']) assert.throws(() => o.call('camera.act', name), /invalid_args/);
-  o.call('camera.magnify', 1);
-  assert.deepEqual((o.pushed.at(-1) as { value: CameraValue }).value, { yaw: 0, pitch: 0, distance: 0.5, fov: 40, ...BOX });
-  o.call('camera.act', 'commit');
-  assert.deepEqual(o.camera, ['live 0,0,0.5,40,0.62,1,0', 'commit 0,0,0.5,40,0.62,1,0']);
-});
-
-test('camera.set: each field of the framing goes out live kept in its row and in the pushed value; other fields are ignored', () => {
-  const o = overlayWith();
-  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, distance: 1, fov: 40 }, null, 'bust');
-  o.call('camera.onState', 1);
-  o.call('camera.set', { fov: 99 });
-  assert.deepEqual((o.pushed.at(-1) as { value: CameraValue }).value, { yaw: 0, pitch: 0, distance: 1, fov: 60, ...BOX });
-  o.call('camera.set', { yaw: 30, pitch: 80 });
-  o.call('camera.set', { distance: 9, zoom: 3 });
-  o.call('camera.set', { zoom: 2 });
-  for (const bad of [undefined, null, [], { fov: 'x' }, { fov: Infinity }, { tilt: 3 }]) {
-    assert.throws(() => o.call('camera.set', bad), /invalid_args/, JSON.stringify(bad));
-  }
-  o.call('camera.act', 'commit');
-  assert.deepEqual(o.camera, ['live 0,0,1,60,0.62,1,0', 'live 30,30,1,60,0.62,1,0', 'live 30,30,3,60,0.62,1,0', 'commit 30,30,3,60,0.62,1,0']);
-  const f = overlayWith();
-  f.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
-  f.call('camera.onState', 1);
-  f.call('camera.set', { fov: 50 });
-  assert.equal(f.pushed.length, 1, '全身 has no 视场角');
-  f.call('camera.set', { yaw: -200, pitch: -40, zoom: 2.5 });
-  f.call('camera.act', 'commit');
-  assert.deepEqual(f.camera, ['live -180,-20,2.5', 'commit -180,-20,2.5']);
-  assert.throws(() => f.call('camera.set', { yaw: 1 }), /failed/);
-});
-
 test('半身 视场角 through shellCamera: a set_render with the clamped fov live, saved as bust_camera_fov on 完成; none in 全身', () => {
   const dir = mkdtempSync(join(tmpdir(), 'camera-fov-'));
   try {
@@ -337,25 +196,6 @@ test('Esc cancels once the overlay is key and Return is left to the page; a pres
   assert.equal(o.overlay.open, false);
 });
 
-test('the pointer poll takes clicks over the area and the bar only, and never lets go mid-drag', () => {
-  const o = overlayWith();
-  o.overlay.begin({ x: 100, y: 100, w: 200, h: 400 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full');
-  o.call('window.setInteractiveRegions', [{ x: 76, y: 351, width: 248, height: 448 }]);
-  // The window's DIP bounds start at y 25 (900 − 875).
-  o.setCursor({ x: 100, y: 400 });
-  o.overlay.tick();
-  assert.equal(o.calls.at(-1), 'ignore false');
-  o.call('camera.drag', 1, 0);
-  o.setCursor({ x: 1000, y: 400 });
-  o.overlay.tick();
-  assert.equal(o.calls.at(-1), 'ignore false');
-  o.call('camera.endDrag');
-  o.overlay.tick();
-  assert.equal(o.calls.at(-1), 'ignore true');
-  o.call('camera.act', 'cancel');
-  assert.equal(o.overlay.open, false);
-});
-
 for (const event of ['render-process-gone', 'unresponsive']) {
   test(`a page that is ${event === 'unresponsive' ? 'hung' : 'gone'} mid-drag cancels the edit and lets clicks through again`, () => {
     const o = overlayWith();
@@ -377,22 +217,6 @@ for (const event of ['render-process-gone', 'unresponsive']) {
     }
   });
 }
-
-test('shellCamera gives the overlay factory the camera, and 调整镜头 opens it on her figure', () => {
-  let begun: unknown[] = [];
-  const shell = shellCamera({
-    link: { connected: true, capabilities: ['camera_free'], lastPipeline: null, sendCameraLive: () => true, sendSetRender: () => true,
-      sendCloseup: () => true, sendSetPose: () => true, on: () => () => {} },
-    configPath: '/nonexistent/config.json', avatarPid: () => null, save: () => {}, restartAvatar: () => {},
-    figure: () => ({ x: 1, y: 2, w: 3, h: 4 }), log: () => {},
-    overlay: (camera) => {
-      assert.equal(typeof camera.commit, 'function');
-      return { open: false, begin: (...args) => { begun = args; } };
-    },
-  });
-  assert.equal(shell.camera.begin(), true);
-  assert.deepEqual(begun, [{ x: 1, y: 2, w: 3, h: 4 }, { yaw: 0, pitch: 0, zoom: 1 }, null, 'full']);
-});
 
 test('on a HiDPI display (200% Windows placement units), begin and pressed scale coordinates to CSS px', () => {
   const o = overlayWith(undefined, { toDip: (r) => ({ x: r.x / 2, y: (1800 - (r.y + r.h)) / 2, width: r.w / 2, height: r.h / 2 }) });

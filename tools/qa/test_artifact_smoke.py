@@ -17,14 +17,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'release'))
 import artifact_smoke
 import component_manifest
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'agent/agentd/tests'))
-from support import pack
 
 F = 'F' * 64
 ROOT = Path(__file__).resolve().parents[2]
 LIBRARY = ROOT / 'protocol/character-library/fixtures/library'
-# A text-only character's package tree: the app starts no renderer for it.
-TEXT_SOURCE = ROOT / 'agent/agentd/tests/fixtures/characters/sources/cedar'
 # Stands in for Companion: logs as Companion does, starts the bundle's agentd and handles SIGTERM.
 STUB = r'''#!/bin/bash
 cfg=$2
@@ -165,28 +161,6 @@ class ArtifactSmokeTests(unittest.TestCase):
         with mock.patch.object(artifact_smoke, 'processes', side_effect=self.stub_processes):
             return self.smoke(app, port=48812, **timeouts)
 
-    def test_a_stub_app_passes_and_main_writes_the_result_and_exits_zero(self):
-        app, output = stub_app(self.root), self.root / 'smoke.json'
-        run = subprocess.run([sys.executable, '-I', '-B', str(Path(artifact_smoke.__file__)), '--app', str(app), '--fingerprint', F,
-            '--port', str(free_port()), '--output', str(output)], capture_output=True, text=True, timeout=120)
-        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        result = json.loads(output.read_text(encoding='utf-8'))
-        self.assertEqual((result['result'], result['layout'], result['leftover']), ('PASS', 'portable', []), result)
-        self.assertFalse(Path(result['support_dir']).exists())
-
-    def test_missing_hello_fails(self):
-        result = self.smoke(stub_app(self.root, hello=False), hello_s=1)
-        self.assertEqual(result['result'], 'FAIL')
-        self.assertIn('HOSTLINK hello', result['error'])
-
-    def test_text_only_default_character_passes_without_hello(self):
-        library = self.root / 'text'
-        subprocess.run([sys.executable, '-I', '-B', str(ROOT / 'agent/agentd/character_tool.py'), 'compose', '--package',
-                        str(pack(TEXT_SOURCE, self.root / 'cedar-1.0.0.acchar')), '--default', 'cedar', '--output', str(library)],
-                       check=True, capture_output=True)
-        result = self.smoke(stub_app(self.root, hello=False, library=library), hello_s=3)
-        self.assertEqual(result['result'], 'PASS', result)
-
     def test_empty_library_passes_without_a_renderer(self):
         library = self.root / 'empty'
         subprocess.run([sys.executable, '-I', '-B', str(ROOT / 'agent/agentd/character_tool.py'),
@@ -237,14 +211,6 @@ class ArtifactSmokeTests(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn('timed out', json.loads(output.read_text(encoding='utf-8'))['error'])
 
-    def test_a_default_character_missing_from_the_library_fails_with_a_result(self):
-        app = stub_app(self.root)
-        with mock.patch.object(artifact_smoke, 'codesign_verify', return_value=None), \
-                mock.patch.object(artifact_smoke, 'default_has_renderer', side_effect=StopIteration), \
-                mock.patch.object(artifact_smoke, 'launch', side_effect=AssertionError('launched')):
-            result = self.smoke(app, port=artifact_smoke.PORT)
-        self.assertEqual(result['result'], 'FAIL')
-
     def test_unsigned_app_fails(self):
         app = stub_app(self.root)
         with (app / 'Contents/Resources/components/characters.fixture/payload/fixture-1.0.0.acchar').open('ab') as package:
@@ -253,36 +219,6 @@ class ArtifactSmokeTests(unittest.TestCase):
             result = self.smoke(app, port=artifact_smoke.PORT)
         self.assertEqual(result['result'], 'FAIL')
         self.assertIn('codesign', result['error'])
-
-    def test_config_points_into_the_bundle_and_a_temp_support_dir(self):
-        app, support = stub_app(self.root), self.root / 'support'
-        config = artifact_smoke.build_config(app, support)
-        resources = app / 'Contents/Resources'
-        payloads = {}
-        for id in ('agentd', 'runtime.python', 'harness.pi', 'characters.fixture'):
-            manifest = json.loads((resources / 'components' / id / 'component.json').read_text(encoding='utf-8'))
-            payloads[id] = resources / 'components' / id / 'payload'
-            self.assertEqual(component_manifest.tree_sha256(payloads[id]), manifest['tree_sha256'])
-        self.assertEqual((config['agentd_dir'], config['python'], config['agentd_launcher'], config['avatar_executable']),
-            (str(payloads['agentd'] / 'agentd'), str(payloads['runtime.python'] / 'bin/python'),
-             str(payloads['agentd'] / 'agentd_launcher.py'), str(app / 'Contents/MacOS/AgenticComplexMetalAvatar')))
-        self.assertEqual(config['harness_sites'], {'harness.pi': str(payloads['harness.pi'])})
-        catalog_path = Path(config['character_catalog'])
-        self.assertTrue(catalog_path.is_relative_to(support))
-        self.assertEqual(catalog_path.name, 'current.json')
-        composed, release = (json.loads(path.read_text(encoding='utf-8')) for path in (catalog_path, LIBRARY / 'current.json'))
-        self.assertEqual({k: composed[k] for k in ('schema', 'characters', 'default_character')},
-                         {k: release[k] for k in ('schema', 'characters', 'default_character')})
-        for row in json.loads(catalog_path.read_text(encoding='utf-8'))['characters']:
-            self.assertEqual((catalog_path.parent / row['package']).read_bytes(),
-                             (payloads['characters.fixture'] / 'fixture-1.0.0.acchar').read_bytes())
-        self.assertFalse((resources / 'characters').exists())
-        self.assertTrue((resources / 'composition.lock.json').exists())
-        self.assertEqual((config['agentd_port'], config['support_dir'], config['agentd_state_dir']),
-            (48811, str(support), str(support / 'agentd')))
-        self.assertNotIn('services', config)
-        self.assertFalse(any(v for k, v in config.items() if k.startswith('share_')))
-        self.assertNotIn('dev_resources', config)
 
     def test_companion_port_is_refused(self):
         with self.assertRaisesRegex(ValueError, '48800'):

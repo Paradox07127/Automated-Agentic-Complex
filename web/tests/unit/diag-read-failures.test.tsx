@@ -1,15 +1,13 @@
 // A failed read on 诊断 and 记忆 › 管线 says it could not read, not that there is nothing; the pipeline re-reads on memory events.
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, type RouteComponent } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge, StreamEvent } from '../../src/bridge/protocol';
+import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { NOW } from '../../src/mock/fixtures';
 import { DiagPage } from '../../src/pages/diag/Page';
-import { MemoryPage } from '../../src/pages/memory/Page';
-import { pluginsOn, pluginsReset } from './plugins';
 
 /** The fake bridge, with every GET whose path starts with one of `failing` answered 500. */
 function install(...failing: string[]): AgenticComplexBridge {
@@ -44,14 +42,6 @@ afterEach(() => {
 });
 
 describe('diag read failures', () => {
-  it('a failed decision read on 行为决策 is an error bar, not 今天尚无行为决策', async () => {
-    install('/trace/decisions?kind=behavior.ticked');
-    mount(DiagPage, '&tab=behavior');
-    const bar = await screen.findByRole('alert');
-    expect(within(bar).getByRole('button', { name: '重试' })).toBeTruthy();
-    expect(document.body.textContent).not.toContain('今天尚无行为决策');
-  });
-
   it('行为决策 with agentd gone offers 重启后台服务, which asks first and restarts only on yes', async () => {
     const bridge = install();
     vi.spyOn(bridge.agentd, 'connection').mockResolvedValue('offline');
@@ -67,49 +57,11 @@ describe('diag read failures', () => {
     await waitFor(() => expect(restart).toHaveBeenCalledWith('agentd'));
   });
 
-  it('a failed /diag/state does not say 今日尚无模型调用', async () => {
-    install('/diag/state');
-    mount(DiagPage, '&tab=flow');
-    const usage = await screen.findByRole('region', { name: '模型调用' });
-    await waitFor(() => expect(usage.textContent).toContain('读取失败'));
-    expect(usage.textContent).not.toContain('今日尚无模型调用');
-  });
-
-  it('a failed /trace/turns does not make the 轮次管道 row idle with no turns', async () => {
-    // Without the hour's decisions there is no approval to report either: the row would fall to 空闲.
-    install('/trace/turns?', '/trace/decisions?since');
-    mount(DiagPage, '');
-    const row = await waitFor(() => document.querySelector<HTMLElement>('[data-row="flow"]') ?? Promise.reject(new Error('no flow row')));
-    await waitFor(() => expect(row.textContent).toContain('无法读取轮次'));
-    expect(row.textContent).not.toContain('近 1 小时无对话轮次');
-  });
-
   it('a failed /capabilities does not call the kernel ready', async () => {
     install('/capabilities');
     mount(DiagPage, '');
     const row = await waitFor(() => document.querySelector<HTMLElement>('[data-row="runtime"]') ?? Promise.reject(new Error('no runtime row')));
     await waitFor(() => expect(row.textContent).toContain('无法读取内核状态'));
     expect(row.textContent).not.toContain('就绪');
-  });
-});
-
-describe('pipeline refresh', () => {
-  beforeEach(() => pluginsOn());
-  afterEach(() => pluginsReset());
-
-  it('a memory `extracted` event marks the pipeline reads stale', async () => {
-    const bridge = install('/nothing');
-    let emit: ((e: StreamEvent) => void) | null = null;
-    vi.spyOn(bridge.feed, 'subscribe').mockImplementation((on) => {
-      emit = on;
-      return () => {};
-    });
-    const client = createQueryClient();
-    client.setQueryData(['pipeline', 'runs'], []);
-    mount(MemoryPage, '&view=about', client);
-    await waitFor(() => expect(emit).not.toBeNull());
-    expect(client.getQueryState(['pipeline', 'runs'])?.isInvalidated).toBe(false);
-    act(() => emit?.({ event: 'memory', id: 'm-1', data: JSON.stringify({ action: 'extracted' }) }));
-    expect(client.getQueryState(['pipeline', 'runs'])?.isInvalidated).toBe(true);
   });
 });

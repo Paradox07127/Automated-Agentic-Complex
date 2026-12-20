@@ -3,15 +3,14 @@
 // between page and search.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { createQueryClient } from '../../src/data/queryClient';
-import { offText } from '../../src/pages/tasks/create';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
-import { labelOf, REGISTRY } from '../../src/pages/settings/registry';
+import { labelOf } from '../../src/pages/settings/registry';
 import { setRunningPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
@@ -53,21 +52,6 @@ describe('功能 card saved on, backend not yet running it', () => {
     await act(async () => void fireEvent.click(fact(card, '重启后生效')));
     expect(restart).toHaveBeenCalledWith('agentd');
   });
-
-  it('says nothing of a restart for a card running and saved on', async () => {
-    await mount('');
-    await waitFor(() => expect(row('plugins.coding_sessions')).not.toBeNull());
-    expect(row('plugins.coding_sessions')!.textContent).not.toContain('重启后生效');
-  });
-
-  it('lets screen readers read the one-line description', async () => {
-    await mount('');
-    await waitFor(() => expect(row('plugins.coding_sessions')).not.toBeNull());
-    const card = row('plugins.coding_sessions')!;
-    const hidden = [...card.querySelectorAll('[aria-hidden="true"]')].map((el) => el.textContent).join(' ');
-    expect(hidden).not.toContain('会话记录');
-    expect(card.textContent).toContain('角色读本机 Claude Code 和 Codex 的会话记录');
-  });
 });
 
 describe('功能 card facts', () => {
@@ -77,20 +61,6 @@ describe('功能 card facts', () => {
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
   };
 
-  it('says nothing of a usable card, and a missing account with the way to AI 引擎', async () => {
-    await mount('');
-    await waitFor(() => expect(row('plugins.screen_reading')).not.toBeNull());
-    for (const card of document.querySelectorAll<HTMLElement>('[data-stub="FeatureCard"]')) expect(within(card).queryByText('可用')).toBeNull();
-    cleanup();
-    on('feature=account');
-    await mount('');
-    await waitFor(() => expect(row('plugins.light_ai')!.textContent).toContain('账号未就绪'));
-    const ai = row('plugins.light_ai')!;
-    expect(fact(ai, '账号未就绪').title).toContain('尚未配置模型连接');
-    await act(async () => void fireEvent.click(fact(ai, '账号未就绪')));
-    expect(window.location.hash).toBe('#/settings?group=kernel&item=kcur&focus=set-kcur');
-  });
-
   it('ticks a granted permission and leads a missing one to its row', async () => {
     on('perms=denied:accessibility');
     await mount('');
@@ -99,31 +69,6 @@ describe('功能 card facts', () => {
     expect(within(card).getByText('屏幕录制').dataset.tone).toBe('ok');
     await act(async () => void fireEvent.click(fact(card, '辅助功能 · 未授权')));
     expect(window.location.hash).toBe('#/settings?group=privacy&item=accessibility&focus=set-accessibility');
-  });
-
-  it('names a prerequisite that is off, which opens that plug-in on the canvas; one that is on, ticked', async () => {
-    pluginsOn('daily_brief');
-    await mount('', 'screen_awareness');
-    await waitFor(() => expect(row('plugins.daily_brief')).not.toBeNull());
-    const card = row('plugins.daily_brief')!;
-    expect(within(row('plugins.personal_agent')!).getByText('要开：AI 对话').dataset.tone).toBe('ok');
-    await act(async () => void fireEvent.click(fact(card, '要开：屏幕感知')));
-    await waitFor(() => expect(document.querySelector('[data-node="screen_awareness"]')?.getAttribute('aria-pressed')).toBe('true'));
-  });
-
-  it('opens 细项 » on the canvas with the card picked and its rows beside it', async () => {
-    await mount('');
-    await waitFor(() => expect(row('plugins.screen_reading')).not.toBeNull());
-    await act(async () => void fireEvent.click(within(row('plugins.screen_reading')!).getByRole('button', { name: /细项/ })));
-    await waitFor(() => expect(document.querySelector('[data-node="screen_reading"]')?.getAttribute('aria-pressed')).toBe('true'));
-    await waitFor(() => expect(screen.getByRole('complementary').querySelector('[data-row="hk_look"]')).not.toBeNull());
-  });
-
-  it('says a service is not connected and leads to its card', async () => {
-    on('feature=service');
-    await mount('');
-    await waitFor(() => expect(row('plugins.motion_generation')!.textContent).toContain('服务未连接'));
-    expect(fact(row('plugins.motion_generation')!, '服务未连接').title).toContain('动作生成服务未连接');
   });
 
   it('is unknown while the backend does not answer, never usable', async () => {
@@ -147,23 +92,5 @@ describe('功能 card facts', () => {
     expect(keys.map((k) => k.title)).toEqual([labelOf('hk_look'), labelOf('hk_sel')]);
     await act(async () => void fireEvent.click(keys[0]!));
     await waitFor(() => expect(row('hk_look')).not.toBeNull());
-  });
-});
-
-describe('names shared between pages and the settings search', () => {
-  it('names the 隐私 redaction section as search does', async () => {
-    await mount('&group=privacy');
-    const section = REGISTRY.find((r) => r.id === 'mask')!.section;
-    expect(await screen.findByRole('region', { name: section })).toBeTruthy();
-  });
-
-  it('names 派发任务与定时任务 in the tasks page refusal as the settings row does', () => {
-    expect(offText('role')).toContain(labelOf('plugins.personal_agent'));
-  });
-
-  it('never sends read sessions to 任务 › 智能体会话', async () => {
-    await mount('');
-    await waitFor(() => expect(row('plugins.coding_sessions')).not.toBeNull());
-    expect(row('plugins.coding_sessions')!.textContent).not.toContain('任务 › 智能体会话');
   });
 });

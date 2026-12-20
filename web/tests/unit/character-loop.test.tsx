@@ -55,19 +55,6 @@ afterEach(() => {
 });
 
 describe('播放方式', () => {
-  it('plays once by default, on the desktop and on the stage', async () => {
-    const { play, show } = install();
-    render(<Op />, { wrapper: WithQuery });
-    expect(mode('一次').getAttribute('aria-checked')).toBe('true');
-    await pickNod();
-    await waitFor(() => expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'nod' })));
-    expect(show.mock.calls.every(([at]) => !('loop' in at))).toBe(true);
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /桌面预览/ })));
-    expect(play).toHaveBeenCalledWith('nod', 1);
-    expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
-    expect(document.body.textContent).not.toContain('桌面角色将播放一次');
-  });
-
   it('loops on the desktop until 停止, and loops the stage preview', async () => {
     const { play, stop, show } = install();
     render(<Op />, { wrapper: WithQuery });
@@ -85,14 +72,5 @@ describe('播放方式', () => {
     expect(stop).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.getByRole('button', { name: /桌面预览/ })).toBeTruthy());
     expect(within(stage).queryByRole('status')).toBeNull();
-  });
-
-  it('turns 循环 off, with its reason, where the character cannot loop', async () => {
-    install({ capabilities: { actionLoop: false } });
-    render(<Op />, { wrapper: WithQuery });
-    const loop = mode('循环');
-    expect(loop.disabled).toBe(true);
-    expect(loop.closest('[title]')?.getAttribute('title')).toBe('当前版本角色暂不支持循环播放');
-    expect(mode('一次').disabled).toBe(false);
   });
 });

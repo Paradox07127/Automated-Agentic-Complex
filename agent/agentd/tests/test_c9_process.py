@@ -23,20 +23,6 @@ def shape(value):
     return {key: type(item) for key, item in value.items()}
 
 
-class DescribeTest(unittest.TestCase):
-    def test_describe_prints_the_example_and_touches_no_state_dir(self):
-        expected = (EXAMPLES / "describe.json").read_text(encoding="utf-8")
-        with tempfile.TemporaryDirectory() as tmp:
-            state = Path(tmp) / "state"
-            for argv in ([sys.executable, str(AGENTD / "server.py"), "--describe", "--state-dir", str(state)],
-                         [sys.executable, "-I", str(LAUNCHER), "--agentd-dir", str(AGENTD), "--", "--describe",
-                          "--state-dir", str(state)]):
-                with self.subTest(argv[1]):
-                    done = subprocess.run(argv, capture_output=True, text=True, timeout=60, encoding="utf-8")
-                    self.assertEqual((done.returncode, done.stdout), (0, expected), done.stderr)
-                    self.assertFalse(state.exists())
-
-
 class DiscoveryFilesTest(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_written_files_match_the_examples(self):

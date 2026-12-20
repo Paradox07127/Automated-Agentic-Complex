@@ -75,6 +75,7 @@ class ServerExitTest(unittest.TestCase):
         self.addCleanup(log.close)
         proc = subprocess.Popen(self.command(port), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                                 cwd=self.tmp)
+        self.addCleanup(proc.wait)
         self.addCleanup(proc.kill)
         url = f'http://127.0.0.1:{port}'
         deadline = time.monotonic() + 120
@@ -127,11 +128,11 @@ class RecordingSidecar(BaseHTTPRequestHandler):
 class ServerPunctuationTest(unittest.TestCase):
     setUp, command = ServerExitTest.setUp, ServerExitTest.command
 
-    def texts_sent(self, text, prompt, stream):
+    def texts_sent(self, text, prompt):
         """The texts gsv_server asks its sidecar for in one /tts: the prompt's, then the first segment's."""
         RecordingSidecar.prompt, RecordingSidecar.texts = prompt, []
         sidecar = ThreadingHTTPServer(('127.0.0.1', 0), RecordingSidecar)
-        threading.Thread(target=sidecar.serve_forever, daemon=True).start()
+        threading.Thread(target=sidecar.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True).start()
         self.addCleanup(sidecar.server_close)
         self.addCleanup(sidecar.shutdown)
         reference = self.tmp / 'reference.wav'
@@ -147,7 +148,7 @@ class ServerPunctuationTest(unittest.TestCase):
         self.addCleanup(proc.wait)
         self.addCleanup(proc.kill)
         body = json.dumps({'text': text, 'text_lang': 'zh', 'ref_audio_path': str(reference), 'prompt_text': prompt,
-                           'prompt_lang': 'zh', 'stream': stream}).encode()
+                           'prompt_lang': 'zh', 'stream': True}).encode()
         deadline = time.monotonic() + 120
         while len(RecordingSidecar.texts) < 2:
             self.assertIsNone(proc.poll(), (self.tmp / 'server.log').read_text('utf-8', 'replace')[-3000:])
@@ -158,11 +159,8 @@ class ServerPunctuationTest(unittest.TestCase):
                 time.sleep(0.2)
         return RecordingSidecar.texts[:2]
 
-    def test_prompt_and_segment_end_in_a_mark_and_a_short_first_clause_gets_one_before(self):
-        self.assertEqual(self.texts_sent('OK，我明白了', '我要留在主祭坛', False), ['我要留在主祭坛。', '。OK，我明白了。'])
-
-    def test_streaming_segments_get_the_same_marks(self):
-        self.assertEqual(self.texts_sent('好，那我们开始吧', '参考文本。', True), ['参考文本。', '。好，那我们开始吧。'])
+    def test_streaming_marks_a_short_first_clause_and_an_unpunctuated_prompt(self):
+        self.assertEqual(self.texts_sent('好，那我们开始吧', '参考文本'), ['参考文本。', '。好，那我们开始吧。'])
 
 
 if __name__ == '__main__':

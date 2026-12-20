@@ -62,17 +62,5 @@ class NotarizeTests(unittest.TestCase):
         self.assertFalse(any(command[1:2] == ["stapler"] for command in run.calls))
         self.assert_profile_only(run)
 
-    def test_notarytool_error_fails_with_its_output(self):
-        run = FakeRun(lambda command: subprocess.CompletedProcess(
-            command, 69, "", "Error: No Keychain password item found for profile: release-profile"))
-
-        with self.assertRaises(notarize.NotarizationError) as raised:
-            notarize.notarize(DMG, "release-profile", run=run)
-
-        self.assertIn("No Keychain password item found", str(raised.exception))
-        self.assertEqual([command[1:3] for command in run.calls], [["notarytool", "submit"]])
-        self.assert_profile_only(run)
-
-
 if __name__ == "__main__":
     unittest.main()

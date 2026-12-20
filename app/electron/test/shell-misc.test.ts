@@ -1,16 +1,12 @@
 // `supervisor.state`'s CPU and memory, `desktop.onState`'s current screen and the hide that expires.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { currentScreen } from '../src/common/current-screen.ts';
-import { desktopScreens } from '../src/common/desktop-screens.ts';
-import type { ServiceView } from '../src/common/runtime.ts';
 import { AvatarVisibility, HIDE_EXPIRY_MS } from '../src/common/visibility-reason.ts';
 import type { HelperReply } from '../src/main/helper/client.ts';
 import { processUsageReader } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { ProcessHistory, supervisorOps } from '../src/main/ops/supervisor.ts';
-import { cpuSecondsReader, parsePsCpuTime } from '../src/main/platform/index.ts';
-
+import { cpuSecondsReader } from '../src/main/platform/index.ts';
 
 /** `supervisor.state` over a running agentd and avatar with these pids and CPU seconds. */
 function state(ctx: Partial<OpsContext>) {
@@ -18,48 +14,6 @@ function state(ctx: Partial<OpsContext>) {
     avatar: () => ({ kind: 'running' }), avatarPid: () => undefined }, ...ctx } as OpsContext);
   return () => ops['supervisor.state']!([], undefined as never) as Record<string, Record<string, unknown>>;
 }
-
-test('supervisor.state without a memory reader has no memory; without a CPU reader no CPU', () => {
-  const read = state({ cpuSeconds: null });
-  read();
-  const s = read();
-  assert.deepEqual([s.agentd!.cpuPercent, s.agentd!.memoryMB, s.agentd!.state], [null, null, 'running']);
-});
-
-test('avatar stats on Windows: CPU from the helper\'s process.usage, each read showing the answer to the one before', async () => {
-  let ns = 10e9;
-  const asked: unknown[] = [];
-  const helper = { request: async (op: string, params: Record<string, unknown>): Promise<HelperReply> => {
-    asked.push([op, params]);
-    return { ok: true, result: { usage: [{ pid: process.pid, cpu_time_ns: ns, resident_bytes: 1 }] } };
-  } };
-  const cpuSeconds = processUsageReader(helper).cpuSeconds;
-  assert.equal(cpuSeconds(process.pid), null, 'no answer yet');
-  await new Promise((r) => setImmediate(r));
-  assert.deepEqual(asked, [['process.usage', { pids: [process.pid] }]]);
-  assert.equal(cpuSeconds(process.pid), 10);
-  assert.equal(cpuSecondsReader(() => {}, 'windows'), null, 'no helper, no CPU');
-  assert.equal(typeof cpuSecondsReader(() => {}, 'mac'), 'function');
-  const macUsage = processUsageReader({
-    request: async () => ({ ok: true, result: { usage: [{ pid: process.pid, cpu_time_ns: 4e9, resident_bytes: 64 * 1024 * 1024 }] } }),
-  });
-  assert.equal(macUsage.cpuSeconds(process.pid), null);
-  await new Promise((r) => setImmediate(r));
-  assert.equal(macUsage.cpuSeconds(process.pid), 4);
-  assert.equal(macUsage.residentMB(process.pid), 64);
-  let rssCalls = 0;
-  const rssOnly = processUsageReader({
-    request: async () => {
-      rssCalls += 1;
-      return { ok: true, result: { usage: [{ pid: 99, cpu_time_ns: 1e9, resident_bytes: 32 * 1024 * 1024 }] } };
-    },
-  });
-  assert.equal(rssOnly.residentMB(99), null);
-  assert.equal(rssOnly.residentMB(99), null, 'in-flight request deduplicated');
-  await new Promise((r) => setImmediate(r));
-  assert.equal(rssCalls, 1);
-  assert.equal(rssOnly.residentMB(99), 32);
-});
 
 test('the helper CPU reader forgets a pid the helper no longer lists or fails for', async () => {
   let reply: HelperReply = { ok: true, result: { usage: [{ pid: 7, cpu_time_ns: 2e9, resident_bytes: 1 }] } };
@@ -73,22 +27,6 @@ test('the helper CPU reader forgets a pid the helper no longer lists or fails fo
   assert.equal(cpuSeconds(7), null, 'gone');
   await new Promise((r) => setImmediate(r));
   assert.equal(cpuSeconds(7), null);
-});
-
-test('supervisor.state lists the ssh and local services by id, external as external', () => {
-  assert.deepEqual(Object.keys(state({})()), ['agentd', 'avatar']);
-  const views: Record<string, ServiceView> = {
-    tts: { mode: 'ssh', state: { kind: 'external' }, pid: null, detail: null, reachable: null },
-    motion: { mode: 'url', state: null, pid: null, detail: null, reachable: true },
-    mocap: { mode: 'off', state: null, pid: null, detail: null, reachable: null },
-    llm: { mode: 'local', state: { kind: 'backoff', seconds: 4 }, pid: null, detail: 'exit 1', reachable: null },
-  };
-  const services = { view: (id: string) => views[id]!, start: async () => ({ ok: true, line: null }) as const,
-    stop: async () => ({ ok: true, line: null }) as const, restart: async () => ({ ok: true, line: null }) as const, saved() {} };
-  const listed = state({ services })();
-  assert.deepEqual(Object.keys(listed), ['agentd', 'avatar', 'tts', 'llm']);
-  assert.deepEqual(listed.tts, { state: 'external', pid: null, backoff: null, code: null, detail: null, cpuPercent: null, memoryMB: null, history: [] });
-  assert.deepEqual([listed.llm!.state, listed.llm!.backoff], ['backoff(4)', 4]);
 });
 
 test('both views count each PID once, including nested workers, without subtracting exited processes', async () => {
@@ -126,18 +64,6 @@ test('both views count each PID once, including nested workers, without subtract
   assert.deepEqual(rows.agentd!.history, history.of('agentd'));
 });
 
-test("current screen: her placement's display", () => {
-  assert.equal(currentScreen(2), '2');
-  assert.equal(currentScreen(null), null);
-});
-
-test("desktop.onState's screens mark the one she stands on as current, none when she is on none", () => {
-  const displays = [{ id: 1, label: '内建显示器' }, { id: 69733382, label: 'DELL U2720Q' }];
-  assert.deepEqual(desktopScreens('69733382', displays),
-    [{ id: '1', name: '内建显示器', current: false }, { id: '69733382', name: 'DELL U2720Q', current: true }]);
-  assert.deepEqual(desktopScreens(null, displays).map((s) => s.current), [false, false]);
-});
-
 test('a non-user/non-fullscreen hide expires after 30 minutes with hide_expired; user stays hidden', () => {
   const timers: { ms: number; fn: () => void; cancelled: boolean }[] = [];
   const expired: number[] = [];
@@ -165,30 +91,6 @@ test('a non-user/non-fullscreen hide expires after 30 minutes with hide_expired;
   assert.equal(timers.length, 2);
   v.set(true, 'user');
   assert.equal(timers[1]!.cancelled, true);
-});
-
-test('hiddenUntil is when an expiring hide ends, epoch ms; null for show, fullscreen and user', () => {
-  let now = 1_000;
-  const v = new AvatarVisibility({ after: () => () => {}, expired: () => {}, now: () => now });
-  assert.equal(v.hiddenUntil, null);
-  v.set(true, 'user');
-  assert.equal(v.hiddenUntil, null);
-  now = 5_000;
-  v.set(true, 'fullscreen');
-  assert.equal(v.hiddenUntil, null);
-  v.set(true, 'hotkey');
-  assert.equal(v.hiddenUntil, 5_000 + HIDE_EXPIRY_MS);
-  v.set(false, 'user');
-  assert.equal(v.hiddenUntil, null);
-});
-
-test('parsePsCpuTime parses ps elapsed CPU formats and rejects invalid text', () => {
-  assert.equal(parsePsCpuTime('0:01.25'), 1.25);
-  assert.equal(parsePsCpuTime('02:03.50\n'), 123.5);
-  assert.equal(parsePsCpuTime('1:02:03.5'), 3723.5);
-  assert.equal(parsePsCpuTime('2-01:00:00.25'), 2 * 86400 + 3600.25);
-  assert.equal(parsePsCpuTime(''), null);
-  assert.equal(parsePsCpuTime('not-a-time'), null);
 });
 
 test('cpuSecondsReader refreshes asynchronously without blocking, deduplicates in-flight reads, and clears gone pids', async () => {

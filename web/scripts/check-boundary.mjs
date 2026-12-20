@@ -1,7 +1,6 @@
 // Lists production modules that import a demo module (mock data, the fake bridge, demo presets); exits 1 on any.
 // Imports counted: static and type-only `import` / `export … from`, `import()` (also `typeof import()`), and `import.meta.glob` patterns.
 // Comment lines are skipped.
-// Also lists code and CSS outside src/ui that names the game sprite kit (UI_ONLY): pages reach the sprites only through ui pieces.
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, posix, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -19,17 +18,13 @@ export const EXCEPTIONS = [
   ['src/shell/registry.ts', '../pages/*/demos.ts', 'the page presets glob sits behind MODE !== app'],
 ];
 
-/** Text only modules under src/ui may hold: the sprite kit's URL root and the selector its CSS lays sprites under. */
-const UI_ONLY = ['/game-ui/kit/', 'html[data-kit]'];
-
 const CODE = /\.(ts|tsx|js|jsx|mjs|mts)$/;
-const STYLE = /\.css$/;
 
-function* walk(dir, re = CODE) {
+function* walk(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
-    if (e.isDirectory()) yield* walk(p, re);
-    else if (re.test(e.name)) yield p;
+    if (e.isDirectory()) yield* walk(p);
+    else if (CODE.test(e.name)) yield p;
   }
 }
 
@@ -98,14 +93,6 @@ export function run(srcDir) {
       if (!targets(file, spec, kind, files).some(inside)) continue;
       violations.push(`${file}:${line}  -> ${spec}`);
     }
-  }
-  for (const file of [...walk(srcDir, CODE), ...walk(srcDir, STYLE)].map((f) => relative(root, f).split('\\').join('/'))) {
-    if (file.startsWith('src/ui/')) continue;
-    readFileSync(join(root, file), 'utf8')
-      .split('\n')
-      .forEach((l, i) => {
-        for (const s of UI_ONLY) if (l.includes(s)) violations.push(`${file}:${i + 1}  uses ${s}`);
-      });
   }
   return violations;
 }

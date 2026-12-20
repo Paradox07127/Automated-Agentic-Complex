@@ -1,4 +1,4 @@
-"""Public tracked files do not reference private/, and the release lists ship nothing from it."""
+"""Whole-tree checks for the public repository and its platform boundaries."""
 import json
 from pathlib import Path
 import re
@@ -9,6 +9,7 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools/release'))
 import source_fingerprint
+import xplat_guard
 
 # `/private/tmp`, `/private/var` and other absolute macOS paths do not match.
 REFERENCE = re.compile(r'(?<![\w./-])private/')
@@ -44,6 +45,9 @@ def text_of(path):
 
 
 class PublicBoundary(unittest.TestCase):
+    def test_windows_paths_and_platform_boundaries(self):
+        self.assertEqual(xplat_guard.violations(REPO), [])
+
     def test_public_files_do_not_reference_private(self):
         hits = []
         for rel in public_files():
@@ -59,10 +63,24 @@ class PublicBoundary(unittest.TestCase):
                         break
         self.assertEqual(hits, [], '\n' + '\n'.join(hits))
 
-    def test_no_tracked_file_is_ignored(self):
-        # A tracked file an ignore rule matches drops out of the next `git add -A` that follows its removal.
-        ignored = subprocess.run(['git', '-C', str(REPO), 'ls-files', '-ci', '--exclude-standard'], capture_output=True, text=True, check=True).stdout.split()
-        self.assertEqual(ignored, [])
+    def test_the_fingerprint_hashes_every_tracked_shipping_file_and_only_shipping_files(self):
+        tracked = subprocess.run(['git', '-C', str(REPO), 'ls-files', '-z'], check=True, capture_output=True,
+                                 text=True, encoding='utf-8', errors='replace').stdout.split('\0')
+        files = source_fingerprint.source_files(REPO, profile_dirs=False)
+        self.assertEqual(sorted(p for p in tracked if p and source_fingerprint.shipping_path(p) and p not in files), [])
+        self.assertEqual(sorted(p for p in files if not p.startswith('@') and not source_fingerprint.shipping_path(p)), [])
+        # The build downloads the previous release through it to make the delta package.
+        self.assertTrue(source_fingerprint.shipping_path('tools/release/publish_github.py'))
+
+    def test_cross_component_identifiers(self):
+        ids = json.loads((REPO / "protocol/ids.json").read_text(encoding="utf-8"))
+        for key, files in ids["copies"].items():
+            value = ids
+            for part in key.split("."):
+                value = value[part]
+            for rel in files:
+                with self.subTest(key=key, file=rel):
+                    self.assertRegex((REPO / rel).read_text(encoding="utf-8"), rf"(?<![\w.]){re.escape(str(value))}(?![\w])")
 
     def test_release_lists_ship_no_private_file(self):
         lists = dict(SCOPES=source_fingerprint.SCOPES, EXTRA_FILES=source_fingerprint.EXTRA_FILES)

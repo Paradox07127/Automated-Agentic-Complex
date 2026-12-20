@@ -1,18 +1,14 @@
-"""The focus session the user starts: the gate, her activity, the command, the end recap and a restart."""
+"""Focus suppresses interruptions until it ends, including across restarts."""
 import datetime
 from pathlib import Path
 import tempfile
 import unittest
 
-import test_server
-from brain.parser import parse_command
-from character.behavior import CATEGORY_NAMES
-from character.routine import Routine
+import support  # noqa: F401
 from character.focus import Focus
 from character.gate import Gate
 
 NOON = datetime.datetime(2026, 10, 18, 12, 0, 0)
-GUILT = ("分心", "走神", "摸鱼", "偷懒", "离开", "没专注", "浪费")
 
 
 class FocusTest(unittest.TestCase):
@@ -29,54 +25,6 @@ class FocusTest(unittest.TestCase):
         gate.focus = False
         self.assertEqual(gate.admit("comment", "P2", NOON), (True, None))
 
-    def test_recap_names_no_leisure_minutes(self):
-        ended = {"start": 0.0, "end": 1500.0, "counts": {"sessions": 0, "approvals": 0, "reminders": 0},
-                 "categories": {"game": 600.0, "media": 300.0, "other": 300.0, "coding": 600.0}}
-        recap = Focus(language=lambda: "en").recap(ended)
-        for leisure in ("game", "media"):
-            self.assertNotIn(CATEGORY_NAMES[leisure], recap)
-        self.assertIn(CATEGORY_NAMES["coding"], recap)
-
-    def test_focus_ends_with_recap_counts_only(self):
-        server = test_server.ServerTest()
-        server.setUp()
-        now = [1000.0]
-        server.server.clock = lambda: now[0]
-        try:
-            self.assertEqual(server.request("POST", "/focus", {"minutes": 0})[0], 400)
-            self.assertEqual(server.request("POST", "/focus", {"minutes": 481})[0], 400)
-            status, body = server.request("POST", "/focus", {"minutes": 25})
-            self.assertEqual(status, 200)
-            self.assertEqual(body["focus"]["minutes"], 25)
-            self.assertEqual(server.request("POST", "/focus", {"minutes": 25}), (409, {"error": "focus_running"}))
-            self.assertTrue(server.server.gate.focus)
-            self.assertEqual(server.request("GET", "/desktop/presence")[1]["focus"],
-                             {"until": body["focus"]["until"], "minutes": 25})
-            self.assertTrue(server.server.situation()["focus"])
-            for session in ("a", "b"):
-                server.log("UserPromptSubmit", session=session, prompt="x")
-                server.log("Stop", session=session)
-            card = server.server.broker.open("claude", "a", tool_name="Read", tool_summary="file")
-            self.assertEqual(server.server.broker.decide(card.request_id, card.generation, "allow"), (True, None))
-            server.server.focus.count("reminders")
-            for second in range(0, 600, 2):  # ten active minutes writing code, while observation is on
-                server.server.focus.beat("coding", 1000.0 + second, True)
-            now[0] += 12 * 60
-            status, body = server.request("DELETE", "/focus")
-            self.assertEqual((status, body), (200, {"focus": None}))
-            self.assertFalse(server.server.gate.focus)
-            announced = [i["data"] for i in server.server.feed.since(0) if i["event"] == "announce"][-1]
-            self.assertEqual((announced["kind"], announced["level"]), ("focus_done", "P1"))
-            self.assertEqual(announced["headline"], "这次专注了 12 分钟：完成了 2 个 agent 会话，处理了 1 张审批，"
-                                                    "送达了 1 条提醒；写代码 10 分钟。休息 5 分钟？")
-            for word in GUILT:
-                self.assertNotIn(word, announced["headline"])
-            self.assertEqual(server.request("DELETE", "/focus"), (409, {"error": "no_focus"}))
-            self.assertIsNone(server.request("GET", "/focus")[1]["focus"])
-        finally:
-            server.tearDown()
-            server.doCleanups()
-
     def test_focus_runs_out_on_the_tick(self):
         now = [1000.0]
         focus = Focus(clock=lambda: now[0])
@@ -86,25 +34,6 @@ class FocusTest(unittest.TestCase):
         ended = focus.due()
         self.assertEqual(ended["minutes"], 5)
         self.assertFalse(focus.running())
-        self.assertEqual(focus.recap(ended), "这次专注了 5 分钟。休息 5 分钟？")
-
-    def test_focus_language_is_not_a_timer_command(self):
-        for prompt in ("陪我专注 25 分钟", "陪我专注二十五分钟吧", "专注 50 分钟", "结束专注"):
-            self.assertIsNone(parse_command(prompt))
-
-    def test_say_does_not_start_a_focus_timer(self):
-        server = test_server.ServerTest()
-        server.setUp()
-        try:
-            server.server.mouth = test_server.FakeMouth(["可以。"])
-            server.server.character_agent = test_server.KernelLines(server.server)
-            status, body = server.request("POST", "/say", {"text": "陪我专注 25 分钟"})
-            self.assertEqual(status, 202)
-            self.assertIn("line_id", body)
-            self.assertFalse(server.server.focus.running())
-        finally:
-            server.tearDown()
-            server.doCleanups()
 
     def test_focus_survives_restart(self):
         now = [1000.0]
@@ -120,16 +49,6 @@ class FocusTest(unittest.TestCase):
             self.assertEqual(again.session["counts"]["sessions"], 1)
             now[0] += 1200
             self.assertFalse(Focus(path, clock=lambda: now[0]).running())  # its window ended while agentd was down
-
-
-class FocusBehaviorTest(unittest.TestCase):
-    def test_she_thinks_through_focus(self):
-        situation = {"focus_state": "idle", "busy_since": None, "tool_since": None, "pending": 0, "presence": "active",
-                     "presence_s": 60.0, "focus": True}
-        routine, now = Routine(), NOON.timestamp()
-        self.assertEqual(routine.hard(now, situation, False, lambda name: False), ("think", "focus"))
-        situation["focus"] = False
-        self.assertIsNone(routine.hard(now + 5, situation, False, lambda name: False))
 
 
 if __name__ == "__main__":

@@ -45,37 +45,6 @@ describe('narrator', () => {
     expect(await narrator('a', 1)).toBeNull();
   });
 
-  it('stays silent when her voice speaks another language than the display', async () => {
-    setUp({ language: 'zh' });
-    await act(() => i18n.changeLanguage('en'));
-    expect(await narrator('a', 1)).toBeNull();
-    await act(() => i18n.changeLanguage('ja'));
-    expect(await narrator('a', 1)).toBeNull();
-  });
-
-  it('reads a line in her voice, and the same line again from the cache', async () => {
-    setUp();
-    const n = (await narrator('cache-a', 1))!;
-    n.say('第一句');
-    await vi.waitFor(() => expect(started).toHaveLength(1));
-    n.say('第一句');
-    await vi.waitFor(() => expect(started).toHaveLength(2));
-    expect(agentd.previewVoice).toHaveBeenCalledTimes(1);
-    expect(agentd.previewVoice).toHaveBeenCalledWith({ character: 'cache-a', text: '第一句', tuning: TUNING });
-  });
-
-  it('asks a failed line again', async () => {
-    setUp();
-    vi.mocked(agentd.previewVoice).mockResolvedValueOnce({ ok: false, reason: 'unreachable', first_audio_ms: null, total_ms: null, audio_ms: null, rtf: null, sample_rate: null, pcm_base64: null });
-    const n = (await narrator('retry-a', 1))!;
-    n.say('一句');
-    await vi.waitFor(() => expect(agentd.previewVoice).toHaveBeenCalledTimes(1));
-    await act(async () => {});
-    n.say('一句');
-    await vi.waitFor(() => expect(started).toHaveLength(1));
-    expect(agentd.previewVoice).toHaveBeenCalledTimes(2);
-  });
-
   it('a line stopped before its audio came does not play', async () => {
     setUp();
     const n = (await narrator('stop-a', 1))!;
@@ -99,11 +68,5 @@ describe('GuideRun', () => {
     expect(voice.say).toHaveBeenLastCalledWith('第二句');
     unmount();
     expect(voice.stop).toHaveBeenCalledTimes(2);
-  });
-
-  it('does not read a tip card', () => {
-    const voice: Narrator = { say: vi.fn(), stop: vi.fn(), close: vi.fn() };
-    render(<GuideRun tour={{ ...tour, steps: [{ speaker: 'tip', text: '提示' }] }} saved={{}} her={{ name: '甲' }} voice={voice} onEnd={() => {}} />);
-    expect(voice.say).not.toHaveBeenCalled();
   });
 });

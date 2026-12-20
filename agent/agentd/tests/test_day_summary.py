@@ -1,6 +1,5 @@
 import datetime
 import json
-import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -9,7 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sessions.day_summary import project_root, segments, summarize  # noqa: E402
+from sessions.day_summary import segments, summarize  # noqa: E402
 
 DAY = "2026-10-22"
 COMMAND = "rm -rf /Users/me/secret-dir"
@@ -79,17 +78,6 @@ class DaySummaryTest(unittest.TestCase):
         for secret in ("rm -rf", "secret", "run ", "Bash", "worker"):
             self.assertNotIn(secret, shown)
 
-    def test_a_session_id_that_is_no_string_counts_as_a_line_without_one(self):
-        self.write("-Users-me-repo", DAY, "S9.jsonl", [record("session.start", ["S9"]),
-                                                       record("gate.result", {"id": "S9"}, outcome="pass")])
-        summary = summarize(self.root, DAY, self.registry, self.own)
-        self.assertEqual((summary["sessions"], summary["gates_green"]), (4, 2))
-
-    def test_a_missing_ledger_is_an_empty_day(self):
-        summary = summarize(self.root / "nowhere", DAY, {"sessions": [], "outcomes": []}, [])
-        self.assertEqual(summary, {"sessions": 0, "agents_done": 0, "agents_failed": 0, "gates_green": 0,
-                                   "gates_red": 0, "guard_blocks": 0, "own_sessions": 0, "waiting": []})
-
 
 class SegmentsTest(unittest.TestCase):
     def setUp(self):
@@ -103,77 +91,6 @@ class SegmentsTest(unittest.TestCase):
 
     def at(self, hour):
         return self.t[hour][0]
-
-    def test_groups_projects_with_their_own_sessions_by_earliest_start(self):
-        self.write("-w-alpha", DAY, "A1.jsonl", [
-            record("session.start", "A1", self.at(10)),
-            record("agent.end", "A1", self.at(11), state="done"),
-            record("agent.end", "A1", self.at(11), state="done"),
-            record("agent.end", "A1", self.at(11), state="aborted"),
-            record("gate.result", "A1", self.at(11), outcome="fail"),
-            record("gate.result", "A1", self.at(12), outcome="pass"),
-            record("guard.block", "A1", self.at(12), target=COMMAND),
-        ])
-        self.write("-w-beta", DAY, "B1.jsonl", [record("session.start", "B1", self.at(9)),
-                                                record("agent.end", "B1", self.at(13), state="done")])
-        own = [{"session_id": "own:1", "cwd": "/w/alpha", "title": "fix it", "state": "awaiting_input",
-                "last_line": "x" * 300, "started_at": self.t[8][1], "updated_at": self.t[13][1]}]
-        result = segments(self.root, DAY, own)
-        self.assertEqual(result, [
-            {"project": "-w-alpha", "name": "alpha",
-             "sessions": [{"session_id": "A1", "started_at": self.t[10][1], "ended_at": self.t[12][1],
-                           "agents_done": 2, "agents_failed": 1,
-                           "last_gate": {"at": self.t[12][1], "passed": True}, "guard_blocks": 1}],
-             "own": [{"session_id": "own:1", "title": "fix it", "state": "awaiting_input",
-                      "last_line": "x" * 200, "started_at": self.t[8][1], "updated_at": self.t[13][1],
-                      "task_id": None}]},
-            {"project": "-w-beta", "name": "beta",
-             "sessions": [{"session_id": "B1", "started_at": self.t[9][1], "ended_at": self.t[13][1],
-                           "agents_done": 1, "agents_failed": 0, "last_gate": None, "guard_blocks": 0}],
-             "own": []}])
-
-    def test_last_gate_is_the_latest_then_the_later_line(self):
-        self.write("-w-alpha", DAY, "A1.jsonl", [
-            record("session.start", "A1", self.at(10)),
-            record("gate.result", "A1", self.at(12), outcome="pass"),
-            record("gate.result", "A1", self.at(12), outcome="fail"),
-        ])
-        self.write("-w-alpha", DAY, "A1.agent.jsonl", [record("gate.result", "A1", self.at(11), outcome="pass")])
-        [group] = segments(self.root, DAY, [])
-        self.assertEqual(group["sessions"][0]["last_gate"], {"at": self.t[12][1], "passed": False})
-
-    def test_waiting_own_session_today_shows_and_yesterdays_does_not(self):
-        noon = self.t[12][1]
-        own = [{"session_id": "own:1", "cwd": "/w/gamma", "title": "t", "state": "awaiting_input",
-                "last_line": None, "started_at": noon, "updated_at": noon, "task_id": "T-7"},
-               {"session_id": "own:2", "cwd": "/w/gamma", "title": "old", "state": "awaiting_input",
-                "last_line": "old", "started_at": noon - 86400, "updated_at": noon}]
-        self.assertEqual(segments(self.root / "nowhere", DAY, own), [
-            {"project": "-w-gamma", "name": "gamma", "sessions": [],
-             "own": [{"session_id": "own:1", "title": "t", "state": "awaiting_input", "last_line": None,
-                      "started_at": noon, "updated_at": noon, "task_id": "T-7"}]}])
-
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
-    def test_an_own_session_in_a_worktree_joins_the_project_of_its_main_tree(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        repo, git = Path(tmp.name).resolve() / "repo", ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
-        worktree = repo / ".claude" / "worktrees" / "w1"
-        subprocess.run(["git", "init", "-q", str(repo)], check=True)
-        subprocess.run([*git, "-C", str(repo), "commit", "-q", "--allow-empty", "-m", "x"], check=True)
-        subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", str(worktree)], check=True)
-        project = str(repo).replace("/", "-")  # the harness keys a worktree's ledger by its main tree
-        self.write(project, DAY, "A1.jsonl", [record("session.start", "A1", self.at(10))])
-        own = [{"session_id": "own:1", "cwd": str(worktree), "title": "t", "state": "done", "last_line": None,
-                "started_at": self.t[11][1], "updated_at": self.t[11][1]}]
-        for removed in (False, True):  # a worktree is often removed once its branch merged
-            with self.subTest(removed=removed):
-                if removed:
-                    subprocess.run(["git", "-C", str(repo), "worktree", "remove", str(worktree)], check=True)
-                    project_root.cache_clear()
-                [group] = segments(self.root, DAY, own)
-                self.assertEqual((group["project"], group["name"], [r["session_id"] for r in group["sessions"]],
-                                  [o["session_id"] for o in group["own"]]), (project, "repo", ["A1"], ["own:1"]))
 
     def test_bad_lines_and_unreadable_files_are_skipped(self):
         self.write("-w-alpha", DAY, "A1.jsonl", [

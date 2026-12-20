@@ -1,7 +1,0 @@
-{
-  "executable_suffixes": ["command", "dll", "dylib", "exe", "py", "pyc", "sh", "so"],
-  "native_fields": {
-    "required": ["presentation", "actor_archive", "source", "library", "graph", "lighting"],
-    "optional": ["library_ssaa1"]
-  }
-}

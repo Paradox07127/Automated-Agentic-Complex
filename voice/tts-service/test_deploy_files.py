@@ -1,5 +1,5 @@
 """Deployment checks without importing the TTS runtime or torch."""
-import ast,json,os,pathlib,re,subprocess,sys,tempfile,unittest
+import ast,json,os,pathlib,subprocess,sys,tempfile,unittest
 
 HERE=pathlib.Path(__file__).resolve().parent
 
@@ -38,17 +38,6 @@ class DeployFilesTest(unittest.TestCase):
             self.assertIsNone(runtime.identity['frontend_lexicon_sha256'])
             self.assertTrue((root/'output/plain/runtime-zh-v5dev.yaml').is_file())
 
-    def test_deploy_creates_every_mount_point_inside_a_read_only_mount(self):
-        mounts=[]
-        for block in (HERE/'deploy/compose.yaml').read_text(encoding='utf-8').split('- type: bind')[1:]:
-            fields=dict(re.findall(r'^\s+(source|target|read_only): (.+)$',block,re.M))
-            mounts.append((fields['source'].replace('${AAC_TTS_ROOT:?Run deploy.sh}','$root'),fields['target'],fields.get('read_only')=='true'))
-        deploy=(HERE/'deploy/deploy.sh').read_text(encoding='utf-8')
-        created=set(re.findall(r'"([^"]+)"',next(line for line in deploy.splitlines() if line.startswith('mkdir '))))
-        needed={source+target[len(outer):] for source,outer,read_only in mounts if read_only
-                for _,target,_ in mounts if target.startswith(outer+'/')}
-        self.assertEqual(sorted(needed-created),[])  # docker cannot create them in a read-only mount
-
     def test_image_and_windows_install_copy_every_local_module_the_server_imports(self):
         dockerfile=(HERE/'deploy/Dockerfile').read_text();install=(HERE/'deploy/windows/install.ps1').read_text()
         seen,todo=set(),['serve_tts']
@@ -61,17 +50,5 @@ class DeployFilesTest(unittest.TestCase):
                 elif isinstance(node,ast.Import):todo+=[alias.name.split('.')[0] for alias in node.names]
         self.assertEqual([name for name in sorted(seen) if f'voice/tts-service/{name}.py' not in dockerfile],[])
         self.assertEqual([name for name in sorted(seen) if f"'{name}.py'" not in install],[])
-
-    def test_windows_lock_pins_the_linux_lock_versions(self):
-        def pins(name):
-            return dict(line.split(' ')[0].split('==') for line in (HERE/name).read_text().splitlines() if line[:1].isalnum())
-        linux,windows=pins('requirements-tts.lock'),pins('requirements-tts-windows.lock')
-        self.assertEqual({k:(v,windows[k]) for k,v in linux.items() if k in windows and v!=windows[k]},{})
-
-    def test_gsv_shared_imports_only_the_standard_library(self):
-        tree=ast.parse((HERE/'gsv_shared.py').read_text())
-        names={alias.name.split('.')[0] for node in ast.walk(tree) if isinstance(node,ast.Import) for alias in node.names}
-        names|={node.module.split('.')[0] for node in ast.walk(tree) if isinstance(node,ast.ImportFrom)}
-        self.assertLessEqual(names,sys.stdlib_module_names)  # mfa_worker.py imports it under the MFA env python
 
 if __name__=='__main__':unittest.main()

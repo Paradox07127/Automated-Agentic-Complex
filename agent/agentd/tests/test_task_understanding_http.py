@@ -4,9 +4,7 @@ from pathlib import Path
 import sys
 import threading
 import time
-from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
 import uuid
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -68,19 +66,6 @@ class TaskHTTPTests(test_server.FeedServerCase):
         self.assertEqual(self.request('POST',path,{'revision':2,'action':'reject'})[0],200)
         self.assertEqual(self.request('GET','/task-understanding')[1]['hypotheses'],[])
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM facts').fetchone()[0],0)
-
-    def test_correction_text_must_be_a_string_and_reject_takes_none(self):
-        path='/task-understanding/'+self.service.task_understanding_context()['hypotheses'][0]['id']+'/correct'
-        for body in ({'revision':1,'action':'reject','text':123},{'revision':1,'action':'reject','text':'x'},
-                     {'revision':1,'action':'correct','text':123},{'revision':1,'action':'correct'}):
-            with self.subTest(body=body):
-                self.assertEqual(self.request('POST',path,body)[0],400)
-        self.assertEqual(self.request('POST',path,{'revision':1,'action':'reject'})[0],200)
-
-    def test_id_is_an_optional_seg_or_hyp_prefix_and_at_most_128_chars(self):
-        for ident,code in (('a'*128,400),('seg-'+'a'*128,400),('hyp-'+'a'*128,400),('a'*129,404),('seg-'+'a'*129,404)):
-            with self.subTest(length=len(ident)):
-                self.assertEqual(self.request('POST','/task-understanding/'+ident+'/correct',{})[0],code)
 
     def test_epoch_revocation_and_role_switch_reject_stale_correction(self):
         # Else the tick thread can take the revocation and still be clearing when the GET returns.

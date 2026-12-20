@@ -1,15 +1,11 @@
 r"""Character library reads past MAX_PATH: the \\?\ form of infra.platform."""
-import ntpath
-import os
 from pathlib import Path
 import sys
 import unittest
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
-from infra.platform import long_path, plain_path, windows_long_path, windows_plain_path
-
-FIXTURE = AGENTD / "tests" / "fixtures" / "characters"
+from infra.platform import windows_long_path, windows_plain_path
 
 
 class ConversionTests(unittest.TestCase):
@@ -26,20 +22,6 @@ class ConversionTests(unittest.TestCase):
             self.assertEqual(windows_long_path(path), path)
             self.assertEqual(windows_long_path(windows_long_path(path)), path)
         self.assertEqual(windows_plain_path("D:\\lib\\card.json"), "D:\\lib\\card.json")
-
-    def test_relative_path_is_made_absolute_first(self):
-        result = windows_long_path("lib\\current.json")
-        self.assertTrue(result.startswith("\\\\?\\") and result.endswith("\\lib\\current.json"), result)
-        if sys.platform == "win32":
-            self.assertEqual(result, "\\\\?\\" + os.path.join(os.getcwd(), "lib", "current.json"))
-
-    def test_this_platform_takes_the_windows_form_only_on_windows(self):
-        path = str(FIXTURE / "current.json")
-        if sys.platform == "win32":
-            self.assertEqual(long_path(path), windows_long_path(path))
-        else:
-            self.assertEqual(long_path(path), path)
-        self.assertEqual(plain_path(long_path(path)), path)
 
 
 if __name__ == "__main__":

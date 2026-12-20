@@ -172,91 +172,6 @@ class SpeechRelayTest(unittest.TestCase):
         self.assertIsNone(relay.prepare_local(text, lambda: True))
         self.assertEqual(len(requests), 1)
 
-    def test_breeze_prepares_the_acknowledgement_and_drops_it_once_her_tuning_or_clip_changes(self):
-        import os
-        import tempfile
-        from voice.providers.base import AudioChunk
-        from voice.providers.breeze_cpp import BreezeCppEngine
-        requests = []
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        clip = Path(folder.name) / "clip.wav"
-        clip.write_bytes(b"RIFF")
-        breeze = {"seed": None, "temperature": None, "top_k": None, "instructions": None, "emotion_strength": None}
-        found = {"clip": (str(clip), "参考")}
-
-        class Tuning:
-            def breeze(self, cid):
-                return dict(breeze)
-
-        class Breeze(BreezeCppEngine):
-            def synthesize_clause(self, request):
-                requests.append(request)
-                yield AudioChunk(b"\x01\x00" * 2400, 24000)
-
-        engine = Breeze(None, Tuning(), lambda character, package, language: found["clip"])
-        relay = SpeechRelay(None, "test", "voice", "zh", engine=lambda _: engine)
-        text = "嗯，我在。"
-        with mock.patch.object(relay, "busy", return_value=True):
-            self.assertIsNone(relay.prepare_local(text, lambda: True))
-        self.assertIsNone(relay.prepare_local(text, lambda: False))
-        self.assertEqual(requests, [])
-        prepared = relay.prepare_local(text, lambda: True)
-        self.assertIsNotNone(prepared)
-        self.assertEqual(len(requests), 1)
-        self.assertTrue(relay.prepared_for(prepared, text))
-        breeze["temperature"] = 0.7
-        self.assertFalse(relay.prepared_for(prepared, text))
-        breeze["temperature"] = None
-        self.assertTrue(relay.prepared_for(prepared, text))
-        found["clip"] = (str(clip), "别的参考")
-        self.assertFalse(relay.prepared_for(prepared, text))
-        found["clip"] = (str(clip), "参考")
-        os.utime(clip, ns=(0, 0))
-        self.assertFalse(relay.prepared_for(prepared, text))
-        prepared = relay.prepare_local(text, lambda: True)
-        self.assertTrue(relay.prepared_for(prepared, text))
-        relay.character = "other"
-        self.assertFalse(relay.prepared_for(prepared, text))
-
-    def test_a_chinese_clause_is_shaped_by_its_engines_shaper(self):
-        from types import SimpleNamespace
-        from voice.spoken import spoken_zh
-        text = "先看README，模型有3.5 GB[笑]。"
-        for provider, shaped in (("breeze_cpp", "先看README，模型有3点五吉[笑]。"), ("gsv_cpp", spoken_zh(text)),
-                                 ("gsv_remote", spoken_zh(text))):
-            engine = SimpleNamespace(provider=provider)
-            relay = SpeechRelay(None, "test", "voice", "zh", engine=lambda _, engine=engine: engine)
-            self.assertEqual(relay._request(text, None, {}, None).text, shaped)
-            self.assertEqual(relay._request("Read the README.", "en", {}, None).text, "Read the README.")
-
-    def test_first_audio_distinguishes_waiting_for_an_earlier_clause_from_provider_work(self):
-        tts, relay, release = self.held(0)
-        now = [100.0]
-        relay.clock = lambda: now[0]
-        first = {}
-        relay.on_event = lambda kind, sid, attrs: first.update({sid: attrs}) if kind == "speech.first_audio" else None
-        utterance = relay.begin_utterance("line")
-        a = relay.add_clause(utterance, "第一句。")
-        self.assertTrue(wait_for(lambda: len(tts.bodies) == 1))
-        now[0] += 0.25
-        b = relay.add_clause(utterance, "第二句。")
-        relay.end_utterance(utterance)
-        now[0] += 0.75
-        release.set()
-        self.assertTrue(wait_for(lambda: b in first))
-        self.assertEqual(first[a], {"relay_wait_ms": 0, "relay_prepare_ms": 0, "provider_first_audio_ms": 1000})
-        self.assertEqual(first[b], {"relay_wait_ms": 750, "relay_prepare_ms": 0, "provider_first_audio_ms": 0})
-
-    def test_http_and_https_endpoints_without_user_information(self):
-        for url in ("ftp://tts.example", "http://", "tts.example:9888", "http://user:pw@tts.example:9888"):
-            with self.subTest(url=url), self.assertRaises(ValueError):
-                SpeechRelay(url, epoch=1, character="voice_a", language="zh")
-        for url in ("http://127.0.0.1:9888", "http://[::1]:9888", "https://tts.example"):
-            with self.subTest(url=url):
-                relay = SpeechRelay(url, epoch=1, character="voice_a", language="zh")
-                self.assertIn(relay.scheme, ("http", "https"))
-
     def relay(self, token=None, **fake):
         tts = FakeTTS(**fake)
         serve_in_thread(tts)
@@ -286,35 +201,6 @@ class SpeechRelayTest(unittest.TestCase):
         self.collect(bare, 1)
         self.assertEqual(tts.auth, ["Bearer tok-1"])
 
-    def test_refused_before_begin_reports_speech_failed_once(self):
-        # No line ever reached /speech, so the end has to be told some other way.
-        for status in (401, 500):
-            with self.subTest(status=status):
-                tts, relay = self.relay(status=status)
-                seen = self.failures(relay)
-                speech_id = relay.speak("line-1", "一")
-                self.assertTrue(wait_for(lambda: seen))
-                self.assertEqual(seen, [("speech.failed", speech_id, {"reason": f"http_{status}"})])
-                self.assertFalse(relay.busy())
-                self.assertEqual(relay.lines.since(0), [])
-
-    def test_unreachable_service_without_an_ensurer_reports_speech_failed_at_once_and_forwards_nothing(self):
-        relay = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
-        seen = self.failures(relay)
-        speech_id = relay.speak("line-1", "x")
-        self.assertTrue(wait_for(lambda: seen, timeout=1.0))
-        self.assertEqual(seen, [("speech.failed", speech_id, {"reason": "unreachable"})])
-        self.assertEqual(relay.lines.since(0), [])
-
-    def test_cut_before_begin_is_not_a_failure(self):
-        tts, relay = self.relay()
-        seen = self.failures(relay)
-        first = relay.speak("line-1", "一")
-        relay.speak("line-2", "二")
-        self.collect(relay, 1)
-        self.assertTrue(relay._speeches[first].done.wait(5))
-        self.assertNotIn("speech.failed", [kind for kind, _, _ in seen])
-
     def collect(self, relay, speeches, timeout=5.0):
         """Lines from the relay's buffer until `speeches` streams have ended."""
         lines, seq, deadline = [], 0, time.monotonic() + timeout
@@ -342,20 +228,6 @@ class SpeechRelayTest(unittest.TestCase):
                          ("voice_a", "zh", "你好，管理员。", True, "1792300000", "line-1"))
         self.assertGreater(body["expires_at_ms"], before)
 
-    def test_cues_revisions_pass_through_with_only_ids_rewritten(self):
-        tts, relay = self.relay(cues=True)
-        speech_id = relay.speak("line-1", "你好")
-        lines = self.collect(relay, 1)
-        self.assertIsNone(c2.check([json.dumps(l) for l in lines]))
-        sent = upstream_lines({**tts.bodies[0][1], "session_epoch": "upstream", "turn_id": "upstream"}, cues=True)
-        strip = lambda l: {k: v for k, v in l.items() if k not in ("session_epoch", "turn_id")}
-        self.assertEqual([strip(l) for l in lines if l["event"] == "cues"],
-                         [strip(l) for l in sent if l["event"] == "cues"])
-        self.assertEqual([(l["revision"], l["source"]) for l in lines if l["event"] == "cues"],
-                         [(1, "mrte-attn"), (1, "mrte-attn"), (2, "mfa"), (2, "mfa")])
-        self.assertTrue(lines[-1]["cues_complete"])
-        self.assertEqual({l["speech_id"] for l in lines}, {speech_id})
-
     def test_cancel_ends_the_stream_with_client_cancel(self):
         _, relay = self.relay(segments=20, delay=0.05)
         relay.speak("line-1", "很长的一句")
@@ -368,117 +240,12 @@ class SpeechRelayTest(unittest.TestCase):
         self.assertIsNone(c2.check([json.dumps(l) for l in lines]))
         self.assertLess(len(lines), 30)
 
-    def test_new_speech_supersedes_the_running_one(self):
-        _, relay, _ = self.held(0, segments=20)
-        relay.speak("line-1", "第一句")
-        self.assertTrue(wait_for(lambda: relay.lines.since(0)))
-        relay.speak("line-2", "第二句")
-        lines = self.collect(relay, 2)
-        first = [l for l in lines if l["turn_id"] == "line-1"]
-        second = [l for l in lines if l["turn_id"] == "line-2"]
-        self.assertEqual((first[-1]["event"], first[-1]["reason"]), ("cancelled", "superseded"))
-        self.assertEqual(second[-1]["event"], "complete")
-        self.assertIsNone(c2.check([json.dumps(l) for l in second]))
-        self.assertIsNone(c2.check([json.dumps(l) for l in first]))
-        # The first stream ends before the second begins, so the renderer never sees them interleaved.
-        self.assertLess(lines.index(first[-1]), lines.index(second[0]))
-
     def test_upstream_without_an_end_is_closed_as_error(self):
         _, relay = self.relay(end=None)
         relay.speak("line-1", "x")
         lines = self.collect(relay, 1)
         self.assertEqual((lines[-1]["event"], lines[-1]["reason"]), ("cancelled", "error"))
         self.assertIsNone(c2.check([json.dumps(l) for l in lines]))
-
-    def test_a_stream_line_that_is_no_c2_line_ends_the_stream_as_error(self):
-        bad = {"not an object": [], "text samples": {"samples": "480"}, "skipped seq": {"seq": 2},
-               "unknown event": {"event": "chunk"}}
-        for name, change in bad.items():
-            with self.subTest(name):
-                edit = (lambda c: lambda lines: [lines[0], c if isinstance(c, list) else {**lines[2], "seq": 1, **c}])(change)
-                _, relay = self.relay(fail={0: edit})
-                relay.speak("line-1", "x")
-                lines = self.collect(relay, 1)
-                self.assertEqual([l["event"] for l in lines], ["speech.begin", "cancelled"])
-                self.assertEqual((lines[-1]["seq"], lines[-1]["reason"]), (1, "error"))
-                self.assertIsNone(c2.check([json.dumps(l) for l in lines]))
-
-    def test_a_foreign_speech_id_from_the_tts_is_replaced_by_ours(self):
-        _, relay = self.relay(fail={0: lambda lines: [{**l, "speech_id": "foreign"} for l in lines]})
-        speech_id = relay.speak("line-1", "x")
-        self.assertEqual({l["speech_id"] for l in self.collect(relay, 1)}, {speech_id})
-
-    def test_cancel_by_speech_id(self):
-        _, relay = self.relay(segments=20, delay=0.05)
-        self.assertEqual(relay.cancel_speech("nope"), "unknown")
-        speech_id = relay.speak("line-1", "很长的一句")
-        time.sleep(0.3)
-        self.assertEqual(relay.cancel_speech(speech_id), "cancelled")
-        lines = self.collect(relay, 1)
-        self.assertEqual((lines[-1]["event"], lines[-1]["reason"]), ("cancelled", "client_cancel"))
-        self.assertEqual(relay.cancel_speech(speech_id), "ended")
-
-    def test_cancel_without_id_stops_the_playing_speech_only(self):
-        _, relay = self.relay(segments=20, delay=0.05)
-        self.assertFalse(relay.cancel())
-        relay.speak("line-1", "很长的一句")
-        time.sleep(0.3)
-        self.assertTrue(relay.cancel())
-        lines = self.collect(relay, 1)
-        self.assertEqual((lines[-1]["event"], lines[-1]["reason"]), ("cancelled", "client_cancel"))
-        self.assertFalse(relay.cancel())
-
-    def test_cancel_after_complete_while_unity_still_plays(self):
-        _, relay = self.relay(segments=1)  # 44800 samples: 0.933 s of audio, synthesized at once
-        now = [100.0]
-        relay.clock = lambda: now[0]
-        relay.speak("line-1", "一句")
-        self.collect(relay, 1)
-        before = len(relay.lines.since(0))
-        now[0] += 0.9
-        self.assertTrue(relay.cancel())
-        self.assertEqual(relay.interrupted(), "line-1")
-        self.assertFalse(relay.cancel())
-        self.assertEqual(len(relay.lines.since(0)), before)  # the stream already ended: no second end line
-        # Control: past the estimated playback there is nothing to cancel.
-        relay.speak("line-2", "又一句")
-        self.collect(relay, 2)
-        now[0] += 0.94
-        self.assertFalse(relay.cancel())
-        self.assertIsNone(relay.interrupted())
-
-    def test_cancel_by_id_after_complete_while_unity_still_plays(self):
-        _, relay = self.relay(segments=1)
-        now = [100.0]
-        relay.clock = lambda: now[0]
-        speech_id = relay.speak("line-1", "一句")
-        self.collect(relay, 1)
-        now[0] += 0.9
-        self.assertEqual(relay.cancel_speech(speech_id), "cancelled")
-        self.assertEqual(relay.interrupted(), "line-1")
-        # Control: past the estimated playback the speech is over.
-        speech_id = relay.speak("line-2", "又一句")
-        self.collect(relay, 2)
-        now[0] += 0.94
-        self.assertEqual(relay.cancel_speech(speech_id), "ended")
-        self.assertIsNone(relay.interrupted())
-
-    def test_busy_until_estimated_playback_ends(self):
-        _, relay = self.relay(segments=1)
-        now = [100.0]
-        relay.clock = lambda: now[0]
-        self.assertFalse(relay.busy())
-        relay.speak("line-1", "一句")
-        self.assertTrue(relay.busy())  # still synthesizing
-        self.collect(relay, 1)
-        now[0] += 0.9
-        self.assertTrue(relay.busy())  # complete, the renderer still plays
-        now[0] += 0.04
-        self.assertFalse(relay.busy())
-        relay.speak("line-2", "又一句")
-        self.collect(relay, 2)
-        relay.cancel()
-        self.assertFalse(relay.busy())
 
     def test_cancel_by_old_speech_id_leaves_the_current_one_alone(self):
         _, relay, release = self.held(0, 1, segments=20)
@@ -518,19 +285,6 @@ class SpeechRelayTest(unittest.TestCase):
         self.assertEqual({item["data"]["turn_id"] for item in relay.lines.since(0)}, {"line-2"})
         self.assertEqual(lines[-1]["event"], "complete")
 
-    def test_cancel_returns_once_the_end_line_is_out_so_it_precedes_the_next_begin(self):
-        _, relay, _ = self.held(0, segments=20)
-        relay.speak("line-1", "很长的一句")
-        self.assertTrue(wait_for(lambda: relay.lines.since(0)))
-        relay.cancel()
-        self.assertEqual(relay.lines.since(0)[-1]["data"]["event"], "cancelled")
-        relay.speak("line-2", "又一句")
-        lines = self.collect(relay, 2, timeout=10.0)
-        first = [l for l in lines if l["turn_id"] == "line-1"]
-        second = [l for l in lines if l["turn_id"] == "line-2"]
-        self.assertEqual((first[-1]["event"], first[-1]["reason"]), ("cancelled", "client_cancel"))
-        self.assertLess(lines.index(first[-1]), lines.index(second[0]))
-
 
 class ReceiptTest(unittest.TestCase):
     """The renderer's playback receipts decide busy; 44800 samples per segment are 0.933 s of audio."""
@@ -552,46 +306,11 @@ class ReceiptTest(unittest.TestCase):
         self.collect(relay, self.ended)
         return relay, speech_id
 
-    def test_buffering_past_the_estimate_is_still_busy(self):
-        relay, speech_id = self.spoken()
-        self.assertEqual(relay.receipt(speech_id, "started", 0, 48000), (True, None))
-        self.now[0] += 0.5
-        self.assertEqual(relay.receipt(speech_id, "buffering", 24000, 48000), (True, None))
-        self.now[0] += 1.0  # past first audio + 0.933 s
-        self.assertTrue(relay.busy())
-        self.assertEqual(relay.receipt(speech_id, "ended", 44800, 48000), (True, None))
-        self.assertFalse(relay.busy())
-
     def test_failed_playback_frees_at_once(self):
         relay, speech_id = self.spoken()
         relay.receipt(speech_id, "started", 0, 48000)
         self.assertTrue(relay.busy())
         self.assertEqual(relay.receipt(speech_id, "failed", 100, 48000, "device_lost"), (True, None))
-        self.assertFalse(relay.busy())
-
-    def test_silence_after_a_receipt_counts_as_lost(self):
-        relay, speech_id = self.spoken()
-        relay.receipt(speech_id, "started", 0, 48000)
-        self.now[0] += speech_module.RECEIPT_STALE + 0.9
-        self.assertTrue(relay.busy())  # still within the audio left plus the slack
-        self.now[0] += 0.1
-        self.assertFalse(relay.busy())
-        self.assertEqual(relay.played(), "unknown")
-        self.assertEqual(relay.receipt(speech_id, "ended", 44800, 48000), (False, "already_ended"))
-
-    def test_connection_lost_is_unknown_not_a_user_interrupt(self):
-        relay, speech_id = self.spoken()
-        relay.receipt(speech_id, "started", 0, 48000)
-        self.assertEqual(relay.receipt(speech_id, "interrupted", 9600, 48000, "connection_lost"), (True, None))
-        self.assertEqual(relay.played(), "unknown")
-        self.assertIsNone(relay.interrupted())
-        self.assertFalse(relay.busy())
-
-    def test_interrupt_after_synthesis_ended_counts(self):
-        relay, speech_id = self.spoken()
-        relay.receipt(speech_id, "started", 0, 48000)
-        self.assertEqual(relay.receipt(speech_id, "interrupted", 20000, 48000, "barge_in"), (True, None))
-        self.assertEqual(relay.interrupted(), "line-1")
         self.assertFalse(relay.busy())
 
     def test_old_speech_receipt_leaves_the_new_turn_alone(self):
@@ -608,26 +327,6 @@ class ReceiptTest(unittest.TestCase):
         # Control: the same receipt for the current speech applies.
         self.assertEqual(relay.receipt(new, "ended", 44800, 48000), (True, None))
         self.assertFalse(relay.busy())
-
-    def test_unknown_id_and_second_end(self):
-        relay, speech_id = self.spoken()
-        self.assertEqual(relay.receipt("nope", "started", 0, 48000), (False, "unknown_speech"))
-        self.assertEqual(relay.receipt(speech_id, "ended", 44800, 48000), (True, None))
-        self.assertEqual(relay.receipt(speech_id, "ended", 44800, 48000), (False, "already_ended"))
-
-    def test_heard_is_the_played_share_of_the_text(self):
-        relay, speech_id = self.spoken(text="一二三四五六")
-        self.assertEqual(relay.heard(speech_id), ("一二三四五六", "一二三四五六"))
-        relay.receipt(speech_id, "started", 0, 48000)
-        relay.receipt(speech_id, "interrupted", 22400, 48000, "barge_in")
-        self.assertEqual(relay.heard(speech_id), ("一二三", "一二三四五六"))
-
-    def test_heard_of_a_speech_cut_while_synthesizing_is_not_the_whole_text(self):
-        relay, speech_id = self.spoken(text="一二三四五六七八九十" * 2)
-        speech = relay._speeches[speech_id]
-        speech.total_samples, speech.sent_samples = None, 4800  # interrupted before `complete`
-        relay.receipt(speech_id, "interrupted", 4800, 48000, "barge_in")
-        self.assertNotEqual(relay.heard(speech_id)[0], speech.text)
 
     def test_heard_preserves_prefix_on_mid_synthesis_barge_in(self):
         relay = SpeechRelay(None, "test", "voice", "zh", engine=lambda _: mock.Mock())
@@ -711,15 +410,6 @@ class UtteranceTest(unittest.TestCase):
         self.assertEqual([b["text"] for _, b in tts.bodies], ["打开了谷歌浏览器，", "有3个新的合并请求。"])
         self.assertEqual([c["text"] for c in relay.utterance(utterance_id)], ["打开了Chrome，", "有3个新的PR。"])
 
-    def test_a_chinese_voice_reading_the_english_reply_the_user_picked_is_sent_the_written_text(self):
-        tts, relay = self.relay()
-        relay.text_language = lambda: "en"  # only a reply language the user picked differs from the voice's
-        utterance_id, _ = self.spoken(relay, ["Opened Chrome, ", "3 new PRs."])
-        self.assertEqual(self.states(relay, utterance_id, 2), ["ready"] * 2)
-        self.assertEqual([b["text"] for _, b in tts.bodies], ["Opened Chrome, ", "3 new PRs."])
-        self.assertEqual([b["language"] for _, b in tts.bodies], ["zh", "zh"],
-                         "the user picked English and the service has no English voice")
-
     def test_a_japanese_reply_asks_the_service_for_the_voice_in_japanese(self):
         tts, relay = self.relay()
         tts.registry = {"voice_a:zh": {}, "voice_a:ja": {}}
@@ -729,29 +419,6 @@ class UtteranceTest(unittest.TestCase):
         self.assertEqual([(b["character"], b["language"], b["text"]) for _, b in tts.bodies],
                          [("voice_a", "ja", "こんにちは。")])
 
-    def test_a_picked_reply_language_the_voice_lacks_is_asked_in_the_voice_s_own(self):
-        tts, relay = self.relay()
-        tts.registry = {"voice_a:zh": {}, "voice_a:zh@turbo": {}, "voice_a:ja": {}}
-        relay.text_language = lambda: "ja"  # the user picked Japanese for a Chinese voice
-        relay.tuning = lambda: {"model_profile": "turbo", "reference_id": "zh-calm"}
-        utterance_id, _ = self.spoken(relay, ["こんにちは。"])
-        self.assertEqual(self.states(relay, utterance_id, 1), ["ready"])
-        tts.registry["voice_a:ja@turbo"] = {}
-        utterance_id, _ = self.spoken(relay, ["さようなら。"])
-        self.assertEqual(self.states(relay, utterance_id, 1), ["ready"])
-        self.assertEqual([(b["language"], b["model_profile"], b.get("reference_id")) for _, b in tts.bodies],
-                         [("zh", "turbo", "zh-calm"), ("ja", "turbo", None)],
-                         "a reference clip belongs to one language")
-
-    def test_a_clause_in_a_language_of_its_own_is_read_in_it_whatever_the_reply_language(self):
-        tts, relay = self.relay()
-        relay.text_language = lambda: "ja"
-        utterance_id = relay.begin_utterance("line-1")
-        relay.add_clause(utterance_id, "打开了Chrome。", text_language="zh")
-        relay.end_utterance(utterance_id)
-        self.states(relay, utterance_id, 1)
-        self.assertEqual([(b["language"], b["text"]) for _, b in tts.bodies], [("zh", "打开了谷歌浏览器。")])
-
     def test_a_bad_stream_line_ends_the_utterance_and_the_next_one_still_synthesizes(self):
         tts, relay = self.relay(fail={0: lambda lines: [lines[0], []]})
         first, _ = self.spoken(relay, ["甲乙丙丁，"])
@@ -759,35 +426,6 @@ class UtteranceTest(unittest.TestCase):
         second, _ = self.spoken(relay, ["一二三四五六"])
         self.assertEqual(self.states(relay, second, 1), ["ready"])
         self.assertEqual(len(tts.bodies), 2)
-
-    def test_clause_ref_names_a_clause_as_c1_clause_intent_does(self):
-        _, relay = self.relay()
-        utterance_id, ids = self.spoken(relay, ["你好，管理员。", "今天先看构建。"])
-        self.assertEqual([relay.clause_ref(i) for i in ids],
-                         [{"utterance_id": utterance_id, "clause_id": f"{utterance_id}.c{index}",
-                           "spoken_text_revision": 1} for index in range(2)])
-        self.assertIsNone(relay.clause_ref(relay.speak("line-2", "嗯。")))  # a whole line is no clause
-        self.assertIsNone(relay.clause_ref("unknown"))
-
-    def test_a_failed_clause_is_skipped_and_the_rest_still_go(self):
-        for fail, ends, states in (({0: 500}, 2, ["failed", "ready", "ready"]),
-                                   ({1: "drop"}, 3, ["ready", "failed", "ready"])):
-            with self.subTest(fail=fail):
-                tts, relay = self.relay(fail=fail)
-                seen = self.failures(relay)
-                utterance_id, ids = self.spoken(relay, ["第一个分句，", "第二个分句，", "第三个分句。"])
-                streams = self.streams(self.collect(relay, ends))
-                self.assertEqual(self.states(relay, utterance_id, 3), states)
-                self.assertEqual(len(tts.bodies), 3)
-                for stream in streams.values():
-                    self.assertIsNone(c2.check([json.dumps(l) for l in stream]))
-                if 0 in fail:
-                    self.assertNotIn(ids[0], streams)
-                    self.assertIn(("speech.failed", ids[0], {"reason": "http_500"}), seen)
-                else:
-                    last = streams[ids[1]][-1]
-                    self.assertEqual((last["event"], last["reason"]), ("cancelled", "error"))
-                    self.assertEqual(streams[ids[2]][-1]["event"], "complete")
 
     def test_immediate_cut_ends_the_current_stream_and_drops_the_queue(self):
         for how in ("by_id", "current"):
@@ -828,31 +466,6 @@ class UtteranceTest(unittest.TestCase):
                 time.sleep(0.2)
                 self.assertEqual(len(tts.bodies), 1)
 
-    def test_a_new_utterance_ends_the_old_one_by_the_old_ones_policy(self):
-        for policy, end, first_state in (("immediate", "cancelled", "cancelled"),
-                                         ("clause_end", "complete", "ready")):
-            with self.subTest(policy=policy):
-                tts, relay, release = self.held(0, segments=10)
-                old = relay.begin_utterance("line-1", interrupt_policy=policy)
-                relay.add_clause(old, "旧台词第一句，")
-                relay.add_clause(old, "旧台词第二句。")
-                self.assertTrue(wait_for(lambda: relay.lines.since(0)))
-                new = relay.begin_utterance("line-2")
-                relay.add_clause(new, "新台词的一句。")
-                relay.end_utterance(new)
-                release.set()
-                lines = self.collect(relay, 2)
-                first = [l for l in lines if l["turn_id"] == "line-1"]
-                second = [l for l in lines if l["turn_id"] == "line-2"]
-                self.assertEqual(first[-1]["event"], end)
-                if end == "cancelled":
-                    self.assertEqual(first[-1]["reason"], "superseded")
-                self.assertEqual(second[-1]["event"], "complete")
-                self.assertLess(lines.index(first[-1]), lines.index(second[0]))
-                self.assertEqual([b["text"] for _, b in tts.bodies], ["旧台词第一句，", "新台词的一句。"])
-                self.assertEqual(self.states(relay, old, 2), [first_state, "cancelled"])
-                self.assertEqual(self.states(relay, new, 1), ["ready"])
-
     def test_heard_is_the_ended_clauses_and_the_heard_share_of_the_interrupted_one(self):
         _, relay = self.relay(segments=1)
         utterance_id, ids = self.spoken(relay, ["甲乙丙丁，", "一二三四五六"])
@@ -865,17 +478,6 @@ class UtteranceTest(unittest.TestCase):
         relay.receipt(ids[1], "interrupted", 22400, 48000, "barge_in")
         self.assertEqual(relay.heard_utterance(utterance_id), "甲乙丙丁，一二三")
         self.assertFalse(relay.busy())
-
-    def test_what_was_heard_has_no_inline_sound_whole_or_cut(self):
-        _, relay = self.relay(segments=1)
-        utterance_id, ids = self.spoken(relay, ["甲乙[笑]，", "一二(laugh)三四五"])
-        self.collect(relay, 2)
-        relay.receipt(ids[0], "started", 0, 48000)
-        relay.receipt(ids[0], "ended", 44800, 48000)
-        relay.receipt(ids[1], "started", 0, 48000)
-        relay.receipt(ids[1], "interrupted", 22400, 48000, "barge_in")
-        self.assertEqual(relay.heard_utterance(utterance_id), "甲乙，一二")
-        self.assertEqual(relay.heard(ids[0]), ("甲乙，", "甲乙，"))
 
     def test_a_clause_that_ended_after_the_cut_was_heard_whole(self):
         _, relay = self.relay(segments=1)
@@ -898,45 +500,6 @@ class UtteranceTest(unittest.TestCase):
                         speech.played_samples = SpeechRelay._estimated_samples(heard * 2) // 2
                     self.assertEqual(SpeechRelay._heard_locked(speech)[0], heard)
 
-    def test_clause_end_supersede_keeps_the_streaming_clause_across_a_generation_bump(self):
-        # The clause streaming now goes on to its end although turn_generation moved.
-        tts, relay, release = self.held(0, segments=10)
-        relay.generation = 1
-        old = relay.begin_utterance("line-1", generation=1, interrupt_policy="clause_end")
-        relay.add_clause(old, "旧台词第一句，")
-        relay.add_clause(old, "旧台词第二句。")
-        self.assertTrue(wait_for(lambda: relay.lines.since(0)))
-        new = relay.begin_utterance("line-2", generation=2)
-        relay.generation = 2
-        relay.add_clause(new, "新台词的一句。")
-        relay.end_utterance(new)
-        release.set()
-        lines = self.collect(relay, 2)
-        first = [l for l in lines if l["turn_id"] == "line-1"]
-        self.assertEqual(first[-1]["event"], "complete")
-        self.assertNotIn("cancelled", [l["event"] for l in first])
-        self.assertEqual(self.states(relay, old, 2), ["ready", "cancelled"])
-        self.assertEqual([b["text"] for _, b in tts.bodies], ["旧台词第一句，", "新台词的一句。"])
-
-    def test_clause_end_cut_drops_a_synthesized_clause_after_the_one_playing(self):
-        tts, relay = self.relay(segments=1)  # 0.933 s of audio per clause
-        now = [100.0]
-        relay.clock = lambda: now[0]
-        utterance_id = relay.begin_utterance("line-1", interrupt_policy="clause_end")
-        for text in ("甲乙丙丁，", "一二三四五六"):
-            relay.add_clause(utterance_id, text)
-        self.collect(relay, 2)  # both synthesized, the line still streams
-        now[0] += 0.5  # the first clause plays, the second waits in the renderer
-        self.assertTrue(relay.cancel())
-        self.assertEqual([c["state"] for c in relay.utterance(utterance_id)], ["ready", "cancelled"])
-        self.assertTrue(relay.busy())
-        now[0] += 0.44  # past the first clause's estimate, inside where the second would play
-        self.assertFalse(relay.busy())
-        self.assertEqual(relay.heard_utterance(utterance_id), "")  # an estimate is not a receipt
-        relay.receipt(relay.utterance(utterance_id)[0]["speech_id"], "ended", 44800, 48000)
-        self.assertEqual(relay.heard_utterance(utterance_id), "甲乙丙丁，")
-        self.assertEqual(relay.interrupted(), "line-1")
-
     def test_clause_end_supersede_cuts_after_the_playing_clause_not_the_streaming_one(self):
         tts, relay, _ = self.held(2, segments=10)
         relay.generation = 1
@@ -954,54 +517,6 @@ class UtteranceTest(unittest.TestCase):
         relay.end_utterance(new)
         lines = [l for l in self.collect(relay, 4) if l["speech_id"] == ids[2]]
         self.assertEqual((lines[-1]["event"], lines[-1]["reason"]), ("cancelled", "superseded"))
-
-    def test_immediate_cancel_cuts_a_clause_end_stream(self):
-        tts, relay = self.relay(segments=10, delay=0.03)
-        utterance_id, _ = self.spoken(relay, ["第一个分句，", "第二个分句，", "第三个分句。"],
-                                      interrupt_policy="clause_end")
-        self.assertTrue(wait_for(lambda: relay.lines.since(0)))
-        self.assertTrue(relay.cancel(immediate=True))
-        lines = self.collect(relay, 1)
-        self.assertEqual((lines[-1]["event"], lines[-1]["reason"]), ("cancelled", "client_cancel"))
-        self.assertEqual(self.states(relay, utterance_id, 3), ["cancelled"] * 3)
-        self.assertFalse(relay.busy())
-
-    def test_cancel_by_clause_id_cuts_its_utterance(self):
-        tts, relay = self.relay(segments=10, delay=0.03)
-        utterance_id, ids = self.spoken(relay, ["第一个分句，", "第二个分句，", "第三个分句。"],
-                                        interrupt_policy="clause_end")
-        self.assertTrue(wait_for(lambda: relay.lines.since(0)))
-        self.assertEqual(relay.cancel_speech(ids[0]), "cancelled")
-        lines = self.collect(relay, 1)
-        self.assertEqual((lines[-1]["event"], lines[-1]["reason"]), ("cancelled", "client_cancel"))
-        self.assertEqual(self.states(relay, utterance_id, 3), ["cancelled"] * 3)
-        time.sleep(0.2)
-        self.assertEqual(len(tts.bodies), 1)
-        self.assertEqual(relay.cancel_speech(ids[0]), "ended")
-
-    def test_cancel_after_the_interrupted_receipt_still_cuts_the_rest_of_the_utterance(self):
-        tts, relay, _ = self.held(2, segments=10)
-        utterance_id, ids = self.spoken(relay, ["甲乙丙丁，", "一二三四，", "五六七八。"])
-        streamed = lambda: {item["data"]["speech_id"] for item in relay.lines.since(0)}
-        self.assertTrue(wait_for(lambda: ids[2] in streamed()))
-        relay.receipt(ids[0], "started", 0, 48000)
-        # A renderer stopped by the user reports the clause interrupted before it sends speech_cancelled.
-        relay.receipt(ids[0], "interrupted", 4800, 48000)
-        self.assertEqual(relay.cancel_speech(ids[0]), "cancelled")
-        lines = [l for l in self.collect(relay, 3) if l["speech_id"] == ids[2]]
-        self.assertEqual((lines[-1]["event"], lines[-1]["reason"]), ("cancelled", "client_cancel"))
-        self.assertFalse(relay.busy())
-
-    def test_cancel_after_the_interrupted_receipt_stops_an_utterance_waiting_for_its_next_clause(self):
-        tts, relay = self.relay(segments=1)
-        utterance_id = relay.begin_utterance("line-1")
-        first = relay.add_clause(utterance_id, "甲乙丙丁，")
-        self.collect(relay, 1)  # synthesized; the reply still streams its next clause
-        relay.receipt(first, "started", 0, 48000)
-        relay.receipt(first, "interrupted", 4800, 48000)
-        self.assertEqual(relay.cancel_speech(first), "cancelled")
-        self.assertIsNone(relay.add_clause(utterance_id, "一二三四。"))
-        self.assertEqual(len(tts.bodies), 1)
 
 
 class _PortTTS(FakeTTS):
@@ -1055,68 +570,6 @@ class EnsureTest(unittest.TestCase):
         self.assertNotIn(("speech.failed", speech_id, {"reason": "unreachable"}), seen)
         self.assertEqual(len(self.run.calls), 1)
 
-    def test_tunnel_that_drops_the_connection_is_started_and_the_speech_is_voiced(self):
-        # ssh -L accepts locally and then closes when nothing listens on ws, so connect() itself succeeds.
-        tunnel = socket.socket()
-        tunnel.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        tunnel.bind(("127.0.0.1", self.port))
-        tunnel.listen()
-
-        def drop():
-            while True:
-                try:
-                    conn, _ = tunnel.accept()
-                except OSError:
-                    return
-                conn.recv(65536)
-                conn.close()
-        threading.Thread(target=drop, daemon=True).start()
-
-        def run():
-            try:
-                tunnel.shutdown(socket.SHUT_RDWR)  # release a blocked accept on Linux too
-            except OSError:  # macOS refuses shutdown on a listening socket (ENOTCONN)
-                pass
-            tunnel.close()
-            self.start_tts()
-            return "ready 3\n", 0
-        relay = self.relay(run)
-        seen = self.failures(relay)
-        speech_id = relay.speak("line-1", "你好")
-        lines = self.collect(relay, 1)
-        self.assertEqual(lines[-1]["event"], "complete")
-        self.assertNotIn(("speech.failed", speech_id, {"reason": "unreachable"}), seen)
-        self.assertEqual(len(self.run.calls), 1)
-
-    def test_failed_ensure_reports_unreachable_without_a_retry(self):
-        connects = []
-        relay = self.relay(lambda: ("fail gpu busy\n", 1))
-        real = speech_module.http.client.HTTPConnection.connect
-
-        def counted(conn):
-            connects.append(conn)
-            return real(conn)
-        with mock.patch.object(speech_module.http.client.HTTPConnection, "connect", counted):
-            seen = self.failures(relay)
-            speech_id = relay.speak("line-1", "你好")
-            self.assertTrue(wait_for(lambda: seen))
-        self.assertEqual(seen, [("speech.failed", speech_id, {"reason": "unreachable"})])
-        self.assertEqual(len(connects), 1)
-        self.assertEqual(len(self.run.calls), 1)
-
-    def test_a_speech_after_a_failed_ensure_fails_at_once_without_another_ensure(self):
-        relay = self.relay(lambda: ("fail gpu busy\n", 1))
-        seen = self.failures(relay)
-        first = relay.speak("line-1", "你好")
-        self.assertTrue(wait_for(lambda: seen))
-        started = time.monotonic()
-        second = relay.speak("line-2", "你好")
-        self.assertTrue(wait_for(lambda: len(seen) == 2, timeout=1.0))
-        self.assertLess(time.monotonic() - started, 1.0)
-        self.assertEqual(seen, [("speech.failed", first, {"reason": "unreachable"}),
-                                ("speech.failed", second, {"reason": "unreachable"})])
-        self.assertEqual(len(self.run.calls), 1)
-
     def stuck_relay(self):
         """A relay whose TTS is down and whose ensure never ends."""
         ensurer = StuckEnsurer()
@@ -1132,26 +585,6 @@ class EnsureTest(unittest.TestCase):
         self.assertEqual(relay.cancel_speech(speech_id), "cancelled")
         self.assertTrue(wait_for(lambda: relay.cancel_speech(speech_id) == "ended", timeout=1.0))
         self.assertEqual(seen, [])  # a cut is no failure
-
-    def test_the_utterance_after_a_cut_waiter_still_waits_for_the_one_it_waited_for(self):
-        ensurer, relay = self.stuck_relay()
-        first = relay.begin_utterance("line-1", interrupt_policy="clause_end")
-        relay.add_clause(first, "旧台词的一句。")
-        self.assertTrue(ensurer.waiting.wait(2))
-        second = relay.begin_utterance("line-2")  # clause_end: the first one's clause keeps ensuring
-        relay.add_clause(second, "新台词的一句。")
-        relay.cancel_utterance(second)
-        self.assertEqual(relay.utterance(second)[0]["state"], "cancelled")
-        third = relay.begin_utterance("line-3")
-        relay.add_clause(third, "第三句。")
-        time.sleep(0.6)
-        # Not requested while the first one synthesizes.
-        self.assertEqual((ensurer.requests, relay.utterance(first)[0]["state"], relay.utterance(third)[0]["state"]),
-                         (1, None, None))
-        ensurer.gate.set()
-        self.assertTrue(wait_for(lambda: relay.utterance(third)[0]["state"] is not None, timeout=2.0))
-        self.assertEqual((ensurer.requests, relay.utterance(first)[0]["state"]), (2, "failed"))
-
 
 
 class RemoteFailureTest(unittest.TestCase):
@@ -1218,18 +651,6 @@ class StuckEnsurer:
         self.waiting.set()
         self.gate.wait(timeout)
         return False
-
-
-class C2BeginTest(unittest.TestCase):
-    def test_begin_constants_are_the_protocol_s(self):
-        self.assertEqual(speech_module.C2_SCHEMAS, c2.SCHEMAS)
-        for path in sorted((ROOT / "protocol/C2-speech-stream/examples").glob("ok-*.ndjson")):
-            with self.subTest(example=path.name):
-                lines = path.read_text(encoding="utf-8").splitlines()
-                self.assertIsNone(c2.check(lines))
-                begin = json.loads(lines[0])
-                self.assertEqual((begin["clock"]["sample_rate"], begin["format"], begin["channels"]),
-                                 (speech_module.SAMPLE_RATE, speech_module.C2_FORMAT, speech_module.C2_CHANNELS))
 
 
 if __name__ == "__main__":

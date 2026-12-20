@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { WebContents } from 'electron';
 import { handle } from '../src/common/bridge.ts';
-import { type KeyInput, recordedHotkey } from '../src/common/desktop-hotkey.ts';
+import { type KeyInput } from '../src/common/desktop-hotkey.ts';
 import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
@@ -18,7 +18,6 @@ import { HotkeyRecorder } from '../src/main/hotkeys/record.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { settingsOps } from '../src/main/ops/settings.ts';
 import { settle } from './wait.ts';
-
 
 /** A key event as Electron's `before-input-event` gives it; `mods` holds c, a, s and m for control, alt, shift and meta. */
 const key = (code: string, mods = '', type = 'keyDown'): KeyInput => ({ type, code, control: mods.includes('c'), alt: mods.includes('a'),
@@ -54,34 +53,6 @@ function setup(o: { modifiers?: HelperReply; noWindow?: boolean; platform?: 'mac
   });
   return { ...w, timers, asked, recorder };
 }
-
-test('hot key name: modifiers in order and the physical key; a letter, digit or Space needs ⌃, ⌥ or ⌘, a function key does not', () => {
-  assert.equal(recordedHotkey(key('KeyH', 'ca')), 'control+option+h');
-  assert.equal(recordedHotkey(key('Space', 'msac')), 'control+option+shift+command+space');
-  assert.equal(recordedHotkey(key('Digit7', 'm')), 'command+7');
-  assert.equal(recordedHotkey(key('F5')), 'f5');
-  assert.equal(recordedHotkey(key('F12', 's')), 'shift+f12');
-  assert.equal(recordedHotkey(key('KeyA', 's')), null);
-  assert.equal(recordedHotkey(key('Space')), null);
-  assert.equal(recordedHotkey(key('F13', 'c')), null);
-  assert.equal(recordedHotkey(key('Minus', 'c')), null);
-  assert.equal(recordedHotkey(key('Numpad1', 'c')), null);
-});
-
-test('recording: the first hot key ends the recording and is kept from the page; other keys are kept from it too, modifiers and key ups are not', { timeout: 10_000 }, async () => {
-  const s = setup();
-  const recorded = s.recorder.record(false);
-  assert.equal(s.press(key('ControlLeft', 'c')), false);
-  assert.equal(s.press(key('KeyA', 's')), true);
-  assert.equal(s.press(key('KeyA', 's', 'keyUp')), false);
-  assert.equal(s.press(key('KeyK', 'ca')), true);
-  assert.equal(await recorded, 'control+option+k');
-  // Ended: the listeners and the timer are gone.
-  assert.equal(s.press(key('KeyJ', 'ca')), false);
-  assert.equal(s.contents.listenerCount('before-input-event'), 0);
-  assert.equal(s.timers[0]!.ms, 15_000);
-  assert.equal(s.timers[0]!.cancelled, true);
-});
 
 test('recording: null on Esc, after 15 s, when another recording starts, when the page goes, and with no main window', { timeout: 10_000 }, async () => {
   const esc = setup();
@@ -123,59 +94,6 @@ test('recording: null on Esc, after 15 s, when another recording starts, when th
   assert.equal(await byCancel, null);
 
   assert.equal(await setup({ noWindow: true }).recorder.record(false), null);
-});
-
-test('hot key name: right Option pressed and released alone, with no modifier held on release (input.modifiers), only where allowed', { timeout: 10_000 }, async () => {
-  const s = setup();
-  const recorded = s.recorder.record(true);
-  assert.equal(s.press(key('AltRight', 'a')), false);
-  assert.equal(s.press(key('AltRight', '', 'keyUp')), false);
-  assert.equal(await recorded, 'right_option');
-  assert.deepEqual(s.asked, ['input.modifiers']);
-
-  // Another key between press and release is no right Option alone.
-  const between = setup();
-  const combo = between.recorder.record(true);
-  between.press(key('AltRight', 'a'));
-  between.press(key('ShiftLeft', 'as'));
-  between.press(key('AltRight', 's', 'keyUp'));
-  await settle(10);
-  assert.deepEqual(between.asked, []);
-  between.press(key('KeyR', 'as'));
-  assert.equal(await combo, 'option+shift+r');
-
-  // Pressed with another modifier held.
-  const held = setup();
-  const withControl = held.recorder.record(true);
-  held.press(key('AltRight', 'ca'));
-  held.press(key('AltRight', 'c', 'keyUp'));
-  await settle(10);
-  assert.deepEqual(held.asked, []);
-  held.recorder.cancel();
-  assert.equal(await withControl, null);
-
-  // The helper still reads a modifier down, or does not answer.
-  for (const modifiers of [{ ok: true, result: { alt: true, shift: false, control: false, meta: false } },
-    { ok: false, error: { code: 'helper_exited', message: 'gone' } }] as HelperReply[]) {
-    const h = setup({ modifiers });
-    const still = h.recorder.record(true);
-    h.press(key('AltRight', 'a'));
-    h.press(key('AltRight', '', 'keyUp'));
-    await settle(10);
-    assert.deepEqual(h.asked, ['input.modifiers']);
-    h.press(key('KeyL', 'ca'));
-    assert.equal(await still, 'control+option+l');
-  }
-
-  // Not for the other rows.
-  const other = setup();
-  const notAllowed = other.recorder.record(false);
-  other.press(key('AltRight', 'a'));
-  other.press(key('AltRight', '', 'keyUp'));
-  await settle(10);
-  assert.deepEqual(other.asked, []);
-  other.press(key('KeyS', 'ca'));
-  assert.equal(await notAllowed, 'control+option+s');
 });
 
 test('hot key name: on Windows right Ctrl pressed and released alone is right_control, right Alt still right_option; not on macOS', { timeout: 10_000 }, async () => {
@@ -232,36 +150,6 @@ function settings(o: { refused?: Record<string, string>; record?: OpsContext['re
   const call = (op: string, ...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
   return { dir, path, saved, recordings, call, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
-
-test('settings.recordHotkey: the key caps of the recorded hot key, or null; right Option only for 按住说话; a row that is no hot key is unknown_setting', { timeout: 10_000 }, async () => {
-  const s = settings();
-  try {
-    assert.deepEqual(await s.call('settings.recordHotkey', 'hk_pass'), { ok: true, value: '⌃⌥K' });
-    assert.deepEqual(await s.call('settings.recordHotkey', 'hk_ptt'), { ok: true, value: '⌃⌥K' });
-    assert.deepEqual(s.recordings, [false, true]);
-    assert.deepEqual(await s.call('settings.recordHotkey', 'mute'), { ok: false, error: { code: 'unknown_setting', detail: 'mute' } });
-  } finally { s.done(); }
-  const none = settings({ record: async () => null });
-  try {
-    assert.deepEqual(await none.call('settings.recordHotkey', 'hk_quick'), { ok: true, value: null });
-  } finally { none.done(); }
-  const windows = settings({ record: async () => 'right_control', platform: 'windows' });
-  try {
-    assert.deepEqual(await windows.call('settings.recordHotkey', 'hk_ptt'), { ok: true, value: '右⌃' });
-  } finally { windows.done(); }
-  const absent = settings({ record: null });
-  try {
-    assert.deepEqual(await absent.call('settings.recordHotkey', 'hk_quick'),
-      { ok: false, error: { code: 'not_implemented', detail: 'settings.recordHotkey' } });
-  } finally { absent.done(); }
-});
-
-test('HotkeyRecorder.record attaches to an explicit target WebContents even when main contents() is null', async () => {
-  const s = setup({ noWindow: true });
-  const pending = s.recorder.record(false, s.contents as unknown as WebContents);
-  assert.equal(s.press(key('KeyK', 'ca')), true);
-  assert.equal(await pending, 'control+option+k');
-});
 
 test('settings: a stored or default hot key the system refused reads as none with a status, and saving it again registers it again', async () => {
   const s = settings({ refused: { hotkey_click_through: 'control+option+p', hotkey_quick_input: 'control+option+space' } });

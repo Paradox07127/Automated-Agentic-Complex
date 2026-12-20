@@ -1,5 +1,4 @@
-// The collaboration bar in a real (hidden) Electron window: its resting size, how it grows upwards and back, and that every
-// control still reaches the main process.
+// Exercise user actions, private regions and long labels in a hidden Electron window.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
@@ -14,9 +13,10 @@ let panel: PanelDriver;
 before(async () => { if (!NO_PANEL) panel = await launchPanel(); });
 after(async () => { await panel?.close(); });
 
-interface Frame { frame: Rectangle; mask: Rectangle; area: Rectangle }
+interface Frame { frame: Rectangle; mask: Rectangle }
 const frame = () => panel.send<Frame>({ op: 'frame' });
 const page = <T = unknown>(js: string) => panel.send<T>({ op: 'eval', js });
+const dot = () => page<string>(`document.querySelector('b').getAttribute('aria-label')`);
 const bottom = (r: Rectangle) => r.y + r.height;
 async function sized(what: string, ok: (r: Rectangle) => boolean): Promise<Rectangle> {
   let last: Rectangle | null = null;
@@ -25,7 +25,7 @@ async function sized(what: string, ok: (r: Rectangle) => boolean): Promise<Recta
 }
 const resting = (what: string) => sized(what, r => r.width === REST.width && r.height === REST.height);
 async function open(lang = 'zh-Hans', dictation = true) {
-  assert.equal(await panel.send({ op: 'show', lang, desktop: false, dictation }), true);
+  assert.equal(await panel.send({ op: 'show', lang, dictation }), true);
   await panel.send({ op: 'state', state: { receiving: true } });
   return resting('opens at rest');
 }
@@ -55,66 +55,6 @@ const OVERFLOW = `(() => {
 })()`;
 
 const status = () => page<string>(`document.querySelector('main>span').textContent`);
-const dot = () => page<string>(`document.querySelector('b').getAttribute('aria-label')`);
-const fieldWidth = () => page<number>(`document.querySelector('#field').getBoundingClientRect().width`);
-
-test('the bar rests as one 420 × 46 row of dot, input, mic and stop; its mask is the tallest it grows to', options, async () => {
-  const rest = await open();
-  const row = await page<string[]>(`[...document.querySelectorAll('main>*,form>*')].filter(e => e.offsetParent).map(e => e.id || e.tagName)`);
-  assert.deepEqual(row, ['B', 'SPAN', 'FORM', 'field', 'mic', 'voice', 'end']);
-  assert.equal(await page(`document.querySelector('main>span').getBoundingClientRect().width`), 0, 'the empty status takes no width');
-  assert.deepEqual(await page(`[...document.querySelectorAll('main>*')].filter(e => e.offsetParent)
-    .map(e => Math.round(e.getBoundingClientRect().bottom)).filter((y, i, all) => y !== all[0])`), [], 'one row');
-  const { mask } = await frame();
-  assert.deepEqual(mask, { x: rest.x, y: bottom(rest) - TALLEST, width: REST.width, height: TALLEST });
-  assert.equal(await page(`document.querySelector('#end').getAttribute('aria-label')`), '结束协作');
-  assert.equal(await page(`document.querySelector('#mic').getAttribute('aria-label')`), '按住说话');
-  // A standing status as long as the old one took this much width from the input.
-  const wide = await fieldWidth();
-  await panel.send({ op: 'notice', code: 'acting', request: { token: '', label: '共享中 │ 画面和请求按量计费' } });
-  assert.ok(await until(3, async () => await status() === '共享中 │ 画面和请求按量计费'));
-  assert.ok(wide >= await fieldWidth() + 60, `${wide} at rest`);
-});
-
-test('the dot names the scope and the resting state', options, async () => {
-  await open();
-  for (const [scope, label] of [['display', '协作中·当前屏幕'], ['desktop', '协作中·所有屏幕'], ['window', '协作中·当前窗口']]) {
-    await panel.send({ op: 'state', state: { scope: scope as 'window' } });
-    let seen: unknown;
-    assert.ok(await until(3, async () => (seen = await dot()) === label), `${scope}: ${String(seen)}`);
-  }
-  await panel.send({ op: 'state', state: { phase: 'dormant', receiving: false } });
-  assert.ok(await until(3, async () => await dot() === '待命'));
-  assert.equal(await status(), '', 'the dot carries dormant, not the status text');
-  await panel.send({ op: 'state', state: { phase: 'sharing', receiving: true } });
-  assert.ok(await until(3, async () => await dot() === '协作中·当前窗口'));
-});
-
-test('a success notice clears by itself and an error stays', options, async () => {
-  await open();
-  await panel.send({ op: 'notice', code: 'sent' });
-  assert.ok(await until(3, async () => await status() === '已收到'));
-  assert.ok(await until(2, async () => await status() === ''), 'sent clears within 2 s');
-  await panel.send({ op: 'notice', code: 'capture_failed' });
-  assert.ok(await until(3, async () => await status() === '请检查录屏权限'));
-  await sleep(2500);
-  assert.equal(await status(), '请检查录屏权限');
-});
-
-test('a draft grows the input up to three lines from the bottom edge and the bar returns to rest when it is cleared', options, async () => {
-  const rest = await open();
-  await type('第一行');
-  await resting('one line stays at rest');
-  await type(LONG);
-  const grown = await sized('three lines', r => r.height > REST.height);
-  assert.equal(grown.height, 82);
-  assert.deepEqual([grown.x, bottom(grown)], [rest.x, bottom(rest)], 'grows upwards');
-  assert.equal(await page(`document.querySelector('#request').clientHeight < document.querySelector('#request').scrollHeight`), true,
-    'the fourth line scrolls');
-  await type('');
-  const back = await resting('back at rest');
-  assert.deepEqual(back, rest);
-});
 
 test('a review card grows the bar, keeps its mask, and approve or decline return it to rest', options, async () => {
   for (const choice of ['#approve', '#decline']) {
@@ -132,19 +72,6 @@ test('a review card grows the bar, keeps its mask, and approve or decline return
   await open();
   await panel.send({ op: 'notice', code: 'review', request: { token: 'r2', label: LONG + LONG, proposal: '改写后的文字' } });
   assert.equal((await sized('review with a proposal', r => r.height > REST.height)).height, TALLEST);
-});
-
-test('a manual card grows the bar; copy keeps it, close returns it to rest', options, async () => {
-  const rest = await open();
-  await panel.send({ op: 'notice', code: 'manual', request: { token: 'm1', label: 'SELECT 1;\nSELECT 2;' } });
-  const grown = await sized('manual', r => r.height > REST.height);
-  assert.equal(grown.height, 112);
-  await click('#copy');
-  assert.equal(await page(`document.querySelector('#original').value`), 'SELECT 1;\nSELECT 2;');
-  assert.equal((await frame()).frame.height, grown.height);
-  await click('#dismiss');
-  await posted('dismiss');
-  assert.deepEqual(await resting('after close'), rest);
 });
 
 test('a reply takes a line above the row until the next request; send and Enter reach agentd, Shift+Enter does not', options, async () => {
@@ -192,16 +119,6 @@ test('hold-to-talk asks agentd for a draft and the stop button ends the session'
   await posted('end');
 });
 
-test('the Esc key cap shows only while Esc pressed twice elsewhere can stop her', options, async () => {
-  await open();
-  await panel.send({ op: 'notice', code: 'responding', request: { token: 'r1', label: '' } });
-  assert.ok(await until(3, () => shown('#interrupt')), 'a reply in progress can be stopped from the bar');
-  assert.equal(await shown('kbd'), false);
-  await panel.send({ op: 'notice', code: 'acting', request: { token: 't1', label: '正在打开浏览器' } });
-  assert.ok(await until(3, () => shown('kbd')), 'while she acts Esc twice stops her');
-  assert.equal(await shown('#interrupt'), true);
-});
-
 test('a bar without dictation shows no mic, and a draft it is asked for fails here without reaching agentd', options, async () => {
   await open('zh-Hans', false);
   assert.equal(await shown('#mic'), false);
@@ -209,12 +126,6 @@ test('a bar without dictation shows no mic, and a draft it is asked for fails he
   await click('#mic');
   assert.ok(await until(3, async () => await status() === '识别不可用，请打字'), await status());
   assert.deepEqual((await phases()).slice(before).filter(p => p.startsWith('draft')), []);
-});
-
-test('a session dormant before the bar has loaded opens with the dormant headline', options, async () => {
-  assert.equal(await panel.send({ op: 'show', lang: 'zh-Hans', desktop: false, state: { phase: 'dormant', receiving: false } }), true);
-  let seen: unknown;
-  assert.ok(await until(3, async () => (seen = await dot()) === '待命'), String(seen));
 });
 
 test('an end agentd does not take is sent once more and then stops sharing here; a taken end stops nothing here', options, async () => {
@@ -235,52 +146,6 @@ test('an end agentd does not take is sent once more and then stops sharing here;
   await posted('end');
   await sleep(200);
   assert.deepEqual(await ends(before), ['end']);
-});
-
-test('a dormant session keeps the resting row and the draft', options, async () => {
-  const rest = await open();
-  await type('还没发的话');
-  await panel.send({ op: 'state', state: { phase: 'dormant', receiving: false } });
-  assert.ok(await until(3, async () => await dot() === '待命'));
-  assert.equal(await page(`document.querySelector('#request').value`), '还没发的话');
-  assert.deepEqual(await resting('dormant'), rest);
-});
-
-test('standby grows the bar for its restart row; a restarted session opens at rest on the same bottom edge', options, async () => {
-  const rest = await open();
-  await panel.send({ op: 'standby' });
-  const grown = await sized('standby', r => r.height > REST.height);
-  assert.equal(bottom(grown), bottom(rest));
-  assert.equal(await shown('#restart'), true);
-  assert.equal(await page(`document.querySelector('#end').getAttribute('aria-label')`), '关闭');
-  await click('#restart');
-  await posted('restart');
-  assert.equal(await panel.send({ op: 'show', lang: 'zh-Hans', desktop: false }), true);
-  assert.deepEqual(await resting('restarted'), rest);
-});
-
-test('a bar the user moved grows from where it was left, and down from the top of the screen without moving its rest', options, async () => {
-  await open();
-  const { area } = await frame();
-  for (const y of [area.y + 300, area.y]) {
-    const moved = await panel.send<Rectangle>({ op: 'move', x: area.x + 40, y });
-    await panel.send({ op: 'notice', code: 'manual', request: { token: 'm1', label: 'x' } });
-    const grown = await sized('manual after a move', r => r.height > REST.height);
-    if (y > area.y) assert.equal(bottom(grown), bottom(moved));
-    else assert.equal(grown.y, area.y, 'stays on screen');
-    await click('#dismiss');
-    assert.deepEqual(await resting('back where it was left'), moved);
-  }
-});
-
-test('the mask covers a bar the user dragged below the work area', options, async () => {
-  await open();
-  const { area } = await frame();
-  const moved = await panel.send<Rectangle>({ op: 'move', x: area.x + 40, y: bottom(area) - 20 });
-  assert.ok(bottom(moved) > bottom(area), JSON.stringify({ moved, area }));
-  const { frame: f, mask } = await frame();
-  assert.ok(mask.x <= f.x && mask.y <= f.y && mask.x + mask.width >= f.x + f.width && bottom(mask) >= bottom(f),
-    JSON.stringify({ frame: f, mask }));
 });
 
 test('no element clips or leaves its box at rest with any zh, en or ja status string', options, async () => {

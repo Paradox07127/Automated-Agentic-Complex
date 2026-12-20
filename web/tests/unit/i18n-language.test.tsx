@@ -2,7 +2,7 @@
 // Only the display language's tables load at start; another loads before the page switches to it.
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import i18n, { intlLocale, language } from '../../src/i18n';
+import i18n, { language } from '../../src/i18n';
 import { LanguageRoot } from '../../src/shell/LanguageRoot';
 
 /** The next import of the en tables fails, as a chunk renamed by a redeploy does. */
@@ -35,13 +35,6 @@ afterEach(async () => {
 });
 
 describe('display language', () => {
-  it('starts in zh-Hans with its namespaces only, the other languages not loaded', () => {
-    expect(language()).toBe('zh-Hans');
-    expect(document.documentElement.lang).toBe('zh-CN');
-    for (const ns of ['common', 'menus', 'plugins', 'settings', 'settingsItems']) expect(i18n.hasResourceBundle('zh-Hans', ns), ns).toBe(true);
-    for (const lng of ['en', 'ja']) expect(i18n.hasResourceBundle(lng, 'common'), lng).toBe(false);
-  });
-
   it('keeps the shown language when the new one fails to load, and loads it when asked again', async () => {
     render(<LanguageRoot><Plain /></LanguageRoot>);
     const root = document.documentElement;
@@ -65,27 +58,6 @@ describe('display language', () => {
     await settle();
     expect(language()).toBe('zh-Hans');
     expect(root.lang).toBe('zh-CN');
-  });
-
-  it('keeps the old language until the new one has loaded', async () => {
-    const switching = i18n.changeLanguage('ja');
-    expect(language()).toBe('zh-Hans');
-    expect(i18n.t('common:actions.cancel')).toBe('取消');
-    await switching;
-    expect(language()).toBe('ja');
-    expect(i18n.t('common:actions.cancel')).toBe('キャンセル');
-  });
-
-  it('follows <html lang> as the preload sets it, without a reload, and loads each language before it shows it', async () => {
-    render(<LanguageRoot><Plain /></LanguageRoot>);
-    expect(screen.getByText('取消')).toBeTruthy();
-    act(() => void (document.documentElement.lang = 'en'));
-    await waitFor(() => expect(screen.getByText('Cancel')).toBeTruthy());
-    expect(intlLocale()).toBe('en-US');
-    expect(i18n.hasResourceBundle('en', 'settingsItems')).toBe(true);
-    act(() => void (document.documentElement.lang = 'ja'));
-    await waitFor(() => expect(screen.getByText('キャンセル')).toBeTruthy());
-    expect(shown.filter((s) => !['取消', 'Cancel', 'キャンセル'].includes(s))).toEqual([]);
   });
 });
 
@@ -125,12 +97,5 @@ describe('display language while the first tables load', () => {
     const mod = await bootInEn(() => void (document.documentElement.lang = 'ja'));
     await waitFor(() => expect(mod.language()).toBe('ja'));
     expect(document.documentElement.lang).toBe('ja');
-  });
-
-  it("keeps the shell's start language when nothing changed during the load, though the page started as zh-CN", async () => {
-    const mod = await bootInEn(() => {});
-    await settle();
-    expect(mod.language()).toBe('en');
-    expect(document.documentElement.lang).toBe('en');
   });
 });

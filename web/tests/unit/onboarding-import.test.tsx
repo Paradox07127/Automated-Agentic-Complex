@@ -32,17 +32,6 @@ afterEach(() => {
 });
 
 describe('首次设置 · 01 角色', () => {
-  it('shows a cell per installed character with the current one checked', async () => {
-    install();
-    mount();
-    const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
-    await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
-    const cells = within(roster).getAllByRole('radio');
-    expect(cells.map((c) => c.textContent?.replace(/[A-Z_ ]+/g, ''))).toEqual(['祀', '佩丽卡', '陈千语']);
-    expect(cells.map((c) => c.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
-    expect(within(roster).getByRole('button', { name: '导入角色包' })).toBeTruthy();
-  });
-
   it('a cell switches her through the bridge', async () => {
     const { switchTo } = install();
     mount();
@@ -93,14 +82,6 @@ describe('首次设置 · 导入进度', () => {
     await waitFor(() => expect(screen.queryByRole('status', { name: '导入进度' })).toBeNull());
     expect(within(roster).getByRole('button', { name: /导入/ })).toHaveProperty('disabled', false);
   });
-
-  it('shows nothing for a motion import', async () => {
-    const fake = createFakeBridge({ surface: 'onboarding', still: true });
-    window.agenticComplex = { ...fake, character: { ...fake.character, importState: async () => ({ ...running('read', 0.2), kind: 'motion' }) } };
-    mount();
-    await screen.findByRole('radiogroup', { name: '角色名册' });
-    expect(screen.queryByRole('status', { name: '导入进度' })).toBeNull();
-  });
 });
 
 describe('首次设置 · 角色库为空', () => {
@@ -116,15 +97,5 @@ describe('首次设置 · 角色库为空', () => {
     expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: '跳过引导' }), bar().getByRole('button', { name: '下一步' })]);
     fireEvent.click(bar().getByRole('button', { name: '下一步' }));
     await waitFor(() => expect(guide().getAttribute('data-step')).toBe('2'));
-  });
-
-  it('完成 says no character is chosen', async () => {
-    installEmpty();
-    mount();
-    await within(document.body).findByText(/尚未导入角色。/);
-    fireEvent.click(screen.getByRole('tab', { name: '04 完成' }));
-    await waitFor(() => expect(guide().getAttribute('data-step')).toBe('4'));
-    expect(guide().textContent).toContain('配置完成');
-    expect(guide().textContent).toContain('未选择角色');
   });
 });

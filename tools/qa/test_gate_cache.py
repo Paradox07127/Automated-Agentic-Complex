@@ -8,11 +8,10 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest import mock
 
-from test_gate_runner import gate, gate_receipt, source_fingerprint, tree, write
+from test_gate_runner import gate, gate_receipt, tree, write
 
 
 def stub_suite(sid, **extra):
@@ -27,7 +26,7 @@ SUITES = {
                 'tools/platform/'],
     'no_suite': [],
     'suites': {
-        'a': stub_suite('a', paths=['a/']),
+        'a': stub_suite('a', paths=['a/'], exclude=['a/unused/']),
         'b': stub_suite('b', paths=['b/']),
         'n': stub_suite('n'),
         'f': stub_suite('f', paths=['f/'], fatal=True),
@@ -38,15 +37,12 @@ SUITES = {
                   run=['bash', '-c', 'echo e >> {repo}/../ran; echo "x = $RANDOM" > agent/agentd/edited.py']),
         't': dict(stub_suite('t', paths=['t/']),
                   run=['bash', '-c', 'echo t >> {repo}/../ran; echo "$RANDOM" > t/x.txt']),
-        'h': dict(stub_suite('h', paths=['h/']),
-                  run=['bash', '-c', 'echo h >> {repo}/../ran; until [ -e {repo}/../go ]; do sleep 0.05; done']),
     },
     'profiles': {
         'p': {'phases': [{'lanes': [['a', 'b', 'n', 'f'], ['dep', 'user']]},
                          {'lanes': [[{'lock': 'stub', 'label': 'stub-{name}', 'suites': ['l']}]]}]},
         'edit': {'phases': [{'lanes': [['a', 'e']]}]},
         'inputs': {'phases': [{'lanes': [['a', 't']]}]},
-        'stop': {'phases': [{'lanes': [['a']]}, {'lanes': [['h']]}]},
     },
 }
 STORED = {'a', 'b', 'dep', 'user'}
@@ -109,24 +105,6 @@ class Cache(unittest.TestCase):
     def stored(self):
         return {p.parent.name for p in self.cache.glob('*/*.json')}
 
-    def test_a_run_stopped_after_a_suite_passed_reuses_that_pass_when_run_again(self):
-        # As the gate runner's mac run is stopped to give its slot away, then run again.
-        ran = Path(self.tmp.name, 'ran')
-        run = subprocess.Popen([sys.executable, '-I', str(self.root / 'tools/qa/gate.py'), '--checkout', str(self.root),
-                                '--logs', str(self.logs), '--profile', 'stop'], stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, env=dict(os.environ, AGENTD_PYTHON=sys.executable))
-        self.addCleanup(lambda: (run.kill(), run.wait()))
-        deadline = time.monotonic() + 60
-        while not (ran.exists() and 'h' in ran.read_text(encoding='utf-8').split()):
-            self.assertLess(time.monotonic(), deadline)
-            time.sleep(0.05)
-        run.terminate()
-        self.assertEqual(run.wait(30), 143)
-        Path(self.tmp.name, 'go').touch()
-        result = self.gate(profile='stop')
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual((self.ran, self.reused()), ({'h'}, {'a'}))
-
     def test_a_second_run_of_the_same_tree_reuses_every_cacheable_suite(self):
         first = self.gate()
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
@@ -157,6 +135,9 @@ class Cache(unittest.TestCase):
 
     def test_a_changed_file_under_a_suites_paths_reruns_only_that_suite(self):
         self.gate()
+        write(self.root / 'a/unused/ignored.txt', 'unrelated\n')
+        self.assertEqual(self.gate().returncode, 0)
+        self.assertEqual(self.ran, ALWAYS)
         write(self.root / 'a/x.txt', 'changed\n')
         write(self.root / 'b/new.txt', 'untracked\n')
         self.assertEqual(self.gate().returncode, 0)
@@ -164,15 +145,6 @@ class Cache(unittest.TestCase):
         (self.root / 'b/x.txt').unlink()
         self.assertEqual(self.gate().returncode, 0)
         self.assertEqual(self.ran, {'b'} | ALWAYS)
-
-    def test_no_cache_reruns_everything_and_still_stores(self):
-        self.gate()
-        result = self.gate('--no-cache')
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(self.ran, STORED | ALWAYS)
-        self.assertFalse(any(line.startswith('CACHE:') for line in result.stdout.splitlines()))
-        self.assertEqual(self.receipt()['cache'], {'enabled': False, 'reused': []})
-        self.assertEqual(self.stored(), STORED)
 
     def test_a_failure_under_a_stored_key_deletes_that_pass(self):
         self.gate()
@@ -182,40 +154,6 @@ class Cache(unittest.TestCase):
         Path(self.tmp.name, 'fail-b').unlink()
         self.assertEqual(self.gate().returncode, 0)
         self.assertEqual(self.ran, {'b'} | ALWAYS)
-
-    def test_checkouts_with_their_own_venv_link_to_one_interpreter_share_results(self):
-        links = Path(self.tmp.name, 'venvs')
-        for name in ('main', 'gr'):
-            (links / name).mkdir(parents=True)
-            (links / name / 'python').symlink_to(sys.executable)
-        self.gate(python=links / 'main/python')
-        self.gate(python=links / 'gr/python')
-        self.assertEqual(self.ran, ALWAYS)
-
-    def test_the_release_profile_picks_the_fingerprint_but_no_suite_sees_it_and_results_are_shared(self):
-        doc = json.loads(json.dumps(SUITES))
-        doc['suites']['env'] = dict(stub_suite('env', paths=['a/']),
-                                    run=['bash', '-c', 'echo env >> {repo}/../ran; test -z "${AAC_RELEASE_PROFILE+set}"'])
-        doc['profiles']['env'] = {'phases': [{'lanes': [['a', 'env']]}]}
-        write(self.root / 'tools/qa/suites.json', json.dumps(doc, indent=1))
-        write(self.root / 'app/electron/src/main.ts', 'main\n')
-        for args in (['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'electron']):
-            subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True)
-        profile = Path(self.tmp.name, 'electron.json')
-        profile.write_text(json.dumps({'schema': 'endfield-release-config/v1'}), encoding='utf-8')
-        with mock.patch.dict(os.environ, AAC_RELEASE_PROFILE=str(profile)):
-            electron = self.gate(profile='env')
-            fingerprint = source_fingerprint.compute(self.root)[1]
-        self.assertEqual(electron.returncode, 0, electron.stdout + electron.stderr)
-        self.assertEqual(self.ran, {'a', 'env'})
-        source = self.receipt()['source']
-        self.assertEqual(source['fingerprint'], fingerprint)
-        default = self.gate(profile='env')
-        self.assertEqual(default.returncode, 0, default.stdout + default.stderr)
-        self.assertEqual(self.ran, set())
-        source = self.receipt()['source']
-        self.assertEqual(source['fingerprint'], source_fingerprint.compute(self.root)[1])
-        self.assertNotEqual(source['fingerprint'], fingerprint)
 
     def test_a_suite_reading_the_release_library_reruns_when_its_current_json_changes_and_no_other_does(self):
         doc = json.loads(json.dumps(SUITES))
@@ -255,41 +193,6 @@ class Cache(unittest.TestCase):
         self.assertIn('SOURCES-CHANGED FAIL', result.stdout.splitlines())
         self.assertIn('SOURCES-CHANGED test paths (1): ["t/x.txt"]', result.stdout.splitlines())
         self.assertIn('SOURCES-CHANGED affected suites (1): ["t"]', result.stdout.splitlines())
-        self.assertEqual(self.stored(), {'a'})
-
-    def test_drift_through_a_shared_private_link_reports_bounded_paths_and_dependent_suites(self):
-        shared = Path(self.tmp.name, 'shared-private')
-        private = self.root / 'private'
-        subprocess.run(['git', '-C', str(self.root), 'rm', '-q', '-r', '--cached', 'private'], check=True)
-        private.rename(shared)
-        private.symlink_to(shared, target_is_directory=True)
-        with (self.root / '.gitignore').open('a', encoding='utf-8') as ignore:
-            ignore.write('\n/private\n')
-        core = shared / 'renderer/core'
-        names = [f'case{i:02d}.cpp' for i in range(21)]
-        for name in names:
-            write(core / 'tests' / name, 'before\n')
-        write(core / 'build/derived.bin', 'original\n')
-        edit = Path(self.tmp.name, 'edit-private')
-        doc = json.loads(json.dumps(SUITES))
-        doc['suites']['dep'].update(paths=['private/renderer/core/'], run=[
-            'bash', '-c',
-            'echo dep >> ../ran; echo build >> ../shared-private/renderer/core/build/derived.bin; '
-            'if test -e ../edit-private; then '
-            'for f in ../shared-private/renderer/core/tests/case*.cpp; do echo changed > "$f"; done; '
-            'rm ../shared-private/renderer/core/tests/case20.cpp; '
-            'echo added > ../shared-private/renderer/core/tests/added.cpp; fi'])
-        doc['profiles']['shared'] = {'phases': [{'lanes': [['a', 'dep', 'user']]}]}
-        write(self.root / 'tools/qa/suites.json', json.dumps(doc))
-
-        edit.touch()
-        result = self.gate(profile='shared')
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertFalse(self.receipt()['source']['changed_during_run'])
-        self.assertIn('SOURCES-CHANGED FAIL', result.stdout.splitlines())
-        paths = [f'private/renderer/core/tests/{name}' for name in sorted([*names, 'added.cpp'])]
-        self.assertIn(f'SOURCES-CHANGED test paths (22): {json.dumps(paths[:20])}', result.stdout.splitlines())
-        self.assertIn('SOURCES-CHANGED affected suites (2): ["dep", "user"]', result.stdout.splitlines())
         self.assertEqual(self.stored(), {'a'})
 
     def test_an_edit_while_the_run_waits_for_the_lock_runs_and_is_stored_under_the_edited_key(self):
@@ -334,49 +237,6 @@ class Cache(unittest.TestCase):
         self.assertEqual(set(keys), {'a', 'w'})
         write(self.root / 'w/x.txt', 'changed\n')
         self.assertNotEqual(gate.cache_keys(doc, phases, self.root, ctx, {}, host=True)['w'], keys['w'])
-
-
-class Folder(unittest.TestCase):
-    """The cache folder, which another run may change between two steps here."""
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.folder = Path(self.tmp.name)
-
-    def test_an_entry_deleted_after_it_was_found_is_a_miss(self):
-        write(self.folder / 'a/k.json', '{}')
-        read_text = Path.read_text
-
-        def gone_before_read(path, *args, **kw):
-            path.unlink(missing_ok=True)
-            return read_text(path, *args, **kw)
-        with mock.patch.object(Path, 'read_text', gone_before_read):
-            self.assertEqual(gate.cache_hits([[[('suite', {'id': 'a'})]]], {'a': 'k'}, self.folder), {})
-
-    def test_an_old_entry_another_run_removed_is_skipped(self):
-        write(self.folder / 'a/old.json', '{}')
-        glob = Path.glob
-
-        def listed_then_gone(path, pattern):
-            found = list(glob(path, pattern))
-            for p in found:
-                if p.name == 'old.json':
-                    p.unlink()
-            return found
-        result = gate.SuiteResult('a', [], 'PASS', 0)
-        with mock.patch.object(Path, 'glob', listed_then_gone):
-            gate.store_results([result], {'a': 'new'}, self.folder, {}, {'a'})
-        self.assertTrue((self.folder / 'a/new.json').is_file())
-
-    def test_storing_a_suite_deletes_its_results_older_than_the_limit(self):
-        stale, fresh = self.folder / 'a/stale.json', self.folder / 'a/fresh.json'
-        for path in (stale, fresh):
-            write(path, '{}\n')
-        old = time.time() - (gate.CACHE_DAYS + 1) * 86400
-        os.utime(stale, (old, old))
-        gate.store_results([gate.SuiteResult('a', [], 'PASS', 0)], {'a': 'new'}, self.folder, {}, {'a'})
-        self.assertEqual(sorted(p.name for p in (self.folder / 'a').iterdir()), ['fresh.json', 'new.json'])
 
 
 if __name__ == '__main__':

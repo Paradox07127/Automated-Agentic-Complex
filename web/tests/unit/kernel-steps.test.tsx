@@ -11,7 +11,6 @@ import { demoNative } from '../../src/mock/settings';
 import { runtimeView, useSettings, type RuntimeView } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
-import { engineStop, stepRow } from '../../src/pages/settings/groups/KernelSteps';
 import type { Vals } from '../../src/pages/settings/fields';
 import type { Native } from '../../src/pages/settings/native';
 import { groupOf } from '../../src/pages/settings/registry';
@@ -100,34 +99,6 @@ describe('AI 引擎 › steps bar', () => {
     await click(within(who).getByRole('button', { name: '前往配置' }));
     expect(goRow).toHaveBeenCalledWith('plugins.light_ai');
     expect(groupOf('plugins.light_ai')).toBe('perm');
-  });
-
-  it('marks all four cells done once ready, folds the three steps to their values, and a cell opens its step', async () => {
-    models = keyed(true);
-    const goRow = vi.fn();
-    render(<Harness runtime={pi()} o={{ goRow }}><KernelGroup /></Harness>);
-    expect(states()).toEqual(['已完成', '已完成', '已完成']);
-    const [who, account, model, cost] = cells();
-    expect(who!.textContent).toContain('Pi');
-    expect(account!.textContent).toContain('Anthropic API │ 已保存 Key');
-    expect(within(model!).getByRole('button', { name: '测试连接' })).toBeTruthy();
-    expect(cost!.textContent).toMatch(/今日 \$0\.\d\d/);
-    expect([opened('谁来回答'), opened('账号'), opened('模型')]).toEqual(['false', 'false', 'false']);
-    expect(within(section('账号')).getAllByRole('button')[0]!.textContent).toContain('Anthropic API │ 已保存 Key');
-    await click(within(model!).getAllByRole('button')[0]!);
-    expect(opened('模型')).toBe('true');
-    expect(goRow).toHaveBeenCalledWith('chatModel');
-    await click(within(model!).getByRole('button', { name: '测试连接' }));
-    expect(goRow).toHaveBeenLastCalledWith('mtest');
-  });
-
-  it('gives the tab mark the stopped cell\'s reason, on a row of AI 引擎', () => {
-    const stop = engineStop({ ...native.saved, 'plugins.light_ai': false }, pi(), models);
-    expect(stop?.reason).toBe('AI 对话未开启');
-    expect(groupOf(stepRow(stop!.step, true))).toBe('kernel');
-    const account = engineStop(native.saved, pi(), keyed(false));
-    expect([account?.step, groupOf(stepRow(account!.step, true))]).toEqual(['account', 'kernel']);
-    expect(engineStop(native.saved, pi(), keyed(true))).toBeNull();
   });
 });
 

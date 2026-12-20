@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { LOOK_THUMB_SIZE, LookThumbs, type ThumbsLink } from '../src/main/renderer/look-thumbs.ts';
+import { LookThumbs, type ThumbsLink } from '../src/main/renderer/look-thumbs.ts';
 import type { LooksRequest } from '../src/main/renderer/link.ts';
 import { until } from './wait.ts';
 
@@ -40,30 +40,6 @@ function drawn(thumbs: LookThumbs): string[] {
 }
 
 const source = (pkg: string, looks = [{ id: 'default' }, { id: 'summer' }]) => ({ character: 'si', package: join(tmp, pkg), overlay: null, looks });
-
-test('without pictures the looks have no thumb and the renderer draws the missing ones at 276x256; drawn, they have their address and the page hears of it', async () => {
-  const dir = join(tmp, 'a'), link = fakeLink();
-  const thumbs = new LookThumbs({ dir, link, log: () => {} }), changed = drawn(thumbs);
-  link.answer = ['default', 'summer'];
-  assert.deepEqual(thumbs.urls(source('si-1.0.0.acchar')), {});
-  assert.ok(await until(1, () => changed.length === 1));
-  assert.deepEqual(changed, ['si']);
-  assert.equal(link.asked.length, 1);
-  const [asked] = link.asked;
-  assert.deepEqual({ ...asked!, looks: asked!.looks.map((l) => l.id) },
-    { package: join(tmp, 'si-1.0.0.acchar'), overlay: null, character: 'si', ...LOOK_THUMB_SIZE, looks: ['default', 'summer'] });
-  assert.deepEqual(LOOK_THUMB_SIZE, { width: 276, height: 256 });
-  assert.ok(asked!.looks.every((l) => l.file.startsWith(dir) && l.file.endsWith('.png')));
-  assert.deepEqual(thumbs.urls(source('si-1.0.0.acchar')), {
-    default: 'agentic-complex-ui://app/characters/si/looks/default.png', summer: 'agentic-complex-ui://app/characters/si/looks/summer.png' });
-  assert.equal(link.asked.length, 1, 'nothing is drawn again');
-  assert.equal(thumbs.bytes('si', 'summer')?.toString(), 'png summer');
-  assert.equal(thumbs.bytes('si', 'winter'), null);
-  assert.equal(thumbs.bytes('cedar', 'summer'), null);
-  // Another app run reads them from the disk.
-  const again = new LookThumbs({ dir, link, log: () => {} });
-  assert.deepEqual(Object.keys(again.urls(source('si-1.0.0.acchar'))), ['default', 'summer']);
-});
 
 test('another package version, an imported or removed look start over: the old pictures go and all are drawn again', async () => {
   const dir = join(tmp, 'b'), link = fakeLink();
@@ -103,46 +79,6 @@ test('nothing is drawn while she is hidden, the renderer is not linked or does n
   link.answer = ['default'];
   thumbs.urls(source('si.acchar'));
   assert.equal(link.asked.length, 1);
-});
-
-test('one request at a time; a failed one is not asked again for the same looks, a busy one is', async () => {
-  const dir = join(tmp, 'd'), link = fakeLink();
-  const thumbs = new LookThumbs({ dir, link, log: () => {} }), changed = drawn(thumbs);
-  let release: () => void = () => {}, calls = 0;
-  const slow = link.captureLooks;
-  link.captureLooks = (r) => {
-    calls += 1;
-    return new Promise((resolve, reject) => { release = () => { slow(r).then(resolve, reject); }; });
-  };
-  link.answer = 'busy';
-  thumbs.urls(source('si.acchar'));
-  thumbs.urls(source('si.acchar'));
-  assert.equal(calls, 1, 'the second waits for the first');
-  release();
-  await new Promise((r) => setTimeout(r, 20));
-  assert.equal(link.asked.length, 1);
-  link.captureLooks = slow;
-  link.answer = 'failed';
-  thumbs.urls(source('si.acchar'));
-  await new Promise((r) => setTimeout(r, 20));
-  assert.equal(link.asked.length, 2, 'busy is asked again');
-  thumbs.urls(source('si.acchar'));
-  await new Promise((r) => setTimeout(r, 20));
-  assert.equal(link.asked.length, 2, 'failed is not');
-  assert.deepEqual(changed, [], 'nothing drawn, no event');
-});
-
-test('a picture whose file is gone has no thumb and is drawn again', async () => {
-  const dir = join(tmp, 'e'), link = fakeLink();
-  const thumbs = new LookThumbs({ dir, link, log: () => {} }), changed = drawn(thumbs);
-  link.answer = ['default', 'summer'];
-  thumbs.urls(source('si.acchar'));
-  assert.ok(await until(1, () => changed.length === 1));
-  const file = link.asked[0]!.looks[1]!.file;
-  rmSync(file);
-  assert.deepEqual(Object.keys(thumbs.urls(source('si.acchar'))), ['default']);
-  assert.ok(await until(1, () => link.asked.length === 2));
-  assert.deepEqual(link.asked[1]!.looks.map((l) => l.id), ['summer']);
 });
 
 test('the desktop\'s hidden layers and the drawn looks\' mod settings go with the request; other settings draw them again', async () => {

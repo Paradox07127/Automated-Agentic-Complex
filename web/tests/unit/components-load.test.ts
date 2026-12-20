@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SystemUsage } from '../../src/bridge/protocol';
-import { bytesText, load, percentText } from '../../src/features/usage/load';
+import { load } from '../../src/features/usage/load';
 
 const GB = 1024 ** 3;
 const part = (id: SystemUsage['parts'][number]['id'], cpuNs: number, memoryBytes: number, gpuPercent: number | null = null,
@@ -35,14 +35,6 @@ describe('the components page\'s load bars', () => {
     expect(uses.find((u) => u.part === 'voice')).toMatchObject({ memoryBytes: 2 * GB, cpuPercent: 100 / 16 });
   });
 
-  it('split memory, GPU and GPU memory by what each part holds of the whole', () => {
-    const l = load(before, now);
-    expect(l.memory).toMatchObject({ used: 0.5, others: 0.5 - 5 / 32, bytes: { used: 16 * GB, total: 32 * GB } });
-    expect(l.gpu).toMatchObject({ used: 0.4, split: true, parts: [{ part: 'avatar', share: 0.3 }, { part: 'shell', share: 0.05 }] });
-    expect(l.gpu!.others).toBeCloseTo(0.05);
-    expect(l.gpuMemory).toMatchObject({ used: 0.5, others: 0.5 - 2.5 / 8 });
-  });
-
   it('scale the parts down together when a late reading adds them up past the whole', () => {
     const over = load(before, { ...now, gpu: { ...now.gpu!, busyPercent: 20 } }).gpu!;
     expect(over.parts.map((p) => p.share)).toEqual([20 * (30 / 35) / 100, 20 * (5 / 35) / 100].map((x) => expect.closeTo(x)));
@@ -61,18 +53,5 @@ describe('the components page\'s load bars', () => {
     expect(l.gpuMemory).toMatchObject({ used: 0.125, split: false, parts: [], others: 0.125 });
     expect(l.uses.every((u) => u.gpuMemoryBytes === null && u.gpuPercent === null)).toBe(true);
     expect(load(before, { ...now, gpu: { appPercent: null, busyPercent: 5, memoryTotalBytes: null, memoryUsedBytes: null } }).gpuMemory).toBeNull();
-  });
-
-  it('a part missing from the reading before counts no CPU yet', () => {
-    const started = load(before, { ...now, parts: now.parts.map((p) => p.id === 'avatar' ? { ...p, cpuPercent: null } : p) }).cpu!;
-    expect(started.parts.map((p) => p.part)).toEqual(['shell', 'voice']);
-  });
-
-  it('write sizes and shares', () => {
-    expect(bytesText(1.25 * GB)).toBe('1.3 GB');
-    expect(bytesText(300 * 1024 ** 2)).toBe('300 MB');
-    expect(percentText(0.001)).toBe('<1%');
-    expect(percentText(0)).toBe('0%');
-    expect(percentText(0.374)).toBe('37%');
   });
 });

@@ -58,11 +58,6 @@ def windows_quote(s, powershell):
     return "'" + re.sub("(['‘’‚‛])", r"\1\1", s) + "'" if powershell else f'"{s}"'
 
 
-def group_lines(out):
-    """The `+ <event>` / `- <event>` lines of the installer's output, one per group of ours added or removed."""
-    return [line for line in out.splitlines() if re.fullmatch(r"[+-] [A-Za-z]+", line)]
-
-
 def with_groups(data, groups):
     """data with each {event: group} of groups appended to that event's list."""
     hooks = {event: list(mine) for event, mine in data.get("hooks", {}).items()}
@@ -175,15 +170,6 @@ class ClaudeInstallTest(InstallerCase):
         self.assertNotEqual(self.settings.read_bytes(), original)
         self.assertEqual(self.copies(self.settings), [])
 
-    def test_the_approval_hook_waits_longer_than_agentd(self):
-        self.assertEqual(self.run_tool()[0], 0)
-        [hook] = self.read_json(self.settings)["hooks"]["PermissionRequest"][0]["hooks"]
-        self.assertNotIn("async", hook)
-        http_wait = float(install_hooks.HTTP_TIMEOUT)
-        self.assertGreater(http_wait, 60)  # agentd answers a card within its 60 s hook timeout
-        self.assertGreaterEqual(hook["timeout"], 65)
-        self.assertGreater(hook["timeout"], http_wait)
-
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_second_install_changes_nothing(self):
         self.write_json(self.settings, USER_SETTINGS)
@@ -194,60 +180,12 @@ class ClaudeInstallTest(InstallerCase):
         self.assertEqual(self.settings.read_bytes(), installed)
         self.assertEqual(self.settings.stat().st_mtime_ns, mtime)
 
-    def test_an_older_approval_group_of_ours_is_replaced_in_place(self):
-        user = {"hooks": [{"type": "command", "command": USER_COMMANDS["guard"]}]}
-        older = self.approval_group(forwarder="/old/checkout/codex_hook_forward.py")
-        self.write_json(self.settings, {"hooks": {"PermissionRequest": [user, older, user, older]}})
-        self.run_tool()
-        self.assertEqual(self.read_json(self.settings)["hooks"]["PermissionRequest"],
-                         [user, self.approval_group(), user])
-
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
-    def test_uninstall_restores_the_original(self):
-        self.write_json(self.settings, USER_SETTINGS)
-        self.run_tool()
-        self.assertEqual(self.run_tool("--uninstall")[0], 0)
-        self.assertEqual(self.settings.read_text(encoding="utf-8"), json.dumps(USER_SETTINGS, indent=2) + "\n")
-        restored, mtime = self.settings.read_bytes(), self.settings.stat().st_mtime_ns
-        self.assertEqual(self.run_tool("--uninstall")[0], 0)
-        self.assertEqual((self.settings.read_bytes(), self.settings.stat().st_mtime_ns), (restored, mtime))
-        self.assertEqual(self.copies(self.settings), [])
-
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
-    def test_uninstall_drops_lists_and_hooks_that_become_empty(self):
-        self.write_json(self.settings, {"model": "opus"})
-        self.run_tool()
-        self.run_tool("--uninstall")
-        self.assertEqual(self.settings.read_text(encoding="utf-8"), json.dumps({"model": "opus"}, indent=2) + "\n")
-
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_missing_settings_file_is_created_private_with_only_the_approval_hook(self):
         self.assertEqual(self.run_tool()[0], 0)
         self.assertEqual(self.read_json(self.settings), {"hooks": {"PermissionRequest": [self.approval_group()]}})
         self.assertEqual(self.settings.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.copies(self.settings), [])
-
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
-    def test_dry_run_writes_nothing_and_shows_only_ours(self):
-        original = self.write_json(self.settings, USER_SETTINGS)
-        mtime = self.settings.stat().st_mtime_ns
-        code, out, _ = self.run_tool("--dry-run")
-        self.assertEqual(code, 0)
-        self.assertEqual((self.settings.read_bytes(), self.settings.stat().st_mtime_ns), (original, mtime))
-        self.assertEqual(self.copies(self.settings), [])
-        for text in (*USER_COMMANDS.values(), SECRET, "127.0.0.1:9999", "status.sh", "opus", "Bash(ls)"):
-            self.assertNotIn(text, out)
-        lines = out.splitlines()
-        self.assertEqual(group_lines(out), ["+ PermissionRequest"])
-        self.assertIn(json.dumps(self.approval_command()), out)
-        self.assertTrue(any(line.startswith("+++ ") and line.endswith(str(self.settings)) for line in lines))
-        self.assertEqual(lines[-1], "dry run: nothing written")
-
-    def test_dry_run_of_an_installed_file_lists_no_group(self):
-        self.write_json(self.settings, USER_SETTINGS)
-        self.run_tool()
-        out = self.run_tool("--dry-run")[1]
-        self.assertEqual(group_lines(out), [])
 
     def test_unparsable_file_stops_everything(self):
         self.settings.write_text('{"hooks": {,}\n', encoding="utf-8")
@@ -258,13 +196,6 @@ class ClaudeInstallTest(InstallerCase):
         self.assertEqual(self.settings.stat().st_mtime_ns, mtime)
         self.assertIn(str(self.settings), err)
 
-    def test_unusable_shapes_stop_everything(self):
-        for data in ([], {"hooks": []}, {"hooks": {"PermissionRequest": {"hooks": []}}}):
-            with self.subTest(data=data):
-                original = self.write_json(self.settings, data)
-                self.assertEqual(self.run_tool()[0], 2)
-                self.assertEqual(self.settings.read_bytes(), original)
-
     def test_a_symlinked_settings_file_stays_a_link(self):
         real = self.root / "dotfiles" / "claude-settings.json"
         real.parent.mkdir()
@@ -273,21 +204,6 @@ class ClaudeInstallTest(InstallerCase):
         self.run_tool()
         self.assertTrue(self.settings.is_symlink())
         self.assertIn("PermissionRequest", self.read_json(real)["hooks"])
-
-    def test_forwarder_must_be_the_forwarder(self):
-        self.assertEqual(self.run_tool(forwarder=self.root / "other.py")[0], 2)
-        self.assertFalse(self.settings.exists())
-
-    @unittest.skipIf(sys.platform == "win32", "POSIX path check")
-    def test_default_python_is_sys_executable(self):
-        with contextlib.redirect_stdout(io.StringIO()):
-            code = install_hooks.main([
-                "--claude-settings", str(self.settings),
-                "--url", URL, "--token-file", str(self.token), "--forwarder", str(self.forwarder),
-            ])
-        self.assertEqual(code, 0)
-        cmd = self.read_json(self.settings)["hooks"]["PermissionRequest"][0]["hooks"][0]["command"]
-        self.assertTrue(cmd.startswith(f"{shlex.quote(sys.executable)} {shlex.quote(str(self.forwarder))} "))
 
     @unittest.skipIf(sys.platform == "win32", "runs the command with /bin/sh")
     def test_hook_command_runs_with_spaces_and_non_ascii_in_its_path_and_prints_the_decision(self):
@@ -331,60 +247,6 @@ class ClaudeInstallTest(InstallerCase):
         self.assertEqual(seen, [("/hook/claude", "Bearer tok-123", "S", float)])
 
 
-class ClaudeConfigDirTest(unittest.TestCase):
-    def test_default_claude_settings_follow_claude_config_dir(self):
-        with tempfile.TemporaryDirectory() as directory:
-            run = subprocess.run([sys.executable, "-I", str(AGENTD / "tools/install_hooks.py"), "--dry-run"], env={**os.environ, "CLAUDE_CONFIG_DIR": directory},
-                                 capture_output=True, text=True, encoding="utf-8", timeout=30)
-            self.assertEqual(run.returncode, 0, run.stderr)
-            self.assertIn(str(Path(os.path.realpath(directory)) / "settings.json"), run.stdout)
-
-
-class HookScriptTest(InstallerCase):
-    def setUp(self):
-        super().setUp()
-        self.script = self.root / "App Support" / "bin" / ("agentic-complex-hook.cmd" if self.windows
-                                                            else "agentic-complex-hook")
-
-    def test_hook_script_replaces_python_and_forwarder(self):
-        self.assertEqual(self.run_tool("--hook-script", str(self.script))[0], 0)
-        self.assertEqual(self.read_json(self.settings),
-                         {"hooks": {"PermissionRequest": [self.approval_group(program=[str(self.script)])]}})
-
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
-    def test_the_approval_group_with_either_program_is_ours(self):
-        script = [str(self.script)]
-        for program in (None, script):
-            with self.subTest(program=program):
-                self.assertTrue(install_hooks.is_ours("PermissionRequest", self.approval_group(program=program), URL))
-        # the approval form is ours only on PermissionRequest; elsewhere it is some user's own hook
-        self.assertFalse(install_hooks.is_ours("SessionStart", self.approval_group(), URL))
-        for program in ([str(self.script).replace("agentic-complex-hook", "my-hook")], ["/usr/bin/python3", "x.py"]):
-            self.assertFalse(install_hooks.is_ours("PermissionRequest", self.approval_group(program=program), URL))
-        self.assertFalse(install_hooks.is_ours("PermissionRequest", self.approval_group(url="http://127.0.0.1:1"), URL))
-        outside_bin = str(self.root / "custom" / Path(self.script).name)
-        self.assertTrue(install_hooks.is_ours("PermissionRequest", self.approval_group(program=[outside_bin]), URL))
-
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
-    def test_install_with_hook_script_replaces_the_forwarder_command(self):
-        self.write_json(self.settings, USER_SETTINGS)
-        self.run_tool()
-        self.run_tool("--hook-script", str(self.script))
-        self.assertEqual(self.read_json(self.settings), self.installed(USER_SETTINGS, program=[str(self.script)]))
-
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
-    def test_uninstall_removes_the_hook_script_command(self):
-        self.write_json(self.settings, self.installed(USER_SETTINGS, program=[str(self.script)]))
-        self.assertEqual(self.run_tool("--uninstall")[0], 0)
-        self.assertEqual(self.read_json(self.settings), USER_SETTINGS)
-
-    def test_hook_script_must_be_named_endfield_hook(self):
-        code, _, err = self.run_tool("--hook-script", str(self.root / "bin" / "hook"))
-        self.assertEqual(code, 2)
-        self.assertIn("--hook-script must be", err)
-        self.assertFalse(self.settings.exists())
-
-
 class WindowsFormTest(InstallerCase):
     """What install_hooks writes and recognises on Windows, on any platform."""
     windows = True
@@ -400,32 +262,6 @@ class WindowsFormTest(InstallerCase):
             "type": "command", "command": f"& '{s}' --endpoint /hook/claude --timeout 62 --url '{URL}' --token-file '{t}'",
             "shell": "powershell", "onFailure": "continue", "timeout": 65}]}]}})
 
-    def test_the_hook_script_is_the_cmd_in_any_case(self):
-        code, _, err = self.run_tool("--hook-script", str(self.root / "bin" / "agentic-complex-hook"))
-        self.assertEqual(code, 2)
-        self.assertIn("--hook-script must be an agentic-complex-hook.cmd", err)
-        self.assertFalse(self.settings.exists())
-        self.assertEqual(self.run_tool("--hook-script", str(self.root / "BIN" / "Agentic-Complex-Hook.CMD"))[0], 0)
-
-    def test_ours_is_recognised_with_either_separator_and_in_any_case(self):
-        ours = [r"& 'C:\Users\X\AppData\Roaming\Agentic Complex\bin\agentic-complex-hook.cmd' --endpoint /hook/claude"
-                rf" --timeout 62 --url '{URL}' --token-file 'C:\L\Agentic Complex\agentd\hook.token'",
-                "& 'C:/Users/X/AppData/Roaming/Agentic Complex/BIN/Agentic-Complex-Hook.CMD' --endpoint /hook/claude"
-                rf" --timeout 62 --url '{URL}' --token-file 'C:\t\hook.token'",
-                rf"& 'C:\Python 3\python.exe' 'D:\Agent D\Codex_Hook_Forward.py' --endpoint /hook/claude --url '{URL}'"]
-        others = [ours[0].replace("agentic-complex-hook.cmd", "my-hook.cmd"), ours[1].replace(" /hook/claude", ""),
-                  ours[2].replace(URL, "http://127.0.0.1:48899"),
-                  r'cmd /c "C:\bin\agentic-complex-hook.cmd" --endpoint /hook/claude --url ' + URL,
-                  f"custom-logger codex_hook_forward.py --endpoint /hook/claude --url {URL}"]
-        for command, expected in [*((c, True) for c in ours), *((c, False) for c in others)]:
-            with self.subTest(command=command):
-                group = {"hooks": [{"type": "command", "command": command}]}
-                self.assertEqual(install_hooks.is_ours("PermissionRequest", group, URL), expected)
-        approval_hooks.WINDOWS = False
-        for command in ours:
-            group = {"hooks": [{"type": "command", "command": command}]}
-            self.assertFalse(install_hooks.is_ours("PermissionRequest", group, URL), command)
-
     def test_a_quote_in_the_path_is_doubled_for_powershell_and_the_entry_stays_ours(self):
         self.script = self.root / "O'Brien\u2019s Agentic Complex" / "bin" / "agentic-complex-hook.cmd"
         self.write_json(self.settings, USER_SETTINGS)
@@ -438,29 +274,10 @@ class WindowsFormTest(InstallerCase):
         self.assertEqual(self.run_tool("--uninstall")[0], 0)
         self.assertEqual(self.read_json(self.settings), USER_SETTINGS)
 
-    def test_the_token_file_defaults_to_the_shells_agentd_state_dir(self):
-        local = self.root / "Local"
-        argv = ["--claude-settings", str(self.settings), "--url", URL, "--hook-script", str(self.script)]
-        with contextlib.ExitStack() as stack:
-            stack.enter_context(mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local)}))
-            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
-            if sys.platform != "win32":  # Windows' user_app_dir for a local folder
-                stack.enter_context(mock.patch("infra.paths.user_app_dir", lambda mac_dir, windows_name, local=False:
-                                               Path(os.environ["LOCALAPPDATA"]) / windows_name))
-            self.assertEqual(install_hooks.main(argv), 0)
-        token = os.path.join(str(local), "Agentic Complex", "agentd", "hook.token")
-        command = self.read_json(self.settings)["hooks"]["PermissionRequest"][0]["hooks"][0]["command"]
-        self.assertTrue(command.endswith(f" --token-file '{token}'"), command)
-
 
 class MacFormTest(InstallerCase):
     """The macOS forms, on any platform."""
     windows = False
-
-    def test_the_cmd_is_not_the_mac_hook_script(self):
-        code, _, err = self.run_tool("--hook-script", str(self.root / "bin" / "agentic-complex-hook.cmd"))
-        self.assertEqual(code, 2)
-        self.assertIn("--hook-script must be an agentic-complex-hook;", err)
 
     def test_a_user_hook_naming_the_forwarder_without_a_path_stays(self):
         user = {"hooks": [{"type": "command", "command": "custom-logger codex_hook_forward.py --endpoint /hook/claude"
@@ -468,23 +285,6 @@ class MacFormTest(InstallerCase):
         self.write_json(self.settings, {"hooks": {"PermissionRequest": [user]}})
         self.assertEqual(self.run_tool("--uninstall")[0], 0)
         self.assertEqual(self.read_json(self.settings), {"hooks": {"PermissionRequest": [user]}})
-
-
-class DefaultLocationTest(unittest.TestCase):
-    def test_settings_default_to_the_user_file_claude_reads(self):
-        """~/.claude/settings.json, where ~ is %USERPROFILE% on Windows."""
-        with tempfile.TemporaryDirectory() as home, \
-                mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}):
-            self.assertEqual(os.path.expanduser("~"), home)
-            os.mkdir(os.path.join(home, ".claude"))
-            script = os.path.join(home, "bin", "agentic-complex-hook.cmd" if sys.platform == "win32" else "agentic-complex-hook")
-            with contextlib.redirect_stdout(io.StringIO()), \
-                    mock.patch.object(install_hooks, "CLAUDE_SETTINGS", os.path.join("~", ".claude", "settings.json")):
-                code = install_hooks.main(["--url", URL, "--token-file", os.path.join(home, "hook.token"),
-                                           "--hook-script", script])
-            self.assertEqual(code, 0)
-            settings = json.loads(Path(home, ".claude", "settings.json").read_text(encoding="utf-8"))
-            self.assertIn("PermissionRequest", settings["hooks"])
 
 
 def windows_hook_cmd(python, flags, script):

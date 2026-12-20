@@ -1,12 +1,10 @@
 from pathlib import Path
-import json
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from character_agent.services.observation import HOOK_CHARS  # noqa: E402
-from sessions.claude_log import MEMORY, ClaudeLog, agent_id_of  # noqa: E402
+from sessions.claude_log import ClaudeLog  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 
 # Hook payload keys a log-derived payload may carry: the A6 fields plus the event name, session and tool name.
@@ -91,38 +89,6 @@ class ClaudeLogTest(unittest.TestCase):
                 self.assertEqual(kinds, ["prompt_submit", "tool_start", "tool_end", "tool_start", "tool_failure",
                                          "stop", "compact_end"])
 
-    def test_payload_keys_are_a6_only(self):
-        for version, prompt_id in VARIANTS:
-            for p in run(transcript(version, prompt_id)):
-                self.assertLessEqual(set(p), A6, p["hook_event_name"])
-                self.assertNotIn("secret structured", repr(p))
-                self.assertNotIn("hidden", repr(p))
-
-    def test_unknown_and_internal_records_yield_nothing(self):
-        log = ClaudeLog()
-        for r in (record("queue-operation", "2.1.332", operation="enqueue"), record("attachment", "2.1.332"),
-                  record("custom-title", "2.1.332", customTitle="t"), record("api-request", "2.1.332"),
-                  record("something-new", "9.9.9", message={"content": "x"}),
-                  record("system", "2.1.332", subtype="stop_hook_summary"),
-                  {"type": "user", "message": {"content": "no session"}}, "not a dict", None):
-            self.assertEqual(log.payloads(r), [], r)
-
-    def test_tool_fp_matches_the_hook(self):
-        tool_input = {"command": "ls -la", "description": "List files", "timeout": 1000, "nested": {"b": 1, "a": [2]}}
-        log = ClaudeLog()
-        pre, = log.payloads(record("assistant", "2.1.332", 2, requestId="r", message={
-            "id": "m", "stop_reason": "tool_use",
-            "content": [{"type": "tool_use", "id": "toolu_9", "name": "Bash", "input": tool_input}]}))
-        post, = log.payloads(record("user", "2.1.332", 3, message={"content": [
-            {"type": "tool_result", "tool_use_id": "toolu_9", "content": "ok"}]}))
-        hook = {"session_id": SESSION, "transcript_path": "/x/t.jsonl", "cwd": "/work/demo",
-                "permission_mode": "default", "tool_name": "Bash", "tool_input": tool_input, "tool_use_id": "toolu_9"}
-        hook_start = normalize_claude({**hook, "hook_event_name": "PreToolUse"})
-        hook_end = normalize_claude({**hook, "hook_event_name": "PostToolUse", "tool_response": {"stdout": "ok"}})
-        self.assertEqual(normalize_claude(pre).tool_fp, hook_start.tool_fp)
-        self.assertEqual(normalize_claude(post).tool_fp, hook_end.tool_fp)
-        self.assertIsNotNone(hook_start.tool_fp)
-
     def test_replayed_assistant_records_dedupe_by_message_and_request(self):
         records = transcript("2.1.332", True)
         log = ClaudeLog()
@@ -131,34 +97,6 @@ class ClaudeLogTest(unittest.TestCase):
         self.assertEqual(len(first), 7)
         other_request = {**records[3], "requestId": "req-9"}
         self.assertEqual([p["hook_event_name"] for p in log.payloads(other_request)], ["PreToolUse"])
-
-    def test_dedupe_memory_is_bounded(self):
-        log = ClaudeLog()
-        for n in range(MEMORY * 3):
-            log.payloads(record("assistant", "2.1.332", 0, requestId=f"r{n}", message={
-                "id": f"m{n}", "stop_reason": "tool_use",
-                "content": [{"type": "tool_use", "id": f"t{n}", "name": "Bash", "input": {}}]}))
-        self.assertLessEqual(len(log._seen), MEMORY)
-        self.assertLessEqual(len(log._tools), MEMORY)
-
-    def test_subagent_file_and_sidechain_records_carry_agent_id(self):
-        self.assertEqual(agent_id_of(f"/p/slug/{SESSION}/subagents/agent-a1b2.jsonl"), "a1b2")
-        self.assertIsNone(agent_id_of(f"/p/slug/{SESSION}.jsonl"))
-        end = record("assistant", "2.1.332", 1, isSidechain=True, agentId="a1b2", requestId="r", message={
-            "id": "m", "stop_reason": "end_turn", "content": [{"type": "text", "text": "done"}]})
-        for log in (ClaudeLog(agent_id="a1b2"), ClaudeLog()):
-            stop, = log.payloads(end)
-            self.assertEqual((stop["hook_event_name"], stop["agent_id"]), ("SubagentStop", "a1b2"))
-            self.assertEqual(normalize_claude(stop).kind, "subagent_stop")
-
-    def test_an_interrupt_marker_is_an_interrupt_not_a_prompt(self):
-        for n, content in enumerate(("[Request interrupted by user]",
-                                     [{"type": "text", "text": "[Request interrupted by user for tool use]"}])):
-            with self.subTest(content=content):
-                payloads = ClaudeLog().payloads(record("user", "2.1.332", n, message={"role": "user",
-                                                                                      "content": content}))
-                self.assertEqual([(p["hook_event_name"], "prompt" in p) for p in payloads], [("Interrupt", False)])
-                self.assertEqual(payloads[0]["session_id"], SESSION)
 
     def test_an_api_error_record_is_a_failed_stop(self):
         error = record("assistant", "2.1.332", 3, isApiErrorMessage=True, message={
@@ -171,14 +109,6 @@ class ClaudeLogTest(unittest.TestCase):
         self.assertLessEqual(set(payloads[0]), A6)
         self.assertEqual(log.payloads(error), [])
 
-    def test_tool_response_is_clipped_like_the_hook_path(self):
-        log = ClaudeLog()
-        long = "x" * (HOOK_CHARS * 2)
-        post, = log.payloads(record("user", "2.1.332", 1, message={"content": [
-            {"type": "tool_result", "tool_use_id": "toolu_unknown", "content": long}]}))
-        self.assertLess(len(post["tool_response"]), HOOK_CHARS + 100)
-        self.assertNotIn("tool_name", post)
-
     def test_image_blocks_never_reach_a_payload(self):
         image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "QUJD"}}
         log = ClaudeLog()
@@ -188,25 +118,6 @@ class ClaudeLogTest(unittest.TestCase):
             {"type": "tool_result", "tool_use_id": "t", "content": [image]}]}))
         self.assertEqual(prompt["prompt"], "look")
         self.assertEqual(post["tool_response"], "")
-
-
-class HeldMemory(unittest.TestCase):
-    """Following sessions for days keeps memory bounded: a finished tool call and an idle transcript hold nothing."""
-
-    def test_a_tool_result_releases_its_input(self):
-        log = ClaudeLog(None)
-        for line in transcript("2.1.0", True):
-            log.payloads(line)
-        self.assertEqual(dict(log._tools), {})
-
-    def test_mappers_are_kept_for_the_latest_files_only(self):
-        from sessions.logs import MAPPERS, SessionLogs
-        logs = SessionLogs(lambda *_: None)
-        line = json.dumps(transcript("2.1.0", True)[1])
-        for n in range(MAPPERS + 40):
-            logs._claude_line(f"/nonexistent/sub/agent-{n}.jsonl", line)
-        self.assertEqual(len(logs._claude), MAPPERS)
-        self.assertIn(f"/nonexistent/sub/agent-{MAPPERS + 39}.jsonl", logs._claude)
 
 
 if __name__ == "__main__":

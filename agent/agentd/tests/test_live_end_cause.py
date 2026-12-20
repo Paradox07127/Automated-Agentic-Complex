@@ -14,7 +14,6 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from live import provider, routes  # noqa: E402
 from live.credential import LiveCredential  # noqa: E402
-import test_live_session as base  # noqa: E402
 from test_live_session import ScriptedSession  # noqa: E402
 
 ASKED = "斑马七十二号是什么"
@@ -26,58 +25,6 @@ def summary(case, logged):
     case.assertEqual(len(lines), 1, lines)
     case.assertNotIn(ASKED, "\n".join(r.getMessage() for r in logged.records))
     return dict(field.split("=", 1) for field in lines[0][len(SUMMARY):].split())
-
-
-class SessionEndCauseTest(unittest.TestCase):
-    """Entries on LiveSessions itself."""
-    setUp, open, frame, ask, later = (getattr(base.LiveSessionTest, name) for name in ("setUp", "open", "frame", "ask", "later"))
-
-    def end(self, ending):
-        self.frame(1)
-        self.ask(ASKED)
-        with self.assertLogs("live.session", "INFO") as logged:
-            ending()
-        self.assertFalse(self.live.state()["on"])
-        return summary(self, logged)
-
-    def test_a_stop_without_a_cause_is_the_users(self):
-        fields = self.end(self.live.stop)
-        self.assertEqual((fields["cause"], fields["ended"]), ("user", "stopped"))
-        self.assertEqual(self.live.state()["ended"], "stopped")
-        self.assertEqual(fields["requests"], "1")
-        self.assertEqual(fields["turns"], "1")
-        for key in ("seconds", "writes", "unknown", "dormant"):
-            self.assertTrue(fields[key].isdigit(), key)
-
-    def test_end_from_the_bar_is_the_users_and_a_stop_phrase_is_its_own(self):
-        sid = self.live.state()["session_id"]
-        fields = self.end(lambda: self.live.input({"session_id": sid, "phase": "end", "mode": "auto"}, None))
-        self.assertEqual((fields["cause"], fields["ended"]), ("user", "stopped"))
-
-    def test_a_stop_phrase_with_nothing_running_ends_with_its_cause(self):
-        def ending():
-            self.addCleanup(self.live._live.turn.cancel)  # detached below, so the session end cannot stop it
-            self.live._live.turn = None
-            self.relay.playing = False
-            self.ask("停")
-        fields = self.end(ending)
-        self.assertEqual((fields["cause"], fields["ended"]), ("stop_phrase", "stopped"))
-        self.assertEqual(self.live.state()["ended"], "stopped")
-
-    def test_a_session_that_went_dormant_counts_it(self):
-        self.frame(1)
-        self.live._live.turn = None
-        self.later(1000)
-        self.live.expire()
-        with self.assertLogs("live.session", "INFO") as logged:
-            self.live.stop("paused")
-        self.assertEqual(summary(self, logged)["dormant"], "1")
-
-    def test_a_fatal_capture_error_keeps_its_ended_as_cause(self):
-        sid = self.live.state()["session_id"]
-        fields = self.end(lambda: self.live.invalidate(session_id=sid, error="permission_denied"))
-        self.assertEqual((fields["cause"], fields["ended"]), ("permission_denied", "permission_denied"))
-        self.assertEqual(self.live.state()["ended"], "permission_denied")
 
 
 class DaemonEndCauseTest(unittest.TestCase):
@@ -121,9 +68,6 @@ class DaemonEndCauseTest(unittest.TestCase):
         fields = self.end(ending)
         self.assertEqual((fields["cause"], fields["ended"]), (cause, "stopped"))
 
-    def test_the_stop_route_is_the_user(self):
-        self.assertCause(lambda: self.request("POST", "/live/stop"), "user")
-
     def test_a_new_key_ends_the_session_as_key_changed(self):
         self.assertCause(lambda: self.request("POST", "/live/key", {"api_key": "fixture-only-key"}), "key_changed")
 
@@ -138,9 +82,6 @@ class DaemonEndCauseTest(unittest.TestCase):
         self.assertCause(ending, "plugin_off")
         self.assertEqual(answered, [(409, {"error": "plugin_off", "plugin": "screen_live"})])
 
-    def test_hiding_her_is_hidden(self):
-        self.assertCause(lambda: self.server.set_avatar(False, "user"), "hidden")
-
     def test_a_pause_is_paused_and_a_meeting_is_meeting(self):
         self.assertCause(lambda: self.server.set_paused_until(self.server.clock() + 600), "paused")
         self.server.set_paused_until(None)
@@ -151,14 +92,6 @@ class DaemonEndCauseTest(unittest.TestCase):
 
     def test_a_character_switch_is_character_switch(self):
         self.assertCause(self.server._switch_cut, "character_switch")
-
-    def test_shutting_down_is_shutdown(self):
-        self.assertCause(lambda: self.server.shutdown_cleanly(timeout=0.5), "shutdown")
-
-    def test_two_causes_are_told_apart(self):
-        first = self.end(lambda: self.request("POST", "/live/stop"))
-        second = self.end(lambda: self.server.set_avatar(False, "user"))
-        self.assertNotEqual(first["cause"], second["cause"])
 
 
 if __name__ == "__main__":

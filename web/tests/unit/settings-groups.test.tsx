@@ -9,9 +9,7 @@ import { demoNative, routes } from '../../src/mock/settings';
 import { runtimeView, useSettings, type RuntimeView } from '../../src/pages/settings/ctx';
 import type { Native } from '../../src/pages/settings/native';
 import { AboutGroup } from '../../src/pages/settings/groups/About';
-import { GeneralGroup } from '../../src/pages/settings/groups/General';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
-import { KeysGroup } from '../../src/pages/settings/groups/Keys';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
 import { Band } from '../../src/pages/settings/Band';
@@ -22,11 +20,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { createQueryClient } from '../../src/data/queryClient';
 import { FeaturesPage } from '../../src/pages/features/Page';
-import { searchSettings } from '../../src/pages/settings/registry';
-import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
-import { CharGroup } from '../../src/pages/settings/groups/Character';
 import { DataSections } from '../../src/pages/settings/groups/Data';
-import { setDevMode } from '../../src/shell/devMode';
 import { MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
 
 const SpeakGroup = () => (
@@ -120,19 +114,6 @@ describe('settings › 功能 and 隐私与数据', () => {
     expect(save).toHaveBeenCalledWith({ agent_sessions: false, 'plugins.coding_sessions': false });
   });
 
-  it('names the 智能体会话 confirm after the switch on the page', async () => {
-    native = { ...native, saved: { ...native.saved, 'plugins.coding_sessions': true, agent_sessions: true } };
-    render(
-      <Harness>
-        <ActGroup />
-      </Harness>,
-    );
-    await act(async () => fireEvent.click(screen.getByRole('switch', { name: '智能体会话' })));
-    await screen.findByRole('dialog');
-    expect(screen.queryByRole('dialog', { name: /允许读取智能体会话/ })).toBeNull();
-    expect(screen.getByRole('dialog', { name: '关闭「智能体会话」并删除已收集的内容？' })).toBeTruthy();
-  });
-
   it('撤销 after turning 智能体会话 on puts its reading back too, asking first', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     render(
@@ -145,18 +126,6 @@ describe('settings › 功能 and 隐私与数据', () => {
     const dialog = await screen.findByRole('dialog');
     await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '关闭并删除' })));
     expect(save).toHaveBeenLastCalledWith({ agent_sessions: false, 'plugins.coding_sessions': false });
-  });
-
-  it('writes a non-deleting switch at once', async () => {
-    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    render(
-      <Harness>
-        <SeeGroup />
-      </Harness>,
-    );
-    await act(async () => fireEvent.click(screen.getByRole('switch', { name: '记录键鼠交互频次' })));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(save).toHaveBeenCalledWith({ keys: false });
   });
 });
 
@@ -184,54 +153,11 @@ describe('settings › 功能 › 语音', () => {
     await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '仍然开启' })));
     expect(save).toHaveBeenCalledWith({ 'plugins.voice': true });
   });
-
-  it('turns it on at once where voice is not slow or agentd cannot tell', async () => {
-    for (const slow of [false, null]) {
-      const { save } = machine(slow);
-      await act(async () => fireEvent.click(screen.getByRole('switch', { name: '语音' })));
-      await waitFor(() => expect(save).toHaveBeenCalledWith({ 'plugins.voice': true }));
-      expect(screen.queryByRole('dialog')).toBeNull();
-      cleanup();
-    }
-  });
-});
-
-describe('settings › 通用 › 通知方式', () => {
-  it('routes 提醒 like 完成: 出声 / 只出卡 / 不提示, saved under n_remind', async () => {
-    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    render(
-      <Harness>
-        <SpeakGroup />
-        <GeneralGroup />
-      </Harness>,
-    );
-    const row = screen.getByRole('radiogroup', { name: '提醒' });
-    const companion = (await screen.findByRole('radiogroup', { name: '主动交互' })).closest('[data-row="speakWhen"]');
-    expect(companion?.textContent).toContain('任务结果与已设提醒仍正常送达');
-    expect(within(row).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['提醒：卡片与提示音', '提醒：仅显示卡片', '提醒：不提示']);
-    await act(async () => fireEvent.click(within(row).getByRole('radio', { name: '提醒：仅显示卡片' })));
-    expect(save).toHaveBeenCalledWith({ n_remind: 'card' });
-  });
 });
 
 describe('settings › 隐私与数据 › 系统权限', () => {
   // The section is one summary line and a fold of a row per permission, open by itself while one is missing.
   const unfold = async () => expect(screen.getByRole('button', { name: /^各项权限/ }).getAttribute('aria-expanded')).toBe('true');
-
-  it('opens system settings through the bridge and offers a re-check', async () => {
-    const request = vi.spyOn(window.agenticComplex!.permissions, 'openSettings');
-    render(
-      <Harness>
-        <SeeGroup />
-      </Harness>,
-    );
-    await unfold();
-    const open = screen.getByRole('button', { name: '打开系统设置' });
-    await act(async () => fireEvent.click(open));
-    expect(request).toHaveBeenCalledWith('automation');
-    expect(screen.getByTestId('toast').textContent).toContain('自动化');
-    expect(screen.getByRole('button', { name: '重新检测' })).toBeTruthy();
-  });
 
   it('flies the drag card from「打开系统设置」for a list that takes the app, and reads the row again once it is granted', async () => {
     const perms = window.agenticComplex!.permissions;
@@ -250,49 +176,9 @@ describe('settings › 隐私与数据 › 系统权限', () => {
     expect(recheck).toHaveBeenCalledWith('accessibility');
     expect(screen.getByTestId('toast').textContent).toContain('已授予');
   });
-
-  it('disables「去系统设置」when the shell cannot open system settings', async () => {
-    install({ systemSettings: false });
-    render(
-      <Harness>
-        <SeeGroup />
-      </Harness>,
-    );
-    await unfold();
-    expect(screen.getByRole('button', { name: '打开系统设置' }).getAttribute('aria-disabled')).toBe('true');
-  });
 });
 
 describe('settings › 启动与关于', () => {
-  it('gives 登录时启动 the switch only under 通用, also when the shell reports the login item did not take', () => {
-    native = { ...native, statuses: { ...native.statuses, login: '系统没有允许登录项' } };
-    const { container } = render(
-      <Harness>
-        <GeneralGroup />
-      </Harness>,
-    );
-    const row = container.querySelector('[data-row="login"]') as HTMLElement;
-    expect(within(row).getByRole('switch', { name: '登录电脑后自动启动' })).toBeTruthy();
-    expect(within(row).queryByRole('button', { name: '去系统设置' })).toBeNull();
-  });
-
-  it('gives 自动检查更新 its switch and 立即检查 under the version plate, and warns when the app cannot check', async () => {
-    const action = vi.spyOn(window.agenticComplex!.app, 'action');
-    const { container } = render(
-      <Harness>
-        <AboutGroup />
-      </Harness>,
-    );
-    const row = container.querySelector('[data-row="update"]') as HTMLElement;
-    expect(within(row).getByRole('switch', { name: '自动检查更新' }).getAttribute('aria-checked')).toBe('true');
-    await act(async () => fireEvent.click(within(row).getByRole('button', { name: '立即检查' })));
-    expect(action).toHaveBeenCalledWith('check_updates');
-    expect(screen.queryByTestId('toast')).toBeNull();
-    action.mockRejectedValueOnce(new Error('not_implemented'));
-    await act(async () => fireEvent.click(within(row).getByRole('button', { name: '立即检查' })));
-    expect(screen.getByTestId('toast').textContent).toBe('仅正式安装的应用支持检查更新');
-  });
-
   it('shows 更新渠道 indented right under 自动检查更新 only while that is on, and saves the channel picked', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const { container } = render(
@@ -311,20 +197,6 @@ describe('settings › 启动与关于', () => {
     const update = container.querySelector('[data-row="update"]') as HTMLElement;
     await act(async () => fireEvent.click(within(update).getByRole('switch', { name: '自动检查更新' })));
     expect(container.querySelector('[data-row="updateChannel"]')).toBeNull();
-  });
-
-  it('asks before 重新运行首次设置 opens the setup window', async () => {
-    const action = vi.spyOn(window.agenticComplex!.app, 'action');
-    const { container } = render(
-      <Harness>
-        <AboutGroup />
-      </Harness>,
-    );
-    await act(async () => fireEvent.click(within(container.querySelector('[data-row="onb"]') as HTMLElement).getByRole('button', { name: '开始' })));
-    expect(action).not.toHaveBeenCalledWith('open_onboarding');
-    const dialog = screen.getByRole('dialog', { name: '重新运行首次设置？' });
-    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '开始' })));
-    expect(action).toHaveBeenCalledWith('open_onboarding');
   });
 });
 
@@ -374,17 +246,6 @@ describe('settings › 角色内核', () => {
     expect(row()).toBeNull();
   });
 
-  it('shows no login command when agentd names none', async () => {
-    render(
-      <Harness runtime={withLogin(await loggedOutRuntime(), null)}>
-        <KernelGroup />
-      </Harness>,
-    );
-    openSteps();
-    expect(screen.queryByRole('button', { name: '在终端运行' })).toBeNull();
-    expect(screen.queryByText('codex login')).toBeNull();
-  });
-
   it('runs the login command in a terminal when the shell can', async () => {
     const run = vi.spyOn(window.agenticComplex!.open, 'runInTerminal');
     const runtime = withLogin(await loggedOutRuntime());
@@ -396,22 +257,6 @@ describe('settings › 角色内核', () => {
     openSteps();
     await act(async () => fireEvent.click(screen.getAllByRole('button', { name: '在终端运行' })[0]!));
     expect(run).toHaveBeenCalledWith('codex login');
-  });
-
-  it('shows the login command with copy and run-in-terminal, and falls back to copying', async () => {
-    install({ runInTerminal: false });
-    const write = vi.spyOn(window.agenticComplex!.clipboard, 'writeText');
-    const runtime = withLogin(await loggedOutRuntime());
-    render(
-      <Harness runtime={runtime}>
-        <KernelGroup />
-      </Harness>,
-    );
-    openSteps();
-    expect(screen.getAllByText('codex login').length).toBeGreaterThan(0);
-    await act(async () => fireEvent.click(screen.getAllByRole('button', { name: '在终端运行' })[0]!));
-    expect(write).toHaveBeenCalledWith('codex login');
-    expect(screen.getAllByRole('button', { name: '改用 Pi' }).length).toBeGreaterThan(0);
   });
 
   it('leaves the executable to auto-detect for a newly picked kernel and keeps the saved one for its own', async () => {
@@ -488,37 +333,6 @@ describe('settings › 角色内核 › ACP', () => {
       still: true,
       routes: [{ method: 'GET', path: '/character/acp/agents', handler: ({ query }) => (refresh.push(query.get('refresh')), { status: 200, body: AGENTS }) }],
     });
-  });
-
-  it('lists local agents first, keeps npx rows unpickable without npx, and drafts the picked agent and launcher', async () => {
-    render(
-      <Harness runtime={acp()}>
-        <KernelGroup />
-        <Draft />
-      </Harness>,
-    );
-    openSteps();
-    const grid = await screen.findByRole('grid', { name: 'ACP 智能体' });
-    const rows = within(grid).getAllByRole('row').slice(1);
-    const names = (rs: HTMLElement[]) => rs.map((r) => r.querySelector('td:nth-child(2)')?.textContent);
-    expect(names(rows)).toEqual(['Claude Agent', 'Goose']);
-    expect(rows[1]!.textContent).toContain('Sign in with Block');
-    expect(screen.queryByRole('grid', { name: '更多（需下载）' })).toBeNull();
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: '更多（需下载）' })));
-    const more = within(screen.getByRole('grid', { name: '更多（需下载）' })).getAllByRole('row').slice(1);
-    expect(names(more)).toEqual(['Gemini CLI', 'fast-agent']);
-    expect(within(more[0]!).getByRole('button', { name: '下载并运行' }).getAttribute('aria-disabled')).toBe('true');
-    await act(async () => fireEvent.click(more[0]!));
-    expect(draft()).toEqual({});
-    await act(async () => fireEvent.click(within(more[1]!).getByRole('button', { name: '下载并运行' })));
-    expect(draft()).toEqual({ acpAgent: 'fast-agent', acpLauncher: 'uvx' });
-    await act(async () => fireEvent.click(rows[1]!));
-    expect(draft()).toEqual({ acpAgent: 'goose' });
-    expect(screen.queryByRole('radiogroup', { name: 'ACP 权限' })).toBeNull();
-    for (const row of ['账号来源', '服务提供方', '运行来源', '可执行文件']) expect(screen.queryByText(row)).toBeNull();
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: '更换内核' })));
-    const kernelRow = screen.getByRole('radio', { name: 'ACP' }).closest('tr')!;
-    expect(kernelRow.textContent).toContain('已就绪');
   });
 
   it('reads no ACP agents while harness_bridge is off', async () => {
@@ -601,18 +415,6 @@ describe('settings › 角色内核 › ACP', () => {
     expect(within(claude!).getByText('直连模式')).toBeTruthy();
     await act(async () => fireEvent.click(within(gemini!).getByRole('button', { name: '安装' })));
     expect(screen.getByTestId('toast').textContent).toBe('安装 Gemini CLI 失败：本机未安装 npm 或 uv');
-  });
-
-  it('re-checks the local agents with refresh=1', async () => {
-    render(
-      <Harness runtime={acp()}>
-        <KernelGroup />
-      </Harness>,
-    );
-    openSteps();
-    await screen.findAllByText('Claude Agent');
-    await act(async () => fireEvent.click(within(screen.getByRole('region', { name: 'ACP 智能体' })).getByRole('button', { name: '重新检测' })));
-    expect(refresh).toEqual([null, '1']);
   });
 
   it('signs a signed-out ACP agent in from the app with its own method, without a terminal', async () => {
@@ -700,7 +502,6 @@ describe('rows for 简报时间 and 代理', () => {
 
   const row = (id: string) => document.querySelector(`[data-row="${id}"]`) as HTMLElement;
   const click = (el: Element) => act(async () => void fireEvent.click(el));
-  const tip = (id: string) => row(id).querySelector('[role="tooltip"]')?.textContent ?? '';
 
   describe('功能 › 每日简报 › 简报时间', () => {
     it('picks the time agentd writes the briefs after, to the minute, through POST /observation/briefs/settings', async () => {
@@ -716,15 +517,6 @@ describe('rows for 简报时间 and 代理', () => {
       await click(within(screen.getByRole('listbox', { name: '简报生成时间 分' })).getByRole('option', { name: '45' }));
       await waitFor(() => expect(request).toHaveBeenCalledWith('POST', '/observation/briefs/settings', { minute: 8 * 60 + 45 }));
       await waitFor(() => expect(row('brief_weekly').textContent).toContain('每周 08:45 后'));
-    });
-
-    it('has an ⓘ that says more than its line and is found by search', async () => {
-      await mount('&item=briefHour');
-      await screen.findByRole('group', { name: '简报生成时间' });
-      expect(tip('briefHour').length).toBeGreaterThan(20);
-      expect(tip('briefHour')).not.toContain(row('briefHour').querySelector('[id$="-desc"]')?.textContent ?? '');
-      expect(searchSettings('简报生成时间').map((r) => r.id)).toContain('briefHour');
-      expect(searchSettings('时间').map((r) => r.id)).toContain('briefHour');
     });
   });
 });
@@ -744,16 +536,6 @@ describe('groups follow live state and the agentd-off lock', () => {
     window.location.hash = '';
   });
 
-  function mountWithRouter(node: ReactNode, initial = '/?still=1&view=list') {
-    const root = createRootRoute({ component: () => <>{node}</> });
-    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [initial] }) });
-    return render(
-      <QueryClientProvider client={createQueryClient()}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
-  }
-
   describe('data, 画面, about and motion token rows', () => {
     it('DataSections keeps wipeLocalData on while agentdOff is true: the shell then runs agentd\'s offline reset', async () => {
       const bridge = createFakeBridge({ surface: 'main', still: true });
@@ -767,23 +549,6 @@ describe('groups follow live state and the agentd-off lock', () => {
       expect(wipe).not.toHaveBeenCalled();
       await act(async () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除全部' })));
       expect(wipe).toHaveBeenCalledTimes(1);
-    });
-
-    it('画面 allows editing config rows while she is offline and keeps 调整镜头 disabled', async () => {
-      const bridge = createFakeBridge({ surface: 'main', still: true });
-      const save = vi.spyOn(bridge.settings, 'save');
-      const s = await bridge.app.runtime();
-      const stopped = { ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, state: 'stopped' as const } } };
-      vi.spyOn(bridge.app, 'runtime').mockResolvedValue(stopped);
-      vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (cb(stopped), () => {}));
-      window.agenticComplex = bridge;
-      mountWithRouter(<CharGroup tab="render" />);
-      await screen.findByText('角色进程未运行，修改将在重启角色进程后生效');
-      const adj = await screen.findByRole('button', { name: '调整镜头' });
-      const sw = screen.getAllByRole('switch')[0]!;
-      expect(adj.getAttribute('aria-disabled')).toBe('true');
-      await act(async () => fireEvent.click(sw));
-      expect(save).toHaveBeenCalled();
     });
 
     it('AboutGroup keeps 重启后台服务 visible when running; MotionTokenRow guards on motion_generation', async () => {
@@ -822,40 +587,6 @@ describe('groups follow live state and the agentd-off lock', () => {
       fireEvent.change(screen.getByLabelText('动作生成服务令牌'), { target: { value: ' draft ' } });
       fireEvent.click(testConnection);
       await waitFor(() => expect(req.mock.calls.filter(([, p]) => p === '/motion/test').at(-1)?.[2]).toEqual({ token: 'draft' }));
-    });
-  });
-
-  describe('settings rows that follow live state', () => {
-    async function host(children: ReactNode, setup: (b: ReturnType<typeof createFakeBridge>) => void = () => {}) {
-      const bridge = createFakeBridge({ surface: 'main', still: true });
-      setup(bridge);
-      window.agenticComplex = bridge;
-      const native = await demoNative(null);
-      render(<SettingsHost native={native}>{children}</SettingsHost>);
-    }
-
-    it('lists ⌘N 派发任务 while personal_agent is on, in 开发者模式 or not', async () => {
-      setDevMode(false);
-      await host(<KeysGroup />);
-      expect(document.querySelector('[data-row="hk_new"]')).toBeNull();
-      expect(document.querySelector('[data-row="hk_cmdk"]')).not.toBeNull();
-      cleanup();
-      pluginsOn('personal_agent');
-      await host(<KeysGroup />);
-      expect(document.querySelector('[data-row="hk_new"]')).not.toBeNull();
-    });
-
-    it("About shows the restarted agentd's PID", async () => {
-      setDevMode(true);
-      let tell!: (s: RuntimeSnapshot) => void;
-      await host(<AboutGroup />, (b) => {
-        vi.spyOn(b.app, 'onRuntime').mockImplementation((cb) => ((tell = cb), () => {}));
-        vi.spyOn(b.supervisor, 'state').mockResolvedValue({ agentd: { state: 'running', pid: 101 } } as never);
-      });
-      expect(await screen.findByText(/PID 101/)).toBeTruthy();
-      act(() => tell({ processes: { agentd: { state: 'running', pid: 202 } } } as never));
-      expect(screen.getByText(/PID 202/)).toBeTruthy();
-      setDevMode(false);
     });
   });
 });

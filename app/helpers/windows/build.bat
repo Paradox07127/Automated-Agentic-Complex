@@ -20,7 +20,14 @@ call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 (echo build.bat: vcvars64.bat failed & exit /b 1)
 pushd "%OUT%"
 cl /nologo /std:c++17 /O2 /MT /EHsc /W4 /utf-8 /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /I "%SHERPA%\include" "%SRC%\*.cpp" /Fe:ac-helper.exe /link user32.lib advapi32.lib dwmapi.lib shcore.lib version.lib ole32.lib shell32.lib uuid.lib wtsapi32.lib pdh.lib d3d11.lib dxgi.lib windowscodecs.lib runtimeobject.lib winhttp.lib bcrypt.lib oleaut32.lib uiautomationcore.lib
+if errorlevel 1 goto finish
+if /i "%~1"=="--test" (
+  cl /nologo /std:c++17 /EHsc /utf-8 "%~dp0tests\browser_private_test.cpp" /Fe:browser_private_test.exe
+  if errorlevel 1 goto finish
+  browser_private_test.exe
+)
+:finish
 set "CODE=%errorlevel%"
 popd
-if not "%CODE%"=="0" (echo build.bat: cl failed with %CODE% & exit /b 1)
+if not "%CODE%"=="0" (echo build.bat: build or test failed with %CODE% & exit /b 1)
 echo build.bat: built %OUT%\ac-helper.exe

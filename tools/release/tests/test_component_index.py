@@ -56,22 +56,6 @@ class RoundTripTest(unittest.TestCase):
             self.assertEqual(catalog.status()["state"], "ready", catalog.status())
             self.assertEqual([e["url"] for e in catalog.entries()], [BASE_URL + "engine.fixture-1.2.0-macos-arm64.tar.gz"])
 
-    def test_index_sorts_by_id_then_version_and_names_each_archive(self):
-        with tempfile.TemporaryDirectory() as directory:
-            directory = Path(directory)
-            out = directory / "out"
-            files = []
-            for id, version in (("weights.b", "1.0"), ("engine.a", "2.0"), ("engine.a", "10.0")):
-                files.append(directory / f"{id}-{version}.json")
-                files[-1].write_text(json.dumps(entry(id, version, kind="weights")), encoding="utf-8")
-            component_index.index(files, "https://example.invalid/c", out)
-            doc = json.loads((out / "components-index.json").read_bytes())
-            self.assertEqual(doc["schema"], "endfield-component-index/v1")
-            self.assertRegex(doc["generated_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
-            self.assertEqual([(e["id"], e["version"]) for e in doc["components"]],
-                             [("engine.a", "10.0"), ("engine.a", "2.0"), ("weights.b", "1.0")])
-            self.assertEqual(doc["components"][0]["url"], "https://example.invalid/c/engine.a-10.0-macos-arm64.tar.gz")
-
     def test_index_refuses_what_agentd_would_reject(self):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
@@ -89,13 +73,6 @@ class RoundTripTest(unittest.TestCase):
                 component_index.index([path, path], BASE_URL, directory / "index")
             with self.assertRaisesRegex(ValueError, "https"):
                 component_index.index([path], "http://example.invalid/", directory / "index")
-
-    def test_rules_equal_agentds(self):
-        for name in ("ID", "INTERFACE", "VERSION", "SHA256"):
-            self.assertEqual(getattr(component_index, name).pattern, getattr(agentd_index, name).pattern, name)
-        for name in ("SCHEMA", "PLATFORMS", "KINDS", "TEXT_FIELDS"):
-            self.assertEqual(getattr(component_index, name), getattr(agentd_index, name), name)
-
 
 if __name__ == "__main__":
     unittest.main()

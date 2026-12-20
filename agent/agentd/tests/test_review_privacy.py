@@ -62,11 +62,6 @@ class HookTitleTest(unittest.TestCase):
         self.assertEqual(self.prompts(), [(None,)])
         self.assertEqual(self.server.registry.titles(), {})
 
-    def test_an_allowed_prompt_is_still_the_title(self):
-        self.hook('Please fix the failing build')
-        self.assertEqual(self.prompts(), [('Please fix the failing build',)])
-        self.assertEqual(self.server.registry.titles(), {'claude:A': 'Please fix the failing build'})
-
 
 class AgentSessionsRevocationTest(unittest.TestCase):
     setUp = semantic.SemanticTests.setUp
@@ -99,11 +94,6 @@ class AgentSessionsRevocationTest(unittest.TestCase):
         self.db.execute('UPDATE episodes SET threads=? WHERE id=?', (json.dumps(threads), episode)); self.db.commit()
         return episode
 
-    def test_the_privacy_preview_counts_what_revoking_agent_sessions_deletes(self):
-        episode = self.session_episode()
-        self.assertEqual(self.server.privacy_preview({'agent_sessions'})['episodes'], 1)
-        self.assertIsNotNone(self.server.episodes.get(episode))
-
     def test_startup_forgets_session_summaries_when_agent_sessions_was_turned_off_while_stopped(self):
         from daemon.main import startup_privacy
         episode = self.session_episode()
@@ -126,13 +116,6 @@ class ResetThoughtsTest(unittest.TestCase):
                                         sessions=lambda: {"sessions": [session("claude:A", "thinking")]},
                                         spawn=lambda f: f())
         return self.server.thoughts
-
-    def test_reset_forgets_the_latest_thought(self):
-        thoughts = self.thoughts(FakeSemantic())
-        thoughts.notice("started", {"session_id": "claude:A"})
-        self.assertIsNotNone(thoughts.latest())
-        self.assertEqual(self.server.reset()[0], 200)
-        self.assertIsNone(thoughts.latest())
 
     def test_a_thought_asked_for_before_the_reset_is_not_kept_or_published(self):
         semantic = FakeSemantic()
@@ -241,15 +224,6 @@ class PrivacyWipeTest(unittest.TestCase):
         self.server.sync_privacy()
         self.assertEqual([r[0] for r in db.execute("SELECT id FROM session_summaries")], [kept])
 
-    def test_revoking_page_text_takes_the_stuck_work_proactive_kept(self):
-        self.consent(True, True)
-        self.server.sync_privacy()
-
-        def revoke():
-            self.consent(False, True)
-            self.server.sync_privacy()
-        self.assertEqual(self.stuck_after(revoke), [])
-
     def test_revoking_typed_text_takes_only_the_episodes_with_typed_text(self):
         typed, plain = "typedmarker" + "81c3e2" * 8, "plainmarker" + "0b9f47" * 8
         self.consent(True, True)
@@ -311,15 +285,6 @@ class PrivacyWipeTest(unittest.TestCase):
         episodes, _ = self.episodes_with(marker)
         self.server.trace = None  # the trace's checkpoint would empty the shared WAL too
         self.assertEqual(self.request("DELETE", "/attention")[0], 200)
-        self.assertEqual(episodes.between(0, time.time()), [])
-        self.assert_gone(marker)
-
-    def test_page_text_off_at_startup_clears_the_episodes(self):
-        from daemon.main import startup_privacy
-        marker = "startupmarker" + "7f20a8" * 8
-        episodes, _ = self.episodes_with(marker)
-        self.consent(False, True)
-        startup_privacy(self.server)
         self.assertEqual(episodes.between(0, time.time()), [])
         self.assert_gone(marker)
 

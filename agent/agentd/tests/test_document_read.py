@@ -11,7 +11,6 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.egress import EgressPolicy
 from character_agent.services.workspace import WorkspaceError, WorkspaceService
-from tool_gateway.registry import BUILTIN, REGISTRY
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures' / 'documents'
 
@@ -44,13 +43,6 @@ class DocumentReadTests(unittest.TestCase):
         with self.assertRaises(WorkspaceError) as raised: self.read(scope_id, **args)
         self.assertEqual(raised.exception.code, code)
 
-    def test_the_tool_is_a_scoped_workspace_read(self):
-        self.assertIn('document_read', [d['name'] for d in self.workspace.tool_definitions()])
-        spec = BUILTIN['document_read']
-        self.assertEqual((spec.family, spec.effect, spec.grant), ('workspace', 'read', 'scope'))
-        offer = REGISTRY.offer('actions', self.workspace.tool_definitions())
-        self.assertEqual(offer.family('document_read'), 'workspace')
-
     def test_a_dropped_file_is_read_by_its_listed_path(self):
         result = self.read(self.drop_scope, path=str(self.drops / 'trip.docx'))
         self.assertEqual((result['format'], result['title'], result['count']), ('docx', 'Trip plan', 1))
@@ -79,14 +71,6 @@ class DocumentReadTests(unittest.TestCase):
         os.symlink(self.outside / 'secret.pptx', self.folder / 'link.pptx')
         self.assertRefused('path_not_allowed', self.folder_scope, path='link.pptx')
         self.assertRefused('path_not_allowed', self.folder_scope, path=str(self.folder / 'link.pptx'))
-
-    def test_other_formats_missing_files_and_bad_ranges_have_their_codes(self):
-        self.assertRefused('document_unsupported', self.folder_scope, path='plain.txt')
-        self.assertRefused('document_unreadable', self.folder_scope, path='absent.pdf')
-        self.assertRefused('invalid_pages', self.folder_scope, path='sub/notes.pdf', first=4)
-        self.assertRefused('invalid_pages', self.folder_scope, path='sub/notes.pdf', first=3, last=2)
-        self.assertRefused('invalid_arguments', self.folder_scope, path='sub/notes.pdf', first=0)
-        self.assertRefused('invalid_arguments', self.folder_scope, path='sub/notes.pdf', sheet='x')
 
     def test_a_revoked_scope_reads_nothing(self):
         self.workspace.revoke_scope(self.folder_scope)

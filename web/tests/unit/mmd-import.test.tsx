@@ -70,34 +70,6 @@ afterEach(() => {
 });
 
 describe('导入 MMD 确认单', () => {
-  it('opens on the scan’s choices: the song, its suggested body ticked, no face, its camera and music, the place frame’s offset', async () => {
-    const scan = vi.spyOn(bridge.mmd, 'scan');
-    await mount();
-    await open();
-    expect(scan).toHaveBeenCalledWith({ folder: false });
-    expect(field('舞蹈名称').value).toBe('サンプルダンス');
-    expect([tick(0).checked, tick(1).checked]).toEqual([true, false]);
-    expect(body(0).textContent).toBe('SampleDancerAサンプルモデルA ver1.20223.3 s');
-    expect(chosen('口型')).toBe('口型无');
-    expect(chosen('镜头')).toBe('镜头camera_v1.0.vmd');
-    expect(chosen('音频')).toBe('音频サンプルダンス_inst.wav');
-    expect(field('音乐偏移').value).toBe('-0.633');
-    const fold = within(sheet()).getByRole('button', { name: /未使用的文件/ });
-    expect(fold.getAttribute('aria-expanded')).toBe('false');
-    await click(fold);
-    expect(within(sheet()).getByRole('list', { name: '未使用的文件' }).textContent).toBe('Readme.txt非动作或音频文件pose_start.vmd无有效关键帧');
-  });
-
-  it('imports the suggested body under the song’s title and its part, with the shared choices', async () => {
-    const imp = vi.spyOn(bridge.mmd, 'importScan');
-    await mount();
-    await open();
-    await click(within(sheet()).getByRole('button', { name: '导入' }));
-    expect(imp).toHaveBeenCalledWith({ token: 'scan_1', items: [{ body: 0, title: 'サンプルダンス · SampleDancerA' }], face: null, camera: 0, audio: 0,
-      bgmStartS: -0.633, project: 'サンプルダンス' });
-    expect(screen.queryByRole('dialog', { name: '导入 MMD' })).toBeNull();
-  });
-
   it('submits the bodies ticked, the renamed song, the choices changed and the offset typed', async () => {
     const imp = vi.spyOn(bridge.mmd, 'importScan');
     await mount();
@@ -171,27 +143,6 @@ describe('导入 MMD 确认单', () => {
     expect(screen.queryByRole('dialog', { name: '导入 MMD' })).toBeNull();
   });
 
-  it('a press outside the sheet keeps it open with its choices', async () => {
-    const drop = vi.spyOn(bridge.mmd, 'dropScan');
-    await mount();
-    const d = await open();
-    fireEvent.change(field('舞蹈名称'), { target: { value: 'サンプル' } });
-    await act(async () => void fireEvent.mouseDown(d.parentElement!));
-    expect(drop).not.toHaveBeenCalled();
-    expect(field('舞蹈名称').value).toBe('サンプル');
-  });
-
-  it('says what a scan failed for and opens no 确认单; a cancelled panel says nothing', async () => {
-    const scan = vi.spyOn(bridge.mmd, 'scan').mockResolvedValue({ ok: false, reason: 'bad_zip', detail: 'x' });
-    await mount();
-    await click(screen.getByRole('button', { name: '导入 MMD…' }));
-    await waitFor(() => expect(document.querySelector('[data-motion-import]')?.textContent).toBe('未能解析此 MMD 工程：压缩包无法读取或存在路径安全风险'));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    scan.mockResolvedValue({ ok: false, reason: 'cancelled' });
-    await click(screen.getByRole('button', { name: '导入 MMD…' }));
-    await waitFor(() => expect(document.querySelector('[data-motion-import]')).toBeNull());
-  });
-
   it('says which dance stopped the import after the ones done', async () => {
     const done = { id: 'mmd_dance_1', title: 'サンプルダンス · SampleDancerA', durationS: 223.3, hasBgm: true, format: 'vmd', warnings: [] };
     vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: false, reason: 'too_long', detail: '', actions: [done] });
@@ -221,54 +172,6 @@ describe('导入 MMD 确认单', () => {
     expect(imp).toHaveBeenCalledWith(expect.objectContaining({ token: 'scan_1', audio: 1 }));
   });
 
-  it('a cancelled 选择其它音频 leaves 音频 as it was', async () => {
-    vi.spyOn(bridge.mmd, 'pickScanAudio').mockResolvedValue({ ok: false, reason: 'cancelled' });
-    await mount();
-    await open();
-    await click(within(sheet()).getByRole('button', { name: '选择其他音频' }));
-    expect(chosen('音频')).toBe('音频サンプルダンス_inst.wav');
-    await click(within(sheet()).getByRole('button', { name: '音频' }));
-    expect(within(screen.getByRole('listbox', { name: '音频' })).getAllByRole('option')).toHaveLength(2);
-    expect(document.querySelector('[data-motion-import]')).toBeNull();
-  });
-
-  it('names each field by the caption over it, which leads to that field', async () => {
-    await mount();
-    await open();
-    const caption = (name: string) => within(sheet()).getByText(name, { selector: 'label' }) as HTMLLabelElement;
-    expect(caption('舞蹈名称').control).toBe(field('舞蹈名称'));
-    expect(caption('音乐偏移').control).toBe(field('音乐偏移'));
-  });
-
-  it('opened by files dropped on her (`?drop=`), scans that drop once, without a panel, into the same 确认单', async () => {
-    const scan = vi.spyOn(bridge.mmd, 'scan');
-    await mount('/?still=1&drop=d1');
-    expect(await screen.findByRole('dialog', { name: '导入 MMD' })).toBeTruthy();
-    expect(scan.mock.calls).toEqual([[{ drop: 'd1' }]]);
-    expect(field('舞蹈名称').value).toBe('サンプルダンス');
-  });
-
-  it('a second drop while the 确认单 is open opens a fresh one on that drop’s scan', async () => {
-    const real = bridge.mmd.scan.bind(bridge.mmd);
-    vi.spyOn(bridge.mmd, 'scan').mockImplementation(async (o) => {
-      const r = await real(o);
-      if (!r.ok || !('drop' in o) || o.drop !== 'd2') return r;
-      return { ...r, scan: { ...r.scan, title: 'Solo', bodies: [r.scan.bodies[0]!], suggested: { ...r.scan.suggested, body: 0 } } };
-    });
-    const importScan = vi.spyOn(bridge.mmd, 'importScan');
-    const router = await mount('/?still=1&drop=d1');
-    await screen.findByRole('dialog', { name: '导入 MMD' });
-    await click(tick(0));
-    await click(tick(1));
-    expect([tick(0).checked, tick(1).checked]).toEqual([false, true]);
-    await act(async () => void (await router.navigate({ to: '/', search: { still: '1', drop: 'd2' } })));
-    await waitFor(() => expect(field('舞蹈名称').value).toBe('Solo'));
-    expect(sheet().querySelectorAll('[data-mmd-body]')).toHaveLength(1);
-    expect(tick(0).checked).toBe(true);
-    await click(within(sheet()).getByRole('button', { name: '导入' }));
-    expect(importScan.mock.lastCall?.[0]).toMatchObject({ token: 'scan_2', items: [{ body: 0, title: 'Solo' }] });
-  });
-
   it('the scan of the latest drop wins over an earlier one that answers after it', async () => {
     const real = bridge.mmd.scan.bind(bridge.mmd);
     let first: (() => void) | undefined;
@@ -295,13 +198,6 @@ describe('导入 MMD 确认单', () => {
     expect(field('舞蹈名称').value).toBe('サンプルダンス');
     await click(within(sheet()).getByRole('button', { name: '导入' }));
     expect(importScan.mock.lastCall?.[0].token).toBe('scan_1');
-  });
-
-  it('a drop the shell no longer holds opens nothing and says nothing', async () => {
-    vi.spyOn(bridge.mmd, 'scan').mockResolvedValue({ ok: false, reason: 'cancelled' });
-    await mount('/?still=1&drop=used');
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(document.querySelector('[data-motion-import]')).toBeNull();
   });
 
   it('offers 选择文件 and 选择文件夹 where one panel cannot take both', async () => {

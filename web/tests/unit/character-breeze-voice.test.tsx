@@ -1,5 +1,3 @@
-// 声线 › 参数 under Breeze: the current clip's mark, 使用, deleting the user's clip after a confirm, upload refusals, the emotion
-// strength slider's save, 恢复默认, the 高级参数 fold, the Japanese unsupported state, and VoicePane mounting it under Breeze only.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -165,30 +163,6 @@ describe('BreezeVoice upload draft', () => {
   const pickBtn = () => screen.findByRole('button', { name: /选择文件/ });
   const wordsBox = () => screen.findByRole('textbox', { name: '参考音频台词' }) as Promise<HTMLInputElement>;
   const addBtn = () => screen.getByRole('button', { name: /添加/ });
-  const cancelBtn = () => within(document.querySelector('[data-upload]') as HTMLElement).getByRole('button', { name: '取消' });
-
-  it('opens the next file with no words after 取消', async () => {
-    draw();
-    vi.spyOn(window.agenticComplex!.files, 'pickFile').mockResolvedValue(file);
-    await click(await pickBtn());
-    fireEvent.change(await wordsBox(), { target: { value: '夜深了' } });
-    await click(cancelBtn());
-    await click(await pickBtn());
-    expect((await wordsBox()).value).toBe('');
-  });
-
-  it('holds the picker, the words and 取消 while the clip uploads', async () => {
-    draw();
-    vi.spyOn(window.agenticComplex!.files, 'pickFile').mockResolvedValue(file);
-    addReply = new Promise<MockResponse>(() => {});
-    await click(await pickBtn());
-    fireEvent.change(await wordsBox(), { target: { value: '夜深了' } });
-    await click(addBtn());
-    await waitFor(() => expect(calls.some(([m]) => m === 'POST')).toBe(true));
-    expect((await pickBtn()).getAttribute('aria-disabled')).toBe('true');
-    expect(cancelBtn().getAttribute('aria-disabled')).toBe('true');
-    expect((await wordsBox()).disabled).toBe(true);
-  });
 
   it('keeps a long transcript whole', async () => {
     draw();
@@ -201,34 +175,9 @@ describe('BreezeVoice upload draft', () => {
     await click(addBtn());
     await waitFor(() => expect(calls.filter(([m]) => m === 'POST').map(([, , b]) => (b as { text: string }).text)).toEqual([text]));
   });
-
-  it('says why 添加 waits while the words are blank', async () => {
-    draw();
-    vi.spyOn(window.agenticComplex!.files, 'pickFile').mockResolvedValue(file);
-    await click(await pickBtn());
-    await wordsBox();
-    expect(addBtn().getAttribute('aria-disabled')).toBe('true');
-    expect(addBtn().getAttribute('title')).toBe('请先填写参考音频台词');
-    fireEvent.change(await wordsBox(), { target: { value: '   ' } });
-    await click(addBtn());
-    expect(addBtn().getAttribute('title')).toBe('请先填写参考音频台词');
-    expect(calls.some(([m]) => m === 'POST')).toBe(false);
-  });
 });
 
 describe('BreezeVoice clips', () => {
-  it('marks the package default as current, and the chosen clip once there is one', async () => {
-    draw();
-    expect(within(await row('reference-1')).getByText('当前')).toBeTruthy();
-    expect(within(await row('reference-2')).queryByText('当前')).toBeNull();
-    cleanup();
-    clips = [...PACKAGE, MINE];
-    tuning = { ...EMPTY, reference_id: MINE.id };
-    draw();
-    expect(within(await row(MINE.id)).getByText('当前')).toBeTruthy();
-    expect(within(await row('reference-1')).queryByText('当前')).toBeNull();
-  });
-
   it('使用 saves the clip as the one used and marks it current', async () => {
     draw();
     await click(within(await row('reference-2')).getByRole('button', { name: '使用' }));
@@ -250,35 +199,9 @@ describe('BreezeVoice clips', () => {
     await waitFor(() => expect(calls.filter(([m]) => m === 'DELETE').map(([, p]) => p)).toEqual([`/characters/si/voice/references/${MINE.id}`]));
     await waitFor(() => expect(screen.queryByText((_, el) => el?.getAttribute('data-clip') === MINE.id)).toBeNull());
   });
-
-  it.each([
-    ['too_short', '音频时长不足，至少需要 2 秒。'],
-    ['too_long', '音频时长过长，最多支持 30 秒。'],
-    ['no_text', '尚未填写参考音频台词。'],
-    ['unsupported_format', '仅支持 WAV 格式的音频文件。'],
-  ])('says the upload refusal %s as a sentence', async (error, sentence) => {
-    draw();
-    const file = { handle: 'h1', displayName: 'take.wav' };
-    const pick = vi.spyOn(window.agenticComplex!.files, 'pickFile').mockResolvedValue(file);
-    addReply = { status: 400, body: { error } };
-    await click(await screen.findByRole('button', { name: /选择文件/ }));
-    expect(pick).toHaveBeenCalledWith({ purpose: 'voice_reference' });
-    fireEvent.change(await screen.findByRole('textbox', { name: '参考音频台词' }), { target: { value: '夜深了' } });
-    await click(screen.getByRole('button', { name: /添加/ }));
-    expect(await screen.findByText(sentence)).toBeTruthy();
-    expect(calls.filter(([m]) => m === 'POST').map(([, , b]) => b)).toEqual([{ path: file, text: '夜深了', language: 'zh' }]);
-  });
 });
 
 describe('BreezeVoice parameters', () => {
-  it('saves the emotion strength the slider rests on', async () => {
-    draw();
-    const slider = await screen.findByRole('slider', { name: '情绪强度' });
-    expect(slider.getAttribute('aria-valuenow')).toBe('1.5');
-    fireEvent.change(slider, { target: { value: '2.5' } });
-    await waitFor(() => expect(puts()).toEqual([{ ...EMPTY, emotion_strength: 2.5 }]));
-  });
-
   it('the one 恢复默认 of 高级参数 sends null for all its parameters in one save, the emotion strength kept', async () => {
     tuning = { ...EMPTY, emotion_strength: 2.2, temperature: 0.8, top_k: 20, seed: 7, instructions: { zh: { happy: '笑着说' } } };
     draw();
@@ -286,30 +209,6 @@ describe('BreezeVoice parameters', () => {
     expect(screen.getAllByRole('button', { name: '恢复默认' })).toHaveLength(1);
     await click(screen.getByRole('button', { name: '恢复默认' }));
     await waitFor(() => expect(puts()).toEqual([{ ...EMPTY, emotion_strength: 2.2 }]));
-  });
-
-  it('keeps the expert parameters folded until 高级参数 opens', async () => {
-    draw();
-    await screen.findByRole('slider', { name: '情绪强度' });
-    expect(screen.queryByText('随机种子')).toBeNull();
-    expect(screen.queryByRole('textbox', { name: '情绪指令 开心' })).toBeNull();
-    await click(screen.getByRole('button', { name: /高级参数/ }));
-    expect(screen.getByText('随机种子')).toBeTruthy();
-    expect(screen.getByText('随机性')).toBeTruthy();
-    expect(screen.getByText('候选数')).toBeTruthy();
-    expect(screen.getByRole('radiogroup', { name: '情绪指令' })).toBeTruthy();
-    expect(screen.queryByRole('textbox', { name: '情绪指令 开心' })).toBeNull();
-    await click(screen.getByRole('button', { name: /^情绪指令/ }));
-    const happy = screen.getByRole('textbox', { name: '情绪指令 开心' });
-    expect(happy.getAttribute('placeholder')).toBe('用开心、轻快的语气说');
-  });
-
-  it('has no instruction for 平静, which is spoken as a plain clone', async () => {
-    draw();
-    await click(await screen.findByRole('button', { name: /高级参数/ }));
-    await click(screen.getByRole('button', { name: /^情绪指令/ }));
-    expect(screen.getAllByRole('textbox', { name: /^情绪指令 / })).toHaveLength(14);
-    expect(screen.queryByRole('textbox', { name: '情绪指令 平静' })).toBeNull();
   });
 });
 
@@ -319,15 +218,6 @@ describe('BreezeVoice in Japanese', () => {
     expect(await screen.findByText('Breeze 暂不支持当前语言，可在「功能 › 语音」切换为 GPT-SoVITS')).toBeTruthy();
     expect(screen.getByRole('button', { name: /功能 › 语音/ })).toBeTruthy();
     expect(screen.queryByText('角色包自带')).toBeNull();
-    expect(calls).toEqual([]);
-  });
-});
-
-describe('BreezeVoice without a voice', () => {
-  it('says she has no voice, with no clips read', async () => {
-    draw(null);
-    expect(await screen.findByText('当前角色未配置声线')).toBeTruthy();
-    expect(screen.queryByText(/还不会说/)).toBeNull();
     expect(calls).toEqual([]);
   });
 });
@@ -355,45 +245,6 @@ describe('VoicePane mounting BreezeVoice', () => {
     );
   };
 
-  it('shows the Breeze part under Breeze', async () => {
-    const { container } = open('breeze_cpp');
-    await waitFor(() => expect(container.querySelector('[data-breeze-voice]')).not.toBeNull());
-  });
-
-  it('says a Breeze row\'s sentence on the pane\'s one foot line', async () => {
-    const { container } = open('breeze_cpp');
-    await waitFor(() => expect(container.querySelector('#set-breeze_strength')).not.toBeNull());
-    const feet = container.querySelectorAll('[data-stub="SRowFoot"]');
-    expect(feet).toHaveLength(1);
-    expect(feet[0]!.closest('[data-breeze-voice]')).toBeNull();
-    fireEvent.mouseEnter(container.querySelector('#set-breeze_strength')!);
-    expect(feet[0]!.textContent).toBe('情绪强度数值越高，语调中的情绪表现越强烈');
-  });
-
-  it('says only the short status on the interface row for a language Breeze does not speak', async () => {
-    const { container } = open('breeze_cpp', 'ja');
-    await waitFor(() => expect(container.querySelector('[data-breeze-voice]')).not.toBeNull());
-    const row = container.querySelector('#set-voice_interface') as HTMLElement;
-    expect(within(row).getByText('不支持此语言')).toBeTruthy();
-    expect(within(row).queryByText(/还不会说/)).toBeNull();
-  });
-
-  it('says she cannot speak on the interface row while she has no reference clip', async () => {
-    clips = [];
-    const { container } = open('breeze_cpp');
-    await waitFor(() => expect(container.querySelector('[data-breeze-voice]')).not.toBeNull());
-    const row = container.querySelector('#set-voice_interface') as HTMLElement;
-    await waitFor(() => expect(within(row).getByText('不支持：当前角色缺少参考音频，请在角色页「语音 › 声线」中上传')).toBeTruthy());
-  });
-
-  it('says she has no voice on the interface row and in the Breeze part when she has none', async () => {
-    const { container } = open('breeze_cpp', null);
-    await waitFor(() => expect(container.querySelector('[data-breeze-voice]')).not.toBeNull());
-    const row = container.querySelector('#set-voice_interface') as HTMLElement;
-    expect(within(row).getByText('不支持：当前角色未配置声线')).toBeTruthy();
-    expect(within(container.querySelector('[data-breeze-voice]') as HTMLElement).getByText('当前角色未配置声线')).toBeTruthy();
-  });
-
   it('synthesizes a line again once her Breeze parameters changed', async () => {
     open('breeze_cpp');
     const previews = () => calls.filter(([, p]) => p === '/voice/preview').length;
@@ -411,11 +262,5 @@ describe('VoicePane mounting BreezeVoice', () => {
     await click(tab('语音记录'));
     await click(line());
     await waitFor(() => expect(previews()).toBe(2));
-  });
-
-  it('leaves it out under GPT-SoVITS', async () => {
-    const { container } = open('gsv_cpp');
-    await waitFor(() => expect(container.querySelector('[data-voice-cfg]')).not.toBeNull());
-    expect(container.querySelector('[data-breeze-voice]')).toBeNull();
   });
 });

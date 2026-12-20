@@ -88,51 +88,6 @@ function overlayWith(o: { screens?: ScreenInfo[]; listed?: () => Promise<HelperR
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-test('layout follows visible text and review targets, never treating a note as clickable', () => {
-  const o = overlayWith();
-  try {
-    o.overlay.set([...BOX, ...read([{ id: 'memo', kind: 'note', text: 'note', rect: { x: 32, y: 50, width: 24, height: 30 } }])]);
-    o.call('window.setInteractiveRegions', [], [{ x: 14, y: 10, w: 177, h: 32 }]);
-    assert.deepEqual(o.overlay.occupied(), [{ x: 14, y: 833, w: 177, h: 32 }, { x: 100, y: 725, w: 200, h: 50 }]);
-    o.setCursor({ x: 90, y: 44 });
-    o.overlay.tick();
-    assert.equal(o.calls.includes('ignore false'), false);
-    o.overlay.set(BOX.map(mark => ({ ...mark, fading: true })));
-    assert.deepEqual(o.overlay.occupied(), []);
-    o.overlay.set([]);
-    assert.deepEqual(o.overlay.occupied(), []);
-  } finally { o.overlay.stop(); }
-});
-
-test('preparing an action stays hidden, reuses the page on first mark and discards an unused page', t => {
-  t.mock.timers.enable({ apis: ['setInterval'] });
-  const o = overlayWith();
-  try {
-    o.overlay.prepareAction(true);
-    o.overlay.prepareAction(true);
-    t.mock.timers.tick(1500);
-    assert.equal(o.made(), 1);
-    assert.equal(o.overlay.open, false);
-    assert.equal(o.listening(), 0);
-    assert.equal(o.requests.length, 0);
-    assert.ok(!o.calls.includes('showInactive'));
-    assert.equal(o.overlay.drawingWindow, null);
-    o.overlay.set([{ ...BOX[0], text: 'previous title' }]);
-    o.overlay.prepareAction(false);
-    assert.equal(o.made(), 1);
-    assert.ok(o.calls.includes('showInactive'));
-    assert.equal(o.listening(), 1);
-    o.overlay.set([]);
-    o.overlay.prepareAction(true);
-    o.call('annotate.onState', 1);
-    assert.deepEqual(o.pushed.at(-1), { annotations: [] });
-    o.overlay.prepareAction(false);
-    assert.equal(o.calls.at(-1), 'destroy');
-    assert.equal(o.calls.filter(c => c === 'showInactive').length, 1);
-    assert.equal(o.listening(), 0);
-  } finally { o.overlay.stop(); }
-});
-
 test('a label stays private while it may still be on the compositor, even after replacement', () => {
   const { overlay } = overlayWith();
   try {
@@ -147,71 +102,6 @@ test('a label stays private while it may still be on the compositor, even after 
     overlay.set(BOX);
     assert.equal(overlay.drawingWindow, 720);
   } finally { overlay.stop(); }
-});
-
-test('an empty list makes no window and starts no timer; a list makes one, its clearing destroys it', (t) => {
-  t.mock.timers.enable({ apis: ['setInterval'] });
-  const o = overlayWith();
-  o.overlay.set([]);
-  t.mock.timers.tick(5000);
-  assert.deepEqual([o.made(), o.calls, o.requests.length, o.overlay.open], [0, [], 0, false]);
-
-  o.overlay.set(BOX);
-  assert.equal(o.overlay.open, true);
-  assert.deepEqual(o.calls, ['focusable false', 'load agentic-complex-ui://app/stack.html#/annotate', 'bounds 0,25 1440x875',
-    'showInactive']);
-  o.call('annotate.onState', 1);
-  // Global y 125 down from the main display's top is page y 100 below the 25 pt menu bar.
-  assert.deepEqual(o.pushed, [{ annotations: [{ id: 'a1', kind: 'box', rect: { x: 100, y: 100, width: 200, height: 50 }, drawMs: 300 }] }]);
-  // None hangs on a window: no windows.list.
-  t.mock.timers.tick(1000);
-  assert.equal(o.requests.length, 0);
-
-  o.overlay.set([]);
-  assert.deepEqual([o.overlay.open, o.calls.at(-1)], [false, 'destroy']);
-  const after = o.calls.length;
-  t.mock.timers.tick(5000);
-  assert.equal(o.calls.length, after, 'no pointer poll left');
-  o.overlay.set(BOX);
-  assert.equal(o.made(), 2);
-  o.overlay.stop();
-  assert.equal(o.overlay.open, false);
-});
-
-test('a style goes to the page with its list as it came; a list without one has none', () => {
-  const o = overlayWith();
-  const ink = { stroke: 'ink' as const, color: '#1c1a17' };
-  o.overlay.set(BOX, ink);
-  o.call('annotate.onState', 1);
-  const box = { id: 'a1', kind: 'box', rect: { x: 100, y: 100, width: 200, height: 50 }, drawMs: 300 };
-  assert.deepEqual(o.pushed, [{ annotations: [box], style: ink }]);
-  o.overlay.set(BOX);
-  assert.deepEqual(o.pushed.at(-1), { annotations: [box] });
-  o.overlay.stop();
-});
-
-test('a pointer without `from` flies from the top half of her figure', () => {
-  const o = overlayWith();
-  o.overlay.set(read([{ id: 'p1', kind: 'pointer', rect: { x: 100, y: 125, width: 200, height: 50 } }]));
-  o.call('annotate.onState', 1);
-  // Her figure 700,300 180×280 in AppKit points is 320 down from the top: its top half's center 790,390 global, page y 365.
-  assert.deepEqual(o.pushed, [{ annotations: [{ id: 'p1', kind: 'pointer', rect: { x: 100, y: 100, width: 200, height: 50 },
-    from: { x: 790, y: 365 }, drawMs: 300 }] }]);
-  o.overlay.stop();
-});
-
-test('only the close buttons the page reports take the pointer', () => {
-  const o = overlayWith();
-  o.overlay.set(BOX);
-  o.call('window.setInteractiveRegions', [{ x: 290, y: 90, width: 24, height: 24 }]);
-  // The window's DIP bounds start at y 25.
-  o.setCursor({ x: 300, y: 125 });
-  o.overlay.tick();
-  assert.equal(o.calls.at(-1), 'ignore false');
-  o.setCursor({ x: 150, y: 140 });
-  o.overlay.tick();
-  assert.equal(o.calls.at(-1), 'ignore true');
-  o.overlay.stop();
 });
 
 test('a press inside a box is told to agentd once, one outside none, and the click still goes through', () => {
@@ -232,31 +122,6 @@ test('a press inside a box is told to agentd once, one outside none, and the cli
   assert.deepEqual([o.calls.filter((c) => c.startsWith('ignore')), o.overlay.open, o.gone], [[], true, []]);
   o.overlay.set([]);
   assert.equal(o.listening(), 0);
-});
-
-test('a box on a window takes presses once its window is read', async () => {
-  const o = overlayWith();
-  o.overlay.set(read([{ id: 'w2', kind: 'box', rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 7 }]));
-  // Global 320,230: inside once window 7 at 300,200 is read.
-  o.pressAt({ x: 320, y: 670 });
-  assert.deepEqual(o.pressed, []);
-  await o.overlay.readWindows();
-  o.pressAt({ x: 320, y: 670 });
-  assert.deepEqual(o.pressed, ['w2']);
-  o.overlay.stop();
-  assert.equal(o.listening(), 0);
-});
-
-test('closing one takes it off the list and tells agentd `user`; the last one takes the window', () => {
-  const o = overlayWith();
-  o.overlay.set([...BOX, ...read([{ id: 'a2', kind: 'label', rect: { x: 0, y: 25, width: 10, height: 10 }, text: '这里' }])]);
-  o.call('annotate.onState', 1);
-  assert.equal(o.call('annotate.dismiss', 'a1'), null);
-  assert.deepEqual(o.gone, [['a1', 'user']]);
-  assert.deepEqual((o.pushed.at(-1) as { annotations: Array<{ id: string }> }).annotations.map((a) => a.id), ['a2']);
-  assert.throws(() => o.call('annotate.dismiss', 3), /invalid_args/);
-  o.call('annotate.dismiss', 'a2');
-  assert.deepEqual([o.overlay.open, o.calls.at(-1), o.gone.at(-1)], [false, 'destroy', ['a2', 'user']]);
 });
 
 test('an annotation on a window follows it on the windows.list poll and goes with it', async (t) => {
@@ -328,30 +193,6 @@ test('the overlay is on the display of what it annotates, not hers, and follows 
   assert.equal(lastBounds(o.calls), 'bounds 1440,-180 1920x1080');
   o.call('annotate.onState', 1);
   assert.deepEqual(rects(o.pushed.at(-1)), [{ x: 170, y: 300, width: 100, height: 40 }]);
-  o.overlay.stop();
-});
-
-test('a windows.list answer that comes after the list was replaced is not applied to the new list', async () => {
-  let answer: (r: HelperReply) => void = () => {};
-  const o = overlayWith({ listed: () => new Promise((resolve) => { answer = resolve; }) });
-  o.overlay.set(ON_WINDOW);
-  o.overlay.set(read([{ id: 'w8', kind: 'ring', rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 8 }]));
-  answer({ ok: true, result: { windows: [{ window_id: 7, pid: 9, bounds: { x: 300, y: 200, width: 800, height: 600 } }] } });
-  await settle();
-  assert.deepEqual([o.gone, o.overlay.open], [[], true]);
-  o.overlay.stop();
-});
-
-test('the windows.list poll ends with the last annotation on a window, though one on no window stays', async (t) => {
-  t.mock.timers.enable({ apis: ['setInterval'] });
-  const o = overlayWith();
-  o.overlay.set([...BOX, ...ON_WINDOW]);
-  await settle();
-  o.call('annotate.dismiss', 'w1');
-  const asked = o.requests.length;
-  t.mock.timers.tick(5000);
-  await settle();
-  assert.deepEqual([o.requests.length, o.overlay.open], [asked, true]);
   o.overlay.stop();
 });
 

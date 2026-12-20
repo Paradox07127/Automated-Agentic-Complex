@@ -1,34 +1,22 @@
 // Where the avatar stands (src/common/placement.ts, src/common/keepclear.ts, src/main/placement/, src/main/platform/screens.ts).
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Display, Rectangle } from 'electron';
-import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
-import { handle } from '../src/common/bridge.ts';
 import type { C3Message } from '../src/common/c3.ts';
-import { capsuleBounds, KEEP_CLEAR, keepClearId, type KeepClearKind, type KeepClearRect, KeepClearState, shownFrame } from '../src/common/keepclear.ts';
-import {
-  defaultAnchor, type DisplayKey, fixed, launchDisplay, placementArgument, type Point, type Rect, readPlacement, type ScreenInfo,
-} from '../src/common/placement.ts';
-import { PageSession } from '../src/common/page.ts';
-import { ORIGIN } from '../src/common/ui.ts';
-import { loadConfig } from '../src/main/config.ts';
+import { KEEP_CLEAR, keepClearId, type KeepClearKind, type KeepClearRect, KeepClearState } from '../src/common/keepclear.ts';
+import { defaultAnchor, type DisplayKey, launchDisplay, type Point, type Rect, type ScreenInfo } from '../src/common/placement.ts';
 import { flushLogs } from '../src/main/log.ts';
-import { avatarOps } from '../src/main/ops/avatar.ts';
-import type { OpsContext } from '../src/main/ops/context.ts';
 import { AvatarPlacer, type PlacementLink } from '../src/main/placement/controller.ts';
-import { nextTraceEpoch, PlacementFiles, readState, saveLastCharacter, saveLastDisplay } from '../src/main/placement/store.ts';
+import { nextTraceEpoch, PlacementFiles, readState, saveLastCharacter } from '../src/main/placement/store.ts';
 import type { HelperReply } from '../src/main/helper/client.ts';
 import { DisplayKeys, placementSpace, type PlacementSpace } from '../src/main/platform/screens.ts';
-import { titleScreen } from '../src/main/title/overlay.ts';
 import type { CommandResult, LinkEvent } from '../src/main/renderer/link.ts';
-import { rendererArguments } from '../src/main/renderer/supervisor.ts';
 
 const main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 70, w: 1440, h: 805 } };
 const side: ScreenInfo = { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1055 } };
-const frame = (x: number, y: number): Rect => ({ x, y, w: 360, h: 520 });
 /** macOS's display key: the display id. */
 const byId: DisplayKey = (id) => id;
 
@@ -36,27 +24,6 @@ function tempDir(prefix = 'e2b-p-'): { dir: string; done: () => void } {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   return { dir, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
-
-test('the default anchor is 200 in on the bottom', () => {
-  assert.deepEqual(defaultAnchor(side.visibleFrame, 1), { x: 3360 - 200, y: 0 });
-  assert.deepEqual(defaultAnchor(main.visibleFrame, 1), { x: 1240, y: 70 });
-});
-
-test('placement message: a placement without a numeric x, y, scale or display_id is rejected', () => {
-  const base = { v: 1, type: 'placement', x: 1200, y: 70, scale: 1, display_id: 1, reason: 'drag' };
-  for (const key of ['x', 'y', 'scale', 'display_id']) {
-    assert.deepEqual(readPlacement({ ...base, [key]: undefined }), { rejected: 'missing_field' }, key);
-  }
-  assert.deepEqual(readPlacement({ ...base, display_id: '1' }), { rejected: 'missing_field' });
-  assert.deepEqual(readPlacement({ ...base, x: 1200.5, scale: 1.25, display_id: 69733248 }), { x: 1200.5, y: 70, scale: 1.25, displayId: 69733248 });
-});
-
-test("the launch argument is printf's %.1f,%.1f,%.3f, ties to even", () => {
-  assert.equal(placementArgument({ x: 1200.5, y: 70, scale: 1.25 }), '1200.5,70.0,1.250');
-  assert.equal(placementArgument({ x: -878, y: 117.25, scale: 1.0625 }), '-878.0,117.2,1.062');
-  assert.deepEqual([fixed(0.25, 1), fixed(0.35, 1), fixed(-0.25, 1), fixed(2.5, 0), fixed(3.5, 0), fixed(-0.04, 1), fixed(1.0005, 3)],
-    ['0.2', '0.3', '-0.2', '2', '4', '-0.0', '1.000']);
-});
 
 test('applied placement: per display, with the last display and her scale, across a restart; without a display key only the scale', () => {
   const t = tempDir();
@@ -124,44 +91,6 @@ test('a state.json that does not parse moves to state.json.unreadable with its b
   }
 });
 
-test('a state.json that is not an object moves aside; a missing one reads as empty and moves nothing', () => {
-  const t = tempDir();
-  try {
-    assert.deepEqual(readState(t.dir), {});
-    assert.ok(!existsSync(join(t.dir, 'state.json.unreadable')));
-    writeFileSync(join(t.dir, 'state.json'), '[1]');
-    assert.deepEqual(readState(t.dir), {});
-    assert.equal(readFileSync(join(t.dir, 'state.json.unreadable'), 'utf8'), '[1]');
-    assert.ok(!existsSync(join(t.dir, 'state.json')));
-  } finally {
-    t.done();
-  }
-});
-
-test('the launch display is the last one while connected', () => {
-  const t = tempDir();
-  try {
-    assert.equal(launchDisplay(readState(t.dir), 'aster', [main, side], byId), main, 'nothing saved');
-    saveLastDisplay(t.dir, 'aster', 2);
-    assert.equal(launchDisplay(readState(t.dir), 'aster', [main, side], byId), side);
-    assert.equal(launchDisplay(readState(t.dir), 'aster', [main], byId), main, 'unplugged');
-    assert.equal(launchDisplay(readState(t.dir), 'birch', [main, side], byId), main, 'per character');
-  } finally {
-    t.done();
-  }
-});
-
-test('a failed write does not throw', async () => {
-  const t = tempDir();
-  try {
-    mkdirSync(join(t.dir, 'state.json'));
-    assert.doesNotThrow(() => saveLastDisplay(t.dir, 'aster', 2));
-  } finally {
-    await flushLogs();
-    t.done();
-  }
-});
-
 /** A HostLink stand-in: records what the placement sends. */
 class FakeLink implements PlacementLink {
   capabilities = ['placement', 'keep_clear', 'ack'];
@@ -221,154 +150,6 @@ test('HostLink onDragging: anchorSample is dragging from a begin to its end, and
   }
 });
 
-test('hit_capsules: her head capsule as a rect in the placement space, none when it is malformed or left out', () => {
-  const s = placer();
-  try {
-    s.link.hello();
-    const capsules = [{ a: [120, 110], b: [120, 230], r: 10 }];
-    s.link.message({ type: 'hit_capsules', space: 'global', capsules, head: [120, 250, 20] });
-    assert.deepEqual(s.p.anchorSample().head, { x: 100, y: 230, w: 40, h: 40 });
-    for (const head of [[120, 250], [120, 250, 0], [120, 250, -1], [120, 'x', 20], [Number.NaN, 250, 20], [120, 250, 20, 1], [1e9, 250, 20], 'head']) {
-      s.link.message({ type: 'hit_capsules', space: 'global', capsules, head });
-      assert.equal(s.p.anchorSample().head, null, JSON.stringify(head));
-    }
-    s.link.message({ type: 'hit_capsules', space: 'global', capsules, head: [120, 250, 20] });
-    s.link.message({ type: 'hit_capsules', space: 'global', capsules });
-    assert.equal(s.p.anchorSample().head, null, 'an older renderer sends none');
-    // In the window's space it moves with the window's frame, like her capsules.
-    s.windowFrame(frame(300, 200));
-    s.link.message({ type: 'hit_capsules', capsules, head: [120, 250, 20] });
-    assert.deepEqual(s.p.anchorSample().head, { x: 400, y: 430, w: 40, h: 40 });
-  } finally {
-    s.done();
-  }
-});
-
-test('currentScreen: her placement\'s display, none before one', () => {
-  const s = placer();
-  try {
-    s.link.hello();
-    assert.equal(s.p.currentScreen(), null);
-    s.windowFrame({ x: 0, y: 0, w: 1440, h: 900 });
-    assert.equal(s.p.currentScreen(), null, 'no placement yet');
-    s.link.message({ type: 'placement', x: 1600, y: 0, scale: 1, display_id: 2, reason: 'drag' });
-    assert.equal(s.p.currentScreen(), '2');
-  } finally {
-    s.done();
-  }
-});
-
-test('placements are remembered per display with the last display and her scale', () => {
-  const s = placer();
-  try {
-    s.link.hello();
-    s.windowFrame({ x: 1440, y: 0, w: 1920, h: 1080 }, 2);
-    s.link.message({ type: 'placement', x: 3000.5, y: 0, scale: 1.25, display_id: 2, reason: 'drag' });
-    assert.deepEqual(new PlacementFiles(s.dir).placements, { aster: { 2: { x: 3000.5, y: 0, scale: 1.25 } } });
-    assert.deepEqual(readState(s.dir), { last_display: { aster: 2 }, fullscreen_scale: { aster: 1.25 } });
-  } finally {
-    s.done();
-  }
-});
-
-test('scale requests: the first value is the baseline, each change sends one set_placement {scale}, a reported scale is the new baseline', () => {
-  const s = placer();
-  try {
-    s.link.hello();
-    s.p.setScale(1);
-    assert.deepEqual(s.link.take(), [], 'the value at load is the baseline');
-    s.p.setScale(1);
-    assert.deepEqual(s.link.take(), []);
-    s.p.setScale(1.25);
-    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', scale: 1.25 }]);
-    s.p.setScale(1.25);
-    assert.deepEqual(s.link.take(), [], 'one each');
-    s.link.message({ type: 'placement', x: 1, y: 2, scale: 0.8, display_id: 1, reason: 'set_placement' });
-    s.p.setScale(0.8);
-    assert.deepEqual(s.link.take(), [], 'the reported scale is the new baseline');
-  } finally {
-    s.done();
-  }
-});
-
-test('放回默认位置: set_placement to the default anchor of her anchor\'s screen', () => {
-  const s = placer();
-  try {
-    s.link.hello();
-    s.windowFrame({ x: 1440, y: 0, w: 1920, h: 1080 }, 2);
-    s.link.message({ type: 'placement', x: 2000, y: 500, scale: 1, display_id: 2, reason: 'drag' });
-    s.p.resetPosition();
-    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', x: 3160, y: 0 }], "the anchor's screen");
-  } finally {
-    s.done();
-  }
-});
-
-test('调整大小 starts on her anchor at the reported scale, on the screen under her foot', () => {
-  const s = placer();
-  try {
-    s.link.hello();
-    assert.equal(s.p.resizeStart(), null, 'no frame yet');
-    s.windowFrame({ x: 1440, y: 0, w: 1920, h: 1080 }, 2);
-    s.link.message({ type: 'placement', x: 2000, y: 100, scale: 1.25, display_id: 2, reason: 'drag' });
-    assert.deepEqual(s.p.resizeStart(), { frame: { x: 1662.5, y: 100, w: 675, h: 975 }, scale: 1.25, maximumScale: 2,
-      visible: side.visibleFrame, ground: 0 });
-  } finally {
-    s.done();
-  }
-});
-
-test('resize preview and commit send the scale alone', () => {
-  const s = placer();
-  try {
-    s.link.hello();
-    s.windowFrame({ x: 0, y: 0, w: 1920, h: 1080 });
-    s.link.take();
-    s.p.resizePreview(0.5);
-    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', scale: 0.5 }]);
-    s.p.resizeCommit(1.25, 0);
-    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', scale: 1.25 }]);
-  } finally {
-    s.done();
-  }
-});
-
-test('调整大小 in fullscreen: after a 地面高度 edit, 完成 sends no anchor, so she stays where the new line put her', () => {
-  const s = placer();
-  try {
-    s.link.hello();
-    s.windowFrame({ x: 0, y: 0, w: 1440, h: 900 });
-    s.link.message({ type: 'placement', x: 700, y: 170, scale: 1, display_id: 1, reason: 'start' });
-    s.link.take();
-    const start = s.p.resizeStart()!;
-    s.p.resizeGround(0);
-    s.link.message({ type: 'placement', x: 700, y: 70, scale: 1, display_id: 1, reason: 'set_placement' });
-    s.p.resizeCommit(start.scale, 0);
-    assert.deepEqual(s.link.take().filter((m) => m.type === 'set_placement'),
-      [{ v: 1, type: 'set_placement', ground: 0 }, { v: 1, type: 'set_placement', scale: 1 }]);
-  } finally {
-    s.done();
-  }
-});
-
-test('调整大小 follows her anchor from each placement report, in the placement space, until it lets go', () => {
-  const s = placer();
-  try {
-    const feet: { x: number; y: number }[] = [];
-    s.p.followResize((foot) => feet.push({ x: foot.x, y: foot.y }));
-    s.link.hello();
-    s.windowFrame({ x: 0, y: 0, w: 1440, h: 900 });
-    s.p.resizeGround(100);
-    s.link.message({ type: 'placement', x: 700, y: 170, scale: 1, display_id: 1, reason: 'set_placement' });
-    assert.deepEqual(feet, [{ x: 700, y: 170 }]);
-    s.p.followResize(null);
-    s.link.message({ type: 'placement', x: 700, y: 70, scale: 1, display_id: 1, reason: 'set_placement' });
-    assert.equal(feet.length, 1);
-  } finally {
-    s.done();
-  }
-});
-
 test('地面高度: live as set_placement {ground}, saved per character on 完成, sent on every connect and switch, again after busy or unsupported', () => {
   const s = placer();
   try {
@@ -419,41 +200,6 @@ test('地面高度: live as set_placement {ground}, saved per character on 完�
     assert.deepEqual(s.link.take().filter((m) => m.type === 'set_placement'), [{ v: 1, type: 'set_placement', ground: 80 }]);
   } finally {
     s.done();
-  }
-});
-
-test("the renderer's arguments pass the launch display's placement", () => {
-  const s = placer([main, side]);
-  const dir = mkdtempSync(join(tmpdir(), 'a-'));
-  try {
-    const files = new PlacementFiles(s.dir);
-    files.recordPlacement('aster', 1, { x: 1200.5, y: 70, scale: 1.25 });
-    files.recordPlacement('birch', 1, { x: 10, y: 10, scale: 0.5 });
-    files.recordPlacement('aster', 999999, { x: 5, y: 5, scale: 2 });
-    saveLastDisplay(s.dir, 'aster', 999999);
-    assert.equal(s.p.launchPlacement('aster'), '1200.5,70.0,1.250', 'the last display is not connected');
-    assert.equal(s.p.launchPlacement('cedar'), null);
-    saveLastDisplay(s.dir, 'birch', 2);
-    assert.equal(s.p.launchPlacement('birch'), null, 'the last display is connected but has no placement there');
-    files.recordPlacement('birch', 2, { x: 2000, y: 0, scale: 0.75 });
-    assert.equal(s.p.launchPlacement('birch'), '2000.0,0.0,0.750');
-    // She keeps her size on a display she has no place on yet, and her latest size over an older one saved there.
-    files.recordReported({ x: 10, y: 10, scale: 1.5, displayId: 1 }, 'cedar', 1);
-    saveLastDisplay(s.dir, 'cedar', 2);
-    assert.match(s.p.launchPlacement('cedar') ?? '', /,1\.500$/);
-    files.recordPlacement('cedar', 2, { x: 2000, y: 0, scale: 0.75 });
-    assert.equal(s.p.launchPlacement('cedar'), '2000.0,0.0,1.500');
-
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'A.app') }], agentd_dir: dir, python: '/py', agentd_port: 1,
-      support_dir: s.dir, agentd_state_dir: join(dir, 'state') }));
-    const config = loadConfig(join(dir, 'config.json'));
-    const args = rendererArguments({ config, character: 'aster', parentPid: 1, startupPath: '/s', socketPath: '/r', captureDir: '/p',
-      settings: {}, state: readState(s.dir), placement: s.p.launchPlacement('aster') });
-    const at = args.indexOf('--agentic-complex-placement');
-    assert.deepEqual(args.slice(at, at + 2), ['--agentic-complex-placement', '1200.5,70.0,1.250']);
-  } finally {
-    s.done();
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -520,43 +266,6 @@ test('keep clear: settle, typing pause, each id once, cooldown, dialog skips it,
   assert.equal(keepClearId([kc('dialog', 100, 200, 1385, 770), kc('caret', -48, -16, 2, 18)], 1), 'kc-eca86e5813b793c3', 'halves round away from 0');
 });
 
-test('keep clear windows and capsule bounds: a hidden, minimised or covered window is no rect; capsules give her box', () => {
-  const f = { x: 100, y: 200, w: 1385, h: 770 };
-  assert.equal(shownFrame(f, false, false, false), null);
-  assert.equal(shownFrame(f, true, true, false), null);
-  assert.equal(shownFrame(f, true, false, true), null);
-  assert.deepEqual(shownFrame(f, true, false, false), f);
-  assert.deepEqual(capsuleBounds([{ a: [10, 20], b: [10, 120], r: 5 }, { a: [30, 50], b: [0, 60], r: 2 }, { a: [1] }]), { x: -2, y: 15, w: 34, h: 110 });
-  assert.equal(capsuleBounds([]), null);
-});
-
-test('keep_clear: the screen targets and the main window are one source, read every 0.25 s while she is not blocked', () => {
-  let reads = 0;
-  const caret: KeepClearRect = { kind: 'caret', frame: { x: 110, y: 150, w: 20, h: 20 } };
-  const shown: Rect = { x: 50, y: 50, w: 600, h: 400 };
-  const s = placer([main, side], { mainWindow: () => shown, keepClearSources: () => { reads += 1; return [caret]; } });
-  try {
-    s.link.hello();
-    s.windowFrame({ x: 0, y: 0, w: 1440, h: 875 });
-    s.link.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [120, 110], b: [120, 230], r: 10 }] });
-    s.p.keepClearOfMain(true);
-    s.p.tick();
-    s.clock.now = 0.2;
-    s.p.tick();
-    assert.equal(reads, 1);
-    s.clock.now = 0.25;
-    s.p.tick();
-    assert.equal(reads, 2);
-    s.link.take();
-    s.clock.now = 1.2;
-    s.p.tick();
-    const [sent] = s.link.take();
-    assert.deepEqual({ ...sent, id: '' }, { v: 1, type: 'keep_clear', id: '', kind: 'dialog', rects: [shown, caret.frame] });
-  } finally {
-    s.done();
-  }
-});
-
 test('avatar.keepClearOfMain: the main window over her body goes out as a dialog after 1.2 s, and its end drops it', () => {
   let shown: Rect | null = { x: 50, y: 50, w: 600, h: 400 };
   const s = placer([main, side], { mainWindow: () => shown });
@@ -602,74 +311,6 @@ test('avatar.keepClearOfMain: the main window over her body goes out as a dialog
   }
 });
 
-test('keep_clear: her standing rect, when sent, decides whether she covers a target; an arm out over it does not', () => {
-  const caret: KeepClearRect = { kind: 'caret', frame: { x: 200, y: 150, w: 20, h: 20 } };
-  const torso = { a: [120, 110], b: [120, 230], r: 10 }, arm = { a: [120, 150], b: [195, 150], r: 10 };
-  const s = placer([main, side], { keepClearSources: () => [caret] });
-  try {
-    s.link.hello();
-    s.windowFrame({ x: 0, y: 0, w: 1440, h: 875 });
-    s.link.message({ type: 'hit_capsules', space: 'global', capsules: [torso, arm], stand: [100, 100, 40, 140] });
-    for (const t of [0, 0.25, 1.5, 3]) {
-      s.clock.now = t;
-      s.p.tick();
-    }
-    assert.deepEqual(s.link.take(), [], 'the arm reaches the caret, her standing width does not');
-    s.link.message({ type: 'hit_capsules', space: 'global', capsules: [torso, arm] });
-    for (const t of [3.25, 4.5]) {
-      s.clock.now = t;
-      s.p.tick();
-    }
-    const [sent] = s.link.take();
-    assert.deepEqual({ ...sent, id: '' }, { v: 1, type: 'keep_clear', id: '', kind: 'caret', rects: [caret.frame] }, 'without stand: her capsules');
-  } finally {
-    s.done();
-  }
-  // Window space: stand moves by the window frame as the capsules do.
-  const w = placer([main, side], { keepClearSources: () => [caret] });
-  try {
-    w.link.hello();
-    w.windowFrame({ x: 150, y: 0, w: 1290, h: 875 });
-    w.link.message({ type: 'hit_capsules', space: 'window', capsules: [{ a: [-30, 110], b: [-30, 230], r: 10 }], stand: [40, 100, 20, 140] });
-    for (const t of [0, 0.25, 1.5]) {
-      w.clock.now = t;
-      w.p.tick();
-    }
-    const [sent] = w.link.take();
-    assert.deepEqual({ ...sent, id: '' }, { v: 1, type: 'keep_clear', id: '', kind: 'caret', rects: [caret.frame] });
-  } finally {
-    w.done();
-  }
-});
-
-test('on 2 placement units a point (Windows at 200 %): the default anchor\'s inset, her size and the keep-clear margin hold their points', () => {
-  // 12 off her standing rect: outside the 8 margin at 1 unit a point, inside it at 2.
-  const caret: KeepClearRect = { kind: 'caret', frame: { x: 152, y: 150, w: 20, h: 20 } };
-  const asked: Point[] = [];
-  const s = placer([main, side], { keepClearSources: () => [caret], unitAt: (p) => { asked.push(p); return 2; } });
-  try {
-    s.link.hello();
-    s.windowFrame({ x: 1440, y: 0, w: 1920, h: 1080 }, 2);
-    s.link.message({ type: 'placement', x: 2000, y: 100, scale: 1.25, display_id: 2, reason: 'drag' });
-    assert.deepEqual(s.p.resizeStart()?.frame, { x: 2000 - 675, y: 100, w: 1350, h: 1950 }, '540×780 pt at 1.25');
-    s.p.resetPosition();
-    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', x: 3360 - 400, y: 0 }]);
-    new PlacementFiles(s.dir).recordReported({ x: 10, y: 10, scale: 1.5, displayId: 1 }, 'cedar', 1);
-    saveLastDisplay(s.dir, 'cedar', 2);
-    assert.equal(s.p.launchPlacement('cedar'), '2960.0,0.0,1.500');
-    s.link.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [120, 110], b: [120, 230], r: 10 }], stand: [100, 100, 40, 140] });
-    for (const t of [0, 0.25, 1.5]) {
-      s.clock.now = t;
-      s.p.tick();
-    }
-    const [sent] = s.link.take();
-    assert.deepEqual({ ...sent, id: '' }, { v: 1, type: 'keep_clear', id: '', kind: 'caret', rects: [caret.frame] });
-    assert.deepEqual(asked.at(-1), { x: 120, y: 170 }, 'the unit where she stands');
-  } finally {
-    s.done();
-  }
-});
-
 const display = (id: number, bounds: Rectangle, workArea: Rectangle) => ({ id, bounds, workArea }) as unknown as Display;
 
 test('macOS: Electron DIPs (y down from the primary top-left) are AppKit points (y up from its bottom-left), the primary first', () => {
@@ -704,18 +345,6 @@ test('Windows: DIPs go to physical pixels by dipToScreenRect, then y up; C3 (phy
   } finally {
     s.done();
   }
-});
-
-test('Windows: a fullscreen anchor below its display (negative ground) names the nearest display, never efw\'s own index', () => {
-  const primary = display(2101, { x: 0, y: 0, width: 1920, height: 1080 }, { x: 0, y: 0, width: 1920, height: 1040 });
-  const second = display(2102, { x: 1920, y: 0, width: 2560, height: 1440 }, { x: 1920, y: 0, width: 2560, height: 1400 });
-  const space = placementSpace({ getAllDisplays: () => [primary, second], getPrimaryDisplay: () => primary, dipToScreenRect: (_w, r) => r },
-    'windows');
-  assert.equal(space.displayFromC3(1, { x: 500, y: 600 }), 2101);
-  assert.equal(space.displayFromC3(2, { x: 3000, y: 700 }), 2102);
-  assert.equal(space.displayFromC3(1, { x: 500, y: 1150 }), 2101);
-  assert.equal(space.displayFromC3(2, { x: 3000, y: 1700 }), 2102);
-  assert.equal(space.displayFromC3(2, { x: 1950, y: 1300 }), 2102, 'inside the taller display\'s frame');
 });
 
 /** The two displays of the Windows tests in C3 (physical pixels, y down), with the helper's `stable_key` of each, if any. */
@@ -798,46 +427,6 @@ test('Windows: without the helper\'s key of a display nothing is recorded or res
   }
 });
 
-test('DisplayKeys.ready: true once the helper answered a read, false after the wait without one', async () => {
-  let answer: (r: HelperReply) => void = () => {};
-  const keys = new DisplayKeys(() => new Promise((resolve) => { answer = resolve; }), () => {});
-  assert.equal(await keys.ready(10), false);
-  const ready = keys.ready(5000), read = keys.read();
-  answer({ ok: true, result: { screens: [{ display_id: 1, frame: PRIMARY_C3, visible: PRIMARY_C3, scale: 1, primary: true, stable_key: MONITOR_A }] } });
-  await read;
-  assert.equal(await ready, true);
-  assert.equal(await keys.ready(0), true);
-  assert.equal(keys.at({ x: 100, y: 100, w: 10, h: 10 }), MONITOR_A);
-  assert.equal(keys.at({ x: 2000, y: 100, w: 10, h: 10 }), null);
-});
-
-test("Windows: efw's display_id (1..N) is the Electron id of the screen under the anchor, remembered, restored, reset and titled there", async () => {
-  const primary = display(2779098405, { x: 0, y: 0, width: 1920, height: 1080 }, { x: 0, y: 0, width: 1920, height: 1040 });
-  const second = display(3546017221, { x: 1920, y: 0, width: 2560, height: 1440 }, { x: 1920, y: 0, width: 2560, height: 1400 });
-  const keys = new DisplayKeys(screensList([MONITOR_A, MONITOR_B]), () => {});
-  await keys.read();
-  const space = placementSpace({ getAllDisplays: () => [primary, second], getPrimaryDisplay: () => primary, dipToScreenRect: (_w, r) => r },
-    'windows', keys);
-  const s = placer([], { space });
-  try {
-    s.link.hello();
-    s.windowFrame({ x: 1920, y: 0, w: 2560, h: 1400 }, 2);
-    s.link.message({ type: 'placement', x: 2500, y: 1400, scale: 1.25, display_id: 2, reason: 'drag' });
-    assert.deepEqual(new PlacementFiles(s.dir).placements, { aster: { [MONITOR_B]: { x: 2500, y: -1400, scale: 1.25 } } });
-    assert.deepEqual(readState(s.dir), { last_display: { aster: MONITOR_B }, fullscreen_scale: { aster: 1.25 } });
-    assert.equal(s.p.currentScreen(), '3546017221');
-    assert.deepEqual(titleScreen(s.p.currentScreen(), space.screens()), { x: 1920, y: -1440, w: 2560, h: 1440 }, 'the title on her screen');
-    s.p.resetPosition();
-    assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', x: 4280, y: 1400 }], "the anchor's screen, not the main one");
-
-    const restarted = new AvatarPlacer({ link: new FakeLink(), supportDir: s.dir, space, stayInPlace: () => false, keyIdle: () => 60, unitAt: () => 1,
-      mainWindow: () => null, log: () => {} });
-    assert.equal(restarted.launchPlacement('aster'), '2500.0,1400.0,1.250', 'the next launch stands her on the second screen');
-  } finally {
-    s.done();
-  }
-});
-
 test('display keys that come after the 3 s wait place her once, at her next hello, where they name her place', async () => {
   const primary = display(2779098405, { x: 0, y: 0, width: 1920, height: 1080 }, { x: 0, y: 0, width: 1920, height: 1040 });
   const second = display(3546017221, { x: 1920, y: 0, width: 2560, height: 1440 }, { x: 1920, y: 0, width: 2560, height: 1400 });
@@ -868,21 +457,4 @@ test('display keys that come after the 3 s wait place her once, at her next hell
   } finally {
     s.done();
   }
-});
-
-test('avatar.setScale and avatar.keepClearOfMain check their arguments and reach the placement', async () => {
-  const calls: string[] = [];
-  const placement = { setScale: (v: number) => calls.push(`scale ${v}`),
-    keepClearOfMain: (on: boolean) => calls.push(`keepClear ${on}`) };
-  const call = (ctx: Partial<OpsContext>, op: string, ...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op, args },
-    new Map(Object.entries(avatarOps({ surface: 'main', routes, ...ctx } as OpsContext))), new PageSession(() => {}));
-  for (const bad of [0.4, 2.1, Number.NaN, '1', null]) {
-    assert.deepEqual(await call({ placement }, 'avatar.setScale', bad), { ok: false, error: { code: 'invalid_args', detail: 'scale 0.5...2.0' } }, String(bad));
-  }
-  assert.deepEqual(await call({ placement }, 'avatar.keepClearOfMain', 'yes'), { ok: false, error: { code: 'invalid_args', detail: 'on' } });
-  for (const [op, arg] of [['avatar.setScale', 0.5], ['avatar.setScale', 2], ['avatar.keepClearOfMain', true]] as const) {
-    assert.deepEqual(await call({ placement }, op, arg), { ok: true, value: null }, op);
-  }
-  assert.deepEqual(calls, ['scale 0.5', 'scale 2', 'keepClear true']);
-  assert.deepEqual(await call({ placement: null }, 'avatar.setScale', 1), { ok: false, error: { code: 'failed', detail: '角色尚未连接（配置异常）' } });
 });

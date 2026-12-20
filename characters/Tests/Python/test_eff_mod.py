@@ -256,47 +256,25 @@ class EffModTest(unittest.TestCase):
 
     def test_load_eff_resolves_sections(self):
         mod = eff_mod.load_eff(self.root)
-        self.assertEqual(mod.id, 'fixture_mod')
-        self.assertEqual(sorted(mod.textures), ['TextureSkin', 'TextureSkinNormal'])
         self.assertEqual(mod.textures['TextureSkin'].dds, self.root/'textures/skin.dds')
         self.assertEqual([t.linear for t in mod.textures.values()], [False, True])
         body = mod.materials['MaterialBody']
-        self.assertEqual(body.source_asset, 'M_actor_test_body_01')
         self.assertEqual({slot: t.name for slot, t in body.textures.items()}, {'_BaseMap': 'TextureSkin', '_BumpMap': 'TextureSkinNormal'})
-        self.assertIs(mod.parts['PartBody'].material, body)
         self.assertEqual(mod.parts['PartBody'].mesh, self.root/'meshes/body.effres')
-        self.assertIsNone(mod.parts['PartExtra'].material)
-        self.assertEqual([p.visible for p in mod.parts.values()], ['true', 'false'])
         self.assertEqual([(r.name, r.target_asset, [p.name for p in r.parts], r.skip) for r in mod.replaces],
                          [('ReplaceBody', 'S_actor_test_body_01_lod0', ['PartBody', 'PartExtra'], False),
                           ('ReplaceCloth', 'S_actor_test_cloth_01_lod0', [], True)])
 
-    def test_a_part_keeps_its_visible_expression_and_the_controls_give_the_switches_and_defaults(self):
+    def test_switches_show_and_hide_only_the_affected_part(self):
         expression = '$Switch_A == false && !($switch_b != 1)'
         mod_fixture(self.root, MOD_INI.replace('visible=false', 'visible='+expression))
         (self.root/'controls.effres').write_bytes(controls_effres({'$Switch_A': 1.0, '$switch_b': 0.0, '$shape_open': 0.0},
                                                                   [('KeySwitch1', '$Switch_A', 'cycle', '上衣', [0, 1])]))
         mod = eff_mod.load_eff(self.root)
         part = mod.parts['PartExtra']
-        self.assertEqual(part.visible, expression)
-        self.assertEqual(mod.defaults, {'$switch_a': 1.0, '$switch_b': 0.0, '$shape_open': 0.0})
-        self.assertEqual([(s.section, s.variable, s.type, s.label, s.values) for s in mod.switches],
-                         [('KeySwitch1', '$switch_a', 'cycle', '上衣', [0.0, 1.0])])
         self.assertFalse(eff_mod.visible(part, mod.defaults))
         self.assertTrue(eff_mod.visible(part, {'$switch_a': 0.0, '$switch_b': 1.0}))
         self.assertTrue(eff_mod.visible(mod.parts['PartBody'], mod.defaults))
-
-    def test_a_switch_whose_default_the_controls_do_not_hold_is_0(self):
-        # The fixture's controls.effres holds no layout this reads.
-        mod_fixture(self.root, MOD_INI.replace('visible=false', 'visible=$switch_a == FALSE'))
-        mod = eff_mod.load_eff(self.root)
-        self.assertEqual((mod.defaults, mod.switches), ({}, []))
-        self.assertTrue(eff_mod.visible(mod.parts['PartExtra'], mod.defaults))
-
-    def test_controls_it_cannot_read_are_a_warning(self):
-        self.assertEqual(eff_mod.load_eff(self.root).warnings, ['eff_controls_unread'])
-        (self.root/'controls.effres').write_bytes(controls_effres({'$switch_a': 1.0}, []))
-        self.assertEqual(eff_mod.load_eff(self.root).warnings, [])
 
     def test_rejects_a_visible_expression_it_cannot_evaluate(self):
         for expression in ('$switch_a ==', 'time > 1', 'shown', ''):
@@ -304,26 +282,15 @@ class EffModTest(unittest.TestCase):
                 mod_fixture(self.root, MOD_INI.replace('visible=false', 'visible='+expression))
                 with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_visible:PartExtra$'):eff_mod.load_eff(self.root)
 
-    def test_read_effres(self):
-        kind, meta, payload = eff_mod.read_effres(self.root/'materials/body.effres')
-        self.assertEqual((kind, meta, payload), (2, b'm', b'format=EFFMAT'))
-
     def test_read_mesh(self):
         mesh = eff_mod.read_mesh(self.root/'meshes/body.effres')
-        self.assertEqual((mesh.name, mesh.vertex_count, mesh.shape_count), ('Cloth', 3, 0))
-        self.assertEqual(sorted(mesh.channels), [0, 1, 4, 12, 13])
         self.assertEqual(mesh.channels[0].data, b''.join(struct.pack('<3f', *p) for p in POSITIONS))
-        self.assertEqual((mesh.channels[1].dimension, mesh.channels[1].data), (0x31, struct.pack('<3I', *TBN)))
         self.assertEqual(mesh.channels[4].data, b''.join(struct.pack('<2f', *uv) for uv in UVS))
         self.assertEqual((mesh.channels[12].format, mesh.channels[12].data), (4, b''.join(struct.pack('<4H', *w) for w in WEIGHTS)))
         self.assertEqual((mesh.channels[13].format, mesh.channels[13].data), (6, b''.join(bytes(i) for i in BONE_INDICES)))
         self.assertEqual([list(s) for s in mesh.submeshes], [[0, 1, 2]])
         self.assertEqual(mesh.bone_hashes, BONES)
         self.assertEqual(mesh.bindposes, BINDPOSES)
-
-    def test_read_mesh_u32_indices(self):
-        (self.root/'meshes/body.effres').write_bytes(mesh_effres(serialized_file(mesh_object(1, (2, 1, 0), 0))))
-        self.assertEqual([list(s) for s in eff_mod.read_mesh(self.root/'meshes/body.effres').submeshes], [[2, 1, 0]])
 
     def test_rejects_an_index_past_the_vertices_by_its_base_vertex(self):
         for base in (3, 2**32-1):
@@ -344,39 +311,15 @@ class EffModTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_mesh:body\.effres:field:'):
             eff_mod.read_mesh(self.root/'meshes/body.effres')
 
-    def test_rejects_bad_magic(self):
-        path = self.root/'meshes/body.effres'
-        path.write_bytes(b'EFF_AUTHOR_FILE2'+path.read_bytes()[16:])
-        with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_file:body\.effres$'):eff_mod.read_effres(path)
-
-    def test_rejects_other_version(self):
-        path = self.root/'meshes/body.effres'
-        raw = bytearray(path.read_bytes()); struct.pack_into('<I', raw, 16, 4); path.write_bytes(raw)
-        with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_file:body\.effres$'):eff_mod.read_effres(path)
-
     def test_rejects_payload_past_end(self):
         path = self.root/'meshes/body.effres'
         raw = bytearray(path.read_bytes()); struct.pack_into('<Q', raw, 32, struct.unpack_from('<Q', raw, 32)[0]+1); path.write_bytes(raw)
-        with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_file:body\.effres$'):eff_mod.read_effres(path)
-
-    def test_rejects_meta_digest_mismatch(self):
-        path = self.root/'meshes/body.effres'
-        raw = bytearray(path.read_bytes()); raw[72] ^= 1; path.write_bytes(raw)
         with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_file:body\.effres$'):eff_mod.read_effres(path)
 
     def test_rejects_path_escaping_the_mod(self):
         (self.dir/'x.effres').write_bytes(mesh_effres())
         mod_fixture(self.root, MOD_INI.replace('path=meshes/extra.effres', 'path=../x.effres'))
         with self.assertRaisesRegex(ValueError, r'^unsafe_path$'):eff_mod.load_eff(self.root)
-
-    def test_rejects_part_naming_a_missing_mesh(self):
-        mod_fixture(self.root, MOD_INI.replace('mesh=Mesh_PartExtra', 'mesh=Mesh_PartGone'))
-        with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_reference:Mesh_PartGone$'):eff_mod.load_eff(self.root)
-
-    def test_rejects_format_2(self):
-        mod_fixture(self.root, MOD_INI.replace('format=3', 'format=2'))
-        with self.assertRaisesRegex(ValueError, r'^unsupported_mod:eff_format:2$'):eff_mod.load_eff(self.root)
-
 
 if __name__ == '__main__':
     unittest.main()

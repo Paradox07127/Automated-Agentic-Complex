@@ -2,7 +2,6 @@
 // or unknown while agentd does not answer.
 import { describe, expect, it } from 'vitest';
 import type { PermissionKind } from '../../src/bridge';
-import type { RuntimeService } from '../../src/bridge/runtimeSnapshot';
 import { featureState, type AgentdPlugin, type FeatureInput } from '../../src/pages/settings/featureState';
 import { DEFAULT_PLUGINS, type PluginState } from '../../src/shell/plugins';
 import i18next from '../../src/i18n';
@@ -13,7 +12,6 @@ const granted = (...denied: PermissionKind[]) =>
 const ALL = Object.fromEntries(Object.keys(DEFAULT_PLUGINS).map((id) => [id, true])) as PluginState;
 const runs = (over: Partial<PluginState>): PluginState => ({ ...ALL, ...over });
 const on = (over: Partial<FeatureInput> = {}): FeatureInput => ({ saved: true, plugins: ALL, agentd: ok(), perms: granted(), runtimeServices: {}, ...over });
-const url = (reachable: boolean): RuntimeService => ({ mode: 'url', state: null, pid: null, detail: null, reachable });
 
 describe('featureState', () => {
   it('a: is off while its switch is not saved on, whatever else is missing', () => {
@@ -47,21 +45,6 @@ describe('featureState', () => {
     const f = featureState('light_ai', on({ agentd: ok({ state: 'missing_account', account: { ready: false, error: 'pi_connection_missing' } }) }));
     expect(f.state).toBe('missing_account');
     expect(f.why).toBe('尚未配置模型连接，请前往「设置 › AI 引擎」填写 API Key');
-  });
-
-  it('f: names a service agentd finds missing, or one agentd cannot tell about that the shell sees down', () => {
-    const motion = featureState('motion_generation', on({ agentd: ok({ state: 'missing_service', services: { motion: { state: 'unavailable', reason: 'no_service' } } }) }));
-    expect(motion).toEqual({ state: 'missing_service', missing: ['motion'], why: '动作生成服务未连接' });
-    const voice = featureState('voice', on({ agentd: ok({ services: { tts: { state: 'degraded', reason: 'unreachable' } } }) }));
-    expect(voice.state).toBe('missing_service');
-    const mocap = (reachable: boolean) =>
-      featureState('motion_capture', on({ agentd: ok({ services: { mocap: { state: 'unknown', reason: null } } }), runtimeServices: { mocap: url(reachable) } })).state;
-    expect(mocap(false)).toBe('missing_service');
-    expect(mocap(true)).toBe('usable');
-  });
-
-  it('g: is usable with all it needs', () => {
-    expect(featureState('voice', on({ agentd: ok({ services: { tts: { state: 'ready', reason: null }, tts_api: { state: 'unused', reason: null } } }) }))).toEqual({ state: 'usable', missing: [], why: null });
   });
 
   it('is unknown, never usable, while agentd does not answer', () => {

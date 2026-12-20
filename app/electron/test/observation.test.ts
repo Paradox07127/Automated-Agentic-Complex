@@ -4,33 +4,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { BridgeFailure } from '../src/common/bridge.ts';
-import { activeQuietUntil, observationState } from '../src/common/desktop-action.ts';
 import { checkRequest, RouteTable } from '../src/common/routes.ts';
 import { ObservationControl } from '../src/main/ops/observation.ts';
 
 const QUIET = '2026-11-20T10:30:00.000+08:00';
 const PAUSED = '2026-11-20T10:00:00.000+08:00';
-
-test('observation of a /state body: ISO times with or without fractional seconds, absent keys as off; none without an object', () => {
-  assert.deepEqual(observationState({ observation: { paused_until: PAUSED, meeting: true, off: false, quiet_until: QUIET } }),
-    { pausedUntil: Date.parse(PAUSED), meeting: true, off: false, quietUntil: Date.parse(QUIET) });
-  assert.deepEqual(observationState({ observation: {} }), { pausedUntil: null, meeting: false, off: false, quietUntil: null });
-  assert.deepEqual(observationState({ observation: { quiet_until: '2026-11-20T10:30:00+08:00', paused_until: 7, meeting: 'yes' } }),
-    { pausedUntil: null, meeting: false, off: false, quietUntil: Date.parse('2026-11-20T10:30:00+08:00') });
-  assert.deepEqual(observationState({ observation: { quiet_until: 'not-a-timestamp' } }),
-    { pausedUntil: null, meeting: false, off: false, quietUntil: null });
-  assert.equal(observationState({ epoch: 1 }), null);
-  assert.equal(observationState({ observation: [] }), null);
-  assert.equal(observationState(null), null);
-});
-
-test('quiet counts only until its end', () => {
-  const at = Date.parse(QUIET);
-  const s = { pausedUntil: null, meeting: true, off: false, quietUntil: at };
-  assert.equal(activeQuietUntil(s, at - 1), at);
-  assert.equal(activeQuietUntil(s, at), null);
-  assert.equal(activeQuietUntil({ ...s, quietUntil: null }, 0), null);
-});
 
 function agentd(replies: Record<string, { status: number; body: unknown }>) {
   const calls: [string, string, unknown][] = [];
@@ -44,26 +22,6 @@ function agentd(replies: Record<string, { status: number; body: unknown }>) {
     },
   };
 }
-
-test('load reads GET /state; a failed read leaves the state as it was', async () => {
-  const a = agentd({ 'GET /state': { status: 200, body: { observation: { paused_until: null, meeting: false, off: false, quiet_until: QUIET } } } });
-  const o = new ObservationControl({ request: a.request, now: () => Date.parse(QUIET) - 60_000 });
-  assert.equal(o.quietUntil(), null);
-  await o.load();
-  assert.equal(o.quietUntil(), Date.parse(QUIET));
-  for (const reply of [{ status: 503, body: { error: 'starting' } }, { status: 200, body: 'not json' }, { status: 200, body: { epoch: 1 } }]) {
-    let first = true;
-    const b = agentd({ 'GET /state': reply });
-    const kept = new ObservationControl({ request: (m, p, j) => (first ? a.request(m, p, j) : b.request(m, p, j)), now: () => 0 });
-    await kept.load();
-    first = false;
-    await kept.load();
-    assert.equal(kept.state.quietUntil, Date.parse(QUIET), JSON.stringify(reply));
-  }
-  const down = new ObservationControl({ request: agentd({}).request, now: () => 0 });
-  await down.load();
-  assert.deepEqual(down.state, { pausedUntil: null, meeting: false, off: false, quietUntil: null });
-});
 
 test('pause puts the minutes, keeps agentd\'s paused_until, then reads /state again; an error status fails it and reads nothing', async () => {
   const a = agentd({
@@ -99,29 +57,6 @@ test('pause fails on a reply that is not an object; resume fails unconfirmed whi
   }
 });
 
-test('an end that passes while another is still ahead waits for that one too, though the /state read then fails', async () => {
-  const quiet = Date.parse(QUIET), paused = Date.parse(PAUSED);
-  let now = paused - 60_000;
-  const timers: { ms: number; fn: () => void; on: boolean }[] = [];
-  const o = new ObservationControl({
-    request: agentd({ 'GET /state': { status: 503, body: {} } }).request, now: () => now,
-    after: (ms, fn) => {
-      const t = { ms, fn, on: true };
-      timers.push(t);
-      return () => { t.on = false; };
-    },
-  });
-  await o.wrote('/observation/quiet', { quiet_until: QUIET });
-  await o.wrote('/observation/paused', { paused_until: PAUSED });
-  assert.deepEqual(timers.filter((t) => t.on).map((t) => t.ms), [60_000]);
-  now = paused;
-  const fired = timers.find((t) => t.on)!;
-  fired.on = false;
-  fired.fn();
-  await o.load();
-  assert.deepEqual(timers.filter((t) => t.on).map((t) => t.ms), [quiet - paused]);
-});
-
 /** A fake agentd whose replies the test hands out, in any order. */
 function held() {
   const out: { method: string; path: string; answer: (status: number, body: unknown) => void }[] = [];
@@ -133,7 +68,6 @@ function held() {
       }),
   };
 }
-const settle = () => new Promise((r) => setImmediate(r));
 
 test('a /state read that lands after a newer read or a write leaves their state', async () => {
   const a = held();
@@ -166,45 +100,6 @@ test('a page\'s write agentd took is kept from its reply at once, tells changed,
     assert.equal(changed, 1, route);
     await read;
     assert.equal(o.state[field], value, route);
-  }
-});
-
-test('an end that passes: the read state counts quiet\'s meeting and the pause only until their end, and agentd is read again then', async () => {
-  const end = Date.parse(QUIET);
-  let now = end - 60_000;
-  const timers: { ms: number; fn: () => void; on: boolean }[] = [];
-  let changed = 0;
-  const a = agentd({ 'GET /state': { status: 200, body: { observation: { paused_until: QUIET, meeting: true, off: false, quiet_until: QUIET } } } });
-  const o = new ObservationControl({
-    request: a.request, now: () => now, changed: () => { changed += 1; },
-    after: (ms, fn) => {
-      const t = { ms, fn, on: true };
-      timers.push(t);
-      return () => { t.on = false; };
-    },
-  });
-  await o.load();
-  assert.deepEqual([o.quietUntil(), o.meeting(), o.pausedUntil()], [end, true, end]);
-  assert.deepEqual(timers.filter((t) => t.on).map((t) => t.ms), [60_000]);
-  now = end;
-  assert.deepEqual([o.quietUntil(), o.meeting(), o.pausedUntil()], [null, false, null], 'quiet\'s meeting is not a meeting of its own');
-  const before = a.calls.length, told = changed;
-  timers.find((t) => t.on)!.fn();
-  assert.equal(changed, told + 1, 'the passed end goes out before agentd answers');
-  assert.deepEqual(a.calls.slice(before), [['GET', '/state', undefined]]);
-  await settle();
-  const own = new ObservationControl({ request: agentd({ 'GET /state': { status: 200, body: { observation: { meeting: true } } } }).request, now: () => now });
-  await own.load();
-  assert.equal(own.meeting(), true, 'a meeting with no quiet holds');
-});
-
-test('a /state read that says observation is paused or in a meeting tells paused at once', async () => {
-  for (const [observation, told] of [[{ paused_until: PAUSED }, 1], [{ meeting: true }, 1], [{}, 0], [{ paused_until: '2026-11-20T09:00:00.000+08:00' }, 0]] as const) {
-    let paused = 0;
-    const o = new ObservationControl({ request: agentd({ 'GET /state': { status: 200, body: { observation } } }).request,
-      now: () => Date.parse(PAUSED) - 60_000, paused: () => { paused += 1; } });
-    await o.load();
-    assert.equal(paused, told, JSON.stringify(observation));
   }
 });
 

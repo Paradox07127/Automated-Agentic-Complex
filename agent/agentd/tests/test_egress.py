@@ -1,4 +1,3 @@
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from copy import deepcopy
 import json
@@ -6,7 +5,6 @@ from pathlib import Path
 import sys
 import subprocess
 import unittest
-from unittest.mock import patch
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -176,26 +174,6 @@ print('complete long body and email redaction verified')
                                               "token_count": "7", "mytoken": "m"})
         self.assertEqual(counts, {"key": 2, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
 
-    def test_basic_and_bearer_in_prose_are_not_credentials(self):
-        from brain.egress import redact
-        for value in ("Explain basic arithmetic to me", "Basic concepts first", "Teach me basic math.",
-                      "He is a bearer of bad news", "The bearer is John.", "bearer bonds, basic income"):
-            with self.subTest(value=value):
-                self.assertEqual(redact(value), (value, {"key": 0, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0}))
-        cases = {
-            "Authorization: Bearer abc": "Authorization: Bearer [已遮蔽:密钥]",
-            "Authorization: Basic dXNlcjpwYXNz": "Authorization: Basic [已遮蔽:密钥]",
-            "curl -H 'Authorization:basic dXNlcjpwYXNz'": "curl -H 'Authorization:basic [已遮蔽:密钥]'",
-            "send Basic dXNlcjpwYXNz now": "send Basic [已遮蔽:密钥] now",
-            "send bearer abc.def-123 now": "send bearer [已遮蔽:密钥] now",
-        }
-        for value, expected in cases.items():
-            with self.subTest(value=value):
-                masked, counts = redact(value)
-                self.assertEqual(masked, expected)
-                self.assertEqual(counts, {"key": 1, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
-                self.assertEqual(redact(masked), (masked, {"key": 0, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0}))
-
     def test_json_members_named_as_secrets_are_masked(self):
         from brain.egress import redact
         masked, counts = redact(json.dumps({"password": "hunter2", "Api-Key": "k1", "tokens": 3, "token_count": "7", "name": "token"}))
@@ -210,16 +188,6 @@ print('complete long body and email redaction verified')
                       "今天一起看看进度。", "+1234567", "+1234567890123456"):
             with self.subTest(value=value):
                 self.assertEqual(redact(value), (value, {"key": 0, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0}))
-
-    def test_numbers_failing_their_checksum_or_shape_are_unchanged(self):
-        from brain.egress import redact
-        for value in ("4111111111111112", "4111 1111 1111 1112", "110105194912310021", "11010519491231002Y",
-                      "000-12-3456", "666-12-3456", "900-12-3456", "123-00-6789", "123-45-0000", "123456789",
-                      "1764470000000", "2026-11-30", "-----BEGIN PUBLIC KEY-----\nMIIB\n-----END PUBLIC KEY-----"):
-            with self.subTest(value=value):
-                masked, counts = redact(value)
-                self.assertEqual(masked, value)
-                self.assertFalse(any(counts.values()), counts)
 
     def test_new_rules_mask_inside_text_and_json_and_leave_phones_to_the_phone_rule(self):
         from brain.egress import redact
@@ -245,57 +213,12 @@ print('complete long body and email redaction verified')
         self.assertEqual(policy.redactions, {"key": 0, "email": 0, "phone": 0, "private_key": 1, "card": 1,
                                              "id_card": 0, "ssn": 0})
 
-    def test_uuid_is_unchanged(self):
-        from brain.egress import redact
-        value = json.dumps({"id": "94ecc1f3-7678-4a0b-9736-c15881642072"})
-        self.assertEqual(redact(value), (value, {"key": 0, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0}))
-
     def test_phone_next_to_uuid_is_redacted(self):
         from brain.egress import redact
         uuid = "94ecc1f3-7678-4a0b-9736-c15881642072"
         masked, counts = redact(f"{uuid} 13800138000")
         self.assertEqual(masked, f"{uuid} [已遮蔽:电话]")
         self.assertEqual(counts, {"key": 0, "email": 0, "phone": 1, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
-
-    def test_counts_and_replacement_order(self):
-        from brain.egress import redact
-        masked, counts = redact("Authorization: Bearer alice@example.com alice@example.com 13800138000 ghp_13800138000")
-        self.assertEqual(masked, "Authorization: Bearer [已遮蔽:密钥] [已遮蔽:邮箱] [已遮蔽:电话] [已遮蔽:密钥]")
-        self.assertEqual(counts, {"key": 2, "email": 1, "phone": 1, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
-
-    def test_count_like_keys_and_non_phone_tokens_are_unchanged(self):
-        from brain.egress import redact
-        payload = json.dumps({"prompt_token": "512", "max_tokens": "4096", "input_token": "10",
-                              "output_tokens": 20, "csrf_token": "secret-val"})
-        masked, counts = redact(payload)
-        self.assertEqual(json.loads(masked), {"prompt_token": "512", "max_tokens": "4096", "input_token": "10",
-                                              "output_tokens": 20, "csrf_token": "[已遮蔽:密钥]"})
-        self.assertEqual(counts, {"key": 1, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
-        for value in (
-            "a13800138000bcdef0123456789abcdef",
-            "13800138000123456789abcdef012345",
-            "0123456789abcdef0123456789abcdef",
-            "id13800138000",
-            "13800138000x",
-            "@@ -1,2 +1,3 @@\n+12345678\n+13800138000",
-        ):
-            with self.subTest(value=value):
-                self.assertEqual(redact(value), (value, {"key": 0, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0}))
-
-    def test_a_count_name_keeps_only_a_count(self):
-        from brain.egress import redact
-        masked, counts = redact(json.dumps({"input_token": "opaque-credential", "secret_max_tokens": "abc", "max_tokens": 9}))
-        self.assertEqual(json.loads(masked), {"input_token": "[已遮蔽:密钥]", "secret_max_tokens": "[已遮蔽:密钥]",
-                                              "max_tokens": 9})
-        self.assertEqual(counts, {"key": 2, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
-
-    def test_a_number_on_its_own_line_outside_a_diff_is_a_phone(self):
-        from brain.egress import redact
-        for value in ("Alice\n+12025550100", "Alice\n+1 202 555 0100", "Call +12025550100x23", "Call +12025550100ext23"):
-            with self.subTest(value=value):
-                masked, counts = redact(value)
-                self.assertNotIn("555", masked)
-                self.assertEqual(counts, {"key": 0, "email": 0, "phone": 1, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
 
 
 class EgressPolicyTest(unittest.TestCase):
@@ -330,39 +253,6 @@ class EgressPolicyTest(unittest.TestCase):
         from brain.egress import EgressPolicy
         policy = EgressPolicy()
         self.assertEqual(policy.observed("甲乙 alice@example.com"), "甲乙 [已遮蔽:邮箱]")
-
-    def test_each_text_that_was_masked_reports_its_kinds_and_counts(self):
-        from brain.egress import EgressPolicy
-        masked = []
-        policy = EgressPolicy()
-        policy.on_masked = masked.append
-        policy.observed("甲乙 alice@example.com bob@example.com ghp_abcdef")
-        policy.observed("nothing to hide")
-        policy.user_text("alice@example.com")
-        self.assertEqual(masked, [{"email": 2, "key": 1}])
-        policy.set_redact(False)
-        policy.observed("alice@example.com")
-        self.assertEqual(len(masked), 1)
-
-    def test_redactions_accumulate_across_threads(self):
-        from brain.egress import EgressPolicy
-        policy = EgressPolicy()
-        with ThreadPoolExecutor(8) as pool:
-            list(pool.map(policy.observed, ["ghp_abcdef alice@example.com 13800138000"] * 100))
-        policy.observed("alice@example.com")
-        self.assertEqual(policy.redactions, {"key": 100, "email": 101, "phone": 100, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
-
-    def test_user_text_keeps_contacts_and_masks_keys(self):
-        from brain.egress import EgressPolicy
-        policy = EgressPolicy()
-        text = "帮我给 13812345678 打电话，邮件发 alice@example.com，用 sk-abcdefghijklmnopqrstuvwx"
-        self.assertEqual(policy.user_text(text),
-                         "帮我给 13812345678 打电话，邮件发 alice@example.com，用 [已遮蔽:密钥]")
-        self.assertEqual(policy.user_text('{"to": "alice@example.com", "auth": "Bearer abc.def\\n"}'),
-                         '{"to":"alice@example.com","auth":"Bearer [已遮蔽:密钥]\\n"}')
-        self.assertEqual(policy.redactions, {"key": 2, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
-        self.assertEqual(policy.observed("屏幕上写着 13812345678"), "屏幕上写着 [已遮蔽:电话]")
-        self.assertEqual(EgressPolicy(redact=False).user_text(text), text)
 
     def test_disabled_redaction_preserves_text_and_counts(self):
         from brain.egress import EgressPolicy

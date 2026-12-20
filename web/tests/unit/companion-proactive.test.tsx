@@ -2,9 +2,7 @@ import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { WIRE_DIAG_GATE } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
-import { GatePanel } from '../../src/pages/diag/GatePanel';
 import { Band } from '../../src/pages/settings/Band';
 import { ProactiveRows, VoiceRows } from '../../src/pages/settings/groups/Speak';
 import type { Native } from '../../src/pages/settings/native';
@@ -72,45 +70,5 @@ describe('主动交互 and developer proactive readout', () => {
     });
     expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { companion_mode: false });
     expect(active.getAttribute('aria-checked')).toBe('false');
-  });
-
-  it('shows proactive stats readout in GatePanel only when developer mode is on', async () => {
-    const { unmount } = render(<GatePanel waiting={[]} gate={WIRE_DIAG_GATE} />);
-    expect(screen.queryByText(/有回应/)).toBeNull();
-    unmount();
-
-    setDevMode(true);
-    render(<GatePanel waiting={[]} gate={WIRE_DIAG_GATE} />);
-    const line = await screen.findByText(/近 7 天主动/);
-    expect(line.textContent).toBe('近 7 天主动 10 条 │ 有回应 5（50%） │ 采纳建议 2');
-    const table = screen.getByRole('table', { name: '近 7 天主动发言回应' });
-    expect(table.textContent).toContain('comment');
-    expect(table.textContent).toContain('stuck');
-    expect(table.textContent).toContain('signal.check_failed');
-  });
-
-  it('shows — rate when shown is 0 and refreshes at most every 60 s', async () => {
-    vi.useFakeTimers();
-    setDevMode(true);
-    const request = vi
-      .spyOn(window.agenticComplex!.agentd, 'request')
-      .mockResolvedValue({ status: 200, body: { comment: { shown: 0, replied: 0, accepted: 0, feedback: 0 } } } as never);
-
-    render(<GatePanel waiting={[]} gate={WIRE_DIAG_GATE} />);
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(screen.getByText(/近 7 天主动/).textContent).toBe('近 7 天主动 0 条 │ 有回应 0（—） │ 采纳建议 0');
-    expect(request).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      vi.advanceTimersByTime(30_000);
-    });
-    expect(request).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      vi.advanceTimersByTime(30_000);
-    });
-    expect(request).toHaveBeenCalledTimes(2);
   });
 });

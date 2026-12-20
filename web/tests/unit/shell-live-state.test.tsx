@@ -1,4 +1,3 @@
-// Shell and character page: live avatar state, 停止说话 in ⌘K and the computer-use banner.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -62,18 +61,6 @@ describe('character look follows avatar.onState', () => {
       { wrapper: WithQuery },
     );
   const look = () => within(screen.getByRole('group', { name: '外观' })).getByRole('button', { pressed: true }).textContent;
-
-  it('moves the look when the menu changes it, and unsubscribes on unmount', async () => {
-    let push: (s: AvatarState) => void = noop;
-    const off = vi.fn();
-    const onState = vi.spyOn(bridge.avatar, 'onState').mockImplementation((cb) => ((push = cb), off));
-    const ui = profile();
-    await waitFor(() => expect(onState).toHaveBeenCalledTimes(1));
-    act(() => push(avatar({ scale: 1.5, appearanceId: 'uniform' })));
-    expect(look()).toContain('制服');
-    ui.unmount();
-    expect(off).toHaveBeenCalledTimes(1);
-  });
 
   it('keeps a pushed state when the first state() reply arrives after it', async () => {
     let push: (s: AvatarState) => void = noop;

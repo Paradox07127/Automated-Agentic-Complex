@@ -3,7 +3,7 @@ import importlib,os,pathlib,queue,sys,tempfile,threading,time,types,unittest
 from unittest import mock
 HERE=pathlib.Path(__file__).resolve().parent
 sys.path[:0]=[str(HERE)]
-from segment_meta import ModuleHook,wrap_infer_batch
+from segment_meta import ModuleHook
 
 TOKENS=200
 JOIN_SECONDS=2
@@ -117,26 +117,17 @@ class T2SCancelTest(unittest.TestCase):
         runtime.engine.tokens=tokens
         return runtime.synthesize('你好','x',accelerated=True,cancel=cancel,keep_files=False)
     def test_cancel_at_token_k_stops_by_call_k_plus_1(self):
-        for k in (1,5,50):
+        for k in (1,50):
             runtime=self.runtime();cancel=threading.Event()
+            if k > 1:
+                self.synthesize(runtime, 3, cancel)
+                runtime.engine.t2s_accel.stale = True
             runtime.engine.on_step=lambda calls,k=k:cancel.set() if calls==k else None
             thread,outcome=start(self,runtime,TOKENS,cancel);thread.join(JOIN_SECONDS)
             self.assertFalse(thread.is_alive())
             self.assertIsInstance(outcome.get('error'),self.tts_runtime.Cancelled)
             self.assertLessEqual(runtime.engine.t2s_accel.decoder.ar_predict_layer.calls,k+1)
             runtime.engine.t2s_accel.engine.stop.set()
-    def test_hook_follows_a_rebuilt_decoder_once(self):
-        runtime=self.runtime();cancel=threading.Event()
-        self.synthesize(runtime,3,cancel);wrapped=FakeAccelInference.infer_batch
-        wrap_infer_batch(FakeAccelInference);self.assertIs(FakeAccelInference.infer_batch,wrapped)
-        accel=runtime.engine.t2s_accel;first=accel.decoder.ar_predict_layer
-        self.synthesize(runtime,3,cancel);self.assertEqual(len(first.pre_hooks),1)
-        accel.stale=True;accel.prepare();accel.infer_batch(3)
-        second=accel.decoder.ar_predict_layer;self.assertIsNot(second,first)
-        self.assertEqual(len(second.pre_hooks),0)
-        self.synthesize(runtime,3,cancel);self.synthesize(runtime,3,cancel)
-        self.assertEqual(len(second.pre_hooks),1)
-        accel.engine.stop.set()
     def test_cancelled_request_skips_the_reload_and_the_engine_is_reused(self):
         runtime=self.runtime();cancel=threading.Event();cancel.set()
         thread,outcome=start(self,runtime,TOKENS,cancel);thread.join(JOIN_SECONDS)

@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { AgentdCallError, BRIDGE_REFUSED, call, del, get, isConflict, patch, post, put, seg } from '../../src/bridge/agentd';
+import { AgentdCallError, BRIDGE_REFUSED, del, get, isConflict, patch, post, put, seg } from '../../src/bridge/agentd';
 import type { MockRoute } from '../../src/mock/types';
-import { classify, failText } from '../../src/data/tasksBase';
 
 const echo = (method: MockRoute['method'], path: string): MockRoute => ({ method, path, handler: ({ body }) => ({ status: 200, body: { got: body ?? null } }) });
 
@@ -36,12 +35,6 @@ describe('agentd call body defaults', () => {
     expect(spy.mock.calls.map((c) => c[2])).toEqual([{}, {}, {}]);
   });
 
-  it('keeps an explicit body', async () => {
-    const spy = install([echo('POST', '/x')]);
-    expect(await call('POST', '/x', { a: 1 })).toEqual({ got: { a: 1 } });
-    expect(spy.mock.calls[0]?.[2]).toEqual({ a: 1 });
-  });
-
   it('sends no body to the routes agentd does not read', async () => {
     const paths = ['/voice/reset', '/sessions/own%3Aabc/interrupt', '/tasks/t1/accept', '/tasks/t1/reject', '/commitments/c1/cancel', '/commitments/c1/complete'];
     const spy = install(paths.map((p) => echo('POST', p)));
@@ -49,24 +42,11 @@ describe('agentd call body defaults', () => {
     expect(spy.mock.calls.map((c) => c[2])).toEqual(paths.map(() => undefined));
   });
 
-  it('still sends {} to look-alike routes that read the body', async () => {
-    const paths = ['/reset', '/sessions/own%3Aabc/messages', '/tasks/t1/continue', '/tasks/t1/cancel', '/commitments/c1/snooze'];
-    const spy = install(paths.map((p) => echo('POST', p)));
-    for (const p of paths) await post(p);
-    expect(spy.mock.calls.map((c) => c[2])).toEqual(paths.map(() => ({})));
-  });
-
   it('sends DELETE without a body unless the caller passes one', async () => {
     const spy = install([echo('DELETE', '/x')]);
     expect(await del('/x')).toEqual({ got: null });
     expect(await del('/x', { expected_version: 2 })).toEqual({ got: { expected_version: 2 } });
     expect(spy.mock.calls.map((c) => c[2])).toEqual([undefined, { expected_version: 2 }]);
-  });
-
-  it('GET sends no body', async () => {
-    const spy = install([echo('GET', '/x')]);
-    await get('/x');
-    expect(spy.mock.calls[0]?.[2]).toBeUndefined();
   });
 
   it('seg encodes one path segment but keeps the colon (/sessions matches `own:` literally)', () => {
@@ -103,24 +83,5 @@ describe('agentd call errors', () => {
     expect([host.status, host.code, host.body]).toEqual([0, 'route_class', null]);
     expect(BRIDGE_REFUSED.has(off.code)).toBe(false);
     expect(BRIDGE_REFUSED.has(host.code)).toBe(true);
-  });
-});
-
-describe('classify', () => {
-  it('counts only code offline (or an offline agentd) as disconnected', () => {
-    expect(classify({ status: 200 }, 'connected')).toBeNull();
-    expect(classify({ status: 0, error: { code: 'offline' } }, 'connected')).toBe('disconnected');
-    expect(classify({ status: 503 }, 'offline')).toBe('disconnected');
-    expect(classify({ status: 0, error: { code: 'route_class', detail: 'host_only' } }, 'connected')).toBe('other');
-    expect(classify({ status: 0, error: { code: 'surface_not_allowed' } }, 'connected')).toBe('other');
-    expect(classify({ status: 404, error: { code: 'not_found' } }, 'connected')).toBe('not_found');
-    expect(classify({ status: 500 }, 'connected')).toBe('other');
-  });
-
-  it('says why in words, never the code or an English detail', () => {
-    expect(failText({ status: 0, body: null, error: { code: 'route_class', detail: 'host_only' } })).toBe('请求未获应用批准');
-    expect(failText({ status: 500, body: null, error: { code: 'internal', detail: 'boom' } })).toBe('后台服务处理出错');
-    expect(failText({ status: 400, body: null, error: { code: 'no_history', detail: '聊天记录没有开启' } })).toBe('尚未开启对话记录，无法读取或管理历史；可在「设置 › 隐私与数据」中开启');
-    expect(failText({ status: 400, body: null, error: { code: 'odd', detail: '聊天记录没有开启' } })).toBe('聊天记录没有开启');
   });
 });

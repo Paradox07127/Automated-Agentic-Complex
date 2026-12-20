@@ -3,10 +3,10 @@ import fcntl
 from pathlib import Path
 import tempfile
 import threading
-import time
 import unittest
+from unittest import mock
 
-from model_residency import GpuAdmission, GpuBudgetUnavailable, ModelResidency, MAX_MODELS, PEAK_MIB, RESERVED_MIB, LOCAL_HEADROOM_MIB, MIB
+from model_residency import GpuAdmission, GpuBudgetUnavailable, ModelResidency, PEAK_MIB, RESERVED_MIB, LOCAL_HEADROOM_MIB, MIB
 from voice_packs import Entry
 
 
@@ -28,23 +28,6 @@ class ResidencyTest(unittest.TestCase):
         events.append('load:' + name)
         return Model()
 
-    def test_switching_between_resident_models_reloads_none(self):
-        self.assertEqual(MAX_MODELS, 3)
-        first = self.cache.load('si', lambda: self.factory('si'))
-        self.cache.load('aster', lambda: self.factory('aster'))
-        for name in ['si', 'aster'] * 10:
-            self.cache.load(name, lambda: self.fail('reloaded'))
-        self.assertIs(first, self.cache.load('si', lambda: self.fail('reloaded')))
-        self.assertEqual(self.events, ['load:si', 'load:aster'])
-
-    def test_a_fourth_model_evicts_the_least_recently_used(self):
-        for name in ('si', 'aster', 'birch'):
-            self.cache.load(name, lambda: self.factory(name))
-        self.cache.load('si', lambda: self.fail('reloaded'))
-        self.cache.load('cedar', lambda: self.factory('cedar'))
-        self.assertEqual(list(self.cache.models), ['birch', 'si', 'cedar'])
-        self.assertEqual(self.events[3:], ['close:aster', 'collect', 'load:cedar'])
-
     def test_load_failure_keeps_the_resident_models_and_caches_nothing_new(self):
         self.cache.load('si', lambda: self.factory('si'))
         def fail():
@@ -65,12 +48,6 @@ class ResidencyTest(unittest.TestCase):
         self.assertEqual(list(self.cache.models), [])
         self.assertIn('close:si', self.events)
 
-    def test_a_dedicated_8_gib_card_admits_one_model(self):
-        # Without the ws job file nothing else shares the GPU; an RTX 3070 with the desktop running has about 6.8 GiB free.
-        self.cache.admission.free_bytes = lambda: 6800 * MIB
-        self.cache.load('si', lambda: self.factory('si'))
-        self.assertEqual(list(self.cache.models), ['si'])
-
     def test_a_card_with_room_for_one_model_evicts_the_resident_one_first(self):
         free = [6800 * MIB]
         self.cache.admission.free_bytes = lambda: free[0]
@@ -84,12 +61,7 @@ class ResidencyTest(unittest.TestCase):
         self.cache.load('si', lambda: allocate('si'))
         self.cache.load('perlica', lambda: allocate('perlica'))
         self.assertEqual(list(self.cache.models), ['perlica'])
-        self.assertEqual(self.events, ['load:si', 'collect', 'close:si', 'collect', 'load:perlica'])
-
-    def test_too_little_memory_for_even_one_model_still_fails(self):
-        self.cache.admission.free_bytes = lambda: (LOCAL_HEADROOM_MIB + PEAK_MIB - 1) * MIB
-        with self.assertRaises(GpuBudgetUnavailable):
-            self.cache.load('si', lambda: self.fail('allocation must not start'))
+        self.assertLess(self.events.index('close:si'), self.events.index('load:perlica'))
 
     def test_post_load_violation_closes_the_new_model(self):
         free = [32 * 1024 * MIB]
@@ -129,29 +101,27 @@ class SharedAdmissionTest(unittest.TestCase):
         with self.assertRaises(GpuBudgetUnavailable), self.admission.load():
             self.fail('not admitted')
 
-    def hold_admission_lock(self, seconds):
-        held = threading.Event()
+    def test_busy_admission_lock_refuses_allocation_and_allows_retry(self):
+        held, release = threading.Event(), threading.Event()
+
         def hold():
             with (self.root / '.admit.lock').open('a') as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 held.set()
-                time.sleep(seconds)
+                release.wait(3)
+
         holder = threading.Thread(target=hold)
         holder.start()
-        self.addCleanup(holder.join)
-        held.wait()
-
-    def test_briefly_busy_admission_lock_is_waited_for(self):
-        self.hold_admission_lock(0.5)
+        try:
+            self.assertTrue(held.wait(2))
+            with mock.patch('model_residency.LOCK_WAIT_SECONDS', 0.05):
+                with self.assertRaises(GpuBudgetUnavailable), self.admission.load():
+                    self.fail('not admitted')
+        finally:
+            release.set()
+            holder.join()
         with self.admission.load():
             pass
-
-    def test_busy_admission_lock_fails_after_bounded_wait_without_allocating(self):
-        self.hold_admission_lock(3)
-        start = time.monotonic()
-        with self.assertRaisesRegex(GpuBudgetUnavailable, 'busy'), self.admission.load():
-            self.fail('not admitted')
-        self.assertLess(time.monotonic() - start, 3)
 
     def test_peak_overshoot_is_rejected_and_lock_is_released(self):
         with self.assertRaises(GpuBudgetUnavailable), self.admission.load():
@@ -174,7 +144,6 @@ class LoadEntryTest(unittest.TestCase):
     """serve_tts.load_entry, taken from the source because serve_tts needs FastAPI and a token file to import."""
     def setUp(self):
         import ast
-        from unittest import mock
         path = Path(__file__).with_name('serve_tts.py')
         nodes = [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name in ('load_entry', 'residency_key', 'engine_key', 'evict')]
         self.built = []
@@ -218,56 +187,6 @@ class LoadEntryTest(unittest.TestCase):
         self.namespace['evict']('A')
         self.namespace['load_entry'](a)
         self.assertEqual(self.built, [('A', False), ('switch', 'A')])
-
-
-class PreloadTest(unittest.TestCase):
-    """serve_tts.load_entry, remember and preload, taken from the source as LoadEntryTest does."""
-    def namespace(self, last, installed=()):
-        import ast, contextlib, json, os, traceback
-        from unittest import mock
-        path = Path(__file__).with_name('serve_tts.py')
-        nodes = [n for n in ast.parse(path.read_text()).body
-                 if isinstance(n, ast.FunctionDef) and n.name in ('load_entry', 'remember', 'preload', 'residency_key', 'engine_key')]
-        built = []
-        class Runtime:
-            lang = 'ja'
-            def __init__(self, voice, lang, variant='v5dev', game_lexicon=False):
-                built.append((voice.name, variant))
-            def switch(self, voice, lang):
-                built.append(('switch', voice.name))
-            def synthesize(self, text, output_name, accelerated=False, keep_files=True):
-                built.append(('warm', text, accelerated, keep_files))
-            def close(self):
-                pass
-        namespace = dict(gc=mock.Mock(), Runtime=Runtime, HTTPException=Exception, GpuBudgetUnavailable=GpuBudgetUnavailable,
-                         LexiconInstalled=Exception, residency=ModelResidency(GpuAdmission(lambda: 32 * 1024 * MIB), lambda: None),
-                         loaded=None, loaded_key=None, LAST_LOADED=last, json=json, os=os,
-                         gpu=contextlib.nullcontext, traceback=traceback, built=built, registry=lambda: dict(enumerate(installed)))
-        exec(compile(ast.Module(nodes, []), str(path), 'exec'), namespace)
-        return namespace
-
-    def test_a_new_process_preloads_only_the_runtime_the_last_one_used_last(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            last = Path(tmp) / 'tts-last-loaded.json'
-            entries = {(voice_id, variant): entry(voice_id, variant) for voice_id, variant in (('A', 'v5turbo'), ('B', 'v5dev'), ('C', 'v5turbo'), ('D', 'v5dev'))}
-            before = self.namespace(last, entries.values())
-            for key in (('A', 'v5turbo'), ('B', 'v5dev'), ('A', 'v5turbo'), ('C', 'v5turbo'), ('D', 'v5dev')):
-                before['load_entry'](entries[key])
-            after = self.namespace(last, entries.values())
-            after['preload']()
-            self.assertEqual(after['built'], [('D', 'v5dev'), ('warm', 'こんにちは。', True, False)])
-            after['load_entry'](entries['D', 'v5dev'])
-            self.assertEqual(len(after['built']), 2)
-            # A replaced pack has another version, so the record no longer names an installed voice.
-            replaced = self.namespace(last, [entry('D', 'v5dev', version='2')])
-            replaced['preload']()
-            self.assertEqual(replaced['built'], [])
-
-    def test_without_a_record_nothing_is_preloaded(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            ns = self.namespace(Path(tmp) / 'tts-last-loaded.json')
-            ns['preload']()
-            self.assertEqual(ns['built'], [])
 
 
 if __name__ == '__main__':

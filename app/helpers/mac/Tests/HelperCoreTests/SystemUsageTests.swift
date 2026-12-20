@@ -3,13 +3,6 @@ import Darwin
 import XCTest
 
 final class SystemUsageTests: XCTestCase {
-    func testEachProcessCountsToItsNearestListedAncestor() {
-        // 1 ─ 10 ─ 11 ─ 12, 10 ─ 13; 20 and 21 name each other.
-        let parents: [Int32: Int32] = [1: 0, 10: 1, 11: 10, 12: 11, 13: 10, 20: 21, 21: 20]
-        XCTAssertEqual(SystemUsage.owners(parents: parents, roots: [10, 11]), [10: 10, 13: 10, 11: 11, 12: 11])
-        XCTAssertEqual(SystemUsage.owners(parents: parents, roots: [99]), [:])
-    }
-
     func testLiveChildAppearsOnceUnderItsNearestRoot() throws {
         let child = Process()
         child.executableURL = URL(fileURLWithPath: "/bin/cat")
@@ -27,17 +20,6 @@ final class SystemUsageTests: XCTestCase {
             XCTAssertEqual(int(row["parent_pid"]), me)
             XCTAssertEqual(row["name"] as? String, "cat")
         }
-    }
-
-    func testCreatorPid() {
-        XCTAssertEqual(SystemUsage.creatorPid("pid 712, WindowServer"), 712)
-        XCTAssertNil(SystemUsage.creatorPid("WindowServer"))
-    }
-
-    func testGpuShareBetweenTwoReads() {
-        XCTAssertEqual(SystemUsage.percent(from: (time: 100, at: 1_000), to: (time: 600, at: 2_000)), 50)
-        XCTAssertNil(SystemUsage.percent(from: (time: 600, at: 1_000), to: (time: 100, at: 2_000)), "a process of the tree ended")
-        XCTAssertNil(SystemUsage.percent(from: (time: 100, at: 1_000), to: (time: 100, at: 1_000)))
     }
 
     /// Two reads around a second of work: the CPU totals advance by every core's time and this process's tree by

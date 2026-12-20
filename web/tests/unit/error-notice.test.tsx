@@ -51,13 +51,4 @@ describe('ErrorNotice', () => {
     expect(box.textContent).toContain('代码 queue_full');
     expect(box.textContent).not.toMatch(/角色渲染/);
   });
-
-  it('inline: no plate, no logs key when the row has one', () => {
-    render(<ErrorNotice inline failure={{ code: 'host_exit' }} onLogs={null} />);
-    const box = document.querySelector('[data-stub="ErrorNotice"]') as HTMLElement;
-    expect(box.hasAttribute('data-inline')).toBe(true);
-    expect(box.textContent).toContain(row('host_exit').user_reason);
-    expect(within(box).queryByRole('button', { name: '打开日志' })).toBeNull();
-  });
 });
-

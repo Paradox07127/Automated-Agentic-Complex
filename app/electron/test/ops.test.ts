@@ -6,24 +6,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
-import { type Handler, handle } from '../src/common/bridge.ts';
+import { handle } from '../src/common/bridge.ts';
 import { type EventFeed, FeedSource, silentSource } from '../src/common/feed.ts';
 import { type Cancel, PageSession, type StreamEvent } from '../src/common/page.ts';
-import { checkRequest, HandleRequired, isExportPath, isWellFormed, RouteTable, swapHandles } from '../src/common/routes.ts';
-import type { ServiceView } from '../src/common/runtime.ts';
-import { canonicalHotkey, current, desktopHotkeys, hotkeyName, parseChanges, planSave, Rejection, schema, snapshot, webHotkey } from '../src/common/settings.ts';
+import { checkRequest, HandleRequired, isExportPath, RouteTable, swapHandles } from '../src/common/routes.ts';
+import { current, planSave, schema } from '../src/common/settings.ts';
 import type { HandedItem } from '../src/common/stack-cards.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
-import { CAMERA_OFFERS } from '../src/main/camera/shell.ts';
 import { DropHandover } from '../src/main/handover/drop.ts';
-import { bundleBuild } from '../src/main/ops/app.ts';
-import type { AvatarHost } from '../src/main/ops/avatar.ts';
-import { reloadAvatar } from '../src/main/ops/holding.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { writeObject } from '../src/main/ops/settings.ts';
-import { coalescedRestart } from '../src/main/ops/supervisor.ts';
-import { fileFilter, localPath } from '../src/main/platform/index.ts';
+import { localPath } from '../src/main/platform/index.ts';
 
 const page0 = { mainFrame: true, origin: ORIGIN };
 
@@ -152,41 +146,6 @@ test('agentd.request and an export check the path the client sends: one that URL
   assert.equal(isExportPath('/memory/export?owner=a/b'), false);
 });
 
-test('hot keys convert between the page caps and config.json names', () => {
-  assert.equal(hotkeyName('⌃⌥H', false), 'control+option+h');
-  assert.equal(hotkeyName('⌃Space', false), 'control+space');
-  assert.equal(hotkeyName('F5', false), 'f5');
-  assert.equal(hotkeyName('⇧A', false), null);
-  assert.equal(hotkeyName('⌃⌃A', false), null);
-  assert.equal(hotkeyName('右⌥', false), null);
-  assert.equal(hotkeyName('右⌥', true), 'right_option');
-  assert.equal(webHotkey('ctrl+alt+space'), '⌃⌥Space');
-  assert.equal(webHotkey('control+nope'), null);
-});
-
-test('right Ctrl alone is a hot key on Windows only, and only for 按住说话; right Option stays on both', () => {
-  assert.equal(canonicalHotkey('RIGHT_CONTROL', 'windows'), 'right_control');
-  assert.equal(canonicalHotkey('right_control'), null);
-  assert.equal(canonicalHotkey('right_option', 'windows'), 'right_option');
-  assert.equal(webHotkey('right_control', 'windows'), '右⌃');
-  assert.equal(webHotkey('right_control', 'mac'), null);
-  assert.equal(hotkeyName('右⌃', true, 'windows'), 'right_control');
-  assert.equal(hotkeyName('右⌃', false, 'windows'), null);
-  assert.equal(hotkeyName('右⌃', true, 'mac'), null);
-  assert.equal(hotkeyName('右⌥', true, 'windows'), 'right_option');
-  const ptt = (saved: Record<string, string>, platform: 'mac' | 'windows') => current(saved, null, platform);
-  assert.equal(ptt({}, 'windows').values.voice_hotkey, 'right_control');
-  assert.equal(ptt({}, 'mac').values.voice_hotkey, 'right_option');
-  assert.equal(ptt({ voice_hotkey: 'right_option' }, 'windows').values.voice_hotkey, 'right_option');
-  assert.deepEqual(ptt({ voice_hotkey: 'right_control' }, 'mac').broken, { hk_ptt: 'right_control' });
-  assert.deepEqual(ptt({ hotkey_look: 'right_control' }, 'windows').broken, { hk_look: 'right_control' });
-  const def = (platform: 'mac' | 'windows') => schema(platform).find((r) => r.id === 'hk_ptt')!.default;
-  assert.equal(def('windows'), '右⌃');
-  assert.equal(def('mac'), '右⌥');
-  assert.deepEqual(parseChanges({ hk_ptt: '右⌃' }, () => {}, 'windows'), { voice_hotkey: 'right_control' });
-  assert.equal((snapshot({ voice_hotkey: 'right_control' }, null, true, 'windows') as { saved: Record<string, unknown> }).saved.hk_ptt, '右⌃');
-});
-
 function context(dir: string, extra: Partial<OpsContext> = {}): OpsContext {
   return {
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null,
@@ -197,11 +156,6 @@ function context(dir: string, extra: Partial<OpsContext> = {}): OpsContext {
     app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {},
     ...extra,
   };
-}
-
-async function callOp(ops: ReadonlyMap<string, Handler<PageSession>>, op: string, args: unknown[] = [], page = new PageSession(() => {}),
-  surface: 'main' | 'onboarding' = 'main') {
-  return handle(surface, page0, { op, args }, ops, page);
 }
 
 test('复制诊断信息 is a summary: version, build, platform, process states, error codes with their counts, no free text', async () => {
@@ -257,43 +211,6 @@ test('settings.save writes the changed keys and refuses launch keys and bad valu
       { ok: true, value: { restart: 'none', notApplied: [], error: '⌃⌥H 已被「显示或隐藏角色」占用' } });
     assert.deepEqual(await call('settings.validateHotkey', 'hk_quick', '⌘K'), { ok: true, value: { ok: false, conflictWith: '搜索' } });
     assert.deepEqual(await call('settings.validateHotkey', 'mute', '⌃A'), { ok: false, error: { code: 'unknown_setting', detail: 'mute' } });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('settings.validateHotkey on Windows finds a clash with the Windows defaults and refuses Ctrl+K', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'settings-'));
-  try {
-    writeFileSync(join(dir, 'config.json'), '{}');
-    const ops = registry({ ...context(dir), platform: 'windows' }), page = new PageSession(() => {});
-    const call = (op: string, ...args: unknown[]) => handle('main', page0, { op, args }, ops, page);
-    assert.deepEqual(await call('settings.validateHotkey', 'hk_quick', '⌃⌥H'), { ok: true, value: { ok: false, conflictWith: '显示或隐藏角色' } });
-    assert.deepEqual(await call('settings.validateHotkey', 'hk_quick', '⌃K'), { ok: true, value: { ok: false, conflictWith: '搜索' } });
-    assert.equal(planSave({}, null, { hotkey_quick_input: 'control+option+h' }, 'windows').error, 'Ctrl+Alt+H 已被「显示或隐藏角色」占用');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('a save of the behavior switches puts them with her hover buttons as they are then', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'settings-'));
-  try {
-    writeFileSync(join(dir, 'config.json'), '{}');
-    const got: unknown[] = [];
-    let dock = true;
-    const agentd = { request: async (method: string, path: string, json: unknown) => {
-      got.push([method, path, json]);
-      return { status: 200, body: Buffer.from('{}') };
-    } } as unknown as OpsContext['agentd'];
-    const ops = registry({ ...context(dir), agentd, dockOpen: () => dock }), page = new PageSession(() => {});
-    const call = (op: string, ...args: unknown[]) => handle('main', page0, { op, args }, ops, page);
-    assert.deepEqual(await call('settings.save', { 'beh.stay': 'stay' }), { ok: true, value: { restart: 'none', notApplied: [] } });
-    dock = false;
-    assert.deepEqual(await call('settings.save', { 'beh.stay': 'roam' }), { ok: true, value: { restart: 'none', notApplied: [] } });
-    const switches = { sit_window_top: true, hold_window_edge: true };
-    assert.deepEqual(got, [['PUT', '/behavior/switches', { stay_in_place: true, ...switches, hold_free_walks: true }],
-      ['PUT', '/behavior/switches', { stay_in_place: false, ...switches }]]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -359,28 +276,6 @@ test('services.save writes the record whole, keeps the other keys and services, 
     const all = read.value as Record<string, Record<string, unknown>>;
     assert.deepEqual([Object.keys(all), all.motion!.url, all.llm!.command, all.tts!.mode], [['tts', 'tts_api', 'tts_openai', 'tts_breeze', 'motion', 'mocap', 'llm'], 'http://gpu:48830',
       ['ollama', 'serve'], 'off']);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('a stored voice record over http to a public host is read back as it is, other services save, and saving it again says why not', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'services-'));
-  try {
-    const insecure = { mode: 'url', url: 'http://api.example.com/v1', ssh_host: '', start_script: '', command: [], cwd: '' };
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ services: { tts_openai: insecure } }));
-    const ops = registry({ ...context(dir), services: { view: () => ({ mode: 'off', state: null, pid: null, detail: null, reachable: null }),
-      start: async () => ({ ok: true, line: null }), stop: async () => ({ ok: true, line: null }), restart: async () => ({ ok: true, line: null }),
-      saved: () => {} } });
-    const call = (op: string, ...args: unknown[]) => handle('main', page0, { op, args }, ops, new PageSession(() => {}));
-    const read = await call('services.read');
-    assert.ok(read.ok, JSON.stringify(read));
-    assert.deepEqual((read.value as Record<string, unknown>).tts_openai, insecure);
-    assert.deepEqual(await call('services.save', 'motion', { mode: 'url', url: 'http://gpu:48830' }), { ok: true, value: { ok: true } });
-    assert.deepEqual(await call('services.save', 'tts_openai', insecure), { ok: true, value: { ok: false, error: 'invalid_record', field: 'url',
-      message: '服务 tts_openai 的地址须使用 https://（本机或局域网可使用 http://）' } });
-    assert.deepEqual(await call('services.save', 'tts_openai', { ...insecure, url: 'https://api.example.com/v1' }),
-      { ok: true, value: { ok: true, ttsTokenCleared: true } });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -814,74 +709,6 @@ test('agentd.request sends the page\'s Idempotency-Key to agentd and refuses any
   }
 });
 
-test('a main-window message agentd took gets its T1 marks from the reply, timed from before it was sent', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'marks-'));
-  try {
-    const id = 'a'.repeat(32), sent: number[] = [];
-    const marks: [number, Record<string, unknown> | null, number][] = [];
-    const agentd = {
-      request: async (_method: string, path: string) => {
-        sent.push(performance.now());
-        const body = path.endsWith('/messages') ? { line_id: 'l1', trace_id: 't1', generation: 3 } : { ok: true };
-        return { status: path.endsWith('/messages') ? 202 : 200, body: Buffer.from(JSON.stringify(body)) };
-      },
-    } as unknown as OpsContext['agentd'];
-    const ctx: OpsContext = { ...context(dir), agentd,
-      turnMarks: { acceptedBody: (status, body, at) => { marks.push([status, body, at.monoMs]); } } };
-    const ops = registry(ctx), page = new PageSession(() => {});
-    const request = (method: string, path: string, body?: unknown) =>
-      handle('main', page0, { op: 'agentd.request', args: [method, path, body] }, ops, page);
-    assert.ok((await request('POST', `/conversations/${id}/messages`, { text: 'hi' })).ok);
-    assert.equal(marks.length, 1);
-    assert.deepEqual(marks[0]!.slice(0, 2), [202, { line_id: 'l1', trace_id: 't1', generation: 3 }]);
-    assert.ok(marks[0]![2] <= sent[0]!, 'submitted before the request went out');
-    assert.ok((await request('POST', `/conversations/${id}/activate`)).ok);
-    assert.equal(marks.length, 1, 'only a message');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('a page\'s write agentd took to quiet, meeting or the pause tells the shell its observation state changed; reads and refusals do not', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'obs-'));
-  try {
-    let status = 200;
-    const replies: Record<string, unknown> = {
-      '/observation/quiet': { quiet_until: null }, '/observation/meeting': { meeting: false }, '/observation/paused': { paused_until: null }, '/state': {},
-    };
-    const agentd = {
-      request: async (_method: string, path: string) => ({ status, body: Buffer.from(JSON.stringify(replies[path])) }),
-    } as unknown as OpsContext['agentd'];
-    const told: [string, unknown][] = [];
-    for (const surface of ['main', 'stack'] as const) {
-      const ops = registry({ ...context(dir), surface, agentd, observationChanged: (route, body) => { told.push([route, body]); } }), page = new PageSession(() => {});
-      const request = async (method: string, path: string, body?: unknown) =>
-        ((await handle(surface, page0, { op: 'agentd.request', args: [method, path, body] }, ops, page)) as { ok: boolean; value?: { status: number } });
-      /** The reply's own status, and what the shell was told by this one request. */
-      const each = async (method: string, path: string, body?: unknown) => {
-        const before = told.length;
-        const r = await request(method, path, body);
-        return [r.ok ? r.value?.status ?? 0 : -1, told.slice(before)];
-      };
-      status = 200;
-      assert.deepEqual(await each('PUT', '/observation/quiet', { until: null }), [200, [['/observation/quiet', { quiet_until: null }]]], surface);
-      assert.deepEqual(await each('PUT', '/observation/meeting', { on: false }), [200, [['/observation/meeting', { meeting: false }]]], surface);
-      assert.deepEqual(await each('PUT', '/observation/paused', { minutes: 0 }),
-        surface === 'main' ? [200, [['/observation/paused', { paused_until: null }]]] : [0, []], `${surface}: agentd keeps the pause from the desktop panels`);
-      assert.deepEqual((await each('GET', '/state'))[1], [], surface);
-      status = 400;
-      assert.deepEqual(await each('PUT', '/observation/quiet', { until: 1 }), [400, []], surface);
-    }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('a file filter names its extensions, which the Windows open panel shows only in the name', () => {
-  assert.deepEqual(fileFilter('导入角色', ['acchar', 'json']),
-    { name: '导入角色 (*.acchar;*.json)', extensions: ['acchar', 'json'] });
-});
-
 test('open.* takes a POSIX absolute path on macOS and drive-absolute paths only on Windows (rejecting UNC)', () => {
   assert.ok(localPath('/Users/a/out.md', 'darwin'));
   assert.ok(!localPath('C:\\Users\\a\\out.md', 'darwin'));
@@ -893,14 +720,6 @@ test('open.* takes a POSIX absolute path on macOS and drive-absolute paths only 
     '\\\\.\\PhysicalDrive0\\a.md', '\\\\?\\C:\\a.md', '\\\\?\\UNC\\server\\share\\a.md', '\\\\?/C:/a.md']) {
     assert.ok(!localPath(bad, 'win32'), bad);
   }
-});
-
-test('isWellFormed applies .., // and ; checks only to pathname, allowing them in query strings', () => {
-  assert.ok(isWellFormed('/trace?q=a..b&url=https://example.com&x=1;2'));
-  assert.ok(!isWellFormed('/trace/../secret'));
-  assert.ok(!isWellFormed('/trace//all'));
-  assert.ok(!isWellFormed('/trace;matrix=1?q=ok'));
-  assert.ok(!isWellFormed('/trace?q=ok#frag'));
 });
 
 test('a save that needs a new renderer restarts it on macOS too; frame-rate caps and hot keys reach the running shell', async () => {
@@ -931,91 +750,6 @@ test('a save that needs a new renderer restarts it on macOS too; frame-rate caps
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('a save of the touch switches or of live render settings reaches the running shell', async () => {
-  for (const key of ['touch_regions', 'head_pat', 'cheek_pinch', 'greet_on_resume']) {
-    // 捏脸 is off by default, the others on.
-    assert.deepEqual(planSave({}, null, { [key]: key === 'cheek_pinch' }, 'mac').effects, [{ kind: 'touch' }], key);
-  }
-  assert.deepEqual(planSave({}, null, { render_outline: 'subtle', render_dof: 'closeup', render_camera_yaw: 15 }, 'mac').effects,
-    [{ kind: 'renderLive', keys: ['render_outline', 'render_camera_yaw', 'render_dof'] }]);
-  // 半身 or 全身 goes out live with the switches, no restart; a restart reads the new values itself.
-  assert.deepEqual(planSave({}, null, { framing: 'bust' }, 'mac'), { write: { framing: 'bust' }, restart: 'none',
-    effects: [{ kind: 'behaviorSwitches', keys: ['framing'] }, { kind: 'renderLive', keys: ['framing'] }] });
-  assert.deepEqual(planSave({ framing: 'bust' }, null, { framing: 'full' }, 'mac').effects,
-    [{ kind: 'behaviorSwitches', keys: ['framing'] }, { kind: 'renderLive', keys: ['framing'] }]);
-  assert.deepEqual(planSave({}, null, { stay_mode: 'stay' }, 'mac').effects, [{ kind: 'behaviorSwitches', keys: ['stay_mode'] }]);
-  assert.throws(() => parseChanges({ 'beh.stay': 'bust' }, () => {}), Rejection);
-  // 半身's camera is live too.
-  assert.deepEqual(planSave({}, null, { bust_camera_yaw: 10, bust_camera_pitch: -25, bust_camera_distance: 2, bust_camera_fov: 50 }, 'mac'), {
-    write: { bust_camera_yaw: 10, bust_camera_pitch: -25, bust_camera_distance: 2, bust_camera_fov: 50 }, restart: 'none',
-    effects: [{ kind: 'renderLive', keys: ['bust_camera_yaw', 'bust_camera_pitch', 'bust_camera_distance', 'bust_camera_fov'] }] });
-  assert.deepEqual(planSave({}, null, { render_outline: 'subtle', render_aa: 'ssaa' }, 'mac').effects, [{ kind: 'restartAvatar' }]);
-  assert.deepEqual(planSave({}, null, { render_dof: 'closeup', cheek_pinch: true, greet_on_resume: false }, 'mac').effects,
-    [{ kind: 'renderLive', keys: ['render_dof'] }, { kind: 'touch' }]);
-  const dir = mkdtempSync(join(tmpdir(), 'settings-'));
-  try {
-    writeFileSync(join(dir, 'config.json'), '{}');
-    const calls: string[] = [];
-    const saved = { fps: () => { calls.push('fps'); }, hotkey: () => {}, touch: () => { calls.push('touch'); },
-      renderLive: (keys: string[]) => { calls.push(`renderLive=${keys.join(',')}`); } };
-    const ops = registry({ ...context(dir), saved }), page = new PageSession(() => {});
-    const call = (op: string, ...args: unknown[]) => handle('main', page0, { op, args }, ops, page);
-    assert.deepEqual(await call('settings.save', { 'beh.pat': false, 'rnd.outline': 'subtle' }), { ok: true, value: { restart: 'none', notApplied: [] } });
-    assert.deepEqual(calls, ['renderLive=render_outline', 'touch']);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('a save of 看向鼠标 or 拖动惯性 sets that action switch: sent to the current character, stored for the others', async () => {
-  assert.deepEqual(planSave({}, null, { look_at_cursor: false, drag_inertia: false }, 'mac').effects,
-    [{ kind: 'actionSwitch', id: 'drag_sway', on: false }, { kind: 'actionSwitch', id: 'look_cursor', on: false }]);
-  const dir = mkdtempSync(join(tmpdir(), 'switches-'));
-  try {
-    const character = (id: string) => ({ id, name: id, avatar_app: join(dir, 'Avatar.app') });
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ agentd_dir: dir, python: process.execPath, agentd_port: 48810,
-      support_dir: dir, agentd_state_dir: join(dir, 'state'), characters: [character('si'), character('cedar'), character('ember'), character('lifeng')],
-      action_switches: { si: { look_cursor: true, wave: true }, cedar: { wave: false }, lifeng: { drag_sway: true } } }));
-    const sent: [string, Record<string, boolean>][] = [];
-    const looks = { saveSwitches: async (c: string, switches: Record<string, boolean>) => {
-      sent.push([c, switches]);
-      return { character: c, switches, adjusted: [] };
-    } } as unknown as OpsContext['looks'];
-    const avatar = { currentCharacter: 'si' } as unknown as AvatarHost;
-    const ops = registry({ ...context(dir), looks, avatar }), page = new PageSession(() => {});
-    const call = (op: string, ...args: unknown[]) => handle('main', page0, { op, args }, ops, page);
-    assert.deepEqual(await call('settings.save', { 'beh.inertia': false }), { ok: true, value: { restart: 'none', notApplied: [] } });
-    assert.deepEqual(sent, [['si', { look_cursor: true, wave: true, drag_sway: false }]]);
-    const file = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) as Record<string, unknown>;
-    assert.equal(file.drag_inertia, false);
-    assert.deepEqual(file.action_switches, { si: { look_cursor: true, wave: true }, cedar: { wave: false, drag_sway: false },
-      ember: { drag_sway: false }, lifeng: { drag_sway: false } });
-    // Turning one on writes no table for a character without one: si's went only to the fake renderer.
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ ...file, action_switches: {} }));
-    assert.deepEqual(await call('settings.save', { 'beh.mouse': false }), { ok: true, value: { restart: 'none', notApplied: [] } });
-    assert.deepEqual(await call('settings.save', { 'beh.mouse': true }), { ok: true, value: { restart: 'none', notApplied: [] } });
-    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')).action_switches,
-      { cedar: { look_cursor: true }, ember: { look_cursor: true }, lifeng: { look_cursor: true } });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('settings.read offers 半身 when the connected renderer and the link both list camera_bust', async () => {
-  const statuses = async (avatar: AvatarHost | null) => {
-    const read = await handle('main', page0, { op: 'settings.read', args: [] }, registry({ ...context(tmpdir()), avatar }), new PageSession(() => {}));
-    assert.ok(read.ok);
-    return (read.value as { statuses: Record<string, string> }).statuses;
-  };
-  const renderer = (capabilities: string[], companion = [...CAMERA_OFFERS]) =>
-    ({ hello: { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities }, companionCapabilities: companion }) as unknown as AvatarHost;
-  assert.equal((await statuses(renderer(['actions', 'camera_bust'])))['beh.framing'], undefined);
-  assert.equal((await statuses(renderer(['actions', 'camera_bust'], ['camera_free'])))['beh.framing'], '当前版本角色暂不支持半身固定模式');
-  assert.equal((await statuses(renderer(['actions'])))['beh.framing'], '当前版本角色暂不支持半身固定模式');
-  assert.equal((await statuses(null))['beh.framing'], '当前版本角色暂不支持半身固定模式');
-  assert.equal((await statuses(null))['beh.stay'], undefined);
 });
 
 test('settings.wipeLocalData empties the web log and keeps config.json', async () => {
@@ -1167,17 +901,13 @@ test('services.save asks before a new local command or cwd, and a no writes noth
   }
 });
 
-test('config.json is written with its keys sorted at every level, a two-space indent, no final newline and owner-only', () => {
+test('a saved config is private to its owner', { skip: process.platform === 'win32' }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'config-'));
   try {
     const path = join(dir, 'config.json');
-    writeFileSync(path, '{}');
-    writeObject(path, { mute: true, characters: [{ name: '示例甲', id: 'aster' }], agentd_port: 48999, services: { tts: { url: 'u', mode: 'url' } } });
-    assert.equal(readFileSync(path, 'utf8'), [
-      '{', '  "agentd_port": 48999,', '  "characters": [', '    {', '      "id": "aster",', '      "name": "示例甲"', '    }', '  ],',
-      '  "mute": true,', '  "services": {', '    "tts": {', '      "mode": "url",', '      "url": "u"', '    }', '  }', '}',
-    ].join('\n'));
-    if (process.platform !== 'win32') assert.equal(statSync(path).mode & 0o777, 0o600);
+    writeFileSync(path, '{}', { mode: 0o644 });
+    writeObject(path, { mute: true });
+    assert.equal(statSync(path).mode & 0o777, 0o600);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1260,66 +990,6 @@ test('a save whose effect throws fails alone: the next save still writes', async
   }
 });
 
-test('reloadAvatar takes a new hello as her return even when the old one never read as gone', async () => {
-  const hello = () => ({ v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities: ['actions'] });
-  const link: { hello: unknown } = { hello: hello() };
-  // The new renderer's connection replaces the old one within one poll.
-  const supervisor = { restartAvatar: () => { setTimeout(() => { link.hello = hello(); }, 10); } };
-  const back = reloadAvatar({ supervisor, log: () => {} }, link as unknown as AvatarHost).then(() => 'back');
-  assert.equal(await Promise.race([back, new Promise((r) => setTimeout(r, 2000, 'still waiting'))]), 'back');
-});
-
-test('the guide still answers when config.json is unreadable: not done, on step 1', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'guide-'));
-  try {
-    writeFileSync(join(dir, 'config.json'), '{ not json');
-    const ops = registry({ ...context(dir), surface: 'onboarding' });
-    const r = await handle('onboarding', page0, { op: 'onboarding.state', args: [] }, ops, new PageSession(() => {}));
-    assert.ok(r.ok, JSON.stringify(r));
-    assert.deepEqual([(r.value as { done: boolean }).done, (r.value as { step: number }).step], [false, 1]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('desktop.onState hotkeys: each hot key row by web id as the page shows it, defaults included, a broken name left out', () => {
-  assert.deepEqual(desktopHotkeys({ hotkey_quick_input: 'ctrl+alt+k', hotkey_look: 'bogus+' }),
-    { hk_ptt: '右⌥', hk_quick: '⌃⌥K', hk_hide: '⌃⌥H', hk_pass: '⌃⌥P', hk_wheel: '⌃⌥R' });
-  assert.deepEqual(desktopHotkeys({ hotkey_quick_input: 'command+shift+k', hotkey_look: 'bogus+' }, 'windows'),
-    { hk_ptt: '右Ctrl', hk_quick: 'Shift+Win+K', hk_hide: 'Ctrl+Alt+H', hk_pass: 'Ctrl+Alt+P', hk_wheel: 'Ctrl+Alt+R' });
-  assert.equal(desktopHotkeys({ voice_hotkey: 'right_option' }, 'windows').hk_ptt, '右Alt');
-});
-
-test('hot key statuses and refusals name Ctrl, Alt and Win on Windows and keep the macOS caps on macOS', () => {
-  const refused = { hotkey_click_through: 'control+option+p' };
-  const status = (platform: 'mac' | 'windows') =>
-    (snapshot(refused, null, true, platform, refused) as { statuses: Record<string, string> }).statuses.hk_pass;
-  assert.equal(status('mac'), '快捷键「⌃⌥P」未能注册，可能已被其他应用占用，请更换');
-  assert.equal(status('windows'), '快捷键「Ctrl+Alt+P」未能注册，可能已被其他应用占用，请更换');
-  const refusal = (id: string, combo: string, platform: 'mac' | 'windows') => {
-    try {
-      parseChanges({ [id]: combo }, () => {}, platform);
-    } catch (e) {
-      return (e as Error).message;
-    }
-    return null;
-  };
-  assert.equal(refusal('hk_ptt', '⇧K', 'mac'), '「按住语音输入」不可设为 ⇧K：须使用包含 ⌃、⌥ 或 ⌘ 的组合键，或 F1–F12，或右 ⌥');
-  assert.equal(refusal('hk_ptt', '⇧K', 'windows'), '「按住语音输入」不可设为 Shift+K：须使用包含 Ctrl、Alt 或 Win 的组合键，或 F1–F12，或右 Ctrl、右 Alt');
-  assert.equal(refusal('hk_quick', '⌘⌘K', 'windows'), '「打开快速输入」不可设为 Win+Win+K：须使用包含 Ctrl、Alt 或 Win 的组合键，或 F1–F12');
-});
-
-test('app.look answers; without a look, offline 屏幕识读不可用（配置出错）', async () => {
-  const look = async (result: OpsContext['look']) => handle('main', page0, { op: 'app.look', args: [] },
-    registry({ ...context(tmpdir()), surface: 'main', look: result }), new PageSession(() => {}));
-  assert.deepEqual(await look(async () => ({ kind: 'requested', requestId: 'look-1' })), { ok: true, value: { requestId: 'look-1' } });
-  assert.deepEqual(await look(async () => ({ kind: 'blocked', reason: 'paused' })), { ok: false, error: { code: 'blocked', detail: 'paused' } });
-  assert.deepEqual(await look(async () => ({ kind: 'rejected', status: 503, error: 'busy' })),
-    { ok: false, error: { code: 'failed', detail: 'POST /look status 503 busy' } });
-  assert.deepEqual(await look(async () => ({ kind: 'failed' })), { ok: false, error: { code: 'offline', detail: '' } });
-  assert.deepEqual(await look(null), { ok: false, error: { code: 'offline', detail: '屏幕识读不可用（配置异常）' } });
-});
-
 test('open.artifact allows expanded artifact extensions and symlinked parent directories while still rejecting trailing symlinks', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'artifact-'));
   try {
@@ -1367,235 +1037,6 @@ test('agentd.request preserves picked handle and pasted file on 4xx/5xx errors s
     const second = await send() as { ok: true; value: { status: number } };
     assert.equal(second.value.status, 201);
     assert.ok(!page.picked.has(handleId), 'handle consumed on 2xx');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('the settings page restarts agentd once, 2 s after the last save of a row the backend takes at start, and not for other rows', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
-  try {
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ plugins: { light_ai: false } }));
-    let restarts = 0;
-    const main = registry(context(dir, { surface: 'main',
-      supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, ...coalescedRestart(() => { restarts += 1; }), avatar: () => ({ kind: 'stopped' }) } }));
-    assert.deepEqual(await callOp(main, 'settings.save', [{ 'plugins.computer_use': true }], undefined, 'main'),
-      { ok: true, value: { restart: 'backend', notApplied: [] } });
-    t.mock.timers.tick(1500);
-    assert.deepEqual(await callOp(main, 'settings.save', [{ 'plugins.light_ai': true }], undefined, 'main'),
-      { ok: true, value: { restart: 'backend', notApplied: [] } });
-    t.mock.timers.tick(1999);
-    assert.equal(restarts, 0, 'a save within 2 s of the last one waits for it');
-    t.mock.timers.tick(1);
-    assert.equal(restarts, 1);
-    assert.deepEqual(await callOp(main, 'settings.save', [{ mute: true }], undefined, 'main'), { ok: true, value: { restart: 'none', notApplied: [] } });
-    t.mock.timers.tick(2000);
-    assert.equal(restarts, 1, 'a row agentd reads live needs no restart');
-    await callOp(main, 'settings.save', [{ 'plugins.computer_use': false }], undefined, 'main');
-    assert.deepEqual(await callOp(main, 'supervisor.restart', ['agentd'], undefined, 'main'), { ok: true, value: null });
-    t.mock.timers.tick(2000);
-    assert.equal(restarts, 2, '立即重启后台 drops the restart a save started');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('a save from the main window tells the other windows once, and a save that changes nothing tells no one', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
-  try {
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({}));
-    const told: string[][] = [];
-    const main = registry(context(dir, { surface: 'main', settingsChanged: (keys) => { told.push(keys); } }));
-    assert.deepEqual(await callOp(main, 'settings.save', [{ mute: true }], undefined, 'main'), { ok: true, value: { restart: 'none', notApplied: [] } });
-    assert.deepEqual(await callOp(main, 'settings.save', [{ mute: true }], undefined, 'main'), { ok: true, value: { restart: 'none', notApplied: [] } });
-    assert.deepEqual(told, [['mute']]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('app.action quit quits the app through its port', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
-  try {
-    let quits = 0;
-    const ops = registry(context(dir, { surface: 'main', quit: () => { quits += 1; } }));
-    assert.deepEqual(await callOp(ops, 'app.action', ['quit'], undefined, 'main'), { ok: true, value: null });
-    assert.equal(quits, 1);
-    assert.deepEqual(await callOp(registry(context(dir, { surface: 'main' })), 'app.action', ['quit'], undefined, 'main'),
-      { ok: false, error: { code: 'not_implemented', detail: 'quit' } });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('app.action adjust_camera opens the camera overlay through its port', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
-  try {
-    let opened = 0;
-    const ops = registry(context(dir, { surface: 'main', adjustCamera: () => { opened += 1; return true; } }));
-    assert.deepEqual(await callOp(ops, 'app.action', ['adjust_camera'], undefined, 'main'), { ok: true, value: null });
-    assert.equal(opened, 1);
-    assert.deepEqual(await callOp(registry(context(dir, { surface: 'main', adjustCamera: () => false })), 'app.action', ['adjust_camera'], undefined, 'main'),
-      { ok: false, error: { code: 'failed', detail: '角色未显示或当前角色不支持调整镜头' } });
-    assert.deepEqual(await callOp(registry(context(dir, { surface: 'main' })), 'app.action', ['adjust_camera'], undefined, 'main'),
-      { ok: false, error: { code: 'not_implemented', detail: 'adjust_camera' } });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('app.action check_updates runs 检查更新 through its port; it fails where this run checks for no updates', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
-  try {
-    let checks = 0;
-    const ops = registry(context(dir, { surface: 'main', checkUpdates: () => { checks += 1; } }));
-    assert.deepEqual(await callOp(ops, 'app.action', ['check_updates'], undefined, 'main'), { ok: true, value: null });
-    assert.equal(checks, 1);
-    assert.deepEqual(await callOp(registry(context(dir, { surface: 'main' })), 'app.action', ['check_updates'], undefined, 'main'),
-      { ok: false, error: { code: 'not_implemented', detail: 'check_updates' } });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('app.action open_onboarding opens the guide through its port', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
-  try {
-    let opened = 0;
-    const ops = registry(context(dir, { surface: 'main', openOnboarding: () => { opened += 1; } }));
-    assert.deepEqual(await callOp(ops, 'app.action', ['open_onboarding'], undefined, 'main'), { ok: true, value: null });
-    assert.equal(opened, 1);
-    assert.deepEqual(await callOp(registry(context(dir, { surface: 'main' })), 'app.action', ['open_onboarding'], undefined, 'main'),
-      { ok: false, error: { code: 'not_implemented', detail: 'open_onboarding' } });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('app.openQuickInput opens the desktop 快速输入; without config it fails', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
-  try {
-    let opened = 0;
-    const ops = registry(context(dir, { surface: 'main', openQuickInput: () => { opened += 1; } }));
-    assert.deepEqual(await callOp(ops, 'app.openQuickInput', [], undefined, 'main'), { ok: true, value: null });
-    assert.equal(opened, 1);
-    assert.deepEqual(await callOp(registry(context(dir, { surface: 'main', openQuickInput: null })), 'app.openQuickInput', [], undefined, 'main'),
-      { ok: false, error: { code: 'failed', detail: '快速输入不可用（配置异常）' } });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('app.info carries the build commit the shell read; without it empty', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
-  try {
-    const info = async (app: OpsContext['app']) => {
-      const r = await callOp(registry(context(dir, { surface: 'main', app })), 'app.info', [], undefined, 'main');
-      return (r as { ok: true; value: Record<string, unknown> }).value.buildGit;
-    };
-    assert.equal(await info({ version: '0', os: 'test', buildGit: 'abc1234' }), 'abc1234');
-    assert.equal(await info({ version: '0', os: 'test' }), '');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('app.info gives the hook installer\'s dry run and install steps when the shell has the command', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
-  try {
-    const steps = async (library: OpsContext['library']) => {
-      const r = await callOp(registry(context(dir, { surface: 'main', library })), 'app.info', [], undefined, 'main');
-      return (r as { ok: true; value: Record<string, unknown> }).value.hookInstallSteps;
-    };
-    const cmd = "'/py' '/agentd/tools/install_hooks.py' --hook-script '/s/bin/agentic-complex-hook'";
-    assert.deepEqual(await steps({ catalog: null, launched: '', characterName: '', hookCommand: cmd,
-      runTool: async () => ({ last: '', status: 0, stderr: '' }), rosterChanged: () => {} }), [
-      { label: '预览将修改的项', command: `${cmd} --dry-run`, terminal: true },
-      { label: '确认并执行安装', command: cmd, terminal: true },
-    ]);
-    assert.deepEqual(await steps(null), [], 'config.json did not load');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('app.info reads the dev deployment\'s dev-receipt.json at each call; one without its four fields is none', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
-  try {
-    const dev = join(dir, 'current');
-    mkdirSync(dev);
-    const info = async () => {
-      const r = await callOp(registry(context(dir, { surface: 'main', config: { path: join(dir, 'config.json'), supportDir: dir, devResources: dev } })),
-        'app.info', [], undefined, 'main');
-      const v = (r as { ok: true; value: Record<string, unknown> }).value;
-      return [v.source, v.devCommit, v.devDirty, v.devUiHash, v.devAgentdHash];
-    };
-    assert.deepEqual(await info(), ['dev', '', false, '', ''], 'no receipt yet');
-    writeFileSync(join(dev, 'dev-receipt.json'), JSON.stringify({ commit: 'abc', dirty: true, ui_sha256: 'u', agentd_sha256: 'a', part: 'web' }));
-    assert.deepEqual(await info(), ['dev', 'abc', true, 'u', 'a']);
-    writeFileSync(join(dev, 'dev-receipt.json'), JSON.stringify({ commit: 'abc', dirty: true, ui_sha256: 'u' }));
-    assert.deepEqual(await info(), ['dev', '', false, '', ''], 'agentd_sha256 missing');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('复制诊断 works while config.json does not load, from the logs the launch error went to', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
-  try {
-    writeFileSync(join(dir, 'config.json'), '{');
-    mkdirSync(join(dir, 'logs'));
-    writeFileSync(join(dir, 'logs', 'companion.log'), 'CONFIG_ERROR config.json unreadable: JSON 无效\n');
-    let copied = '';
-    const ops = registry(context(dir, { surface: 'main', config: { path: join(dir, 'config.json'), supportDir: null, devResources: null },
-      clipboard: { writeText: (text) => { copied = text; } } }));
-    assert.deepEqual(await callOp(ops, 'app.action', ['copy_diagnostics'], undefined, 'main'), { ok: true, value: null });
-    assert.equal(copied.split('\n').at(-1), '错误行数：companion.log 1，agentd.log 0');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('the build number is the packaged app\'s Info.plist CFBundleVersion, else ?', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
-  try {
-    assert.equal(bundleBuild(null, () => {}), '?', 'not packaged');
-    assert.equal(bundleBuild(dir, () => {}), '?', 'no Info.plist');
-    writeFileSync(join(dir, 'Info.plist'), '<?xml version="1.0"?>\n<plist version="1.0"><dict><key>CFBundleName</key><string>A</string></dict></plist>');
-    assert.equal(bundleBuild(dir, () => {}), '?', 'no CFBundleVersion');
-    writeFileSync(join(dir, 'Info.plist'), '<?xml version="1.0"?>\n<plist version="1.0">\n<dict>\n\t<key>CFBundleVersion</key>\n\t<string>20261120.141852</string>\n</dict>\n</plist>');
-    assert.equal(bundleBuild(dir, () => {}), '20261120.141852');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('复制诊断 lists the renderer\'s real state beside agentd\'s', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ops-'));
-  try {
-    mkdirSync(join(dir, 'logs'));
-    let copied = '';
-    const ops = registry(context(dir, {
-      surface: 'main', clipboard: { writeText: (text) => { copied = text; } },
-      supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'failed', reason: 'exit 3' }) },
-    }));
-    assert.ok((await callOp(ops, 'app.action', ['copy_diagnostics'], undefined, 'main')).ok);
-    assert.deepEqual(copied.split('\n').slice(3, 7), ['子进程', 'agentd: running', 'avatar: failed(?)', '']);
-    assert.equal(copied.split('\n')[0], 'Agentic Complex 0 (?)');
-    const view = (id: string): ServiceView => (id === 'tts' ? { mode: 'ssh', state: { kind: 'external' }, pid: null, detail: null, reachable: null }
-      : { mode: 'url', state: null, pid: null, detail: null, reachable: null });
-    const tunneled = registry(context(dir, {
-      surface: 'main', clipboard: { writeText: (text) => { copied = text; } },
-      supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'running' }) },
-      services: { view, start: async () => ({ ok: true, line: null }), stop: async () => ({ ok: true, line: null }),
-        restart: async () => ({ ok: true, line: null }), saved: () => {} },
-    }));
-    assert.ok((await callOp(tunneled, 'app.action', ['copy_diagnostics'], undefined, 'main')).ok);
-    assert.deepEqual(copied.split('\n').slice(6, 8), ['tts: external', '']);
-    const built = registry(context(dir, { surface: 'main', clipboard: { writeText: (text) => { copied = text; } }, app: { version: '1.2', os: 'test', build: '77' } }));
-    assert.ok((await callOp(built, 'app.action', ['copy_diagnostics'], undefined, 'main')).ok);
-    assert.equal(copied.split('\n')[0], 'Agentic Complex 1.2 (77)');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

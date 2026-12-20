@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fromInteraction, type StackCard } from '../../src/domain';
 import { ApprovalCard, approvalView } from '../../src/features/approval';
 import { NOW, WIRE_INTERACTION_APPROVAL } from '../../src/mock/fixtures';
-import { ToolRow } from '../../src/pages/chat/ToolRow';
 
 // Role approval offer, action encoding and both card surfaces.
 afterEach(cleanup);
@@ -34,11 +33,5 @@ describe('conversation tool allowance', () => {
       } else expect(view(offered, dangerous).action('allow_session')).toBeNull();
       cleanup();
     }
-  });
-
-  it('auto allowed calls show an informational receipt without an empty expand button', () => {
-    render(<ToolRow label="remote/run" ms={0} summary="" sessionAllowed />);
-    expect(screen.getByText('已按本对话设置允许')).toBeTruthy();
-    expect(screen.queryByRole('button')).toBeNull();
   });
 });

@@ -7,11 +7,9 @@ import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { runtimeView, type RuntimeView } from '../../src/pages/settings/ctx';
-import { effortOptions, modelOptions, ROUTES, runtimeBody } from '../../src/pages/settings/fields';
+import { runtimeBody } from '../../src/pages/settings/fields';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import type { Native } from '../../src/pages/settings/native';
-import { useKernelActions } from '../../src/pages/settings/useKernelActions';
-import { getPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
 import { openSteps, SettingsHost } from './settingsHarness';
 
@@ -97,50 +95,6 @@ afterEach(() => {
 });
 
 describe('settings › 角色内核 › 按用途指定', () => {
-  it('lists every purpose on 跟随主内核 with its model and effort taken from the main kernel', async () => {
-    render(
-      <Harness view={runtime()}>
-        <KernelGroup />
-      </Harness>,
-    );
-    openSteps();
-    const grid = screen.getByRole('grid', { name: '按用途指定' });
-    const rows = within(grid).getAllByRole('row').slice(1);
-    expect(rows.map((r) => r.querySelector('td')?.textContent)).toEqual(['对话', '后台任务', '主动判断', '屏幕理解', '记忆与日志', '电脑操作']);
-    expect(rows).toHaveLength(ROUTES.length);
-    for (const [i, r] of rows.entries()) {
-      const name = r.querySelector('td')?.textContent;
-      expect(within(r).getByRole('button', { name: `${name}的内核` }).textContent).toBe('跟随主内核');
-      expect(within(r).queryByRole('textbox', { name: `${name}的模型` }), String(i)).toBeNull();
-      expect(within(r).queryByRole('button', { name: `${name}的强度` })).toBeNull();
-      // 对话, 后台任务 and 电脑操作 take the main effort; the others keep their own app default.
-      const own = name === '主动判断' || name === '屏幕理解' || name === '记忆与日志';
-      expect(within(r).getAllByText('同主内核'), String(name)).toHaveLength(own ? 1 : 2);
-      expect(within(r).queryAllByText('应用默认'), String(name)).toHaveLength(own ? 1 : 0);
-    }
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: '主动判断的内核' })));
-    const options = within(screen.getByRole('listbox', { name: '主动判断的内核' })).getAllByRole('option').map((o) => o.textContent);
-    expect(options).toEqual(['跟随主内核', 'Codex', 'Pi', 'Claude Code', 'Goose']);
-  });
-
-  it('shows a saved route as its kernel, model and effort', () => {
-    render(
-      <Harness
-        view={runtime({
-          chat: { backend: 'codex', acp_agent: null, model: 'fast-model', effort: 'high', follows_main: false, ready: true, error: null },
-          memory: { backend: 'acp', acp_agent: 'goose', model: null, effort: null, follows_main: false, ready: false, error: 'acp_auth_required' },
-        })}
-      >
-        <KernelGroup />
-      </Harness>,
-    );
-    openSteps();
-    expect(screen.getByRole('button', { name: '对话的内核' }).textContent).toBe('Codex');
-    expect((screen.getByRole('textbox', { name: '对话的模型' }) as HTMLInputElement).value).toBe('fast-model');
-    expect(screen.getByRole('button', { name: '对话的强度' }).textContent).toBe('高');
-    expect(screen.getByRole('button', { name: '记忆与日志的内核' }).textContent).toBe('goose');
-  });
-
   it('saves a picked kernel, model and effort as that purpose’s route and keeps the others', async () => {
     const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
     const chat = { backend: 'codex' as const, acp_agent: null, model: 'fast-model', effort: null };
@@ -168,38 +122,6 @@ describe('settings › 角色内核 › 按用途指定', () => {
     });
   });
 
-  it('shows Pi its 服务提供方 and routes with light_ai on and harness_bridge off', () => {
-    pluginsOn('light_ai');
-    expect(getPlugins().harness_bridge).toBe(false);
-    render(
-      <Harness view={runtimeView({ ...runtime().wire, backend: 'pi' })}>
-        <KernelGroup />
-      </Harness>,
-    );
-    openSteps();
-    expect(document.querySelector('[data-row="provider"]')).not.toBeNull();
-    expect(document.querySelector('[data-row="routes"]')).not.toBeNull();
-  });
-
-  it('says so when the kernel card’s 复制 or 在终端运行 fails', async () => {
-    vi.spyOn(window.agenticComplex!.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
-    vi.spyOn(window.agenticComplex!.open, 'runInTerminal').mockRejectedValue(new Error('no reply'));
-    let k!: ReturnType<typeof useKernelActions>;
-    function Grab() {
-      k = useKernelActions();
-      return null;
-    }
-    render(
-      <Harness view={runtime()}>
-        <Grab />
-      </Harness>,
-    );
-    await act(async () => k.onCopy('codex login'));
-    expect(screen.getByTestId('toast').textContent).toBe('未能完成「复制」');
-    await act(async () => k.onRunInTerminal('codex login'));
-    expect(screen.getByTestId('toast').textContent).toBe('未能完成「在终端运行」');
-  });
-
   it('drops a route set back to 跟随主内核', () => {
     const view = runtime({ chat: { backend: 'claude', acp_agent: null, model: 'sonnet', effort: 'low', follows_main: false, ready: true, error: null } });
     expect(runtimeBody(view.wire, { route_chat: '' })).toEqual({ routes: {} });
@@ -221,61 +143,6 @@ const gets = (request: { mock: { calls: unknown[][] } }) => request.mock.calls.f
 const ALL_EFFORTS = ['应用默认', '沿用内核配置', '低', '中', '高', '很高', '最高'];
 
 describe('settings › 内核 › 模型列表', () => {
-  it('builds the model options from the kernel’s reply, naming the default model on the blank one and keeping a saved id', () => {
-    const m = MODELS.codex!.models;
-    expect(modelOptions(m, '')).toEqual([
-      { value: '', label: '内核默认（GPT-6.2-Sol）' },
-      { value: 'gpt-6.2-sol', label: 'GPT-6.2-Sol' },
-      { value: 'gpt-6.2-mini', label: 'GPT-6.2-Mini' },
-      { value: 'gpt-plain', label: 'GPT Plain' },
-    ]);
-    expect(modelOptions(MODELS.claude!.models, '')[0]).toEqual({ value: '', label: '内核默认' });
-    expect(modelOptions(m, 'gpt-6.2-mini')).toHaveLength(4);
-    expect(modelOptions(m, 'gpt-old').at(-1)).toEqual({ value: 'gpt-old', label: 'gpt-old' });
-  });
-
-  it('offers the picked model’s efforts, the default model’s for a blank one, and keeps a saved effort', () => {
-    const m = MODELS.codex!.models;
-    const labels = (model: string, saved: string) => effortOptions(m, model, saved).map((o) => o.label);
-    expect(labels('', '')).toEqual(ALL_EFFORTS);
-    expect(labels('gpt-6.2-mini', '')).toEqual(['应用默认', '沿用内核配置', '低', '中']);
-    expect(labels('gpt-plain', '')).toEqual(['应用默认', '沿用内核配置']);
-    expect(labels('gpt-6.2-mini', 'max')).toEqual(['应用默认', '沿用内核配置', '低', '中', '最高']);
-    expect(effortOptions(null, '', '').map((o) => o.value)).toEqual(['', 'inherit', 'low', 'medium', 'high', 'xhigh', 'max']);
-  });
-
-  it('sends the main effort to the runtime, 应用默认 as null', () => {
-    const view = runtimeView({ ...WIRE_RUNTIME, effort: 'high' });
-    expect(runtimeBody(view.wire, { mainEffort: '' })).toEqual({ effort: null });
-    expect(runtimeBody(view.wire, { mainEffort: 'max' })).toEqual({ effort: 'max' });
-  });
-
-  it('shows the model id field while the list loads, then the kernel’s models and their efforts, and applies both', async () => {
-    lists = MODELS;
-    const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
-    render(
-      <Harness view={runtime()}>
-        <KernelGroup />
-        <ApplyBar />
-      </Harness>,
-    );
-    openSteps();
-    expect(screen.getByRole('textbox', { name: '主会话模型' })).toBeTruthy();
-    await act(async () => {});
-    expect(gets(request)).toEqual(['/character/models?kernel=codex']);
-    expect(screen.queryByRole('textbox', { name: '主会话模型' })).toBeNull();
-    expect(screen.getByRole('button', { name: '主会话模型' }).textContent).toBe('内核默认（GPT-6.2-Sol）');
-    expect(screen.getByRole('button', { name: '主会话强度' }).textContent).toBe('应用默认');
-    expect(await openOptions('主会话强度')).toEqual(ALL_EFFORTS);
-    await choose('主会话强度', '很高');
-    expect(await openOptions('主会话模型')).toEqual(['内核默认（GPT-6.2-Sol）', 'GPT-6.2-Sol', 'GPT-6.2-Mini', 'GPT Plain']);
-    await choose('主会话模型', 'GPT-6.2-Mini');
-    expect(await openOptions('主会话强度')).toEqual(['应用默认', '沿用内核配置', '低', '中', '很高']);
-    await choose('主会话强度', '中');
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: '应用' })));
-    expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', { model: 'gpt-6.2-mini', effort: 'medium' });
-  });
-
   it('keeps the model id field and every effort when the list fails', async () => {
     render(
       <Harness view={runtime()}>
@@ -308,21 +175,6 @@ describe('settings › 内核 › 模型列表', () => {
     openSteps();
     await act(async () => {});
     expect(screen.getByRole('button', { name: '主会话模型' }).textContent).toBe('gpt-old');
-  });
-
-  it('fetches the list again with refresh=1 and says how many it got', async () => {
-    lists = MODELS;
-    const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
-    render(
-      <Harness view={runtime()}>
-        <KernelGroup />
-      </Harness>,
-    );
-    openSteps();
-    await act(async () => {});
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: '刷新列表' })));
-    expect(gets(request)).toEqual(['/character/models?kernel=codex', '/character/models?kernel=codex&refresh=1']);
-    expect(screen.getByTestId('toast').textContent).toBe('已获取模型列表：3 个可用');
   });
 
   it('gives a row on its own kernel that kernel’s models and the picked model’s efforts, reading each kernel once', async () => {

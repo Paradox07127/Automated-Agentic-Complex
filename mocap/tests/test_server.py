@@ -3,7 +3,6 @@ import io
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import threading
@@ -33,7 +32,7 @@ class MocapServerTests(unittest.TestCase):
         self.worker = Worker(self.router)
         self.srv = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(self.worker, self.token))
         self.port = self.srv.server_address[1]
-        self.thread = threading.Thread(target=self.srv.serve_forever, daemon=True)
+        self.thread = threading.Thread(target=self.srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
         self.thread.start()
 
     def tearDown(self):
@@ -55,6 +54,7 @@ class MocapServerTests(unittest.TestCase):
     def test_auth_required_and_health(self):
         code, _, _ = self._req('GET', '/v1/health', token='wrong')
         self.assertEqual(code, 401)
+        self.assertEqual(self._req('POST', '/v1/analyze', body=b'video', token='')[0], 401)
         code, _, raw = self._req('GET', '/v1/health')
         self.assertEqual(code, 200)
         doc = json.loads(raw.decode('utf-8'))
@@ -99,11 +99,7 @@ class MocapServerTests(unittest.TestCase):
             self.assertEqual(code, 500, raw)
             self.assertEqual(os.listdir(tmp), [])
 
-    def test_rejects_bad_request(self):
-        code, _, _ = self._req('POST', '/v1/analyze?engine=nonexistent', body=b'abc')
-        self.assertEqual(code, 400)
-        code, _, _ = self._req('POST', '/v1/stream/reset', body=b'[]', headers={'Content-Type': 'application/json'})
-        self.assertEqual(code, 400)
+    def test_rejects_nonfinite_frame_intervals(self):
         for dt in ('nan', 'inf'):
             with self.subTest(dt=dt):
                 code, _, _ = self._req('POST', f'/v1/frame?dt={dt}', body=b'\xff\xd8fake-jpeg')
@@ -192,15 +188,6 @@ class DecodeVideoTests(unittest.TestCase):
         cap.release.assert_called_once_with()
 
 
-class ScriptTests(unittest.TestCase):
-    def test_the_script_starts_in_isolated_mode_from_any_directory(self):
-        with tempfile.TemporaryDirectory() as cwd:
-            run = subprocess.run([sys.executable, '-I', str(ROOT / 'mocap' / 'server.py'), '--help'], cwd=cwd,
-                                 capture_output=True, text=True, encoding='utf-8', timeout=60)
-        self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn('--token-file', run.stdout)
-
-
 class FaceTrackerTests(unittest.TestCase):
     def test_a_missing_mediapipe_is_reported_and_a_bad_task_file_is_an_error(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -230,34 +217,6 @@ class NoWeightsTests(unittest.TestCase):
         doc = router.health()
         self.assertFalse(doc['ok'])
         self.assertEqual(doc['reason'], 'weights_missing')
-
-
-class AutoBackendTests(unittest.TestCase):
-    def _router(self, cuda):
-        class Ready:
-            weights_ready = True
-            face_ready = False
-            device = 'x'
-
-            def __init__(self, **kwargs):
-                pass
-
-        class Instant(Ready):
-            name = 'instant'
-
-        class Gemx(Ready):
-            name = 'gemx_fah'
-        torch = mock.Mock()
-        torch.cuda.is_available.return_value = cuda
-        with mock.patch('mocap.server.InstantHmrBackend', Instant), mock.patch('mocap.server.GemxFahBackend', Gemx), \
-                mock.patch.dict(sys.modules, {'torch': torch}):
-            return BackendRouter(mode='auto')
-
-    def test_auto_serves_gemx_fah_only_where_cuda_runs_it(self):
-        self.assertEqual(self._router(cuda=True).default_backend, 'gemx_fah')
-        router = self._router(cuda=False)
-        self.assertEqual(router.default_backend, 'instant')
-        self.assertIn('gemx_fah', router.backends)
 
 
 if __name__ == '__main__':

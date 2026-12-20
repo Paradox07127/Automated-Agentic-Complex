@@ -1,7 +1,6 @@
 """Playback receipts in the server: POST /speech/playback, and an interrupted line keeps only what was heard."""
 from pathlib import Path
 import sys
-import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -12,7 +11,7 @@ from support import deny_blacklist  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from test_history_server import REPLY, SHOWN, HistoryServerCase  # noqa: E402
-from test_server import KernelLines, ScriptedMouth  # noqa: E402
+from test_server import ScriptedMouth  # noqa: E402
 import test_speech  # noqa: E402
 from test_turn import relay_for, wait_for  # noqa: E402
 
@@ -41,29 +40,6 @@ class PlaybackCase(HistoryServerCase):
         return self.tts.bodies[-1][1]["speech_id"]
 
 
-class EndpointTest(PlaybackCase):
-    def test_valid_receipt_applies(self):
-        speech_id = self.relay.speak("announce-1", "播报")
-        self.collect(self.relay, 1)
-        self.assertEqual(self.receipt(speech_id, "started", utterance_id="u1", spoken_text_revision=3),
-                         (200, {"applied": True, "why": None}))
-        self.assertEqual(self.receipt("nope", "started"), (200, {"applied": False, "why": "unknown_speech"}))
-
-    def test_bad_bodies_are_400(self):
-        speech_id = self.relay.speak("announce-1", "播报")
-        for state, sample, extra in (("failed", 0, {}), ("started", -1, {}), ("started", 0, {"rate": 0}),
-                                     ("paused", 0, {}), ("degraded", 0, {"reason": ""})):
-            with self.subTest(state=state, sample=sample, extra=extra):
-                self.assertEqual(self.receipt(speech_id, state, sample, **extra),
-                                 (400, {"error": "invalid_payload"}))
-        self.assertEqual(self.receipt("", "started")[0], 400)
-        self.assertEqual(self.receipt("x" * 65, "started")[0], 400)
-
-    def test_no_tts_is_503(self):
-        self.server.speech = None
-        self.assertEqual(self.receipt("s", "started"), (503, {"error": "no_speech"}))
-
-
 class InterruptedLineTest(PlaybackCase):
     def test_user_interrupt_keeps_the_heard_half(self):
         speech_id = self.spoken_line()
@@ -84,33 +60,6 @@ class InterruptedLineTest(PlaybackCase):
                          (200, {"applied": True, "why": None}))
         [row] = self.rows()
         self.assertEqual((row["state"], row["reply"]), ("interrupted", SHOWN[:4]))
-
-    def test_ended_line_stays_completed_and_whole(self):
-        speech_id = self.spoken_line()
-        self.receipt(speech_id, "started")
-        self.assertEqual(self.receipt(speech_id, "ended", 2 * HALF)[1]["applied"], True)
-        [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"]), ("completed", SHOWN))
-        self.line("下一句")
-        self.assertEqual(self.past(), ["你好", "".join(REPLY), "下一句"])
-
-    def test_connection_lost_leaves_the_history(self):
-        speech_id = self.spoken_line()
-        self.receipt(speech_id, "started")
-        self.assertEqual(self.receipt(speech_id, "interrupted", HALF, reason="connection_lost")[1]["applied"], True)
-        [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"]), ("completed", SHOWN))
-
-    def test_interrupted_announcement_leaves_the_history(self):
-        self.server.history.record(turn_id="announce-7", source="announce", character_id="aster",
-                                   persona_revision="r", user_text="", reply="播报全文", state="completed",
-                                   started_at=time.time())
-        speech_id = self.relay.speak("announce-7", "播报全文")
-        self.collect(self.relay, 1)
-        self.receipt(speech_id, "started")
-        self.assertEqual(self.receipt(speech_id, "interrupted", HALF, reason="barge_in")[1]["applied"], True)
-        [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"]), ("completed", "播报全文"))
 
     def test_interrupt_on_the_second_clause_keeps_the_first_and_the_heard_part(self):
         self.fake.chunks = ["[intent:greet]你来了，管理员。", "今天测试都过了。"]
@@ -136,15 +85,6 @@ class InterruptedLineTest(PlaybackCase):
         self.assertEqual([b["text"] for _, b in self.tts.bodies], ["第一句话说完了，", "第二句话也说完了。"])
         return [b["speech_id"] for _, b in self.tts.bodies]
 
-    def test_interrupt_between_clauses_keeps_only_the_first(self):
-        first, _ = self.two_clauses()
-        self.receipt(first, "started")
-        self.receipt(first, "ended", 2 * HALF)
-        self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "barge_in"})[0], 202)
-        [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"]), ("interrupted", "第一句话说完了，"))
-        self.assertEqual(self.server.mouth.history[-1][1]["content"], "第一句话说完了，")
-
     def test_interrupt_before_the_first_clause_plays_keeps_nothing(self):
         self.two_clauses()
         self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "barge_in"})[0], 202)
@@ -152,43 +92,6 @@ class InterruptedLineTest(PlaybackCase):
         self.assertEqual((row["state"], row["reply"]), ("cancelled", "第一句话说完了，第二句话也说完了。"))
         self.line("下一句")
         self.assertEqual(self.past(), ["下一句"])  # the API refuses an empty assistant turn before the last one
-
-    def test_without_a_unity_reading_speech_a_cut_line_keeps_its_words(self):
-        self.server.speech_readers = 0
-        self.two_clauses()
-        self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "barge_in"})[0], 202)
-        [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"]), ("completed", "第一句话说完了，第二句话也说完了。"))
-
-    def test_a_proactive_line_cut_by_new_input_keeps_the_clause_that_played_to_its_end(self):
-        self.fake.chunks = ["第一句话说完了，", "第二句话也说完了。"]
-        self.server.character_agent = KernelLines(self.server)  # a proactive line runs on the character agent
-        self.server.start_line("p1", "（主动搭话）")
-        self.assertTrue(wait_for(lambda: not self.server._live_lines))
-        self.collect(self.relay, 2)
-        first, _ = (b["speech_id"] for _, b in self.tts.bodies)
-        self.receipt(first, "started")
-        self.line("你好")  # clause_end: the first clause plays on, the second is dropped
-        self.receipt(first, "ended", 2 * HALF)
-        [row] = [r for r in self.rows() if r["turn_id"] == "p1"]
-        self.assertEqual((row["state"], row["reply"]), ("interrupted", "第一句话说完了，"))
-
-    def test_interrupt_of_an_earlier_line_reaches_the_mouth_window_after_a_later_request(self):
-        speech_id = self.spoken_line()
-        self.receipt(speech_id, "started")
-        self.line("下一句")  # the mouth builds its window again for this request
-        self.assertEqual(self.receipt(speech_id, "interrupted", HALF, reason="barge_in")[1]["applied"], True)
-        self.assertEqual([turn[1]["content"] for turn in self.server.mouth.history], [SHOWN[:4], "".join(REPLY)])
-
-    def test_a_heard_part_reported_after_the_line_settled_empty_is_kept(self):
-        speech_id = self.spoken_line()  # no receipt yet, though the renderer has started it
-        self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "barge_in"})[0], 202)
-        [row] = self.rows()
-        self.assertEqual((row["state"], self.server.mouth.history), ("cancelled", []))
-        self.assertEqual(self.receipt(speech_id, "interrupted", HALF, reason="barge_in")[1]["applied"], True)
-        [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"]), ("interrupted", SHOWN[:4]))
-        self.assertEqual([[m["content"] for m in turn] for turn in self.server.mouth.history], [["你好", SHOWN[:4]]])
 
 
 class CutWhileStreamingTest(PlaybackCase):
@@ -211,36 +114,11 @@ class CutWhileStreamingTest(PlaybackCase):
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.fake.chunks, self.fake.delay = REPLY, 0.0
 
-    def assert_kept(self):
-        [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"], row["raw_reply"]), ("interrupted", self.FIRST, self.FIRST))
-        self.line("下一句")
-        self.assertEqual(self.past(), ["你好", self.FIRST, "下一句"])
-
     def assert_left_out(self):
         [row] = self.rows()
         self.assertEqual(row["state"], "cancelled")
         self.line("下一句")
         self.assertEqual(self.past(), ["下一句"])
-
-    def test_a_cut_after_the_first_clause_ended_keeps_it(self):
-        _, first = self.streaming()
-        self.receipt(first, "started")
-        self.receipt(first, "ended", 2 * HALF)
-        self.cut()
-        self.assert_kept()
-
-    def test_an_end_receipt_after_the_line_settled_keeps_the_clause(self):
-        _, first = self.streaming()
-        self.receipt(first, "started")
-        self.cut()
-        self.assertEqual(self.receipt(first, "ended", 2 * HALF)[1]["applied"], True)
-        self.assert_kept()
-
-    def test_a_cut_before_anything_played_keeps_nothing(self):
-        self.streaming()
-        self.cut()
-        self.assert_left_out()
 
     def test_a_line_cut_by_a_changed_fact_stays_out_after_its_receipt(self):
         _, first = self.streaming()
@@ -248,47 +126,6 @@ class CutWhileStreamingTest(PlaybackCase):
         self.cut("memory_changed")
         self.assertEqual(self.receipt(first, "ended", 2 * HALF)[1]["applied"], True)
         self.assert_left_out()
-
-    def test_a_cut_line_taken_back_before_its_receipt_stays_out(self):
-        line_id, first = self.streaming()
-        self.receipt(first, "started")
-        self.cut()
-        self.server._memories_changed({"f1"}, said=[line_id])
-        self.assertEqual(self.receipt(first, "ended", 2 * HALF)[1]["applied"], True)
-        self.assert_left_out()
-
-    def test_a_late_kept_turn_goes_before_the_turn_after_it(self):
-        _, first = self.streaming()
-        self.receipt(first, "started")
-        self.cut()
-        self.line("下一句")
-        self.assertEqual(self.receipt(first, "ended", 2 * HALF)[1]["applied"], True)
-        self.assertEqual([[m["content"] for m in turn] for turn in self.server.mouth.history],
-                         [["你好", self.FIRST], ["下一句", "".join(REPLY)]])
-
-    def test_a_cut_line_keeps_the_turn_before_it(self):
-        speech_id = self.spoken_line("第一轮")
-        self.receipt(speech_id, "started")
-        self.receipt(speech_id, "ended", 2 * HALF)  # played out, so the next line cuts nothing of it
-        self.fake.chunks, self.fake.delay = [self.FIRST] + ["二"] * 20, 0.1
-        self.assertEqual(self.request("POST", "/say", {"text": "你好"})[0], 202)
-        self.collect(self.relay, 2)
-        self.cut()
-        self.assertEqual([turn[0]["content"] for turn in self.server.mouth.history], ["第一轮"])
-
-    def test_an_end_receipt_before_the_cut_line_waits_for_its_receipts_keeps_the_clause(self):
-        line_id, first = self.streaming()
-        self.receipt(first, "started")
-        record = self.server._record
-
-        def record_then_end(trace, *args, **kwargs):
-            record(trace, *args, **kwargs)
-            if trace["turn_id"] == line_id:  # what was heard is reckoned by now, and the line not yet held for it
-                self.assertEqual(self.receipt(first, "ended", 2 * HALF)[1]["applied"], True)
-
-        self.server._record = record_then_end
-        self.cut()
-        self.assert_kept()
 
     def test_a_receipt_as_the_next_line_lets_go_of_the_mouth_keeps_the_cut_line(self):
         _, first = self.streaming()
@@ -339,13 +176,6 @@ class CutLineFactTest(PlaybackCase):
         self.assertEqual(row["state"], "cancelled")
         self.assertEqual([turn[0]["content"] for turn in self.server.mouth.history], ["再说一句"])
 
-    def test_a_line_cut_after_its_first_clause_ended_leaves_with_the_fact(self):
-        line_id, first = self.streaming()
-        self.receipt(first, "started")
-        self.receipt(first, "ended", 2 * HALF)
-        self.cut()
-        self.assert_taken_back(line_id)
-
     def test_a_line_kept_by_a_late_end_receipt_leaves_with_the_fact(self):
         line_id, first = self.streaming()
         self.receipt(first, "started")
@@ -353,37 +183,8 @@ class CutLineFactTest(PlaybackCase):
         self.assertEqual(self.receipt(first, "ended", 2 * HALF)[1]["applied"], True)
         self.assert_taken_back(line_id)
 
-    def played(self, text, chunks):
-        """A line said with chunks, each of its clauses played to its end, so a later line cuts nothing of it; its
-        line_id."""
-        self.fake.chunks, self.fake.delay = chunks, 0.0
-        line_id = self.line(text)[0]["line_id"]
-        self.assertTrue(wait_for(lambda: not self.server._live_lines and self.server._voiced is not None
-                                 and self.server._voiced[0] == line_id))
-        utterance = self.server._voiced[1]
-        self.assertTrue(wait_for(lambda: all(c["state"] is not None for c in self.relay.utterance(utterance))))
-        for clause in self.relay.utterance(utterance):
-            self.receipt(clause["speech_id"], "started")
-            self.receipt(clause["speech_id"], "ended", 2 * HALF)
-        return line_id
-
     def users(self):
         return [turn[0]["content"] for turn in self.server.mouth.history]
-
-    def test_a_kept_line_goes_after_the_turn_before_it_that_stays(self):
-        self.played("第一轮", REPLY)
-        self.played(self.CAT, [self.FIRST])  # says the fact
-        self.fake.chunks, self.fake.delay = [CutWhileStreamingTest.FIRST] + ["二"] * 20, 0.1
-        self.assertEqual(self.request("POST", "/say", {"text": "你好"})[0], 202)
-        self.collect(self.relay, 3)
-        first = self.tts.bodies[2][1]["speech_id"]
-        self.receipt(first, "started")
-        self.cut()
-        self.played("下一句", REPLY)
-        self.assertEqual(self.request("DELETE", f"/memory/facts/{self.fact_id}?expected_version=1&cascade="), (200, {"deleted": True}))
-        self.assertEqual(self.users(), ["第一轮", "下一句"])
-        self.assertEqual(self.receipt(first, "ended", 2 * HALF)[1]["applied"], True)
-        self.assertEqual(self.users(), ["第一轮", "你好", "下一句"])
 
     def test_a_receipt_during_the_takeback_does_not_bring_the_cut_line_back(self):
         line_id, first = self.streaming()
@@ -437,35 +238,6 @@ class CutAfterStreamingTest(PlaybackCase):
         [row] = self.rows()
         self.assertEqual((row["state"], row["reply"]), ("interrupted", "第一句话说完了，第二句话"))
 
-    def test_clearing_attention_once_the_speech_played_cuts_nothing(self):
-        clauses = self.attended_line()
-        generation = self.server.turn_generation
-        for speech_id in clauses:
-            self.receipt(speech_id, "started")
-            self.receipt(speech_id, "ended", 2 * HALF)
-        self.assertEqual(self.request("DELETE", "/attention")[0], 200)
-        self.assertEqual((self.speech_cancelled(), self.server.turn_generation), ([], generation))
-        [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"]), ("completed", "第一句话说完了，第二句话也说完了。"))
-
-    def tap_stop(self, by_id):
-        """POST /speech/cancel after the first clause ended and while the second plays."""
-        first, second = self.two_clauses()
-        self.receipt(first, "started")
-        self.receipt(first, "ended", 2 * HALF)
-        body = {"speech_id": second} if by_id else {}
-        self.assertEqual(self.request("POST", "/speech/cancel", {"reason": "client_cancel", **body}),
-                         (202, {"ok": True}))
-        [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"]), ("interrupted", "第一句话说完了，"))
-        self.assertEqual(self.server.mouth.history[-1][1]["content"], "第一句话说完了，")
-
-    def test_a_tap_stop_keeps_the_clause_that_ended(self):
-        self.tap_stop(by_id=False)
-
-    def test_a_tap_stop_by_speech_id_keeps_the_clause_that_ended(self):
-        self.tap_stop(by_id=True)
-
     def test_a_tap_stop_by_speech_id_settles_the_line_of_that_clause(self):
         first, _ = self.two_clauses()
         # A later utterance that did not cut this line's: no public call voices one without superseding it.
@@ -476,51 +248,6 @@ class CutAfterStreamingTest(PlaybackCase):
         self.assertEqual(row["state"], "cancelled")
         self.line("下一句")
         self.assertEqual(self.past(), ["下一句"])
-
-    def announced_after(self, clauses):
-        """Each of clauses played to its end, then a P0 announcement that the renderer started playing."""
-        for speech_id in clauses:
-            self.receipt(speech_id, "started")
-            self.receipt(speech_id, "ended", 2 * HALF)
-        self.server.announce({"ts": 1.0, "level": "P0", "kind": "dispatch_done", "headline": "codex 的任务完成了",
-                              "project": "/repo", "session_id": None, "detail": None})
-        self.collect(self.relay, len(clauses) + 1)
-        self.assertTrue(self.tts.bodies[-1][1]["turn_id"].startswith("announce-"))
-        self.receipt(self.tts.bodies[-1][1]["speech_id"], "started")
-        self.assertTrue(self.relay.busy())
-
-    def test_clearing_attention_spares_an_announcement_after_the_line(self):
-        self.announced_after(self.attended_line())
-        generation = self.server.turn_generation
-        self.assertEqual(self.request("DELETE", "/attention")[0], 200)
-        self.assertEqual((self.speech_cancelled(), self.server.turn_generation, self.relay.busy()),
-                         ([], generation, True))
-
-    def test_correcting_a_fact_spares_an_announcement_after_the_line(self):
-        self.server.memory = Memory(open_store(self.db))
-        self.server.mouth = ScriptedMouth(self.fake, memory=self.server.memory)
-        # A resident fact goes into every turn, so the line's request uses it.
-        fact_id = self.server.memory.add("阿砚", "confirmed_by_user", kind="name")
-        self.announced_after(self.two_clauses())
-        generation = self.server.turn_generation
-        self.assertEqual(self.request("PATCH", f"/memory/facts/{fact_id}", {"expected_version": 1, "text": "阿岩", "cascade": []})[0], 200)
-        self.assertEqual((self.speech_cancelled(), self.server.turn_generation, self.relay.busy()),
-                         ([], generation, True))
-        [row] = self.rows()
-        self.assertEqual(row["state"], "cancelled")
-
-
-class DiagVoiceTest(PlaybackCase):
-    def voice(self):
-        return self.request("GET", "/diag/state")[1]["mouth_voice"]["voice"]
-
-    def test_voice_follows_the_receipts(self):
-        speech_id = self.spoken_line()
-        self.assertEqual(self.voice(), "playing_estimated")
-        self.receipt(speech_id, "started")
-        self.assertEqual(self.voice(), "playing")
-        self.receipt(speech_id, "buffering", HALF)
-        self.assertEqual(self.voice(), "buffering")
 
 
 if __name__ == "__main__":

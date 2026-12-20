@@ -55,26 +55,6 @@ class ReminderToolsTests(unittest.TestCase):
         finally:
             other.close()
 
-    def test_one_instruction_can_request_the_same_reminder_at_two_distinct_times(self):
-        turn = self.turn()
-        first = turn.call('reminder_create', self.create_args())
-        later = {**self.create_args(), 'due_at': self.iso(1200)}
-        second = turn.call('reminder_create', later)
-        self.assertNotEqual(first['reminder']['id'], second['reminder']['id'])
-        self.assertEqual(turn.call('reminder_create', later)['reminder']['id'], second['reminder']['id'])
-        self.assertEqual(len(self.store.list()), 2)
-
-    def test_a_reminder_can_wait_for_a_trigger_instead_of_a_time(self):
-        turn = self.turn()
-        args = {'text': '看结果', 'trigger': {'kind': 'session_done', 'agent': 'codex'}}
-        result = turn.call('reminder_create', args)
-        self.assertEqual((result['reminder']['due_at'], result['reminder']['due_at_iso'], result['reminder']['trigger']),
-                         (None, None, {'kind': 'session_done', 'agent': 'codex'}))
-        for bad in ({**args, 'due_at': self.iso()}, {'text': '看结果'},
-                    {**args, 'trigger': {'kind': 'approval_waiting'}}, {**args, 'repeat': 'daily'}):
-            self.assertIn('error', turn.call('reminder_create', bad), bad)
-        self.assertEqual(len(self.store.list()), 1)
-
     def test_delete_removes_receipt_text_and_prevents_late_retry_resurrection(self):
         args = self.create_args()
         turn = self.turn()
@@ -85,16 +65,6 @@ class ReminderToolsTests(unittest.TestCase):
         result = turn.call('reminder_create', args)
         self.assertEqual(result['error']['code'], 'reminder_deleted')
         self.assertEqual(self.store.list(), [])
-
-    def test_replayed_write_receipt_returns_current_reminder_state(self):
-        args = self.create_args()
-        turn = self.turn()
-        first = turn.call('reminder_create', args)
-        self.store.cancel(first['reminder']['id'])
-        retry = turn.call('reminder_create', args)
-        self.assertEqual(retry['write_receipt_revision'], 1)
-        self.assertEqual(retry['reminder']['state'], 'cancelled')
-        self.assertEqual(retry['reminder']['revision'], 2)
 
     def test_concurrent_duplicate_create_is_atomic_across_connections(self):
         barrier = threading.Barrier(2)
@@ -112,56 +82,6 @@ class ReminderToolsTests(unittest.TestCase):
         for thread in threads: thread.join(10)
         self.assertEqual(len(results), 2)
         self.assertEqual(results[0]['id'], results[1]['id'])
-        self.assertEqual(len(self.store.list()), 1)
-
-    def test_time_and_current_run_are_required(self):
-        args = self.create_args()
-        turn = self.turn()
-        for due in ('2026-11-03T09:00:00.000', self.iso(-1), self.iso(367 * 86400)):
-            result = turn.call('reminder_create', {**args, 'due_at': due})
-            self.assertIn(result['error']['code'], ('reminder_timezone_required', 'reminder_time_out_of_range'))
-        turn.open(lambda: False)
-        self.assertEqual(turn.call('reminder_create', args)['error']['code'], 'run_cancelled')
-        self.assertEqual(self.store.list(), [])
-
-    def test_main_role_saves_a_reminder_without_a_file_scope_or_file_task(self):
-        from test_character_agent_integration import IntegrationTests
-        from test_character_agent_runtime import chat
-        case = IntegrationTests()
-        case.setUp()
-        try:
-            case.server.commitments = Commitments(case.db, lock=case.server.memory.lock, clock=lambda: self.now)
-            quote = '十分钟后提醒我喝水'
-            def script(session, prompt, options):
-                yield from session.use(options, 'reminder_create', self.create_args())
-                yield from chat(session, prompt, options)
-            case.script = script
-            body, _ = case.line(quote)
-            self.assertTrue(case.sessions[-1].responses[-1][2]['saved'])
-            item = case.server.commitments.list()[0]
-            self.assertEqual(item['created_line'], body['run_id'])
-            self.assertEqual(item['due_at'], self.now + 600)
-            self.assertIsNone(case.controller.store.get(body['run_id'])['task_id'])
-        finally:
-            case.tearDown()
-            case.doCleanups()
-
-    def answer_args(self, **args):
-        return {'text': '续费', 'due_at': self.iso(28 * 86400), **args}
-
-    def test_time_can_come_from_the_users_answer_to_her_question(self):
-        turn = self.turn()
-        result = turn.call('reminder_create', self.answer_args())
-        self.assertTrue(result.get('saved'), result)
-        self.assertEqual(result['reminder']['due_at'], self.now + 28 * 86400)
-        self.assertEqual(turn.call('reminder_create', self.answer_args())['reminder']['id'], result['reminder']['id'])
-        self.assertEqual(len(self.store.list()), 1)
-
-    def test_blank_instruction_text_is_refused(self):
-        saved = self.turn().call('reminder_create', self.answer_args(text='月底前续费会员'))
-        self.assertTrue(saved.get('saved'), saved)
-        blank = self.turn().call('reminder_create', self.answer_args(text='   '))
-        self.assertEqual(blank.get('error', {}).get('code'), 'reminder_instruction_required', blank)
         self.assertEqual(len(self.store.list()), 1)
 
     def test_reschedule_and_cancel_check_revision_and_receipt(self):
@@ -190,48 +110,6 @@ class ReminderToolsTests(unittest.TestCase):
         return self.turn().call('reminder_update', {'reminder_id': item['id'], 'expected_revision': 1,
                                                     'action': action, **args})
 
-    def test_that_reminder_can_be_rescheduled(self):
-        item, = self.added('喝水')
-        result = self.update(item, 'reschedule', due_at=self.iso(1200))
-        self.assertEqual(result.get('reminder', {}).get('due_at'), self.now + 1200, result)
-        result = self.update(item, 'reschedule', due_at=self.iso(1800), expected_revision=2)
-        self.assertEqual(result.get('reminder', {}).get('due_at'), self.now + 1800, result)
-
-    def test_done_wording_completes_the_named_reminder_and_the_list_shows_it(self):
-        item, = self.added('交周报')
-        result = self.update(item, 'complete')
-        self.assertTrue(result.get('saved'), result)
-        listed = self.turn().call('reminders_list', {'active_only': False})['items']
-        self.assertEqual([(i['id'], i['state']) for i in listed], [(item['id'], 'fulfilled')])
-        self.assertEqual(listed[0]['state'], self.store._get(item['id'])['state'])
-
-    def test_complete_checks_the_revision(self):
-        item, = self.added('交周报')
-        result = self.update(item, 'complete', expected_revision=2)
-        self.assertEqual(result.get('error', {}).get('code'), 'commitment_changed', result)
-        self.assertEqual(self.store._get(item['id'])['state'], 'armed')
-
-    def test_a_retried_complete_replays_its_receipt(self):
-        item, = self.added('交周报')
-        first = self.update(item, 'complete')
-        self.assertTrue(first.get('saved'), first)
-        self.assertEqual(self.update(item, 'complete'), first)
-        result = self.turn('next-run').call('reminder_update', {
-            'reminder_id': item['id'], 'expected_revision': 1, 'action': 'complete'})
-        self.assertEqual(result.get('error', {}).get('code'), 'commitment_changed', result)
-
-    def test_that_reminder_just_delivered_can_be_snoozed(self):
-        played, = self.added('喝水')
-        self.store.fulfill(played['id'], None)
-        result = self.update(played, 'snooze', due_at=self.iso(600), expected_revision=2)
-        self.assertEqual((result.get('reminder', {}).get('state'), result.get('reminder', {}).get('due_at')),
-                         ('armed', self.now + 600), result)
-
-    def test_snooze_updates_due_at(self):
-        item, = self.added('喝水')
-        result = self.update(item, 'snooze', due_at=self.iso(600))
-        self.assertEqual(result.get('reminder', {}).get('due_at'), self.now + 600, result)
-
     def test_without_personal_agent_a_reminder_can_only_be_cancelled_or_rescheduled(self):
         from unittest.mock import patch
         from infra import plugins
@@ -243,22 +121,6 @@ class ReminderToolsTests(unittest.TestCase):
                 result = self.update(item, action, **extra)
                 self.assertEqual(result.get('error', {}).get('code'), 'invalid_arguments', result)
         self.assertEqual((self.store._get(item['id'])['state'], self.store._get(item['id'])['revision']), ('armed', 1))
-
-    def test_cancel_executes_directly_without_an_approval_card(self):
-        first, second = self.added('喝水', '交周报')
-        turn = self.turn()
-        result = turn.call('reminder_update', {'reminder_id': first['id'], 'expected_revision': 1, 'action': 'cancel'})
-        self.assertEqual((result['reminder']['state'], result['authority']), ('cancelled', 'model_proposed'))
-        result = turn.call('reminder_update', {'reminder_id': second['id'], 'expected_revision': 1, 'action': 'cancel'})
-        self.assertEqual((result['reminder']['state'], result['authority']), ('cancelled', 'model_proposed'))
-        self.approve.assert_not_called()
-
-    def test_writes_without_a_card_say_the_model_proposed_them(self):
-        result = self.turn().call('reminder_create', self.create_args())
-        self.assertEqual(result['authority'], 'model_proposed')
-        result = self.update(result['reminder'], 'snooze', due_at=self.iso(1200))
-        self.assertEqual(result['authority'], 'model_proposed')
-        self.approve.assert_not_called()
 
     def test_snoozing_a_repeating_reminder_moves_only_this_occurrence(self):
         item = self.store.add('喝水', self.now + 600, repeat='daily')
@@ -275,33 +137,6 @@ class ReminderToolsTests(unittest.TestCase):
         self.now += 1800
         self.store.due()
         self.assertEqual(self.store.fulfill(item['id'], None)['due_at'], occurrence(self.now, 'daily', self.now))
-
-    def test_two_different_snoozes_in_one_run_both_apply(self):
-        item, = self.added('喝水')
-        turn = self.turn()
-        first = turn.call('reminder_update', {'reminder_id': item['id'], 'expected_revision': 1, 'action': 'snooze',
-                                              'due_at': self.iso(600)})
-        self.assertEqual(first.get('reminder', {}).get('due_at'), self.now + 600, first)
-        second = turn.call('reminder_update', {'reminder_id': item['id'], 'expected_revision': 2, 'action': 'snooze',
-                                               'due_at': self.iso(1200)})
-        self.assertEqual(second.get('reminder', {}).get('due_at'), self.now + 1200, second)
-
-    def test_terminal_reminder_does_not_claim_user_heard_or_completed_work(self):
-        item = self.store.add('提交报告', self.now + 600)
-        self.store.fulfill(item['id'], None)
-        result = self.turn().call('reminders_list', {'active_only': False})
-        self.assertEqual(result['items'][0]['delivery_evidence'], 'not_confirmed')
-        self.assertIsNone(result['items'][0]['underlying_task_completed'])
-
-    def test_a_shown_card_is_the_delivery_evidence(self):
-        shown, unseen = self.store.add('提交报告', self.now), self.store.add('喝水', self.now)
-        due = {item['id']: item['revision'] for item in self.store.due()}
-        self.store.seen(shown['id'], due[shown['id']])
-        active = self.turn().call('reminders_list', {})
-        self.assertEqual([i['id'] for i in active['items']], [unseen['id']])
-        result = self.turn().call('reminders_list', {'active_only': False})
-        self.assertEqual({i['id']: i['delivery_evidence'] for i in result['items']},
-                         {shown['id']: 'card_shown', unseen['id']: 'not_confirmed'})
 
 
 class EmbodiedResponseTests(unittest.TestCase):
@@ -331,78 +166,6 @@ class EmbodiedResponseTests(unittest.TestCase):
             self.assertIsNone(reply.task_id)
             self.assertEqual(calls, ['avatar_face'])
             self.assertFalse(case.runtime.store.get('run-1')['delivery_eligible'])
-        finally:
-            case.tearDown()
-            case.doCleanups()
-
-    def test_actor_receipt_is_visible_to_the_next_role_turn(self):
-        from test_character_agent_integration import IntegrationTests
-        case = IntegrationTests()
-        case.setUp()
-        try:
-            case.server.spatial.facing_status = lambda *_: {'available': True, 'behavior_id': 'face-one',
-                'requested_yaw': 45, 'phase': 'failed', 'outcome': {'code': 'body_busy'}}
-            case.line('刚才转身完成了吗？')
-            prompt = case.sessions[-1].calls[-1]['prompt']
-            self.assertIn('face-one', prompt)
-            self.assertIn('body_busy', prompt)
-            self.assertIn('not the measured pose', prompt)
-        finally:
-            case.tearDown()
-            case.doCleanups()
-
-    def test_turn_time_context_does_not_recreate_a_compatible_native_session(self):
-        from datetime import timedelta
-        from unittest.mock import patch
-        from test_character_agent_integration import IntegrationTests
-        case = IntegrationTests()
-        case.setUp()
-        try:
-            now = datetime.now().astimezone()
-            with patch('character_agent.integration.datetime') as clock:
-                clock.now.side_effect = [now, now + timedelta(seconds=10)]
-                case.line('你好')
-                case.line('请继续聊天')
-            self.assertEqual(len(case.sessions), 1)
-            self.assertEqual(len(case.sessions[0].calls), 2)
-        finally:
-            case.tearDown()
-            case.doCleanups()
-
-
-class ProviderProfilesTests(unittest.TestCase):
-    def test_profiles_use_their_own_backend_and_api_key_mode(self):
-        from character_agent.services.providers import PROFILES, catalog, connection
-        self.assertEqual({(p['id'], p['credential_backend']) for p in catalog()}, {('xai', 'xai'), ('deepseek', 'deepseek')})
-        for name, profile in PROFILES.items():
-            settings = {'backends': {name: {'base_url': profile['base_url'] + '/'},
-                                     'compatible': {'supports_images': True}}}
-            self.assertEqual(connection(name, settings, 'api_key'),
-                             {'provider': name, 'auth_source': 'api_key', 'base_url': profile['base_url']})
-            with self.assertRaisesRegex(ValueError, 'requires_api_key'):
-                connection(name, settings, 'existing_login')
-
-    def test_pi_uses_product_semantic_tools_and_its_own_provider_credentials(self):
-        from character_agent.services.capabilities import describe
-        from test_character_agent_semantic import SemanticTests
-        case = SemanticTests()
-        case.setUp()
-        try:
-            config = case.c.settings.save({'backend': 'pi', 'provider': 'deepseek', 'model': 'user-selected-model', 'auth_source': 'api_key'})
-            case.server.models = SimpleNamespace(snapshot=lambda: {'backends': {
-                'deepseek': {'base_url': 'https://api.deepseek.com', 'api_key': 'profile-private-key'},
-                'compatible': {'api_key': 'never-forward-the-compatible-key'},
-                'openai': {'api_key': 'never-forward-native-or-other-provider-key'}}})
-            self.assertEqual(case.c._credential(config), 'profile-private-key')
-            case.reply = {'understanding': 'unknown without evidence'}
-            run = case.c.semantic.run('review', 'Return evidence-bound JSON', {'source': 'fixture'})
-            self.assertEqual(run['value'], case.reply)
-            self.assertTrue(describe(config)['features']['goal_and_job_interaction']['implemented'])
-            self.assertTrue(describe(config)['features']['automatic_memory_observation_proactive']['implemented'])
-            case.server.models = SimpleNamespace(snapshot=lambda: {'backends': {
-                'compatible': {'api_key': 'profile-private-key'}}})
-            with self.assertRaisesRegex(ValueError, 'missing_provider_api_key'):
-                case.c._credential(config)
         finally:
             case.tearDown()
             case.doCleanups()

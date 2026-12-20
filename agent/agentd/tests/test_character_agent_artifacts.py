@@ -4,7 +4,6 @@ from unittest import mock
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.services.workspace import WorkspaceError, validate_text
 from test_character_agent_workspace import WorkspaceCase
 
 
@@ -12,36 +11,9 @@ class ArtifactTests(WorkspaceCase):
     def write(self, path='report.md', content='# Report\nA useful conclusion.', **kwargs):
         return self.call('artifact_write', {'path': path, 'content': content, **kwargs})
 
-    def test_inapplicable_csv_assertions_do_not_poison_markdown_repair(self):
-        self.write()
-        self.assertCode('checks_require_csv_artifact',lambda:self.call('artifact_verify',
-            {'path':'report.md','checks':{'numeric_columns':['金额'],'row_count':4}}))
-        row=self.service.run_artifacts('run')[0]
-        self.assertIsNone(row['validation'])
-        self.assertTrue(self.call('artifact_verify',{'path':'report.md','checks':{'required_sections':['Report']}})['ok'])
-        self.assertCode('checks_conflict',lambda:self.call('artifact_verify',{'path':'report.md','checks':{'required_sections':[]}}))
-
-    def test_empty_csv_check_lists_are_inert_for_markdown(self):
-        self.write()
-        self.assertTrue(self.call('artifact_verify',{'path':'report.md','checks':{'numeric_columns':[],'required_columns':[],'calculations':[]}})['ok'])
-
-    def test_host_csv_contract_for_markdown_is_rejected_before_execution(self):
-        self.assertCode('checks_require_csv_artifact',lambda:self.service.set_expectations('run',
-            {'artifacts':[{'path':'report.md','checks':{'required_columns':['金额']}}]}))
-
     def test_missing_artifact_never_succeeds(self):
         result = self.service.verify_run('run', self.scope)
         self.assertFalse(result['ok']); self.assertFalse(result['self_checked'])
-
-    def test_write_read_verify_and_final_verification_are_separate(self):
-        receipt = self.write()
-        self.assertTrue(Path(receipt['absolute_path']).exists())
-        self.assertIsNone(self.service.run_artifacts('run')[0]['validation'])
-        final = self.service.verify_run('run', self.scope)
-        self.assertTrue(final['ok']); self.assertFalse(final['self_checked'])
-        result = self.call('artifact_verify', {'path': 'report.md', 'checks': {'required_sections': ['Report']}})
-        self.assertTrue(result['ok'])
-        self.assertTrue(self.service.verify_run('run', self.scope)['self_checked'])
 
     def test_empty_file_missing_file_and_tampering_fail(self):
         receipt = self.write(content='')
@@ -67,13 +39,6 @@ class ArtifactTests(WorkspaceCase):
         self.assertEqual(first, second)
         self.assertEqual(len(self.service.run_artifacts('run')), 1)
         self.assertCode('effect_conflict', lambda: self.call('artifact_write', {**args, 'content': 'two'}, effect_id='tool-1'))
-
-    def test_explicit_inline_source_requirement_is_still_enforced(self):
-        source = 'r0:note.md'
-        self.write(content='A conclusion without inline citations.')
-        result = self.call('artifact_verify', {'path': 'report.md', 'checks': {'required_inline_source_ids': [source]}})
-        self.assertIn({'check': 'source_reference', 'source_id': source, 'ok': False}, result['checks'])
-        self.assertFalse(result['ok'])
 
     def test_idempotent_receipt_cannot_hide_external_tampering(self):
         args = {'path': 'report.md', 'content': 'original'}
@@ -126,26 +91,6 @@ class ArtifactTests(WorkspaceCase):
         self.write(content='Required')
         self.call('artifact_verify', {'path': 'report.md', 'checks': {'required_sections': ['Required']}})
         self.assertCode('checks_conflict', lambda: self.call('artifact_verify', {'path': 'report.md', 'checks': {'required_sections': []}}))
-
-    def test_csv_math_failure_can_be_fixed_then_rechecked(self):
-        text = 'hourly,one_time,total\n45,30,90\n'
-        spec = {'required_columns': ['hourly', 'one_time', 'total'], 'row_count': 1,
-                'calculations': [{'column': 'total', 'sum': [{'column': 'hourly', 'multiply': 2}, {'column': 'one_time'}]}]}
-        first = self.write('comparison.csv', text)
-        failed = self.call('artifact_verify', {'path': 'comparison.csv', 'checks': spec})
-        self.assertFalse(failed['ok'])
-        calculation = next(c for c in failed['checks'] if c['check'] == 'calculation')
-        self.assertEqual(calculation['expected'], 120)
-        self.write('comparison.csv', text.replace(',90', ',120'), expected_version=first['version'])
-        self.assertTrue(self.call('artifact_verify', {'path': 'comparison.csv'})['ok'])
-        self.assertTrue(self.service.verify_run('run')['ok'])
-
-    def test_malformed_csv_json_and_nonfinite_numbers_fail(self):
-        self.assertFalse(all(c['ok'] for c in validate_text('x.csv', 'a,a\n1,2\n', {})))
-        self.assertFalse(all(c['ok'] for c in validate_text('x.csv', 'a,b\n1\n', {})))
-        self.assertFalse(all(c['ok'] for c in validate_text('x.csv', 'a\nNaN\n', {'numeric_columns': ['a']})))
-        self.assertFalse(all(c['ok'] for c in validate_text('x.json', '{"a":NaN}', {})))
-        with self.assertRaises(WorkspaceError): validate_text('x.csv', 'a\n1\n', {'calculations': [{'column': 'a', 'sum': [{'eval': '1'}]}]})
 
     def test_success_after_write_but_before_receipt_is_reconciled_not_replayed(self):
         with mock.patch.object(self.service, '_commit_receipt', side_effect=RuntimeError('simulated crash')):

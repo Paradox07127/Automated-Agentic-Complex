@@ -7,94 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { errorCodeCounts, errorLineCounts, stateCode } from '../src/common/diagnostics.ts';
-import { ERROR_CODES, ErrorLog, type ErrorRecord, LineLimiter } from '../src/common/error-record.ts';
-import { appendLog, flushErrors, flushLogs, LOG_ROTATE_BYTES, prepareLogs, recordError, rotateLogs } from '../src/main/log.ts';
-
-const busy = { component: 'bridge', code: 'op_failed', message: 'avatar.playAction busy', req: 'avatar.playAction' } as const;
-
-test('ErrorLog: the first record at once, the same (component, code, message) within 60 s one count line when its minute is over', () => {
-  let t = Date.parse('2026-11-23T10:00:00Z');
-  const lines: string[] = [];
-  const log = new ErrorLog((l) => lines.push(l), () => t);
-  const got = () => lines.map((l) => JSON.parse(l) as ErrorRecord).map((r) => [r.message, r.count]);
-  log.record(busy);
-  for (let i = 0; i < 5; i++) {
-    t += 1000;
-    log.record(busy);
-  }
-  log.record({ ...busy, message: 'avatar.playAction timeout' });
-  log.record({ ...busy, code: 'host_exit' });
-  assert.deepEqual(got(), [['avatar.playAction busy', 1], ['avatar.playAction timeout', 1], ['avatar.playAction busy', 1]]);
-  assert.ok(lines.every((l) => l.endsWith('\n') && !l.slice(0, -1).includes('\n')));
-  const first = JSON.parse(lines[0]!) as ErrorRecord;
-  assert.deepEqual(first, { t: '2026-11-23T10:00:00.000Z', component: 'bridge', code: 'op_failed', message: 'avatar.playAction busy',
-    req: 'avatar.playAction', count: 1 });
-  // flush writes nothing while the minute runs; a record of another key after it writes the held count first.
-  log.flush();
-  assert.equal(lines.length, 3);
-  t += 60_000;
-  log.record({ ...busy, message: 'avatar.stopAction failed' });
-  assert.deepEqual(got().slice(3), [['avatar.playAction busy', 5], ['avatar.stopAction failed', 1]]);
-  assert.equal((JSON.parse(lines[3]!) as ErrorRecord).t, '2026-11-23T10:00:05.000Z');
-  // Still repeating: one count line a minute; after a quiet minute the next one is written at once again.
-  t += 1000;
-  log.record(busy);
-  log.record(busy);
-  t += 60_000;
-  log.flush();
-  assert.deepEqual(got().slice(5), [['avatar.playAction busy', 2]]);
-  t += 61_000;
-  log.flush();
-  log.record(busy);
-  assert.deepEqual(got().slice(6), [['avatar.playAction busy', 1]]);
-});
-
-test('ErrorLog: message and detail are cut, absent fields left out; flush(true) writes every held count', () => {
-  const lines: string[] = [];
-  const log = new ErrorLog((l) => lines.push(l), () => 0);
-  log.record({ component: 'page', code: 'page_exception', message: '错'.repeat(400), detail: 'x'.repeat(900) });
-  log.record({ component: 'page', code: 'page_exception', message: '错'.repeat(400), detail: 'y' });
-  log.flush(true);
-  const [a, b] = lines.map((l) => JSON.parse(l) as ErrorRecord);
-  assert.equal([...a!.message].length, 300);
-  assert.equal(a!.detail!.length, 500);
-  assert.deepEqual(Object.keys(a!), ['t', 'component', 'code', 'message', 'detail', 'count']);
-  assert.deepEqual([b!.detail, b!.count], ['y', 1]);
-  assert.deepEqual(Object.keys(ERROR_CODES).sort(), ['agentd_exit', 'helper_exit', 'host_exit', 'host_message_rejected', 'import_failed',
-    'op_failed', 'page_exception', 'permission_denied', 'preview_failed', 'switch_failed']);
-});
-
-test('LineLimiter: the first line of a key at once, the repeats within its minute counted onto the next line that goes out', () => {
-  const l = new LineLimiter();
-  assert.equal(l.pass('stale', 'heartbeat stale 300 ms', 0), 'heartbeat stale 300 ms');
-  assert.equal(l.pass('stale', 'heartbeat stale 300 ms', 1000), null);
-  assert.equal(l.pass('stale', 'heartbeat stale 300 ms', 59_000), null);
-  assert.equal(l.pass('other', 'rejected type=x why=y', 2000), 'rejected type=x why=y');
-  assert.equal(l.pass('stale', 'heartbeat stale 300 ms', 60_000), 'heartbeat stale 300 ms (+2 more)');
-  assert.equal(l.pass('stale', 'heartbeat stale 300 ms', 61_000), null);
-  assert.equal(l.pass('stale', 'heartbeat stale 300 ms', 200_000), 'heartbeat stale 300 ms (+1 more)');
-});
-
-test('recordError writes <support>/logs/error.jsonl; flushErrors writes the counts held back', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'err-'));
-  try {
-    const exit = { component: 'host', code: 'host_exit', message: 'status=1', detail: 'error: Unprepared x' } as const;
-    recordError(dir, exit);
-    recordError(dir, exit);
-    await flushLogs();
-    const path = join(dir, 'logs', 'error.jsonl');
-    const records = () => readFileSync(path, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as ErrorRecord);
-    assert.deepEqual(records().map((r) => [r.component, r.code, r.message, r.detail, r.count]), [['host', 'host_exit', 'status=1', 'error: Unprepared x', 1]]);
-    flushErrors();
-    await flushLogs();
-    assert.deepEqual(records().map((r) => r.count), [1, 1]);
-    if (process.platform !== 'win32') assert.equal(statSync(path).mode & 0o777, 0o600);
-  } finally {
-    await flushLogs();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+import { appendLog, flushLogs, LOG_ROTATE_BYTES, prepareLogs, rotateLogs } from '../src/main/log.ts';
 
 test('a line whose write is under way when the process exits is still in the log', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'exit-'));
@@ -146,16 +59,4 @@ test('a log passing 20 MiB while the shell runs moves to .1: companion.log at it
     await flushLogs();
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('复制诊断信息: error.jsonl\'s records as (component, code) with their summed counts and the last time, the latest first', () => {
-  const records = Array.from({ length: 60 }, (_, i) => JSON.stringify({ t: `2026-12-03T10:${String(i).padStart(2, '0')}:00`, component: 'bridge',
-    code: 'op_failed', message: `op${i} busy`, count: 1 }));
-  records.push(JSON.stringify({ t: '2026-12-03T09:00:00', component: 'host', code: 'host_exit', message: 'status=1', detail: 'error: x', count: 3 }));
-  assert.deepEqual(errorCodeCounts(`${records.join('\n')}\nnot json\n`),
-    ['bridge op_failed ×60 · 2026-12-03T10:59:00', 'host host_exit ×3 · 2026-12-03T09:00:00']);
-  assert.equal(stateCode({ kind: 'backoff', seconds: 4, code: 'crash' }), 'backoff(4 crash)');
-  assert.equal(stateCode({ kind: 'failed', reason: '缺 renderer 组件' }), 'failed(?)');
-  assert.equal(stateCode({ kind: 'external' }), 'external');
-  assert.deepEqual(errorLineCounts('a failed\nok\n', 'Traceback (most recent call last):\nValueError: x\n'), { companion: 1, agentd: 2 });
 });

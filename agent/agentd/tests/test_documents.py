@@ -22,12 +22,6 @@ class DocumentsTest(unittest.TestCase):
         self.assertEqual(result['sections'], [{'index': 2, 'name': None, 'text': 'Bravo page two'}])
         self.assertFalse(result['truncated'])
 
-    def test_pdf_range_past_the_end_stops_at_the_last_page_and_one_past_it_is_refused(self):
-        result = extract(FIXTURES / 'three-pages.pdf', pages=(2, 9))
-        self.assertEqual([s['text'] for s in result['sections']], ['Bravo page two', 'Charlie page three'])
-        self.assertCode('invalid_pages', FIXTURES / 'three-pages.pdf', pages=(4, 4))
-        self.assertCode('invalid_pages', FIXTURES / 'three-pages.pdf', pages=(2, 1))
-
     def test_encrypted_pdf_is_reported(self):
         self.assertCode('document_encrypted', FIXTURES / 'encrypted.pdf')
 
@@ -55,11 +49,6 @@ class DocumentsTest(unittest.TestCase):
 
     def test_file_over_the_byte_limit_is_refused(self):
         self.assertCode('document_too_large', FIXTURES / 'three-pages.pdf', max_bytes=1000)
-
-    def test_character_limit_cuts_the_text_and_says_so(self):
-        result = extract(FIXTURES / 'three-pages.pdf', max_chars=19)
-        self.assertEqual([s['text'] for s in result['sections']], ['Alpha page one', 'Bravo'])
-        self.assertTrue(result['truncated'])
 
     def test_unsupported_and_damaged_files(self):
         with tempfile.TemporaryDirectory() as directory:

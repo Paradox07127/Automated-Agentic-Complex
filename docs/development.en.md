@@ -83,6 +83,8 @@ cd agent/agentd/tests
 AGENTD_DEV_CATALOG="$PWD/fixtures/characters/current.json" ../../.venv/bin/python -I -m unittest discover -s . -p 'test_*.py'
 ```
 
+The optional editor extension has its own checks. From the repository root, run `npm --prefix agent/editor ci --ignore-scripts` and `npm --prefix agent/editor test` to exercise local requests, setting previews and cancellation before saving. The development gate still checks repository boundaries for extension-only edits.
+
 ### Electron shell
 
 ```sh
@@ -124,17 +126,16 @@ Run every command from the repository root, or from `web/` without `--prefix`.
 npm --prefix web ci --ignore-scripts   # install dependencies (pinned in package-lock.json)
 npm --prefix web run dev               # dev server; open /main.html#/overview
 npm --prefix web run gen:tokens        # tokens.json -> tokens.css
-npm --prefix web run check             # tsc --noEmit (strict)
+npm --prefix web run check             # i18n + tsc --noEmit
 npm --prefix web run build             # writes dist/main.html and dist/stack.html
 npm --prefix web test                  # vitest unit tests
-npm --prefix web run check:copy        # on-screen copy check
 npm --prefix web run check:boundary    # demo boundary check (the gate runs it in web-unit, through tests/unit/check-boundary.test.ts)
 npm --prefix web run check:routes      # route contract check
 npm --prefix web run e2e:smoke         # Playwright (Chromium); EF_SHOTS=1 writes screenshots to .shots/
 npm --prefix web run e2e               # all e2e tests
 ```
 
-The e2e port defaults to `4317`; parallel worktrees each set their own `EF_WEB_PORT`. Before the first e2e run, install the browser (into Playwright's default cache, outside the repository): `npx playwright install chromium`. The rules behind each check are in [web UI](architecture/web-ui.en.md).
+The e2e port defaults to `4317`; parallel worktrees each set their own `EF_WEB_PORT`. Before the first e2e run, install the browser (into Playwright's default cache, outside the repository): `(cd web && npx playwright install chromium)`. The rules behind each check are in [web UI](architecture/web-ui.en.md).
 
 ## Windows
 
@@ -143,11 +144,13 @@ You need Visual Studio 2022 or its Build Tools with "Desktop development with C+
 Platform helper:
 
 ```
-app\helpers\windows\build.bat
+app\helpers\windows\build.bat --test
 .local\build\helper-windows\ac-helper.exe
 {"v":1,"id":1,"op":"hello","params":{"protocol":1,"client":"manual"}}
 python -I app\helpers\windows\tests\replay.py
 ```
+
+With `--test`, the script also builds and runs the checks for private browsing windows.
 
 `build.bat` finds Visual Studio with `vswhere`, loads `vcvars64.bat` and compiles `src\*.cpp` against the static CRT, so the exe needs no runtime installed; the output is `<repo>\.local\build\helper-windows\ac-helper.exe`, where the shell looks for it. `tests\replay.py` (standard library only) replays every C12 `ok-*.ndjson` and checks it with `validate.py`, checks the error and exit codes of the `bad-*` cases the helper can trigger, and checks that the helper's op table agrees with `ops.json`. Requests that would read or act on another window are aimed at a window the script opens itself; it never sends a microphone `permissions.request`, because that opens the microphone.
 
@@ -162,14 +165,11 @@ To run the shell by hand, config.json must have `agentd_dir`, `python`, `agentd_
 
 ## Verification gates
 
-`tools/qa/gate.py` runs the test suites that a profile in `tools/qa/suites.json` selects, and writes a JSON receipt for each run.
+Run `python3 -I tools/qa/gate.py --profile public` for the public CI checks. They need no private assets or GPU. Run the relevant agentd, Electron and browser tests above when changing those features.
 
-- Full check of the public repository: `python3 -I tools/qa/gate.py --profile public`. It needs no private assets and no GPU.
-- During development, run only the suites a change touches: `python3 -I tools/qa/gate.py --profile dev --checkout "$PWD" --changed main`; `--only a,b` runs only the listed suites. Receipts of these runs are marked partial.
-- When a suite's inputs are identical to an earlier PASS, the gate reuses that result, and the first output line is `CACHE: <n> of <m> suites reused`.
-- After moving directories or editing docs, `python3 -I tools/qa/check_paths.py --links` checks for broken links and `python3 -I tools/qa/xplat_guard.py "$PWD"` checks the cross-platform path rules.
+For a development worktree, run `python3 -I tools/qa/gate.py --profile dev --checkout "$PWD" --changed main`. The gate selects affected suites and prerequisites from `tools/qa/suites.json` and any local suite list. Test-only edits can run individual Python modules, Web unit tests, browser specs or Electron unit tests. Python includes tests that depend on the edited modules. Shared inputs and deletions can require a whole suite. Changes to the runner or unrecognized inputs can trigger the whole profile.
 
-The renderer suites (`metal-*`, `renderer-*`, `characters-swift`) live in a private suite list and join the same-named profiles only in a checkout with the private sources; a public checkout runs the `public` profile.
+`--only a,b` runs named suites with their prerequisites. The JSON receipt identifies partial runs and reused results. Use `--no-cache` for a fresh run. For moved files and links, run `python3 -I tools/qa/check_paths.py --links`.
 
 ## Development deployment
 

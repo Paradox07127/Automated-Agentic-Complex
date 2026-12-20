@@ -1,8 +1,7 @@
 // Electron main for collaboration-panel.test.ts: the real CollaborationPanel with a stub agentd, driven by one JSON command per
 // stdin line and answering one JSON line per command on stdout. Its window never shows and the app takes no Dock icon.
-import { writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { app, BrowserWindow, protocol, screen } from 'electron';
+import { app, BrowserWindow, protocol } from 'electron';
 import type { PanelRequest } from '../src/common/capture.ts';
 import { i18n } from '../src/common/i18n.ts';
 import { SCHEME } from '../src/common/ui.ts';
@@ -11,17 +10,13 @@ import { CollaborationPanel } from '../src/main/stream/panel.ts';
 import type { CollaborationState } from '../src/main/stream/summary.ts';
 
 export type Command =
-  /** `dictation` false opens the bar without dictation; `state` arrives before the page has loaded. */
-  | { op: 'show'; lang: string; desktop: boolean; dictation?: boolean; state?: Partial<CollaborationState> }
+  | { op: 'show'; lang: string; dictation: boolean }
   /** agentd's status for each later POST of `phase` (200 by default). */
   | { op: 'answer'; phase: string; status: number }
   | { op: 'notice'; code: string; request?: PanelRequest }
   | { op: 'state'; state: Partial<CollaborationState> }
-  | { op: 'standby' }
   | { op: 'eval'; js: string }
   | { op: 'frame' }
-  | { op: 'move'; x: number; y: number }
-  | { op: 'capture'; path: string }
   | { op: 'posts' }
   | { op: 'quit' };
 
@@ -54,8 +49,7 @@ async function run(c: Command): Promise<unknown> {
     case 'show': {
       await i18n.changeLanguage(c.lang);
       services.dictation = c.dictation === false ? undefined : DICTATION;
-      panel.show('session', c.desktop);
-      if (c.state) panel.state({ ...ON, ...c.state });
+      panel.show('session', false);
       const ready = () => (panel as unknown as { ready: boolean }).ready;
       for (let i = 0; i < 400 && !ready(); i++) await new Promise(resolve => setTimeout(resolve, 25));
       return ready();
@@ -63,11 +57,8 @@ async function run(c: Command): Promise<unknown> {
     case 'notice': panel.notice(c.code, c.request); return null;
     case 'state': panel.state({ ...ON, ...c.state }); return null;
     case 'answer': statuses.set(c.phase, c.status); return null;
-    case 'standby': panel.show(null, false, true); return null;
     case 'eval': return win().webContents.executeJavaScript(c.js);
-    case 'frame': return { frame: panel.frame(), mask: panel.bounds(), area: screen.getDisplayMatching(panel.frame()!).workArea };
-    case 'move': win().setPosition(c.x, c.y); return panel.frame();
-    case 'capture': writeFileSync(c.path, (await win().webContents.capturePage()).toPNG()); return c.path;
+    case 'frame': return { frame: panel.frame(), mask: panel.bounds() };
     case 'posts': return posts;
     case 'quit': setImmediate(() => app.exit(0)); return null;
   }

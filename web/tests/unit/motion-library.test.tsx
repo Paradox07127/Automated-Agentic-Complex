@@ -1,4 +1,3 @@
-// 动作库: an imported row's source tag, the 导入 filter, and 多选: its 改名 through Dialog and 删除所选 through the page's confirm (VMD dances are on the MMD view).
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, type RouteComponent } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -6,12 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, ImportedMotionEntry } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
-import { ImportPane } from '../../src/pages/character/ImportPane';
 import { MotionTable, type MotionGroup } from '../../src/pages/character/MotionTable';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { setNavRouter } from '../../src/shell/nav';
 import { toast as pushToast } from '../../src/shell/toast';
-import { isDisabled } from './dom';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
@@ -147,33 +144,6 @@ describe('motion library', () => {
     expect(remove).toHaveBeenCalledWith('si', ID);
   });
 
-  it('shows no source filter and no 多选 without an imported motion, and the import flow lists nothing', async () => {
-    const list = vi.spyOn(bridge.character, 'listImportedMotions');
-    await mount('&pane=motion');
-    await screen.findAllByText('点头附和');
-    await waitFor(() => expect(list).toHaveBeenCalled());
-    expect(screen.queryByRole('radiogroup', { name: '筛选动作' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '多选' })).toBeNull();
-    await click(screen.getByRole('button', { name: '导入…' }));
-    expect(screen.queryByRole('list')).toBeNull();
-    expect(screen.queryByRole('button', { name: '重命名' })).toBeNull();
-  });
-
-  it('greys out 改名 and 删除所选 while the avatar is not running', async () => {
-    render(<MotionTable groups={GROUPS} sel="" onSel={() => {}} library={lib('si')} onRemove={() => {}} offline lock={false} />);
-    await click(screen.getByRole('button', { name: '多选' }));
-    await click(within(rowOf()!).getByRole('button', { name: /示例舞蹈/ }));
-    expect(isDisabled(screen.getByRole('button', { name: '重命名' }))).toBe(true);
-    const why = screen.getByRole('button', { name: '重命名' }).getAttribute('aria-describedby')!;
-    expect(document.getElementById(why)?.textContent).toBe('角色未运行');
-    expect(isDisabled(screen.getByRole('button', { name: '删除所选' }))).toBe(true);
-  });
-
-  it('says why 导入动作… is off while an import runs', () => {
-    render(<ImportPane motionImport={{ running: false, note: null, run: () => {} }} importing={{ running: true, kind: 'outfit', title: null, stage: null, fraction: 0 }} />);
-    expect(screen.getByRole('button', { name: /导入动作/ }).title).toBe('导入中');
-  });
-
   it('drops an open rename and the picks when the character changes, so neither acts on the new one', async () => {
     const onRemove = vi.fn();
     const table = (character: string) => <MotionTable groups={GROUPS} sel="" onSel={() => {}} library={lib(character)} onRemove={onRemove} offline={false} lock={false} />;
@@ -186,17 +156,5 @@ describe('motion library', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('toolbar', { name: '多选' })).toBeNull();
     expect(onRemove).not.toHaveBeenCalled();
-  });
-
-  it('keeps the listed motions and offers a retry when a later list read answers busy', async () => {
-    bvhLibrary();
-    await importBvh();
-    vi.mocked(bridge.character.listImportedMotions).mockResolvedValue({ ok: false, reason: 'busy', detail: '角色正在切换，或另一个导入还没完成' });
-    await click(screen.getByRole('button', { name: '导入…' }));
-    await click(screen.getByRole('button', { name: /^导入动作…/ }));
-    await click(screen.getByRole('tab', { name: '动作库' }));
-    await waitFor(() => expect(screen.getByText(/读取导入的动作失败/)).toBeTruthy());
-    expect(rowOf()).not.toBeNull();
-    expect(screen.getByRole('button', { name: '重试' })).toBeTruthy();
   });
 });

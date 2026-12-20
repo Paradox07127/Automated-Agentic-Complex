@@ -1,5 +1,4 @@
 import type {
-  Health,
   Pipeline,
   RenderSample,
   StageStatus,
@@ -8,13 +7,6 @@ import type {
   TurnResult,
 } from '../../domain';
 import { at, DAY, NOW, seeded, SECOND } from './clock';
-
-export const HEALTH: Health = {
-  agentd: { up: true, started_at: at(13, 20) },
-  runtime: { ready: true, name: 'Codex', error: null },
-  avatar: { child: 'running', fps: 60 },
-  voice: { state: 'unreachable', retryAfterS: null },
-};
 
 /** 60 one-second samples ending 14:31:59; gpu is ms. A stall at 22–23 s, suspended 46–50 s. */
 export const RENDER_STATS: RenderSample[] = Array.from({ length: 60 }, (_, i) => {

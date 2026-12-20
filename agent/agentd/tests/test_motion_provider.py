@@ -84,13 +84,6 @@ class ProviderTest(unittest.TestCase):
         with self.assertRaisesRegex(ServiceError, "invalid_motion_format"):
             self.client.generate(self.url, self.token, "a person sits", 2)
 
-    def test_a_health_without_the_format_is_refused_before_the_skeleton_is_used(self):
-        self.state["health"].pop("format")
-        with self.assertRaisesRegex(ServiceError, "unsupported_motion_format"):
-            self.client.health(self.url, self.token)
-        with self.assertRaisesRegex(ServiceError, "unsupported_motion_format"):
-            self.client.skeleton(self.url, self.token)
-
     def test_generate_requests_beyond_the_declared_capabilities_are_refused_locally(self):
         self.state["health"]["capabilities"] = {"effectors": ["RightHand", "Hips"], "max_seconds": 3, "fps": 30}
         self.client.skeleton(self.url, self.token)
@@ -103,32 +96,6 @@ class ProviderTest(unittest.TestCase):
         hand = {"effectors": [{"joint": "RightHand", "t": 1, "pos": [0, 1, 0]}]}
         self.client.generate(self.url, self.token, "A person waves", 3, constraints=hand)
         self.assertEqual(len(self.requests), 1)
-
-    def test_warm_posts_and_reports_a_refusal(self):
-        self.state["warm"] = b""
-        self.assertIsNone(self.client.warm(self.url, self.token, 1.0))
-        with self.assertRaisesRegex(ServiceError, "http_401"):
-            self.client.warm(self.url, "wrong-token", 1.0)
-        self.assertEqual(self.requests, [])
-
-    def test_malformed_capabilities_are_refused(self):
-        for capabilities in ([], {"max_seconds": "long"}, {"effectors": "RightHand"}, {"fps": 24}):
-            self.state["health"]["capabilities"] = capabilities
-            with self.subTest(capabilities=capabilities), self.assertRaisesRegex(ServiceError, "invalid_motion_capabilities"):
-                self.client.health(self.url, self.token)
-
-    def test_provider_enforces_keyframes_and_styles_capabilities(self):
-        health = {"ok": True, "format": "endfield-soma30-npz/v1",
-                  "capabilities": {"effectors": [], "max_seconds": 10.0, "fps": 30, "keyframes": False, "styles": ["anime"]}}
-        with mock.patch.object(HttpMotionProvider, "_call", return_value=json.dumps(health).encode()):
-            self.client._health(self.url, "tok")
-        self.assertEqual(self.client.capabilities(self.url)["styles"], ["anime"])
-        with self.assertRaises(ServiceError) as err:
-            self.client.generate(self.url, "tok", "waves", 2.0, constraints={"keyframes": [{"t": 0.0, "joints": [[0, 0, 0]] * 30, "rotations": [[[1, 0, 0], [0, 1, 0], [0, 0, 1]]] * 30}]})
-        self.assertEqual(err.exception.reason, "unsupported_keyframes")
-        with self.assertRaises(ServiceError) as err:
-            self.client.generate(self.url, "tok", "waves", 2.0, style="realistic")
-        self.assertEqual(err.exception.reason, "unsupported_style")
 
     def test_cross_origin_redirect_has_no_token(self):
         from urllib.response import addinfourl

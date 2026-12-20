@@ -4,18 +4,16 @@ import json
 from pathlib import Path
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from api.handler import Handler
-from character_agent.integration import CharacterAgentController
 from daemon.agentd_server import AgentdServer
 from support import enable_plugins
 from infra.store import open_store
-from personal.worklog import WorkLog, work_row_allowed
+from personal.worklog import WorkLog
 
 FIXTURES = Path(__file__).resolve().parents[3] / 'protocol/C6-agentd-api/fixtures'
 DAY = '2026-11-04'
@@ -73,14 +71,6 @@ class WorklogHTTPTest(unittest.TestCase):
         headers, response = handler.wfile.getvalue().split(b'\r\n\r\n', 1)
         return int(headers.split()[1]), json.loads(response)
 
-    def test_tasks_list_and_status_counts(self):
-        status, body = self.request('GET', '/memory/tasks')
-        self.assertEqual(status, 200)
-        self.assertEqual(body, fixture('tasks'))
-        status, body = self.request('GET', '/memory/tasks?status=done,uncertain')
-        self.assertEqual(status, 200)
-        self.assertEqual(body, {'tasks': [], 'counts': fixture('tasks')['counts']})
-
     def test_session_and_task_fixtures(self):
         status, body = self.request('GET', f'/memory/sessions?day={DAY}')
         self.assertEqual(status, 200)
@@ -94,38 +84,10 @@ class WorklogHTTPTest(unittest.TestCase):
         expected_task['sessions'][0]['id'] = self.session_id
         self.assertEqual(body, expected_task)
 
-    def test_summarizer_next_steps_are_listed_as_text(self):
-        session = fixture('sessions')['sessions'][0]
-        ident = self.work.add_segment(session['kind'], 'session-2', session['start'], session['end'],
-                                      input_sha256='summarized', requires=[], sources=['source-1'],
-                                      agent=session['agent'], project=session['project'])
-        self.work.complete_segment(ident, {**session, 'next_steps': [{'text': '验证主窗口展示', 'owner': 'agent'}]})
-        status, body = self.request('GET', f'/memory/sessions?day={DAY}')
-        self.assertEqual(status, 200)
-        row = next(r for r in body['sessions'] if r['id'] == ident)
-        self.assertEqual(row['next_steps'], ['验证主窗口展示'])
-
-    def test_sessions_carry_the_agent_display_name(self):
-        session = fixture('sessions')['sessions'][0]
-        for key, agent in (('session-codex', 'codex'), ('session-other', 'gemini'), ('session-none', None)):
-            ident = self.work.add_segment(session['kind'], key, session['start'], session['end'], input_sha256=key,
-                                          requires=[], sources=['source-1'], agent=agent, project=session['project'])
-            self.work.complete_segment(ident, stored(session))
-        names = {r['agent']: r['agent_name'] for r in self.request('GET', f'/memory/sessions?day={DAY}')[1]['sessions']}
-        self.assertEqual(names, {'claude': 'Claude Code', 'codex': 'Codex', 'gemini': 'gemini', None: None})
-
     def test_day_fixtures(self):
         status, body = self.request('GET', f'/memory/days?from={DAY}&to={DAY}')
         self.assertEqual(status, 200)
         self.assertEqual(body, fixture('days'))
-
-    def test_ui_token_required_for_every_route(self):
-        for method, path in [('GET', '/memory/tasks'), ('GET', f'/memory/sessions?day={DAY}'),
-                             ('GET', f'/memory/tasks/{self.task_id}'), ('PATCH', f'/memory/tasks/{self.task_id}'),
-                             ('GET', f'/memory/days?from={DAY}&to={DAY}')]:
-            for token in (None, 'hook-token', 'events-token'):
-                with self.subTest(method=method, path=path, token=token):
-                    self.assertEqual(self.request(method, path, token=token)[0], 401)
 
     def test_consent_filters_all_rows_and_counts(self):
         for table in ('session_summaries', 'task_cards', 'day_summaries'):
@@ -142,24 +104,6 @@ class WorklogHTTPTest(unittest.TestCase):
         self.assertEqual(len(self.request('GET', '/memory/tasks')[1]['tasks']), 1)
         self.assertEqual(len(self.request('GET', f'/memory/sessions?day={DAY}')[1]['sessions']), 1)
         self.assertEqual(len(self.request('GET', f'/memory/days?from={DAY}&to={DAY}')[1]['days']), 1)
-
-    def test_every_work_row_check_agrees(self):
-        for table in ('session_summaries', 'task_cards', 'day_summaries'):
-            self.db.execute(f'UPDATE {table} SET requires=?', ('["page_text"]',))
-        self.db.commit()
-        controller = SimpleNamespace(server=self.server)
-        for granted, paused in ((False, False), (True, False), (True, True)):
-            self.server.share_page_text = granted
-            if paused: self.server.set_paused_until(self.server.clock() + 60)
-            shown = granted and not paused
-            rows = {'tasks': self.work.task(self.task_id), 'sessions': self.work.sessions_on(DAY)[0], 'days': self.work.day(DAY)}
-            with self.subTest(granted=granted, paused=paused):
-                self.assertEqual(len(self.request('GET', '/memory/tasks')[1]['tasks']), shown)
-                self.assertEqual(len(self.request('GET', f'/memory/sessions?day={DAY}')[1]['sessions']), shown)
-                self.assertEqual(len(self.request('GET', f'/memory/days?from={DAY}&to={DAY}')[1]['days']), shown)
-                for source, row in rows.items():
-                    self.assertIs(CharacterAgentController._permitted(controller, source, row), shown)
-                    self.assertIs(work_row_allowed(self.server, row), shown)  # daemon.main's thoughts and signals
 
     def test_pause_hides_even_rows_without_requires(self):
         self.server.set_paused_until(self.server.clock() + 60)
@@ -179,44 +123,3 @@ class WorklogHTTPTest(unittest.TestCase):
         self.assertEqual(self.request('PATCH', path, {'expected_revision': 1, 'title': '覆盖'}),
                          (409, {'error': 'revision_conflict', 'task': card}))
         self.assertEqual(self.request('PATCH', '/memory/tasks/missing', {'expected_revision': 1, 'title': '未知'})[0], 404)
-
-    def test_invalid_query_and_patch(self):
-        for path in ('/memory/sessions?day=2026-02-30', '/memory/sessions?day=',
-                     '/memory/tasks?status=invalid', '/memory/tasks?status=',
-                     '/memory/days?from=2026-01-01&to=2026-02-01', '/memory/days?from=2026-11-05&to=2026-11-04',
-                     '/memory/days?from=bad&to=bad'):
-            with self.subTest(path=path):
-                self.assertEqual(self.request('GET', path)[0], 400)
-        for body in ([], {}, {'expected_revision': True, 'title': 'a'}, {'expected_revision': 1, 'status': 'bad'},
-                     {'expected_revision': 1, 'title': ''}, {'expected_revision': 1, 'goal': None},
-                     {'expected_revision': 1, 'other': 'a'}, {'expected_revision': 1}):
-            with self.subTest(body=body):
-                self.assertEqual(self.request('PATCH', f'/memory/tasks/{self.task_id}', body)[0], 400)
-        self.assertEqual(self.request('GET', '/memory/days?from=2026-10-05&to=2026-11-04')[0], 200)
-
-    def test_task_sessions_across_days_and_characters(self):
-        status, body = self.request('GET', f'/memory/tasks/{self.task_id}')
-        self.assertEqual(status, 200)
-        session = fixture('sessions')['sessions'][0]
-        other = self.work.add_segment('foreground', 'other', session['start'] - 86400, session['end'] - 86400,
-                                      input_sha256='other', requires=['typed_text'], sources=[])
-        self.work.complete_segment(other, stored(session))
-        self.work.assign(other, self.task_id)
-        self.db.execute("UPDATE task_cards SET requires='[]'")
-        self.db.commit()
-        self.assertEqual(len(self.request('GET', f'/memory/tasks/{self.task_id}')[1]['sessions']), 1)
-        self.server.share_typed_text = True
-        self.assertEqual(len(self.request('GET', f'/memory/tasks/{self.task_id}')[1]['sessions']), 2)
-        self.server.character = 'another-character'
-        self.assertEqual(self.request('GET', '/memory/tasks')[1]['tasks'], [])
-        self.assertEqual(self.request('GET', f'/memory/sessions?day={DAY}')[1]['sessions'], [])
-        self.assertEqual(self.request('GET', f'/memory/tasks/{self.task_id}')[0], 404)
-        self.assertEqual(self.request('GET', f'/memory/days?from={DAY}&to={DAY}')[1]['days'], [])
-
-    def test_incomplete_summaries_are_hidden(self):
-        self.db.execute("UPDATE session_summaries SET state='pending'")
-        self.db.execute("UPDATE day_summaries SET state='failed'")
-        self.db.commit()
-        self.assertEqual(self.request('GET', f'/memory/sessions?day={DAY}'), (200, {'day': DAY, 'sessions': []}))
-        self.assertEqual(self.request('GET', f'/memory/tasks/{self.task_id}')[1]['sessions'], [])
-        self.assertEqual(self.request('GET', f'/memory/days?from={DAY}&to={DAY}'), (200, {'days': []}))

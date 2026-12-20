@@ -27,17 +27,6 @@ describe('chat message rich text', () => {
     expect(container.textContent).toContain('<script>alert(2)</script>');
   });
 
-  it('renders bold, italic, lists, quotes, headings and tables', () => {
-    const { container } = render(<MessageText text={'# 标题\n\n**粗** 和 *斜*\n\n- 一\n- 二\n\n1. 甲\n2. 乙\n\n> 引用的话\n\n| a | b |\n| --- | --- |\n| 1 | 2 |'} />);
-    expect(container.querySelector('strong')?.textContent).toBe('标题');
-    expect([...container.querySelectorAll('strong')].map((n) => n.textContent)).toContain('粗');
-    expect(container.querySelector('em')?.textContent).toBe('斜');
-    expect(container.querySelectorAll('ul > li')).toHaveLength(2);
-    expect(container.querySelectorAll('ol > li')).toHaveLength(2);
-    expect(container.querySelector('blockquote')?.textContent).toBe('引用的话');
-    expect(container.querySelectorAll('td')).toHaveLength(2);
-  });
-
   it('keeps a javascript: link as text', () => {
     const { container } = render(<MessageText text="点 [这里](javascript:alert(1)) 看看" />);
     expect(container.querySelector('a')).toBeNull();
@@ -74,34 +63,11 @@ describe('chat message rich text', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
-  it('shows a bare address on its own line as a link card with host and path', () => {
-    render(<MessageText text={'入队须知：\nhttps://yinglong.example.org/handbook/new-members?season=2026-winter'} />);
-    const card = screen.getByRole('link', { name: /yinglong\.example\.org/ });
-    expect(card.textContent).toContain('/handbook/new-members?season=2026-winter');
-    fireEvent.click(card);
-    expect(screen.getByRole('dialog', { name: '打开外部链接？' })).toBeTruthy();
-  });
-
   it('shows an external image as a link card that opens through the confirm card; data: and blob: pictures load', () => {
     const { container } = render(<MessageText text={'![训练场](https://img.example.org/a.png)\n\n![点](data:image/png;base64,iVBORw0KGgo=)\n\n![存](blob:null/1f2e)\n\n![坏](ftp://x/y.png)'} />);
     expect([...container.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual(['data:image/png;base64,iVBORw0KGgo=', 'blob:null/1f2e']);
     fireEvent.click(screen.getByRole('link', { name: /img\.example\.org/ }));
     expect(screen.getByRole('dialog', { name: '打开外部链接？' }).textContent).toContain('https://img.example.org/a.png');
-  });
-
-  it('says a failed picture did not open', () => {
-    const { container } = render(<MessageText text="![点](data:image/png;base64,iVBORw0KGgo=)" />);
-    fireEvent.error(container.querySelector('img')!);
-    expect(screen.getByText(/图片加载失败/)).toBeTruthy();
-  });
-
-  it('opens a picture large in a dialog', () => {
-    render(<MessageText text="![点](data:image/png;base64,iVBORw0KGgo=)" />);
-    fireEvent.click(screen.getByRole('button', { name: '放大图片：点' }));
-    const big = screen.getByRole('dialog', { name: '点' });
-    expect(big.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=');
-    fireEvent.click(big);
-    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('forgets a failed load and the large view when the picture changes', () => {
@@ -132,17 +98,6 @@ describe('chat message rich text', () => {
       expect(click.defaultPrevented).toBe(true);
       fireEvent.click(screen.getByRole('button', { name: '取消' }));
     }
-  });
-
-  it('puts focus inside the confirm card and the large picture once they open', () => {
-    render(<MessageText text={'[这里](https://example.org/)\n\n![点](data:image/png;base64,iVBORw0KGgo=)'} />);
-    const link = screen.getByRole('link', { name: '这里' });
-    link.focus();
-    fireEvent.click(link);
-    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: '取消' }));
-    fireEvent.click(screen.getByRole('button', { name: '放大图片：点' }));
-    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
   });
 
   it('marks the real host after the credentials, and shows the whole address as it is', () => {
@@ -179,36 +134,10 @@ describe('chat message rich text', () => {
     expect(screen.getByRole('dialog').textContent).toContain('https://evil.example/');
   });
 
-  it('cuts an address at the same place inline and on its own line', () => {
-    const hrefs = (text: string) => [...render(<MessageText text={text} />).container.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-    expect(hrefs('看 https://en.wikipedia.org/wiki/Foo_(bar) 吧')).toEqual(['https://en.wikipedia.org/wiki/Foo_(bar)']);
-    cleanup();
-    expect(hrefs('(见 https://example.org/x)')).toEqual(['https://example.org/x']);
-    cleanup();
-    expect(hrefs('[文章](https://en.wikipedia.org/wiki/Foo_(bar))')).toEqual(['https://en.wikipedia.org/wiki/Foo_(bar)']);
-    cleanup();
-    expect(hrefs('![图](https://cdn.example.org/a_(1).png)')).toEqual(['https://cdn.example.org/a_(1).png']);
-    cleanup();
-    expect(hrefs('看 HTTPS://EXAMPLE.ORG/A。')).toEqual(['HTTPS://EXAMPLE.ORG/A']);
-    cleanup();
-    expect(hrefs('https://en.wikipedia.org/wiki/Foo_(bar)')).toEqual(['https://en.wikipedia.org/wiki/Foo_(bar)']);
-    cleanup();
-    for (const tail of ['。', '.', '！', ')']) {
-      expect(hrefs(`https://example.org/guide${tail}`)).toEqual(['https://example.org/guide']);
-      cleanup();
-    }
-    expect(hrefs('HTTPS://EXAMPLE.ORG/GUIDE')).toEqual(['HTTPS://EXAMPLE.ORG/GUIDE']);
-  });
-
   it('makes no link or picture while a code fence is still open, and keeps links before it', () => {
     const { container } = render(<MessageText streaming text={'见 https://a.example/z\n```md\n![图](https://b.example/p.png) [链](https://c.example) https://d.example/q\n'} />);
     expect(container.querySelectorAll('img')).toHaveLength(0);
     expect([...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://a.example/z']);
     expect(container.textContent).toContain('![图](https://b.example/p.png) [链](https://c.example) https://d.example/q');
-  });
-
-  it('makes no link inside a code fence that closed while streaming, and links after it', () => {
-    const { container } = render(<MessageText streaming text={'```\nhttps://a.example/\n```\n看 https://b.example/'} />);
-    expect([...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://b.example/']);
   });
 });

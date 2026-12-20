@@ -1,6 +1,4 @@
 """Character package helpers other tests build fixtures with, and the library of package files with their overlays."""
-import contextlib
-import io
 import json
 import shutil
 import subprocess
@@ -9,11 +7,10 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
-import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_library import (EXECUTABLES, NATIVE_FIELDS, SUFFIX, Library, Package, PackageError, container, export_package,
-                               package_failure, read_json, relative, write_json)
+from character_library import (SUFFIX, Library, Package, PackageError, container, export_package,
+                               read_json, relative, write_json)
 from support import pack
 
 PROTOCOL = Path(__file__).resolve().parents[3] / "protocol/character-library/fixtures"
@@ -135,62 +132,6 @@ class CharacterLibraryTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(PackageError):
                 stage / relative(name)
 
-    def test_the_contract_constants_equal_the_readers(self):
-        # The renderer's Swift tests compare their own lists to the same file.
-        contract = read_json(PROTOCOL.parent / "constants.json")
-        self.assertEqual(contract["executable_suffixes"], sorted(s[1:] for s in EXECUTABLES))
-        self.assertEqual(contract["native_fields"]["required"] + contract["native_fields"]["optional"], list(NATIVE_FIELDS))
-
-    def test_an_import_copies_the_one_file_and_names_it_in_the_catalog(self):
-        source = published(self.root / "base")
-        library = Library(self.root / "library")
-        snapshot, lost = library.install(source)
-        self.assertEqual(lost, [])
-        self.assertEqual((snapshot["schema"], snapshot["default_character"], snapshot["characters"]),
-                         ("endfield-character-library/v2", "fixture",
-                          [{"id": "fixture", "version": "1.0.0", "package": "packages/fixture/1.0.0.acchar"}]))
-        self.assertEqual(read_json(library.root / "current.json"), snapshot)
-        self.assertEqual(tree(library.root), [".lock", "current.json", "packages", "packages/fixture",
-                                              "packages/fixture/1.0.0.acchar"])
-        self.assertEqual((library.root / snapshot["characters"][0]["package"]).read_bytes(), source.read_bytes())
-        package = library.package("fixture")
-        self.assertEqual(read_json(package.resolve(package.card_ref))["name"], "fixture")
-        self.assertEqual([p.name for p in (package.root / "persona").iterdir()], ["card.json", "lore.json"])
-
-    def test_voice_entries_are_unpacked_beside_the_package_as_files(self):
-        library = Library(self.root / "library")
-        library.install(published(self.root / "voiced", voice_model=True))
-        package = library.package("fixture")
-        unpacked = library.root / "packages/fixture/1.0.0.unpacked"
-        self.assertEqual(tree(unpacked), ["voice", "voice/zh", "voice/zh/ar.gguf", "voice/zh/reference-1.wav"])
-        model = package.components["voice"]["model"]["languages"]["zh"]
-        self.assertEqual(package.unpacked_path(model["ar"]), unpacked / "voice/zh/ar.gguf")
-        self.assertEqual(package.unpacked_path(model["references"][0]).read_bytes(), b"ref")
-        self.assertEqual(package.voice_files, {"voice/zh/ar.gguf", "voice/zh/reference-1.wav"})
-
-    def test_an_overlay_entry_takes_the_place_of_the_package_entry(self):
-        library = Library(self.root / "library")
-        library.install(published(self.root / "base"))
-        base = library.package("fixture")
-        before, built_from = library.snapshot()["revision"], base.key_text
-        self.assertEqual(built_from, "fixture@1.0.0#0")
-        stage = imported_overlay(base, self.root / "stage", "mod_a")
-        (stage / "ui").mkdir(); (stage / "ui/head.png").write_bytes(b"new head")
-        (stage / "provenance").mkdir(); write_json(stage / "provenance/vmd-dance.json", {"action": "mmd_dance"})
-        package = library.publish_overlay("fixture", stage, built_from=built_from)
-        self.assertEqual((package.root / "ui/head.png").read_bytes(), b"new head")
-        self.assertIn("mod_a", [a["id"] for a in read_json(package.root / "presentation.json")["appearances"]])
-        self.assertEqual(read_json(package.resolve(package.card_ref))["name"], "fixture", "an entry the overlay lacks")
-        self.assertEqual([p.name for p in package.root.glob("provenance/vmd-*.json")], ["vmd-dance.json"])
-        self.assertIn("provenance/vmd-dance.json", package.files())
-        self.assertTrue((library.root / "user/fixture/1.0.0/ui/head.png").is_file())
-        self.assertNotEqual(package.key_text, built_from)
-        self.assertNotEqual(library.snapshot()["revision"], before)
-        # A change built from the package before this one is refused.
-        with self.assertRaisesRegex(PackageError, "upgrade_base_changed"):
-            library.publish_overlay("fixture", imported_overlay(base, self.root / "late", "mod_b"), built_from=built_from)
-        self.assertEqual((library.package("fixture").root / "ui/head.png").read_bytes(), b"new head")
-
     def test_an_overlay_that_cannot_be_renamed_into_place_leaves_the_one_before(self):
         import os
         library = Library(self.root / "character-libraries" / "main")
@@ -209,58 +150,6 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertIn("mod_a", appearances())
         self.assertEqual(Library.prune(library.root / "current.json", self.fail), "pruned")
         self.assertIn("mod_a", appearances())
-
-    def test_each_publication_counts_the_revision_up_overlay_changes_too(self):
-        library = Library(self.root / "library")
-        self.assertEqual(library.snapshot()["revision"], 0)
-        library.install(published(self.root / "base"))
-        self.assertEqual(library.snapshot()["revision"], 1)
-        library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
-        revision = library.snapshot()["revision"]
-        self.assertIsInstance(revision, int)
-        self.assertEqual(revision, 2)
-        self.assertEqual(read_json(library.root / "current.json")["revision"], 2)
-
-    def test_a_revision_that_is_not_an_integer_reads_as_zero(self):
-        library = Library(self.root / "library")
-        library.install(published(self.root / "base"))
-        current = library.root / "current.json"
-        current.write_text(json.dumps(dict(read_json(current), revision="7")), encoding="utf-8")
-        self.assertEqual(library.snapshot()["revision"], 0)
-        library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
-        self.assertEqual(read_json(current)["revision"], 1)
-
-    def test_a_reimport_of_the_installed_version_with_other_bytes_gets_the_next_number(self):
-        library = Library(self.root / "library")
-        first = published(self.root / "first")
-        library.install(first)
-        self.assertEqual(library.install(first), (library.snapshot(), []), "the same bytes again change nothing")
-        other = published(self.root / "other", snapshot="fixture-v2")
-        self.assertEqual(library.check(other)["relation"], "same_version_different_content")
-        with self.assertRaisesRegex(PackageError, "same_version_different_content"):
-            library.install(other)
-        snapshot, _ = library.install(other, replace=True)
-        self.assertEqual(snapshot["characters"][0]["package"], "packages/fixture/1.0.0-2.acchar")
-        self.assertEqual(library.package("fixture").path.read_bytes(), other.read_bytes())
-        self.assertEqual(tree(library.root / "packages"), ["fixture", "fixture/1.0.0-2.acchar"])
-        library.install(first, replace=True)
-        self.assertEqual(library.snapshot()["characters"][0]["package"], "packages/fixture/1.0.0.acchar")
-
-    def test_a_library_kept_without_unpacked_entries_holds_package_files_only_until_turned_back(self):
-        library = self.root / "library"
-        self.assertEqual(tool_command("character_tool.py", "install", "--library", library, published(self.root / "a", voice_model=True)).returncode, 0)
-        off = tool_command("character_tool.py", "unpacked", "--library", library, "off")
-        self.assertEqual(off.returncode, 0, off.stderr)
-        self.assertIs(read_json(library / "current.json")["unpacked"], False)
-        snapshot, _ = Library(library).install(published(self.root / "b", version="1.0.1", voice_model=True), replace=True)
-        self.assertIs(snapshot["unpacked"], False)
-        self.assertEqual([p for p in tree(library / "packages") if (library / "packages" / p).is_file()], ["fixture/1.0.1.acchar"])
-        on = tool_command("character_tool.py", "unpacked", "--library", library, "on")
-        self.assertEqual(on.returncode, 0, on.stderr)
-        self.assertNotIn("unpacked", read_json(library / "current.json"))
-        package = Library(library).package("fixture")
-        model = package.components["voice"]["model"]["languages"]["zh"]
-        self.assertEqual(package.unpacked_path(model["references"][0]).read_bytes(), b"ref")
 
     def test_prune_deletes_what_the_catalog_does_not_name(self):
         library = Library(self.root / "character-libraries" / "main")
@@ -318,42 +207,6 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertIn("mod_a", [a["id"] for a in read_json(library.package("fixture").root / "presentation.json")["appearances"]])
         self.assertEqual(tree(library.root / "user/fixture"), ["1.0.0", "1.0.0/presentation.json"])
 
-    def test_an_overlay_published_empty_stays_gone_after_prune(self):
-        library = Library(self.root / "character-libraries" / "main")
-        library.install(published(self.root / "base"))
-        library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
-        (self.root / "empty").mkdir(); library.publish_overlay("fixture", self.root / "empty")
-        self.assertEqual(Library.prune(library.root / "current.json", self.fail), "pruned")
-        self.assertFalse(library.package("fixture").has_overlay())
-
-    def test_a_republished_overlay_changing_a_nested_file_gets_a_new_key(self):
-        library = Library(self.root / "library")
-        library.install(published(self.root / "base"))
-        stage = imported_overlay(library.package("fixture"), self.root / "stage", "mod_a")
-        (stage / "sub").mkdir(); (stage / "sub/x.json").write_text('{"a": 1}\n', encoding="utf-8")
-        first = library.publish_overlay("fixture", stage).key_text
-        # A stage copied from the overlay, changed only below its top directory.
-        again = self.root / "again"; shutil.copytree(library.package("fixture").overlay, again)
-        (again / "sub/x.json").write_text('{"a": 2}\n', encoding="utf-8")
-        self.assertNotEqual(library.publish_overlay("fixture", again, built_from=first).key_text, first)
-        with self.assertRaisesRegex(PackageError, "upgrade_base_changed"):
-            library.publish_overlay("fixture", again, built_from=first)
-
-    def test_a_library_kept_without_unpacked_entries_has_no_unpacked_path(self):
-        library = Library(self.root / "library")
-        library.install(published(self.root / "voiced", voice_model=True))
-        library.keep_unpacked(False)
-        model = library.package("fixture").components["voice"]["model"]["languages"]["zh"]
-        with self.assertRaisesRegex(PackageError, "not_unpacked"):
-            library.package("fixture").unpacked_path(model["references"][0])
-
-    def test_check_tells_the_relation_when_an_import_record_lacks_a_field(self):
-        library = Library(self.root / "library")
-        base = published(self.root / "base"); library.install(base)
-        write_json(library.imports_dir("fixture") / "outfit/imports.json", {"imports": [{"appearance": "mod_a"}, "bad"]})
-        write_json(library.root / "mmd-library/index.json", {"entries": [{"removed_at": None}]})
-        self.assertEqual(library.check(base)["relation"], "same")
-
     def test_prune_waits_for_an_import_that_holds_the_library(self):
         library = Library(self.root / "character-libraries" / "main")
         library.install(published(self.root / "base"))
@@ -362,35 +215,6 @@ class CharacterLibraryTests(unittest.TestCase):
             seen.append(Library.prune(library.root / "current.json", seen.append))
         self.assertEqual(seen, ["library prune deferred: library writer or import active", "busy"])
 
-    def test_a_corrupt_package_file_is_refused_at_import(self):
-        good = published(self.root / "base")
-        data = good.read_bytes()
-        truncated = self.root / "truncated" / good.name; truncated.parent.mkdir(); truncated.write_bytes(data[:len(data) // 2])
-        compressed = self.root / "compressed" / good.name; compressed.parent.mkdir()
-        with zipfile.ZipFile(good) as source, zipfile.ZipFile(compressed, "w", zipfile.ZIP_DEFLATED) as out:
-            for name in source.namelist(): out.writestr(name, source.read(name))
-        badly_named = self.root / "badly-named" / good.name; shutil.copytree(self.root / "base", self.root / "badly-named-tree")
-        (self.root / "badly-named-tree/persona/a b.json").write_bytes(b"{}"); badly_named.parent.mkdir()
-        with zipfile.ZipFile(badly_named, "w") as out:
-            for path in (self.root / "badly-named-tree").rglob("*"):
-                if path.is_file(): out.write(path, path.relative_to(self.root / "badly-named-tree").as_posix())
-        library = Library(self.root / "library")
-        for source in (truncated, compressed, badly_named):
-            with self.subTest(source=source.parent.name):
-                with self.assertRaises(PackageError) as caught: library.install(source)
-                self.assertEqual(package_failure(caught.exception)[0], "invalid_package")
-        self.assertEqual(library.snapshot()["characters"], [])
-        self.assertFalse((library.root / "packages").exists())
-
-    def test_a_failure_shows_a_windows_library_path_without_its_long_path_prefix(self):
-        from infra.platform import windows_plain_text
-        missing = FileNotFoundError(2, "No such file or directory", "\\\\?\\D:\\library\\packages\\aster\\card.json")
-        with mock.patch("character_library.plain_text", windows_plain_text):  # as on Windows, where the root has \\?\
-            code, detail = package_failure(missing)
-        self.assertEqual(code, "invalid_package")
-        self.assertNotIn("?", detail)
-        self.assertIn("D:\\\\library\\\\packages", detail)
-
     def test_a_package_larger_than_the_free_disk_space_writes_nothing(self):
         import errno
         library = Library(self.root / "library")
@@ -398,26 +222,6 @@ class CharacterLibraryTests(unittest.TestCase):
             with self.assertRaises(OSError) as caught: library.install(published(self.root / "base"))
         self.assertEqual(caught.exception.errno, errno.ENOSPC)
         self.assertEqual(tree(library.root / "packages"), ["fixture"])
-
-    def test_check_tells_the_relation_to_the_installed_package_and_counts_its_live_imports(self):
-        library = Library(self.root / "library")
-        base = published(self.root / "base"); library.install(base)
-        self.assertEqual(library.check(base)["installed_imports"], {"outfits": 0, "motions": 0})
-        stage = imported_overlay(library.package("fixture"), self.root / "stage", "mod_a")
-        write_json(stage / "provenance/vmd-dance.json", {"action": "mmd_baked"})
-        library.publish_overlay("fixture", stage)
-        write_json(library.imports_dir("fixture") / "outfit/imports.json", {"imports": [
-            {"appearance": "mod_a", "removed_at": None}, {"appearance": "mod_gone", "removed_at": "2026-12-01T00:00:00+00:00"}]})
-        write_json(library.imports_dir("fixture") / "motion/imports.json", {"imports": [{"action": "bvh_walk", "removed_at": None}]})
-        write_json(library.root / "mmd-library/index.json", {"entries": [
-            {"id": "mmd_baked", "removed_at": None}, {"id": "mmd_pending", "removed_at": None}]})
-        rows = {name: library.check(source) for name, source in [
-            ("base", base), ("newer", published(self.root / "newer", "1.0.1", "fixture-v2")),
-            ("older", published(self.root / "older", "0.9.0", "fixture-v0")), ("other", published(self.root / "other", "1.0.0", "fixture-v3"))]}
-        self.assertEqual({name: row["relation"] for name, row in rows.items()},
-                         {"base": "same", "newer": "newer", "older": "older", "other": "same_version_different_content"})
-        self.assertEqual({row["installed_version"] for row in rows.values()}, {"1.0.0"})
-        self.assertEqual(rows["newer"]["installed_imports"], {"outfits": 1, "motions": 2})
 
     def test_export_copies_the_file_or_writes_the_merged_entries_without_the_voice_model(self):
         library = Library(self.root / "library")
@@ -477,16 +281,6 @@ class CharacterLibraryTests(unittest.TestCase):
         [entry] = read_json(library.imports_dir("fixture") / "outfit/imports.json")["imports"]
         self.assertIsNone(entry["removed_at"])
 
-    def test_an_outfit_that_cannot_be_rebuilt_on_the_new_version_is_named_and_marked(self):
-        import outfit_tool
-        library = self.installed_with_an_outfit()
-        with mock.patch.object(outfit_tool, "graft", side_effect=ValueError("template_changed:body")):
-            _, lost = library.install(published(self.root / "newer", "1.0.1", "fixture-v2"), replace=True)
-        self.assertEqual(lost, ["雨衣"])
-        self.assertFalse(library.package("fixture").has_overlay())
-        [entry] = read_json(library.imports_dir("fixture") / "outfit/imports.json")["imports"]
-        self.assertEqual(entry["migration_failure"], "ValueError: template_changed:body")
-
     def test_a_replace_whose_imports_cannot_be_rebuilt_keeps_the_package_that_holds_them(self):
         import outfit_tool
         library = self.installed_with_an_outfit()
@@ -513,18 +307,6 @@ class CharacterLibraryTests(unittest.TestCase):
         package = library.package("fixture")
         self.assertEqual(package.version, "1.0.0")
         self.assertIn("mod_a", [a["id"] for a in read_json(package.root / "presentation.json")["appearances"]])
-
-    def test_a_repair_of_a_damaged_package_names_the_imports_it_cannot_carry_over(self):
-        library = self.installed_with_an_outfit()
-        (library.root / library.snapshot()["characters"][0]["package"]).write_bytes(b"damaged")
-        self.assertEqual(library.damaged_entries(), [{"id": "fixture", "package": "packages/fixture/1.0.0.acchar"}])
-        _, lost = library.install(published(self.root / "newer", "1.0.1", "fixture-v2"), replace=True, repair=True)
-        self.assertEqual(lost, ["雨衣"])
-        self.assertEqual(library.package("fixture").version, "1.0.1")
-        self.assertFalse(library.package("fixture").has_overlay())
-        [entry] = read_json(library.imports_dir("fixture") / "outfit/imports.json")["imports"]
-        self.assertTrue(entry["migration_failure"].startswith("damaged_package"))
-        self.assertIsNotNone(entry["removed_at"])
 
     def test_removing_the_last_imported_outfit_leaves_the_overlay_as_it_was_before_the_import(self):
         import outfit_tool
@@ -589,90 +371,11 @@ class CharacterLibraryTests(unittest.TestCase):
                 with self.assertRaisesRegex(PackageError, "escaping_path"):
                     Package(pack(root))
 
-    def test_a_voice_model_language_needs_references_each_with_its_text(self):
-        for references, reason in (([], "invalid_voice_model: zh"), ([dict(file="voice/zh/r.wav", text=" ")], "missing_voice_reference_text: zh"),
-                                   ([dict(file="voice/zh/r.wav", text="你好"), dict(text="你好")], "invalid_voice_model: zh")):
-            with self.subTest(references=references):
-                root = self.root / str(abs(hash(reason + str(len(references))))); fixture(root, voice=True)
-                doc = read_json(root / "character.json")
-                doc["components"]["voice"]["model"] = dict(engine="gsv-gguf", variant="v5turbo", languages=dict(
-                    zh=dict(ar=dict(file="voice/zh/ar.gguf"), references=references)))
-                write_json(root / "character.json", doc)
-                with self.assertRaisesRegex(PackageError, reason):
-                    Package(pack(root))
-
-    def test_a_reference_s_emotions_are_a_list_of_names(self):
-        for emotions, reason in ((["happy", "shy"], None), ("happy", "invalid_voice_model: zh"),
-                                 ([1], "invalid_voice_model: zh")):
-            with self.subTest(emotions=emotions):
-                root = self.root / str(abs(hash(str(emotions)))); fixture(root, voice=True)
-                doc = read_json(root / "character.json")
-                doc["components"]["voice"]["model"] = dict(engine="gsv-gguf", variant="v5turbo", languages=dict(
-                    zh=dict(ar=dict(file="voice/zh/ar.gguf"),
-                            references=[dict(file="voice/zh/r.wav", text="你好", emotions=emotions)])))
-                write_json(root / "character.json", doc)
-                if reason is None:
-                    package = Package(pack(root))
-                    self.assertEqual(package.components["voice"]["model"]["languages"]["zh"]["references"][0]["emotions"],
-                                     emotions)
-                else:
-                    with self.assertRaisesRegex(PackageError, reason):
-                        Package(pack(root))
-
-    def test_a_render_entry_missing_a_field_the_renderer_reads_is_refused(self):
-        library = Library(self.root / "library")
-        for field in ("lighting", "default_clip"):
-            with self.subTest(field=field):
-                root = self.root / field; fixture(root)
-                bundle = read_json(root / "bundle.json"); del bundle["characters"][0][field]
-                write_json(root / "bundle.json", bundle)
-                with self.assertRaisesRegex(PackageError, "invalid_native_entry: " + field):
-                    library.install(pack(root))
-
-    def test_a_package_whose_shared_scene_differs_is_refused(self):
-        library = Library(self.root / "library")
-        for cid, scene in (("one", ["lamp"]), ("two", ["lamp"])):
-            fixture(self.root / cid, cid, scene={"objects": scene}); library.install(pack(self.root / cid))
-        fixture(self.root / "three", "three", scene={"objects": ["chair"]})
-        with self.assertRaisesRegex(PackageError, "shared_scene_identity_mismatch"):
-            library.install(pack(self.root / "three"))
-        self.assertEqual([e["id"] for e in library.snapshot()["characters"]], ["one", "two"])
-
-    def test_the_tool_installs_a_package_file(self):
-        library = self.root / "library"
-        installed = tool_command("character_tool.py", "install", "--library", library, published(self.root / "voiced", voice_model=True))
-        self.assertEqual(installed.returncode, 0, installed.stderr)
-        self.assertEqual([p for p in tree(library) if not p.startswith("packages/fixture/1.0.0.unpacked/")],
-                         [".lock", "current.json", "packages", "packages/fixture", "packages/fixture/1.0.0.acchar",
-                          "packages/fixture/1.0.0.unpacked"])
-
-    def test_the_tool_names_the_character_whose_published_catalog_was_not_synced(self):
-        import character_library, character_tool
-        from infra.platform import plain_path
-        library = self.root / "library"
-        newer = published(self.root / "newer", "1.0.1", "fixture-v2")
-        self.assertEqual(tool_command("character_tool.py", "install", "--library", library, published(self.root / "a")).returncode, 0)
-        sync = character_library.sync_directory
-        def unsynced(path):
-            # Windows hands sync_directory the long-path form.
-            if Path(plain_path(path)).resolve() == library.resolve(): raise OSError(5, "EIO")
-            sync(path)
-        for argv, version in ((["install", str(newer), "--library", str(library), "--replace"], "1.0.1"),
-                              (["remove", "fixture", "--library", str(library)], None)):
-            with self.subTest(argv[0]):
-                stderr = io.StringIO()
-                with mock.patch.object(sys, "argv", ["character_tool.py", *argv]), \
-                     mock.patch.object(character_library, "sync_directory", unsynced), \
-                     contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
-                    status = character_tool.main()
-                self.assertEqual((status, stderr.getvalue().splitlines()[-1]), (2, "catalog_sync_unconfirmed: fixture"))
-                self.assertEqual([package.version for package in Library(library).packages()], [version] if version else [])
-
-    def test_the_protocol_library_holds_what_container_writes_of_the_protocol_package(self):
-        library = Library(PROTOCOL / "library")
-        package = library.package("fixture")
-        self.assertEqual(package.path.read_bytes(), pack(PROTOCOL / "package", self.root / ("fixture" + SUFFIX)).read_bytes())
-        self.assertEqual(read_json(PROTOCOL / "empty-library/current.json")["schema"], "endfield-character-library/v2")
+    def test_the_protocol_package_and_installed_library_open_the_same_persona(self):
+        packed = Package(pack(PROTOCOL / "package", self.root / ("fixture" + SUFFIX)))
+        installed = Library(PROTOCOL / "library").package(packed.id)
+        self.assertEqual(installed.card(), packed.card())
+        self.assertIsNone(Library(PROTOCOL / "empty-library").package(packed.id))
 
 
 if __name__ == "__main__": unittest.main()

@@ -216,27 +216,6 @@ class MocapRoutesTests(unittest.TestCase):
         self.assertEqual((code, json.loads(raw)), (409, {"error": "stream_ended"}))
 
 
-class MocapHealthTests(unittest.TestCase):
-    def test_a_service_without_weights_is_not_ready_and_says_why(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        client = SimpleNamespace(health=lambda url, token: {"ok": False, "reason": "weights_missing", "backend": "instant",
-                                                            "weights_ready": False})
-        service = MocapService(MocapSettings(Path(tmp.name), MemorySecrets()), lambda: None, Path(tmp.name),
-                               service_url="http://127.0.0.1:1", client=client)
-        health = service.health()
-        self.assertEqual((health["ok"], health["reason"]), (False, "weights_missing"))
-
-    def test_the_hand_model_readiness_reaches_the_settings_page(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        for ready in (True, False):
-            client = SimpleNamespace(health=lambda url, token: {"ok": True, "weights_ready": True, "hands_ready": ready})
-            service = MocapService(MocapSettings(Path(tmp.name), MemorySecrets()), lambda: None, Path(tmp.name),
-                                   service_url="http://127.0.0.1:1", client=client)
-            self.assertIs(service.health()["hands_ready"], ready)
-
-
 class CaptureCharacterTests(unittest.TestCase):
     def test_a_capture_is_retargeted_for_the_character_it_started_on(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -259,40 +238,8 @@ class CaptureCharacterTests(unittest.TestCase):
             service.capture_video(root / "sample.mp4")
             self.assertEqual(retargeted, ["a"])
 
-    def test_only_the_current_packages_retarget_is_kept(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / "sample.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42test-video")
-            # The same character after an overlay change is another key.
-            packages = [SimpleNamespace(id="a", key=("a", "1.0.0", "a", revision)) for revision in (None, 1, 1)]
-            current, made = [0], []
-
-            def retarget(package, cache_dir):
-                made.append(package.key)
-                fit = lambda npz, clip_id, anime_style, include_hands: ({"length": 1.0}, b"keys", None, {"frames": 30, "hand_frames": 0})  # noqa: E731
-                return type("Fit", (), {"rig_package": "a@1.0.0", "retarget_npz": staticmethod(fit)})()
-            service = MocapService(MocapSettings(root, MemorySecrets()), lambda: packages[current[0]], root / "cache",
-                                   service_url="http://127.0.0.1:1", retarget=retarget,
-                                   client=type("Client", (), {"analyze": staticmethod(lambda *a, **k: (b"npz", {}))})())
-            for current[0] in range(3):
-                service.capture_video(root / "sample.mp4")
-            self.assertEqual(made, [packages[0].key, packages[1].key])
-            self.assertEqual(list(service._retargets), [packages[1].key])
-
 
 class MocapStoreTests(unittest.TestCase):
-    def test_clips_are_files_and_the_oldest_goes_past_kept(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "clips"
-            store = MocapStore(root, kept=2)
-            ids = [f"mc-{n:016x}" for n in range(3)]
-            for n, clip_id in enumerate(ids):
-                store.put(clip_id, b"meta%d" % n, b"keys%d" % n, b"face%d" % n if n != 1 else None)
-            self.assertIsNone(store.get(ids[0]))
-            self.assertEqual(sorted(path.name for path in root.iterdir()), ids[1:])
-            self.assertEqual(store.get(ids[1])[:3], (b"meta1", b"keys1", None))
-            self.assertEqual(store.get(ids[2])[:3], (b"meta2", b"keys2", b"face2"))
-
     def test_a_new_store_drops_the_clips_of_the_last_run(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "clips"

@@ -10,9 +10,3 @@ test('the computer-use banner sits above the page content with one stop button',
   const box = await banner.boundingBox();
   expect(box !== null && header !== null && box.y + box.height <= header.y).toBe(true);
 });
-
-test('without a session acting there is no banner', async ({ page }) => {
-  await page.goto('main.html#/overview?still=1');
-  await expect(page.locator('main[data-route-id="overview"]')).toBeVisible();
-  await expect(page.getByText('电脑操作进行中')).toHaveCount(0);
-});

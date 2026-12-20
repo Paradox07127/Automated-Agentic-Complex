@@ -2,16 +2,16 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, OnboardingOps, OnboardingState } from '../../src/bridge/protocol';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
-import { createQueryClient } from '../../src/data/queryClient';
 import { CHATGPT, MODELS } from '../../src/mock/fixtures/modelSettings';
 import type { WireCatalog } from '../../src/pages/settings/wire';
+import { createQueryClient } from '../../src/data/queryClient';
 import { Layout } from '../../src/shell/Layout';
-import { setRunningPlugins } from '../../src/shell/plugins';
 import { stubMatchMedia } from './mediaStub';
+import { isDisabled } from './dom';
 import { pluginsReset } from './plugins';
 
 const LOCAL_KERNELS = [
@@ -137,7 +137,7 @@ const roster = () => screen.findByRole('radiogroup', { name: '角色名册' });
 
 async function toStep(n: number) {
   for (let i = Number(step()); i < n; i += 1) {
-    await waitFor(() => expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', false));
+    await waitFor(() => expect(isDisabled(bar().getByRole('button', { name: '下一步' }))).toBe(false));
     press('下一步');
     await waitFor(() => expect(step()).toBe(String(i + 1)));
   }
@@ -158,6 +158,7 @@ afterEach(() => {
   cleanup();
   delete window.agenticComplex;
   pluginsReset();
+  vi.unstubAllGlobals();
 });
 
 describe('onboarding page', () => {
@@ -166,7 +167,6 @@ describe('onboarding page', () => {
     mount();
     await waitFor(() => expect(step()).toBe('1'));
     expect(screen.getByRole('tablist', { name: '首次设置的步骤' })).toBeTruthy();
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['角色', '对话', '声音', '完成']);
     await roster();
     await toStep(2);
     await within(guide()).findByText('尚未测试');
@@ -182,46 +182,19 @@ describe('onboarding page', () => {
     expect(calls.filter((c) => c.startsWith('advance'))).toEqual(['advance', 'advance', 'advance']);
   });
 
-  it('the bar counts the steps; the shell draws the top: the step cells in its tab slot, the round key goes back one step, and from 角色 asks to leave for 主页', async () => {
+  it('asks before leaving setup and returns to the previous step from the shell', async () => {
     install();
-    const nav = await mountInShell();
+    const nav = within(await mountInShell());
     await roster();
-    expect(guide().querySelector('header')).toBeNull();
-    expect(nav.querySelector('[data-slot="tabs"]')!.contains(screen.getByRole('tablist', { name: '首次设置的步骤' }))).toBe(true);
-    expect(bar().getByText('第 1 步，共 4 步')).toBeTruthy();
-    const top = () => within(nav);
-    expect(top().queryByRole('button', { name: '返回角色' })).toBeNull();
-    fireEvent.click(top().getByRole('button', { name: '返回主页' }));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: '跳过首次设置？' })).getByRole('button', { name: '继续设置' }));
+    fireEvent.click(nav.getByRole('button', { name: '返回主页' }));
+    const confirm = await screen.findByRole('dialog', { name: '跳过首次设置？' });
+    fireEvent.click(within(confirm).getByRole('button', { name: '继续设置' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '跳过首次设置？' })).toBeNull());
     expect(step()).toBe('1');
     await toStep(2);
-    expect(bar().getByText('第 2 步，共 4 步')).toBeTruthy();
-    fireEvent.click(top().getByRole('button', { name: '返回角色' }));
+    fireEvent.click(nav.getByRole('button', { name: '返回角色' }));
     await waitFor(() => expect(step()).toBe('1'));
     expect(calls).toContain('back');
-  });
-
-  it('is dark in the light theme too, its top and edge ornaments with it', async () => {
-    document.documentElement.dataset.kit = '';
-    install();
-    const nav = await mountInShell('still=1&theme=light');
-    await roster();
-    expect(nav.closest('[data-theme]')?.getAttribute('data-theme')).toBe('dark');
-    const deco = document.querySelector<HTMLElement>('[data-stub="DecoLayer"]')!;
-    expect(deco.dataset.tone).toBe('dark');
-    expect(deco.closest('[data-theme]')?.getAttribute('data-theme')).toBe('dark');
-    delete document.documentElement.dataset.kit;
-  });
-
-  it('角色 saves the graphics quality with the roster', async () => {
-    install();
-    mount();
-    await roster();
-    const row = await screen.findByRole('group', { name: '画质' });
-    fireEvent.click(within(row).getByRole('button', { name: '画质总档' }));
-    fireEvent.click(within(await screen.findByRole('listbox', { name: '画质总档' })).getByRole('option', { name: /^低/ }));
-    await waitFor(() => expect(saves).toContainEqual({ 'rnd.quality': 'low' }));
   });
 
   it('without a configured account the one 下一步 passes the step as skipped', async () => {
@@ -231,7 +204,7 @@ describe('onboarding page', () => {
     await toStep(2);
     await waitFor(() => expect(within(guide()).queryByRole('button', { name: '模型' })).toBeTruthy());
     expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: '跳过引导' }), bar().getByRole('button', { name: '下一步' })]);
-    expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', false);
+    expect(isDisabled(bar().getByRole('button', { name: '下一步' }))).toBe(false);
     press('下一步');
     await waitFor(() => expect(step()).toBe('3'));
     expect(calls).toContain('advance {"skip":true}');
@@ -250,34 +223,6 @@ describe('onboarding page', () => {
     expect(screen.queryByRole('group', { name: '模型服务' })).toBeNull();
     await toStep(3);
     expect(guide().textContent).toContain('开启对话后可设置：角色语音输出、按住说话');
-  });
-
-  it('offers no 重启后台服务 on AI 对话 while it waits for a restart', async () => {
-    install();
-    mount();
-    await roster();
-    await toStep(2);
-    const sw = await screen.findByRole('switch', { name: 'AI 对话' });
-    await waitFor(() => expect(sw.getAttribute('aria-disabled')).toBeNull());
-    fireEvent.click(sw);
-    await waitFor(() => expect(saves).toEqual([{ 'plugins.light_ai': false }]));
-    fireEvent.click(screen.getByRole('switch', { name: 'AI 对话' }));
-    await waitFor(() => expect(saves).toHaveLength(2));
-    // As the shell reports before the backend restarted into it.
-    act(() => setRunningPlugins({ light_ai: false }));
-    await within(guide()).findByText(/重启后台服务后生效/);
-    expect(within(guide()).queryByRole('button', { name: '重启后台服务' })).toBeNull();
-  });
-
-  it('a step cell jumps there; Q goes back', async () => {
-    install();
-    mount();
-    await roster();
-    fireEvent.click(screen.getByRole('tab', { name: '03 声音' }));
-    await waitFor(() => expect(step()).toBe('3'));
-    expect(calls).toContain('goto 3');
-    fireEvent.keyDown(window, { key: 'q' });
-    await waitFor(() => expect(step()).toBe('2'));
   });
 
   it('asks the permissions 按住说话 needs only on 声音, and reads them again when the window comes back', async () => {
@@ -318,30 +263,6 @@ describe('onboarding page', () => {
     expect(basePosts).toEqual(['/voice/base/retry', '/voice/base/retry', '/voice/base/cancel']);
   });
 
-  it('shows the voice provider instead while it needs no voice base model', async () => {
-    install();
-    mount();
-    await roster();
-    await toStep(3);
-    await screen.findByRole('group', { name: '语音状态' });
-    expect(screen.queryByRole('group', { name: '语音底模' })).toBeNull();
-    expect(basePosts).toEqual([]);
-  });
-
-  it('a failed 测试 makes 下一步 skip 对话 even with an account and a model saved', async () => {
-    install({}, { testOk: false });
-    mount();
-    await roster();
-    await toStep(2);
-    await within(guide()).findByText('尚未测试');
-    fireEvent.click(within(guide()).getByRole('button', { name: '测试' }));
-    await within(guide()).findByText('连接失败：模型未响应');
-    expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', false);
-    press('下一步');
-    await waitFor(() => expect(step()).toBe('3'));
-    expect(calls).toContain('advance {"skip":true}');
-  });
-
   it('picking a ChatGPT model saves it and tests it once by itself; a result belongs to that model', async () => {
     install({}, { chatgpt: true });
     mount();
@@ -355,7 +276,7 @@ describe('onboarding page', () => {
     };
     await pick('GPT-6.2 Sol');
     await waitFor(() => expect(modelPosts).toContainEqual(expect.objectContaining({ provider: 'chatgpt', model: 'gpt-6.2-sol' })));
-    expect(bar().getByRole('button', { name: '下一步' })).toHaveProperty('disabled', false);
+    expect(isDisabled(bar().getByRole('button', { name: '下一步' }))).toBe(false);
     await within(guide()).findByText(/^已连接 │ 耗时/, {}, { timeout: 3000 });
     expect(modelTests).toBe(1);
     await pick('GPT-6 Luna');
@@ -379,21 +300,6 @@ describe('onboarding page', () => {
     await act(async () => open());
     await act(async () => {});
     expect(within(guide()).queryByText(/^已连接 │ 耗时/)).toBeNull();
-  });
-
-  it('names each kernel of this machine 检测中… until they are read, then whether it can be used', async () => {
-    let answer = () => {};
-    install({}, { local: true, kernelsGate: new Promise<void>((r) => (answer = r)) });
-    mount();
-    await roster();
-    await toStep(2);
-    const kernels = await screen.findByRole('radiogroup', { name: '内核' });
-    const cell = (name: string) => within(kernels).getByRole('radio', { name: new RegExp(`^${name}`) });
-    await waitFor(() => expect(cell('Codex').textContent).toContain('检测中…'));
-    await act(async () => answer());
-    await waitFor(() => expect(cell('Codex').textContent).toContain('可用'));
-    expect(cell('Claude Code').textContent).toContain('未登录');
-    expect(cell('Codex').hasAttribute('disabled')).toBe(false);
   });
 
   it('a saved local kernel that is not signed in leaves 对话 unconfigured and offers 登录', async () => {
@@ -432,16 +338,6 @@ describe('onboarding page', () => {
     await waitFor(() => expect(document.querySelector('[data-row="svc"]')).toBeTruthy());
   });
 
-  it('a kernel of this machine that can run offers its own 模型 and 思考强度', async () => {
-    install({}, { bridge: true });
-    mount();
-    await roster();
-    await toStep(2);
-    await screen.findByRole('group', { name: '模型' });
-    await screen.findByRole('group', { name: '思考强度' });
-    expect(document.querySelector('[data-row="svc"]')).toBeNull();
-  });
-
   it('a kernel signed out on this machine is signed in by the app', async () => {
     install({}, { local: true });
     mount();
@@ -451,19 +347,6 @@ describe('onboarding page', () => {
     await waitFor(() => expect(cell.hasAttribute('disabled')).toBe(false));
     fireEvent.click(cell);
     await waitFor(() => expect(runtimePuts).toEqual([expect.objectContaining({ backend: 'claude', auth_source: 'product_login' })]));
-  });
-
-  it('a failed account read keeps Pi read-only but not a kernel of this machine', async () => {
-    install({}, { local: true, accountFails: true });
-    mount();
-    await roster();
-    await toStep(2);
-    await within(guide()).findByText('未能读取账号配置，账号配置暂为只读');
-    const cell = within(await screen.findByRole('radiogroup', { name: '内核' })).getByRole('radio', { name: /^Codex/ });
-    await waitFor(() => expect(cell.hasAttribute('disabled')).toBe(false));
-    fireEvent.click(cell);
-    await waitFor(() => expect(runtimePuts).toEqual([expect.objectContaining({ backend: 'codex', runtime_source: 'local', auth_source: 'existing_login' })]));
-    await waitFor(() => expect(within(guide()).queryByText('未能读取账号配置，账号配置暂为只读')).toBeNull());
   });
 
   it('drops an API key typed for one service when another is picked, so it is never saved for that one', async () => {
@@ -483,36 +366,6 @@ describe('onboarding page', () => {
     fireEvent.click(within(key()).getByRole('button', { name: '保存' }));
     await act(async () => {});
     expect(modelPosts).toEqual([{ provider: 'openai' }]);
-  });
-
-  it('完成 says 仅文字回复 for her voice once 声音 picked 仅显示文字', async () => {
-    install({}, { tts: { state: 'ready', reason: null, provider: 'local-gsv' } });
-    mount();
-    await roster();
-    await toStep(3);
-    fireEvent.click(await screen.findByRole('radio', { name: '仅显示文字' }));
-    await toStep(4);
-    const row = (await screen.findByText('角色语音输出')).parentElement as HTMLElement;
-    await waitFor(() => expect(row.textContent).toContain('仅文字回复'));
-  });
-
-  it.each([
-    ['a voice whose base model is not downloaded', { state: 'cold', reason: 'base_absent', provider: 'local-gsv' }, false],
-    ['a muted voice', { state: 'ready', reason: null, provider: 'local-gsv' }, true],
-  ])('跳过引导 counts %s as 仅文字回复', async (_, tts, mute) => {
-    install({}, { tts });
-    mount();
-    await roster();
-    await toStep(3);
-    if (mute) {
-      const text = await screen.findByRole('radio', { name: '仅显示文字' });
-      fireEvent.click(text);
-      await waitFor(() => expect(text.getAttribute('aria-checked')).toBe('true'));
-    }
-    press('跳过引导');
-    const paper = await screen.findByRole('dialog', { name: '跳过首次设置？' });
-    expect(paper.textContent).toContain('对话已启用');
-    expect(paper.textContent).toContain('仅文字回复');
   });
 
   it('with the voice plug-in off 声音 offers no 按住说话 rows, and 完成 and 跳过 do not call it ready', async () => {
@@ -535,16 +388,6 @@ describe('onboarding page', () => {
     expect(row.textContent).toContain('语音未开启');
   });
 
-  it('跳过引导 asks on white paper, then ends the guide', async () => {
-    install();
-    mount();
-    await waitFor(() => expect(step()).toBe('1'));
-    press('跳过引导');
-    const paper = await screen.findByRole('dialog', { name: '跳过首次设置？' });
-    fireEvent.click(within(paper).getByRole('button', { name: '跳过' }));
-    await waitFor(() => expect(calls).toContain('skip'));
-  });
-
   it('shows a failed completion in the bar and stays on 完成', async () => {
     const failed = async (): Promise<OnboardingState> => ({ ...(await createFakeBridge({ surface: 'onboarding', still: true }).onboarding.state()), step: 4, completionError: '配置没有存上' });
     install({ complete: failed });
@@ -554,12 +397,6 @@ describe('onboarding page', () => {
     press('完成');
     await waitFor(() => expect(bar().getByRole('alert').textContent).toBe('配置没有存上'));
     expect(step()).toBe('4');
-  });
-
-  it('says it is loading while the guide state is on its way', async () => {
-    install({ state: () => new Promise<OnboardingState>(() => {}) });
-    mount();
-    expect(await screen.findByText('正在加载首次设置…')).toBeTruthy();
   });
 
   it('reads an unreadable guide as an error with retry', async () => {

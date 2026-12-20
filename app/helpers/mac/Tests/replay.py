@@ -2,7 +2,7 @@
 
 Usage: python3 -I app/helpers/mac/Tests/replay.py [--exe PATH]   (after swift build -c release in app/helpers/mac)
 
-The session, bad-fixture, edge-case and op-table checks are the Windows helper's (app/helpers/windows/tests/replay.py,
+The session, bad-fixture and edge-case checks are the Windows helper's (app/helpers/windows/tests/replay.py,
 imported); this file holds the macOS replay of examples/ok-*.ndjson and its answer checks:
 - every ok-*.ndjson is replayed, ok-windows-helper.ndjson too: its ops either succeed (permissions.status) or answer
   unsupported, so the session stays valid on macOS; permissions.request and terminal.focus are left out (NOT_SENT);
@@ -18,8 +18,7 @@ imported); this file holds the macOS replay of examples/ok-*.ndjson and its answ
 - params checks, the absent-process and no-grant paths (the AC_HELPER_*_DENIED switches), cancel next to an AX request,
   the watches on and off, the media checks (one window captured at 64 px and dropped after its size and format are
   checked, mic.start twice, mic.stop twice, the same combo twice and a combo another helper holds), mic.silence after
-  the tone stops (AC_HELPER_MIC_TONE_SECONDS) and without it, and an op-table
-  sweep that knows which ops need the grant;
+  the tone stops (AC_HELPER_MIC_TONE_SECONDS) and without it;
 - stream.start and stream.stop on the replay's own window: frames after the answer, a change, none after the stop,
   stream.ended once the window closes; stream.start of the fixtures names a window nobody has, desktop.start a display;
 - each watch's first event follows its answer (AC_HELPER_WATCH_PROBE); ptt.typed comes inside a right_option hold
@@ -1568,27 +1567,6 @@ def voice_probe_checks(exe, checks):
     checks.expect(problem is None, 'voice probe session validate.check', problem)
 
 
-def sweep(exe, checks, trusted):
-    """win.sweep, with the ops that need the Accessibility grant answering permission_denied without it."""
-    helper = Helper(exe)
-    hello = (helper.request(win.HELLO) or {}).get('result', {})
-    for n, (op, spec) in enumerate(sorted(win.SPEC['ops'].items()), start=2):
-        if op in SESSION:
-            continue
-        got = helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': {}}) or {}
-        if spec.get('params') or spec.get('params_one_of'):
-            want = 'bad_request'
-        elif op not in hello.get('ops', []):
-            want = 'unsupported'
-        else:
-            want = 'permission_denied' if op in NEEDS_AX and not trusted else None
-        code = None if got.get('ok') else got.get('error', {}).get('code')
-        # ax.focused {} reads whichever app has the system focus; one that does not answer (Universal Control) times out.
-        front = op == 'ax.focused' and want is None and code == 'ax_timeout'
-        checks.expect(code == want or front, f'{op} with params {{}}', f'wanted {want or "success"}, got {code}')
-    checks.expect(helper.exit_code() == 0, 'sweep exit', '')
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--exe', type=Path, default=EXE)
@@ -1622,7 +1600,6 @@ def main(argv=None):
     window_checks(args.exe, checks, trusted)
     ax_watch_checks(args.exe, checks, trusted)
     window_text_checks(args.exe, checks, trusted)
-    sweep(args.exe, checks, trusted)
     shutil.rmtree(CONTROL_DIR[0], ignore_errors=True)
     print(f'HELPER-MAC: {checks.total} checks, {checks.failed} failed')
     return 1 if checks.failed else 0

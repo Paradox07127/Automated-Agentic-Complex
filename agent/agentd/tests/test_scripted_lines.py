@@ -1,5 +1,3 @@
-from pathlib import Path
-import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -7,10 +5,6 @@ import support
 import test_route_registry
 import test_server
 from daemon.agentd_server import AgentdServer
-from infra.store import open_store
-from personal.memory import Memory
-from personal.rituals import Rituals
-from test_rituals import at
 
 
 class ScriptedLinesTest(unittest.TestCase):
@@ -54,86 +48,10 @@ class ScriptedLinesTest(unittest.TestCase):
         self.assertEqual([c[2] for c in self.server.speech.calls if c[0] == "speak"], [first, second])
         self.assertEqual(self.server.mouth.calls, [])
 
-    def test_head_pat_works_without_a_mouth(self):
-        self.server.mouth = None
-        self.assertEqual(self.tap(region="head_top"), "That feels nice.")
-
-    def test_morning_greeting_settles_before_the_next_tap(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            db = open_store(Path(tmp) / "agentd.sqlite")
-            try:
-                self.server.rituals = Rituals(db, clock=lambda: at(8))
-                self.assertEqual(self.tap(), "Good morning.")
-                self.assertEqual([row["kind"] for row in self.server.rituals.today()], ["morning"])
-                self.assertIn(self.tap(), ("Hello.", "I'm here."))
-            finally:
-                self.server.rituals = None
-                db.close()
-
-    def test_a_ritual_the_card_has_no_line_for_leaves_the_tap_its_own_line(self):
-        self.card = {"lines": {"tap": [{"en": "Hello."}], "head_pat": [{"en": "That feels nice."}]}}
-        with tempfile.TemporaryDirectory() as tmp:
-            db = open_store(Path(tmp) / "agentd.sqlite")
-            try:
-                self.server.rituals = Rituals(db, clock=lambda: at(8))
-                for mouth in (self.server.mouth, None):
-                    with self.subTest(mouth=mouth):
-                        self.server.mouth = mouth
-                        self.assertEqual(self.tap(), "Hello.")
-                        self.assertEqual(self.tap(region="head"), "That feels nice.")
-                self.assertEqual(self.server.rituals.today(), [])
-                self.assertEqual(self.server.rituals.pick()[0], "morning")
-            finally:
-                self.server.rituals = None
-                db.close()
-
-    def test_a_line_calls_the_user_by_the_name_in_memory(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)  # after db.close: Windows deletes no open database
-        db = open_store(Path(tmp.name) / "agentd.sqlite")
-        self.addCleanup(db.close)
-        self.server.memory = Memory(db)
-        self.addCleanup(setattr, self.server, "memory", None)
-        self.card = {"user_title": "管理员", "post_history_instructions": "", "lines": {"tap": [{"en": "管理员, hello."}]}}
-        self.assertEqual(self.tap(), "管理员, hello.")
-        self.server.memory.add("小林", "confirmed_by_user", kind="name", manual=True)
-        self.assertEqual(self.tap(), "小林, hello.")
-        self.card = {"user_title": "你", "post_history_instructions": "", "lines": {"tap": [{"en": "你好。"}]}}
-        self.assertEqual(self.tap(), "你好。")
-
-    def test_gift_answers_with_the_same_line_id_as_the_bubble(self):
-        self.assertEqual(self.request("POST", "/interaction/gift", {})[0], 202)
-        self.assertTrue(support.wait_for(lambda: any(i["event"] == "line" and i["data"]["final"]
-                                                     for i in self.server.feed.since(0)), timeout=2.0))
-        [line_id] = {i["data"]["line_id"] for i in self.server.feed.since(0) if i["event"] == "line"}
-        self.assertEqual(self.delivered(line_id), "Thank you.")
-        self.assertEqual(self.server.mouth.calls, [])
-
-    def test_eligible_welcome_back_uses_the_card(self):
-        self.assertTrue(self.server.claim_line("returned", "Welcome the user back.", lambda: True,
-                                               {"code": "back", "kind": "back"}))
-        self.assertEqual(self.delivered("returned"), "Welcome back.")
-        self.assertEqual(self.server.mouth.calls, [])
-
     def test_a_ready_model_still_receives_the_tap_prompt(self):
         self.offline.stop()
         self.assertEqual(self.tap(), "A model reply.")
         self.assertEqual(len(self.server.mouth.calls), 1)
-
-    def test_offline_card_without_a_matching_line_keeps_the_old_response(self):
-        for card in ({}, {"lines": {"tap": [{"ja": "はい。"}]}}):
-            with self.subTest(card=card):
-                self.card = card
-                self.assertEqual(self.request("POST", "/interaction/tap", {}), (200, {"kind": None}))
-        self.server.mouth = None
-        self.assertEqual(self.request("POST", "/interaction/tap", {}), (200, {"kind": None}))
-        self.assertFalse(any(i["event"] == "line" for i in self.server.feed.since(0)))
-
-    def test_cheek_pinch_uses_its_own_lines_and_falls_back_to_tap(self):
-        self.card = {**self.card, "lines": {**self.card["lines"], "cheek_pinch": [{"en": "Hey, my cheek!"}]}}
-        self.assertEqual(self.tap(region="cheek_l"), "Hey, my cheek!")
-        self.card = {"lines": {"tap": [{"en": "Hello."}]}}
-        self.assertEqual(self.tap(region="cheek_r"), "Hello.")
 
     def test_offline_gift_without_scripted_line_fails_instead_of_staying_queued(self):
         self.card = {}

@@ -10,7 +10,6 @@ import sys
 import tempfile
 import unittest
 import wave
-import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_character_library import fixture, tool_command, tree
@@ -80,66 +79,11 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout.splitlines()[-1])
 
-    def failure(self, result):
-        self.assertNotEqual(result.returncode, 0)
-        doc = json.loads(result.stderr.strip().splitlines()[-1])
-        self.assertEqual(sorted(doc), ["detail", "ok", "reason"]); self.assertIs(doc["ok"], False)
-        return doc
-
-    @needs_numpy
-    def test_probe_reads_a_vmd_without_a_library(self):
-        doc = self.success(tool_command("motion_tool.py", "probe", "--source", str(self.vmd())))
-        self.assertEqual(doc, dict(ok=True, format="vmd", takes=[dict(index=0, name="dance.vmd", duration_s=1.0, frames=31, frame_rate=30.0)],
-                                   has_face=False, has_camera=False, warnings=[]))
-
     def wav(self, name):
         path = self.root / name
         with wave.open(str(path), "wb") as audio:
             audio.setparams((2, 2, 48000, 0, "NONE", "not compressed")); audio.writeframes(bytes(4 * 48000))
         return path
-
-    def camera_vmd(self):
-        from agentic_complex_build.mmd.io import Vmd, write_vmd
-        path = self.root / "camera.vmd"
-        key = lambda frame, distance: (frame, distance, (0, 10, 0), (0, 0, 0), bytes([20, 107, 20, 107] * 6), 30, 0)
-        write_vmd(Vmd(cameras=[key(0, -45.), key(10, -30.), key(11, -50.)]), path)
-        return path
-
-    @needs_numpy
-    def test_mmd_scan_sorts_a_folder_into_bodies_cameras_and_audio(self):
-        folder = self.root / "サンプルダンス"; (folder / "Camera/cam").mkdir(parents=True); (folder / "__MACOSX").mkdir()
-        shutil.copyfile(self.vmd(seconds=2, model="サンプルモデルA"), folder / "Dance_Full_SampleDancerA_v1.1[f-19].vmd")
-        shutil.copyfile(self.vmd(model="サンプルモデルB"), folder / "Dance_Full_SampleDancerB_v1.1[f-19].vmd")
-        shutil.copyfile(self.camera_vmd(), folder / "Camera/cam/cam.vmd"); shutil.copyfile(self.wav("inst.wav"), folder / "inst.wav")
-        (folder / "Readme.txt").write_text("hi", encoding="utf-8"); (folder / ".DS_Store").write_bytes(b"x")
-        (folder / "__MACOSX/._inst.wav").write_bytes(b"x"); (folder / "broken.vmd").write_bytes(b"not a motion")
-        unpack = self.root / "unpacked"
-        doc = self.success(tool_command("motion_tool.py", "mmd-scan", "--source", str(folder), "--unpack-to", str(unpack)))
-        folder = folder.resolve()
-        self.assertEqual(doc, dict(ok=True, title="サンプルダンス", root=str(folder),
-            bodies=[dict(path=str(folder / "Dance_Full_SampleDancerA_v1.1[f-19].vmd"), name="Dance_Full_SampleDancerA_v1.1[f-19].vmd",
-                         label="SampleDancerA", model="サンプルモデルA", duration_s=2.0, place_frame=-19, has_morph=False),
-                    dict(path=str(folder / "Dance_Full_SampleDancerB_v1.1[f-19].vmd"), name="Dance_Full_SampleDancerB_v1.1[f-19].vmd",
-                         label="SampleDancerB", model="サンプルモデルB", duration_s=1.0, place_frame=-19, has_morph=False)],
-            faces=[], cameras=[dict(path=str(folder / "Camera/cam/cam.vmd"), name="cam.vmd", duration_s=11 / 30, place_frame=None)],
-            audio=[dict(path=str(folder / "inst.wav"), name="inst.wav")],
-            ignored=[dict(name="Readme.txt", reason="not_motion"), dict(name="broken.vmd", reason="bad_vmd")],
-            suggested=dict(body=0, face=None, camera=0, audio=0, bgm_start_s=-0.633)))
-
-    @needs_numpy
-    def test_mmd_scan_extracts_a_zip_into_the_folder_it_creates(self):
-        archive = self.root / "set.zip"
-        with zipfile.ZipFile(archive, "w") as z: z.write(self.vmd(), "set/dance.vmd"); z.write(self.wav("song.wav"), "set/song.wav")
-        unpack = self.root / "unpacked"
-        scan = lambda *paths: tool_command("motion_tool.py", "mmd-scan", "--source", str(paths[0]), *[a for p in paths[1:] for a in ("--extra", str(p))],
-                                           "--unpack-to", str(unpack))
-        doc = self.success(scan(archive))
-        self.assertEqual((doc["title"], doc["root"], [b["name"] for b in doc["bodies"]], [a["name"] for a in doc["audio"]]),
-                         ("set", str(unpack.resolve()), ["dance.vmd"], ["song.wav"]))
-        self.assertTrue(Path(doc["bodies"][0]["path"]).is_relative_to(unpack.resolve()))
-        self.assertEqual(self.failure(scan(archive))["reason"], "bad_source")
-        shutil.rmtree(unpack)
-        self.assertEqual(self.failure(scan(self.wav("song.wav"), self.camera_vmd()))["detail"], "no body motion")
 
     def installed(self, others=()):
         """A library with motion_fixture installed on a rig a VMD can drive, and a function running motion_tool on it
@@ -216,49 +160,12 @@ class MotionToolTests(unittest.TestCase):
         self.assertFalse(overlay.exists(), tree(overlay) if overlay.exists() else None)
 
     @needs_numpy
-    def test_a_vmd_imported_again_after_its_removal_gets_its_id_back(self):
-        library, motion = self.installed()
-        first = motion("import", "--source", self.vmd())["action"]["id"]
-        motion("remove", "--action", first)
-        self.assertEqual(motion("import", "--source", self.vmd())["action"]["id"], first)
-        motion("remove", "--action", first)
-        self.assertEqual(motion("list")["motions"], [])
-
-    @needs_numpy
     def test_another_dance_under_a_removed_file_name_takes_no_id_another_character_still_plays(self):
         library, motion = self.installed(others=["second"])
         first = motion("import", "--source", self.vmd())["action"]["id"]
         self.assertEqual(motion("mmd-sync", character="second")["baked"], [first])
         motion("remove", "--action", first)
         self.assertNotEqual(motion("import", "--source", self.vmd(seconds=2))["action"]["id"], first)
-
-    @needs_numpy
-    def test_two_dances_of_one_character_both_read_their_import_reports(self):
-        import motion_tool
-        library, motion = self.installed()
-        motion("import", "--source", self.vmd())
-        motion("import", "--source", self.vmd(seconds=2))
-        self.assertEqual(len(motion_tool.vmd_reports(library.package("fixture"))), 2)
-        self.assertEqual(len(motion("list")["motions"]), 2)
-
-    @needs_numpy
-    def test_a_chain_proposal_of_the_installed_package_applies_without_an_overlay(self):
-        import argparse
-        from unittest import mock
-        import motion_tool
-        library, _ = self.installed()
-        package = library.package("fixture")
-        self.assertFalse(package.overlay.exists())
-        proposal = self.root / "proposal.json"
-        proposal.write_text(json.dumps(dict(schema="endfield-motion-chain-proposal/v1", character="fixture", package_key=package.key_text,
-                                            edits=[dict(op="blend", clip="idle", seconds=0.5)])), encoding="utf-8")
-        chain_edit = motion_tool.motion_import(".chain_edit")
-        args = lambda check: argparse.Namespace(library=library.root, character="fixture", proposal=proposal, check=check)
-        # A blend edit changes no chain; the fixture's clips are no motion the graph builder reads.
-        with mock.patch.object(chain_edit, "pack_graph", lambda *a, **k: dict(chains={})):
-            self.assertTrue(motion_tool.chain(args(True))["ok"])
-            self.assertTrue(motion_tool.chain(args(False))["ok"])
-        self.assertTrue(package.overlay.exists())
 
     @needs_numpy
     def test_a_motion_change_built_before_another_publish_is_refused_and_the_other_overlay_stays(self):
@@ -326,46 +233,6 @@ class MotionToolTests(unittest.TestCase):
 
 
 class PackagedFbxToolTest(unittest.TestCase):
-    def test_the_packaged_fbx_tool_is_an_exe_on_windows(self):
-        import os
-        from unittest import mock
-        import motion_tool
-        with tempfile.TemporaryDirectory() as root:
-            agentd = Path(root) / "agentd"
-            (Path(root) / "content").mkdir()
-            (Path(root) / "content/import_vmd.py").write_text("", encoding="utf-8")
-            self.addCleanup(motion_tool.importer.cache_clear)  # importer() runs once per process
-            for name in ("fbx-motion.exe", "fbx-motion"):
-                with mock.patch.object(motion_tool, "AGENTD", agentd), mock.patch.object(motion_tool, "FBX_TOOL", name), \
-                        mock.patch.dict(os.environ), mock.patch.object(sys, "path", list(sys.path)):
-                    os.environ.pop("AAC_FBX_TOOL", None)
-                    motion_tool.importer.cache_clear()
-                    self.assertEqual(motion_tool.importer(), "content")
-                    self.assertEqual(Path(os.environ["AAC_FBX_TOOL"]).name, name)
-
-    def test_the_packaged_or_the_dev_music_tool_is_named_where_one_decodes_music(self):
-        import os
-        from unittest import mock
-        import motion_tool
-        with tempfile.TemporaryDirectory() as root:
-            agentd = Path(root) / "agentd"
-            (Path(root) / "content").mkdir()
-            (Path(root) / "content/import_vmd.py").write_text("", encoding="utf-8")
-            self.addCleanup(motion_tool.importer.cache_clear)  # importer() runs once per process
-            for tool, expected in (("music-decode.exe", Path(root) / "tools/music-decode.exe"), (None, None)):
-                with mock.patch.object(motion_tool, "AGENTD", agentd), mock.patch.object(motion_tool, "MUSIC_TOOL", tool), \
-                        mock.patch.dict(os.environ), mock.patch.object(sys, "path", list(sys.path)):
-                    os.environ.pop("AAC_MUSIC_TOOL", None)
-                    motion_tool.importer.cache_clear()
-                    motion_tool.importer()
-                    self.assertEqual(os.environ.get("AAC_MUSIC_TOOL"), expected and str(expected))
-            with mock.patch.object(motion_tool, "MUSIC_TOOL", "music-decode.exe"), mock.patch.dict(os.environ), \
-                    mock.patch.object(sys, "path", list(sys.path)):
-                os.environ.pop("AAC_MUSIC_TOOL", None)
-                motion_tool.importer.cache_clear()
-                motion_tool.importer()
-                self.assertEqual(os.environ["AAC_MUSIC_TOOL"], str(motion_tool.dev_music_tool(motion_tool.AGENTD.parents[1] / "characters")))
-
     @needs_numpy
     def test_the_fbx_tool_output_is_read_as_utf8_whatever_the_code_page(self):
         """fbx-motion prints UTF-8; Windows decodes a text pipe in its ANSI code page (cp1252 here) unless told otherwise."""

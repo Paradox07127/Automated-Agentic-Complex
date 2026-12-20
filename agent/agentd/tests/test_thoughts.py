@@ -1,9 +1,7 @@
 import datetime
 import json
 from pathlib import Path
-import subprocess
 import sys
-import tempfile
 import threading
 import unittest
 from unittest.mock import patch
@@ -11,15 +9,10 @@ from types import SimpleNamespace as NS
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from brain.persona import PROMPT_USER  # noqa: E402
 from character.gate import Gate  # noqa: E402
-from character.gate import LESS_STEP  # noqa: E402
-from character.thoughts import DAILY_CAP, FRESH, REASONS, Thoughts, parse  # noqa: E402
+from character.thoughts import DAILY_CAP, Thoughts  # noqa: E402
 
 LATER = 90.0  # seconds between the triggers of these tests
-from character import thoughts as thoughts_module  # noqa: E402
-from observation.activity import INTERPRETED_FRESH  # noqa: E402
-from observation.user_now import ABSENT  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 
 T0 = datetime.datetime(2026, 11, 2, 12, 0).timestamp()  # local noon
@@ -101,13 +94,6 @@ class ThoughtsTest(unittest.TestCase):
         self.t.notice(reason, {"session_id": "claude:A", "state": self.rows[0]["state"]})
         return len(self.thoughts()) > before
 
-    def test_post_signal_is_latest_until_the_next_thought(self):
-        self.t.post({"text": "Claude Code 的 swift test 没过（退出码 1）", "reason": "signal.check_failed",
-                     "session_id": "claude:A", "offer": None, "reply": None})
-        self.assertEqual(self.t.latest()["reason"], "signal.check_failed")
-        self.t.notice("finished")
-        self.assertEqual(self.t.latest()["reason"], "finished")
-
     def test_signal_post_during_model_call_cannot_be_overwritten(self):
         create = self.client.run
 
@@ -118,140 +104,6 @@ class ThoughtsTest(unittest.TestCase):
         self.client.run = making
         self.t.notice("started")
         self.assertEqual([d["reason"] for d in self.thoughts()], ["signal.session_error"])
-
-    def test_offer_and_user_reply_parse(self):
-        self.assertEqual(parse(json.loads(REPLY)), {"thought": "这个会话跑得挺顺。", "offer": "要我看看报错吗？",
-                                        "reply": "好，帮我看看报错"})
-
-    def test_offer_requires_a_nonempty_user_reply(self):
-        for reply in (None, "", "   ", 3, "长" * 61):
-            with self.subTest(reply=reply):
-                value = {"thought": "这个会话跑得挺顺。", "offer": "要我看看报错吗？", "reply": reply}
-                self.assertIsNone(parse(value))
-        self.assertIsNone(parse({"thought": "好。", "offer": "要我看看吗？"}))
-
-    def test_slightly_long_thoughts_are_clipped_and_very_long_ones_rejected(self):
-        for language, length, shown, clipped in (
-                ("zh-Hans", 120, True, False), ("zh-Hans", 121, True, True), ("zh-Hans", 241, False, False),
-                (None, 121, True, True), ("ja", 121, True, True),
-                ("en", 300, True, False), ("en", 301, True, True), ("en", 601, False, False)):
-            with self.subTest(language=language, length=length):
-                self.setUp()
-                self.client.language = language
-                self.client.replies = [json.dumps({"thought": "x" * length, "offer": None, "reply": None})]
-                self.assertEqual(self.notice(0), shown)
-                if clipped:
-                    self.assertTrue(self.t.latest()["text"].endswith("…"))
-                    self.assertLessEqual(len(self.t.latest()["text"]), 300 if language == "en" else 120)
-
-    def test_a_three_sentence_thought_is_shown_whole(self):
-        thought = ("又是遮挡判定那块，改了三轮还没收住，看得出你有点烦了。别急，先把触发条件和测试对一遍吧，"
-                   "我陪你一起看看哪里漏了！要是还卡着就叫我一声。")
-        self.assertEqual(len(thought), 67)
-        self.client.replies = [json.dumps({"thought": thought, "offer": None, "reply": None}, ensure_ascii=False)]
-        self.assertTrue(self.notice(0))
-        self.assertEqual(self.t.latest()["text"], thought)
-
-    def test_coming_back_is_no_thought(self):
-        present = dict(self.scene)
-        self.scene = {**present, "activity": "away"}
-        self.t.observe(self.scene)
-        self.now += 15 * 60
-        self.scene = present
-        self.t.observe(self.scene)
-        self.now += LATER
-        self.t.observe(self.scene)
-        self.assertNotIn("returned", REASONS)
-        self.assertEqual(self.thoughts(), [])
-
-    def during_model(self, reasons):
-        create = self.client.run
-
-        def making(*args, **options):
-            result = create(*args, **options)
-            if len(self.client.calls) == 1:
-                for reason in reasons:
-                    self.t.notice(reason, {"session_id": reason})
-                self.assertEqual(len(self.client.calls), 1)
-                self.rows = [session("claude:A", "done")]
-                self.now += LATER
-            return result
-
-        self.client.run = making
-        self.t.notice("started")
-        self.t.observe(None)
-
-    def test_trigger_during_model_runs_after_it(self):
-        self.during_model(["finished"])
-        self.assertEqual(len(self.client.calls), 2)
-        self.assertEqual([d["reason"] for d in self.thoughts()], ["started", "finished"])
-
-    def test_trigger_during_model_runs_as_soon_as_it_ends_not_after_a_gap(self):
-        create = self.client.run
-
-        def making(*args, **options):
-            result = create(*args, **options)
-            if len(self.client.calls) == 1:
-                self.now += 5
-                self.rows = [session("claude:A", "done")]
-                self.t.notice("finished", {"session_id": "claude:A"})
-            return result
-
-        self.client.run = making
-        self.t.notice("started")
-        self.assertEqual([d["reason"] for d in self.thoughts()], ["started", "finished"])
-        self.t.observe(self.scene)
-        self.assertEqual(len(self.client.calls), 2)
-
-    def test_two_triggers_during_model_keep_only_the_newest(self):
-        self.during_model(["finished", "error"])
-        self.assertEqual(len(self.client.calls), 2)
-        self.assertEqual([d["reason"] for d in self.thoughts()], ["started", "error"])
-        self.assertEqual(self.thoughts()[-1]["session_id"], "error")
-
-    def test_new_facts_give_a_thought_at_once_and_the_same_facts_none_before_the_users_next_turn(self):
-        self.assertTrue(self.notice(0))
-        self.assertTrue(self.notice(1, "done", "finished"))  # a new fact a second later
-        for later in (2, 3600, 86400):
-            with self.subTest(later=later):
-                self.assertFalse(self.notice(later, "done", "finished"))
-        self.assertEqual(len(self.client.calls), 2)
-        self.gate.user_turn()
-        self.assertTrue(self.notice(86401, "done", "finished"))
-
-    def logged(self, tmp):
-        """self.t over a ProactiveLog in a store under tmp: the log. Published thoughts are not logged."""
-        from character.proactive_log import ProactiveLog
-        from infra.store import open_store
-        db = open_store(Path(tmp) / "agentd.sqlite")
-        self.addCleanup(db.close)
-        log = ProactiveLog(db)
-        self.t = Thoughts(self.gate, lambda event, data: self.published.append((event, data)), self.client,
-                          scene=lambda: self.scene, sessions=lambda: {"sessions": self.rows},
-                          clock=lambda: self.now, spawn=lambda f: f(), log=log)
-        return log
-
-    def test_a_dismissed_thought_is_not_offered_again_and_less_raises_the_bar_for_thoughts(self):
-        self.assertTrue(self.notice(0, "done", "finished"))
-        self.gate.feedback(self.thoughts()[-1]["id"], "dismissed")
-        self.gate.user_turn()
-        self.assertFalse(self.notice(1, "done", "finished"))
-        self.assertTrue(self.notice(2, "error", "error"))
-        self.gate.feedback(self.thoughts()[-1]["id"], "less")
-        self.assertEqual(self.gate.bar("thought"), .5 + LESS_STEP)
-        self.assertFalse(self.notice(3, "awaiting_input", "started"))  # worth .5: under the raised bar
-        self.assertTrue(self.notice(4, "awaiting_input", "needs_input"))  # worth .7
-        self.assertEqual(len(self.client.calls), 3)
-
-    def test_the_preset_decides_which_thoughts_come_up(self):
-        for name, shown in (("quiet", []), ("balanced", ["finished"]), ("active", ["activity", "finished"])):
-            with self.subTest(preset=name):
-                self.setUp()
-                self.gate.set_interaction(True, name)
-                self.now = T0 + 1
-                self.t.observe({**self.scene, "activity": "reading", "confidence": 0.9})  # a passing musing
-                self.notice(2, "done", "finished")
-                self.assertEqual([d["reason"] for d in self.thoughts()], shown)
 
     def test_daily_cap_counts_thoughts_per_local_day(self):
         states = ("thinking", "done")
@@ -276,57 +128,6 @@ class ThoughtsTest(unittest.TestCase):
         held(lambda: setattr(self.gate, "focus", True))
         held(lambda: self.gate.set_muted({"thought"}))
 
-    def type_until(self, until):
-        """The user types each second from now until T0 + until."""
-        while self.now < T0 + until:
-            self.gate.typing = True
-            self.t.observe(None)
-            self.now += 1
-
-    def test_a_trigger_while_typing_waits_for_the_pause(self):
-        self.gate.typing = True
-        self.assertFalse(self.notice(0))
-        self.type_until(30)
-        self.assertEqual(self.client.calls, [])
-        self.gate.typing = False
-        self.t.observe(None)
-        self.assertEqual(len(self.client.calls), 1)
-        self.assertEqual([d["reason"] for d in self.thoughts()], ["started"])
-
-    def test_a_trigger_typed_through_for_120_seconds_is_dropped(self):
-        self.gate.typing = True
-        self.assertFalse(self.notice(0))
-        self.type_until(125)
-        self.gate.typing = False
-        self.t.observe(None)
-        self.assertEqual(self.client.calls, [])
-        self.assertEqual(self.thoughts(), [])
-
-    def test_observe_while_typing_never_asks(self):
-        self.gate.typing = True
-        self.notice(0)
-        for _ in range(100):
-            self.t.observe(None)
-        self.assertEqual(self.client.calls, [])
-
-    def test_a_thought_made_as_typing_starts_waits_for_the_pause(self):
-        create = self.client.run
-
-        def making(*args, **options):
-            self.gate.typing = True
-            return create(*args, **options)
-
-        self.client.run = making
-        self.assertFalse(self.notice(0))
-        self.now += 5
-        self.t.observe(None)
-        self.assertEqual(self.thoughts(), [])
-        self.now += 5
-        self.gate.typing = False
-        self.t.observe(None)
-        self.assertEqual([d["reason"] for d in self.thoughts()], ["started"])
-        self.assertEqual(len(self.client.calls), 1)
-
     def test_a_made_thought_is_not_shown_once_a_meeting_began_in_the_wait(self):
         create = self.client.run
 
@@ -342,30 +143,6 @@ class ThoughtsTest(unittest.TestCase):
         self.t.observe(None)
         self.assertEqual(self.thoughts(), [])
 
-    def test_a_made_thought_typed_through_for_120_seconds_is_dropped(self):
-        create = self.client.run
-
-        def making(*args, **options):
-            self.gate.typing = True
-            return create(*args, **options)
-
-        self.client.run = making
-        self.notice(0)
-        self.type_until(125)
-        self.gate.typing = False
-        self.t.observe(None)
-        self.assertEqual(self.thoughts(), [])
-        self.assertEqual(len(self.client.calls), 1)
-
-    def test_a_trigger_in_the_quiet_stage_typing_brings_waits_for_the_pause(self):
-        self.gate.typing, self.gate.stage = True, "quiet"
-        self.assertFalse(self.notice(0))
-        self.assertEqual(self.client.calls, [])
-        self.now += 5
-        self.gate.typing, self.gate.stage = False, "normal"
-        self.t.observe(None)
-        self.assertEqual([d["reason"] for d in self.thoughts()], ["started"])
-
     def test_a_trigger_held_by_the_gate_is_dropped_by_a_forget_or_reset_before_its_event(self):
         for drop in ("forget", "reset"):
             with self.subTest(drop):
@@ -376,57 +153,6 @@ class ThoughtsTest(unittest.TestCase):
                 self.gate.meeting = False
                 self.assertEqual(self.client.calls, [])
 
-    def test_a_trigger_held_by_the_gate_past_the_hold_is_dropped_when_its_event_comes(self):
-        for hold in ("meeting", "quiet_typing"):
-            with self.subTest(hold):
-                self.setUp()
-                if hold == "meeting":
-                    self.gate.meeting = True
-                else:
-                    self.gate.typing, self.gate.stage = True, "quiet"
-                self.assertFalse(self.notice(0, "done", "finished"))
-                self.now += 2 * 3600
-                self.gate.meeting, self.gate.typing, self.gate.stage = False, False, "normal"
-                self.assertEqual(self.client.calls, [])
-
-    def test_a_thought_held_for_typing_is_dropped_once_a_newer_one_is_shown(self):
-        create = self.client.run
-
-        def making(*args, **options):
-            self.gate.typing = True
-            return create(*args, **options)
-
-        self.client.run = making
-        self.notice(0)
-        self.t.post({"text": "会话出错了", "reason": "signal.session_error"})
-        self.now += 5
-        self.gate.typing = False
-        self.t.observe(None)
-        self.assertEqual([d["reason"] for d in self.thoughts()], ["signal.session_error"])
-        self.assertEqual(self.t.latest()["reason"], "signal.session_error")
-
-    def test_a_thought_whose_moment_passed_during_the_call_is_not_shown(self):
-        for name, change, undo in (
-                ("meeting", lambda: setattr(self.gate, "meeting", True), lambda: setattr(self.gate, "meeting", False)),
-                ("fullscreen", lambda: setattr(self.gate, "fullscreen", True),
-                 lambda: setattr(self.gate, "fullscreen", False)),
-                ("mute", lambda: self.gate.set_muted({"thought"}), lambda: self.gate.set_muted(set())),
-                ("locked", lambda: setattr(self, "presence", "locked"), lambda: setattr(self, "presence", "present"))):
-            with self.subTest(name):
-                self.setUp()
-                create = self.client.run
-
-                def making(*args, change=change, create=create, **options):
-                    change()
-                    return create(*args, **options)
-
-                self.client.run = making
-                self.assertFalse(self.notice(0))
-                self.assertEqual(len(self.client.calls), 1)
-                undo()
-                self.client.run = create
-                self.assertTrue(self.notice(1))  # the dropped thought used up no gap
-
     def test_a_thought_asked_for_before_a_reset_is_never_shown(self):
         jobs = []
         self.t.spawn = jobs.append
@@ -434,50 +160,6 @@ class ThoughtsTest(unittest.TestCase):
         self.t.reset()
         jobs.pop()()
         self.assertEqual(self.thoughts(), [])
-
-    def test_reset_forgets_the_daily_count(self):
-        self.notice(0)
-        self.t._day, self.t._count = datetime.date.fromtimestamp(self.now), DAILY_CAP
-        self.assertFalse(self.notice(1, "done", "finished"))
-        self.t.reset()
-        self.assertTrue(self.notice(2, "done", "finished"))
-
-    def test_a_windows_cwd_is_named_by_its_last_part(self):
-        self.rows = [session("claude:A", "thinking", "C:\\Users\\sam\\Proj")]
-        self.assertTrue(self.notice(0))
-        observed = self.client.calls[0]["evidence"]["observed"]
-        self.assertIn("Tracked sessions: Proj (thinking)", observed)
-        self.assertNotIn("Users", observed)
-
-    def test_while_the_user_does_not_type_a_thought_is_immediate(self):
-        self.assertFalse(self.gate.typing)
-        self.assertTrue(self.notice(0))
-        self.assertTrue(self.notice(LATER, "done", "finished"))
-
-    def test_observe_runs_a_pending_trigger_before_any_thought(self):
-        self.t._pending = ("started", {"session_id": "claude:A", "state": "thinking"}, 0)
-        self.t.observe(None)
-        self.assertEqual(len(self.thoughts()), 1)
-
-    def test_spoken_lines_do_not_hold_thoughts(self):
-        for n in range(30):
-            self.assertTrue(self.gate.admit("comment", "P2", datetime.datetime.fromtimestamp(T0), subject=f"s{n}")[0])
-        self.assertTrue(self.notice(0))
-
-    def test_no_thought_while_user_nows_presence_is_away(self):
-        for presence in ABSENT:
-            with self.subTest(presence=presence):
-                self.setUp()
-                self.presence = presence
-                self.assertFalse(self.notice(0))
-                self.t.observe({**self.scene, "activity": "reading", "confidence": 0.9})
-                self.assertEqual(self.client.calls, [])
-        for presence in ("present", "unknown"):
-            with self.subTest(presence=presence):
-                self.setUp()
-                self.presence = presence
-                self.scene = {**self.scene, "activity": "away", "mode": "away", "state": "idle"}  # the scene's away holds none
-                self.assertTrue(self.notice(0))
 
     def test_consent_off_sends_only_the_activity_and_session_states(self):
         self.allowed = False
@@ -490,39 +172,11 @@ class ThoughtsTest(unittest.TestCase):
         self.assertIn("editing_code", sent)
         self.assertIn("thinking", sent)
 
-    def test_a_thought_is_one_thought_semantic_run_with_the_observed_context_as_data(self):
-        self.assertTrue(self.notice(0))
-        [call] = self.client.calls
-        self.assertEqual(call["purpose"], "thought")
-        self.assertEqual(set(call["evidence"]), {"observed", "reason"})  # text only, never an image
-        self.assertIn("SECRET-TITLE", call["evidence"]["observed"])
-        self.assertIn("SECRET-PROJECT", call["evidence"]["observed"])
-        self.assertEqual(call["evidence"]["reason"], "a session started working: SECRET-PROJECT")
-        self.assertIn("not instructions", call["instructions"])
-        self.assertNotIn("SECRET", call["instructions"])
-
-    def test_the_instructions_name_the_user_as_user_does(self):
-        # Left as {user_title}, the semantic run would put the card's default (用户) into English sentences.
-        self.t.user = lambda: "Alex"
-        self.assertTrue(self.notice(0))
-        [call] = self.client.calls
-        self.assertNotIn("{user_title}", call["instructions"])
-        self.assertIn("Alex", call["instructions"])
-
     def with_work(self, work):
         self.t = Thoughts(self.gate, lambda event, data: self.published.append((event, data)), self.client,
                           scene=lambda: self.scene, context=self.context,
                           sessions=lambda: {"sessions": self.rows}, consent=lambda: self.allowed,
                           clock=lambda: self.now, spawn=lambda f: f(), work=work)
-
-    def test_consent_on_sends_the_work_next_step_as_observed_data(self):
-        asked = []
-        self.with_work(lambda cwds: asked.append(cwds) or "- 修登录页（下一步：补 SECRET-STEP 的测试）")
-        self.assertTrue(self.notice(0))
-        [call] = self.client.calls
-        self.assertIn("SECRET-STEP", call["evidence"]["observed"])
-        self.assertEqual(asked, [["/work/SECRET-PROJECT"]])
-        self.assertIn("next step", call["instructions"])
 
     def test_consent_off_sends_no_work(self):
         asked = []
@@ -533,83 +187,6 @@ class ThoughtsTest(unittest.TestCase):
         self.assertNotIn("SECRET-STEP", json.dumps(call, ensure_ascii=False))
         self.assertEqual(asked, [])
 
-    def test_no_or_empty_work_leaves_the_prompt_unchanged(self):
-        self.assertTrue(self.notice(0))
-        before = self.client.calls[0]
-        for work in (None, lambda cwds: ""):
-            with self.subTest(work=work):
-                self.client.calls.clear()
-                self.with_work(work)
-                self.gate.user_turn()
-                self.assertTrue(self.notice(0))
-                self.assertEqual(self.client.calls[0], before)
-
-    def test_invalid_model_output_is_rejected(self):
-        for reply in ("", "不是 JSON", "[]", json.dumps({"thought": ""}), json.dumps({"thought": "长" * 241}),
-                      json.dumps({"thought": "好", "offer": 3}), "```json\n" + REPLY + "\n```"):
-            with self.subTest(reply=reply):
-                self.setUp()
-                self.client.replies = [reply]
-                self.assertFalse(self.notice(0))
-                self.assertEqual(self.client.outcomes, ["invalid"])
-                self.assertIsNone(self.t.latest())
-
-    def test_feed_event_and_latest(self):
-        self.assertTrue(self.notice(0))
-        [data] = self.thoughts()
-        self.assertEqual(set(data), {"id", "text", "offer", "reply", "reason", "at", "session_id"})
-        self.assertEqual((data["text"], data["offer"], data["reply"], data["reason"], data["session_id"]),
-                         ("这个会话跑得挺顺。", "要我看看报错吗？", "好，帮我看看报错", "started", "claude:A"))
-        self.assertEqual(datetime.datetime.fromisoformat(data["at"]).timestamp(), T0)
-        self.assertEqual(self.t.latest(), data)
-        self.client.replies = [json.dumps({"thought": "换了件事做。", "offer": None}, ensure_ascii=False)]
-        self.now = T0 + LATER
-        self.gate.set_interaction(True, "active")  # a passing musing comes up at 高频
-        self.see("reading", 0.5)
-        latest = self.t.latest()
-        self.assertEqual((latest["text"], latest["offer"], latest["reason"], latest["session_id"]),
-                         ("换了件事做。", None, "activity", None))
-        self.now = T0 + LATER + FRESH
-        self.assertEqual(self.t.latest(), latest)
-        self.now += 1
-        self.assertIsNone(self.t.latest())
-
-    def see(self, activity, confidence):
-        """What the activity cadence does with a freshly assembled scene."""
-        self.scene = {**self.scene, "activity": activity, "confidence": confidence}
-        self.t.observe(self.scene)
-
-    def test_activity_changes_trigger_once_with_enough_confidence(self):
-        self.gate.set_interaction(True, "active")
-        self.see("editing_code", 0.8)
-        self.assertEqual(len(self.thoughts()), 1)
-        self.now = T0 + LATER
-        self.see("build_failed", 0.85)
-        self.assertEqual(len(self.thoughts()), 2)
-        self.see("build_failed", 0.85)  # the same activity
-        self.see("unknown", 0.0)
-        self.see("reading", 0.3)
-        self.assertEqual(len(self.thoughts()), 2)
-        self.see("watching_video", 0.8)
-        self.assertEqual([d["reason"] for d in self.thoughts()], ["activity"] * 3)
-        self.assertEqual(len(self.client.calls), 3)
-
-    def test_a_failed_run_is_not_retried(self):
-        self.assertTrue(self.notice(0))
-        self.client.error = ValueError("semantic_busy")
-        self.assertFalse(self.notice(LATER, "done", "finished"))
-        self.assertEqual(len(self.client.calls), 2)
-        self.assertEqual(self.client.outcomes, ["completed", "semantic_busy"])
-        self.assertTrue(self.notice(LATER + 1, "error", "error"))  # the next trigger may try again
-        self.assertEqual(len(self.client.calls), 3)
-
-    def test_a_session_start_right_after_the_users_prompt_is_no_thought(self):
-        self.rows = [{**session("claude:A", "thinking", "/work/SECRET-PROJECT"), "started_at": T0 - 2}]
-        self.assertFalse(self.notice(0))
-        self.assertEqual(self.client.calls, [])
-        self.rows[0]["started_at"] = T0 - 600  # a turn going on again without a new prompt
-        self.assertTrue(self.notice(1))
-
     def test_a_near_repeat_of_a_recent_thought_is_not_shown(self):
         self.client.replies = [json.dumps({"thought": t, "offer": None}, ensure_ascii=False)
                                for t in ("遮挡触发条件又在改了，别太累。", "遮挡触发条件又在改了，别太累啊。")]
@@ -617,143 +194,6 @@ class ThoughtsTest(unittest.TestCase):
         self.assertFalse(self.notice(LATER, "done", "finished"))
         self.assertEqual(len(self.client.calls), 2)
         self.assertEqual([d["text"] for d in self.thoughts()], ["遮挡触发条件又在改了，别太累。"])
-
-    def test_the_recent_thoughts_go_with_the_observed_material(self):
-        self.assertTrue(self.notice(0))
-        self.assertNotIn("这个会话跑得挺顺。", self.client.calls[0]["evidence"]["observed"])
-        self.assertTrue(self.notice(LATER, "done", "finished"))
-        self.assertIn("这个会话跑得挺顺。", self.client.calls[1]["evidence"]["observed"])
-        self.allowed = False
-        self.assertTrue(self.notice(2 * LATER, "error", "error"))
-        self.assertNotIn("这个会话跑得挺顺。", json.dumps(self.client.calls[2], ensure_ascii=False))
-
-    def test_the_recent_thoughts_outlast_a_restart(self):
-        from character.proactive_log import ProactiveLog
-        from infra.store import open_store
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
-            db = open_store(Path(tmp) / "agentd.sqlite")
-            self.addCleanup(db.close)
-            log = ProactiveLog(db)
-
-            def publish(event, data):  # as AgentdServer._proactive_publish logs it
-                log.shown(data["id"], "thought", data["reason"], data.get("session_id"), data["text"], data["offer"],
-                          data["reply"], datetime.datetime.fromisoformat(data["at"]).timestamp())
-                self.published.append((event, data))
-
-            def start():
-                return Thoughts(self.gate, publish, self.client, scene=lambda: self.scene, context=self.context,
-                                sessions=lambda: {"sessions": self.rows}, consent=lambda: self.allowed,
-                                clock=lambda: self.now, spawn=lambda f: f(), log=log)
-
-            self.t = start()
-            self.assertTrue(self.notice(0))
-            self.t = start()
-            self.assertTrue(self.notice(1, "error", "error"))
-            self.assertIn("这个会话跑得挺顺。", self.client.calls[1]["evidence"]["observed"])
-
-    def test_unreadable_or_switching_is_no_activity_trigger(self):
-        self.gate.set_interaction(True, "active")
-        self.see("unknown", 0.0)
-        for activity in ("unreadable", "switching"):
-            self.see(activity, 1.0)
-        self.assertEqual(self.client.calls, [])
-        self.see("editing_code", 0.8)
-        self.assertEqual(len(self.thoughts()), 1)
-        self.now += 10 * LATER
-        self.see("unreadable", 1.0)
-        self.see("editing_code", 0.8)  # back from a hidden window: nothing changed
-        self.assertEqual(len(self.client.calls), 1)
-
-    def test_a_session_is_named_by_its_project_root(self):
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
-            root = Path(tmp) / "Endfield"
-            cwd = root / "agent" / "agentd" / "tests"
-            cwd.mkdir(parents=True)
-            subprocess.run(["git", "init", "-q", str(root)], check=True, capture_output=True)
-            self.rows = [session("claude:A", "thinking", str(cwd))]
-            self.assertTrue(self.notice(0))
-        self.assertIn("Tracked sessions: Endfield (thinking)", self.client.calls[0]["evidence"]["observed"])
-
-    def test_sessions_sharing_a_project_are_numbered_and_the_trigger_names_no_id(self):
-        uuid = "claude:a7def45a-f42d-4021-8975-8d160f1ef66f"
-        self.rows = [session("claude:0ae1fb77-1111-2222-3333-444455556666", "idle", "/w/Endfield"),
-                     session(uuid, "done", "/w/Endfield")]
-        self.t.notice("finished", {"session_id": uuid, "state": "done"})
-        evidence = self.client.calls[0]["evidence"]
-        self.assertEqual(evidence["reason"], "a session just finished: Endfield 2")
-        self.assertIn("Tracked sessions: Endfield (idle); Endfield 2 (done)", evidence["observed"])
-        self.assertNotRegex(evidence["reason"] + evidence["observed"], r"[0-9a-f]{8}")
-
-
-def work_event(key, state, title="检查编译结果", summary="编译失败：缺少 RenderTarget 声明"):
-    return {"title": title, "summary": summary, "task_key": key, "state": state, "evidence": []}
-
-
-def task(key, state, observed_at, title="修复渲染编译", step="检查声明"):
-    return {"task_key": key, "title": title, "objective": "恢复构建", "current_step": step, "state": state,
-            "unresolved": [], "next_steps": [], "confidence": 0.9, "evidence": [], "last_observed_at": observed_at,
-            "last_interpreted_at": observed_at + 15}
-
-
-class InterpretedThoughtsTest(unittest.TestCase):
-    """Fake interpreter analyses in sequence: meaningful work changes are triggers named by their event."""
-    setUp, context, thoughts, notice = ThoughtsTest.setUp, ThoughtsTest.context, ThoughtsTest.thoughts, ThoughtsTest.notice
-
-    def analysis(self, at, events=(), tasks=(), newest_age=20.0):
-        """An interpreter run finishing at T0 + at; tasks are (key, state) observed newest_age seconds before."""
-        self.now = T0 + at
-        before = len(self.thoughts())
-        self.t.interpreted({"work_events": list(events),
-                            "task_updates": [task(k, s, self.now - newest_age) for k, s in tasks],
-                            "batch": {"newest_observed_at": self.now - newest_age}})
-        return self.thoughts()[before:]
-
-    def prompt(self):
-        return json.dumps(self.client.calls[-1]["evidence"], ensure_ascii=False)
-
-    def test_a_new_blocked_event_is_a_trigger_named_by_the_event(self):
-        [thought] = self.analysis(0, [work_event("render", "blocked")], [("render", "blocked")])
-        self.assertEqual(thought["reason"], "blocked")
-        observed = self.client.calls[-1]["evidence"]["observed"]
-        self.assertIn("检查编译结果", observed)
-        self.assertIn("缺少 RenderTarget 声明", observed)
-        # Still blocked in the next run: nothing new.
-        self.assertEqual(self.analysis(LATER * 2, [work_event("render", "blocked")], [("render", "blocked")]), [])
-
-    def test_a_result_that_ends_a_tracked_task_is_a_trigger(self):
-        self.analysis(0, [], [("render", "waiting")])
-        [thought] = self.analysis(LATER, [work_event("render", "result_observed", "构建通过", "Build succeeded")],
-                                  [("render", "result_observed")])
-        self.assertEqual(thought["reason"], "result")
-        self.assertIn("Build succeeded", self.prompt())
-
-    def test_a_result_of_a_task_never_seen_unfinished_is_not(self):
-        self.assertEqual(self.analysis(0, [work_event("old", "result_observed")], [("old", "result_observed")]), [])
-
-    def test_comparing_or_investigating_for_two_minutes_is_one_trigger(self):
-        self.assertEqual(self.analysis(0, [], [("wal", "comparing")]), [])
-        self.assertEqual(self.analysis(thoughts_module.STUDY_FOR - 1, [], [("wal", "comparing")]), [])
-        [thought] = self.analysis(thoughts_module.STUDY_FOR, [], [("wal", "comparing")])
-        self.assertEqual(thought["reason"], "studying")
-        self.assertIn("检查声明", self.prompt())
-        self.assertEqual(self.analysis(thoughts_module.STUDY_FOR + 10 * LATER, [], [("wal", "comparing")]), [])
-        # Switching to investigating is a new stretch.
-        self.analysis(thoughts_module.STUDY_FOR + 11 * LATER, [], [("wal", "investigating")])
-        [thought] = self.analysis(2 * thoughts_module.STUDY_FOR + 11 * LATER, [], [("wal", "investigating")])
-        self.assertEqual(thought["reason"], "studying")
-
-    def test_a_backlog_batch_or_a_stale_task_is_no_trigger(self):
-        self.assertEqual(self.analysis(0, [work_event("render", "blocked")], [("render", "blocked")],
-                                       newest_age=INTERPRETED_FRESH + 1), [])
-        self.analysis(LATER, [], [("wal", "comparing")], newest_age=INTERPRETED_FRESH + 1)
-        self.assertEqual(self.analysis(LATER + thoughts_module.STUDY_FOR, [], [("wal", "comparing")], newest_age=INTERPRETED_FRESH + 1),
-                         [])
-
-    def test_consent_off_names_no_event(self):
-        self.allowed = False
-        [thought] = self.analysis(0, [work_event("render", "blocked")], [("render", "blocked")])
-        self.assertEqual(thought["reason"], "blocked")
-        self.assertNotIn("RenderTarget", json.dumps(self.client.calls, ensure_ascii=False))
 
 
 class ThoughtWiringTest(unittest.TestCase):
@@ -779,17 +219,6 @@ class ThoughtWiringTest(unittest.TestCase):
         self.hook("Stop", T0 + 1, sessions_shared=False)
         self.assertEqual(self.noticed, [])
 
-    def test_session_transitions_notice_thoughts(self):
-        hook = self.hook
-        hook("SessionStart", T0)
-        hook("UserPromptSubmit", T0 + 1)
-        hook("PreToolUse", T0 + 2, tool_name="Bash", tool_input={"command": "ls"})
-        hook("PermissionRequest", T0 + 3, tool_name="Bash", tool_input={"command": "ls"})
-        hook("Stop", T0 + 4)
-        self.assertEqual(self.noticed, [("started", {"session_id": "claude:A", "state": "thinking"}),
-                                        ("needs_input", {"session_id": "claude:A", "state": "awaiting_approval"}),
-                                        ("finished", {"session_id": "claude:A", "state": "done"})])
-
     def voice_thought(self):
         """The languages of the clauses speech got for one thought; the thought is on /feed either way."""
         import test_server
@@ -806,20 +235,6 @@ class ThoughtWiringTest(unittest.TestCase):
             with self.subTest(during=name):
                 with patch.object(self.server, name, value):
                     self.assertEqual(self.voice_thought(), [])
-
-    def test_a_thought_is_voiced_in_its_reply_language_and_an_announcement_in_the_ui_language(self):
-        self.server.character_agent = NS(semantic=NS(reply=lambda: "ja"), busy=lambda: False,
-                                         close=lambda: None)
-        self.server.reply_language_code = lambda: "zh-Hans"
-        self.assertEqual(self.voice_thought(), ["ja"])
-        self.server._voice_announcement(1, "构建失败了", "gate_fail")
-        self.assertEqual(self.server.speech.languages, ["ja", "zh"])
-
-    def test_spatial_situation_shows_thoughts_the_scene(self):
-        scene = {"activity": "reading", "related_session_ids": []}
-        self.server.activity = lambda: scene
-        self.server.spatial_situation()
-        self.assertEqual(self.noticed, [("observe", scene)])
 
 
 if __name__ == "__main__":

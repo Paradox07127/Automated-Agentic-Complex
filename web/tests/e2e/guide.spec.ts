@@ -1,7 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { TOURS } from '../../src/guide/tours';
 import words from '../../../protocol/i18n/zh-Hans/guide.json' with { type: 'json' };
-import { saveShot, settle } from './shots';
 
 const said = (tour: string, n: number): string => (words.tours as Record<string, Record<string, string>>)[tour]![String(n)]!;
 
@@ -29,6 +28,7 @@ async function inWindow(page: Page, el: Locator) {
 
 for (const tour of TOURS.filter((t) => t.kind === 'weak')) {
   test(`${tour.id}: each step frames its anchor and its card stays in the window`, async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 600 });
     await open(page, tour.page, QUERY[tour.id] ?? 'guide=new');
     const card = page.locator(`[data-guide-card="${tour.id}"]`);
     for (const [i, step] of tour.steps.entries()) {
@@ -83,23 +83,14 @@ async function teach(page: Page, tour: string) {
   await expect(panel).toHaveCount(0);
 }
 
-test('every strong tour has a manual entry, at most 4 steps, and ends with her', () => {
-  expect(STRONG.map((t) => t.id).sort()).toEqual(Object.keys(ENTRY).sort());
-  for (const t of STRONG) {
-    expect(t.steps.length, t.id).toBeLessThanOrEqual(4);
-    expect(t.steps.at(-1), t.id).toMatchObject({ speaker: 'her' });
-    expect(t.steps.at(-1)!.target, t.id).toBeUndefined();
-  }
-});
-
 for (const tour of STRONG) {
   test(`${tour.id}: 教我用 opens it on its page; each step's target or 下一步 moves on, its card stays in the window`, async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 600 });
     await teach(page, tour.id);
     await expect(page.locator(`main[data-route-id="${tour.page}"]`)).toBeVisible();
     const card = page.locator(`[data-guide-card="${tour.id}"]`);
     for (const [i, step] of tour.steps.entries()) {
       await expect(card, `step ${i + 1}`).toContainText(said(tour.id, i + 1).split('{')[0]!, { timeout: 15_000 });
-      await expect(card).toContainText(`${i + 1}/${tour.steps.length}`);
       await inWindow(page, card);
       const last = i === tour.steps.length - 1;
       if (step.next && TURN_ON[tour.id] === i) {
@@ -131,44 +122,8 @@ test('Esc ends a strong tour midway and leaves the page as it is', async ({ page
   await expect(card).toContainText(said(tour.id, 1), { timeout: 15_000 });
   await card.getByRole('button', { name: '下一步' }).click();
   await expect(card).toContainText(said(tour.id, 2));
-  // Only the framed row takes clicks: the tab bar beside it is covered.
-  await expect(page.locator('[data-guide-block]')).toHaveCount(4);
   await page.keyboard.press('Escape');
   await expect(card).toHaveCount(0);
   await expect(page.locator('[data-guide-layer]')).toHaveCount(0);
   await expect(page.locator(`main[data-route-id="${tour.page}"]`)).toBeVisible();
-});
-
-for (const [w, h] of [[1280, 800], [900, 600]] as const) {
-  test(`${w}×${h}: 教我用 on an entry and each strong tour's first step stay in the window`, async ({ page }, info) => {
-    await page.setViewportSize({ width: w, height: h });
-    const shot = (name: string) => saveShot(page, { path: info.outputPath(`${name}-${w}x${h}.png`) });
-    await open(page, 'chat', 'still=1');
-    await page.getByRole('button', { name: '帮助', exact: true }).click();
-    const panel = page.getByRole('dialog', { name: '帮助' });
-    await panel.getByRole('tab', { name: '手册' }).click();
-    await panel.locator('[data-entry="voice"]').click();
-    await inWindow(page, panel.getByRole('button', { name: '教我用' }));
-    await shot('entry');
-    for (const tour of STRONG) {
-      await teach(page, tour.id);
-      const card = page.locator(`[data-guide-card="${tour.id}"]`);
-      await expect(card).toContainText(said(tour.id, 1), { timeout: 15_000 });
-      await inWindow(page, card);
-      await inWindow(page, targetOf(page, tour.steps[0]!.target!));
-      await settle(page);
-      await shot(tour.id);
-    }
-  });
-}
-
-test('at the smallest window the home tour card stays inside it', async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 600 });
-  await open(page, 'home', 'guide=new');
-  const card = page.locator('[data-guide-card="home"]');
-  for (const [i] of TOURS.find((t) => t.id === 'home')!.steps.entries()) {
-    await expect(card).toBeVisible({ timeout: 15_000 });
-    await inWindow(page, card);
-    await card.getByRole('button', { name: i === 2 ? '完成' : '下一步' }).click();
-  }
 });

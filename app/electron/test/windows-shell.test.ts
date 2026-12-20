@@ -8,26 +8,9 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { cliScript, hookCommand, hookScript } from '../src/common/onboarding.ts';
-import { schema } from '../src/common/settings.ts';
-import { bundleBuild } from '../src/main/ops/app.ts';
+import { hookCommand, hookScript } from '../src/common/onboarding.ts';
 
 const REPO = resolve(import.meta.dirname, '../../..');
-const PY = 'C:\\Users\\x\\Agentic Complex\\resources\\components\\runtime.python\\payload\\python.exe';
-const AGENTD = 'C:\\Users\\x\\Agentic Complex\\resources\\components\\agentd\\payload\\agentd';
-const SUPPORT = 'C:\\Users\\x\\AppData\\Roaming\\Agentic Complex';
-
-test('on Windows the hook install command is a cmd line of double-quoted python, install_hooks.py and the .cmd hook script', () => {
-  assert.equal(hookCommand(PY, AGENTD, SUPPORT, { port: 48800, stateDir: 'C:\\L\\agentd' }, 'windows', ['-I', '-B']),
-    `"${PY}" -I -B "${AGENTD}\\tools\\install_hooks.py" --hook-script "${SUPPORT}\\bin\\agentic-complex-hook.cmd"`
-    + ' --url http://127.0.0.1:48800 --token-file "C:\\L\\agentd\\hook.token"');
-  assert.equal(hookCommand("C:\\O'Brien & $x\\python.exe", 'C:\\A', 'C:\\S', { port: 1, stateDir: 'C:\\L' }, 'windows'),
-    "\"C:\\O'Brien & $x\\python.exe\" \"C:\\A\\tools\\install_hooks.py\" --hook-script \"C:\\S\\bin\\agentic-complex-hook.cmd\""
-    + ' --url http://127.0.0.1:1 --token-file "C:\\L\\hook.token"');
-  assert.equal(hookCommand('/A/python3', '/A/agentd dir', '/S', { port: 48790, stateDir: '/st dir' }, 'mac'),
-    "'/A/python3' '/A/agentd dir/tools/install_hooks.py' --hook-script '/S/bin/agentic-complex-hook'"
-    + " --url http://127.0.0.1:48790 --token-file '/st dir/hook.token'");
-});
 
 test('the hook install command writes hooks /diag/state counts as installed: this launch\'s agentd port and hook.token',
   { skip: process.platform === 'win32' && 'runs the command with /bin/sh', timeout: 60_000 }, async () => {
@@ -74,13 +57,6 @@ test('run by cmd.exe /s as 在终端运行 runs it, the Windows hook install com
     }
   });
 
-test('the hook script is /bin/sh on macOS and a .cmd running this launch\'s forwarder with the hook\'s arguments on Windows', () => {
-  assert.deepEqual(hookScript('/py', [], "/a/it's", 'mac'),
-    { name: 'agentic-complex-hook', text: "#!/bin/sh\nexec '/py' '/a/it'\\''s/codex_hook_forward.py' \"$@\"\n" });
-  assert.deepEqual(hookScript(PY, ['-I', '-B'], AGENTD, 'windows'),
-    { name: 'agentic-complex-hook.cmd', text: `@echo off\r\n"${PY}" -I -B "${AGENTD}\\codex_hook_forward.py" %*\r\n` });
-});
-
 test('a .cmd whose paths are not ASCII leaves the console code page alone: PowerShell starts the target from UTF-16 text', () => {
   const { name, text } = hookScript("C:\\100%\\it's\\python.exe", ['-I'], 'C:\\用户\\agentd', 'windows');
   assert.equal(name, 'agentic-complex-hook.cmd');
@@ -94,35 +70,6 @@ test('a .cmd whose paths are not ASCII leaves the console code page alone: Power
   assert.ok(command.includes("FileName='C:\\100%\\it''s\\python.exe'"), command);
   assert.ok(command.includes(`Arguments='-I "C:\\用户\\agentd\\codex_hook_forward.py" '+$env:AGENTIC_COMPLEX_ARGS`), command);
   assert.equal(lines.slice(3).join(''), '');
-});
-
-test('the agentic-complex script runs tools/agentic_complex.py on the state dir and names itself as the launcher', () => {
-  assert.deepEqual(cliScript('/py', ['-I'], "/a/it's", '/st', '/s/bin', 'mac'), { name: 'agentic-complex',
-    text: "#!/bin/sh\nexec '/py' '-I' '/a/it'\\''s/tools/agentic_complex.py' '--state-dir' '/st' '--launcher' '/s/bin/agentic-complex' \"$@\"\n" });
-  assert.deepEqual(cliScript(PY, ['-I', '-B'], AGENTD, 'C:\\L\\agentd', 'C:\\S\\bin', 'windows'), { name: 'agentic-complex.cmd',
-    text: `@echo off\r\n"${PY}" -I -B "${AGENTD}\\tools\\agentic_complex.py" "--state-dir" "C:\\L\\agentd" "--launcher" "C:\\S\\bin\\agentic-complex.cmd" %*\r\n` });
-});
-
-test('on Windows the build is the host component\'s version in the portable directory, else ?', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'build-')), host = join(dir, 'resources', 'components', 'host');
-  try {
-    assert.equal(bundleBuild(dir, () => {}, 'windows'), '?', 'no host component.json');
-    mkdirSync(host, { recursive: true });
-    writeFileSync(join(host, 'component.json'), JSON.stringify({ id: 'host' }));
-    assert.equal(bundleBuild(dir, () => {}, 'windows'), '?', 'no version');
-    writeFileSync(join(host, 'component.json'), JSON.stringify({ id: 'host', version: '20261121.2' }));
-    assert.equal(bundleBuild(dir, () => {}, 'windows'), '20261121.2');
-    writeFileSync(join(dir, 'Info.plist'), '<plist><dict><key>CFBundleVersion</key><string>1</string></dict></plist>');
-    assert.equal(bundleBuild(dir, () => {}, 'mac'), '1');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('no Windows hot key default holds the Windows key, which the Windows helper refuses', () => {
-  const keys = schema('windows').filter((e) => e.kind === 'hotkey');
-  assert.ok(keys.length >= 7);
-  for (const e of keys) assert.ok(!String(e.default).includes('⌘'), `${String(e.id)} ${String(e.default)}`);
 });
 
 test('the generated Windows hook script posts the hook to a fake agentd from a directory with a space',

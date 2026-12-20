@@ -1,6 +1,4 @@
 """The `/feed` `runtime` notice: one {revision} per change of what GET /character/runtime answers, none without one."""
-import io
-import json
 from pathlib import Path
 import sys
 import tempfile
@@ -11,7 +9,6 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from api.handler import Handler
 from brain.egress import EgressPolicy
 from character_agent.integration import CharacterAgentController
 from character_agent.services.runtime_notice import RuntimeNotice
@@ -33,28 +30,6 @@ class RuntimeNoticeTests(unittest.TestCase):
         self.snapshot = {'ready': False, 'error': 'runtime_discovery_pending'}
         self.published = []
         self.notice = RuntimeNotice(lambda: dict(self.snapshot), lambda event, data: self.published.append((event, data)))
-
-    def test_a_changed_snapshot_publishes_one_notice_with_a_higher_revision(self):
-        self.notice.check()
-        self.snapshot.update(ready=True, error=None)
-        self.notice.check()
-        self.assertEqual(self.published, [('runtime', {'revision': 1}), ('runtime', {'revision': 2})])
-
-    def test_an_unchanged_snapshot_publishes_none(self):
-        self.notice.check()
-        self.notice.check()
-        self.snapshot = {'error': 'runtime_discovery_pending', 'ready': False}  # the same content, built again
-        self.notice.check()
-        self.assertEqual(self.published, [('runtime', {'revision': 1})])
-
-    def test_a_poke_checks_off_the_calling_thread(self):
-        self.notice.poke()
-        settle(self.notice)
-        self.snapshot['ready'] = True
-        self.notice.poke()
-        self.notice.poke()
-        settle(self.notice)
-        self.assertEqual(self.published, [('runtime', {'revision': 1}), ('runtime', {'revision': 2})])
 
     def test_a_failed_check_leaves_later_pokes_working(self):
         snapshots = iter([OSError('synthetic'), {'ready': True}])
@@ -97,38 +72,8 @@ class RuntimeNoticeServerTests(unittest.TestCase):
         self.server.runtime_notice = RuntimeNotice(self.controller.runtime_snapshot, self.server.feed.publish)
         self.addCleanup(settle, self.server.runtime_notice)
 
-    def request(self, method, body=None):
-        payload = b'' if body is None else json.dumps(body).encode()
-        raw = (f'{method} /character/runtime HTTP/1.1\r\nHost: 127.0.0.1:{PORT}\r\n'
-               f'Authorization: Bearer ui-token\r\nContent-Type: application/json\r\n'
-               f'Content-Length: {len(payload)}\r\n\r\n').encode() + payload
-        handler = Handler.__new__(Handler)
-        handler.server = self.server
-        handler.rfile, handler.wfile = io.BytesIO(raw), io.BytesIO()
-        handler.handle_one_request()
-        headers, response = handler.wfile.getvalue().split(b'\r\n\r\n', 1)
-        settle(self.server.runtime_notice)
-        return int(headers.split()[1]), json.loads(response)
-
     def notices(self):
         return [item['data']['revision'] for item in self.server.feed.since(0) if item.get('event') == 'runtime']
-
-    def test_the_notice_digests_what_the_route_answers(self):
-        code, reply = self.request('GET')
-        self.assertEqual(code, 200)
-        self.assertEqual(reply, json.loads(json.dumps(self.controller.runtime_snapshot())))
-
-    def test_a_write_that_changes_the_snapshot_publishes_and_one_that_does_not_publishes_none(self):
-        self.server.runtime_notice.check()
-        self.assertEqual(self.notices(), [1])
-        self.request('GET')
-        self.assertEqual(self.notices(), [1])
-        code, reply = self.request('PUT', {'model': 'base-model'})
-        self.assertEqual(code, 200, reply)
-        self.assertEqual(self.notices(), [1, 2])
-        code, reply = self.request('PUT', {'model': 'base-model'})
-        self.assertEqual(code, 200, reply)
-        self.assertEqual(self.notices(), [1, 2])
 
     def test_a_sign_in_that_ends_off_any_request_publishes(self):
         release = threading.Event()

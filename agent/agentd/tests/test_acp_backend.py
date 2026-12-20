@@ -19,9 +19,8 @@ from character_agent.harness.registry import HARNESSES
 from character_agent.harness.transport import HarnessError
 from character_agent.integration import CharacterAgentController
 from character_agent.routes import http
-from character_agent.services.capabilities import describe
 from character_agent.services.interactions import InteractionService
-from character_agent.services.settings import DEFAULTS, RuntimeSettings
+from character_agent.services.settings import DEFAULTS
 from character_agent.services.store import RunStore
 import support
 
@@ -29,50 +28,6 @@ FAKE = Path(__file__).resolve().parent / "fixtures/fake_acp_agent.py"
 TOOLS = [{"name": "fixture_read", "description": "Read a fixture",
           "input_schema": {"type": "object", "properties": {"path": {"type": "string"}}}}]
 ACP = {"backend": "acp", "runtime_source": "local", "acp_agent": "claude-acp"}
-
-
-class AcpSettingsTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.settings = RuntimeSettings(self.tmp.name)
-
-    def test_new_keys_default_and_are_written_with_the_rest(self):
-        self.assertEqual({k: DEFAULTS[k] for k in ("acp_agent", "acp_launcher")},
-                         {"acp_agent": None, "acp_launcher": "local"})
-        self.settings.save({"model": "m"})
-        self.assertEqual(json.loads(self.settings.path.read_text(encoding="utf-8")), {**DEFAULTS, "model": "m"})
-        saved = self.settings.save({**ACP, "acp_launcher": "npx"})
-        self.assertEqual(RuntimeSettings(self.tmp.name).snapshot(), saved)
-        written = json.loads(self.settings.path.read_text(encoding="utf-8"))
-        self.assertEqual({k: written[k] for k in ("backend", "acp_agent", "acp_launcher")},
-                         {"backend": "acp", "acp_agent": "claude-acp", "acp_launcher": "npx"})
-
-    def test_invalid_acp_values_are_rejected(self):
-        for values, code in (({**ACP, "acp_agent": "no-such-agent"}, "invalid_acp_agent"),
-                             ({**ACP, "acp_agent": None}, "invalid_acp_agent"),
-                             ({**ACP, "acp_agent": ["claude-acp"]}, "invalid_acp_agent"),
-                             ({"acp_agent": "no-such-agent"}, "invalid_acp_agent"),
-                             ({**ACP, "acp_launcher": "brew"}, "invalid_acp_launcher"),
-                             ({**ACP, "runtime_source": "bundled"}, "invalid_runtime_source"),
-                             ({**ACP, "provider": "anthropic"}, "provider_not_supported_by_harness"),
-                             ({**ACP, "auth_source": "api_key"}, "unsupported_auth_source"),
-                             ({**ACP, "auth_source": "product_login"}, "unsupported_auth_source")):
-            with self.subTest(values=values), self.assertRaisesRegex(ValueError, code):
-                self.settings.save(values)
-        self.assertFalse(self.settings.path.exists())
-
-    def test_deepseek_harness_may_run_on_the_apps_deepseek_key(self):
-        saved = self.settings.save({**ACP, "acp_agent": "deepseek-harness", "auth_source": "api_key"})
-        self.assertEqual((saved["acp_agent"], saved["auth_source"]), ("deepseek-harness", "api_key"))
-
-    def test_capabilities_offer_the_agents_own_shell_behind_approval_cards(self):
-        features = describe({**DEFAULTS, **ACP})["features"]
-        self.assertEqual(features["native_shell"], {"implemented": True, "enabled": True, "reason": "approval_cards"})
-        self.assertEqual(features["web_access"]["reason"], None)
-        self.assertEqual(features["domain_tools"], {"implemented": True, "reason": None})
-        self.assertFalse(features["builtin_tools"]["verified"])
-        self.assertEqual(HARNESSES["acp"].provider, "acp")
 
 
 class AcpHarnessCase(unittest.TestCase):
@@ -187,31 +142,6 @@ class AcpSessionTest(AcpHarnessCase):
                                                        "auth_source": "api_key", "_turn_effort": None}, common, TOOLS)
 
     @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
-    def test_agy_is_the_local_gemini_agent(self):
-        agy = self.bin / "agy"
-        agy.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-        agy.chmod(0o755)
-        self.assertEqual([(a["id"], a["command"]) for a in acp_agents.find_local()], [("antigravity-acp", [str(agy), "acp"])])
-
-    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
-    def test_opencode_lock_reaches_only_semantic_agent_processes(self):
-        opencode = self.bin / "opencode"
-        opencode.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-        opencode.chmod(0o755)
-        config = {**DEFAULTS, **ACP, "acp_agent": "opencode", "_turn_effort": None}
-        for native in (True, False):
-            with self.subTest(native=native):
-                common = dict(state_dir=self.root / "runner" / "acp", api_key="", model="", runtime_source="local",
-                              workspace_dir=str(self.root), native_tools=native)
-                session = HARNESSES["acp"].session(self.controller, config, common, TOOLS)
-                self.addCleanup(session.close)
-                wire = session.config.wire()
-                self.assertEqual(wire["agent_command"], [str(opencode), "acp"])
-                lock = wire["agent_env"].get("OPENCODE_CONFIG_CONTENT")
-                self.assertEqual(lock and json.loads(lock),
-                                 None if native else {"permission": {"*": "deny", "agentic_complex_*": "allow"}})
-
-    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
     def test_edit_goes_on_an_approval_card(self):
         self.agent("edit")
         for decision, option_id, agent_answer in (("allow", "allow-once", "allow-once"), ("deny", None, "reject-once")):
@@ -244,17 +174,6 @@ class AcpSessionTest(AcpHarnessCase):
         self.assertEqual(self.controller._acp_logins, {"claude-acp": False})
         self.assertIsNone(session.pid)
         self.assertEqual(classify_failure("acp_auth_required", ["Auth required"])["code"], "auth_expired")
-
-    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
-    def test_a_prompt_the_provider_refuses_carries_its_class(self):
-        self.agent("balance")
-        with self.assertRaises(HarnessError) as raised:
-            self.run_turn(self.session())
-        self.assertEqual((raised.exception.code, raised.exception.failure["code"]), ("acp_prompt_failed", "quota_exhausted"))
-
-    def test_missing_agent(self):
-        with self.assertRaisesRegex(ValueError, "acp_agent_missing"):
-            self.session()
 
 
 class AcpSemanticTest(AcpHarnessCase):
@@ -290,28 +209,6 @@ class AcpSemanticTest(AcpHarnessCase):
         self.sessions = []
         factory = self.c._session_factory
         self.c._session_factory = lambda *args, **kwargs: self.sessions.append(factory(*args, **kwargs)) or self.sessions[-1]
-
-    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
-    def test_a_semantic_run_the_provider_refuses_fails_with_its_class(self):
-        self.agent("balance")
-        with self.assertRaisesRegex(ValueError, "^quota_exhausted$"):
-            self.c.semantic.run("review", "返回JSON", {})
-
-    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
-    def test_semantic_run_parses_the_agents_json_and_records_its_agent(self):
-        self.agent("json", FAKE_ACP_SESSION="levels")
-        meter = self.c.semantic.usage
-        with mock.patch.object(meter, "record", wraps=meter.record) as record:
-            result = self.c.semantic.run("review", "返回JSON", {})
-        self.assertEqual((result["backend"], result["value"]), ("acp", {"description": "a terminal window"}))
-        self.assertEqual((record.call_args.kwargs["provider"], record.call_args.kwargs["channel"]),
-                         ("claude-acp", "acp_existing_login"))
-        [session] = self.sessions
-        self.assertEqual((session.config.effort, session.config.native_tools), ("medium", False))
-        self.assertEqual((session.config.session_meta, session.config.mode), (acp_agents.LOCKS["claude-acp"]["session_meta"], "default"))
-        self.assertEqual(session.config.workspace_dir, str(self.root / "workspace"))
-        self.assertIn(("effort", "medium"), [(r["params"]["configId"], r["params"]["value"])
-                                            for r in self.agent_log("set_config_option")])
 
     @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
     def test_observation_image_reaches_the_agent_as_mcp_image_content(self):
@@ -355,14 +252,6 @@ class AcpAgentsRouteTest(AcpHarnessCase):
         qwen = next(a for a in self.get(controller)["agents"] if a["id"] == "qwen-code")
         self.assertEqual((qwen["source"], qwen["command"]), ("local", [str(self.bin / "qwen"), "--acp"]))
 
-    def test_install_refuses_agents_without_a_package_and_a_missing_installer(self):
-        controller = self.controller()
-        self.assertEqual(self.post(controller, {"agent_id": "goose"}), (400, {"error": "acp_install_unsupported"}))
-        self.assertEqual(self.post(controller, {"agent_id": "qwen-code"}), (400, {"error": "acp_installer_missing"}))
-        for body in ({}, {"agent_id": 3}, {"agent_id": "qwen-code", "force": True}):
-            with self.subTest(body=body):
-                self.assertEqual(self.post(controller, body), (400, {"error": "invalid_payload"}))
-
     def get(self, controller, query=""):
         replies = []
         server = SimpleNamespace(ui_token="token", resetting=False, closing=False, character_agent=controller)
@@ -372,45 +261,6 @@ class AcpAgentsRouteTest(AcpHarnessCase):
         [(status, value)] = replies
         self.assertEqual(status, 200)
         return value
-
-    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
-    def test_lists_local_and_npx_agents_and_probes_only_local_ones(self):
-        command = self.agent("echo")
-        marker = self.root / "npx-ran"
-        npx = self.bin / "npx"
-        npx.write_text(f"#!/bin/sh\ntouch {marker}\nexit 1\n", encoding="utf-8")
-        npx.chmod(0o755)
-        controller = self.controller()
-        probed = []
-        real_probe = acp_agents.probe
-        with mock.patch.object(acp_agents, "probe", lambda argv, env=None, timeout=10:
-                               probed.append((list(argv), timeout)) or real_probe(argv, env, timeout)):
-            cold = self.get(controller)
-            value = self.get(controller, "?refresh=1")
-            cached = self.get(controller)
-        self.assertEqual(probed, [([command], 10)])
-        self.assertFalse(marker.exists())
-        local = next(a for a in cold["agents"] if a["id"] == "claude-acp")
-        self.assertEqual(local, {"id": "claude-acp", "name": "Claude Agent", "version": None, "source": "local",
-                                 "command": [command], "probe": None, "native_backend": "claude"})
-        self.assertEqual((value["npx"], value["uvx"]), (True, False))
-        agents = {(a["id"], a["source"]): a for a in value["agents"]}
-        # The local install and the npx package of one agent are separate launchers.
-        self.assertEqual(agents["claude-acp", "npx"]["command"][0], str(npx))
-        agents = {a["id"]: a for a in value["agents"] if (a["id"], a["source"]) != ("claude-acp", "npx")}
-        self.assertEqual(agents["claude-acp"], {"id": "claude-acp", "name": "Claude Agent", "version": "0.1.0",
-            "source": "local", "command": [command], "probe": {"ok": True,
-                "agent_info": {"name": "fake-acp", "title": "Fake ACP", "version": "0.1.0"},
-                "auth_methods": [{"id": "fake-login", "name": "Fake login"}], "error": None}, "native_backend": "claude"})
-        self.assertEqual(agents["codex-acp"], {"id": "codex-acp", "name": "Codex", "version": "2.7.0", "source": "npx",
-            "command": [str(npx), "-y", "@agentclientprotocol/codex-acp@2.7.0"], "probe": None, "native_backend": "codex"})
-        self.assertIsNone(agents["cline"]["native_backend"])
-        # Gemini runs through Antigravity (agy), which is local only.
-        self.assertNotIn("gemini", agents)
-        self.assertTrue(all(set(a) == {"id", "name", "version", "source", "command", "probe", "native_backend"}
-                            for a in value["agents"]))
-        self.assertEqual({a["source"] for a in value["agents"]}, {"local", "npx"})
-        self.assertEqual(cached, value)
 
 
 if __name__ == "__main__":

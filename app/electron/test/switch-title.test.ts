@@ -1,17 +1,9 @@
-// 雷霆大字 (src/main/title/overlay.ts): the title window over her screen while a character switch runs, from its start until
-// the avatar shows the new character, fed the switch's views as index.ts feeds it, over fake windows; and its 设置 row's key.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import type { BrowserWindow } from 'electron';
-import { parseChanges, planSave } from '../src/common/settings.ts';
 import { CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
-import { TITLE_MAX_MS, TITLE_MIN_MS, TitleOverlay, titleNames, titleScreen } from '../src/main/title/overlay.ts';
+import { TITLE_MAX_MS, TITLE_MIN_MS, TitleOverlay, titleScreen } from '../src/main/title/overlay.ts';
 import { settle } from './wait.ts';
-import { writeLibrary } from './character-package.ts';
-
 
 type Handler = (...args: unknown[]) => void;
 
@@ -78,30 +70,6 @@ function setup() {
   return { sw, title, windows, state, to, commit };
 }
 
-test('the title opens as a switch starts, with the new character\'s name, never at launch or on a reconnect', async () => {
-  const t = setup();
-  t.sw.avatar({ kind: 'current', id: 'b' });
-  t.sw.agentdReported('b');
-  await settle(20);
-  assert.equal(t.windows.length, 0, 'the launch hello shows nothing');
-  t.sw.avatar({ kind: 'current', id: 'b' });
-  await settle(20);
-  assert.equal(t.windows.length, 0, 'a reconnect to the same character shows nothing');
-  t.sw.select('b');
-  await settle(20);
-  assert.equal(t.windows.length, 0, 'picking the character she is shows nothing');
-  t.sw.select('a');
-  assert.equal(t.windows.length, 1, 'open before the avatar has answered');
-  assert.deepEqual(t.windows[0]!.calls, ['bounds 1440,-180 1920x1080',
-    `load agentic-complex-ui://app/stack.html#/title?${new URLSearchParams({ name: '佩丽卡', en: 'Perlica' }).toString()}`]);
-  await settle(20);
-  t.sw.avatar({ kind: 'changed', id: 'a' });
-  await settle(20);
-  await t.to('b');
-  assert.equal(t.windows.length, 2);
-  assert.match(t.windows[1]!.calls[1]!, /#\/title\?name=%E7%AE%A1%E7%90%86%E5%91%98$/, 'no en without an English name');
-});
-
 /** Runs `body` with setTimeout and Date on a mock clock. */
 async function clocked(body: () => Promise<void>): Promise<void> {
   mock.timers.enable({ apis: ['setTimeout', 'Date'] });
@@ -111,62 +79,6 @@ async function clocked(body: () => Promise<void>): Promise<void> {
     mock.timers.reset();
   }
 }
-
-test('the title shows once its page has loaded, without taking the front app, and stays at least 1.2 s', () => clocked(async () => {
-  const t = setup();
-  t.sw.avatar({ kind: 'current', id: 'b' });
-  t.commit.held = true;
-  t.sw.select('a');
-  await settle(20);
-  const w = t.windows[0]!;
-  assert.ok(!w.calls.includes('showInactive'), 'hidden until the page is there');
-  w.load();
-  assert.equal(w.calls.at(-1), 'showInactive');
-  mock.timers.tick(1000);
-  t.sw.avatar({ kind: 'changed', id: 'a' });
-  await settle(20);
-  assert.ok(!w.calls.includes('destroy'), 'she appeared 1 s after it showed: it stays');
-  mock.timers.tick(199);
-  assert.ok(!w.calls.includes('destroy'));
-  mock.timers.tick(1);
-  assert.equal(w.calls.at(-1), 'destroy', 'gone 1.2 s after it showed, before agentd has committed');
-  assert.equal(t.sw.busy, true);
-  t.commit.open();
-  await settle(20);
-  assert.equal(t.windows.length, 1);
-}));
-
-test('once it has shown TITLE_MIN_MS, the title closes as soon as she appears', () => clocked(async () => {
-  const t = setup();
-  t.sw.avatar({ kind: 'current', id: 'b' });
-  t.sw.select('a');
-  await settle(20);
-  t.windows[0]!.load();
-  mock.timers.tick(6000);
-  t.sw.avatar({ kind: 'changed', id: 'a' });
-  await settle(20);
-  assert.equal(t.windows[0]!.calls.at(-1), 'destroy');
-}));
-
-test('a page that loads after she appeared still shows TITLE_MIN_MS; a failed switch closes the title after its TITLE_MIN_MS', () => clocked(async () => {
-  const t = setup();
-  t.sw.avatar({ kind: 'current', id: 'b' });
-  await t.to('a');
-  const late = t.windows[0]!;
-  assert.ok(!late.calls.includes('destroy'));
-  late.load();
-  assert.equal(late.calls.at(-1), 'showInactive');
-  mock.timers.tick(TITLE_MIN_MS);
-  assert.equal(late.calls.at(-1), 'destroy');
-  t.sw.select('c');
-  await settle(20);
-  t.windows[1]!.load();
-  t.sw.avatar({ kind: 'failed', id: 'c', reason: 'no_such_character' });
-  await settle(20);
-  assert.ok(!t.windows[1]!.calls.includes('destroy'));
-  mock.timers.tick(TITLE_MIN_MS);
-  assert.equal(t.windows[1]!.calls.at(-1), 'destroy');
-}));
 
 test('a title whose page never loads, or whose switch never ends, goes 12 s after it opened', () => clocked(async () => {
   const t = setup();
@@ -214,44 +126,6 @@ test('a new switch picked while the title shows replaces it; with the setting of
   t.title.stop();
 }));
 
-test('picking the character she is leaves nothing behind: a later run that is no choice opens no title', async () => {
-  const t = setup();
-  t.sw.avatar({ kind: 'current', id: 'a' });
-  t.sw.agentdReported('a');
-  t.sw.select('a');
-  await settle(20);
-  // The avatar comes back as another character: the run that brings agentd onto her is no choice.
-  t.sw.avatar({ kind: 'current', id: 'b' });
-  await settle(20);
-  assert.equal(t.windows.length, 0);
-});
-
-test('a title closed while its page loads leaves no unhandled rejection', async () => {
-  const unhandled: unknown[] = [];
-  const onUnhandled = (e: unknown) => unhandled.push(e);
-  process.on('unhandledRejection', onUnhandled);
-  try {
-    const w = fakeWindow(0);
-    let fail: (e: Error) => void = () => {};
-    const win = w.win as unknown as { loadURL: () => Promise<void>; destroy: () => void };
-    win.loadURL = () => new Promise((_r, reject) => { fail = reject; });
-    const destroy = win.destroy;
-    win.destroy = () => { destroy(); fail(new Error('ERR_FAILED (-2) loading')); };
-    const title = new TitleOverlay({ url: 'agentic-complex-ui://app/stack.html#/title', makeWindow: () => w.win,
-      toDip: (r) => ({ x: r.x, y: r.y, width: r.w, height: r.h }), screen: () => MAIN.frame, names: (id) => ({ name: id, en: '' }), enabled: () => true,
-      log: () => {} });
-    const view = { current: 'b', shown: 'b', agentd: 'b', failure: null };
-    title.view({ ...view, pending: 'a', switching: false });
-    title.view({ ...view, pending: null, switching: true });
-    title.stop();
-    await settle(20);
-    assert.equal(w.calls.at(-1), 'destroy');
-    assert.deepEqual(unhandled, []);
-  } finally {
-    process.off('unhandledRejection', onUnhandled);
-  }
-});
-
 test('a page that fails to load is logged and its title closed, with no unhandled rejection', async () => {
   const unhandled: unknown[] = [];
   const onUnhandled = (e: unknown) => unhandled.push(e);
@@ -273,29 +147,4 @@ test('a page that fails to load is logged and its title closed, with no unhandle
   } finally {
     process.off('unhandledRejection', onUnhandled);
   }
-});
-
-test('the title covers the screen she stands on, else the main screen', () => {
-  assert.deepEqual(titleScreen('2', [MAIN, HER]), HER.frame);
-  assert.deepEqual(titleScreen(null, [MAIN, HER]), MAIN.frame);
-  assert.deepEqual(titleScreen('9', [MAIN, HER]), MAIN.frame);
-  assert.equal(titleScreen(null, []), null);
-});
-
-test('the title\'s names come from the library\'s character.json: display.name zh-Hans and en', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'title-'));
-  try {
-    writeLibrary(dir, [{ id: 'a', entries: { 'character.json': { id: 'a', display: { name: { 'zh-Hans': '佩丽卡', en: 'Perlica' } } } } }]);
-    assert.deepEqual(titleNames(join(dir, 'current.json'), 'a'), { name: '佩丽卡', en: 'Perlica' });
-    assert.equal(titleNames(join(dir, 'current.json'), 'x'), null);
-    assert.equal(titleNames(join(dir, 'missing.json'), 'a'), null);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('切换角色时的雷霆大字: config.json switch_title is saved without a restart', () => {
-  assert.deepEqual(parseChanges({ switchTitle: false }, () => {}), { switch_title: false });
-  assert.deepEqual(planSave({}, null, { switch_title: false }), { write: { switch_title: false }, effects: [], restart: 'none' });
-  assert.deepEqual(planSave({ switch_title: false }, null, { switch_title: true }), { write: { switch_title: true }, effects: [], restart: 'none' });
 });

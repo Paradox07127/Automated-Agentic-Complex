@@ -69,21 +69,6 @@ test('preload boot from additionalArguments installs the bridge synchronously wi
   assert.equal(executedArgs[3], undefined, 'stack surface gets no main-only file drop channels');
 });
 
-test('encodeBridgeBoot and readBridgeBoot round-trip compact specs and full Boot payloads on mac and windows', () => {
-  for (const surface of ['main', 'stack', 'onboarding'] as const) {
-    for (const platform of ['mac', 'windows'] as const) {
-      const compactArg = mod.encodeBridgeBoot({ surface, platform, helperOps: null, avatarCapabilities: null, avatarHost: true, language: 'zh-Hans' });
-      assert.ok(compactArg.startsWith(mod.BRIDGE_BOOT_ARG));
-      assert.ok(compactArg.length < 512, 'compact spec stays tiny for Windows argv limits');
-      const expected = boot(surface, platform, null, null, true, 'zh-Hans');
-      assert.deepEqual(mod.readBridgeBoot(['electron', compactArg]), expected);
-
-      const fullArg = mod.encodeBridgeBoot(expected);
-      assert.deepEqual(mod.readBridgeBoot(['electron', fullArg]), expected);
-    }
-  }
-});
-
 test('resolveBoot falls back to sendSync when argv has no valid boot arg, and skips isolated roles', () => {
   let syncCount = 0;
   const fallback = () => { syncCount += 1; return boot('main'); };

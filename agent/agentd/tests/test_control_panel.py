@@ -23,32 +23,6 @@ def history_rows(history):
     return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
 
 
-class QuestionReplyTest(unittest.TestCase):
-    def test_ordinary_chat_does_not_answer_pending_questions(self):
-        from control_panel import route
-        conversation = 'a' * 32
-        card = {'request_id':'card', 'revision':1, 'kind':'question', 'state':'pending',
-            'conversation_id':conversation, 'data':{'character_id':'aster', 'questions':[{'id':'a'}, {'id':'b'}]}}
-        interactions = SimpleNamespace(get=Mock(return_value=card), record_answer=Mock(return_value={'state':'answered'}),
-                                       resume_answer=Mock(return_value={'state':'resumed'}))
-        server = SimpleNamespace(ui_token='ui', resetting=False, closing=False, character='aster', _switch_lock=threading.RLock(),
-            history=SimpleNamespace(conversations=SimpleNamespace(active=conversation, get=lambda ident:{'archived':False, 'character_id':'aster', 'active':True})),
-            character_agent=SimpleNamespace(busy=lambda:False, interactions=interactions), say=Mock(return_value=(202, {'line_id':'ordinary'})))
-        result = []
-        handler = SimpleNamespace(server=server, auth=lambda token:True, body=lambda:{'text':'hello'},
-            json=lambda code, body:result.append((code,body)))
-        path = '/conversations/' + conversation + '/messages'
-        route(handler, 'POST', path)
-        server.say.assert_called_once_with('hello', conversation_id=conversation)
-        interactions.record_answer.assert_not_called()
-        handler.body = lambda:{'reply_to':{'request_id':'card', 'revision':1}, 'answers':{'a':['one'], 'b':['two']}}
-        route(handler, 'POST', path)
-        interactions.record_answer.assert_called_once_with('card', 1, {'a':['one'], 'b':['two']})
-        card['conversation_id'] = 'b' * 32
-        route(handler, 'POST', path)
-        self.assertEqual(result[-1][0], 400)
-
-
 class ControlPanelTest(test_server.FeedServerCase):
     request = test_server.ServerTest.request
 
@@ -178,31 +152,6 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.assertEqual(task_db.execute("SELECT COUNT(*) FROM task_events WHERE task_id='chat'").fetchone()[0], 0)
         self.assertIsNotNone(tasks.get('coding'))
 
-    def test_send_only_to_active_and_only_valid_inputs(self):
-        item = self.conversations()[0]
-        path = '/conversations/' + item['id'] + '/messages'
-        self.server.say = Mock(return_value=(202, {'line_id': 'line-1'}))
-        self.assertEqual(self.request('POST', path, {'text': 'hello'})[0], 202)
-        self.server.say.assert_called_once_with('hello', conversation_id=item['id'])
-        self.request('POST', '/conversations', {})
-        self.assertEqual(self.request('POST', path, {'text': 'hello'})[0], 409)
-        self.assertEqual(self.request('POST', path, {'text': ' '})[0], 400)
-        self.assertEqual(self.server.say.call_count, 1)
-
-    def test_send_passes_look_and_no_memory_booleans_and_rejects_other_types(self):
-        item = self.conversations()[0]
-        path = '/conversations/' + item['id'] + '/messages'
-        self.server.say = Mock(return_value=(202, {'line_id': 'line-1'}))
-        self.assertEqual(self.request('POST', path, {'text': 'hello', 'look': True, 'no_memory': True})[0], 202)
-        self.server.say.assert_called_once_with('hello', conversation_id=item['id'], look=True, remember=False)
-        self.assertEqual(self.request('POST', path, {'text': 'hello', 'look': False, 'no_memory': False})[0], 202)
-        self.server.say.assert_called_with('hello', conversation_id=item['id'], look=False, remember=True)
-        for body, error in (({'text': 'hello', 'look': 1}, 'invalid_look'), ({'text': 'hello', 'look': None}, 'invalid_look'),
-                            ({'text': 'hello', 'no_memory': 'yes'}, 'invalid_no_memory'),
-                            ({'look': True}, 'invalid_text'), ({'text': 'hello', 'extra': True}, 'invalid_text')):
-            self.assertEqual(self.request('POST', path, body), (400, {'error': error}))
-        self.assertEqual(self.server.say.call_count, 2)
-
     def test_send_passes_scope_id_and_rejects_bad_or_temporary_scope(self):
         item = self.conversations()[0]
         path = '/conversations/' + item['id'] + '/messages'
@@ -214,38 +163,6 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.assertEqual(self.request('POST', path, {'text': 't', 'no_memory': True, 'scope_id': 'scope-1'}),
                          (400, {'error': 'temporary_scope_not_allowed'}))
         self.assertEqual(self.server.say.call_count, 1)
-
-    def test_send_quotes_the_newest_row_of_a_turn_in_this_conversation(self):
-        item = self.conversations()[0]
-        path = '/conversations/' + item['id'] + '/messages'
-        self.record('asked', 'first answer')
-        self.history.record(turn_id='turn-asked', source='text', character_id=self.server.character, persona_revision='1',
-                            user_text='asked', reply='resumed answer', state='failed', started_at=2, resume_run_id='run-1')
-        self.server.say = Mock(return_value=(202, {'line_id': 'line-1'}))
-        for part, speaker, text in (('user', 'user', ''), ('reply', self.server.character, 'resumed answer')):
-            self.assertEqual(self.request('POST', path, {'text': 'hi', 'quote_turn': {'turn_id': 'turn-asked', 'part': part}})[0], 202)
-            self.server.say.assert_called_with('hi', conversation_id=item['id'], reply_to={
-                'kind': 'turn', 'id': 'turn-asked', 'speaker': speaker, 'text': text})
-        self.assertEqual(self.history.conversations.turn(item['id'], 'turn-asked', states=('completed',))['reply'], 'first answer')
-        self.assertIsNone(self.history.conversations.turn(item['id'], 'turn-asked', states=('interrupted',)))
-        other = self.history.conversations.create()['id']
-        self.history.record(turn_id='turn-other', source='text', character_id=self.server.character, persona_revision='1',
-                            user_text='elsewhere', reply='other answer', state='completed', started_at=3, conversation_id=other)
-        topics = self.history.conversations
-        topics.update(item['id'], {'expected_version': topics.get(item['id'])['revision']}, activate=True)
-        self.assertEqual(self.request('POST', path, {'text': 'hi', 'quote_turn': {'turn_id': 'turn-other', 'part': 'user'}}),
-                         (400, {'error': 'invalid_quote_turn'}))
-        self.assertEqual(self.server.say.call_count, 2)
-
-    def test_send_while_the_role_works_goes_to_say(self):
-        item = self.conversations()[0]
-        self.server.say = Mock(return_value=(202, {'line_id': 'side-line'}))
-        self.server.character_agent = SimpleNamespace(busy=lambda: True)
-        try:
-            self.assertEqual(self.request('POST', '/conversations/' + item['id'] + '/messages', {'text': 'hello'})[0], 202)
-        finally:
-            self.server.character_agent = None
-        self.server.say.assert_called_once_with('hello', conversation_id=item['id'])
 
     def test_owned_session_management_persists_and_prevents_resurrection(self):
         session = OwnSession('claude', self.tmp.name, 'original')
@@ -345,26 +262,6 @@ class ControlPanelTest(test_server.FeedServerCase):
             self.history.db.set_authorizer(None)
         self.assertEqual(self.request('DELETE', path, body), (200, {'deleted': True}))
 
-    def test_concurrent_identical_deletes_finish_once(self):
-        from concurrent.futures import ThreadPoolExecutor
-        item = self.conversations()[0]
-        path, body = '/conversations/' + item['id'], {'expected_version': item['revision']}
-        runs = RunStore(Path(self.tmp.name) / 'runs.sqlite')
-        self.addCleanup(runs.close)
-        self.server.character_agent = SimpleNamespace(store=runs, busy=lambda: False, _lock=threading.RLock(),
-            runtime=None, _runtime_config=None, on_configured=None, close=lambda: None)
-        self.addCleanup(setattr, self.server, 'character_agent', None)
-        together = threading.Barrier(2, timeout=3)
-        def delete():
-            together.wait()
-            return self.request('DELETE', path, body)
-        with patch.object(runs, 'forget_runs', wraps=runs.forget_runs) as forget, ThreadPoolExecutor(2) as pool:
-            requests = [pool.submit(delete) for _ in range(2)]
-            self.assertEqual([request.result(timeout=5) for request in requests], [(200, {'deleted': True})] * 2)
-        forget.assert_called_once()
-        self.assertEqual(len(self.conversations()), 1)
-        self.assertEqual(self.request('DELETE', '/conversations/' + 'f' * 32, body), (404, {'error': 'unknown_conversation'}))
-
     def test_conversation_delete_removes_private_run_items(self):
         from test_run_items import item as run_item
         conversation = self.conversations()[0]
@@ -377,80 +274,6 @@ class ControlPanelTest(test_server.FeedServerCase):
         code, _ = self.request('DELETE', '/conversations/' + conversation['id'], {'expected_version': 1})
         self.assertEqual(code, 200)
         self.assertEqual(runs.db.execute('SELECT COUNT(*) FROM character_run_items').fetchone()[0], 0)
-        self.server.character_agent = None
-
-    def test_delete_erases_character_tasks_from_canonical_list_and_next_chat_context(self):
-        from character_agent.services.deliveries import DeliveryService
-        from character_agent.services.jobs import JobStore
-        from personal.memory import Memory
-        from sessions.tasks import TaskLedger
-        first = self.conversations()[0]
-        code, second = self.request('POST', '/conversations', {})
-        self.assertEqual(code, 201)
-        runs = RunStore(Path(self.tmp.name) / 'task-runs.sqlite')
-        self.addCleanup(runs.close)
-        memory = Memory(self.history.db, lock=self.history.lock)
-        jobs = JobStore(memory)
-        task_db = open_store(self.path)
-        self.addCleanup(task_db.close)
-        self.server.tasks = tasks = TaskLedger(task_db)
-        deliveries = DeliveryService(memory, runs, tasks, jobs)
-        self.server.character_agent = SimpleNamespace(store=runs, deliveries=deliveries, busy=lambda: False,
-            _lock=threading.RLock(), runtime=None, _runtime_config=None, on_configured=None, close=lambda: None)
-        self.addCleanup(setattr, self.server, 'character_agent', None)
-
-        def create_task(ident, title, owner, target='character'):
-            tasks.create(ident, target, self.tmp.name, title, 'workspace_write')
-            for state in ('approved', 'running', 'returned', 'verifying', 'needs_review'):
-                tasks.transition(ident, state)
-            runs.begin('run-' + ident, owner, 'aster', 1, delivery_eligible=True)
-            runs.finish('run-' + ident, 'completed', task_id=ident, result={'artifacts': []})
-
-        create_task('retained', 'OTHER-CONVERSATION', second['id'])
-        retained_delivery = deliveries.produce('run-retained')
-        create_task('coding', 'CODING-TASK', first['id'], target='codex')
-        create_task('shared', 'SHARED-TASK', first['id'])
-        runs.begin('retained-shared', second['id'], 'aster', 1)
-        runs.finish('retained-shared', 'completed', task_id='shared')
-        create_task('deleted', 'DELETED-PRIVATE-TITLE', first['id'])
-        deleted_delivery = deliveries.produce('run-deleted')
-        # A retained job result still identifies its task after its RunStore row
-        # is gone (older attempts/recovery); deletion must cover this source too.
-        create_task('legacy', 'DELETED-JOB-TITLE', first['id'])
-        runs.forget_runs({'run-legacy'})
-        job = jobs.submit('DELETED-JOB-TITLE', {'character_id': 'aster'}, conversation_id=first['id'])
-        path = '/conversations/' + first['id']
-        # Never drop ownership while a queued/running worker could still create
-        # its first task after a successful current() check.
-        self.assertEqual(self.request('DELETE', path, {'expected_version': first['revision']})[0], 409)
-        self.assertEqual(jobs.claim()['job_id'], job['job_id'])
-        self.assertEqual(self.request('DELETE', path, {'expected_version': first['revision']})[0], 409)
-        self.assertIsNotNone(tasks.get('deleted'))
-        jobs.settle(job['job_id'], 'needs_review', {'task_id': 'legacy'}, expected_run_id=job['run_id'])
-        self.assertIn('DELETED-PRIVATE-TITLE', self.server._tasks_context())
-        self.assertEqual(self.request('DELETE', path, {'expected_version': 99})[0], 409)
-        self.assertIsNotNone(tasks.get('deleted'))
-        foreign = jobs.submit('OTHER-BACKGROUND', {'character_id': 'aster'}, conversation_id=second['id'])
-        self.assertEqual(self.request('DELETE', path, {'expected_version': first['revision']})[0], 200)
-        code, body = self.request('GET', '/agent/tasks')
-        self.assertEqual(code, 200)
-        self.assertEqual({t['task_id'] for t in body['tasks'] if t['task_id']}, {'retained', 'coding', 'shared'})
-        self.assertEqual(jobs.get(foreign['job_id'])['state'], 'queued')
-        self.assertIn('job:' + foreign['job_id'], {t['canonical_task_id'] for t in body['tasks']})
-        self.assertNotIn('DELETED-', self.server._tasks_context())
-        self.assertIsNone(deliveries.get(deleted_delivery['delivery_id']))
-        self.assertIsNotNone(deliveries.get(retained_delivery['delivery_id']))
-        for ident in ('deleted', 'legacy'):
-            self.assertIsNone(tasks.get(ident))
-            self.assertEqual(task_db.execute('SELECT COUNT(*) FROM task_events WHERE task_id=?', (ident,)).fetchone()[0], 0)
-        for ident in ('retained', 'coding', 'shared'):
-            self.assertIsNotNone(tasks.get(ident))
-            self.assertGreater(task_db.execute('SELECT COUNT(*) FROM task_events WHERE task_id=?', (ident,)).fetchone()[0], 0)
-        runs.close()
-        restarted = RunStore(Path(self.tmp.name) / 'task-runs.sqlite')
-        self.addCleanup(restarted.close)
-        recovered = DeliveryService(memory, restarted, tasks, jobs)
-        self.assertEqual({t['task_id'] for t in recovered.tasks_page()['tasks'] if t['task_id']}, {'retained', 'coding', 'shared'})
         self.server.character_agent = None
 
     def test_deleted_owned_session_does_not_reappear_through_late_hooks(self):

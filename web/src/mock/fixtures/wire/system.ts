@@ -1,4 +1,4 @@
-// Character state, runtime, diagnostics and trace rows as agentd sends them.
+// Character state, runtime and diagnostics as agentd sends them.
 import type {
   WireCharacterState,
   WireDiagBudget,
@@ -8,12 +8,11 @@ import type {
   WireDiagTurn,
   WireObservation,
   WireRuntimePublic,
-  WireTraceTurn,
   WireUsage,
   WireVoice,
 } from '../../../domain/wire';
 import { isoAt } from '../clock';
-import { C1, CHARACTER } from '../ids';
+import { CHARACTER } from '../ids';
 
 /** `GET /character/state`. The task_failed cause is T6's failure at 10:15. */
 export const WIRE_CHARACTER_STATE: WireCharacterState = {
@@ -211,10 +210,3 @@ export const WIRE_DIAG_CONNECTIONS: WireDiagConnections = {
 
 /** `GET /state` observation block: nothing paused. */
 export const WIRE_OBSERVATION: WireObservation = { paused_until: null, quiet_until: null, meeting: false, off: false };
-
-/** `GET /trace/turns` rows (trace_store.py:252-257), newest first. */
-export const WIRE_TRACE_TURNS: WireTraceTurn[] = [
-  { trace_id: 'tr0', turn_id: 'turn-tr0', source: 'text', head: '顺便查下 HostLink', len: 22, producers: ['agentd'], started_at: isoAt(14, 32, 4), result: 'open', duration_ms: 2600, conversation_id: C1 },
-  { trace_id: 'tr2', turn_id: 'turn-tr2', source: 'proactive', head: null, len: null, producers: ['agentd'], started_at: isoAt(14, 31, 2), result: 'blocked', duration_ms: 400, conversation_id: null },
-  { trace_id: 'tr5', turn_id: 'turn-tr5', source: 'observe', head: null, len: null, producers: ['agentd'], started_at: isoAt(14, 24, 3), result: 'failed', duration_ms: 900, conversation_id: null },
-];

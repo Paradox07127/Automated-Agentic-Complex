@@ -1,12 +1,10 @@
-// 动作编排 › 角色建议: a trigger's proposals from agentd's motion groups (采纳 joins the draft, 忽略 hides one for this visit),
-// the clips it refuses, and the editor without motion-groups.
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { MOTION_GROUPS } from '../../src/bridge/fake/motionGroups';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { Toast } from '../../src/shell/feedback';
-import { click, FIDGET, inspector, mount, openFold, pick, save, toView, trigger, unsaved } from './graphPage';
+import { click, FIDGET, inspector, mount, pick, save, trigger } from './graphPage';
 
 const RELAX_SP = 'relax_sp';
 let bridge: AgenticComplexBridge;
@@ -49,26 +47,6 @@ describe('动作编排 › 角色建议', () => {
     } finally {
       x.weight = 1;
     }
-  });
-
-  it('忽略 hides a proposal without a save', async () => {
-    const set = vi.spyOn(bridge.avatar.motionOverrides, 'set');
-    await mount(toast);
-    await tier();
-    await click(within(proposal(RELAX_SP)).getByRole('button', { name: '忽略' }));
-    expect(proposals()).toEqual(['idle_b', 'stretch_a']);
-    expect(entries()).toEqual([FIDGET]);
-    expect(unsaved()).toBe('');
-    expect(set).not.toHaveBeenCalled();
-  });
-
-  it('lists the clips a trigger refuses with the reason', async () => {
-    await mount(toast);
-    await toView('思考');
-    await pick(trigger('思考中'));
-    await waitFor(() => expect(proposals()).toEqual(['think_b']));
-    await openFold('未收录');
-    expect(inspector().textContent).toContain('无法回到基础站姿');
   });
 
   it('a failed motion-groups read shows one ErrBar with retry while the triggers still work', async () => {

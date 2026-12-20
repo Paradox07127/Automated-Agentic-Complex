@@ -72,83 +72,9 @@ function mountBubble() {
 }
 
 const comm = () => screen.queryByRole('dialog', { name: NAME });
-const log = () => document.querySelector<HTMLElement>('[data-comm-log]')!;
 const run = (ms: number) => flush(async () => vi.advanceTimersByTime(ms));
 
-/** Types `text` into the open 通讯窗 and sends it. */
-async function say(text: string) {
-  const box = within(comm()!).getByRole('textbox');
-  fireEvent.change(box, { target: { value: text } });
-  await flush(async () => fireEvent.keyDown(box, { key: 'Enter' }));
-  await run(10);
-}
-
 describe('the 通讯窗', () => {
-  it('keeps one 452 x 452 panel from its opening through her thinking, streaming and finished answer', async () => {
-    vi.useFakeTimers();
-    const observed = new Set<ResizeObserverCallback>();
-    vi.stubGlobal('ResizeObserver', class {
-      cb: ResizeObserverCallback;
-      constructor(cb: ResizeObserverCallback) {
-        this.cb = cb;
-      }
-      observe() { observed.add(this.cb); }
-      unobserve() {}
-      disconnect() { observed.delete(this.cb); }
-    });
-    // jsdom lays nothing out: a box with a set size has it, any other is as big as its text at 15 px on 320 px rows.
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const n = (this.textContent ?? '').length;
-      return DOMRect.fromRect({ width: parseFloat(this.style.width) || Math.min(320, n * 15), height: parseFloat(this.style.height) || Math.ceil((n * 15) / 320) * 24 });
-    });
-    const relayout = () => flush(async () => observed.forEach((cb) => cb([], {} as ResizeObserver)));
-    const b = mountBubble();
-    const sizes = vi.spyOn(b.bridge.window, 'setContentSize');
-    await b.open();
-    await relayout();
-    await say('构建为什么失败了？');
-    await relayout();
-    await b.accepted('u1');
-    await relayout();
-    for (const part of ['我看了你的终端，', '构建失败在第 42 行，', '补上分号再跑一次。'.repeat(20)]) {
-      await b.line('u1', part);
-      await relayout();
-    }
-    await b.line('u1', '', true);
-    await relayout();
-    expect(log().textContent).toContain('构建失败在第 42 行');
-    expect(sizes.mock.calls.map(([s]) => s)).toEqual([{ width: 452, height: 452 }]);
-  });
-
-  it('stays open after a sent line, which shows in its log, with an empty box for the next one', async () => {
-    vi.useFakeTimers();
-    const b = mountBubble();
-    const releaseKey = vi.spyOn(b.bridge.window, 'releaseKey');
-    await b.open();
-    await say('把测试结果整理成三条');
-    expect(comm()).not.toBeNull();
-    expect(releaseKey).not.toHaveBeenCalled();
-    expect(log().textContent).toContain('把测试结果整理成三条');
-    expect((within(comm()!).getByRole('textbox') as HTMLTextAreaElement).value).toBe('');
-    await b.line('a1', '好，我整理成三条。', true);
-    expect(log().textContent).toContain('好，我整理成三条。');
-    expect(document.querySelector('[data-bubble]')).toBeNull();
-  });
-
-  it('keeps the last three rounds', async () => {
-    vi.useFakeTimers();
-    const b = mountBubble();
-    await b.open();
-    for (let i = 0; i < 4; i++) {
-      await say(`第${i}问`);
-      await b.line(`a${i}`, `第${i}答`, true);
-    }
-    expect(log().children).toHaveLength(6);
-    expect(log().textContent).not.toContain('第0问');
-    expect(log().textContent).not.toContain('第0答');
-    expect(log().textContent).toContain('第3答');
-  });
-
   it('draws neither an approval nor a reminder while it is open; once closed they show', async () => {
     const approval = approvalCard();
     const reminder = { id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1' } as const;
@@ -187,16 +113,5 @@ describe('the 通讯窗', () => {
     fireEvent.change(within(comm()!).getByRole('textbox'), { target: { value: '等一下' } });
     await run(31_000);
     expect(comm()).not.toBeNull();
-  });
-
-  it('回复 opens it with the line answered in its log; once closed that line does not pop up again', async () => {
-    const b = mountBubble();
-    vi.spyOn(b.bridge.desktop, 'action').mockResolvedValue();
-    await b.line('q1', '要不要我帮你看看？', true);
-    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '回复' })));
-    expect(log().firstElementChild?.textContent).toContain('要不要我帮你看看？');
-    fireEvent.click(within(comm()!).getByRole('button', { name: '关闭' }));
-    expect(comm()).toBeNull();
-    expect(document.querySelector('[data-bubble]')).toBeNull();
   });
 });

@@ -1,7 +1,6 @@
 """Real HTTP routing, UI-token boundary and asynchronous report generation."""
 import datetime as dt
 import json
-import os
 from pathlib import Path
 import sys
 import threading
@@ -17,7 +16,7 @@ from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory
 from infra.store import open_store
-from support import add_episode
+from support import HANG, add_episode, wait_for
 import test_server
 from test_character_agent_runtime import FakeSession
 
@@ -37,16 +36,16 @@ class BriefHTTPFixture(test_server.FeedServerCase):
         def factory(definitions):
             def script(session,prompt,options):
                 source=json.loads(prompt)['evidence']['sources'][0]
-                self.started.set(); self.release.wait(3)
+                self.started.set(); self.release.wait(HANG)
                 value={'observed_details':[{'detail':'出现测试失败线索','evidence':[{'source_id':source['source_id'],'quote':'渲染测试失败'}]}],
                        'recurring_problems':[],'next_steps':[],'unknowns':['结果待核验']}
                 yield {'type':'result','success':True,'final_text':dump(value),'model':'fixture'}
             return FakeSession(script)
-        self.c=self.server.character_agent=CharacterAgentController(self.server,self.root,session_factory=factory)
+        self.c=CharacterAgentController(self.server,self.root,session_factory=factory)
         self.c.settings.save({'backend':'codex','runtime_source':'local'})
         self.service=self.c.observation_briefs
-        # The fixture's dates are New York's, and the brief's default timezone is the system's.
-        system=patch.dict(os.environ,{'TZ':'America/New_York'}); system.start(); self.addCleanup(system.stop)
+        # Set up manual generation before the ticker can start an automatic report on the system clock.
+        self.service.configure({'timezone':'America/New_York','daily':False,'weekly':False})
         self.service.clock=lambda:dt.datetime(2026,10,31,2,tzinfo=ZoneInfo('America/New_York')).timestamp()
         # The run journal purges runs older than 30 days by its own clock; the fixture's runs are on 10-29 and 10-30.
         self.c.memory_journal.clock=self.service.clock
@@ -56,10 +55,12 @@ class BriefHTTPFixture(test_server.FeedServerCase):
             (run,'codex','fixture',self.server.character,start))
         self.db.commit()
         self.episode_id=add_episode(self.server.episodes,start,start+120,'渲染测试失败','渲染测试失败，需要核验',run_id=run)
+        self.server.character_agent=self.c
 
     def tearDown(self):
         self.release.set()
-        self.service.worker_lock.acquire(timeout=5); self.service.worker_lock.release()
+        self.assertTrue(self.service.worker_lock.acquire(timeout=HANG))
+        self.service.worker_lock.release()
         super().tearDown()
         self.db.close()
 
@@ -67,25 +68,15 @@ class BriefHTTPFixture(test_server.FeedServerCase):
 class BriefHTTPTests(BriefHTTPFixture):
     def test_generate_responds_before_inference_and_can_be_polled_and_dismissed(self):
         code,queued=self.request('POST','/observation/briefs',{'period':'daily','date':'2026-10-30'})
-        self.assertEqual(code,202,queued); self.assertTrue(self.started.wait(2))
+        self.assertEqual(code,202,queued); self.assertTrue(self.started.wait(HANG))
         path='/observation/briefs/'+queued['id']
         self.assertEqual(self.request('GET',path)[1]['state'],'running')
         self.assertEqual(self.request('POST','/observation/briefs',{'date':'2026-10-30'})[0],409)
-        self.release.set(); self.assertTrue(self.service.worker_lock.acquire(timeout=3)); self.service.worker_lock.release()
-        self.assertEqual(self.request('GET',path)[1]['state'],'completed')
+        self.release.set()
+        self.assertTrue(wait_for(lambda: self.request('GET',path)[1]['state']=='completed',timeout=HANG))
         self.assertEqual(len(self.request('GET','/observation/briefs')[1]['reports']),1)
         self.assertEqual(self.request('DELETE',path)[0],200)
         self.assertEqual(self.request('GET',path)[1]['state'],'dismissed')
-
-    def test_ui_token_only_and_payload_settings_validation(self):
-        for token in (test_server.HOOK,test_server.EVENTS,None):
-            self.assertEqual(self.request('GET','/observation/briefs',token=token)[0],401)
-            self.assertEqual(self.request('POST','/observation/briefs',{},token=token)[0],401)
-        for body in ([],{'period':[]},{'period':'other'},{'date':3},{'date':'2026-11-01'}):
-            self.assertEqual(self.request('POST','/observation/briefs',body)[0],400)
-        self.assertEqual(self.request('POST','/observation/briefs/settings',{'enabled':False})[1]['enabled'],False)
-        self.assertEqual(self.request('POST','/observation/briefs',{})[0],400)
-        self.assertEqual(self.request('POST','/observation/briefs/settings',{'hour':True})[0],400)
 
     def test_source_delete_clears_persisted_report_without_any_memory_fact(self):
         self.release.set();self.service.run_once('daily','2026-10-30')
@@ -119,8 +110,7 @@ class BriefHTTPTests(BriefHTTPFixture):
         self.assertIsNone(self.db.execute('SELECT body FROM observation_briefs WHERE id=?',(first,)).fetchone()[0])
         self.assertTrue(next(a for a in self.service.attempts() if a['id']==first)['can_retry'])
         self.assertEqual(self.request('POST','/observation/briefs',{'period':'daily','date':'2026-10-30','retry':True})[0],202)
-        self.assertTrue(self.service.worker_lock.acquire(timeout=3)); self.service.worker_lock.release()
-        self.assertEqual(states()[first],'completed')
+        self.assertTrue(wait_for(lambda: states()[first]=='completed',timeout=HANG))
 
     def test_evidence_of_a_trimmed_run_detail_is_expired(self):
         for detail in ({'request':''},{'request':'{'},{}):

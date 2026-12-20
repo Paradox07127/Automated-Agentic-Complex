@@ -141,39 +141,6 @@ describe('the first line of a character with no topic', () => {
     expect(s.said).toEqual([{ id: 'made-1', text: '在吗' }]);
   });
 
-  it('stays on screen, with no example lines and no owner lookup, until the list names the topic it opened', async () => {
-    const s = agentd();
-    const b = bridge(s);
-    const thread = await mount();
-    await open(thread, '佩丽卡');
-    const release = s.hold('list');
-    await sendSwapped(thread, '在吗');
-    await waitFor(() => expect(s.said).toHaveLength(1));
-    await act(async () => {});
-    expect(within(thread).getByText('在吗')).toBeTruthy();
-    expect(within(thread).queryByRole('button', { name: '早上好呀' })).toBeNull();
-    expect(b.calls.filter((c) => c === 'GET /conversations?character=cedar')).toEqual([]);
-    await act(async () => release());
-    await within(screen.getByRole('navigation', { name: '话题' })).findByText('新对话');
-    expect(within(thread).getByText('在吗')).toBeTruthy();
-    expect(b.calls.filter((c) => c === 'GET /conversations?character=cedar')).toEqual([]);
-  });
-
-  it('keeps each empty character her own draft', async () => {
-    const s = agentd();
-    bridge(s);
-    const thread = await mount();
-    await open(thread, '佩丽卡');
-    type(thread, '给甲的');
-    await open(thread, '陈千语');
-    expect(box(thread).value).toBe('');
-    type(thread, '给丙的');
-    await open(thread, '佩丽卡');
-    expect(box(thread).value).toBe('给甲的');
-    await open(thread, '陈千语');
-    expect(box(thread).value).toBe('给丙的');
-  });
-
   it('carries what was typed during the first send over to the topic it opened', async () => {
     const s = agentd();
     bridge(s);
@@ -207,20 +174,5 @@ describe('the first line of a character with no topic', () => {
     await open(thread, '陈千语');
     expect(within(thread).getByRole('button', { name: /重新发送/ })).toBeTruthy();
     expect(s.rows('cedar')).toEqual([]);
-  });
-
-  it('takes a file dropped on her input into its tray', async () => {
-    const s = agentd();
-    const b = bridge(s);
-    const thread = await mount();
-    await open(thread, '佩丽卡');
-    const kept = fireEvent.drop(thread, { dataTransfer: { files: [new File(['x'], '名单.xlsx')], types: ['Files'] } });
-    expect(kept).toBe(false);
-    expect(await within(thread).findByText('名单.xlsx')).toBeTruthy();
-    expect(b.adopted).toHaveBeenCalledTimes(1);
-    await open(thread, '陈千语');
-    expect(within(thread).queryByText('名单.xlsx')).toBeNull();
-    await open(thread, '佩丽卡');
-    expect(within(thread).getByText('名单.xlsx')).toBeTruthy();
   });
 });

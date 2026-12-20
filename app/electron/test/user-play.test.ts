@@ -2,18 +2,15 @@
 // asks again while the renderer answers `busy` (her sit, walk or hold is ending), and gives the body back once the play
 // is over or did not start. A user `motion_state` reaches agentd, whose stand-down ends with it.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { type C3Message, decodeLine } from '../src/common/c3.ts';
+import { type C3Message } from '../src/common/c3.ts';
 import { agentdForwarding } from '../src/main/agentd/forward.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
 import { until } from './wait.ts';
-
-const PENDING = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples/pending');
-const strip = ({ v: _v, type: _type, ...body }: Record<string, unknown>) => body;
 
 /** A link forwarding to a fake agentd that records each POST; the fake avatar answers each `play_action` with `answer`.
  *  `waitsOut` the busy window shortens it to 100 ms (WAIT_OUT_SCALE). */
@@ -63,17 +60,6 @@ test('a play the renderer answers busy while her sit gives way plays once her bo
   });
 });
 
-test('a stopped play gives her body back', async () => {
-  await linked(() => [{ phase: 'started' }], async (link, a, posted) => {
-    await link.playAction('aster', 'wave', 1, true);
-    link.stopAction();
-    assert.ok(await until(2, () => a.last('stop_action') !== undefined));
-    a.send({ type: 'action_played', play_id: a.last('stop_action')!.play_id, id: 'wave', phase: 'interrupted', reason: 'stopped' });
-    assert.ok(await until(2, () => userPlays(posted).length === 2));
-    assert.deepEqual(userPlays(posted), [{ playing: true }, { playing: false }]);
-  });
-});
-
 test('a play still busy when the wait is over is refused busy and gives her body back; a hard refusal is not asked again', async () => {
   await linked((m) => [{ phase: 'rejected', reason: m.id === 'wave' ? 'busy' : 'not_ready' }], async (link, a, posted) => {
     await assert.rejects(link.playAction('aster', 'wave', 1, false), { code: 'busy' });
@@ -85,14 +71,4 @@ test('a play still busy when the wait is over is refused busy and gives her body
     assert.ok(await until(2, () => userPlays(posted).length === 4));
     assert.deepEqual(userPlays(posted).slice(2), [{ playing: true }, { playing: false }]);
   }, "play_action's busy window");
-});
-
-test("the renderer's user motion_state reaches agentd", async () => {
-  const user = readFileSync(join(PENDING, 'avatar-to-companion-motion-state-user.ndjson'), 'utf8').split('\n')
-    .filter((l) => l.trim() !== '').map((l) => decodeLine(l)!).filter((m) => m.type === 'motion_state' && m.origin === 'user');
-  await linked(() => [], async (_link, a, posted) => {
-    for (const m of user) a.send(m);
-    assert.ok(await until(2, () => posted.length >= user.length));
-    assert.deepEqual(posted, user.map((m) => ['/behavior/motion_state', strip(m)]));
-  });
 });

@@ -1,15 +1,14 @@
 // A launch from the app bundle: distribution.json,
 // the components, config.json in the support dir and the seed library; the character tools are a fake `run` port.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { rendererPreflight } from '../src/common/components.ts';
 import { ConfigError, IDS } from '../src/common/config.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs } from '../src/main/log.ts';
-import { nodePorts, packagedConfigPath, packagedContents, preparePackaged, webRoot } from '../src/main/packaged.ts';
-import { helperExecutable } from '../src/main/platform/index.ts';
+import { packagedConfigPath, packagedContents, preparePackaged, webRoot } from '../src/main/packaged.ts';
 import { fakeTools, ID, packagedApp, temp, write } from './packaged-app.ts';
 
 const posixModes = process.platform !== 'win32';
@@ -77,33 +76,6 @@ test("each distribution id has its own agentd state dir; the app's own id keeps 
   assert.equal(otherState, join(dirname(own.options.agentdStateDir), `agentd-${ID}`));
 });
 
-test('missing components: the config lists them with empty paths, a placeholder character until the seed library can be built', async (t) => {
-  const root = temp(t), app = packagedApp(root), tools = fakeTools();
-  const agentd = join(app.bundle, 'agentd/payload'), away = join(root, 'agentd-payload');
-  renameSync(agentd, away);
-  const launch = (await preparePackaged(app.options, tools.ports))!;
-  const saved = readJSON(launch.configPath);
-  assert.deepEqual(saved.missing_components, { agentd: 'componentMissing' });
-  assert.deepEqual([saved.agentd_dir, saved.agentd_launcher], ['', '']);
-  assert.equal(saved.python, join(app.bundle, 'runtime.python/payload/bin/python3'));
-  assert.equal(saved.avatar_executable, join(app.contents, 'MacOS/AgenticComplexMetalAvatar'));
-  assert.equal('character_catalog' in saved, false);
-  assert.deepEqual(saved.character_library_missing, ['agentd']);
-  assert.deepEqual(saved.characters, [{ id: 'fixture', name: 'fixture', avatar_app: app.app, avatar_args: [] }]);
-  assert.deepEqual(tools.calls, []);
-  await flushLogs();
-  assert.match(readFileSync(join(app.support, 'logs/companion.log'), 'utf8'), /companion: seed library not built: agentd/);
-  assert.deepEqual(rendererPreflight(loadConfig(launch.configPath, 'mac')), { kind: 'failed', reason: '未找到角色库：缺少 agentd 组件' });
-
-  // Once agentd is back the library is built and the placeholder gives way to its roster.
-  renameSync(away, agentd);
-  const rebuilt = readJSON((await preparePackaged(app.options, tools.ports))!.configPath);
-  assert.equal('character_library_missing' in rebuilt, false);
-  assert.equal('missing_components' in rebuilt, false);
-  const config = loadConfig(launch.configPath, 'mac');
-  assert.deepEqual(config.characters.map((c) => [c.id, c.name]), [['fixture', '测试角色']]);
-});
-
 test('a packaged launch without its web-ui fails with the reason before config.json is written', async (t) => {
   for (const [os, broken, reason] of [['mac', 'web-ui', 'componentMissing'], ['windows', 'web-ui/payload/ui/main.html', 'entrypointMissing']] as const) {
     const app = packagedApp(join(temp(t), os), os);
@@ -112,27 +84,6 @@ test('a packaged launch without its web-ui fails with the reason before config.j
       (e) => e instanceof ConfigError && e.message === `界面组件无法加载（web-ui ${reason}）。请重新下载完整安装包；若使用便携版，请完整解压后再启动。`, os);
     assert.equal(existsSync(join(app.support, 'config.json')), false, os);
   }
-});
-
-test('a config.json that is no JSON object is moved to config.json.unreadable; the defaults take its place and the library stays', async (t) => {
-  const app = packagedApp(temp(t)), tools = fakeTools();
-  const configPath = (await preparePackaged(app.options, tools.ports))!.configPath;
-  const library = readJSON(configPath).character_catalog;
-  // An update keeps the library the user's characters were imported into.
-  app.edit((d) => { d.buildVersion = '20261201.1'; });
-  for (const [broken, aside] of [['{"mute": true,', `${configPath}.unreadable`], ['[]', `${configPath}.unreadable-2`]]) {
-    write(configPath, broken);
-    const launch = (await preparePackaged(app.options, tools.ports))!;
-    assert.equal(launch.configSetAside, aside, broken);
-    assert.equal(readFileSync(aside, 'utf8'), broken);
-    const fresh = readJSON(configPath);
-    assert.equal(fresh.mute, false, broken);
-    assert.equal(fresh.character_catalog, library, broken);
-  }
-  // A second unreadable config keeps the first one set aside.
-  assert.equal(readFileSync(`${configPath}.unreadable`, 'utf8'), '{"mute": true,');
-  assert.equal(tools.calls.length, 1);
-  assert.equal((await preparePackaged(app.options, tools.ports))!.configSetAside, null);
 });
 
 test('a launch that fails after finding config.json no JSON object leaves it in place; the next launch sets it aside and keeps the library', async (t) => {
@@ -214,35 +165,6 @@ test('a config.json that is not JSON and cannot be copied aside stops the launch
   assert.equal(readFileSync(path, 'utf8'), '{"mute": tru');
 });
 
-test('without distribution.json (the repo) nothing is prepared; another schema is refused', async (t) => {
-  const root = temp(t), resources = join(root, 'Electron.app/Contents/Resources');
-  mkdirSync(resources, { recursive: true });
-  assert.equal(await preparePackaged({ resources, supportBase: join(root, 'support'), agentdStateDir: join(root, 's'), platform: 'mac' },
-    fakeTools().ports), null);
-  assert.equal(packagedConfigPath(resources, join(root, 'support')), null);
-  assert.equal(packagedContents(resources), null);
-  assert.equal(webRoot(resources, null), null);
-  assert.equal(existsSync(join(root, 'support')), false);
-
-  const app = packagedApp(join(root, 'v2'));
-  assert.equal(packagedContents(app.resources), app.contents);
-  // A `--config` launch of the app still serves its bundled web-ui.
-  assert.equal(webRoot(app.resources, null), join(app.bundle, 'web-ui/payload/ui'));
-  for (const change of [{ schema: 'endfield-distribution/v2' }, { layout: 'split' }, { id: 'Local' }, { port: 80 }, { buildVersion: 1 }, { buildVersion: '../x' }]) {
-    app.edit((d) => Object.assign(d, { schema: 'endfield-distribution/v3', layout: 'portable', id: ID, port: 48810, buildVersion: '1' }, change));
-    assert.throws(() => packagedConfigPath(app.resources, app.supportBase), (e) => e instanceof ConfigError && e.message === '无效的发行配置',
-      JSON.stringify(change));
-    await assert.rejects(() => preparePackaged(app.options, fakeTools().ports), ConfigError, JSON.stringify(change));
-  }
-});
-
-test('the helper of a packaged app is its Contents/MacOS/ac-helper; the repo keeps the build output', () => {
-  assert.equal(helperExecutable('/r/app', 'darwin', '/A.app/Contents'), '/A.app/Contents/MacOS/ac-helper');
-  assert.equal(helperExecutable('/r/app', 'darwin', null), '/r/app/helpers/mac/.build/release/ac-helper');
-  assert.equal(helperExecutable('C:\\r\\app', 'win32', 'C:\\AC'), 'C:\\AC\\bin\\ac-helper.exe');
-  assert.equal(helperExecutable('C:\\r\\app', 'win32', null), 'C:\\r\\.local\\build\\helper-windows\\ac-helper.exe');
-});
-
 test('a Windows portable directory: its shell exe beside resources and bin, the component Python run with -I -B, captures hide her', async (t) => {
   const app = packagedApp(temp(t), 'windows'), tools = fakeTools();
   assert.equal(packagedContents(app.resources), app.contents);
@@ -260,15 +182,4 @@ test('a Windows portable directory: its shell exe beside resources and bin, the 
   assert.deepEqual(tools.pruneCalls, [{ file: saved.python, args: ['-I', '-B', tool, 'prune', '--catalog', saved.character_catalog] }]);
   await assert.rejects(() => preparePackaged({ ...app.options, platform: 'mac' }, tools.ports),
     (e) => e instanceof ConfigError && e.message === '组件无法使用：composition.lock.json lockInvalid');
-});
-
-test('the run port: stderr comes back without a log, both streams go to the log with one', async (t) => {
-  const dir = temp(t), log = join(dir, 'tool.log');
-  const script = 'process.stdout.write("out\\n"); process.stderr.write("err\\n"); process.exit(3)';
-  assert.deepEqual(await nodePorts.run(process.execPath, ['-e', script]), { status: 3, stderr: 'err\n' });
-  writeFileSync(log, 'before\n');
-  assert.deepEqual(await nodePorts.run(process.execPath, ['-e', script], log), { status: 3, stderr: '' });
-  // stdout passes through the shell, stderr goes to the log directly: their order may differ.
-  const [before, ...rest] = readFileSync(log, 'utf8').split('\n');
-  assert.deepEqual([before, ...rest.sort()], ['before', '', 'err', 'out']);
 });

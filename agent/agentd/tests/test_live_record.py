@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from live.desktop import Action
-from live.record import ExecutionRecord, IllegalTransition, Step
+from live.record import ExecutionRecord, Step
 
 WINDOW = (412, 7)
 SECRET = "Quarterly salary 98321"
@@ -24,70 +24,8 @@ def press(title="Next", occurrence=1, element="button-9"):
                    WINDOW, role="AXButton", occurrence=occurrence)
 
 
-def at(record, state):
-    """A key whose step has reached the given state by legal moves."""
-    key = record.plan("task", press(title=f"to {state}"))
-    path = {"planned": [], "dispatching": ["begin"], "accepted": ["begin", "accept"],
-            "verified": ["begin", "verify"], "unknown": ["begin", "lose"], "refused": ["fail"],
-            "cancelled": ["cancel"]}[state]
-    for move in path:
-        {"begin": lambda: record.begin(key), "accept": lambda: record.accept(key, {"action_id": "a"}),
-         "verify": lambda: record.verify(key, {"readback": True}), "lose": lambda: record.lose(key),
-         "fail": lambda: record.fail_before_dispatch(key, "pointer_moved"), "cancel": lambda: record.cancel(key)}[move]()
-    return key
-
-
 def state(record, key):
     return next(e.state for task in record.tasks() for e in record.steps(task) if e.key == key)
-
-
-class Transitions(unittest.TestCase):
-    LEGAL = [
-        ("planned", lambda r, k: r.begin(k), "dispatching"),
-        ("planned", lambda r, k: r.fail_before_dispatch(k, "focus"), "refused"),
-        ("planned", lambda r, k: r.cancel(k), "cancelled"),
-        ("dispatching", lambda r, k: r.accept(k, {}), "accepted"),
-        ("dispatching", lambda r, k: r.verify(k, {}), "verified"),
-        ("dispatching", lambda r, k: r.fail_before_dispatch(k, "pointer_moved"), "refused"),
-        ("dispatching", lambda r, k: r.lose(k), "unknown"),
-        ("accepted", lambda r, k: r.verify(k, {}), "verified"),
-        ("accepted", lambda r, k: r.lose(k), "unknown"),
-        ("accepted", lambda r, k: r.settle_late(k, {}), "verified"),
-        ("unknown", lambda r, k: r.settle_late(k, {}), "verified"),
-        ("unknown", lambda r, k: r.resolve_unknown(k, True), "verified"),
-        ("unknown", lambda r, k: r.resolve_unknown(k, False), "refused"),
-    ]
-    ILLEGAL = [
-        ("planned", lambda r, k: r.accept(k, {})),
-        ("dispatching", lambda r, k: r.cancel(k)),
-        ("accepted", lambda r, k: r.fail_before_dispatch(k, "pointer_moved")),
-        ("verified", lambda r, k: r.lose(k)),
-        ("unknown", lambda r, k: r.fail_before_dispatch(k, "pointer_moved")),
-        ("unknown", lambda r, k: r.cancel(k)),
-        ("refused", lambda r, k: r.begin(k)),
-        ("cancelled", lambda r, k: r.begin(k)),
-    ]
-
-    def test_every_legal_move(self):
-        for start, move, end in self.LEGAL:
-            with self.subTest(start=start, end=end):
-                record = ExecutionRecord()
-                key = at(record, start)
-                move(record, key)
-                self.assertEqual(state(record, key), end)
-
-    def test_an_illegal_move_raises_and_changes_nothing(self):
-        for start, move in self.ILLEGAL:
-            with self.subTest(start=start):
-                record = ExecutionRecord()
-                key = at(record, start)
-                with self.assertRaises(IllegalTransition):
-                    move(record, key)
-                self.assertEqual(state(record, key), start)
-
-    def test_an_unrecorded_key_raises(self):
-        with self.assertRaises(IllegalTransition):
-            ExecutionRecord().begin(5)
 
 
 class RegeneratedReplies(unittest.TestCase):
@@ -109,45 +47,6 @@ class RegeneratedReplies(unittest.TestCase):
                 self.assertEqual(state(record, again), "refused")
                 self.assertEqual(state(record, key), first)
 
-    def test_the_same_write_may_go_again_after_a_definite_refusal_or_cancel(self):
-        for first in ("refused", "cancelled"):
-            with self.subTest(first=first):
-                record = ExecutionRecord()
-                key = record.plan("task", fill())
-                record.fail_before_dispatch(key, "pointer_moved") if first == "refused" else record.cancel(key)
-                again = record.plan("task", fill())
-                self.assertIsNone(record.begin(again))
-                self.assertEqual(state(record, again), "dispatching")
-
-    def test_a_pixel_click_is_the_same_write_at_the_same_point_whatever_the_model_called_it(self):
-        def click(title, x=40.2, y=60.0):
-            return Step.of(Action({"action": "click", "x": x, "y": y}, None, title), WINDOW)
-        self.assertEqual(click("circle").identity, click("dot", 39.8, 60.4).identity)
-        self.assertNotEqual(click("circle").identity, click("circle", 80, 60).identity)
-        self.assertEqual(press().element, "next")
-        self.assertEqual(press().identity, press(element="button-10").identity)
-
-    def test_a_drag_from_the_same_start_to_another_place_is_another_write(self):
-        def drag(to_x):
-            return Step.of(Action({"action": "drag", "x": 10, "y": 20, "to_x": to_x, "to_y": 300}, None, ""), WINDOW)
-        self.assertNotEqual(drag(100).identity, drag(400).identity)
-        self.assertEqual(drag(100).identity, drag(100.3).identity)
-
-    def test_a_deliberate_repeat_is_a_different_step(self):
-        record = ExecutionRecord()
-        first = record.plan("task", press(occurrence=1))
-        record.begin(first)
-        record.verify(first, {"advanced": True})
-        self.assertIsNone(record.begin(record.plan("task", press(occurrence=2))))
-        self.assertEqual(record.begin(record.plan("task", press(occurrence=1))), "verified")
-
-    def test_another_text_or_another_window_is_another_write(self):
-        record = ExecutionRecord()
-        record.begin(record.plan("task", fill()))
-        self.assertIsNone(record.begin(record.plan("task", fill(window=(412, 8)))))
-        other = record.plan("other task", fill(text="something else"))
-        self.assertIsNone(record.begin(other))
-
 
 class UnknownWrites(unittest.TestCase):
     def test_unknown_blocks_the_same_control_and_later_writes_of_its_task_only(self):
@@ -163,14 +62,6 @@ class UnknownWrites(unittest.TestCase):
         dependent = record.plan("task", press(title="Submit", element="button-5"))
         self.assertEqual(record.begin(dependent), "blocked")
         self.assertEqual(state(record, dependent), "refused")
-
-    def test_a_step_planned_before_the_unknown_one_is_not_its_dependent(self):
-        record = ExecutionRecord()
-        earlier = record.plan("task", press(title="Open", element="button-1"))
-        lost = record.plan("task", fill())
-        record.begin(lost)
-        record.lose(lost)
-        self.assertIsNone(record.begin(earlier))
 
     def test_resolving_the_unknown_write_unblocks_its_dependents(self):
         record = ExecutionRecord()

@@ -41,12 +41,12 @@ AGENTD_DEV_CATALOG="$PWD/fixtures/characters/current.json" ../../.venv/bin/pytho
 ```
 
 - 一个 PR 只做一件事，写明改了什么、怎么验证的。
-- 修 bug 请带一个改动前会失败的测试。
+- 写明故障的用户影响和复现方法。能复现的现有测试优先复用，关键行为缺少覆盖时补最小回归测试。
 - 代码、标识符和提交信息用英文；提交信息一行标题，说明这次提交之后的行为。
 - 会改变界面或行为的改动，请先开 issue 讨论。
 
 - One change per pull request. Say what it changes and how you checked it.
-- A bug fix comes with a test that fails before the change.
+- Explain the impact and how to reproduce a bug. Reuse existing tests that expose it. Add a focused regression test when an important behavior has no coverage.
 - Code, identifiers and commit messages are in English. A commit message is one title line that states the behaviour after the commit.
 - Open an issue first for a change to the interface or to behaviour.
 

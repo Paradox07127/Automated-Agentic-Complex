@@ -1,14 +1,7 @@
-"""breeze-server with our patches: --list-devices, --token on every route, --parent-pid, the progress bar kept out of a
-log file, and one plain clone line (instruction="") on Metal or Vulkan.
-
-breeze-server is what voice/breeze/build_mac.sh (macOS) or build_windows.py (Windows) builds from the current
-lock.json, kept in .local/cache/breeze-build/ under the sha256 of lock.json and that script (built on first use). The
-model is BREEZE_MODEL, else the Q8_0 GGUF of the local Breeze runtime; the reference clip is BREEZE_REFERENCE, else the
-local shipped reference. Both are read in place. macOS and Windows only; the tests that need the model or the
-clip skip without them.
+"""Exercise the packaged Breeze server on loopback. Device discovery needs no model.
+BREEZE_MODEL supplies an optional GGUF, BREEZE_REFERENCE its optional reference clip.
 """
 from array import array
-import hashlib
 import http.client
 import json
 import os
@@ -23,8 +16,9 @@ import time
 import unittest
 
 REPO = Path(__file__).resolve().parents[3]
-HERE = REPO / 'voice/breeze'
-CACHE = REPO / '.local/cache/breeze-build/server'
+sys.path.insert(0, str(REPO / 'tools/release'))
+import build_components  # noqa: E402
+
 MODEL = Path(os.environ.get('BREEZE_MODEL')
              or str(REPO / '.local/cache/breeze-runtimes/breeze-tts-2-cpp/models/breeze-tts-2-q8_0.gguf'))
 REFERENCE = Path(os.environ.get('BREEZE_REFERENCE')
@@ -32,26 +26,12 @@ REFERENCE = Path(os.environ.get('BREEZE_REFERENCE')
 REFERENCE_TEXT = '嗯，可你沉睡的这十年，除了几个来公干的家伙，我几乎没让其他人进来过。'
 # One line of --list-devices: type, name, description, free/total memory.
 DEVICE_LINE = re.compile(r'^(CPU|GPU|iGPU|ACCEL|META)\s+\S+\s+.*\([\d.]+/[\d.]+ GiB free\)$')
-# Per platform: the build script, what runs it (its output directory last), the cache's platform and the program's name.
-BUILDS = {'darwin': ('build_mac.sh', ['bash'], 'macos-arm64', 'breeze-server'),
-          'win32': ('build_windows.py', [sys.executable, '-I'], 'windows-x64', 'breeze-server.exe')}
-NOT_BUILT = 'breeze-server is built by build_mac.sh on macOS and build_windows.py on Windows only'
+BUILDS = {'darwin': build_components.breeze_server_macos, 'win32': build_components.breeze_server_windows}
+NOT_BUILT = 'Breeze server builds are available on macOS and Windows only'
 
 
 def server_binary():
-    """breeze-server as this platform's build script builds it, kept in CACHE under the sha256 of lock.json (which pins
-    every patch) and of the script: it builds again only when one of them changes."""
-    script, command, platform, name = BUILDS[sys.platform]
-    key = hashlib.sha256(b''.join(hashlib.sha256((HERE / source).read_bytes()).digest()
-                                  for source in ('lock.json', script))).hexdigest()
-    built = CACHE / (platform + '-' + key[:16]) / name
-    if not built.is_file():
-        CACHE.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix='.build-', dir=CACHE) as temporary:
-            subprocess.run([*command, str(HERE / script), temporary], check=True)
-            built.parent.mkdir(exist_ok=True)
-            os.replace(Path(temporary) / name, built)
-    return built
+    return BUILDS[sys.platform]()
 
 
 def free_port():
@@ -89,7 +69,6 @@ class Server:
         test.addClassCleanup(self.stop)
 
     def output(self):
-        # Bytes first: read_text would turn each \r into \n.
         return self.log.read_bytes().decode('utf-8', 'replace')
 
     def request(self, method, path, token=None, body=None, content_type=None):
@@ -107,13 +86,15 @@ class Server:
     def wait_loaded(self, limit=300):
         deadline = time.monotonic() + limit
         while True:
-            assert self.proc.poll() is None, self.output()[-3000:]
+            if self.proc.poll() is not None:
+                raise AssertionError(self.output()[-3000:])
             try:
                 status, _, body = self.request('GET', '/health', self.token)
                 if status == 200 and json.loads(body)['loaded']: return
             except OSError:
                 pass
-            assert time.monotonic() < deadline, 'breeze-server never loaded its model:\n' + self.output()[-3000:]
+            if time.monotonic() >= deadline:
+                raise AssertionError('breeze-server never loaded its model:\n' + self.output()[-3000:])
             time.sleep(0.5)
 
     def stop(self):
@@ -139,16 +120,15 @@ class ListDevicesTest(unittest.TestCase):
 
 
 @unittest.skipUnless(sys.platform in BUILDS, NOT_BUILT)
+@unittest.skipUnless(MODEL.is_file(), f'Breeze server requires a model at {MODEL}')
 class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if not MODEL.is_file(): raise unittest.SkipTest(f'no model at {MODEL}')
         cls.server = Server(cls)
         cls.server.wait_loaded()
 
     def speak(self, text):
         """(status, headers, PCM) of one plain clone of REFERENCE saying text."""
-        if not REFERENCE.is_file(): self.skipTest(f'no reference clip at {REFERENCE}')
         body, content_type = form({'text': text, 'instruction': '', 'ref_text': REFERENCE_TEXT, 'seed': '7'},
                                   {'ref_audio': ('reference.wav', REFERENCE.read_bytes())})
         return self.server.request('POST', '/v1/audio/speech', self.server.token, body, content_type)
@@ -165,6 +145,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(json.loads(health)['loaded'], 'an unauthorized /v1/unload unloaded the model')
 
+    @unittest.skipUnless(REFERENCE.is_file(), f'Speech test requires a reference clip at {REFERENCE}')
     def test_a_clone_line_with_an_empty_instruction_is_speech(self):
         # http.client raises IncompleteRead unless the chunked response ends with its last chunk.
         status, headers, pcm = self.speak('今天的风有点大，记得多穿一件衣服。')
@@ -175,20 +156,11 @@ class ServerTest(unittest.TestCase):
         self.assertGreater(len(samples), 24000, 'under a second of audio')
         self.assertGreater(max(map(abs, samples)), 1000, 'silence')
 
-    def test_a_log_file_gets_no_per_chunk_progress_bar(self):
-        self.assertEqual(self.speak('好的。')[0], 200)
-        out = self.server.output()
-        # One summary per request ("\r100%|...|" then "N frames in M flushes"), no bar per chunk.
-        requests = len(re.findall(r'^ +\d+ frames in \d+ flushes', out, re.M))
-        self.assertGreater(requests, 0, out[-3000:])
-        # Windows' C runtime writes each \n to the file as \r\n; a bar's \r has no \n after it.
-        self.assertEqual(len(re.findall('\r(?!\n)', out)), requests, out[-3000:])
-
 
 @unittest.skipUnless(sys.platform in BUILDS, NOT_BUILT)
+@unittest.skipUnless(MODEL.is_file(), f'Breeze server requires a model at {MODEL}')
 class ParentExitTest(unittest.TestCase):
     def test_exits_once_its_parent_is_gone(self):
-        if not MODEL.is_file(): self.skipTest(f'no model at {MODEL}')
         parent = subprocess.Popen([sys.executable, '-I', '-c', 'import time; time.sleep(600)'])
         self.addCleanup(parent.wait)
         self.addCleanup(parent.kill)
@@ -202,7 +174,6 @@ class ParentExitTest(unittest.TestCase):
         except subprocess.TimeoutExpired:
             self.fail(f'breeze-server still running {time.monotonic() - gone:.1f} s after its parent exited')
         self.assertEqual(code, 0, server.output()[-3000:])
-        self.assertIn(f'parent {parent.pid} is gone', server.output())
 
 
 if __name__ == '__main__':

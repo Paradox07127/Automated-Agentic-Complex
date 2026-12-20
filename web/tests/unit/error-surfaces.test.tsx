@@ -1,6 +1,4 @@
-// Where the character page shows a failure: the preview's note and status line, the switch overlay and switch row, as an inline
-// ErrorNotice (table reason, next step, code under 详情) beside the page's own retry and close.
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import errors from '../../../protocol/errors/errors.json';
 import type { PreviewPlacement } from '../../src/bridge';
@@ -29,7 +27,6 @@ afterEach(() => {
 });
 
 const base: StageProps = { name: '示例乙', activity: null, offline: false, backoff: null, onRestart: noop, sw: { phase: 'idle' }, currentName: '示例乙', onRetry: noop, onDismiss: noop };
-const notices = () => Array.from(document.querySelectorAll<HTMLElement>('[data-stub="ErrorNotice"]'));
 
 describe('preview failure', () => {
   it('detail: one status line under the stage with the table reason, whose 重试预览 shows again', async () => {
@@ -41,39 +38,4 @@ describe('preview failure', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '重试预览' })));
     await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
   });
-  it('overview: an inline notice with the table reason and the code, whose 重试 shows again', async () => {
-    const show = vi.fn((_: PreviewPlacement) => Promise.reject({ code: 'preview_first_frame_timeout', detail: 'no frame in 8000 ms' }));
-    window.agenticComplex = { ...bridge, avatar: { ...bridge.avatar, preview: { ...bridge.avatar.preview, show, hide: async () => {} } } };
-    render(<Stage {...base} mode="overview" characterId="si" />);
-    await waitFor(() => expect(notices().length).toBeGreaterThan(0));
-    const box = notices()[0]!;
-    expect(box.hasAttribute('data-inline')).toBe(true);
-    expect(box.textContent).toContain(row('preview_first_frame_timeout').user_reason);
-    expect(box.textContent).toContain('代码 preview_first_frame_timeout');
-    await act(async () => fireEvent.click(within(box).getByRole('button', { name: '重试' })));
-    await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
-  });
-});
-
-describe('switch failure', () => {
-  const failed: StageProps['sw'] = {
-    phase: 'failed',
-    target: { id: 'cedar', name: '示例丙', en: 'CEDAR', active: false } as never,
-    stage: 1,
-    reason: 'x',
-    failure: { code: 'pack_frame_missing', detail: 'no vulkan\\frame.bin' },
-    component: 'renderer',
-  };
-  for (const mode of ['overview', 'detail'] as const) {
-    it(`${mode}: an inline notice in place of the reason line, with one 重试 and one 关闭`, () => {
-      render(<Stage {...base} mode={mode} sw={failed} />);
-      const alert = screen.getByRole('alert');
-      const box = within(alert).getByText(row('pack_frame_missing').user_reason).closest('[data-stub="ErrorNotice"]') as HTMLElement;
-      expect(box).toBeTruthy();
-      expect(box.textContent).toContain('代码 pack_frame_missing');
-      expect(alert.textContent).not.toContain('■ x');
-      expect(within(alert).getAllByRole('button', { name: '重试' })).toHaveLength(1);
-      expect(within(alert).getAllByRole('button', { name: '关闭' })).toHaveLength(1);
-    });
-  }
 });

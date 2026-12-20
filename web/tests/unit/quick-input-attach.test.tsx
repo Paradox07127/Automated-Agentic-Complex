@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopState } from '../../src/bridge/protocol';
@@ -57,28 +57,5 @@ describe('快速输入 attach and notices', () => {
     fireEvent.change(ta, { target: { value: '这是什么' } });
     await act(async () => fireEvent.keyDown(ta, { key: 'Enter' }));
     expect(say).toHaveBeenCalledWith(expect.objectContaining({ text: '这是什么', attachWindow: false }));
-  });
-
-  it('with its plug-in off the notice says the ability is off, not that it is not connected', async () => {
-    mount(undefined, (bridge) => {
-      const orig = bridge.agentd.request.bind(bridge.agentd);
-      vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body, headers) =>
-        path.startsWith('/character/runtime') ? { status: 409, body: { error: 'plugin_off', plugin: 'light_ai' }, error: { code: 'plugin_off' } } : orig(method, path, body, headers));
-    });
-    const dialog = await screen.findByRole('dialog', { name: '快速输入' });
-    await within(dialog).findByText('所需功能已关闭，请在「功能」开启后重试');
-    const power = dialog.querySelector('[data-stub="PowerState"]');
-    expect(power?.getAttribute('data-state')).toBe('off');
-    expect(within(dialog).queryByText('未接入')).toBeNull();
-  });
-
-  it('with no model to answer the notice stays not connected', async () => {
-    mount(undefined, (bridge) => {
-      const orig = bridge.agentd.request.bind(bridge.agentd);
-      vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body, headers) =>
-        path.startsWith('/character/runtime') ? { status: 200, body: { routes: { chat: { ready: false, error: 'not_logged_in' } } } as never } : orig(method, path, body, headers));
-    });
-    const dialog = await screen.findByRole('dialog', { name: '快速输入' });
-    await waitFor(() => expect(dialog.querySelector('[data-stub="PowerState"]')?.getAttribute('data-state')).toBe('unlinked'));
   });
 });

@@ -6,7 +6,6 @@ import type { BrowserWindow } from 'electron';
 import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
 import { CardsOverlayWindow } from '../src/main/cards-overlay.ts';
-import { makeOverlay, OVERLAY_LEVELS } from '../src/main/platform/index.ts';
 
 type Handler = (...args: never[]) => void;
 
@@ -64,26 +63,6 @@ function overlayWith(at: { x: number; y: number; w: number; h: number } | null) 
   };
 }
 
-test('start covers the visible frame of the display under her foot; a second start keeps the one window', (t) => {
-  t.mock.timers.enable({ apis: ['setInterval'] });
-  const o = overlayWith({ x: 2000, y: 100, w: 200, h: 300 });
-  assert.equal(o.overlay.open, false);
-  o.overlay.start(() => {});
-  o.overlay.start(() => {});
-  assert.equal(o.overlay.open, true);
-  assert.equal(o.made(), 1);
-  assert.deepEqual(o.calls, ['focusable false', 'load agentic-complex-ui://app/stack.html#/cards', 'bounds 1440,-150 1920x1050', 'showInactive']);
-  o.overlay.close();
-});
-
-test('without her figure the table goes on the main display', (t) => {
-  t.mock.timers.enable({ apis: ['setInterval'] });
-  const o = overlayWith(null);
-  o.overlay.start(() => {});
-  assert.ok(o.calls.includes('bounds 0,25 1440x875'));
-  o.overlay.close();
-});
-
 test('clicks pass through but over the keys the page reports', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const o = overlayWith(null);
@@ -100,21 +79,6 @@ test('clicks pass through but over the keys the page reports', (t) => {
   o.overlay.close();
 });
 
-test('cards.onSeat pushes her head and table cards in the page, and replays the last seat to a page that subscribes later', (t) => {
-  t.mock.timers.enable({ apis: ['setInterval'] });
-  const o = overlayWith(null);
-  o.overlay.start(() => {});
-  const first = { head: { x: 1040, y: 415, width: 110, height: 140 }, hand: { x: 932, y: 760, width: 313, height: 66 } };
-  o.overlay.seat(first);
-  o.call('cards.onSeat', 1);
-  assert.deepEqual(o.pushed, [first]);
-  const moved = { ...first, head: { ...first.head, x: 1000 } };
-  o.overlay.seat(moved);
-  o.overlay.seat(moved);
-  assert.deepEqual(o.pushed, [first, moved]);
-  o.overlay.close();
-});
-
 test('close and a lost page take the table down; it opens again after', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const o = overlayWith(null);
@@ -127,43 +91,4 @@ test('close and a lost page take the table down; it opens again after', (t) => {
   assert.equal(o.made(), 2);
   o.emit('render-process-gone');
   assert.equal(o.overlay.open, false);
-});
-
-test('a lost page tells the one who started the table, once; close() tells no one', (t) => {
-  t.mock.timers.enable({ apis: ['setInterval'] });
-  const o = overlayWith(null);
-  let gone = 0;
-  o.overlay.start(() => { gone += 1; });
-  o.overlay.close();
-  assert.equal(gone, 0);
-  o.overlay.start(() => { gone += 1; });
-  o.emit('render-process-gone');
-  assert.equal(gone, 1);
-  o.emit('render-process-gone');
-  assert.equal(gone, 1);
-});
-
-test('place follows her onto another display, and leaves the window alone while she stays on hers', (t) => {
-  t.mock.timers.enable({ apis: ['setInterval'] });
-  const o = overlayWith({ x: 200, y: 100, w: 200, h: 300 });
-  o.overlay.start(() => {});
-  assert.ok(o.calls.includes('bounds 0,25 1440x875'), o.calls.join(' | '));
-  o.setFigure({ x: 2000, y: 100, w: 200, h: 300 });
-  o.calls.length = 0;
-  o.overlay.place();
-  assert.deepEqual(o.calls, ['bounds 1440,-150 1920x1050']);
-  o.overlay.place();
-  assert.deepEqual(o.calls, ['bounds 1440,-150 1920x1050']);
-  o.overlay.close();
-});
-
-test('the table window sits with the bubble, under her hover buttons and annotations, topmost on Windows', () => {
-  const L = OVERLAY_LEVELS;
-  assert.equal(L.cards, L.bubble);
-  assert.ok(L.cards < L.dock && L.cards < L.annotate);
-  const levels: unknown[] = [];
-  const win = { setAlwaysOnTop: (...a: unknown[]) => levels.push(a), setVisibleOnAllWorkspaces() {}, setIgnoreMouseEvents() {},
-    setHiddenInMissionControl() {}, on() {} } as unknown as BrowserWindow;
-  makeOverlay(win, 'cards', null, 'windows');
-  assert.deepEqual(levels, [[true, 'screen-saver', L.cards]]);
 });

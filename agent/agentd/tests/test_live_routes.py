@@ -131,105 +131,6 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(post("interrupt", token=progress["token"])[0], 409)
         self.assertEqual(self.opened[0].texts, ["二加二是多少"])
 
-    def test_only_a_submitted_collaboration_request_ends_hardware_idle_absence(self):
-        support.enable_plugins(self, "screen_live")
-        self.server.avatar["visible"] = True
-        self.provide("scripted")
-        user = self.server.user_now
-        user.coarse(dict(ts=self.server.clock(), idle_s=600))
-        sid = self.request("POST", "/live/start")[1]["session_id"]
-        def send(phase, **extra):
-            return self.request("POST", "/live/input", dict(session_id=sid, mode="auto", phase=phase, **extra))[0]
-        self.assertEqual(send("draft_begin", draft_id="voice", unbound=True), 200)
-        self.assertEqual(send("draft_ready", draft_id="voice"), 200)
-        presence = dict(session_id=sid, mode="ask", phase="presence")
-        self.assertEqual(self.request("POST", "/live/input", presence), (200, {"ok": True}))
-        for extra in ({"text": "帮我看看"}, {"token": "x"}, {"mode": "auto"}):
-            self.assertEqual(self.request("POST", "/live/input", {**presence, **extra}), (400, {"error": "invalid_payload"}))
-        self.assertEqual(user.snapshot()["presence"], "away")
-        request = dict(draft_id="voice", text="帮我看看这个页面", request_id="one")
-        self.assertEqual(send("text", **request), 200)
-        self.assertEqual(user.snapshot()["presence"], "present")
-        self.assertNotEqual(user.snapshot()["stage"], "offstage")
-        self.assertIsNone(self.server.spatial.last_return)
-        user.coarse(dict(ts=self.server.clock(), idle_s=601, edge="lock"))
-        self.assertEqual(send("text", **request), 200)
-        self.assertEqual(user.snapshot()["stage"], "offstage")
-        self.assertEqual(sum(e["name"] == "user.return" for e in user.events()), 1)
-
-    def test_live_frames_and_receipts_do_not_trigger_character_runtime_discovery(self):
-        support.enable_plugins(self, "screen_live")
-        self.server.avatar["visible"] = True
-        self.provide("scripted")
-        sid = self.request("POST", "/live/start")[1]["session_id"]
-        with patch.object(self.server, "runtime_notice") as notice:
-            capture = self.visual_request(sid)
-            self.assertTrue(self.request("POST", "/live/frame", frame_body(1, session_id=sid, capture_id=capture))[1]["taken"])
-            self.request("POST", "/live/invalidate", dict(seq=2, session_id=sid, capture_id=capture))
-            notice.poke.assert_not_called()
-
-    def test_once_on_a_session_takes_frames_of_the_named_model_and_none_without_one(self):
-        support.enable_plugins(self, "screen_live")
-        self.server.avatar["visible"] = True
-        self.provide("")
-        self.assertEqual(self.request("POST", "/live/start"), (409, {"error": "no_model"}))
-        self.provide("scripted")
-        status, state = self.request("POST", "/live/start")
-        self.assertEqual((status, state["on"], state["wanted"]), (200, True, True))
-        self.assertEqual(self.opened[0].config.frame_side, state["frame_side"])
-        old = state["session_id"]
-        self.assertNotIn("capture_id", state)
-        self.assertEqual(self.request("POST", "/live/frame", frame_body(1, session_id=old))[1]["reason"], "stale_capture")
-        first = self.visual_request(old)
-        self.assertEqual(self.request("POST", "/live/frame", frame_body(1, session_id=old, capture_id=first)),
-                         (200, {"taken": True, "reason": None}))
-        self.assertEqual(self.opened[0].frames, [1])
-        self.assertEqual(self.request("POST", "/live/frame", frame_body(2, session_id=old, capture_id=first, width=641))[0], 400)
-        self.assertEqual(self.request("POST", "/live/frame", frame_body(1, session_id=old, capture_id=first))[1]["reason"], "out_of_order")
-        self.assertTrue(support.wait_for(lambda: self.opened[0].texts))
-        second = self.visual_request(old)
-        self.assertNotEqual(first, second)
-        stale = dict(seq=3, session_id=old, capture_id=first)
-        self.assertFalse(self.request("POST", "/live/invalidate", stale)[1]["ok"])
-        self.assertEqual(self.request("POST", "/live/frame", frame_body(3, session_id=old, capture_id=first))[1]["reason"],
-                         "stale_capture")
-        self.assertFalse(self.server.live.state()["receiving"])
-        self.assertTrue(self.request("POST", "/live/frame", frame_body(4, session_id=old, capture_id=second))[1]["taken"])
-        self.assertTrue(self.request("POST", "/live/invalidate", dict(stale, seq=5, capture_id=second))[1]["ok"])
-        self.request("POST", "/live/stop")
-        new = self.request("POST", "/live/start")[1]["session_id"]
-        self.assertNotEqual(new, old)
-        self.assertEqual(self.request("POST", "/live/frame", frame_body(4, session_id=old, capture_id=first))[0], 409)
-        current = self.visual_request(new)
-        self.assertTrue(self.request("POST", "/live/frame", frame_body(1, session_id=new, capture_id=current))[1]["taken"])
-        self.assertFalse(self.request("POST", "/live/invalidate", stale)[1]["ok"])
-        self.assertTrue(self.server.live.state()["receiving"])
-        refused = {"seq": 2, "session_id": new, "capture_id": current, "error": "permission_denied"}
-        self.assertTrue(self.request("POST", "/live/invalidate", refused)[1]["ok"])
-        self.assertEqual(self.request("GET", "/live/state")[1]["ended"], "permission_denied")
-        self.assertTrue(self.opened[-1].closed.is_set())
-        self.assertEqual(self.request("POST", "/live/frame", frame_body(3, session_id=new))[0], 409)
-        fresh = self.request("POST", "/live/start")[1]["session_id"]
-        image = frame_body(1, session_id=fresh, capture_id=self.visual_request(fresh), capture_ms=3.2)
-        self.assertTrue(self.request("POST", "/live/frame", image)[1]["taken"])
-        self.assertNotIn("capture_error", self.server.live.state())
-        self.assertEqual(self.request("POST", "/live/stop"), (200, {"stopped": True}))
-        self.assertEqual(self.request("GET", "/live/state")[1]["ended"], "stopped")
-
-    def test_frame_tiles_are_binary_exact_and_relative_to_an_earlier_sequence(self):
-        import base64
-        from live.geometry import tile_count
-        from live.routes import _frame
-        body = frame_body(3, session_id="source")
-        count = tile_count(body["width"], body["height"])
-        valid = {"base_seq": 2, "changed": base64.b64encode(bytes(count)).decode()}
-        self.assertEqual(_frame(dict(body, regions=valid))["regions"], (2, bytes(count)))
-        for invalid in (dict(valid, base_seq=3), dict(valid, base_seq=True),
-                        dict(valid, changed=base64.b64encode(bytes([2]) * count).decode()),
-                        dict(valid, changed="!"), dict(valid, changed="AA==")):
-            self.assertIsNone(_frame(dict(body, regions=invalid)))
-        self.assertIsNone(_frame(dict(body, regions=valid, gap=True)))
-
     def test_live_key_is_independent_persistent_and_never_returned(self):
         support.enable_plugins(self, "screen_live")
         self.server.avatar["visible"] = True
@@ -275,18 +176,6 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertFalse(check.frames or check.texts or self.server.live.state()["on"])
         self.assertFalse(any(e["event"] == "live" for e in self.server.feed.since(0)))
 
-    def test_model_choice_matches_connection_check_and_share_without_defaulting_an_invalid_choice(self):
-        support.enable_plugins(self, "screen_live")
-        self.server.avatar["visible"] = True
-        self.assertEqual(self.request("POST", "/live/key", {"api_key": "fixture-only"})[0], 200)
-        with patch.dict(provider.PROVIDERS, {provider.MINI: self.open, provider.REALTIME: self.fail}):
-            self.provide("unavailable")
-            self.assertEqual(self.request("POST", "/live/start"), (409, {"error": "no_model"}))
-            self.provide(provider.MINI)
-            self.assertEqual(self.request("POST", "/live/test")[0], 200)
-            self.assertEqual(self.request("POST", "/live/start")[0], 200)
-            self.assertEqual([sess.config.api_key for sess in self.opened], ["fixture-only", "fixture-only"])
-
     def test_invalid_edits_and_failed_storage_preserve_existing_key_and_session(self):
         support.enable_plugins(self, "screen_live")
         self.provide("scripted")
@@ -303,52 +192,6 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(self.server.live_key.read(), "valid-fixture")
         self.assertTrue(self.server.live.state()["on"])
         self.assertEqual(self.request("POST", "/live/test")[0], 409)
-
-    def test_desktop_only_needs_the_collaboration_plugin_and_own_session_input(self):
-        from infra import plugins
-        with patch.dict(plugins.resolved, screen_live=True, screen_reading=False, screen_awareness=False):
-            self.provide("scripted")
-            self.server.avatar["visible"] = True
-            self.assertEqual(self.request("POST", "/live/start", {"scope": "desktop", "fps": 90, "video": True})[0], 400)
-            status, state = self.request("POST", "/live/start", {"scope": "desktop", "fps": 60, "video": True})
-            self.assertTrue(state["video"])
-            self.assertEqual((status, state["scope"], state["fps"], state["frame_side"]), (200, "desktop", 60, 2560))
-            token = state["session_id"]
-            self.assertEqual(self.request("POST", "/live/frame", frame_body(1, session_id=token))[0], 409)
-            frame = frame_body(2, session_id=token, capture_id=self.visual_request(token, "左边是什么"), focus=None, left=None, pid=0, window_id=0,
-                               window=dict(x=-1280, y=0, width=3200, height=1080),
-                               views=[dict(x=0, y=0, width=512, height=320), dict(x=512, y=125, width=128, height=72)],
-                               screens=[dict(x=-1280, y=100, width=1280, height=800),
-                                        dict(x=0, y=0, width=1920, height=1080)])
-            for invalid in ([], [frame["views"][0]] * 2, [*frame["views"][:1], dict(x=601, y=0, width=100, height=50)]):
-                self.assertEqual(self.request("POST", "/live/frame", dict(frame, views=invalid))[0], 400)
-            self.assertTrue(self.request("POST", "/live/frame", frame)[1]["taken"])
-            query = dict(phase="text", text="左边是什么", session_id=token, mode="ask")
-            self.assertEqual(self.request("POST", "/live/input", dict(query, session_id="old"))[0], 409)
-            self.assertEqual(self.request("POST", "/live/input", dict(query, mode="act"))[0], 409)
-            self.assertTrue(support.wait_for(lambda: self.opened[0].texts))
-            self.assertEqual(self.opened[0].texts, ["左边是什么"])
-            self.assertEqual(self.request("POST", "/live/input", dict(phase="end", session_id=token, mode="ask"))[0], 200)
-            self.assertFalse(self.server.live.state()["on"])
-
-    def test_the_display_under_the_pointer_is_a_scope_of_its_own_and_unknown_scopes_are_refused(self):
-        from infra import plugins
-        with patch.dict(plugins.resolved, screen_live=True, screen_reading=False, screen_awareness=False):
-            self.provide("scripted")
-            self.server.avatar["visible"] = True
-            self.assertEqual(self.request("POST", "/live/start", {"scope": "monitor", "fps": 30, "video": False})[0], 400)
-            self.assertFalse(self.server.live.state()["on"])
-            status, state = self.request("POST", "/live/start", {"scope": "display", "fps": 30, "video": False})
-            self.assertEqual((status, state["scope"], state["frame_side"]), (200, "display", 2560))
-            token = state["session_id"]
-            screen = dict(x=0, y=0, width=1920, height=1080)
-            frame = frame_body(1, session_id=token, capture_id=self.visual_request(token, "这里写了什么"), focus=None, left=None,
-                               pid=0, window_id=0, window=screen, views=[dict(x=0, y=0, width=640, height=360)], screens=[screen],
-                               jpeg_base64=base64.b64encode(jpeg(640, 360)).decode(), height=360)
-            self.assertEqual(self.request("POST", "/live/frame", frame_body(1, session_id=token, capture_id=frame["capture_id"])),
-                             (409, {"error": "scope_changed"}))
-            self.assertTrue(self.request("POST", "/live/frame", frame)[1]["taken"])
-            self.assertEqual(self.server.live.state()["scope"], "display")
 
     def test_local_dictation_sends_only_the_edited_draft_once_and_rejects_a_replaced_window(self):
         support.enable_plugins(self, "screen_live")

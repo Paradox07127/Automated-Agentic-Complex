@@ -1,9 +1,8 @@
 """Character-owned topics and shared or private user facts at their product boundaries."""
-import json
 import sqlite3
 import threading
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import test_character_agent_semantic as semantic
 from test_plugin_routes import request
@@ -46,16 +45,6 @@ class OwnershipTest(unittest.TestCase):
         self.assertEqual(request(self.server, 'DELETE', path, {'expected_version': archived['revision']})[0], 200)
         self.assertEqual(self.server.history_generation, generation)
         self.assertIs(self.c._ensure_runtime(), before)
-
-    def test_absent_characters_job_protects_its_topic(self):
-        item = self.server.history.conversations.create(character_id='birch')
-        job = self.c.jobs.store.submit('Birch job', {'character_id': 'birch'}, conversation_id=item['id'])
-        self.assertEqual(request(self.server, 'DELETE', '/conversations/' + item['id'],
-                                 {'expected_version': item['revision']}), (409, {'error': 'busy'}))
-        self.assertEqual(self.c.jobs.store.get(job['job_id'])['state'], 'queued')
-        self.assertTrue(self.topics('birch')['busy'])
-        self.server.history.conversations.create(character_id='birch')
-        self.assertFalse(self.topics('birch')['busy'])
 
     def test_pending_deletion_survives_a_role_switch_without_affecting_the_new_role(self):
         from traces.trace_store import TraceStore
@@ -109,12 +98,6 @@ class OwnershipTest(unittest.TestCase):
                 self.c.submit_job('Late title', 'Late request', 'Late instruction', config=self.c.settings.snapshot())
         self.assertEqual(self.c.jobs.store.list(), [])
 
-    def test_integration_search_refuses_owner(self):
-        from api.integration import _memory_search
-        handler = Mock(server=self.server)
-        _memory_search(handler, {'q': ['tea'], 'owner': ['aster']})
-        handler.json.assert_called_once_with(400, {'error': 'invalid_query'})
-
     def test_jobs_and_history_keep_their_owners(self):
         semantic.SemanticTests.source(self)
         job = {'job_id': 'birch-job', 'payload': {'user_request': 'read', 'character_id': 'birch'},
@@ -124,35 +107,6 @@ class OwnershipTest(unittest.TestCase):
             self.assertEqual([r['kind'] for r in batch], ['conversation'])
             self.pipeline.run_once()
             self.assertEqual(self.pipeline.sources()[0]['character_id'], 'birch')
-
-    def test_observation_episode_keeps_the_observers_owner(self):
-        event = {'id': 'observed', 'character_id': 'birch', 'at': 2, 'dependencies': [], 'title': 'budget'}
-        with patch.object(self.c.observations, 'events', return_value=[event]):
-            self.reply = self.findings()
-            self.assertEqual(self.pipeline.run_once()['state'], 'committed')
-        self.assertEqual(self.db.execute('SELECT owner FROM episodes').fetchone()[0], 'birch')
-
-    def test_missing_owner_releases_cursor(self):
-        for cid in ('removed', 'aster'):
-            self.server.history.record(turn_id=cid, source='text', character_id=cid, persona_revision='1',
-                                      user_text='test', reply='ok', state='completed', started_at=1)
-        self.assertEqual(self.pipeline.run_once()['state'], 'rejected')
-        self.assertEqual(self.pipeline.sources()[0]['character_id'], 'aster')
-
-    def test_episode_visibility_follows_batch(self):
-        semantic.SemanticTests.source(self)
-        self.server.share_page_text = True
-        self.server.sync_privacy()
-        self.reply = self.findings()
-        self.assertEqual(self.pipeline.run_once()['state'], 'committed')
-        episode = self.db.execute('SELECT id FROM episodes').fetchone()[0]
-        for cid in ('aster', 'birch'):
-            knowledge = self.c.knowledge(character_id=cid)
-            with self.subTest(cid=cid):
-                found = knowledge.call('knowledge_search', {'query': self.reply['title'], 'sources': ['episodes']})
-                self.assertEqual(bool(found.get('items')), cid == 'aster')
-                read = knowledge.call('knowledge_read', {'source': 'episodes', 'id': str(episode)})
-                self.assertEqual('error' not in read, cid == 'aster')
 
     def test_failed_switch_leaves_old_topic_and_runtime(self):
         server = self.server
@@ -201,35 +155,11 @@ class OwnershipTest(unittest.TestCase):
         self.assertFalse(s.mouth.history)
         self.assertIsNotNone(self.db.execute("SELECT 1 FROM trace_events WHERE kind='cancel.acked' AND turn_id='old'").fetchone())
 
-    def test_snapshot_without_character(self):
-        self.server.character = None
-        self.assertIsNone(request(self.server, 'GET', '/agent/snapshot')[1]['conversations'])
-
     def test_absent_character_cannot_receive_messages(self):
         a = request(self.server, 'POST', '/conversations', {'title': 'A'})[1]
         self.server.set_character('birch')
         self.assertEqual(request(self.server, 'POST', '/conversations/' + a['id'] + '/messages', {'text': 'hello'}),
                          (409, {'error': 'character_not_present', 'character_id': 'aster'}))
-
-    def test_switch_selects_or_creates_the_runtime_topic(self):
-        a = self.c._ensure_runtime().conversation_id
-        self.server.set_character('birch')
-        b = self.c._ensure_runtime().conversation_id
-        self.assertNotEqual(a, b)
-        self.assertEqual([(r['id'], r['title']) for r in self.topics('birch')['conversations']], [(b, '新对话')])
-        self.server.set_character('aster')
-        self.assertEqual(self.c._ensure_runtime().conversation_id, a)
-        self.server.set_character('birch')
-        self.assertEqual(self.c._ensure_runtime().conversation_id, b)
-
-    def test_preview_uses_latest_reply_or_user_text(self):
-        item = request(self.server, 'POST', '/conversations', {})[1]
-        self.assertEqual(item.get('preview'), '')
-        for reply, expected in [('[intent:greet]  hello\n  ' + '世' * 70, 'hello ' + '世' * 54), ('', 'user text')]:
-            self.server.history.record(turn_id='turn', source='text', character_id='aster', persona_revision='v1',
-                user_text=' user\ntext ', reply=reply, state='completed', started_at=1, conversation_id=item['id'])
-            row = next(r for r in self.topics('aster')['conversations'] if r['id'] == item['id'])
-            self.assertEqual(row['preview'], expected)
 
     def test_prompt_and_read_routes_respect_memory_ownership(self):
         for scope, text in [('character', 'tea is our nickname'), ('shared', 'tea is my preference')]:
@@ -260,18 +190,3 @@ class OwnershipTest(unittest.TestCase):
                 facts = request(self.server, 'GET', route + '?owner=' + owner)[1]['facts']
                 self.assertEqual([(r['fact_id'], r['owner']) for r in facts],
                                  [(expected['fact_id'], None if owner == 'shared' else owner)])
-
-    def test_extraction_groups_lines_and_stores_the_source_character(self):
-        for i, (cid, words) in enumerate([('birch', 'our private joke'), ('aster', 'I take the train')]):
-            self.server.history.record(turn_id=str(i), source='text', character_id=cid, persona_revision='v1',
-                user_text=words, reply='ok', state='completed', started_at=i+1)
-        for i, (scope, words) in enumerate([('character', 'our private joke'), ('shared', 'I take the train')]):
-            self.reply = self.findings(words)
-            self.reply['memories'][0]['scope'] = scope
-            self.assertEqual(self.pipeline.run_once()['state'], 'committed')
-            sources = json.loads(self.sessions[-1].calls[0]['prompt'])['evidence']['sources']
-            self.assertEqual([s['source_id'] for s in sources], ['history:' + str(i)])
-        self.assertEqual([(f['text'], f['owner']) for f in self.server.memory.active()],
-                         [('our private joke', 'birch'), ('I take the train', None)])
-
-

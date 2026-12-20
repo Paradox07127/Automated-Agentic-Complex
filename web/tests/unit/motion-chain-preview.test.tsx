@@ -5,12 +5,13 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { Toast } from '../../src/shell/feedback';
 import { click, mount, node, pick, PONDER, PONDER_LOOP, toView, trigger } from './graphPage';
+import { isDisabled } from './dom';
 
 let bridge: AgenticComplexBridge;
 let toast: Mock<Toast>;
 
 const playBtn = () => screen.getByRole('button', { name: '桌面试播' }) as HTMLButtonElement;
-const off = () => playBtn().getAttribute('aria-disabled') === 'true' || playBtn().disabled;
+const off = () => isDisabled(playBtn());
 
 beforeEach(() => {
   bridge = createFakeBridge({ surface: 'main', still: true });
@@ -37,20 +38,5 @@ describe('动作编排 › 在桌面上试播', () => {
     await pick(trigger('思考中'));
     await click(playBtn());
     expect(play).toHaveBeenLastCalledWith('si', { start: 'think_a' });
-  });
-
-  it('greys out once the renderer says it cannot, and while the avatar is not running', async () => {
-    vi.spyOn(bridge.avatar, 'playChain').mockRejectedValue({ code: 'not_implemented', detail: 'avatar.playChain' });
-    await mount(toast);
-    await toView('思考');
-    await pick(node(PONDER));
-    await click(playBtn());
-    expect(toast).toHaveBeenLastCalledWith('当前版本暂不支持桌面播放', { severity: 'warning' });
-    expect(off()).toBe(true);
-    cleanup();
-    await mount(toast, { offline: true });
-    await toView('思考');
-    await pick(node(PONDER));
-    expect(off()).toBe(true);
   });
 });

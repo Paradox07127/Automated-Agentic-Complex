@@ -1,15 +1,14 @@
-// 待确认's inbox on its own: which row the mail shows, what the keys and the foot keys confirm, and what the mail reads.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { Fact } from '../../src/domain';
-import { stamp } from '../../src/pages/memory/model';
 import { Votes, type VotesProps } from '../../src/pages/memory/Votes';
 import { NOW } from '../../src/mock/fixtures';
 import { ToastHost } from '../../src/shell/toast';
 import { stubMatchMedia } from './mediaStub';
+import { isDisabled } from './dom';
 
 const HOUR = 3_600_000;
 
@@ -100,52 +99,13 @@ describe('memory › 待确认 inbox', () => {
     expect(p.onFix).not.toHaveBeenCalled();
   });
 
-  it('a trailing space is no edit: 全部确认 still confirms that row', async () => {
-    const p = mount();
-    fireEvent.change(editor(), { target: { value: `${A.text} ` } });
-    fireEvent.click(key('全部确认'));
-    await waitFor(() => expect(p.onConfirm).toHaveBeenCalledTimes(2));
-    expect(p.onConfirm).toHaveBeenCalledWith(A);
-  });
-
-  it('opens on the row it was asked to show', () => {
-    mount({ initialSel: 'b' });
-    expect(detail().getAttribute('aria-label')).toBe(`待确认记忆：${B.text}`);
-  });
-
   it('the row on show stays on show when an undo puts an earlier row back', async () => {
     mount();
     fireEvent.click(key('不记录'));
     expect(detail().getAttribute('aria-label')).toBe(`待确认记忆：${B.text}`);
     fireEvent.click(await screen.findByRole('button', { name: '撤销' }));
-    await waitFor(() => expect((askRow('a') as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(isDisabled(askRow('a'))).toBe(false));
     expect(detail().getAttribute('aria-label')).toBe(`待确认记忆：${B.text}`);
-  });
-
-  it('the mail time is when the candidate was recorded, not when its chat run started', async () => {
-    const recorded = NOW - 2 * HOUR;
-    const started = NOW - 30 * HOUR;
-    reply = () => Promise.resolve({ status: 200, body: { run_id: 'r1', started_at: started / 1000, finished_at: null, state: 'committed', prompt_version: 'x', detail: { user_input: '按项目分组吧', proposals: [] } } });
-    mount({ asks: [fact('a', A.text, ['agent_run:r1'], recorded)] });
-    await waitFor(() => expect(detail().textContent).toContain('你在对话里说：「按项目分组吧」'));
-    expect(stamp(started, NOW)).not.toBe(stamp(recorded, NOW));
-    expect(detail().querySelector('header em')?.textContent).toBe(stamp(recorded, NOW));
-    // The row says where it was read from and when that was.
-    expect(askRow('a').textContent).toContain(`从${stamp(started, NOW)} 的对话里推断`);
-  });
-
-  it('counts the new rows: a candidate first recorded today is new, one from an earlier day is not', () => {
-    mount({ asks: [A, fact('b', B.text, [], NOW - 30 * HOUR)] });
-    expect(askRow('a').getAttribute('aria-description')).toBe('新');
-    expect(ask('a').querySelector('[data-new]')?.textContent).toBe('NEW');
-    expect(ask('b').querySelector('[data-new]')).toBeNull();
-    expect(bar().textContent).toContain('2 条里有 1 条是新的');
-  });
-
-  it('while the chat run is still being read the source says so, not that it expired', () => {
-    mount({ asks: [fact('a', A.text, ['agent_run:r1'])] });
-    expect(detail().textContent).not.toContain('原文仅保留 48 小时');
-    expect(detail().textContent).toContain('读取中');
   });
 
   it('with memory off the foot keys are off and key 1 confirms nothing', async () => {

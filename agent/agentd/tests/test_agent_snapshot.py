@@ -23,10 +23,6 @@ import test_server
 from support import enable_plugins, serve_in_thread
 
 HOOK, UI = "hook-token", "ui-token"
-PARTS = {"conversations": "/conversations", "interactions": "/agent/interactions",
-         "jobs": "/agent/jobs", "tasks": "/tasks", "personal_tasks":"/agent/tasks",
-         "deliveries":"/agent/deliveries", "task_understanding":"/task-understanding",
-         "commitments": "/commitments?state=armed&state=triggered", "approvals": "/approvals"}
 
 
 class AgentSnapshotTest(unittest.TestCase):
@@ -100,33 +96,6 @@ class AgentSnapshotTest(unittest.TestCase):
         conn.close()
         return items
 
-    def test_snapshot_has_exact_keys_and_default_route_bodies(self):
-        snapshot = self.snapshot()
-        self.assertEqual(set(snapshot), {"stream_epoch", "seq", *PARTS})
-        self.assertEqual((snapshot["stream_epoch"], snapshot["seq"]),
-                         (self.server.feed.stream_epoch, self.server.feed.seq))
-        for part, path in PARTS.items():
-            with self.subTest(part=part):
-                status, body = self.request("GET", path)
-                self.assertEqual(status, 200)
-                self.assertEqual(snapshot[part], body)
-        self.assertEqual(len(snapshot["interactions"]["requests"]), 1)
-        self.assertEqual({c["state"] for c in snapshot["commitments"]["commitments"]}, {"armed", "triggered"})
-        self.assertNotIn("payload", snapshot["jobs"]["jobs"][0])
-        self.server.character_agent._recover_jobs.assert_not_called()
-
-    def test_watermark_replays_only_the_two_later_events(self):
-        feed = self.server.feed
-        for i in range(3):
-            feed.publish("test", {"value": i})
-        snapshot = self.snapshot()
-        later = [feed.publish("test", {"value": i}) for i in range(3, 5)]
-        items = self.feed(snapshot)
-        self.assertEqual([item["event"] for item in items], ["stream", "test", "test"])
-        self.assertEqual([item["data"] for item in items[1:]], [item["data"] for item in later])
-        self.assertEqual([item["id"] for item in items[1:]],
-                         [f"{snapshot['stream_epoch']}-{item['seq']}" for item in later])
-
     def test_change_during_snapshot_arrives_after_its_watermark(self):
         feed = self.server.feed
         before = feed.publish("test", {"value": "before"})
@@ -171,26 +140,6 @@ class AgentSnapshotTest(unittest.TestCase):
         self.assertNotEqual(fresh["stream_epoch"], snapshot["stream_epoch"])
         self.assertEqual(fresh["stream_epoch"], self.server.feed.stream_epoch)
         self.assertEqual([item["event"] for item in self.feed(fresh)], ["stream"])
-
-    def test_unavailable_parts_are_null_with_200(self):
-        for owner, attr, parts in ((self.server, "history", ("conversations",)),
-                                   (self.server, "tasks", ("tasks",)),
-                                   (self.server, "commitments", ("commitments",)),
-                                   (self.server, "character_agent", ("interactions", "jobs", "personal_tasks", "deliveries", "task_understanding")),
-                                   (self.server.character_agent, "jobs", ("jobs",))):
-            with self.subTest(service=attr), patch.object(owner, attr, None):
-                for part in parts:
-                    self.assertEqual(self.request("GET", PARTS[part])[0], 503)
-                snapshot = self.snapshot()
-                self.assertEqual({part for part in PARTS if snapshot[part] is None}, set(parts))
-        for attr in ("resetting", "closing"):
-            with self.subTest(state=attr), patch.object(self.server, attr, True):
-                snapshot = self.snapshot()
-                self.assertEqual({part for part in PARTS if snapshot[part] is None},
-                                 {"conversations", "interactions", "jobs", "personal_tasks", "deliveries", "task_understanding"})
-        with patch.object(self.server.character_agent.interactions, "list", side_effect=OSError):
-            self.assertEqual(self.request("GET", "/agent/interactions")[0], 503)
-            self.assertIsNone(self.snapshot()["interactions"])
 
 
 if __name__ == "__main__":

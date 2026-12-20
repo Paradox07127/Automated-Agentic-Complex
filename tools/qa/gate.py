@@ -9,7 +9,8 @@ Usage: gate.py --profile <name> [--checkout <dir>] [--logs <dir>] [--only a,b | 
 --only also runs the suites those require. --changed runs only the suites whose paths hold a file changed since <base> (committed, staged, unstaged or untracked,
 or under a suite path git ignores and modified after <base>'s commit time), plus the suites they require; a changed
 file that no suite and no_suite lists runs the full profile, and so does no changed file unless the profile sets
-"empty_changes": "none".
+"empty_changes": "none". A suite's exclude paths are outside both its selection and its cache key.
+In dev, a change confined to a suite's test modules can run just those modules and their test consumers.
 A profile must run each suite a suite requires before it, earlier in its lane or in an earlier phase. An item of a lane
 starts once the item before it in its lane and the suites it requires are done, and of the earlier phases the suites
 fatal to the gate, those that take a lock it takes and those whose cwd is under its paths; at most as many items run at
@@ -83,8 +84,8 @@ DRIFT_LIMIT = 20
 # Build output under a path git ignores (private/renderer/core/build): keying on it would change the key on every build.
 UNHASHED_DIRS = {*source_fingerprint.EXCLUDED_PARTS, 'build', 'obj', '.venv'}
 # Suites that read the character library the checkout's release profile names; their keys cover its current.json.
-LIBRARY_SUITES = {'agentd-smoke', 'charbuild-sources', 'charbuild-chain', 'metal-native-pack', 'metal-host',
-                  'renderer-private'}
+LIBRARY_SUITES = {'agentd-smoke', 'charbuild-sources', 'charbuild-chain', 'player-core', 'metal-native-pack', 'metal-host',
+                  'renderer-private', 'generated-motion-library'}
 # Seconds a suite (each module of a suite with modules) may run.
 SUITE_TIMEOUT = 1800
 # A module of a modules suite is stopped at 10 times its last run, at least MODULE_FLOOR s, at most SUITE_TIMEOUT.
@@ -133,7 +134,12 @@ def parse_build(suite, output, code, modules):
 
 
 def parse_tail1(suite, output, code, modules):
-    return dict(lines=output.splitlines()[-1:])
+    lines = output.splitlines()[-1:]
+    if lines and (counts := re.fullmatch(r'ELECTRON-[\w-]+ (\d+) passed (\d+) failed (\d+) skipped', lines[0])):
+        passed, failed, skipped = map(int, counts.groups())
+        return dict(lines=lines, tests=passed + failed + skipped, failures=failed, skipped=skipped,
+                    ok=passed > 0 and not failed)
+    return dict(lines=lines)
 
 
 def parse_last_passfail(suite, output, code, modules):
@@ -169,13 +175,17 @@ def parse_unittest_modules(suite, output, code, modules):
     """The summary over one unittest process per module."""
     ran = sum(sum(_numbers(r'(?m)^Ran ([0-9]+) tests?', text)) for _, _, text in modules)
     bad = [name for name, rc, _ in modules if rc != 0]
-    text = ''.join(text for _, _, text in modules)
+    summaries = '\n'.join(line for _, _, text in modules for line in text.splitlines()
+                          if line.startswith(('OK (', 'FAILED (')))
     lines = [suite['line'].format(tests=ran, modules=len(modules))]
     if bad or ran == 0:
         lines.append('failing: ' + ' '.join(bad))
+    expected = sum(_numbers(r'expected failures=(\d+)', summaries))
+    if expected:
+        lines.append(f'expected failures: {expected}')
     return dict(lines=lines, tests=ran, ok=not bad and ran > 0,
-                failures=sum(_numbers(r'failures=([0-9]+)', text) + _numbers(r'errors=([0-9]+)', text)),
-                skipped=sum(_numbers(r'skipped=([0-9]+)', text)))
+                failures=sum(_numbers(r'(?:\(|, )(?:failures|errors|unexpected successes)=(\d+)', summaries)),
+                skipped=sum(_numbers(r'skipped=(\d+)', summaries)))
 
 
 def parse_checks(suite, output, code, modules):
@@ -319,26 +329,35 @@ def _under(path, entries):
     return any(path == entry or (entry.endswith('/') and path.startswith(entry)) for entry in entries)
 
 
+def reads(suite, path):
+    return _under(path, suite.get('paths', ())) and not any(
+        path.startswith(pattern) if pattern.endswith('/') else fnmatch.fnmatchcase(path, pattern)
+        for pattern in suite.get('exclude', ()))
+
+
 IMAGES = ('.png', '.jpg', '.jpeg', '.gif', '.webp')
 
 
-def select(doc, changed):
+def select(doc, changed, profile=None):
     """(ids of the suites the changed files reach, with what they require, None) or (None, why the full profile runs).
 
-    Whole-tree suites and suites without paths are always reached."""
+    Match all known paths, but only add prerequisites for suites in the requested profile."""
     if not changed:
         return None, 'no changed files'
     for path in changed:
-        if _under(path, doc.get('full_on', [])):
+        if path in ('tools/qa/suites.json', 'private/suites.json') or _under(path, doc.get('full_on', [])):
             return None, f'{path} changes the gate'
     suites = doc['suites']
     picked = {sid for sid, suite in suites.items() if 'paths' not in suite or '.' in suite['paths']}
     for path in changed:
-        hit = {sid for sid, suite in suites.items() if _under(path, suite.get('paths', []))}
+        hit = {sid for sid, suite in suites.items() if reads(suite, path)}
         # An image outside every suite's paths is a screenshot a session left, not an input.
         if not hit and not _under(path, doc.get('no_suite', [])) and not path.lower().endswith(IMAGES):
             return None, f"{path} is in no suite's paths"
         picked |= hit
+    if profile is not None:
+        picked &= {sid for phase in doc['profiles'][profile]['phases'] for lane in phase['lanes']
+                   for item in lane for sid in (item['suites'] if isinstance(item, dict) else [item])}
     return with_requires(suites, picked), None
 
 
@@ -445,6 +464,65 @@ def module_names(suite, ctx):
     return found
 
 
+def select_test_modules(suite, repo, changed):
+    """Narrow a dev run only when every touched input is an unambiguous collected test.
+
+    Tests share fixtures by importing other tests. Include transitive consumers, even those using
+    quoted module names. A deleted module, fixture, product edit or shared helper keeps the full suite.
+    The narrower patterns are part of the cache key, so a full run can never reuse a partial result.
+    """
+    if '.' in suite.get('paths', ()) or suite.get('host'):
+        return
+    touched = {p for p in changed if reads(suite, p)}
+    if not touched:
+        return
+    if globs := suite.get('test_files'):
+        # These runners accept paths relative to cwd. Keep the whole suite on shared inputs, deletions,
+        # conditional skips or test files imported by other tests.
+        files = [repo / p for p in sorted(touched)]
+        if any(not any(Path(p).parent == Path(pattern).parent and fnmatch.fnmatchcase(p, pattern)
+                       for pattern in globs) for p in touched):
+            return
+        if any(not p.is_file() or not re.fullmatch(r'[\w.-]+', p.name)
+               or re.search(r'\b(?:skip|todo)\b', p.read_text(encoding='utf-8')) for p in files):
+            return
+        names = {p.stem for p in files}
+        for folder in {repo / Path(pattern).parent for pattern in globs}:
+            for other in folder.rglob('*.ts*'):
+                if other not in files and other.is_file():
+                    text = other.read_text(encoding='utf-8')
+                    if any(name in text for name in names):
+                        return
+        suite['run'] = [*suite['run'], *(p.relative_to(repo / suite['cwd']).as_posix() for p in files)]
+        return
+    spec = suite.get('modules')
+    if not spec:
+        return
+    directories = {repo / d for d in spec['dirs']}
+    if any((repo / p).parent not in directories for p in touched):
+        return
+    files = {directory / name for _, directory, name in module_names(suite, {'repo': repo})}
+    if not {repo / p for p in touched} <= files or len({p.name for p in files}) != len(files):
+        return
+    selected = {Path(p).stem for p in touched}
+    consumers = {}
+    for directory in directories:
+        for path in directory.rglob('*.py'):
+            for name in set(re.findall(r'\btest_\w+', path.read_text(encoding='utf-8'))):
+                consumers.setdefault(name, set()).add(path)
+    todo = list(selected)
+    while todo:
+        for path in consumers.get(todo.pop(), ()):
+            if path not in files:
+                return
+            if path.stem not in selected:
+                selected.add(path.stem)
+                todo.append(path.stem)
+    if len(selected) < len(files):
+        suite['modules'] = dict(spec, patterns=sorted(name + '.py' for name in selected))
+        suite['partial_modules'] = True
+
+
 def suite_environ():
     """os.environ without the release profile: it picks the fingerprint only, and suites test the checkout's own profile."""
     return {k: v for k, v in os.environ.items() if k != release.PROFILE_ENV}
@@ -543,7 +621,10 @@ def run_one(suite, ctx):
         modules = [(name, *ran[name][:2]) for name, _, _ in names]
         stored.parent.mkdir(parents=True, exist_ok=True)
         partial = stored.with_suffix(f'.{os.getpid()}.tmp')
-        partial.write_text(json.dumps({name: ran[name][2] for name, _, _ in names}, indent=1) + '\n', encoding='utf-8')
+        durations = {name: ran[name][2] for name, _, _ in names}
+        if suite.get('partial_modules'):
+            durations = {**last, **durations}
+        partial.write_text(json.dumps(durations, indent=1) + '\n', encoding='utf-8')
         os.replace(partial, stored)
         code, output, log = max([rc for _, rc, _ in modules], default=0), '', f'{suite["id"]}/'
     else:
@@ -835,15 +916,56 @@ def clean_index(repo):
 
 
 def library_digest(repo):
-    """sha256 of the current.json the release profile suites see (release.default_profile without
-    $AAC_RELEASE_PROFILE) names, or 'absent'."""
+    """Cache inputs only. Some suites always use the local library, even when another uses an override."""
     local = Path(repo, 'private/release/release.json')
     profile = local if local.is_file() else Path(repo, 'app/packaging/release.json')
+    default = '.local/library/current.json'
+    paths = [repo / default, (repo / 'private').resolve().parent / default]
     try:
         catalog = json.loads(profile.read_text(encoding='utf-8')).get('character_catalog')
-        return sha256(Path(repo, catalog)) if isinstance(catalog, str) else 'absent'
+        if isinstance(catalog, str):
+            paths.append(repo / catalog)
     except (OSError, ValueError):
-        return 'absent'
+        pass
+    for var in ('AAC_CHARACTER_CATALOG', 'AAC_CARDTABLE_LIBRARY', 'AAC_TABLE_LIBRARY'):
+        if override := os.environ.get(var):
+            cwd = 'renderer/host' if var == 'AAC_TABLE_LIBRARY' else 'charbuild/tests'
+            paths.append(repo / 'private' / cwd / override)
+    digests = []
+    for path in paths:
+        try:
+            digests.append(sha256(path))
+        except OSError:
+            digests.append('absent')
+    return digests
+
+
+def table_inputs(repo, sid):
+    """A cached skip expires when the optional table package is installed or replaced."""
+    if sid == 'metal-host':
+        override, cwd = 'AAC_TABLE_PROPS', 'renderer/host'
+    elif sid == 'charbuild-chain':
+        override, cwd = 'AAC_PROPS_PACKAGE', 'charbuild/tests'
+    else:
+        return None
+    if custom := os.environ.get(override):
+        paths = [repo / 'private' / cwd / custom]
+    else:
+        paths = [root / '.local/props/cardtable.acchar' for root in (repo, (repo / 'private').resolve().parent)]
+    return [path.stat().st_mtime_ns if path.is_file() else None for path in paths]
+
+
+def private_test_files(repo):
+    """Test discovery also runs on local copies without a private git index."""
+    root = repo / 'private'
+    if not (root / 'suites.json').is_file():
+        return
+    for directory, dirs, names in os.walk(root):
+        dirs[:] = [name for name in dirs if name != '.git' and name not in UNHASHED_DIRS]
+        for name in fnmatch.filter(names, 'test_*.py'):
+            path = Path(directory, name)
+            if path.is_file():
+                yield path.relative_to(repo).as_posix()
 
 
 def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None, index=None, digests=None, host=False):
@@ -867,13 +989,18 @@ def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None, index=None, digest
         if suite['id'] not in needed:
             needed[suite['id']] = suite
             todo += [resolved.get(sid, doc['suites'][sid]) for sid in suite.get('requires', [])]
-    # "." adds the blob id of the working-tree bytes of every tracked file, including paths outside any component.
+    # Whole-tree checks see new files before they are committed. Private suite coverage needs only
+    # the file names and path presence. The suites that execute those files key on their contents.
     known, tracked = dict(index or {}), {}
     if any('.' in suite.get('paths', []) for suite in needed.values()):
-        names = [name for name in subprocess.check_output(['git', '-C', str(repo), 'ls-files', '-z']).decode().split('\0')
-                 if name]
+        listing = subprocess.check_output(['git', '-C', str(repo), 'ls-files', '-z', '-c', '-o', '--exclude-standard'])
+        names = [name for name in listing.decode().split('\0') if name]
         known.update(blob_ids(repo, [name for name in names if Path(repo, name).is_file()], known))
         tracked = {name: known.get(name) for name in names}
+        if (repo / 'private/suites.json').is_file():
+            tracked.update(dict.fromkeys(private_test_files(repo), True))
+            tracked.update({path: (repo / path).exists() for suite in doc['suites'].values()
+                            for path in suite.get('paths', []) if Path(path).parts[:1] == ('private',)})
     files = blobs(repo, sorted({path for suite in needed.values() for path in suite.get('paths', []) if path != '.'}),
                   known, digests)
     # The interpreter, not its path: each checkout's agent/.venv path differs, and a path would keep checkouts apart.
@@ -885,8 +1012,8 @@ def cache_keys(doc, phases, repo, ctx, tools, *, inputs=None, index=None, digest
         inputs.update(files=files, tracked=tracked, gate=dict(common['gate']))
     library = library_digest(repo) if LIBRARY_SUITES & needed.keys() else None
     own = {sid: hashlib.sha256(json.dumps(dict(
-                common, suite=suite, tracked=tracked if '.' in suite.get('paths', []) else None,
-                files=[[p, b] for p, b in files.items() if _under(p, suite.get('paths', []))],
+                common, suite=suite, tracked=tracked if '.' in suite.get('paths', []) else None, table=table_inputs(repo, sid),
+                files=[[p, b] for p, b in files.items() if reads(suite, p)],
                 **({'library': library} if sid in LIBRARY_SUITES else {})),
                 sort_keys=True).encode()).hexdigest()
            for sid, suite in needed.items()}
@@ -973,15 +1100,18 @@ def main(argv=None):
                     parser.error(f'--changed: git {" ".join(git_args)} failed: {done.stderr.strip()}')
                 return done.stdout
 
-            changed_files = sorted({path for output in (listing('diff', '--name-only', f'{args.changed}...HEAD'),
-                                                        listing('diff', '--name-only', 'HEAD'),
+            changed_files = sorted({path for output in (listing('diff', '--name-only', '--no-renames', f'{args.changed}...HEAD'),
+                                                        listing('diff', '--name-only', '--no-renames', 'HEAD'),
                                                         listing('ls-files', '--others', '--exclude-standard'))
                                     for path in output.splitlines() if path}
                                    | private_changes(repo, doc, args.changed))
-            only, full = select(doc, changed_files)
+            only, full = select(doc, changed_files, args.profile)
             if not changed_files and doc['profiles'][args.profile].get('empty_changes') == 'none':
                 only, full = set(), None
             selection = dict(base=args.changed, changed=changed_files[:200], full=full)
+            if args.profile == 'dev' and only:
+                for sid in only:
+                    select_test_modules(doc['suites'][sid], repo, changed_files)
         phases = plan(doc, args.profile, only, 'not reached by the changes' if args.changed else 'not in --only')
         known = {e[1]['id'] for lanes in phases for items in lanes for e in items if e[0] != 'block'}
         known |= {s['id'] for lanes in phases for items in lanes for e in items if e[0] == 'block' for s in e[2]}

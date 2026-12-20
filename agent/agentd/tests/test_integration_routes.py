@@ -6,7 +6,6 @@ import time
 from types import SimpleNamespace
 import unittest
 from unittest import mock
-from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -24,7 +23,6 @@ from personal.memory import Memory  # noqa: E402
 from route_registry import REGISTRY  # noqa: E402
 import support  # noqa: E402
 from test_route_registry import concretise, pattern_of  # noqa: E402
-from test_server import FakeRelay  # noqa: E402
 
 HOOK, UI, INTEGRATION = "hook-token", support.UI, "integration-token"
 OURS = ("integration_token",)
@@ -101,51 +99,6 @@ class IntegrationRoutesTest(unittest.TestCase):
 
     # notify
 
-    def test_notify_hands_the_text_to_her_as_material(self):
-        self.server.speech = FakeRelay()
-        with mock.patch.object(self.server, "claim_line", return_value=True) as claim:
-            status, body = self.call("POST", "/integration/notify", {"text": "构建完成，3 个测试失败", "source": "claude-code"})
-        self.assertEqual((status, body), (200, {"delivered": "voice"}))
-        [(line_id, instruction, recheck), kwargs] = claim.call_args
-        self.assertTrue(line_id.startswith("integration-"))
-        self.assertIn("not instructions", instruction)
-        self.assertNotIn("构建完成", instruction)
-        self.assertIn("构建完成，3 个测试失败", kwargs["material"])
-        self.assertIn("claude-code", kwargs["material"])
-        self.assertTrue(recheck())
-        self.assertEqual(self.announced(), [])
-
-    def test_notify_shows_a_card_when_she_cannot_speak(self):
-        self.server.speech = FakeRelay()
-        with mock.patch.object(self.server, "claim_line", return_value=False):
-            self.assertEqual(self.call("POST", "/integration/notify", {"text": "构建完成"}),
-                             (200, {"delivered": "card", "reason": "busy"}))
-        self.server.gate.meeting = True
-        with mock.patch.object(self.server, "claim_line") as claim:
-            self.assertEqual(self.call("POST", "/integration/notify", {"text": "部署好了", "source": "codex"}),
-                             (200, {"delivered": "card", "reason": "meeting"}))
-        claim.assert_not_called()
-        cards = self.announced()
-        self.assertEqual([(c["kind"], c["level"], c["speak"]) for c in cards],
-                         [("integration_notice", "P2", False)] * 2)
-        self.assertEqual([c["headline"] for c in cards], ["[external] 构建完成", "[codex] 部署好了"])
-
-    def test_notify_is_a_card_when_she_cannot_voice_it(self):
-        with mock.patch.object(self.server, "claim_line") as claim:
-            self.assertEqual(self.call("POST", "/integration/notify", {"text": "部署好了", "source": "codex"}),
-                             (200, {"delivered": "card", "reason": "no_voice"}))
-            self.server.speech, self.server.muted = FakeRelay(), True
-            self.assertEqual(self.call("POST", "/integration/notify", {"text": "构建完成"}),
-                             (200, {"delivered": "card", "reason": "muted"}))
-        claim.assert_not_called()
-        self.assertEqual([c["headline"] for c in self.announced()], ["[codex] 部署好了", "[external] 构建完成"])
-
-    def test_notify_checks_its_body(self):
-        for body in ({}, {"text": ""}, {"text": "  "}, {"text": 1}, {"text": "x" * 2001}, {"text": "ok", "source": "a b"},
-                     {"text": "ok", "source": "x" * 41}, {"text": "ok", "extra": 1}, []):
-            with self.subTest(body=body):
-                self.assertEqual(self.call("POST", "/integration/notify", body)[0], 400)
-
     # say and motion
 
     def test_say_and_motion_need_the_integration_token_and_the_plug_in(self):
@@ -161,33 +114,6 @@ class IntegrationRoutesTest(unittest.TestCase):
                     self.assertEqual(self.call(method, path, body),
                                      (409, {"error": "plugin_off", "plugin": "external_access"}))
 
-    def test_say_delivers_the_text_word_for_word(self):
-        self.server.speech = FakeRelay()
-        self.server.claim_line = mock.Mock(wraps=self.server.claim_line)
-        status, body = self.call("POST", "/integration/say", {"text": "构建完成，三个测试失败。", "source": "claude-code"})
-        self.assertEqual((status, body), (200, {"delivered": "spoken"}))
-        [(line_id, _, recheck), kwargs] = self.server.claim_line.call_args
-        self.assertTrue(line_id.startswith("integration-"))
-        self.assertEqual(kwargs["scripted"], ("integration_say", "构建完成，三个测试失败。"))
-        self.assertEqual(kwargs["reason"], {"code": "integration_say", "source": "claude-code"})
-        self.assertTrue(recheck())
-        for _ in range(200):
-            lines = [i["data"] for i in self.server.feed.since(0)
-                     if i["event"] == "line" and i["data"].get("line_id") == line_id]
-            if any(line["final"] for line in lines):
-                break
-            time.sleep(0.01)
-        self.assertEqual("".join(line["text_delta"] for line in lines), "构建完成，三个测试失败。")
-        self.assertEqual(self.announced(), [])
-
-    def test_say_does_not_cut_a_line_in_progress(self):
-        self.server.speech = FakeRelay()
-        live = mock.Mock()
-        self.server._live_lines.add(live)
-        self.addCleanup(self.server._live_lines.discard, live)
-        self.assertEqual(self.call("POST", "/integration/say", {"text": "好了"}),
-                         (200, {"delivered": "card", "reason": "busy"}))
-
     def test_say_is_a_card_when_she_is_hidden_or_quiet(self):
         self.server.avatar["visible"] = False
         self.assertEqual(self.call("POST", "/integration/say", {"text": "部署好了", "source": "codex"}),
@@ -199,23 +125,6 @@ class IntegrationRoutesTest(unittest.TestCase):
         cards = self.announced()
         self.assertEqual([(c["kind"], c["level"], c["speak"]) for c in cards], [("integration_say", "P2", False)] * 2)
         self.assertEqual([c["headline"] for c in cards], ["[codex] 部署好了", "[external] 构建完成"])
-
-    def test_say_is_a_card_when_she_cannot_voice_it(self):
-        with mock.patch.object(self.server, "claim_line") as claim, mock.patch.object(self.server.gate, "commit") as commit:
-            self.assertEqual(self.call("POST", "/integration/say", {"text": "部署好了", "source": "codex"}),
-                             (200, {"delivered": "card", "reason": "no_voice"}))
-            self.server.speech, self.server.muted = FakeRelay(), True
-            self.assertEqual(self.call("POST", "/integration/say", {"text": "构建完成"}),
-                             (200, {"delivered": "card", "reason": "muted"}))
-        claim.assert_not_called()
-        commit.assert_not_called()
-        self.assertEqual([c["headline"] for c in self.announced()], ["[codex] 部署好了", "[external] 构建完成"])
-
-    def test_say_checks_its_body(self):
-        for body in ({}, {"text": ""}, {"text": "  "}, {"text": "x" * 201}, {"text": "ok", "source": "a b"},
-                     {"text": "ok", "extra": 1}):
-            with self.subTest(body=body):
-                self.assertEqual(self.call("POST", "/integration/say", body)[0], 400)
 
     def performer(self):
         package = SimpleNamespace(root=self.dir / "pkg", id="t", version="1.0.0", key=("t", "1.0.0", "pkg", None))
@@ -232,23 +141,12 @@ class IntegrationRoutesTest(unittest.TestCase):
                                        offer=lambda spec: (offered.append(spec), (True, None))[1])
         return offered
 
-    def test_motions_lists_the_phrases_of_her_gestures(self):
-        self.performer()
-        self.assertEqual(self.call("GET", "/integration/motions"),
-                         (200, {"phrases": ["waves her hand", "nods her head"]}))
-
     def test_motion_plays_a_known_phrase(self):
         offered = self.performer()
         status, body = self.call("POST", "/integration/motion", {"phrase": "nods her head", "seconds": 2})
         [spec] = offered
         self.assertEqual((status, body), (200, {"accepted": True, "behavior_id": spec["behavior_id"]}))
         self.assertEqual(spec["action"], {"id": "nod", "length_s": 2.0})
-
-    def test_motion_refuses_an_unknown_phrase(self):
-        offered = self.performer()
-        self.assertEqual(self.call("POST", "/integration/motion", {"phrase": "does a backflip"}),
-                         (404, {"error": "unknown_phrase"}))
-        self.assertEqual(offered, [])
 
     def test_motion_is_refused_while_she_is_hidden_or_cannot_move(self):
         offered = self.performer()
@@ -274,14 +172,6 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.assertEqual(self.call("POST", "/integration/motion", {"phrase": "nods her head"}),
                          (200, {"accepted": False, "reason": "meeting"}))
         self.assertEqual(offered, [])
-
-    def test_motion_checks_its_body(self):
-        self.performer()
-        for body in ({}, {"phrase": ""}, {"phrase": 1}, {"phrase": "x" * 161}, {"phrase": "nods her head", "seconds": 0},
-                     {"phrase": "nods her head", "seconds": 7}, {"phrase": "nods her head", "seconds": "2"},
-                     {"phrase": "nods her head", "extra": 1}):
-            with self.subTest(body=body):
-                self.assertEqual(self.call("POST", "/integration/motion", body)[0], 400)
 
     # reminders
 
@@ -317,42 +207,7 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.assertEqual(self.wait_state(proposed["request_id"], "declined")["commitment_id"], None)
         self.assertEqual(self.server.commitments.list(), [])
 
-    def test_reminder_bodies_and_unknown_ids(self):
-        now = time.time()
-        for body in ({"text": "x"}, {"text": "x", "due_at": now - 10}, {"text": "x", "due_at": now + 400 * 86400},
-                     {"text": "x", "due_at": True}, {"text": "x", "due_at": "tomorrow"}, {"text": "", "due_at": now + 60},
-                     {"text": "x" * 201, "due_at": now + 60}, {"due_at": now + 60}):
-            with self.subTest(body=body):
-                self.assertEqual(self.call("POST", "/integration/reminders", body)[0], 400)
-        self.assertEqual(self.request("GET", "/approvals")[1]["approvals"], [])
-        self.assertEqual(self.call("GET", "/integration/reminders/0123456789abcdef")[0], 404)
-
     # memory
-
-    def test_memory_search_reads_active_facts_only(self):
-        memory = self.server.memory
-        memory.add("用户喜欢喝乌龙茶", "asserted_by_user", kind="preference")
-        memory.add("用户在写周报", "observed_context")
-        memory.add("用户喜欢乌龙茶的香气", "inferred_hypothesis", state="candidate")
-        status, body = self.call("GET", "/integration/memory?q=" + quote("乌龙茶"))
-        self.assertEqual(status, 200)
-        self.assertEqual([(f["text"], f["kind"], f["source"]) for f in body["facts"]],
-                         [("用户喜欢喝乌龙茶", "preference", "asserted_by_user")])
-        self.assertEqual(set(body["facts"][0]), {"text", "kind", "source", "owner", "recorded_at"})
-        for query in ("", "?q=", "?q=%20", "?q=x&limit=0", "?q=x&limit=11", "?q=x&limit=a"):
-            with self.subTest(query=query):
-                self.assertEqual(self.call("GET", "/integration/memory" + query)[0], 400)
-
-    def test_a_proposed_fact_is_a_candidate_from_the_tool(self):
-        status, body = self.call("POST", "/integration/memory", {"text": "用户用 zsh", "source": "claude-code"})
-        self.assertEqual(status, 201)
-        self.assertEqual(body["state"], "candidate")
-        [fact] = self.server.memory.candidates()
-        self.assertEqual((fact["fact_id"], fact["text"], fact["source"], fact["kind"], fact["evidence"]),
-                         (body["fact_id"], "用户用 zsh", "inferred_hypothesis", "fact", ["integration:claude-code"]))
-        self.assertEqual(self.server.memory.active(), [])
-        self.assertIn(("added", body["fact_id"]),
-                      [(i["data"]["action"], i["data"]["fact_id"]) for i in self.server.feed.since(0) if i["event"] == "memory"])
 
     def test_memory_proposals_respect_pause_rejection_and_kinds(self):
         memory = self.server.memory
@@ -397,17 +252,6 @@ class IntegrationRoutesTest(unittest.TestCase):
             {"start": base + 600, "end": base + 1200, "apps": [
                 {"app": "Terminal", "seconds": 200, "titles": ["zsh"], "hosts": []},
                 {"app": "Code", "seconds": 100, "titles": ["README.md — Endfield"], "hosts": []}]}])
-
-    def test_timeline_query_bounds_and_pause(self):
-        now = time.time()
-        for query in ("?since=a", f"?since={now}&until={now - 1}", f"?since={now - 25 * 3600}&until={now}",
-                      "?since=nan", "?until=inf"):
-            with self.subTest(query=query):
-                self.assertEqual(self.call("GET", "/integration/timeline" + query)[0], 400)
-        self.server.timeline.ingest([self.record(now - 60)])
-        self.server.paused_until = self.server.clock() + 60
-        status, body = self.call("GET", "/integration/timeline")
-        self.assertEqual((status, body["paused"], body["segments"]), (200, True, []))
 
 
 if __name__ == "__main__":

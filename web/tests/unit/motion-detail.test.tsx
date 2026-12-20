@@ -1,4 +1,3 @@
-// 动作编排 › 选中片段: its blend in and the chain's switch and triggers, and the reasons the avatar did not take a blend.
 import { act, cleanup, fireEvent, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -31,25 +30,6 @@ afterEach(() => {
 });
 
 describe('动作编排 › 选中片段', () => {
-  it('shows a segment\'s role, length and joints, and its chain\'s triggers with their weights', async () => {
-    await mount(toast);
-    await toView('思考');
-    const ins = await pick(node(PONDER_LOOP));
-    expect(ins.textContent).toContain('第 2 段 · 共 3 段');
-    // A game clip shows the game's blend, locked.
-    expect(within(ins).queryByRole('slider', { name: '进入混合' })).toBeNull();
-    expect(ins.textContent).toContain('进入混合0.25 秒');
-    expect(ins.textContent).toContain('循环');
-    expect(ins.textContent).toContain('单次循环 2.0 秒');
-    // Joints inside the chain name the neighbouring segment by its role.
-    expect(ins.textContent).toContain('从「起」进来');
-    expect(ins.textContent).toContain('接「收」');
-    expect([...ins.querySelectorAll<HTMLElement>('[data-param^="drawer:"]')].map((x) => x.dataset.param)).toEqual(['drawer:session.thinking', 'drawer:think']);
-    // The activity pool is the behaviour system's: its weight cannot be changed here.
-    const think = within(ins.querySelector<HTMLElement>('[data-param="drawer:think"]')!);
-    expect(think.getAllByRole('button').every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
-  });
-
   it('sets the blend into a clip and gives it back to the pack', async () => {
     onTestFinished(ownPonder());
     const set = vi.spyOn(bridge.avatar.motionOverrides, 'set');
@@ -68,48 +48,24 @@ describe('动作编排 › 选中片段', () => {
     expect(set).toHaveBeenLastCalledWith('si', { chains: {}, pools: {}, blend_in: { [PONDER_END]: 0.55 } });
   });
 
-  it('shows on the clip why the avatar did not take its blend', async () => {
-    onTestFinished(ownPonder());
-    vi.spyOn(bridge.avatar.motionOverrides, 'set').mockResolvedValueOnce({
-      applied: { chains: 0, pools: 0, blend_in: 0 },
-      adjusted: [{ kind: 'blend_in', key: PONDER_END, reason: 'unknown_clip' }],
-    });
-    await mount(toast);
-    await toView('思考');
-    await pick(node(PONDER_END));
-    await blendTo('1');
-    await save();
-    expect(inspector().textContent).toContain('角色包中不存在该动作片段');
-    expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('1 项未生效'), expect.objectContaining({ severity: 'warning' }));
-  });
-
-  it('skips a chain in every trigger through its switch, and keeps base chains on', async () => {
-    const set = vi.spyOn(bridge.avatar.motionOverrides, 'set');
-    await mount(toast);
-    await toView('思考');
-    await pick(node(PONDER));
-    const sw = within(inspector()).getByRole('switch', { name: /^所有动作池触发/ });
-    expect(sw.getAttribute('aria-checked')).toBe('true');
-    await click(sw);
-    expect(node(PONDER).dataset.state).toBe('lock');
-    await save();
-    expect(set).toHaveBeenLastCalledWith('si', { chains: { [PONDER]: false }, pools: {}, blend_in: {} });
-    await toView('基础站姿与桥接');
-    await pick(node(TO_RELAX));
-    expect(inspector().textContent).toContain('基础动作，不可关闭');
-    expect(within(inspector()).queryByRole('switch', { name: /^所有动作池触发/ })).toBeNull();
-  });
-
-  it('has no note box, and a save keeps the notes saved before it', async () => {
-    await bridge.avatar.motionOverrides.set('si', { chains: {}, pools: {}, blend_in: {}, notes: { [THINK]: '旧备注' } });
+  it('preserves old notes when disabling a chain and keeps base chains on', async () => {
+    const notes = { [THINK]: '旧备注' };
+    await bridge.avatar.motionOverrides.set('si', { chains: {}, pools: {}, blend_in: {}, notes });
     const set = vi.spyOn(bridge.avatar.motionOverrides, 'set');
     await mount(toast);
     await toView('思考');
     await pick(node(PONDER));
     expect(within(inspector()).queryByRole('textbox', { name: '备注' })).toBeNull();
-    await click(within(inspector()).getByRole('switch', { name: /^所有动作池触发/ }));
+    const sw = within(inspector()).getByRole('switch', { name: /^所有动作池触发/ });
+    expect(sw.getAttribute('aria-checked')).toBe('true');
+    await click(sw);
+    expect(node(PONDER).dataset.state).toBe('lock');
     await save();
     expect(set).toHaveBeenLastCalledWith('si', { chains: { [PONDER]: false }, pools: {}, blend_in: {}, notes: { [THINK]: '旧备注' } });
+    await toView('基础站姿与桥接');
+    await pick(node(TO_RELAX));
+    expect(inspector().textContent).toContain('基础动作，不可关闭');
+    expect(within(inspector()).queryByRole('switch', { name: /^所有动作池触发/ })).toBeNull();
   });
 
   it('locks the blend, the hold and the switch while the avatar is not running', async () => {

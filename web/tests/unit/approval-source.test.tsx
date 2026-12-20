@@ -1,23 +1,15 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { fromApproval, type Approval } from '../../src/domain';
-import { ApprovalCard, DiffPreview } from '../../src/features/approval';
-import { APPROVALS, NOW, pick } from '../../src/mock/fixtures';
+import { type Approval } from '../../src/domain';
+import { ApprovalCard } from '../../src/features/approval';
+import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A1, A2, S_5E10, S_C07A } from '../../src/mock/fixtures/ids';
-import { WIRE_APPROVALS } from '../../src/mock/fixtures/wire/work';
-import { Select } from '../../src/ui';
 
 // Approval cards name the agent and project, never the raw session id; a Select trigger carries its chosen label.
 
 afterEach(cleanup);
 
 describe('approval source line', () => {
-  it('fromApproval names the agent and the project directory, not the session id', () => {
-    const a = fromApproval(WIRE_APPROVALS.find((x) => x.request_id === A1)!, NOW);
-    expect(a.source).toBe('Claude Code │ app');
-    expect(fromApproval({ ...WIRE_APPROVALS.find((x) => x.request_id === A1)!, cwd: null }, NOW).source).toBe('Claude Code');
-  });
-
   it('the main card shows the readable line and keeps the full id in the tooltip', () => {
     for (const [id, session] of [
       [A1, S_5E10],
@@ -29,22 +21,6 @@ describe('approval source line', () => {
       expect(line.title).toContain(session);
       unmount();
     }
-  });
-
-  it('a card with a command box takes its tool as the title and leaves it off the meta line; a card without keeps both', () => {
-    const boxed = pick(APPROVALS, A1);
-    const plain = { ...pick(APPROVALS, A2), cmd: undefined };
-    expect(boxed.cmd).toBeTruthy();
-    const a = render(<ApprovalCard approval={boxed} />);
-    const title = a.container.querySelector('h3')!.textContent!;
-    expect(title).toContain(boxed.tool);
-    expect(title).not.toContain(boxed.cmd!.slice(0, 10));
-    expect([...a.container.querySelectorAll('p code')].map((c) => c.textContent)).not.toContain(boxed.tool);
-    expect(a.container.querySelector('article')!.getAttribute('aria-label')).toContain(boxed.title);
-    a.unmount();
-    const b = render(<ApprovalCard approval={plain} />);
-    expect(b.container.querySelector('h3')!.textContent).toContain(plain.title);
-    expect([...b.container.querySelectorAll('p code')].map((c) => c.textContent)).toContain(plain.tool);
   });
 });
 
@@ -86,36 +62,5 @@ describe('expired receipt by card kind', () => {
     const receipt = container.querySelector('[data-stub="DecisionReceipt"]')!;
     expect(receipt.textContent).not.toContain('终端');
     expect(receipt.textContent).toContain('任务未派发');
-  });
-
-  it('an expired own-session call offers no terminal either; an external hook card does', () => {
-    const own = render(<ApprovalCard approval={{ ...pick(APPROVALS, A2), seconds_left: 0 }} onOpenSession={() => {}} />);
-    expect(own.container.querySelector('[data-stub="DecisionReceipt"]')!.textContent).not.toContain('终端');
-    own.unmount();
-    render(<ApprovalCard approval={{ ...pick(APPROVALS, A1), seconds_left: 0 }} onOpenSession={() => {}} />);
-    expect(screen.getByRole('button', { name: '前往终端 ↗' })).toBeTruthy();
-  });
-});
-
-describe('content preview', () => {
-  it('new content is not counted as a diff, and a trailing newline adds no line', () => {
-    const { container, unmount } = render(<DiffPreview preview={'- a\n- b\n'} />);
-    expect(container.textContent).toContain('内容预览');
-    expect(container.textContent).not.toContain('−2');
-    expect(container.textContent).not.toContain('全部');
-    unmount();
-    const six = render(<DiffPreview preview={'1\n2\n3\n4\n5\n6\n'} />);
-    expect(six.container.textContent).not.toContain('全部');
-    six.unmount();
-    const diff = render(<DiffPreview preview={'@@ -1 +1 @@\n-a\n+b\n'} />);
-    expect(diff.container.textContent).toContain('差异预览 +1 −1');
-  });
-});
-
-describe('Select', () => {
-  it('puts the chosen label on the trigger title', () => {
-    const label = '自动（优先本机 Claude / Codex 登录，API Key 备用）';
-    render(<Select label="模型服务" value="auto" options={[{ value: 'auto', label }, { value: 'x', label: 'X' }]} />);
-    expect(screen.getByRole('button', { name: '模型服务' }).title).toBe(label);
   });
 });

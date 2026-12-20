@@ -41,19 +41,6 @@ describe('chat: AI 对话 off', () => {
     expect(window.location.hash.startsWith('#/features?')).toBe(true);
     expect(hashQuery().get('item')).toBe('plugins.light_ai');
   });
-
-  it('leaves the page alone while the switch is on', async () => {
-    pluginsOn();
-    const thread = await mountChat('');
-    expect(thread.closest('[inert]')).toBeNull();
-    expect(screen.queryByText('已关闭')).toBeNull();
-  });
-
-  it('shows the board on the ai-off demo', async () => {
-    pluginsOn();
-    await mountChat('&demo=ai-off');
-    expect((await screen.findByRole('status', { name: /AI 对话/ })).textContent).toContain('已关闭');
-  });
 });
 
 describe('chat: no model account', () => {

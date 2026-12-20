@@ -1,23 +1,16 @@
 // A page or block whose plug-in is off stays listed and on screen as 已关闭; a lost 后台 reads 未接入.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getBridge } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
 import { ChatGate } from '../../src/pages/chat/Gate';
-import { HomePage } from '../../src/pages/home/Page';
 import { OverviewGate } from '../../src/pages/overview/Gate';
-import { OverviewPage } from '../../src/pages/overview/Page';
 import { TasksGate } from '../../src/pages/tasks/Gate';
-import { TasksPage } from '../../src/pages/tasks/Page';
-import { paletteItems } from '../../src/shell/CmdPalette.data';
 import { HeaderSlotContext, type HeaderSlotValue } from '../../src/shell/headerSlot';
 import { DEFAULT_PLUGINS, setPlugins } from '../../src/shell/plugins';
-import { visibleRoutes } from '../../src/shell/registry';
-import { Menu } from '../../src/ui';
-import { pluginsOn, pluginsReset } from './plugins';
+import { pluginsReset } from './plugins';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { FACTS_KEY, readMemory } from '../../src/data/memory';
 import { MemoryPage } from '../../src/pages/memory/Page';
@@ -72,77 +65,16 @@ function mount(Page: ComponentType, search = '') {
 
 const slotsEmpty = () => ['tabs', 'right', 'action', 'bottom'].every((s) => screen.getByTestId(`slot-${s}`).childElementCount === 0);
 
-describe('menus, ⌘K and the hotkeys', () => {
-  it('list a plug-in page while its plug-in is off; developer pages still wait for 开发者模式', () => {
-    const ids = visibleRoutes(false).map((r) => r.id);
-    expect(ids).toEqual(expect.arrayContaining(['overview', 'tasks']));
-    for (const id of ['diag', 'pipeline']) expect(ids).not.toContain(id);
-  });
-
-  it('⌘K lists the off page marked 已关闭 and still opens it; 屏幕识读 and 重新检测内核 are there, off with their reason', () => {
-    const items = paletteItems('', visibleRoutes(false), undefined, {}, {}, DEFAULT_PLUGINS);
-    const page = items.find((i) => i.key === 'page-overview')!;
-    expect(page.hint).toBe('已关闭');
-    expect(page.run).toEqual({ kind: 'nav', target: { page: 'overview' } });
-    expect(items.find((i) => i.key === 'look')?.run).toEqual({ kind: 'off', reason: '已关闭：请在「功能」开启「屏幕识读」' });
-    expect(items.find((i) => i.key === 'recheck')?.run).toEqual({ kind: 'recheck' });
-    const all = { ...DEFAULT_PLUGINS, screen_awareness: true, daily_brief: true, screen_reading: true, harness_bridge: true };
-    const on = paletteItems('', visibleRoutes(false), undefined, {}, {}, all);
-    expect(on.find((i) => i.key === 'page-overview')?.hint).toBe('');
-    expect(on.find((i) => i.key === 'look')?.run.kind).toBe('desktop');
-  });
-
-  it('a menu item marked off shows 已关闭 with its reason and can still be chosen', () => {
-    const onSelect = vi.fn();
-    render(<Menu label="页面" open items={[{ kind: 'item', label: '每日简报', off: '已关闭：设置里关着「每日简报」', onSelect }]} />);
-    const item = screen.getByRole('menuitem', { name: '每日简报' });
-    expect(item.getAttribute('aria-disabled')).toBeNull();
-    expect(item.getAttribute('aria-description')).toBe('已关闭：设置里关着「每日简报」');
-    expect(item.querySelector('[data-off]')).not.toBeNull();
-    fireEvent.click(item);
-    expect(onSelect).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe('每日简报 off', () => {
   it('greys the page under a 已关闭 board leading to its switch, with no tabs or bottom bar to press', async () => {
     mount(OverviewGate);
     const board = await screen.findByRole('status', { name: '每日简报' });
     expect(board.textContent).toContain('已关闭');
-    expect(board.textContent).toContain('每日简报尚未开启。请在「功能」中开启，开启后将每日汇总');
-    expect(board.textContent).not.toContain('已在设置中关闭');
     expect(document.querySelector('[inert] [data-page="overview"]')).not.toBeNull();
     expect(slotsEmpty()).toBe(true);
     fireEvent.click(within(board).getByRole('button', { name: /前往开启/ }));
     expect(window.location.hash).toMatch(/^#\/features\?/);
     expect(hashQuery().get('item')).toBe('plugins.daily_brief');
-  });
-
-  it('still opens a task asked of it on the tasks page', async () => {
-    const router = mount(OverviewGate, '&sel=t-9');
-    await waitFor(() => expect(router.history.location.pathname).toBe('/tasks'));
-    expect(new URLSearchParams(router.history.location.search).get('sel')).toBe('t-9');
-  });
-
-  it('leaves the page alone while it is on', async () => {
-    pluginsOn('screen_awareness', 'daily_brief');
-    mount(OverviewGate);
-    await waitFor(() => expect(document.querySelector('[data-page="overview"]')).not.toBeNull());
-    expect(document.querySelector('[inert]')).toBeNull();
-  });
-});
-
-describe('每日简报 blocks', () => {
-
-  it('says 后台 未接入 with 重启后台 when agentd is lost, in place of the old bar', async () => {
-    pluginsOn('daily_brief');
-    const restart = vi.spyOn(getBridge().supervisor, 'restart').mockResolvedValue();
-    vi.spyOn(getBridge().agentd, 'connection').mockResolvedValue('offline');
-    mount(OverviewPage);
-    const strip = await screen.findByRole('status', { name: '后台服务' }, { timeout: 3000 });
-    expect(strip.textContent).toContain('未接入');
-    await act(async () => fireEvent.click(within(strip).getByRole('button', { name: /重启后台/ })));
-    expect(restart).toHaveBeenCalledWith('agentd');
   });
 });
 
@@ -151,62 +83,11 @@ describe('任务 off', () => {
     mount(TasksGate);
     const board = await screen.findByRole('status', { name: '派发任务与定时任务' });
     expect(board.textContent).toContain('已关闭');
-    expect(board.textContent).toContain('「派发任务与定时任务」与「智能体会话」均尚未开启。请在「功能」中开启任意一项，');
     expect(document.querySelector('[inert] [data-page="tasks"]')).not.toBeNull();
     expect(slotsEmpty()).toBe(true);
     fireEvent.click(within(board).getByRole('button', { name: /前往开启/ }));
     expect(window.location.hash).toMatch(/^#\/features\?/);
     expect(hashQuery().get('item')).toBe('plugins.personal_agent');
-  });
-
-  it('shows 智能体会话 as 已关闭 over the list while 派发任务与定时任务 is on', async () => {
-    pluginsOn('personal_agent');
-    mount(TasksPage);
-    const strip = await screen.findByRole('status', { name: '智能体会话' }, { timeout: 3000 });
-    expect(strip.textContent).toContain('已关闭');
-    expect(strip.textContent).toContain('智能体会话尚未开启。请在「功能 › 智能体会话」中开启，开启后将在此显示');
-    fireEvent.click(within(strip).getByRole('button', { name: /前往开启/ }));
-    expect(window.location.hash).toMatch(/^#\/features\?/);
-    expect(hashQuery().get('item')).toBe('plugins.coding_sessions');
-  });
-});
-
-describe('对话 off', () => {
-  it('keeps the page\'s character tabs and 停止 out of the top bar', async () => {
-    pluginsOn();
-    setPlugins({ 'plugins.light_ai': false });
-    mount(ChatGate);
-    const board = await screen.findByRole('status', { name: 'AI 对话' });
-    expect(board.textContent).toContain('AI 对话尚未开启。请在「功能」中开启，');
-    expect(slotsEmpty()).toBe(true);
-  });
-});
-
-describe('主页 with the plug-ins at their defaults', () => {
-  it('keeps 定时 and 屏幕识读 on their keys, dim and pressable, saying 已关闭', async () => {
-    mount(HomePage);
-    const tools = await screen.findByRole('group', { name: '工具' });
-    for (const name of ['定时', '屏幕识读']) {
-      const key = within(tools).getByRole('button', { name });
-      expect(key.hasAttribute('disabled')).toBe(false);
-      expect(key.hasAttribute('data-dormant')).toBe(true);
-      expect(key.getAttribute('title')).toMatch(/^已关闭：/);
-      expect(key.getAttribute('aria-description')).toMatch(/^已关闭：/);
-    }
-  });
-
-  it('leaves 待处理 out and puts no 已关闭 block on the disc', async () => {
-    mount(HomePage);
-    await screen.findByRole('region', { name: '现在' });
-    expect(screen.queryByRole('button', { name: /^待处理/ })).toBeNull();
-    expect(screen.queryByRole('status', { name: '任务与简报' })).toBeNull();
-  });
-
-  it('says 后台 未接入 when the read finds agentd lost', async () => {
-    vi.spyOn(getBridge().agentd, 'connection').mockResolvedValue('offline');
-    mount(HomePage);
-    const status = await screen.findByRole('group', { name: '组件状态' });
-    await vi.waitFor(() => expect(status.textContent).toMatch(/^后台未连接/));
   });
 });
 

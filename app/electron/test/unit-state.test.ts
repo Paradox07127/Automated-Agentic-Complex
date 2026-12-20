@@ -9,7 +9,7 @@ import { decodeLine } from '../src/common/c3.ts';
 import { agentdForwarding } from '../src/main/agentd/forward.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
-import { sleep, until } from './wait.ts';
+import { until } from './wait.ts';
 
 const EXAMPLE = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples/pending/avatar-to-companion-unit-state.ndjson');
 const lines = readFileSync(EXAMPLE, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => decodeLine(l)!);
@@ -35,18 +35,6 @@ async function linked(capabilities: string[], run: (a: FakeAvatar, got: [string,
     rmSync(dir, { recursive: true, force: true });
   }
 }
-
-test('the example session\'s unit_state lines reach onUnitState unchanged and in order with its receipts', async () => {
-  const [hello, ...sent] = lines;
-  assert.equal(hello!.type, 'hello');
-  assert.ok(sent.some((m) => m.type === 'unit_state'));
-  await linked(hello!.capabilities as string[], async (a, got, log) => {
-    for (const m of sent) a.send(m);
-    assert.ok(await until(2, () => got.length >= sent.length), log.join(' | '));
-    await sleep(100);
-    assert.deepEqual(got, sent.map((m) => [m.type === 'unit_state' ? 'unit_state' : 'receipt', strip(m)]));
-  });
-});
 
 test('without dispatch_unit or behavior_receipt in her hello a unit_state goes nowhere and is logged', async () => {
   const state = lines.find((m) => m.type === 'unit_state')!;

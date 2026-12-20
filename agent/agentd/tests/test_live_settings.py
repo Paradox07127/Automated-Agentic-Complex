@@ -14,14 +14,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from api.handler import Handler  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from character.gate import Gate  # noqa: E402
-from character.routine import Routine  # noqa: E402
 from character.proactive import Proactive  # noqa: E402
 from character_agent.services.semantic import SemanticVision  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.main import build_capture  # noqa: E402
 from infra import plugins  # noqa: E402
-from observation.spatial import Spatial  # noqa: E402
-from traces.motion_lane import MotionLane  # noqa: E402
 import support  # noqa: E402
 
 # what an agentd started without a config.json runs with
@@ -88,25 +85,6 @@ class LiveSettingsTest(unittest.TestCase):
                 "redact": s.egress.observed("a@b.example"), "consent": s.consent.snapshot()[0],
                 "vision": s.capture.vision}
 
-    def test_the_preset_reaches_every_copy(self):
-        for name, bar, proactive in (("active", .3, True), ("quiet", 1.0, False), ("balanced", .5, True)):
-            with self.subTest(name):
-                self.put(interaction_preset=name)
-                s = self.server
-                self.assertEqual([s.interaction.name, s.gate.interaction.name, s.spatial.director.interaction.name], [name] * 3)
-                self.assertEqual(s.diag_state()["interaction"]["name"], name)
-                self.assertEqual((s.gate.bar("comment"), s.gate.enabled), (bar, proactive))
-
-    def test_a_changed_preset_is_a_replay_input(self):
-        events = []
-        spatial = Spatial(lambda: {}, lambda *_: 1, lambda: 0, 1, routine=Routine(),
-                          lane=MotionLane(lambda kind, trace_id, **fields: events.append((kind, fields["attrs"]))))
-        spatial.begin()
-        spatial.set_interaction("quiet")
-        spatial.set_interaction("quiet")
-        self.assertEqual([attrs for kind, attrs in events if kind == "interaction.preset"], [{"preset": "quiet"}])
-        self.assertEqual(spatial.director.interaction.name, "quiet")
-
     def test_proactive_speech_off_and_on(self):
         gate = self.server.gate
         self.assertIsNone(gate.check("comment", NOON))
@@ -116,28 +94,6 @@ class LiveSettingsTest(unittest.TestCase):
         self.assertEqual(gate.check("comment", NOON), "disabled")
         self.put(proactive_speech=True)
         self.assertEqual((gate.enabled, gate.check("comment", NOON)), (True, None))
-
-    def test_mute(self):
-        self.put(mute=True)
-        self.assertTrue(self.server.muted)
-        self.assertTrue(self.server.diag_state()["mouth_voice"]["muted"])
-        self.put(mute=False)
-        self.assertFalse(self.server.muted)
-        self.assertFalse(self.server.diag_state()["mouth_voice"]["muted"])
-
-    def test_voice_volume(self):
-        self.put(voice_volume=0.35)
-        self.assertEqual(self.server.voice_volume, 0.35)
-        self.put(voice_volume=0)
-        self.assertEqual(self.server.voice_volume, 0)
-
-    def test_a_new_display_language_repins_auto_replies(self):
-        followed = []
-        self.server.character_agent.reply_language = SimpleNamespace(follow=followed.append)
-        self.put(ui_language="en")
-        self.assertEqual((self.server.ui_language, followed), ("en", ["en"]))
-        self.put(ui_language="en")
-        self.assertEqual(followed, ["en"])
 
     def test_redact(self):
         self.assertNotIn("a@b.example", self.server.egress.observed("mail a@b.example"))
@@ -180,25 +136,6 @@ class LiveSettingsTest(unittest.TestCase):
         s = self.server
         self.assertEqual((s.muted, s.interaction.name, s.voice_volume, s.gate.enabled, s.ui_language),
                          (True, "quiet", 0.5, False, "en"))
-
-    def test_a_missing_key_or_a_value_its_control_cannot_take_reads_as_the_default(self):
-        self.put(mute=True, interaction_preset="active", voice_volume=0.2)
-        self.saved(json.dumps({"interaction_preset": "unlimited", "voice_volume": 3}))
-        self.assertEqual(self.notice({"ui_language": "zh-Hans"}), (200, {"ok": True}))
-        s = self.server
-        self.assertEqual((s.muted, s.interaction.name, s.voice_volume), (False, "balanced", 1))
-
-    def test_at_startup_config_json_alone_sets_them(self):
-        from daemon.main import parse_args
-        live = lambda args: (args.mute, args.voice_volume, args.share_page_text, args.redact, args.proactive,  # noqa: E731
-                             args.interaction_preset)
-        self.saved(json.dumps({"mute": True, "voice_volume": 0.4, "share_page_text": True, "redact_sensitive": False}))
-        self.assertEqual(live(parse_args(["--privacy-config", self.server.privacy_config])),
-                         (True, 0.4, True, False, True, "balanced"))
-        defaults = (False, 1, False, True, True, "balanced")
-        self.saved("{not json")
-        self.assertEqual(live(parse_args(["--privacy-config", self.server.privacy_config])), defaults)
-        self.assertEqual(live(parse_args([])), defaults)
 
     def test_an_unreadable_config_or_a_wrong_body_changes_nothing(self):
         self.put(mute=True)

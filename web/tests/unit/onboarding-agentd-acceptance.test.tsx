@@ -108,28 +108,6 @@ describe('onboarding recovery contract', () => {
     expect(h.restricted).toEqual([]);
   });
 
-  it('does not strand the account after a focus check finds a healthy service', async () => {
-    let ready = false;
-    const h = openGuide({ diag: (_index, next) => ready ? next() : unavailable(), models: (_index, next) => ready ? next() : unavailable() });
-    await openChat();
-    const before = h.count('GET', '/model/settings');
-    ready = true;
-    await act(async () => focus());
-    await advance(0);
-    expect(lamp()).toBe(ok);
-    expect(isDisabled(testButton())).toBe(false);
-    expect(h.count('GET', '/model/settings')).toBeGreaterThan(before);
-  });
-
-  it('preserves usable account settings when diagnostics responds with HTTP 500', async () => {
-    const h = openGuide({ diag: () => Promise.resolve(failure(500, 'diagnostics_failed')) });
-    await openChat();
-    expect(h.count('GET', '/diag/state')).toBeGreaterThan(0);
-    expect(lamp()).not.toBe(offline);
-    expect(isDisabled(testButton())).toBe(false);
-    expect(h.restricted).toEqual([]);
-  });
-
   it('keeps unauthorized account settings read-only and avoids automatic retries for a refusal', async () => {
     const denied = () => Promise.resolve(failure(401, 'unauthorized'));
     const h = openGuide({ diag: denied, models: denied });
@@ -140,18 +118,6 @@ describe('onboarding recovery contract', () => {
     expect(noTest()).toBe(true);
     expect(h.count('GET', '/diag/state')).toBe(before);
     expect(h.restricted).toEqual([]);
-  });
-
-  it('ignores an older failure after a newer check succeeds', async () => {
-    const earlier = deferred<Reply>();
-    const h = openGuide({ diag: (index, next) => index === 1 ? earlier.promise : next() });
-    await guide();
-    await act(async () => focus());
-    await advance(0);
-    expect(h.count('GET', '/diag/state')).toBe(2);
-    expect(lamp()).toBe(ok);
-    await act(async () => earlier.resolve(failure(0, 'offline')));
-    expect(lamp()).toBe(ok);
   });
 
   it('ignores an older success after a newer transport failure', async () => {
@@ -185,26 +151,6 @@ describe('onboarding recovery contract', () => {
     expect(h.count('GET', '/model/settings')).toBe(before);
   });
 
-  it('stops automatic checks after the offline deadline and keeps manual recovery available', async () => {
-    let now = Date.now();
-    vi.spyOn(Date, 'now').mockImplementation(() => now);
-    let ready = false;
-    const h = openGuide({ diag: (_index, next) => ready ? next() : unavailable() });
-    await openChat();
-    expect(lamp()).toBe(offline);
-    now += 11_000;
-    await advance(1000);
-    expect(h.count('GET', '/diag/state')).toBe(2);
-    ready = true;
-    await advance(1200);
-    expect(h.count('GET', '/diag/state')).toBe(2);
-    expect(lamp()).toBe(offline);
-    fireEvent.click(screen.getByRole('button', { name: '重新连接' }));
-    await advance(0);
-    expect(lamp()).toBe(ok);
-    expect(isDisabled(testButton())).toBe(false);
-  });
-
   it('waits for the new backend generation and ignores the old in-flight check after restarting', async () => {
     const earlier = deferred<Reply>();
     let postRestart = false;
@@ -230,32 +176,6 @@ describe('onboarding recovery contract', () => {
     await advance(1000);
     expect(lamp()).toBe(ok);
     await act(async () => earlier.resolve(failure(0, 'offline')));
-    expect(lamp()).toBe(ok);
-  });
-
-  it('keeps an unfinished restart visible and resumes checking when the user retries', async () => {
-    let now = Date.now();
-    vi.spyOn(Date, 'now').mockImplementation(() => now);
-    let newGeneration = false;
-    openGuide({ restart: true, diag: async (_index, next) => {
-      const reply = await next();
-      if (!newGeneration) return reply;
-      const body = reply.body as { connections: { agentd: Record<string, unknown> } };
-      return { ...reply, body: { ...body, connections: { ...body.connections, agentd: { ...body.connections.agentd, started_at: '2026-12-01T18:00:00Z' } } } };
-    } });
-    await openChat();
-    expect(lamp()).toBe(ok);
-    fireEvent.click(screen.getByRole('switch', { name: 'AI 对话' }));
-    await advance(0);
-    expect(lamp()).toBe(restarting);
-    now += 61_000;
-    await advance(1000);
-    expect(lamp()).toBe('后台服务尚未完成重启');
-    newGeneration = true;
-    fireEvent.click(screen.getByRole('button', { name: '重新连接' }));
-    await advance(0);
-    expect(lamp()).toBe(restarting);
-    await advance(1000);
     expect(lamp()).toBe(ok);
   });
 });

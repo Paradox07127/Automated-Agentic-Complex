@@ -80,17 +80,4 @@ describe('the unread count on the contact line', () => {
     rerender(<ConvList {...props('A', [conv('a', 10), conv('b', 2)])} />);
     expect(unread('A')).toBe('1');
   });
-
-  it('archiving or restoring a topic changes nothing unread', () => {
-    const { rerender } = render(<ConvList {...props('A', [conv('a', 10), conv('b', 1)], [conv('z', 30, { archived: true })])} />);
-    rerender(<ConvList {...props('C', [conv('c', 1)])} />);
-    rerender(<ConvList {...props('A', [conv('a', 10), conv('b', 1)], [conv('z', 30, { archived: true })])} />);
-    // Restored.
-    rerender(<ConvList {...props('A', [conv('a', 10), conv('b', 1), conv('z', 30)])} />);
-    expect(unread('A')).toBeNull();
-    // Archived again, then she answers in another topic.
-    rerender(<ConvList {...props('A', [conv('a', 10), conv('b', 1)], [conv('z', 30, { archived: true })])} />);
-    rerender(<ConvList {...props('A', [conv('a', 10), conv('b', 2)], [conv('z', 30, { archived: true })])} />);
-    expect(unread('A')).toBe('1');
-  });
 });

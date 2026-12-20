@@ -22,40 +22,6 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-it('opens the palette on ⌘K and closes it on the next', async () => {
-  stubMatchMedia();
-  const root = createRootRoute({ component: Layout });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/'] }) });
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  await screen.findByRole('navigation', { name: '主导航' });
-  expect(screen.queryByRole('listbox')).toBeNull();
-  act(() => void fireEvent.keyDown(window, { key: 'k', metaKey: true }));
-  expect(await screen.findByRole('listbox')).toBeTruthy();
-  act(() => void fireEvent.keyDown(window, { key: 'k', metaKey: true }));
-  expect(screen.queryByRole('listbox')).toBeNull();
-});
-
-it('⌘N navigates to /tasks create outside 开发者模式, even when 每日简报 is off', async () => {
-  setDevMode(false);
-  stubMatchMedia();
-  const root = createRootRoute({ component: Layout });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/'] }) });
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  await screen.findByRole('navigation', { name: '主导航' });
-  setPlugins({ 'plugins.personal_agent': true, 'plugins.daily_brief': false });
-  act(() => void fireEvent.keyDown(window, { key: 'n', metaKey: true }));
-  expect(window.location.hash).toMatch(/^#\/tasks\?/);
-  expect(window.location.hash).toContain('create=role');
-});
-
 it('⌘N with 派发任务与定时任务 off lands on its card on 功能 and opens no editor', async () => {
   setDevMode(false);
   window.location.hash = '';

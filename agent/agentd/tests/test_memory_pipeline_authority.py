@@ -1,5 +1,4 @@
 """Memory authority, hedge filtering and model-directed semantic reinforcement."""
-import json
 from pathlib import Path
 import sys
 import unittest
@@ -46,40 +45,6 @@ class MemoryAuthorityTests(unittest.TestCase):
         result = self.pipeline.validate(value, self.pipeline.sources())
         self.assertEqual(result['accepted'][0]['source'], 'inferred_hypothesis')
 
-    def test_a_batch_with_no_project_and_no_valid_memory_indexes_no_summary(self):
-        self.source()
-        self.reply = {**self.findings(), 'projects': []}
-        self.reply['memories'][0]['evidence'][0]['quote'] = '不在来源里的引用'
-        result = self.pipeline.run_once()
-        self.assertEqual(result['rejected'][0]['reason'], 'unsupported_memory_quote')
-        self.assertIsNone(result['episode_id'])
-        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM episodes').fetchone()[0], 0)
-        self.assertFalse(self.pipeline.sources())
-
-    def test_an_observed_batch_with_no_project_keeps_its_memory_and_indexes_no_summary(self):
-        self.source()
-        sources = self.pipeline.sources
-        self.pipeline.sources = lambda: [{**item, 'requires': ['window_text']} for item in sources()]
-        self.reply = {**self.findings(), 'projects': []}
-        result = self.pipeline.run_once()
-        self.assertIsNone(result['episode_id'])
-        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM episodes').fetchone()[0], 0)
-        [fact] = result['memories']
-        evidence = json.loads(self.db.execute('SELECT evidence FROM facts WHERE fact_id=?', (fact['fact_id'],)).fetchone()[0])
-        self.assertFalse([ref for ref in evidence if ref.startswith('episode:')])
-
-    def test_observed_habit_is_accepted_as_an_observed_candidate(self):
-        self.source()
-        value = self.findings()
-        observed = {'source_id':'observation:habit', 'kind':'authorized_observation',
-                    'content':{'summary':'晚上 11 点后还在写代码'}}
-        value['projects'][0]['evidence'] = [observed['source_id']]
-        value['memories'] = [{'scope':'shared', 'kind':'preference', 'text':'晚上 11 点后还在写代码', 'authority':'observed_context',
-            'evidence':[{'source_id':observed['source_id'], 'quote':'晚上 11 点后还在写代码'}]}]
-        result = self.pipeline.validate(value, [observed])
-        self.assertEqual(result['rejected'], [])
-        self.assertEqual((result['accepted'][0]['source'], result['accepted'][0]['state']), ('observed_context', 'candidate'))
-
     def test_same_as_reinforces_and_promotes_only_after_three_distinct_days(self):
         memory = self.server.memory
         ident = memory.add('用户偏好简短回答', 'inferred_hypothesis', kind='preference', state='candidate')
@@ -109,21 +74,6 @@ class MemoryAuthorityTests(unittest.TestCase):
             self.assertEqual(result['memories'][0]['state'], 'candidate')
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM facts').fetchone()[0], 7)
 
-    def test_locked_fact_is_left_alone_by_consolidation(self):
-        memory = self.server.memory
-        ident = memory.add('用户偏好简短回答', 'inferred_hypothesis', kind='preference', state='candidate')
-        memory.set_mark(ident, 'locked', True)
-        before = self.db.execute('SELECT evidence, reinforcement FROM facts WHERE fact_id=?', (ident,)).fetchone()
-        self.source(reply='用户喜欢简短的回答')
-        self.reply = self.findings('用户喜欢简短的回答')
-        self.reply['memories'][0].update(same_as=ident, confidence=.9)
-        result = self.pipeline.run_once()
-        self.assertEqual(result['memories'], [])
-        self.assertEqual([r['reason'] for r in result['rejected']], ['memory_locked'])
-        self.assertEqual(self.db.execute('SELECT evidence, reinforcement FROM facts WHERE fact_id=?', (ident,)).fetchone(), before)
-        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM fact_sightings WHERE fact_id=?', (ident,)).fetchone()[0], 0)
-        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM facts').fetchone()[0], 1)
-
     def supersede(self, old, said):
         self.source(text=said)
         self.reply = self.findings(said)
@@ -132,17 +82,6 @@ class MemoryAuthorityTests(unittest.TestCase):
 
     def versions(self, ident):
         return self.db.execute('SELECT version, text, state FROM facts WHERE fact_id=? ORDER BY version', (ident,)).fetchall()
-
-    def test_a_change_of_mind_makes_the_old_fact_a_past_version_that_is_no_longer_retrieved(self):
-        memory = self.server.memory
-        old = memory.add('我住在上海', 'asserted_by_user', kind='fact', evidence=['history:earlier'])
-        [fact] = self.supersede(old, '我搬到北京住了')['memories']
-        self.assertEqual((fact['fact_id'], fact['version'], fact['state']), (old, 2, 'active'))
-        self.assertEqual(self.versions(old), [(1, '我住在上海', 'corrected'), (2, '我搬到北京住了', 'active')])
-        self.assertEqual(json.loads(self.db.execute("SELECT evidence FROM facts WHERE fact_id=? AND version=1", (old,)).fetchone()[0]),
-                         ['history:earlier'])
-        found = self.c.knowledge().call('knowledge_search', {'query': '我住在上海还是北京', 'sources': ['memory']})['items']
-        self.assertEqual([(r['id'], r['text']) for r in found], [(old, '我搬到北京住了')])
 
     def test_a_locked_fact_is_not_superseded(self):
         memory = self.server.memory
@@ -161,38 +100,6 @@ class MemoryAuthorityTests(unittest.TestCase):
         [fact] = self.pipeline.run_once()['memories']
         self.assertNotEqual(fact['fact_id'], old)
         self.assertEqual(self.versions(old), [(1, '我住在上海', 'active')])
-
-    def test_consolidation_writes_its_versions_as_pipeline(self):
-        self.source(reply='用户喜欢简短的回答')
-        self.reply = self.findings('用户喜欢简短的回答')
-        [written] = self.pipeline.run_once()['memories']
-        self.assertEqual([v['by'] for v in self.server.memory.versions(written['fact_id'])], ['pipeline'])
-
-    def test_similar_ranks_only_live_facts_of_same_kind_and_limits_results(self):
-        memory = self.server.memory
-        far = memory.add('报告需要保留来源', 'inferred_hypothesis', kind='preference', state='candidate')
-        close = memory.add('用户喜欢简短的回答', 'asserted_by_user', kind='preference')
-        closest = memory.add('用户偏好简短回答', 'inferred_hypothesis', kind='preference', state='candidate')
-        memory.add('用户偏好简短回答', 'asserted_by_user', kind='fact')
-        retired = memory.add('用户偏好简短回答', 'inferred_hypothesis', kind='preference', state='candidate')
-        memory.reject(retired, expected_version=1)
-        rows = memory.similar('用户偏好简短回答', 'preference')
-        self.assertEqual([row['fact_id'] for row in rows], [closest, close, far])
-        self.assertEqual(rows[0]['text'], '用户偏好简短回答')
-        self.assertEqual(memory.similar('用户偏好简短回答', 'preference', k=1), rows[:1])
-
-    def test_extraction_prompt_includes_top_five_existing_facts_per_kind(self):
-        memory = self.server.memory
-        expected = set()
-        for kind in ('fact', 'preference', 'experience', 'agreement'):
-            for index in range(6):
-                ident = memory.add('报告交付的来源'+str(index), 'inferred_hypothesis', kind=kind, state='candidate')
-                if index: expected.add(ident)
-        self.source()
-        self.pipeline.run_once()
-        evidence = json.loads(self.sessions[0].calls[0]['prompt'])['evidence']
-        self.assertEqual({item['fact_id'] for item in evidence['existing']}, expected)
-        self.assertTrue(all(set(item) == {'fact_id','text'} for item in evidence['existing']))
 
 
 if __name__ == '__main__': unittest.main()

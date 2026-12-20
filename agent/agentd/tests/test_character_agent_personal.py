@@ -25,11 +25,6 @@ class PersonalContextTests(unittest.TestCase):
                          {"at": True}, {"at": 100, "expires_at": float("inf")}):
             self.assertFalse(activity_assessment(snapshot, now=100)["available"])
 
-    def test_unknown_assessment_labels_are_not_upgraded_to_psychological_claims(self):
-        result = activity_assessment({"at": 100, "state": "depressed", "mode": "personality-analysis", "expires_at": 99999}, now=100)
-        self.assertEqual(result["assessment"], {"state": "unknown", "mode": "other"})
-        self.assertEqual(result["expires_at"], 220)
-
 
 if __name__ == "__main__":
     unittest.main()

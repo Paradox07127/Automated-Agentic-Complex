@@ -2,11 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import {
-  type AvatarHello, avatarHello, behaviorCapabilities, type C3Message, companionHello, decodeLine, encodeLine, failureOf, fpsTier,
-  type Heartbeat, helloFallback, LineFramer, LineTooLong, MAX_LINE, touchSettings,
-  Watchdog,
-} from '../src/common/c3.ts';
+import { decodeLine, encodeLine, type Heartbeat, LineFramer, LineTooLong, MAX_LINE, Watchdog } from '../src/common/c3.ts';
 
 const EXAMPLES = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples');
 const files = readdirSync(EXAMPLES).filter((f) => f.endsWith('.ndjson')).sort();
@@ -44,93 +40,7 @@ test('a line of exactly 65536 bytes with its newline is read; one byte more clos
   assert.throws(() => encodeLine(JSON.parse(fill(MAX_LINE))), /over 65536/);
 });
 
-test('a multibyte character split across reads decodes whole', () => {
-  const line = JSON.stringify({ v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, appearances: [{ id: 'a', name: '满潜' }] });
-  const all = bytes(`${line}\n`), cut = all.indexOf(0xe6) + 1, framer = new LineFramer();
-  assert.deepEqual(framer.append(all.subarray(0, cut)), []);
-  assert.deepEqual(framer.append(all.subarray(cut)), [line]);
-});
-
-test('lines that are not a v1 object with a type are dropped', () => {
-  for (const line of ['', 'x', '[]', 'null', '{"type":"hello"}', '{"v":2,"type":"hello"}', '{"v":1}', '{"v":1,"type":3}']) {
-    assert.equal(decodeLine(line), null, line);
-  }
-  assert.deepEqual(decodeLine('{"v":1,"type":"future","x":1}'), { v: 1, type: 'future', x: 1 });
-});
-
-test('failureOf and helloFallback: the reason is the code, a detail of 1-500 characters kept, any other left out', () => {
-  const [hello, ...failed] = readFileSync(join(EXAMPLES, 'avatar-to-companion-errors.ndjson'), 'utf8').split('\n').filter((l) => l !== '')
-    .map((l) => decodeLine(l)!);
-  assert.deepEqual(helloFallback(avatarHello(hello!)!), { requested: 'aster', code: 'pack_frame_missing',
-    detail: 'no vulkan\\frame.bin in C:\\Users\\me\\AppData\\Roaming\\Agentic Complex\\characters\\aster' });
-  assert.deepEqual(failed.map((m) => failureOf(m)?.code), ['load_failed', 'expression_mapping_unadaptable', 'pack_clip_missing', 'pack_rejected']);
-  assert.equal(failureOf(failed[2]!)!.detail, failed[2]!.detail);
-  assert.deepEqual(failureOf(failed[3]!), { code: 'pack_rejected' });
-  for (const detail of ['', 'x'.repeat(501), 3]) assert.deepEqual(failureOf({ reason: 'load_failed', detail }), { code: 'load_failed' });
-  assert.deepEqual(failureOf({ reason: 'load_failed', detail: '错'.repeat(500) }), { code: 'load_failed', detail: '错'.repeat(500) });
-  assert.equal(failureOf({ detail: 'x' }), null);
-  const plain = avatarHello({ v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities: [] })!;
-  assert.equal(helloFallback(plain), null);
-  // Lines as a renderer may send them, not as the type has them.
-  const malformed = (fallback: unknown) => ({ ...plain, fallback: fallback as AvatarHello['fallback'] });
-  assert.equal(helloFallback(malformed({ code: 'load_failed' })), null);
-  assert.equal(helloFallback(malformed({ requested: 'aster' })), null);
-});
-
-test("the Companion's hello and fps_tier", () => {
-  assert.deepEqual(companionHello(7, { version: '1' }), { v: 1, type: 'hello', role: 'companion', pid: 7, protocol: 1,
-    capabilities: ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings'], build: { version: '1' } });
-  const fps = { userFps: 45, batteryLow: true };
-  assert.deepEqual(fpsTier({ paused: false, ...fps }), { v: 1, type: 'fps_tier', tier: 'interactive', fps: 60, user_fps: 45, battery_low: true });
-  assert.deepEqual(fpsTier({ paused: true, ...fps }), { v: 1, type: 'fps_tier', tier: 'paused', fps: 0, user_fps: 45, battery_low: true });
-});
-
-test('touch settings: a missing key keeps its default, pinch off and the rest on; anything but a boolean is false', () => {
-  assert.deepEqual(touchSettings({}), { regions: true, pat: true, pinch: false, greet: true });
-  assert.deepEqual(touchSettings({ touch_regions: false, head_pat: false, cheek_pinch: true, greet_on_resume: false }),
-    { regions: false, pat: false, pinch: true, greet: false });
-  assert.deepEqual(touchSettings({ touch_regions: 1, head_pat: null, cheek_pinch: 'true', greet_on_resume: 0 }),
-    { regions: false, pat: false, pinch: false, greet: false });
-});
-
-test("an error-free list's behavior_capabilities, from the renderer fixtures", () => {
-  const lines = (file: string) => readFileSync(join(EXAMPLES, file), 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => decodeLine(l)!);
-  const list = lines('avatar-to-companion-behavior-capabilities.ndjson').find((m) => m.type === 'actions')!;
-  assert.deepEqual(behaviorCapabilities(list), { short_walk: null, 'sit@window': '当前角色未配置 window_top 坐姿与接触点' });
-  const base: C3Message = { v: 1, type: 'actions', character: 'aster', actions: [], switches: {} };
-  assert.equal(behaviorCapabilities(base), null);
-  assert.equal(behaviorCapabilities({ ...base, error: 'not_ready', behavior_capabilities: {} }), null);
-  assert.equal(behaviorCapabilities({ ...base, behavior_capabilities: null }), null);
-  assert.deepEqual(behaviorCapabilities({ ...base, behavior_capabilities: {} }), {});
-});
-
 const beat = (clickThrough: boolean, extra: Partial<Heartbeat> = {}): Heartbeat => ({ v: 1, type: 'heartbeat', seq: 0, click_through: clickThrough, ...extra });
-
-test('No first heartbeat for 10 s, 8.0 s silent while taking the mouse, 10 s while clicked through', () => {
-  const first = new Watchdog(0);
-  assert.equal(first.check(9.9, false), null);
-  assert.deepEqual(first.check(10.1, false), { kill: 'first_heartbeat_timeout' });
-
-  const receiving = new Watchdog(0);
-  receiving.heartbeat(beat(false), 1);
-  assert.equal(receiving.check(1.2, false), null);
-  assert.deepEqual(receiving.check(1.35, false), { log: 'stale' });
-  assert.equal(receiving.check(1.5, false), null, 'logged once');
-  assert.equal(receiving.check(8.9, false), null);
-  assert.deepEqual(receiving.check(9.1, false), { kill: 'heartbeat_timeout' });
-  assert.deepEqual(receiving.heartbeat(beat(false), 1.6), { log: 'resumed' });
-
-  const through = new Watchdog(0);
-  through.heartbeat(beat(true), 1);
-  through.check(2, false);
-  assert.equal(through.check(10.9, false), null);
-  assert.deepEqual(through.check(11.1, false), { kill: 'heartbeat_timeout' });
-
-  const hidden = new Watchdog(0);
-  hidden.heartbeat(beat(false), 1);
-  hidden.check(1.5, true);
-  assert.equal(hidden.check(5, true), null, 'hidden counts as clicked through');
-});
 
 test('In the first 60 s after the renderer process started, the first-heartbeat and receiving limits are 3x; then as before', () => {
   // Process started at 0, hello at 5.

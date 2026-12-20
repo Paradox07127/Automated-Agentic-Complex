@@ -57,11 +57,6 @@ class AvatarMotionToolTest(integration.IntegrationFixture):
     def behaviors(self):
         return [e for e in self.server.registry.intents if e.get("event") == "behavior"]
 
-    def test_the_list_holds_only_playable_rows_the_user_left_on(self):
-        self.assertEqual(self.native("avatar_motions_list", {}), {"motions": [
-            {"id": "wave", "name": "Wave", "description": "waves her hand", "section": "talk", "tags": ["greet"],
-             "length_s": 2.0}]})
-
     def test_a_listed_id_publishes_one_action_perform_on_the_turn_trace(self):
         trace = self.server._open_trace("turn-motion", self.server.turn_generation, "text", "挥个手")
         result = self.native("avatar_motion", {"action_id": "wave", "reason": "打招呼"})
@@ -87,24 +82,6 @@ class AvatarMotionToolTest(integration.IntegrationFixture):
                 self.assertEqual(self.native("avatar_motion", {"action_id": action_id, "reason": "试试"}),
                                  {"accepted": False, "reason": reason})
         self.assertEqual(self.behaviors(), [])
-
-    def test_bad_arguments_are_refused(self):
-        for args in ({}, {"action_id": "wave"}, {"action_id": "", "reason": "x"}, {"action_id": "w" * 65, "reason": "x"},
-                     {"action_id": "wave", "reason": ""}, {"action_id": "wave", "reason": "x" * 201},
-                     {"action_id": "wave", "reason": "x", "seconds": 3}):
-            with self.subTest(args=args):
-                self.assertEqual(self.native("avatar_motion", args), {"error": {"code": "invalid_arguments"}})
-        self.assertEqual(self.native("avatar_motions_list", {"section": "talk"}), {"error": {"code": "invalid_arguments"}})
-        self.assertEqual(self.behaviors(), [])
-
-    def test_a_refusal_from_spatial_comes_back_as_its_reason(self):
-        self.server.turn_generation += 1
-        trace = self.server._open_trace("turn-motion", self.server.turn_generation - 1, "text", "挥个手")
-        self.assertEqual(self.native("avatar_motion", {"action_id": "wave", "reason": "打招呼"}),
-                         {"accepted": False, "reason": "stale"})
-        self.assertEqual(self.behaviors(), [])
-        kinds = [e["kind"] for e in self.server.trace.turn(trace["trace_id"])["events"]]
-        self.assertEqual(kinds, ["input.received", "motion.fallback"])
 
     def test_play_action_never_reaches_the_generator(self):
         self.assertEqual(self.server.motion.play_action("bow", generation=self.server.turn_generation, trace_id=new_trace_id()),

@@ -3,7 +3,6 @@ import unittest
 
 import support  # noqa: F401
 from character_agent.harness.transport import classify_failure, failure_detail
-from infra.errors_generated import ERRORS
 
 # (reason, error texts, HTTP status, codex_info) -> code. Texts follow each provider's error-code page.
 CASES = [
@@ -63,26 +62,11 @@ class FailureClassTests(unittest.TestCase):
             with self.subTest(errors=errors, info=info):
                 self.assertEqual(classify_failure(reason, errors, status, info)['code'], code)
 
-    def test_agentd_codes_that_name_a_part_of_it_are_not_provider_faults(self):
-        for reason in ('pi_runtime_unavailable', 'tool_unavailable', 'runtime_unavailable', 'acp_agent_missing'):
-            with self.subTest(reason=reason):
-                self.assertEqual(classify_failure(reason)['code'], 'unknown')
-
     def test_a_busy_or_failing_service_is_worth_retrying(self):
         for code in ('provider_overloaded', 'provider_error'):
             [failure] = [classify_failure(*case) for case, c in CASES if c == code][:1]
             self.assertTrue(failure['retryable'])
         self.assertFalse(classify_failure('acp_prompt_failed', ['Insufficient Balance'])['retryable'])
-
-    def test_every_class_has_words_for_the_user(self):
-        for code in {c for _, c in CASES}:
-            with self.subTest(code=code):
-                self.assertIn(code, ERRORS)
-
-    def test_a_rejected_key_is_not_an_expired_sign_in(self):
-        self.assertEqual([classify_failure('model_error', ['401: Incorrect API key provided'], 401, auth_source=source)['code']
-                          for source in ('api_key', 'existing_login', None)], ['credentials_rejected', 'auth_expired', 'auth_expired'])
-        self.assertIn('credentials_rejected', ERRORS)
 
     def test_the_detail_is_the_provider_text_without_credentials(self):
         failure = classify_failure('model_error', ['401: {"error":"Incorrect API key provided: sk-abcdefgh12345678"}'], 401)

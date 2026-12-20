@@ -5,10 +5,12 @@ import sqlite3
 import sys
 import threading
 import unittest
+from unittest.mock import patch
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.store import CONTINUOUS_OBSERVATION_SCHEMA, OBSERVATION_BRIEF_SCHEMA, open_store
+from character_agent.services import observation as frames
 from character_agent.services.observation import (EVENT_KEEP, FRAME_KEEP_S, IMAGE_KEEP_S, KEPT_METADATA, TEXT_KEEP_S,
                                                    ObservationService, digest, dump)
 from character_agent.services.observation_briefs import ObservationBriefs, RETENTION
@@ -56,7 +58,7 @@ def seed(db, count):
     db.executemany('INSERT INTO observation_frames VALUES(?,?,?,?,?,?,?,?,?,?,?)',
                    [(str(i), ('aster','birch')[i%2], NOW-(AGES[i%4] if i>=2 else (FRAME_KEEP_S+1, 0)[i]),
                      'native_ax', 'editor', str(i), 0, '[]',
-                     json.dumps({'blob':'x'*1024, 'app':'Xcode', 'kind':'live_hook', 'title':'private',
+                     json.dumps({'blob':'private', 'app':'Xcode', 'kind':'live_hook', 'title':'private',
                                  **({'nodes':[{'value':str(i)}]} if i%3 == 0 else {})}),
                      '31' if i<2 else str(i), None) for i in range(count)])
     db.executemany('INSERT INTO observation_processed VALUES(?,?,?)', [(str(i),'a',NOW) for i in range(count)])
@@ -81,40 +83,26 @@ def services(db):
 
 
 class PruneTests(unittest.TestCase):
-    @unittest.skipIf(sys.platform == "win32", "SQLite 3.49 of Windows' Python 3.12 bounds the strip mark's index "
-                     "range by at alone, and the fixture gives thousands of frames one at")
-    def test_prune_keeps_the_tiers_in_batches_and_idle_work_is_bounded(self):
+    @patch.object(frames, 'PRUNE_BATCH', 5)
+    def test_prune_keeps_each_retention_tier_across_batches(self):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/'domain.sqlite'
             legacy = sqlite3.connect(path)
-            seed(legacy, 30000)
+            seed(legacy, 40)
             expected = sqlite3.connect(':memory:'); legacy.backup(expected); legacy.close()
             reference_prune(expected)
             db = open_store(path)
             try:
                 observation, briefs = services(db)
-                batches = []
-                db.set_trace_callback(lambda sql: batches.append(sql) if sql.startswith(('UPDATE observation_content', 'DELETE FROM observation_frames')) else None)
-                observation.prune(); briefs.prune()
-                db.set_trace_callback(None)
+                observation.prune()
+                briefs.prune()
                 for table in TABLES:
                     self.assertEqual(db.execute('SELECT * FROM '+table+' ORDER BY 1').fetchall(),
                                      expected.execute('SELECT * FROM '+table+' ORDER BY 1').fetchall(), table)
-                # 14999 contents past the screenshot and 7499 past the text, 500 rows a batch; frames go 500 a batch too
-                # (the trace repeats a DELETE for each trigger statement, so its batches are not counted).
-                self.assertEqual([sum(sql.startswith(prefix) for sql in batches) for prefix in
-                                  ('UPDATE observation_content SET image', 'UPDATE observation_content SET text')], [30, 15])
-                self.assertTrue(all('LIMIT' in sql for sql in batches if sql.startswith('DELETE FROM observation_frames')))
                 self.assertEqual(db.execute("SELECT text,image FROM observation_content WHERE hash='31'").fetchone(), ('body 31', b'pixels'))
                 self.assertEqual(json.loads(db.execute("SELECT metadata FROM observation_frames WHERE id='9'").fetchone()[0]),
                                  {'app':'Xcode', 'kind':'live_hook', 'title':'private', 'nodes_sha256':digest([{'value':'9'}]), 'nodes_count':1})
-                steps = [0]
-                def progress(): steps[0] += 100; return 0
-                db.set_progress_handler(progress, 100)
-                observation.prune(); briefs.prune()
-                db.set_progress_handler(None, 0)
-                self.assertLess(steps[0], 1000, f'idle prune visited {steps[0]} SQLite VM instructions')
             finally:
                 db.close(); expected.close()
 

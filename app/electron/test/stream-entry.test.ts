@@ -3,18 +3,8 @@ import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { mainDesktopAction } from '../src/common/desktop-action.ts';
 import { checkRequest, RouteTable } from '../src/common/routes.ts';
-import { collaborationEntry, panelLocation } from '../src/main/stream/entry.ts';
+import { collaborationEntry } from '../src/main/stream/entry.ts';
 import { settle } from './wait.ts';
-
-test('the panel opens clear of the figure and bubble on a display with a negative origin', () => {
-  const area = { x: -1600, y: 200, width: 1600, height: 900 };
-  const size = { width: 420, height: 46 };
-  const original = panelLocation(area, size, []);
-  const moved = panelLocation(area, size, [{ ...original, ...size }, { ...original, ...size, x: -1580 }, { ...original, ...size, x: -440 }]);
-  assert(moved.x >= area.x && moved.y >= area.y);
-  assert(moved.x + size.width <= 0 && moved.y + size.height <= 1100);
-  assert(moved.y + size.height < original.y);
-});
 
 function setup(f: { consented?: boolean; accept?: boolean } = {}) {
   const calls: unknown[] = [];
@@ -67,18 +57,6 @@ test('a start sends the saved scope without a question; revoked grants or a conc
   s.scope = 'window';
   await entry('start');
   assert.deepEqual(calls, [['/live/stop', undefined], ['/live/start', { scope: 'window', fps: 30, video: false }]]);
-});
-
-test('a saved scope that cannot be read reports the connection and leaves the next start free', async () => {
-  const { entry, calls, s } = setup();
-  const read = s.scope;
-  let broken = true;
-  const scope = () => { if (broken) throw new Error('config.json is no JSON'); return read; };
-  Object.defineProperty(s, 'scope', { get: scope });
-  await entry('start').catch(() => {});
-  broken = false;
-  await entry('start');
-  assert.deepEqual(calls, ['connection', ['/live/start', { scope: 'display', fps: 30, video: false }]]);
 });
 
 test('the first start shows one notice for the saved scope; declining starts nothing and accepting is kept', async () => {

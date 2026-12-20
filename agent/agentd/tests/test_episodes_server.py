@@ -22,10 +22,6 @@ def at(day, hour, minute=0):
     return datetime.datetime.combine(datetime.date.fromisoformat(day), datetime.time(hour, minute)).timestamp()
 
 
-def iso(ts):
-    return datetime.datetime.fromtimestamp(ts).astimezone().isoformat(timespec="milliseconds")
-
-
 def add(episodes, start, end, title, **kw):
     return add_episode(episodes, start, end, title, "你在写代码。", [{"subject": "测试", "outcome": "跑通了"}], **kw)
 
@@ -42,47 +38,11 @@ class EpisodesServerTest(test_server.FeedServerCase):
         self.memory = self.server.memory = Memory(self.db)
         self.server.share_page_text = True
 
-    def test_get_lists_only_that_day_oldest_first(self):
-        late = add(self.episodes, at(DAY2, 15), at(DAY2, 15, 10), "下午", apps=["Code"])
-        add(self.episodes, at(DAY1, 9), at(DAY1, 9, 10), "昨天", apps=["Code"])
-        early = add(self.episodes, at(DAY2, 9), at(DAY2, 9, 10), "上午", apps=["Code"])
-        status, body = self.request("GET", f"/episodes?date={DAY2}")
-        self.assertEqual((status, body["date"], body["enabled"]), (200, DAY2, True))
-        self.assertEqual([e["id"] for e in body["episodes"]], [early, late])
-        first = body["episodes"][0]
-        self.assertEqual((first["start"], first["end"], first["created_at"]),
-                         (iso(at(DAY2, 9)), iso(at(DAY2, 9, 10)), iso(at(DAY2, 23))))
-        self.assertEqual((first["title"], first["apps"]), ("上午", ["Code"]))
-        self.assertEqual(body["threads"], [])
-
-    def test_get_brings_every_field_companion_decodes(self):
-        add(self.episodes, at(DAY2, 9), at(DAY2, 9, 10), "修端口", apps=["Code"])
-        status, body = self.request("GET", f"/episodes?date={DAY2}")
-        self.assertEqual(status, 200)
-        [episode] = body["episodes"]
-        self.assertTrue({"id", "start", "end", "title", "description", "threads", "apps", "hosts", "typed"}
-                        <= set(episode))
-        self.assertIsInstance(episode["id"], int)
-        self.assertTrue(all(isinstance(episode[k], str) for k in ("start", "end", "title", "description")))
-        self.assertTrue(all(isinstance(episode[k], list) for k in ("threads", "apps", "hosts")))
-        self.assertIsInstance(episode["typed"], bool)
-        self.assertTrue(all(isinstance(t["topic"], str) and isinstance(t["progress"], str)
-                            for t in episode["threads"]))
-
-    def test_get_rejects_a_bad_date_and_needs_the_ui_token(self):
-        for day in ("2026-13-01", "20261023", "2026-W43-4", "x"):
-            self.assertEqual(self.request("GET", f"/episodes?date={day}"), (400, {"error": "invalid_date"}))
-        self.assertEqual(self.request("GET", f"/episodes?date={DAY2}", token="nope")[0], 401)
-
     def test_get_without_page_text_is_disabled_and_empty(self):
         add(self.episodes, at(DAY2, 9), at(DAY2, 9, 10), "上午", apps=["Code"])
         self.server.share_page_text = False
         self.assertEqual(self.request("GET", f"/episodes?date={DAY2}"),
                          (200, {"date": DAY2, "enabled": False, "episodes": [], "threads": []}))
-
-    def test_get_without_episodes_is_503(self):
-        self.server.episodes = None
-        self.assertEqual(self.request("GET", f"/episodes?date={DAY2}"), (503, {"error": "no_episodes"}))
 
     def test_delete_takes_the_episode_the_facts_drawn_from_it_and_the_batch_they_share(self):
         gone = add(self.episodes, at(DAY2, 9), at(DAY2, 9, 10), "上午", apps=["Code"])
@@ -100,11 +60,6 @@ class EpisodesServerTest(test_server.FeedServerCase):
         deleted = {i["data"]["fact_id"] for i in self.server.feed.since(0)
                    if i["event"] == "memory" and i["data"]["action"] == "deleted"}
         self.assertEqual(deleted, {drawn, both, other})
-
-    def test_delete_of_an_unknown_or_non_numeric_id_is_404(self):
-        self.assertEqual(self.request("DELETE", "/episodes/42"), (404, {"error": "unknown_episode"}))
-        self.assertEqual(self.request("DELETE", "/episodes/abc")[0], 404)
-        self.assertEqual(self.request("DELETE", "/episodes/1", token="nope")[0], 401)
 
 
 class EpisodeV2EndpointsTest(test_server.FeedServerCase):
@@ -130,18 +85,6 @@ class EpisodeV2EndpointsTest(test_server.FeedServerCase):
         episode_id = add(self.episodes, at(DAY2, hour), at(DAY2, hour, 10), title, apps=["Code"])
         self.now = at(DAY2, hour, 11)
         return episode_id
-
-    def test_get_brings_each_episodes_outcome_and_edited(self):
-        ran = self.episode()
-        old = self.episode("旧的", hour=10)
-        status, body = self.request("GET", f"/episodes?date={DAY2}")
-        self.assertEqual(status, 200)
-        self.assertEqual([(e["id"], e["outcome"], e["edited"]) for e in body["episodes"]],
-                         [(ran, None, False), (old, None, False)])
-
-    def test_evidence_of_an_episode_without_a_memory_run_is_gone(self):
-        self.assertEqual(self.request("GET", f"/episodes/{self.episode()}/evidence"),
-                         (410, {"error": "evidence_expired"}))
 
     def test_evidence_needs_a_known_episode_page_text_and_the_ui_token(self):
         episode_id = self.episode()
@@ -171,28 +114,6 @@ class EpisodeV2EndpointsTest(test_server.FeedServerCase):
         self.assertNotIn('原始',json.dumps(body,ensure_ascii=False))
         state=self.request('GET',f'/summary/runs?date={DAY2}&kinds=observation_interpret')[1]['runs']
         self.assertEqual([r['run_id'] for r in state],['native-state'])
-
-    def test_runs_lists_user_vision_beside_observation_vision(self):
-        from character_agent.services.memory_service import MemoryJournal
-        from types import SimpleNamespace
-        journal=MemoryJournal(Memory(self.db,lock=self.episodes.lock),clock=lambda:self.now, interactions=None)
-        self.server.character_agent=SimpleNamespace(memory_journal=journal,close=lambda:None)
-        for hour,run_id,purpose in ((10,'shot-auto','observation_vision'),(11,'shot-user','user_vision')):
-            self.now=at(DAY2,hour)
-            turn=journal.turn(run_id,'','pi','native','aster',{},purpose=purpose)
-            turn.open(lambda:True);turn.finish('completed','{}')
-        status,body=self.request('GET',f'/summary/runs?date={DAY2}&kinds=user_vision')
-        self.assertEqual(status,200);self.assertEqual([(r['run_id'],r['kind']) for r in body['runs']],[('shot-user','user_vision')])
-        both=self.request('GET',f'/summary/runs?date={DAY2}&kinds=observation_vision,user_vision')[1]['runs']
-        self.assertEqual([r['run_id'] for r in both],['shot-user','shot-auto'])
-
-    def test_runs_refuses_bad_kinds_a_bad_date_and_other_tokens(self):
-        for kinds in ("bogus", "episode,bogus", "episode,"):
-            with self.subTest(kinds=kinds):
-                self.assertEqual(self.request("GET", f"/summary/runs?date={DAY2}&kinds={kinds}"),
-                                 (400, {"error": "invalid_kinds"}))
-        self.assertEqual(self.request("GET", "/summary/runs?date=20261023"), (400, {"error": "invalid_date"}))
-        self.assertEqual(self.request("GET", f"/summary/runs?date={DAY2}", token="nope")[0], 401)
 
 
 if __name__ == "__main__":

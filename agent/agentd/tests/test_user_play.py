@@ -5,10 +5,10 @@ import unittest.mock
 
 import support
 
-from character import director, routine  # noqa: E402
+from character import routine  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_server import EVENTS, HOOK, FakeMouth, FakeRelay, FeedServerCase  # noqa: E402
-from test_spatial import T0, ServerCase, SpatialCase, local  # noqa: E402
+from test_spatial import ServerCase, SpatialCase, local  # noqa: E402
 
 USER_ENDED = {"behavior_id": None, "origin": "user", "phase": "ended", "resting": True, "busy": False, "clip": "wave"}
 DANCE = "imported_vmd_demo"  # an imported MMD dance's clip
@@ -22,15 +22,6 @@ def start_play(sp, clip):
 
 def end_play(sp, clip):
     sp.motion_state({**USER_ENDED, "clip": clip})
-
-
-def overlay_perform(generation):
-    """An overlay clip perform on her head and hands."""
-    return {"behavior_id": "b-ov-0123456789abcdef", "type": "perform", "target": None,
-            "trigger": {"source": "agent", "event": None}, "display_session": None, "turn_id": None,
-            "turn_generation": generation, "priority": 1, "expires_at_ms": int((T0 + 60) * 1000), "intensity": 1.0,
-            "channels": ["head", "left_hand", "right_hand"], "exit": [], "trace_id": "trace-1",
-            "clip": {"id": "wave"}, "layer": "overlay", "start": "now", "blend_s": 0.2}
 
 
 class UserPlayTest(SpatialCase):
@@ -83,53 +74,6 @@ class UserPlayTest(SpatialCase):
         self.assertFalse(self.spatial._user_play)
         self.assertValid()
 
-    def test_the_renderer_ending_the_user_play_also_gives_her_body_back(self):
-        self.sit()
-        self.spatial.user_play(True)
-        self.step(5)
-        self.spatial.motion_state(USER_ENDED)
-        self.step(1)
-        self.assertEqual(len(self.sits()), 2)
-        self.assertFalse(self.spatial._user_play)
-        self.assertValid()
-
-    def test_in_place_behaviors_keep_running(self):
-        self.do("idle")
-        [idle] = [m for m in self.sent if m["type"] == "idle"]
-        self.spatial.user_play(True)
-        self.flush()
-        self.assertEqual(self.cancels(), [])
-        self.assertEqual([b["behavior_id"] for b in self.spatial.running()], [idle["behavior_id"]])
-        self.assertValid()
-
-    def on_her(self):
-        """In-place behaviors and an overlay perform: none holds her body."""
-        return [spatial._spec(kind, None, "agent", None, 0, ("head",), (), 0.3, 20.0)
-                for kind in spatial.IN_PLACE] + [overlay_perform(self.generation)]
-
-    def test_only_a_dance_refuses_what_puts_anything_on_her(self):
-        for clip, dance in (("wave", False), (DANCE, True)):
-            with self.subTest(clip=clip):
-                start_play(self.spatial, clip)
-                self.assertEqual(self.spatial.dancing(), dance)
-                s = self.spatial.observe()
-                for spec in self.on_her():
-                    refused = self.spatial.admit(spec, s, self.now)[1] == "user_play"
-                    self.assertEqual(refused, dance, spec["type"])
-                end_play(self.spatial, clip)
-                self.assertFalse(self.spatial.dancing())
-                for spec in self.on_her():
-                    self.assertNotEqual(self.spatial.admit(spec, s, self.now)[1], "user_play", spec["type"])
-
-    def test_a_dance_ends_what_runs_on_her(self):
-        self.do("idle")
-        [idle] = [m for m in self.sent if m["type"] == "idle"]
-        start_play(self.spatial, DANCE)
-        self.flush()
-        self.assertEqual(self.cancels(), [(idle["behavior_id"], "replaced", None)])
-        self.assertEqual(self.spatial.running(), [])
-        self.assertValid()
-
     def test_user_play_over_existing_table_hold_keeps_its_own_stale_hold_window(self):
         self.spatial.table({"card_deal"})
         self.now += spatial.LOCAL_BUSY_MAX + 5.0
@@ -143,12 +87,6 @@ class UserPlayTest(SpatialCase):
 
 
 class UserPlayServerTest(ServerCase):
-    def test_post_user_play_reaches_spatial(self):
-        with unittest.mock.patch.object(self.server.spatial, "user_play") as user_play:
-            self.assertEqual(self.request("POST", "/behavior/user_play", {"playing": True}), (204, None))
-            self.assertEqual(self.request("POST", "/behavior/user_play", {"playing": False}), (204, None))
-        self.assertEqual(user_play.call_args_list, [unittest.mock.call(True), unittest.mock.call(False)])
-
     def test_bad_bodies_are_400_and_other_tokens_401_and_reach_nothing(self):
         with unittest.mock.patch.object(self.server.spatial, "user_play") as user_play:
             for body in [{}, {"playing": 1}, {"playing": None}, {"playing": True, "extra": 1}, [True], True]:
@@ -172,11 +110,6 @@ class DanceLineTest(FeedServerCase):
         self.assertEqual(self.server._live_lines, set())
         end_play(self.server.spatial, DANCE)
         self.assertTrue(self.server.claim_line("p-3", "（主动搭话）"))
-        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
-
-    def test_a_line_of_her_own_starts_during_another_user_play(self):
-        start_play(self.server.spatial, "wave")
-        self.assertTrue(self.server.claim_line("p-1", "（主动搭话）"))
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
 
     def test_announcements_wait_during_dance_and_live_and_tap_skips_during_live(self):

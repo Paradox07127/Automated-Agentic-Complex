@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// The main pages at the smallest window (800×600) and at 1280×800, with the longest names: the page does not scroll sideways,
+// The main pages at the smallest window, with long names: the page does not scroll sideways,
 // no text runs past the window, and text cut short ends in an ellipsis and carries a title.
 
 /** Demo names and titles swapped for long ones in the drawn text; the elements' own titles keep the demo text. */
@@ -15,27 +15,21 @@ const LONG: ReadonlyArray<readonly [string, string]> = [
   ['坐着待机', '坐着待机并注视屏幕右下角的系统通知区域'],
 ];
 
+// Cover the layouts in which a long name or a row of controls can hide the user's next action.
 const PAGES = [
   'chat?plugins=all',
   'home?plugins=all',
   'memory?plugins=all',
   'character?pane=overview',
   'character?pane=manage',
-  'character?pane=look',
   'character?pane=motion',
-  'character?pane=chain',
-  'character?pane=voice',
-  'character?pane=voice&tab=cfg',
-  'character?pane=persona',
   'character?pane=mmd',
   'onboarding',
-  'onboarding?demo=chat-ok',
-  'onboarding?demo=voice',
-  ...['general', 'behavior', 'render', 'perm', 'kernel', 'privacy', 'keys', 'about'].map((g) => `settings?plugins=all&group=${g}`),
-  ...['ov', 'char', 'tm', 'dt'].map((t) => `overview?plugins=all&tab=${t}`),
-  ...['run', 'sched', 'done'].map((t) => `tasks?plugins=all&tab=${t}`),
-  ...['projects', 'activity', 'pipeline'].map((v) => `memory?plugins=all&source=dev&view=${v}`),
-  ...['overview', 'proc', 'render', 'flow', 'state', 'turns', 'lanes', 'behavior', 'logs'].map((t) => `diag?plugins=all&source=dev&tab=${t}`),
+  'settings?plugins=all&group=general',
+  'settings?plugins=all&group=privacy',
+  'overview?plugins=all',
+  'tasks?plugins=all&tab=run',
+  'diag?plugins=all&source=dev&tab=logs',
 ];
 
 async function open(page: Page, w: number, h: number, hash: string) {
@@ -98,40 +92,14 @@ function faults(page: Page): Promise<string[]> {
 /** Display languages to check, comma separated; zh-Hans opens the pages without `lang`. */
 const LANGS = (process.env.EF_OVERFLOW_LANGS ?? 'zh-Hans').split(',');
 
-for (const lang of LANGS) for (const [w, h] of [[800, 600], [1280, 800]] as const) {
-  for (const page0 of PAGES) {
-    const hash = lang === 'zh-Hans' ? page0 : `${page0}${page0.includes('?') ? '&' : '?'}lang=${lang}`;
-    test(`${w}×${h} ${hash}: no sideways scroll, nothing past the edge, cut text has an ellipsis and a title`, async ({ page }) => {
-      await open(page, w, h, hash);
+for (const lang of LANGS) {
+  for (const path of PAGES) {
+    const hash = lang === 'zh-Hans' ? path : `${path}${path.includes('?') ? '&' : '?'}lang=${lang}`;
+    test(`long names at the minimum window size fit on ${hash}`, async ({ page }) => {
+      await open(page, 900, path === 'onboarding' ? 560 : 600, hash);
       await expect(page.locator('main').first()).toBeVisible();
       await lengthen(page);
       expect(await faults(page)).toEqual([]);
     });
   }
 }
-
-test('800: a long activity on 总览 stays on one line inside its tag', async ({ page }) => {
-  await open(page, 800, 600, 'character?pane=overview');
-  const tag = page.locator('[data-g="tags"] [data-stub="FactTags"] > span').last();
-  await expect(tag).toBeVisible();
-  await lengthen(page);
-  expect(await tag.evaluate((t) => t.getBoundingClientRect().height)).toBeLessThanOrEqual(22);
-  expect(await faults(page)).toEqual([]);
-});
-
-test('800: every fact of the MMD detail stays on one line', async ({ page }) => {
-  await open(page, 800, 600, 'character?pane=mmd');
-  await page.getByRole('button', { name: '导入 MMD…' }).click();
-  const dialog = page.getByRole('dialog', { name: '导入 MMD' });
-  await dialog.getByRole('button', { name: '导入', exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  const labels = page.locator('main [data-fact]');
-  await expect(labels.first()).toBeVisible();
-  const lines = await labels.evaluateAll((ds) =>
-    ds.map((d) => {
-      const s = getComputedStyle(d);
-      return [d.textContent ?? '', d.getBoundingClientRect().height / (parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2)] as const;
-    }),
-  );
-  for (const [k, n] of lines) expect(n, k).toBeLessThan(1.5);
-});

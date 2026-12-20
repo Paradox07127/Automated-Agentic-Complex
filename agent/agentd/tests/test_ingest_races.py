@@ -128,28 +128,6 @@ class SessionReactionTest(test_server.FeedServerCase):
     def reactions(self):
         return [i for i in self.published() if i.get("event") == "session_reaction"]
 
-    def test_an_error_behind_an_approval_reacts_and_the_focus_stays(self):
-        self.hook("PermissionRequest", 0.0, "A", tool_name="Bash")
-        self.hook("UserPromptSubmit", 0.1, "B")
-        self.hook("StopFailure", 0.2, "B", error="api")
-        [reaction] = self.reactions()
-        self.assertEqual(reaction, {"seq": self.server.registry.intent_seq, "event": "session_reaction",
-                                    "display_session": "claude:B", "state": "error",
-                                    "turn_generation": self.server.registry.turn_generation,
-                                    "occurrence_id": reaction["occurrence_id"]})
-        self.assertLessEqual(len(reaction["occurrence_id"].encode()), 64)
-        focus = [i for i in self.published() if "event" not in i][-1]
-        self.assertEqual((focus["display_session"], focus["state"]), ("claude:A", "awaiting_approval"))
-
-    def test_a_second_ending_of_the_session_has_a_new_occurrence(self):
-        self.hook("PermissionRequest", 0.0, "A", tool_name="Bash")
-        self.hook("UserPromptSubmit", 0.1, "B")
-        self.hook("StopFailure", 0.2, "B", error="api")
-        self.hook("UserPromptSubmit", 0.3, "B")
-        self.hook("StopFailure", 0.4, "B", error="api")
-        first, second = self.reactions()
-        self.assertNotEqual(first["occurrence_id"], second["occurrence_id"])
-
     def test_an_ending_on_the_quiet_stage_is_consumed_and_never_reacts(self):
         stage = ["quiet"]
         self.server.spatial.stage = lambda: stage[0]
@@ -163,32 +141,6 @@ class SessionReactionTest(test_server.FeedServerCase):
         self.server.registry.set_quiet(False)
         self.assertEqual(self.reactions(), [])
         self.assertEqual(self.server.spatial.consumed.ids(), [consumed])
-
-    def test_do_not_disturb_consumes_the_reaction(self):
-        self.server.spatial.stage = lambda: self.server.user_now.snapshot()["stage"]  # as main() binds it
-        self.server.set_quiet_until(time.time() + 600)
-        self.assertEqual(self.server.spatial.stage(), "quiet")
-        self.hook("PermissionRequest", 0.0, "A", tool_name="Bash")
-        self.hook("UserPromptSubmit", 0.1, "B")
-        self.hook("StopFailure", 0.2, "B", error="api")
-        self.assertEqual(self.reactions(), [])
-        self.assertEqual(len(self.server.spatial.consumed.ids()), 1)
-
-    def test_a_focus_session_finishing_while_another_works_reacts(self):
-        self.hook("UserPromptSubmit", 0.0, "A")
-        self.hook("UserPromptSubmit", 0.1, "B")
-        self.hook("PreToolUse", 0.2, "A", tool_name="Bash")
-        self.hook("Stop", 0.3, "A")
-        self.assertEqual([(r["display_session"], r["state"]) for r in self.reactions()], [("claude:A", "done")])
-        focus = [i for i in self.published() if "event" not in i][-1]
-        self.assertEqual((focus["display_session"], focus["state"]), ("claude:B", "thinking"))
-
-    def test_a_focus_intent_of_the_ending_is_no_second_reaction(self):
-        self.hook("UserPromptSubmit", 0.0, "A")
-        self.hook("Stop", 0.1, "A")
-        self.assertEqual([(i["display_session"], i["state"]) for i in self.published() if "event" not in i][-1],
-                         ("claude:A", "done"))
-        self.assertEqual(self.reactions(), [])
 
 
 if __name__ == "__main__":

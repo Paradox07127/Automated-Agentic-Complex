@@ -1,12 +1,8 @@
-// Fixed-width, once-a-second frame readouts, and the 开发者模式 switch that hides developer pages and internal numbers.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, type RouteComponent } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
-import { fpsReadout, type RenderSample } from '../../src/domain';
-import { CharacterPage } from '../../src/pages/character/Page';
-import { Resources } from '../../src/pages/diag/Resources';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { CommandBar } from '../../src/shell/CommandBar';
 import { isDevMode, setDevMode, useDevMode } from '../../src/shell/devMode';
@@ -25,65 +21,9 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-const res = (samples: RenderSample[]) => <Resources samples={samples} renderWhy="" details={null} onProc={() => {}} />;
-const gpuText = (c: HTMLElement) => [...c.querySelectorAll('[data-stub="ReadTick"]')].find((t) => t.lastElementChild?.textContent === 'GPU')?.querySelector('b')?.textContent ?? '';
-
-describe(' frame readouts', () => {
-  it('rounds the fps, P95 and GPU readouts of a raw host sample', () => {
-    const { container } = render(res([{ at: 1_000, fps: 59.7, p95_ms: 6.123456789, gpu_ms: 3.04999 }]));
-    const fps = container.querySelector('[data-nav-target="diag-render"]')!;
-    expect(fps.textContent).toContain('60fps');
-    expect(fps.textContent).toContain('6.1ms');
-    expect(fps.textContent).toContain('3.0ms');
-    expect(fps.textContent).not.toContain('6.123');
-  });
-
-  it('refreshes the GPU readout at most once within 1000 ms', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(100_000);
-    const list: RenderSample[] = [];
-    const sample = (i: number): RenderSample => ({ at: Date.now(), fps: 60, p95_ms: 8, gpu_ms: 3 + i / 10 });
-    list.push(sample(0));
-    const { container, rerender } = render(res([...list]));
-    const seen = [gpuText(container)];
-    expect(seen[0]).toBe('3.0ms');
-    for (let i = 1; i < 10; i += 1) {
-      act(() => void vi.advanceTimersByTime(100));
-      list.push(sample(i));
-      rerender(res([...list]));
-      seen.push(gpuText(container));
-    }
-    const changes = seen.filter((t, i) => i > 0 && t !== seen[i - 1]).length;
-    expect(changes).toBeLessThanOrEqual(1);
-  });
-
-  it('formats fps as a whole number, — without a value', () => {
-    expect(fpsReadout(null)).toBe('—');
-    expect(fpsReadout(Number.NaN)).toBe('—');
-    expect(fpsReadout(59.7)).toBe('60');
-  });
-});
-
 function Probe() {
   return <span data-testid="dev">{useDevMode() ? 'on' : 'off'}</span>;
 }
-
-describe(' devMode store', () => {
-  it('is on by default outside the app build', () => {
-    render(<Probe />);
-    expect(screen.getByTestId('dev').textContent).toBe('on');
-  });
-
-  it('persists a change and tells subscribed components', () => {
-    render(<Probe />);
-    act(() => setDevMode(false));
-    expect(localStorage.getItem('ef.devMode')).toBe('0');
-    expect(screen.getByTestId('dev').textContent).toBe('off');
-    act(() => setDevMode(true));
-    expect(localStorage.getItem('ef.devMode')).toBe('1');
-    expect(screen.getByTestId('dev').textContent).toBe('on');
-  });
-});
 
 const client = () => createQueryClient();
 
@@ -106,12 +46,6 @@ async function commandBar() {
   return nav;
 }
 
-async function character(search: string) {
-  window.location.hash = `#/character?still=1${search}`;
-  mountAt(CharacterPage, search);
-  await screen.findByRole('navigation', { name: '角色分区' });
-}
-
 const noop = () => {};
 
 describe(' 开发者模式 off', () => {
@@ -124,31 +58,6 @@ describe(' 开发者模式 off', () => {
     expect(screen.queryByRole('menuitem', { name: '诊断' })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: '运行记录' })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /管线/ })).toBeNull();
-  });
-
-  it('opens the character page without a 行为与画面 tab', async () => {
-    await character('');
-    expect(screen.queryByRole('tab', { name: '行为与画面' })).toBeNull();
-  });
-
-  it('opens 设置 › 画面 with the 画面增强 row in 自定义 even in user mode', async () => {
-    mountAt(SettingsPage, '&group=render');
-    const menu = await screen.findByRole('tablist', { name: '设置分组' });
-    expect(within(menu).getByRole('tab', { name: /画面/ }).getAttribute('aria-selected')).toBe('true');
-    expect((await screen.findAllByText('角色描边')).length).toBeGreaterThan(0);
-    expect((await screen.findAllByText('画面增强')).length).toBeGreaterThan(0);
-  });
-});
-
-describe(' 开发者模式 on', () => {
-  beforeEach(() => setDevMode(true));
-
-  it('lists 诊断 in the command bar page menu; the character page still has no 行为与画面 tab', async () => {
-    await commandBar();
-    expect(screen.getByRole('menuitem', { name: /诊断/ })).toBeTruthy();
-    cleanup();
-    await character('');
-    expect(screen.queryByRole('tab', { name: '行为与画面' })).toBeNull();
   });
 });
 

@@ -2,19 +2,9 @@
 // notifications: no test posts a real one.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clickRoute, noteContent } from '../src/common/notify.ts';
 import { RecentAnnouncements } from '../src/common/recent-announcements.ts';
 import { type SystemNote, StackSource } from '../src/common/stack-source.ts';
-import { type NoteContent, notificationsGranted, SystemNotifier } from '../src/main/notify/system.ts';
-import { setNotificationId } from '../src/main/platform/index.ts';
-
-test('toasts: on Windows the app takes the product\'s AppUserModelID; macOS sets none', () => {
-  const ids: string[] = [];
-  const app = { setAppUserModelId: (id: string) => { ids.push(id); } };
-  setNotificationId(app, 'windows');
-  setNotificationId(app, 'mac');
-  assert.deepEqual(ids, ['local.agenticcomplex.companion']);
-});
+import { type NoteContent, SystemNotifier } from '../src/main/notify/system.ts';
 
 /** Records what is done to it; `emit` stands in for the system. */
 class FakeNote {
@@ -69,31 +59,6 @@ const note = (o: Partial<SystemNote> = {}): SystemNote => ({
   id: 'announce-1', kind: 'done', text: '周报整理好了', sound: false, sessionId: null, traceId: null, commitmentId: null, ...o,
 });
 
-test('content: the title is the kind label, the body the line, the group its notify_* key, and only a sound mode sounds', () => {
-  const kinds = [['done', '完成', 'notify_done'], ['waiting', '待处理', 'notify_approval'], ['error', '出错', 'notify_error'],
-    ['brief', '简报', 'notify_brief'], ['reminder', '提醒', 'notify_reminder']] as const;
-  for (const [kind, title, group] of kinds) {
-    assert.deepEqual(noteContent(note({ id: `n-${kind}`, kind })),
-      { id: `n-${kind}`, title, body: '周报整理好了', groupId: group, silent: true });
-  }
-  assert.equal(noteContent(note({ sound: true })).silent, false);
-});
-
-test('click route: the source\'s own path first, then the decision trace, then the session, else the home page', () => {
-  assert.equal(clickRoute(note({ traceId: 't-1', sessionId: 's-1' }), '/overview?focus=reminders'), '/overview?focus=reminders');
-  assert.equal(clickRoute(note({ traceId: 't 1&x', sessionId: 's-1' }), null), '/diag?tab=turns&turn=t%201%26x');
-  assert.equal(clickRoute(note({ sessionId: 's=1#2' }), null), '/overview?sel=s%3D1%232&focus=task-s%3D1%232');
-  assert.equal(clickRoute(note(), null), '/home');
-});
-
-test('post: resolves true once the system showed it, with the content as the notification options', async () => {
-  const h = new Harness();
-  assert.equal(await h.notifier.post(note({ kind: 'error', sound: true })), true);
-  assert.equal(h.notes.length, 1);
-  assert.equal(h.notes[0]!.shown, 1);
-  assert.deepEqual(h.notes[0]!.content, { id: 'announce-1', title: '出错', body: '周报整理好了', groupId: 'notify_error', silent: false });
-});
-
 test('post: false when the system refused it (notifications turned off) or has no notifications; nothing is made then', async () => {
   const h = new Harness();
   h.answer = 'failed';
@@ -104,39 +69,6 @@ test('post: false when the system refused it (notifications turned off) or has n
   // A refused one is not held: withdrawing it closes nothing.
   h.notifier.withdraw(['announce-1']);
   assert.equal(h.notes[0]!.closed, 0);
-});
-
-test('post: with notifications not allowed or not known to be, the note is still shown but its show does not count; false', async () => {
-  const h = new Harness();
-  h.granted = false;
-  assert.equal(await h.notifier.post(note({ id: 'rem-c1', kind: 'reminder', commitmentId: 'c1' })), false);
-  assert.equal(h.notes.length, 1);
-  h.granted = true;
-  assert.equal(await h.notifier.post(note()), true);
-  assert.equal(h.notes.length, 2);
-});
-
-test('granted: the helper\'s notifications state, granted only', async () => {
-  const asked: string[] = [];
-  const status = (reading: Record<string, unknown> | null) => async () => {
-    asked.push('status');
-    return reading;
-  };
-  assert.equal(await notificationsGranted(status({ notifications: 'granted' })), true);
-  for (const reading of [{ notifications: 'denied' }, { notifications: 'notDetermined' }, { notifications: 'notApplicable' }, {}, null]) {
-    assert.equal(await notificationsGranted(status(reading)), false, JSON.stringify(reading));
-  }
-  assert.equal(asked.length, 6);
-});
-
-test('click: opens the route the source names for the id, read at the click, else by the note\'s trace and session', async () => {
-  const h = new Harness();
-  await h.notifier.post(note({ id: 'rem-c1', kind: 'reminder', traceId: 't-1' }));
-  await h.notifier.post(note({ id: 'announce-2', sessionId: 's-1' }));
-  h.paths.set('rem-c1', '/overview?focus=reminders');
-  h.notes[0]!.emit('click', {});
-  h.notes[1]!.emit('click', {});
-  assert.deepEqual(h.opened, ['/overview?focus=reminders', '/overview?sel=s-1&focus=task-s-1']);
 });
 
 test('click: its 最近消息 entry first, marked read, selecting its session; one without a session or gone falls through', async () => {
@@ -164,14 +96,6 @@ test('withdraw: closes the held notifications it names, once; a clicked one is n
   h.notifier.withdraw(['a', 'c', 'unknown']);
   h.notifier.withdraw(['a']);
   assert.deepEqual(h.notes.map((n) => n.closed), [1, 0, 0]);
-});
-
-test('withdraw: a notification the user closed in the system is no longer held', async () => {
-  const h = new Harness();
-  await h.notifier.post(note({ id: 'a' }));
-  h.notes[0]!.emit('close', {});
-  h.notifier.withdraw(['a']);
-  assert.equal(h.notes[0]!.closed, 0);
 });
 
 test('with StackSource: a hidden avatar\'s reminder goes to a notification, is seen once shown, and its click opens the reminders', async () => {

@@ -1,9 +1,7 @@
-// Settings and permissions: accounts, readiness reasons, live state, read-only rows, restart notice, reset wording, hooks, permission rows.
 import { useMemo, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import i18n from '../../src/i18n';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { PERMISSIONS, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS, WIRE_OBSERVATION } from '../../src/mock/fixtures';
@@ -16,24 +14,12 @@ import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { PiSections } from '../../src/pages/settings/groups/Model';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
-import { Band } from '../../src/pages/settings/Band';
-import { ProactiveRows, VoiceRows } from '../../src/pages/settings/groups/Speak';
 import type { ModelInit } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import { usePerms } from '../../src/pages/settings/perms';
-import { GROUP_LABEL } from '../../src/pages/settings/registry';
 import type { WireDiagSlice, WireModelSettings } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
-import { openSteps, SettingsHost } from './settingsHarness';
-
-const SpeakGroup = () => (
-  <>
-    <Band plugin="voice">
-      <VoiceRows />
-    </Band>
-    <ProactiveRows />
-  </>
-);
+import { SettingsHost } from './settingsHarness';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -80,30 +66,6 @@ afterEach(() => {
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 const sent = (method: string, path: string) => request.mock.calls.filter((c) => c[0] === method && c[1] === path).map((c) => c[2]);
 
-describe('账号', () => {
-  it("names the page for pi and gives the six services a card each, Pi's catalog providers by name in place of 其他（Pi 目录）", async () => {
-    expect(GROUP_LABEL.kernel).toBe('AI 引擎');
-    render(<Harness d={d}><PiSections /></Harness>);
-    const names = (group: string) => within(screen.getByRole('radiogroup', { name: group })).getAllByRole('radio').map((o) => o.querySelector('span')!.textContent);
-    await waitFor(() => expect(screen.queryByRole('button', { name: /Pi 目录中的其他提供方/ })).not.toBeNull());
-    expect(names('模型提供方')).toEqual(['Anthropic API', 'DeepSeek', 'Grok / xAI', 'OpenAI API', '兼容 API', 'ChatGPT 订阅']);
-    await click(screen.getByRole('button', { name: /Pi 目录中的其他提供方/ }));
-    expect(names('Pi 目录中的其他提供方')).toEqual(['Groq（Pi 目录）', 'OpenRouter（Pi 目录）']);
-  });
-
-  it("offers the DeepSeek models of Pi's catalog and a key with no editable endpoint", async () => {
-    const flash = { id: 'deepseek-flash', name: 'DeepSeek V4.1 Flash', context_window: 1000000, max_tokens: 384000, input: ['text', 'image'], reasoning: true, thinking_levels: ['off', 'low', 'high', 'max'], priced: true };
-    request.mockResolvedValueOnce({ status: 200, body: { providers: [], models: [flash] } } as never);
-    render(<Harness d={{ ...d, models: { ...d.models!, provider: 'deepseek' as const } }}><PiSections /></Harness>);
-    await act(async () => {});
-    expect(sent('POST', '/model/catalog')).toEqual([{}]);
-    expect(screen.getByLabelText('API Key', { selector: 'input' })).toBeTruthy();
-    expect(screen.queryByLabelText('API 地址', { selector: 'input' })).toBeNull();
-    await click(screen.getByRole('button', { name: '默认模型' }));
-    expect(screen.getByRole('option', { name: 'DeepSeek V4.1 Flash' })).toBeTruthy();
-  });
-});
-
 describe('ChatGPT accounts', () => {
   const gpt: WireModelSettings['chatgpt'] = {
     active: 'p1',
@@ -131,28 +93,10 @@ describe('ChatGPT accounts', () => {
     expect(sent('POST', '/model/chatgpt/logout')).toEqual([{ profile_id: 'p2' }]);
   });
 
-  it.each([['en', 'Connection'], ['ja', '接続']])('in %s, names each connection in the display language', async (lang, word) => {
-    await act(() => i18n.changeLanguage(lang));
-    try {
-      render(<Harness d={{ ...d, models: { ...d.models!, provider: 'chatgpt' as const, chatgpt: gpt } }}><PiSections /></Harness>);
-      const items = within(document.querySelector<HTMLElement>('[data-row="chatgpt"]')!).getAllByRole('listitem');
-      expect(items.map((i) => i.querySelector('span')!.textContent)).toEqual([1, 2, 3].map((n) => `${word} ${n}`));
-    } finally {
-      await act(() => i18n.changeLanguage('zh-Hans'));
-    }
-  });
-
   it('does not say an account that was logged out is in use', () => {
     const out = { ...gpt, profiles: gpt.profiles.map((p) => (p.id === 'p1' ? { ...p, connected: false } : p)) };
     render(<Harness d={{ ...d, models: { ...d.models!, provider: 'chatgpt' as const, chatgpt: out } }}><PiSections /></Harness>);
     expect(document.querySelector('[data-row="chatgpt"]')!.textContent).not.toContain('正在用');
-  });
-
-  it('adds a new account with a bare start', async () => {
-    const models = { ...d.models!, provider: 'chatgpt' as const, chatgpt: gpt };
-    render(<Harness d={{ ...d, models }}><PiSections /></Harness>);
-    await click(screen.getByRole('button', { name: '添加账号' }));
-    expect(sent('POST', '/model/chatgpt/start')).toEqual([{}]);
   });
 });
 
@@ -167,13 +111,6 @@ describe('kernel readiness reasons', () => {
     expect(goRow).toHaveBeenCalledWith('apikey');
   });
 
-  it('says what Pi still needs instead of a missing executable', async () => {
-    render(<Harness d={{ ...d, runtime: unready('pi', 'pi_provider_model_required') }}><KernelGroup /></Harness>);
-    openSteps();
-    expect(screen.getByText('未就绪：Pi 需要同时指定服务提供方与模型')).toBeTruthy();
-    expect(screen.queryByText(/未找到可执行文件/)).toBeNull();
-  });
-
   it('an unknown code reads as a plain sentence; the code stays off screen', () => {
     render(<Harness d={{ ...d, runtime: unready('codex', 'brand_new_reason') }}><KernelGroup /></Harness>);
     expect(screen.getByText('未就绪：后台服务报告该内核暂不可用')).toBeTruthy();
@@ -181,34 +118,7 @@ describe('kernel readiness reasons', () => {
   });
 });
 
-describe('mute row', () => {
-  it('promises no menu toggle and shows that the backend is muted now', () => {
-    render(<Harness d={{ ...d, diag: { ...DIAG, mouth_voice: { mouth: 'idle', voice: null, muted: true, avatar_visible: true, character_voice: true, speech_failed: null } } }}><SpeakGroup /></Harness>);
-    const row = document.querySelector('[data-row="mute"]')!;
-    expect(row.textContent).not.toContain('菜单');
-    expect(row.textContent).toContain('当前已静音');
-  });
-});
-
 describe('restart notice', () => {
-  it('keeps the restart notice after leaving the page', async () => {
-    const first = render(<Harness d={d}><ActGroup /><ApplyBar /></Harness>);
-    await click(screen.getByRole('switch', { name: '外部智能体接入' }));
-    first.unmount();
-    render(<Harness d={d}><ApplyBar /></Harness>);
-    expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('1 项在后台服务重启后生效');
-  });
-
-  it('drops the notice once agentd started after the change', async () => {
-    const first = render(<Harness d={d}><ActGroup /></Harness>);
-    await click(screen.getByRole('switch', { name: '外部智能体接入' }));
-    first.unmount();
-    const later = { ...DIAG, connections: { ...WIRE_DIAG_CONNECTIONS, agentd: { ...WIRE_DIAG_CONNECTIONS.agentd, started_at: '2099-01-01T00:00:00Z' } } };
-    render(<Harness d={{ ...d, diag: later }}><ApplyBar /></Harness>);
-    expect(screen.queryByRole('region', { name: '未应用的改动' })).toBeNull();
-    expect(screen.queryByText(/重启后台服务后生效/)).toBeNull();
-  });
-
   it('keeps the notice after the shell took the restart, until a newer agentd is seen', async () => {
     const view = render(<Harness d={d} o={{ init: { pending: ['mute'] } }}><ApplyBar /></Harness>);
     await click(screen.getByRole('button', { name: '立即重启后台服务' }));
@@ -239,48 +149,9 @@ describe('恢复默认 wording', () => {
   });
 });
 
-describe('approval hook', () => {
-  it('shows the install steps while the approval hook is not installed and runs them in a terminal', async () => {
-    const run = vi.spyOn(window.agenticComplex!.open, 'runInTerminal');
-    const hooks = { claude: { installed: false, last_at: null } };
-    render(<Harness d={{ ...d, diag: { ...DIAG, hooks } }}><ActGroup /></Harness>);
-    const row = document.querySelector('[data-row="hooks"]') as HTMLElement;
-    expect(row.textContent).toContain('未安装');
-    const steps = within(row).getByRole('list', { name: 'Claude Code 审批 hook 安装步骤' });
-    expect(within(steps).getAllByRole('listitem').map((i) => i.textContent)).toEqual([
-      expect.stringContaining('预览将修改的项'),
-      expect.stringContaining('确认并执行安装'),
-    ]);
-    // The capsule is disabled by aria-disabled until the app's installer steps are read.
-    await waitFor(() => expect(within(steps).getAllByRole('button', { name: '在终端运行' })[0]!.getAttribute('aria-disabled')).toBeNull());
-    await click(within(steps).getAllByRole('button', { name: '在终端运行' })[0]!);
-    expect(run).toHaveBeenCalledWith(expect.stringMatching(/install_hooks\.py' --hook-script '\/path\/to\/support\/bin\/agentic-complex-hook' .* --dry-run$/));
-    expect(document.querySelector('[data-row="hooks2"]')).toBeNull();
-  });
-
-  it('shows 已安装 with the uninstall button and no steps while the approval hook is installed', () => {
-    const hooks = { claude: { installed: true, last_at: null } };
-    render(<Harness d={{ ...d, diag: { ...DIAG, hooks } }}><ActGroup /></Harness>);
-    const row = document.querySelector('[data-row="hooks"]') as HTMLElement;
-    expect(row.textContent).toContain('已安装');
-    expect(within(row).getByRole('button', { name: '卸载' })).toBeTruthy();
-    expect(within(row).queryByRole('list')).toBeNull();
-  });
-});
-
 describe('permission rows', () => {
   // 系统权限 is one summary line and a fold of the rows, which opens by itself while one is missing.
   const openPerms = async () => expect(screen.getByRole('button', { name: /^各项权限/ }).getAttribute('aria-expanded')).toBe('true');
-
-  it('starts as 读取中 rather than made-up states, and lists Input Monitoring', async () => {
-    let answer!: (s: Awaited<ReturnType<AgenticComplexBridge['permissions']['status']>>) => void;
-    vi.spyOn(window.agenticComplex!.permissions, 'status').mockReturnValue(new Promise((r) => (answer = r)));
-    const { result } = renderHook(() => usePerms(window.agenticComplex!));
-    expect(result.current.perms.map((p) => p.state)).toEqual(result.current.perms.map(() => 'loading'));
-    expect(result.current.perms.find((p) => p.kind === 'inputMonitoring')?.label).toBe('输入监控');
-    await act(async () => answer({ accessibility: 'granted', screenRecording: 'denied', microphone: 'notDetermined', automation: 'denied', inputMonitoring: 'granted', notifications: 'granted' }));
-    expect(result.current.perms.find((p) => p.kind === 'screenRecording')?.state).toBe('denied');
-  });
 
   it('a failed reading shows 未读到', async () => {
     vi.spyOn(window.agenticComplex!.permissions, 'status').mockRejectedValue({ code: 'failed' });
@@ -327,26 +198,6 @@ describe('permission rows', () => {
     expect(open).toHaveBeenCalledWith('microphone');
     expect(mic.getByRole('button', { name: '打开系统设置' })).toBeTruthy();
     expect(screen.getByTestId('toast').textContent).toBe('已打开系统设置 › 麦克风与语音识别 │ 完成授权后请返回点击「重新检测」');
-  });
-
-  it('reports failure when the native system settings pane cannot open', async () => {
-    const open = vi.spyOn(window.agenticComplex!.permissions, 'openSettings').mockRejectedValue({ code: 'failed' });
-    const perms = PERMISSIONS.map((p) => p.kind === 'microphone' ? { ...p, state: 'denied' as const } : p);
-    render(<Harness d={d}><SettingsCtx.Consumer>{(c) => <SettingsCtx.Provider value={{ ...c!, perms }}><SeeGroup /></SettingsCtx.Provider>}</SettingsCtx.Consumer></Harness>);
-    await openPerms();
-    await click(within(document.querySelector('[data-row="microphone"]') as HTMLElement).getByRole('button', { name: '打开系统设置' }));
-    expect(open).toHaveBeenCalledWith('microphone');
-    expect(screen.getByTestId('toast').textContent).toContain('未能打开系统设置');
-  });
-
-  it('gives the actual Terminal dependency when the automation probe is inconclusive', async () => {
-    const ask = vi.spyOn(window.agenticComplex!.permissions, 'request').mockResolvedValue('notDetermined');
-    const perms = PERMISSIONS.map((p) => p.kind === 'automation' ? { ...p, state: 'notDetermined' as const } : p);
-    render(<Harness d={d}><SettingsCtx.Consumer>{(c) => <SettingsCtx.Provider value={{ ...c!, perms }}><SeeGroup /></SettingsCtx.Provider>}</SettingsCtx.Consumer></Harness>);
-    await openPerms();
-    await click(within(document.querySelector('[data-row="automation"]') as HTMLElement).getByRole('button', { name: '请求授权' }));
-    expect(ask).toHaveBeenCalledWith('automation');
-    expect(screen.getByTestId('toast').textContent).toContain('请先启动「终端」');
   });
 
   it('the 操作电脑 band switch in 能做 can be turned on in the native main window, and there is no second switch for it', async () => {

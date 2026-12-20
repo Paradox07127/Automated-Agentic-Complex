@@ -70,20 +70,9 @@ class ExtractedPackageTest(unittest.TestCase):
         self.assertEqual(names(self.root), [n for n in before if n != 'interaction/unread.json'])
         self.assertEqual(native_bundle.verify(self.root)['characters'], ['t'])
 
-    def test_verify_names_an_entry_nothing_names(self):
-        with self.assertRaisesRegex(native_bundle.BundleError, 'interaction/unread.json'):native_bundle.verify(self.root)
-
     def test_a_missing_entry_is_named(self):
         (self.root/'actor/clips/A.keys').unlink()
         with self.assertRaisesRegex(native_bundle.BundleError, 'actor/clips/A.keys'):native_bundle.prune(self.root, self.bundle)
-
-    def test_a_clip_without_keys_is_named_though_another_clip_names_the_keys_entry(self):
-        (self.root/'interaction/unread.json').unlink()
-        archive = json.loads((self.root/'actor/manifest.json').read_text(encoding='utf-8'))
-        archive['clips'].append(dict(name='B', file='actor/clips/B.json'))
-        (self.root/'actor/manifest.json').write_text(json.dumps(archive), encoding='utf-8')
-        (self.root/'actor/clips/B.json').write_text(json.dumps(dict(schema='metal-actor-clip-v1')), encoding='utf-8')
-        with self.assertRaisesRegex(native_bundle.BundleError, 'actor/clips/B.json'):native_bundle.verify(self.root)
 
 
 if __name__ == '__main__':

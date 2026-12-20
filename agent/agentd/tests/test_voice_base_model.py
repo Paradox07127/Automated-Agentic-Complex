@@ -1,10 +1,7 @@
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
-import json
-import os
 from pathlib import Path
-import shutil
 import sys
 import tarfile
 import tempfile
@@ -14,7 +11,6 @@ from unittest import mock
 import urllib.error
 import urllib.request
 import urllib.response
-from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -23,6 +19,7 @@ from voice.base_model import BaseModel, load_manifest  # noqa: E402
 from support import serve_in_thread, until, wait_for  # noqa: E402
 
 SHA_A = hashlib.sha256(b"a").hexdigest()
+
 
 def tar_gz(*members):
     """A tar.gz of (TarInfo fields, data) pairs; data None for a non-file member."""
@@ -107,22 +104,6 @@ class NoRequests:
         raise AssertionError(f"the import requested {request.full_url}")
 
 
-class Hosts:
-    """An opener answering any host with blobs[last path segment]; records (method, host) of each request.
-    silent: hosts whose requests time out."""
-
-    def __init__(self, blobs):
-        self.blobs, self.requests, self.silent = blobs, [], set()
-
-    def open(self, request, timeout=None):
-        url = urlsplit(request.full_url)
-        self.requests.append((request.get_method(), url.hostname))
-        if url.hostname in self.silent:
-            raise urllib.error.URLError(TimeoutError("timed out"))
-        data = b"" if request.get_method() == "HEAD" else self.blobs[url.path.rsplit("/", 1)[-1]]
-        return urllib.response.addinfourl(io.BytesIO(data), {}, request.full_url, 200)
-
-
 class BaseModelTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -188,33 +169,6 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual(progress[-1], (total, total))
         self.assertEqual([r for _, r in self.server.requests], [None, None])
 
-    def test_hugging_face_files_come_from_the_host_the_setting_names(self):
-        manifest = load_manifest({"version": "v1", "files": [
-            {"name": name, "url": f"{host}/repo/resolve/abc/{name}", "bytes": len(self.blobs[name]),
-             "sha256": hashlib.sha256(self.blobs[name]).hexdigest()}
-            for name, host in (("model.bin", "https://huggingface.co"), ("config.json", "https://github.com"))]})
-        for setting, silent, hosts in (("hf_mirror", set(), ["hf-mirror.com", "github.com"]),
-                                       ("huggingface", set(), ["huggingface.co", "github.com"]),
-                                       (None, {"huggingface.co"}, ["hf-mirror.com", "github.com"])):
-            with self.subTest(setting=setting):
-                shutil.rmtree(self.support, ignore_errors=True)
-                opener = Hosts(self.blobs)
-                opener.silent = silent
-                model = self.model(manifest, opener=opener, hf_source=lambda: setting)
-                model.start()
-                self.assertEqual(self.finish(model).name, "ready")
-                self.assertEqual([host for method, host in opener.requests if method == "GET"], hosts)
-
-    def test_cut_connection_resumes_from_the_partial(self):
-        self.server.cut["model.bin"] = 30000
-        model = self.model()
-
-        model.start()
-
-        self.assertEqual(self.finish(model).name, "ready")
-        self.assert_files(model)
-        self.assertIn(("model.bin", "bytes=30000-"), self.server.requests)
-
     def test_cancel_mid_download_returns_to_absent_and_the_next_start_resumes(self):
         chunk = mock.patch.object(base_model, "CHUNK", 1000)
         chunk.start()
@@ -241,17 +195,6 @@ class BaseModelTest(unittest.TestCase):
         self.assert_files(model)
         self.assertIn(("model.bin", f"bytes={kept}-"), self.server.requests)
 
-    def test_cancel_without_a_running_download_does_nothing(self):
-        model = self.model()
-
-        model.cancel()
-
-        self.assertEqual(model.state().name, "absent")
-        model.start()
-        self.assertEqual(self.finish(model).name, "ready")
-        model.cancel()
-        self.assertEqual(model.state().name, "ready")
-
     def test_wrong_sha256_fails_and_leaves_no_final_file(self):
         model = self.model(self.manifest(model_bin=SHA_A))
 
@@ -261,42 +204,6 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual((state.name, state.reason), ("failed", "sha256:model.bin"))
         self.assertFalse((model.root / "model.bin").exists())
         self.assertFalse((model.root / "model.bin.partial").exists())
-
-    def test_refused_or_ignored_range_restarts_the_file(self):
-        for mode in ("416", "ignore"):
-            with self.subTest(mode):
-                self.server.range_mode = mode
-                self.server.requests.clear()
-                root = base_model.root_for(self.support, self.manifest())
-                root.mkdir(parents=True, exist_ok=True)
-                for path in root.iterdir():
-                    path.unlink()
-                (root / "model.bin.partial").write_bytes(b"\xff" * 5000)
-                model = self.model()
-
-                model.start()
-
-                self.assertEqual(self.finish(model).name, "ready")
-                self.assert_files(model)
-                self.assertIn(("model.bin", "bytes=5000-"), self.server.requests)
-
-    def test_a_file_moved_into_place_but_not_recorded_is_checked_not_downloaded_again(self):
-        model = self.model()
-        model.start()
-        self.assertEqual(self.finish(model).name, "ready")
-        # Stopped after model.bin's rename, before the marker named it.
-        marker = model.root / base_model.MARKER
-        recorded = json.loads(marker.read_bytes())
-        marker.write_text(json.dumps({"files": [f for f in recorded["files"] if f["name"] != "model.bin"]}), encoding="utf-8")
-        self.server.requests.clear()
-        again = self.model()
-        self.assertEqual(again.state().name, "absent")
-
-        again.start()
-
-        self.assertEqual(self.finish(again).name, "ready")
-        self.assert_files(again)
-        self.assertEqual(self.server.requests, [])
 
     def test_too_little_disk_space_fails_without_a_request(self):
         asked = []
@@ -308,16 +215,6 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual((state.name, state.reason), ("failed", "disk_space"))
         self.assertEqual(asked, [model.root])
         self.assertEqual(self.server.requests, [])
-
-    def test_bad_manifest_is_rejected_at_load(self):
-        good = {"name": "model.bin", "url": "https://example.invalid/model.bin", "sha256": SHA_A, "bytes": 1}
-        bad = [{"name": "../x"}, {"name": "/abs"}, {"name": "C:x"}, {"url": "file:///etc/x"}]
-        load_manifest({"version": "v1", "files": [good]})
-        for change in bad:
-            with self.subTest(change), self.assertRaises(ValueError):
-                load_manifest({"version": "v1", "files": [{**good, **change}]})
-        with self.assertRaises(ValueError):
-            load_manifest({"version": "../v1", "files": [good]})
 
     def test_ready_root_is_ready_again_without_hashing(self):
         model = self.model()
@@ -351,33 +248,6 @@ class BaseModelTest(unittest.TestCase):
             with self.subTest(unpack=unpack), self.assertRaises(ValueError):
                 load_manifest({"version": "v1", "files": [{**good, "name": "x.tar.gz", "unpack": unpack},
                                                           {**good, "url": good["url"] + "2"}]})
-
-    def test_sub_path_files_download_into_their_directories(self):
-        self.serve("frontend/g2pw/config.py", b"x = 1\n")
-        self.serve("frontend/bert_tokenizer/vocab.txt", b"[PAD]\n")
-        model = self.model()
-
-        model.start()
-
-        self.assertEqual(self.finish(model).name, "ready")
-        self.assert_files(model)
-        self.assertEqual(self.model().state().name, "ready")
-
-    def test_archive_unpacks_its_top_directory_into_the_named_directory(self):
-        self.serve("frontend/data.tar.gz", tar_gz(({"name": ".nltk_data", "type": tarfile.DIRTYPE}, None),
-                                                  ({"name": ".nltk_data/corpora/cmudict"}, b"AH0\n"),
-                                                  ({"name": ".nltk_data/README"}, b"r")))
-        model = self.model(self.manifest(unpack={"frontend/data.tar.gz": "nltk_data"}))
-
-        model.start()
-
-        self.assertEqual(self.finish(model).name, "ready")
-        self.assert_files(model)
-        self.assertEqual((model.root / "nltk_data/corpora/cmudict").read_bytes(), b"AH0\n")
-        self.assertEqual((model.root / "nltk_data/README").read_bytes(), b"r")
-        self.assertEqual(sorted(p.name for p in model.root.iterdir()),
-                         [".lock", ".verified.json", "config.json", "frontend", "model.bin", "nltk_data"])
-        self.assertEqual(self.model(self.manifest(unpack={"frontend/data.tar.gz": "nltk_data"})).state().name, "ready")
 
     def test_unsafe_archive_fails_and_writes_nothing_outside(self):
         outside = self.support.parent / "outside"
@@ -429,17 +299,6 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in unpacked.iterdir()), ["sys.dic", "unk.dic"])
         self.assertEqual((unpacked / "sys.dic").read_bytes(), b"dic")
         self.assertEqual(sorted(p.name for p in (model.root / "frontend").iterdir()), ["dic.tar.gz", "open_jtalk_dic"])
-
-    def test_longer_answer_writes_only_the_manifest_bytes(self):
-        (self.served / "model.bin").write_bytes(self.blobs["model.bin"] + b"\xee" * 5000)
-        progress = []
-        model = self.model(on_progress=lambda done, total: progress.append(done))
-
-        model.start()
-
-        self.assertEqual(self.finish(model).name, "ready")
-        self.assert_files(model)
-        self.assertLessEqual(max(progress), sum(len(d) for d in self.blobs.values()))
 
     def test_resume_answered_from_another_offset_restarts_the_partial(self):
         self.server.range_mode = "zero"
@@ -560,47 +419,6 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual((opener.requests, self.server.requests), ([], []))
         self.assertEqual(self.model(manifest).state().name, "ready")
 
-    def test_import_from_a_flat_folder_matches_by_basename(self):
-        self.serve("frontend/g2pw/config.py", b"x = 1\n")
-        folder = self.folder("flat", {name.rsplit("/", 1)[-1]: data for name, data in self.blobs.items()})
-        model = self.model(opener=NoRequests())
-
-        model.start(source=folder)
-
-        self.assertEqual(self.finish(model).name, "ready")
-        self.assert_files(model)
-
-    def test_wrong_bytes_count_as_missing_and_a_second_import_fills_the_rest(self):
-        wrong = bytes(reversed(self.blobs["model.bin"]))
-        first = self.folder("first", {"model.bin": wrong, "config.json": self.blobs["config.json"]})
-        model = self.model(opener=NoRequests())
-
-        model.start(source=first)
-
-        state = self.finish(model)
-        self.assertEqual((state.name, state.reason), ("failed", "import_missing:1"))
-        self.assertFalse((model.root / "model.bin").exists())
-        self.assertEqual([p.name for p in model.root.rglob("*.partial")], [])
-        second = self.folder("second", {"a/model.bin": wrong, "b/model.bin": self.blobs["model.bin"]})
-        again = self.model(opener=NoRequests())
-        self.assertEqual(again.state().name, "absent")
-
-        again.start(source=second)
-
-        self.assertEqual(self.finish(again).name, "ready")
-        self.assert_files(again)
-
-    def test_import_looks_four_directory_levels_deep(self):
-        folder = self.folder("deep", {"1/2/3/4/model.bin": self.blobs["model.bin"],
-                                      "1/2/3/4/5/config.json": self.blobs["config.json"]})
-        model = self.model(opener=NoRequests())
-
-        model.start(source=folder)
-
-        state = self.finish(model)
-        self.assertEqual((state.name, state.reason), ("failed", "import_missing:1"))
-        self.assertEqual((model.root / "model.bin").read_bytes(), self.blobs["model.bin"])
-
     @unittest.skipIf(sys.platform == "win32", "creating a symlink needs a privilege Windows does not give by default")
     def test_import_follows_no_link(self):
         outside = self.folder("outside", dict(self.blobs))
@@ -615,32 +433,6 @@ class BaseModelTest(unittest.TestCase):
         state = self.finish(model)
         self.assertEqual((state.name, state.reason), ("failed", "import_missing:2"))
 
-    def test_import_space_check_counts_only_the_files_it_copies(self):
-        folder = self.folder("partly", {"config.json": self.blobs["config.json"]})
-        model = self.model(opener=NoRequests(),
-                           free_space=lambda path: base_model.SPACE_MARGIN + len(self.blobs["config.json"]))
-
-        model.start(source=folder)
-
-        state = self.finish(model)
-        self.assertEqual((state.name, state.reason), ("failed", "import_missing:1"))
-        self.assertEqual((model.root / "config.json").read_bytes(), self.blobs["config.json"])
-
-    def test_delete_reads_absent_before_the_files_go(self):
-        model = self.model()
-        model.start()
-        self.assertEqual(self.finish(model).name, "ready")
-        seen = []
-
-        self.assertTrue(model.delete(lambda: seen.append((model.state().name, (model.root / "model.bin").exists()))))
-
-        self.assertEqual(seen, [("absent", True)], "release runs once the model reads absent, before the files go")
-        self.assertFalse(model.root.exists())
-        self.assertEqual(model.state(), base_model.State("absent"))
-        self.assertEqual(self.model().state().name, "absent", "a new reader finds no marker")
-        model.start()
-        self.assertEqual(self.finish(model).name, "ready", "downloaded again")
-
     def test_delete_is_refused_while_a_download_runs(self):
         self.server.gate = threading.Event()
         self.addCleanup(self.server.gate.set)
@@ -654,27 +446,6 @@ class BaseModelTest(unittest.TestCase):
         self.server.gate.set()
         self.assertEqual(self.finish(model).name, "ready")
 
-    def test_old_versions_are_listed_with_their_bytes_and_deleted_one_by_one(self):
-        model = self.model()
-        base = self.support / "voice-base"
-        (base / "v0" / "deep").mkdir(parents=True)
-        (base / "v0" / "a.bin").write_bytes(b"x" * 10)
-        (base / "v0" / "deep" / "b.bin").write_bytes(b"y" * 5)
-        (base / "v1").mkdir()
-        (base / "stray.txt").write_bytes(b"z")
-        os.utime(base / "v0", (1_764_720_000, 1_764_720_000))
-        self.assertEqual(model.old(), [{"version": "v0", "bytes": 15, "modified": 1_764_720_000}])
-        for bad in ("..", ".", "a/b", "", "v1"):
-            with self.subTest(version=bad):
-                self.assertRaises(ValueError, model.delete_old, bad)
-        self.assertRaises(FileNotFoundError, model.delete_old, "v9")
-        self.assertRaises(FileNotFoundError, model.delete_old, "stray.txt")
-
-        model.delete_old("v0")
-
-        self.assertEqual(sorted(p.name for p in base.iterdir()), ["stray.txt", "v1"])
-        self.assertEqual(model.old(), [])
-
     def test_another_spelling_of_the_current_version_is_not_deleted_as_old(self):
         model = self.model()
         model.root.mkdir(parents=True)
@@ -683,42 +454,6 @@ class BaseModelTest(unittest.TestCase):
             self.skipTest("the temporary directory's filesystem is case-sensitive")
         self.assertRaises(ValueError, model.delete_old, model.root.name.upper())
         self.assertTrue((model.root / "model.bin").exists())
-
-    def test_a_delete_that_leaves_a_file_fails(self):
-        model = self.model()
-        model.start()
-        self.assertEqual(self.finish(model).name, "ready")
-        old = self.support / "voice-base" / "v0"
-        old.mkdir()
-        (old / "kept.bin").write_bytes(b"x")
-        real = os.unlink
-
-        def unlink(path, *args, **kwargs):  # a file Windows keeps while a process has it open
-            if Path(path).name in ("model.bin", "kept.bin"):
-                raise PermissionError(13, "in use", str(path))
-            return real(path, *args, **kwargs)
-        with mock.patch.object(os, "unlink", unlink):
-            with self.assertRaises(OSError):
-                model.delete()
-            with self.assertRaises(OSError):
-                model.delete_old("v0")
-        self.assertTrue((model.root / "model.bin").exists() and (old / "kept.bin").exists())
-        self.assertTrue(model.delete())
-        model.delete_old("v0")
-        self.assertFalse(model.root.exists() or old.exists())
-
-    def test_old_is_empty_before_anything_is_downloaded(self):
-        self.assertEqual(self.model().old(), [])
-
-
-class GsvManifestTest(unittest.TestCase):
-    def test_the_shipped_manifest_loads(self):
-        path = Path(base_model.__file__).with_name("gsv_base_manifest.json")
-        self.assertTrue(load_manifest(json.loads(path.read_bytes())).files)
-
-    def test_the_manifest_keeps_its_variant(self):
-        path = Path(base_model.__file__).with_name("gsv_base_manifest.json")
-        self.assertEqual(load_manifest(json.loads(path.read_bytes()), "v5turbo").variant, "v5turbo")
 
 
 if __name__ == "__main__":

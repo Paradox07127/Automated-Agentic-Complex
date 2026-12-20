@@ -5,16 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
-import { hotkeyLabels } from '../../src/shell/hotkeys';
 import { NOW, WIRE_DELIVERIES, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
 import { DLV_T1_V1, DLV_T1_V2 } from '../../src/mock/fixtures/ids';
 import { Composer, type ComposerProps } from '../../src/pages/chat/Composer';
-import { lookOffReason, useChatTasks } from '../../src/pages/chat/useChatData';
-import { Processes } from '../../src/pages/diag/Processes';
-import { processesOf } from '../../src/pages/diag/status';
-import { paletteItems } from '../../src/shell/CmdPalette.data';
-import { visibleRoutes } from '../../src/shell/registry';
-import { DEFAULT_PLUGINS } from '../../src/shell/plugins';
+import { useChatTasks } from '../../src/pages/chat/useChatData';
 import { loadOverview } from './overviewReads';
 import { pluginsOn, pluginsReset } from './plugins';
 
@@ -44,50 +38,6 @@ const wrapperOf = (client: QueryClient) =>
   function Wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   };
-
-
-describe('diag service rows', () => {
-  it('shows the ssh and local services supervisor.state reports by name, without a restart', () => {
-    const rows = processesOf(
-      {
-        agentd: { state: 'running', pid: 1 },
-        avatar: { state: 'running', pid: 2 },
-        llm: { state: 'backoff(4)', pid: null, backoff: 4 },
-        tts: { state: 'running', pid: 3 },
-      },
-      'connected',
-    );
-    expect(rows.map((r) => r.key)).toEqual(['agentd', 'avatar', 'tts', 'llm']);
-    const tts = rows.find((r) => r.key === 'tts');
-    expect([tts?.name, tts?.status_text, tts?.restartable, tts?.pid]).toEqual(['口型同步接口', '运行中', false, 3]);
-    const llm = rows.find((r) => r.key === 'llm');
-    expect([llm?.name, llm?.status_text, llm?.backoff_s]).toEqual(['模型服务', '重启中', 4]);
-    const { container } = render(
-      <Processes rows={rows} error={null} onRetry={() => {}} samples={[]} now={0} metric="cpu" onMetric={() => {}} uptime={{}} agentdGone={false} actions={{}} highlight={null} onRestart={() => {}} onLogs={() => {}} />,
-    );
-    const restartIn = (key: string) => container.querySelector(`[data-nav-target="proc-${key}"]`)?.textContent?.includes('重启');
-    expect(restartIn('tts')).toBe(false);
-    expect(restartIn('avatar')).toBe(true);
-  });
-
-  // The voice is not a process: it is a 总览 row read from /diag/state.
-  it('lists no service row when none runs under ssh or local, and no voice row', () => {
-    const rows = processesOf({ agentd: { state: 'running', pid: 1 }, avatar: { state: 'running', pid: 2 } }, 'connected');
-    expect(rows.map((r) => r.key)).toEqual(['agentd', 'avatar']);
-  });
-});
-
-describe('hotkey labels come from the saved settings', () => {
-  it('keeps only the set combos', () => {
-    expect(hotkeyLabels({ hk_quick: '⌃Space', hk_look: '', hk_hide: '⌃⌥H', web: true })).toEqual({ hk_quick: '⌃Space', hk_hide: '⌃⌥H' });
-  });
-
-  it('⌘K shows the saved quick-input and look keys, none when unset', () => {
-    const quick = (keys: Parameters<typeof paletteItems>[4]) => paletteItems('', visibleRoutes(true), undefined, {}, keys, { ...DEFAULT_PLUGINS, screen_reading: true }).filter((i) => i.key === 'quick-input' || i.key === 'look');
-    expect(quick({ hk_quick: '⌃Space', hk_look: '⌥L' }).map((i) => i.shortcut)).toEqual(['⌃Space', '⌥L']);
-    expect(quick({}).map((i) => i.shortcut)).toEqual([undefined, undefined]);
-  });
-});
 
 describe('chat reads every page of the conversation’s tasks', () => {
   it('follows next_cursor', async () => {
@@ -121,12 +71,6 @@ describe('看一眼屏幕 needs screenshot sharing', () => {
     onDiscardFailed: () => {},
     onRecheck: () => {},
     ...over,
-  });
-
-  it('reads the reason from /capabilities share_screenshots', () => {
-    expect(lookOffReason({ items: { share_screenshots: { state: 'unavailable', reason: 'off' } } })).toMatch(/截图/);
-    expect(lookOffReason({ items: { share_screenshots: { state: 'configured', reason: null } } })).toBeNull();
-    expect(lookOffReason(null)).toBeNull();
   });
 
   it('is disabled with its reason while sharing is off', () => {

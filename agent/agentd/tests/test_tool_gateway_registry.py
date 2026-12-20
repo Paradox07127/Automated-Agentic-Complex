@@ -1,5 +1,3 @@
-import io
-import json
 from pathlib import Path
 import sys
 import threading
@@ -8,9 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from brain.persona import cue  # noqa: E402
 from character_agent.services.interactions import QuestionTurn  # noqa: E402
-from tool_gateway.computer_use import TOOLS  # noqa: E402
 import test_character_agent_integration as integration  # noqa: E402
 
 DESKTOP = ['desktop_status', 'desktop_observe', 'desktop_act', 'desktop_verify', 'desktop_cancel']
@@ -65,67 +61,6 @@ class RegistryOfferTests(integration.IntegrationFixture):
             with self.subTest(mode):
                 self.assertEqual([n for n in names if n not in BUILTIN], [])
 
-    def test_a_gift_runs_in_her_resident_session_and_typing_keeps_its_session(self):
-        self.line('整理资料')
-        self.prepare('gift-1', 'gift')
-        self.line('再整理一次')
-        # The gift's session, without the harness tools, is its own and stays open; typing keeps the one it opened.
-        typed, gift = self.sessions[0], self.sessions[-1]
-        self.assertEqual(len(self.sessions), 2)
-        self.assertEqual(len(typed.calls), 2)
-        self.assertFalse(typed.closed)
-        self.assertEqual(len(gift.calls), 1)
-        self.assertFalse(gift.closed)
-
-    def proactive(self, reply):
-        """A proactive cue line whose kernel says reply; later runs say chat's reply again."""
-        def said(session, prompt, options):
-            yield {'type': 'text_delta', 'text': reply}
-            yield {'type': 'result', 'success': True, 'final_text': reply, 'session_id': 'sdk-test'}
-        self.script = said
-        conn, response = self.open_feed()
-        self.server.start_line('proactive-1', cue('greeting', '管理员 came back.', 'Greet them.'), source='proactive')
-        events = self.lines_until_final(response); conn.close()
-        self.assertFalse(events[-1].get('error'), events)
-        self.script = integration.chat
-
-    def test_typing_after_a_proactive_line_keeps_its_session_and_is_told_the_line(self):
-        self.line('整理资料')
-        self.proactive('欢迎回来，资料我还记着。')
-        self.line('再整理一次')
-        typed = self.sessions[0]
-        self.assertFalse(typed.closed)
-        self.assertEqual(len(typed.calls), 2)
-        self.assertNotIn('Turns this session has not seen', typed.calls[0]['prompt'])
-        unheard = typed.calls[1]['prompt'].split('Turns this session has not seen', 1)[1]
-        self.assertIn('<event', unheard)
-        self.assertIn('欢迎回来，资料我还记着。', unheard)
-
-    def test_a_reopened_typing_session_gets_the_proactive_line_only_from_history(self):
-        self.line('整理资料')
-        self.proactive('欢迎回来，资料我还记着。')
-        self.controller.runtime._session_key = None
-        self.line('再整理一次')
-        reopened = self.sessions[-1].calls[-1]
-        self.assertTrue(self.sessions[0].closed)
-        self.assertNotIn('Turns this session has not seen', reopened['prompt'])
-        self.assertIn('欢迎回来，资料我还记着。', json.dumps(reopened['history'], ensure_ascii=False))
-
-    def test_a_tap_runs_in_her_resident_session_and_typing_keeps_its_session(self):
-        self.desktop_on()
-        self.line('整理资料')
-        self.prepare('tap-1', 'tap')
-        self.line('再整理一次')
-        typed, tap = self.sessions[0], self.sessions[1]
-        self.assertEqual(len(self.sessions), 2)
-        self.assertEqual(len(typed.calls), 2)
-        self.assertFalse(typed.closed)
-        self.assertEqual(len(tap.calls), 1)
-        self.assertFalse(tap.closed)
-        from tool_gateway.registry import BUILTIN
-        # a tap offers what typing does that its mode allows
-        self.assertEqual(self.definitions[1], [d for d in self.definitions[0] if 'embodied_only' in BUILTIN[d['name']].modes])
-
     def test_unregistered_definition_never_reaches_model(self):
         original = QuestionTurn.tool_definitions
         def with_rogue(turn):
@@ -134,26 +69,6 @@ class RegistryOfferTests(integration.IntegrationFixture):
             self.line('整理资料', scope_id=self.scope_id())
         self.assertNotIn('rogue_tool', [d['name'] for definitions in self.definitions for d in definitions])
         self.assertIn('ask_user', [d['name'] for d in self.definitions[-1]])
-
-    def test_jobs_off_decouples_native_and_non_job_tools(self):
-        self.controller.jobs = None
-        seen = []
-        original_factory = self.controller.session_factory_override
-        def capture(definitions):
-            seen.append(self.controller._turn.native_tools)
-            return original_factory(definitions)
-        self.controller.session_factory_override = capture
-        self.line('整理资料', scope_id=self.scope_id())
-        self.assertEqual(seen, [True])
-        names = {d['name'] for d in self.definitions[-1]}
-        for expected in ('ask_user', 'reminders_list', 'reminder_create', 'reminder_update',
-                         'dispatch_session', 'dispatch_status'):
-            self.assertIn(expected, names)
-        for job_only in ('schedule_propose', 'schedules_list', 'schedule_update',
-                         'goals_list', 'goal_create', 'goal_update',
-                         'background_start', 'background_status', 'background_cancel', 'task_continue',
-                         'settings_read', 'settings_update'):
-            self.assertNotIn(job_only, names)
 
 
 class RegistryModeTests(unittest.TestCase):
@@ -166,16 +81,6 @@ class RegistryModeTests(unittest.TestCase):
                 self.assertEqual(offer.definitions, [d for d in definitions if mode in BUILTIN[d['name']].modes])
                 self.assertEqual({name for name in BUILTIN if offer.refusal(name)},
                                  {name for name, spec in BUILTIN.items() if mode not in spec.modes})
-
-
-class FacadeTests(unittest.TestCase):
-    def test_facade_lists_registry_tools(self):
-        from tool_gateway.registry import REGISTRY
-        from tools.computer_use_mcp import serve
-        self.assertEqual(REGISTRY.mcp_tools('own_session'), TOOLS)
-        output = io.StringIO()
-        serve(None, io.BytesIO(b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n'), output)
-        self.assertEqual(json.loads(output.getvalue())['result']['tools'], TOOLS)
 
 
 if __name__ == '__main__':

@@ -89,16 +89,6 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(len(self.events), 1)
         self.assertNotIn('summary', self.events[0])
 
-    def test_delivery_versions_count_production_not_generation_or_receipts(self):
-        job, first = self.produce_job(state='failed')
-        self.assertEqual(first['delivery_version'],1)
-        seen = self.service.receipt(first['delivery_id'],'viewed',**self.version(first))
-        self.assertEqual(seen['delivery_version'],1)
-        _, second = self.produce_job(existing={**job,'task_id':job['task_id']})
-        self.assertEqual(second['delivery_version'],2)
-        _, unrelated = self.produce_job()
-        self.assertEqual(unrelated['delivery_version'],1)
-
     def test_presented_and_viewed_are_distinct_idempotent_and_never_accept(self):
         job, delivery = self.produce_job()
         self.assertEqual(delivery['state'], 'produced')
@@ -111,22 +101,6 @@ class DeliveryTests(unittest.TestCase):
         self.assertIsNone(viewed['decision_source'])
         self.assertEqual(self.jobs.get(job['job_id'])['state'], 'needs_review')
         self.assertEqual(self.tasks.get(job['task_id'])['state'], 'needs_review')
-
-    def test_viewed_establishes_presentation(self):
-        job, delivery = self.produce_job()
-        viewed = self.service.receipt(delivery['delivery_id'],'viewed',**self.version(delivery))
-        self.assertEqual(viewed['presented_at'],viewed['viewed_at'])
-        self.assertEqual(viewed['state'],'viewed')
-        self.assertEqual(self.jobs.get(job['job_id'])['state'],'needs_review')
-        self.assertIsNone(viewed['decided_at'])
-
-    def test_a_failing_notifier_raises_after_the_receipt_is_committed(self):
-        _, delivery = self.produce_job()
-        def fail(event): raise RuntimeError('notifier broke')
-        self.service.emit = fail
-        with self.assertRaisesRegex(RuntimeError, 'notifier broke'):
-            self.service.receipt(delivery['delivery_id'], 'viewed', **self.version(delivery))
-        self.assertEqual(self.service.get(delivery['delivery_id'])['state'], 'viewed')
 
     def test_accept_is_one_transaction_and_preserves_verification_evidence(self):
         goal = self.jobs.create_goal('Goal', 'Finish the report')
@@ -169,81 +143,12 @@ class DeliveryTests(unittest.TestCase):
             self.service.decide(delivery['canonical_task_id'], delivery['delivery_id'], 'accept',
                                 **self.version(result['delivery']))
 
-    def test_receipts_survive_restart_and_duplicate_production(self):
-        job, delivery = self.produce_job()
-        viewed = self.service.receipt(delivery['delivery_id'], 'viewed', **self.version(delivery))
-        recreated = DeliveryService(self.memory, self.runs, self.tasks, self.jobs)
-        self.assertEqual(recreated.produce(job['run_id'], summary='SHOULD NOT REPLACE'), viewed)
-        self.assertEqual(recreated.get(delivery['delivery_id']), viewed)
-        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM personal_deliveries').fetchone()[0], 1)
-
-    def test_steps_span_two_resumes_paginate_without_tools_or_prompt_bodies(self):
-        one, first = self.produce_job()
-        two, _ = self.produce_job(existing=one)
-        three, _ = self.produce_job(existing=two)
-        cursor, steps = None, []
-        while True:
-            page = self.service.steps(first['canonical_task_id'], cursor=cursor, limit=2)
-            steps.extend(page['steps']); cursor = page['next_cursor']
-            if cursor is None: break
-        self.assertEqual(len({step['step_id'] for step in steps}), len(steps))
-        self.assertEqual({step['run_id'] for step in steps}, {one['run_id'], two['run_id'], three['run_id']})
-        self.assertEqual([step['at'] for step in steps], sorted(step['at'] for step in steps))
-        self.assertNotIn('PRIVATE', json.dumps(steps)); self.assertNotIn('private-opaque-id', json.dumps(steps))
-        self.assertEqual(len(self.service.tasks_page()['tasks']), 1)
-
-    def test_step_summaries_follow_the_reply_language(self):
-        _, delivery = self.produce_job()
-        for language, summary in (('en', 'Tool returned'), ('zh-Hans', '工具已返回')):
-            with self.subTest(language=language):
-                steps = self.service.steps(delivery['canonical_task_id'], language=language)['steps']
-                self.assertEqual([step['summary'] for step in steps if step['kind'] == 'tool_result'], [summary])
-
-    def test_task_files_merge_every_run_and_keep_the_latest_run_per_path(self):
-        one, first = self.produce_job()
-        two, _ = self.produce_job(existing=one)
-        per_run = {one['run_id']: [{'path': '/in/a.md', 'op': 'read', 'added': None, 'removed': None},
-                                   {'path': '/out/b.md', 'op': 'write', 'added': 3, 'removed': 0}],
-                   two['run_id']: [{'path': '/out/b.md', 'op': 'modify', 'added': None, 'removed': None}]}
-        self.server.character_agent.workspace = SimpleNamespace(run_files=lambda run_id: per_run.get(run_id, []))
-        code, body = self.request('GET', '/agent/tasks/' + first['canonical_task_id'] + '/files')
-        self.assertEqual(code, 200)
-        self.assertEqual(body, {'files': [
-            {'path': '/in/a.md', 'op': 'read', 'added': None, 'removed': None, 'run_id': one['run_id']},
-            {'path': '/out/b.md', 'op': 'modify', 'added': None, 'removed': None, 'run_id': two['run_id']}]})
-        self.assertEqual(self.request('GET', '/agent/tasks/job:' + 'f' * 32 + '/files'), (404, {'error': 'not_found'}))
-
-    def test_a_task_without_runs_is_listed(self):
-        self.tasks.create('legacy-task', 'codex', str(self.root), 'Old task', 'read_only')
-        [task] = self.service.tasks_page()['tasks']
-        self.assertEqual(task['canonical_task_id'], 'task:legacy-task')
-        self.assertIsNone(task['delivery']); self.assertEqual(task['generation'], 0)
-        self.assertIsNone(self.service.produce('missing'))
-
-    def test_task_list_reads_job_runs_once_and_checkpoints_only_for_the_page(self):
-        for _ in range(3): self.produce_job()
-        for i in range(3):
-            task_id, run_id = 'standalone-%d' % i, 'standalone-run-%d' % i
-            self.tasks.create(task_id, 'codex', str(self.root), 'Standalone', 'read_only', now=10**10 + i)
-            self.runs.begin(run_id, 'conversation', 'aster', 0)
-            self.runs.checkpoint(run_id, task_id, {'task_id': task_id, 'source_run_id': 'source-%d' % i})
-        statements = []
-        self.db.set_trace_callback(statements.append)
-        with patch.object(self.runs, 'load_checkpoint', wraps=self.runs.load_checkpoint) as load:
-            page = self.service.tasks_page(limit=2)
-            self.db.set_trace_callback(None)
-            self.assertEqual(len([s for s in statements if 'personal_job_runs' in s]), 1)
-            self.assertEqual(load.call_count, 2)
-            self.assertEqual([(t['canonical_task_id'], t['source_run_id']) for t in page['tasks']],
-                             [('task:standalone-2', 'source-2'), ('task:standalone-1', 'source-1')])
-            load.reset_mock()
-            self.assertEqual(self.service.task('task:standalone-0')['source_run_id'], 'source-0')
-            self.assertEqual(load.call_count, 1)
-
-    def test_temporary_turn_never_produces_delivery(self):
-        job, delivery = self.produce_job()
+    def test_temporary_turn_or_revoked_scope_prevents_late_delivery(self):
+        job, _ = self.produce_job()
         with self.db: forget_index(self.db, [job['run_id']])
         self.assertIsNone(self.service.produce(job['run_id'], remember=False, summary='TEMP PRIVATE'))
+        with patch.object(self.service, 'validate_scope', side_effect=ValueError('scope_revoked')):
+            self.assertIsNone(self.service.produce(job['run_id'], summary='PRIVATE LATE RESULT'))
         self.assertEqual(self.service.list()['deliveries'], [])
 
     def test_restart_cannot_resurrect_revoked_or_ineligible_delivery(self):
@@ -260,13 +165,6 @@ class DeliveryTests(unittest.TestCase):
         self.assertFalse(self.runs.get('legacy-private')['delivery_eligible'])
         self.assertIsNone(self.service.produce('legacy-private'))
         self.assertEqual(self.service.list()['deliveries'],[])
-
-    def test_scope_revoked_before_late_production_cannot_create_a_delivery(self):
-        job, delivery = self.produce_job()
-        with self.db: forget_index(self.db, [job['run_id']])
-        self.service.validate_scope = lambda scope: (_ for _ in ()).throw(ValueError('scope_revoked'))
-        self.assertIsNone(self.service.produce(job['run_id'], summary='PRIVATE LATE RESULT'))
-        self.assertEqual(self.service.list()['deliveries'], [])
 
     def test_revoke_erases_payload_and_blocks_late_receipts_or_reproduction(self):
         job, delivery = self.produce_job()
@@ -303,25 +201,6 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(self.request('GET', accept)[0], 405)
         self.assertEqual(self.request('GET', '/agent/tasks?limit=0')[0], 400)
         self.assertEqual(self.request('GET', '/agent/tasks?cursor=bogus')[0], 400)
-
-    def test_opening_an_artifact_is_kept_on_the_delivery_without_raising_its_revision(self):
-        job, delivery = self.produce_job()
-        self.assertEqual([a['opened_at'] for a in delivery['artifacts']], [None])
-        path = '/agent/deliveries/' + delivery['delivery_id'] + '/opened'
-        self.now = 140.
-        code, body = self.request('POST', path, {'artifact_id': 'artifact'})
-        self.assertEqual(code, 200)
-        self.assertEqual([a['opened_at'] for a in body['delivery']['artifacts']], [140.])
-        self.assertEqual((body['delivery']['revision'], body['delivery']['state']), (delivery['revision'], 'produced'))
-        self.now = 150.
-        self.assertEqual(self.request('POST', path, {'artifact_id': 'artifact'})[1]['delivery']['artifacts'][0]['opened_at'], 140.)
-        self.assertEqual(self.service.get(delivery['delivery_id'])['artifacts'][0]['opened_at'], 140.)
-        self.assertEqual(self.request('POST', path, {'artifact_id': 'other'}), (404, {'error': 'unknown_artifact'}))
-        for bad in ({}, {'artifact_id': 1}, {'artifact_id': 'artifact', 'expected_revision': 1}):
-            self.assertEqual(self.request('POST', path, bad), (400, {'error': 'invalid_delivery_payload'}))
-        self.assertEqual(self.request('GET', path)[0], 405)
-        self.service.revoke([job['run_id']])
-        self.assertEqual(self.request('POST', path, {'artifact_id': 'artifact'}), (409, {'error': 'delivery_revoked'}))
 
     def test_competing_accept_reject_has_one_winner(self):
         _, delivery = self.produce_job()

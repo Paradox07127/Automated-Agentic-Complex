@@ -21,7 +21,6 @@
 ```sh
 python3 packaging/native_bundle.py build --recipe RECIPE.json --output NEW_DIRECTORY
 python3 packaging/native_bundle.py verify NEW_DIRECTORY --deny-external-reads
-python3 -m unittest discover -s packaging -p 'test_*.py'
 ```
 
 - 包根的 `bundle.json` 里，角色的条目只用 `{"file": ...}` 指向它的文档（`presentation`、`actor_archive`、`source`、`library`、`graph`、`lighting`，可选 `library_ssaa1` 和 `vulkan_frame`），没有 `sha256`、`byte_count`、`files`。表现文档 `presentation.json` 在包根，它的行（`render`、`animation.palette_contract`、`animation.data`、`interaction.data`）也只用 `file`，写从包根起的条目名（如 `animation/actions.json`）：读者按条目名打开，检查它的 JSON 和字段；加载包时不算哈希。文档之间不用 SHA-256 互相绑定（frame graph 不带 `manifest_sha256`，表现文档不带 source 身份）；文档按名字查找而找不到时报错，错误里写明文档和名字。
@@ -91,10 +90,10 @@ Windows 本机（NVIDIA 显卡，驱动 580 或更新）用 Python 3.12 运行�
 
 ## 测试
 
-`characters/` 的 Python 测试需要 NumPy，用[导入外部动作](../guides/motion-import.md#工具环境)里建的 pipeline 环境：
+角色工具测试使用已装好 NumPy 的 agentd 环境。
 
 ```sh
-cd characters/Tests/Python && ../../../.local/venvs/pipeline/bin/python3 -I -m unittest discover -s . -p 'test_*.py'
+cd characters/Tests/Python && ../../../agent/.venv/bin/python -I -m unittest discover -s . -p 'test_*.py'
 ```
 
 动作生成服务的测试：

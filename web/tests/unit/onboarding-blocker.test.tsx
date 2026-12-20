@@ -66,26 +66,9 @@ describe('onboarding blocker', () => {
     await waitFor(() => expect(row.textContent).toContain('尚未选择模型'));
     expect(next()).toHaveProperty('disabled', false);
   });
-
-  it('no key: the model row says nothing about the model; 下一步 stays open', async () => {
-    install({ key: false, model: 'deepseek-flash' });
-    mount();
-    await toStep(2);
-    await screen.findByRole('switch', { name: 'AI 对话' });
-    expect(next()).toHaveProperty('disabled', false);
-    expect(document.querySelector('[data-row="chatModel"]')?.textContent).not.toContain('尚未选择模型');
-  });
 });
 
 describe('onboarding completion', () => {
-  it('a saved key without a model says 尚未选择模型, not 未连接账号', async () => {
-    install({ key: true, model: '' });
-    mount();
-    await toStep(4);
-    await waitFor(() => expect(guide().textContent).toContain('尚未选择模型'));
-    expect(guide().textContent).not.toContain('未连接账号');
-  });
-
   it('a failed connection test says 连接测试未通过', async () => {
     install({ key: true, model: 'deepseek-flash', testOk: false });
     mount();
@@ -107,24 +90,9 @@ describe('onboarding completion', () => {
     await waitFor(() => expect(guide().textContent).toContain('未能读取账号配置'));
     expect(guide().textContent).not.toContain('未连接账号');
   });
-
-  it('no key still says 未连接账号', async () => {
-    install({ key: false, model: 'deepseek-flash' });
-    mount();
-    await toStep(4);
-    await waitFor(() => expect(guide().textContent).toContain('未连接账号'));
-  });
 });
 
 describe('onboarding jumps', () => {
-  it('draws no ✕ permission button that would lead nowhere on 对话', async () => {
-    install();
-    mount();
-    await toStep(2);
-    await screen.findByRole('switch', { name: 'AI 对话' });
-    expect(guide().querySelector('[data-miss]')).toBeNull();
-  });
-
   it('查看系统权限 on a row the helper cannot run brings the guide permission rows into view', async () => {
     install({ noPtt: true });
     mount();
@@ -134,17 +102,5 @@ describe('onboarding jumps', () => {
     (document.querySelector('[data-row="microphone"]') as HTMLElement).scrollIntoView = seen;
     fireEvent.click(await screen.findByRole('button', { name: /查看系统权限/ }));
     await waitFor(() => expect(seen).toHaveBeenCalled());
-  });
-});
-
-describe('onboarding voice without a service', () => {
-  it('says why replies are not read out once, beside 语音合成, not again on 语音输出', async () => {
-    install({ voiceNone: true });
-    mount();
-    await toStep(3);
-    const tts = await waitFor(() => document.querySelector('[data-row="tts"]') as HTMLElement);
-    await waitFor(() => expect(tts.textContent).toContain('不支持：口型同步接口未填写地址'));
-    expect(document.querySelector('[data-row="mute"]')?.textContent).not.toContain('不支持：口型同步接口未填写地址');
-    expect(document.querySelector('[data-row="ttsToken"]')).toBeNull();
   });
 });

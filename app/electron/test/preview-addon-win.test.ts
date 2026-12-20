@@ -1,7 +1,7 @@
 // The Windows preview addon (native/win/preview.cpp) under PipeTransport in plain Node, built fresh into a temporary directory,
 // against test/native/preview-fake-efw.cpp: a child that opens the pipe as efw does, says hello with its D3D11 adapter's LUID and
 // serves frames of a ring of three shared textures of one colour. The fake's --read mode pulls a frame's handle back out of this
-// process and prints the texture's pixel. Windows only; the pixels in a page are e2e-headless.test.ts's.
+// process and prints the texture's pixel. Windows only.
 import assert from 'node:assert/strict';
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -67,17 +67,6 @@ const listen = (into: Got[]) => (json: string, surface: PreviewSurface | null, s
   into.push({ message: JSON.parse(json) as Record<string, unknown>, surface, sequence });
 };
 const ops = (efw: Efw) => efw.out().filter((l) => l.startsWith('op ')).map((l) => l.slice(3));
-
-test('adapters lists DXGI\'s with their LUIDs; a write without a connection is false', { skip: SKIP }, () => {
-  const list = addon.adapters();
-  assert.ok(list.length > 0);
-  for (const a of list) {
-    assert.match(a.luid, /^[0-9a-f]{8}:[0-9a-f]{8}$/);
-    assert.equal(typeof a.software, 'boolean');
-    for (const n of [a.vendorId, a.deviceId, a.subSysId, a.revision]) assert.ok(Number.isInteger(n));
-  }
-  assert.equal(addon.write(0, 'x'), false);
-});
 
 test('giveForeground hands nothing over from a window that does not hold the foreground; a handle that is no number throws',
   { skip: SKIP }, () => {

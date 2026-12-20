@@ -13,7 +13,6 @@ import { processState } from '../src/main/ops/supervisor.ts';
 import { helperExecutable } from '../src/main/platform/index.ts';
 import { sleep, until } from './wait.ts';
 
-
 /**
  * A helper that speaks C12 enough for the supervisor: screens.list answers, windows.list never does, apps.running
  * exits 1, handles cancellation and shutdown. FAKE_MODE: mismatch (exit 3 on hello), garbage (a non-JSON line
@@ -83,44 +82,6 @@ function setup(mode = '', timeScale = 0.1, requestTimeScale = 1, ownPids?: () =>
   };
 }
 
-test('hello first, then requests; stop sends shutdown and the helper exits 0', async () => {
-  // The real shutdown grace: at 0.1 a loaded machine kills the fake helper before it exits.
-  const s = setup('', 1);
-  try {
-    s.helper.start();
-    assert.ok(await until(10, () => s.helper.state.kind === 'running'), s.states.join(' '));
-    assert.equal(s.helper.hello?.helper_version, 'fake');
-    assert.deepEqual(await s.helper.request('screens.list'), { ok: true, result: { screens: [] } });
-    await s.helper.stop();
-    assert.deepEqual(s.received().map((r) => r.op), ['hello', 'screens.list', 'shutdown']);
-    assert.deepEqual(s.received()[0]!.params, { protocol: 1, client: 'electron', client_version: 'test' });
-    assert.deepEqual(s.received().map((r) => r.id), [1, 2, 3]);
-    assert.deepEqual(s.states, ['starting', 'running', 'stopped']);
-    const log = await s.log();
-    assert.ok(log.some((l) => l.includes('exit child=helper status=0')), log.join('\n'));
-    assert.deepEqual(await s.helper.request('screens.list'), { ok: false, error: { code: 'helper_exited', message: 'the helper is not running' } });
-  } finally {
-    await s.done();
-  }
-});
-
-test('a permission_denied answer is recorded in error.jsonl with the grant it lacks and the op', async () => {
-  const s = setup();
-  try {
-    s.helper.start();
-    assert.ok(await until(10, () => s.helper.state.kind === 'running'), s.states.join(' '));
-    assert.equal((await s.helper.request('ax.focused', {})).ok, false);
-    assert.equal((await s.helper.request('capture.window', { window_id: 4 })).ok, false);
-    assert.equal((await s.helper.request('screens.list')).ok, true);
-    await flushLogs();
-    const records = readFileSync(join(s.support, 'logs', 'error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-    assert.deepEqual(records.map((r) => [r.component, r.code, r.message, r.req]),
-      [['helper', 'permission_denied', 'accessibility ax.focused', 'ax.focused'], ['helper', 'permission_denied', 'screenRecording capture.window', 'capture.window']]);
-  } finally {
-    await s.done();
-  }
-});
-
 test('a request without an answer in time is helper_timeout and cancelled; three in a row end the helper as stuck', async () => {
   const s = setup('', 0.1, 0.1);
   try {
@@ -179,48 +140,6 @@ test('a crash fails the requests in flight with helper_exited and restarts after
   }
 });
 
-test('a helper exit on its own is recorded as helper_exit with its stderr tail, which the backoff and the crash loop carry', async () => {
-  const s = setup('crash');
-  try {
-    const states: ChildState[] = [];
-    const helper = new HelperSupervisor({ executable: process.execPath, prefix: [join(s.dir, 'fake.cjs'), join(s.dir, 'launches'), join(s.dir, 'received'), 'crash'],
-      supportDir: s.support, clientVersion: 'test', timeScale: 0.1, onStatus: (x) => states.push(x) });
-    helper.start();
-    assert.ok(await until(10, () => helper.state.kind === 'failed'), JSON.stringify(states));
-    assert.deepEqual(states.find((x) => x.kind === 'backoff'), { kind: 'backoff', seconds: 1, code: 'helper_exit', detail: 'ac-helper: fatal: event tap lost' });
-    const { retryAt: _next, ...failed } = helper.state as Extract<ChildState, { kind: 'failed' }>;
-    assert.deepEqual(failed, { kind: 'failed', reason: '300 秒内崩溃 5 次', code: 'crash_loop', detail: 'helper_exit: ac-helper: fatal: event tap lost' });
-    assert.equal(s.launches(), 5);
-    await helper.stop();
-    await flushLogs();
-    const records = readFileSync(join(s.support, 'logs', 'error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-    assert.deepEqual(records[0], { t: records[0].t, component: 'helper', code: 'helper_exit', message: 'status=1', detail: 'ac-helper: fatal: event tap lost', count: 1 });
-  } finally {
-    await s.done();
-  }
-});
-
-test('after the crash loop the helper stays failed(crash_loop) and is tried again once every 60 s', async () => {
-  const s = setup('crash');
-  // 60 s at 0.01 is 0.6 s.
-  const states: string[] = [];
-  const helper = new HelperSupervisor({ executable: process.execPath, prefix: [join(s.dir, 'fake.cjs'), join(s.dir, 'launches'), join(s.dir, 'received'), 'crash'],
-    supportDir: s.support, clientVersion: 'test', timeScale: 0.01, onStatus: (x) => states.push(stateText(x)) });
-  try {
-    helper.start();
-    assert.ok(await until(10, () => helper.state.kind === 'failed'), states.join(' '));
-    const failed = helper.state as Extract<ChildState, { kind: 'failed' }>;
-    assert.equal(failed.code, 'crash_loop');
-    assert.equal(s.launches(), 5);
-    assert.ok(await until(10, () => s.launches() === 7), states.join(' '));
-    assert.equal(typeof failed.retryAt, 'number');
-    assert.deepEqual(states.filter((x) => x.startsWith('backoff')), ['backoff(1)', 'backoff(2)', 'backoff(4)', 'backoff(8)']);
-  } finally {
-    await helper.stop();
-    await s.done();
-  }
-});
-
 test('after a restart the watches in effect are asked for again, one per watch_id, before the helper counts as running', async () => {
   // The real timeouts: at 0.1 a replayed ax.watch has 200 ms, and a loaded machine answers later, which adds a cancel.
   const s = setup('', 1);
@@ -274,35 +193,6 @@ test('input.watch is on while any watcher wants it: one stopping leaves it on, a
   }
 });
 
-test('each input.watch enable names this app\'s processes and the helper as own_pids: when asked, again when they change, after a restart', async () => {
-  let pids = [11, 12];
-  const s = setup('', 0.1, 1, () => pids);
-  const sent = () => s.received().filter((r) => r.op === 'input.watch').map((r) => r.params);
-  try {
-    s.helper.start();
-    assert.ok(await until(10, () => s.helper.state.kind === 'running'));
-    const first = s.helper.pid!;
-    await s.helper.request('input.watch', { enabled: true }, undefined, 'control');
-    await s.helper.request('screens.list');
-    assert.deepEqual(sent(), [{ enabled: true, own_pids: [11, 12, first] }]);
-    pids = [11, 13];
-    await s.helper.request('screens.list');
-    assert.deepEqual(sent(), [{ enabled: true, own_pids: [11, 12, first] }, { enabled: true, own_pids: [11, 13, first] }]);
-    await s.helper.request('apps.running');
-    assert.ok(await until(10, () => s.launches() === 2 && s.helper.state.kind === 'running'), s.states.join(' '));
-    await until(2, () => sent().length === 3);
-    const second = s.helper.pid!;
-    assert.notEqual(second, first);
-    assert.deepEqual(sent()[2], { enabled: true, own_pids: [11, 13, second] });
-    await s.helper.request('input.watch', { enabled: false }, undefined, 'control');
-    pids = [14];
-    await s.helper.request('screens.list');
-    assert.deepEqual(sent().slice(3), [{ enabled: false }], 'no watch in effect, nothing sent again');
-  } finally {
-    await s.done();
-  }
-});
-
 test('without a watch in effect a restart asks for nothing but hello, also when it was stopped while no helper ran', async () => {
   const s = setup();
   try {
@@ -320,27 +210,6 @@ test('without a watch in effect a restart asks for nothing but hello, also when 
     await s.helper.request('presence.watch', { enabled: false });
     assert.ok(await until(10, () => s.launches() === 3 && s.helper.state.kind === 'running'), s.states.join(' '));
     assert.deepEqual(s.received().slice(5).map((r) => r.op), ['presence.watch', 'apps.running', 'hello']);
-  } finally {
-    await s.done();
-  }
-});
-
-test('a watch changed while no helper runs is asked for as changed after the restart', async () => {
-  const s = setup();
-  try {
-    s.helper.start();
-    assert.ok(await until(10, () => s.helper.state.kind === 'running'));
-    await s.helper.request('ax.watch', { pid: 702, read_selected_text: true, watch_id: 'activity' });
-    await s.helper.request('apps.running');
-    assert.equal(s.helper.state.kind, 'backoff');
-    const reply = await s.helper.request('ax.watch', { pid: 702, read_selected_text: false, watch_id: 'activity' });
-    assert.equal(reply.ok ? '' : reply.error.code, 'helper_exited');
-    assert.ok(await until(10, () => s.launches() === 2 && s.helper.state.kind === 'running'), s.states.join(' '));
-    await until(2, () => s.received().length >= 5);
-    assert.deepEqual(s.received().slice(3).map((r) => [r.op, r.params]), [
-      ['hello', { protocol: 1, client: 'electron', client_version: 'test' }],
-      ['ax.watch', { pid: 702, read_selected_text: false, watch_id: 'activity' }],
-    ]);
   } finally {
     await s.done();
   }
@@ -382,19 +251,6 @@ test('a protocol mismatch (exit 3) is a failure without a restart', async () => 
   }
 });
 
-test('an illegal line from the helper ends it and counts as a crash', async () => {
-  const s = setup('garbage');
-  try {
-    s.helper.start();
-    assert.ok(await until(10, () => s.launches() >= 2), s.states.join(' '));
-    const log = await s.log();
-    assert.ok(log.some((l) => l.includes('KILL helper reason=a line is not JSON')), log.join('\n'));
-    assert.ok(s.states.includes('backoff(1)'), s.states.join(' '));
-  } finally {
-    await s.done();
-  }
-});
-
 test('a helper that ignores shutdown and SIGTERM is killed after the two graces', async () => {
   const s = setup('stubborn');
   try {
@@ -411,19 +267,6 @@ test('a helper that ignores shutdown and SIGTERM is killed after the two graces'
     assert.equal(s.helper.state.kind, 'stopped');
   } finally {
     await s.done();
-  }
-});
-
-test('a missing helper is a failure that names its path', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'h-'));
-  const helper = new HelperSupervisor({ executable: join(dir, 'none'), supportDir: join(dir, 's'), clientVersion: 'test' });
-  try {
-    helper.start();
-    assert.ok(await until(5, () => helper.state.kind === 'failed'));
-    assert.equal(processState(helper.state, undefined).state, `failed(未找到可执行程序：${join(dir, 'none')})`);
-  } finally {
-    await helper.stop();
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 

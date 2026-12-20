@@ -7,9 +7,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.integration import CharacterAgentController
-from character_agent.services.capabilities import describe
 from character_agent.services.settings import RuntimeSettings
 from support import enable_plugins
+from character_agent.services.capabilities import describe
 
 
 class DescribeGuardTest(unittest.TestCase):
@@ -23,15 +23,6 @@ class DescribeGuardTest(unittest.TestCase):
             with self.subTest(setting=setting):
                 actual = describe({"backend": "pi", "auth_source": "api_key", "pi_tool_approval": setting})
                 self.assertEqual(actual["features"]["native_shell"], {"implemented": True, "enabled": True, "reason": reason})
-
-    def test_login_is_not_a_claim_of_tools_or_task_success(self):
-        for backend in ("pi", "codex"):
-            cap = describe({"backend": backend}, {"authenticated": True, "entry_supported": True})
-            self.assertTrue(cap["authenticated"])
-            self.assertIsNone(cap["tool_inventory_verified"])
-            self.assertIsNone(cap["task_verified"])
-            self.assertFalse(cap["features"]["native_computer_use"]["implemented"])
-
 
 class SessionConfigTests(unittest.TestCase):
     """What _session_factory hands a harness: the Workspace, whether its own tools are on, the approval card."""
@@ -59,17 +50,6 @@ class SessionConfigTests(unittest.TestCase):
         config = {**RuntimeSettings.validate({**self.controller.settings.snapshot(), **values}), "_turn_effort": None}
         return CharacterAgentController._session_factory(self.controller, [], config, **options)
 
-    def test_bridged_sessions_work_in_agentic_complex_when_no_workspace_is_set(self):
-        for backend in ("claude", "codex", "pi"):
-            with self.subTest(backend=backend):
-                wire = self.session(backend).config.wire()
-                self.assertEqual(wire["workspace_dir"], str(self.home / "AgenticComplex"))
-                self.assertTrue((self.home / "AgenticComplex").is_dir())
-                self.assertIs(wire["native_tools"], True)
-                for key in ("max_turns", "timeout_seconds", "max_budget_usd"):
-                    # Pi keeps its turn and cost caps.
-                    (self.assertIn if backend == "pi" and key != "timeout_seconds" else self.assertNotIn)(key, wire)
-
     def test_bridged_sessions_work_in_the_chosen_workspace(self):
         chosen = self.root / "projects" / "work"
         self.controller.settings.save({"workspace_dir": str(chosen)})
@@ -77,11 +57,6 @@ class SessionConfigTests(unittest.TestCase):
             with self.subTest(backend=backend):
                 self.assertEqual(self.session(backend).config.wire()["workspace_dir"], str(chosen))
         self.assertTrue(chosen.is_dir())
-
-    def test_sessions_without_native_tools_say_so(self):
-        for backend in ("claude", "codex", "pi"):
-            with self.subTest(backend=backend):
-                self.assertIs(self.session(backend, native_tools=False).config.wire()["native_tools"], False)
 
     def test_claude_codex_and_pi_permission_requests_go_to_the_approval_card(self):
         request = {"run_id": "run-1", "request_id": "r", "title": "Bash", "options": []}

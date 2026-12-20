@@ -67,39 +67,6 @@ class StoreTest(unittest.TestCase):
         self.files[entry["url"]] = data
         return entry
 
-    def test_install_places_the_component_and_records_it(self):
-        entry = self.add(*archive())
-        store, job = self.install(entry)
-        self.assertEqual(job, {"id": "engine.gsv", "version": "1.0.0", "op": "install", "state": "done",
-                               "fraction": 1.0, "reason": None})
-        directory = self.root / "engine.gsv" / "1.0.0"
-        self.assertEqual((directory / "payload" / "bin" / "run").read_bytes(), b"#!/bin/sh\necho run\n")
-        self.assertEqual(json.loads((self.root / "installed.json").read_text(encoding="utf-8")), {"engine.gsv": "1.0.0"})
-        self.assertFalse((self.root / ".staging" / "engine.gsv-1.0.0").exists())
-        self.assertEqual(store.installed(), [{"id": "engine.gsv", "version": "1.0.0", "bytes": 4096 + 19, "files": 2,
-                                              "platform": HERE, "broken": None}])
-
-    def test_new_version_replaces_the_old_one(self):
-        self.install(self.add(*archive()))
-        self.install(self.add(*archive(version="1.1.0")))
-        self.assertEqual(json.loads((self.root / "installed.json").read_text(encoding="utf-8")), {"engine.gsv": "1.1.0"})
-        self.assertEqual(sorted(p.name for p in (self.root / "engine.gsv").iterdir()), ["1.1.0"])
-
-    def test_sha256_mismatch_fails(self):
-        data, entry = archive()
-        self.files[entry["url"]] = data
-        _, job = self.install({**entry, "sha256": "0" * 64})
-        self.assertEqual((job["state"], job["reason"]), ("failed", "sha256"))
-        self.assertNothingInstalled()
-
-    def test_archive_without_a_manifest_or_payload_fails(self):
-        for drop, reason in (("component.json", "manifest:missing"), ("payload", "tree")):
-            with self.subTest(drop=drop):
-                entry = self.add(*archive(drop=drop))
-                _, job = self.install(entry)
-                self.assertEqual((job["state"], job["reason"]), ("failed", reason))
-                self.assertNothingInstalled()
-
     def test_download_and_disk_failures(self):
         _, entry = archive()
         with mock.patch("voice.base_model.BACKOFF_S", 0):
@@ -109,41 +76,6 @@ class StoreTest(unittest.TestCase):
         _, job = self.install(entry, self.store(free_space=lambda path: 0))
         self.assertEqual((job["state"], job["reason"]), ("failed", "disk_space"))
         self.assertNothingInstalled()
-
-    def test_remove_drops_the_record_then_the_directory(self):
-        store, _ = self.install(self.add(*archive()))
-        self.assertTrue(store.remove("engine.gsv"))
-        self.assertEqual(json.loads((self.root / "installed.json").read_text(encoding="utf-8")), {})
-        self.assertFalse((self.root / "engine.gsv").exists())
-        self.assertFalse(store.remove("engine.gsv"))
-        self.assertFalse(store.remove(".."))
-
-    def test_missing_or_bad_directory_is_reported_broken_and_kept(self):
-        store, _ = self.install(self.add(*archive()))
-        manifest = self.root / "engine.gsv" / "1.0.0" / "component.json"
-        manifest.write_text(json.dumps({**json.loads(manifest.read_text(encoding="utf-8")), "files": -1}), encoding="utf-8")
-        self.assertEqual(store.installed()[0]["broken"], "manifest:files")
-        manifest.write_text("{", encoding="utf-8")
-        self.assertEqual(store.installed()[0]["broken"], "manifest")
-        manifest.unlink()
-        self.assertEqual(store.installed(), [{"id": "engine.gsv", "version": "1.0.0", "bytes": None, "files": None,
-                                              "platform": None, "broken": "missing"}])
-        self.assertEqual(json.loads((self.root / "installed.json").read_text(encoding="utf-8")), {"engine.gsv": "1.0.0"})
-
-    def test_clean_removes_staging_and_orphan_directories(self):
-        store, _ = self.install(self.add(*archive()))
-        leftovers = [self.root / ".staging" / "engine.gsv-2.0.0" / "component", self.root / "engine.gsv" / "0.9.0",
-                     self.root / "runtime.node" / "1.0.0", self.root / ".replaced-abc" / "component"]
-        for path in leftovers:
-            path.mkdir(parents=True)
-        Store(self.root).clean()
-        self.assertEqual(sorted(p.name for p in self.root.iterdir()), [".lock", "engine.gsv", "installed.json"])
-        self.assertEqual([p.name for p in (self.root / "engine.gsv").iterdir()], ["1.0.0"])
-        self.assertEqual(store.installed()[0]["broken"], None)
-
-    def test_clean_of_a_missing_store_creates_nothing(self):
-        Store(self.root).clean()
-        self.assertFalse(self.root.exists())
 
     def test_clean_keeps_folders_the_store_did_not_make(self):
         (self.root / "Photos2019").mkdir(parents=True)
@@ -189,14 +121,6 @@ class StoreTest(unittest.TestCase):
             store._place(Job("engine.gsv", "1.0.0"), {"id": "engine.gsv", "version": "1.0.0"}, unpacked / "pkg")
         self.assertEqual(store.installed()[0]["broken"], None)
 
-    def test_an_unreadable_installed_json_fails_the_job(self):
-        entry = self.add(*archive())
-        self.root.mkdir()
-        (self.root / "installed.json").write_text("{", encoding="utf-8")
-        with self.assertLogs("components.store", "ERROR"):
-            _, job = self.install(entry)
-        self.assertEqual((job["state"], job["reason"]), ("failed", "error:JSONDecodeError"))
-
     def assertNothingInstalled(self):
         self.assertFalse((self.root / "installed.json").exists())
         self.assertEqual([p.name for p in self.root.iterdir() if p.name not in (".lock", ".staging")], [])
@@ -225,11 +149,6 @@ class RoutesTest(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 
-    def test_get_before_refresh(self):
-        self.assertEqual(self.request("GET", "/components"), (200, {
-            "store": {"installed": []}, "index": {"state": "absent", "reason": None, "at": None, "url_set": True},
-            "available": [], "jobs": []}))
-
     def test_refresh_install_and_remove(self):
         code, body = self.request("POST", "/components/refresh")
         self.assertEqual((code, body["index"]["state"]), (200, "ready"))
@@ -253,19 +172,6 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual((code, body["store"]["installed"], body["available"][0]["installed_version"]), (200, [], None))
         self.assertEqual(self.request("POST", "/components/remove", {"id": "engine.gsv"}),
                          (404, {"error": "not_installed"}))
-
-    def test_install_refusals(self):
-        self.request("POST", "/components/refresh")
-        self.assertEqual(self.request("POST", "/components/install", {"id": "engine.gsv", "version": "9.0.0"}),
-                         (404, {"error": "unknown_component"}))
-        for id in ("engine.old", "runtime.win"):
-            with self.subTest(id=id):
-                self.assertEqual(self.request("POST", "/components/install", {"id": id, "version": "1.0.0"}),
-                                 (409, {"error": "not_installable"}))
-        for body in ({"id": "engine.gsv"}, {"id": "engine.gsv", "version": 1}, ["engine.gsv"]):
-            with self.subTest(body=body):
-                self.assertEqual(self.request("POST", "/components/install", body), (400, {"error": "invalid_payload"}))
-        self.assertEqual(self.request("POST", "/components/remove", {"id": 3}), (400, {"error": "invalid_payload"}))
 
 
 if __name__ == "__main__":

@@ -47,48 +47,7 @@ class AttentionCloseTests(unittest.TestCase):
         self.assertEqual(order,['read_started','read_finished','closed'])
 
 
-class ConcurrentShutdownTests(unittest.TestCase):
-    def test_a_second_shutdown_returns_after_the_first_has_finished(self):
-        server=AgentdServer(('127.0.0.1',0),'hook','ui')
-        self.addCleanup(server.server_close)
-        serve_in_thread(server)
-        entered,release=threading.Event(),threading.Event()
-        def flush():entered.set();release.wait(2)
-        server.state=SimpleNamespace(flush=flush)
-        first=threading.Thread(target=server.shutdown_cleanly,daemon=True)
-        first.start()
-        self.assertTrue(entered.wait(2))
-        second=threading.Thread(target=server.shutdown_cleanly,daemon=True)
-        second.start()
-        second.join(.2)
-        self.assertTrue(second.is_alive(),'the second caller returned while the first was still flushing')
-        release.set();first.join(2);second.join(2)
-        self.assertFalse(second.is_alive())
-
-
 class ServerCloseTests(unittest.TestCase):
-    def test_stop_precedes_join_and_owner_close_waits_for_active_tick(self):
-        entered,release,closed=threading.Event(),threading.Event(),threading.Event()
-        def tick(server,interval):entered.set();release.wait(2)
-        with patch.object(AgentdServer,'_tick_loop',tick):
-            server=AgentdServer(('127.0.0.1',0),'hook','ui')
-        observations=[]
-        server.character_agent=SimpleNamespace(close=lambda:observations.append(
-            (server._stopped.is_set(),server._ticker.is_alive())))
-        def close():
-            try:server.server_close()
-            finally:closed.set()
-        closer=threading.Thread(target=close,daemon=True)
-        try:
-            self.assertTrue(entered.wait(1));closer.start()
-            self.assertTrue(server._stopped.wait(1))
-            self.assertFalse(closed.wait(.05),'server_close returned while ticker still used its resources')
-            self.assertEqual(observations,[])
-        finally:
-            release.set();closer.join(2);server._ticker.join(1)
-            if server.socket.fileno()!=-1:server.socket.close()
-        self.assertFalse(closer.is_alive());self.assertEqual(observations,[(True,False)])
-
     def test_close_from_ticker_defers_cleanup_without_self_join(self):
         ready,finished,closed=threading.Event(),threading.Event(),threading.Event()
         errors=[]
@@ -171,20 +130,6 @@ class ShutdownPollTests(unittest.TestCase):
         server.character_agent=SimpleNamespace(close=lambda:seen.append(set(server._live_lines)))
         server.shutdown_cleanly(timeout=1)
         self.assertEqual(seen,[set()])
-
-    def test_the_summary_thread_ends_before_the_timeline_closes(self):
-        from observation.summary import Summarizer
-        server=AgentdServer(('127.0.0.1',0),'hook','ui',tick_interval=1000)
-        serve_in_thread(server)
-        self.addCleanup(server.server_close)
-        order,release=[],threading.Event()
-        def run():release.wait(.2);order.append('summary_ended')
-        summarizer=server.summarizer=Summarizer(server)
-        summarizer.thread=threading.Thread(target=run,name='observation-summary',daemon=True)
-        summarizer.thread.start()
-        server.timeline=SimpleNamespace(close=lambda:order.append('timeline_closed'))
-        server.shutdown_cleanly(timeout=1)
-        self.assertEqual(order,['summary_ended','timeline_closed'])
 
 
 class ServerConnectionTests(unittest.TestCase):

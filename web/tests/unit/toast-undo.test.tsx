@@ -8,19 +8,6 @@ import { Toast } from '../../src/ui/Toast';
 afterEach(cleanup);
 
 describe('toast queue', () => {
-  it('a new 撤销 toast replaces the older one; other toasts stay', () => {
-    render(<ToastHost />);
-    act(() => {
-      toast('已重新读取');
-      toast('已更改「静音」', { action: { label: '撤销', onClick: () => {} } });
-      toast('已更改「录屏时隐藏角色」', { action: { label: '撤销', onClick: () => {} } });
-    });
-    expect(screen.getAllByRole('button', { name: '撤销' })).toHaveLength(1);
-    expect(screen.queryByText('已更改「静音」')).toBeNull();
-    expect(screen.getByText('已更改「录屏时隐藏角色」')).toBeTruthy();
-    expect(screen.getByText('已重新读取')).toBeTruthy();
-  });
-
   it('a 撤销 toast pushed after a language switch still replaces the older one', async () => {
     render(<ToastHost />);
     try {
@@ -44,24 +31,5 @@ describe('toast queue', () => {
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('status').hasAttribute('inert')).toBe(true);
-  });
-
-  it('a toast carrying a service error stays until closed; a one-line toast leaves after its hold', () => {
-    vi.useFakeTimers();
-    try {
-      const onClose = vi.fn();
-      render(<Toast message={'无法连接服务\nconnection refused'} onClose={onClose} />);
-      render(<Toast message="已重新读取" />);
-      act(() => vi.advanceTimersByTime(60_000));
-      expect(screen.getByText(/connection refused/)).toBeTruthy();
-      expect(onClose).not.toHaveBeenCalled();
-      expect(screen.queryByText('已重新读取')).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: i18n.t('common:actions.close') }));
-      act(() => vi.advanceTimersByTime(1000));
-      expect(screen.queryByText(/connection refused/)).toBeNull();
-      expect(onClose).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });

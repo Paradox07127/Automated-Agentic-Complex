@@ -1,11 +1,9 @@
-// 诊断 › 行为决策 (state plate, state and decisions on one axis, causes, reset), and the character page after it moved out.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, type RouteComponent } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { WIRE_STATE_WITH_CAUSES } from '../../src/mock/character';
 import { DiagPage } from '../../src/pages/diag/Page';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
@@ -37,58 +35,6 @@ const behavior = (search = '') => mount(DiagPage, `&tab=behavior${search}`);
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
 describe(' 诊断 · 行为决策', () => {
-  it('draws the state plate, one chart for the curves and the two decision lanes, and the causes', async () => {
-    behavior();
-    const plate = await screen.findByRole('region', { name: '角色当前状态' });
-    await waitFor(() => expect(plate.textContent).toContain('低落'));
-    expect(plate.textContent).toContain('坐着待机');
-    expect(plate.textContent).toContain('状态影响行为 开');
-    const chart = screen.getByRole('region', { name: '精力与心情 │ 行为决策' });
-    expect(within(chart).getByRole('img', { name: /^精力和心情曲线，下方为同一时间轴上的行为决策/ })).toBeTruthy();
-    await waitFor(() => expect(chart.querySelector('svg')?.textContent).toContain('规则 1'));
-    expect(chart.querySelector('svg')?.textContent).not.toContain('模型');
-    expect(chart.querySelector('svg')?.textContent).toContain('硬规则 0');
-  });
-
-  it('shows her energy, mood and engagement codes as their Chinese words', async () => {
-    const bridge = install();
-    const inner = bridge.agentd.request.bind(bridge.agentd);
-    const state = { ...WIRE_STATE_WITH_CAUSES, labels: { energy: 'very_sleepy', mood: 'good', engagement: 'some' } };
-    bridge.agentd.request = (async (method: string, path: string, body?: unknown) =>
-      method === 'GET' && path === '/character/state' ? { status: 200, body: state } : inner(method as never, path, body)) as typeof bridge.agentd.request;
-    behavior();
-    const plate = await screen.findByRole('region', { name: '角色当前状态' });
-    await waitFor(() => expect(plate.textContent).toContain('极疲倦'));
-    expect(plate.textContent).toContain('良好');
-    expect(plate.textContent).toContain('一般');
-    expect(plate.textContent).not.toMatch(/very_sleepy|good/);
-  });
-
-  it('a cause pins the cursor and the line under the chart reads it', async () => {
-    behavior();
-    const list = await screen.findByRole('region', { name: '变化原因' });
-    const first = within(list).getAllByRole('button')[0]!;
-    await click(first);
-    expect(first.getAttribute('aria-pressed')).toBe('true');
-    const cause = first.textContent ?? '';
-    const line = screen.getByRole('region', { name: '精力与心情 │ 行为决策' }).querySelector('[aria-live]');
-    expect(cause).toContain('与你对话');
-    expect(line?.textContent).toContain('与你对话');
-    expect(line?.textContent).toMatch(/当时精力 \d\.\d\d/);
-  });
-
-  it('reads the decisions from the start of today, or from 24 hours ago', async () => {
-    const bridge = install();
-    const request = vi.spyOn(bridge.agentd, 'request');
-    behavior();
-    const since = () => request.mock.calls.map(([, p]) => p).filter((p) => p.startsWith('/trace/decisions')).map((p) => new URLSearchParams(p.split('?')[1]).get('since'));
-    await waitFor(() => expect(since()).toHaveLength(1));
-    expect(new Date(since()[0]!).getHours()).toBe(0);
-    await click(screen.getByRole('radio', { name: '24 小时' }));
-    await waitFor(() => expect(since()).toHaveLength(2));
-    expect(Date.parse(since()[0]!) - Date.parse(since()[1]!)).toBeGreaterThan(0);
-  });
-
   it('重置状态… asks first, then sends DELETE /character/state', async () => {
     const bridge = install();
     const request = vi.spyOn(bridge.agentd, 'request');

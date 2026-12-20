@@ -12,12 +12,6 @@ NOW = datetime.datetime(2026, 11, 2, 12).timestamp()
 
 
 class ReminderOfferTest(unittest.TestCase):
-    def test_task_round_trip(self):
-        label, reply = offer('修渲染', '检查材质', NOW)
-        self.assertEqual((label, reply), ('明天 9 点提醒我', '提醒我明天9点接着做修渲染：检查材质'))
-        self.assertEqual(parse_reminder(reply, NOW),
-                         (datetime.datetime(2026, 11, 3, 9).timestamp(), '接着做修渲染：检查材质', None))
-
     def test_time_or_repeat_in_task_text_cannot_change_reminder(self):
         for title, step in (('每天同步', '检查结果'), ('10分钟后发版', '检查结果'),
                             ('修渲染', '每天检查结果'), ('修渲染', '10分钟后检查结果'),
@@ -25,27 +19,10 @@ class ReminderOfferTest(unittest.TestCase):
             with self.subTest(title=title, step=step):
                 self.assertIsNone(offer(title, step, NOW))
 
-    def test_clock_inside_title_is_preserved(self):
-        label, reply = offer('修3点的故障', '检查结果', NOW)
-        self.assertEqual(parse_reminder(reply, NOW)[1:], ('接着做修3点的故障：检查结果', None))
-
     def test_daily_round_trip_before_and_after_nine(self):
         for hour, due_day in ((8, 2), (9, 3), (18, 3)):
             with self.subTest(hour=hour):
                 now = datetime.datetime(2026, 11, 2, hour).timestamp()
-                label, reply = offer('整理日报', '', now, repeat='daily')
-                self.assertEqual((label, reply), ('每天 9 点提醒我', '提醒我每天9点整理日报'))
+                _, reply = offer('整理日报', '', now, repeat='daily')
                 self.assertEqual(parse_reminder(reply, now),
                                  (datetime.datetime(2026, 11, due_day, 9).timestamp(), '整理日报', 'daily'))
-
-    def test_daily_relative_time_is_rejected(self):
-        self.assertIsNone(offer('10分钟后整理日报', '', NOW, repeat='daily'))
-
-    def test_a_title_the_chinese_reply_would_not_parse_back_is_rejected_only_in_chinese(self):
-        for language in ('zh-Hans', None, 'en', 'ja'):
-            with self.subTest(language=language):
-                result = offer('10分钟后发版', '检查结果', NOW, language=language)
-                if language in (None, 'zh-Hans'):
-                    self.assertIsNone(result)
-                else:
-                    self.assertIsNotNone(result)

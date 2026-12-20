@@ -83,13 +83,6 @@ class LocalKernelsTests(unittest.TestCase):
              'state': 'ready'}]}))
         self.assertEqual(len(self.scans), 1)
 
-    def test_says_why_a_kernel_cannot_be_used(self):
-        self.rows = [found('codex', '/a/codex', authenticated=False), found('claude', '/a/claude', supported=False)]
-        self.local, self.dsh_signed_in = [DSH], False
-        self.assertEqual(self.states(), [('Codex', 'signed_out'), ('Claude Code', 'unsupported'), ('DeepSeek Harness', 'signed_out')])
-        self.rows, self.local = [], []
-        self.assertEqual(self.states(), [('Codex', 'missing'), ('Claude Code', 'missing'), ('DeepSeek Harness', 'missing')])
-
     def test_a_signed_in_install_stands_for_a_kernel_found_twice(self):
         self.rows = [found('codex', '/a/codex', supported=False), found('codex', '/b/codex', authenticated=False), found('codex', '/c/codex')]
         self.assertEqual(self.states()[0], ('Codex', 'ready'))

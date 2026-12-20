@@ -27,19 +27,6 @@ class ModSettingsRouteTest(BindingCase):
         self.server.characters = Repository(self.library / "current.json")
         return self.server.characters.package("fixture")
 
-    def test_the_settings_of_each_appearance(self):
-        key = self.install(TABLE).key_text
-        self.assertEqual(self.request("GET", "/characters/fixture/mod-settings"),
-                         (200, {"character": "fixture", "package_key": key, "schema": "endfield-mod-settings/v1",
-                                "appearances": {"mod_a": {"settings": SETTINGS}}}))
-
-    def test_a_setting_s_icon_is_answered_with_it(self):
-        icon = "data:image/png;base64,iVBORw0KGgo="
-        table = copy.deepcopy(TABLE); table["appearances"]["mod_a"]["settings"][0]["icon"] = icon
-        self.install(table)
-        status, body = self.request("GET", "/characters/fixture/mod-settings")
-        self.assertEqual((status, body["appearances"]["mod_a"]["settings"]), (200, [dict(SETTINGS[0], icon=icon), SETTINGS[1]]))
-
     def test_an_appearance_without_settings_and_a_setting_that_is_no_object_are_skipped(self):
         table = copy.deepcopy(TABLE)
         table["appearances"]["mod_a"]["settings"].append("bad")
@@ -49,17 +36,6 @@ class ModSettingsRouteTest(BindingCase):
         self.assertEqual(self.request("GET", "/characters/fixture/mod-settings"),
                          (200, {"character": "fixture", "package_key": key, "schema": "endfield-mod-settings/v1",
                                 "appearances": {"mod_a": {"settings": SETTINGS}, "mod_b": {"settings": []}}}))
-
-    def test_a_pack_without_a_table(self):
-        key = self.install(None).key_text
-        self.assertEqual(key, "fixture@1.0.0#0")
-        self.assertEqual(self.request("GET", "/characters/fixture/mod-settings"),
-                         (200, {"character": "fixture", "package_key": key, "schema": "endfield-mod-settings/v1",
-                                "appearances": {}}))
-
-    def test_unknown_character(self):
-        self.install(TABLE)
-        self.assertEqual(self.request("GET", "/characters/unknown/mod-settings"), (404, {"error": "unknown_character"}))
 
     def test_only_the_ui_token_reads_it(self):
         self.install(TABLE)

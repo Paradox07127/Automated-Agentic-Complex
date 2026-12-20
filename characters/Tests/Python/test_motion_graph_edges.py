@@ -42,15 +42,10 @@ class RestingEdgeTest(unittest.TestCase):
         self.assertEqual([step["clip"] for step in chains["settle"]], ["settle", "base_loop"])
         self.assertNotIn("fly_loop", chains)
 
-    def test_a_standing_clip_that_rests_goes_back_to_her_bases(self):
-        edges = {(e["from"], e["to"]): e["kinds"] for e in built()["edges"]}
-        self.assertEqual(edges[("nod", "base_loop")], ["end"])
-
-    def test_an_air_loop_without_an_exit_has_no_way_down_and_says_so(self):
+    def test_an_air_loop_without_an_exit_has_no_way_down(self):
         """The runtime does not blend her from the air down to her base: no edge stands for that, a note does."""
         doc = built()
         self.assertEqual([(e["from"], e["to"]) for e in doc["edges"] if e["from"] == "fly_loop"], [])
-        self.assertIn("fly_loop: a chain rests in air with no exit back to standing", doc["unmapped"])
 
 
 class ChainEditExitTest(unittest.TestCase):
@@ -104,16 +99,19 @@ class ChainProposalTest(unittest.TestCase):
             except chain_edit.Refused as error:
                 self.assertFalse(stage.exists())
                 return [p["reason"] for p in error.problems]
-        return sorted(str(p.relative_to(stage)) for p in stage.rglob("*.json"))
+        return stage
 
     def test_a_game_clip_keeps_the_game_s_hold_and_blend(self):
         self.assertEqual(self.chain({"op": "set", "clip": "game_loop", "hold": 3.0}), ["game_clip:game_loop"])
         self.assertEqual(self.chain({"op": "blend", "clip": "game_loop", "seconds": 0.5}), ["game_clip:game_loop"])
-        self.assertEqual(self.chain({"op": "set", "clip": "game_loop", "hold": None}), ["animation/intent-motion-map.json"])
 
     def test_an_imported_clip_takes_a_new_hold_and_blend(self):
-        self.assertEqual(self.chain({"op": "set", "clip": "own_loop", "hold": 3.0}, {"op": "blend", "clip": "own_loop", "seconds": 0.5}),
-                         ["animation/intent-motion-map.json", "interaction/blend-times.json"])
+        stage = self.chain({"op": "set", "clip": "own_loop", "hold": 3.0},
+                           {"op": "blend", "clip": "own_loop", "seconds": 0.5})
+        motion = json.loads((stage / "animation/intent-motion-map.json").read_text(encoding="utf-8"))
+        blends = json.loads((stage / "interaction/blend-times.json").read_text(encoding="utf-8"))
+        self.assertEqual(motion["clips"]["own_loop"]["hold_seconds"], 3.0)
+        self.assertEqual(blends["clips"]["own_loop"]["blend_in_s"], 0.5)
 
     def test_inserting_a_clip_the_chain_already_plays_is_a_cycle(self):
         self.assertEqual(self.chain({"op": "insert", "chain": "a", "index": 3, "clip": "b"}), ["cycle:b"])

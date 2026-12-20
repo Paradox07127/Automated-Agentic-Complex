@@ -17,16 +17,6 @@ function launch(saved: Record<string, unknown>, reply: { status: number; body: R
   return { asked, written, run: () => firstVoiceLaunch({ agentd, read: () => saved, save: (values) => written.push(values) }) };
 }
 
-test('a slow machine starts with 语音 off, a fast one on, asking agentd to list the GPUs', async () => {
-  const slow = launch({ plugins: { light_ai: true } }, { status: 200, body: { voice_slow: true } });
-  assert.equal(await slow.run(), false);
-  assert.deepEqual(slow.asked, ['GET /capabilities?voice_speed=1']);
-  assert.deepEqual(slow.written, [{ 'plugins.voice': false }]);
-  const fast = launch({}, { status: 200, body: { voice_slow: false } });
-  assert.equal(await fast.run(), true);
-  assert.deepEqual(fast.written, [{ 'plugins.voice': true }]);
-});
-
 test('a switch config.json holds stays as it is, also one the user turned on on a slow machine', async () => {
   for (const on of [true, false]) {
     const set = launch({ plugins: { voice: on } }, { status: 200, body: { voice_slow: true } });

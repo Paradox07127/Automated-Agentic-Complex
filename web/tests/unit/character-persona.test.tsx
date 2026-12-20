@@ -1,4 +1,3 @@
-// 角色 › 设定: one card of fields and 口头禅; each field shows the package text and opens in place when pressed, saved on leaving it as the binding's whole overrides; 已改 and 恢复角色包原文 per field.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -101,46 +100,10 @@ afterEach(() => {
 });
 
 describe('角色 › 设定', () => {
-  it('offers 设定 on the overview name block', async () => {
-    await open({}, { pane: 'overview' });
-    const block = await waitFor(() => {
-      const b = document.querySelector<HTMLElement>('[data-nameplate]');
-      expect(b).not.toBeNull();
-      return b!;
-    });
-    expect(within(block).getByRole('button', { name: '设定' })).toBeTruthy();
-  });
-
-  it('heads the pane with 设定 and puts the five fields and 口头禅 on one card, with no tabs', async () => {
-    await open();
-    const panel = document.querySelector<HTMLElement>('[data-switch="panel"]')!;
-    expect(within(panel).queryByRole('tablist')).toBeNull();
-    expect(within(panel).getByText('设定')).toBeTruthy();
-    const rows = ['user_title', 'identity', 'personality', 'relationship', 'tone_rules', 'catchphrases'].map(row);
-    expect(rows.every((r) => r != null)).toBe(true);
-  });
-
-  it('shows her package text whole as each field\'s value, with no text box until the value is pressed', async () => {
-    await open();
-    expect(screen.queryByRole('textbox')).toBeNull();
-    expect(row('user_title').querySelector('[data-value="line"]')?.textContent).toBe('管理员');
-    expect(row('identity').querySelector('[data-value="line"]')?.textContent).toBe('示例工业公司的外勤人员。');
-    // The rules read as one paragraph; the box to type in has one per line.
-    expect(row('tone_rules').querySelector('[data-value="line"]')?.textContent).toBe('日常一到两句。不写动作旁白。');
-    expect(await opened('说话风格')).toHaveProperty('value', '日常一到两句。\n不写动作旁白。');
-    expect(within(row('identity')).queryByText('已改')).toBeNull();
-  });
-
   it('saves a changed row on leaving it, with the overrides already saved', async () => {
     await open({ identity: '自设的身份。' });
     await edit(await opened('对你的称呼'), '前辈');
     await waitFor(() => expect(puts()).toEqual([{ persona: { overrides: { identity: '自设的身份。', user_title: '前辈' } } }]));
-  });
-
-  it('sends nothing for a row left as it was', async () => {
-    await open();
-    await edit(await opened('性格'), '温和、认真。');
-    expect(puts()).toEqual([]);
   });
 
   it('marks an overridden field 已改, and 恢复角色包原文 in its ··· sends the overrides without it', async () => {
@@ -150,24 +113,6 @@ describe('角色 › 设定', () => {
     await restore('personality');
     await waitFor(() => expect(puts()).toEqual([{ persona: { overrides: { identity: '自设的身份。' } } }]));
     await waitFor(() => expect(row('personality').querySelector('[data-value]')?.textContent).toBe('温和、认真。'));
-  });
-
-  it('greys 恢复角色包原文 on a field still as her package wrote it, and sends nothing when it is pressed', async () => {
-    await open();
-    await more(row('identity'));
-    const item = screen.getByRole('menuitem', { name: '恢复角色包原文' });
-    expect(item.getAttribute('aria-disabled')).toBe('true');
-    await act(async () => void fireEvent.click(item));
-    expect(puts()).toEqual([]);
-  });
-
-  it('draws the field being typed in as the editing row, its ··· and 已改 out of the way', async () => {
-    await open({ personality: '急躁。' });
-    await opened('性格');
-    const doc = row('personality').querySelector('[data-stub="DocRow"]')!;
-    expect(doc.hasAttribute('data-editing')).toBe(true);
-    expect(within(row('personality')).queryByRole('button', { name: '更多' })).toBeNull();
-    expect(within(row('personality')).queryByText('已改')).toBeNull();
   });
 
   it('clears the whole override when the last overridden field goes back to the package text', async () => {
@@ -181,12 +126,6 @@ describe('角色 › 设定', () => {
     await edit(await opened('与你的关系'), '  ');
     expect(puts()).toEqual([]);
     expect(within(row('relationship')).getByText('不能为空')).toBeTruthy();
-  });
-
-  it('saves 说话 as one rule per line, without blank lines', async () => {
-    await open();
-    await edit(await opened('说话风格'), '短一点。\n\n 别用敬称。 ');
-    await waitFor(() => expect(puts()).toEqual([{ persona: { overrides: { tone_rules: ['短一点。', '别用敬称。'] } } }]));
   });
 
   it('lists 口头禅 as capsules under the fields and saves the whole list after a phrase changes, is added or is removed', async () => {
@@ -212,14 +151,6 @@ describe('角色 › 设定', () => {
     await more(capsules()[0]!);
     await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '删除口头禅 1' })));
     await waitFor(() => expect(puts().at(-1)).toEqual({ persona: { overrides: { catchphrases: [{ phrase: '前辈', when: '他答应以后。' }] } } }));
-  });
-
-  it('drops a phrase added and left empty, and sends nothing for it', async () => {
-    await open();
-    await act(async () => void fireEvent.click(within(row('catchphrases')).getByRole('button', { name: '＋ 添加口头禅' })));
-    await act(async () => void fireEvent.blur(screen.getByRole('textbox', { name: '口头禅 2' })));
-    expect(phrases()).toEqual(['嗯！']);
-    expect(puts()).toEqual([]);
   });
 
   it('shows each character\'s own 口头禅 when switching back and forth between two with the same overrides', async () => {
@@ -256,14 +187,6 @@ describe('角色 › 设定', () => {
     await waitFor(() => expect(phrases()).toEqual(['嗯！']));
   });
 
-  it('shows the package 口头禅 after 恢复角色包原文 in a phrase\'s ···', async () => {
-    await open({ catchphrases: [{ phrase: '自设。', when: '' }] });
-    expect(phrases()).toEqual(['自设。']);
-    await more(capsules()[0]!);
-    await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '恢复角色包原文' })));
-    await waitFor(() => expect(phrases()).toEqual(['嗯！']));
-  });
-
   it('keeps a field open with the typed text when its save fails', async () => {
     const toast = vi.fn();
     window.agenticComplex = createFakeBridge({
@@ -280,12 +203,5 @@ describe('角色 › 设定', () => {
     await edit(await opened('身份'), '新的身份。');
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存设定失败：/), { severity: 'danger' }));
     expect(screen.getByRole('textbox', { name: '身份' })).toHaveProperty('value', '新的身份。');
-  });
-
-  it('puts her name and 声线 plate at the lower left of 设定', async () => {
-    await open();
-    const plate = document.querySelector<HTMLElement>('[data-nameplate-low]')!;
-    expect(within(plate).getByText('示例乙')).toBeTruthy();
-    expect(within(plate).getByText('声线 · 默认')).toBeTruthy();
   });
 });

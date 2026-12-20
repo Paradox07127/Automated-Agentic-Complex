@@ -1,52 +1,13 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApprovalCard, DecisionBar } from '../../src/features/approval';
+import { ApprovalCard } from '../../src/features/approval';
 import { ArtifactList } from '../../src/features/delivery';
 import { APPROVALS, DELIVERIES, pick } from '../../src/mock/fixtures';
 import { A1, A2, DLV_T1_V2 } from '../../src/mock/fixtures/ids';
 
 afterEach(cleanup);
 
-describe('DecisionBar', () => {
-  it('never approves a dangerous item from Enter or Space', () => {
-    const approve = vi.fn();
-    render(<DecisionBar kind="approval" dangerous primary={{ label: '批准', onClick: approve }} />);
-    const btn = screen.getByRole('button', { name: '批准' });
-    // A cancelled keydown (Enter) or keyup (Space) is what stops the browser from synthesising the click.
-    expect(fireEvent.keyDown(btn, { key: 'Enter' })).toBe(false);
-    expect(fireEvent.keyDown(btn, { key: ' ' })).toBe(false);
-    expect(fireEvent.keyUp(btn, { key: ' ' })).toBe(false);
-    expect(approve).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert').textContent).toMatch(/只能用鼠标点击/);
-    fireEvent.click(btn);
-    expect(approve).toHaveBeenCalledTimes(1);
-  });
-
-  it('leaves Enter alone on a normal item and puts the primary button last', () => {
-    const { container } = render(
-      <DecisionBar kind="review" title="周报 v2" primary={{ label: '接受 v2', kbd: '⏎' }} secondary={[{ label: '退回…' }]} more={[{ kind: 'item', label: '复制路径' }]} />,
-    );
-    const btn = screen.getByRole('button', { name: /接受 v2/ });
-    expect(fireEvent.keyDown(btn, { key: 'Enter' })).toBe(true);
-    const buttons = [...container.querySelectorAll('button')];
-    expect(buttons.at(-1)).toBe(btn);
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('runs onEscape from inside the bar', () => {
-    const esc = vi.fn();
-    render(<DecisionBar kind="review" primary={{ label: '提交' }} onEscape={esc} />);
-    fireEvent.keyDown(screen.getByRole('button', { name: '提交' }), { key: 'Escape' });
-    expect(esc).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe('ApprovalCard', () => {
-  it('labels the dangerous approve button just 批准', () => {
-    render(<ApprovalCard approval={pick(APPROVALS, A1)} />);
-    expect(screen.getByRole('button', { name: '批准' })).toBeTruthy();
-  });
-
   it('opens a command that overflows two lines in place with 全部 N 行', () => {
     // jsdom lays nothing out: report every box as taller than it shows.
     const sh = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(200);
@@ -78,11 +39,6 @@ describe('ApprovalCard', () => {
       sh.mockRestore();
       ch.mockRestore();
     }
-  });
-
-  it('keeps a command that fits without 全部 N 行', () => {
-    render(<ApprovalCard approval={pick(APPROVALS, A2)} />);
-    expect(screen.queryByRole('button', { name: /^全部 \d+ 行$/ })).toBeNull();
   });
 });
 

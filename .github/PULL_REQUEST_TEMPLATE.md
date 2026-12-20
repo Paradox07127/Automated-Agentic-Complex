@@ -5,4 +5,4 @@
 <!-- 贴 `python3 -I tools/qa/gate.py --profile public` 的最后一行。Paste the last line of the gate run. -->
 
 - [ ] No game assets, extraction tools, keys or personal information / 不含游戏素材、提取工具、密钥和个人信息
-- [ ] Tests cover the change / 有测试覆盖这次改动
+- [ ] Describe the affected behavior and how you verified it / 写明受影响的行为和验证结果

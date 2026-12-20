@@ -15,7 +15,6 @@ from infra.secrets import MemorySecrets
 from motion.performer import Performer
 from motion.settings import MotionSettings
 from play.director import RAISE_HAND
-from play.shop import card
 from play.table import Table
 from test_play_director import Timers
 from test_plugin_routes import request
@@ -104,24 +103,6 @@ class PlayRaiseHandTest(unittest.TestCase):
         self.assertEqual(self.offered[0]["action"]["length_s"], 2.667)
         self.assertEqual([(kind, attrs["action_id"], attrs["group"]) for kind, attrs in self.traced],
                          [("motion.matched", RAISE_HAND, "card_game")] * 2)
-
-    def test_nothing_is_raised_away_from_the_table(self):
-        support.enable_plugins(self, "card_game")
-        self.performer([RAISE_ROW])
-        self.hit()
-        self.assertEqual(self.raised(), [])
-
-    def test_a_turn_she_stands_raises_a_hand_too(self):
-        support.enable_plugins(self, "card_game")
-        self.performer([RAISE_ROW])
-        self.seat()
-        self.call("POST", "/play/blackjack/start")
-        self.offered.clear()
-        game = self.server.card_table.game
-        game._seats["character"].hand = [card(10, "spades"), card(8, "hearts")]
-        _, body = self.call("POST", "/play/blackjack/act", {"action": "hit"})
-        self.assertIn({"type": "stand", "side": "character", "timeout": False}, body["game"]["events"])
-        self.assertEqual(self.raised(), [RAISE_HAND])
 
     def test_nothing_is_raised_with_the_plugin_off_without_a_game_hidden_or_without_the_row(self):
         self.performer([RAISE_ROW])

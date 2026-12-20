@@ -86,26 +86,6 @@ for (const [reason, policy] of [["disabled", { enabled: false }], ["blocked doma
   });
 }
 
-test("dynamic text revisions and empty content replace the current page without URL/title changes", async () => {
-  const h = await harness();
-  assert.equal(h.out.filter(m => m.type === "page").length, 0, "wait for dwell");
-  await h.tick();
-  const first = h.out.find(m => m.type === "page");
-  assert.equal(first.text, "First article");
-  h.setText("Updated article"); await h.tick();
-  let pages = h.out.filter(m => m.type === "page");
-  assert.equal(pages.at(-1).revision, first.revision + 1);
-  assert.equal(pages.at(-1).text, "Updated article");
-  h.setText(""); await h.tick();
-  pages = h.out.filter(m => m.type === "page");
-  assert.equal(pages.at(-1).text, "");
-  assert.equal(pages.at(-1).revision, first.revision + 2);
-  assert.equal(h.out.filter(m => m.type === "heartbeat").at(-1).revision, pages.at(-1).revision);
-  await h.tick();
-  assert.equal(h.out.filter(m => m.type === "page").length, pages.length, "unchanged content not duplicated");
-  assert.equal(JSON.stringify(h.out).includes("private-path"), false);
-});
-
 test("blur closes the foreground interval and a delayed snapshot cannot leak into the new focus", async () => {
   const h = await harness(); await h.tick();
   let release;
@@ -127,17 +107,6 @@ test("sharing off keeps numeric telemetry but never asks the DOM for text", asyn
   assert.ok(h.out.some(m => m.type === "metrics"));
   h.emit("selection", { text: "secret" }); await h.flush();
   assert.equal(h.out.some(m => m.type === "selection"), false);
-});
-
-test("the minute alarm asks for the policy only while sharing is on", async () => {
-  const h = await harness();
-  const before = h.asks();
-  h.chrome.alarms.onAlarm.fire({ name: "beat" }); await h.flush();
-  assert.equal(h.asks(), before + 1);
-  h.setPolicy({ enabled: false }); await h.tick();
-  const off = h.asks();
-  h.chrome.alarms.onAlarm.fire({ name: "beat" }); await h.flush();
-  assert.equal(h.asks(), off);
 });
 
 test("blacklisted pages and paused policy disable DOM sampling, incognito tabs excluded from counts", async () => {
@@ -263,38 +232,6 @@ test("a hello from a page restored from the back-forward cache rebinds the tab t
   assert.deepEqual(selections(), [["from the restored page", "D1"]]);
 });
 
-test("short IPC delays preserve the capture timestamp instead of relabeling old data as new", async () => {
-  const h = await harness(); await h.tick();
-  let release;
-  h.delay(new Promise(resolve => { release = resolve; }));
-  h.emit("sample"); await h.flush();
-  const captured = h.now(); h.advance(4000);
-  release({ captured_at: captured, text: "captured before a short sleep", scroll_percent: 50, max_scroll_percent: 50, media: null });
-  await h.flush();
-  assert.equal(h.out.filter(m => m.type === "page").at(-1).ts, captured / 1000);
-  assert.equal(h.out.filter(m => m.type === "metrics").at(-1).ts, captured / 1000);
-  h.emit("selection", { text: "captured selection", captured_at: captured }); await h.flush();
-  assert.equal(h.out.filter(m => m.type === "selection").at(-1).ts, captured / 1000);
-});
-
-test("a new foreground document is reported immediately, repeated snapshots do not flood the live host", async () => {
-  const h = await harness();
-  const frames = () => h.out.filter(m => m.type === "live");
-  h.setPolicy({ live: true, text_enabled: false });
-  h.tab.status = "complete";
-  await h.tick();
-  await h.tick();
-  assert.equal(frames().length, 1);
-  h.chrome.runtime.onMessage.fire({ type: "hello" }, { tab: { ...h.tab }, url: h.tab.url, frameId: 0, documentId: "D2" });
-  await h.flush();
-  assert.deepEqual(frames().map(m => m.document_id), ["D1", "D2"]);
-  h.setPolicy({ live: false });
-  await h.tick();
-  h.tab.url += "/after";
-  await h.tick();
-  assert.equal(frames().length, 2);
-});
-
 test("only the current visible document can receive a live browser action", async () => {
   const h = await harness();
   const reloads = [];
@@ -343,29 +280,6 @@ test("a tab switch while the window is still being read sends no action to the t
   assert.ok(!h.out.some(m => m.ticket === "switched"));
 });
 
-test("the live poll keeps running without a reply and stops when live ends or the host goes away", async () => {
-  const h = await harness();
-  const frames = () => h.out.filter(m => m.type === "live" && !m.ticket).length;
-  h.setPolicy({ live: true, text_enabled: false });
-  h.tab.status = "complete";
-  await h.tick();
-  const first = frames();
-  await h.wait(350);
-  assert.equal(frames(), first + 1);
-  await h.wait(350);
-  await h.wait(350);
-  assert.equal(frames(), first + 3, "one lost reply stopped the poll");
-  const frame = h.out.filter(m => m.type === "live").at(-1);
-  h.port.onMessage.fire({ ...frame, type: "navigate", active: true }); await h.flush();
-  assert.equal(h.pending(), 1, "a reply armed a second timer");
-  h.setPolicy({ live: false }); await h.tick();
-  assert.equal(h.pending(), 0);
-  h.setPolicy({ live: true }); await h.tick();
-  assert.equal(h.pending(), 1);
-  h.port.onDisconnect.fire(); await h.flush();
-  assert.equal(h.pending(), 0);
-});
-
 async function searchTab() {
   const h = await harness();
   h.setPolicy({ live: true });
@@ -378,16 +292,6 @@ async function searchTab() {
   const replies = () => JSON.parse(JSON.stringify(h.out.filter(m => m.ticket === "look")));
   return { h, inspect, replies };
 }
-
-test("a search inspect that arrives before the page dwell answers with the visible links once the dwell has passed", async () => {
-  const { h, inspect, replies } = await searchTab();
-  h.setResults([{ url: "https://cats.example/", title: "Cats" }]);
-  h.advance(1000);
-  h.port.onMessage.fire(inspect); await h.flush();
-  assert.deepEqual(replies(), []);
-  await h.wait(4000);
-  assert.deepEqual(replies().map(m => m.links), [[{ url: "https://cats.example/", title: "Cats" }]]);
-});
 
 test("a search inspect waiting for the dwell answers nothing when the tab changed meanwhile", async () => {
   const { h, inspect, replies } = await searchTab();

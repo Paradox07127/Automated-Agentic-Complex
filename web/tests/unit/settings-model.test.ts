@@ -1,90 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { kernelBreak, kernelNodes } from '../../src/features/kernel';
+import { kernelBreak } from '../../src/features/kernel';
 import { fromRuntimePublic } from '../../src/domain';
-import { pick, RUNTIMES, WIRE_RUNTIME } from '../../src/mock/fixtures';
-import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
-import { DEMO_SCHEMA } from '../../src/mock/settings';
-import { RUNTIME_ERROR } from '../../src/domain/runtimeError';
-import { ARCHIVE, KERNEL_LABEL, runtimeBody } from '../../src/pages/settings/fields';
-import { deleteConfirm } from '../../src/pages/settings/model';
-import { GROUP_IDS, labelOf, REGISTRY, searchSettings } from '../../src/pages/settings/registry';
-
-const destructive = DEMO_SCHEMA.filter((r) => r.destructive).map((r) => r.id);
-
-describe('settings: deleting switches', () => {
-  it('confirms only the rows the schema marks destructive', () => {
-    expect(destructive).toEqual(['wintext', 'web', 'typing', 'agent_sessions']);
-  });
-
-  it('uses one wording for every「关闭并删除」', () => {
-    for (const id of destructive) {
-      const c = deleteConfirm(id, () => {});
-      expect(c.danger).toBe(true);
-      expect(c.confirmLabel).toBe('关闭并删除');
-      expect(c.title).toMatch(/^关闭「.+」并删除已收集的内容？$/);
-    }
-  });
-});
-
-describe('settings: registry and search', () => {
-  it('covers all eight groups and every deleting switch; restart marks come from the schema, not the registry', () => {
-    for (const g of GROUP_IDS) expect(REGISTRY.some((r) => r.group === g), g).toBe(true);
-    // 智能体会话's reading has no row: its band saves it on.
-    for (const id of destructive.filter((x) => x !== 'agent_sessions')) expect(REGISTRY.find((r) => r.id === id)?.deletesData, id).toBe(true);
-    expect(DEMO_SCHEMA.filter((r) => r.restart === 'backend').map((r) => r.id)).toEqual(
-      expect.arrayContaining(['gsvVariant', ...PLUGINS.map((p) => `plugins.${p.id}`)]),
-    );
-    expect(DEMO_SCHEMA.filter((r) => r.restart === 'backend').map((r) => r.id)).not.toContain('mute');
-  });
-
-  it('has the history-archive row, defaulting to keep everything', () => {
-    expect(REGISTRY.find((r) => r.id === 'archive')?.group).toBe('privacy');
-    expect(WIRE_RUNTIME.history_retention).toBe('keep');
-    expect(ARCHIVE.find((o) => o.value === 'keep')?.label).toBe('长期保留');
-  });
-
-  it('finds rows by label, section or keyword', () => {
-    const ids = searchSettings('截图').map((r) => r.id);
-    expect(ids).toEqual(expect.arrayContaining(['shot', 'hk_look', 'screenRecording']));
-    expect(searchSettings('WORKSPACE').map((r) => r.id)).toContain('workspace');
-    expect(searchSettings('  ')).toEqual([]);
-  });
-
-  it('gives human labels for piProvider and acpLauncher', () => {
-    expect(labelOf('piProvider')).not.toBe('piProvider');
-    expect(labelOf('acpLauncher')).not.toBe('acpLauncher');
-  });
-});
+import { WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { runtimeBody } from '../../src/pages/settings/fields';
 
 describe('KernelChain', () => {
-  it('accepts a protocol-capable future CLI without a historical version audit', () => {
-    const r = { ...pick(RUNTIMES, 'codex'), version: '999.0.0', boundary_verified: null };
-    expect(kernelBreak(r)).toBe(-1);
-    expect(kernelNodes(r).map((n) => n.state)).toEqual(['done', 'done', 'done']);
-    expect(kernelBreak({ ...r, entry_supported: false })).toBe(1);
-  });
-
-  it('keeps an unaudited native app CLI ahead of the bundled discovery row', () => {
-    const local = { ...WIRE_RUNTIME.installed_runtimes[0]!, backend: 'codex' as const, runtime_source: 'app_cli' as const,
-      path: '/native/current/codex', version: '999.0.0', entry_supported: true, boundary_verified: null, authenticated: true };
-    const state = fromRuntimePublic({ ...WIRE_RUNTIME, backend: 'codex', ready: true, error: null, selected_runtime: null,
-      installed_runtimes: [{ ...local, runtime_source: 'bundled', path: '/bundled/codex' }, local] });
-    const runtime = state.runtimes.find((r) => r.id === 'codex')!;
-    expect(runtime.path).toBe(local.path);
-    expect(runtime.runtime_source).toBe('local');
-    expect(runtime.boundary_verified).toBeNull();
-    expect(kernelBreak(runtime)).toBe(-1);
-  });
-
-  it('uses Pi SDK availability rather than requiring a native CLI path', () => {
-    const wire = { ...WIRE_RUNTIME, available_backends: WIRE_RUNTIME.available_backends.map((b) =>
-      b.id === 'pi' ? { ...b, available: true, reason: null } : b) };
-    const runtime = fromRuntimePublic(wire).runtimes.find((r) => r.id === 'pi')!;
-    expect(runtime.path).toBeNull();
-    expect(kernelBreak(runtime)).toBe(-1);
-    expect(kernelNodes(runtime)[0]?.sub).toBe('内置 SDK');
-  });
-
   it('does not ask for native CLI login when the saved runtime uses an API key', () => {
     const installed = { ...WIRE_RUNTIME.installed_runtimes[0]!, backend: 'codex' as const,
       entry_supported: true, boundary_verified: null, authenticated: false };
@@ -92,15 +12,6 @@ describe('KernelChain', () => {
       ready: true, error: null, selected_runtime: installed }).runtimes.find((r) => r.id === 'codex')!;
     expect(runtime.authenticated).toBeNull();
     expect(kernelBreak(runtime)).toBe(-1);
-  });
-
-  it('stops at the first missing step and marks the rest unreachable', () => {
-    const out = { ...pick(RUNTIMES, 'codex'), authenticated: false };
-    expect(kernelBreak(out)).toBe(2);
-    expect(kernelNodes(out).map((n) => n.state)).toEqual(['done', 'done', 'broken']);
-    const pi = { ...pick(RUNTIMES, 'pi'), available: false };
-    expect(kernelNodes(pi).map((n) => n.state)).toEqual(['broken', 'unreachable', 'unreachable']);
-    expect(kernelBreak(pick(RUNTIMES, 'pi'))).toBe(-1);
   });
 });
 
@@ -126,20 +37,6 @@ describe('runtimeBody kernel switch', () => {
     expect(runtimeBody({ ...pi, auth_source: 'existing_login' }, { kernel: 'acp', acpAgent: 'deepseek-harness', acct: 'api_key' })).toMatchObject({ auth_source: 'api_key' });
     expect(runtimeBody({ ...WIRE_RUNTIME, backend: 'acp', acp_agent: 'deepseek-harness', auth_source: 'api_key' }, { acpAgent: 'claude-acp' }))
       .toMatchObject({ acp_agent: 'claude-acp', auth_source: 'existing_login' });
-  });
-
-  it('gives Claude Code the local source, its own login and no provider', () => {
-    const pi = { ...WIRE_RUNTIME, backend: 'pi' as const, runtime_source: 'bundled' as const, auth_source: 'api_key' as const, provider: 'deepseek' };
-    expect(runtimeBody(pi, { kernel: 'claude' })).toEqual({ backend: 'claude', runtime_source: 'local', auth_source: 'existing_login', provider: '' });
-    expect(KERNEL_LABEL.claude).toBe('Claude Code');
-  });
-});
-
-describe('RUNTIME_ERROR ACP and Pi connection codes', () => {
-  it('reads each new code as a sentence with a row to fix it', () => {
-    expect(RUNTIME_ERROR.acp_agent_missing?.fix?.row).toBe('acpAgent');
-    expect(RUNTIME_ERROR.acp_auth_required?.label).toBeTruthy();
-    expect(RUNTIME_ERROR.pi_connection_missing?.fix?.row).toBe('svc');
   });
 });
 

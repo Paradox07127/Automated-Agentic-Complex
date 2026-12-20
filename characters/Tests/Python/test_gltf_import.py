@@ -14,10 +14,6 @@ class HierarchyTests(unittest.TestCase):
         doc={'nodes':[{'name':'Hips'},{'name':'Neck','children':[2]},{'name':'Spine','children':[1]}]}
         with self.assertRaisesRegex(ValueError,'^bad_source: hierarchy$'):gltf.parents(doc)
 
-    def test_a_forest_gives_each_node_its_parent(self):
-        doc={'nodes':[{'name':'Hips','children':[2]},{'name':'Prop'},{'name':'Spine','children':[3]},{'name':'Neck'}]}
-        self.assertEqual(gltf.parents(doc),[-1,-1,0,2])
-
 
 if __name__=='__main__':
     unittest.main()

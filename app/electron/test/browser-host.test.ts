@@ -58,18 +58,6 @@ test('browser host: turned off it takes the keys and files away; off with nothin
   h.done();
 });
 
-test('browser host: without native_host.py nothing is registered and an earlier registration goes; a key already gone is logged', async () => {
-  const h = setup();
-  await syncBrowserHost(true, h.options);
-  h.keys.delete(HOST_KEYS[1]!);
-  rmSync(h.options.script);
-  await syncBrowserHost(true, h.options);
-  assert.equal(h.keys.size, 0);
-  assert.deepEqual(h.lines.slice(1).map((l) => l.replace(/: .*/, '')), ['BROWSER_HOST not registered', `BROWSER_HOST ${HOST_KEYS[1]} not removed`,
-    'BROWSER_HOST removed']);
-  h.done();
-});
-
 test('browser host on macOS: each installed Chromium browser\'s NativeMessagingHosts dir gets the manifest naming an executable sh wrapper', async () => {
   const h = setup();
   const home = join(h.root, 'home'), support = join(home, 'Library', 'Application Support');

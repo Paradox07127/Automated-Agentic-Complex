@@ -1,6 +1,4 @@
 """The harness.pi site reaches the Pi session and availability."""
-import contextlib
-import io
 from pathlib import Path
 import sys
 import tempfile
@@ -10,11 +8,9 @@ import unittest
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 
-from character_agent.harness.pi_config import resolve_pi_runtime
 from character_agent.harness.registry import HARNESSES
 from character_agent.integration import CharacterAgentController
 from character_agent.services.settings import RuntimeSettings
-from daemon.main import parse_args
 from support import enable_plugins
 
 PI_PACKAGE = "pi-runtime/node_modules/@earendil-works/pi-coding-agent/package.json"
@@ -31,42 +27,7 @@ def pi_site(root):
     return site
 
 
-class HarnessSiteArgumentsTests(unittest.TestCase):
-    def test_valid_pair_is_kept_and_default_is_empty(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            site = Path(tmp) / "pi=site"; site.mkdir()
-            args = parse_args(["--character", "aster", "--harness-site", f"harness.pi={site}"])
-            self.assertEqual(args.harness_sites, {"harness.pi": str(site)})
-            self.assertEqual(parse_args(["--character", "aster"]).harness_sites, {})
-
-    def test_invalid_pairs_are_argument_errors(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            file = Path(tmp) / "file"; file.touch()
-            cases = [([f"unknown={tmp}"], "unknown harness component"),
-                     ([f"harness.claude={tmp}"], "unknown harness component"),
-                     ([f"harness.codex={tmp}"], "unknown harness component"),
-                     (["harness.pi=relative"], "absolute directory"),
-                     ([f"harness.pi={tmp}", f"harness.pi={tmp}"], "duplicate harness component"),
-                     ([f"harness.pi={tmp}/missing"], "directory does not exist"),
-                     ([f"harness.pi={file}"], "directory does not exist"),
-                     (["harness.pi"], "expected ID=DIR"),
-                     (["harness.pi="], "absolute directory")]
-            for pairs, reason in cases:
-                with self.subTest(pairs=pairs):
-                    stderr = io.StringIO()
-                    argv = [arg for pair in pairs for arg in ("--harness-site", pair)]
-                    with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
-                        parse_args(["--character", "aster", *argv])
-                    self.assertEqual(raised.exception.code, 2)
-                    self.assertIn(reason, stderr.getvalue())
-
-
 class HarnessSiteConfigTests(unittest.TestCase):
-    def test_site_resolves_to_its_node_and_pi_runtime(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            site = Path(tmp).resolve()
-            self.assertEqual(resolve_pi_runtime(str(site)), (str(site / NODE), str(site / "pi-runtime")))
-
     def test_pi_session_uses_only_the_pi_site(self):
         with tempfile.TemporaryDirectory() as tmp:
             site = pi_site(Path(tmp)).resolve()

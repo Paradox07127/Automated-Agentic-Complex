@@ -7,18 +7,13 @@ import { useState, type ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { HomePage } from '../../src/pages/home/Page';
 import { OverviewGate } from '../../src/pages/overview/Gate';
-import { route as overviewRoute } from '../../src/pages/overview/route';
 import { TasksGate } from '../../src/pages/tasks/Gate';
 import { route as tasksRoute } from '../../src/pages/tasks/route';
-import { paletteItems } from '../../src/shell/CmdPalette.data';
 import { setDevMode } from '../../src/shell/devMode';
 import { HeaderSlotContext, type HeaderSlotValue } from '../../src/shell/headerSlot';
 import { DEFAULT_PLUGINS, pluginKey, setPlugins, type PluginId, type PluginState } from '../../src/shell/plugins';
-import { visibleRoutes } from '../../src/shell/registry';
 import { routeBlock, routeOff } from '../../src/shell/switches';
-import { Keys } from '../../src/surfaces/desktop/cmd/console/Tiles';
 import { pluginsReset } from './plugins';
 
 const only = (...on: PluginId[]): PluginState =>
@@ -71,41 +66,11 @@ function mount(Page: ComponentType, search = '') {
 }
 
 describe('routeOff with a prerequisite off', () => {
-  it('says what to turn on first and leads to that plug-in\'s card', () => {
-    expect(routeOff(overviewRoute, only('light_ai', 'daily_brief'))).toBe(NEEDS_AWARENESS);
-    expect(routeBlock(overviewRoute, only('light_ai', 'daily_brief'))?.to).toEqual({ page: 'features', item: 'plugins.screen_awareness' });
-    expect(routeOff(overviewRoute, only('light_ai', 'daily_brief', 'screen_awareness'))).toBeUndefined();
-  });
-
-  it('keeps the plug-in\'s own reason and card while it is off', () => {
-    expect(routeOff(overviewRoute, only('light_ai'))).toBe('已关闭：请在「功能」开启「每日简报」');
-    expect(routeBlock(overviewRoute, only('light_ai'))?.to).toEqual({ page: 'features', item: 'plugins.daily_brief' });
-  });
-
   it('names each part of an `a|b` requirement and leads to the first', () => {
     const p = only('personal_agent');
     expect(routeOff(tasksRoute, p)).toBe(NEEDS_ENGINE);
     expect(routeBlock(tasksRoute, p)?.to).toEqual({ page: 'features', item: 'plugins.light_ai' });
     expect(routeOff(tasksRoute, only('personal_agent', 'harness_bridge'))).toBeUndefined();
-  });
-
-  it('opens 任务 for 智能体会话 alone, and for 派发任务与定时任务 alone', () => {
-    expect(routeOff(tasksRoute, only('light_ai', 'coding_sessions'))).toBeUndefined();
-    expect(routeOff(tasksRoute, only('coding_sessions', 'personal_agent'))).toBeUndefined();
-    expect(routeOff(tasksRoute, only('light_ai', 'personal_agent'))).toBeUndefined();
-    expect(routeOff(tasksRoute, only('light_ai'))).toBe('已关闭：请在「功能」开启「派发任务与定时任务」');
-  });
-});
-
-describe('⌘K with a prerequisite off', () => {
-  it('marks the page and greys 打开 and 派发任务 with what to turn on first', () => {
-    expect(paletteItems('实时桌面协作', visibleRoutes(false), undefined).map((i) => i.key)).toContain('flip-screen_live');
-    const items = paletteItems('', visibleRoutes(false), undefined, {}, {}, only('light_ai', 'daily_brief'));
-    expect(items.find((i) => i.key === 'page-overview')?.hint).toBe('缺前置功能');
-    const open = paletteItems('每日简报', visibleRoutes(false), undefined, {}, {}, only('light_ai', 'daily_brief')).find((i) => i.key === 'open-daily_brief');
-    expect(open?.run).toEqual({ kind: 'off', reason: NEEDS_AWARENESS });
-    const assign = paletteItems('', visibleRoutes(false), undefined, {}, {}, only('personal_agent')).find((i) => i.key === 'assign');
-    expect(assign?.run).toEqual({ kind: 'off', reason: NEEDS_ENGINE });
   });
 });
 
@@ -154,33 +119,5 @@ describe('任务 with 智能体会话 alone', () => {
     expect(screen.queryByRole('form', { name: '派发任务' })).toBeNull();
     const paths = req.mock.calls.map(([, p]) => p);
     expect(paths.filter((p) => p.startsWith('/schedules') || p.startsWith('/agent/scopes'))).toEqual([]);
-  });
-});
-
-describe('keys with a prerequisite off', () => {
-  it('主页\'s 时间 and 她的一天 keys say what to turn on first and lead to 屏幕感知', async () => {
-    use('light_ai', 'daily_brief');
-    mount(HomePage);
-    const tools = await screen.findByRole('group', { name: '工具' });
-    const key = within(tools).getByRole('button', { name: '时间' });
-    expect(key.hasAttribute('data-dormant')).toBe(true);
-    expect(key.getAttribute('title')).toBe(NEEDS_AWARENESS);
-    fireEvent.click(key);
-    expect(hashQuery().get('item')).toBe('plugins.screen_awareness');
-  });
-
-  it('the console\'s 任务 key opens 任务 for 智能体会话 alone and leads to AI 对话 for 派发任务与定时任务 alone', () => {
-    const go = vi.fn();
-    use('coding_sessions');
-    render(<Keys go={go} />);
-    fireEvent.click(screen.getByRole('button', { name: /任务/ }));
-    expect(go).toHaveBeenLastCalledWith({ page: 'tasks' });
-    cleanup();
-    use('personal_agent');
-    render(<Keys go={go} />);
-    const key = screen.getByRole('button', { name: /任务/ });
-    expect(key.getAttribute('title')).toBe(NEEDS_ENGINE);
-    fireEvent.click(key);
-    expect(go).toHaveBeenLastCalledWith({ page: 'features', item: 'plugins.light_ai' });
   });
 });

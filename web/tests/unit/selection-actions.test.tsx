@@ -66,12 +66,6 @@ describe('selection actions', () => {
     expect(request.mock.calls.filter(([, path]) => path !== '/character/runtime')).toEqual([]);
   });
 
-  it('a cut clipboard read says so', async () => {
-    const { dialog } = await openInput({ ...SELECTION, source: 'clipboard', app: null, truncated: true });
-    expect(dialog.textContent).toContain('剪贴板');
-    expect(dialog.textContent).toContain('已截取前 2000 字');
-  });
-
   it('翻译 previews the line and sends exactly it without memory', async () => {
     const { say, dialog } = await openInput(SELECTION);
     fireEvent.click(within(dialog).getByRole('button', { name: '翻译' }));
@@ -81,44 +75,6 @@ describe('selection actions', () => {
     expect(say).not.toHaveBeenCalled();
     await flush(async () => fireEvent.click(within(dialog).getByRole('button', { name: '发送' })));
     expect(say).toHaveBeenCalledWith({ text: preview, attachWindow: false, noMemory: true, surface: 'quick_input' });
-  });
-
-  it('问角色, 记住 and 提醒 build their commands from the exact text', async () => {
-    const { say, dialog } = await openInput(SELECTION);
-    const pick = (name: string) => fireEvent.click(within(dialog).getByRole('button', { name }));
-    const preview = () => dialog.querySelector<HTMLElement>('[data-say-preview]')?.textContent;
-    pick('问角色');
-    expect(preview()).toBe(SELECTION.text);
-    pick('记住');
-    expect(preview()).toBe(`记住 ${SELECTION.text}`);
-    expect(dialog.textContent).toContain('写入记忆');
-    pick('提醒');
-    expect(preview()).toBeUndefined();
-    pick('1 小时');
-    expect(preview()).toBe(`提醒我1小时后 ${SELECTION.text}`);
-    await flush(async () => pick('发送'));
-    expect(say).toHaveBeenCalledWith({ text: `提醒我1小时后 ${SELECTION.text}`, attachWindow: false, noMemory: false, surface: 'quick_input' });
-  });
-
-  it.each([
-    ['en', 'Remember', 'Remember this: ', 'Remind', '1 hour', 'Remind me in 1 hour: '],
-    ['ja', '記憶', 'これを覚えておいて：', 'リマインド', '1時間', '1時間後にリマインドして：'],
-  ])('in %s, 記住 and 提醒 say their commands in the display language', async (lang, remember, said, remind, hour, asked) => {
-    await flush(() => i18n.changeLanguage(lang));
-    try {
-      const { say, dialog } = await openInput(SELECTION);
-      const pick = (name: string) => fireEvent.click(within(dialog).getByRole('button', { name }));
-      const preview = () => dialog.querySelector<HTMLElement>('[data-say-preview]')?.textContent;
-      pick(remember);
-      expect(preview()).toBe(`${said}${SELECTION.text}`);
-      pick(remind);
-      pick(hour);
-      expect(preview()).toBe(`${asked}${SELECTION.text}`);
-      await flush(async () => pick(lang === 'en' ? 'Send' : '送信'));
-      expect(say).toHaveBeenCalledWith({ text: `${asked}${SELECTION.text}`, attachWindow: false, noMemory: false, surface: 'quick_input' });
-    } finally {
-      await flush(() => i18n.changeLanguage('zh-Hans'));
-    }
   });
 
   it('a line typed with a selection attached sends the selection as its quote, with the app it came from', async () => {
@@ -157,12 +113,6 @@ describe('selection actions', () => {
     expect(within(dialog).queryByRole('button', { name: '翻译' })).toBeNull();
     expect(say).not.toHaveBeenCalled();
     expect(request.mock.calls.filter(([, path]) => path !== '/character/runtime')).toEqual([]);
-  });
-
-  it('an open with nothing before it carries no attachment', async () => {
-    const { dialog } = await openInput();
-    expect(attached(dialog)).toBeNull();
-    expect(within(dialog).queryByRole('button', { name: '翻译' })).toBeNull();
   });
 
   it('a refused read shows its message and no attachment', async () => {

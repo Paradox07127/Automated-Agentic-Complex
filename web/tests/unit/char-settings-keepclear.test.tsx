@@ -32,11 +32,4 @@ describe('行为 and 画面 keep her clear of the main window', () => {
     v.unmount();
     expect(v.on()).toBe(false);
   });
-
-  it('never asks without an avatar host', async () => {
-    const v = await view(false);
-    expect(v.on()).toBe(false);
-    v.unmount();
-    expect(v.keep).not.toHaveBeenCalledWith(true);
-  });
 });

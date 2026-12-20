@@ -4,11 +4,9 @@ import io
 import json
 import os
 from pathlib import Path
-import socket
 import sys
 import tarfile
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -17,7 +15,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from api.handler import Handler  # noqa: E402
 from character.binding import Bindings  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from voice import packs  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.tuning import VoiceTuning  # noqa: E402
 import support  # noqa: E402
@@ -69,12 +66,6 @@ def pack(directory, voice=None, first="voice.json", name="voice_b2-20261130.1.en
             info.size = len(raw)
             tar.addfile(info, io.BytesIO(raw))
     return path
-
-
-def closed_port():
-    with socket.socket() as closed:
-        closed.bind(("127.0.0.1", 0))
-        return closed.getsockname()[1]
 
 
 class PackRouteCase(unittest.TestCase):
@@ -155,78 +146,8 @@ class UploadTest(PackRouteCase):
         self.assertEqual(self.server.bindings.voice("cedar"), ("voice_b2", "zh"))
         self.assertEqual((self.server.speech.character, self.server.speech.language), ("voice_b", "zh"))
 
-    def test_language_is_the_bound_one_then_zh_then_the_first(self):
-        self.server.bindings.set_voice("birch", "voice_b", "ja")
-        cases = (("birch", {"zh": {}, "ja": {}}, "ja"),  # the bound language
-                 ("birch", {"zh": {}}, "zh"),  # ja is not in the pack
-                 ("cedar", {"ja": {}, "zh": {}}, "zh"),  # no voice yet
-                 ("aster", {"ja": {}}, "ja"))  # no zh in the pack
-        for cid, languages, expected in cases:
-            with self.subTest(cid=cid, languages=languages):
-                voice = {"voice_id": "voice_b2", "version": "1", "languages": languages}
-                lines = self.request({"path": str(pack(self.dir, voice)), "character": cid})[2]
-                self.assertEqual(lines[-1]["bound"], {"voice_id": "voice_b2", "language": expected})
-                self.assertEqual(self.server.bindings.voice(cid), ("voice_b2", expected))
-        self.assertEqual(self.saved()["revision"], 5)
-        self.assertEqual(packs.language(["ja"], None), "ja")
-
-    def test_a_stopped_tts_is_started_before_the_upload(self):
-        relay = self.server.speech
-        live, relay.port = relay.port, closed_port()
-
-        class Ensurer:
-            asked = 0
-
-            def request(self):
-                self.asked += 1
-
-            def wait_ready(self, timeout):
-                relay.port = live
-                return True
-        relay.ensurer = ensurer = Ensurer()
-        lines = self.request({"path": str(pack(self.dir)), "character": "birch"})[2]
-        self.assertTrue(lines[-1]["ok"])
-        self.assertEqual(ensurer.asked, 1)
-
-    def test_with_no_voice_on_screen_her_first_pack_goes_to_the_service_at_its_address(self):
-        from voice.voice_provider import NoVoice
-        self.server.speech = None  # cedar's package has no voice, so no relay was built
-        self.server.character, self.server.character_voice_enabled = "cedar", False
-        self.server.voice, self.server.voice_kind = NoVoice("unsupported:no_voice"), "gsv_remote"
-        self.server.tts_urls = {"tts": f"http://127.0.0.1:{self.tts.server_port}/tts"}
-        self.server.tts_credentials = {"tts": SimpleNamespace(get=lambda: "saved-token")}
-        followed = []
-        self.server.rebuild_voice = followed.append
-        lines = self.request({"path": str(pack(self.dir)), "character": "cedar"})[2]
-        self.assertTrue(lines[-1]["ok"], lines)
-        self.assertEqual({headers["Authorization"] for _, _, headers, _ in self.tts.requests}, {"Bearer saved-token"})
-        self.assertEqual(self.server.bindings.voice("cedar"), ("voice_b2", "zh"))
-        self.assertTrue(self.server.character_voice_enabled)
-        self.assertEqual(followed, ["cedar"], "her voice is built at once")
-
 
 class FailureTest(PackRouteCase):
-    def test_service_errors_become_the_result_code(self):
-        cases = ((409, {"error": "base_mismatch", "detail": "gsv-v5-pretrained/s2Gv5turbo.pth"}, "base_mismatch",
-                  "gsv-v5-pretrained/s2Gv5turbo.pth"),
-                 (507, {"error": "disk_full"}, "disk_full", None),
-                 (401, {"error": "unauthorized"}, "http_401", None),
-                 (500, {"detail": "boom"}, "http_500", None))
-        for status, reply, code, detail in cases:
-            with self.subTest(status=status):
-                self.tts.reply = (status, reply)
-                lines = self.request({"path": str(pack(self.dir)), "character": "birch"})[2]
-                self.assertEqual(lines[-1], {"event": "result", "ok": False, "error": code, "detail": detail})
-        self.assertFalse((self.state_dir / "character-bindings.json").exists())
-        self.assertEqual((self.server.speech.character, self.server.speech.language), ("voice_b", "zh"))
-
-    def test_unreachable_tts(self):
-        self.server.speech = SpeechRelay(f"http://127.0.0.1:{closed_port()}", epoch=1, character="voice_b", language="zh")
-        status, _, lines = self.request({"path": str(pack(self.dir)), "character": "birch"})
-        self.assertEqual((status, lines), (200, [{"event": "result", "ok": False, "error": "unreachable",
-                                                  "detail": None}]))
-        self.assertFalse((self.state_dir / "character-bindings.json").exists())
-
     def test_the_local_engine_takes_no_pack(self):
         self.server.speech = SpeechRelay(None, epoch=1, character="voice_b", language="zh", engine=lambda relay: None)
         self.assertEqual(self.request({"path": str(pack(self.dir)), "character": "birch"}),

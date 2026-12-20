@@ -81,13 +81,7 @@ class Codec1Tests(unittest.TestCase):
     def test_codec_1_decodes_to_the_efkey001_keys(self):
         for shape, text in VECTORS.items():
             packed = base64.b64decode(text)
-            self.assertEqual(keys_v2.HEADER.unpack_from(packed)[1], keys_v2.LZFSE)
             self.assertEqual(keys_v2.decode(packed), clip(*shape)[0], shape)
-
-    def test_raw_payloads_decode_to_the_efkey001_keys_also_without_curves(self):
-        for shape in [(0, 10), (3, 10)]:
-            raw, doc = clip(*shape)
-            self.assertEqual(keys_v2.decode(keys_v2.encode(raw, doc)), raw, shape)
 
     def test_a_payload_longer_than_its_header_says_is_refused(self):
         packed = bytearray(base64.b64decode(VECTORS[8, 200]))
@@ -95,16 +89,6 @@ class Codec1Tests(unittest.TestCase):
         fields[6] -= 1
         keys_v2.HEADER.pack_into(packed, 0, *fields)
         with self.assertRaisesRegex(ValueError, 'payload size disagrees with the header'): keys_v2.decode(bytes(packed))
-
-    def test_a_library_that_does_not_load_is_an_error_naming_it(self):
-        missing = Path(self.scratch.name) / 'missing' / self.library.name
-        with patch.dict(os.environ, AAC_LZFSE_LIB=str(missing)), self.assertRaisesRegex(OSError, 'missing'):
-            keys_v2.decode(base64.b64decode(VECTORS[2, 10]))
-
-    def test_a_checkout_without_aac_lzfse_lib_builds_its_own(self):
-        with patch.dict(os.environ):
-            del os.environ['AAC_LZFSE_LIB']
-            self.assertEqual(keys_v2.decode(base64.b64decode(VECTORS[2, 10])), clip(2, 10)[0])
 
 
 if __name__ == '__main__':

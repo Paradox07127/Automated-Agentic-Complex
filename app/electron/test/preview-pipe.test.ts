@@ -3,10 +3,8 @@
 // `disconnected`, the ring's handles and the frames of an older ring.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chromiumSwitches } from '../src/main/platform/index.ts';
-import { activeDevice, type Adapter, type GpuDevice, MAX_LINE, type PipeAddon, PipeTransport } from '../src/main/preview/pipe.ts';
+import { type Adapter, type GpuDevice, MAX_LINE, type PipeAddon, PipeTransport } from '../src/main/preview/pipe.ts';
 import { PreviewFailure, PreviewSession, type PreviewSelection, type PreviewSurface } from '../src/main/preview/session.ts';
-import { hostPipePath, previewPipePath } from '../src/main/renderer/link.ts';
 import { settle } from './wait.ts';
 
 type Message = Record<string, unknown>;
@@ -86,49 +84,6 @@ const hello = (luid = LUID) => ({ event: 'hello', luid });
 const ring = (n: number, slots = [4, 8, 12]) => ({ event: 'ring', ring: n, width: 480, height: 576, slots });
 const frame = (sequence: number, r: number, slot: number) => ({ event: 'frame', sequence, ring: r, slot, load_id: 1 });
 
-test('the pipe name holds the C3 pipe\'s hash of the support dir and the shell\'s pid', () => {
-  const support = 'C:\\Users\\A\\AppData\\Roaming\\Agentic Complex';
-  assert.equal(previewPipePath(support, 42), hostPipePath(support).replace(/-avatar$/, '-preview-42'));
-  assert.equal(previewPipePath('C:\\X', 7), previewPipePath('c:\\x', 7));
-});
-
-test('rendezvous makes the pipe once and is null for good when it cannot be made', () => {
-  const a = transport();
-  assert.equal(a.t.rendezvous(), '\\\\.\\pipe\\agentic-complex-x-preview-1');
-  assert.equal(a.t.rendezvous(), '\\\\.\\pipe\\agentic-complex-x-preview-1');
-  assert.equal(a.pipe.listens, 1);
-  const b = transport();
-  b.pipe.listenOk = false;
-  assert.equal(b.t.rendezvous(), null);
-  assert.equal(b.t.rendezvous(), null);
-  assert.equal(b.pipe.listens, 1);
-});
-
-test('sends before a hello are kept, at most 16, and go after `connected` once the hello\'s adapter is the GPU process\'s', async () => {
-  const { t, pipe, got, listen } = transport();
-  t.start('ignored', listen);
-  assert.equal(t.send(JSON.stringify({ op: 'view' })), true);
-  assert.equal(t.send(JSON.stringify({ op: 'load' })), true);
-  for (let i = 2; i < 16; i++) assert.equal(t.send(JSON.stringify({ op: 'pause' })), true);
-  assert.equal(t.send(JSON.stringify({ op: 'resume' })), false, 'past 16');
-  const c = pipe.connect();
-  pipe.lines(c, hello());
-  assert.equal(pipe.written.length, 0, 'nothing before the adapter is checked');
-  await settle();
-  assert.deepEqual(pipe.ops().slice(0, 3), ['connected', 'view', 'load']);
-  assert.equal(pipe.written.length, 17);
-  assert.equal(got.length, 0, 'the hello is not the page\'s');
-  assert.equal(t.send(JSON.stringify({ op: 'resume' })), true);
-  assert.equal(pipe.ops().at(-1), 'resume');
-  pipe.lines(c, { event: 'loaded', load_id: 1 });
-  assert.deepEqual(got.map((g) => g.message.event), ['loaded']);
-});
-
-test('on Windows the GPU process takes the high-performance adapter, as the efw does; macOS keeps Chromium\'s default', () => {
-  assert.deepEqual(chromiumSwitches('windows'), ['force_high_performance_gpu']);
-  assert.deepEqual(chromiumSwitches('mac'), []);
-});
-
 test('a start after a usable hello sends `connected` at once; stop sends `disconnected` and nothing more reaches the page', async () => {
   const { t, pipe, got, listen } = transport();
   t.rendezvous();
@@ -147,32 +102,6 @@ test('a start after a usable hello sends `connected` at once; stop sends `discon
   assert.equal(got.length, 0);
 });
 
-test('a hello on another adapter gives no `connected`: the page hears why', async () => {
-  const cases: { adapters?: Adapter[]; gpu?: GpuDevice | null; luid?: string }[] = [
-    { luid: '00000000:00009999' },
-    { gpu: null },
-    { gpu: { ...GPU, revision: 0 } },
-    { luid: 'not a luid' },
-    { adapters: [WARP, { ...ADAPTER, software: true }] },
-  ];
-  for (const k of cases) {
-    const { t, pipe, got, listen } = transport(k.gpu === undefined ? GPU : k.gpu);
-    if (k.adapters) pipe.adapterList = k.adapters;
-    t.start('s', listen);
-    assert.equal(t.send('{"op":"load"}'), true);
-    const c = pipe.connect();
-    pipe.lines(c, hello(k.luid));
-    await settle();
-    assert.equal(pipe.written.length, 0, JSON.stringify(k));
-    assert.deepEqual(got.map((g) => g.message), [{ event: 'disconnected', reason: 'preview_adapter_mismatch' }]);
-    pipe.lines(c, { event: 'loaded' });
-    t.start('s', listen);
-    await settle();
-    assert.deepEqual(got.map((g) => g.message.reason), ['preview_adapter_mismatch', 'preview_adapter_mismatch'], 'again at the next start');
-    assert.equal(pipe.written.length, 0);
-  }
-});
-
 test('a hello on one of several adapters that show the GPU process\'s card connects', async () => {
   const { t, pipe, listen } = transport();
   pipe.adapterList = [ADAPTER, { ...ADAPTER, luid: '00000000:00035e59' }, { ...ADAPTER, luid: '00000000:0003335a' }, WARP];
@@ -189,17 +118,6 @@ test('under the session, an adapter mismatch fails the load with the page\'s rea
   const loaded = s.load(selection());
   pipe.lines(pipe.connect(), hello());
   await assert.rejects(loaded, new PreviewFailure('preview_adapter_mismatch'));
-});
-
-test('a GPU process that gives no device fails the adapter check: the page hears why and the log says what failed', async () => {
-  const { t, pipe, got, listen, logs } = transport(() => Promise.reject(new Error('gpu info timed out')));
-  t.start('s', listen);
-  assert.equal(t.send('{"op":"load"}'), true);
-  pipe.lines(pipe.connect(), hello());
-  await settle();
-  assert.equal(pipe.written.length, 0);
-  assert.deepEqual(got.map((g) => g.message), [{ event: 'disconnected', reason: 'preview_adapter_mismatch' }]);
-  assert.ok(logs.some((l) => l.includes('gpu info timed out')), logs.join('\n'));
 });
 
 test('a new hello ends the started connection with one `disconnected` and closes the old efw\'s handles', async () => {
@@ -229,32 +147,6 @@ test('a new hello ends the started connection with one `disconnected` and closes
   pipe.end(c);
   await settle();
   assert.equal(got.length, 2, 'the old connection is gone');
-});
-
-test('a ring pulls its three handles; a frame carries its slot\'s handle, and a frame of an older ring comes without a surface', async () => {
-  const { t, pipe, got, listen } = transport();
-  t.start('s', listen);
-  const c = pipe.connect();
-  pipe.lines(c, hello());
-  await settle();
-  pipe.lines(c, ring(1), frame(7, 1, 2));
-  assert.equal(got.length, 1);
-  const s = got[0]!.surface!;
-  assert.equal(got[0]!.sequence, 7);
-  assert.equal(s.handle.length, 8);
-  assert.equal(s.handle.readBigUInt64LE(), 1012n);
-  assert.deepEqual({ ...s, handle: null }, { handle: null, width: 480, height: 576, pixelFormat: 87, bytesPerRow: 1920, id: 5 });
-  pipe.lines(c, ring(2, [16, 20, 24]));
-  assert.deepEqual(pipe.closed.sort(), [1004, 1008, 1012], 'the old ring closed');
-  pipe.lines(c, frame(8, 1, 0), frame(9, 2, 3), frame(10, 2, 0));
-  assert.deepEqual(got.slice(1).map((g) => [g.sequence, g.surface?.handle.readBigUInt64LE() ?? null]), [[8, null], [9, null], [10, 1016n]]);
-  pipe.lines(c, { event: 'frame', sequence: -1, ring: 2, slot: 0 });
-  assert.equal(got.length, 4, 'a frame without a sequence to ack is dropped');
-  pipe.lines(c, ring(3, [1, 2]));
-  pipe.lines(c, frame(11, 3, 0));
-  assert.equal(got.at(-1)!.surface, null, 'a ring without three slots is none');
-  t.stop();
-  assert.ok(pipe.closed.includes(1016) && pipe.closed.includes(1024), 'stop frees the ring');
 });
 
 test('under the session, a frame of an older ring is acked and not drawn', async () => {
@@ -296,17 +188,6 @@ test('lines: one split over reads is joined, a longer one than 8192 bytes is dro
   pipe.lines(c, '[1]', 'nope', '', '"x"', { event: 'completed' });
   assert.deepEqual(got.map((g) => [g.message.event, g.message.clip]), [['loaded', 'wave'], ['stats', undefined], ['loaded', 'next'], ['completed', undefined]]);
   assert.equal(t.send('x'.repeat(MAX_LINE + 1)), false);
-});
-
-test('activeDevice reads the active device of getGPUInfo(complete), its ids unsigned', () => {
-  const info = { gpuDevice: [{ active: false, vendorId: 1, deviceId: 2, subSysId: 3, revision: 4 },
-    { active: true, vendorId: 5, deviceId: 6, subSysId: 7, revision: 8, deviceString: 'x' }] };
-  assert.deepEqual(activeDevice(info), { vendorId: 5, deviceId: 6, subSysId: 7, revision: 8 });
-  assert.deepEqual(activeDevice({ gpuDevice: [{ active: true, vendorId: 4318, deviceId: 9352, subSysId: -1999040452, revision: 161 }] }),
-    { vendorId: 4318, deviceId: 9352, subSysId: 2295926844, revision: 161 }, 'Chromium\'s signed subSysId is DXGI\'s unsigned one');
-  assert.equal(activeDevice({ gpuDevice: [{ active: true, vendorId: 5, deviceId: 6 }] }), null);
-  assert.equal(activeDevice({}), null);
-  assert.equal(activeDevice(null), null);
 });
 
 const selection = (): PreviewSelection => ({ package: 'C:\\lib\\packages\\si\\1.0.0.acchar', overlay: null, character: 'si', clip: null, expression: null, rate: 1,

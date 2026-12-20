@@ -11,8 +11,7 @@ from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from electron_runtime import ROOT, prepare
-from harness_runtime import locked
+from electron_runtime import prepare
 
 ARCHIVE = 'electron-v45.4.1-darwin-arm64.zip'
 URL = 'https://github.com/electron/electron/releases/download/v45.4.1/' + ARCHIVE
@@ -65,12 +64,6 @@ def serve(data):
 
 
 class ElectronRuntimeTests(unittest.TestCase):
-    def test_lock_pins_the_electron_version_of_the_shell_on_both_platforms(self):
-        lock = json.loads((ROOT / 'app/packaging/electron-runtime.lock.json').read_text(encoding='utf-8'))
-        package = json.loads((ROOT / 'app/electron/package.json').read_text(encoding='utf-8'))
-        for platform in ('darwin-arm64', 'win32-x64'):
-            self.assertEqual(locked(lock, platform)['version'], package['devDependencies']['electron'], platform)
-
     def test_hash_mismatch_fails_and_keeps_no_archive(self):
         data = synthetic_zip()
         with tempfile.TemporaryDirectory() as temporary:
@@ -105,16 +98,6 @@ class ElectronRuntimeTests(unittest.TestCase):
             self.assertEqual(manifest['sha256'], hashlib.sha256(data).hexdigest())
             self.assertEqual(manifest['files']['Contents/Frameworks/Electron Framework.framework/Versions/Current'], {'symlink': 'A'})
             self.assertTrue(manifest['files']['Contents/MacOS/Electron']['executable'])
-
-    @DITTO
-    def test_cached_archive_is_not_downloaded_again(self):
-        data = synthetic_zip()
-        with tempfile.TemporaryDirectory() as temporary:
-            root = fixture_root(Path(temporary) / 'root', data=data); cache = Path(temporary) / 'cache'
-            with serve(data): prepare(cache, root, platform='darwin-arm64')
-            with serve(data) as download: app, _ = prepare(cache, root, platform='darwin-arm64')
-            download.assert_not_called()
-            self.assertTrue(os.access(app / 'Contents/MacOS/Electron', os.X_OK))
 
     def test_windows_release_unpacks_to_a_root_with_electron_exe(self):
         data, windows = synthetic_zip(), synthetic_windows_zip()

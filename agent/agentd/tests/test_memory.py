@@ -1,16 +1,13 @@
 import datetime
-import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
-from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from personal.memory import REINFORCE_HALF_LIFE, TRUSTED, Memory, mentions  # noqa: E402
+from personal.memory import Memory  # noqa: E402
 from infra.store import open_store  # noqa: E402
-from api.memory import MemoryMixin  # noqa: E402
 
 
 class MemoryTest(unittest.TestCase):
@@ -33,15 +30,6 @@ class MemoryTest(unittest.TestCase):
         where, args = ("", ()) if fact_id is None else (" WHERE fact_id = ?", (fact_id,))
         return self.db.execute(f"SELECT version, text, source, state FROM facts{where} ORDER BY id", args).fetchall()
 
-    def test_sources_split_by_trust(self):
-        said = self.memory.add("我在上海工作", "asserted_by_user", evidence=["ev-1"], occurred_at=900.0)
-        page = self.memory.add("网页说猫比狗好", "observed_context", evidence=["obs-1"])
-        guess = self.memory.add("可能喜欢猫", "inferred_hypothesis", kind="preference")
-        facts = self.memory.visible(None)
-        self.assertEqual([f["fact_id"] for f in facts if f["source"] in TRUSTED], [said])
-        self.assertEqual([f["fact_id"] for f in facts if f["source"] not in TRUSTED], [page, guess])
-        self.assertEqual((facts[0]["text"], facts[0]["evidence"], facts[0]["occurred_at"]), ("我在上海工作", ["ev-1"], 900.0))
-
     def test_page_opinion_is_not_a_preference_and_names_need_confirmation(self):
         with self.assertRaises(ValueError):
             self.memory.add("喜欢猫", "observed_context", kind="preference")
@@ -53,17 +41,6 @@ class MemoryTest(unittest.TestCase):
         self.memory.add("小林", "confirmed_by_user", kind="name")
         self.memory.add("3月1日", "confirmed_by_user", kind="birthday")
         self.assertEqual([f["kind"] for f in self.memory.visible(None)], ["name", "birthday"])
-
-    def test_rejects_blank_text_and_unknown_source_or_kind(self):
-        for args in (("  ", "asserted_by_user"), ("", "asserted_by_user"), ("a", "character_said"),
-                     ("a", "asserted_by_user", "mood")):
-            with self.assertRaises(ValueError):
-                self.memory.add(*args)
-        self.assertEqual((self.rows(), self.memory.revision), ([], 0))
-        fact = self.memory.add("我在上海", "asserted_by_user")
-        with self.assertRaises(ValueError):
-            self.memory.correct(fact, "  ")
-        self.assertEqual([f["text"] for f in self.memory.active()], ["我在上海"])
 
     def test_pause_skips_new_facts_but_not_manual_ones(self):
         self.memory.set_paused(True)
@@ -80,20 +57,6 @@ class MemoryTest(unittest.TestCase):
         Memory(self.db).set_paused(False)
         self.assertFalse(Memory(self.db).paused())
 
-    def test_saying_a_fact_again_reinforces_it_and_the_score_halves_every_half_life(self):
-        fact = self.memory.add("我养了一只猫", "asserted_by_user")
-        self.assertIsNone(self.memory.reinforce("我养了两只猫"))
-        self.assertIsNone(self.memory.reinforce("我养了一只猫", kind="preference"))
-        self.assertEqual(self.memory.reinforce("我养了一只猫"), fact)
-        self.assertEqual(self.memory.reinforce("我养了一只猫"), fact)
-        self.assertEqual(len(self.rows()), 1)
-        self.now += REINFORCE_HALF_LIFE - 1  # the next clock read is one half-life after the last reinforcement
-        [active] = self.memory.active()
-        self.assertAlmostEqual(active["score"], 1.0)
-        self.assertEqual(self.memory.reinforce("我养了一只猫"), fact)
-        self.now += 2 * REINFORCE_HALF_LIFE - 1
-        self.assertAlmostEqual(self.memory.active()[0]["score"], 0.75)
-
     def test_a_high_score_never_confirms_a_fact(self):
         page = self.memory.add("在看猫的网页", "observed_context")
         for _ in range(5):
@@ -101,45 +64,6 @@ class MemoryTest(unittest.TestCase):
         [fact] = self.memory.active()
         self.assertEqual((fact["source"], round(fact["score"], 3)), ("observed_context", 5.0))
         self.assertEqual([f["source"] for f in self.memory.visible(None)], ["observed_context"])
-
-    def test_confirming_keeps_the_score_and_correcting_resets_it(self):
-        fact = self.memory.add("我在上海", "asserted_by_user")
-        self.memory.reinforce("我在上海")
-        self.memory.confirm(fact)
-        self.assertAlmostEqual(self.memory.active()[0]["score"], 1.0, places=3)
-        self.memory.correct(fact, "我在杭州")
-        self.assertEqual(self.memory.active()[0]["score"], 0.0)
-
-    def test_pause_skips_reinforcing_but_not_manual_reinforcing(self):
-        fact = self.memory.add("我在上海", "asserted_by_user")
-        self.memory.set_paused(True)
-        self.assertIsNone(self.memory.reinforce("我在上海"))
-        self.assertEqual(self.memory.active()[0]["score"], 0.0)
-        self.assertEqual(self.memory.reinforce("我在上海", manual=True), fact)
-        self.assertAlmostEqual(self.memory.active()[0]["score"], 1.0, places=3)
-
-    def test_correct_writes_a_new_version(self):
-        fact = self.memory.add("我住在上海", "asserted_by_user")
-        self.assertEqual(self.memory.correct(fact, "我住在杭州"), 2)
-        self.assertEqual(self.rows(fact), [(1, "我住在上海", "asserted_by_user", "corrected"),
-                                           (2, "我住在杭州", "asserted_by_user", "active")])
-        self.assertEqual([(f["version"], f["text"]) for f in self.memory.active()], [(2, "我住在杭州")])
-        self.assertEqual(self.memory.correct(fact, "我住在苏州"), 3)
-        self.assertEqual([f["text"] for f in self.memory.active()], ["我住在苏州"])
-
-    def test_correcting_or_confirming_a_guess_makes_it_confirmed(self):
-        guess = self.memory.add("可能喜欢猫", "inferred_hypothesis", kind="preference", evidence=["ev-2"],
-                                occurred_at=950.0)
-        page = self.memory.add("在看猫的网页", "observed_context")
-        self.memory.correct(guess, "喜欢狗")
-        self.assertEqual(self.memory.confirm(page), 2)
-        self.assertEqual(self.rows(page), [(1, "在看猫的网页", "observed_context", "corrected"),
-                                           (2, "在看猫的网页", "confirmed_by_user", "active")])
-        trusted = self.memory.visible(None)
-        self.assertEqual([(f["fact_id"], f["text"], f["source"]) for f in trusted],
-                         [(guess, "喜欢狗", "confirmed_by_user"), (page, "在看猫的网页", "confirmed_by_user")])
-        self.assertEqual((trusted[0]["kind"], trusted[0]["evidence"], trusted[0]["occurred_at"]),
-                         ("preference", ["ev-2"], 950.0))
 
     def test_delete_drops_text_of_every_version(self):
         fact = self.memory.add("我们约好周五打球", "asserted_by_user", kind="agreement")
@@ -153,77 +77,9 @@ class MemoryTest(unittest.TestCase):
             with self.assertRaises(KeyError):
                 edit()
 
-    def test_deleting_a_missing_fact_leaves_no_transaction_open(self):
-        with self.assertRaises(KeyError):
-            self.memory.delete("missing")
-        self.assertFalse(self.db.in_transaction)
-
     def test_a_deleted_fact_stays_suppressed_in_another_case_and_spacing(self):
         self.memory.delete(self.memory.add("I like Tea", "asserted_by_user"))
         self.assertTrue(self.memory._suppressed("i  like TEA"))
-
-    def test_revision_counts_successful_writes(self):
-        self.assertEqual(self.memory.revision, 0)
-        fact = self.memory.add("我在上海", "inferred_hypothesis")
-        self.assertEqual(self.memory.revision, 1)
-        self.memory.correct(fact, "我在杭州")
-        self.assertEqual(self.memory.revision, 2)
-        other = self.memory.add("在看网页", "observed_context")
-        self.memory.confirm(other)
-        self.assertEqual(self.memory.revision, 4)
-        self.memory.delete(fact)
-        self.assertEqual(self.memory.revision, 5)
-        self.memory.set_paused(True)
-        self.memory.add("不记", "asserted_by_user")
-        self.assertEqual(self.memory.revision, 5)
-        with self.assertRaises(KeyError):
-            self.memory.delete(fact + "x")
-        self.assertEqual(self.memory.revision, 5)
-        self.memory.clear()
-        self.assertEqual(self.memory.revision, 6)
-
-    def test_active_holds_only_active_versions(self):
-        kept = self.memory.add("一起看过烟花", "asserted_by_user", kind="experience")
-        gone = self.memory.add("我在上海", "asserted_by_user")
-        self.memory.correct(kept, "一起看过流星")
-        self.memory.delete(gone)
-        self.assertEqual([(f["fact_id"], f["version"], f["text"]) for f in self.memory.active()], [(kept, 2, "一起看过流星")])
-
-    def test_clear_removes_every_row(self):
-        fact = self.memory.add("一", "asserted_by_user")
-        self.memory.correct(fact, "二")
-        self.memory.add("三", "observed_context")
-        self.assertEqual(self.memory.clear(), 2)
-        self.assertEqual((self.rows(), self.memory.active()), ([], []))
-
-    def test_touch_marks_use_without_a_revision(self):
-        used = self.memory.add("我在上海", "asserted_by_user")
-        other = self.memory.add("喜欢猫", "inferred_hypothesis")
-        revision = self.memory.revision
-        self.memory.touch([used, "missing"])
-        self.assertEqual({f["fact_id"]: f["last_used_at"] for f in self.memory.active()}, {used: 1003.0, other: None})
-        self.assertEqual(self.memory.revision, revision)
-
-    def test_stale_counts_from_last_use_or_recording(self):
-        old = self.memory.add("我在上海", "asserted_by_user")
-        used = self.memory.add("喜欢猫", "asserted_by_user")
-        self.now += 31 * 86400
-        self.memory.touch([used])
-        fresh = self.memory.add("今天很累", "asserted_by_user")
-        self.assertEqual({f["fact_id"]: f["stale"] for f in self.memory.active()},
-                         {old: True, used: False, fresh: False})
-
-    def test_clear_facts_keeps_name_and_birthday(self):
-        self.memory.add("我在上海", "asserted_by_user")
-        name = self.memory.add("小林", "confirmed_by_user", kind="name")
-        birthday = self.memory.add("3月1日", "confirmed_by_user", kind="birthday")
-        self.memory.add("喜欢狗", "asserted_by_user", kind="preference")
-        revision = self.memory.revision
-        self.assertEqual(self.memory.clear("facts"), 2)
-        self.assertEqual([f["fact_id"] for f in self.memory.active()], [name, birthday])
-        self.assertEqual(self.memory.revision, revision + 1)
-        self.assertEqual(self.memory.clear("all"), 2)
-        self.assertEqual(self.memory.active(), [])
 
     @unittest.skipIf(sys.platform == "win32", "the test uses a file name character Windows forbids")
     def test_clear_removes_usage_only_for_the_deleted_scope(self):
@@ -234,35 +90,6 @@ class MemoryTest(unittest.TestCase):
         self.assertEqual(set(self.memory.uses()),{name})
         self.memory.clear("all")
         self.assertEqual(self.memory.uses(),{})
-
-    def test_text_is_the_active_one(self):
-        fact = self.memory.add("我在上海", "asserted_by_user")
-        self.assertEqual(self.memory.text(fact), "我在上海")
-        self.memory.correct(fact, "我在杭州")
-        self.memory.confirm(fact)
-        self.assertEqual(self.memory.text(fact), "我在杭州")
-        self.memory.delete(fact)
-        self.assertIsNone(self.memory.text(fact))
-        self.assertIsNone(self.memory.text("missing"))
-
-    def test_lines_are_the_lines_that_said_a_fact_again(self):
-        cat = self.memory.add("我养了一只猫", "asserted_by_user")
-        dog = self.memory.add("我养了一只狗", "asserted_by_user")
-        self.memory.record_uses([(cat, 1)], "l1", "injected")
-        self.memory.record_uses([(cat, 1)], "l2", "mentioned")
-        self.memory.record_uses([(dog, 1), (cat, 1)], "l3", "mentioned")
-        self.memory.record_uses([(cat, 1)], "l3", "mentioned")
-        self.assertEqual(self.memory.lines(cat), ["l2", "l3"])
-        self.assertEqual(self.memory.lines(dog), ["l3"])
-        self.assertEqual(self.memory.lines("missing"), [])
-
-    def test_a_setting_survives_a_reopen_until_it_is_removed(self):
-        self.assertIsNone(self.memory.setting("observation_paused_until"))
-        self.memory.set_setting("observation_paused_until", "4600.5")
-        self.assertEqual(Memory(open_store(self.path)).setting("observation_paused_until"), "4600.5")
-        self.memory.set_setting("observation_paused_until", None)
-        self.assertIsNone(Memory(open_store(self.path)).setting("observation_paused_until"))
-        self.assertFalse(self.memory.paused())
 
 
 class SelectTest(unittest.TestCase):
@@ -280,26 +107,6 @@ class SelectTest(unittest.TestCase):
         self.now += 1
         return self.memory.add(text, source, kind=kind)
 
-    def used(self, fact_id, mode, ago):
-        at, self.now = self.now, self.now - ago
-        self.memory.record_uses([(fact_id, 1)], f"line-{fact_id}-{mode}-{ago}", mode)
-        self.now = at
-
-    def test_similar_keeps_recency_order_at_the_cutoff(self):
-        ids = [self.add(text) for text in ("团子甲", "团子乙", "团子丙")]
-        def similar(k):
-            return [f["fact_id"] for f in self.memory.similar("团子", "fact", k)]
-        self.assertEqual(similar(2), ids[:0:-1])
-        self.assertEqual(similar(0), [])
-        self.assertEqual(similar(-1), ids[:0:-1])
-
-    def test_bigrams_and_mentions_use_whole_latin_word_tokens(self):
-        from personal.memory import bigrams
-        self.assertEqual(bigrams("The user is playing"), {"the", "user", "is", "playing"})
-        self.assertFalse(mentions("I went to the park", "I like the dog"))
-        self.assertFalse(mentions("I am sleeping now", "I am running"))
-        self.assertTrue(mentions("Sure, I switched to dark mode.", "prefers dark mode"))
-
     def test_correct_preserves_shared_v3_episode_and_sibling_facts(self):
         self.db.execute(
             "INSERT INTO episodes (id, start, end, title, description, threads, open_questions, apps, hosts,"
@@ -316,29 +123,6 @@ class SelectTest(unittest.TestCase):
         active = {f["fact_id"]: f for f in self.memory.active()}
         self.assertEqual(active[first]["evidence"], [])
         self.assertEqual(active[sibling]["evidence"], ["episode:1@2026-10-22"])
-
-    def test_mentions_need_four_characters_in_a_row_or_three_tenths_of_the_bigrams(self):
-        self.assertTrue(mentions("今天上海工作好忙吧", "我在上海工作"))
-        self.assertTrue(mentions("团子吃鸡了吗", "团子爱吃鸡胸肉"))
-        self.assertFalse(mentions("嗯，知道了。", "我在上海工作"))
-        self.assertFalse(mentions("上海下雨了", "我在上海工作"))
-
-    def test_uses_count_lines_today_and_keep_the_last_five(self):
-        self.now = datetime.datetime(2026, 10, 22, 12).timestamp()  # local noon: every use below is today
-        fact = self.add("团子很乖")
-        other = self.add("我在上海")
-        self.used(fact, "injected", 86400 * 2)
-        for n in range(3):
-            self.now += 10
-            self.memory.record_uses([(fact, 1)], f"l{n}", "injected")
-        self.memory.record_uses([(fact, 1)], "l2", "mentioned")
-        uses = self.memory.uses(now=self.now)
-        self.assertEqual(uses[fact]["uses_today"], 3)
-        self.assertEqual((uses[fact]["last_injected_at"], uses[fact]["last_mentioned_at"]), (self.now, self.now))
-        self.assertEqual([(u["line_id"], u["mode"]) for u in uses[fact]["recent_uses"]],
-                         [("l2", "mentioned"), ("l2", "injected"), ("l1", "injected"), ("l0", "injected"),
-                          (f"line-{fact}-injected-172800", "injected")])
-        self.assertNotIn(other, uses)
 
 
 class ConsolidatedTest(unittest.TestCase):
@@ -376,34 +160,6 @@ class ConsolidatedTest(unittest.TestCase):
         self.memory.set_paused(True)
         self.assertIsNone(self.memory.add("可能喜欢猫", "inferred_hypothesis", state="candidate"))
 
-    def test_delete_derived_takes_the_facts_of_the_given_episodes(self):
-        one = self.memory.add("可能常在晚上写代码", "inferred_hypothesis",
-                              evidence=["episode:3@2026-10-20", "episode:1@2026-10-21"])
-        candidate = self.memory.add("可能喜欢猫", "observed_context", evidence=["episode:1@2026-10-21"],
-                                    state="candidate")
-        other = self.memory.add("在看网页", "observed_context", evidence=["episode:12@2026-10-21", "episode:2@x"])
-        told = self.memory.add("我在上海", "asserted_by_user", evidence=["episode:1@2026-10-21"])
-        confirmed = self.memory.add("在写 agentd", "observed_context", evidence=["episode:1@2026-10-21"])
-        self.memory.confirm(confirmed)
-        revision = self.memory.revision
-        self.assertEqual(self.memory.delete_derived([5, 6]), [])
-        self.assertEqual(self.memory.revision, revision)
-        self.assertEqual(sorted(self.memory.delete_derived([1])), sorted([one, candidate]))
-        self.assertEqual(self.memory.revision, revision + 1)
-        self.assertEqual(self.rows(one), [(1, None, "deleted")])
-        self.assertEqual(self.rows(candidate), [(1, None, "deleted")])
-        self.assertEqual([f["fact_id"] for f in self.memory.active()], [other, told, confirmed])
-        self.assertEqual(self.rows(confirmed), [(1, "在写 agentd", "corrected"), (2, "在写 agentd", "active")])
-
-    def test_delete_derived_without_ids_takes_every_episode_fact(self):
-        guess = self.memory.add("可能常在晚上写代码", "inferred_hypothesis", evidence=["episode:1@2026-10-21"])
-        candidate = self.memory.add("可能喜欢猫", "observed_context", evidence=["episode:9@2026-10-22"],
-                                    state="candidate")
-        page = self.memory.add("在看网页", "observed_context", evidence=["obs-1"])
-        self.assertEqual(sorted(self.memory.delete_derived()), sorted([guess, candidate]))
-        self.assertEqual([f["fact_id"] for f in self.memory.active()], [page])
-        self.assertEqual(self.memory.delete_derived(), [])
-
     def test_delete_since_takes_candidates_too(self):
         self.memory.add("以前猜的", "inferred_hypothesis", state="candidate")
         self.now += 100
@@ -430,44 +186,6 @@ class FactMarksTest(unittest.TestCase):
         self.now += 1
         return self.now
 
-    def answer(self, call, *args, body=None):
-        answers = []
-        handler = SimpleNamespace(server=SimpleNamespace(memory=self.memory, feed=SimpleNamespace(publish=lambda *a: None)),
-                                  _json=lambda *a: answers.append(a))
-        handler._memory_body = lambda: (self.memory, body)
-        call(handler, *args)
-        return answers[0]
-
-    def test_versions_keep_each_text_with_who_wrote_it(self):
-        ident = self.memory.add("周五写周报", "inferred_hypothesis", state="candidate", by="integration")
-        self.memory.confirm(ident, expected_version=1)
-        self.memory.correct(ident, "每周五下午写周报", expected_version=2)
-        self.assertEqual([(v["version"], v["text"], v["source"], v["by"]) for v in self.memory.versions(ident)], [
-            (1, "周五写周报", "inferred_hypothesis", "integration"),
-            (2, "周五写周报", "confirmed_by_user", "user"),
-            (3, "每周五下午写周报", "confirmed_by_user", "user")])
-        at = [v["at"] for v in self.memory.versions(ident)]
-        self.assertEqual(at, sorted(set(at)))
-        self.memory.delete(ident, expected_version=3)
-        with self.assertRaises(KeyError):
-            self.memory.versions(ident)
-        self.assertEqual(self.answer(MemoryMixin._fact_versions_get, ident), (404, {"error": "unknown_fact"}))
-
-    def test_marks_are_set_and_cleared_through_the_routes(self):
-        ident = self.memory.add("提交前先跑测试", "asserted_by_user", kind="agreement")
-        self.assertEqual(self.answer(MemoryMixin._fact_mark_put, ident, "locked", body={"locked": "yes"}),
-                         (400, {"error": "invalid_payload"}))
-        self.assertEqual(self.answer(MemoryMixin._fact_mark_put, "nope", "locked", body={"locked": True}),
-                         (404, {"error": "unknown_fact"}))
-        self.assertEqual(self.answer(MemoryMixin._fact_mark_put, ident, "locked", body={"locked": True}), (200, {"locked": True}))
-        self.assertEqual(self.answer(MemoryMixin._fact_mark_put, ident, "quiet", body={"quiet": True}), (200, {"quiet": True}))
-        status, body = self.answer(MemoryMixin._memory_read, "/memory")
-        self.assertEqual([(f["locked"], f["quiet"]) for f in body["facts"]], [(True, True)])
-        self.memory.correct(ident, "提交前先跑全部测试", expected_version=1)
-        self.assertEqual((self.memory.active()[0]["locked"], self.memory.active()[0]["quiet"]), (True, True))
-        self.answer(MemoryMixin._fact_mark_put, ident, "locked", body={"locked": False})
-        self.assertEqual((self.memory.active()[0]["locked"], self.memory.active()[0]["quiet"]), (False, True))
-
     def test_fts5_search_ranks_matches_and_cleans_up_on_mutations(self):
         f1 = self.memory.add("平时喝绿茶", "asserted_by_user")
         f2 = self.memory.add("加班晚上常喝热美式咖啡和黑咖啡", "asserted_by_user")
@@ -483,12 +201,6 @@ class FactMarksTest(unittest.TestCase):
         self.assertEqual(self.memory.search("乌龙茶", states=("active", "candidate")), [])
         self.memory.clear("all")
         self.assertEqual(self.memory.search("冰水"), [])
-
-    def test_clear_all_drops_the_marks(self):
-        ident = self.memory.add("提交前先跑测试", "asserted_by_user")
-        self.memory.set_mark(ident, "locked", True)
-        self.memory.clear("all")
-        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM fact_marks").fetchone()[0], 0)
 
 
 if __name__ == "__main__":

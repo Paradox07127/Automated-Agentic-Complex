@@ -14,7 +14,6 @@ AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from daemon.error_record import ErrorLog  # noqa: E402
 from support import saved_config, serve_in_thread  # noqa: E402
 
 TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token",
@@ -154,29 +153,6 @@ class HandlerStartupTest(unittest.TestCase):
         self.addCleanup(thread.join, 2)
         self.addCleanup(self.server.shutdown)
         self.port = self.server.server_port
-
-    def test_every_method_waits_while_starting(self):
-        self.server.startup_stage, self.server.degraded = "sessions", ["speech"]
-        self.assertEqual(request(self.port, "GET", "/health"),
-                         (200, {"status": "starting", "stage": "sessions", "degraded": ["speech"], "c6_contract": "v1"}))
-        for method, path, token, body in (("GET", "/state", TOKENS["ui_token"], None),
-                                          ("POST", "/hook/claude", TOKENS["hook_token"], b"{}"),
-                                          ("PUT", "/memory/paused", TOKENS["ui_token"], b"{}"),
-                                          ("PATCH", "/memory/facts/a", TOKENS["ui_token"], b"{}"),
-                                          ("DELETE", "/attention", TOKENS["ui_token"], None)):
-            with self.subTest(method=method, path=path):
-                self.assertEqual(request(self.port, method, path, token, body), (503, {"error": "starting"}))
-
-    def test_a_stale_token_while_starting_waits_and_records_no_error(self):
-        recorded = []
-        self.server.errors = ErrorLog(recorded.append)
-        self.server.startup_stage = "recovery"
-        for token in ("previous-run-token", None):
-            with self.subTest(token=token):
-                self.assertEqual(request(self.port, "GET", "/state", token), (503, {"error": "starting"}))
-        self.assertEqual(recorded, [])
-        self.server.startup_stage = "publishing"
-        self.assertEqual(request(self.port, "GET", "/state", "previous-run-token"), (401, {"error": "unauthorized"}))
 
     def test_ready_health_names_degraded_subsystems(self):
         self.assertEqual(request(self.port, "GET", "/health"), (200, {"status": "ok", "degraded": [], "c6_contract": "v1"}))

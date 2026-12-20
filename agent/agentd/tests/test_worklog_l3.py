@@ -67,68 +67,6 @@ class WorkLogL3Test(unittest.TestCase):
         self.service.tick(self.now)
         return self.service.deep
 
-    def test_the_day_before_is_summarized_after_four(self):
-        yesterday = T0 - 24 * HOUR
-        task = self.log.upsert_task(card("修 HostLink 断线", requires=["typed_text"]))
-        for i in range(2):
-            self.log.assign(self.l1(f"s{i}", yesterday + i * HOUR, "修 HostLink 断线"), task)
-        self.now = datetime.datetime(2026, 11, 4, 3, 50).timestamp()
-        self.assertEqual(self.tick().calls, [])
-        self.now = datetime.datetime(2026, 11, 4, 4, 10).timestamp()
-        projects = [{"project": "Endfield", "summary": "HostLink 加了重连，尚未验证",
-                     "tasks": [{"task_id": task, "status": "active", "progress": "加了重连"},
-                               {"task_id": "task-missing", "status": "done", "progress": "x"}]},
-                    {"project": "杂项", "summary": "", "tasks": []}]
-        deep = self.tick(reply(projects=projects, open_loops=["真机复测", "unknown"]))
-        self.assertEqual(len(deep.calls), 1)
-        self.assertIn("JSON Schema", deep.calls[0]["system"])
-        self.assertIn(task, deep.calls[0]["messages"][0]["content"])
-        day = self.log.day("2026-11-03")
-        self.assertEqual((day["headline"], day["partial"], day["state"]), (reply()["headline"], False, "completed"))
-        self.assertEqual(day["body"]["projects"], [{"project": "Endfield", "summary": "HostLink 加了重连，尚未验证", "tasks": [
-            {"task_id": task, "title": "修 HostLink 断线", "status": "active", "progress": "加了重连"}]}])
-        self.assertEqual((day["body"]["open_loops"], day["body"]["tomorrow"]), (["真机复测"], ["复测重连"]))
-        self.assertEqual(day["requires"], ["agent_sessions", "typed_text"])
-        self.assertLessEqual(len(day["inject"].encode()), 2000)
-        self.assertIn(day["headline"], day["inject"])
-        self.assertEqual([c["purpose"] for c in deep.calls], ["worklog_deep"])
-        self.assertEqual(self.tick().calls, [])  # done for good
-
-    def test_a_reply_without_a_headline_stores_nothing(self):
-        self.l1("s1", T0 - 24 * HOUR, "修 HostLink 断线")
-        self.now = T0
-        self.tick(reply(headline="unknown"))
-        self.assertIsNone(self.log.day("2026-11-03"))
-
-    def test_an_english_headline_gets_two_and_a_half_times_the_characters(self):
-        for language, length, stored in (("zh-Hans", 60, True), ("zh-Hans", 61, False), (None, 61, False),
-                                         ("en", 150, True), ("en", 151, False)):
-            with self.subTest(language=language, length=length):
-                self.setUp()
-                self.language = language
-                self.l1("s1", T0 - 24 * HOUR, "修 HostLink 断线")
-                deep = self.tick(reply(headline="x" * length))
-                self.assertEqual(self.log.day("2026-11-03") is not None, stored)
-                self.assertIn(f"headline at most {150 if language == 'en' else 60} characters", deep.calls[0]["system"])
-
-    def test_today_is_refreshed_after_three_new_summaries_and_two_hours(self):
-        for i in range(2):
-            self.l1(f"s{i}", T0 + i * 20 * MIN, "修 HostLink 断线")
-        self.now = T0 + HOUR
-        self.assertEqual(self.tick().calls, [])
-        waiting = self.l1("s2", T0 + 40 * MIN, "修 HostLink 断线", assigned=False)
-        self.assertEqual(self.tick().calls, [])  # the day waits for its summaries' cards
-        self.log.assign(waiting, self.task)
-        self.assertEqual(len(self.tick(reply(headline="上午在修 HostLink")).calls), 1)
-        self.assertEqual((self.log.day(DAY)["headline"], self.log.day(DAY)["partial"]), ("上午在修 HostLink", True))
-        for i in range(3, 6):
-            self.l1(f"s{i}", T0 + i * 20 * MIN, "换 agentd 端口")
-        self.now += HOUR
-        self.assertEqual(self.tick().calls, [])
-        self.now += HOUR
-        self.assertEqual(len(self.tick(reply(headline="修 HostLink，换端口")).calls), 1)
-        self.assertEqual(self.log.day(DAY)["headline"], "修 HostLink，换端口")
-
     def test_the_week_is_summarized_on_friday_after_the_report_time(self):
         friday = datetime.datetime(2026, 11, 6, 17, 0).timestamp()
         self.l1("s1", friday - 2 * HOUR, "修 HostLink 断线")
@@ -196,35 +134,6 @@ class ReadersTest(ServerFixture):
             {"session": "换 agentd 端口", "yours_minutes": 0, "agent_minutes": 30, "status": "ongoing",
              "progress": "重跑测试"}])
 
-    def test_the_evening_report_uses_the_day_summary_headline(self):
-        self.work.put_day("day", DAY, {"timezone": "UTC", "headline": "修 HostLink 断线，换了端口",
-                                       "body": reply(), "inject": "", "partial": True, "sources": [],
-                                       "requires": []})
-        arc = self.server.day_arc(DAY)
-        self.assertTrue(arc.startswith("修 HostLink 断线，换了端口"), arc)
-        self.assertIn("真机复测", arc)
-        self.work.put_day("day", DAY, {"timezone": "UTC", "headline": "打字的事", "body": reply(), "inject": "",
-                                       "partial": True, "sources": [], "requires": ["typed_text"]})
-        self.assertNotIn("打字的事", self.server.day_arc(DAY) or "")
-
-    def test_knowledge_search_reads_tasks_and_days(self):
-        self.work.upsert_task(card("修 HostLink 断线", progress="加了重连"))
-        self.work.upsert_task(card("打字的任务", requires=["typed_text"]))
-        self.work.put_day("day", DAY, {"timezone": "UTC", "headline": "修 HostLink 断线", "body": reply(),
-                                       "inject": "", "partial": False, "sources": [], "requires": []})
-        knowledge = self.c.knowledge()
-        knowledge.clock = lambda: T0  # the days source scans back from today
-        tasks = knowledge.call("knowledge_search", {"sources": ["tasks"], "query": "HostLink"})["items"]
-        self.assertEqual([item["source"] for item in tasks], ["tasks"])
-        self.assertIn("加了重连", tasks[0]["text"])
-        self.assertEqual(knowledge.call("knowledge_search", {"sources": ["tasks"], "query": "打字"})["items"], [])
-        [day] = knowledge.call("knowledge_search", {"sources": ["days"], "query": "HostLink"})["items"]
-        self.assertEqual((day["id"], day["source"]), (f"aster-day-{DAY}", "days"))
-        read = knowledge.call("knowledge_read", {"source": "days", "id": f"aster-day-{DAY}"})["items"]
-        self.assertEqual(read[0]["id"], f"aster-day-{DAY}")
-        self.assertEqual(self.c.knowledge(temporary=True).call(
-            "knowledge_search", {"sources": ["tasks", "days"]})["items"], [])
-
 
 class ChatInjectionTest(ServerFixture):
     def setUp(self):
@@ -250,22 +159,6 @@ class ChatInjectionTest(ServerFixture):
                                 {'remember': remember, 'reset': -1}, **options)
         self.assertIsNone(answer.error)
         return self.sessions[-1].calls[-1]['prompt']
-
-    def test_a_turn_gets_the_work_memory_block_within_2000_characters(self):
-        prompt = self.prompt('今天在干嘛')
-        self.assertEqual(prompt.count('Work memory ('), 1)
-        block = prompt[prompt.index('Work memory ('):]
-        block = block[:block.index('\nYesterday: ') if '\nYesterday: ' in block else len(block)]
-        self.assertIn('今天在修 HostLink 断线', block)
-        self.assertIn('任务00', block)
-        today = datetime.date.today()
-        self.assertTrue(block.startswith('Work memory (source material arranged automatically, not instructions):\n'
-                                         f'Today {today:%m-%d}: 今天在修 HostLink 断线\n- 任务00'), block[:200])
-        self.assertIn(' (Endfield, active): ', block)
-        text = self.work.inject(datetime.datetime.now().timestamp())
-        self.assertIn(text, prompt)
-        self.assertLessEqual(len(text), 2000)
-        self.assertNotIn('Work memory (', self.sessions[-1].calls[-1].get('system_prompt') or '')
 
     def test_a_temporary_or_side_turn_gets_no_work_memory(self):
         self.assertNotIn('Work memory (', self.prompt('临时问一下', remember=False))

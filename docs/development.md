@@ -83,6 +83,8 @@ cd agent/agentd/tests
 AGENTD_DEV_CATALOG="$PWD/fixtures/characters/current.json" ../../.venv/bin/python -I -m unittest discover -s . -p 'test_*.py'
 ```
 
+可选的编辑器扩展单独测试。在仓库根目录执行 `npm --prefix agent/editor ci --ignore-scripts` 和 `npm --prefix agent/editor test`，检查本机请求、设置预览和取消后的写入保护。只改该扩展时，开发档仍检查仓库边界。
+
 ### Electron 外壳
 
 ```sh
@@ -124,17 +126,16 @@ bash app/helpers/mac/Tests/gate.sh                          # 构建、单测和
 npm --prefix web ci --ignore-scripts   # 装依赖（版本锁在 package-lock.json）
 npm --prefix web run dev               # 开发服务器，打开 /main.html#/overview
 npm --prefix web run gen:tokens        # tokens.json -> tokens.css
-npm --prefix web run check             # tsc --noEmit（strict）
+npm --prefix web run check             # i18n + tsc --noEmit
 npm --prefix web run build             # 产出 dist/main.html、dist/stack.html
 npm --prefix web test                  # vitest 单测
-npm --prefix web run check:copy        # 上屏文字检查
 npm --prefix web run check:boundary    # 演示边界检查（门禁里由 web-unit 的 tests/unit/check-boundary.test.ts 跑）
 npm --prefix web run check:routes      # 路由契约检查
 npm --prefix web run e2e:smoke         # Playwright（Chromium）；设 EF_SHOTS=1 才截图到 .shots/
 npm --prefix web run e2e               # 全部 e2e
 ```
 
-e2e 的端口默认是 `4317`，并行的工作树各设一个 `EF_WEB_PORT`。第一次跑 e2e 前装浏览器（下到 Playwright 的默认缓存，不进仓库）：`npx playwright install chromium`。各项检查的规则见[网页 UI](architecture/web-ui.md)。
+e2e 的端口默认是 `4317`，并行的工作树各设一个 `EF_WEB_PORT`。第一次跑 e2e 前装浏览器（下到 Playwright 的默认缓存，不进仓库）：`(cd web && npx playwright install chromium)`。各项检查的规则见[网页 UI](architecture/web-ui.md)。
 
 ## Windows
 
@@ -143,11 +144,13 @@ e2e 的端口默认是 `4317`，并行的工作树各设一个 `EF_WEB_PORT`。�
 平台 helper：
 
 ```
-app\helpers\windows\build.bat
+app\helpers\windows\build.bat --test
 .local\build\helper-windows\ac-helper.exe
 {"v":1,"id":1,"op":"hello","params":{"protocol":1,"client":"manual"}}
 python -I app\helpers\windows\tests\replay.py
 ```
+
+`--test` 还会编译并运行浏览器隐私窗口识别测试。
 
 `build.bat` 用 `vswhere` 找到 Visual Studio，载入 `vcvars64.bat`，用静态 CRT 编 `src\*.cpp`，exe 不需要另装运行库；产物在 `<仓库>\.local\build\helper-windows\ac-helper.exe`，外壳在那里找它。`tests\replay.py`（只用标准库）回放 C12 的每个 `ok-*.ndjson` 并用 `validate.py` 检查，核对 helper 能触发的 `bad-*` 情形的错误码和退出码，并核对 helper 的 op 表和 `ops.json` 一致。会读或操作别的窗口的请求都对准脚本自己开的窗口；不发麦克风的 `permissions.request`，因为它会打开麦克风。
 
@@ -162,14 +165,11 @@ python -I app\helpers\windows\tests\replay.py
 
 ## 门禁
 
-`tools/qa/gate.py` 按 `tools/qa/suites.json` 里的档（profile）选测试套件来跑，每次运行写一份 JSON 回执。
+用 `python3 -I tools/qa/gate.py --profile public` 运行公开 CI 的检查，无需私有素材和 GPU。改动 agentd、Electron 或网页交互时，再按上文验证相应功能。
 
-- 公开仓库的完整校验：`python3 -I tools/qa/gate.py --profile public`。它不需要私有素材或 GPU。
-- 开发中只跑改动碰到的套件：`python3 -I tools/qa/gate.py --profile dev --checkout "$PWD" --changed main`；`--only a,b` 只跑列出的套件。这两种运行的回执标为 partial。
-- 套件的输入和上一次 PASS 完全相同时，门禁复用那次结果，输出第一行是 `CACHE: <n> of <m> suites reused`。
-- 搬目录或改文档后，`python3 -I tools/qa/check_paths.py --links` 检查断链，`python3 -I tools/qa/xplat_guard.py "$PWD"` 检查跨平台路径规则。
+在开发工作树里运行 `python3 -I tools/qa/gate.py --profile dev --checkout "$PWD" --changed main`。门禁按 `tools/qa/suites.json` 和本地套件清单选择受影响的套件及前置步骤。只改测试时，开发档可以单独运行受影响的 Python 模块、Web 单测、浏览器用例或 Electron 单测。Python 会同时运行引用这些模块的测试。改动共用输入或删除文件可能触发整套，改门禁执行器或出现未知路径可能触发全档。
 
-渲染器的套件（`metal-*`、`renderer-*`、`characters-swift`）写在私有套件清单里，只在有私有源码的检出里加入同名档；公开检出跑 `public` 档。
+`--only a,b` 运行指定套件及前置步骤。JSON 回执标明本次是否局部运行及复用了哪些结果。用 `--no-cache` 强制实跑。移动目录或修改链接后运行 `python3 -I tools/qa/check_paths.py --links`。
 
 ## 开发部署
 

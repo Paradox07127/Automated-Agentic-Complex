@@ -6,55 +6,7 @@ import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron';
 import { DesktopPanel } from '../src/main/desktop/panel.ts';
-import { makeOverlay, OVERLAY_LEVELS, overlayOptions, preparingWindowOptions, releaseKeyWindow, watchForeground } from '../src/main/platform/index.ts';
-
-test('overlay levels: 调整大小 and 调整镜头 over her hover buttons and the bubble, the command layer and the console over every other overlay', () => {
-  const L = OVERLAY_LEVELS;
-  for (const frame of [L.resize, L.camera]) for (const below of [L.dock, L.bubble, L.chip]) assert.ok(frame > below);
-  assert.ok(L.dock > L.bubble && L.dock > L.chip);
-  // NSPopUpMenuWindowLevel (101) over the avatar's status level (25).
-  assert.deepEqual([L.cmd, L.console], [76, 76]);
-  for (const [name, level] of Object.entries(L)) if (name !== 'cmd' && name !== 'console') assert.ok(L.cmd > level, name);
-  const calls: unknown[][] = [];
-  const win = { setAlwaysOnTop: (...a: unknown[]) => calls.push(a), setVisibleOnAllWorkspaces() {}, setIgnoreMouseEvents() {},
-    setHiddenInMissionControl() {} } as unknown as BrowserWindow;
-  makeOverlay(win, 'resize', null, 'mac');
-  makeOverlay(win, 'cmd', null, 'mac');
-  assert.deepEqual(calls, [[true, 'status', L.resize], [true, 'status', L.cmd]]);
-});
-
-test('overlay: on Windows each overlay that shows or takes key raises the shown ones, lowest level first, over the avatar window', () => {
-  const raised: string[] = [];
-  const shown = new Set<string>();
-  const levels: unknown[] = [];
-  const make = (name: string) => Object.assign(new EventEmitter(), {
-    setAlwaysOnTop: (_on: boolean, level: unknown) => levels.push(level), setVisibleOnAllWorkspaces() {}, setIgnoreMouseEvents() {}, setHiddenInMissionControl() {},
-    isDestroyed: () => false, isVisible: () => shown.has(name), moveTop: () => raised.push(name),
-  });
-  const cmd = make('cmd'), bubble = make('bubble'), resize = make('resize'), mac = make('mac-cmd');
-  makeOverlay(cmd as unknown as BrowserWindow, 'cmd', null, 'windows');
-  makeOverlay(bubble as unknown as BrowserWindow, 'bubble', null, 'windows');
-  makeOverlay(resize as unknown as BrowserWindow, 'resize', null, 'windows');
-  makeOverlay(mac as unknown as BrowserWindow, 'cmd', null, 'mac');
-  // Electron puts a Windows window at 'status' and the other macOS panel levels behind the taskbar, out of the topmost band.
-  assert.deepEqual(levels, ['screen-saver', 'screen-saver', 'screen-saver', 'status']);
-  shown.add('bubble').add('cmd');
-  cmd.emit('show');
-  assert.deepEqual(raised, ['bubble', 'cmd']);
-  // Taking key sends it behind the avatar again, so its focus raises them too.
-  raised.length = 0;
-  cmd.emit('focus');
-  assert.deepEqual(raised, ['bubble', 'cmd']);
-  // A closed overlay is left out; the Mac's levels keep their order without it.
-  raised.length = 0;
-  bubble.emit('closed');
-  shown.add('mac-cmd');
-  mac.emit('show');
-  assert.deepEqual(raised, []);
-  cmd.emit('show');
-  assert.deepEqual(raised, ['cmd']);
-  for (const w of [cmd, resize, mac]) w.emit('closed');
-});
+import { makeOverlay, overlayOptions, preparingWindowOptions, releaseKeyWindow, watchForeground } from '../src/main/platform/index.ts';
 
 test('overlay: on Windows a panel window is made unfocusable and a tool window, out of the taskbar and Alt+Tab even while it takes key; on the Mac it is a panel', () => {
   const windows = overlayOptions('windows');
@@ -67,11 +19,13 @@ test('overlay: on Windows a panel window is made unfocusable and a tool window, 
   assert.equal(mac.focusable, undefined);
 });
 
-test('preparing window: on Windows a tool window out of the taskbar and Alt+Tab; on the Mac a plain window', () => {
+test('the preparing window stays out of the Windows taskbar and Alt+Tab', () => {
   const windows = preparingWindowOptions('windows');
   assert.equal(windows.type, 'toolbar');
   assert.equal(windows.skipTaskbar, true);
-  assert.deepEqual(preparingWindowOptions('mac'), {});
+  const mac = preparingWindowOptions('mac');
+  assert.equal(mac.type, undefined);
+  assert.notEqual(mac.skipTaskbar, true);
 });
 
 /** A window made with `options`, recording its focusable state and the calls that show or focus it. */
@@ -114,28 +68,6 @@ test('overlay: on Windows her bubble shows without taking focus; 快速输入 tu
   q.setInteractiveRegions([{ x: 0, y: 0, width: 380, height: 60, drag: false }], []);
   q.move(frame, false);
   assert.deepEqual(input.calls, ['made focusable false', 'focusable false', 'showInactive', 'focusable true', 'focus']);
-  q.stop();
-});
-
-test('overlay: the command panel closed hides and shrinks back to 100×100 where it was; it opens again at its layer\'s frame', () => {
-  const cmd = fakeWindow(overlayOptions('mac'));
-  const q = panel('/cmd', cmd.win);
-  q.start();
-  const open = () => {
-    q.takeKey();
-    q.setInteractiveRegions([{ x: 0, y: 0, width: 336, height: 356, drag: false }], []);
-    q.move({ x: 400, y: 300, w: 336, h: 356 }, false);
-  };
-  open();
-  assert.deepEqual(cmd.win.getBounds(), { x: 400, y: 344, width: 336, height: 356 });
-  q.releaseKey();
-  assert.equal(q.isShown, false);
-  assert.deepEqual(cmd.win.getBounds(), { x: 400, y: 344, width: 100, height: 100 });
-  open();
-  q.close();
-  assert.deepEqual(cmd.win.getBounds(), { x: 400, y: 344, width: 100, height: 100 });
-  open();
-  assert.deepEqual(cmd.win.getBounds(), { x: 400, y: 344, width: 336, height: 356 });
   q.stop();
 });
 

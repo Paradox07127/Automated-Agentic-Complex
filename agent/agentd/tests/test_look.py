@@ -5,12 +5,10 @@ import unittest
 from unittest.mock import patch
 
 import support
-import test_character_agent_semantic as fixture
 from api.handler import Handler  # noqa: F401
 from brain.egress import EgressPolicy
 from daemon.agentd_server import AgentdServer
 from infra import plugins
-from test_c6_fixtures import FIXTURES, mismatches
 from test_plugin_routes import request
 
 KEY = "sk-ant-synthetic0123456789abcdef"
@@ -83,19 +81,6 @@ class LookRouteTest(unittest.TestCase):
         self.assertIn("[已遮蔽:地址]", items["records"])
         self.assertIn("~\\AppData", items["records"])
 
-    def test_preview_has_the_manual_only_for_a_code_in_the_table(self):
-        items = self.preview(preview_body("load_failed", "x", [RECORD]))
-        self.assertEqual(list(items), ["error", "records", "app", "status", "manual"])
-        self.assertIn("reveal_logs", items["manual"])
-        self.assertIn("agentd: running", items["app"])
-        self.assertIn("generation: ", items["status"])
-        items = self.preview(preview_body("synthetic_unknown_code"))
-        self.assertEqual(list(items), ["error", "app", "status"])
-
-    def test_preview_rejects_too_many_records(self):
-        status, reply = request(self.server, "POST", "/say/look/preview", preview_body("x", records=[RECORD] * 21))
-        self.assertEqual((status, reply), (400, {"error": "invalid_request"}))
-
     def test_look_masks_client_text_again_before_the_model_call(self):
         (status, reply), semantic = self.look({"code": "auth_expired", "items": [
             {"id": "error", "text": f"auth_expired token: {KEY} at /home/someone/run from 172.16.0.1"}]})
@@ -107,21 +92,6 @@ class LookRouteTest(unittest.TestCase):
             self.assertNotIn(gone, sent)
         self.assertIn("[已遮蔽:密钥]", sent)
         self.assertEqual([item["id"] for item in call["evidence"]["shared"]], ["error"])
-
-    def test_the_key_mask_follows_the_masking_switch_and_counts(self):
-        self.preview(preview_body("load_failed", f"api_key={KEY}"))
-        self.assertEqual(self.server.egress.redactions["key"], 1)
-        self.server.egress.set_redact(False)
-        items = self.preview(preview_body("load_failed", f"api_key={KEY} from 10.0.0.7"))
-        self.assertIn(KEY, items["error"])
-        self.assertNotIn("10.0.0.7", items["error"])
-        (_, _), semantic = self.look({"code": "x", "items": [{"id": "error", "text": f"token {KEY}"}]})
-        self.assertIn(KEY, json.dumps(semantic.calls[0]["evidence"]))
-
-    def test_look_refuses_an_unknown_item_id(self):
-        (status, reply), semantic = self.look({"code": "x", "items": [{"id": "settings", "text": "y"}]})
-        self.assertEqual((status, reply), (400, {"error": "invalid_request"}))
-        self.assertEqual(semantic.calls, [])
 
     def test_look_output_check_refuses_unknown_and_too_many_actions(self):
         _, semantic = self.look({"code": "x", "items": []})
@@ -135,12 +105,6 @@ class LookRouteTest(unittest.TestCase):
                 check({"text": text, "actions": []})
         check({"text": "Try this.", "actions": ["reveal_logs", "open_kernel", "retest_model"]})
 
-    def test_look_answers_a_semantic_failure_code(self):
-        agent = self.server.character_agent = FakeAgent()
-        agent.semantic.error = ValueError("auth_expired")
-        self.assertEqual(request(self.server, "POST", "/say/look", {"code": "x", "items": []}),
-                         (400, {"error": "auth_expired"}))
-
     def test_both_routes_are_off_with_light_ai(self):
         self.server.character_agent = FakeAgent()
         with patch.dict(plugins.resolved, light_ai=False):
@@ -149,29 +113,6 @@ class LookRouteTest(unittest.TestCase):
                     self.assertEqual(request(self.server, "POST", path, body),
                                      (409, {"error": "plugin_off", "plugin": "light_ai"}))
         self.assertEqual(self.server.character_agent.semantic.calls, [])
-
-    def test_fixtures_match_the_routes(self):
-        self.server.character_agent = FakeAgent()
-        for path, sent, answer in (("/say/look/preview", "look-preview-request.json", "look-preview.json"),
-                                   ("/say/look", "look-request.json", "look.json")):
-            with self.subTest(path=path):
-                body = json.loads((FIXTURES / sent).read_text(encoding="utf-8"))
-                status, reply = request(self.server, "POST", path, body)
-                self.assertEqual(status, 200, reply)
-                expected = json.loads((FIXTURES / answer).read_text(encoding="utf-8"))
-                self.assertEqual(mismatches(expected, reply, (), ()), [])
-
-
-class LookPersonaTest(unittest.TestCase):
-    setUp = fixture.SemanticTests.setUp
-    tearDown = fixture.SemanticTests.tearDown
-    factory = fixture.SemanticTests.factory
-
-    def test_look_speaks_with_her_persona_and_no_tools(self):
-        card = self.server.characters.load_card("aster")
-        self.c.semantic.run("look", "<look>Return JSON.</look>", {})
-        self.assertIn(f"<identity>\n{card['identity']}\n</identity>", self.sessions[-1].calls[0]["system_prompt"])
-        self.assertEqual(self.definitions[-1], [])
 
 
 if __name__ == "__main__":

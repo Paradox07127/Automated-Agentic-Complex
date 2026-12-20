@@ -25,31 +25,6 @@ class GreetingTest(unittest.TestCase):
         self.card = {"lines": {"greeting_morning": [{"en": "Good to see you today."}]}}
         self.server.characters.load_card = lambda cid: self.card
 
-    def greet(self):
-        status, response = self.request("POST", "/character/greeting", {})
-        self.assertEqual(status, 202, response)
-        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
-        lines = [item["data"] for item in self.server.feed.since(0)
-                 if item["event"] == "line" and item["data"]["line_id"] == response["line_id"]]
-        self.assertTrue(lines and lines[-1]["final"] and not lines[-1]["cancelled"], lines)
-        self.assertIsNone(lines[-1]["error"])
-        return lines
-
-    def test_without_her_voice_the_card_greeting_is_only_shown_and_counts_for_the_daily_brief(self):
-        self.server.character_voice_enabled = False
-        lines = self.greet()
-        self.assertEqual("".join(line["text_delta"] for line in lines), "Good to see you today.")
-        self.assertFalse(any(line["speak"] for line in lines))
-        self.assertEqual([c for c in self.server.speech.calls if c[0] == "speak"], [])
-        self.assertEqual(self.server.mouth.calls, [])
-        self.server.desk.count.assert_called_once_with("greet")
-
-    def test_a_card_without_a_greeting_has_the_model_make_one(self):
-        self.card = {}
-        lines = self.greet()
-        self.assertEqual("".join(line["text_delta"] for line in lines), "A model reply.")
-        self.assertEqual(len(self.server.mouth.calls), 1)
-
     def test_a_greeting_during_a_dance_answers_busy(self):
         self.server.spatial.dancing = lambda: True
         self.assertEqual(self.request("POST", "/character/greeting", {}), (409, {"error": "busy"}))

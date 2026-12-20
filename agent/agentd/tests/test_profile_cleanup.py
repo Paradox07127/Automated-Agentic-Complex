@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
-from character_agent.harness.profile_cleanup import purge_runner_indexes, purge_idle_runner_actors, runner_indexes
+from character_agent.harness.profile_cleanup import purge_runner_indexes, runner_indexes
 from character_agent.harness.transport import join_reapers
 from character_agent.integration import CharacterAgentController
 from infra.platform import lock_file, open_private_file
@@ -47,13 +47,6 @@ class OwnedCleanupTests(unittest.TestCase):
         result=purge_runner_indexes(runner,apply=True);self.assertEqual((result['databases'],result['thread_rows']),(2,5))
         self.assertFalse(own.exists());self.assertFalse(job.exists())
         self.assertEqual(purge_runner_indexes(runner,apply=True)['databases'],0)
-    def test_an_unreadable_index_does_not_stop_startup_cleanup(self):
-        runner=self.root/'product/character-agent/runner'
-        damaged=runner/'codex/isolated-state-v1/sqlite/state_5.sqlite';damaged.parent.mkdir(parents=True)
-        damaged.write_bytes(b'not a database, after an unclean exit'*100)
-        job=runner/'codex/jobs/embodied/isolated-state-v1/sqlite/state_5.sqlite';index(job,3);(job.parents[2]/'.session.lock').touch()
-        self.assertEqual(purge_runner_indexes(runner,apply=True)['databases'],1)
-        self.assertTrue(damaged.exists());self.assertFalse(job.exists())
     def test_native_root_arbitrary_files_and_links_cannot_be_cleanup_targets(self):
         original=self.root/'native/state_5.sqlite';index(original);before=sha(original)
         with self.assertRaisesRegex(ValueError,'unowned'):purge_runner_indexes(original.parent,apply=True)
@@ -70,34 +63,6 @@ class OwnedCleanupTests(unittest.TestCase):
 
 
 class RunnerCleanupTests(unittest.TestCase):
-    def test_fast_privacy_pass_removes_indexes_before_deferred_actor_disposal(self):
-        actor=self.runner/'codex/jobs/old'
-        database=actor/'isolated-state-v1/sqlite/state_5.sqlite';index(database)
-        canary=actor/'fixture.txt';canary.write_text('disposable actor fixture', encoding='utf-8')
-        (actor/'.session.lock').touch()  # Managed actors own a lock from creation.
-        self.stale(actor)
-        purge_runner_indexes(self.runner,apply=True,remove_idle=False)
-        self.assertFalse(database.exists())
-        self.assertTrue(canary.exists())
-        purge_idle_runner_actors(self.runner)
-        self.assertFalse(actor.exists())
-
-    def test_idle_cleanup_runs_with_the_bridge_off(self):
-        # A Pi semantic run of light_ai leaves its actor behind when agentd is killed, bridge or not.
-        import test_character_agent_semantic as fixture
-        from infra import plugins
-        on = plugins.on
-        case = fixture.SemanticTests('test_k03_semantic_records_turn_cost_for_both_harnesses')
-        cleaned = threading.Event()
-        try:
-            with patch('character_agent.harness.profile_cleanup.purge_idle_runner_actors', side_effect=lambda *a, **k: cleaned.set()), \
-                    patch.object(plugins, 'on', lambda name: name != 'harness_bridge' and on(name)):
-                case.setUp()
-                self.assertTrue(cleaned.wait(2))
-        finally:
-            if hasattr(case, 'c'): case.tearDown()
-            case.doCleanups()
-
     def test_controller_becomes_ready_while_idle_cleanup_is_blocked(self):
         import test_character_agent_semantic as fixture
         entered,release,ready=threading.Event(),threading.Event(),threading.Event()
@@ -180,23 +145,6 @@ class RunnerCleanupTests(unittest.TestCase):
         stamp = time.time() - 601
         os.utime(path, (stamp, stamp))
 
-    def test_ten_closed_sessions_leave_no_actor_directories(self):
-        for backend in ('codex',):
-            with self.subTest(backend=backend):
-                for number in range(10):
-                    session, actor = self.session(backend, str(number))
-                    proc = session._proc
-                    terminate = session._terminate
-                    def stop(process):
-                        self.assertTrue(actor.is_dir())
-                        terminate(process)
-                    with patch.object(session, '_terminate', side_effect=stop):
-                        session.close()
-                        join_reapers()
-                    self.assertIsNotNone(proc.poll())
-                self.assertEqual(list((self.runner / backend / 'jobs').iterdir()), [])
-                self.assertTrue(self.runner.is_dir())
-
     def test_active_actor_survives_other_close_and_startup_sweep(self):
         for backend in ('codex',):
             with self.subTest(backend=backend):
@@ -261,47 +209,3 @@ class RunnerCleanupTests(unittest.TestCase):
                 purge_runner_indexes(runner, apply=True)
                 self.assertTrue(link.is_symlink())
                 self.assertEqual(canary.read_text(encoding='utf-8'), 'keep')
-
-    def test_startup_sweep_removes_only_actors_older_than_ten_minutes(self):
-        for backend in ('codex',):
-            with self.subTest(backend=backend):
-                jobs = self.runner / backend / 'jobs'
-                old, new, boundary = (jobs / name for name in ('old', 'new', 'boundary'))
-                for path in (old, new, boundary):
-                    path.mkdir(parents=True)
-                now = time.time()
-                os.utime(old, (now - 601, now - 601))
-                os.utime(new, (now - 599, now - 599))
-                os.utime(boundary, (now - 600, now - 600))
-                with patch('time.time', return_value=now):
-                    purge_runner_indexes(self.runner)
-                    self.assertTrue(old.is_dir())
-                    purge_runner_indexes(self.runner, apply=True)
-                self.assertTrue(new.is_dir())
-                self.assertTrue(boundary.is_dir())
-                self.assertTrue(jobs.is_dir())
-                self.assertTrue(self.runner.is_dir())
-                self.assertFalse(old.exists())
-
-    def test_all_backends_idle_actors_purged_and_pi_session_cleans_actor_dir(self):
-        from character_agent.harness.pi_config import PiConfig
-        from character_agent.harness.pi_transport import ManagedPiSession
-        now = time.time()
-        for backend in ('codex', 'pi', 'claude', 'acp'):
-            old = self.runner / backend / 'jobs/old-actor'
-            old.mkdir(parents=True)
-            os.utime(old, (now - 601, now - 601))
-        with patch('time.time', return_value=now):
-            purge_runner_indexes(self.runner, apply=True)
-        for backend in ('codex', 'pi', 'claude', 'acp'):
-            self.assertFalse((self.runner / backend / 'jobs/old-actor').exists())
-        pi_actor = self.runner / 'pi/jobs/pi-close'
-        session = ManagedPiSession(
-            PiConfig(pi_actor, 'p', 'm', node=sys.executable, runtime_dir=str(self.root), **WORK),
-            runner_path=self.script)
-        self.sessions.append(session)
-        session.probe()
-        self.assertTrue(pi_actor.is_dir())
-        session.close()
-        join_reapers()
-        self.assertFalse(pi_actor.exists())

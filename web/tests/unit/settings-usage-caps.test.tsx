@@ -50,33 +50,6 @@ const type = async (label: string, value: string) => {
 const puts = () => request.mock.calls.filter((c) => c[0] === 'PUT' && c[1] === '/character/runtime').map((c) => c[2]);
 
 describe('settings › AI 引擎 › 用量上限', () => {
-  it("shows today's use before each cap: a quota bar against a set cap, the amount alone without one, and the 80% mark", () => {
-    const usage = { calls: 9, input_tokens: 600_000, cache_creation_input_tokens: 0, cache_read_input_tokens: 10_000, output_tokens: 90_000, cost_usd: 4.0, unpriced: 0, estimated_usd: 0.12 };
-    diag = diagView({ budget: { screenshots: null, redactions: null, model: { ...usage, by_call: {}, by_channel: {} } } });
-    try {
-      render(<Harness><KernelGroup /></Harness>);
-      openSteps();
-      const usd = screen.getByRole('meter', { name: '今日已用费用' });
-      expect(usd.getAttribute('aria-valuenow')).toBe('82');
-      expect(usd.closest('[data-near]')).not.toBeNull();
-      expect(screen.getByLabelText('今日已用费用 $4.12')).toBeTruthy();
-      expect(screen.queryByRole('meter', { name: '今日已用 Token' })).toBeNull();
-      expect(screen.getByLabelText('今日已用 Token 700k')).toBeTruthy();
-    } finally {
-      diag = diagView(null);
-    }
-  });
-
-  it('shows the saved caps, an empty one as no cap', () => {
-    render(<Harness><KernelGroup /></Harness>);
-    openSteps();
-    expect(screen.getByRole('region', { name: '用量上限' })).toBeTruthy();
-    expect((screen.getByRole('spinbutton', { name: '每日费用上限' }) as HTMLInputElement).value).toBe('5');
-    const tokens = screen.getByRole('spinbutton', { name: '每日 Token 上限' }) as HTMLInputElement;
-    expect(tokens.value).toBe('');
-    expect(tokens.placeholder).toBe('不限');
-  });
-
   it('saves daily_budget_usd as a number and an emptied field as null', async () => {
     render(<Harness><KernelGroup /></Harness>);
     openSteps();

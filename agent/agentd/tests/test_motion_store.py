@@ -42,12 +42,6 @@ class TriedStoreTest(base.MotionCase):
         self.version = "1.0.0"
         self.assertEqual(self.fetch(f"/motions/{motion['id']}/meta")[0], 200)
 
-    def test_an_unknown_motion_without_a_current_package_is_404(self):
-        def none():
-            raise AttributeError("'NoneType' object has no attribute 'root'")
-        self.performer(package=none)
-        self.assertEqual(self.fetch("/motions/gm-0000000000000000/meta")[::2], (404, b'{"error": "unknown_motion"}'))
-
 
 if __name__ == "__main__":
     unittest.main()

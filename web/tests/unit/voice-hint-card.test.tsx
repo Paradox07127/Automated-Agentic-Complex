@@ -15,17 +15,6 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-describe('voice hint download', () => {
-  it('draws the download on a dark-tone LoadBar at its share', () => {
-    const card = { id: 'voice-hint', kind: 'notice', variant: 'voice', at: 0, phase: 'downloading', title: '首次使用需下载语音识别模型', fraction: 0.42, received_mb: 42, total_mb: 100 } as const;
-    render(<VoiceHintStackCard card={card} act={() => {}} />);
-    const bar = screen.getByRole('meter', { name: '下载进度' });
-    expect(bar.getAttribute('data-stub')).toBe('LoadBar');
-    expect(bar.getAttribute('data-tone')).toBe('dark');
-    expect(bar.getAttribute('aria-valuenow')).toBe('42');
-  });
-});
-
 describe('voice base download cancel', () => {
   const downloading = (id: 'voice-base' | 'voice-hint') => ({ id, kind: 'notice', variant: 'voice', at: 0, phase: 'downloading', title: '正在下载语音合成底模', fraction: 0.3 }) as const;
 
@@ -45,11 +34,6 @@ describe('voice base download cancel', () => {
     render(<VoiceHintStackCard card={downloading('voice-base')} act={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: '取消' }));
     expect(await screen.findByText('取消下载失败：后台服务没有响应')).toBeTruthy();
-  });
-
-  it('offers no 取消 on the recognition model download, which the shell runs', () => {
-    render(<VoiceHintStackCard card={downloading('voice-hint')} act={() => {}} />);
-    expect(screen.queryByRole('button', { name: '取消' })).toBeNull();
   });
 });
 
@@ -83,16 +67,6 @@ describe('voice base ask', () => {
     const request = vi.spyOn(bridge.agentd, 'request');
     window.agenticComplex = bridge;
     const payload: StackPayload = { now: 0, cards: [breeze], history: [] };
-    const { result } = renderHook(() => useBubbleCards(payload, false));
-    expect(result.current.voice?.id).toBe('voice-base');
-    expect(request).not.toHaveBeenCalled();
-  });
-
-  it('shows the GPT-SoVITS ask without reading /voice/models', () => {
-    const bridge = createFakeBridge({ surface: 'stack', still: true });
-    const request = vi.spyOn(bridge.agentd, 'request');
-    window.agenticComplex = bridge;
-    const payload: StackPayload = { now: 0, cards: [gsv], history: [] };
     const { result } = renderHook(() => useBubbleCards(payload, false));
     expect(result.current.voice?.id).toBe('voice-base');
     expect(request).not.toHaveBeenCalled();

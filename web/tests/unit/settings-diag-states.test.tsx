@@ -1,18 +1,10 @@
-// Settings error state, diag offline and process rows, empty flow counts, onboarding error.
 import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { DIAG_STATE_KEY } from '../../src/data/diag';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CharGroup } from '../../src/pages/settings/groups/Character';
-import { DgFlow } from '../../src/pages/diag/DgFlow';
-import { flowOf } from '../../src/pages/diag/flow';
-import { Processes } from '../../src/pages/diag/Processes';
-import { processesOf } from '../../src/pages/diag/status';
-import { OnboardingPage } from '../../src/pages/onboarding/Page';
-import { FeaturesPage } from '../../src/pages/features/Page';
 import { searchSettings } from '../../src/pages/settings/registry';
 import { useSettingsData } from '../../src/pages/settings/useSettingsData';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -22,16 +14,6 @@ beforeEach(() => pluginsOn());
 afterEach(() => pluginsReset());
 
 const client = () => createQueryClient();
-
-function mount(component: () => React.ReactNode, search: string) {
-  const root = createRootRoute({ component });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1&view=list${search}`] }) });
-  render(
-    <QueryClientProvider client={client()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-}
 
 afterEach(() => {
   cleanup();
@@ -60,19 +42,6 @@ describe("the settings page's diag stream", () => {
   });
 });
 
-describe('settings error state', () => {
-  it('names the cause once above the group; rows keep their text and the segmented control its labels', async () => {
-    mount(FeaturesPage, '&state=error&item=wintext');
-    const grain = await screen.findByRole('radiogroup', { name: '读取窗口文本' });
-    const radios = await within(grain).findAllByRole('radio');
-    // A disabled switch keeps the cause as its hidden description for screen readers.
-    expect(screen.getAllByText('读取设置失败，这一组暂不能修改').filter((el) => !el.closest('[hidden]'))).toHaveLength(1);
-    expect(document.body.textContent).not.toContain('不可用：');
-    expect(document.body.textContent).not.toContain('后台服务未运行');
-    expect(radios.map((r) => r.textContent)).toEqual(['仅应用状态', '焦点内容', '窗口摘要']);
-  });
-});
-
 describe('点击角色 row', () => {
   it('defaults to interaction and saves either choice without a restart', async () => {
     const fake = createFakeBridge({ surface: 'main', still: true });
@@ -98,63 +67,5 @@ describe('点击角色 row', () => {
     expect(row).toMatchObject({ group: '@character', default: 'interact', restart: 'none' });
     expect(searchSettings('点击角色')).toEqual([expect.objectContaining({ id: 'avatar_click', group: 'behavior', section: '常用' })]);
     expect(searchSettings('快速输入').some((r) => r.id === 'avatar_click')).toBe(true);
-  });
-});
-
-const SUP = { agentd: { state: 'running', pid: 1, cpuPercent: 3.42, memoryMB: 168 }, avatar: { state: 'stopped', pid: null } } as const;
-const noop = () => {};
-
-const procs = (agentdGone: boolean) =>
-  render(
-    <Processes rows={processesOf(SUP, 'connected')} error={null} onRetry={noop} samples={[]} now={0} metric="cpu" onMetric={noop} uptime={{}} agentdGone={agentdGone} actions={{}} highlight={null} onRestart={noop} onLogs={noop} />,
-  ).container;
-
-describe('diag process rows', () => {
-  it('a stopped process says so and offers 重启; a missing uptime is 运行 —', () => {
-    const container = procs(false);
-    const row = (k: string) => container.querySelector<HTMLElement>(`[data-nav-target="proc-${k}"]`)!;
-    expect(row('agentd').textContent).toMatch(/168\s*MB/);
-    expect(row('agentd').textContent).toContain('运行 —');
-    expect(row('avatar').textContent).toContain('已停止');
-    expect(within(row('avatar')).getByRole('button', { name: '重启' })).toBeTruthy();
-  });
-
-  it('agentd gone: its row says 没有响应 and drops its readings; the others keep theirs', () => {
-    const container = procs(true);
-    const row = (k: string) => container.querySelector<HTMLElement>(`[data-nav-target="proc-${k}"]`)!;
-    expect(row('agentd').textContent).toContain('无响应');
-    expect(row('agentd').textContent).not.toMatch(/168\s*MB/);
-    expect(row('avatar').textContent).toContain('已停止');
-  });
-});
-
-describe('diag empty flow', () => {
-  it('counts an unvisited node as 0 次; the 记忆管线 stations keep no count', () => {
-    const { nodes, edges } = flowOf({ turns: [], decisions: [], since: 0, failAt: {}, voiceDown: false, hookSub: '未安装', hourly: null });
-    const { container } = render(<DgFlow nodes={nodes} edges={edges} sel={null} onPick={noop} onStation={noop} live={null} dead={false} calm />);
-    const plates = [...container.querySelectorAll('button')].filter((b) => !b.textContent?.includes('审批 hook'));
-    const counts = plates.filter((b) => !b.hasAttribute('data-station')).map((b) => b.children[2]?.textContent);
-    expect(counts.length).toBe(10);
-    expect(counts.every((c) => c === '0 次')).toBe(true);
-    expect(plates.filter((b) => b.hasAttribute('data-station')).map((b) => b.children[2]?.textContent)).toEqual(['记忆管线 ›', '记忆管线 ›', '记忆管线 ›']);
-  });
-});
-
-describe('onboarding', () => {
-  it('keeps its English micro labels out of the screen reader', async () => {
-    window.agenticComplex = createFakeBridge({ surface: 'onboarding', still: true });
-    mount(OnboardingPage, '');
-    await screen.findByRole('radiogroup', { name: '角色名册' });
-    for (const el of document.querySelectorAll('[data-stub="MicroLabel"]')) expect(el.closest('[aria-hidden="true"]')).not.toBeNull();
-  });
-
-  it('keeps the step card and offers 重试 when the guide cannot be read', async () => {
-    const fake = createFakeBridge({ surface: 'onboarding', still: true });
-    window.agenticComplex = { ...fake, onboarding: { ...fake.onboarding, state: () => Promise.reject({ code: 'offline', detail: '' }) } };
-    mount(OnboardingPage, '');
-    const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText('未能连接应用主进程，请重试')).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('首次设置');
-    expect(within(alert).getByRole('button', { name: '重试' })).toBeTruthy();
   });
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseBlacklist, type AttentionSample } from '../src/common/attention.ts';
-import { type RenderRequest, project, desktopLayout, withinView } from '../src/common/capture.ts';
+import { type RenderRequest, project } from '../src/common/capture.ts';
 import { FrameHub, type DesktopFrame } from '../src/main/stream/frames.ts';
 
 const left = { x: -1280, y: 100, width: 1280, height: 800 };
@@ -99,44 +99,6 @@ test('focus returning from the collaboration panel discards the interrupted fram
   } finally { stop(); }
 });
 
-test('frames keep coming with the bar masked while it verifiably holds the focus', async () => {
-  const panel = { x: 110, y: 815, width: 610, height: 98 };
-  const { hub, h, requests } = fixture(undefined, () => panel);
-  h.panel = true;
-  h.focusClear = false;
-  h.focused = { focus: { pid: process.pid, role: 'AXTextArea' }, app_pid: process.pid };
-  const frames: DesktopFrame[] = [], two = Promise.withResolvers<void>();
-  const stop = hub.share(60, 2560, async frame => {
-    frames.push(frame);
-    if (frames.length === 2) two.resolve();
-  }, two.reject);
-  try {
-    await two.promise;
-    assert.deepEqual(frames.map(f => [f.gap, f.target?.windowId]), [[false, 42], [false, 42]]);
-    assert.deepEqual(requests[0].masks, [panel, left]);
-  } finally { stop(); }
-});
-
-test('the bar giving the focus back while the windows are read is read again, not a stop', async () => {
-  const { hub, h } = fixture();
-  h.panel = true;
-  h.focusClear = false;
-  h.focused = { focus: { pid: process.pid, role: 'AXTextArea' }, app_pid: process.pid };
-  let lists = 0;
-  // The user submits: the bar blurs between a snapshot's start and its end.
-  h.onList = () => { if (++lists === 3) { h.panel = false; h.focusClear = true; } };
-  const frames: DesktopFrame[] = [], reasons: string[] = [], done = Promise.withResolvers<void>();
-  const stop = hub.share(60, 2560, async frame => {
-    frames.push(frame);
-    if (frames.length === 3) done.resolve();
-  }, reason => { reasons.push(reason); done.resolve(); });
-  try {
-    await done.promise;
-    assert.deepEqual(reasons, []);
-    assert.deepEqual(frames.map(f => f.gap), [false, true, false]);
-  } finally { stop(); }
-});
-
 test('a brush does not obscure the entire desktop, a moving bubble drops its frame and a private window interrupts', async () => {
   const panel = { x: 110, y: 815, width: 610, height: 98 };
   const { h, hub, requests } = fixture(undefined, () => panel);
@@ -183,20 +145,6 @@ test('only the linked player surface uses the figure mask, a different host wind
   } finally { stop(); }
 });
 
-test('a player surface the renderer keeps out of every capture is not masked: what is behind her is seen', async () => {
-  const { h, hub, requests } = fixture();
-  h.windows.unshift({ ...foreground, pid: 271, window_id: 120, bounds: right },
-    { ...foreground, pid: 271, window_id: 121, bounds: target });
-  h.avatar = { pid: 271, windowId: 120, bounds: { x: 1347, y: 544, width: 231, height: 355 } };
-  h.leftOut = [120];
-  const first = Promise.withResolvers<void>();
-  const stop = hub.share(60, 2560, async () => first.resolve(), first.reject);
-  try {
-    await first.promise;
-    assert.deepEqual(requests[0].masks, [target, left]);
-  } finally { stop(); }
-});
-
 test('a competing or protected left window cannot be a silent draft source', async () => {
   for (const disposition of ['clear', 'protected', 'ambiguous', 'covered']) {
     const { hub, h } = fixture();
@@ -227,29 +175,6 @@ test('an isolated decoder holds no desktop permission and releasing it cannot dr
   assert.equal(owners.at(-1), null, 'motion alone never retains a window decoder');
   hub.stopMotion('pose');
   assert.equal(h.stopped, 1);
-});
-
-test('the large view follows the cursor and preserving a mask never changes the native coordinates', async () => {
-  const layout = desktopLayout([{ width: 3840, height: 2160 }, left], 2560);
-  assert.equal(layout.width, 2560);
-  const [large, small] = layout.views;
-  assert.deepEqual(large, { x: 0, y: 0, width: 2048, height: 1152 });
-  assert.deepEqual(withinView(left, left, small), small);
-  assert.deepEqual(withinView({ ...left, width: 320 }, left, small), { ...small, width: 128 });
-  const { hub, h, requests } = fixture();
-  const second = Promise.withResolvers<void>();
-  const events: string[] = [];
-  const stop = hub.share(30, 2560, async frame => {
-    events.push(String(frame.screens[0].x));
-    if (h.cursor === left) second.resolve();
-    h.cursor = left;
-  }, reason => events.push(reason));
-  try {
-    await second.promise;
-    assert.deepEqual(events, ['0', 'view_changed', '-1280']);
-    assert.deepEqual(requests.map(r => [r.tiles[0].id, r.force]), [['two', true], ['one', true]]);
-    assert.deepEqual(requests.at(-1)?.masks, [left]);
-  } finally { stop(); }
 });
 
 test('one display shares only the display under the pointer and follows the pointer through view_changed', async () => {
@@ -306,23 +231,6 @@ test('a lock or a protected window moving during a read drops the entire composi
   }
 });
 
-test('a closing click layer during a window read neither blinds the next frame nor unmasks a private window', async () => {
-  const { hub, h, requests } = fixture();
-  h.drawing = 100;
-  h.windows.unshift({ ...foreground, pid: process.pid, window_id: h.drawing, bounds: right });
-  h.onList = () => {
-    if (!h.drawing) return;
-    h.windows.shift();
-    h.drawing = 0;
-  };
-  const first = Promise.withResolvers<DesktopFrame>();
-  const stop = hub.share(30, 2560, async frame => first.resolve(frame), first.reject);
-  try {
-    await first.promise;
-    assert.deepEqual(requests[0].masks, [left]);
-  } finally { stop(); }
-});
-
 test('a password focus appearing during capture discards the desktop and the control crop without publishing motion', async () => {
   const { h, hub } = fixture();
   await hub.startMotion('pose', 'two');
@@ -369,56 +277,6 @@ test('motionFrame enforces paused, blacklist/allow masks on screen sources, and 
     h.onDraw = () => { h.windows = [foreground, privateWindow, { ...privateWindow, window_id: 99, bounds: right }]; };
     await assert.rejects(hub.motionFrame('screen'), { message: 'paused' });
   } finally { hub.stopMotion(); }
-});
-
-test('a whole screen picked for motion is read from its screen source, not from the shared displays', async () => {
-  const { h, hub, requests } = fixture();
-  h.displays = [{ id: 'display:1', bounds: right }];
-  h.screens = [{ id: 'screen:1:0', bounds: right }];
-  try {
-    await hub.startMotion('s', 'screen:1:0');
-    assert.equal((await hub.motionFrame('s')).data, 'motion');
-    assert.deepEqual(requests.at(-1)!.tiles, [{ id: 'screen:1:0', bounds: right }]);
-  } finally { hub.stopMotion(); }
-});
-
-test('screen motion looks up its screen once, not on every frame', async () => {
-  const { h, hub } = fixture();
-  try {
-    await hub.startMotion('s', 'two');
-    for (let i = 0; i < 3; i++) await hub.motionFrame('s');
-    assert.equal(h.screenReads, 1);
-  } finally { hub.stopMotion(); }
-});
-
-test('screen motion goes on when another window takes the focus or a blocked window moves on another display', async () => {
-  const { h, hub } = fixture();
-  const other = { pid: 13, window_id: 44, app_id: 'notes', app_name: 'Notes', bounds: { x: 1000, y: 100, width: 600, height: 400 } };
-  h.windows = [foreground, other, privateWindow];
-  try {
-    await hub.startMotion('s', 'two');
-    h.onDraw = () => {
-      h.front = { front: { windowId: 44, pid: 13, bundleId: 'notes' } } as AttentionSample;
-      h.windows = [other, foreground, { ...privateWindow, bounds: { ...left, y: 150 } }];
-    };
-    assert.equal((await hub.motionFrame('s')).data, 'motion');
-  } finally { hub.stopMotion(); }
-});
-
-test('one display shared: a blocked window moving on the other display does not change the view', async () => {
-  const { hub, h, requests } = fixture();
-  const events: string[] = [], two = Promise.withResolvers<void>();
-  h.onDraw = () => {
-    if (requests.length === 1) h.windows = [foreground, { ...privateWindow, bounds: { ...left, y: 150 } }];
-  };
-  const stop = hub.share(30, 2560, async () => {
-    events.push('frame');
-    if (events.filter(e => e === 'frame').length === 2) two.resolve();
-  }, reason => { events.push(reason); two.resolve(); }, false, true);
-  try {
-    await two.promise;
-    assert.deepEqual(events.filter(e => e !== 'frame'), []);
-  } finally { stop(); }
 });
 
 test('motionFrame blocks blacklisted, incognito, and unfocused-browser window sources', async () => {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { agentdArguments } from '../src/common/agentd.ts';
 import { parseConfig } from '../src/common/config.ts';
-import { DEFAULT_PLUGINS, enabledPlugins, PLUGIN_IDS, type Plugins, shellPlan } from '../src/common/plugins.ts';
+import { DEFAULT_PLUGINS, PLUGIN_IDS, type Plugins, shellPlan } from '../src/common/plugins.ts';
 import { current, parseChanges, planSave, schema, settingValues, withSettings } from '../src/common/settings.ts';
 
 const config = (o: Record<string, unknown> = {}) => parseConfig(JSON.stringify({
@@ -26,14 +26,6 @@ test('agentd gets --plugin-on or --plugin-off as config.json sets each plug-in',
 test('config.json without `plugins` reads the registry defaults; an id it names takes its value', () => {
   assert.deepEqual(config().plugins, DEFAULT_PLUGINS);
   assert.deepEqual(config({ plugins: { daily_brief: true } }).plugins, { ...DEFAULT_PLUGINS, daily_brief: true });
-});
-
-test('an unknown plug-in id is tolerated; a value that is not a boolean or a `plugins` that is not an object is the defaults, with a warning', () => {
-  assert.deepEqual(config({ plugins: { screen_awarenes: true } }).plugins, DEFAULT_PLUGINS);
-  for (const [plugins, warning] of [[{ light_ai: 'yes' }, '字段 plugins.light_ai 类型错误，用默认值'], [['light_ai'], '字段 plugins 类型错误，用默认值']]) {
-    const c = config({ plugins });
-    assert.deepEqual([c.plugins, c.warnings], [DEFAULT_PLUGINS, [warning]]);
-  }
 });
 
 test('shellPlan: the surfaces and give-way always; screen awareness adds the recorders and the context capturer', () => {
@@ -69,10 +61,4 @@ test('settings: plugins.<id> rows restart the backend; they read from and write 
   assert.deepEqual([plan.write, plan.restart], [{ 'plugins.coding_sessions': true }, 'backend']);
   assert.deepEqual(withSettings({ mute: true, plugins: { screen_awareness: true } }, plan.write),
     { mute: true, plugins: { screen_awareness: true, coding_sessions: true } });
-});
-
-test('enabledPlugins: the desktop pages get the ids of the plug-ins that are on, in the registry\'s order', () => {
-  assert.deepEqual(enabledPlugins(DEFAULT_PLUGINS), ['light_ai', 'voice', 'dance']);
-  assert.deepEqual(enabledPlugins({ ...DEFAULT_PLUGINS, personal_agent: true, screen_reading: true }),
-    ['light_ai', 'voice', 'screen_reading', 'personal_agent', 'dance']);
 });

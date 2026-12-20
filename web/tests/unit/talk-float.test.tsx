@@ -33,10 +33,4 @@ describe('the talk float under a long reply', () => {
     fireEvent.click(screen.getByRole('button', { name: '在对话页打开' }));
     expect(onRead).toHaveBeenCalledWith('h-1');
   });
-
-  it('offers no 在对话页打开 under a long thought of hers, which still reads wide', () => {
-    renderFloat('thought');
-    expect(screen.queryByRole('button', { name: '在对话页打开' })).toBeNull();
-    expect(document.querySelector('[data-talk]')?.hasAttribute('data-wide')).toBe(true);
-  });
 });

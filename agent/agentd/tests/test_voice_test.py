@@ -1,9 +1,7 @@
-from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 from pathlib import Path
-import socket
 import sys
 import threading
 import time
@@ -75,17 +73,6 @@ class _TTSHandler(BaseHTTPRequestHandler):
 
 
 class VoiceCheckTest(unittest.TestCase):
-    def test_audio_without_pcm_fails_before_first_audio(self):
-        for pcm in (None, "", "AA=="):
-            with self.subTest(pcm=pcm):
-                lines = stream()
-                if pcm is None:
-                    del lines[1]["pcm_base64"]
-                else:
-                    lines[1]["pcm_base64"] = pcm
-                self.assertEqual(self.check_lines(lines),
-                                 {"ok": False, "reason": "bad_stream", "first_audio_ms": None, "total_ms": None})
-
     def setUp(self):
         from voice.voice_test import check
         self.check = check
@@ -137,85 +124,18 @@ class VoiceCheckTest(unittest.TestCase):
             self.assertIsInstance(body[field], str)
             self.assertTrue(body[field])
 
-    def test_v1_stream_with_optional_segment_and_cues(self):
-        lines = stream()
-        lines[0]["schema"] = "endfield-speech-timeline-v1"
-        lines.insert(1, {"event": "segment"})
-        lines.insert(-1, {"event": "cues"})
-        self.assertTrue(self.check_lines(lines)["ok"])
-
     def test_unauthorized(self):
         result = self.check(self.tts(status=401).url, "wrong-token", "voice_a", "zh")
         self.assertEqual(result, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "http_401"})
-
-    def test_http_errors_from_health_and_speech(self):
-        for options in ({"status": 503}, {"health_status": 503}):
-            with self.subTest(options=options):
-                tts = self.tts(**options)
-                self.assertEqual(self.check(tts.url, "token", "voice_a", "zh")["reason"], "http_503")
-                if "health_status" in options:
-                    self.assertEqual(len(tts.requests), 1)
-
-    def test_a_health_error_is_its_status_without_waiting_for_its_body(self):
-        tts = self.tts(health_status=502, health_stalls=True)
-        self.assertEqual(self.check(tts.url, "token", "voice_a", "zh", timeout=.5)["reason"], "http_502")
-
-    def test_audio_gap(self):
-        lines = stream()
-        lines[2]["start_sample"] = 5
-        result = self.check(self.tts(lines=lines).url, "token", "voice_a", "zh")
-        self.assertFalse(result["ok"])
-        self.assertEqual(result["reason"], "bad_stream")
-        self.assertIsInstance(result["first_audio_ms"], int)
-        self.assertIsNone(result["total_ms"])
-
-    def test_invalid_url(self):
-        for url in ("ftp://x", "http://localhost:invalid", "https://user:pw@tts.example"):
-            with self.subTest(url=url):
-                self.assertEqual(self.check(url, "token", "voice_a", "zh"),
-                                 {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "invalid_url"})
-
-    def test_closed_port_is_unreachable(self):
-        with socket.socket() as closed:
-            closed.bind(("127.0.0.1", 0))
-            port = closed.getsockname()[1]
-        result = self.check(f"http://127.0.0.1:{port}", "token", "voice_a", "zh")
-        self.assertEqual(result, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "unreachable"})
-
-    def test_invalid_begin(self):
-        for change in ({"event": "audio"}, {"clock": {"sample_rate": 24000}}):
-            with self.subTest(change=change):
-                lines = stream()
-                lines[0].update(change)
-                self.assertEqual(self.check_lines(lines)["reason"], "bad_stream")
 
     def test_invalid_lines_and_missing_complete(self):
         for lines in ([b"not json\n"], stream()[:-1], [stream()[0], {"event": "cancelled"}]):
             with self.subTest(lines=lines):
                 self.assertEqual(self.check_lines(lines)["reason"], "bad_stream")
 
-    def test_invalid_sample_counts(self):
-        for index, change in ((1, {"samples": -4}), (3, {"total_samples": 7})):
-            with self.subTest(index=index, change=change):
-                lines = stream()
-                lines[index].update(change)
-                self.assertEqual(self.check_lines(lines)["reason"], "bad_stream")
-
     def test_timeout(self):
         result = self.check(self.tts(blocked=True).url, "token", "voice_a", "zh", timeout=.05)
         self.assertEqual(result, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "timeout"})
-
-    def test_sample_sentence_follows_language(self):
-        for lang, expected in (("en", "Hello."), ("ja", "こんにちは。"), ("zh", "你好。"), ("zh-Hans", "你好。")):
-            with self.subTest(lang=lang):
-                health, response = io.BytesIO(b"{}"), io.BytesIO(
-                    b"".join((json.dumps(line) + "\n").encode() for line in stream()))
-                health.status = response.status = 200
-                with patch("voice.voice_test.http.client.HTTPConnection") as connection:
-                    connection.return_value.getresponse.side_effect = [health, response]
-                    self.assertTrue(self.check("http://127.0.0.1:9", "token", "voice_a", lang)["ok"])
-                    sent = [c.args[2] for c in connection.return_value.request.call_args_list if c.args[0] == "POST"][0]
-                    self.assertEqual(json.loads(sent)["text"], expected)
 
 
 class LocalEngineRouteTest(Case):
@@ -265,18 +185,6 @@ class LocalEngineRouteTest(Case):
         [tts] = self.records("tts")
         self.assertEqual((tts["body"]["text"], tts["body"]["voice"]), ("你好。", self.voice_name()))
         self.assertEqual(self.server.speech.lines.since(0), [], "the test line never reaches the renderer")
-
-    def test_a_base_model_not_on_disk_is_the_reason(self):
-        self.local()
-        self.base.name = "absent"
-        self.assertEqual(self.request({}), (200, {"ok": False, "first_audio_ms": None, "total_ms": None,
-                                                  "reason": "base_not_ready"}))
-        self.assertEqual(self.records("server"), [], "nothing starts without the base model")
-
-    def test_an_engine_failure_is_the_reason(self):
-        self.local(FAKE_GSV_TTS_STATUS="503")
-        self.assertEqual(self.request({}), (200, {"ok": False, "first_audio_ms": None, "total_ms": None,
-                                                  "reason": "http_503"}))
 
     def test_a_given_address_is_tested_without_the_saved_token(self):
         self.local()

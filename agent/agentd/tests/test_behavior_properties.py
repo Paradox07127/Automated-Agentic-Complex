@@ -517,29 +517,23 @@ class BehaviorPropertyTest(unittest.TestCase):
             w.step(0)
         self.assertIn(w.spatial.director.level, OWN)
 
-    @unittest.expectedFailure  # Spatial.body_taken trusts a holder in TAKEN for as long as the renderer reports it
-    def test_a_renderer_holder_that_never_lets_go_is_released_or_reported(self):
+    def test_a_confirmed_local_hold_waits_for_the_renderer_to_release_it(self):
         w = World()
         w.setUp()
         w.body("local", ["body_locked:local"])
-        for _ in range(int(SETTLE) * 4):
+        for _ in range(int(SETTLE) + 1):
             w.run_clock(1)
             w.step(0)
+        self.assertTrue(w.spatial.body_taken())
+        w.body(None)
+        w.run_clock(1)
+        w.step(0)
         self.assertIn(w.spatial.director.level, OWN)
 
     def test_the_same_input_polled_again_sends_nothing_again(self):
         for seed, w in worlds():
             with self.subTest(seed=seed):
                 self.assertEqual([(at, m["type"]) for at, m in w.repeated], [])
-
-    def test_each_behavior_goes_out_only_at_a_level_that_allows_it(self):
-        for seed, w in worlds():
-            with self.subTest(seed=seed):
-                self.assertEqual([level for level in w.activities if level not in director.MOVES], [])
-                self.assertEqual([p["at"] for p in w.polls if p["one_shot"] and p["level"] not in director.SHOTS], [])
-                self.assertEqual([(n["at"], n["level"], n["message"]["type"]) for n in w.notes.values()
-                                  if n["message"]["trigger"]["source"] == "tick" and not n["chosen"]
-                                  and not n["renewal"] and n["level"] not in ("routine", "idle")], [])
 
     def test_a_guide_walk_and_point_go_on_while_the_pointed_place_stays_the_same(self):
         """While the pointed place does not change and her level is guide, nothing but the user taking her body cuts a

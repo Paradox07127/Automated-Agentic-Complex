@@ -1,4 +1,4 @@
-// A stand-in efw for the Windows preview tests (preview-addon-win.test.ts, the window case of e2e-headless.test.ts), built with
+// A stand-in efw for the Windows preview tests (preview-addon-win.test.ts), built with
 // MSVC by them.
 //   preview-fake-efw --agentic-complex-preview-rendezvous <pipe>: opens the pipe as efw does (every 0.5 s while it is busy), says
 //     hello with the LUID of the first hardware adapter, on which it makes its D3D11 device, and prints `hello <luid>`. Each load

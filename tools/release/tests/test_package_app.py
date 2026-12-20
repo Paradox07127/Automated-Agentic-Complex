@@ -1,7 +1,4 @@
 import contextlib
-import ctypes
-import hashlib
-import importlib.util
 import io
 import json
 import os
@@ -16,17 +13,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from package_app import stage
-import build_components
-import component_manifest
 import package_app
-import release
-import source_fingerprint
-from source_fingerprint import CONTENT_SOURCES, shipping_path
 from test_harness_runtime import prepared_fixture
 from test_build_components import fake_breeze, fake_gsv, fake_meshoptimizer_license
-
-sys.path.insert(0, str(package_app.ROOT / 'agent/agentd/tests'))
-import character_library
+from test_package_windows import card_table_inputs, check_card_table
 
 
 def synthetic_fbx_tool(directory):
@@ -58,248 +48,113 @@ def electron_fields(test, directory):
 
 class SingleAppStageTests(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.object(package_app, 'sign_payload', create=True))
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        self.sign = self.enterContext(patch.object(package_app, 'sign_payload', create=True))
         self.enterContext(patch.object(package_app, 'strip_local_symbols'))
-        fixtures = self.enterContext(tempfile.TemporaryDirectory())
-        fake_gsv(self, fixtures)
-        fake_breeze(self, fixtures)
-        fake_meshoptimizer_license(self, fixtures)
+        fake_gsv(self, self.root)
+        fake_breeze(self, self.root)
+        fake_meshoptimizer_license(self, self.root)
+        binaries = self.root / 'binaries'; binaries.mkdir()
+        (binaries / 'metal-avatar-host').write_bytes(b'synthetic executable'); (binaries / 'metal-avatar-host').chmod(0o755)
+        python = self.root / 'python'; (python / 'bin').mkdir(parents=True)
+        (python / 'bin/python3.12').write_text('#!/bin/sh\nexec "' + sys.executable + '" "$@"\n', encoding='utf-8')
+        (python / 'bin/python3.12').chmod(0o751)
+        (python / 'bin/python3').symlink_to('python3.12')
+        (python / 'lib/python3.12').mkdir(parents=True)
+        web = self.root / 'web'
+        web.mkdir()
+        for page in ('main.html', 'stack.html'):
+            (web / page).write_text('synthetic web', encoding='utf-8')
+        art = self.root / 'art'; (art / 'brand').mkdir(parents=True)
+        (art / 'brand/AppIcon.icns').write_bytes(b'icon')
+        (art / 'art-manifest.json').write_text(json.dumps(dict(files=[
+            dict(file='brand/AppIcon.icns', sha256=package_app.digest(art / 'brand/AppIcon.icns'))])), encoding='utf-8')
+        # The app ships no characters: an empty directory is a library without characters.
+        library = self.root / 'library'; library.mkdir()
+        self.args = SimpleNamespace(output=self.root / 'out',
+            library=library,
+            python=python, harness_runtime=prepared_fixture(self.root / 'harness'),
+            host=binaries / 'metal-avatar-host', build_version='20261106.5', web_dist=web, ui_art=art,
+            fbx_tool=synthetic_fbx_tool(binaries), lzfse_lib=synthetic_lzfse_lib(binaries), **electron_fields(self, binaries))
+        self.contents = self.args.output / 'Agentic Complex.app/Contents'
+        self.resources = self.contents / 'Resources'
+        self.components = self.resources / 'components'
 
-    def test_stage_keeps_identity_and_embeds_every_runtime(self):
-        library = Path(__file__).resolve().parents[3] / 'protocol/character-library/fixtures/library'
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            binaries = root / 'binaries'; binaries.mkdir()
-            (binaries / 'metal-avatar-host').write_bytes(b'synthetic executable')
-            fbx_tool = synthetic_fbx_tool(binaries)
-            runtime = root / 'python'; (runtime / 'bin').mkdir(parents=True)
-            (runtime / 'bin/python3').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n', encoding='utf-8'); (runtime / 'lib/python3.12').mkdir(parents=True, exist_ok=True)
-            (runtime / 'bin/python3').chmod(0o755)
-            web = root / 'web-dist'; (web / 'assets').mkdir(parents=True)
-            for name in ['main.html', 'stack.html', 'assets/main.js']:
-                (web / name).write_text('synthetic ' + name, encoding='utf-8')
-            harness = prepared_fixture(root / 'harness')
-            with contextlib.redirect_stdout(io.StringIO()):
-                out = root / 'out'
-                args = SimpleNamespace(output=out, library=library, python=runtime,
-                    harness_runtime=harness,
-                    host=binaries / 'metal-avatar-host', build_version='1', web_dist=web, fbx_tool=fbx_tool, lzfse_lib=synthetic_lzfse_lib(binaries),
-                    **electron_fields(self, binaries))
-                stage(args)
-                app = out / 'Agentic Complex.app'
-                info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
-                self.assertEqual(info['CFBundleName'], 'Agentic Complex')
-                self.assertEqual(info['CFBundleIdentifier'], 'local.agenticcomplex.companion')
-                self.assertNotIn('CFBundleIconFile', info)
-                self.assertEqual(sorted(p.name for p in (app / 'Contents/MacOS').iterdir()),
-                                 ['AgenticComplex', 'AgenticComplexMetalAvatar', 'ac-helper'])
-                self.assertEqual(sorted(p.name for p in app.rglob('*.app')), sorted(name + '.app' for name in ELECTRON_HELPERS))
-                resources = app / 'Contents/Resources'
-                components = resources / 'components'
-                service = components / 'agentd/payload'
-                runtime_payload = components / 'runtime.python/payload'
-                pi = components / 'harness.pi/payload'
-                web_payload = components / 'web-ui/payload'
-                self.assertTrue((service / 'agentd/server.py').is_file())
-                self.assertTrue((service / 'agentd/character_agent/harness/pi_runner.mjs').is_file())
-                self.assertTrue((service / 'agentd_launcher.py').is_file())
-                self.assertTrue((pi / 'node/bin/node').is_file())
-                self.assertTrue((pi / 'licenses/Node-LICENSE').is_file())
-                self.assertEqual((runtime_payload / 'licenses/numpy/LICENSE.txt').read_text(encoding='utf-8'), 'synthetic numpy notice')
-                self.assertTrue((service / 'content/import_vmd.py').is_file())
-                self.assertTrue((service / 'content/mmd/rotation.py').is_file())
-                self.assertFalse((components / 'harness.claude').exists())
-                self.assertFalse((components / 'harness.codex').exists())
-                self.assertTrue((pi / 'pi-runtime/node_modules/@earendil-works/pi-coding-agent/package.json').is_file())
-                receipt = json.loads((out / 'staging-manifest.json').read_text(encoding='utf-8'))
-                self.assertEqual(receipt['personal_agent_runtime']['node_version'], '24.22.1')
-                source_document = json.loads((out / 'source-manifest.json').read_text(encoding='utf-8'))
-                self.assertEqual(source_fingerprint.compute(package_app.ROOT)[1], source_document['fingerprint'])
-                source_manifest = source_document['files']
-                self.assertIn('agent/agentd/character_agent/harness/pi_runner.mjs', source_manifest)
-                self.assertIn('agent/agentd/requirements-character-agent.lock', source_manifest)
-                self.assertIn('app/packaging/requirements-content.lock', source_manifest)
-                for relative in CONTENT_SOURCES + ('characters/agentic_complex_build/mmd/rotation.py',):
-                    self.assertIn(relative, source_manifest)
-                self.assertTrue((web_payload / 'ui/main.html').is_file())
-                self.assertTrue((web_payload / 'ui/stack.html').is_file())
-                self.assertEqual((web_payload / 'ui-bridge/routes.json').read_bytes(),
-                                 (package_app.ROOT / 'protocol/ui-bridge/routes.json').read_bytes())
-                self.assertRegex(receipt['ui_sha256'], r'^[0-9a-f]{64}$')
-                self.assertIn('protocol/ui-bridge/routes.json', source_manifest)
-                self.assertIn('web/src/main.tsx', source_manifest)
-                self.assertIn('web/src/design/tokens.json', source_manifest)
-                self.assertIn('web/package-lock.json', source_manifest)
-                self.assertFalse([p for p in source_manifest if '/node_modules/' in p])
-                self.assertFalse((resources / 'characters').exists())
-                manifest = json.loads((resources / 'distribution.json').read_text(encoding='utf-8'))
-                self.assertEqual(manifest['schema'], 'endfield-distribution/v3')
-                self.assertEqual(manifest['layout'], 'portable')
-                self.assertEqual(manifest['defaultCharacter'], 'fixture')
-                host = json.loads((components / 'host/component.json').read_text(encoding='utf-8'))
-                self.assertNotIn('Resources/AppIcon.icns', host['placed'])
-                self.assertEqual([p.name for p in out.iterdir() if p.suffix != '.json'], ['Agentic Complex.app'])
+    def test_the_staged_app_has_its_runtime_and_can_start_without_characters(self):
+        self.sign.side_effect = lambda payload: (payload / 'signed').write_bytes(b'synthetic signature')
+        self.args.props, self.args.game_ui = card_table_inputs(self.root)
+        stage(self.args)
+        check_card_table(self, self.components)
+        info = plistlib.loads((self.contents / 'Info.plist').read_bytes())
+        self.assertEqual(info['CFBundleIdentifier'], 'local.agenticcomplex.companion')
+        for binary in (info['CFBundleExecutable'], 'AgenticComplexMetalAvatar', 'ac-helper'):
+            self.assertTrue(os.access(self.contents / 'MacOS' / binary, os.X_OK), binary)
+        for lang in ('en', 'ja', 'zh_CN', 'zh_TW'):
+            prompt = plistlib.loads((self.resources / f'{lang}.lproj/InfoPlist.strings').read_bytes())
+            for key in ('NSMicrophoneUsageDescription', 'NSSpeechRecognitionUsageDescription', 'NSAppleEventsUsageDescription'):
+                self.assertTrue(info[key] and prompt[key], (lang, key))
+        # The updater omits empty directories. A missing placed directory would make the updated host unusable.
+        self.assertFalse([p for p in self.contents.rglob('*') if p.is_dir() and not p.is_symlink() and not any(p.iterdir())])
+        framework = 'Frameworks/Electron Framework.framework/Electron Framework'
+        self.assertEqual((self.contents / framework).read_bytes(), b'fused')
+        self.assertEqual((self.args.electron_app / 'Contents' / framework).read_bytes(), b'synthetic library')
+        app = self.resources / 'app'
+        entry = json.loads((app / 'package.json').read_text(encoding='utf-8'))['main']
+        for path in (entry, 'dist/preload.cjs', 'dist/native/preview.node',
+                     'node_modules/velopack/lib/native/velopack_nodeffi_osx.node'):
+            self.assertTrue((app / path).is_file(), path)
 
-    def test_ui_art_is_shipped_inside_the_hashed_ui_tree(self):
-        library = Path(__file__).resolve().parents[3] / 'protocol/character-library/fixtures/library'
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            binaries = root / 'binaries'; binaries.mkdir()
-            (binaries / 'metal-avatar-host').write_bytes(b'synthetic executable')
-            fbx_tool = synthetic_fbx_tool(binaries)
-            runtime = root / 'python'; (runtime / 'bin').mkdir(parents=True)
-            (runtime / 'bin/python3').write_text('#!/bin/sh\nprintf "3.12.99\\n"\n', encoding='utf-8'); (runtime / 'lib/python3.12').mkdir(parents=True, exist_ok=True)
-            (runtime / 'bin/python3').chmod(0o755)
-            web = root / 'web-dist'; web.mkdir()
-            for name in ['main.html', 'stack.html']:
-                (web / name).write_text('synthetic ' + name, encoding='utf-8')
-            props = root / 'built.acchar'; props.write_bytes(b'props zip')
-            art = root / 'art'
-            files = {'pages/overview/complete-halo.png': b'halo', 'common/contour.png': b'contour', 'brand/AppIcon.icns': b'icns'}
-            for name, data in files.items():
-                (art / name).parent.mkdir(parents=True, exist_ok=True); (art / name).write_bytes(data)
-            manifest = dict(schema='endfield-ui-art/v1', files=[dict(key=name[:-4], file=name, sha256=package_app.digest(art / name))
-                                                               for name in files])
-            (art / 'art-manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
-            args = SimpleNamespace(output=root / 'out', library=library, python=runtime,
-                harness_runtime=prepared_fixture(root / 'harness'),
-                host=binaries / 'metal-avatar-host', build_version='1', web_dist=web, ui_art=art, fbx_tool=fbx_tool,
-                lzfse_lib=synthetic_lzfse_lib(binaries), props=props,
-                **electron_fields(self, binaries))
-            with contextlib.redirect_stdout(io.StringIO()), \
-                 patch.object(source_fingerprint, 'compute', return_value=({'x': 'y'}, 'sentinel')) as compute:
-                stage(args)
-            compute.assert_called_once_with(package_app.ROOT)
-            source_document = json.loads((args.output / 'source-manifest.json').read_text(encoding='utf-8'))
-            self.assertEqual((source_document['files'], source_document['fingerprint']), ({'x': 'y'}, 'sentinel'))
-            ui = args.output / 'Agentic Complex.app/Contents/Resources/components/web-ui/payload/ui'
-            for name, data in files.items():
-                self.assertEqual((ui / 'art' / name).read_bytes(), data)
-            shipped = {p.relative_to(ui).as_posix(): package_app.digest(p) for p in sorted(ui.rglob('*')) if p.is_file()}
-            self.assertIn('art/pages/overview/complete-halo.png', shipped)
-            receipt = json.loads((args.output / 'staging-manifest.json').read_text(encoding='utf-8'))
-            self.assertEqual(receipt['ui_sha256'], component_manifest.tree_sha256(ui))
-            self.assertEqual(receipt['ui_art'], dict(files=3, manifest_sha256=package_app.digest(art / 'art-manifest.json')))
-            contents = args.output / 'Agentic Complex.app/Contents'
-            self.assertEqual((contents / 'Resources/AppIcon.icns').read_bytes(), b'icns')
-            self.assertEqual((contents / 'Resources/components/props.cardtable/payload/cardtable.acchar').read_bytes(), b'props zip')
-            self.assertEqual(plistlib.loads((contents / 'Info.plist').read_bytes())['CFBundleIconFile'], 'AppIcon')
-            self.assertEqual(plistlib.loads((contents / 'Info.plist').read_bytes())['AgenticComplexBuildFingerprint'], 'sentinel')
+        for component in ('runtime.python', 'agentd', 'harness.pi', 'voice.gsv', 'voice.breeze', 'web-ui'):
+            with self.subTest(component=component):
+                folder = self.components / component
+                doc = json.loads((folder / 'component.json').read_text(encoding='utf-8'))
+                payload = folder / 'payload'
+                self.assertTrue((payload / 'signed').is_file())
+                for path in doc['entrypoints'].values():
+                    self.assertTrue((payload / path).is_file(), (component, path))
+        for path in ('agentd/payload/browser/native_host.py', 'agentd/payload/browser/extension-origin',
+                     'web-ui/payload/ui/stack.html', 'web-ui/payload/ui-bridge/routes.json'):
+            self.assertTrue((self.components / path).is_file(), path)
 
-    def test_importer_sources_ship_and_other_pipeline_tools_do_not(self):
-        for relative in CONTENT_SOURCES + ('characters/agentic_complex_build/mmd/rotation.py',
-                                           'characters/agentic_complex_build/motion_import/take.py'):
-            self.assertTrue(shipping_path(relative), relative)
-        self.assertFalse(shipping_path('characters/agentic_complex_build/assemble.py'))
-        self.assertFalse(shipping_path('characters/agentic_complex_build/__init__.py'))
+        lock = json.loads((self.resources / 'composition.lock.json').read_text(encoding='utf-8'))
+        self.assertFalse([ref['id'] for ref in lock['components'] if ref['id'].startswith('characters.')])
+        distribution = json.loads((self.resources / 'distribution.json').read_text(encoding='utf-8'))
+        self.assertIsNone(distribution['defaultCharacter'])
+        python = self.components / 'runtime.python'
+        agentd = self.components / 'agentd'
+        python_entry = json.loads((python / 'component.json').read_text(encoding='utf-8'))['entrypoints']['python']
+        tool_entry = json.loads((agentd / 'component.json').read_text(encoding='utf-8'))['entrypoints']['character_tool']
+        composed = self.root / 'composed'
+        result = subprocess.run([str(python / 'payload' / python_entry), str(agentd / 'payload' / tool_entry), 'compose',
+                                 '--output', str(composed)], capture_output=True, text=True, encoding='utf-8', errors='replace')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(distribution['buildVersion'], self.args.build_version)
+        self.assertEqual(json.loads((composed / 'current.json').read_text(encoding='utf-8'))['characters'], [])
 
-    def test_staged_content_imports_the_importer_without_the_repo(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            content = build_components.stage_content(Path(tmp) / 'runtime/content')
-            # Without numpy the probe stubs it, which still proves the importer's import closure; the artifact smoke imports real numpy.
-            probe = '\n'.join([
-                'import importlib, importlib.util, json, sys, types',
-                'sys.path[:0] = sys.argv[1:4]',
-                'names = ["native_bundle", "content.import_vmd"]',
-                'if importlib.util.find_spec("numpy"): names += ["content.mmd.retarget", "content.mmd.rig_math", "content.mmd.reference",',
-                '    "content.live_motion", "content.mocap_retarget"]',
-                'else: sys.modules["numpy"] = types.ModuleType("numpy")',
-                'for name in names: importlib.import_module(name)',
-                'print(json.dumps({k: m.__file__ for k, m in sys.modules.items() if getattr(m, "__file__", None)}))'])
-            run = subprocess.run([sys.executable, '-I', '-B', '-c', probe, tmp + '/runtime', str(content),
-                                  str(package_app.ROOT / 'agent/agentd')], capture_output=True, text=True, encoding='utf-8', errors='replace')
-            self.assertEqual(run.returncode, 0, run.stderr)
-            files = json.loads(run.stdout)
-            self.assertTrue(Path(files['content.import_vmd']).is_relative_to(content))
-            self.assertEqual(Path(files['native_bundle']), content / 'native_bundle.py')
-            self.assertEqual(Path(files['character_library']), package_app.ROOT / 'agent/agentd/character_library.py')
-            self.assertFalse([f for f in files.values() if Path(f).is_relative_to(package_app.ROOT / 'pipeline')])
-
-    def test_staged_motion_import_imports_under_the_content_name(self):
-        if importlib.util.find_spec('numpy') is None: self.skipTest('numpy is not installed')
-        with tempfile.TemporaryDirectory() as tmp:
-            runtime = Path(tmp) / 'runtime'
-            content = build_components.stage_content(runtime / 'content')
-            names = [p.stem for p in (content / 'motion_import').glob('*.py') if p.stem != '__init__']
-            self.assertIn('take', names)
-            # Same import roots as motion_tool.importer() in the app.
-            code = '\n'.join([
-                'import importlib, sys',
-                'sys.path[:0] = sys.argv[1:4]',
-                'for name in sys.argv[4:]: importlib.import_module("content.motion_import." + name)',
-                'print("ok")'])
-            run = subprocess.run([sys.executable, '-I', '-c', code, str(runtime), str(content),
-                                  str(package_app.ROOT / 'agent/agentd')] + names, capture_output=True, text=True, encoding='utf-8', errors='replace')
-            self.assertEqual(run.returncode, 0, run.stderr)
-            self.assertEqual(run.stdout.splitlines()[-1], 'ok')
-
-    def test_native_tool_sources_ship_and_enter_the_fingerprint(self):
-        files = source_fingerprint.source_files(package_app.ROOT)
-        for name in ('build.sh', 'fbx_motion.c', 'ufbx.c', 'ufbx.h', 'build_music.bat', 'music_decode.cpp', 'build_lzfse.sh',
-                     'build_lzfse.bat', 'lzfse/lzfse_decode.c', 'lzfse/LICENSE'):
-            relative = 'characters/agentic_complex_build/motion_import/native/' + name
-            self.assertTrue(shipping_path(relative), relative)
-            self.assertIn(relative, files)
-
-    def test_stage_fbx_tool_copies_an_executable_and_the_ufbx_license(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            service = Path(tmp) / 'payload'; service.mkdir()
-            build_components.stage_fbx_tool(synthetic_fbx_tool(tmp), service)
-            tool = service / 'tools/fbx-motion'
-            self.assertTrue(tool.is_file())
-            self.assertTrue(os.access(tool, os.X_OK))
-            self.assertEqual((service / 'licenses/ufbx').read_bytes(), (package_app.ROOT /
-                'characters/agentic_complex_build/motion_import/native/UFBX-LICENSE').read_bytes())
-
-    def test_stage_lzfse_lib_copies_the_library_and_the_lzfse_license(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            service = Path(tmp) / 'payload'; service.mkdir()
-            build_components.stage_fbx_tool(synthetic_fbx_tool(tmp), service)
-            build_components.stage_lzfse_lib(synthetic_lzfse_lib(tmp), service, 'liblzfse-decode.dylib')
-            self.assertEqual((service / 'tools/liblzfse-decode.dylib').read_bytes(), b'synthetic library')
-            self.assertEqual((service / 'licenses/lzfse').read_bytes(), (package_app.ROOT /
-                'characters/agentic_complex_build/motion_import/native/lzfse/LICENSE').read_bytes())
-
-    def test_motion_tool_names_the_shipped_or_the_dev_fbx_tool(self):
-        sys.path.insert(0, str(package_app.ROOT / 'agent/agentd'))
-        import motion_tool
-        sha = hashlib.sha256()
-        for name in ('build.sh', 'fbx_motion.c', 'ufbx.c', 'ufbx.h'):
-            sha.update((package_app.ROOT / 'characters/agentic_complex_build/motion_import/native' / name).read_bytes())
-        dev = package_app.ROOT / 'characters/.build/fbx-motion' / sha.hexdigest()[:16] / 'fbx-motion'
-        with tempfile.TemporaryDirectory() as tmp:
-            app = Path(tmp) / 'payload'; (app / 'content').mkdir(parents=True); (app / 'content/import_vmd.py').write_text('', encoding='utf-8')
-            for agentd, expected in ((motion_tool.AGENTD, dev), (app / 'agentd', app / 'tools/fbx-motion')):
-                with self.subTest(agentd=agentd), patch.dict(os.environ), patch.object(sys, 'path', list(sys.path)), \
-                        patch.object(motion_tool, 'AGENTD', agentd):
-                    os.environ.pop('AAC_FBX_TOOL', None)
-                    motion_tool.importer.cache_clear()
-                    motion_tool.importer()
-                    self.assertEqual(os.environ['AAC_FBX_TOOL'], str(expected))
-            with patch.dict(os.environ, {'AAC_FBX_TOOL': '/elsewhere/fbx-motion'}), patch.object(sys, 'path', list(sys.path)):
-                motion_tool.importer.cache_clear()
-                motion_tool.importer()
-                self.assertEqual(os.environ['AAC_FBX_TOOL'], '/elsewhere/fbx-motion')
-
-    def test_motion_tool_names_the_shipped_lzfse_lib_and_a_checkout_builds_its_own(self):
-        sys.path.insert(0, str(package_app.ROOT / 'agent/agentd'))
-        sys.path.insert(0, str(package_app.ROOT / 'characters'))
-        import motion_tool
-        from agentic_complex_build import keys_v2
-        self.assertTrue(ctypes.CDLL(str(keys_v2.dev_library())).lzfse_decode_buffer)
-        with tempfile.TemporaryDirectory() as tmp:
-            app = Path(tmp) / 'payload'; (app / 'content').mkdir(parents=True); (app / 'content/import_vmd.py').write_text('', encoding='utf-8')
-            for agentd, expected in ((motion_tool.AGENTD, None), (app / 'agentd', str(app / 'tools/liblzfse-decode.dylib'))):
-                with self.subTest(agentd=agentd), patch.dict(os.environ), patch.object(sys, 'path', list(sys.path)), \
-                        patch.object(motion_tool, 'AGENTD', agentd):
-                    os.environ.pop('AAC_LZFSE_LIB', None)
-                    motion_tool.importer.cache_clear()
-                    motion_tool.importer()
-                    self.assertEqual(os.environ.get('AAC_LZFSE_LIB'), expected)
-            with patch.dict(os.environ, {'AAC_LZFSE_LIB': '/elsewhere/liblzfse-decode.dylib'}), patch.object(sys, 'path', list(sys.path)):
-                motion_tool.importer.cache_clear()
-                motion_tool.importer()
-                self.assertEqual(os.environ['AAC_LZFSE_LIB'], '/elsewhere/liblzfse-decode.dylib')
+        # Load the staged importers with the same roots as motion_tool, without a checkout on sys.path.
+        payload = agentd / 'payload'
+        probe = """
+import importlib
+import importlib.util
+from pathlib import Path
+import sys
+import types
+root = Path(sys.argv[1]).resolve()
+sys.path[:0] = [str(root), str(root / 'content'), str(root / 'agentd')]
+names = ['native_bundle', 'content.import_vmd', 'character_library']
+if importlib.util.find_spec('numpy'):
+    names += ['content.mmd.retarget', 'content.live_motion', 'content.mocap_retarget', 'content.motion_import.take']
+else:
+    sys.modules['numpy'] = types.ModuleType('numpy')
+for name in names:
+    module = importlib.import_module(name)
+    if not Path(module.__file__).resolve().is_relative_to(root):
+        raise RuntimeError(module.__file__)
+"""
+        run = subprocess.run([str(python / 'payload' / python_entry), '-I', '-B', '-c', probe, str(payload)],
+                             cwd=self.root, capture_output=True, encoding='utf-8', errors='replace')
+        self.assertEqual(run.returncode, 0, run.stderr)
 
 
 ELECTRON_ID = 'com.github.Electron'

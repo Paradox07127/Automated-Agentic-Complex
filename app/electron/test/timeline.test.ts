@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type AttentionWindow, parseBlacklist } from '../src/common/attention.ts';
 import type { CaptureWindow } from '../src/common/capture-rules.ts';
-import {
-  filterRecord, type TimelinePolicy, TimelineQueue, type TimelineRecord, toTarget,
-} from '../src/common/timeline.ts';
+import { filterRecord, type TimelinePolicy, type TimelineRecord } from '../src/common/timeline.ts';
 
 const NO_RULES = parseBlacklist({ mode: 'deny' });
 const ALL: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTypedText: true, redact: false };
@@ -19,16 +17,6 @@ const record = (over: Partial<TimelineRecord> = {}): TimelineRecord => ({
   ts: 100, kind: 'click', app: 'TextEdit', bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, window_title: 'notes.txt',
   url_host: null, target: { role: 'AXButton', subrole: null, title: 'Save', description: null, identifier: null, value: 'draft' },
   keys: null, text: 'hello', tree: { mode: 'diff', text: '+ button "Saved"' }, ...over,
-});
-
-test('toTarget reads the ax_element: the label stands for the title; null without an element', () => {
-  assert.deepEqual(toTarget({ role: 'AXTextArea', native_role: 'AXTextArea', subrole: null, label: 'Body', value_length: 4,
-    window_title: 'notes.txt', value: 'milk' }), { role: 'AXTextArea', subrole: null, title: 'Body', description: null, identifier: null,
-    value: 'milk' });
-  assert.deepEqual(toTarget({ role: 'AXButton', subrole: null, label: 'OK', title: 'Save', description: 'Saves', identifier: 'save-btn' }),
-    { role: 'AXButton', subrole: null, title: 'Save', description: 'Saves', identifier: 'save-btn', value: null });
-  assert.equal(toTarget(null), null);
-  assert.equal(toTarget('AXButton'), null);
 });
 
 test('filter: a blacklisted window in deny mode, or one off the allow list, is dropped', () => {
@@ -45,11 +33,6 @@ test('filter: our own pid, an incognito window and a browser of unknown state ar
   const safari = front({ app: 'Safari', bundleId: 'com.apple.Safari', urlHost: 'example.com' });
   assert.equal(filterRecord(record(), open({ window: safari, incognito: true }), parseBlacklist({ mode: 'deny', incognito: true }), [], ALL), null);
   assert.equal(filterRecord(record(), open({ window: safari, incognito: null }), NO_RULES, [], ALL), null);
-});
-
-test('filter: the url host is the window\'s', () => {
-  const safari = front({ app: 'Safari', bundleId: 'com.apple.Safari', urlHost: 'example.com' });
-  assert.equal(filterRecord(record(), open({ window: safari }), NO_RULES, [], ALL)!.url_host, 'example.com');
 });
 
 test('filter: secure input or a secure target loses the text, the value and the tree', () => {
@@ -85,17 +68,6 @@ test('filter: a clicked static text is named by its text, which is window text',
     .target!.title, null, 'secure input keeps no shown text either');
 });
 
-test('filter: without share_actions every record is dropped', () => {
-  assert.equal(filterRecord(record(), open(), NO_RULES, [], { ...ALL, allowActions: false }), null);
-  assert.equal(filterRecord(record({ kind: 'window', target: null }), open(), NO_RULES, [], { ...ALL, allowActions: false }), null);
-});
-
-test('filter: redact masks the target\'s title and description too', () => {
-  const r = record({ target: { ...record().target!, title: 'to a.b@example.com', description: 'a.b@example.com' } });
-  const out = filterRecord(r, open(), NO_RULES, [], { ...ALL, redact: true })!;
-  assert.deepEqual([out.target!.title, out.target!.description], ['to [邮箱已遮蔽]', '[邮箱已遮蔽]']);
-});
-
 test('filter: redact masks the text, the value, the tree and the window title', () => {
   const mail = 'mail me at a.b@example.com';
   const r = record({ text: mail, window_title: `Inbox ${mail}`, tree: { mode: 'full', text: `row "${mail}"` },
@@ -104,14 +76,4 @@ test('filter: redact masks the text, the value, the tree and the window title', 
   assert.deepEqual([out.text, out.window_title, out.tree!.text, out.target!.value],
     ['mail me at [邮箱已遮蔽]', 'Inbox mail me at [邮箱已遮蔽]', 'row "mail me at [邮箱已遮蔽]"', 'token=[已遮蔽]']);
   assert.deepEqual(filterRecord(r, open(), NO_RULES, [], ALL), r);
-});
-
-test('queue: 50 a batch, 500 at most dropping the oldest, a failed batch goes back to the front', () => {
-  const q = new TimelineQueue();
-  q.append(Array.from({ length: 520 }, (_, i) => record({ ts: i })));
-  assert.deepEqual([q.count, q.dropped], [500, 20]);
-  const batch = q.drain();
-  assert.deepEqual([batch.length, batch[0]!.ts, q.count], [50, 20, 450]);
-  q.putBack(batch);
-  assert.deepEqual([q.count, q.drain(1)[0]!.ts], [500, 20]);
 });

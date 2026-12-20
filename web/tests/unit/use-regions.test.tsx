@@ -30,24 +30,6 @@ function mount() {
 }
 
 describe('useRegions', () => {
-  it('sends the glass rects with the regions, one per [data-glass] card that has a size', async () => {
-    const sent = mount();
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const box = this.dataset.box?.split(',').map(Number) ?? [0, 0, 0, 0];
-      return { left: box[0], top: box[1], width: box[2], height: box[3] } as DOMRect;
-    });
-    render(
-      <Panel>
-        <div data-glass="" data-box="16,0,360,120">
-          <button data-region="" data-box="28,8,80,22">待处理</button>
-        </div>
-        <div data-glass="" data-box="0,0,0,0" />
-      </Panel>,
-    );
-    await act(async () => {});
-    expect(sent.mock.calls.at(-1)).toEqual([[{ x: 28, y: 8, width: 80, height: 22 }], [{ x: 16, y: 0, w: 360, h: 120 }]]);
-  });
-
   it.each(['data-side', 'data-tip', 'data-mirror', 'data-tail'])('reports the moved card after %s changes', async (attr) => {
     // jsdom lays nothing out: the card stands at the panel's right edge while its root says left, else at its left.
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {

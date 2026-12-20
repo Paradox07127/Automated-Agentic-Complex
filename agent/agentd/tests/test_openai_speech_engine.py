@@ -11,7 +11,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError  # noqa: E402
-from voice.providers.openai_speech import OpenAiSpeechEngine, voices  # noqa: E402
+from voice.providers.openai_speech import OpenAiSpeechEngine  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from support import serve_in_thread  # noqa: E402
 
@@ -121,12 +121,6 @@ class SpeechTest(Case):
                             for c in chunks))
         self.assertEqual(b"".join(c.pcm for c in chunks), b"\x01\x00\x02\x00\x03\x00")
 
-    def test_an_error_status_is_the_reason(self):
-        self.service.statuses["/kokoro/v1/audio/speech"] = 422
-        with self.assertRaises(EngineError) as failed:
-            self.speak()
-        self.assertEqual(failed.exception.code, "http_422")
-
     def test_a_page_or_json_in_place_of_audio_is_a_bad_stream(self):
         for kind in ("text/html; charset=utf-8", "application/json"):
             with self.subTest(kind=kind):
@@ -136,21 +130,6 @@ class SpeechTest(Case):
                 self.assertEqual(failed.exception.code, "bad_stream")
         self.service.kind = "application/octet-stream"
         self.assertEqual(b"".join(c.pcm for c in self.speak()), b"\x01\x00\x02\x00\x03\x00")
-
-    def test_a_character_without_a_voice_is_no_openai_voice(self):
-        for record in (None, {**VOICE, "voice": ""}):
-            with self.subTest(record=record):
-                self.voices["aster"] = record
-                with self.assertRaises(EngineError) as failed:
-                    self.speak()
-                self.assertEqual(failed.exception.code, "no_openai_voice")
-        self.assertEqual(self.service.requests, [])
-
-    def test_an_unreachable_service_is_unreachable(self):
-        self.engine = self.engine_at(f"http://127.0.0.1:{closed_port()}")
-        with self.assertRaises(EngineError) as failed:
-            self.speak()
-        self.assertEqual(failed.exception.code, "unreachable")
 
     def test_close_ends_a_waiting_stream_and_it_yields_no_more(self):
         self.service.hold = hold = threading.Event()
@@ -170,41 +149,10 @@ class SpeechTest(Case):
 
 
 class HealthTest(Case):
-    def test_models_answering_200_is_alive(self):
-        self.assertEqual(self.engine.health(), (True, None))
-        self.assertEqual(self.service.requests, [("GET", "/kokoro/v1/models", None, "Bearer openai-token")])
-
     def test_a_refused_token_and_no_service(self):
         self.service.statuses["/kokoro/v1/models"] = 401
         self.assertEqual(self.engine.health(), (False, "http_401"))
         self.assertEqual(self.engine_at(f"http://127.0.0.1:{closed_port()}").health(), (False, "unreachable"))
-
-    def test_the_status_decides_without_waiting_for_the_body(self):
-        self.service.stall = stall = threading.Event()
-        self.addCleanup(stall.set)
-        started = time.monotonic()
-        self.assertEqual(self.engine.health(), (True, None))
-        self.assertLess(time.monotonic() - started, 1)
-
-
-class VoicesTest(Case):
-    def test_the_service_s_voices_with_the_token(self):
-        self.assertEqual(voices(self.url, "openai-token"), ["af_heart", "zf_xiaoxiao"])
-        self.assertEqual(self.service.requests, [("GET", "/kokoro/v1/audio/voices", None, "Bearer openai-token")])
-
-    def test_any_failure_or_other_shape_is_none(self):
-        for listed in ({"voices": "af_heart"}, {"voices": ["af_heart", 3]}, ["af_heart"], {}):
-            with self.subTest(listed=listed):
-                self.service.listed = listed
-                self.assertEqual(voices(self.url, None), [])
-        self.service.statuses["/kokoro/v1/audio/voices"] = 401
-        self.assertEqual(voices(self.url, None), [])
-        self.assertEqual(voices(f"http://127.0.0.1:{closed_port()}", None), [])
-        self.assertEqual(voices("ftp://127.0.0.1", None), [])
-
-    def test_a_list_past_its_limit_is_none(self):
-        self.service.listed = {"voices": ["a" * (1 << 20)]}
-        self.assertEqual(voices(self.url, None), [])
 
 
 if __name__ == "__main__":

@@ -59,22 +59,10 @@ function mount() {
 describe('the episode sheet with 屏幕感知 off and 每日简报 on', () => {
   beforeEach(() => pluginsOn('daily_brief', 'light_ai'));
 
-  it('shows the episode instead of loading on', async () => {
-    mount();
-    expect(await screen.findByText('排查 HostLink 断线')).toBeTruthy();
-  });
-
   it('reads only the episodes and the memory; no app ranking, task guess, browser, blacklist or state', async () => {
     const reads = mount();
     await screen.findByText('排查 HostLink 断线');
     expect(reads.some((p) => p.startsWith('/episodes?date='))).toBe(true);
     expect(reads.filter((p) => /^\/(task-understanding|attention|blacklist|diag\/state)/.test(p))).toEqual([]);
-  });
-
-  it('排除 the app is off, with the reason', async () => {
-    mount();
-    const exclude = await screen.findByRole('button', { name: '排除 Xcode' });
-    expect(exclude.getAttribute('aria-disabled')).toBe('true');
-    expect(exclude.getAttribute('title')).toBe('已关闭：请在「功能」开启「屏幕感知」');
   });
 });

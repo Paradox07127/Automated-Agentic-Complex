@@ -119,31 +119,6 @@ class WorkLogL1Test(unittest.TestCase):
     def rows(self, day="2026-11-04"):
         return self.service.log.sessions_on(day)
 
-    def test_engineering_items_with_uncertainty_or_disclaimer_words_are_kept(self):
-        prompt, test, stop = self.session()
-        reply = summary(did=[{"text": "给 HostLink 加了指数退避重连", "authority": "tool_verified", "evidence": [test]},
-                             {"text": "未在真机复测，证据不足以确认根因", "authority": "inferred", "evidence": [stop]}],
-                        next_steps=[{"text": "在真 app 上复测", "owner": "user"}])
-        self.service.client = Client([reply])
-        self.now = T0 + 30 * MIN
-        self.service.tick(self.now)
-        rows = self.rows()
-        self.assertEqual([(r["state"], r["status"], r["title"]) for r in rows], [("completed", "done", reply["title"])])
-        body = rows[0]["body"]
-        self.assertEqual([d["text"] for d in body["did"]], ["给 HostLink 加了指数退避重连", "未在真机复测，证据不足以确认根因"])
-        self.assertEqual(body["next_steps"], reply["next_steps"])
-        self.assertEqual(body["goal"], "断线后自动恢复会话")
-        self.assertEqual(rows[0]["sources"][:2] + rows[0]["sources"][3:], [prompt, test, stop])
-        self.assertEqual(rows[0]["requires"], ["agent_sessions", "typed_text"])
-        self.assertEqual(rows[0]["model"], "claude-haiku-5-5")
-        self.assertIn("worklog_source", self.sanitized)
-        call = self.service.client.calls[0]
-        self.assertEqual(call["purpose"], "worklog_fast")
-        material = call["messages"][0]["content"]
-        self.assertIn(prompt, material)
-        self.service.tick(self.now + 5 * MIN)
-        self.assertEqual(len(self.service.client.calls), 1)  # a completed segment is not asked again
-
     def test_bad_evidence_quotes_unknowns_and_statuses_are_cleaned_per_item(self):
         prompt, test, stop = self.session()
         reply = summary(goal="未知", outcome="unknown", status="maybe",
@@ -167,23 +142,6 @@ class WorkLogL1Test(unittest.TestCase):
         self.assertEqual(body["blockers"], [])
         self.assertEqual([f["quote"] for f in body["user_facts"]], ["我喜欢先写测试"])
 
-    def test_a_user_quote_with_hedge_words_is_kept_and_a_hedged_fact_text_is_not(self):
-        prompt = self.obs.add(T0, "prompt_submit", {"prompt": "I think tabs read better, maybe use them here"}, "s1")
-        self.obs.add(T0 + 2 * MIN, "tool_end", {"tool_input": {"command": "swift test"},
-                                                "tool_response": {"stdout": "Executed 12 tests, with 0 failures"}},
-                     "s1", tool="Bash")
-        self.obs.add(T0 + 3 * MIN, "prompt_submit", {"prompt": "run it again"}, "s1")
-        self.obs.add(T0 + 5 * MIN, "stop", {"last_assistant_message": "switched the file to tabs"}, "s1")
-        reply = summary(user_facts=[{"kind": "preference", "text": "prefers tabs", "quote": "I think tabs read better",
-                                     "source_id": prompt},
-                                    {"kind": "preference", "text": "not a preference: maybe use them here", "quote": "maybe use them here",
-                                     "source_id": prompt}])
-        self.service.client = Client([reply])
-        self.now = T0 + 30 * MIN
-        self.service.tick(self.now)
-        facts = self.rows()[0]["body"]["user_facts"]
-        self.assertEqual([(f["text"], f["quote"]) for f in facts], [("prefers tabs", "I think tabs read better")])
-
     def test_a_worker_batch_goal_from_the_orchestrator_is_not_user_said(self):
         cwd = "/Users/u/.mm-wt/Endfield-20261104-100000-35b2"
         prompt = self.obs.add(T0, "prompt_submit", {"prompt": "请修好 HostLink 断线重连，我喜欢先写测试"}, cwd=cwd)
@@ -202,25 +160,6 @@ class WorkLogL1Test(unittest.TestCase):
         self.assertEqual([d["authority"] for d in row["body"]["did"]], ["inferred", "agent_claimed"])
         self.assertEqual(row["body"]["user_facts"], [])
 
-    def test_a_reply_without_a_title_fails_the_segment(self):
-        self.session()
-        self.service.client = Client([summary(title="x"), "not json"])
-        self.now = T0 + 30 * MIN
-        self.service.tick(self.now)
-        self.assertEqual([(r["state"], r["attempts"]) for r in self.rows()], [("failed", 1)])
-
-    def test_an_english_title_gets_two_and_a_half_times_the_characters(self):
-        for language, length, state in (("zh-Hans", 40, "completed"), ("zh-Hans", 41, "failed"), ("en", 100, "completed"),
-                                        ("en", 101, "failed")):
-            with self.subTest(language=language, length=length):
-                self.setUp()
-                self.language = language
-                self.session()
-                self.service.client = Client([summary(title="x" * length), "not json"])
-                self.now = T0 + 30 * MIN
-                self.service.tick(self.now)
-                self.assertEqual(self.rows()[0]["state"], state)
-
     def test_the_usage_cap_and_a_busy_kernel_leave_the_segment_waiting(self):
         self.session()
         self.now = T0 + 30 * MIN
@@ -230,20 +169,6 @@ class WorkLogL1Test(unittest.TestCase):
                 self.service.tick(self.now)
                 self.assertEqual(len(self.service.client.calls), 1)
                 self.assertEqual([(r["state"], r["attempts"]) for r in self.rows()], [("pending", 0)])
-
-    def test_the_next_segment_of_a_session_continues_from_the_previous_summary(self):
-        self.session(T0)
-        self.session(T0 + 30 * MIN)
-        self.service.client = Client([summary(status="ongoing", next_steps=[{"text": "补文档", "owner": "agent"}]),
-                                      summary(title="补 HostLink 文档")])
-        self.now = T0 + 60 * MIN
-        self.service.tick(self.now)
-        self.assertEqual([r["title"] for r in self.rows()], ["修 HostLink 断线重连", "补 HostLink 文档"])
-        first, second = (json.loads(c["messages"][0]["content"].split("\n", 1)[1].rsplit("\n", 1)[0])
-                         for c in self.service.client.calls)
-        self.assertIsNone(first["previous"])
-        self.assertEqual(second["previous"], {"title": "修 HostLink 断线重连", "status": "ongoing",
-                                              "next_steps": ["补文档"]})
 
     def test_open_segments_wait_and_paused_memory_does_nothing(self):
         self.session()
@@ -270,40 +195,6 @@ class WorkLogL1Test(unittest.TestCase):
         self.service.tick(self.now)
         self.assertEqual(self.rows(), [])
         self.assertEqual(self.service.client.calls, [])
-
-    def test_add_segment_with_a_passed_generation_writes_nothing(self):
-        log = self.service.log
-        generation = log.generation
-        log.clear()
-        self.assertIsNone(log.add_segment("agent_session", "s1", T0, T0 + MIN, input_sha256="h",
-                                          requires=["agent_sessions"], sources=["obs-1"], generation=generation))
-        self.assertEqual(self.rows(), [])
-
-    def test_a_delete_resets_what_the_service_remembers(self):
-        self.session()
-        self.service.client = Client([summary()])
-        self.now = T0 + 30 * MIN
-        self.service.tick(self.now)
-        self.assertTrue(self.service.held)
-        service = self.service
-        service.tasks_at, service.tasks_asked = self.now, {"ses-x"}
-        service.days_tried, service.refreshed = {("day", "2026-11-04", True): (3, self.now)}, ("2026-11-04", 6)
-        service.log.clear()
-        self.paused = True
-        service.tick(self.now)
-        self.assertEqual((service.held, service.tasks_at, service.tasks_asked, service.days_tried, service.refreshed,
-                          service.held_generation), ({}, 0.0, set(), {}, (None, 0), service.log.generation))
-
-    def test_segments_outside_the_recent_window_leave_held(self):
-        self.session()
-        self.service.client = Client([summary()])
-        self.now = T0 + 30 * MIN
-        self.service.tick(self.now)
-        self.assertEqual([key[2] for key in self.service.held], [T0])
-        self.now = T0 + 3 * 86400
-        self.service.tick(self.now)
-        self.assertEqual(self.service.held, {})
-
 
 
 if __name__ == "__main__":

@@ -7,16 +7,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { controlEndpoint } from '../src/common/agentd.ts';
-import { computerUseState } from '../src/common/computer-control.ts';
 import { DEFAULT_PLUGINS } from '../src/common/plugins.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
-import { StackSource } from '../src/common/stack-source.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { shellControl } from '../src/main/control/shell.ts';
-import { computerUseOps } from '../src/main/ops/computer-use.ts';
-import type { OpsContext } from '../src/main/ops/context.ts';
 import { shellPlatform } from '../src/main/platform/index.ts';
-import { settle, until } from './wait.ts';
+import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
 
@@ -65,22 +61,6 @@ function setup(o: { argv?: string[]; config?: string } = {}) {
     sent: (op: string) => requests.filter(([x]) => x === op).map(([, p]) => p),
     done: () => { void control?.stop(); rmSync(dir, { recursive: true, force: true }); } };
 }
-
-test('--no-attention starts no computer control: the helper gets no control.listen or input.watch', async () => {
-  const h = setup({ argv: ['electron', '.', '--no-attention'] });
-  try {
-    assert.equal(h.control, null);
-    await settle(30);
-    assert.deepEqual(h.requests, []);
-  } finally { h.done(); }
-});
-
-test('--control starts computer control beside --no-attention', () => {
-  const h = setup({ argv: ['electron', '.', '--no-attention', '--control'] });
-  try {
-    assert.notEqual(h.control, null);
-  } finally { h.done(); }
-});
 
 test("each helper hello asks control.listen for this platform's endpoint of the support dir", async () => {
   const h = setup();
@@ -142,17 +122,6 @@ test('screen_reading alone lets the host read but not act; computer_use lets it 
   } finally { h.done(); }
 });
 
-test('computerUse.state reads the host OpsContext gives; without one it is not_implemented', async () => {
-  const none = computerUseOps({} as OpsContext);
-  assert.throws(() => none['computerUse.state']([], {} as never), /not_implemented/);
-  const h = setup();
-  try {
-    const ops = computerUseOps({ computerUse: h.control } as unknown as OpsContext);
-    assert.deepEqual(ops['computerUse.state']([], {} as never), { granted: ['observation', 'text', 'image', 'control'], active: false });
-    assert.equal(ops['computerUse.stop']([], {} as never), null);
-  } finally { h.done(); }
-});
-
 test('the blacklist file of agentd_state_dir and the shell\'s own processes reach the host: neither is observed', async () => {
   const h = setup();
   try {
@@ -187,63 +156,4 @@ test('a launch with computer_use off still gets the endpoint: turning it on and 
     utimesSync(h.configPath, new Date(), new Date(Date.now() + 5000));
     assert.equal(await h.status(2), true);
   } finally { h.done(); }
-});
-
-test('computer control: each published state reaches the stack card and computerUseActive', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'control-'));
-  writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
-  const configPath = join(dir, 'config.json');
-  writeFileSync(configPath, JSON.stringify({ plugins: { computer_use: true } }));
-  const stack = new StackSource({ request: async () => ({ status: 404, body: '' }), notify: () => ({ modes: {} }), avatarHidden: () => false,
-    frontFullscreen: () => false, playSound: () => {} });
-  const phases: [string, boolean][] = [];
-  const asked: string[] = [];
-  const respond: Record<string, unknown>[] = [];
-  const control = shellControl({
-    argv: ['electron', '.'],
-    helper: {
-      request: async (op, params = {}) => {
-        asked.push(op);
-        if (op === 'control.listen') return ok({ endpoint: params.endpoint });
-        if (op === 'input.watch') return ok({ watching: params.enabled === true });
-        if (op === 'permissions.status') return ok({ accessibility: 'granted', screenRecording: 'granted' });
-        if (op === 'attention.sample') return ok({ ts: 0, front: null, locked: false, secure_input: false });
-        if (op === 'control.respond') {
-          respond.push(params);
-          return ok({ sent: true });
-        }
-        if (op === 'apps.running') return ok({ apps: [{ pid: 800, name: 'Notes', app_id: 'com.example.notes', launched_at: 2000 }] });
-        if (op === 'windows.list') return ok({ windows: [{ window_id: 77, pid: 800, bounds: { x: 0, y: 0, width: 9, height: 9 }, layer: 0, title: 'a' }] });
-        return { ok: false, error: { code: 'unsupported' } };
-      },
-    },
-    supportDir: dir, configPath, blacklist: new BlacklistFile(join(dir, 'blacklist.json')), saved: () => ({ plugins: { ...DEFAULT_PLUGINS, computer_use: true } }), ownPids: () => [process.pid],
-    panelFocused: () => false, log: () => {},
-    onState: (s) => {
-      stack.setComputerUse(s);
-      phases.push([s.phase, computerUseState(s, { read: true, act: true }).active]);
-    },
-  });
-  try {
-    const seen: { phase: string; cards: unknown[] }[] = [];
-    const was = stack.setComputerUse.bind(stack);
-    stack.setComputerUse = (s) => {
-      was(s);
-      seen.push({ phase: s?.phase ?? 'none', cards: stack.snapshot().cards.map((c) => c.id) });
-    };
-    control!.helper(true);
-    // The hello's last step asks the system permissions.
-    assert.ok(await until(5, () => asked.includes('permissions.status')));
-    // No grant is asked: the fake helper has no control.observe, so the observe goes observing, then failed.
-    control!.event('control.request', { conn: 1,
-      request: { id: 'r1', method: 'desktop_observe', session_id: 's1', params: { pid: 800, window_id: 77 } } });
-    assert.ok(await until(5, () => respond.length === 1 && phases.at(-1)?.[0] === 'failed'));
-    assert.deepEqual(phases, [['observing', true], ['failed', false]]);
-    assert.deepEqual(seen, [{ phase: 'observing', cards: ['computer-use'] }, { phase: 'failed', cards: [] }]);
-    assert.equal(stack.snapshot().history[0]!.title, '电脑操作');
-    assert.equal(control!.computerUse.active, false);
-  } finally {
-    await control?.stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
 });

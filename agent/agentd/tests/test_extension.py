@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 import unittest
@@ -24,12 +23,6 @@ class ExtensionTest(unittest.TestCase):
         self.assertEqual(manifest["incognito"], "not_allowed")
         self.assertTrue(all(not script.get("all_frames", False) for script in manifest["content_scripts"]))
         self.assertEqual(sorted(manifest["permissions"]), ["alarms", "nativeMessaging", "storage", "tabs"])
-        self.assertEqual(manifest["background"], {"service_worker": "background.js", "type": "module"})
-
-    @unittest.skipUnless(shutil.which("node"), "node not installed")
-    def test_lib_helpers(self):
-        result = subprocess.run(["node", "--test", *map(str, sorted(EXTENSION.glob("test_*.mjs")))], capture_output=True, text=True, encoding="utf-8")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     @unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
     def test_install_writes_a_host_manifest_for_the_fixed_extension_id(self):

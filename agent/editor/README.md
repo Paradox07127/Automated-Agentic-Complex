@@ -8,6 +8,10 @@ While the settings document is open the extension listens for a one-use request 
 
 This extension has no separate model or API key. If the connection is unavailable, you can still ask for guidance.
 
+## Checking the local connection
+
+`npm test` exercises the ticket and socket with an explicit file notification. It also disconnects during settings reads and edits to check that cancelled requests cannot overwrite a newer session or save a change. Use `npm run test:watcher` to include the operating system’s file notifications and the companion’s four-second response deadline. Both commands use a temporary settings file.
+
 ## Local build
 
 With Node.js and the VS Code extension packaging tool installed, run `npm ci`, `npm test`, then `vsce package` in this folder. In VS Code use **Extensions: Install from VSIX** to select the resulting file. Reload VS Code when prompted. Use the Extensions view to disable or uninstall it.

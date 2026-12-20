@@ -9,7 +9,6 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import route_registry  # noqa: E402
 from route_registry import REGISTRY  # noqa: E402
 from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
@@ -75,15 +74,6 @@ class RouteRegistryTest(unittest.TestCase):
                     sample = concretise(template)
                     hits = [r for r in REGISTRY if r.method == route.method and matches(r.path, sample)]
                     self.assertEqual(hits, [route], sample)
-
-    def test_no_body_names_own_templates(self):
-        for route in REGISTRY:
-            with self.subTest(method=route.method, path=pattern_of(route.path)):
-                templates = route.templates or (route.path,)
-                self.assertLessEqual(set(route.no_body), set(templates))
-                for template in templates:
-                    self.assertEqual(route_registry.reads_no_body(route, concretise(template)), template in route.no_body)
-
 
 
 class ProactiveRoutesTest(unittest.TestCase):

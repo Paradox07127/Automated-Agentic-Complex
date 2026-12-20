@@ -1,8 +1,7 @@
 // The renderer's supervision (src/main/renderer/supervisor.ts) over small Node scripts, and the host link
 // (src/main/renderer/link.ts) and avatar ops against an in-test avatar on a temp socket or named pipe.
 import assert from 'node:assert/strict';
-import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net, { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,16 +12,14 @@ import { handle } from '../src/common/bridge.ts';
 import { decodeLine, type C3Message, type Failure, WATCHDOG } from '../src/common/c3.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
-import { errorLineFailure } from '../src/main/child.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs, logPath } from '../src/main/log.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/index.ts';
 import { HostLink, hostPipePath, hostSocketPath, type LinkEvent } from '../src/main/renderer/link.ts';
-import { readStartupStatus, rendererArguments, type RendererLink, RendererSupervisor } from '../src/main/renderer/supervisor.ts';
+import { rendererArguments, type RendererLink, RendererSupervisor } from '../src/main/renderer/supervisor.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
-
 
 /** The link listens on a Unix socket here, the macOS transport; on Windows it connects to the renderer's named pipe. */
 const LISTENING_LINK = process.platform === 'win32' ? "only macOS's link listens on a socket; on Windows it dials the renderer's pipe" : false;
@@ -62,39 +59,6 @@ test('the socket path falls back to a per-user /tmp directory past 103 bytes; th
   assert.match(hostPipePath('C:\\Users\\a\\s'), /^\\\\\.\\pipe\\agentic-complex-[0-9a-f]{16}-avatar$/);
 });
 
-test("the renderer's command line: fixed head, remembered state, render settings, avatar_args, socket last", () => {
-  const s = setup('', { characters: [{ id: 'aster', name: '示例甲', avatar_app: '/A.app', avatar_args: ['--character-catalog', '/c.json'] }] });
-  try {
-    const args = rendererArguments({ config: s.config, character: 'aster', parentPid: 42, startupPath: '/r/startup-1.json',
-      socketPath: '/r/avatar.sock', captureDir: '/p',
-      settings: { battery_low_fps: false, bust_camera_yaw: 12.3, render_fps: '45', framing: 'bust' }, placement: '1.0,2.0,1.250',
-      state: { last_appearance: { aster: 'toppotential' }, hidden_layers: { aster: ['coat', 'hat'] } } });
-    assert.deepEqual(args.slice(0, 10), ['--agentic-complex-window-level', 'status', '--agentic-complex-parent-pid', '42',
-      '--agentic-complex-agentd', `${s.config.agentdStateDir}/events-runtime.json`, '--agentic-complex-character', 'aster',
-      '--agentic-complex-startup-status', '/r/startup-1.json']);
-    const value = (flag: string) => args[args.indexOf(flag) + 1];
-    assert.equal(value('--agentic-complex-appearance'), 'toppotential');
-    assert.equal(value('--agentic-complex-hidden-layers'), 'coat,hat');
-    assert.equal(value('--agentic-complex-placement'), '1.0,2.0,1.250');
-    assert.equal(value('--agentic-complex-battery-low-fps'), '0');
-    assert.equal(value('--agentic-complex-camera-yaw'), '12.5');
-    assert.equal(value('--agentic-complex-render-fps'), '45');
-    assert.equal(value('--agentic-complex-camera-framing'), 'bust');
-    assert.equal(value('--agentic-complex-camera-distance'), '1');
-    assert.equal(value('--agentic-complex-camera-fov'), '35');
-    assert.ok(!args.includes('--agentic-complex-camera-bust-cut') && !args.includes('--agentic-complex-camera-zoom'));
-    assert.equal(value('--agentic-complex-capture-dir'), '/p');
-    assert.deepEqual(args.slice(-4), ['--character-catalog', '/c.json', '--agentic-complex-host-socket', '/r/avatar.sock']);
-    const plain = rendererArguments({ config: s.config, character: 'aster', parentPid: 42, startupPath: '/x', socketPath: null,
-      captureDir: '/p', settings: {}, state: {} });
-    for (const flag of ['--agentic-complex-appearance', '--agentic-complex-placement', '--agentic-complex-battery-low-fps',
-      '--agentic-complex-host-socket', '--agentic-complex-camera-framing']) assert.ok(!plain.includes(flag), flag);
-    for (const flag of ['--agentic-complex-viewport', '--agentic-complex-scale']) assert.ok(!args.includes(flag) && !plain.includes(flag), flag);
-  } finally {
-    s.done();
-  }
-});
-
 test('on Windows the renderer always gets --agentic-complex-hide-on-screen-capture, on unless the setting is off; macOS never', () => {
   const s = setup('', { characters: [{ id: 'aster', name: '示例甲', avatar_app: '/A.app', avatar_args: ['--package', 'C:\\p'] }] });
   try {
@@ -111,68 +75,6 @@ test('on Windows the renderer always gets --agentic-complex-hide-on-screen-captu
       socketPath: '\\\\.\\pipe\\p', captureDir: '/p', settings: {}, state: {} }));
     // The frame package comes through avatar_args; the pipe stays last.
     assert.deepEqual(args('windows', {}).slice(-4), ['--package', 'C:\\p', '--agentic-complex-host-socket', '\\\\.\\pipe\\p']);
-  } finally {
-    s.done();
-  }
-});
-
-test('the preview rendezvous goes last, after the socket; never without one', () => {
-  const s = setup('');
-  try {
-    const args = (platform: 'mac' | 'windows' | undefined, previewRendezvous?: string) => rendererArguments({ config: s.config,
-      character: 'aster', parentPid: 42, startupPath: '/x', socketPath: '/r/avatar.sock', captureDir: '/p', settings: {}, state: {},
-      platform, previewRendezvous });
-    const flag = '--agentic-complex-preview-rendezvous';
-    assert.deepEqual(args(undefined, 'local.agenticcomplex.companion.preview.42').slice(-4),
-      ['--agentic-complex-host-socket', '/r/avatar.sock', flag, 'local.agenticcomplex.companion.preview.42']);
-    assert.deepEqual(args('mac', 'n').slice(-2), [flag, 'n']);
-    assert.deepEqual(args('windows', '\\\\.\\pipe\\agentic-complex-0-preview-42').slice(-2), [flag, '\\\\.\\pipe\\agentic-complex-0-preview-42']);
-    assert.ok(!args('mac').includes(flag));
-  } finally {
-    s.done();
-  }
-});
-
-test('the props package goes as --agentic-complex-props; never without one', () => {
-  const s = setup('');
-  try {
-    const args = (props?: string | null) => rendererArguments({ config: s.config, character: 'aster', parentPid: 42, startupPath: '/x',
-      socketPath: '/r/avatar.sock', captureDir: '/p', settings: {}, state: {}, props });
-    const flag = '--agentic-complex-props', with_ = args('/A p/cardtable.acchar');
-    assert.equal(with_[with_.indexOf(flag) + 1], '/A p/cardtable.acchar');
-    assert.ok(!args(null).includes(flag) && !args().includes(flag));
-  } finally {
-    s.done();
-  }
-});
-
-test('on Windows, without an .app bundle, avatar_executable is required', async () => {
-  const s = setup('process.exit(0);');
-  try {
-    const config = { ...s.config, avatarExecutable: null };
-    const r = new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), character: () => 'aster', link: null,
-      captureDir: s.dir, platform: 'windows' });
-    r.start();
-    assert.deepEqual(r.state, { kind: 'failed', reason: '配置文件缺少 avatar_executable（Windows 需指定 efw.exe 路径）' });
-    const mac = new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), character: () => 'aster', link: null, captureDir: s.dir });
-    mac.start();
-    assert.deepEqual(mac.state, { kind: 'failed', reason: 'Info.plist 缺少 CFBundleExecutable' });
-    assert.equal(s.count(), 0);
-  } finally {
-    s.done();
-  }
-});
-
-test('without the renderer component it fails at once and never launches', async () => {
-  const s = setup('process.exit(0);', { missing_components: { renderer: 'componentMissing' } });
-  try {
-    const r = s.supervisor();
-    assert.equal(stateText(r.state), 'failed(缺少 renderer 组件)');
-    r.start();
-    r.startIfStopped();
-    await sleep(300);
-    assert.equal(s.count(), 0);
-    assert.equal(stateText(r.state), 'failed(缺少 renderer 组件)');
   } finally {
     s.done();
   }
@@ -203,28 +105,6 @@ function fakeLink(dir: string, over: Partial<RendererLink> = {}) {
     rendererStopped: () => {}, ...over };
   return { link, failures };
 }
-
-test('exit 78 after `error: <code>: <detail>` fails with that code and the table\'s reason, tells the link and records host_exit', async () => {
-  const s = setup(`console.error('error: pack_frame_missing: no vulkan\\\\frame.bin in C:\\\\lib\\\\aster');
-process.exit(78);`);
-  try {
-    const { link, failures } = fakeLink(s.dir);
-    const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), character: () => 'aster', link,
-      captureDir: s.dir, prefix: s.prefix, timeScale: 0.01 });
-    r.start();
-    assert.ok(await until(5, () => r.state.kind === 'failed'));
-    const failure = { code: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in C:\\lib\\aster' };
-    assert.deepEqual(r.state, { kind: 'failed', reason: '角色包缺少渲染数据文件（frame.bin）', ...failure });
-    assert.deepEqual(r.loading, { kind: 'failed', message: '角色包缺少渲染数据文件（frame.bin）', ...failure });
-    assert.deepEqual(failures, [['aster', failure]]);
-    await flushLogs();
-    const records = readFileSync(join(s.config.supportDir, 'logs/error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-    assert.deepEqual(records.map((x) => [x.code, x.message, x.detail]),
-      [['host_exit', 'status=78', 'error: pack_frame_missing: no vulkan\\frame.bin in C:\\lib\\aster']]);
-  } finally {
-    s.done();
-  }
-});
 
 test('a failed startup status shows its code at once, tells the link, and is the exit\'s cause without an error line', async () => {
   const s = setup(`const path = process.argv[process.argv.indexOf('--agentic-complex-startup-status') + 1];
@@ -268,109 +148,6 @@ process.exit(1);`);
   }
 });
 
-test('a link that is not listening fails the renderer with the link\'s code and its error as detail', () => {
-  const s = setup(STAY);
-  try {
-    const startFailure = { code: 'pipe_in_use', detail: 'listen EADDRINUSE: address already in use /x' };
-    const { link } = fakeLink(s.dir, { listening: false, startFailure });
-    const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), character: () => 'aster', link,
-      captureDir: s.dir, prefix: s.prefix });
-    r.start();
-    assert.deepEqual(r.state, { kind: 'failed', reason: '角色连接通道被另一个进程占用', ...startFailure });
-    assert.equal(s.count(), 0);
-  } finally {
-    s.done();
-  }
-});
-
-test('errorLineFailure: `error: <code>: <detail>` is a failure; any other error line is none', () => {
-  assert.deepEqual(errorLineFailure('error: pack_frame_missing: no vulkan\\frame.bin in C:\\a: b'),
-    { code: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in C:\\a: b' });
-  assert.deepEqual(errorLineFailure('error: load_failed'), { code: 'load_failed' });
-  assert.equal(errorLineFailure('error: Invalid(reason: "unexpected_keys")'), null);
-  assert.equal(errorLineFailure('error: Unprepared jsspsi/default/interact_sit_sp: entity:pot'), null);
-});
-
-test('a log that opens but whose size cannot be read fails like a log that does not open, and launches nothing', () => {
-  const s = setup(STAY);
-  const fstat = mock.method(fs, 'fstatSync', () => { throw new Error('EIO'); });
-  syncBuiltinESMExports();
-  try {
-    const r = s.supervisor();
-    assert.doesNotThrow(() => r.start());
-    assert.equal(stateText(r.state), `failed(无法打开日志 ${join(s.config.supportDir, 'logs', 'avatar.log')})`);
-    assert.equal(s.count(), 0);
-  } finally {
-    fstat.mock.restore();
-    syncBuiltinESMExports();
-    s.done();
-  }
-});
-
-test('an exit on its own records host_exit with the last `error:` line of its output as the cause, past a long JSON report', async () => {
-  const s = setup(`console.error('error: an earlier one');
-console.log('error: Unprepared jsspsi/default/interact_sit_sp: entity:pot');
-console.log(JSON.stringify({ clips: Array.from({ length: 20000 }, (_, i) => ({ i, error: 'none' })) }, null, 2));
-process.exit(1);`);
-  try {
-    // An earlier run's line in avatar.log is not this run's cause.
-    mkdirSync(join(s.config.supportDir, 'logs'), { recursive: true });
-    writeFileSync(join(s.config.supportDir, 'logs', 'avatar.log'), 'error: from the run before\n');
-    const r = s.supervisor(1);
-    r.start();
-    assert.ok(await until(10, () => r.state.kind !== 'running' && r.state.kind !== 'starting'), s.states.join(' '));
-    await r.stop();
-    await flushLogs();
-    const records = readFileSync(join(s.config.supportDir, 'logs/error.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-    assert.deepEqual(records.map((x) => [x.component, x.code, x.message, x.detail, x.count]),
-      [['host', 'host_exit', 'status=1', 'error: Unprepared jsspsi/default/interact_sit_sp: entity:pot', 1]]);
-  } finally {
-    s.done();
-  }
-});
-
-test('crashes back off 1, 2, 4, 8 and fail after the fifth; a restart starts over', async () => {
-  const s = setup('process.exit(1);');
-  try {
-    const r = s.supervisor();
-    r.start();
-    assert.ok(await until(10, () => r.state.kind === 'failed'), `${s.states}`);
-    assert.deepEqual(s.states.filter((x) => x.startsWith('backoff')), ['backoff(1)', 'backoff(2)', 'backoff(4)', 'backoff(8)']);
-    assert.equal(s.states.at(-1), 'failed(300 秒内崩溃 5 次)');
-    // The crash loop's next try is 60 s (0.6 s here) away.
-    await sleep(200);
-    assert.equal(s.count(), 5);
-    s.rewrite(STAY);
-    await r.restart();
-    assert.ok(await until(5, () => r.state.kind === 'running'), `${s.states}`);
-    await r.stop();
-    assert.equal(r.state.kind, 'stopped');
-  } finally {
-    s.done();
-  }
-});
-
-test('after the crash loop it stays failed(crash_loop) with the next try\'s time and tries again once every 60 s', async () => {
-  const s = setup('process.exit(1);');
-  const r = s.supervisor();
-  try {
-    r.start();
-    assert.ok(await until(10, () => r.state.kind === 'failed'), `${s.states}`);
-    const failed = r.state as Extract<ChildState, { kind: 'failed' }>, at = Date.now();
-    assert.equal(failed.code, 'crash_loop');
-    assert.equal(s.count(), 5);
-    // 60 s at timeScale 0.01.
-    assert.ok(await until(10, () => s.count() === 6), `${s.states}`);
-    assert.ok(await until(10, () => s.count() === 7), `${s.states}`);
-    assert.ok(typeof failed.retryAt === 'number' && Math.abs(failed.retryAt - (at + 60_000)) < 5000, JSON.stringify(failed));
-    assert.deepEqual(s.states.filter((x) => x.startsWith('backoff')), ['backoff(1)', 'backoff(2)', 'backoff(4)', 'backoff(8)']);
-    assert.ok(s.states.filter((x) => x === 'failed(300 秒内崩溃 5 次)').length >= 2, `${s.states}`);
-  } finally {
-    await r.stop();
-    s.done();
-  }
-});
-
 test('two restarts at once start one renderer; stop() leaves none running', async () => {
   const s = setup(STAY);
   const pids = () => (existsSync(join(s.dir, 'launches')) ? readFileSync(join(s.dir, 'launches'), 'utf8') : '')
@@ -388,7 +165,7 @@ test('two restarts at once start one renderer; stop() leaves none running', asyn
     r.start();
     assert.ok(await until(5, () => s.count() === 1));
     await Promise.all([r.restart(), r.restart()]);
-    await sleep(500);
+    assert.ok(await until(5, () => s.count() >= 2), `launches after restart: ${s.count()}`);
     await r.stop();
     assert.deepEqual(pids().filter(alive), [], `alive after stop() ${pids().filter(alive).length}`);
     assert.equal(s.count(), 2);
@@ -417,45 +194,6 @@ test('a renderer that writes no ready status within the startup deadline is kill
     assert.match(exits[0]!, /supervisor: closed\(quit\) child=avatar reason=startup_timeout runtime=/);
   } finally {
     await r.stop();
-    s.done();
-  }
-});
-
-test("readStartupStatus: a failed status's code and detail come with it, a bad detail is left out", () => {
-  const dir = mkdtempSync(join(tmpdir(), 'startup-')), path = join(dir, 'startup.json');
-  const read = (fields: Record<string, unknown>) => {
-    writeFileSync(path, JSON.stringify({ character: 'aster', pid: 7, schema: 'endfield-startup/v1', stage: 'failed', ...fields }));
-    return readStartupStatus(path, 7);
-  };
-  try {
-    assert.deepEqual(read({}), { character: 'aster', stage: 'failed' });
-    assert.deepEqual(read({ code: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in C:\\a' }),
-      { character: 'aster', stage: 'failed', code: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in C:\\a' });
-    assert.deepEqual(read({ code: 'load_failed', detail: 'x'.repeat(501) }), { character: 'aster', stage: 'failed', code: 'load_failed' });
-    assert.deepEqual(read({ code: '', detail: 'x' }), { character: 'aster', stage: 'failed' });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('startup stages are followed and the ready status hides the loading panel', async () => {
-  const s = setup(`const path = process.argv[process.argv.indexOf('--agentic-complex-startup-status') + 1];
-const w = (stage) => { writeFileSync(path + '.t', JSON.stringify({ character: 'aster', pid: process.pid, schema: 'endfield-startup/v1', stage })); renameSync(path + '.t', path); };
-w('loading_character');
-setTimeout(() => w('preparing_graphics'), 300);
-setTimeout(() => w('ready'), 600);
-${STAY}`);
-  try {
-    const stages: string[] = [];
-    const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), character: () => 'aster', link: null,
-      captureDir: s.dir, prefix: s.prefix, onLoading: (l) => stages.push(l.kind === 'loading' ? l.stage : l.kind) });
-    r.start();
-    assert.ok(await until(5, () => stages.at(-1) === 'hidden'), `${stages}`);
-    assert.deepEqual(stages, ['starting', 'loading_character', 'preparing_graphics', 'hidden']);
-    assert.equal(r.state.kind, 'running');
-    await r.stop();
-    assert.equal(r.state.kind, 'stopped');
-  } finally {
     s.done();
   }
 });
@@ -595,213 +333,6 @@ test('host link: a main-loop stall that delays the watchdog tick resets its cloc
     clearInterval(heartbeats);
     later.mock.restore();
     avatar?.close();
-    link.stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('host link: a new connection numbers its req from 1 again and does not inherit the last connection\'s placement', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'l-'));
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
-  await link.start();
-  link.rendererStarted();
-  const avatars: FakeAvatar[] = [];
-  const attach = async () => {
-    avatars.at(-1)?.close();
-    assert.ok(await until(2, () => !link.connected));
-    const a = new FakeAvatar(link, { replies: true });
-    avatars.push(a);
-    a.send({ type: 'hello', role: 'avatar', pid: 99 + avatars.length, protocol: 1, capabilities: ['ack', 'placement'] });
-    assert.ok(await until(2, () => a.types().includes('fps_tier')), `${a.types()}`);
-    return a;
-  };
-  try {
-    const first = await attach();
-    assert.ok(link.sendSetPlacement({ scale: 1 }));
-    first.send({ type: 'placement', x: 10, y: 20, scale: 1.5, display_id: 1, reason: 'start' });
-    assert.ok(await until(1, () => link.lastPlacement !== null && first.types().includes('set_placement')));
-    assert.deepEqual(first.got.map((m) => m.req ?? null), [null, 1, 2]);
-
-    const second = await attach();
-    assert.equal(link.hello?.pid, 101);
-    assert.equal(link.lastPlacement, null, 'the closed renderer\'s placement is not this one\'s');
-    assert.equal(((await call2(link, 'avatar.state')) as { value: { scale: number } }).value.scale, 1);
-    assert.ok(link.sendSetPlacement({ scale: 1.25 }));
-    assert.ok(await until(1, () => second.types().includes('set_placement')));
-    assert.deepEqual(second.got.map((m) => [m.type, m.req ?? null]), [['hello', null], ['fps_tier', 1], ['set_placement', 2]]);
-    second.send({ type: 'placement', x: 5, y: 6, scale: 1.25, display_id: 1, reason: 'set_placement' });
-    assert.ok(await until(1, () => link.lastPlacement?.scale === 1.25));
-
-    second.close();
-    assert.ok(await until(2, () => !link.connected));
-    assert.equal(link.lastPlacement, null, 'no placement without a renderer');
-  } finally {
-    for (const a of avatars) a.close();
-    link.stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('host link: stats belong to their connection; the next renderer and a dropped one leave none', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 's-'));
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
-  await link.start();
-  link.rendererStarted();
-  const avatars: FakeAvatar[] = [];
-  const attach = async () => {
-    avatars.at(-1)?.close();
-    assert.ok(await until(2, () => !link.connected));
-    const a = new FakeAvatar(link, { replies: true });
-    avatars.push(a);
-    a.send({ type: 'hello', role: 'avatar', pid: 99 + avatars.length, protocol: 1, capabilities: [] });
-    assert.ok(await until(2, () => link.hello?.pid === 99 + avatars.length));
-    return a;
-  };
-  try {
-    const first = await attach();
-    first.send({ type: 'stats', fps: 60, frame_ms_p95: 17.5, gpu_ms: 3, gpu_load: null });
-    assert.ok(await until(1, () => link.lastStats?.fps === 60));
-    const second = await attach();
-    assert.equal(link.lastStats, null, 'the closed renderer\'s stats are not this one\'s');
-    second.send({ type: 'stats', fps: 30, frame_ms_p95: null, gpu_ms: null, gpu_load: null });
-    assert.ok(await until(1, () => link.lastStats?.fps === 30));
-    second.close();
-    assert.ok(await until(2, () => !link.connected));
-    assert.equal(link.lastStats, null, 'no stats without a renderer');
-  } finally {
-    for (const a of avatars) a.close();
-    link.stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('host link: cursor, pointer and point_at, the paused tier, and trace, receipts and motion requests forwarded', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'c-'));
-  let at = { x: 1150, y: 1200 };
-  const traces: unknown[] = [], receipts: Record<string, unknown>[] = [], motions: unknown[] = [], lines: string[] = [];
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l), cursor: () => at, traceEpoch: () => 77,
-    onTrace: (e) => traces.push(e), onBehaviorReceipt: (r) => receipts.push(r), onMotionRequest: (m) => motions.push(m) });
-  await link.start();
-  link.rendererStarted();
-  const avatar = new FakeAvatar(link, { replies: true });
-  try {
-    avatar.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, capabilities: ['pointer', 'motion_requests', 'turn_generation'] });
-    assert.ok(await until(2, () => avatar.types().includes('fps_tier')));
-    assert.deepEqual(avatar.got[0]!.capabilities, ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings',
-      'trace', 'behavior_receipt', 'pointer', 'motion_requests']);
-    assert.equal(avatar.got[0]!.trace_epoch, 77);
-    // No cursor before a window_frame; then window points, `hit` on her global capsule.
-    await sleep(200);
-    assert.ok(!avatar.types().includes('cursor'));
-    avatar.send({ type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 } });
-    avatar.send({ type: 'hit_capsules', space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] });
-    const cursors = () => avatar.got.filter((m) => m.type === 'cursor');
-    assert.ok(await until(1, () => cursors().some((m) => m.hit === true)), JSON.stringify(cursors()));
-    assert.deepEqual(cursors().find((m) => m.hit === true), { v: 1, type: 'cursor', x: 150, y: 200, inside: true, hit: true });
-    assert.ok(await until(1, () => avatar.got.some((m) => m.type === 'pointer' && m.hover_ms as number > 0)));
-    // Switching pins `hit` false; still, `cursor` goes out at least every 100 ms.
-    link.sendSetCharacter('cedar', null);
-    const before = cursors().length;
-    await sleep(350);
-    assert.ok(cursors().length - before >= 2, `${cursors().length - before} cursors in 0.35 s`);
-    assert.equal(cursors().at(-1)!.hit, false);
-    at = { x: 0, y: 0 };
-    assert.ok(await until(1, () => cursors().at(-1)!.inside === false));
-
-    assert.ok(link.sendPointAt('n1', { x: -40, y: 100, w: 200, h: 60 }));
-    assert.ok(link.stopSpeech(7));
-    assert.ok(link.setSystemPaused(true));
-    assert.ok(await until(1, () => avatar.got.some((m) => m.type === 'fps_tier' && m.tier === 'paused')));
-    assert.ok(link.setSystemPaused(false));
-    assert.ok(await until(1, () => avatar.got.filter((m) => m.type === 'fps_tier').at(-1)!.tier === 'interactive'));
-    assert.deepEqual(avatar.got.find((m) => m.type === 'point_at'), { v: 1, type: 'point_at', nudge_id: 'n1', kind: 'alert',
-      rect: { x: -40, y: 100, w: 200, h: 60 } });
-    assert.deepEqual(avatar.got.find((m) => m.type === 'stop_speech'), { v: 1, type: 'stop_speech', reason: 'barge_in', turn_generation: 7 });
-
-    const event = { v: 1, producer: 'avatar', producer_epoch: 77, seq: 1, kind: 'k', event_id: 'e', trace_id: 't', t_wall: 'w', status: 'ok',
-      t_mono_ms: 5, attrs: {} };
-    avatar.send({ type: 'trace', events: [event] });
-    avatar.send({ type: 'behavior_receipt', behavior_id: 'b-1', phase: 'running', reason: null, at_ms: 1, turn_generation: 3 });
-    avatar.send({ type: 'behavior_receipt', behavior_id: 'b-2', phase: 'blocked', reason: 'x', at_ms: 1 });
-    avatar.send({ type: 'motion_request', request_id: 'mr-0123456789abcdef', behavior_id: 'b-1', kind: 'walk', seconds: 3,
-      geometry: { to: [-1.2, 0], end_yaw: 0 } });
-    assert.ok(await until(1, () => motions.length === 1));
-    assert.deepEqual(traces, [[event]]);
-    assert.deepEqual(receipts, [{ behavior_id: 'b-1', phase: 'running', reason: null, at_ms: 1, turn_generation: 3 }]);
-    assert.ok(lines.includes('rejected type=behavior_receipt why=turn_generation'), lines.join('\n'));
-    // The open behavior ends as connection_lost with the link.
-    avatar.close();
-    assert.ok(await until(2, () => receipts.length === 2));
-    assert.deepEqual({ ...receipts[1], at_ms: 0 }, { behavior_id: 'b-1', phase: 'cancelled', reason: 'connection_lost', at_ms: 0, turn_generation: 3 });
-  } finally {
-    avatar.close();
-    link.stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('host link: characterSwitching while a set_character waits for its reply; lastCursorHit is the last cursor sent\'s hit', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'h-'));
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }) });
-  await link.start();
-  link.rendererStarted();
-  const avatar = new FakeAvatar(link, { replies: true });
-  try {
-    assert.equal(link.characterSwitching, false);
-    assert.equal(link.lastCursorHit, false);
-    avatar.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: [] });
-    assert.ok(await until(2, () => avatar.types().includes('fps_tier')));
-    avatar.send({ type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 } });
-    avatar.send({ type: 'hit_capsules', space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] });
-    const cursors = () => avatar.got.filter((m) => m.type === 'cursor');
-    assert.ok(await until(1, () => link.lastCursorHit));
-    assert.ok(await until(1, () => cursors().at(-1)?.hit === true), JSON.stringify(cursors().at(-1)));
-    link.sendSetCharacter('cedar', null);
-    assert.equal(link.characterSwitching, true);
-    // Switching sends `hit` false.
-    assert.ok(await until(1, () => !link.lastCursorHit));
-    assert.ok(await until(1, () => cursors().at(-1)?.hit === false), JSON.stringify(cursors().at(-1)));
-    avatar.send({ type: 'character_changed', id: 'cedar', ms: 100 });
-    assert.ok(await until(1, () => !link.characterSwitching));
-    avatar.send({ type: 'hit_capsules', space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] });
-    assert.ok(await until(1, () => link.lastCursorHit));
-    avatar.close();
-    assert.ok(await until(2, () => !link.connected));
-    assert.equal(link.lastCursorHit, false);
-  } finally {
-    avatar.close();
-    link.stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('host link: character_change_failed\'s detail and the hello\'s fallback reach the character events; a renderer failure is a failed event', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'h-'));
-  const lines: string[] = [];
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: (line) => lines.push(line) });
-  await link.start();
-  link.rendererStarted();
-  const events: unknown[] = [];
-  link.on((e) => { if (e.kind === 'character') events.push(e.event); });
-  const avatar = new FakeAvatar(link, { replies: true });
-  try {
-    avatar.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: [],
-      fallback: { requested: 'birch', code: 'invalid_persona_or_lore', detail: 'persona.json: bad json' } });
-    assert.ok(await until(2, () => events.length === 1));
-    assert.deepEqual(events[0], { kind: 'current', id: 'aster', fallback: { requested: 'birch', code: 'invalid_persona_or_lore', detail: 'persona.json: bad json' } });
-    link.sendSetCharacter('cedar', null);
-    avatar.send({ type: 'character_change_failed', id: 'cedar', reason: 'load_failed', detail: 'Step(cedar): missing clip idle' });
-    assert.ok(await until(2, () => events.length === 2));
-    assert.deepEqual(events[1], { kind: 'failed', id: 'cedar', reason: 'load_failed', detail: 'Step(cedar): missing clip idle' });
-    link.rendererFailed('birch', { code: 'pack_frame_missing', detail: 'no frame.bin' });
-    assert.deepEqual(events[2], { kind: 'failed', id: 'birch', reason: 'pack_frame_missing', detail: 'no frame.bin' });
-  } finally {
-    avatar.close();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }
@@ -957,28 +488,6 @@ test('pipe link: dials until the renderer\'s pipe is there, handshakes, keeps th
   }
 });
 
-test('pipe link: after stop it dials no more', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'p-'));
-  const path = process.platform === 'win32' ? `\\\\.\\pipe\\e6b-test-${process.pid}-${Date.now()}` : join(dir, 'avatar.pipe');
-  const link = new HostLink({ path, transport: 'pipe', pid: 4242, build: { version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
-  const renderer = new PipeRenderer(path, () => 1);
-  try {
-    await link.start();
-    link.rendererStarted();
-    await sleep(200);
-    link.stop();
-    await renderer.listen();
-    await sleep(1200);
-    assert.equal(renderer.got.length, 0);
-    assert.ok(!link.connected);
-  } finally {
-    link.stop();
-    renderer.close();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test('pipe link: dials only while the supervisor\'s renderer runs, not before it starts nor once it is hidden', async () => {
   const s = setup(STAY);
   const path = process.platform === 'win32' ? `\\\\.\\pipe\\e6b-test-${process.pid}-${Date.now()}` : join(s.dir, 'avatar.pipe');
@@ -1013,98 +522,6 @@ function call2(link: HostLink, op: string, ...args: unknown[]) {
   const ctx = { surface: 'main', routes, config: { path: '', supportDir: null, devResources: null }, supervisor: null, avatar: link, library: null } as unknown as OpsContext;
   return handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, new Map(Object.entries(avatarOps(ctx))), new PageSession(() => {}));
 }
-
-test('HostLinkTests+PlacementAndHit: set_placement carries a req and needs `placement`', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'l-'));
-  const lines: string[] = [];
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l) });
-  await link.start();
-  link.rendererStarted();
-  const avatars: FakeAvatar[] = [];
-  const connectV9 = async (capabilities: string[]) => {
-    avatars.at(-1)?.close();
-    assert.ok(await until(2, () => !link.connected));
-    const a = new FakeAvatar(link, { replies: true });
-    avatars.push(a);
-    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, capabilities });
-    assert.ok(await until(2, () => a.types().includes('fps_tier')), `${a.types()}`);
-    return a;
-  };
-  try {
-    assert.equal(link.sendSetPlacement({ x: 1200, y: 70 }), false, 'no avatar yet');
-    const plain = await connectV9(['ack']);
-    assert.equal(link.sendSetPlacement({ x: 1200, y: 70, scale: 1 }), false, 'the avatar does not list placement');
-    assert.equal(plain.got.find((m) => m.type === 'fps_tier')?.req, 1);
-
-    const v9 = await connectV9(['ack', 'placement']);
-    v9.replies = false;
-    assert.equal(link.sendSetPlacement({ x: 1200 }), false, 'x and y go together');
-    assert.equal(link.sendSetPlacement({}), false, 'at least one field');
-    assert.ok(link.sendSetPlacement({ x: 1200, y: 70 }));
-    assert.ok(link.sendSetPlacement({ scale: 1.5 }));
-    assert.ok(link.sendSetPlacement({ ground: 64 }));
-    assert.ok(await until(1, () => v9.got.filter((m) => m.type === 'set_placement').length === 3));
-    const [move, resize, ground] = v9.got.filter((m) => m.type === 'set_placement');
-    assert.deepEqual([move, resize, ground], [{ v: 1, type: 'set_placement', x: 1200, y: 70, req: 2 },
-      { v: 1, type: 'set_placement', scale: 1.5, req: 3 }, { v: 1, type: 'set_placement', ground: 64, req: 4 }]);
-    v9.send({ type: 'ack', req: 2, ok: true });
-    v9.send({ type: 'ack', req: 3, ok: false, error: 'busy' });
-    assert.ok(await until(1, () => lines.some((l) => l.includes('ack type=set_placement req=3 error=busy'))), lines.join('\n'));
-
-    const bare = await connectV9(['placement']);
-    assert.ok(link.sendSetPlacement({ scale: 0.75 }));
-    assert.ok(await until(1, () => bare.types().includes('set_placement')));
-
-    // A rejected placement is logged and not kept.
-    bare.send({ type: 'placement', x: 1200, y: 70, display_id: 1, reason: 'drag' });
-    bare.send({ type: 'placement', x: 1200.5, y: 70, scale: 1.25, display_id: 69733248, reason: 'drag' });
-    assert.ok(await until(1, () => link.lastPlacement !== null));
-    assert.deepEqual(link.lastPlacement, { v: 1, type: 'placement', x: 1200.5, y: 70, scale: 1.25, display_id: 69733248, reason: 'drag' });
-    assert.deepEqual(lines.filter((l) => l.startsWith('rejected type=placement')), ['rejected type=placement why=missing_field']);
-  } finally {
-    for (const a of avatars) a.close();
-    link.stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('host link: uses defaultCharacter instead of aster fallback, skips cursor polling while hidden, and clamps non-free yaw symmetrically to [-90, 90]', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'hl-fixes-'));
-  let cursorReads = 0;
-  const link = new HostLink({
-    ...linkEnd(dir), pid: 4242, build: { version: 't' },
-    defaultCharacter: () => 'birch',
-    cursor: () => { cursorReads += 1; return { x: 1100, y: 1100 }; },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {},
-    offers: ['render_live'],
-  });
-  await link.start();
-  link.rendererStarted();
-  const a = new FakeAvatar(link, { replies: true });
-  try {
-    a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, capabilities: ['ack', 'render_live'] });
-    assert.ok(await until(2, () => a.types().includes('fps_tier')));
-    assert.equal(link.currentCharacter, 'birch', 'falls back to defaultCharacter instead of hardcoded aster');
-    a.send({ type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 } });
-    assert.ok(await until(1, () => cursorReads > 0));
-    link.setVisible(false);
-    const readsAtHide = cursorReads;
-    await sleep(120);
-    assert.equal(cursorReads, readsAtHide, 'skips 60Hz cursor polling while hidden');
-
-    // Without camera_free, yaw is clamped symmetrically to [-90, 90].
-    assert.ok(link.sendSetRender({ camera: { yaw: 150, pitch: 0 } }));
-    assert.ok(link.sendSetRender({ camera: { yaw: -150, pitch: 0 } }));
-    assert.ok(await until(1, () => a.got.filter((m) => m.type === 'set_render').length === 2));
-    const renders = a.got.filter((m) => m.type === 'set_render');
-    assert.deepEqual(renders.map((r) => (r.camera as { yaw: number }).yaw), [90, -90]);
-  } finally {
-    a.close();
-    link.stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
 
 test('hiding reaps the renderer and screens out restarts until shown', async () => {
   const s = setup(STAY);

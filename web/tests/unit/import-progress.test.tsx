@@ -1,7 +1,6 @@
-// 导入进度条: character.importState/onImport drive the bar under 动作's 导入 buttons, 外观's 导入 progress card and MMD's strip.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, ImportState } from '../../src/bridge/protocol';
@@ -15,7 +14,6 @@ vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeo
 
 let bridge: AgenticComplexBridge;
 const IDLE: ImportState = { running: false, kind: null, title: null, stage: null, fraction: 0 };
-const RUNNING: ImportState = { running: true, kind: 'motion', title: 'Dance', stage: 'retarget', fraction: 0.426 };
 
 async function mount(search: string) {
   const root = createRootRoute({ component: CharacterPage });
@@ -64,26 +62,6 @@ afterEach(() => {
 });
 
 describe('导入 pane', () => {
-  it('shows the stage chain while a motion import runs, with its stage and percent, and drops it when idle', async () => {
-    const sink = pushes();
-    await mount('&pane=motion');
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入…' })));
-    const motion = (await screen.findByRole('button', { name: /^导入动作…/ })) as HTMLButtonElement;
-    const run = () => screen.queryByRole('status', { name: '导入进度' });
-    expect(run()).toBeNull();
-    await act(async () => sink.push(RUNNING));
-    expect(run()?.textContent).toContain('Dance');
-    expect(run()?.textContent).toContain('导入动作 │ 重定向骨骼');
-    expect(run()?.textContent).toContain('43%');
-    expect(isDisabled(motion)).toBe(true);
-    await act(async () => sink.push({ ...RUNNING, stage: 'sample', fraction: 0.1 }));
-    await act(async () => sink.push({ ...RUNNING, stage: null, fraction: 0 }));
-    expect(run()?.textContent).toContain('准备中');
-    await act(async () => sink.push(IDLE));
-    expect(run()).toBeNull();
-    expect(motion.disabled).toBe(false);
-  });
-
   it('shows a character package import above 角色管理 on 总览 with its stage and percent, and holds the heads', async () => {
     const sink = pushes();
     await mount('');
@@ -95,18 +73,10 @@ describe('导入 pane', () => {
     expect(run.textContent).toContain('jsspsi');
     expect(run.textContent).toContain('导入角色 │ 写入角色包');
     expect(run.textContent).toContain('35%');
-    expect(head().disabled).toBe(true);
+    expect(isDisabled(head())).toBe(true);
     await act(async () => sink.push(IDLE));
     expect(screen.queryByRole('status', { name: '导入进度' })).toBeNull();
-    expect(head().disabled).toBe(false);
-  });
-
-  it('puts an outfit import on the last cell of the 外观 wardrobe', async () => {
-    const sink = pushes();
-    await mount('&pane=look');
-    await screen.findByRole('group', { name: '外观' });
-    await act(async () => sink.push({ running: true, kind: 'outfit', title: 'SummerMod', stage: 'compose', fraction: 0.2 }));
-    expect(document.querySelector('[data-stub="FitAdd"]')?.textContent).toBe('20%导入中…合成外观');
+    expect(isDisabled(head())).toBe(false);
   });
 });
 

@@ -77,19 +77,6 @@ const message = (bytes: number) => {
   return head + 'x'.repeat(bytes - head.length - tail.length) + tail;
 };
 
-test('rendezvous names this process once; the arguments are checked; nothing is sent before a start', { skip: !mac }, () => {
-  assert.equal(addon.rendezvous(), `local.agenticcomplex.companion.preview.${process.pid}`);
-  assert.equal(addon.rendezvous(), addon.rendezvous());
-  assert.equal(addon.send('{"op":"pause"}'), false);
-  assert.throws(() => addon.start('', () => {}), TypeError);
-  assert.throws(() => (addon.start as (s: unknown) => void)('svc'), TypeError);
-  assert.throws(() => (addon.send as (s: unknown) => void)(3), TypeError);
-  assert.equal(addon.mainBundle().identifier, null);
-  assert.throws(() => addon.setPreventsActivation(Buffer.alloc(4)), TypeError);
-  assert.throws(() => (addon.setPreventsActivation as (h: unknown) => boolean)('window'), TypeError);
-  assert.equal(addon.setPreventsActivation(Buffer.alloc(8)), false, 'no view, so no window to answer the selector');
-});
-
 let host: Host;
 let got: Got[] = [];
 

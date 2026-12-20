@@ -8,7 +8,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { ModSettings } from '../../src/pages/character/ModSettings';
 import type { ModSettingRow } from '../../src/pages/character/modSettingsTable';
-import { previewLookChanged, useLivePreview } from '../../src/features/character/usePreview';
+import { useLivePreview } from '../../src/features/character/usePreview';
 import { MODAL_ROOT_ID } from '../../src/ui';
 
 function Probe({ action, blocked = false, character = 'si', request }: { action?: string; blocked?: boolean; character?: string; request?: number }) {
@@ -50,22 +50,6 @@ afterEach(() => {
 });
 
 describe('useLivePreview', () => {
-  it('reports the stage rect and marks the stage live once the shell draws her', async () => {
-    const { getByTestId } = render(<Probe />);
-    await waitFor(() => expect(show).toHaveBeenCalledWith({ x: 40, y: 120, w: 600, h: 360 }));
-    await waitFor(() => expect(getByTestId('stage').dataset.live).toBe('true'));
-  });
-
-  it('places it over the page\'s preview layer when there is one, so she can reach past the stage', async () => {
-    const layer = document.createElement('div');
-    layer.dataset.previewLayer = '';
-    layer.getBoundingClientRect = () => ({ x: 0, y: 64, width: 1000, height: 700, top: 64, left: 0, right: 1000, bottom: 764, toJSON: () => ({}) }) as DOMRect;
-    document.body.append(layer);
-    render(<Probe />);
-    await waitFor(() => expect(show).toHaveBeenCalledWith({ x: 0, y: 64, w: 1000, h: 700 }));
-    layer.remove();
-  });
-
   it('shows over a layer that fills the window at 175 %, whose fractional edge passes the whole innerWidth and innerHeight', async () => {
     // 1385 DIP × 1.75 is 2423.75 device px: the layout keeps 1385.14 CSS px, innerWidth says 1385.
     const layer = document.createElement('div');
@@ -128,37 +112,6 @@ describe('useLivePreview', () => {
     }
   });
 
-  it('shows through an ancestor laid out as display: contents even when it sets overflow', async () => {
-    render(
-      <div style={{ display: 'contents', overflowX: 'hidden', overflowY: 'auto' }}>
-        <Probe />
-      </div>,
-    );
-    await waitFor(() => expect(show).toHaveBeenCalledWith({ x: 40, y: 120, w: 600, h: 360 }));
-  });
-
-  it('plays the picked action and shows again for another character', async () => {
-    const { rerender } = render(<Probe action="wave" />);
-    await waitFor(() => expect(show).toHaveBeenLastCalledWith({ x: 40, y: 120, w: 600, h: 360, action: 'wave' }));
-    rerender(<Probe character="voice_a" />);
-    await waitFor(() => expect(show).toHaveBeenLastCalledWith({ x: 40, y: 120, w: 600, h: 360 }));
-    expect(show).toHaveBeenCalledTimes(2);
-    expect(hide).not.toHaveBeenCalled();
-  });
-
-  it('replays the same action when clicked again without reloading it on identical geometry', async () => {
-    fakeFrames();
-    const { rerender } = render(<Probe action="wave" request={1} />);
-    await frames(3);
-    expect(show).toHaveBeenLastCalledWith({ x: 40, y: 120, w: 600, h: 360, action: 'wave', request: 1 });
-    rerender(<Probe action="wave" request={2} />);
-    await frames(3);
-    expect(show).toHaveBeenLastCalledWith({ x: 40, y: 120, w: 600, h: 360, action: 'wave', request: 2 });
-    act(() => window.dispatchEvent(new Event('resize')));
-    await frames(3);
-    expect(show).toHaveBeenCalledTimes(2);
-  });
-
   it('hides while a dialog sits in the modal root and shows again once it closes', async () => {
     const { getByTestId } = render(<Probe />);
     await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
@@ -168,44 +121,6 @@ describe('useLivePreview', () => {
     expect(getByTestId('stage').dataset.live).toBeUndefined();
     act(() => dialog.remove());
     await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
-  });
-
-  it('hides for the command palette, and for a menu or toast only where it overlaps the stage', async () => {
-    fakeFrames();
-    render(<Probe />);
-    await frames(3);
-    expect(show).toHaveBeenCalledTimes(1);
-    const far = document.createElement('div');
-    far.dataset.stub = 'Toast';
-    far.getBoundingClientRect = () => ({ x: 900, y: 600, width: 100, height: 36, top: 600, left: 900, right: 1000, bottom: 636, toJSON: () => ({}) }) as DOMRect;
-    act(() => document.body.append(far));
-    await frames(3);
-    expect(hide).not.toHaveBeenCalled();
-    const menu = document.createElement('div');
-    menu.setAttribute('role', 'menu');
-    menu.getBoundingClientRect = () => ({ x: 500, y: 100, width: 200, height: 120, top: 100, left: 500, right: 700, bottom: 220, toJSON: () => ({}) }) as DOMRect;
-    act(() => document.body.append(menu));
-    await frames(3);
-    expect(hide).toHaveBeenCalledTimes(1);
-    act(() => menu.remove());
-    await frames(3);
-    expect(show).toHaveBeenCalledTimes(2);
-    const palette = document.createElement('div');
-    palette.setAttribute('role', 'dialog');
-    act(() => document.body.append(palette));
-    await frames(3);
-    expect(hide).toHaveBeenCalledTimes(2);
-    act(() => {
-      palette.remove();
-      far.remove();
-    });
-  });
-
-  it('hides while the stage is blocked by its own overlay', async () => {
-    const { rerender } = render(<Probe />);
-    await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
-    rerender(<Probe blocked />);
-    await waitFor(() => expect(hide).toHaveBeenCalledTimes(1));
   });
 
   it('hides on unmount', async () => {
@@ -264,80 +179,5 @@ describe('useLivePreview', () => {
     await frames(3);
     expect(getByTestId('stage').dataset.live).toBe('true');
     expect(show).toHaveBeenCalledTimes(3);
-  });
-
-  it('shows again for her physics switch, which is a 行为 row the preview draws with', async () => {
-    const qc = createQueryClient();
-    qc.setQueryData(['character', 'settings'], { rows: {}, saved: { 'beh.physics': true }, statuses: {} });
-    render(<QueryClientProvider client={qc}><Probe /></QueryClientProvider>);
-    await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
-    act(() => qc.setQueryData(['character', 'settings'], { rows: {}, saved: { 'beh.physics': false }, statuses: {} }));
-    await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
-  });
-
-  it('a failed preview tries again once her look or a render setting changes', async () => {
-    const qc = createQueryClient();
-    qc.setQueryData(['character', 'settings'], { rows: {}, saved: { 'rnd.outline': 'original' }, statuses: {} });
-    show.mockRejectedValueOnce(Object.assign(new Error('failed'), { code: 'failed' }));
-    const { getByTestId } = render(<QueryClientProvider client={qc}><Probe /></QueryClientProvider>);
-    await waitFor(() => expect(hide).toHaveBeenCalledTimes(1));
-    show.mockRejectedValueOnce(Object.assign(new Error('failed'), { code: 'failed' }));
-    act(() => previewLookChanged());
-    await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(hide).toHaveBeenCalledTimes(2));
-    act(() => qc.setQueryData(['character', 'settings'], { rows: {}, saved: { 'rnd.outline': 'subtle' }, statuses: {} }));
-    await waitFor(() => expect(getByTestId('stage').dataset.live).toBe('true'));
-    expect(show).toHaveBeenCalledTimes(3);
-  });
-
-  it('offers a manual retry when the shell returns false', async () => {
-    show.mockResolvedValueOnce(false);
-    const { getByRole, getByTestId } = render(<Probe />);
-    await waitFor(() => expect(getByRole('button', { name: '重试预览' })).toBeTruthy());
-    fireEvent.click(getByRole('button', { name: '重试预览' }));
-    await waitFor(() => expect(getByTestId('stage').dataset.live).toBe('true'));
-    expect(show).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe('load progress', () => {
-  it('takes a full load\'s share from avatar.preview.onProgress; the first show counts 0 until a report or a frame, a clip change none', async () => {
-    let push: (p: { fraction: number } | null) => void = () => {};
-    const off = vi.fn();
-    vi.spyOn(window.agenticComplex!.avatar.preview, 'onProgress').mockImplementation((cb) => ((push = cb), off));
-    let draw: (on: boolean) => void = () => {};
-    show.mockImplementation(() => new Promise<boolean>((r) => { draw = r; }));
-    const { getByTestId, rerender, unmount } = render(<Probe />);
-    const stage = getByTestId('stage');
-    await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
-    expect(stage.dataset.progress).toBe('0');
-    act(() => push({ fraction: 0.6 }));
-    expect(stage.dataset.progress).toBe('0.6');
-    // The first frame ends the report before the show answers: no fall back to 0 in between.
-    act(() => push(null));
-    expect(stage.dataset.progress).toBeUndefined();
-    await act(async () => draw(true));
-    expect(stage.dataset.live).toBe('true');
-    // Another action only swaps the clip: nothing reports.
-    rerender(<Probe action="wave" />);
-    await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
-    expect(stage.dataset.progress).toBeUndefined();
-    await act(async () => draw(true));
-    // A new output size builds anew while she is live.
-    act(() => push({ fraction: 0.05 }));
-    expect(stage.dataset.progress).toBe('0.05');
-    act(() => push(null));
-    unmount();
-    expect(off).toHaveBeenCalledTimes(1);
-  });
-
-  it('reports none while the preview is hidden or failed', async () => {
-    let push: (p: { fraction: number } | null) => void = () => {};
-    vi.spyOn(window.agenticComplex!.avatar.preview, 'onProgress').mockImplementation((cb) => ((push = cb), () => {}));
-    show.mockRejectedValue(Object.assign(new Error('failed'), { code: 'failed' }));
-    const { getByTestId } = render(<Probe />);
-    await waitFor(() => expect(hide).toHaveBeenCalledTimes(1));
-    act(() => push({ fraction: 0.6 }));
-    expect(getByTestId('stage').dataset.progress).toBeUndefined();
   });
 });

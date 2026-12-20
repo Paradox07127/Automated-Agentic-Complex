@@ -1,6 +1,6 @@
 # 角色包合同
 
-角色包读取器的常量写在 `agent/agentd/character_library.py` 里。`constants.json` 只放渲染器也读的两项：`executable_suffixes`（不能进包的扩展名，对应 `EXECUTABLES`）和 `native_fields`（native bundle 的条目引用，对应 `NATIVE_FIELDS`），`test_character_library.py` 和渲染器的 Swift 测试各自核对。`fixtures/` 里是合同的样例：`package/` 是一个包的条目树，`library/` 是装了它的角色库（包文件是 `characters/packaging/container.py` 的 `write` 对 `package/` 写出的字节，`test_character_library.py` 核对），`empty-library/` 是空库，`voice-model-package/` 是带声线模型的纯文字角色包的条目树。
+角色包由 `agent/agentd/character_library.py` 读取。`fixtures/package/` 提供源文件，`fixtures/library/` 提供可直接加载的角色库。两种读取方式应得到相同的角色资料。`fixtures/empty-library/` 用于验证未导入角色的情况，`fixtures/voice-model-package/` 是带声线模型的纯文字角色包。
 
 ## 格式
 

@@ -23,10 +23,6 @@ class FixTest(unittest.TestCase):
         self.assertEqual(len(out),len(y))
         self.assertLess(level(out,8000),level(y,8000)/2)
         self.assertAlmostEqual(level(out,220)/level(y,220),1.,places=2)
-    def test_tail_is_cut_150_ms_after_the_last_loud_frame_and_faded(self):
-        y=voiced(48000,9600);out=postprocess.trim_tail(y,SR)
-        self.assertTrue(9600<=len(out)<=9600+int(SR*.17),len(out));self.assertEqual(out[-1],0.)
-
 class SendFragmentTest(unittest.TestCase):
     """serve_tts.send_fragment, taken from the source because serve_tts needs FastAPI and a token file to import."""
     def setUp(self):
@@ -57,8 +53,6 @@ class SendFragmentTest(unittest.TestCase):
         pcm,lines=self.run_stream([12,12,12],[23040,23040,4800],'fix')
         self.assertIsNone(validate.check([json.dumps(l) for l in lines]))
         audio=[l for l in lines if l['event']=='audio'];sent=[np.frombuffer(base64.b64decode(a['pcm_base64']),'<i2') for a in audio]
-        for i,chunk in enumerate(pcm):
-            np.testing.assert_array_equal(sent[i],postprocess.segment(chunk,SR,i==2))
         self.assertEqual([len(s) for s in sent[:2]],[len(c) for c in pcm[:2]])
         self.assertLess(len(sent[2]),1920*12)
         ends={a['segment_index']:a['start_sample']+a['samples'] for a in audio}

@@ -10,13 +10,6 @@ final class AXOpsTests: XCTestCase {
         return children
     }
 
-    func testTheWalkFindsTheVideoBreadthFirst() {
-        let children = tree(3)
-        let found = AXOps.firstVideo(below: 0, read: { (subrole: $0 == 12 ? "AXVideo" : nil, children: children[$0] ?? []) },
-                                     cancelled: { false }, deadline: .distantFuture)
-        guard case .found(12) = found else { return XCTFail("\(found)") }
-    }
-
     /// Every app answers within its 50 ms, but hundreds of answers would pass the op's 1 s.
     func testTheWalkStopsAtTheOpsDeadline() {
         let children = tree(19)

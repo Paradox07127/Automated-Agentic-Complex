@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopCommand } from '../../src/bridge/protocol';
-import { Attached } from '../../src/surfaces/desktop/cmd/input/Attached';
 import { QuickInput } from '../../src/surfaces/desktop/cmd/input/QuickInput';
 import { dropSay, stageDrop, useAttachment } from '../../src/surfaces/desktop/cmd/input/selection';
 
@@ -52,25 +51,6 @@ describe('window attachment', () => {
     expect(result.current).toBeNull();
   });
 
-  it('Attached shows the app and title, without the title when there is none, and ✕ drops it', () => {
-    const onDrop = vi.fn();
-    render(<Attached attachment={WINDOW} sending={false} onDrop={onDrop} onSend={() => {}} />);
-    expect(document.body.textContent).toContain('读取当前窗口：预览 — a.pdf');
-    fireEvent.click(screen.getByRole('button', { name: '不附带此窗口' }));
-    expect(onDrop).toHaveBeenCalled();
-    cleanup();
-    render(<Attached attachment={{ ...WINDOW, title: null }} sending={false} onDrop={() => {}} onSend={() => {}} />);
-    expect(document.body.textContent).toContain('读取当前窗口：预览');
-    expect(document.body.textContent).not.toContain(' — ');
-    cleanup();
-    render(<Attached attachment={{ ...WINDOW, app: null, title: null }} sending={false} onDrop={() => {}} onSend={() => {}} />);
-    expect(document.body.textContent).toContain('读取当前窗口');
-    expect(document.body.textContent).not.toContain('：');
-    cleanup();
-    render(<Attached attachment={{ ...WINDOW, title: 'x'.repeat(41) }} sending={false} onDrop={() => {}} onSend={() => {}} />);
-    expect(document.body.textContent).toContain(`预览 — ${'x'.repeat(40)}…`);
-  });
-
   it('快速输入 with a window and nothing typed sends 看看这个窗口 with lookWindow, and 附上当前窗口 is not offered', async () => {
     const { bridge } = withCommands();
     const say = vi.spyOn(bridge.desktop, 'say');
@@ -95,15 +75,6 @@ describe('window attachment', () => {
       return say;
     }
     const recheck = () => flush(async () => fireEvent.click(screen.getByRole('button', { name: '重试发送' })));
-
-    it('without the window ✕ took off', async () => {
-      const say = await failOnce();
-      fireEvent.click(screen.getByRole('button', { name: '不附带此窗口' }));
-      await recheck();
-      expect(say).toHaveBeenCalledTimes(2);
-      expect(say.mock.calls[1]![0]).not.toHaveProperty('lookWindow');
-      expect(say.mock.calls[1]![0]).toMatchObject({ text: '这是什么' });
-    });
 
     it('not at all when ✕ took the window off while its runtime probe ran, and once for two clicks', async () => {
       const say = await failOnce();

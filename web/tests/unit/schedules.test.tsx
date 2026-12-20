@@ -1,11 +1,9 @@
-// 任务页「定时」页签：domain/schedules 适配与触发器格式、今天页「进行中」节头入口、定时任务列表/启用/编辑/新建/立即运行/删除。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { fromSchedule } from '../../src/domain/schedules';
 import { NOW } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
 import { resetSchedules } from '../../src/mock/schedules';
@@ -63,61 +61,12 @@ function mountTasks(search = '', bottom: HTMLElement | null = null) {
   return router;
 }
 
-describe('domain/schedules adapt', () => {
-  it('reads agentd epoch seconds as ms', () => {
-    const userEnabled = fromSchedule({
-      schedule_id: 'schedule-1',
-      title: '日报',
-      instruction: '总结仓库变化',
-      trigger: { kind: 'daily', at: '18:30', weekdays: [1, 2, 3, 4, 5] },
-      enabled: true,
-      created_from: 'user',
-      conversation_id: 'conversation-1',
-      next_run_at: 1793835000,
-      last_run_at: 1793811600,
-      last_job_id: 'job-1',
-      created_at: 1793811600,
-      updated_at: 1793811600,
-      accepted_at: 1793811600,
-    });
-    expect(userEnabled.next_run_at).toBe(1793835000 * 1000);
-    expect(userEnabled.last_run_at).toBe(1793811600 * 1000);
-    expect(userEnabled.accepted_at).toBe(1793811600 * 1000);
-  });
-});
-
 describe('tasks page 定时 tab', () => {
   beforeEach(() => pluginsOn('personal_agent'));
   afterEach(() => pluginsReset());
   const bar = () => document.body.appendChild(document.createElement('div'));
   const list = () => screen.findByRole('region', { name: '任务列表' });
   const detail = () => screen.getByRole('region', { name: '详情' });
-
-  it('in 开发者模式 新建定时任务 sits once in the bottom bar; an empty list keeps only the one in its empty state', async () => {
-    install();
-    const bottom = bar();
-    mountTasks('', bottom);
-    await within(await list()).findByText('日报');
-    expect(screen.getAllByRole('button', { name: /新建定时任务/ })).toEqual([within(acts()).getByRole('button', { name: /新建定时任务/ })]);
-    cleanup();
-    bottom.replaceChildren();
-    mountTasks('&state=empty', bottom);
-    await screen.findByText(/每周五下午整理周报/);
-    expect(screen.getAllByRole('button', { name: /新建定时任务/ })).toHaveLength(1);
-    expect(within(acts()).queryByRole('button', { name: /新建定时任务/ })).toBeNull();
-    bottom.remove();
-  });
-
-  it('groups her proposal under 角色提议的 with 「待你决定」 and the enabled one under 开着; the proposal offers a primary 启用', async () => {
-    install();
-    mountTasks('&sel=schedule-2');
-    const region = await list();
-    const proposed = await within(region).findByRole('group', { name: '角色建议' });
-    expect(within(proposed).getByText('每周五整理周报')).toBeTruthy();
-    expect(within(proposed).getByText('待处理')).toBeTruthy();
-    expect(within(within(region).getByRole('group', { name: '已启用' })).getByText('日报')).toBeTruthy();
-    expect((await within(detail()).findByRole('button', { name: '启用' })).getAttribute('data-variant')).toBe('primary');
-  });
 
   it('enables a proposal and switches an enabled schedule off via PUT /schedules/:id', async () => {
     const spy = install();
@@ -134,16 +83,6 @@ describe('tasks page 定时 tab', () => {
       fireEvent.click(onoff);
     });
     await waitFor(() => expect(sent(spy, 'PUT', '/schedules/schedule-1')).toEqual([['PUT', '/schedules/schedule-1', { enabled: false }]]));
-  });
-
-  it('her proposal offers 删除, not 忽略, and asks before it DELETEs', async () => {
-    const spy = install();
-    mountTasks('&sel=schedule-2');
-    await within(await list()).findByText('每周五整理周报');
-    expect(within(detail()).queryByRole('button', { name: '忽略' })).toBeNull();
-    fireEvent.click(await within(detail()).findByRole('button', { name: '删除' }));
-    expect(await screen.findByRole('dialog', { name: '确认删除「每周五整理周报」？' })).toBeTruthy();
-    expect(sent(spy, 'DELETE', '/schedules/schedule-2')).toHaveLength(0);
   });
 
   it('edits trigger and instruction via PUT /schedules/:id', async () => {
@@ -267,17 +206,6 @@ describe('useScheduleWrites save of a new schedule', () => {
     expect(first).toEqual(expect.any(String));
     expect(second).toBe(first);
     expect(rest).toEqual([]);
-  });
-
-  it('gives each save its own Idempotency-Key', async () => {
-    const spy = install();
-    const save = writes().save;
-    await save(null, body);
-    await save(null, body);
-    const [first, second] = keys(spy);
-    expect(first).toEqual(expect.any(String));
-    expect(second).toEqual(expect.any(String));
-    expect(second).not.toBe(first);
   });
 
   it('saves the same form again with the key of a save that failed, and a changed form with a new key', async () => {

@@ -32,6 +32,7 @@ class SpeechTransportTest(unittest.TestCase):
         context.load_cert_chain(self.cert, self.key)
         self.tts.socket = context.wrap_socket(self.tts.socket, server_side=True)
         thread = serve_in_thread(self.tts)
+        self.addCleanup(thread.join, 2)
         self.addCleanup(self.tts.server_close)
         self.addCleanup(self.tts.shutdown)
 

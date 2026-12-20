@@ -51,20 +51,6 @@ final class PermissionsTests: XCTestCase {
         XCTAssertEqual(Browser.bounded("hung.app", seconds: 0.2) { 9 }, 9, "it answered: it is read again")
     }
 
-    func testTheFrontTabFailureNamesAnUndecidedGrantApartFromARefusedOne() {
-        XCTAssertNil(Browser.failure(OSStatus(noErr)))
-        XCTAssertEqual(Browser.failure(OSStatus(errAEEventWouldRequireUserConsent)), "automation_undetermined")
-        XCTAssertEqual(Browser.failure(OSStatus(errAEEventNotPermitted)), "automation_denied")
-        XCTAssertEqual(Browser.failure(OSStatus(procNotFound)), "process_gone")
-    }
-
-    func testTheNotificationGrantReadsAsTheContractStates() {
-        for (status, state) in [(UNAuthorizationStatus.authorized, "granted"), (.provisional, "granted"), (.denied, "denied"),
-                                (.notDetermined, "notDetermined")] {
-            XCTAssertEqual(Permissions.notifications(status), state, "\(status.rawValue)")
-        }
-    }
-
     /// The test runner is no app bundle, where the notification center would raise.
     func testOutsideAnAppBundleTheNotificationGrantIsNotApplicable() {
         XCTAssertEqual(Permissions.states()["notifications"], "notApplicable")

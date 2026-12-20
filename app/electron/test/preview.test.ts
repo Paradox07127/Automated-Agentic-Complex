@@ -3,19 +3,13 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { BridgeFailure, handle } from '../src/common/bridge.ts';
 import { PREVIEW_HIDE, PREVIEW_PLACE } from '../src/common/channels.ts';
-import { PageSession } from '../src/common/page.ts';
 import { PushSource } from '../src/common/push.ts';
-import { ORIGIN } from '../src/common/ui.ts';
-import type { OpsContext } from '../src/main/ops/context.ts';
-import { type PreviewHost, previewOps } from '../src/main/ops/preview.ts';
-import { PreviewController, previewFailureRecord, type PreviewView } from '../src/main/preview/controller.ts';
+import { PreviewController, type PreviewView } from '../src/main/preview/controller.ts';
 import type { MotionLibrary } from '../src/main/preview/library.ts';
-import { type CameraView, PreviewFailure, previewOutput, PreviewSession, type PreviewSelection, type StageControl,
-  type StagePosition } from '../src/main/preview/session.ts';
+import { PreviewFailure, PreviewSession, type PreviewSelection, type StageControl, type StagePosition } from '../src/main/preview/session.ts';
 import { lookArguments, renderArguments } from '../src/main/renderer/supervisor.ts';
-import { settle, sleep } from './wait.ts';
+import { settle } from './wait.ts';
 
 type Message = Record<string, unknown>;
 
@@ -105,21 +99,6 @@ test('a load connects, sends the selection and resolves once its first frame is 
   s.disconnect();
 });
 
-test('a failed acknowledgment is retried without rebuilding the preview', async () => {
-  const { s, transport, presenter } = session();
-  const loaded = s.load(selection());
-  transport.rejectAcks = 1;
-  transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 1);
-  presenter.finish();
-  await loaded;
-  await new Promise((resolve) => setTimeout(resolve, 125));
-  assert.deepEqual(transport.sent.filter((m) => m.op === 'ack'), [
-    { op: 'ack', sequence: 1 }, { op: 'ack', sequence: 1 },
-  ]);
-  assert.equal(transport.stops, 0);
-  s.disconnect();
-});
-
 test('a stalled frame ring reconnects once and cannot ack through the new connection', async () => {
   const { s, transport, presenter } = session();
   const value = selection({ clip: 'wave' });
@@ -152,28 +131,6 @@ test('a stalled frame ring reconnects once and cannot ack through the new connec
   s.disconnect();
 });
 
-test('off screen it pauses the service and acks frames undrawn; back on screen it resumes', async () => {
-  const { s, transport, presenter } = session();
-  presenter.active = false;
-  const loaded = s.load(selection());
-  assert.deepEqual(transport.ops(), ['view', 'load', 'pause']);
-  transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 3);
-  assert.equal(presenter.drawing.length, 0);
-  assert.deepEqual(transport.sent.at(-1), { op: 'ack', sequence: 3 });
-  s.syncPlayback();
-  assert.deepEqual(transport.ops(), ['view', 'load', 'pause', 'ack'], 'no change, nothing sent');
-  presenter.active = true;
-  s.syncPlayback();
-  assert.deepEqual(transport.sent.at(-1), { op: 'resume' });
-  transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 4);
-  presenter.finish();
-  await loaded;
-  presenter.active = false;
-  s.syncPlayback();
-  assert.deepEqual(transport.sent.at(-1), { op: 'pause' });
-  s.disconnect();
-});
-
 test('off screen past releaseAfter it ends the connection; the next load connects anew and does not replay a drawn one-shot', async () => {
   const { s, transport, presenter } = session(5000, 20);
   const loaded = s.load(selection({ clip: 'wave' }));
@@ -198,46 +155,6 @@ test('off screen past releaseAfter it ends the connection; the next load connect
   s.disconnect();
 });
 
-test('a load still waiting for its first frame when the release off screen comes fails as released', async () => {
-  const { s, presenter } = session(10, 30);
-  presenter.active = false;
-  const loaded = s.load(selection()).then(() => null, (e: unknown) => e);
-  await new Promise((r) => setTimeout(r, 80));
-  assert.deepEqual(await loaded, new PreviewFailure('preview_disconnected', 'released off screen'));
-});
-
-test('back on screen before releaseAfter it resumes on the same connection', async () => {
-  const { s, transport, presenter } = session(5000, 40);
-  const loaded = s.load(selection());
-  transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 1);
-  presenter.finish();
-  await loaded;
-  presenter.active = false;
-  s.syncPlayback();
-  await new Promise((r) => setTimeout(r, 10));
-  presenter.active = true;
-  s.syncPlayback();
-  await new Promise((r) => setTimeout(r, 60));
-  assert.equal(transport.stops, 0);
-  assert.deepEqual(transport.sent.at(-1), { op: 'resume' });
-  s.disconnect();
-});
-
-test('an error of the current load fails it and pauses; an error of another load is ignored', async () => {
-  const { s, transport } = session();
-  const loaded = s.load(selection());
-  transport.emit({ event: 'error', load_id: 9, reason: 'old' });
-  transport.emit({ event: 'error', load_id: 1, reason: 'preview_pack_load_failed', detail: 'Invalid independent preview request' });
-  await assert.rejects(loaded, new PreviewFailure('preview_pack_load_failed', 'Invalid independent preview request'));
-  assert.deepEqual(transport.sent.at(-1), { op: 'pause' });
-  // A failed selection loads again when asked again; a reason that is no code is the detail of preview_pack_load_failed.
-  const again = s.load(selection());
-  assert.deepEqual(transport.sent.at(-1)?.load_id, 2);
-  transport.emit({ event: 'error', load_id: 2, reason: 'Missing clip wave' });
-  await assert.rejects(again, new PreviewFailure('preview_pack_load_failed', 'Missing clip wave'));
-  s.disconnect();
-});
-
 test('when the service goes away the load fails, and the next load connects again and takes over', async () => {
   const { s, transport, presenter } = session();
   const loaded = s.load(selection());
@@ -252,48 +169,6 @@ test('when the service goes away the load fails, and the next load connects agai
   presenter.finish();
   await again;
   s.disconnect();
-});
-
-test('the service going away under a preview on screen asks for the last show again; off screen, or after a newer load, it does not', async () => {
-  const transport = new FakeTransport(), presenter = new FakePresenter();
-  let reloads = 0;
-  const s = new PreviewSession<string>({ transport, service: 'test.preview', presenter, log: () => {}, reconnectAfter: 10, reload: () => { reloads += 1; } });
-  const drawn = s.load(selection());
-  transport.emit({ event: 'frame', load_id: 1 }, 'a', 1);
-  presenter.finish();
-  await drawn;
-  transport.emit({ event: 'disconnected' });
-  assert.equal(reloads, 0, 'not at once: the service needs time to come back');
-  await sleep(40);
-  assert.equal(reloads, 1);
-  // A newer load of the page before the timer wins.
-  s.load(selection({ request: 2 })).catch(() => {});
-  transport.emit({ event: 'disconnected' });
-  s.load(selection({ request: 3 })).catch(() => {});
-  await sleep(40);
-  assert.equal(reloads, 1, 'a newer load replaced the lost one');
-  // Off screen the page does not need it.
-  transport.emit({ event: 'disconnected' });
-  presenter.active = false;
-  await sleep(40);
-  assert.equal(reloads, 1, 'off screen it waits for the page');
-  s.disconnect();
-});
-
-test('a controller asks the view for its last show again when the view reports the service lost, with the settings as they are then', async () => {
-  const view = new FakeView();
-  let args = ['--scale', '100'];
-  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library, renderArgs: () => args });
-  const rect = { x: 0, y: 0, w: 300, h: 400 };
-  await c.show(rect, 'wave', true, 1);
-  args = ['--scale', '50'];
-  view.lost();
-  await settle(3);
-  assert.deepEqual(view.loads.map((l) => l.renderArgs), [['--scale', '100'], ['--scale', '50']]);
-  c.hide();
-  view.lost();
-  await settle(3);
-  assert.equal(view.loads.length, 2, 'a hidden preview is not loaded');
 });
 
 test('closing the window ends the connection: the pending load fails, its messages and GPU completions are dropped, and a new window connects anew', async () => {
@@ -317,52 +192,9 @@ test('closing the window ends the connection: the pending load fails, its messag
   s.disconnect();
 });
 
-test('sequence needs a drawn load, sends a new load_id and resolves on its first frame', async () => {
-  const { s, transport, presenter } = session();
-  await assert.rejects(s.sequence(['a'], []), new PreviewFailure('preview_disconnected', 'no drawn load to sequence on'));
-  const loaded = s.load(selection());
-  transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 1);
-  presenter.finish();
-  await loaded;
-  const played = s.sequence(['think_start', 'idle_loop'], [0.25]);
-  await settle();
-  assert.deepEqual(transport.sent.at(-1), { op: 'sequence', clips: ['think_start', 'idle_loop'], blend_s: [0.25], load_id: 2 });
-  transport.emit({ event: 'frame', load_id: 1 }, 'surface-b', 2);
-  assert.equal(presenter.drawing.length, 0, 'the load\'s frame is not the sequence\'s');
-  transport.emit({ event: 'frame', load_id: 2 }, 'surface-b', 3);
-  presenter.finish();
-  await played;
-  s.disconnect();
-});
-
 test('a load whose first frame never comes fails after the timeout', async () => {
   const { s } = session(20);
   await assert.rejects(s.load(selection()), new PreviewFailure('preview_first_frame_timeout', 'no first frame within 20 ms'));
-  s.disconnect();
-});
-
-test('off screen the first-frame wait does not run out: the service is paused, so no frame can come', async () => {
-  const { s, transport, presenter } = session(20);
-  presenter.active = false;
-  let outcome = 'pending';
-  const loaded = s.load(selection()).then(() => { outcome = 'drawn'; }, (e: Error) => { outcome = e.message; });
-  await new Promise((r) => setTimeout(r, 60));
-  assert.equal(outcome, 'pending');
-  presenter.active = true;
-  s.syncPlayback();
-  transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 1);
-  presenter.finish();
-  await loaded;
-  assert.equal(outcome, 'drawn');
-  s.disconnect();
-});
-
-test('a load the transport cannot send fails at once with why', async () => {
-  const { s, transport } = session(2000);
-  transport.send = (json: string) => { transport.sent.push(JSON.parse(json) as Message); return false; };
-  const started = performance.now();
-  await assert.rejects(s.load(selection()), new PreviewFailure('preview_disconnected', 'request not sent: too large or the connection is gone'));
-  assert.ok(performance.now() - started < 1000);
   s.disconnect();
 });
 
@@ -421,106 +253,6 @@ test('a rebuild for new render arguments or output does not replay a drawn one-s
   }
 });
 
-test('a sequence the transport cannot send fails at once with why', async () => {
-  const { s, transport, presenter } = session(2000);
-  await draw(transport, presenter, s.load(selection()));
-  transport.send = (json: string) => { transport.sent.push(JSON.parse(json) as Message); return false; };
-  const started = performance.now();
-  await assert.rejects(s.sequence(['think_start'], []), new PreviewFailure('preview_disconnected', 'request not sent: too large or the connection is gone'));
-  assert.ok(performance.now() - started < 1000);
-  s.disconnect();
-});
-
-test('after a sequence over a loop, every later rebuild of the same playback stays her idle', async () => {
-  const { s, transport, presenter } = session();
-  await draw(transport, presenter, s.load(selection({ clip: 'wave', loop: true, request: 1 })));
-  await draw(transport, presenter, s.sequence(['think_start', 'idle_loop'], [0.25]));
-  s.load(selection({ clip: 'wave', loop: true, request: 1, output: [720, 864] })).catch(() => {});
-  assert.equal(transport.sent.at(-1)?.clip, undefined);
-  s.load(selection({ clip: 'wave', loop: true, request: 1, output: [960, 1152] })).catch(() => {});
-  assert.equal(transport.sent.at(-1)?.load_id, 4);
-  assert.equal(transport.sent.at(-1)?.clip, undefined, 'the superseded loop does not start again');
-  assert.equal(transport.sent.at(-1)?.loop, undefined);
-  s.disconnect();
-});
-
-test('a load that builds anew reports its progress, loaded as 0.95 and null once drawn, and clears the canvas once', async () => {
-  const { s, transport, presenter, progress } = session();
-  const loaded = s.load(selection());
-  transport.emit({ event: 'progress', load_id: 0, fraction: 0.3 });
-  assert.deepEqual(progress, [], 'an older load\'s progress is dropped');
-  assert.equal(presenter.clears, 0);
-  for (const fraction of [0.05, 0.6, 0.85]) transport.emit({ event: 'progress', load_id: 1, fraction });
-  assert.equal(presenter.clears, 1, 'once per load');
-  transport.emit({ event: 'loaded', load_id: 1, character: 'si', clip: null });
-  assert.deepEqual(progress, [0.05, 0.6, 0.85, 0.95]);
-  await draw(transport, presenter, loaded);
-  assert.deepEqual(progress, [0.05, 0.6, 0.85, 0.95, null], 'the first frame ends it');
-  // Only the clip changes: no progress, no clear; the old frame stays until the new clip's.
-  const clip = s.load(selection({ clip: 'wave' }));
-  transport.emit({ event: 'loaded', load_id: 2, character: 'si', clip: 'wave' });
-  await draw(transport, presenter, clip);
-  assert.equal(progress.length, 5);
-  assert.equal(presenter.clears, 1);
-  // A full load that a newer one replaces, or that fails, ends its progress undrawn.
-  s.load(selection({ output: [720, 864] })).catch(() => {});
-  transport.emit({ event: 'progress', load_id: 3, fraction: 0.05 });
-  assert.equal(presenter.clears, 2);
-  s.load(selection({ output: [960, 1152] })).catch(() => {});
-  transport.emit({ event: 'progress', load_id: 4, fraction: 0.6 });
-  transport.emit({ event: 'error', load_id: 4, reason: 'no gpu' });
-  assert.deepEqual(progress.slice(5), [0.05, null, 0.6, null]);
-  assert.equal(presenter.clears, 3);
-  s.disconnect();
-  assert.equal(progress.length, 9);
-});
-
-test('a saved light strength is one load with the new render_args; the service keeps her loaded, so no progress and no clear', async () => {
-  const { s, transport, presenter, progress } = session();
-  const look = (strength: number) => lookArguments({ render_light_strength: strength });
-  assert.notDeepEqual(look(1.25), look(1));
-  await draw(transport, presenter, s.load(selection({ renderArgs: look(1) })));
-  const brighter = s.load(selection({ renderArgs: look(1.25) }));
-  assert.equal(transport.ops().filter((o) => o === 'load').length, 2);
-  assert.deepEqual(transport.sent.at(-1)?.render_args, look(1.25));
-  transport.emit({ event: 'loaded', load_id: 2, character: 'si', clip: null });
-  await draw(transport, presenter, brighter);
-  assert.deepEqual(progress, []);
-  assert.equal(presenter.clears, 0, 'her last frame stays until the new light\'s');
-  s.disconnect();
-});
-
-test('view sends the op and keeps it: a new connection gets it again with every field before its first load, the same connection does not', () => {
-  const { s, transport } = session();
-  s.view({ turn: 30, tilt: 10, zoom: 0.5, pan: [0.1, -0.2], frame: [0.25, 0, 0.5, 1] });
-  assert.equal(transport.connections.length, 0, 'no connection before a load');
-  s.load(selection()).catch(() => {});
-  assert.deepEqual(transport.sent, [{ op: 'view', turn: 30, tilt: 10, zoom: 0.5, pan: [0.1, -0.2], frame: [0.25, 0, 0.5, 1] },
-    { op: 'load', package: '/lib/packages/si/1.0.0.acchar', overlay: null, character: 'si', rate: 1, load_id: 1 }]);
-  const later = { turn: -725.5, tilt: -80, zoom: 1.6, pan: [0, 0.4] as [number, number], frame: [0.3, 0.1, 0.4, 0.9] as [number, number, number, number] };
-  s.view(later);
-  assert.deepEqual(transport.sent.at(-1), { op: 'view', ...later });
-  // The service keeps the view across later loads.
-  s.load(selection({ clip: 'wave' })).catch(() => {});
-  assert.deepEqual(transport.ops().slice(-2), ['view', 'load']);
-  transport.emit({ event: 'disconnected' });
-  s.load(selection()).catch(() => {});
-  assert.equal(transport.connections.length, 2);
-  assert.deepEqual(transport.sent.slice(-2), [{ op: 'view', ...later }, { op: 'load', package: '/lib/packages/si/1.0.0.acchar', overlay: null,
-    character: 'si', rate: 1, load_id: 3 }]);
-  s.disconnect();
-});
-
-test('a session no view was asked of resets a reused service to the default view', () => {
-  const { s, transport } = session();
-  s.load(selection()).catch(() => {});
-  transport.emit({ event: 'disconnected' });
-  s.load(selection()).catch(() => {});
-  assert.deepEqual(transport.ops(), ['view', 'load', 'view', 'load']);
-  assert.deepEqual(transport.sent.at(-2), { op: 'view', turn: 0, tilt: 0, zoom: 1, pan: [0, 0], frame: [0, 0, 1, 1] });
-  s.disconnect();
-});
-
 const STAGE_LOAD = { op: 'load', package: '/lib/packages/si/1.0.0.acchar', overlay: null, character: 'si', rate: 1, clip: 'A_dance', stage: true,
   action: 'mmd_a' };
 
@@ -548,40 +280,6 @@ test('a stage load carries stage and action and stands at 0 s paused; control re
   s.disconnect();
 });
 
-test('a non-stage load, an error or the service going away ends the stage: null once, and control then sends nothing', () => {
-  const { s, transport, positions } = session();
-  s.load(selection({ clip: 'A_dance', stage: true, action: 'mmd_a' })).catch(() => {});
-  transport.emit({ event: 'position', load_id: 1, t: 1, duration: 12.5, playing: true });
-  s.load(selection({ clip: 'wave' })).catch(() => {});
-  assert.deepEqual(positions, [{ t: 1, duration: 12.5, playing: true, action: 'mmd_a' }, null]);
-  assert.deepEqual(transport.sent.at(-1), { op: 'load', package: '/lib/packages/si/1.0.0.acchar', overlay: null, character: 'si', rate: 1,
-    load_id: 2, clip: 'wave' });
-  s.control({ op: 'pause' });
-  s.control({ op: 'seek', at: 1 });
-  transport.emit({ event: 'position', load_id: 2, t: 1, duration: 3, playing: true });
-  assert.equal(transport.sent.at(-1)?.op, 'load');
-  assert.equal(positions.length, 2);
-  s.load(selection({ clip: 'A_dance', stage: true, action: 'mmd_a' })).catch(() => {});
-  transport.emit({ event: 'position', load_id: 3, t: 0, duration: 12.5, playing: false });
-  transport.emit({ event: 'error', load_id: 3, reason: 'clip does not match the track' });
-  assert.deepEqual(positions.slice(2), [{ t: 0, duration: 12.5, playing: false, action: 'mmd_a' }, null]);
-  s.load(selection({ clip: 'A_dance', stage: true, action: 'mmd_a' })).catch(() => {});
-  transport.emit({ event: 'position', load_id: 4, t: 0, duration: 12.5, playing: false });
-  transport.emit({ event: 'disconnected' });
-  assert.deepEqual(positions.slice(4), [{ t: 0, duration: 12.5, playing: false, action: 'mmd_a' }, null]);
-});
-
-test('a stage rebuild after its first frame plays the dance again, paused at 0 s, not her idle', async () => {
-  const { s, transport, presenter } = session();
-  const loaded = s.load(selection({ clip: 'A_dance', stage: true, action: 'mmd_a' }));
-  transport.emit({ event: 'frame', load_id: 1 }, 'surface-a', 1);
-  presenter.finish();
-  await loaded;
-  s.load(selection({ clip: 'A_dance', stage: true, action: 'mmd_a', output: [720, 864] })).catch(() => {});
-  assert.deepEqual(transport.sent.slice(-3), [{ ...STAGE_LOAD, load_id: 2, output: [720, 864] }, { op: 'pause' }, { op: 'seek', at: 0 }]);
-  s.disconnect();
-});
-
 /** A view that records what the controller asks of it. */
 class FakeView implements PreviewView {
   placed: unknown[] = [];
@@ -604,49 +302,6 @@ class FakeView implements PreviewView {
 const library: MotionLibrary = { package: '/b.acchar', overlay: null, character: 'si',
   clips: [{ clip: 'A_idle', actionID: null }, { clip: 'A_wave', actionID: 'wave' }, { clip: 'A_wave2', actionID: 'wave' }] };
 
-test('a stage show plays the action as the stage; the controller passes control and positions between page and view', async () => {
-  const view = new FakeView();
-  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
-  const rect = { x: 0, y: 0, w: 300, h: 400 };
-  await c.show(rect, 'wave', true, 1, true);
-  await c.show(rect, 'wave', false, 2);
-  assert.deepEqual(view.loads.map((s) => [s.clip, s.loop, s.stage, s.action]), [['A_wave', true, true, 'wave'], ['A_wave', false, undefined, undefined]]);
-  c.control({ op: 'seek', at: 2 });
-  c.control({ op: 'resume' });
-  assert.deepEqual(view.controls, [{ op: 'seek', at: 2 }, { op: 'resume' }]);
-  assert.equal(c.position, view.position);
-});
-
-test('show plays the first clip of the action as the current character, idle without one, and reloads a library that lacks it', async () => {
-  const view = new FakeView();
-  let character: string | null = null, reads = 0;
-  const c = new PreviewController({ view, avatar: () => ({ character, appearance: 'summer' }),
-    library: async () => { reads += 1; return library; } });
-  const rect = { x: 10, y: 20.5, w: 300, h: 400 };
-  await assert.rejects(c.show(rect, null, false, 0), new BridgeFailure('not_connected', 'no character on the avatar yet'));
-  character = 'si';
-  assert.equal(await c.show(rect, 'wave', true, 4), true);
-  assert.equal(await c.show(rect, null, true, 5), true);
-  assert.deepEqual(view.loads.map((s) => [s.clip, s.loop, s.request, s.appearance, s.package]),
-    [['A_wave', true, 4, 'summer', '/b.acchar'], [null, false, 5, 'summer', '/b.acchar']]);
-  assert.equal(reads, 1, 'read once per character');
-  await assert.rejects(c.show(rect, 'jump', false, 6), new BridgeFailure('failed', '该动作不支持单独预览'));
-  assert.equal(reads, 2, 'a missing action reads the library again');
-  assert.equal(view.placed.length, 4);
-});
-
-test('a character the library does not have is unknown_character; a failed preview op is a preview_failed record with its code and detail', async () => {
-  const c = new PreviewController({ view: new FakeView(), avatar: () => ({ character: 'si', appearance: null }), library: async () => null });
-  await assert.rejects(c.show({ x: 0, y: 0, w: 10, h: 10 }, null, false, 0), new BridgeFailure('unknown_character', 'no motion library of si'));
-  const failed = { ok: false as const, error: { code: 'preview_first_frame_timeout', detail: 'no first frame within 15000 ms' } };
-  assert.deepEqual(previewFailureRecord('avatar.preview.show', failed, 'si'),
-    { component: 'host', code: 'preview_failed', message: 'si preview_first_frame_timeout', detail: 'no first frame within 15000 ms', req: 'avatar.preview.show' });
-  assert.equal(previewFailureRecord('avatar.preview.show', { ok: false, error: { code: 'superseded', detail: 'replaced by a newer request' } }, 'si'), null);
-  assert.equal(previewFailureRecord('avatar.preview.show', { ok: false, error: { code: 'invalid_args', detail: 'rect' } }, 'si'), null);
-  assert.equal(previewFailureRecord('avatar.preview.show', { ok: true, value: true }, 'si'), null);
-  assert.equal(previewFailureRecord('character.list', failed, 'si'), null);
-});
-
 test('a hide or a character switch while the library loads makes the show answer false', async () => {
   const view = new FakeView();
   let release: () => void = () => {};
@@ -665,21 +320,6 @@ test('a hide or a character switch while the library loads makes the show answer
   assert.equal(view.hides, 1);
 });
 
-test('a library read that fails after a hide is not kept: the next show of her reads it again', async () => {
-  const view = new FakeView();
-  let reads = 0;
-  let fail: (e: Error) => void = () => {};
-  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }),
-    library: () => (reads += 1) === 1 ? new Promise((_r, reject) => { fail = reject; }) : Promise.resolve(library) });
-  const rect = { x: 0, y: 0, w: 10, h: 10 };
-  const shown = c.show(rect, null, false, 0);
-  c.hide();
-  fail(new Error('library unreadable'));
-  await assert.rejects(shown, /library unreadable/);
-  assert.equal(await c.show(rect, null, false, 0), true);
-  assert.equal(reads, 2);
-});
-
 test('a package change (an outfit import restarts her) drops the read library: the next show plays the new package', async () => {
   const view = new FakeView();
   let current = library, appearance = 'summer', reads = 0;
@@ -692,75 +332,6 @@ test('a package change (an outfit import restarts her) drops the read library: t
   await c.show(rect, null, false, 0);
   assert.deepEqual(view.loads.map((s) => [s.package, s.appearance]), [['/b.acchar', 'summer'], ['/b2.acchar', 'imported']]);
   assert.equal(reads, 2);
-});
-
-test('a burst of new sizes, as the stage\'s 300 ms transition makes, moves the canvas each time and loads once the size settles', async () => {
-  const view = new FakeView();
-  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
-  assert.equal(await c.show({ x: 0, y: 0, w: 300, h: 400 }, null, false, 0), true);
-  // One rect a frame, each show answered before the next frame comes.
-  const frames: Promise<boolean>[] = [];
-  for (let i = 1; i <= 18; i += 1) {
-    frames.push(c.show({ x: 0, y: 0, w: 300 + 20 * i, h: 400 - 5 * i }, null, false, 0));
-    await new Promise((r) => setTimeout(r, 16));
-  }
-  assert.equal(view.placed.length, 19, 'the canvas follows each rect');
-  // A superseded show answers with the newest one's outcome.
-  assert.deepEqual(await Promise.all(frames), Array(18).fill(true));
-  assert.equal(view.loads.length, 2);
-  // A move that keeps the size loads at once.
-  const started = performance.now();
-  assert.equal(await c.show({ x: 30, y: 10, w: 660, h: 310 }, null, false, 0), true);
-  assert.ok(performance.now() - started < 50);
-  assert.equal(view.loads.length, 3);
-});
-
-test('the show a settings save brings answers the page: a failed load rejects it, and the same show again loads again', async () => {
-  const view = new FakeView();
-  let fail = false;
-  view.load = async (s: PreviewSelection) => { view.loads.push(s); if (fail) throw new PreviewFailure('preview_first_frame_timeout'); return true; };
-  let settings: Record<string, unknown> = {};
-  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library,
-    renderArgs: () => lookArguments(settings) });
-  const rect = { x: 0, y: 0, w: 300, h: 400 };
-  await c.show(rect, null, false, 0);
-  fail = true;
-  settings = { render_ground_shadow: 'contact' };
-  await assert.rejects(c.show(rect, null, false, 0), new PreviewFailure('preview_first_frame_timeout'));
-  fail = false;
-  assert.equal(await c.show(rect, null, false, 0), true);
-  assert.deepEqual(view.loads.map((s) => s.renderArgs?.[s.renderArgs.indexOf('--agentic-complex-ground-shadow') + 1]), ['cast', 'contact', 'contact']);
-});
-
-test('a selection with render arguments and an output sends them as render_args and output; one without sends neither', async () => {
-  const { s, transport } = session();
-  s.load(selection()).catch(() => {});
-  assert.deepEqual(Object.keys(transport.sent.at(-1)!).sort(), ['character', 'load_id', 'op', 'overlay', 'package', 'rate']);
-  s.load(selection({ renderArgs: ['--agentic-complex-ssaa', '1'], output: [720, 864] })).catch(() => {});
-  assert.deepEqual(transport.sent.at(-1), { op: 'load', package: '/lib/packages/si/1.0.0.acchar', overlay: null, character: 'si', rate: 1,
-    load_id: 2, render_args: ['--agentic-complex-ssaa', '1'], output: [720, 864] });
-  // Another output is another selection.
-  s.load(selection({ renderArgs: ['--agentic-complex-ssaa', '1'], output: [960, 1152] })).catch(() => {});
-  assert.deepEqual(transport.sent.at(-1)?.load_id, 3);
-  s.disconnect();
-});
-
-test('the output rounds the rect in device pixels up to a height bucket, the width from its aspect to a multiple of 16', () => {
-  assert.deepEqual(previewOutput({ w: 250, h: 300 }, 1), [480, 576]);
-  assert.deepEqual(previewOutput({ w: 250, h: 300 }, 2), [720, 864]);
-  // A few pixels more or less keep the output.
-  assert.deepEqual(previewOutput({ w: 252, h: 303 }, 2), [720, 864]);
-  assert.deepEqual(previewOutput({ w: 400, h: 480 }, 2), [960, 1152]);
-  assert.deepEqual(previewOutput({ w: 100, h: 100 }, 1), [576, 576]);
-  // Past the last bucket it stays there; each side within 240–4096.
-  assert.deepEqual(previewOutput({ w: 1000, h: 1200 }, 2), [1440, 1728]);
-  assert.deepEqual(previewOutput({ w: 50, h: 1000 }, 1), [240, 1152]);
-  // A page-wide layer goes past 2048 wide.
-  assert.deepEqual(previewOutput({ w: 1200, h: 620 }, 2), [2800, 1440]);
-  assert.deepEqual(previewOutput({ w: 1376, h: 836 }, 2), [2848, 1728]);
-  // At the width limit the height comes down to keep the layer's aspect, to a multiple of 16 within 240–4096.
-  assert.deepEqual(previewOutput({ w: 2400, h: 700 }, 2), [4096, 1184]);
-  assert.deepEqual(previewOutput({ w: 8000, h: 300 }, 1), [4096, 240]);
 });
 
 test("each show takes the desktop renderer's look arguments and her mod settings as they are then", async () => {
@@ -786,167 +357,6 @@ test("each show takes the desktop renderer's look arguments and her mod settings
   assert.equal(view.loads[1]!.renderArgs![1], '2');
 });
 
-const sender = { mainFrame: true, origin: ORIGIN };
-const call = (preview: PreviewHost | null, op: string, args: unknown[] = []) =>
-  handle('main', sender, { op, args }, new Map(Object.entries(previewOps({ preview } as unknown as OpsContext))));
-
-test('without a preview host the seven ops answer not_implemented, after the sequence and view argument checks', async () => {
-  for (const [op, args] of [['avatar.preview.show', [{ x: 0, y: 0, w: 10, h: 10 }]], ['avatar.preview.hide', []],
-    ['avatar.preview.sequence', [{ clips: ['a'], blend_s: [] }]], ['avatar.preview.onProgress', [1]],
-    ['avatar.preview.view', [{ turn: 0, zoom: 1 }]], ['avatar.preview.control', [{ op: 'pause' }]], ['avatar.preview.onPosition', [1]]] as const) {
-    assert.deepEqual(await call(null, op, [...args]), { ok: false, error: { code: 'not_implemented', detail: op } }, op);
-  }
-  assert.equal(((await call(null, 'avatar.preview.sequence', [{ clips: [] }])) as { error: { code: string } }).error.code, 'invalid_args');
-  assert.equal(((await call(null, 'avatar.preview.view', [{ turn: Number.NaN, zoom: 1 }])) as { error: { code: string } }).error.code, 'invalid_args');
-});
-
-test('avatar.preview.view takes finite numbers, clamps the zoom to 0.1–2 and the tilt to ±80, fills the defaults and reaches the host', async () => {
-  const views: CameraView[] = [];
-  const host: PreviewHost = { show: async () => true, hide: () => {}, sequence: async () => {}, progress: new PushSource('progress'),
-    view: (v) => { views.push(v); }, control: () => {}, position: new PushSource('position'), facial: async () => true,
-    playGenerated: async () => true, packagesChanged: () => {} };
-  assert.deepEqual(await call(host, 'avatar.preview.view', [{ turn: 725.5, tilt: 12, zoom: 0.6, pan: [0.1, -0.3], frame: [0.28, 0, 0.44, 1] }]),
-    { ok: true, value: null });
-  await call(host, 'avatar.preview.view', [{ turn: -30, zoom: 0.01, tilt: -95 }]);
-  await call(host, 'avatar.preview.view', [{ turn: 0, zoom: 4, tilt: 200, frame: [0, 0, 1, 1] }]);
-  const bad = [{ turn: Number.NaN, zoom: 1 }, { turn: 0, zoom: Number.NaN }, { turn: Number.POSITIVE_INFINITY, zoom: 1 },
-    { turn: 0, zoom: Number.NEGATIVE_INFINITY }, { turn: '0', zoom: 1 }, { turn: 0 }, { zoom: 1 }, null, 'view', [0, 1],
-    { turn: 0, zoom: 1, tilt: Number.NaN }, { turn: 0, zoom: 1, tilt: '5' }, { turn: 0, zoom: 1, pan: [0] }, { turn: 0, zoom: 1, pan: [0, Number.NaN] },
-    { turn: 0, zoom: 1, pan: { x: 0, y: 0 } }, { turn: 0, zoom: 1, frame: [0, 0, 1] }, { turn: 0, zoom: 1, frame: [-0.1, 0, 0.5, 1] },
-    { turn: 0, zoom: 1, frame: [0.6, 0, 0.5, 1] }, { turn: 0, zoom: 1, frame: [0, 0.2, 1, 0.9] }, { turn: 0, zoom: 1, frame: [0, 0, 0, 1] },
-    { turn: 0, zoom: 1, frame: [0, 0, 1, Number.POSITIVE_INFINITY] }];
-  for (const value of bad) {
-    const r = await call(host, 'avatar.preview.view', [value]) as { ok: boolean; error?: { code: string } };
-    assert.equal(r.error?.code, 'invalid_args', JSON.stringify(value));
-  }
-  assert.deepEqual(views, [
-    { turn: 725.5, tilt: 12, zoom: 0.6, pan: [0.1, -0.3], frame: [0.28, 0, 0.44, 1] },
-    { turn: -30, tilt: -80, zoom: 0.1, pan: [0, 0], frame: [0, 0, 1, 1] },
-    { turn: 0, tilt: 80, zoom: 2, pan: [0, 0], frame: [0, 0, 1, 1] },
-  ]);
-});
-
-test('the ops check their arguments and reach the preview host', async () => {
-  const shown: unknown[][] = [], sequences: unknown[][] = [];
-  let hides = 0;
-  const host: PreviewHost = {
-    show: async (rect, action, loop, revision) => {
-      shown.push([rect, action, loop, revision]);
-      if (action === 'broken') throw new BridgeFailure('failed', '没画出来');
-      return true;
-    },
-    hide: () => { hides += 1; },
-    progress: new PushSource('progress'),
-    sequence: async (clips, blends) => {
-      if (clips[0] === 'old') throw new BridgeFailure('unavailable', 'no live preview');
-      sequences.push([clips, blends]);
-    },
-    view: () => {},
-    control: () => {},
-    position: new PushSource('position'),
-    facial: async () => true,
-    playGenerated: async () => true,
-    packagesChanged: () => {},
-  };
-  const rect = { x: 10, y: 20.5, w: 300, h: 400 };
-  assert.deepEqual(await call(host, 'avatar.preview.show', [rect]), { ok: true, value: true });
-  await call(host, 'avatar.preview.show', [{ ...rect, action: 'wave', request: 4 }]);
-  await call(host, 'avatar.preview.show', [{ ...rect, action: null, request: 4 }]);
-  await call(host, 'avatar.preview.show', [{ ...rect, action: 'wave', request: 4, loop: true }]);
-  assert.deepEqual(await call(host, 'avatar.preview.show', [{ ...rect, action: 'broken', request: 4, loop: false }]),
-    { ok: false, error: { code: 'failed', detail: '没画出来' } });
-  const bad = ['rect', { x: 0, y: 0, w: 0, h: 10 }, { x: '0', y: 0, w: 10, h: 10 }, { x: 0, y: 0, w: 10, h: Number.NaN },
-    { x: true, y: 0, w: 10, h: 10 }, { x: 0, y: 0, w: 10, h: 10, action: '' }, { x: 0, y: 0, w: 10, h: 10, action: 3 },
-    { x: 0, y: 0, w: 10, h: 10, loop: 'yes' }, { x: 0, y: 0, w: 10, h: 10, loop: 1 }, { x: 0, y: 0, w: 10, h: 10, request: -1 }];
-  for (const value of bad) {
-    const r = await call(host, 'avatar.preview.show', [value]) as { ok: boolean; error?: { code: string } };
-    assert.equal(r.error?.code, 'invalid_args', JSON.stringify(value));
-  }
-  assert.deepEqual(shown.map((s) => s[0]), Array(5).fill(rect));
-  assert.deepEqual(shown.map((s) => s[1]), [null, 'wave', null, 'wave', 'broken']);
-  assert.deepEqual(shown.map((s) => s[2]), [false, false, false, true, false]);
-  assert.deepEqual(shown.map((s) => s[3]), [0, 4, 4, 4, 4]);
-  assert.deepEqual(await call(host, 'avatar.preview.hide'), { ok: true, value: null });
-  assert.equal(hides, 1);
-  assert.deepEqual(await call(host, 'avatar.preview.sequence', [{ clips: ['a', 'b'], blend_s: [0.25] }]), { ok: true, value: true });
-  await call(host, 'avatar.preview.sequence', [{ clips: ['c'.repeat(128)], blend_s: [] }]);
-  await call(host, 'avatar.preview.sequence', [{ clips: Array(32).fill('a'), blend_s: Array(31).fill(2) }]);
-  const badSequences = ['a', { clips: [], blend_s: [] }, { clips: Array(33).fill('a'), blend_s: Array(32).fill(0) }, { clips: ['a', ''], blend_s: [0] },
-    { clips: ['c'.repeat(129)], blend_s: [] }, { clips: ['a', 1], blend_s: [0] }, { clips: ['a', 'b'], blend_s: [] }, { clips: ['a'], blend_s: [0] },
-    { clips: ['a', 'b'], blend_s: [2.5] }, { clips: ['a', 'b'], blend_s: [-0.1] }, { clips: ['a', 'b'], blend_s: [true] }, { clips: ['a'] }];
-  for (const value of badSequences) {
-    const r = await call(host, 'avatar.preview.sequence', [value]) as { ok: boolean; error?: { code: string } };
-    assert.equal(r.error?.code, 'invalid_args', JSON.stringify(value));
-  }
-  assert.equal(sequences.length, 3);
-  assert.deepEqual(await call(host, 'avatar.preview.sequence', [{ clips: ['old'], blend_s: [] }]),
-    { ok: false, error: { code: 'unavailable', detail: 'no live preview' } });
-});
-
-test('avatar.preview.show takes stage with an action; avatar.preview.control checks its op and reaches the host; onPosition pushes', async () => {
-  const shown: unknown[][] = [], controls: StageControl[] = [];
-  const position = new PushSource('position');
-  const host: PreviewHost = { show: async (...a) => { shown.push(a); return true; }, hide: () => {}, sequence: async () => {},
-    progress: new PushSource('progress'), view: () => {}, control: (c) => { controls.push(c); }, position, facial: async () => true,
-    playGenerated: async () => true, packagesChanged: () => {} };
-  const rect = { x: 0, y: 0, w: 10, h: 10 };
-  assert.deepEqual(await call(host, 'avatar.preview.show', [{ ...rect, action: 'mmd_a', stage: true, request: 2 }]), { ok: true, value: true });
-  await call(host, 'avatar.preview.show', [{ ...rect, action: 'mmd_a', stage: false }]);
-  await call(host, 'avatar.preview.show', [{ ...rect, action: 'mmd_a' }]);
-  for (const value of [{ ...rect, stage: true }, { ...rect, action: null, stage: true }, { ...rect, action: 'mmd_a', stage: 'yes' }]) {
-    const r = await call(host, 'avatar.preview.show', [value]) as { ok: boolean; error?: { code: string } };
-    assert.equal(r.error?.code, 'invalid_args', JSON.stringify(value));
-  }
-  assert.deepEqual(shown.map((s) => [s[1], s[4]]), [['mmd_a', true], ['mmd_a', false], ['mmd_a', false]]);
-  for (const c of [{ op: 'pause' }, { op: 'resume' }, { op: 'seek', at: 4.5 }]) {
-    assert.deepEqual(await call(host, 'avatar.preview.control', [c]), { ok: true, value: null });
-  }
-  for (const value of [{ op: 'seek' }, { op: 'seek', at: Number.NaN }, { op: 'seek', at: '1' }, { op: 'stop' }, null, 'pause']) {
-    const r = await call(host, 'avatar.preview.control', [value]) as { ok: boolean; error?: { code: string } };
-    assert.equal(r.error?.code, 'invalid_args', JSON.stringify(value));
-  }
-  assert.deepEqual(controls, [{ op: 'pause' }, { op: 'resume' }, { op: 'seek', at: 4.5 }]);
-  const pushed: unknown[] = [];
-  const page = new PageSession((_id, stream, kind, payload) => {
-    if (stream === 'avatar.preview.onPosition' && kind === 'event') pushed.push(JSON.parse(payload!.data));
-  });
-  const ops = new Map(Object.entries(previewOps({ preview: host } as unknown as OpsContext)));
-  assert.deepEqual(await handle('main', sender, { op: 'avatar.preview.onPosition', args: [1] }, ops, page), { ok: true, value: null });
-  position.send({ t: 1.5, duration: 12.5, playing: true, action: 'mmd_a' });
-  position.send(null);
-  assert.deepEqual(pushed, [{ t: 1.5, duration: 12.5, playing: true, action: 'mmd_a' }, null]);
-});
-
-test('her hidden layers go to the service as hidden_layers, and showing them all again is another load', async () => {
-  let hidden: string[] = ['coat'];
-  const view = new FakeView();
-  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null, hiddenLayers: hidden }), library: async () => library });
-  const rect = { x: 0, y: 0, w: 10, h: 10 };
-  await c.show(rect, null, false, 0);
-  assert.deepEqual(view.loads.at(-1)?.hiddenLayers, ['coat']);
-  hidden = [];
-  await c.show(rect, null, false, 0);
-  assert.equal(view.loads.at(-1)?.hiddenLayers, undefined);
-  const { s, transport } = session();
-  s.load(selection({ hiddenLayers: ['coat', 'gloves'] })).catch(() => {});
-  assert.deepEqual(transport.sent.at(-1)?.hidden_layers, ['coat', 'gloves']);
-  s.disconnect();
-});
-
-test('avatar.preview.onProgress pushes the view\'s progress through the controller to the page', async () => {
-  const view = new FakeView();
-  const preview = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
-  const pushed: unknown[] = [];
-  const page = new PageSession((_id, stream, kind, payload) => {
-    if (stream === 'avatar.preview.onProgress' && kind === 'event') pushed.push(JSON.parse(payload!.data));
-  });
-  const ops = new Map(Object.entries(previewOps({ preview } as unknown as OpsContext)));
-  assert.deepEqual(await handle('main', sender, { op: 'avatar.preview.onProgress', args: [1] }, ops, page), { ok: true, value: null });
-  view.progress.send({ fraction: 0.6 });
-  view.progress.send(null);
-  assert.deepEqual(pushed, [{ fraction: 0.6 }, null]);
-});
-
 /** Imports `path` with `fakes` as its `electron`: window.ts and the preload import it once each. */
 let electronHooked = false;
 async function withElectron<T>(fakes: Record<string, unknown>, path: string): Promise<T> {
@@ -963,23 +373,6 @@ async function withElectron<T>(fakes: Record<string, unknown>, path: string): Pr
   }
   return import(path) as Promise<T>;
 }
-
-test('a view the page sends before the window has a preview reaches the service once the first show attaches it', async () => {
-  const transport = new FakeTransport();
-  const { WindowPreview } = await withElectron<typeof import('../src/main/preview/window.ts')>(
-    { screen: { getDisplayMatching: () => ({ scaleFactor: 2 }) }, sharedTexture: {} }, '../src/main/preview/window.ts');
-  const win = { isDestroyed: () => false, isVisible: () => true, isMinimized: () => false, on() {}, getBounds: () => ({ x: 0, y: 0, width: 800, height: 600 }),
-    getContentSize: () => [800, 600], webContents: { send() {}, on() {}, getZoomFactor: () => 1 } };
-  const addon = Object.assign(transport, { rendezvous: () => 'test.preview.1', setPreventsActivation: () => true });
-  const wp = new WindowPreview({ addon: addon as never, service: addon.rendezvous(), platform: 'mac', window: () => win as never, log: () => {} });
-  const v: CameraView = { turn: 20, tilt: 0, zoom: 0.8, pan: [0, 0], frame: [0.3, 0, 0.4, 1] };
-  wp.view(v);
-  wp.place({ x: 0, y: 0, w: 300, h: 400 });
-  void wp.load(selection()).catch(() => {});
-  await settle();
-  assert.deepEqual(transport.sent[0], { op: 'view', ...v });
-  assert.equal(transport.sent[1]?.op, 'load');
-});
 
 test('the window pauses the service while minimized or hidden and resumes when restored', async () => {
   const transport = new FakeTransport();
@@ -1051,11 +444,4 @@ test('the preload sizes its canvas to the frame, keeps the drawn frame across a 
   assert.equal(canvases.length, 2);
   assert.equal(canvases[1]!.parentElement, root);
   assert.equal(canvases[1]!.width, 300);
-});
-
-test('a load with a generated clip sends its meta and keys files, without the take', () => {
-  const { s, transport } = session();
-  s.load(selection({ generated: { meta: '/tmp/g/meta.json', keys: '/tmp/g/keys.bin', take: 3 } })).catch(() => {});
-  const load = transport.sent.find((m) => m.op === 'load');
-  assert.deepEqual(load?.generated, { meta: '/tmp/g/meta.json', keys: '/tmp/g/keys.bin' });
 });

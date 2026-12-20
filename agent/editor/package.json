@@ -12,6 +12,9 @@
     "virtualWorkspaces": {"supported": false}
   },
   "main": "./extension.js",
-  "scripts": { "test": "node --test test*.cjs" },
+  "scripts": {
+    "test": "node --test test*.cjs",
+    "test:watcher": "node test-extension.cjs --watcher"
+  },
   "dependencies": { "jsonc-parser": "^3.3.1" }
 }

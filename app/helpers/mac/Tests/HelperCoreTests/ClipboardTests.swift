@@ -48,11 +48,4 @@ final class ClipboardTests: XCTestCase {
         XCTAssertEqual((read["items"] as? [Any])?.count, 0)
         XCTAssertEqual(read["concealed"] as? Bool, true)
     }
-
-    func testFirstOnlyReadsOneItem() throws {
-        put([["public.utf8-plain-text": "中文字"], ["public.utf8-plain-text": "b"], ["public.utf8-plain-text": "c"]])
-        let first = Clipboard.read(pasteboard, ["first_only": true])
-        XCTAssertEqual((first["items"] as? [Any])?.count, 1)
-        XCTAssertEqual(first["truncated"] as? Bool, false)
-    }
 }

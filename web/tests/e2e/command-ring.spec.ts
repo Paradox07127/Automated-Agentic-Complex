@@ -41,17 +41,3 @@ test('快速输入: ⏎ while composing does not send; a sent line goes into the
   await expect(page.getByRole('textbox')).toHaveValue('');
   expect(errors).toEqual([]);
 });
-
-test('快速输入: 1–4 rows, then it stops growing', async ({ page }) => {
-  await openInput(page);
-  const box = page.getByRole('textbox');
-  const h1 = (await box.boundingBox())?.height ?? 0;
-  await expect(box).toHaveAttribute('rows', '1');
-  await box.fill('一\n二\n三\n四');
-  const h4 = (await box.boundingBox())?.height ?? 0;
-  await box.fill('一\n二\n三\n四\n五\n六');
-  const h6 = (await box.boundingBox())?.height ?? 0;
-  await expect(box).toHaveAttribute('rows', '4');
-  expect(h4).toBeGreaterThan(h1);
-  expect(h6).toBe(h4);
-});

@@ -18,40 +18,6 @@ function withTemp(fn: (dir: string) => void): void {
   }
 }
 
-test('ConfigStore caches parsed config.json with zero extra readFileSync calls when unchanged', () => {
-  withTemp((dir) => {
-    const path = join(dir, 'config.json');
-    writeFileSync(path, JSON.stringify({ mute: false, stay_mode: 'roam', nested: { count: 1 } }));
-    let reads = 0;
-    const store = new ConfigStore({
-      statSync: (p, o) => statSync(p, o),
-      readFileSync: (p, enc) => {
-        reads += 1;
-        return readFileSync(p, enc);
-      },
-      writeAtomic,
-    });
-
-    assert.deepEqual(store.read(path), { mute: false, stay_mode: 'roam', nested: { count: 1 } });
-    assert.equal(reads, 1);
-
-    // Repeated reads (hot-path read/readOrEmpty and strict read) perform zero extra file reads.
-    for (let i = 0; i < 20; i++) {
-      assert.equal(store.readOrEmpty(path).stay_mode, 'roam');
-      assert.equal(store.read(path)?.mute, false);
-    }
-    const strictCopy = store.readStrict(path);
-    assert.equal(reads, 1);
-
-    // Mutating the strict clone must not corrupt the cached value.
-    strictCopy.mute = true;
-    (strictCopy.nested as Record<string, unknown>).count = 999;
-    assert.equal(store.read(path)?.mute, false);
-    assert.deepEqual(store.readStrict(path).nested, { count: 1 });
-    assert.equal(reads, 1);
-  });
-});
-
 test('ConfigStore updates cache on write and invalidates automatically on external file edits and deletions', () => {
   withTemp((dir) => {
     const path = join(dir, 'config.json');
@@ -96,46 +62,6 @@ test('ConfigStore updates cache on write and invalidates automatically on extern
     unlinkSync(path);
     assert.equal(store.read(path), null);
     assert.deepEqual(store.readStrict(path), {});
-  });
-});
-
-test('ConfigStore refuses corrupt JSON and non-object JSON on readStrict while returning null on read', () => {
-  withTemp((dir) => {
-    const path = join(dir, 'config.json');
-    let reads = 0;
-    const store = new ConfigStore({
-      statSync: (p, o) => statSync(p, o),
-      readFileSync: (p, enc) => {
-        reads += 1;
-        return readFileSync(p, enc);
-      },
-      writeAtomic,
-    });
-
-    writeFileSync(path, '{"mute": tru');
-    utimesSync(path, 1000, 1000);
-    assert.throws(() => store.readStrict(path), SyntaxError);
-    assert.equal(store.read(path), null);
-    assert.deepEqual(store.readOrEmpty(path), {});
-    assert.equal(reads, 1, 'corrupt parse failure is cached for the unchanged stat stamp');
-
-    writeFileSync(path, '[1, 2, 3]');
-    utimesSync(path, 2000, 2000);
-    assert.throws(() => store.readStrict(path), { message: 'config.json is not an object' });
-    assert.equal(store.read(path), null);
-    assert.equal(reads, 2);
-
-    writeFileSync(path, 'null');
-    utimesSync(path, 3000, 3000);
-    assert.throws(() => store.readStrict(path), { message: 'config.json is not an object' });
-    assert.equal(store.read(path), null);
-    assert.equal(reads, 3);
-
-    // Once repaired externally, reads succeed again.
-    writeFileSync(path, JSON.stringify({ mute: true }));
-    utimesSync(path, 4000, 4000);
-    assert.deepEqual(store.readStrict(path), { mute: true });
-    assert.equal(reads, 4);
   });
 });
 

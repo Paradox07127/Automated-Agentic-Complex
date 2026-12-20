@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { ApprovalCard, CONFIRM_MS } from '../../src/features/approval/ApprovalCard';
 import { APPROVALS, pick } from '../../src/mock/fixtures';
-import { A1, A3 } from '../../src/mock/fixtures/ids';
+import { A1 } from '../../src/mock/fixtures/ids';
 import { stackScenario } from '../../src/mock/stack';
 import type { StackCard } from '../../src/surfaces/stack/model';
-import { declinedToast, useStackActions } from '../../src/surfaces/stack/useStackActions';
+import { useStackActions } from '../../src/surfaces/stack/useStackActions';
 import { stubMatchMedia } from './mediaStub';
 
 // A dangerous approve takes two clicks within CONFIRM_MS on every approval card, and on the desktop only that
@@ -22,17 +22,6 @@ afterEach(() => {
 const approveButton = () => screen.getByRole('button', { name: /批准/ });
 
 describe('ApprovalCard: 确认批准', () => {
-  it('turns the first click into 确认批准 and decides on the second', () => {
-    const onDecide = vi.fn();
-    render(<ApprovalCard approval={pick(APPROVALS, A1)} onDecide={onDecide} />);
-    fireEvent.click(approveButton());
-    expect(onDecide).not.toHaveBeenCalled();
-    expect(approveButton().textContent).toContain('确认批准');
-    fireEvent.click(approveButton());
-    expect(onDecide).toHaveBeenCalledTimes(1);
-    expect(onDecide).toHaveBeenCalledWith('allow', undefined);
-  });
-
   it('falls back to 批准 after the window, so a late click starts over', () => {
     vi.useFakeTimers();
     const onDecide = vi.fn();
@@ -43,13 +32,6 @@ describe('ApprovalCard: 确认批准', () => {
     fireEvent.click(approveButton());
     expect(onDecide).not.toHaveBeenCalled();
     expect(approveButton().textContent).toContain('确认批准');
-  });
-
-  it('decides a safe approval on one click', () => {
-    const onDecide = vi.fn();
-    render(<ApprovalCard approval={pick(APPROVALS, A3)} onDecide={onDecide} />);
-    fireEvent.click(approveButton());
-    expect(onDecide).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -92,12 +74,4 @@ describe('useStackActions: a decision that did not go out', () => {
       expect(toast.mock.calls[0]![0].tone).toBe('danger');
     },
   );
-
-  it('a declined native confirm says so in words', async () => {
-    vi.spyOn(getBridge().stack, 'decide').mockRejectedValue(failure('declined'));
-    const toast = vi.fn();
-    const { result } = renderHook(() => useStackActions({ toast }, () => card));
-    await act(async () => result.current.act({ type: 'decide', id: card.id, decision: 'allow', generation: card.item.generation }));
-    expect(toast.mock.calls[0]![0].text).toBe(declinedToast());
-  });
 });

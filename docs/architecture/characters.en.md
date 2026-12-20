@@ -21,7 +21,6 @@ Run from the `characters/` directory:
 ```sh
 python3 packaging/native_bundle.py build --recipe RECIPE.json --output NEW_DIRECTORY
 python3 packaging/native_bundle.py verify NEW_DIRECTORY --deny-external-reads
-python3 -m unittest discover -s packaging -p 'test_*.py'
 ```
 
 - In the package root's `bundle.json`, a character's entry names its documents (`presentation`, `actor_archive`, `source`, `library`, `graph`, `lighting`, and optionally `library_ssaa1` and `vulkan_frame`) by `{"file": ...}` alone, with no `sha256`, `byte_count` or `files`. The presentation document `presentation.json` sits at the package root, and its rows (`render`, `animation.palette_contract`, `animation.data`, `interaction.data`) also use `file` alone, an entry name from the package root (such as `animation/actions.json`): readers open the entry by name and check its JSON and fields, and loading a package computes no hash. No document binds another by SHA-256 (the frame graph carries no `manifest_sha256`, the presentation document no source identity); a name a document looks up and does not find is an error that names both.
@@ -89,10 +88,10 @@ The Mac dependencies are in the hash-pinned `mocap/requirements-mac.lock`: make 
 
 ## Tests
 
-The Python tests of `characters/` need NumPy; use the pipeline environment from [Importing external motion](../guides/motion-import.en.md#tool-environment):
+The Python tests use the agentd environment with NumPy.
 
 ```sh
-cd characters/Tests/Python && ../../../.local/venvs/pipeline/bin/python3 -I -m unittest discover -s . -p 'test_*.py'
+cd characters/Tests/Python && ../../../agent/.venv/bin/python -I -m unittest discover -s . -p 'test_*.py'
 ```
 
 Tests of the motion generation service:

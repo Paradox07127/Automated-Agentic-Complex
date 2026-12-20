@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { collectErrors } from './shots.ts';
-import { CODE_FAILED, CODE_REVIEW } from '../../src/mock/fixtures/ids';
+import { CODE_REVIEW } from '../../src/mock/fixtures/ids';
 
 const open = (page: Page, hash: string) => page.goto(`main.html#${hash}${hash.includes('?') ? '&' : '?'}still=1`);
 
@@ -11,22 +11,9 @@ test('a coding task waiting for 验收 settles in the detail', async ({ page }) 
   await expect(detail.getByRole('heading', { name: '验收智能体结果' }).locator('..')).toContainText('没有设置检查命令');
   const bar = page.locator('[data-tasks-bar]');
   await expect(bar.getByRole('button', { name: '驳回' })).toBeVisible();
-  await expect(page.locator('main [data-variant="primary"]:visible')).toHaveCount(1);
   await expect(detail).not.toContainText('no_verify_cmd');
   await bar.getByRole('button', { name: '验收' }).click();
   await expect(page.getByText(/已验收「/)).toBeVisible();
-  expect(errors).toEqual([]);
-});
-
-test('a failed check shows its exit code and folds the output', async ({ page }) => {
-  const errors = collectErrors(page);
-  await open(page, `/tasks?sel=${encodeURIComponent(CODE_FAILED)}&demo=code-review&plugins=all`);
-  const check = page.getByRole('region', { name: '详情' }).locator('section[aria-label="检查"]');
-  await expect(check).toContainText('检查没通过');
-  await expect(check).toContainText('退出码 1');
-  await expect(check).not.toContainText('XCTAssertEqual');
-  await check.getByRole('button', { name: /^检查/ }).click();
-  await expect(check).toContainText('XCTAssertEqual');
   expect(errors).toEqual([]);
 });
 

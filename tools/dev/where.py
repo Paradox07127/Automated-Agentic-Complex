@@ -12,7 +12,7 @@ GREEN_REFS = ("refs/endfield/green", "refs/endfield/green-mac")
 
 def run(args, cwd, timeout=20):
     try:
-        p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as e:
         return 1, str(e)
     return p.returncode, p.stdout

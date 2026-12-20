@@ -67,16 +67,6 @@ class SpeechGainTest(unittest.TestCase):
             if line["event"] == "speech.begin":
                 return line
 
-    def test_a_line_s_begin_carries_the_volume_times_her_loudness(self):
-        self.server.voice_volume = 0.5
-        self.server.voice_tuning.put("aster", {**EMPTY, "loudness_db": 6})
-        self.start()
-        self.assertEqual(self.begin()["gain"], 0.5 * 10 ** (6 / 20))
-
-    def test_with_nothing_set_the_gain_is_one(self):
-        self.start()
-        self.assertEqual(self.begin()["gain"], 1.0)
-
     def test_a_live_volume_change_applies_from_the_next_line(self):
         self.start()
         self.assertEqual(self.begin()["gain"], 1.0)

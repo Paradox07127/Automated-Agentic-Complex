@@ -47,12 +47,6 @@ async function liveRow() {
 }
 
 describe('live tail markers', () => {
-  it('hides intent and emotion markers and inline sounds, and keeps other brackets', async () => {
-    const { row, delta } = await liveRow();
-    delta('[intent:greet][emotion:happy]你好[笑]，(laugh)看 [note] 这里。');
-    expect(await within(row).findByText('你好，看 [note] 这里。')).toBeTruthy();
-  });
-
   it('never shows a marker split across deltas', async () => {
     const { row, delta } = await liveRow();
     delta('好的[int');

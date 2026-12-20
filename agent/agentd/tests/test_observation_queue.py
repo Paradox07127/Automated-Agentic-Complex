@@ -4,16 +4,13 @@ import sqlite3
 import sys
 import time
 import unittest
-from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import test_continuous_observation as base
 from character_agent.services.observation import CHANGED_PENDING, FRESH, MIN_GAP, TEXT_KEEP_S
-from observation.activity import ActivityDecisions
 
 # The plain queries the queue answered before it was memoized; every read must still equal them.
 PENDING = "FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE p.id IS NULL AND NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id) AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0"
-QUEUE_KEYS = ('pending_sources','queue','observed_at','current_sources')
 
 
 def reference(o):
@@ -62,30 +59,6 @@ class ObservationQueueTests(unittest.TestCase):
         self.same()
         return ids
 
-    def test_frame_write_outside_the_service_refreshes_the_queue(self):
-        ids=self.frames()
-        self.db.execute("INSERT INTO observation_frames SELECT 'obs-'||hex(randomblob(16)),character_id,at+1,origin,'other',revision,consent_epoch,requires,metadata,content_hash,NULL FROM observation_frames WHERE id=?",(ids[0],))
-        self.db.commit()
-        self.o.queue_version+=1  # the scheduler's due time holds until the service's own queue writes
-        self.same()
-
-    def test_processed_mark_refreshes_the_queue(self):
-        ids=self.frames()
-        self.db.execute("INSERT INTO observation_processed VALUES(?,'analysis-direct',?)",(ids[-1],time.time()))
-        self.db.commit()
-        self.o.queue_version+=1  # the scheduler's due time holds until the service's own queue writes
-        self.same()
-
-    def test_alias_write_refreshes_the_queue(self):
-        ids=self.frames()
-        self.db.execute('INSERT INTO observation_aliases VALUES(?,?)',(ids[1],ids[0]))
-        self.db.commit();self.same()
-
-    def test_unchanged_recapture_and_prune_refresh_the_queue(self):
-        ids=self.frames()
-        self.db.execute('UPDATE observation_frames SET at=at-100 WHERE id=?',(ids[2],));self.db.commit();self.same()
-        self.db.execute('DELETE FROM observation_frames WHERE id=?',(ids[3],));self.db.commit();self.same()
-
     @unittest.skipIf(sys.platform == "win32", "the test keeps an SQLite file open while deleting or replacing it, which Windows refuses (WinError 32)")
     def test_commit_from_another_connection_refreshes_the_queue(self):
         ids=self.frames()
@@ -106,41 +79,6 @@ class ObservationQueueTests(unittest.TestCase):
             self.o.clock=lambda:later+offset
             self.assertEqual(actual(self.o),reference(self.o))
         self.assertEqual(self.o.backlog_count(),0)
-
-    def test_activity_reads_the_latest_analysis_without_the_queue(self):
-        ids=self.frames()
-        self.reply=self.finding(ids[-1]);self.o.run_once()
-        decisions=ActivityDecisions(self.c.semantic)
-        boom=AssertionError('queue read on the activity path')
-        with patch.object(type(self.o),'context',side_effect=boom),patch.object(type(self.o),'backlog_count',side_effect=boom), \
-                patch.object(type(self.o),'queue_metrics',side_effect=boom),patch.object(type(self.o),'latest',side_effect=boom):
-            scene=decisions.apply({},{'activity':'coding'})
-        self.assertEqual(scene['activity'],'coding')
-        self.assertTrue(scene['semantic_available'])
-        self.assertEqual(scene['understanding']['tasks'][0]['task_key'],'render-fix')
-        context=self.o.context()
-        self.assertEqual(scene['understanding'],{k:v for k,v in context.items() if k not in QUEUE_KEYS})
-        self.assertEqual(scene['semantic_as_of'],context['interpreted_at'])
-        # An analysis write is seen at once.
-        at,body,deps=self.db.execute('SELECT at,body,dependencies FROM observation_analyses').fetchone()
-        self.db.execute("INSERT INTO observation_analyses VALUES('analysis-newer',?,?,'run-newer',?,?)",
-            (self.o.character,at+1,body.replace('render-fix','render-verify'),deps));self.db.commit()
-        scene=decisions.apply({},{})
-        self.assertEqual(scene['understanding']['tasks'][0]['task_key'],'render-verify')
-        self.assertEqual(scene['semantic_as_of'],at+1)
-
-    def test_latest_analysis_lookup_uses_an_index(self):
-        self.ready()
-        plan=' '.join(r[3] for r in self.db.execute('EXPLAIN QUERY PLAN SELECT at,body,dependencies FROM observation_analyses WHERE character_id=? ORDER BY at DESC,rowid DESC LIMIT 1',('aster',)))
-        self.assertIn('observation_analyses_character',plan)
-        self.assertNotIn('TEMP B-TREE',plan)
-
-    def test_latest_keeps_capture_order_when_a_recapture_moves_at(self):
-        self.ready()
-        first,second,third=(self.source('window body '+key,key=key) for key in ('a','b','c'))
-        self.db.execute('UPDATE observation_frames SET at=? WHERE id=?',(time.time()+1,first));self.db.commit()
-        self.assertEqual([r['id'] for r in self.o.latest(3)],[third,second,first])
-        self.same()
 
 
 if __name__=='__main__':

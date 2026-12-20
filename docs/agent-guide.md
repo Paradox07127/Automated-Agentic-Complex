@@ -2,7 +2,7 @@
 
 [English](agent-guide.en.md) · [文档索引](README.md)
 
-本页给在这个仓库里改代码的编码智能体（以及第一次上手的贡献者）当目录用：每件事一两句话，细节链到对应文档。贡献规则（不收游戏素材、一个 PR 一件事、修 bug 带测试）见 [CONTRIBUTING.md](../CONTRIBUTING.md)。
+本页按功能列出代码入口和验证方法。贡献规则见 [CONTRIBUTING.md](../CONTRIBUTING.md)。
 
 ## 项目
 
@@ -26,47 +26,17 @@ Agentic Complex 是一个跨平台的 3D 桌面角色陪伴应用和模块化个
 
 ## 构建与测试
 
-### 网页（`web/`）
+环境、构建和整套检查见[开发](development.md)。装好依赖后，可在仓库根目录按需验证一个文件。
 
 ```sh
-npm --prefix web ci --ignore-scripts
-npm --prefix web run check            # tsc --noEmit
-npm --prefix web test                 # vitest，全部单测
-npm --prefix web run check:copy       # 上屏文字规则
-npm --prefix web run check:boundary   # 演示边界
-npm --prefix web run check:routes     # 路由契约
-npm --prefix web run build
-cd web && npx vitest run tests/unit/error-notice.test.tsx   # 只跑一个文件
+(cd web && npx vitest run tests/unit/error-notice.test.tsx)
+(cd app/electron && node --test test/switch.test.ts)
+(cd agent/agentd/tests && AGENTD_DEV_CATALOG="$PWD/fixtures/characters/current.json" ../../.venv/bin/python -I -m unittest discover -s . -p 'test_error_record.py')
 ```
 
-不起外壳调网页：`npm --prefix web run dev`，用内置的假桥和演示数据。各项检查的规则见[网页 UI](architecture/web-ui.md)。
+### 协议与生成器
 
-### Electron 外壳（`app/electron/`）
-
-```sh
-npm --prefix app/electron ci
-npm --prefix app/electron run check   # tsc --noEmit
-npm --prefix app/electron test        # node --test 'test/**/*.test.ts'
-cd app/electron && node --test test/switch.test.ts   # 只跑一个文件
-```
-
-`npm ci --ignore-scripts` 装的依赖没有 Electron 运行时，开窗口的测试前先运行 `node app/electron/node_modules/electron/install.js`。`app/electron` 的测试也在 Windows 上跑：依赖 Unix 套接字或 `/bin/sh` 的用例要在 win32 上跳过。
-
-### agentd（`agent/agentd/`）
-
-agentd 测试必须用 `agent/.venv` 的 Python，并设 `AGENTD_DEV_CATALOG` 指向测试用角色库：
-
-```sh
-cd agent/agentd/tests
-AGENTD_DEV_CATALOG="$PWD/fixtures/characters/current.json" ../../.venv/bin/python -I -m unittest discover -s . -p 'test_*.py'
-AGENTD_DEV_CATALOG="$PWD/fixtures/characters/current.json" ../../.venv/bin/python -I -m unittest discover -s . -p 'test_error_record.py'
-```
-
-第一条是全量（数千个用例，要几分钟），第二条只跑一个文件。
-
-### 协议与生成器（`protocol/`）
-
-登记表改了以后，生成物由 `protocol/tools/` 的生成器写出，`--check` 只比对：
+登记表变更后用 `--write` 重新生成文件，`--check` 只比对结果。
 
 ```sh
 python3 -I protocol/tools/gen_all.py --write    # 路由、插件、C12、事件池、错误码，全部重写
@@ -78,7 +48,7 @@ cd protocol/C3-host-ipc && python3 -I validate.py   # C3 样例校验
 
 ### 门禁
 
-`python3 -I tools/qa/gate.py --profile public` 跑公开仓库的全部套件，不需要私有素材或 GPU。改了文档或搬了目录后再跑 `python3 -I tools/qa/check_paths.py --links`。档位和缓存见[开发 · 门禁](development.md#门禁)。
+公开 CI、按改动选测与缓存见[开发 · 门禁](development.md#门禁)。
 
 ## 开发控制台
 
@@ -94,7 +64,7 @@ python3 -I tools/dev/dev_console.py
 - **新 HTTP 路由**：在 `agent/agentd/route_registry.py` 的 `REGISTRY` 里加一条 `Route(...)`，再运行 `python3 -I protocol/tools/gen_routes.py --write`（或 `gen_all.py --write`），它重写 `protocol/ui-bridge/routes.json` 和网页的 `agentd-routes.generated.ts`。不在登记里的路径一律 404。
 - **agentd 存储表**：观察类的派生库（`observation/timeline.py`、`observation/attention.py`，经 `infra/store.py` 的 `open_derived` 打开）改了表或存的形状，就给那个模块的 `SCHEMA_VERSION` 加 1；版本不同的文件会被清空重建，没有迁移。用户库 `agentd.sqlite` 的表在 `infra/store.py` 的 `SCHEMA`，版本是 `USER_VERSION`；它写入更高版本后，旧版 agentd 会拒绝打开（`local_data_newer_version`）。
 - **插件开关**：每个插件的默认值、路由和设置行登记在 `protocol/plugins/plugins.json`，改完运行 `python3 -I protocol/tools/gen_plugins.py --write`，外壳、网页和 agentd 都读它的生成物。
-- **错误码**：给用户看的失败只传码，原因、下一步和修法动作都写在 `protocol/errors/errors.json`，改完运行 `python3 -I protocol/tools/gen_errors.py --write`。外壳 `ERROR_CODES`（`app/electron/src/common/error-record.ts`）和 agentd `CODES`（`agent/agentd/daemon/error_record.py`）里的每个码都要在表里有一行，`protocol/tools/tests/test_errors.py` 会检查。
+- 用户可见的失败原因和处理动作写入 `protocol/errors/errors.json`，运行 `python3 -I protocol/tools/gen_errors.py --write`，在相应界面验证原因可读、操作有效。
 - **跨平台**：`app/electron/src/common/` 里不判断平台，平台差异放在 `app/electron/src/main/platform/`；`python3 -I tools/qa/xplat_guard.py "$PWD"` 检查。Windows 的差异见 [Electron 外壳 · Windows 差异](architecture/shell.md#windows-差异)。
 - **素材和隐私**：仓库里不放游戏素材、角色包、密钥或个人信息；测试用自己合成的数据。日志和错误记录里不写提示词、对话正文、工具输入或密钥。
 

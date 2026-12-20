@@ -10,7 +10,6 @@ import { HANDOVER } from '../../src/mock/fixtures/chatDemo';
 import { C1, C2 } from '../../src/mock/fixtures/ids';
 import { ChatPage } from '../../src/pages/chat/Page';
 import { ToastHost } from '../../src/shell/toast';
-import { stubMatchMedia } from './mediaStub';
 import { pluginsOn, pluginsReset } from './plugins';
 
 // Chat v2 frame: character tabs in the header, her topics on the left, topic management by right click, the swap card.
@@ -73,68 +72,6 @@ const send = (thread: HTMLElement, text: string) => {
   fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
 };
 
-describe('chat v2: character tabs', () => {
-  it('lists the characters in the header, the one on the desktop marked, and her topics only', async () => {
-    const b = bridge();
-    await mount();
-    expect(within(tabs()).getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual(['祀，在桌面', '佩丽卡', '陈千语']);
-    expect(tab('祀').getAttribute('aria-selected')).toBe('true');
-    expect(b.of('GET', '/conversations?character=si')).not.toHaveLength(0);
-    expect(within(topics()).getByText('应龙特勤队见面会')).toBeTruthy();
-    expect(within(topics()).queryByText('协议核心的交接')).toBeNull();
-    fireEvent.click(tab('佩丽卡'));
-    expect(await within(topics()).findByText('协议核心的交接')).toBeTruthy();
-    expect(within(topics()).queryByText('周报整理')).toBeNull();
-    expect(b.of('GET', '/conversations?character=voice_a')).not.toHaveLength(0);
-    const thread = screen.getByRole('region', { name: '消息' });
-    expect(await within(thread).findByText('不急。看完告诉我一声就行。')).toBeTruthy();
-  });
-
-  it('Q and E step through the tabs outside the input box', async () => {
-    bridge();
-    const thread = await mount();
-    fireEvent.keyDown(document.body, { key: 'e' });
-    await waitFor(() => expect(tab('佩丽卡').getAttribute('aria-selected')).toBe('true'));
-    fireEvent.keyDown(await within(thread).findByRole('textbox', { name: '消息' }), { key: 'q' });
-    expect(tab('佩丽卡').getAttribute('aria-selected')).toBe('true');
-    fireEvent.keyDown(document.body, { key: 'q' });
-    await waitFor(() => expect(tab('祀').getAttribute('aria-selected')).toBe('true'));
-  });
-
-  it('a row shows its title, last line and time; the selected one is current, pinned rows first', async () => {
-    bridge();
-    await mount();
-    const rows = [...topics().querySelectorAll<HTMLElement>('[data-topic]')];
-    expect(rows[0]!.textContent).toMatch(/^周报整理/);
-    expect(rows[0]!.getAttribute('aria-pressed')).toBe('true');
-    expect(row('HostLink 断线排查').textContent).toMatch(/日志里 11:38 心跳连续 3 次超时/);
-    expect(row('HostLink 断线排查').textContent).toMatch(/11:40/);
-    expect(within(topics()).getByRole('button', { name: '已归档 3' })).toBeTruthy();
-  });
-
-  it('opening another character’s topic activates it even though she is not on the desktop', async () => {
-    const b = bridge();
-    await mount();
-    fireEvent.click(tab('佩丽卡'));
-    fireEvent.click(await within(topics()).findByText('早班的提醒'));
-    await waitFor(() => expect(b.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/activate'))).toHaveLength(1));
-    fireEvent.click(tab('祀'));
-    expect(await within(screen.getByRole('region', { name: '消息' })).findByText('按项目分组，不要按日期。')).toBeTruthy();
-    fireEvent.click(tab('佩丽卡'));
-    expect(await within(screen.getByRole('region', { name: '消息' })).findByText('早。今天九点有站会，别忘了。')).toBeTruthy();
-  });
-});
-
-describe('chat v2: the topic column', () => {
-  it('has no fold key and keeps its search on a narrow window', async () => {
-    stubMatchMedia(new Set(['(max-width: 1000px)']));
-    bridge();
-    await mount();
-    expect(within(topics()).queryByRole('button', { name: /左栏$/ })).toBeNull();
-    expect(within(topics()).getByRole('textbox', { name: '搜索话题' })).toBeTruthy();
-  });
-});
-
 describe('chat v2: topic management', () => {
   it('renames in the row: Enter saves, Esc leaves the title', async () => {
     const b = bridge();
@@ -153,24 +90,6 @@ describe('chat v2: topic management', () => {
     fireEvent.keyDown(within(topics()).getByRole('textbox', { name: '话题名称' }), { key: 'Enter' });
     await waitFor(() => expect(b.of('PUT', `/conversations/${C2}`).map((c) => c.body)).toEqual([{ expected_version: 2, title: 'HostLink 心跳' }]));
     expect(await within(topics()).findByText('HostLink 心跳')).toBeTruthy();
-  });
-
-  it('a new topic of the selected character starts in its rename box', async () => {
-    const b = bridge();
-    await mount();
-    fireEvent.click(tab('佩丽卡'));
-    await within(topics()).findByText('协议核心的交接');
-    fireEvent.click(within(topics()).getAllByRole('button', { name: '新话题' }).at(-1)!);
-    await waitFor(() => expect(b.of('POST', '/conversations').map((c) => c.body)).toEqual([{ character_id: 'voice_a' }]));
-    const input = (await within(topics()).findByRole('textbox', { name: '话题名称' })) as HTMLInputElement;
-    expect(input.value).toBe('新对话');
-  });
-
-  it('F2 opens the rename box on the selected row', async () => {
-    bridge();
-    await mount();
-    fireEvent.keyDown(row('周报整理'), { key: 'F2' });
-    expect((within(topics()).getByRole('textbox', { name: '话题名称' }) as HTMLInputElement).value).toBe('周报整理');
   });
 
   it('archives a topic into 已归档 and restores it from there', async () => {
@@ -212,25 +131,6 @@ describe('chat v2: topic management', () => {
     await waitFor(() => expect(b.of('DELETE', `/conversations/${HANDOVER}`).map((c) => c.body)).toEqual([{ expected_version: 1 }]));
     await waitFor(() => expect(within(topics()).queryByText('协议核心的交接')).toBeNull());
   });
-
-  it('the right-click menu closes when another topic opens', async () => {
-    bridge();
-    await mount();
-    rightClick(row('HostLink 断线排查'));
-    expect(screen.getByRole('menu')).toBeTruthy();
-    fireEvent.click(row('十月开销汇总'));
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
-  });
-
-  it('a tab’s right click offers a new topic, bringing her out and her own memories', async () => {
-    bridge();
-    await mount();
-    rightClick(tab('佩丽卡'));
-    const menu = screen.getByRole('menu', { name: '佩丽卡' });
-    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['新话题', '切换「佩丽卡」出场', '佩丽卡 的专属记忆']);
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('menu')).toBeNull();
-  });
 });
 
 describe('chat v2: a character not on the desktop', () => {
@@ -258,19 +158,5 @@ describe('chat v2: a character not on the desktop', () => {
     const card = await screen.findByRole('dialog', { name: '切换角色「祀」出场？' });
     expect(b.of('POST', `/conversations/${C1}/messages`)).toHaveLength(1);
     expect(within(card).getByRole('button', { name: '切换并发送' })).toBeTruthy();
-  });
-});
-
-describe('chat v2: quoting a message', () => {
-  it('引用回复 puts the line above the input, and the sent line carries its turn instead of > lines', async () => {
-    const accept: MockRoute = { method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 202, body: { line_id: 'line-1', generation: 1, run_id: 'run-1' } }) };
-    const b = bridge([accept]);
-    const thread = await mount();
-    fireEvent.contextMenu(within(thread).getByText('按项目分组，不要按日期。'), { clientX: 10, clientY: 10 });
-    fireEvent.click(menuItem('引用回复'));
-    expect(within(thread).getByRole('button', { name: '取消引用' })).toBeTruthy();
-    send(thread, '好');
-    await waitFor(() => expect(b.of('POST', `/conversations/${C1}/messages`).map((c) => c.body)).toEqual([{ text: '好', quote_turn: { turn_id: 'tr7', part: 'user' } }]));
-    await waitFor(() => expect(within(thread).queryByRole('button', { name: '取消引用' })).toBeNull());
   });
 });

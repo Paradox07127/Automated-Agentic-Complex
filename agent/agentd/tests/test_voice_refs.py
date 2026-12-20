@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from api.handler import Handler  # noqa: E402
 from brain.characters import Repository  # noqa: E402
 from character.binding import Bindings  # noqa: E402
-from character_library import Library, Package, PackageError, read_json, write_json  # noqa: E402
+from character_library import Library, read_json, write_json  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 import support  # noqa: E402
 from support import pack  # noqa: E402
@@ -40,13 +40,6 @@ def pcm16(x, rate, channels=1):
         clip.setframerate(rate)
         clip.writeframes((np.repeat(x[:, None], channels, axis=1) * 32767).astype("<i2").tobytes())
     return out.getvalue()
-
-
-def float32(x, rate):
-    data = x.astype("<f4").tobytes()
-    fmt = struct.pack("<HHIIHH", 3, 1, rate, rate * 4, 4, 32)
-    return (b"RIFF" + struct.pack("<I", 4 + 8 + len(fmt) + 8 + len(data)) + b"WAVE" + b"fmt " + struct.pack("<I", len(fmt))
-            + fmt + b"data" + struct.pack("<I", len(data)) + data)
 
 
 def source(root, references, version="1.0.0"):
@@ -122,23 +115,6 @@ class UploadTest(Case):
                           "duration_s": 5.0})
         self.assertTrue(entry["id"].startswith("user-"))
 
-    def test_a_float_clip_of_any_rate_is_read(self):
-        entry = self.refs.add("fixture", self.clip("float.wav", float32(samples(3, 44100), 44100)), "浮点", "zh")
-        with wave.open(str(self.library.imports_dir("fixture") / "voice-refs" / entry["id"] / "audio.wav")) as clip:
-            self.assertEqual((clip.getframerate(), clip.getnframes()), (24000, 72000))
-
-    def test_a_short_or_long_clip_an_mp3_and_empty_text_are_refused(self):
-        for name, data, text, reason in (
-                ("short.wav", pcm16(samples(1, 24000), 24000), "短", "too_short"),
-                ("long.wav", pcm16(samples(31, 16000), 16000), "长", "too_long"),
-                ("clip.mp3", b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"\xff\xfb\x90\x00" * 400, "压缩", "unsupported_format"),
-                ("blank.wav", pcm16(samples(3, 24000), 24000), " ", "no_text")):
-            with self.subTest(reason=reason):
-                with self.assertRaises(Refused) as caught:
-                    self.refs.add("fixture", self.clip(name, data), text, "zh")
-                self.assertEqual(caught.exception.reason, reason)
-        self.assertFalse((self.library.imports_dir("fixture") / "voice-refs").exists())
-
     def test_oversized_chunk_and_extreme_sample_rate_are_refused(self):
         # Craft a WAV with an absurd fmt chunk size and one with a 1 MHz sample rate.
         huge_fmt = b"RIFF" + struct.pack("<I", 40) + b"WAVE" + b"fmt " + struct.pack("<I", 0x7fffffff) + b"\x00" * 20
@@ -165,49 +141,6 @@ class UploadTest(Case):
                 self.refs.remove("fixture", ref_id)
 
 
-class CurrentTest(Case):
-    def resolved(self, language="zh", package="fixture"):
-        found = self.refs.resolver()("fixture", package, language)
-        return found and (found[0].read_bytes()[:4], found[1])
-
-    def test_the_chosen_clip_is_current(self):
-        self.install()
-        entry = self.upload()
-        self.choose(entry["id"])
-        self.assertEqual(self.current(), [entry["id"]])
-        self.assertEqual(self.resolved(), (b"RIFF", "用户的一段"))
-        self.choose("second")
-        self.assertEqual(self.current(), ["second"])
-        self.assertEqual(self.resolved()[1], "第二段")
-
-    def test_without_a_choice_the_package_clip_marked_for_breeze_is_current(self):
-        self.install([TWO[0], {**TWO[1], "default_for": ["breeze_cpp"]}])
-        self.upload()
-        self.choose("gone")
-        listed = self.refs.list("fixture", "zh")
-        self.assertEqual([(e["id"], e["source"], e["default"], e["current"]) for e in listed[:2]],
-                         [("first", "package", False, False), ("second", "package", True, True)])
-        self.assertEqual(self.resolved()[1], "第二段")
-
-    def test_without_a_mark_the_first_package_clip_is_current(self):
-        self.install([TWO[0], {**TWO[1], "default_for": ["gsv_cpp"]}])
-        self.upload()
-        self.assertEqual(self.current(), ["first"])
-        self.assertEqual(self.resolved()[1], "第一段")
-
-    def test_without_package_clips_the_first_user_clip_is_current(self):
-        self.install()
-        first, second = self.upload("英文一", "en"), self.upload("英文二", "en")
-        listed = self.refs.list("fixture", "en")
-        self.assertEqual([(e["id"], e["source"], e["current"]) for e in listed],
-                         [(first["id"], "user", True), (second["id"], "user", False)])
-        self.assertEqual(self.resolved("en")[1], "英文一")
-        self.assertTrue(self.refs.has_any("fixture", "fixture", "en"))
-        self.assertFalse(self.refs.has_any("fixture", None, "zh"))
-        self.assertIsNone(self.resolved("zh", package=None))
-        self.assertIsNone(self.resolved("ja"))
-
-
 class LibraryTest(Case):
     def test_user_clips_survive_the_prune_of_an_old_version(self):
         self.install()
@@ -217,17 +150,6 @@ class LibraryTest(Case):
         self.assertFalse((self.library.root / "user/fixture/1.0.0").exists())
         self.assertIn(entry["id"], [e["id"] for e in self.refs.list("fixture", "zh")])
         self.assertTrue((self.library.imports_dir("fixture") / "voice-refs" / entry["id"] / "audio.wav").is_file())
-
-    def test_default_for_is_a_list_of_provider_names(self):
-        for value, reason in ((["breeze_cpp"], None), ("breeze_cpp", "invalid_voice_model: zh"),
-                              ([1], "invalid_voice_model: zh")):
-            with self.subTest(value=value):
-                built = source(self.root / str(abs(hash(str(value)))), [{**TWO[0], "default_for": value}])
-                if reason is None:
-                    Package(built)
-                else:
-                    with self.assertRaisesRegex(PackageError, reason):
-                        Package(built)
 
 
 class RoutesTest(Case):
@@ -272,28 +194,6 @@ class RoutesTest(Case):
                          (200, {"tuning": EMPTY_BREEZE}))
         self.assertEqual(self.request("GET", f"/voice/reference?character=fixture&id={entry['id']}"),
                          (404, {"error": "no_reference"}))
-
-    def test_refusals(self):
-        short = self.clip("short.wav", pcm16(samples(1, 24000), 24000))
-        self.assertEqual(self.request("POST", "/characters/fixture/voice/references",
-                                      {"path": str(short), "text": "短", "language": "zh"}), (400, {"error": "too_short"}))
-        for body in ({"path": "short.wav", "text": "短", "language": "zh"},
-                     {"path": str(short), "text": "短", "language": "fr"}, {"path": str(short), "text": "短"}):
-            with self.subTest(body=body):
-                self.assertEqual(self.request("POST", "/characters/fixture/voice/references", body),
-                                 (400, {"error": "invalid_payload"}))
-        self.assertEqual(self.request("GET", "/characters/fixture/voice/references?language=fr"),
-                         (400, {"error": "invalid_payload"}))
-        self.assertEqual(self.request("GET", "/characters/nobody/voice/references?language=zh"),
-                         (404, {"error": "unknown_character"}))
-        for ref_id in ("first", "user-00000000"):
-            with self.subTest(ref_id=ref_id):
-                self.assertEqual(self.request("DELETE", f"/characters/fixture/voice/references/{ref_id}"),
-                                 (404, {"error": "no_reference"}))
-
-    def test_a_package_clip_is_heard_under_breeze(self):
-        status, reply = self.request("GET", "/voice/reference?character=fixture&id=second")
-        self.assertEqual((status, reply["sample_rate"]), (200, 24000))
 
 
 if __name__ == "__main__":

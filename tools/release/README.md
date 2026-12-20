@@ -12,7 +12,7 @@ codesign --verify --strict --deep "app/build/releases/${release_dir}/Agentic Com
 - `build_app.sh` 是唯一的 macOS 发行入口，读公开 profile `app/packaging/release.json`，最后一行 JSON 给出 app 和 DMG 的路径。`sign_bundle.sh` 先签好 app 里的每个二进制，再由 Velopack 的 `vpk pack`（通道 `osx-arm64-stable`，`--channel beta` 时为 `osx-arm64-beta`；不出 .pkg）把装着全部组件的 `Agentic Complex.app` 打进 `releases/`：完整 `.nupkg`、`AgenticComplex-osx-arm64-stable-Portable.zip` 和更新 feed。vpk 往 app 里加 `UpdateMac` 和 `sq.version`，所以外层由 vpk 用 Developer ID 签名、公证并装订。输出目录里的 `Agentic Complex.app` 是从这个 Portable.zip 解出来的；首次安装用的 `Agentic Complex.dmg` 也由它做成，DMG 自己再签名、公证、装订。此外只有 JSON 构建回执。`tools/release/publish_github.py` 用 `vpk upload github` 把两个平台的 `releases/` 发到同一个 tag `v<版本>` 的 release（stable 通道是正式 release，beta 通道是预发布；app 按设置「关于 › 更新渠道」检查：稳定版只看正式 release，开发版也看预发布，没选过时跟随打包时的通道），再上传 DMG 和打包版读取的组件索引 `components-index.json`。
 - 组件、安装和缺组件时的表现见 [components.md](../../docs/components.md)。
 - **Windows（开发中）**：`tools/release/package_windows.py` 在 Windows 上生成 `Agentic Complex\` 目录并用 `vpk pack` 出安装包与便携 zip，细节见[发行组件 · Windows 便携版](#windows-便携版)。
-- `release.py` 要求发行相关源码没有未提交改动，并要求同一份源码有 `commit` 或 `release` 档的通过回执。`python3 -I tools/qa/gate.py --profile commit` 生成这份回执，默认写在 `.local/gate-receipts/`；`--gate-receipt <文件>` 可以指定另一份。
+- 执行器把源码指纹与门禁结果写入 `.local/gate-receipts/`，可用 `--gate-receipt <文件>` 指定回执。
 - 构建仅生成产物。安装时先退出正在运行的 app，再按[安装说明](../../docs/components.md#2-安装和运行)替换。配置和数据保存在 `~/Library/Application Support/`。
 - 装完启动 App 后先跑 `python3 -I tools/qa/live_routes.py`（只发 GET，用真实库逐个请求界面能读的接口），汇总行失败数为 0 才算装好。
 - 打包工具和 app 包里各部分的来历见[发行组件 · 打包内部](#打包内部)。
@@ -48,14 +48,13 @@ Windows 上用 `--python` 传一个 CPython 3.12 的 `python.exe`；默认是 ma
 1. 改 `app/electron/package.json` 里的 `electron` 和它的 lockfile。
 2. 在 `app/packaging/electron-runtime.lock.json` 里改 `version`，以及 `archive`、`url`、`checksum_source` 里的版本。
 3. 从新版的 `SHASUMS256.txt` 把 `*electron-v<版本>-darwin-arm64.zip` 一行的哈希抄进 `sha256`，把 `*electron-v<版本>-win32-x64.zip` 一行的哈希连同新的 `archive`、`url` 抄进 `platforms.win32-x64`。两个包各下载一次、自己算 SHA256，两边一致才提交。
-4. 两处版本不一致时 `tools/release/tests/test_electron_runtime.py` 失败。
+4. 核对两处版本一致，再重新构建外壳。
 
 ## 出包
 
 前提：
 
-- 在 main 的检出里构建，发行相关的源码没有未提交改动。构建开始和结束时各查一次，构建期间不要推进 main。
-- 同一源码指纹有一份通过的门禁回执：`commit` 或 `release` profile，不是 partial。回执由 `python3 -I tools/qa/gate.py --profile commit` 生成，见[开发与发行](../../docs/development.md#门禁)。
+- 构建使用 `main` 上发行源码干净的提交，以及同一份源码和执行器的 `commit` 或 `release` 档完整通过回执。构建期间保持当前检出提交和发行源码不变。
 - PATH 上有 Node.js 24.22.1 或更新版本。先准备配置所需的 UI 美术，缺少必需输入时构建会报错退出。发行配置读公开 profile `app/packaging/release.json`。
 
 ```sh
@@ -191,7 +190,7 @@ osx-sign 的文件取自提交 `ca7726ffb7da556a20ba95ab9c013049afdda6fb`（[ent
 - 语音文本前端（gsv.cpp 文本 sidecar 的分词和 G2P 包）按 `app/packaging/requirements-voice-frontend.lock` 装进同一个站点包。它在上面两个锁之后装，不解析依赖（`--no-deps`）：`g2p-en` 声明了 GPL 的 `distance`，但从不导入它。不含韩语的包。`jieba` 和 `pyopenjtalk` 在 PyPI 上只有 sdist，由 `tools/release/build_voice_wheels.py` 编成 wheel，写到 `.local/cache/voice-frontend-wheels/<平台>/`（`darwin-arm64` 或 `win32-x64`）；两个平台的 jieba wheel 同名、字节不同，所以分目录。每个 wheel 的 sha256 锁在 `app/packaging/voice-frontend-wheels.lock.json`，准备时缺 wheel 或哈希不对报 `voice_wheel_missing`。app 现在还不带文本 sidecar 本身。
 - 依赖原有的许可声明留在各自的包里；numpy 的另抄到 `runtime.python/payload/licenses/numpy`。`staging-manifest.json` 记录运行时的来源和全部组件引用，`release-receipt.json` 抄下这些引用并记录 layout。
 - 载荷路径：Node 是 `harness.pi/payload/node/bin/node`，Pi 是 `harness.pi/payload/pi-runtime`，Node 的许可是 `harness.pi/payload/licenses/Node-LICENSE`。Windows 上准备好的运行时保留 zip 的布局（`node/node.exe` 和 `node/node_modules/npm`），安装用 venv 的解释器是 `Scripts\python.exe`。
-- 发行入口的 `--check` 只读：报告 layout 和当前依赖缓存是否已准备好。正常构建在需要时准备缓存。显式的 `--harness-runtime <绝对路径>` 必须已经能通过校验。单独准备的命令见[开发与发行 · 准备内核运行时](../../docs/development.md#准备内核运行时)。
+- 发行入口的 `--check` 只读：报告 layout 和当前依赖缓存是否已准备好。正常构建在需要时准备缓存。显式的 `--harness-runtime <绝对路径>` 必须已经能通过校验。单独准备的命令见[准备内核运行时](#准备内核运行时)。
 
 ### Windows 便携版
 

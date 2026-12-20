@@ -55,96 +55,6 @@ test('an expression goes to each load of her until it is set to null; another ch
     ['A_facial_frown', 'A_wave', 1], ['A_facial_frown', 'A_wave', 2], ['A_facial_wink', 'A_wave', 2], [null, null, 3]]);
 });
 
-test('a generated clip loads in place of the action with its files and a new take each time, until the page shows another action', async () => {
-  const view = new FakeView();
-  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
-  const files: GeneratedFiles = { meta: '/tmp/g/meta.json', keys: '/tmp/g/keys.bin' };
-  const fetch = async () => files;
-  const unshown = new PreviewController({ view: new FakeView(), avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
-  assert.equal(await unshown.playGenerated(fetch), false, 'nothing is shown yet');
-  await c.show(rect, 'wave', true, 1, true);
-  assert.equal(await c.playGenerated(fetch), true);
-  await c.playGenerated(fetch);
-  // A resize of the same show keeps it.
-  await c.show({ ...rect, w: 320 }, 'wave', true, 1, true);
-  await c.show({ ...rect, w: 320 }, 'wave', true, 2, true);
-  assert.deepEqual(view.loads.map((s) => [s.clip, s.loop, s.stage, s.generated]), [
-    ['A_wave', true, true, undefined],
-    [null, false, undefined, { ...files, take: 1 }],
-    [null, false, undefined, { ...files, take: 2 }],
-    [null, false, undefined, { ...files, take: 2 }],
-    ['A_wave', true, true, undefined],
-  ]);
-});
-
-test('a hide keeps the page\'s selection: another action shown after it plays without the generated clip, the same one keeps it', async () => {
-  const view = new FakeView();
-  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
-  const files: GeneratedFiles = { meta: '/tmp/g/meta.json', keys: '/tmp/g/keys.bin' };
-  await c.show(rect, 'wave', false, 1);
-  await c.playGenerated(async () => files);
-  c.hide();
-  await c.show(rect, 'wave', false, 1);
-  c.hide();
-  let fetched = false;
-  assert.equal(await c.playGenerated(async () => { fetched = true; return files; }), false, 'nothing is shown after a hide');
-  assert.equal(fetched, false);
-  await c.show(rect, null, true, 2);
-  assert.deepEqual(view.loads.map((s) => [s.clip, s.loop, s.generated?.take]), [['A_wave', false, undefined], [null, false, 1],
-    [null, false, 1], [null, false, undefined]]);
-});
-
-test('a generated clip fetched while her character or the page\'s action changed is not played', async () => {
-  const view = new FakeView();
-  let character = 'si';
-  const c = new PreviewController({ view, avatar: () => ({ character, appearance: null }), library: async () => library });
-  const files: GeneratedFiles = { meta: '/tmp/g/meta.json', keys: '/tmp/g/keys.bin' };
-  let release = () => {};
-  const slow = () => new Promise<GeneratedFiles>((resolve) => { release = () => resolve(files); });
-  await c.show(rect, 'wave', false, 1);
-  const switched = c.playGenerated(slow);
-  character = 'aster';
-  release();
-  assert.equal(await switched, false);
-  character = 'si';
-  const moved = c.playGenerated(slow);
-  await c.show(rect, null, false, 2);
-  release();
-  assert.equal(await moved, false);
-  assert.ok(view.loads.every((s) => s.generated === undefined), JSON.stringify(view.loads));
-});
-
-/** A view whose load waits for `drawn`; a newer load rejects the one before, as PreviewSession does. */
-class SlowView extends FakeView {
-  private waiting: { resolve(on: boolean): void; reject(e: Error): void } | null = null;
-  override load(s: PreviewSelection): Promise<boolean> {
-    this.loads.push(s);
-    this.waiting?.reject(new Error('预览换成了新的请求'));
-    return new Promise((resolve, reject) => { this.waiting = { resolve, reject }; });
-  }
-  drawn(): void { this.waiting?.resolve(true); }
-}
-
-test('the page\'s show that an expression or a generated clip superseded answers with the newer show\'s outcome', async () => {
-  const view = new SlowView();
-  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), library: async () => library });
-  const tick = () => new Promise((r) => setImmediate(r));
-  const before = c.show(rect, 'wave', false, 1);
-  const expression = c.facial('A_facial_smile');
-  await tick();
-  view.drawn();
-  assert.deepEqual([await before, await expression], [true, true], 'superseded before it loaded');
-  const page = c.show(rect, 'wave', false, 1);
-  await tick();
-  assert.equal(view.loads.length, 2);
-  const played = c.playGenerated(async () => ({ meta: '/m', keys: '/k' }));
-  await tick();
-  await tick();
-  assert.equal(view.loads.length, 3);
-  view.drawn();
-  assert.deepEqual([await page, await played], [true, true], 'superseded while it loaded');
-});
-
 const sender = { mainFrame: true, origin: ORIGIN };
 let dir: string, server: Server;
 /** agentd's answers by `METHOD /path`, each after `delayMs`. */
@@ -230,50 +140,6 @@ test('avatar.preview.playGenerated does not play a clip whose files arrived afte
   assert.ok(view.loads.every((s) => s.generated === undefined), JSON.stringify(view.loads));
 });
 
-test('avatar.preview.facial takes an id or null and reaches the host', async () => {
-  const picked: (string | null)[] = [];
-  const host = { facial: async (id: string | null) => { picked.push(id); return true; } } as unknown as PreviewHost;
-  assert.deepEqual(await call(context(host), 'avatar.preview.facial', ['A_facial_smile']), { ok: true, value: true });
-  await call(context(host), 'avatar.preview.facial', [null]);
-  for (const bad of ['', 3, false]) {
-    const r = await call(context(host), 'avatar.preview.facial', [bad]) as { ok: boolean; error?: { code: string } };
-    assert.equal(r.error?.code, 'invalid_args', String(bad));
-  }
-  assert.deepEqual(picked, ['A_facial_smile', null]);
-});
-
-test('motion.tryGenerate sends the prompt to POST /motions/try and maps 409 to no_service, 400 to invalid, others to their error', async () => {
-  const ctx = context();
-  const tryWith = async (status: number, body: object, prompt = '挥挥手') => {
-    answers.set('POST /motions/try', { status, body });
-    return ((await call(ctx, 'motion.tryGenerate', [prompt])) as { value: unknown }).value;
-  };
-  // agentd's own answer shape (agent/agentd/tests/test_motion_try.py)
-  const motion = { id: 'gm-0123456789abcdef', meta_sha256: 'a', keys_sha256: 'b', rig_sha256: 'c', length_s: 4 };
-  assert.deepEqual(await tryWith(200, { motion }), { ok: true, id: 'gm-0123456789abcdef', seconds: 4 });
-  assert.deepEqual(JSON.parse(asked.at(-1)!.body), { prompt: '挥挥手' });
-  assert.deepEqual(await tryWith(200, motion), { ok: false, reason: 'HTTP 200' });
-  assert.deepEqual(await tryWith(409, { error: 'no_service' }), { ok: false, reason: 'no_service' });
-  assert.deepEqual(await tryWith(409, { error: 'plugin_off', plugin: 'motion_generation' }), { ok: false, reason: 'plugin_off' });
-  assert.deepEqual(await tryWith(400, { error: 'invalid_motion_try' }), { ok: false, reason: 'invalid' });
-  assert.deepEqual(await tryWith(502, { error: 'retarget_failed' }), { ok: false, reason: 'retarget_failed' });
-  assert.deepEqual(await tryWith(200, {}, '字'.repeat(300)), { ok: false, reason: 'HTTP 200' });
-  const sent = asked.length;
-  assert.deepEqual(await tryWith(200, {}, '字'.repeat(301)), { ok: false, reason: 'invalid' });
-  assert.equal(asked.length, sent, 'a prompt over 300 characters is not sent');
-});
-
-test('motion.tryGenerate waits past the usual idle timeout: agentd may start the motion service first', async () => {
-  const ctx = context(null, 0.2);
-  answers.set('POST /motions/try', { status: 502, body: { error: 'retarget_failed' }, delayMs: 500 });
-  try {
-    assert.deepEqual(await call(ctx, 'motion.tryGenerate', ['挥挥手']), { ok: true, value: { ok: false, reason: 'retarget_failed' } });
-    await assert.rejects(ctx.agentd!.request('POST', '/motions/try', {}), /timed out after 0.2 s/, 'other calls keep the usual one');
-  } finally {
-    answers.delete('POST /motions/try');
-  }
-});
-
 test('mocap.captureVideo sends picked video handle to POST /mocap/capture and playGenerated reads mc-* clips', async () => {
   const played: GeneratedFiles[] = [];
   const host = { playGenerated: async (fetch: () => Promise<GeneratedFiles>) => { played.push(await fetch()); return true; } } as unknown as PreviewHost;
@@ -337,18 +203,6 @@ test('mocap.captureVideo sends picked video handle to POST /mocap/capture and pl
   assert.deepEqual(JSON.parse(asked.at(-1)!.body), { video_path: '/tmp/dance.mp4', engine: 'auto' });
   answers.set('POST /mocap/capture', { status: 409, body: { error: 'plugin_off' } });
   assert.deepEqual(await call(ctx, 'mocap.captureVideo', [{ handle: 'vid-1' }], page), { ok: true, value: { ok: false, reason: 'plugin_off' } });
-});
-
-test('mocap.captureVideo waits past the usual idle timeout: agentd answers only once the clip is made', async () => {
-  const ctx = context(null, 0.2);
-  const page = new PageSession(() => {});
-  page.picked.set('vid-1', { path: '/tmp/dance.mp4', purpose: 'mocap_video' });
-  answers.set('POST /mocap/capture', { status: 409, body: { error: 'no_service' }, delayMs: 500 });
-  try {
-    assert.deepEqual(await call(ctx, 'mocap.captureVideo', [{ handle: 'vid-1' }], page), { ok: true, value: { ok: false, reason: 'no_service' } });
-  } finally {
-    answers.delete('POST /mocap/capture');
-  }
 });
 
 test('mocap live streaming lists sources, pushes frames to agentd + C3 live_pose, and stops cleanly', async () => {

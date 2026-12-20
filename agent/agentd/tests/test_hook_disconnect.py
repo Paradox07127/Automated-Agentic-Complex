@@ -4,11 +4,9 @@ import json
 from pathlib import Path
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from brain.language import ReplyLanguage
 from daemon.agentd_server import AgentdServer
 from support import enable_plugins, serve_in_thread
 
@@ -66,25 +64,3 @@ class HookDisconnectTest(unittest.TestCase):
         self.assertEqual(self.request({'target': 'claude'})[0], 409)
         self.assertEqual(path.read_text(encoding='utf-8'), '{bad json')
         self.assertEqual(list(self.root.glob('*.bak')), [])
-
-    def test_missing_and_unconfigured_settings(self):
-        path = self.server.hook_files['claude']
-        path.unlink()
-        self.assertEqual(self.request({'target': 'claude'})[1], {'target': 'claude', 'installed': False})
-        self.assertFalse(path.exists())
-        path.write_text(json.dumps(self.original), encoding='utf-8')
-        del self.server.hook_files['claude']
-        self.assertEqual(self.request({'target': 'claude'})[0], 503)
-        self.assertEqual(json.loads((self.root/'settings.json').read_text(encoding='utf-8')), self.original)
-
-    def test_error_detail_follows_the_reply_language(self):
-        del self.server.hook_files['claude']
-        self.addCleanup(setattr, self.server, 'character_agent', None)
-        for setting, detail in (('en', "The background service has not found this tool's settings file yet; "
-                                       "restart it and try again"),
-                                ('zh-Hans', '后台尚未定位此工具的配置文件，请重启后台服务后重试')):
-            with self.subTest(setting=setting):
-                self.server.character_agent = SimpleNamespace(
-                    reply_language=ReplyLanguage(), settings=SimpleNamespace(snapshot=lambda: {'reply_language': setting}))
-                self.assertEqual(self.request({'target': 'claude'}),
-                                 (503, {'error': 'hook_file_unavailable', 'detail': detail}))

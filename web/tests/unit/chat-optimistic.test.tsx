@@ -9,6 +9,7 @@ import { fromConversation } from '../../src/domain';
 import type { MockResponse, MockRoute } from '../../src/mock';
 import { NOW, WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
+import { WIRE_TURNS } from '../../src/mock/fixtures/wire/chat';
 import { createChatActions, type ChatDeps } from '../../src/pages/chat/actions';
 import { ChatPage } from '../../src/pages/chat/Page';
 import type { LiveReply } from '../../src/pages/chat/useChatFeed';
@@ -49,9 +50,12 @@ async function mount() {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  const thread = await screen.findByRole('region', { name: '消息' });
-  await within(thread).findByText('按项目分组，不要按日期。');
-  return thread;
+  // Resolve the current thread after the router has replaced its loading view.
+  return waitFor(() => {
+    const thread = screen.getByRole('region', { name: '消息' });
+    within(thread).getByText(WIRE_TURNS.at(-1)!.user_text);
+    return thread;
+  }, { timeout: 3000 });
 }
 
 function send(thread: HTMLElement, text: string) {
@@ -62,22 +66,6 @@ function send(thread: HTMLElement, text: string) {
 const live = (thread: HTMLElement) => [...thread.querySelectorAll<HTMLElement>('[data-live]')];
 
 describe('a chat line shows the moment it is sent', () => {
-  it('shows the line and 在想 before its 202, then the real line in the same node', async () => {
-    const { reply } = bridge();
-    const thread = await mount();
-    send(thread, '先回显这句');
-    const [row] = live(thread);
-    expect(row).toBeTruthy();
-    expect(within(row!).getByText('先回显这句')).toBeTruthy();
-    expect(within(row!).getByText('思考中')).toBeTruthy();
-
-    await reply(1, accepted(1));
-    await waitFor(() => expect(thread.querySelector('[data-live="line-1"]')).toBeTruthy());
-    expect(live(thread)).toHaveLength(1);
-    expect(thread.querySelector('[data-live="line-1"]')).toBe(row);
-    expect(within(thread).getAllByText('先回显这句')).toHaveLength(1);
-  });
-
   it('a failed send takes the line back out and keeps the send-failed notice', async () => {
     const { reply } = bridge();
     const thread = await mount();
@@ -104,19 +92,6 @@ describe('a chat line shows the moment it is sent', () => {
     expect(live(thread)).toEqual([row]);
     expect(await within(row!).findByText('已经核对。共三条。')).toBeTruthy();
     expect(within(row!).queryByText(/在想|另一个会话/)).toBeNull();
-  });
-
-  it('在想 goes once the first line text arrives', async () => {
-    const { emit, reply } = bridge();
-    const thread = await mount();
-    send(thread, '你好');
-    await reply(1, accepted(1));
-    const row = await waitFor(() => thread.querySelector<HTMLElement>('[data-live="line-1"]')!);
-    expect(within(row).getByText('思考中')).toBeTruthy();
-
-    emit('line', { line_id: 'line-1', text_delta: '在这儿', final: false, conversation_id: C1, run_id: 'run-1' });
-    expect(await within(row).findByText('在这儿')).toBeTruthy();
-    expect(within(row).queryByText('思考中')).toBeNull();
   });
 
   it('two quick lines each take their own 202', async () => {

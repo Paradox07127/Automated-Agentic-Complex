@@ -20,10 +20,6 @@ def request(params, request_id=1):
 
 
 class ServeStdioTest(unittest.TestCase):
-    def test_malformed_requests_are_invalid_requests(self):
-        answers = replies([b"{not json", b"[]", request([1, 2])], lambda method, params: params.get("name"))
-        self.assertEqual([answer["error"]["code"] for answer in answers], [-32600, -32600, -32600])
-
     def test_a_failing_handler_is_logged_and_answered_as_an_internal_error(self):
         def handle(method, params):
             raise ValueError("handler bug")

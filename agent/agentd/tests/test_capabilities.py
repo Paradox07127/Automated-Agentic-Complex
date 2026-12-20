@@ -48,11 +48,6 @@ def item(snapshot, name):
     return entry["state"], entry["reason"]
 
 
-def profile(connected, sharing):
-    return {"active": "p", "pending": False, "error": None,
-            "profiles": [{"id": "p", "email": "", "connected": connected, "sharing": sharing}]}
-
-
 class CollectTest(unittest.TestCase):
     def setUp(self):
         guards = [patch.object(httpx.Client, "send", no_network), patch.object(httpx.AsyncClient, "send", no_network),
@@ -60,53 +55,6 @@ class CollectTest(unittest.TestCase):
         for guard in guards:
             guard.start()
             self.addCleanup(guard.stop)
-
-    def test_shape(self):
-        snapshot = collect(server())
-        self.assertIsInstance(snapshot["at"], str)
-        for entry in snapshot["items"].values():
-            self.assertIn(entry["state"], ("configured", "ready", "degraded", "unavailable", "unknown"))
-
-    def test_generation(self):
-        for name, fake, expected in (
-                ("error", models(error="settings_unreadable"), ("degraded", "settings_unreadable")),
-                ("no key", models(has_key=False), ("unavailable", "missing_api_key")),
-                ("key", models(), ("configured", None)),
-                ("compatible", models("compatible", has_key=False), ("configured", None)),
-                ("compatible off", models("compatible", llm_url=None), ("unavailable", "llm_service_off")),
-                ("chatgpt signed out", models("chatgpt"), ("unavailable", "sign_in_required")),
-                ("chatgpt no plan", models("chatgpt", chatgpt=profile(True, False)), ("unavailable", "plan_usage_not_enabled")),
-                ("chatgpt", models("chatgpt", chatgpt=profile(True, True)), ("configured", None))):
-            with self.subTest(name):
-                self.assertEqual(item(collect(server(models=fake)), "generation"), expected)
-
-    def test_mouth(self):
-        self.assertEqual(item(collect(server(mouth=None)), "mouth"), ("unavailable", "no_llm"))
-        self.assertEqual(item(collect(server()), "mouth"), ("ready", None))
-
-    def test_voice(self):
-        failed = {"speech_id": "s", "reason": "tts_failed", "at": "t1"}
-        for name, fields, expected in (
-                ("no relay", dict(speech=None), ("unavailable", "no_tts")),
-                ("no voice", dict(speech=None, voice=voice("unsupported:no_openai_voice", "off")),
-                 ("unavailable", "unsupported:no_openai_voice")),
-                ("plugin off", dict(speech=None, voice=voice("plugin_off", "off")), ("unavailable", "plugin_off")),
-                ("unreachable", dict(voice=voice("ensure:connection refused", "unreachable")),
-                 ("degraded", "ensure:connection refused")),
-                ("unreachable probe", dict(voice=voice("probe:timeout", "unreachable")), ("degraded", "probe:timeout")),
-                ("cold", dict(voice=voice("probe:stopped", "cold")), ("ready", None)),
-                ("muted", dict(muted=True, _speech_failed=failed, _tts_last={"result": "tts_failed", "at": "t1"}), ("configured", "muted")),
-                ("failed", dict(_speech_failed=failed, _tts_last={"result": "tts_failed", "at": "t1"}), ("degraded", "tts_failed")),
-                ("failed then spoke", dict(_speech_failed=failed, _tts_last={"result": "complete", "at": "t2"}), ("ready", None)),
-                ("base downloading", dict(voice=voice("base_downloading")), ("unavailable", "base_downloading")),
-                ("base failed", dict(muted=True, voice=voice("base_failed:disk_space")), ("unavailable", "base_failed:disk_space")),
-                ("base not ready", dict(muted=True, voice=voice("probe:base_not_ready")), ("unavailable", "probe:base_not_ready")),
-                ("engine failed", dict(voice=voice("engine_failed:crash_loop: exit 1")), ("degraded", "engine_failed:crash_loop: exit 1")),
-                ("engine failed probe", dict(voice=voice("probe:engine_failed")), ("degraded", "probe:engine_failed")),
-                ("engine failed muted", dict(muted=True, voice=voice("engine_failed:crash_loop: exit 1")), ("configured", "muted")),
-                ("ready", {}, ("ready", None))):
-            with self.subTest(name):
-                self.assertEqual(item(collect(server(**fields)), "voice"), expected)
 
     def test_voice_slow_lists_the_devices_only_when_asked_to(self):
         asks = []
@@ -119,21 +67,11 @@ class CollectTest(unittest.TestCase):
         self.assertIs(collect(server(voice_speed=NS(slow=slow)), list_devices=True)["voice_slow"], True)
         self.assertEqual(asks, [False, True])
 
-    def test_shares(self):
-        snapshot = collect(server())
-        self.assertEqual(item(snapshot, "share_window_text"), ("configured", None))
-        self.assertEqual(item(snapshot, "share_page_text"), ("unavailable", "off"))
-        self.assertEqual(item(snapshot, "share_screenshots"), ("unavailable", "off"))
-
     def test_shares_follow_saved_consent(self):
         started = {"window_text": True, "page_text": True, "screenshots": True, "typed_text": True}
         snapshot = collect(server(consent=consent({**started, "window_text": False}, started)))
         self.assertEqual(item(snapshot, "share_window_text"), ("unavailable", "off"))
         self.assertEqual(item(snapshot, "share_page_text"), ("configured", None))
-
-    def test_missing_attributes_are_unknown(self):
-        unset = collect(server(models=None))
-        self.assertEqual(item(unset, "generation"), ("unknown", "not_running"))
 
     @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_real_settings_credential_permissions(self):

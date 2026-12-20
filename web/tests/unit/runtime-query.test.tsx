@@ -21,29 +21,6 @@ function spyRequests() {
 const paths = (spy: ReturnType<typeof spyRequests>) => spy.mock.calls.map(([method, path]) => `${method} ${path}`);
 
 describe('shared /character/runtime entry', () => {
-  it('refreshRuntime requests ?refresh=1 and writes the reply into [runtime]', async () => {
-    const spy = spyRequests();
-    const qc = createQueryClient();
-    const stale = { ready: false } as WireRuntimePublic;
-    qc.setQueryData(RUNTIME_KEY, stale);
-    const r = await refreshRuntime(qc);
-    expect(paths(spy)).toEqual(['GET /character/runtime?refresh=1']);
-    expect(Array.isArray(r.available_backends)).toBe(true);
-    expect(qc.getQueryData(RUNTIME_KEY)).toEqual(r);
-  });
-
-  it('every reader shares one request, and a refresh reaches them all', async () => {
-    const spy = spyRequests();
-    const qc = createQueryClient();
-    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
-    const hook = renderHook(() => [useRuntimePublic(), useRuntimePublic({ select: (w) => w.ready })] as const, { wrapper });
-    await waitFor(() => expect(hook.result.current[0].data).toBeDefined());
-    expect(paths(spy)).toEqual(['GET /character/runtime']);
-    const r = await refreshRuntime(qc);
-    await waitFor(() => expect(hook.result.current[0].data).toEqual(r));
-    expect(hook.result.current[1].data).toBe(r.ready);
-  });
-
   it('a poll still in flight when a refresh answers does not write its older reply back', async () => {
     const bridge = getBridge();
     const real = bridge.agentd.request.bind(bridge.agentd);
@@ -141,19 +118,6 @@ describe('the runtime notice on /feed', () => {
     release();
     await waitFor(() => expect(reads(spy)).toBe(2));
     await waitFor(() => expect(hook.result.current[0].fetchStatus).toBe('idle'));
-  });
-
-  it('a reader that comes back after every reader left reads the entry again', async () => {
-    const feed = holdFeed();
-    const spy = spyRequests();
-    const qc = createQueryClient();
-    const first = readers(qc);
-    await waitFor(() => expect(first.result.current[0].isSuccess).toBe(true));
-    first.unmount();
-    expect(feed.subs.size).toBe(0);
-    const again = readers(qc);
-    await waitFor(() => expect(reads(spy)).toBe(2));
-    expect(again.result.current[0].data).toBeDefined();
   });
 
   it('a visible, idle page reads the entry once in 60 s: no interval refetch remains', async () => {

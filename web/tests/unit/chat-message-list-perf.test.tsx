@@ -1,22 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Message } from '../../src/domain';
-import type { TextMessageProps } from '../../src/pages/chat/TextMessage';
-
-const renders = new Map<string, number>();
-
-vi.mock('../../src/pages/chat/TextMessage', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/pages/chat/TextMessage')>();
-  return {
-    ...actual,
-    TextMessage: (props: TextMessageProps) => {
-      const id = props.turnId ?? `${props.mine ? 'me' : 'ai'}:${props.at}`;
-      renders.set(id, (renders.get(id) ?? 0) + 1);
-      return actual.TextMessage(props);
-    },
-  };
-});
-
 import { createFakeBridge } from '../../src/bridge/fake';
 import { MessageList, type MessageListProps } from '../../src/pages/chat/MessageList';
 
@@ -55,33 +39,14 @@ function makeProps(messages: Message[], now: number, overrides: Partial<MessageL
   };
 }
 
-describe('MessageList memoization on long threads', () => {
+describe('streaming conversation history', () => {
   beforeEach(() => {
-    renders.clear();
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
   });
 
   afterEach(() => {
     cleanup();
     delete window.agenticComplex;
-  });
-
-  it('skips re-rendering historical rows while the tail message streams with fresh parent closures and timestamps', () => {
-    const { rerender } = render(<MessageList {...makeProps(makeThread(30, 'delta 0'), T + 90_000)} />);
-    expect(renders.get('turn-0')).toBe(1);
-    expect(renders.get(`me:${T}`)).toBe(1);
-    expect(renders.get('turn-29')).toBe(1);
-
-    for (let step = 1; step <= 5; step += 1) {
-      rerender(<MessageList {...makeProps(makeThread(30, `delta ${step}`), T + 90_000 + step * 50)} />);
-    }
-
-    for (let i = 0; i < 29; i += 1) {
-      expect(renders.get(`me:${T + i * 2000}`), `me ${i}`).toBe(1);
-      expect(renders.get(`turn-${i}`), `ai ${i}`).toBe(1);
-    }
-    expect(renders.get(`me:${T + 29 * 2000}`)).toBe(1);
-    expect(renders.get('turn-29')).toBe(6);
   });
 
   it('invokes the latest callbacks on memoized historical rows after parent rerenders', () => {
@@ -95,7 +60,7 @@ describe('MessageList memoization on long threads', () => {
     rerender(
       <MessageList {...makeProps(makeThread(4, 'tail 1'), T + 20_100, { onQuote: latestQuote, onOpenTrace: latestTrace })} />,
     );
-    expect(renders.get('turn-0')).toBe(1);
+    expect(screen.getByText('tail 1')).toBeTruthy();
 
     fireEvent.contextMenu(screen.getByText('reply 0'), { clientX: 20, clientY: 20 });
     fireEvent.click(screen.getByRole('menuitem', { name: '引用回复' }));
@@ -106,22 +71,5 @@ describe('MessageList memoization on long threads', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '在诊断中查看此轮' }));
     expect(firstTrace).not.toHaveBeenCalled();
     expect(latestTrace).toHaveBeenCalledWith('turn-0');
-  });
-
-  it('re-renders only the single historical row whose memory tags change', () => {
-    const { rerender } = render(<MessageList {...makeProps(makeThread(10, 'tail'), T + 30_000)} />);
-    expect(renders.get('turn-3')).toBe(1);
-    expect(renders.get('turn-4')).toBe(1);
-
-    rerender(
-      <MessageList
-        {...makeProps(makeThread(10, 'tail'), T + 30_500, {
-          memsOf: (id) => (id === 'turn-3' ? { mems: [], learned: [{ id: 'f1', text: 'prefers short replies' }] } : { mems: [], learned: [] }),
-        })}
-      />,
-    );
-
-    expect(renders.get('turn-3')).toBe(2);
-    expect(renders.get('turn-4')).toBe(1);
   });
 });

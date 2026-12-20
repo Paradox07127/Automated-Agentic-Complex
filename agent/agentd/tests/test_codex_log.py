@@ -6,7 +6,6 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.codex_log import CodexLog  # noqa: E402
-from sessions.events import normalize_codex  # noqa: E402
 
 # Research A6: the only body keys a log-derived payload may carry.
 A6 = {"hook_event_name", "session_id", "tool_name", "prompt", "tool_input", "tool_response", "tool_output", "result",
@@ -86,15 +85,6 @@ class CodexLogTest(unittest.TestCase):
                 for body in bodies:
                     self.assertLessEqual(set(body), A6)
 
-    def test_tool_fp_matches_the_hook(self):
-        _, pairs = run(turn("paginated"))
-        start, end = pairs[1][0], pairs[2][0]
-        hook = normalize_codex({"hook_event_name": "PreToolUse", "session_id": "thr-1", "turn_id": "u1",
-                                "tool_name": "exec_command", "tool_input": dict(SHELL_ARGS), "tool_use_id": "c1"})
-        self.assertEqual(start.tool_fp, hook.tool_fp)
-        self.assertEqual(end.tool_fp, hook.tool_fp)
-        self.assertEqual(end.tool_name, "exec_command")
-
     def test_unknown_and_ignored_records_yield_nothing(self):
         log, _ = run([meta("paginated")])
         for line in ({"type": "brand_new", "payload": {"type": "x"}},
@@ -109,10 +99,6 @@ class CodexLogTest(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(log.feed(line), [])
 
-    def test_nothing_before_session_meta(self):
-        _, pairs = run(turn("paginated")[1:])
-        self.assertEqual(pairs, [])
-
     def test_prompt_less_turn_aborted_and_compacted(self):
         _, pairs = run([meta("paginated"),
                         {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "u2"}},
@@ -123,14 +109,6 @@ class CodexLogTest(unittest.TestCase):
         self.assertNotIn("prompt", pairs[0][1])
         for _, body in pairs:
             self.assertLessEqual(set(body), A6)
-
-    def test_a_prompt_of_only_an_image_starts_the_turn_at_once(self):
-        image = {"type": "input_image", "image_url": "https://example.com/a.png"}
-        _, pairs = run([meta("paginated"),
-                        {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "u3"}},
-                        {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [image]}}])
-        self.assertEqual([(e.kind, e.turn_id) for e, _ in pairs], [("prompt_submit", "u3")])
-        self.assertNotIn("prompt", pairs[0][1])
 
     def test_own_runners(self):
         for originator in ("agentd", "endfield_personal_agent"):

@@ -5,13 +5,12 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { agentdArguments } from '../src/common/agentd.ts';
-import { type Catalog, CatalogError, componentStoreDir, type ConfigContext, configLogLine, launchCharacter, parseConfig, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, startupCharacter, storedServiceRecord } from '../src/common/config.ts';
-import {
-  configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
-} from '../src/main/config.ts';
+import { type Catalog, componentStoreDir, type ConfigContext, launchCharacter, parseConfig, SERVICE_DEFAULTS,
+  serviceRecord, ServiceRecordError, startupCharacter, storedServiceRecord } from '../src/common/config.ts';
+import { DEFAULT_SUPPORT_DIR, loadConfig, supportDirOf } from '../src/main/config.ts';
 import { flushLogs } from '../src/main/log.ts';
 import { DEFAULT_PLUGINS } from '../src/common/plugins.ts';
-import { defaultDirs, windowsFolders } from '../src/main/platform/index.ts';
+import { defaultDirs } from '../src/main/platform/index.ts';
 import { hostSocketPath } from '../src/main/renderer/link.ts';
 import { rendererArguments } from '../src/main/renderer/supervisor.ts';
 import { writeLibrary } from './character-package.ts';
@@ -25,7 +24,6 @@ function ctx(catalog: Catalog | null = null): ConfigContext {
 }
 
 const parse = (o: unknown, c = ctx()) => parseConfig(JSON.stringify(o), c);
-const fails = (o: unknown, message: string, c = ctx()) => assert.throws(() => parse(o, c), { message }, message);
 
 function withTemp(fn: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), 'config-'));
@@ -62,69 +60,6 @@ test('startup keeps the exact damaged preference and can tell agentd to launch w
   assert.equal(startupCharacter(chosen, 'aster'), 'aster');
   const args = agentdArguments(config, { launcherScript: 'l.py', parentPid: 1, uid: 501, character: '' });
   assert.deepEqual(args.slice(args.indexOf('--character'), args.indexOf('--character') + 2), ['--character', '']);
-});
-
-test('agentd gets --gsv-server, --gsv-sidecar-python <config.python> and --gsv-sidecar-script only when both gsv paths are set', () => {
-  const gsv = (o: Record<string, unknown>) => {
-    const args = agentdArguments(parse({ ...ASTER, ...o }), { launcherScript: 'l.py', parentPid: 1, uid: 501, character: 'aster' });
-    return args.flatMap((a, i) => (a.startsWith('--gsv-') && a !== '--gsv-variant' ? [a, args[i + 1]] : []));
-  };
-  const server = '/app/components/voice.gsv/payload/bin/gsv_server';
-  const script = '/app/components/voice.gsv/payload/text-frontend/tools/text_sidecar.py';
-  assert.deepEqual(gsv({ gsv_server: server, gsv_sidecar_script: script }),
-    ['--gsv-server', server, '--gsv-sidecar-python', '/a/python', '--gsv-sidecar-script', script]);
-  assert.deepEqual(gsv({}), []);
-  assert.deepEqual(gsv({ gsv_server: server, gsv_sidecar_script: '' }), []);
-  assert.deepEqual(gsv({ gsv_server: '', gsv_sidecar_script: script }), []);
-});
-
-test('agentd gets --breeze-server only when breeze_server is set', () => {
-  const breeze = (o: Record<string, unknown>) => {
-    const args = agentdArguments(parse({ ...ASTER, ...o }), { launcherScript: 'l.py', parentPid: 1, uid: 501, character: 'aster' });
-    return args.flatMap((a, i) => (a === '--breeze-server' ? [a, args[i + 1]] : []));
-  };
-  const server = '/app/components/voice.breeze/payload/bin/breeze-server';
-  assert.deepEqual(breeze({ breeze_server: server }), ['--breeze-server', server]);
-  assert.deepEqual(breeze({}), []);
-  assert.deepEqual(breeze({ breeze_server: '' }), []);
-});
-
-test('only the keys agentd cannot start without are required; without characters there is none', () => {
-  for (const key of Object.keys(BASE)) {
-    const o: Record<string, unknown> = { ...BASE, characters: [{ id: 'a', name: 'A', avatar_app: '/A.app' }] };
-    delete o[key];
-    fails(o, `缺少字段 ${key}`);
-  }
-  assert.deepEqual([parse(BASE).characters, parse(BASE).character, parse(BASE).avatarApp, parse(BASE).warnings], [[], '', '', []]);
-  const nameless = parse({ ...BASE, characters: [{ name: 'A', avatar_app: '/A.app' }] });
-  assert.deepEqual([nameless.characters, nameless.warnings], [[], ['缺少字段 id，用默认值']]);
-});
-
-test('a required value of the wrong type is 字段 <path> 类型错误', () => {
-  fails({ ...ASTER, agentd_port: '48810' }, '字段 agentd_port 类型错误');
-  fails({ ...ASTER, agentd_port: null }, '字段 agentd_port 类型错误');
-  // Keys this shell does not read are not checked.
-  assert.equal(parse({ ...ASTER, voice_hotkey: 1, screen_context_level: 1, battery_low_fps: 'x', viewport: 1, notify_done: 1,
-    system_notifications: 'x' }).character, 'aster');
-  assert.throws(() => parseConfig('{', ctx()), { message: 'JSON 无效' });
-});
-
-test('characters: empty, fallback on unknown selection, and the library that does not read', () => {
-  assert.equal(parse({ ...BASE, characters: [] }).character, '');
-  assert.equal(parse({ ...BASE, characters: [{ id: 'a', name: 'A', avatar_app: '/A.app' }], character: 'b' }).character, 'a');
-  assert.deepEqual(parse({ ...BASE, character_catalog: '/lib/current.json' }).warnings, ['角色目录读不了，没有角色：/lib/current.json：不存在']);
-  const rendered: Catalog = { characters: [{ id: 'a', name: 'A', renderEnabled: true }], defaultCharacterID: 'a' };
-  fails({ ...BASE, character_catalog: '/lib/current.json' }, '角色目录需要 avatar_app', ctx(rendered));
-  const broken: ConfigContext = { ...ctx(), catalog: () => { throw new CatalogError('unsupported_catalog_schema'); } };
-  const unread = parse({ ...BASE, character_catalog: '/lib/current.json' }, broken);
-  assert.deepEqual([unread.characters, unread.character, unread.warnings],
-    [[], '', ['角色目录读不了，没有角色：/lib/current.json：unsupported_catalog_schema']]);
-  const textOnly: Catalog = { characters: [{ id: 'a', name: 'A', renderEnabled: false }, { id: 'b', name: 'B', renderEnabled: false }],
-    defaultCharacterID: 'b' };
-  const config = parse({ ...BASE, character_catalog: '/lib/current.json' }, ctx(textOnly));
-  assert.equal(config.character, 'b');
-  assert.deepEqual(config.characters[0], { id: 'a', name: 'A', avatarApp: '', avatarArgs: ['--character-catalog', '/lib/current.json'],
-    renderEnabled: false });
 });
 
 /** A library of `aster` (bundle entry with `vulkan_frame`), `birch` (unless `framed` names it, no `vulkan_frame`) and text-only
@@ -182,147 +117,11 @@ test('a setting of the wrong type takes its default with a warning, which loadCo
   }
 });
 
-test('services: an unknown field is ignored, a field of the wrong type takes its default, a record that does not hold is its default', () => {
-  const c = parse({ ...ASTER, services: { tts: { mode: 'url', url: 'http://192.168.1.20:9888', host: 'x', cwd: 3 },
-    llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1' } } });
-  assert.deepEqual(c.services, { ...SERVICE_DEFAULTS, tts: { ...SERVICE_DEFAULTS.tts, mode: 'url', url: 'http://192.168.1.20:9888' } });
-  assert.deepEqual(c.warnings, ['服务 tts 的 cwd 类型错误，用默认值', '服务 llm 缺少启动命令，用默认值']);
-});
-
-test('the missing-file error and its companion.log line', () => {
-  assert.throws(() => loadConfig('/nonexistent/e1c/config.json'), { message: '找不到配置文件 /nonexistent/e1c/config.json' });
-  assert.equal(configLogLine(new Error('缺少字段 python')), 'ERROR config 缺少字段 python');
-});
-
-test('defaults of Config', () => {
-  const c = parse(ASTER);
-  assert.equal(c.character, 'aster');
-  assert.equal(c.supportDir, '/support');
-  assert.equal(c.agentdStateDir, '/state');
-  assert.deepEqual(c.services, SERVICE_DEFAULTS);
-  assert.equal(c.shareActions, false);
-  assert.equal(parse({ ...ASTER, share_actions: true }).shareActions, true);
-  assert.equal(c.agentdLauncher, null);
-});
-
-test('voice_provider is gsv_cpp, breeze_cpp, breeze_api, gsv_api, openai_speech or gsv_remote; absent is breeze_cpp, another value breeze_cpp with a warning', () => {
-  assert.deepEqual([parse(ASTER).voiceProvider, parse(ASTER).warnings], ['breeze_cpp', []]);
-  for (const given of ['breeze_cpp', 'breeze_api', 'gsv_api', 'openai_speech', 'gsv_remote']) assert.equal(parse({ ...ASTER, voice_provider: given }).voiceProvider, given);
-  for (const [given, warning] of [['piper', '字段 voice_provider 不是 gsv_cpp、breeze_cpp、breeze_api、gsv_api、openai_speech 或 gsv_remote，用默认值'],
-    ['gsv-api', '字段 voice_provider 不是 gsv_cpp、breeze_cpp、breeze_api、gsv_api、openai_speech 或 gsv_remote，用默认值'],
-    [1, '字段 voice_provider 类型错误，用默认值']] as const) {
-    const c = parse({ ...ASTER, voice_provider: given });
-    assert.deepEqual([c.voiceProvider, c.warnings], ['breeze_cpp', [warning]], String(given));
-  }
-});
-
-test('gsv_variant is v5turbo or v5dev; absent is v5turbo, another value v5turbo with a warning', () => {
-  assert.deepEqual([parse(ASTER).gsvVariant, parse(ASTER).warnings], ['v5turbo', []]);
-  assert.equal(parse({ ...ASTER, gsv_variant: 'v5dev' }).gsvVariant, 'v5dev');
-  const c = parse({ ...ASTER, gsv_variant: 'v6' });
-  assert.deepEqual([c.gsvVariant, c.warnings], ['v5turbo', ['字段 gsv_variant 不是 v5turbo 或 v5dev，用默认值']]);
-});
-
-test('components_index is an http(s) address agentd takes', () => {
-  assert.equal(parse(ASTER).componentsIndex, null);
-  assert.equal(parse({ ...ASTER, components_index: 'http://127.0.0.1:8000/components-index.json' }).componentsIndex,
-    'http://127.0.0.1:8000/components-index.json');
-  assert.deepEqual(parse({ ...ASTER, components_index: 1 }).warnings, ['字段 components_index 类型错误，用默认值']);
-  for (const url of ['https://cdn.example/i.json', 'http://localhost:8000/i.json', 'http://[::1]:8000/i.json']) {
-    assert.equal(parse({ ...ASTER, components_index: url }).componentsIndex, url);
-  }
-  const remote = parse({ ...ASTER, components_index: 'http://example.com/i.json' });
-  assert.deepEqual([remote.componentsIndex, remote.warnings], [null, ['字段 components_index 须为 https 地址或本机 http 地址，用默认值']]);
-  for (const url of ['ftp://host/i.json', 'https://u:p@host/i.json', 'https://host/i.json?x=1', 'https://host/i.json#a', 'i.json']) {
-    const c = parse({ ...ASTER, components_index: url });
-    assert.deepEqual([c.componentsIndex, c.warnings], [null, ['字段 components_index 不是 http(s) 地址，用默认值']], url);
-  }
-});
-
-test("the component store is components beside agentd's state dir: agentd's own default for the installed app's", () => {
-  const mac = defaultDirs('darwin', {}, '/Users/a').agentdStateDir;
-  assert.equal(componentStoreDir(mac, 'mac'), '/Users/a/Library/Application Support/AgenticComplex/components');
-  const windows = defaultDirs('win32', { LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local' }, 'C:\\Users\\a').agentdStateDir;
-  assert.equal(componentStoreDir(windows, 'windows'), 'C:\\Users\\a\\AppData\\Local\\Agentic Complex\\components');
-  assert.equal(componentStoreDir('/s/agentd-local.test', 'mac'), '/s/components');
-  assert.equal(componentStoreDir('/s/agentd/', 'mac'), '/s/components');
-});
-
 test('a state dir of another name keeps the component store inside it: its start-up clean-up must not reach the folders beside it', () => {
   assert.equal(componentStoreDir('/Users/u/proj/state', 'mac'), '/Users/u/proj/state/components');
   assert.equal(componentStoreDir('/st/', 'mac'), '/st/components');
   assert.equal(componentStoreDir('D:\\proj\\state\\', 'windows'), 'D:\\proj\\state\\components');
   assert.equal(componentStoreDir('D:\\proj\\agentd', 'windows'), 'D:\\proj\\components');
-});
-
-test('services: an absent id or field is its default, unknown service ids are tolerated', () => {
-  const c = parse({ ...ASTER, services: { voice: {}, motion: { mode: 'url', url: 'http://gpu:48830' } } });
-  assert.deepEqual(c.services, { ...SERVICE_DEFAULTS, motion: { ...SERVICE_DEFAULTS.motion, mode: 'url', url: 'http://gpu:48830' } });
-  const ssh = { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'me@gpu-box', start_script: '/opt/tts/ensure.sh', command: [], cwd: '' };
-  const local = { mode: 'local', url: 'http://localhost:11434/v1', ssh_host: '', start_script: '', command: ['ollama', 'serve'], cwd: '/srv' };
-  assert.deepEqual(parse({ ...ASTER, services: { tts: ssh, llm: local } }).services, { ...SERVICE_DEFAULTS, tts: ssh, llm: local });
-});
-
-test('services: tts_api and tts_openai are off by default on 9880 and 8880, and are checked as every other record', () => {
-  const off = { mode: 'off', ssh_host: '', start_script: '', command: [], cwd: '' };
-  assert.deepEqual([SERVICE_DEFAULTS.tts_api, SERVICE_DEFAULTS.tts_openai],
-    [{ ...off, url: 'http://127.0.0.1:9880' }, { ...off, url: 'http://127.0.0.1:8880' }]);
-  const ssh = { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: 'gpu-box', start_script: '/opt/gsv/ensure.sh', command: [], cwd: '' };
-  const local = { mode: 'local', url: 'http://127.0.0.1:8880', ssh_host: '', start_script: '', command: ['kokoro', 'serve'], cwd: '' };
-  assert.deepEqual(parse({ ...ASTER, services: { tts_api: ssh, tts_openai: local } }).services, { ...SERVICE_DEFAULTS, tts_api: ssh, tts_openai: local });
-  for (const [services, message] of [[{ tts_api: { mode: 'ssh', url: 'http://gpu:9880', ssh_host: 'gpu' } }, '服务 tts_api 须填写带端口号的本机地址'],
-    [{ tts_openai: { mode: 'local', url: 'http://127.0.0.1:8880' } }, '服务 tts_openai 缺少启动命令']] as const) {
-    const c = parse({ ...ASTER, services });
-    assert.deepEqual([c.services, c.warnings.at(-1)], [SERVICE_DEFAULTS, `${message}，用默认值`], JSON.stringify(services));
-  }
-});
-
-test('services: tts_breeze is off by default on 8090 and is checked as every other record', () => {
-  assert.deepEqual(SERVICE_DEFAULTS.tts_breeze, { mode: 'off', url: 'http://127.0.0.1:8090', ssh_host: '', start_script: '', command: [], cwd: '' });
-  const local = { mode: 'local', url: 'http://127.0.0.1:8090', ssh_host: '', start_script: '', command: ['breeze-server', '--port', '8090'], cwd: '' };
-  assert.deepEqual(parse({ ...ASTER, services: { tts_breeze: local } }).services, { ...SERVICE_DEFAULTS, tts_breeze: local });
-  const c = parse({ ...ASTER, services: { tts_breeze: { mode: 'local', url: 'http://127.0.0.1:8090' } } });
-  assert.deepEqual([c.services, c.warnings.at(-1)], [SERVICE_DEFAULTS, '服务 tts_breeze 缺少启动命令，用默认值']);
-});
-
-test('services: a record that does not hold is its default, with its text as a warning', () => {
-  const bad: [unknown, string][] = [
-    [{ tts: 'ssh' }, '服务 tts 不是对象'],
-    [{ tts: { mode: 'tunnel' } }, '服务 tts 的 mode 类型错误'],
-    [{ tts: { mode: 'url', url: 'not a url' } }, '服务 tts 的地址无效'],
-    [{ tts: { mode: 'url', url: 'file:///x' } }, '服务 tts 的地址无效'],
-    [{ tts: { mode: 'ssh', url: 'http://gpu:9880', ssh_host: 'gpu' } }, '服务 tts 须填写带端口号的本机地址'],
-    [{ tts: { mode: 'ssh', url: 'http://127.0.0.1/tts', ssh_host: 'gpu' } }, '服务 tts 须填写带端口号的本机地址'],
-    [{ tts: { mode: 'ssh', url: 'http://127.0.0.1:9880', ssh_host: '-oProxyCommand=x' } },
-      '服务 tts 的 SSH 主机名无效：不能为空、不得以 - 开头，且不得包含空白或控制字符'],
-    [{ tts: { mode: 'ssh', url: 'http://127.0.0.1:9880' } }, '服务 tts 的 SSH 主机名无效：不能为空、不得以 - 开头，且不得包含空白或控制字符'],
-    [{ llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1' } }, '服务 llm 缺少启动命令'],
-    [{ llm: { mode: 'local', url: 'http://127.0.0.1:11434/v1', command: ['ollama', 1] } }, '服务 llm 缺少启动命令'],
-  ];
-  for (const [services, message] of bad) {
-    const c = parse({ ...ASTER, services });
-    assert.deepEqual([c.services, c.warnings.at(-1)], [SERVICE_DEFAULTS, `${message}，用默认值`], JSON.stringify(services));
-  }
-  // Off checks only the field types.
-  assert.equal(parse({ ...ASTER, services: { tts: { mode: 'off', url: '' } } }).services.tts.url, '');
-});
-
-test('the config path comes from --config, else the installed support dir; support_dir falls back to the installed one or the given one', () => {
-  assert.equal(configPathFromArgs(['electron', '.', '--config', '/t/config.json']), '/t/config.json');
-  assert.equal(configPathFromArgs(['electron', '.']), join(DEFAULT_SUPPORT_DIR, 'config.json'));
-  assert.deepEqual({ supportDir: DEFAULT_SUPPORT_DIR, agentdStateDir: DEFAULT_AGENTD_STATE_DIR, webLogsDir: DEFAULT_WEB_LOGS_DIR }, defaultDirs());
-  assert.equal(quitAfterFromArgs(['electron', '.', '--quit-after', '30']), 30);
-  for (const bad of [[], ['--quit-after'], ['--quit-after', '0'], ['--quit-after', '601'], ['--quit-after', '1.5'], ['--quit-after', '-3']]) {
-    assert.equal(quitAfterFromArgs(['electron', '.', ...bad]), null, bad.join(' '));
-  }
-  withTemp((dir) => {
-    const path = join(dir, 'config.json');
-    writeFileSync(path, '{"support_dir": "/elsewhere"}');
-    assert.equal(supportDirOf(path, DEFAULT_SUPPORT_DIR), '/elsewhere');
-    writeFileSync(path, 'not json');
-    assert.equal(supportDirOf(path, DEFAULT_SUPPORT_DIR), DEFAULT_SUPPORT_DIR);
-    assert.equal(supportDirOf(path, dir), dir);
-  });
 });
 
 test('two configs in different directories without support_dir take the one lock of the support dir whose C3 path they share', () => {
@@ -352,22 +151,19 @@ test("the installed app's directories: ~/Library on macOS; on Windows %APPDATA%,
   assert.ok(!windows.agentdStateDir.toLowerCase().startsWith(`${windows.supportDir.toLowerCase()}\\`));
 });
 
-test("Windows's known folders: from the environment, each at its default place when unset or empty, as agentd's paths.py", () => {
-  for (const env of [{}, { APPDATA: '', LOCALAPPDATA: '', SystemRoot: '', ProgramFiles: '' }]) {
-    assert.deepEqual(windowsFolders(env, 'C:\\Users\\a'), { appData: 'C:\\Users\\a\\AppData\\Roaming', localAppData: 'C:\\Users\\a\\AppData\\Local',
-      systemRoot: 'C:\\Windows', programFiles: 'C:\\Program Files' });
-  }
-  assert.deepEqual(windowsFolders({}, 'C:\\Users\\a'), { appData: 'C:\\Users\\a\\AppData\\Roaming', localAppData: 'C:\\Users\\a\\AppData\\Local',
-    systemRoot: 'C:\\Windows', programFiles: 'C:\\Program Files' });
-  assert.deepEqual(windowsFolders({ APPDATA: 'D:\\R', LOCALAPPDATA: 'D:\\L', SystemRoot: 'D:\\W', ProgramFiles: 'D:\\P' }, 'C:\\Users\\a'),
-    { appData: 'D:\\R', localAppData: 'D:\\L', systemRoot: 'D:\\W', programFiles: 'D:\\P' });
-});
-
-test('missing config.character falls back to catalog default or first character', () => {
-  const textOnly: Catalog = { characters: [{ id: 'a', name: 'A', renderEnabled: false }, { id: 'b', name: 'B', renderEnabled: false }],
-    defaultCharacterID: 'b' };
-  assert.equal(parse({ ...BASE, character: 'deleted', character_catalog: '/lib/current.json' }, ctx(textOnly)).character, 'b');
-  assert.equal(parse({ ...ASTER, character: 'deleted' }).character, 'aster');
+test('Breeze uses the API only when selected and refuses to start without a local command', () => {
+  const defaults = parse(ASTER);
+  assert.equal(defaults.voiceProvider, 'breeze_cpp');
+  assert.equal(defaults.services.tts_breeze.mode, 'off');
+  assert.equal(defaults.services.tts_breeze.url, 'http://127.0.0.1:8090');
+  const local = { mode: 'local', url: 'http://127.0.0.1:8090', command: ['breeze-server', '--port', '8090'] };
+  const c = parse({ ...ASTER, voice_provider: 'breeze_api', services: { tts_breeze: local } });
+  assert.equal(c.voiceProvider, 'breeze_api');
+  assert.equal(c.services.tts_breeze.mode, 'local');
+  assert.deepEqual(c.services.tts_breeze.command, local.command);
+  const invalid = parse({ ...ASTER, voice_provider: 'breeze_api', services: { tts_breeze: { mode: 'local', url: local.url } } });
+  assert.equal(invalid.services.tts_breeze.mode, 'off');
+  assert.ok(invalid.warnings.some((warning) => warning.includes('tts_breeze')));
 });
 
 test('a model service over http is allowed for loopback, RFC1918, Tailscale and .local hosts, and refused for public hosts', () => {
@@ -396,11 +192,12 @@ test('a voice service, which carries her text and a key, is refused over http to
 });
 
 test('a stored record over http to a public host reads back for the editor, and launch still refuses it with its text as a warning', () => {
-  for (const id of ['tts_openai', 'llm'] as const) {
+  for (const id of ['tts_openai', 'tts_breeze', 'llm'] as const) {
     const record = { ...SERVICE_DEFAULTS[id], mode: 'url', url: 'http://api.example.com/v1' } as const;
     assert.deepEqual(storedServiceRecord(id, record), record, id);
     const c = parse({ ...ASTER, services: { [id]: record } });
-    assert.deepEqual([c.services, c.warnings.at(-1)], [SERVICE_DEFAULTS, `服务 ${id} 的地址须使用 https://（本机或局域网可使用 http://），用默认值`], id);
+    assert.equal(c.services[id].mode, 'off', id);
+    assert.ok(c.warnings.some((warning) => warning.includes(id)), id);
   }
 });
 

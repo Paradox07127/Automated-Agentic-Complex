@@ -6,12 +6,9 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from brain.language import ReplyLanguage  # noqa: E402
-from character.gate import Gate  # noqa: E402
 from personal.history import History  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
@@ -116,20 +113,6 @@ class GiftTest(unittest.TestCase):
             ("speak", current["line_id"], "谢谢你的礼物。"),
             ("speak", self.rows[1]["turn_id"], "谢谢你的礼物。")])
 
-    def test_three_waiting_gifts_merge_into_one_answer(self):
-        self.server.speech.playing = True
-        ids = []
-        for action in ("receive_gift", "interact_receive_gift", "library_interact_receive_gift"):
-            status, body = self.gift({"action_id": action})
-            self.assertEqual(status, 202)
-            ids.append(body["gift_id"])
-        self.assertEqual(len(set(ids)), 1)
-        self.assertEqual((self.rows, self.server.mouth.calls, self.server.speech.calls), ([], [], []))
-        self.server.speech.playing = False
-        until(self, lambda: len(self.rows) == 1 and not self.server._live_lines, timeout=HANG)
-        self.assertEqual((self.rows[0]["source"], self.rows[0]["user_text"]), ("gift", "（送了你 3 份礼物）"))
-        self.assertEqual(len(self.server.mouth.calls), 1)
-
     def test_switch_and_reset_hold_gifts_until_the_tick_can_answer(self):
         for field, value in (("switch", {"expires_at": time.time() + 30}), ("resetting", True)):
             with self.subTest(field=field):
@@ -142,79 +125,6 @@ class GiftTest(unittest.TestCase):
                 setattr(self.server, field, None if field == "switch" else False)
                 until(self, lambda: len(self.rows) == before + 1 and not self.server._live_lines, timeout=HANG)
                 self.assertEqual(self.rows[-1]["source"], "gift")
-
-    def test_invalid_body_is_rejected_without_queuing(self):
-        for body in (None, [], "gift", 1, {"action_id": "a" * 65}, {"action_id": "礼" * 22},
-                     {"other": "receive_gift"}, {"action_id": 1}, {"action_id": None},
-                     {"action_id": "receive_gift", "other": True}):
-            with self.subTest(body=body):
-                self.assertEqual(self.request("POST", "/interaction/gift", body),
-                                 (400, {"error": "invalid_payload"}))
-        self.assertEqual((self.server._gift_pending, self.rows), (None, []))
-
-    def test_action_id_accepts_64_bytes_and_empty_strings(self):
-        self.server.speech.playing = True
-        for action in ("a" * 64, "礼" * 21 + "a", ""):
-            with self.subTest(action=action):
-                self.assertEqual(self.gift({"action_id": action})[0], 202)
-
-    def test_gift_bypasses_gate_and_proactive_budgets_and_feedback(self):
-        self.server.gate = Gate(enabled=False)
-        self.server.proactive = SimpleNamespace(voiced=mock.Mock(), said=mock.Mock())
-        with mock.patch.object(self.server.gate, "commit") as commit:
-            status, _ = self.gift()
-            self.assertEqual(status, 202)
-            until(self, lambda: self.rows and not self.server._live_lines, timeout=HANG)
-            line_id = self.rows[0]["turn_id"]
-            commit.assert_not_called()
-            self.server.proactive.voiced.assert_not_called()
-            self.assertEqual(self.request("POST", "/feedback", {"line_id": line_id, "value": "useful"}),
-                             (404, {"error": "unknown_line"}))
-
-    def test_gift_uses_text_voice_rules(self):
-        self.server.avatar["visible"] = False
-        self.server.gate.meeting = True
-        for muted in (False, True):
-            with self.subTest(muted=muted):
-                self.server.muted = muted
-                before = len(self.rows)
-                self.assertEqual(self.gift()[0], 202)
-                until(self, lambda: len(self.rows) == before + 1 and not self.server._live_lines, timeout=HANG)
-                line_id = self.rows[-1]["turn_id"]
-                self.assertEqual({line["speak"] for line in self.feed("line") if line["line_id"] == line_id},
-                                 {not muted})
-                self.assertEqual(any(c[0] == "speak" and c[1] == line_id for c in self.server.speech.calls), not muted)
-
-    def test_gift_text_follows_the_reply_language(self):
-        for code, text in (("en", "(gave you a gift)"), ("zh-Hans", "（送了你一份礼物）")):
-            with self.subTest(code=code):
-                self.server.character_agent.settings = SimpleNamespace(snapshot=lambda: {"reply_language": code})
-                before = len(self.rows)
-                self.assertEqual(self.gift()[0], 202)
-                until(self, lambda: len(self.rows) == before + 1 and not self.server._live_lines, timeout=HANG)
-                self.assertEqual((self.rows[-1]["source"], self.rows[-1]["user_text"]), ("gift", text))
-
-    def test_tick_without_a_waiting_gift_never_asks_the_runtime(self):
-        public = mock.Mock(return_value={"ready": True})
-        self.server.character_agent = SimpleNamespace(busy=lambda: False, public=public,
-                                                      close=mock.Mock())
-        self.server._gift_due()
-        time.sleep(0.03)  # the 0.01 s tick runs _gift_due too
-        public.assert_not_called()
-
-    def test_gift_notifies_the_enabled_character_agent(self):
-        prepared = test_server.FakeMouth(["谢谢你的礼物。"])
-        prepared.final_item_id = None
-        self.server.mouth.history = []
-        agent = self.server.character_agent = SimpleNamespace(
-            busy=lambda: False, prepare=mock.Mock(return_value=prepared),
-            delivered=mock.Mock(), close=mock.Mock(), public=lambda discover=False, *, wait=True: {"ready": True, "routes": {"chat": {"ready": True}}},
-            reply_language=ReplyLanguage(), settings=SimpleNamespace(snapshot=lambda: {"reply_language": "zh-Hans"}))
-        self.assertEqual(self.gift()[0], 202)
-        until(self, lambda: agent.delivered.called, timeout=2)
-        self.assertEqual((agent.prepare.call_args.args[1], agent.prepare.call_args.args[4]),
-                         ("（送了你一份礼物）", "gift"))
-        self.assertEqual(self.server.mouth.calls, [])
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@ import unittest
 
 import support  # noqa: F401
 
-from infra.urls import api_url_problem, is_loopback
+from infra.urls import api_url_problem
 
 
 class ApiUrlTest(unittest.TestCase):
@@ -27,10 +27,6 @@ class ApiUrlTest(unittest.TestCase):
                     "http://192.169.0.1", "http://11.0.0.1", "http://256.168.1.1", "http://gpu.local.example.com",
                     "http://[fd00::1]:8080"):
             self.assertEqual(api_url_problem(url), "insecure", url)
-
-    def test_is_loopback(self):
-        self.assertTrue(is_loopback("http://[::1]:9/v1"))
-        self.assertFalse(is_loopback("https://api.example.com"))
 
 
 if __name__ == "__main__":

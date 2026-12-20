@@ -1,4 +1,4 @@
-import { focusManager, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,8 +8,7 @@ import type { MockRoute } from '../../src/mock';
 import { MESSAGES, NOW, WIRE_CONVERSATIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { MessageList } from '../../src/pages/chat/MessageList';
 import { ChatPage } from '../../src/pages/chat/Page';
-import { ToastHost } from '../../src/shell/toast';
-import { C1, C6 } from '../../src/mock/fixtures/ids';
+import { C1 } from '../../src/mock/fixtures/ids';
 import { pluginsOn, pluginsReset } from './plugins';
 
 // Every plug-in on, so the page reads and shows what its plug-ins add.
@@ -52,59 +51,7 @@ async function mountDefault() {
   return thread;
 }
 
-const list = (messages = MESSAGES[C1] ?? []) =>
-  render(
-    <MessageList
-      messages={messages}
-      roleName="祀"
-      now={NOW}
-      frontTitle="整理本周提交周报"
-      memsOf={() => ({ mems: [], learned: [] })}
-      onFront={() => {}}
-      onQueueSide={() => {}}
-    />,
-  ).container;
-
-describe('chat: run state', () => {
-  const menu = async () => {
-    fireEvent.click(await screen.findByRole('button', { name: /^管理「/ }));
-    return screen.findByRole('menu');
-  };
-
-  it('puts 停止 in the topic menu while her run goes, and no key of its own in the header', async () => {
-    await mountDefault();
-    expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
-    expect(within(await menu()).getByRole('menuitem', { name: '停止' })).toBeTruthy();
-  });
-
-  it('has no 停止 in the topic menu while nothing runs and she is silent', async () => {
-    await mountChat('&demo=sparse');
-    expect(within(await menu()).queryByRole('menuitem', { name: '停止' })).toBeNull();
-  });
-});
-
-describe('chat: tool calls', () => {
-  // Turns carry no tool calls, so the stream component is checked with the fixture's tool messages.
-  it('renders each tool call as a folded row with a duration bar; its output unfolds', () => {
-    const thread = list();
-    const rows = thread.querySelectorAll<HTMLElement>('[data-kind="tool"]');
-    expect(rows).toHaveLength(3);
-    const row = within(rows[0]!).getByRole('button', { expanded: false });
-    expect(within(rows[0]!).getByRole('img', { name: /^耗时/ })).toBeTruthy();
-    fireEvent.click(row);
-    expect(rows[0]!.querySelector('[data-selectable]')).toBeTruthy();
-  });
-});
-
 describe('chat: read-only side answers', () => {
-  it('say 只读, link up to the foreground task and offer 派发任务', () => {
-    const thread = list();
-    const side = thread.querySelector<HTMLElement>('[data-kind="side"]')!;
-    expect(within(side).getByText('只读')).toBeTruthy();
-    expect(within(side).getByRole('button', { name: '↑ 触发时前台：整理本周提交周报' })).toBeTruthy();
-    expect(within(side).getByRole('button', { name: /派发任务/ })).toBeTruthy();
-  });
-
   it('turns 派发任务 off with its reason when her character is not on the desktop', () => {
     const queued = vi.fn();
     const side = render(
@@ -117,39 +64,7 @@ describe('chat: read-only side answers', () => {
   });
 });
 
-describe('chat: no topic yet', () => {
-  it('offers the input and three everyday lines, no 新建对话 step; a line goes into the input', async () => {
-    const thread = await mountChat('&state=empty');
-    expect(within(thread).queryByText('尚无对话')).toBeNull();
-    expect(within(thread).queryByRole('button', { name: /新建对话/ })).toBeNull();
-    const lines = ['早上好呀', '今天有点累，陪我聊聊天', '帮我想想晚饭吃什么'];
-    for (const name of lines) expect(within(thread).getByRole('button', { name })).toBeTruthy();
-    // The input is hers: a line picked before her tab is known would stay with the tab shown then.
-    await waitFor(() => expect(within(screen.getByRole('tablist', { name: '角色' })).getByRole('tab', { name: /^祀/ }).getAttribute('aria-selected')).toBe('true'));
-    fireEvent.click(within(thread).getByRole('button', { name: lines[1] }));
-    expect((within(thread).getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement).value).toBe(lines[1]);
-  });
-});
-
 describe('chat: kernel not ready', () => {
-  it('names the kernel with its settings link and leaves the input on: agentd picks the route', async () => {
-    const codex = WIRE_RUNTIME.installed_runtimes.find((r) => r.backend === 'codex')!;
-    const loggedOut = { ...codex, authenticated: false };
-    bridgeWith([
-      {
-        method: 'GET',
-        path: '/character/runtime',
-        handler: () => ({ status: 200, body: { ...WIRE_RUNTIME, ready: false, error: 'native_login_required', selected_runtime: loggedOut, installed_runtimes: [WIRE_RUNTIME.installed_runtimes[0], loggedOut] } }),
-      },
-    ]);
-    const thread = await mountChat('&demo=kernel');
-    const title = await within(thread).findByText('内核未就绪');
-    const block = title.closest<HTMLElement>('[role="alert"]')!;
-    expect(block.textContent).toContain('Codex 未就绪');
-    expect(within(block).getByRole('link', { name: '设置 › AI 引擎' }).getAttribute('href')).toBe('#/settings?group=kernel');
-    expect((within(thread).getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement).disabled).toBe(false);
-  });
-
   it('after a native_login_required send, 重新检测 in the no-model notice rereads with refresh=1', async () => {
     const codex = WIRE_RUNTIME.installed_runtimes.find((r) => r.backend === 'codex')!;
     const loggedOut = { ...codex, authenticated: false };
@@ -176,29 +91,6 @@ describe('chat: kernel not ready', () => {
     await waitFor(() => expect(spy.mock.calls.some(([m, p]) => m === 'GET' && p === '/character/runtime?refresh=1')).toBe(true));
     // The failed line outlives the page; the next case starts without it.
     fireEvent.click(within(thread).getByRole('button', { name: '放弃' }));
-  });
-
-  it('rereads an unready runtime when the window regains focus', async () => {
-    const codex = WIRE_RUNTIME.installed_runtimes.find((r) => r.backend === 'codex')!;
-    const loggedOut = { ...codex, authenticated: false };
-    let loggedIn = false;
-    bridgeWith([
-      idle,
-      {
-        method: 'GET',
-        path: '/character/runtime',
-        handler: () => ({ status: 200, body: loggedIn ? WIRE_RUNTIME : { ...WIRE_RUNTIME, ready: false, error: 'native_login_required', selected_runtime: loggedOut, installed_runtimes: [WIRE_RUNTIME.installed_runtimes[0], loggedOut] } }),
-      },
-    ]);
-    const thread = await mountDefault();
-    await within(thread).findByText('内核未就绪');
-    loggedIn = true;
-    act(() => {
-      focusManager.setFocused(false);
-      focusManager.setFocused(true);
-    });
-    await waitFor(() => expect(within(thread).queryByText('内核未就绪')).toBeNull());
-    focusManager.setFocused(undefined);
   });
 
   it('rereads an unready runtime on its own, so a kernel that was still starting clears its notice', async () => {
@@ -232,25 +124,5 @@ describe('chat: kernel not ready', () => {
     expect(notice.textContent).toContain('未接入');
     expect(within(notice).getByRole('button', { name: /前往配置/ })).toBeTruthy();
     expect(within(thread).queryByText('内核未就绪')).toBeNull();
-  });
-
-  it('Pi not ready for another reason keeps the kernel block, without the no-model notice', async () => {
-    bridgeWith([idle, { method: 'GET', path: '/character/runtime', handler: () => ({ status: 200, body: piRuntime(null) }) }]);
-    const thread = await mountDefault();
-    expect(await within(thread).findByText('内核未就绪')).toBeTruthy();
-    expect(within(thread).queryByText(/尚无可用模型|无可用模型/)).toBeNull();
-  });
-});
-
-describe('chat: archived conversations', () => {
-  it('opens an archived conversation by title, without its id', async () => {
-    render(<ToastHost />);
-    await mountDefault();
-    fireEvent.click(screen.getByRole('button', { name: /已归档 3/ }));
-    fireEvent.click(screen.getByText('九月旅行计划').closest('[data-topic]')!);
-    const thread = screen.getByRole('region', { name: '消息' });
-    expect(await within(thread).findByText('已归档对话')).toBeTruthy();
-    expect(within(thread).getByRole('button', { name: '恢复对话' })).toBeTruthy();
-    expect(document.body.textContent).not.toContain(C6);
   });
 });

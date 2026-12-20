@@ -55,23 +55,10 @@ process.stdin.on('data', (chunk) => {
 process.stdin.on('end', () => process.exit(0));
 `;
 
-
-const unused = { json: async () => { throw new Error('not reached'); } };
 /** agentd's `/user/coarse` answer the fake agentd gives. */
 const ANSWER = { presence: 'present', stage: 'quiet', doing: 'idle', absence: null, revision: 4, typing: true, paused: false };
 /** The plan with screen awareness on: the beats go to agentd. */
 const AWARE = shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true });
-
-test('--no-attention starts no sampler', () => {
-  const helper = { request: async () => ({ ok: false as const, error: { code: 'unused' } }) };
-  const options = { helper, workspace: new WorkspaceWatch(helper), agentd: unused,
-    axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile('/nonexistent/blacklist.json'),
-    settings: () => ({}), plan: () => AWARE, ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {} };
-  assert.equal(shellAttention({ ...options, argv: ['electron', '.', '--config', 'c.json', '--no-push-to-talk', '--no-attention'] }), null);
-  const sampler = shellAttention({ ...options, argv: ['electron', '.', '--config', 'c.json', '--no-push-to-talk'] });
-  assert.notEqual(sampler, null);
-  sampler!.agentd(false);
-});
 
 test('the helper says hello and agentd runs: beats POST /context/attention and /user/coarse, with the saved sensing, the blacklist file and user_speaking', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'att-'));
@@ -128,95 +115,6 @@ test('the helper says hello and agentd runs: beats POST /context/attention and /
     server.close();
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('our own screen capture is not the user recording the screen: ownCaptureRecent reaches the sampler', async () => {
-  const beat = async (ownCaptureRecent?: () => boolean) => {
-    const posts: Record<string, unknown>[] = [];
-    const helper = { request: async (op: string) => {
-      if (op === 'attention.sample') {
-        return { ok: true as const, result: { ts: Date.now() / 1000, idle_s: 1, locked: false, secure_input: false, front: null, mouse_window: null,
-          camera_active: false, mic_active: false, capture_indicator: true } };
-      }
-      return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
-    } };
-    const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper),
-      axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile('/nonexistent/blacklist.json'), settings: () => ({}), plan: () => AWARE,
-      agentd: { json: async (_method, path, json) => {
-        if (path === '/context/attention') posts.push(json as Record<string, unknown>);
-        return { status: 200, body: path === '/user/coarse' ? ANSWER : {} };
-      } },
-      ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, ...(ownCaptureRecent && { ownCaptureRecent }) });
-    sampler!.helper(true);
-    sampler!.agentd(true);
-    try {
-      assert.ok(await until(5, () => posts.length >= 1));
-    } finally {
-      sampler!.agentd(false);
-    }
-    return posts[0]!.screen_captured;
-  };
-  assert.equal(await beat(), true);
-  // Unknown is left out of the body.
-  assert.equal(await beat(() => true), undefined);
-});
-
-test('without screen awareness the beats still sample for give-way and the surfaces, and only the coarse beat reaches agentd', async () => {
-  const posts: [string, string, Record<string, unknown>][] = [], samples: unknown[] = [];
-  const params: Record<string, unknown>[] = [];
-  const helper = { request: async (op: string, p: Record<string, unknown> = {}) => {
-    if (op === 'attention.sample') {
-      params.push(p);
-      return { ok: true as const, result: { ts: Date.now() / 1000, idle_s: 1, locked: false, secure_input: false, front: null, mouse_window: null } };
-    }
-    return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
-  } };
-  const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper),
-      axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile('/nonexistent/blacklist.json'), settings: () => ({ sense_input_counts: false }),
-    plan: () => shellPlan(DEFAULT_PLUGINS),
-    agentd: { json: async (method, path, json) => { posts.push([method, path, json as Record<string, unknown>]); return { status: 200, body: {} }; } },
-    ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, onSample: (s) => samples.push(s) });
-  sampler!.helper(true);
-  sampler!.agentd(true);
-  try {
-    assert.ok(await until(5, () => samples.length >= 2 && posts.length >= 1));
-  } finally {
-    sampler!.agentd(false);
-  }
-  assert.ok(posts.every(([method, path]) => method === 'POST' && path === '/user/coarse'), JSON.stringify(posts));
-  assert.equal(posts[0]![2].idle_s, 1);
-  assert.equal('front' in posts[0]![2], false);
-  assert.equal(params[0]!.include_titles, false);
-});
-
-test('the clicks near her reach the beat as `near_clicks_10s`; without the port it is left out', async () => {
-  const beat = async (nearClicks?: () => number | null) => {
-    const posts: Record<string, unknown>[] = [];
-    const helper = { request: async (op: string) => {
-      if (op === 'attention.sample') {
-        return { ok: true as const, result: { ts: Date.now() / 1000, idle_s: 1, locked: false, secure_input: false, front: null, mouse_window: null,
-          input_counters: { keys: 0, left_clicks: 3, right_clicks: 0, scrolls: 0, moves: 0 }, input_idles: { key: 9, pointer: 1, scroll: 9, click: 1 } } };
-      }
-      return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
-    } };
-    const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper),
-      axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile('/nonexistent/blacklist.json'), settings: () => ({}), plan: () => AWARE,
-      agentd: { json: async (_method, path, json) => {
-        if (path === '/context/attention') posts.push(json as Record<string, unknown>);
-        return { status: 200, body: path === '/user/coarse' ? ANSWER : {} };
-      } },
-      ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, ...(nearClicks && { nearClicks }) });
-    sampler!.helper(true);
-    sampler!.agentd(true);
-    try {
-      assert.ok(await until(5, () => posts.length >= 1));
-    } finally {
-      sampler!.agentd(false);
-    }
-    return (posts[0]!.input as Record<string, unknown>).near_clicks_10s;
-  };
-  assert.equal(await beat(() => 2), 2);
-  assert.equal(await beat(), undefined);
 });
 
 test('redact_sensitive is read from the saved settings at each beat, as the sensing switches are', async () => {

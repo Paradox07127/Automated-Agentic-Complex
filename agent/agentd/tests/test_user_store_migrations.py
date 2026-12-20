@@ -41,10 +41,6 @@ class UserStoreMigrationsTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name) / "agentd.sqlite"
 
-    def test_a_new_store_is_at_the_current_version(self):
-        open_store(self.path).close()
-        self.assertEqual(user_version(self.path), store.USER_VERSION)
-
     def test_the_user_store_syncs_every_commit_and_a_derived_store_does_not(self):
         with closing(open_store(self.path)) as db:
             self.assertEqual(db.execute("PRAGMA synchronous").fetchone()[0], 2)

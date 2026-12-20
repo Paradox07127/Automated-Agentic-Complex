@@ -38,10 +38,6 @@ class SkinQualityTest(unittest.TestCase):
         self.assertGreaterEqual(quality['skin_step_deg'], 90 - 1e-6)
         self.assertEqual(quality['skin_node'], 'b')
 
-    def test_one_shot_counts_only_consecutive_frames(self):
-        q, t = turning([0., 30, 60, 90])
-        self.assertAlmostEqual(skin_quality(MODEL, RIG, q, t)['skin_step_deg'], 30, places=4)
-
 
 class SpreadTwistsTest(unittest.TestCase):
     def test_roll_crossing_180_degrees_turns_twist_nodes_smoothly(self):

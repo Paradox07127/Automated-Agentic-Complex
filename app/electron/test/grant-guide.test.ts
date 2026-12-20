@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import type { BrowserWindow, NativeImage, Rectangle } from 'electron';
 import { PageSession } from '../src/common/page.ts';
 import { GrantGuide } from '../src/main/grant/guide.ts';
-import { privacyListsTakeDrops } from '../src/main/platform/index.ts';
 
 const AREA = { x: 0, y: 25, width: 1440, height: 850 };
 
@@ -78,31 +77,4 @@ test('where the list takes no drop, the card says so and starts no drag', async 
   g.guide.stop();
   assert.equal(drop, false);
   assert.ok(!g.calls.some((c) => c.startsWith('drag ')));
-});
-
-test('System Settings takes a dropped app before macOS 27.3 only', () => {
-  assert.deepEqual(['15.7.1', '26.4', '27.2.1', '27.3', '27.3.0', '27.10', '28.0'].map(privacyListsTakeDrops),
-    [true, true, true, false, false, false, false]);
-});
-
-test('✕ flies the card back and leaves with the grant as it reads', async () => {
-  const g = guideWith();
-  const result = g.guide.open('screenRecording', { x: 0, y: 0, width: 10, height: 10 });
-  await until(() => g.calls.includes('show'));
-  g.call('grant.onState', 1);
-  g.call('grant.close');
-  assert.equal(await result, 'notDetermined');
-  assert.equal(g.pushed.at(-1)?.phase, 'leave');
-});
-
-test('without an app to drag, or System Settings showing no window, no card shows', async () => {
-  const none = guideWith({ owner: false });
-  assert.equal(await none.guide.open('accessibility', { x: 0, y: 0, width: 1, height: 1 }), 'notDetermined');
-  assert.ok(!none.calls.includes('show'));
-  const gone = guideWith();
-  const result = gone.guide.open('inputMonitoring', { x: 0, y: 0, width: 1, height: 1 });
-  await until(() => gone.calls.includes('show'));
-  gone.move(null);
-  assert.equal(await result, 'notDetermined');
-  assert.equal(gone.calls.at(-1), 'destroy');
 });

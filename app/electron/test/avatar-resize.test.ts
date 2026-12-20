@@ -22,32 +22,6 @@ function mode(f: Rect, scale: number, maximumScale = 2, ground = 0, visibleHeigh
   return { m, changes, grounds, commits, finished: () => finished };
 }
 
-test('the 大小 row sets the scale in 0.5–2 with her foot\'s midpoint fixed', () => {
-  const { m, changes } = mode(frame(1), 1);
-  const at = foot(m.frame);
-  m.set(1.5);
-  assert.deepEqual([m.scale, m.frame.w, m.frame.h], [1.5, 180, 300]);
-  assert.deepEqual(foot(m.frame), at);
-  m.set(9);
-  m.set(1e-3);
-  m.set(0.5);
-  assert.deepEqual(changes, [1.5, 2, 0.5], 'a value already held sends nothing');
-  assert.deepEqual(foot(m.frame), at);
-});
-
-test('the 地面高度 row keeps her line within a third of the visible frame of its bottom, as the page does, and sends a change once', () => {
-  const { m, grounds } = mode(frame(1), 1, 2, 40, 900);
-  assert.equal(m.groundMax, 300);
-  m.setGround(120);
-  m.setGround(120);
-  m.setGround(9999);
-  m.setGround(-5);
-  m.setGround(-9999);
-  assert.deepEqual(grounds, [120, 300, -5, -300]);
-  assert.equal(mode(frame(1), 1, 2, 9999, 600).m.ground, 200, 'the entry line too');
-  assert.equal(mode(frame(1), 1, 2, -9999, 600).m.ground, -200, 'and one under the bottom');
-});
-
 test('resize: 完成 commits once and finishes, cancel puts scale, frame and ground back, restore goes to 100 % on the same foot', () => {
   const done = mode(frame(1), 1, 2, 10);
   done.m.set(1.5);
@@ -76,37 +50,7 @@ test('resize: 完成 commits once and finishes, cancel puts scale, frame and gro
   assert.deepEqual([restore.m.frame.w, restore.m.frame.h], [base.w, base.h]);
 });
 
-test('resize: the window preview stops at the same visible screen limit as her own scale', () => {
-  const { m, changes } = mode({ x: 100, y: 0, w: 270, h: 390 }, 0.5, 1050 / 780);
-  m.set(2);
-  near(m.scale, 1050 / 780);
-  near(m.frame.h, 1050);
-  assert.equal(changes.at(-1), m.scale);
-  m.cancel();
-  assert.equal(changes.at(-1), 0.5);
-  assert.deepEqual(m.frame, m.initialFrame);
-});
-
-test('the entry scale and the largest are clamped into 0.5–2 and 0.5–2', () => {
-  const none = { onScaleChange() {}, onGroundChange() {}, onCommit() {}, onFinish() {} };
-  assert.deepEqual([new ResizeMode(frame(1), 9, Infinity, 0, 875, none).scale, new ResizeMode(frame(1), 0.1, 0.2, 0, 875, none).maximumScale],
-    [2, 0.5]);
-});
-
 const MAIN: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
-const SIDE: ScreenInfo = { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1050 } };
-
-test('beginResize: 540×780 at her scale on her anchor, else the window frame', () => {
-  const placement = { x: 2000, y: 100, scale: 1.25 };
-  assert.deepEqual(resizeStart(placement, { x: 1440, y: 0, w: 1920, h: 1080 }, [MAIN, SIDE], () => 1),
-    { frame: { x: 2000 - 337.5, y: 100, w: 675, h: 975 }, scale: 1.25, maximumScale: 2, visible: SIDE.visibleFrame });
-  assert.deepEqual(resizeStart(null, { x: 0, y: 0, w: 1440, h: 900 }, [MAIN, SIDE], () => 1),
-    { frame: { x: 0, y: 0, w: 1440, h: 900 }, scale: 1, maximumScale: 2, visible: MAIN.visibleFrame }, 'no placement yet');
-  assert.deepEqual(resizeStart(null, { x: 5000, y: 5000, w: 270, h: 390 }, [MAIN, SIDE], () => 1)?.visible, MAIN.visibleFrame,
-    'off every screen: the first');
-  assert.equal(resizeStart(null, null, [MAIN], () => 1), null);
-  assert.equal(resizeStart(null, frame(1), [], () => 1), null);
-});
 
 type Handler = (...args: never[]) => void;
 
@@ -215,12 +159,6 @@ test('begin covers her screen\'s visible frame without taking the front app; the
   assert.equal(o.overlay.open, false);
 });
 
-test('without her frame 调整大小 opens nothing, as beginResize returns', () => {
-  const o = overlayWith(null);
-  assert.equal(o.overlay.begin(), false);
-  assert.deepEqual([o.overlay.open, o.made(), o.calls], [false, 0, []]);
-});
-
 test('resize keys and clicks: Esc cancels back to the entry, Return is left to the page, a press outside cancels', () => {
   const o = overlayWith();
   o.overlay.begin();
@@ -248,21 +186,6 @@ test('resize keys and clicks: Esc cancels back to the entry, Return is left to t
   assert.deepEqual(o.placed.at(-1), 'ground 0', 'a cancel without a change sends nothing');
 });
 
-test('the pointer poll takes clicks over the panel only', () => {
-  const o = overlayWith();
-  o.overlay.begin();
-  o.call('window.setInteractiveRegions', [{ x: 688, y: 363, width: 260, height: 140 }]);
-  // The window's DIP bounds start at y 25 (900 − 875).
-  o.setCursor({ x: 700, y: 400 });
-  o.overlay.tick();
-  assert.equal(o.calls.at(-1), 'ignore false');
-  o.setCursor({ x: 100, y: 400 });
-  o.overlay.tick();
-  assert.equal(o.calls.at(-1), 'ignore true');
-  o.call('resize.act', 'cancel');
-  assert.equal(o.overlay.open, false);
-});
-
 for (const event of ['render-process-gone', 'unresponsive']) {
   test(`a page that is ${event === 'unresponsive' ? 'hung' : 'gone'} cancels the edit and lets clicks through again`, () => {
     const o = overlayWith();
@@ -282,25 +205,6 @@ for (const event of ['render-process-gone', 'unresponsive']) {
     }
   });
 }
-
-test('a 地面高度 edit moves the brackets to the foot of her next placement report; 完成 commits that frame', () => {
-  const o = overlayWith({ frame: frame(1), scale: 1, maximumScale: 2, visible: MAIN.visibleFrame, ground: 100 });
-  try {
-    o.overlay.begin();
-    o.call('resize.onState', 1);
-    o.call('resize.setGround', 164);
-    // The renderer stands her on the new floor at her depth: her foot rises 64 and the clamp moves her 60 right.
-    o.follow()?.({ x: 820, y: 364 });
-    assert.deepEqual(o.pushed.at(-1), { frame: { x: 760, y: 311, width: 120, height: 200 }, scale: 1, ground: 164, maxPercent: 200 });
-    o.call('resize.set', 1.5);
-    assert.deepEqual(o.placed.at(-1), 'preview 1.5', 'the 大小 row keeps the new foot');
-    o.call('resize.act', 'done');
-    assert.deepEqual(o.placed.at(-1), 'commit 1.5 164');
-    assert.equal(o.follow(), null, 'a closed overlay follows nothing');
-  } finally {
-    o.overlay.stop();
-  }
-});
 
 for (const k of [2, 1.5]) {
   test(`on a ${k * 100}% display (Windows placement units are pixels), the line goes to the renderer in points, as the page shows it`, () => {

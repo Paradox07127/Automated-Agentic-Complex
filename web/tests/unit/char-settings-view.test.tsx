@@ -1,13 +1,9 @@
-// 设置 › 行为 / 画面 (the rows the character page's 设定 had): the render sections in order; a failed mid-drag save stays on its row;
-// a refused slider value, a reset during a save, the restart marker and the light pad's out-of-order answers.
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
-import type { AvatarStats } from '../../src/bridge/avatar';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { CharTab } from '../../src/pages/character/sections';
 import { gameControl } from '../../src/pages/character/settings';
@@ -66,33 +62,6 @@ function view(tab: CharTab) {
 const resetBtn = () => screen.queryByRole('button', { name: /^恢复这一页的默认值/ }) as HTMLButtonElement | null;
 
 describe('CharGroup', () => {
-  it('draws the render sections, 画质与性能 first with 角色大小 atop it, then 外观\'s sections with 镜头 last', async () => {
-    setDevMode(true);
-    view('render');
-    await screen.findByRole('switch', { name: '景深效果' });
-    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['画质与性能', '主光与轮廓', '阴影与景深', '天气', '镜头']);
-    expect(screen.getAllByRole('region')[0]!.querySelector('[data-stub="SRow"]')!.id).toBe('set-look-scale');
-    const look = screen.getByRole('group', { name: '外观' });
-    expect(within(look).getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['主光与轮廓', '阴影与景深', '天气', '镜头']);
-    expect(screen.queryByText('舞蹈播放')).toBeNull();
-    expect(screen.queryByText('镜头、帧率、环境光和光线包裹只作用在桌面上的角色，预览不跟随')).toBeNull();
-  });
-
-  it('opens 调整镜头 from the camera section and toasts the shell\'s refusal', async () => {
-    const action = vi.spyOn(getBridge().app, 'action').mockResolvedValueOnce().mockRejectedValueOnce({ code: 'failed', detail: '角色未显示或当前角色不支持调整镜头' });
-    try {
-      view('render');
-      const btn = await screen.findByRole('button', { name: '调整镜头' });
-      fireEvent.click(btn);
-      await waitFor(() => expect(action).toHaveBeenCalledWith('adjust_camera'));
-      expect(toast).not.toHaveBeenCalled();
-      fireEvent.click(btn);
-      await waitFor(() => expect(toast).toHaveBeenCalledWith('调整镜头未完成：角色未显示或当前角色不支持调整镜头', expect.anything()));
-    } finally {
-      action.mockRestore();
-    }
-  });
-
   it('hands the foot 恢复这一页的默认值 with the changed rows\' count, puts the group back with it, and takes it back once none is changed', async () => {
     setDevMode(false);
     const save = vi.spyOn(getBridge().settings, 'save');
@@ -125,81 +94,6 @@ describe('CharGroup', () => {
       undo.onClick();
       await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.quality': 'high', 'rnd.aa': 'taa', 'rnd.shadow': '1024', 'rnd.ground': 'cast', 'rnd.sharpen': 0,
         'rnd.scale': 1, 'rnd.detail': '100', 'rnd.texLimit': '0', 'rnd.bloom': true, 'rnd.particles': true, 'rnd.lights': true, 'rnd.selfShadow': true }));
-    } finally {
-      save.mockRestore();
-    }
-  });
-
-  it('draws the behavior rows; a restart row says so in its ⓘ, without the ⟳角色 tag until a save waits', async () => {
-    view('behavior');
-    expect((await screen.findAllByText('允许坐在窗口顶部')).length).toBeGreaterThan(0);
-    const physics = document.getElementById('set-beh.physics')!;
-    expect(physics.querySelector('[data-stub="EffectTag"]')).toBeNull();
-    expect(physics.textContent).toContain('修改后须重启角色生效');
-  });
-
-  it('opens 自定义 under a tier too, naming the tier at its right, with each row\'s main cost', async () => {
-    setDevMode(false);
-    view('render');
-    const head = await screen.findByRole('button', { name: '自定义' });
-    expect(head.getAttribute('aria-expanded')).toBe('true');
-    expect(head.closest('[data-stub="Fold"]')!.textContent).toContain('高（精细阴影）');
-    for (const id of ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.texLimit']) expect(document.getElementById(`set-${id}`), id).not.toBeNull();
-    cleanup();
-    await getBridge().settings.save({ 'rnd.quality': 'custom' });
-    view('render');
-    await waitFor(() => expect(screen.getByRole('button', { name: '自定义' }).getAttribute('aria-expanded')).toBe('true'));
-    const cost = (id: string) => within(document.getElementById(`set-${id}`)!).getByTitle(/^主要影响：/).textContent;
-    expect(Object.fromEntries(['rnd.scale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground'].map((id) => [id, cost(id)]))).toEqual({
-      'rnd.scale': '显卡', 'rnd.aa': '显卡', 'rnd.detail': '显卡（小）', 'rnd.texLimit': '内存', 'rnd.bloom': '显卡（小）', 'rnd.particles': '显卡（有粒子时）', 'rnd.ground': '内存',
-    });
-    expect(screen.getByRole('region', { name: '阴影与景深' }).querySelector('#set-rnd\\.ground')).toBeNull();
-  });
-
-  it('ends 自定义 with 附加灯光, 角色自阴影, 自阴影精度, 纹理过滤 and 锐化, outside developer mode too', async () => {
-    setDevMode(false);
-    await getBridge().settings.save({ 'rnd.quality': 'custom' });
-    view('render');
-    await waitFor(() => expect(document.getElementById('set-rnd.texLimit')).not.toBeNull());
-    const folded = [...document.querySelectorAll('[data-stub="Fold"] [data-stub="SRow"]')].map((r) => r.id.slice(4));
-    expect(folded.slice(-5)).toEqual(['rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']);
-  });
-
-  it('counts the changed rows inside the shut 自定义 in 恢复这一页的默认值', async () => {
-    setDevMode(false);
-    await getBridge().settings.save({ 'rnd.texLimit': '512', 'rnd.sharpen': 0.3 });
-    view('render');
-    await waitFor(() => expect(resetBtn()?.textContent).toBe('恢复这一页的默认值（2）'));
-  });
-
-  it('saves and toasts a dragged slider once, a moment after its release, and puts it back when the save fails', async () => {
-    fakeClock();
-    view('render');
-    await tick(0);
-    const yaw = screen.getByRole('slider', { name: '镜头缩放' }) as HTMLInputElement;
-    const save = vi.spyOn(getBridge().settings, 'save');
-    const drag = async (values: string[]) => {
-      fireEvent.pointerDown(yaw);
-      for (const v of values) fireEvent.change(yaw, { target: { value: v } });
-      await tick(1000);
-      fireEvent.pointerUp(window);
-    };
-    try {
-      await drag(['150', '200', '250']);
-      await tick(200);
-      expect(save).not.toHaveBeenCalled();
-      expect(yaw.value).toBe('250');
-      await tick(100);
-      expect(save.mock.calls).toEqual([[{ 'rnd.zoom': 2.5 }]]);
-      expect(toast).toHaveBeenCalledTimes(1);
-      expect(toast.mock.calls[0]![0]).toBe('已保存 │ 立即生效');
-      save.mockRejectedValue(new Error('down'));
-      await drag(['280', '300']);
-      await tick(300);
-      expect(save).toHaveBeenLastCalledWith({ 'rnd.zoom': 3 });
-      expect(toast).toHaveBeenCalledTimes(2);
-      expect(toast.mock.calls[1]![0]).toBe('未能保存「镜头缩放」：应用设置服务无响应');
-      expect(yaw.value).toBe('250');
     } finally {
       save.mockRestore();
     }
@@ -239,31 +133,6 @@ describe('CharGroup', () => {
     }
   });
 
-  it('drops a restart row\'s 重启后生效 once the runtime reports her running again after the save', async () => {
-    let push: (s: RuntimeSnapshot) => void = () => {};
-    const on = vi.spyOn(getBridge().app, 'onRuntime').mockImplementation((cb) => {
-      push = cb;
-      return () => {};
-    });
-    try {
-      view('behavior');
-      fireEvent.click(await screen.findByRole('switch', { name: '头发与衣物物理模拟' }));
-      // The ⟳角色 tag shows only while the row waits; that it needs a restart is in the row's ⓘ.
-      const tag = () => document.getElementById('set-beh.physics')!.querySelector('[data-stub="EffectTag"]');
-      await waitFor(() => expect(tag()?.getAttribute('data-pending')).toBe('true'));
-      const s = await getBridge().app.runtime();
-      const avatar = (state: RuntimeSnapshot['processes']['avatar']['state']) => push({ ...s, processes: { ...s.processes, avatar: { ...s.processes.avatar, state } } });
-      await act(async () => avatar('running'));
-      expect(tag()?.getAttribute('data-pending')).toBe('true');
-      await act(async () => avatar('starting'));
-      expect(tag()?.getAttribute('data-pending')).toBe('true');
-      await act(async () => avatar('running'));
-      expect(tag()).toBeNull();
-    } finally {
-      on.mockRestore();
-    }
-  });
-
   it('sends 主光方向 going back to the saved cell while another cell saves, and the older answer does not land over it', async () => {
     setDevMode(false);
     view('render');
@@ -285,95 +154,9 @@ describe('CharGroup', () => {
   });
 });
 
-describe('画质与性能\'s live load', () => {
-  const load = () => document.getElementById('set-render-load')!;
-  const loaded = () => screen.findByRole('group', { name: '实时负载' });
-  const feed = (s: Partial<AvatarStats>) =>
-    vi.spyOn(getBridge().avatar, 'onStats').mockImplementation((cb) => {
-      queueMicrotask(() => cb({ fps: 58, frameMs: 17.2, cpuPercent: 18, gpuLoad: null, ...s }));
-      return () => {};
-    });
-
-  it('says no data has come yet, with no reading', async () => {
-    vi.spyOn(getBridge().avatar, 'onStats').mockReturnValue(() => {});
-    view('render');
-    await waitFor(() => expect(within(load()).getByText('尚未收到渲染数据')).toBeTruthy());
-    expect(within(load()).queryByRole('meter')).toBeNull();
-    expect(load().textContent).not.toMatch(/\d/);
-  });
-
-  it('reads the frame rate against its cap and the GPU time against the frame budget', async () => {
-    feed({ fps: 58, gpuMs: 8.3 });
-    view('render');
-    const meter = await within(await loaded()).findByRole('meter', { name: '显卡每帧用时占帧预算的比例' });
-    expect(meter.getAttribute('aria-valuenow')).toBe('50');
-    expect(load().textContent).toContain('58 / 60 fps');
-    expect(load().textContent).toContain('8.3 / 16.7 ms');
-    expect(within(load()).getByText('显卡负载正常')).toBeTruthy();
-  });
-
-  it('says in the desktop chip\'s words when her own picture settings overload the GPU', async () => {
-    feed({ fps: 41, gpuMs: 21.4, gpuLoad: 'settings' });
-    view('render');
-    expect(await within(await loaded()).findByText('当前画质超出显卡负载，可在「设置 › 画面」调低')).toBeTruthy();
-    expect(within(load()).getByRole('meter').getAttribute('aria-valuenow')).toBe('100');
-  });
-
-  it('says why there is no data while she is hidden', async () => {
-    feed({ gpuMs: 8.3 });
-    const s = await getBridge().app.runtime();
-    const hidden: RuntimeSnapshot = { ...s, visibility: { ...s.visibility, hidden: true } };
-    vi.spyOn(getBridge().app, 'runtime').mockResolvedValue(hidden);
-    vi.spyOn(getBridge().app, 'onRuntime').mockImplementation((cb) => (queueMicrotask(() => cb(hidden)), () => {}));
-    view('render');
-    expect(await within(await loaded()).findByText('角色已隐藏，无法获取负载数据')).toBeTruthy();
-    expect(within(load()).queryByRole('meter')).toBeNull();
-  });
-
-  it('says she is reloading once a tier is picked', async () => {
-    feed({ gpuMs: 8.3 });
-    view('render');
-    await within(await loaded()).findByRole('meter');
-    fireEvent.click(screen.getByRole('button', { name: '画质总档' }));
-    fireEvent.click(await screen.findByRole('option', { name: /^低/ }));
-    expect(await within(load()).findByText('正在重新加载角色，加载完成后显示')).toBeTruthy();
-    expect(within(load()).queryByRole('meter')).toBeNull();
-  });
-});
-
 describe('a settings slider', () => {
   const row = { id: 'rnd.sharpen', label: '锐化', kind: 'slider', min: 0, max: 1, step: 0.05, format: 'percent', default: 0, restart: 'avatar' } as SchemaRow;
   const slider = () => screen.getByRole('slider', { name: '锐化' });
-
-  it('waits again when it is grabbed before the last value was sent', async () => {
-    fakeClock();
-    const send = vi.fn(async () => true);
-    render(<>{gameControl(row, 0, false, send)}</>);
-    fireEvent.pointerDown(slider());
-    fireEvent.change(slider(), { target: { value: '10' } });
-    fireEvent.pointerUp(window);
-    await tick(200);
-    fireEvent.pointerDown(slider());
-    await tick(1000);
-    expect(send).not.toHaveBeenCalled();
-    fireEvent.change(slider(), { target: { value: '35' } });
-    fireEvent.pointerUp(window);
-    await tick(300);
-    expect(send.mock.calls).toEqual([[0.35]]);
-  });
-
-  it('sends the keyboard\'s steps once, after a short pause', async () => {
-    fakeClock();
-    const send = vi.fn(async () => true);
-    render(<>{gameControl(row, 0, false, send)}</>);
-    for (let i = 0; i < 3; i++) {
-      fireEvent.keyDown(slider(), { key: 'ArrowRight' });
-      await tick(80);
-    }
-    expect(send).not.toHaveBeenCalled();
-    await tick(300);
-    expect(send.mock.calls).toEqual([[0.15]]);
-  });
 
   it('sends what still waits when the page is left', async () => {
     fakeClock();

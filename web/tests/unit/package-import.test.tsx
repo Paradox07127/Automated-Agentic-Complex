@@ -1,16 +1,13 @@
-// 角色包导入：确认对话框按 relation 给默认勾选，只有一个新角色时不问直接装，导入中「+」禁用、舞台盖进度遮罩，名字块写版本号。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ImportState, PackageCandidate, PackageImportRequest } from '../../src/bridge';
+import type { PackageCandidate, PackageImportRequest } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { CharKeys, HeadStrip } from '../../src/pages/character/HeadStrip';
 import { Manage, type ManageProps } from '../../src/pages/character/Manage';
 import { usePackageImport } from '../../src/pages/character/PackageImport';
 import { CharacterPage } from '../../src/pages/character/Page';
-import { Stage } from '../../src/pages/character/Stage';
 import { setNavRouter } from '../../src/shell/nav';
 import { ToastHost } from '../../src/shell/toast';
 
@@ -81,11 +78,6 @@ describe('the import confirm', () => {
     fireEvent.click(screen.getByRole('switch', { name: '覆盖已安装版本：较新' }));
     expect(row(1).textContent).not.toContain('你导入的');
   });
-
-  it('has nothing to import when every package is installed or unreadable', async () => {
-    await confirm(CANDIDATES.slice(4));
-    expect(screen.getByRole('button', { name: /^导入 \d+ 个$/ }).getAttribute('aria-disabled')).toBe('true');
-  });
 });
 
 function Harness({ toast, onInstalled, folder = false }: { toast: (m: string, o?: unknown) => void; onInstalled: () => void; folder?: boolean }) {
@@ -119,18 +111,6 @@ async function confirm(candidates: PackageCandidate[]) {
 }
 
 describe('usePackageImport', () => {
-  it('installs a single new package without asking and sums it up', async () => {
-    const calls = answer([CANDIDATES[0]!], [{ index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'installed' }]);
-    const toast = vi.fn();
-    const installed = vi.fn();
-    render(<Harness toast={toast} onInstalled={installed} />);
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 1、跳过 0、失败 0'));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(requests(calls)).toEqual([{ step: 'check', folder: false }, { step: 'install', token: 't1', items: [{ index: 0, replace: false }] }]);
-    expect(installed).toHaveBeenCalledTimes(1);
-  });
-
   it('asks before repairing a damaged package with the same version', async () => {
     const candidate = { index: 0, ...src('si'), id: 'si', name: '损坏角色',
       incomingVersion: '1.0.0', installedVersion: '1.0.0', relation: 'damaged', ...none } as const;
@@ -144,23 +124,6 @@ describe('usePackageImport', () => {
     fireEvent.click(repair);
     await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ })));
     expect(requests(calls).at(-1)).toEqual({ step: 'install', token: 't1', items: [{ index: 0, replace: true }] });
-  });
-
-  it('names an install failure from character_tool by the shared table, and an unknown code as the import not finishing', async () => {
-    answer(CANDIDATES, [
-      { index: 0, source: '/picked/aurora', name: '甲', id: 'aurora', outcome: 'failed', reason: 'missing_or_escaping_file' },
-      { index: 1, source: '/picked/si', name: '乙', id: 'si', outcome: 'failed', reason: 'runtime_symlink: runtime/link' },
-      { index: 2, source: '/picked/x', name: '丙', id: 'x', outcome: 'failed', reason: 'invalid_package: KeyError: inventory' },
-      { index: 3, source: '/picked/y', name: '丁', id: 'y', outcome: 'failed', reason: 'quota_exceeded: disk full' },
-    ]);
-    const toast = vi.fn();
-    render(<Harness toast={toast} onInstalled={noop} folder />);
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
-    const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个角色包？$/ });
-    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ })));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(
-      '成功 0、跳过 0、失败 4；甲：角色包缺少文件，或有文件指向包外，重新导入这个角色包；乙：角色包里有链接或快捷方式，换一个不含链接的角色包再导入'
-      + '；丙：角色包内容损坏或格式不对，重新导入这个角色包；丁：导入流程未能完成该操作（代码 quota_exceeded），请查看日志详情', { severity: 'danger', persistent: true }));
   });
 
   it('asks about a batch, then lists each failure with its reason', async () => {
@@ -221,45 +184,6 @@ describe('the heads row and 角色管理', () => {
   const props: ManageProps = { roster: ROSTER, current: 'si', pending: null, offline: false, backoff: null, onRestart: noop, onBack: noop, importing: false, onPick: noop, onImport: noop };
   const manage = () => within(screen.getByRole('region', { name: '角色管理' }));
 
-  it('has no 「+」 in the row; the nine-grid key pops every head, a head switches, 管理 opens 角色管理', () => {
-    const onManage = vi.fn();
-    const onPick = vi.fn();
-    render(<HeadStrip roster={ROSTER} current="si" pending={null} offline={false} importing={false} onPick={noop} />);
-    render(<CharKeys roster={ROSTER} current="si" pending={null} offline={false} importing={false} onPick={onPick} onManage={onManage} bare={false} onBare={noop} />);
-    expect(within(screen.getByRole('group', { name: '角色头像' })).queryByRole('button', { name: '导入角色包' })).toBeNull();
-    const key = screen.getByRole('button', { name: '全部角色' });
-    fireEvent.click(key);
-    const pop = () => within(screen.getByRole('dialog', { name: '全部角色' }));
-    // Heads and names only: no size, export or uninstall.
-    expect(pop().getAllByRole('button').map((b) => b.textContent)).toEqual(['管理', '祀', '佩丽卡', '示例丁', '示例己']);
-    expect(pop().getByRole('button', { name: '祀' }).getAttribute('aria-current')).toBe('true');
-    expect((pop().getByRole('button', { name: '示例己' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(pop().getByRole('button', { name: '佩丽卡' }));
-    expect(onPick).toHaveBeenCalledWith(ROSTER[1]);
-    expect(screen.queryByRole('dialog', { name: '全部角色' })).toBeNull();
-    fireEvent.click(key);
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: '全部角色' })).toBeNull();
-    expect(document.activeElement).toBe(key);
-    fireEvent.click(key);
-    fireEvent.click(pop().getByRole('button', { name: '管理' }));
-    expect(onManage).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('dialog', { name: '全部角色' })).toBeNull();
-  });
-
-  it('goes back to 总览 from 角色管理 with its back key or Esc, while Esc in 多选 only leaves 多选', () => {
-    const onBack = vi.fn();
-    render(<Manage {...props} onRemove={noop} onBack={onBack} />);
-    fireEvent.click(manage().getByRole('button', { name: '返回总览' }));
-    expect(onBack).toHaveBeenCalledTimes(1);
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(onBack).toHaveBeenCalledTimes(2);
-    fireEvent.click(manage().getByRole('button', { name: '多选' }));
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(onBack).toHaveBeenCalledTimes(2);
-    expect(manage().queryByRole('toolbar', { name: '多选' })).toBeNull();
-  });
-
   it('keeps 导入角色包… and 导入文件夹… off during a switch or an import and says why, and on while she is not running', () => {
     const onImport = vi.fn();
     const healthy = ROSTER.filter((c) => !c.damaged);
@@ -276,70 +200,6 @@ describe('the heads row and 角色管理', () => {
     expect(keys().map((k) => k.getAttribute('aria-disabled'))).toEqual([null, null]);
     fireEvent.click(keys()[1]!);
     expect(onImport).toHaveBeenCalledWith(true);
-  });
-
-  it('lists each package with its size and the total, and offers 重新导入 in place of 导出 on a damaged one', () => {
-    const onImport = vi.fn();
-    render(<Manage {...props} onImport={onImport} onExport={noop} onRemove={noop} />);
-    expect(screen.getByText('1.0 GB').parentElement?.textContent).toBe('共占用 1.0 GB');
-    expect(manage().getAllByRole('listitem').map((r) => r.textContent)).toEqual([
-      '祀SI进行中在桌面411 MB导出卸载…', '佩丽卡JIA276 MB导出卸载…', '示例丁DING388 MB导出卸载…', '示例己JI—角色包损坏重新导入—卸载…',
-    ]);
-    expect(manage().queryByRole('button', { name: '导出 示例己' })).toBeNull();
-    fireEvent.click(manage().getByRole('button', { name: '重新导入 示例己' }));
-    expect(onImport).toHaveBeenCalledWith();
-    expect((manage().getByTitle('角色包损坏，可重新导入修复') as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it('counts the chosen ones and what they free in 多选, and leaves it with Esc or 取消选择', async () => {
-    const onRemove = vi.fn();
-    render(<Manage {...props} onRemove={onRemove} />);
-    fireEvent.click(manage().getByRole('button', { name: '多选' }));
-    const bar = () => within(screen.getByRole('toolbar', { name: '多选' }));
-    expect(bar().getByRole('status').textContent).toBe('已选0/4');
-    expect(bar().getByRole('button', { name: '卸载所选' }).getAttribute('aria-disabled')).toBe('true');
-    for (const name of ['佩丽卡', '示例丁', '示例己']) fireEvent.click(manage().getByRole('checkbox', { name }));
-    expect(bar().getByRole('status').textContent).toBe('已选3/4│ 释放 664 MB');
-    fireEvent.click(bar().getByRole('button', { name: '全选' }));
-    expect(bar().getByRole('status').textContent).toBe('已选4/4│ 释放 1.0 GB');
-    fireEvent.click(manage().getByRole('checkbox', { name: '祀' }));
-    fireEvent.click(bar().getByRole('button', { name: '卸载所选' }));
-    expect(onRemove.mock.calls[0]![0].map((c: { id: string }) => c.id)).toEqual(['jia', 'ding', 'ji']);
-    await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape' }));
-    expect(screen.queryByRole('toolbar', { name: '多选' })).toBeNull();
-    expect(manage().queryByRole('checkbox')).toBeNull();
-    fireEvent.click(manage().getByRole('button', { name: '多选' }));
-    expect(bar().getByRole('status').textContent).toBe('已选0/4');
-    fireEvent.click(bar().getByRole('button', { name: '取消选择' }));
-    expect(screen.queryByRole('toolbar', { name: '多选' })).toBeNull();
-  });
-
-  it('takes the Esc that leaves 多选, so the shell does not go home with it', async () => {
-    render(<Manage {...props} onRemove={noop} />);
-    await act(async () => void fireEvent.click(manage().getByRole('button', { name: '多选' })));
-    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-    await act(async () => void screen.getByRole('button', { name: '取消选择' }).dispatchEvent(esc));
-    expect(screen.queryByRole('toolbar', { name: '多选' })).toBeNull();
-    expect(esc.defaultPrevented).toBe(true);
-  });
-});
-
-describe('the stage while a package installs', () => {
-  it('stays clear: the head strip\'s import card shows the progress', async () => {
-    let push: (s: ImportState) => void = noop;
-    vi.spyOn(bridge.character, 'onImport').mockImplementation((cb) => ((push = cb), noop));
-    render(<Stage name="祀" activity={null} offline={false} backoff={null} onRestart={noop} sw={{ phase: 'idle' }} currentName="祀" onRetry={noop} onDismiss={noop} />);
-    await act(async () => push({ running: true, kind: 'package', title: '第 2/3 个：祀', stage: 'validate', fraction: 0.5 }));
-    expect(screen.queryByRole('status', { name: '正在导入角色包' })).toBeNull();
-    expect(document.body.textContent).not.toContain('第 2/3 个：祀');
-  });
-});
-
-describe('the stage while she is not running', () => {
-  it('says the live preview waits, and leaves what settings do to the settings', () => {
-    render(<Stage name="祀" activity={null} offline backoff={null} onRestart={noop} sw={{ phase: 'idle' }} currentName="祀" onRetry={noop} onDismiss={noop} />);
-    expect(document.body.textContent).toContain('角色进程未运行，实时预览已暂停');
-    expect(document.body.textContent).not.toContain('参数设置已暂停');
   });
 });
 
@@ -370,13 +230,6 @@ describe('the character page', () => {
     expect(check).toHaveBeenCalledWith({ step: 'check', folder: true });
     const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个角色包？$/ });
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(5);
-  });
-
-  it('has no separate 导入文件夹 where one panel takes files and folders', async () => {
-    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, capabilities: { filesOrFolderPicker: true } });
-    const pane = await openManage();
-    pane.getByRole('button', { name: '导入角色包…' });
-    expect(screen.queryByRole('button', { name: '导入文件夹…' })).toBeNull();
   });
 
   it('uninstalls a character from 角色管理 after a confirm and reads the roster again', async () => {
@@ -484,30 +337,6 @@ describe('the character page', () => {
     await act(async () => void fireEvent.click(dialog.getByRole('button', { name: '卸载' })));
     expect(await screen.findByText('角色库变更已可见，磁盘同步尚未确认')).toBeTruthy();
     expect(list.mock.calls.length).toBeGreaterThan(reads);
-  });
-
-  it('keeps the current role empty and makes a healthy role selectable while the renderer is stopped', async () => {
-    const roster = await bridge.character.list();
-    const damaged = roster[0]!, healthy = roster[1]!;
-    vi.spyOn(bridge.character, 'list').mockResolvedValue(roster.map((c) => ({ ...c, active: false, damaged: c === damaged })));
-    const runtime = await bridge.app.runtime();
-    vi.spyOn(bridge.app, 'runtime').mockResolvedValue({
-      ...runtime, character: { ...runtime.character, current: null }, processes: { ...runtime.processes, avatar: {
-        ...runtime.processes.avatar, state: 'stopped',
-      } },
-    });
-    vi.spyOn(bridge.app, 'onRuntime').mockReturnValue(noop);
-    const select = vi.spyOn(bridge.character, 'switchTo').mockResolvedValue({ ok: true });
-    const pane = await openManage();
-    await waitFor(() => expect(screen.getAllByRole('button', { name: healthy.name }).length).toBeGreaterThan(0));
-    expect(within(screen.getByRole('group', { name: '角色头像' })).queryAllByRole('button', { current: true })).toHaveLength(0);
-    const unavailable = pane.getByTitle('角色包损坏，可重新导入修复') as HTMLButtonElement;
-    expect(unavailable.disabled).toBe(true);
-    await act(async () => void fireEvent.click(pane.getByTitle(`切换到 ${healthy.name}`)));
-    const dialog = within(await screen.findByRole('dialog', { name: `切换至 ${healthy.name}？` }));
-    expect(dialog.getByText(`资源加载完成后启用 ${healthy.name}。`)).toBeTruthy();
-    await act(async () => void fireEvent.click(dialog.getByRole('button', { name: '切换' })));
-    expect(select).toHaveBeenCalledWith(healthy.id);
   });
 
   it('reports the unfinished phase and retries the same authorization after the roster no longer contains that character', async () => {

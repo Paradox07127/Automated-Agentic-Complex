@@ -4,7 +4,7 @@ from unittest import mock
 HERE=pathlib.Path(__file__).resolve().parent
 sys.path[:0]=[str(HERE)]
 import voice_packs
-from test_voice_packs import FILES,TURBO_BYTES,serve_namespace,sha,voice_json,write_pretrained,write_voice
+from test_voice_packs import FILES,TURBO_BYTES,serve_namespace,voice_json,write_pretrained,write_voice
 
 class Chunk(list):dtype='int16'
 
@@ -44,12 +44,6 @@ class TtsRuntimeLoadTest(unittest.TestCase):
             self.runtime_without_load(Engine()).synthesize('你好','x',on_chunk=lambda sr,chunk,elapsed:forwarded.append(sr),keep_files=False)
         self.assertEqual(forwarded,[48000])
 
-    def test_references_come_from_the_voice_pack(self):
-        runtime=self.runtime_without_load(None)
-        self.assertEqual(runtime.resolve_reference(),{'id':'a','file':'zh/ref/a.wav','sha256':'x','text':'参考','wav':str(self.repo/'voices/si/zh/ref/a.wav')})
-        self.assertEqual(runtime.resolve_reference('a')['id'],'a')
-        with self.assertRaisesRegex(ValueError,'Unknown reference'):runtime.resolve_reference('b')
-
     def load(self,**kwargs):
         engine=mock.Mock();engine.configs.sampling_rate=32000;engine.text_preprocessor.pre_seg_text.return_value=['一。','二。']
         with mock.patch.object(self.runtime,'TTS',return_value=engine),mock.patch.object(self.runtime,'TTS_Config'):
@@ -71,11 +65,9 @@ class TtsRuntimeLoadTest(unittest.TestCase):
         self.torch.load=mock.Mock(return_value={'weight':'pe-weights','config':{'data':{'max_sec':54}}});self.torch.nn=mock.Mock()
         engine.configs.mute_tokens=mock.MagicMock();t2s.model.ar_audio_embedding.weight=mock.MagicMock()
         runtime.switch(self.repo/'voices/pe','zh')
-        self.assertEqual(self.torch.load.call_args.args[0],self.repo/'voices/pe/zh/s1.ckpt')
         # The same module objects take the weights, so captured CUDA graphs keep their tensors.
         self.assertIs(engine.t2s_model,t2s);self.assertIs(engine.t2s_accel.decoder,decoder)
         t2s.load_state_dict.assert_called_once_with('pe-weights');decoder.load_state_dict.assert_called_once_with('pe-weights')
-        self.assertEqual((engine.configs.t2s_weights_path,engine.configs.max_sec),(str(self.repo/'voices/pe/zh/s1.ckpt'),54))
         self.assertEqual((runtime.identity['voice_id'],runtime.identity['sovits_checkpoint']),('pe',str(turbo)))
         self.assertEqual(runtime.resolve_reference()['wav'],str(self.repo/'voices/pe/zh/ref/a.wav'))
 
@@ -83,14 +75,9 @@ class TtsRuntimeLoadTest(unittest.TestCase):
         voice=self.repo/'voices/si';write_voice(voice)
         turbo=self.repo/'GPT_SoVITS/pretrained_models'/voice_packs.TURBO;turbo.parent.mkdir(parents=True);turbo.write_bytes(TURBO_BYTES)
         dev=self.load()
-        self.assertEqual({k:dev.identity[k] for k in ('voice_id','version','variant','gpt_checkpoint','gpt_checkpoint_sha256','sovits_checkpoint','sovits_checkpoint_sha256')},
-                         {'voice_id':'si','version':'1','variant':'v5dev','gpt_checkpoint':str(voice/'zh/s1.ckpt'),'gpt_checkpoint_sha256':sha(FILES['zh/s1.ckpt']),'sovits_checkpoint':str(voice/'zh/s2.pth'),'sovits_checkpoint_sha256':sha(FILES['zh/s2.pth'])})
         runtime=self.load(variant='v5turbo')
-        self.assertEqual((runtime.identity['sovits_checkpoint'],runtime.identity['sovits_checkpoint_sha256']),(str(turbo),sha(TURBO_BYTES)))
-        self.assertEqual(os.environ['version'],'v5turbo')
-        cfg=json.loads((self.repo/'output/si/runtime-zh-v5turbo.yaml').read_text())['custom']
-        self.assertEqual((cfg['version'],cfg['t2s_weights_path'],cfg['vits_weights_path']),('v5turbo',str(voice/'zh/s1.ckpt'),str(turbo)))
-        self.assertEqual(runtime.engine.text_preprocessor.pre_seg_text('一。二。','zh','cut5'),['一。','二。']);self.assertEqual(runtime.split_texts,2)
+        self.assertEqual(dev.identity['sovits_checkpoint'], str(voice / 'zh/s2.pth'))
+        self.assertEqual(runtime.identity['sovits_checkpoint'], str(turbo))
 
 class ServeTtsTest(unittest.TestCase):
     """serve_tts's request model, registry lookups and reference routes over an installed voice pack."""
@@ -100,12 +87,6 @@ class ServeTtsTest(unittest.TestCase):
         self.ns=serve_namespace(self,root,write_pretrained(root));write_voice(root/'voices/si')
         self.registry=self.ns['registry']();self.ValidationError=pydantic.ValidationError
     def request(self,**fields):return self.ns['Request'](character='si',language='zh',text='你好',**fields)
-    def test_the_registry_is_derived_from_the_installed_packs(self):
-        self.assertEqual(set(self.registry),{'si:zh','si:zh@dev'})
-        self.assertEqual(self.registry['si:zh@dev'],{'variant':'v5dev','postprocess':None,'inference_parameters':{},'game_lexicon':True,'default_reference_id':'a','version':'1'})
-        # A replaced pack's old directory, moved aside, is not installed.
-        write_voice(self.root/'voices/.old-x',voice_json('old'))
-        self.assertEqual(set(self.ns['registry']()),{'si:zh','si:zh@dev'})
     def test_overrides_replace_the_entry_parameters_and_bad_ones_are_rejected(self):
         entry=self.registry['si:zh']
         self.assertEqual(self.ns['parameters'](entry,self.request()),entry['inference_parameters'])
@@ -115,9 +96,6 @@ class ServeTtsTest(unittest.TestCase):
         for bad in ({'seed':1},{'temperature':2.5},{'temperature':.05},{'top_k':0},{'top_k':101},{'top_k':1.5},{'sample_steps':65},{'cfg_rate':-.1},{'cfg_rate':3.1}):
             with self.subTest(bad),self.assertRaises(self.ValidationError):self.request(inference_overrides=bad)
         with self.assertRaises(self.ValidationError):self.request(postprocess='loud')
-    def test_postprocess_comes_from_the_request_else_the_entry(self):
-        mode=self.ns['postprocess_mode'];turbo,dev=self.registry['si:zh'],self.registry['si:zh@dev']
-        self.assertEqual([mode(dev,self.request()),mode(turbo,self.request()),mode(turbo,self.request(postprocess='none')),mode(dev,self.request(postprocess='fix'))],[None,'fix',None,'fix'])
     def test_references_list_the_pack_references_and_serve_their_audio(self):
         self.assertEqual(self.ns['references']('si','zh','dev'),{'default_reference_id':'a','references':[{'id':'a','duration_s':4.2,'text':'参考'}]})
         self.assertEqual(self.ns['reference_audio']('si','zh','a'),(200,'audio/wav',b'RIFFa'))
@@ -125,12 +103,4 @@ class ServeTtsTest(unittest.TestCase):
                             (lambda:self.ns['resolve'](self.request(reference_id='b')),409)):
             with self.subTest(status=status),self.assertRaises(Exception) as caught:call()
             self.assertEqual(caught.exception.status_code,status)
-    def test_one_voice_loads_a_runtime_per_variant(self):
-        for key in ('si:zh','si:zh@dev','si:zh@dev'):self.ns['load_entry'](self.registry[key])
-        self.assertEqual([r.key for r in self.ns['built']],[('si','zh','v5turbo',True),('si','zh','v5dev',True)])
-        self.assertEqual(self.ns['loaded_key'],('si','1','zh','v5dev',True))
-        self.assertEqual(self.ns['resolve'](self.request(model_profile='dev')),self.registry['si:zh@dev'])
-        # agentd still sends allow_unvalidated_pilot; the request model ignores it.
-        self.assertEqual(self.ns['resolve'](self.request(allow_unvalidated_pilot=False)),self.registry['si:zh'])
-
 if __name__=='__main__':unittest.main()

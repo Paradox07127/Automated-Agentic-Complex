@@ -1,4 +1,4 @@
-// The packaged app fixture of packaged.test.ts and packaged-progress.test.ts: an app as package_app.py lays it out, and
+// The packaged app fixture of packaged.test.ts: an app as package_app.py lays it out, and
 // the agentd seed tools as a fake `run` port.
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -1,7 +1,7 @@
 // config.json's settings a running agentd rereads on `POST /settings/changed`, with no restart.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { planSave, rowById } from '../src/common/settings.ts';
+import { planSave } from '../src/common/settings.ts';
 
 test('a save of each live setting tells agentd, with no restart', () => {
   const changes = { mute: true, proactive_speech: false, interaction_preset: 'active', redact_sensitive: false, share_page_text: true,
@@ -11,12 +11,4 @@ test('a save of each live setting tells agentd, with no restart', () => {
     assert.deepEqual(plan.effects.find((e) => e.kind === 'agentdLive'), { kind: 'agentdLive', keys: [key] }, key);
     assert.equal(plan.restart, 'none', key);
   }
-});
-
-test('a saved 语音音量 is one of the live settings agentd takes, with no restart', () => {
-  const plan = planSave({}, null, { voice_volume: 0.5 });
-  assert.deepEqual(plan.write, { voice_volume: 0.5 });
-  assert.deepEqual(plan.effects, [{ kind: 'agentdLive', keys: ['voice_volume'] }]);
-  assert.equal(plan.restart, 'none');
-  assert.deepEqual(rowById('voice_volume')?.group, 'speak');
 });

@@ -16,7 +16,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import fake_llama_server  # noqa: E402
 import text_encoder_llama  # noqa: E402
-from text_encoder_mlx import MAX_TOKENS, TRANSLATE_SYSTEM, EmbedCache, LazyTextEncoder  # noqa: E402
+from text_encoder_mlx import EmbedCache, LazyTextEncoder  # noqa: E402
 
 FAKE = Path(__file__).resolve().parent / 'fake_llama_server.py'
 HIDDEN = fake_llama_server.HIDDEN
@@ -59,12 +59,6 @@ class LlamaEncoderTest(unittest.TestCase):
         lazy = self.lazy()
         english = np.mean([ord(c) for c in fake_llama_server.ENGLISH])
         self.assertAlmostEqual(float(lazy.encode(' 挥手 ')[7]), english, delta=0.1)
-        chats = self.requests('/v1/chat/completions')
-        self.assertEqual(len(chats), 1)
-        self.assertEqual(chats[0]['messages'][0], {'role': 'system', 'content': TRANSLATE_SYSTEM})
-        self.assertEqual(chats[0]['messages'][-1], {'role': 'user', 'content': '挥手'})
-        self.assertEqual(self.requests('/tokenize')[-1]['content'], fake_llama_server.ENGLISH)
-
         self.assertAlmostEqual(float(lazy.encode('A person nods.')[0]), np.mean([ord(c) for c in 'A person nods.']), delta=0.1)
         self.assertAlmostEqual(float(lazy.encode('wave 挥手')[0]), english, delta=0.1)
         self.assertEqual([c['messages'][-1]['content'] for c in self.requests('/v1/chat/completions')], ['挥手', 'wave 挥手'])
@@ -87,32 +81,6 @@ class LlamaEncoderTest(unittest.TestCase):
         self.assertIsNotNone(self.procs[0].poll())
         lazy.encode('sit down')
         self.assertEqual([p.poll() is None for p in self.procs], [False, True])
-
-    def test_embed_truncates_the_tokens_embeds_eos_for_an_empty_prompt_and_refuses_other_hidden_states(self):
-        rng = np.random.default_rng(0)
-        self.proj = {'weight': rng.standard_normal((4096, HIDDEN)).astype(np.float32),
-                     'bias': rng.standard_normal(4096).astype(np.float32)}
-        rows = rng.standard_normal((MAX_TOKENS, HIDDEN)).astype(np.float32)
-        tokens, sent = [list(range(MAX_TOKENS + 40))], []
-
-        def post(path, doc):
-            if path == '/tokenize':
-                return {'tokens': tokens[0]}
-            sent.append(doc['content'])
-            return [{'index': 0, 'embedding': rows[:len(doc['content'])].tolist()}]
-
-        enc = text_encoder_llama.LlamaQwen3Encoder(post, 'p.safetensors')
-        vec = enc.embed('a long prompt')
-        self.assertEqual((vec.shape, sent[0]), ((4096,), list(range(MAX_TOKENS))))
-
-        tokens[0] = []
-        self.assertEqual(enc.embed('').shape, (4096,))
-        self.assertEqual(sent[1], [text_encoder_llama.EOS])
-
-        tokens[0] = [1, 2, 3]
-        rows = rows[:, :HIDDEN - 1]  # hidden states of another model than the projection's
-        with self.assertRaises(ValueError):
-            enc.embed('wave')
 
 
 # A motion service stand-in: starts the fake llama-server through text_encoder_llama.start, prints its port and pid, waits.

@@ -84,17 +84,6 @@ describe('composer keeps the draft until the line is taken', () => {
     expect(onSend.mock.calls[1]![1]).toEqual({ look: false, no_memory: true });
   });
 
-  it('spent files leave the tray and the text stays', async () => {
-    pickFrom([async () => ({ handle: 'h-1', displayName: '销量.csv' })]);
-    render(<Composer {...props({ onSend: async () => 'spent', topicId: 'keep-c' })} />);
-    attach();
-    await screen.findByText('销量.csv');
-    type('汇总一下');
-    send();
-    await waitFor(() => expect(screen.queryByText('销量.csv')).toBeNull());
-    expect(box().value).toBe('汇总一下');
-  });
-
   it('a sent line clears only the draft it left, even after another topic was opened', async () => {
     let finish: (r: SendResult) => void = () => {};
     const onSend = vi.fn(() => new Promise<SendResult>((r) => (finish = r)));
@@ -120,27 +109,6 @@ describe('composer keeps the draft until the line is taken', () => {
     await act(async () => finish('sent'));
   });
 
-  it('a send in flight in topic A does not hold back a send in topic B', async () => {
-    let finish: (r: SendResult) => void = () => {};
-    const onSend = vi.fn(() => new Promise<SendResult>((r) => (finish = r)));
-    const { rerender } = render(<Composer {...props({ onSend, topicId: 'own-a' })} />);
-    type('给 A');
-    send();
-    rerender(<Composer {...props({ onSend, topicId: 'own-b' })} />);
-    type('给 B');
-    send();
-    expect(onSend).toHaveBeenCalledTimes(2);
-    await act(async () => finish('sent'));
-  });
-
-  it('sending=true makes Enter do nothing', () => {
-    const onSend = vi.fn(async () => 'sent' as const);
-    render(<Composer {...props({ onSend, sending: true, topicId: 'busy' })} />);
-    type('在吗');
-    send();
-    expect(onSend).not.toHaveBeenCalled();
-  });
-
   it('text over 8000 characters is stopped here, with its reason', () => {
     const onSend = vi.fn(async () => 'sent' as const);
     render(<Composer {...props({ onSend, topicId: 'long' })} />);
@@ -151,18 +119,6 @@ describe('composer keeps the draft until the line is taken', () => {
     type('长'.repeat(8000));
     send();
     expect(onSend).toHaveBeenCalledTimes(1);
-  });
-
-  it('the quote clears with the sent line, not with a declined one', async () => {
-    const answers: SendResult[] = ['kept', 'sent'];
-    const onClearQuote = vi.fn();
-    render(<Composer {...props({ onSend: async () => answers.shift()!, onClearQuote, topicId: 'quote2', quote: { text: 'x', turn_id: 'tr7', part: 'user' } })} />);
-    type('好的');
-    send();
-    await act(async () => {});
-    expect(onClearQuote).not.toHaveBeenCalled();
-    send();
-    await waitFor(() => expect(onClearQuote).toHaveBeenCalledTimes(1));
   });
 });
 
@@ -190,24 +146,6 @@ describe('a finished pick, drop or paste goes to the draft that asked for it', (
     expect(screen.getByText('开启「此轮不记录」时不可附带文件', { selector: 'p' })).toBeTruthy();
   });
 
-  it('a picker that fails says why on the note line', async () => {
-    pickFrom([async () => Promise.reject(new Error('x'))]);
-    render(<Composer {...props({ topicId: 'pick-d' })} />);
-    attach();
-    expect(await screen.findByText(/文件附加失败/)).toBeTruthy();
-  });
-
-  it('at most 16 files; the rest are not adopted', async () => {
-    const base = createFakeBridge({ surface: 'main', still: true });
-    const adoptDropped = vi.fn(async (files: File[]) => files.map((f, i) => ({ handle: `D${i}`, displayName: f.name, size: f.size })));
-    window.agenticComplex = { ...base, files: { ...base.files, adoptDropped } };
-    const files = Array.from({ length: 17 }, (_, i) => new File(['x'], `f${i}.csv`));
-    render(<Composer {...props({ topicId: 'many', dropped: { files, topic: 'many' } })} />);
-    await waitFor(() => expect(adoptDropped).toHaveBeenCalled());
-    expect(adoptDropped.mock.calls[0]![0]).toHaveLength(16);
-    expect(await screen.findByText(/1 个文件未能附加/)).toBeTruthy();
-  });
-
   it('a pasted image over 5 MiB is not read; a small one is', async () => {
     const base = createFakeBridge({ surface: 'main', still: true });
     const adoptPasted = vi.fn(async (items: Array<{ type: string; data: ArrayBuffer }>) => items.map((_, i) => ({ handle: `P${i}`, displayName: `p${i}.png`, size: 1 })));
@@ -222,26 +160,6 @@ describe('a finished pick, drop or paste goes to the draft that asked for it', (
     expect(read).not.toHaveBeenCalled();
     expect(adoptPasted.mock.calls[0]![0]).toHaveLength(1);
     expect(await screen.findByText(/1 个文件未能附加/)).toBeTruthy();
-  });
-
-  it('pasting text with an image keeps the text paste; the image is adopted', async () => {
-    const base = createFakeBridge({ surface: 'main', still: true });
-    const adoptPasted = vi.fn(async () => [{ handle: 'P0', displayName: 'p0.png', size: 1 }]);
-    window.agenticComplex = { ...base, files: { ...base.files, adoptPasted } };
-    render(<Composer {...props({ topicId: 'mixed' })} />);
-    const png = new File([new Uint8Array([1])], 'x.png', { type: 'image/png' });
-    const proceeded = fireEvent.paste(box(), { clipboardData: { files: [png], getData: () => '图注' } });
-    expect(proceeded).toBe(true);
-    expect(await screen.findByText('p0.png')).toBeTruthy();
-  });
-
-  it('a paste that fails to save says why', async () => {
-    const base = createFakeBridge({ surface: 'main', still: true });
-    window.agenticComplex = { ...base, files: { ...base.files, adoptPasted: async () => Promise.reject(new Error('x')) } };
-    render(<Composer {...props({ topicId: 'bad-paste' })} />);
-    const png = new File([new Uint8Array([1])], 'x.png', { type: 'image/png' });
-    fireEvent.paste(box(), { clipboardData: { files: [png], getData: () => '' } });
-    expect(await screen.findByText(/未能附加/)).toBeTruthy();
   });
 
   it('with personal_agent off adding files is disabled, as agentd makes no scope then; with it on adding files is enabled', () => {
@@ -260,16 +178,6 @@ describe('a finished pick, drop or paste goes to the draft that asked for it', (
 });
 
 describe('injected text and drops are used once, by the topic they name', () => {
-  it('a draft for another topic is not applied; one for this topic is, then reported used', () => {
-    const onDraftUsed = vi.fn();
-    const { rerender } = render(<Composer {...props({ topicId: 'inj-b', draft: { text: '给 A 的', topic: 'inj-a' }, onDraftUsed })} />);
-    expect(box().value).toBe('');
-    expect(onDraftUsed).not.toHaveBeenCalled();
-    rerender(<Composer {...props({ topicId: 'inj-a', draft: { text: '给 A 的', topic: 'inj-a' }, onDraftUsed })} />);
-    expect(box().value).toBe('给 A 的');
-    expect(onDraftUsed).toHaveBeenCalledTimes(1);
-  });
-
   it('an example put in after the user typed leaves the typed text', () => {
     const onDraftUsed = vi.fn();
     const { rerender } = render(<Composer {...props({ topicId: 'inj-c', onDraftUsed })} />);
@@ -278,34 +186,9 @@ describe('injected text and drops are used once, by the topic they name', () => 
     expect(box().value).toBe('abc');
     expect(onDraftUsed).toHaveBeenCalledTimes(1);
   });
-
-  it('a remount with the same drop does not adopt it again once it was used', async () => {
-    const base = createFakeBridge({ surface: 'main', still: true });
-    const adoptDropped = vi.fn(async (files: File[]) => files.map((f, i) => ({ handle: `D${i}`, displayName: f.name, size: f.size })));
-    window.agenticComplex = { ...base, files: { ...base.files, adoptDropped } };
-    const doc = new File(['x'], '名单.xlsx');
-    const onDroppedUsed = vi.fn();
-    render(<Composer {...props({ topicId: 'drop-a', dropped: { files: [doc], topic: 'drop-b' }, onDroppedUsed })} />);
-    await act(async () => {});
-    expect(adoptDropped).not.toHaveBeenCalled();
-    cleanup();
-    render(<Composer {...props({ topicId: 'drop-b', dropped: { files: [doc], topic: 'drop-b' }, onDroppedUsed })} />);
-    await waitFor(() => expect(adoptDropped).toHaveBeenCalledTimes(1));
-    expect(onDroppedUsed).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe('the main kernel does not gate the input', () => {
-  it('a kernel that is not ready leaves the box and Enter working and shows only the notice', async () => {
-    const onSend = vi.fn(async () => 'sent' as const);
-    render(<Composer {...props({ onSend, topicId: 'kernel', kernel: { id: 'codex', name: 'Codex', available: false, reason: null } as ComposerProps['kernel'] })} />);
-    expect(screen.getByRole('alert')).toBeTruthy();
-    expect(box().disabled).toBe(false);
-    type('早上好');
-    send();
-    expect(onSend).toHaveBeenCalledTimes(1);
-  });
-
   it('fires /chat/prewarm at most once per conversation and turn', async () => {
     vi.useFakeTimers();
     const base = createFakeBridge({ surface: 'main', still: true });

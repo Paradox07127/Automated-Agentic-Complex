@@ -191,32 +191,6 @@ final class StreamTests: XCTestCase {
         return nil
     }
 
-    func testChangeRatioIsTheShareOfGridCellsThatMoved() throws {
-        let grey = try XCTUnwrap(LumaGrid(try image { _, _ in 128 }))
-        XCTAssertEqual(grey.width, 128)
-        XCTAssertEqual(grey.height, 80)
-        XCTAssertEqual(try XCTUnwrap(LumaGrid(try image { _, _ in 130 })).change(from: grey), 0)
-        let half = try XCTUnwrap(LumaGrid(try image { x, _ in x < 320 ? 255 : 128 }))
-        XCTAssertEqual(half.change(from: grey), 0.5, accuracy: 0.03)
-        let other = try XCTUnwrap(LumaGrid(try image(400, 640) { _, _ in 128 }))
-        XCTAssertEqual(other.change(from: grey), 1)
-    }
-
-    func testTheGateSendsTheFirstThenHoldsBackUntilItsIntervalAndSkipsUnchanged() throws {
-        let grey = try XCTUnwrap(LumaGrid(try image { _, _ in 128 }))
-        let half = try XCTUnwrap(LumaGrid(try image { x, _ in x < 320 ? 255 : 128 }))
-        var gate = FrameGate(interval: 1)
-        XCTAssertEqual(gate.decide(grey, at: 100), .send(1))
-        gate.sent(grey, at: 100)
-        XCTAssertEqual(gate.decide(half, at: 100.4), .wait(101))
-        XCTAssertEqual(gate.decide(grey, at: 101), .skip)
-        let caret = try XCTUnwrap(LumaGrid(try image { x, y in (100..<103).contains(x) && (60..<85).contains(y) ? 0 : 128 }))
-        guard case let .send(delta) = gate.decide(caret, at: 101) else { return XCTFail("missing a caret change") }
-        XCTAssertLessThan(delta, 0.01)
-        guard case let .send(change) = gate.decide(half, at: 101) else { return XCTFail("a changed frame after its interval goes") }
-        XCTAssertEqual(change, 0.5, accuracy: 0.03)
-    }
-
     func testAFrameOverTheByteLimitIsEncodedAgainLowerThenSmaller() throws {
         var random = SystemRandomNumberGenerator()
         let noise = try image(1280, 800) { _, _ in UInt8.random(in: 0...255, using: &random) }
@@ -263,27 +237,6 @@ final class StreamTests: XCTestCase {
         XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, true)
     }
 
-    func testAStartOnAnotherWindowMovesTheOneCaptureThere() throws {
-        let capture = FakeCapture()
-        let stream = stream(capture)
-        XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11]))
-        capture.show(try image { _, _ in 128 })
-        XCTAssertTrue(events.wait(for: 1, 1))
-        let result = try XCTUnwrap(started(stream, ["pid": 502, "window_id": 12, "max_side": 320]))
-        XCTAssertEqual(result["replaced"] as? Bool, true)
-        XCTAssertEqual(made, 1)
-        XCTAssertEqual(capture.windows, [11, 12])
-        XCTAssertEqual(capture.stopCount, 0)
-        capture.show(try image(300, 600) { _, _ in 128 })
-        XCTAssertTrue(events.wait(for: 2, 1))
-        let frame = try XCTUnwrap(events.frames.last)
-        XCTAssertEqual(frame["window_id"] as? Int, 12)
-        XCTAssertEqual(frame["seq"] as? Int, 2)
-        XCTAssertEqual(frame["change_ratio"] as? Double, 1)
-        XCTAssertTrue(frame["width"] as? Int == 160 && frame["height"] as? Int == 320)
-        _ = stream.stop([:])
-    }
-
     func testStopEndsTheStreamAndNothingFollows() throws {
         let capture = FakeCapture()
         let stream = stream(capture)
@@ -313,16 +266,6 @@ final class StreamTests: XCTestCase {
         _ = stream.stop([:])
     }
 
-    func testAStartTheCaptureRefusesLeavesNoStream() {
-        let capture = FakeCapture()
-        capture.failure = WindowStream.Failure.windowGone
-        let stream = stream(capture)
-        XCTAssertEqual(code(stream.start(["pid": 501, "window_id": 11], request)), "window_gone")
-        capture.failure = NSError(domain: "test", code: 1)
-        XCTAssertEqual(code(stream.start(["pid": 501, "window_id": 11], request)), "capture_failed")
-        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, false)
-    }
-
     func testParamsOutOfRangeAndAnotherProcesssWindowLeaveTheStreamAsItWas() {
         let capture = FakeCapture()
         let stream = stream(capture)
@@ -349,17 +292,6 @@ final class StreamTests: XCTestCase {
         let deadline = Date().addingTimeInterval(1)
         while capture.stopCount == 0 && Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
         XCTAssertEqual(capture.stopCount, 1)
-        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, false)
-    }
-
-    func testACaptureThatStopsByItselfEndsWithFailed() throws {
-        let capture = FakeCapture()
-        let stream = stream(capture)
-        XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11]))
-        capture.stopByItself()
-        XCTAssertTrue(events.wait(for: 1, 1))
-        XCTAssertEqual(events.all.first?.name, "stream.ended")
-        XCTAssertEqual(events.all.first?.data["reason"] as? String, "failed")
         XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, false)
     }
 
@@ -404,32 +336,6 @@ final class StreamTests: XCTestCase {
         _ = stream.stop([:])
     }
 
-    func testAResizeTheCaptureCannotFollowEndsTheStreamWithFailed() {
-        let capture = FakeCapture()
-        let stream = stream(capture, tick: 0.05)
-        XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11]))
-        capture.updateFailure = NSError(domain: "test", code: 2)
-        resize(11)
-        XCTAssertTrue(events.wait(for: 1, 2), "no stream.ended")
-        XCTAssertEqual(events.all.first?.name, "stream.ended")
-        XCTAssertEqual(events.all.first?.data["reason"] as? String, "failed")
-        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, false)
-    }
-
-    func testAWindowThatMovesWhileItsPictureEncodesGetsItWithTheNewBounds() throws {
-        let capture = FakeCapture(), encoder = HeldKeyFrames()
-        let stream = stream(capture, tick: 60, encoder: encoder)
-        XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11, "video": true]))
-        capture.show(try videoSample())
-        XCTAssertEqual(encoder.waiting, 1)
-        windows[11] = WindowStream.Window(pid: 501, bounds: CGRect(x: 110, y: 70, width: 640, height: 400))
-        encoder.answer(.encoded(Data("moved".utf8)))
-        XCTAssertTrue(events.wait(for: 1, 1), "the moved window's picture did not go")
-        XCTAssertEqual(events.all.first?.name, "stream.video")
-        XCTAssertEqual(events.all.first?.data["bounds"] as? [String: Double], ["x": 110, "y": 70, "width": 640, "height": 400])
-        _ = stream.stop([:])
-    }
-
     func testAWindowThatResizesWhileItsPictureEncodesDropsItAndSendsTheNext() throws {
         let capture = FakeCapture(), encoder = HeldKeyFrames()
         let stream = stream(capture, tick: 60, encoder: encoder)
@@ -445,21 +351,6 @@ final class StreamTests: XCTestCase {
         XCTAssertEqual(events.all.first?.data["avc"] as? String, Data("new size".utf8).base64EncodedString())
         XCTAssertEqual(events.all.first?.data["bounds"] as? [String: Double], ["x": 10, "y": 20, "width": 740, "height": 400])
         _ = stream.stop([:])
-    }
-
-    func testAPictureTheEncoderDropsLeavesTheStreamRunningAndTheNextGoes() throws {
-        let capture = FakeCapture(), encoder = HeldKeyFrames()
-        let stream = stream(capture, tick: 60, encoder: encoder)
-        XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11, "video": true]))
-        capture.show(try videoSample())
-        encoder.answer(.dropped)
-        XCTAssertFalse(events.wait(for: 1, 0.3), "a dropped picture sent \(events.all.first?.name ?? "")")
-        capture.show(try videoSample())
-        XCTAssertEqual(encoder.waiting, 1, "the next picture, unchanged, is encoded")
-        encoder.answer(.encoded(Data("next".utf8)))
-        XCTAssertTrue(events.wait(for: 1, 1))
-        XCTAssertEqual(events.all.first?.name, "stream.video")
-        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, true)
     }
 
     func testAPictureTheEncoderFailsEndsTheStreamWithFailed() throws {

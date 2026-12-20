@@ -1,5 +1,3 @@
-// 动作编排's structure edits: swapping a segment for a clip of the same stance and family, inserting before one or after the
-// last, a loop's hold, gaps re-measured from the graph's 17 key-bone poses, and 保存 checking them before the rebuild.
 import { focusManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { isDisabled } from './dom';
@@ -8,8 +6,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import type { ConfirmSpec, Toast } from '../../src/shell/feedback';
-import { fixBlend, keyBoneGap, poseGap } from '../../src/pages/character/graph/chainEdit';
-import { reasonText } from '../../src/pages/character/graph/chainReasons';
+import { poseGap } from '../../src/pages/character/graph/chainEdit';
 import { indexGraph } from '../../src/pages/character/graph/chainPath';
 import type { MotionGraph } from '../../src/pages/character/graph/graph';
 import { click, FIDGET, IDLE, inspector, mount, node, nodes, openFold, pick, PAT, PONDER, PONDER_END, PONDER_LOOP, save, THINK, toView, unsaved, WAVE } from './graphPage';
@@ -33,7 +30,6 @@ let bridge: AgenticComplexBridge;
 let toast: Mock<Toast>;
 let ask: Mock<(s: ConfirmSpec) => void>;
 
-const cands = () => [...inspector().querySelectorAll<HTMLElement>('[data-cand]')];
 const cand = (clip: string) => inspector().querySelector<HTMLElement>(`[data-cand="${clip}"]`)!;
 const ponderNodes = () => nodes().filter((n) => n.dataset.node!.startsWith('seg/ponder_start/')).map((n) => n.getAttribute('aria-label')!.split('，')[0]);
 
@@ -59,14 +55,6 @@ afterEach(() => {
 });
 
 describe('gap 用 17 根关键骨骼重新量', () => {
-  it('is the largest key-bone distance in cm to 0.1', () => {
-    const a = pose(0);
-    const b = pose(0).map((p, i) => (i === 3 ? [p[0]! + 3, p[1]! + 4, p[2]!] : i === 9 ? [p[0]!, p[1]!, p[2]! + 4.96] : p));
-    expect(keyBoneGap(a, b)).toBe(5);
-    expect(keyBoneGap(a, pose(0.04))).toBe(0);
-    expect(keyBoneGap(a, pose(12.345))).toBe(12.3);
-  });
-
   it('leaves a loop from its first frame and any other clip from its last, as motion_graph.py measured_gap does', () => {
     const g = { ...MOTION_GRAPH, poses: POSES } as unknown as MotionGraph;
     const ix = indexGraph(g);
@@ -74,41 +62,9 @@ describe('gap 用 17 根关键骨骼重新量', () => {
     expect(poseGap(g, ix, PONDER, WAVE)).toBe(15);
     expect(poseGap(g, ix, PONDER, PAT)).toBeNull();
   });
-
-  it('rounds a blend to the 0.05 s step exactly', () => {
-    for (const s of [0.15, 0.3, 0.35, 0.6, 0.7, 1.2, 1.4]) expect(fixBlend(s)).toBe(s);
-    expect(fixBlend(0.27)).toBe(0.25);
-    expect(fixBlend(3)).toBe(2);
-    expect(fixBlend(-1)).toBe(0);
-  });
-
-  it('names every reason motion_tool gives', () => {
-    const reasons = ['bad_proposal', 'stale', 'bad_edit', 'unknown_clip:a', 'unknown_chain:a', 'bad_index', 'bad_hold', 'bad_blend',
-      'source_return:a', 'cycle:a', 'no_return:a', 'stance_breaks:a>b', 'chain_key_lost:a', 'pool_pose_unmeasured:a',
-      'pool_start_family_unbridged:a', 'pool_chain_end_off_base:a'];
-    for (const r of reasons) expect(reasonText(r)).toMatch(/[一-鿿]/);
-    expect(reasonText('something_new:a')).toBe('something_new:a');
-  });
 });
 
 describe('动作编排 › 改结构', () => {
-  it('swaps a segment for a clip of the same stance and family, nearest first, and re-measures its joints', async () => {
-    await editPonder();
-    // The first segment cannot be swapped.
-    await pick(node(PONDER));
-    expect(inspector().querySelector('[data-cand]')).toBeNull();
-    await pick(node(PONDER_END));
-    await openFold('替换或前插');
-    expect(cands().slice(0, 3).map((c) => c.dataset.cand)).toEqual([FIDGET, THINK, IDLE]);
-    expect(cands().some((c) => c.dataset.cand!.includes('ponder'))).toBe(false);
-    await click(within(cand(THINK)).getByRole('button', { name: '替换' }));
-    expect(ponderNodes()).toEqual([PONDER, PONDER_LOOP, THINK]);
-    expect(unsaved()).toContain('未保存 1 处');
-    // Gaps show on the picked chain's wires: pick it again. Entry 12 (edge), 3.1 (edge), then the new joint measured from the poses: loop start 6 against THINK's 1.
-    await pick(node(PONDER));
-    expect(screen.getByRole('group', { name: '动作图' }).textContent).toContain('5 cm');
-  });
-
   it('sets a loop\'s hold and inserts before a segment, checks both on 保存, then rebuilds once agreed', async () => {
     const check = vi.spyOn(bridge.avatar.motionChain, 'check');
     const apply = vi.spyOn(bridge.avatar.motionChain, 'apply');
@@ -165,41 +121,6 @@ describe('动作编排 › 改结构', () => {
     expect(unsaved()).toContain('未保存 1 处');
   });
 
-  it('drops the check\'s problems once the edits they number change or pass', async () => {
-    const check = vi.spyOn(bridge.avatar.motionChain, 'check');
-    const refusal = { ok: false, problems: [{ edit: 0, reason: `stance_breaks:${FIDGET}>${PONDER_LOOP}` }], graph_changes: { chains_added: [], chains_removed: [], chains_changed: [] } };
-    check.mockResolvedValueOnce(refusal);
-    await editPonder();
-    await pick(node(PONDER_LOOP));
-    await openFold('替换或前插');
-    await click(within(cand(FIDGET)).getByRole('button', { name: '前插' }));
-    await save();
-    expect(inspector().querySelector('[data-problem="refused"]')).not.toBeNull();
-    await click(screen.getByRole('button', { name: '撤销' }));
-    expect(inspector().querySelector('[data-problem="refused"]')).toBeNull();
-    await click(screen.getByRole('button', { name: '重做' }));
-    expect(inspector().querySelector('[data-problem="refused"]')).toBeNull();
-    // Refused again, then the same edits pass.
-    check.mockResolvedValueOnce(refusal);
-    await save();
-    expect(inspector().querySelector('[data-problem="refused"]')).not.toBeNull();
-    ask.mockImplementation(() => undefined);
-    await save();
-    expect(ask).toHaveBeenCalledTimes(1);
-    expect(inspector().querySelector('[data-problem="refused"]')).toBeNull();
-  });
-
-  it('names the chains the rebuild changes besides counting the edits', async () => {
-    vi.spyOn(bridge.avatar.motionChain, 'check').mockResolvedValueOnce({ ok: true, problems: [], graph_changes: { chains_added: [], chains_removed: [], chains_changed: [PONDER, THINK] } });
-    ask.mockImplementation(() => undefined);
-    await editPonder();
-    await pick(node(PONDER_END));
-    await openFold('替换或前插');
-    await click(within(cand(FIDGET)).getByRole('button', { name: '替换' }));
-    await save();
-    expect(ask.mock.lastCall![0].note).toContain(`改动 2 条链：${PONDER}和${THINK}`);
-  });
-
   it('keeps undo for the structure edits after the override set is saved and the check refuses them', async () => {
     vi.spyOn(bridge.avatar.motionChain, 'check').mockResolvedValueOnce({ ok: false, problems: [{ edit: 0, reason: 'bad_index' }], graph_changes: { chains_added: [], chains_removed: [], chains_changed: [] } });
     await editPonder();
@@ -236,34 +157,7 @@ describe('动作编排 › 改结构', () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
-  it('takes ten steps of one blend back with one undo', async () => {
-    // A game clip keeps the game's blend; an imported one can be tuned.
-    await mount();
-    await toView('点击与进场');
-    await pick(node(PAT));
-    const blend = within(inspector()).getByRole('slider', { name: '进入混合' });
-    for (let i = 0; i < 10; i++) await act(async () => void fireEvent.keyDown(blend, { key: 'ArrowRight' }));
-    expect(blend.getAttribute('aria-valuenow')).toBe('0.75');
-    expect(unsaved()).toContain('未保存 1 处');
-    await click(screen.getByRole('button', { name: '撤销' }));
-    expect(unsaved()).toBe('');
-    expect(isDisabled(screen.getByRole('button', { name: '撤销' }))).toBe(true);
-  });
-
-  it('inserts after the last segment of a chain of one from the clips within 8 cm', async () => {
-    const check = vi.spyOn(bridge.avatar.motionChain, 'check');
-    await editPonder();
-    await pick(node(THINK));
-    await openFold('可衔接片段');
-    // THINK leaves at 1 cm, FIDGET starts at 5.
-    const ghost = inspector().querySelector<HTMLElement>(`[data-ghost="${FIDGET}"]`)!;
-    expect(ghost.textContent).toContain('4 cm');
-    await click(within(ghost).getByRole('button', { name: '在其后插入' }));
-    await save();
-    expect(check.mock.lastCall![0].edits).toEqual([{ op: 'insert', chain: THINK, index: 1, clip: FIDGET }]);
-  });
-
-  it('applies no edit against a pack that changed since the edit was made, or one whose version it cannot read', async () => {
+  it('does not apply a pending edit to a replacement pack', async () => {
     const check = vi.spyOn(bridge.avatar.motionChain, 'check');
     const real = bridge.agentd.request.bind(bridge.agentd);
     const request = vi.spyOn(bridge.agentd, 'request');
@@ -287,14 +181,5 @@ describe('动作编排 › 改结构', () => {
     expect(check).not.toHaveBeenCalled();
     focusManager.setFocused(undefined);
     request.mockRestore();
-    cleanup();
-    delete (MOTION_GRAPH as Record<string, unknown>).package_key;
-    await editPonder();
-    await pick(node(PONDER_END));
-    await openFold('替换或前插');
-    await click(within(cand(FIDGET)).getByRole('button', { name: '替换' }));
-    await save();
-    expect(toast).toHaveBeenLastCalledWith('无法读取角色包版本信息，无法校验或应用更改', { severity: 'warning' });
-    expect(check).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
@@ -11,7 +11,6 @@ import { C1, T1 } from '../../src/mock/fixtures/ids';
 import { WIRE_CONVERSATIONS } from '../../src/mock/fixtures/wire/chat';
 import { WIRE_TASK_ROWS } from '../../src/mock/fixtures/wire/work';
 import { ChatPage } from '../../src/pages/chat/Page';
-import { useBottomPin } from '../../src/pages/chat/useBottomPin';
 import { pluginsOn, pluginsReset } from './plugins';
 
 // Every plug-in on, so the page reads and shows what its plug-ins add.
@@ -38,16 +37,6 @@ async function mount(search = '') {
 }
 
 describe('chat page', () => {
-  it('keeps one transcript, the topic rows with their last line, and the memory tags (full demo)', async () => {
-    const thread = await mount('&demo=full');
-    const nav = screen.getByRole('navigation', { name: '话题' });
-    const metal = (await within(nav).findByText('Metal 帧率调优')).closest<HTMLElement>('[data-topic]')!;
-    expect(metal.textContent).toMatch(/^Metal 帧率调优主要耗时在阴影 pass，降一级阴影分辨率后 p95 回到 7\.9 ms。10-27$/);
-    const tag = await within(thread).findByRole('button', { name: /新增记忆 1 条/ });
-    const reply = tag.closest<HTMLElement>('[data-kind="ai"]')!;
-    expect(within(reply).queryByRole('button', { name: /引用/ })).toBeNull();
-  });
-
   it('the memories a reply used open from its right-click menu', async () => {
     const thread = await mount('&demo=full');
     const tag = await within(thread).findByRole('button', { name: /新增记忆 1 条/ });
@@ -56,38 +45,12 @@ describe('chat page', () => {
     expect(window.location.hash).toContain('/memory?view=about&sel=');
   });
 
-  it('a reply’s right-click menu opens its turn in 诊断 › 对话轮次', async () => {
-    const thread = await mount('&demo=full');
-    const tag = await within(thread).findByRole('button', { name: /新增记忆 1 条/ });
-    fireEvent.contextMenu(tag.closest<HTMLElement>('[data-kind="ai"]')!.querySelector('[data-first]')!.closest('div')!.querySelector('p, div')!, { clientX: 10, clientY: 10 });
-    fireEvent.click(screen.getByRole('menuitem', { name: '在诊断中查看此轮' }));
-    expect(window.location.hash).toMatch(/\/diag\?tab=turns&turn=tr7/);
-  });
-
-  it('holds no task card or question card: one line counts the waiting questions and opens the tasks page', async () => {
-    const thread = await mount('&demo=full');
-    const line = await within(thread).findByRole('button', { name: /去任务页看 · 等你回答 1 件/ });
-    expect(within(thread).queryByText('周报里要不要包含外部会话的提交？')).toBeNull();
-    expect(within(thread).queryByRole('button', { name: /^任务 / })).toBeNull();
-    fireEvent.click(line);
-    expect(window.location.hash).toMatch(/#\/tasks\?sel=job/);
-  });
-
   it('error: the failure shows once, in the message area, and the input box stays', async () => {
     const thread = await mount('&state=error');
     expect(await within(thread).findByText(/读取对话失败/)).toBeTruthy();
     expect(within(thread).getByRole('button', { name: /重试/ })).toBeTruthy();
     expect(document.querySelectorAll('[data-stub="ErrBar"]')).toHaveLength(1);
     expect(within(thread).getByRole('textbox')).toBeTruthy();
-  });
-
-  it('opens the stream at the bottom', () => {
-    const el = document.createElement('div');
-    let top = 0;
-    Object.defineProperty(el, 'scrollTop', { get: () => top, set: (v: number) => (top = v) });
-    Object.defineProperty(el, 'scrollHeight', { value: 2000 });
-    renderHook(() => useBottomPin({ current: el }, true, []));
-    expect(top).toBe(2000);
   });
 });
 

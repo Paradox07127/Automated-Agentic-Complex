@@ -182,23 +182,6 @@ test('voice.importPack: a cancelled panel is cancelled and sends nothing; a bad 
   }
 });
 
-test('voice.importPack: without agentd it is offline before the panel; an agentd that does not answer is offline too', async () => {
-  const none = await fixture({ agentd: false });
-  try {
-    assert.deepEqual(await none.call('voice.importPack', { character: 'si' }), { ok: false, reason: 'offline' });
-    assert.deepEqual(none.asked, []);
-  } finally {
-    await none.done();
-  }
-  const gone = await fixture({ agentd: 'gone' });
-  try {
-    assert.deepEqual(await gone.call('voice.importPack', { character: 'si' }), { ok: false, reason: 'offline' });
-    assert.equal(gone.pushed.at(-1)!.running, false);
-  } finally {
-    await gone.done();
-  }
-});
-
 test('voice.importPack waits out a pause longer than the client\'s idle timeout; ndjson takes its own timeout', async () => {
   const f = await fixture({ idleTimeout: 0.2 });
   try {

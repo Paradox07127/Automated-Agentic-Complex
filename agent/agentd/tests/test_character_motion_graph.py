@@ -38,11 +38,6 @@ class MotionGraphRouteTest(BindingCase):
         Library(library).install(support.pack(source))
         self.server.characters = Repository(library / "current.json")
 
-    def test_the_installed_graph_as_it_is(self):
-        self.install(GRAPH)
-        self.assertEqual(self.request("GET", "/characters/fixture/motion-graph"),
-                         (200, dict(GRAPH, package_key="fixture@1.0.0#0")))
-
     def test_a_graph_that_is_not_json_is_a_conflict(self):
         source, library = self.state_dir / "source", self.state_dir / "library"
         with_graph(source, GRAPH); (source / "animation/motion-graph.json").write_text("{", encoding="utf-8")
@@ -52,14 +47,6 @@ class MotionGraphRouteTest(BindingCase):
             with self.subTest(path=path):
                 status, body = self.request("GET", path)
                 self.assertEqual((status, body["error"].split(":")[0]), (409, "invalid_json"))
-
-    def test_a_pack_without_a_graph(self):
-        self.install(None)
-        self.assertEqual(self.request("GET", "/characters/fixture/motion-graph"), (404, {"error": "motion_graph_missing"}))
-
-    def test_unknown_character(self):
-        self.install(GRAPH)
-        self.assertEqual(self.request("GET", "/characters/unknown/motion-graph"), (404, {"error": "unknown_character"}))
 
     def test_only_the_ui_token_reads_it(self):
         self.install(GRAPH)

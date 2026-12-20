@@ -1,9 +1,9 @@
 // The headless e2e gate: the main process's
 // supervision without a window over app/Tests/Fixtures/HeadlessE2E — agentd from this checkout through
-// agentd_e2e_launcher.py, the fake TTS, and mock_host.py as the import's validating host and, in the renderer scenarios, as the
+// agentd_e2e_launcher.py and mock_host.py as the
 // renderer the main process supervises over C3. Skipped unless AAC_ELECTRON_E2E=1.
 import assert from 'node:assert/strict';
-import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { createServer, type Server } from 'node:net';
@@ -70,10 +70,6 @@ const HELPER = helperExecutable(resolve(REPO, 'app'));
 const REAL_HELPER = existsSync(HELPER) ? false : `no ac-helper.exe at ${HELPER}; app\\helpers\\windows\\build.bat builds it`;
 /** agentd launches, imports and starts its stores before it answers ready. */
 const START_TIMEOUT = 30;
-
-
-/** Polls `ok` every 0.1 s until it holds or `seconds` pass; returns its last answer. */
-
 /** The one display of the placement scenario, its id the one mock_host.py reports. */
 const SCREEN: ScreenInfo = { id: 7, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 70, w: 1440, h: 805 } };
 
@@ -114,18 +110,13 @@ class Stack {
   readonly avatarStates: string[] = [];
   /** index.ts's agentd status hook beside the states. */
   private onAgentd: ((s: ChildState) => void) | undefined;
-  private tts: ChildProcess | undefined;
 
   /** `catalog` goes into config.json as `character_catalog`, `config` over the rest. */
-  async init(options: { catalog?: string; config?: Record<string, unknown> } = {}): Promise<this> {
+  init(options: { catalog?: string; config?: Record<string, unknown> } = {}): void {
     mkdirSync(join(this.support, 'run'), { recursive: true });
     process.env.E2E_AGENTD_FAULTS = join(this.dir, 'agentd-faults.json');
     // Without a catalog agentd reads the agentd test library, whose ids the tests use.
     process.env.AGENTD_DEV_CATALOG = join(REPO, 'agent/agentd/tests/fixtures/characters/current.json');
-    this.tts = spawn(this.python, ['-I', join(FIXTURES, 'fake_tts.py'), '--port-file', join(this.dir, 'tts.port'),
-      '--log', join(this.dir, 'tts.jsonl')], { stdio: 'ignore' });
-    const portFile = join(this.dir, 'tts.port');
-    assert.ok(await until(5, () => existsSync(portFile) && readFileSync(portFile, 'utf8').trim() !== ''), 'fake_tts.py wrote no port');
     // mock_host.py is not executable in the checkout.
     writeFileSync(this.mockHost, `#!/bin/sh\nexec '${this.python}' -I '${FIXTURES}/mock_host.py' "$@"\n`);
     chmodSync(this.mockHost, 0o700);
@@ -133,7 +124,6 @@ class Stack {
       avatar_app: join(this.dir, 'Avatar.app'), characters: [{ id: 'aster', name: '示例甲', avatar_app: join(this.dir, 'Avatar.app') }],
       avatar_executable: this.mockHost, agentd_dir: join(REPO, 'agent/agentd'),
       python: this.python, agentd_port: this.port, support_dir: this.support, agentd_state_dir: this.stateDir,
-      services: { tts: { mode: 'url', url: `http://127.0.0.1:${readFileSync(portFile, 'utf8').trim()}` } },
       share_page_text: false, share_window_text: false, share_screenshots: false, voice_hotkey: '', hotkey_quick_input: '',
       onboarding_done: true, plugins: { screen_awareness: false },
       ...(options.catalog ? { character_catalog: options.catalog } : {}),
@@ -156,7 +146,6 @@ class Stack {
     });
     // The renderer is not launched here: it stays stopped unless a component or the library is missing.
     this.renderer = rendererPreflight(this.config) ?? { kind: 'stopped' };
-    return this;
   }
 
   /** Faults for agentd_e2e_launcher.py, keyed by launch number or "*"; written before `start()`. */
@@ -276,8 +265,7 @@ class Stack {
     this.looks?.stop();
     this.link?.stop();
     await this.supervisor?.stop();
-    this.tts?.kill('SIGKILL');
-    for (const script of ['agentd_e2e_launcher.py', 'mock_host.py', 'fake_tts.py']) {
+    for (const script of ['agentd_e2e_launcher.py', 'mock_host.py']) {
       try { execFileSync('/usr/bin/pkill', ['-9', '-f', `${script}.*${this.dir}`]); } catch { /* none left */ }
     }
     delete process.env.E2E_AGENTD_FAULTS;
@@ -292,7 +280,7 @@ function e2e(name: string, seconds: number, body: (stack: Stack) => Promise<void
   test(name, { skip: SKIP || (process.platform === 'win32' && options.windows) || false, timeout: seconds * 1000 }, async () => {
     const stack = new Stack();
     try {
-      await stack.init({ config: options.config });
+      stack.init({ config: options.config });
       await body(stack);
     } finally {
       await stack.stop();
@@ -320,18 +308,14 @@ test('the shell starts in the display language config.json names: its first erro
   }
 });
 
-e2e('agentd starts as the configured character and answers ready; the renderer stays stopped', 120, async (stack) => {
+e2e('[recovery] agentd starts as the configured character and rebinds the same port after kill -9', 120, async (stack) => {
   stack.start();
   assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
   assert.equal((await health(stack.port)).kind, 'ready');
   assert.equal(await stack.character(), 'aster');
   assert.deepEqual(stack.stateTexts(), ['stopped', 'running']);
   assert.equal(stack.hostLaunches, 0);
-});
 
-e2e('after kill -9 the replacement binds the same port; the dead pid is not taken for a foreign holder', 120, async (stack) => {
-  stack.start();
-  assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
   const old = stack.supervisor.pid!;
   process.kill(old, 'SIGKILL');
   assert.ok(await until(15, () => (stack.supervisor.pid ?? old) !== old), `agentd not running again within 15 s: ${stack.states}`);
@@ -356,32 +340,24 @@ e2e('a port held by another process is checked again and agentd starts once it i
   assert.equal(stack.agentdLaunches, 1);
 });
 
-e2e('the renderer starts beside agentd and says hello over C3; the loading panel closes and the tray shows it', 120, async (stack) => {
-  stack.start();
-  await stack.superviseRenderer();
-  assert.ok(await until(15, () => stack.link!.connected), `no hello: ${stack.avatarStates}`);
-  assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
-  assert.ok(await until(5, () => stack.avatar!.loading.kind === 'hidden'), JSON.stringify(stack.avatar!.loading));
-  assert.equal(stack.link!.currentCharacter, 'aster');
-  assert.deepEqual(stack.stateTexts(), ['running', 'running']);
-  assert.equal(stack.hostLaunches, 1);
-}, { windows: MOCK_RENDERER });
-
 e2e('a killed renderer is relaunched and says hello again', 120, async (stack) => {
   stack.start();
   await stack.superviseRenderer();
   assert.ok(await until(15, () => stack.link!.connected), `no hello: ${stack.avatarStates}`);
+  assert.ok(await until(5, () => stack.avatar!.loading.kind === 'hidden'), JSON.stringify(stack.avatar!.loading));
+  assert.equal(stack.link!.currentCharacter, 'aster');
   const first = stack.link!.hello!.pid;
   process.kill(first, 'SIGKILL');
   assert.ok(await until(15, () => stack.link!.connected && stack.link!.hello!.pid !== first), `no second hello: ${stack.avatarStates}`);
   assert.equal(stack.hostLaunches, 2);
 }, { windows: MOCK_RENDERER });
 
-e2e('quit: stopping sends C3 quit first and the renderer exits on it, before agentd stops', 120, async (stack) => {
+e2e('[shutdown] quit stops the renderer before agentd', 120, async (stack) => {
   stack.start();
   await stack.superviseRenderer();
   assert.ok(await until(15, () => stack.link!.connected), `no hello: ${stack.avatarStates}`);
   assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
+  assert.deepEqual(stack.stateTexts(), ['running', 'running']);
   const pid = stack.link!.hello!.pid;
   await stack.avatar!.stop();
   assert.deepEqual(stack.stateTexts(), ['stopped', 'running']);
@@ -643,28 +619,7 @@ function hookPost(port: number, token: string, path: string, json: unknown): Pro
   });
 }
 
-e2e('a fact agentd stores with redaction markers reads them in the display language through the bridge; zh-Hans gets the data as stored', 120, async (stack) => {
-  stack.start();
-  assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
-  const ctx = { surface: 'main', routes, agentd: new AgentdClient(stack.runtimePath) } as unknown as OpsContext;
-  const ops = new Map(Object.entries(agentdOps(ctx)));
-  const bridge = async (...args: unknown[]) => await handle('main', { mainFrame: true, origin: ORIGIN }, { op: 'agentd.request', args }, ops,
-    new PageSession(() => {}));
-  const stored = await bridge('POST', '/memory/facts', { text: '同事的邮箱是 [已遮蔽:邮箱]，令牌 [凭据已遮蔽]', kind: 'fact' });
-  assert.equal((stored as { value: { status: number } }).value.status, 201, JSON.stringify(stored));
-  const fact = async () => JSON.stringify((await bridge('GET', '/memory') as { value: { body: unknown } }).value.body).match(/同事的邮箱是[^"]*/)?.[0];
-  try {
-    assert.equal(await fact(), '同事的邮箱是 [已遮蔽:邮箱]，令牌 [凭据已遮蔽]');
-    await i18n.changeLanguage('en');
-    assert.equal(await fact(), '同事的邮箱是 [hidden: email]，令牌 [hidden: credential]');
-    await i18n.changeLanguage('ja');
-    assert.equal(await fact(), '同事的邮箱是 [非表示:メール]，令牌 [非表示:認証情報]');
-  } finally {
-    await i18n.changeLanguage('zh-Hans');
-  }
-});
-
-e2e('approval: a Claude PermissionRequest is pending in GET /approvals through the bridge, decided through it, answered to the hook as allow and no longer pending', 120, async (stack) => {
+e2e('[approval] a Claude PermissionRequest is pending in GET /approvals through the bridge, decided through it, answered to the hook as allow and no longer pending', 120, async (stack) => {
   stack.start();
   assert.ok(await stack.waitRunning(), `agentd not running: ${stack.states}`);
   const ctx = { surface: 'main', routes, agentd: new AgentdClient(stack.runtimePath) } as unknown as OpsContext;
@@ -696,13 +651,13 @@ e2e('approval: a Claude PermissionRequest is pending in GET /approvals through t
 }, { config: { plugins: { coding_sessions: true } } });
 
 // Windows only, as above: the four processes of a Windows run (this one as the shell) in one go.
-if (process.platform === 'win32') test('Windows: agentd, the real efw.exe and the real ac-helper.exe run and connect together, and none is left after the stop',
+if (process.platform === 'win32') test('[shutdown] Windows: agentd, the real efw.exe and the real ac-helper.exe run and connect together, and none is left after the stop',
   { skip: SKIP || REAL_SWITCH_LIBRARY || (FULL_LIBRARY ? false : `no complete library at AAC_EFW_LIBRARY_FULL (${EFW_LIBRARY_FULL || 'unset'})`)
     || REAL_HELPER, timeout: 180_000 }, async () => {
     const stack = new Stack();
     // As a packaged run: agentd and efw both take the character from the library; the agentd test library has no character efw draws,
     // and agentd checks every file a character.json inventory lists, which only the complete library has.
-    await stack.init({ catalog: EFW_LIBRARY_FULL, config: { avatar_executable: EFW } });
+    stack.init({ catalog: EFW_LIBRARY_FULL, config: { avatar_executable: EFW } });
     const character = stack.config.character;
     const support = stack.support, states: string[] = [], helperStates: string[] = [];
     const link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { version: 'e2e' },
@@ -749,7 +704,7 @@ if (process.platform === 'win32') test('Windows: the switch sends the real efw.e
     // agentd checks every file a character.json inventory lists: it reads the complete library too (--character-catalog); the
     // two-character library leaves them out, so without the complete one agentd reads its test library (AGENTD_DEV_CATALOG), which
     // has the same ids, and only the renderer reads the two-character library.
-    await stack.init({ ...(FULL_LIBRARY ? { catalog: SWITCH_LIBRARY } : {}), config: { avatar_executable: EFW } });
+    stack.init({ ...(FULL_LIBRARY ? { catalog: SWITCH_LIBRARY } : {}), config: { avatar_executable: EFW } });
     t.diagnostic(FULL_LIBRARY ? `agentd library: ${SWITCH_LIBRARY} (--character-catalog), the renderer's too`
       : `agentd library: the agentd test library (AGENTD_DEV_CATALOG), no complete library at AAC_EFW_LIBRARY_FULL (${EFW_LIBRARY_FULL || 'unset'}); `
         + `the renderer's: ${SWITCH_LIBRARY}`);

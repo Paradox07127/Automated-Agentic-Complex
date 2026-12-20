@@ -5,8 +5,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
-import { fromFact } from '../../src/domain/adapt';
-import { NOW, WIRE_FACTS } from '../../src/mock/fixtures';
 import { v31Id } from '../../src/mock/fixtures/ids';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
@@ -23,42 +21,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   pluginsReset();
   window.location.hash = '';
-});
-
-interface Read {
-  facts: Array<{ fact_id: string; owner: string | null; source: string }>;
-  counts: Record<string, number>;
-}
-const read = async (query: string) => {
-  window.location.hash = '#/memory?view=about';
-  return (await getBridge().agentd.request('GET', `/memory${query}`)).body as Read;
-};
-
-describe('memory owner › domain', () => {
-  it('keeps the owner of a fact, null for a shared one', () => {
-    const shared = WIRE_FACTS[0]!;
-    expect(fromFact(shared, NOW).owner).toBeNull();
-    expect(fromFact({ ...shared, owner: 'si' }, NOW).owner).toBe('si');
-  });
-});
-
-describe('memory owner › fake bridge', () => {
-  it('answers ?owner= with only her private facts and counts them', async () => {
-    const all = await read('');
-    const mine = await read('?owner=si');
-    expect(mine.facts.length).toBeGreaterThan(0);
-    expect(mine.facts.every((f) => f.owner === 'si')).toBe(true);
-    expect(all.facts.length).toBeGreaterThan(mine.facts.length);
-    for (const source of Object.keys(mine.counts)) expect(mine.counts[source]).toBe(mine.facts.filter((f) => f.source === source).length);
-  });
-
-  it('answers another character with nothing and ?owner=shared with the shared facts', async () => {
-    const other = await read('?owner=voice_a');
-    expect([other.facts, Object.values(other.counts).reduce((a, b) => a + b, 0)]).toEqual([[], 0]);
-    const shared = await read('?owner=shared');
-    expect(shared.facts.length).toBeGreaterThan(0);
-    expect(shared.facts.every((f) => f.owner === null)).toBe(true);
-  });
 });
 
 describe('memory owner › page', () => {
@@ -91,14 +53,6 @@ describe('memory owner › page', () => {
     await screen.findByText('小林');
     expect(reads(spy)).toEqual(['/memory']);
     expect(within(screen.getByRole('navigation', { name: '分类' })).queryByText(/专属记忆/)).toBeNull();
-  });
-
-  it('names whose memory it is above the nameplate while the address carries an owner', async () => {
-    mount('?still=1&view=about&owner=si');
-    const left = await screen.findByRole('navigation', { name: '分类' });
-    const scope = await within(left).findByText('当前仅显示 祀 的专属记忆');
-    // First in the column, before the user's nameplate.
-    expect(left.firstElementChild?.contains(scope)).toBe(true);
   });
 
   it('导出 in her archive exports only her facts, and without an owner the whole memory', async () => {

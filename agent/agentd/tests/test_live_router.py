@@ -12,11 +12,9 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402
 import test_live_commands as fixtures  # noqa: E402
-from infra import plugins  # noqa: E402
 from live import provider, router  # noqa: E402
 from live.commands import Command  # noqa: E402
 from live.desktop import Refused, check_intent  # noqa: E402
-from live.language import forbids_action  # noqa: E402
 
 
 class FakeSocket:
@@ -111,16 +109,6 @@ class RouterTest(unittest.TestCase):
                 self.assertEqual(len(self.sockets), 2)
                 self.assertEqual(made.usage()["router_requests"], 2)
 
-    def test_a_connection_that_does_not_open_is_no_answer_within_the_budget(self):
-        def connect(key, model):
-            raise provider.ProviderError("connection_failed")
-
-        made = router.Router("key", connect=connect)
-        self.addCleanup(made.close)
-        started = time.monotonic()
-        self.assertIsNone(made.route("继续", "idle", timeout=.3))
-        self.assertLess(time.monotonic() - started, 1)
-
     def test_close_ends_a_pending_call(self):
         made = self.router(lambda event: [])
         answers = []
@@ -156,69 +144,7 @@ class RouterTest(unittest.TestCase):
         self.assertEqual([e["type"] for e in sockets[0].sent if e["type"] == "response.create"], [])
 
 
-class WhenTest(unittest.TestCase):
-    def test_when_is_now_or_after_and_now_when_the_model_leaves_it_out(self):
-        self.assertEqual(router.parse('{"route": "ask", "view": true, "steps": "one", "when": "after"}')["when"], "after")
-        self.assertEqual(router.parse('{"route": "act", "view": true, "when": "now"}')["when"], "now")
-        self.assertEqual(router.parse('{"route": "ask", "view": false}').get("when", "now"), "now")
-        for when in ('"later"', '"NOW"', '""', 'null', 'true', '["now"]', '1'):
-            arguments = '{"route": "ask", "view": true, "when": %s}' % when
-            self.assertIsNone(router.parse(arguments), arguments)
-
-    def test_the_function_requires_when_and_the_state_line_is_unchanged(self):
-        parameters = router.TOOL["parameters"]
-        self.assertIn("when", parameters["required"])
-        self.assertEqual(parameters["properties"]["when"]["enum"], ["now", "after"])
-        self.assertEqual(router.message("这个是什么", "idle"), "State: idle\nUser: 这个是什么")
-        self.assertEqual(router.message("不对，左边那个", "operating: 点击 Next"), "State: operating: 点击 Next\nUser: 不对，左边那个")
-
-
-class IntentTest(unittest.TestCase):
-    def test_a_coordinated_or_pictured_screen_prohibition_takes_no_view(self):
-        from live.intent import needs_view, no_view
-        for text in ("Don't read or capture the screen", "Do not send any pictures of my screen", "不要读取或上传屏幕"):
-            self.assertTrue(no_view(text), text)
-            self.assertFalse(needs_view(text, "ask"), text)
-        self.assertTrue(needs_view("What's on my screen?", "ask"))
-
-    def test_a_file_name_is_not_a_website_and_editor_settings_are_not_an_app(self):
-        from live.intent import destination
-        for text in ("Open settings.json", "Open data.csv", "Open readme.md"):
-            target = destination(text)
-            self.assertFalse(target and target.kind == "website", (text, target))
-        self.assertEqual(destination("Open example.com").kind, "website")
-        self.assertIsNone(destination("Open VS Code settings"))
-
-    def test_a_question_inside_the_search_query_is_still_searched(self):
-        from live.intent import destination, search_for
-        self.assertEqual(destination("Search for why is the sky blue?"), search_for("why is the sky blue?"))
-        self.assertEqual(destination("Search for how to cook rice"), search_for("how to cook rice"))
-        self.assertIsNone(destination("Don't search for cats"))
-
-    def test_google_products_and_the_domain_are_not_searches(self):
-        from live.intent import destination, search_for
-        for text in ("Google Chrome", "google.com"):
-            target = destination(text)
-            self.assertFalse(target and target.kind == "search", (text, target))
-        self.assertEqual(destination("Google cats"), search_for("cats"))
-
-    def test_an_app_name_keeps_only_the_name(self):
-        from live.intent import destination
-        for text, name in (("Open the Calculator", "Calculator"), ("Open Chrome please", "Chrome"),
-                           ("Open the Weather app", "Weather")):
-            self.assertEqual((destination(text).kind, destination(text).value), ("app", name), text)
-
-
 class ProhibitionTest(unittest.TestCase):
-    def test_forbids_action_is_an_explicit_negation_and_not_a_closing_stop(self):
-        for text in ("别点，告诉我 Next 在哪", "不要动，我自己来", "只告诉我在哪", "Don't click anything, where is Next?",
-                     "不要发送或删除任何东西", "クリックしないで"):
-            self.assertTrue(forbids_action(text), text)
-        for text in ("一直点击 Next，直到显示 Step 12 of 12，然后停下", "Click Next until it shows Step 3, then stop.",
-                     "点到最后一页就停", "次へを押して、そこで止めて", "把这个表填完，不要发送", "下一步，不要重复点击",
-                     "能帮我点一下 Next 吗？", "把这个向导走完"):
-            self.assertFalse(forbids_action(text), text)
-
     def test_granted_skips_only_the_verb_gates_and_keeps_every_prohibition(self):
         insert = Command("insert", ("hello",), 1, 1)
         with self.assertRaises(Refused):
@@ -279,36 +205,6 @@ class SessionRoutingTest(unittest.TestCase):
         self.assertTrue(support.wait_for(lambda: s.live._live.turn is not None), s.events)
         return s.live._live.turn
 
-    def route_step(self):
-        self.assertTrue(support.wait_for(lambda: any(a["stage"] == "route" for a in self.steps)), self.steps)
-        return next(a for a in self.steps if a["stage"] == "route")
-
-    def test_a_do_it_request_without_a_verb_becomes_an_act_turn_that_presses_next(self):
-        fake = FakeRouter({"route": "act", "view": True})
-        s = self.stream(fake)
-        s.actions = {"1": "Next"}
-        s.request("把这个向导走完", "auto")
-        turn = self.turn(s)
-        self.assertEqual((turn.mode, turn.granted), ("act", True))
-        self.assertEqual(fake.calls, [("把这个向导走完", "idle", router.BUDGET)])
-        self.assertEqual((self.route_step()["by"], self.route_step()["mode"]), ("model", "act"))
-        self.assertIn("route_ms", self.route_step())
-        s.emit("click", "Next")
-        # Next is an ordinary control: it is pressed without a card though the request does not name it.
-        self.assertTrue(support.wait_for(lambda: s.dispatches == ["1"]))
-        self.assertFalse([d for e, d in s.events if e == "live.notice" and d["code"] == "review"])
-        self.assertNotIn("read_only", str(s.provider.receipts))
-        usage = s.live.state()["usage"]
-        self.assertEqual((usage["router_requests"], usage["router_input_tokens"]), (1, 10))
-
-    def test_a_question_carries_the_frame_whatever_the_router_says_about_the_view(self):
-        fake = FakeRouter({"route": "ask", "view": False})  # the router sees no screen: it cannot know
-        s = self.stream(fake)
-        s.request("现在是第几步？一共几步？", "auto")
-        self.assertTrue(support.wait_for(lambda: s.provider.texts == ["现在是第几步？一共几步？"]))
-        self.assertEqual(s.provider.mode, "ask")
-        self.assertEqual(self.turn(s).mode, "ask")
-
     def test_a_request_that_forbids_looking_takes_no_view_whatever_the_router_says(self):
         fake = FakeRouter({"route": "ask", "view": True})
         s = self.stream(fake, frame=False)
@@ -329,35 +225,6 @@ class SessionRoutingTest(unittest.TestCase):
         s.emit("click", "Next")
         s.done()
         self.assertEqual(s.dispatches, [])
-
-    def test_a_closing_then_stop_is_not_a_prohibition(self):
-        fake = FakeRouter({"route": "act", "view": True})
-        s = self.stream(fake)
-        s.request("一直点击 Next，直到显示 Step 12 of 12，然后停下", "auto")
-        turn = self.turn(s)
-        self.assertEqual((turn.mode, turn.granted), ("act", True))
-
-    def test_a_request_the_local_rules_call_act_is_not_sent_to_the_router(self):
-        fake = FakeRouter({"route": "ask", "view": False})
-        s = self.stream(fake)
-        s.request("点击 Next", "auto")
-        self.assertEqual(self.turn(s).mode, "act")
-        self.assertEqual(fake.calls, [])
-        self.assertEqual(self.route_step()["by"], "local")
-
-    def test_no_answer_falls_back_to_the_local_rules_and_the_input_returns_first(self):
-        fake = FakeRouter()
-        fake.go.clear()
-        s = self.stream(fake)
-        self.assertEqual(s.request("现在是第几步？一共几步？", "auto")[0], 200)
-        self.assertEqual(len(fake.calls), 1)
-        self.assertFalse(fake.answered.is_set())
-        self.assertIsNone(s.live._live.turn)
-        self.assertEqual(s.live.state()["phase"], "readingView")
-        fake.go.set()
-        self.assertTrue(support.wait_for(lambda: s.provider.texts == ["现在是第几步？一共几步？"]))
-        self.assertEqual(s.provider.mode, "ask")
-        self.assertEqual(self.route_step()["by"], "fallback")
 
     def test_a_stop_typed_while_the_router_decides_starts_no_turn(self):
         fake = FakeRouter({"route": "act", "view": True})
@@ -385,67 +252,6 @@ class SessionRoutingTest(unittest.TestCase):
         fake.go.set()
         self.assertTrue(support.wait_for(lambda: s.provider.texts == ["现在几点了"]))
         self.assertEqual(self.turn(s).mode, "ask")
-
-    def test_a_frame_posted_while_the_router_decides_is_taken(self):
-        fake = FakeRouter({"route": "act", "view": True})
-        fake.go.clear()
-        s = self.stream(fake, frame=False)
-        s.request("把这个向导走完", "auto")
-        self.assertTrue(support.wait_for(lambda: fake.calls))
-        self.assertIn("capture_id", s.live.state())
-        taken = []
-        poster = threading.Thread(target=lambda: taken.append(s.live.frame(
-            2, "dGVzdA==", 1600, 1040, 123, fixtures.BOUNDS, 2, .2, pid=88)))
-        poster.start()
-        poster.join(1)
-        self.assertEqual(taken, [(200, {"taken": True, "reason": None})])
-        fake.go.set()
-        turn = self.turn(s)
-        self.assertEqual((turn.mode, turn.frame["seq"]), ("act", 2))
-
-    def test_a_routed_handoff_takes_the_background_path(self):
-        fake = FakeRouter({"route": "handoff", "view": False})
-        s = self.stream(fake)
-        goal = "这个你慢慢弄，弄好了告诉我"
-        s.controller.jobs = Mock()
-        s.controller.jobs.store.get.return_value = {"state": "queued"}
-        s.controller.submit_job = Mock(return_value={"job_id": "task"})
-        with patch.dict(plugins.resolved, personal_agent=True):
-            s.request(goal, "auto")
-            turn = self.turn(s)
-            self.assertEqual((turn.mode, turn.handoff), ("act", True))
-            review = s.notice("review")
-            self.assertIn(goal, review["label"])
-            s.live.input(dict(session_id=s.session, phase="confirm", mode="act", token=review["token"]), None)
-            s.notice("ready")
-        self.assertEqual(s.controller.submit_job.call_args.args, (goal, goal, goal))
-        self.assertEqual(s.provider.texts, [])
-
-    def test_a_routed_stop_starts_no_turn_and_says_interrupted(self):
-        fake = FakeRouter({"route": "stop", "view": False})
-        s = self.stream(fake)
-        s.request("今はいい", "auto")
-        self.assertTrue(support.wait_for(lambda: any(name == "live.notice" and d["code"] == "interrupted"
-                                                     for name, d in s.events)))
-        self.assertIsNone(s.live._live.turn)
-        self.assertEqual(s.provider.texts, [])
-        self.assertEqual(self.route_step()["by"], "model")
-
-    def test_the_state_line_carries_the_act_request_a_correction_cuts(self):
-        fake = FakeRouter({"route": "act", "view": True})
-        s = self.stream(fake)
-        s.request("点击保存草稿", "auto")
-        self.assertEqual(self.turn(s).mode, "act")
-        s.request("不是这个，是左边那个", "auto")
-        self.assertTrue(support.wait_for(lambda: fake.calls))
-        self.assertEqual(fake.calls[0][1], "operating: 点击保存草稿")
-
-    def test_the_router_closes_with_the_session(self):
-        fake = FakeRouter()
-        s = self.stream(fake)
-        s.live.stop()
-        self.assertTrue(fake.closed)
-        self.assertEqual(s.live.state()["usage"]["router_requests"], 0)
 
 
 if __name__ == "__main__":

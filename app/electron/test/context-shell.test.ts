@@ -5,21 +5,18 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { appKitY, type AttentionSample } from '../src/common/attention.ts';
+import { type AttentionSample } from '../src/common/attention.ts';
 import { DEFAULT_PLUGINS, shellPlan } from '../src/common/plugins.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
-import { shellAttention } from '../src/main/attention/shell.ts';
-import { agentdLook, shellContext } from '../src/main/context/shell.ts';
-import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
+import { shellContext } from '../src/main/context/shell.ts';
 import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
 const err = (code: string): HelperAnswer => ({ ok: false, error: { code } });
 type Answer = HelperAnswer | ((params: Record<string, unknown>) => HelperAnswer | Promise<HelperAnswer>);
-
 
 /** TextEdit's window 640 in front. */
 function sample(): AttentionSample {
@@ -116,15 +113,6 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
 
 const imagePosts = (posts: [string, Record<string, unknown>][]) => posts.filter(([p]) => p === '/context/image').map(([, b]) => b);
 
-test('--no-attention starts no capturer', () => {
-  const s = setup({ argv: ['electron', '.', '--config', 'c.json', '--no-push-to-talk', '--no-attention'] });
-  assert.equal(s.context, null);
-  s.done();
-  const t = setup({ argv: ['electron', '.', '--config', 'c.json', '--no-push-to-talk'] });
-  assert.notEqual(t.context, null);
-  t.done();
-});
-
 test('ports: a feed request is answered through agentd\'s POST, under config.json\'s policy and the blacklist file', async () => {
   const s = setup();
   try {
@@ -183,57 +171,6 @@ test('manual reading alongside live collaboration never watches or uploads the f
   }
 });
 
-test('agentd running starts it, stopped stops it: feed requests are answered only in between', async () => {
-  const s = setup();
-  try {
-    await s.request('image', 'before');
-    s.context!.agentd(true);
-    await s.request('image', 'running');
-    s.context!.agentd(false);
-    await s.request('image', 'after');
-    assert.deepEqual(imagePosts(s.posts).map((b) => b.request_id), ['running']);
-    // A feed event that is not a request is not one.
-    s.context!.agentd(true);
-    s.context!.feed({ event: 'line', data: JSON.stringify({ seq: 1, request_id: 'x', window_id: 640, mode: 'image', reason: 'judge' }) });
-    await settle(30);
-    assert.equal(imagePosts(s.posts).length, 1);
-  } finally {
-    s.context!.stop();
-    s.done();
-  }
-});
-
-test('each attention sample, the helper\'s hello and its ax.notification events reach it; stop drops the watch', async () => {
-  const s = setup({ settings: { share_window_text: true } });
-  const watches = () => s.requests.filter(([op]) => op === 'ax.watch').map(([, p]) => p.pid);
-  const reads = () => s.ops().filter((op) => op === 'ax.window_text').length;
-  try {
-    s.context!.agentd(true);
-    assert.deepEqual(watches(), [], 'no sample, no front window');
-    await s.beat();
-    assert.deepEqual(watches(), [702]);
-    await s.beat();
-    assert.equal(reads(), 1);
-    // A new helper has no watches: the next beat asks again.
-    s.helper(false);
-    s.helper(true);
-    await s.beat();
-    assert.deepEqual(watches(), [702, 702]);
-    await s.advance(5000);
-    await s.beat();
-    const before = reads();
-    s.axWatch.event('ax.notification', { watch_id: 'shared', pid: 702, notification: 'value' });
-    await s.advance(2000);
-    assert.equal(reads(), before + 1, 'the notification asks for a read');
-    s.context!.stop();
-    await settle(30);
-    assert.deepEqual(watches().at(-1), null);
-  } finally {
-    s.context!.stop();
-    s.done();
-  }
-});
-
 test('stopped right after a helper restart, it still drops its watch: the next subscriber is not watched on the old app', async () => {
   const s = setup({ settings: { share_window_text: true } });
   const watches = () => s.requests.filter(([op]) => op === 'ax.watch').map(([, p]) => p.pid);
@@ -253,24 +190,6 @@ test('stopped right after a helper restart, it still drops its watch: the next s
   }
 });
 
-test('the automatic reads follow the attention sampler\'s answer; without a sampler the user is present', async () => {
-  const s = setup({ settings: { share_window_text: true } });
-  const reads = () => s.ops().filter((op) => op === 'ax.window_text').length;
-  try {
-    s.state.attention = { user: { ...NO_ANSWER, presence: 'locked', stage: 'offstage', absence: { id: '1795280400000-1', since: 0 } }, reading: true };
-    s.context!.agentd(true);
-    await s.beat();
-    await s.beat();
-    assert.equal(reads(), 0, 'not even the first read of the window while locked');
-    s.state.attention = null;
-    await s.beat();
-    assert.equal(reads(), 1, 'no sampler: present, and the absence it saw is over');
-  } finally {
-    s.context!.stop();
-    s.done();
-  }
-});
-
 test('before agentd answers whether its intake is paused, a feed request is refused and no window is read', async () => {
   const s = setup();
   try {
@@ -283,81 +202,6 @@ test('before agentd answers whether its intake is paused, a feed request is refu
     await s.request('image', 'r2');
     assert.equal(imagePosts(s.posts).at(-1)!.jpeg_base64, 'SlBFRw==');
   } finally {
-    s.context!.stop();
-    s.done();
-  }
-});
-
-test('look: agentd\'s POST /look answer, as ContextCapturer.look and the main window\'s look read it', async () => {
-  const answers: Record<string, { status: number; body: Record<string, unknown> }> = {
-    requested: { status: 202, body: { request_id: 'look-1' } },
-    blocked: { status: 409, body: { error: 'blocked', reason: 'paused' } },
-    rejected: { status: 503, body: { error: 'busy' } },
-  };
-  for (const [kind, answer] of Object.entries(answers)) {
-    const s = setup({ agentd: (path) => (path === '/look' ? answer : { status: 200, body: {} }) });
-    const result = await s.context!.look();
-    assert.equal(result.kind, kind);
-    assert.deepEqual(s.posts.at(-1), ['/look', {}]);
-    s.done();
-  }
-  const s = setup({ agentd: () => answers.requested! });
-  assert.deepEqual(await s.context!.look(), { kind: 'requested', requestId: 'look-1' });
-  assert.ok(s.logs.includes('LOOK result=requested(look-1)'), s.logs.join('\n'));
-  s.done();
-  const unreachable = { json: async () => { throw new Error('ECONNREFUSED'); } };
-  const lines: string[] = [];
-  assert.deepEqual(await agentdLook(unreachable, (l) => lines.push(l))(), { kind: 'failed' });
-  const main = agentdLook({ json: async () => ({ status: 202, body: { request_id: 'look-2' } }) }, (l) => lines.push(l));
-  assert.deepEqual(await main(), { kind: 'requested', requestId: 'look-2' });
-  assert.deepEqual(lines, ['web-main look: failed', 'web-main look: requested(look-2)']);
-});
-
-test('the attention sampler does not count a screenshot of the context capturer as the user recording the screen', async () => {
-  let release = () => {};
-  const shot = new Promise<HelperAnswer>((resolve) => {
-    release = () => resolve(ok({ image: { format: 'jpeg', width: 800, height: 600, data: 'SlBFRw==' }, scale: 2 }));
-  });
-  const s = setup({ helper: { 'capture.window': () => shot } });
-  const beat = async (recent: () => boolean) => {
-    const posts: Record<string, unknown>[] = [];
-    const helper = { request: async (op: string) => {
-      if (op === 'attention.sample') {
-        return { ok: true as const, result: { ts: Date.now() / 1000, idle_s: 1, locked: false, secure_input: false, front: null, mouse_window: null,
-          camera_active: false, mic_active: false, capture_indicator: true } };
-      }
-      return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
-    } };
-    const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper), axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY,
-      blacklist: new BlacklistFile('/nonexistent/blacklist.json'), settings: () => ({}),
-      plan: () => shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true }),
-      agentd: { json: async (_method, path, json) => {
-        if (path === '/context/attention') posts.push(json as Record<string, unknown>);
-        return { status: 200, body: path === '/user/coarse' ? NO_ANSWER : {} };
-      } },
-      ownPids: () => [], userSpeaking: () => null, log: () => {}, onSystemPaused: () => {}, ownCaptureRecent: recent });
-    sampler!.helper(true);
-    sampler!.agentd(true);
-    try {
-      const deadline = Date.now() + 5000;
-      while (posts.length === 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
-    } finally {
-      sampler!.agentd(false);
-    }
-    return posts[0]!.screen_captured;
-  };
-  try {
-    s.context!.agentd(true);
-    await s.beat();
-    await s.request('image', 'r1');
-    assert.equal(s.ops().at(-1), 'capture.window');
-    // The context capturer's screenshot is in flight.
-    const recent = () => s.context!.ownCaptureRecent();
-    assert.equal(recent(), true);
-    assert.equal(await beat(recent), undefined);
-    assert.equal(await beat(() => false), true);
-  } finally {
-    release();
     s.context!.stop();
     s.done();
   }

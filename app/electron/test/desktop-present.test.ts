@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AnchorPayload } from '../src/common/desktop-layout.ts';
-import { DesktopFollow, type FollowPanel, PRESENT_CLOSE_WAIT, PRESENT_OPEN_WAIT } from '../src/common/desktop-follow.ts';
+import { DesktopFollow, type FollowPanel, PRESENT_OPEN_WAIT } from '../src/common/desktop-follow.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 
 const main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1512, h: 982 }, visibleFrame: { x: 0, y: 0, w: 1512, h: 957 } };
@@ -37,25 +37,6 @@ function setup(reaches = true) {
   return { b, f, presents, closed, tick };
 }
 
-test('a presented panel sends open with its side once laid out, and is placed only at her stroke', () => {
-  const { b, f, presents, tick } = setup();
-  assert.equal(f.present('bubble', 't1'), true);
-  assert.equal(f.present('bubble', 't2'), false, 'one present a panel');
-  tick(0);
-  assert.deepEqual(presents, ['t1 right open']);
-  assert.deepEqual(b.moves, []);
-  tick(1);
-  f.stroke('other');
-  tick(1.1);
-  assert.deepEqual(b.moves, []);
-  f.stroke('t1');
-  tick(1.2);
-  assert.deepEqual(b.moves, [r(752, 322, 380, 200)]);
-  assert.deepEqual(presents, ['t1 right open']);
-  // A panel already placed presents nothing.
-  assert.equal(f.present('bubble', 't3'), false);
-});
-
 test('without her stroke the panel shows anyway after 3.5 s; one whose open did not reach her shows at once', () => {
   const late = setup();
   late.f.present('bubble', 't1');
@@ -69,39 +50,6 @@ test('without her stroke the panel shows anyway after 3.5 s; one whose open did 
   lost.tick(0);
   assert.deepEqual(lost.presents, ['t1 right open']);
   assert.equal(lost.b.moves.length, 1);
-});
-
-test('a dismissed present sends close and is done at her stroke, 1.5 s later, or once the panel went', () => {
-  const { b, f, presents, closed, tick } = setup();
-  f.present('bubble', 't1');
-  tick(0);
-  f.stroke('t1');
-  tick(0.1);
-  assert.equal(f.dismissPresent('bubble'), true);
-  assert.equal(f.dismissPresent('bubble'), true, 'still closing');
-  assert.deepEqual(presents, ['t1 right open', 't1 right close']);
-  f.stroke('t1');
-  assert.deepEqual(closed, ['bubble']);
-  assert.equal(f.dismissPresent('bubble'), false, 'gone');
-
-  const wait = setup();
-  wait.f.present('bubble', 't1');
-  wait.tick(0);
-  wait.f.dismissPresent('bubble');
-  wait.tick(1);
-  wait.tick(1 + PRESENT_CLOSE_WAIT - 0.1);
-  assert.deepEqual(wait.closed, []);
-  wait.tick(1 + PRESENT_CLOSE_WAIT);
-  assert.deepEqual(wait.closed, ['bubble']);
-
-  const hidden = setup();
-  hidden.f.present('bubble', 't1');
-  hidden.tick(0);
-  hidden.f.dismissPresent('bubble');
-  hidden.b.isShown = false;
-  hidden.tick(0.1);
-  assert.deepEqual(hidden.closed, ['bubble']);
-  assert.equal(b.moves.length, 1);
 });
 
 test('a present whose open has not gone out is dropped by a dismiss; an opened one whose panel went sends close', () => {

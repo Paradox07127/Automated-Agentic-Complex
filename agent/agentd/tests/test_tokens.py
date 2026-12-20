@@ -76,4 +76,3 @@ class SecretPathTests(unittest.TestCase):
             with patch("infra.tokens.os.getuid", return_value=os.getuid() + 1):
                 with self.assertRaises(TokenError):
                     ensure_state_dir(state)
-

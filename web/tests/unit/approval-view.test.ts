@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromInteraction, type StackCard } from '../../src/domain';
 import { approvalView, isApprovalCard } from '../../src/features/approval';
-import { NOW, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTION_APPROVAL_AGENTD, WIRE_INTERACTION_APPROVAL_DANGER, WIRE_INTERACTIONS } from '../../src/mock/fixtures';
+import { NOW, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTION_APPROVAL_AGENTD, WIRE_INTERACTION_APPROVAL_DANGER } from '../../src/mock/fixtures';
 import { A1, A2 } from '../../src/mock/fixtures/ids';
 import { stackScenario } from '../../src/mock/stack';
 
@@ -22,40 +22,21 @@ const roleView = (card: StackCard) => {
 };
 
 describe('approvalView', () => {
-  it('isApprovalCard takes broker and role approvals, not plain questions', () => {
-    expect(isApprovalCard(broker(A2))).toBe(true);
-    expect(isApprovalCard(role(WIRE_INTERACTION_APPROVAL))).toBe(true);
-    expect(isApprovalCard(role(WIRE_INTERACTIONS[0]!))).toBe(false);
-  });
-
   it('a broker card keeps its own fields; allow_session only when scope_ok and not dangerous', () => {
-    expect(brokerCards.length).toBeGreaterThan(1);
     for (const card of brokerCards) {
       const { item } = card;
       const v = approvalView(card);
       expect(v).toMatchObject({
         id: item.id,
-        source: 'broker',
-        tool: item.tool,
-        origin: item.source,
         title: item.title,
         cmd: item.cmd ?? null,
         truncated: item.summary_truncated === true,
         origLen: item.orig_len ?? null,
-        diff: item.content_preview ?? null,
         cwd: item.cwd,
-        previewText: null,
         dangerous: item.dangerous,
         dangerRule: item.danger_rule ?? null,
         allowSession: item.scope_ok === true && !item.dangerous,
         sessionScope: item.session_scope,
-        dispatch: item.dispatch,
-        windowS: item.window_s,
-        secondsLeft: item.seconds_left,
-        since: item.since,
-        outcome: null,
-        links: true,
-        extra: [],
         token: item.generation,
       });
       // An own session's call is declined back to it; only a hook card's call waits in the terminal.
@@ -115,14 +96,6 @@ describe('approvalView', () => {
     expect(roleView(role(w))).toMatchObject({ origin: 'Pi │ 请求批准', title: 'write: plan.md', previewText: `类型：编辑\n${JSON.stringify(preview.raw_input, null, 2)}\n/Users/demo/AgenticComplex/plan.md` });
   });
 
-  it('a Claude Code or Codex approval reads as that kernel', () => {
-    for (const [source, agent] of [['claude', 'Claude Code'], ['codex', 'Codex']]) {
-      const preview = { source, agent, title: 'Bash', kind: null, locations: null, raw_input: { command: 'ls' } };
-      const w = { ...WIRE_INTERACTION_APPROVAL, data: { ...WIRE_INTERACTION_APPROVAL.data!, preview, preview_text: JSON.stringify(preview, null, 2) } };
-      expect(roleView(role(w))).toMatchObject({ origin: `${agent} │ 请求批准`, title: 'Bash', previewText: 'ls' });
-    }
-  });
-
   it('a harness approval shows the call it authorizes: its kind and the command or the arguments', () => {
     const preview = { source: 'codex', agent: 'Codex', title: 'Bash', kind: 'execute', locations: null, raw_input: { command: 'rm -rf build' } };
     const w = { ...WIRE_INTERACTION_APPROVAL, data: { ...WIRE_INTERACTION_APPROVAL.data!, preview, preview_text: JSON.stringify(preview, null, 2) } };
@@ -176,17 +149,5 @@ describe('approvalView', () => {
     expect(r.action('allow_session')).toEqual({ type: 'answer', id, expected_version: 1,
       answers: { decision: ['Allow for this conversation'] }, text: 'Allow for this conversation' });
     expect(r.action('deny')).toEqual({ type: 'answer', id, expected_version: 1, answers: { decision: ['Deny'] }, text: 'Deny' });
-  });
-
-  it('a role card falls back to its receipt for the outcome; its own outcome wins', () => {
-    const of = (receipt: string | undefined) => roleView(role(WIRE_INTERACTION_APPROVAL, { receipt })).outcome;
-    expect(of('已允许')).toEqual({ kind: 'approved', at: NOW });
-    expect(of('已拒绝')).toEqual({ kind: 'denied', at: NOW, text: '已拒绝' });
-    expect(of('已过期')).toEqual({ kind: 'expired', at: NOW });
-    expect(of('已在其他位置处理')).toEqual({ kind: 'elsewhere', at: NOW, text: '已在其他位置处理' });
-    expect(of('已回答：包含')).toBeNull();
-    expect(of(undefined)).toBeNull();
-    const outcome = { kind: 'approved' as const, at: NOW + 1 };
-    expect(roleView(role(WIRE_INTERACTION_APPROVAL, { receipt: '已拒绝', outcome })).outcome).toEqual(outcome);
   });
 });

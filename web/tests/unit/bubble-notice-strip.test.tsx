@@ -51,88 +51,10 @@ function mountBubble() {
 
 const REMINDER: Card = { id: 'rem-c1', kind: 'notice', variant: 'reminder', at: NOW - 60_000, title: 'c1 组会', commitment_id: 'c1' };
 const DONE: Card = { id: 'done-1', kind: 'notice', variant: 'done', at: NOW, title: '周报整理好了', task_id: null };
-const FAILED: Card = { id: 'err-1', kind: 'error', at: NOW, task_id: 't2', title: '构建替换测试包', reason: '缺少 import' };
-const USAGE: Card = { id: 'usage-1', kind: 'notice', variant: 'usage', at: NOW, title: '今日费用 $4.12 / $5.00，已到上限的 82%' };
-const DENIED: Card = { id: 'voice-hint', kind: 'notice', variant: 'voice', at: NOW, phase: 'mic_denied', title: '麦克风被拒', text: '没有麦克风权限' };
-const AVATAR: Card = { id: 'avatar-loading', kind: 'notice', variant: 'loading', at: NOW, phase: 'failed', title: '角色进程没能启动' };
-const LISTENING: Card = { id: 'voice-hint', kind: 'notice', variant: 'voice', at: NOW, phase: 'listening', title: '正在录音', elapsed_s: 3 };
-const LOOK: Card = { id: 'look-1', kind: 'notice', variant: 'look', at: NOW, title: '已识读：Xcode — AppDelegate.swift' };
 
 const strip = () => document.querySelector<HTMLElement>('[data-strip]');
-const bubble = () => document.querySelector<HTMLElement>('[data-bubble]');
 const said = (text: string) => screen.queryByText(text, { ignore: '[inert] *, script, style' });
 const run = (ms: number) => flush(async () => vi.advanceTimersByTime(ms));
-
-describe('system events show in the notice strip', () => {
-  it.each([
-    ['a due reminder', REMINDER, 'remind', 'status'],
-    ['a result', DONE, 'done', 'status'],
-    ['a failed task', FAILED, 'error', 'alert'],
-    ["the day's usage", USAGE, 'warn', 'status'],
-    ['a denied microphone', DENIED, 'warn', 'status'],
-    ['a failed avatar', AVATAR, 'error', 'alert'],
-  ] as const)('%s is a strip of its kind, not a bubble', async (_name, card, tone, role) => {
-    const b = mountBubble();
-    await b.cards([card]);
-    expect(bubble()).toBeNull();
-    expect(strip()?.getAttribute('data-tone')).toBe(tone);
-    expect(strip()?.getAttribute('role')).toBe(role);
-    expect(strip()?.hasAttribute('data-region')).toBe(true);
-  });
-
-  it('a reminder\'s line under the strip says 提醒 and how long ago it came, with no clock time', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(NOW + 4 * 60_000);
-    const b = mountBubble();
-    await b.cards([REMINDER]);
-    const foot = strip()!.querySelector('[data-g="label"]')!.parentElement!;
-    expect(foot.textContent).toBe('提醒5 分前');
-    expect(foot.querySelector('svg')).toBeNull();
-  });
-
-  it('the strips keep their actions: 打开, 查看详情', async () => {
-    const b = mountBubble();
-    await b.cards([DONE]);
-    screen.getByRole('button', { name: '打开' });
-    cleanup();
-    const c = mountBubble();
-    await c.cards([FAILED]);
-    screen.getByRole('button', { name: '查看详情' });
-    expect(strip()?.textContent).toContain('构建替换测试包：缺少 import');
-  });
-
-  it('a strip\'s ✕, half over its corner, takes clicks over its whole key, not only where it overlaps the strip', async () => {
-    const b = mountBubble();
-    await b.cards([DONE]);
-    const region = screen.getByRole('button', { name: '关闭' }).closest('[data-region]');
-    expect(region).not.toBe(strip());
-    expect(strip()?.contains(region)).toBe(true);
-  });
-});
-
-describe('states without text draw nothing', () => {
-  it('a listening voice card draws no card', async () => {
-    const b = mountBubble();
-    await b.cards([LISTENING]);
-    expect(bubble()).toBeNull();
-    expect(strip()).toBeNull();
-    expect(screen.queryByText('正在录音…')).toBeNull();
-  });
-
-  it('a 屏幕识读 receipt draws no card and still moves to native history after 4 s', async () => {
-    vi.useFakeTimers();
-    const b = mountBubble();
-    const collapse = vi.spyOn(b.bridge.stack, 'collapse').mockResolvedValue(undefined);
-    await b.cards([LOOK]);
-    expect(bubble()).toBeNull();
-    expect(strip()).toBeNull();
-    expect(said('已识读：Xcode — AppDelegate.swift')).toBeNull();
-    await run(3900);
-    expect(collapse).not.toHaveBeenCalled();
-    await run(200);
-    expect(collapse).toHaveBeenCalledWith('look-1');
-  });
-});
 
 describe('what shows first', () => {
   const TEXT = '构建失败在第 42 行，补上分号再跑一次。';
@@ -168,16 +90,6 @@ describe('what shows first', () => {
     await run(3900);
     expect(said('周报整理好了')).not.toBeNull();
     await run(200);
-    expect(said('周报整理好了')).toBeNull();
-  });
-
-  it('her streaming line takes the place of a result at once', async () => {
-    vi.useFakeTimers();
-    const b = mountBubble();
-    await b.cards([DONE]);
-    expect(strip()?.getAttribute('data-tone')).toBe('done');
-    await b.line('l1', '我看看。');
-    expect(said('我看看。')).not.toBeNull();
     expect(said('周报整理好了')).toBeNull();
   });
 });

@@ -19,7 +19,7 @@
 - `still=1`：页面布局（`src/shell/Layout.tsx`）给 `<html>` 加 `still` 类冻结动画；假桥的 feed 不推事件。
 - 主题默认跟随系统：`src/shell/useSystemTheme.ts` 读 `prefers-color-scheme` 和桥的外观事件，主窗口和桌面浮层都写 `<html data-theme>`。`theme=light|dark` 只给截图和调试用，优先于系统。
 - `demo=palette` 打开 ⌘K 搜索。
-- 每页在 `route.ts` 的 `demos` 里列出可截图的状态（名字和 URL 参数），smoke 测试逐个打开并截图。
+- 各页在 `route.ts` 的 `demos` 中声明可供预览的状态名称和 URL 参数。
 
 ## 界面规则
 
@@ -30,7 +30,7 @@
 - 面板直角、1px `line-subtle` 描边、不嵌套。阴影只给浮层（对话框、菜单、提示、下拉、桌面浮层），页内一律用描边。
 - `#FFF100`（`--ef-accent`）只做主按钮、页签选中和焦点环；每个视图最多 1 个黄色主按钮。按钮是胶囊形，其余面板直角。
 - 贴图：装饰贴图只写在 `:global(html[data-art])` 下，引用 `url('/art/common/<key>.png')`。`src/ui/CharacterArt.tsx` 在 app 带美术目录时给 `<html>` 加 `data-art`；没有美术的构建（包括公开版）显示 CSS 替身。要着色的单色贴图用 `mask` 加颜色令牌。
-- 游戏件贴图：白色模板在页面同源的 `game-ui/kit/` 下。`src/ui/kit/sprites.ts` 只在 app 里读 `kit.json`，读到对象就给 `<html>` 加 `data-kit`。只有 `src/ui/**` 能写 `html[data-kit]` 和 `/game-ui/kit/`（`check:boundary` 查），页面只经 ui 部件用贴图；没有贴图时部件用自己的 CSS 画法。
+- 游戏件贴图：白色模板在页面同源的 `game-ui/kit/` 下。`src/ui/kit/sprites.ts` 只在 app 里读 `kit.json`，读到对象就给 `<html>` 加 `data-kit`。只有 `src/ui/**` 能写 `html[data-kit]` 和 `/game-ui/kit/`，页面只经 ui 部件用贴图；没有贴图时部件用自己的 CSS 画法。
 
 ## 文字用量
 
@@ -48,11 +48,9 @@
 
 ## 检查
 
-- `check:copy`（`scripts/check-copy.mjs`）扫 `src/pages`、`src/features`、`src/surfaces`、`src/ui`、`src/charts` 里能上屏的字符串（字符串字面量、JSX 文字、CSS `content:`）和 protocol/i18n 的文字表（zh-Hans 按全部规则，en、ja 按与语言无关的规则），命中上面禁止上屏的内容就按 `文件:行` 列出并以 1 退出。`src/` 和 `app/electron/src/` 下的 `.ts`、`.tsx` 出现中文或日文字符串也判红；演示数据（`src/mock/`、`*.demos.ts(x)`）和要原样比对的中文（`UNMIGRATED` 清单，各写明原因）除外。随后 `scripts/i18n.mjs` 检查三种语言的键和占位一致、`resources.d.ts` 是最新的。
-- `tests/e2e/style-guard.spec.ts` 在亮、暗两种系统外观下打开每个页面的全部 demo 和桌面浮层，检查：可见中文不小于 12px、任何文字不小于 11px；页内元素没有投影（`role=dialog/menu/tooltip`、`[data-overlay]` 和浮层卡片除外；无模糊、无偏移的描边环和内描边不算）；每个视图用 accent 作背景的可见元素不超过 2 个，可见的黄色主按钮不超过 1 个。组件目录挂载页逐个组件打开，同一组件的 demo 并排，只查字号和投影。新浮层加 `data-overlay` 才能带阴影。失败信息逐条列出 `<页面>-<demo>: <规则> <元素>`。
-- `main.tsx` 把只读的路由清单挂在 `window.__EF_ROUTES__`（id、path、demos），smoke 测试从这里读各页的 demo。
-- `check:ui`（`scripts/check-ui.mjs`）按文件数 `src/pages`、`src/features`、`src/surfaces`、`src/shell`、`src/ui`、`src/charts` 里的界面偏差：带 className 或 style 的裸 `<button` 和 `role="button"`、px 字号、颜色字面量、px 间距和 px 圆角；任一计数和 `scripts/check-ui.baseline.json` 不同就失败，所以基线只降不升（`--write-baseline` 按现有代码重写基线）。测试和 demo 不计。
-- vitest 的持久转换缓存看不到新加进 `src/mock/index.ts` 的 `import.meta.glob` 的文件，所以 `vite.config.ts` 的 `mock-glob-cache-key` 插件把 `src/mock` 的文件列表加进这个文件的缓存键。
+- `npm run check` 核对三语资源的键、占位符和生成类型，再运行 TypeScript 检查。
+- `npm run e2e:smoke` 逐个打开含 `route.ts` 的页面，检查主内容可见、非空且无页面错误。设置 `EF_SHOTS=1` 可保存截图。
+- 单测使用 `tests/unit/dom.ts` 的 `isDisabled` 判断控件是否禁用，覆盖原生 `disabled` 与 `aria-disabled`。
 
 ## 目录
 
@@ -73,7 +71,7 @@ src/
   domain/   状态联合类型、实体类型和时间格式等
   mock/fixtures/  共享的 mock 数据
 tests/      unit/（vitest）  e2e/（Playwright）  fixtures/catalog/（只给测试的组件目录挂载页）
-scripts/    check-copy.mjs  i18n.mjs  check-boundary.mjs  check-ui.mjs  route-contract.ts
+scripts/    i18n.mjs  check-boundary.mjs  route-contract.ts
 ```
 
 ## 加页面
@@ -82,7 +80,7 @@ scripts/    check-copy.mjs  i18n.mjs  check-boundary.mjs  check-ui.mjs  route-co
 
 ## 组件目录
 
-设计系统和图表的展示不在应用里，没有对应页面。`tests/fixtures/catalog/` 是只给测试用的挂载页：`catalog.ts` 按名字把 `src/ui`、`src/ui/game`、`src/charts` 和 `src/features/*` 导出的 `<Name>` 与 `<Name>Demos` 配对，`index.html#?c=<Name>&d=<demo>` 渲染一个组件的一个 demo（不带 `d` 则是它的全部 demo），`still`、`theme`、`plugins` 与页面相同，`state=loading|empty|error` 给图表套 `ChartState`。`window.__EF_CATALOG__` 列出全部组件和 demo 名。它只进非 `app` 构建（`vite.config.ts` 的第三个入口），Playwright 用 `npm run build` 的产物打开它；单测直接 import `catalog.ts`。
+非发行构建的 `tests/fixtures/catalog/index.html#?c=<Name>&d=<demo>` 可单独查看组件。省略 `d` 展示该组件全部示例。`window.__EF_CATALOG__` 列出组件和示例名称。
 
 ## mock
 

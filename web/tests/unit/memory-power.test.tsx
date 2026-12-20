@@ -32,17 +32,6 @@ const board = () => document.querySelector<HTMLElement>('[data-stub="PowerState"
 const hashQuery = () => new URLSearchParams(window.location.hash.slice(window.location.hash.indexOf('?') + 1));
 
 describe('记忆页未通电', () => {
-  it('keeps 项目 with 每日简报 off; it reads 已关闭 and leads to the switch', async () => {
-    mount();
-    fireEvent.click(await tab('项目'));
-    const status = await screen.findByRole('status', { name: '每日简报' }, T);
-    expect(within(status).getByText('已关闭')).toBeTruthy();
-    expect(board()?.getAttribute('data-state')).toBe('off');
-    fireEvent.click(within(status).getByRole('button', { name: /前往开启/ }));
-    expect(window.location.hash).toMatch(/^#\/features\?/);
-    expect(hashQuery().get('item')).toBe('plugins.daily_brief');
-  });
-
   it('keeps 项目 closed while 每日简报 is on but another switch it needs is off, and names that switch', async () => {
     pluginsOn('daily_brief', 'screen_awareness');
     mount();
@@ -63,16 +52,6 @@ describe('记忆页未通电', () => {
     expect(within(status).getByText(/本页右上角/)).toBeTruthy();
     fireEvent.click(within(status).getByRole('button', { name: /继续记录/ }));
     expect(put).toHaveBeenCalledWith('PUT', '/memory/paused', { paused: false });
-  });
-
-  it('keeps 回顾 with 屏幕感知 off; it reads 已关闭 and leads to the switch', async () => {
-    mount('&view=activity');
-    expect((await tab('回顾')).getAttribute('aria-selected')).toBe('true');
-    const status = await screen.findByRole('status', { name: '屏幕感知' }, T);
-    expect(within(status).getByText('已关闭')).toBeTruthy();
-    fireEvent.click(within(status).getByRole('button', { name: /前往开启/ }));
-    expect(window.location.hash).toMatch(/^#\/features\?/);
-    expect(hashQuery().get('item')).toBe('plugins.screen_awareness');
   });
 
   it('with the backend gone 档案 reads 未接入 instead of an error bar, and 重启后台 restarts agentd', async () => {

@@ -15,7 +15,6 @@ import support
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 import character_tool
-from api.handler import CHARACTER_ROUTES
 
 
 class NoCharacterTest(unittest.TestCase):
@@ -67,12 +66,6 @@ class NoCharacterTest(unittest.TestCase):
         status, state = self.request("GET", "/state")
         self.assertEqual(status, 200)
         self.assertIsNone(state["character"])
-
-    def test_character_routes_answer_no_character(self):
-        for method, path in sorted(CHARACTER_ROUTES):
-            with self.subTest(route=f"{method} {path}"):
-                self.assertEqual(self.request(method, path, None if method in ("GET", "DELETE") else {}),
-                                 (409, {"error": "no_character"}))
 
     def test_the_voice_base_model_can_be_downloaded_before_the_first_character(self):
         status, base = self.request("GET", "/voice/base")

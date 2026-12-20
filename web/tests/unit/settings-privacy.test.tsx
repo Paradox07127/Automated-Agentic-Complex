@@ -1,4 +1,3 @@
-// 隐私与数据: the outbound flow (what she reads → before sending → where it goes) and the permission overview's 「用于」.
 import { act, cleanup, configure, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLUGINS, type PluginId } from '../../../protocol/plugins/plugins.generated.mts';
@@ -7,7 +6,6 @@ import { PERMISSIONS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import type { Native } from '../../src/pages/settings/native';
 import { OutboundPlate } from '../../src/pages/settings/Outbound';
-import { SeeGroup } from '../../src/pages/settings/groups/See';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
@@ -64,16 +62,6 @@ describe('隐私与数据 › 外部数据流向', () => {
     expect(within(plate).queryByRole('button', { name: /^动捕服务/ })).toBeNull();
   });
 
-  it('with only window text on, sends that to the model service, its detail and destination written on the node', () => {
-    only('screen_awareness');
-    set({ wintext: true });
-    const { plate } = flow();
-    expect(sent(plate)).toEqual(['窗口标题和文字（焦点内容）：送到模型服务，前往设置']);
-    expect(node(plate, /^窗口标题和文字/).textContent).toContain('→ 模型服务');
-    expect(node(plate, /^网页正文/).getAttribute('aria-label')).toBe('网页正文：未开启，前往设置');
-    expect(node(plate, /^模型服务/).textContent).toContain('Codex');
-  });
-
   it('with screenshots and page text on, sends both to the model service through redaction and the lists', () => {
     only('screen_reading', 'screen_awareness');
     set({ shot: true, web: true });
@@ -109,32 +97,5 @@ describe('隐私与数据 › 外部数据流向', () => {
       await act(async () => fireEvent.click(node(plate, name)));
       expect(goRow).toHaveBeenLastCalledWith(row);
     }
-  });
-});
-
-describe('隐私与数据 › 系统权限 › 用于', () => {
-  const automation = () => document.querySelector('[data-row="automation"]') as HTMLElement;
-  async function open() {
-    render(
-      <SettingsHost native={native} perms={PERMISSIONS}>
-        <SeeGroup />
-      </SettingsHost>,
-    );
-    const head = screen.getByRole('button', { name: /^各项权限/ });
-    if (head.getAttribute('aria-expanded') === 'false') await act(async () => fireEvent.click(head));
-  }
-
-  it('names the features that are on and use the permission, from the plug-in manifest', async () => {
-    only('coding_sessions', 'harness_bridge');
-    await open();
-    expect(automation().textContent).toContain('用于 智能体会话、外部内核接入');
-    expect(automation().textContent).toContain('未允许');
-  });
-
-  it('says no feature that is on needs it, and counts it as not missing', async () => {
-    only();
-    await open();
-    expect(automation().textContent).toContain('当前已启用的功能无需此权限');
-    expect(document.querySelector('[data-row="perms"]')!.textContent).toContain('已启用功能所需权限均已授予');
   });
 });

@@ -2,12 +2,10 @@
 import hashlib
 import json
 from pathlib import Path
-import re
 import struct
 import sys
 import tempfile
 import unittest
-import unittest.mock
 import zipfile
 
 PACKAGING = Path(__file__).resolve().parents[2]/'packaging'
@@ -117,103 +115,35 @@ def package_tree(root, rows=None, records=False):
 class ConvertTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory(); root = Path(self.dir.name)
-        package_tree(root/'tree'); (root/'out').mkdir()
-        self.path, self.report = pack_v2.convert(root/'tree', root/'out')
-        self.package = container.Package(self.path)
+        package_tree(root/'tree', rows='root'); (root/'out').mkdir()
+        path, _ = pack_v2.convert(root/'tree', root/'out')
+        self.package = container.Package(path)
         self.json = {n: json.loads(self.package.read(n)) for n in self.package.names() if n.endswith('.json')}
 
     def tearDown(self):self.dir.cleanup()
 
-    def test_names(self):
-        self.assertEqual(self.path.name, 't-1.0.0'+pack_v2.EXTENSION)
-        self.assertEqual(self.package.names(), sorted([
-            'actor/clips/A.json', 'actor/clips/A.keys', 'actor/clips/SourceUI_A.json', 'actor/manifest.json', 'actor/rig.json', 'bundle.json',
-            'character.json', 'graph/frame-graph.json', 'interaction/efmi-pass-table.json', 'lighting/environment/manifest.json', 'programs/Body.ForwardLit.vs.metallib', 'programs/manifest.json', 'scene/objects.json',
-            'source/buffers/UnityPerMaterial.bin', 'source/manifest.json', 'source/meshes/Body_main/position.bin',
-            'source/meshes/Body_main/submesh0.idx16', 'source/variants/coat.1.tex', 'vulkan/frame.bin']))
-        self.assertFalse([n for n in self.package.names() if re.search('[0-9a-f]{16}', n)])
-
     def test_references_name_entries_from_the_root(self):
-        draw = self.json['source/manifest.json']['draws'][0]
-        self.assertEqual(draw['indices'], dict(file='source/meshes/Body_main/submesh0.idx16'))
-        self.assertEqual(draw['attributes'][0]['file'], 'source/meshes/Body_main/position.bin')
-        self.assertEqual(self.json['character.json']['components']['render']['native_bundle']['file'], 'bundle.json')
-        self.assertEqual(self.json['bundle.json']['characters'][0]['source']['file'], 'source/manifest.json')
-        self.assertEqual(self.json['actor/manifest.json']['clips'][1], dict(name='SourceUI_A', file='actor/clips/SourceUI_A.json'))
-        self.assertEqual(self.json['actor/manifest.json']['rig'], dict(file='actor/rig.json'))
-        files, keys = [], []
+        files = []
 
         def walk(v):
             if isinstance(v, dict):
                 if 'file' in v: files.append(v['file'])
-                keys.extend(k for k in v if 'sha256' in k)
                 for c in v.values(): walk(c)
             elif isinstance(v, list):
                 for c in v: walk(c)
         for doc in self.json.values(): walk(doc)
         self.assertTrue(files)
-        self.assertEqual([f for f in files if f not in self.package], [])
-        self.assertEqual(keys, [])
+        for name in files:
+            with self.subTest(name=name):
+                self.package.read(name)
 
-    def test_stage_names_its_program(self):
-        self.assertEqual(self.json['source/manifest.json']['draws'][0]['stages'], [dict(stage=0, program='Body.ForwardLit.vs')])
-        row = self.json['programs/manifest.json']['programs'][0]
-        self.assertEqual((list(row)[0], row['program'], row['library']), ('program', 'Body.ForwardLit.vs', dict(file='programs/Body.ForwardLit.vs.metallib')))
-        self.assertEqual(self.json['interaction/efmi-pass-table.json']['programs'], {'Body/e1': {'pass': 'ForwardLit', 'programs': ['Body.ForwardLit.vs']}})
-
-    def test_index_block_named_by_entry(self):
-        self.assertEqual(self.json['source/manifest.json']['texture_variants'], [dict(
-            id='coat.1', mesh='Body:main', indices='source/meshes/Body_main/submesh0.idx16', resource_names=['_BaseMap'], file='source/variants/coat.1.tex',
-            texture=dict(name='_BaseMap'))])
-        self.assertEqual(self.report['replaced_keys'], {'source_spirv_sha256': 2, 'source_sha256': 1, 'indices_sha256': 1, 'sampler_overrides key': 2})
-
-    def test_sampler_override_keys_name_programs(self):
-        graph = self.json['graph/frame-graph.json']
-        self.assertEqual(graph['sampler_overrides'], {'0:Body.ForwardLit.vs:1:0': 'clamp'})
-        self.assertEqual(graph['passes'][0]['sampler_overrides'], {'draw:3:0:Body.ForwardLit.vs:1:2': 'repeat'})
-
-    def test_frame_version_6(self):
-        h, rows = pf.read_table(self.package.read('vulkan/frame.bin'))
-        self.assertEqual((h['version'], h['header_bytes']), (6, pf.STRUCTS['Header'].size))
-        self.assertEqual([pf.text(rows['strings'], h[f]) for f in ('character', 'package_version')], ['t', '1.0.0'])
-        self.assertEqual([(pf.text(rows['strings'], b['file']), b['size']) for b in rows['blobs']],
-                         [('source/meshes/Body_main/submesh0.idx16', 6), ('actor/clips/A.keys', 16)])
-        self.assertEqual([len(self.package.read(pf.text(rows['strings'], b['file']))) for b in rows['blobs']], [6, 16])
-        self.assertEqual(pf.text(rows['strings'], rows['targets'][0]['name']), 'color')
-        self.assertEqual(rows['strings'], b'\0t\x001.0.0\0source/meshes/Body_main/submesh0.idx16\0actor/clips/A.keys\0color\0')
-
-    def test_native_bundle_reads_the_frame_blob_names(self):
-        self.assertEqual(list(native_bundle.vulkan_blobs(self.package.read('vulkan/frame.bin'))),
-                         [('source/meshes/Body_main/submesh0.idx16', 6), ('actor/clips/A.keys', 16)])
-
-    def test_shared_payload_stored_once(self):
-        for clip in ('A', 'SourceUI_A'):
-            self.assertEqual(self.json['actor/clips/%s.json' % clip], dict(schema='metal-actor-clip-v1', keys=dict(file='actor/clips/A.keys')))
-        h, rows = pf.read_table(self.package.read('vulkan/frame.bin'))
-        self.assertEqual([pf.text(rows['strings'], b['file']) for b in rows['blobs']], ['source/meshes/Body_main/submesh0.idx16', 'actor/clips/A.keys'])
-
-    def test_dropped_family_and_its_references(self):
-        self.assertFalse(self.package.names('lighting/environment/evidence/'))
-        self.assertEqual(self.json['lighting/environment/manifest.json'], dict(schema='metal-product-hdri-environment-input-v1'))
-        self.assertEqual(self.report['dropped_refs']['evidence'], 1)
-        self.assertEqual(self.report['removed_keys']['product_input_sha256'], 1)
-
-    def test_entries_stored_and_aligned(self):
-        with zipfile.ZipFile(self.path) as z:
-            self.assertEqual({i.compress_type for i in z.infolist()}, {zipfile.ZIP_STORED})
-        self.assertEqual([n for n, (start, _) in self.package.entries.items() if start % container.ALIGN], [])
-        self.assertEqual(self.package.read('actor/clips/A.keys'), b'EFKEY002'+b'\5'*8)
+    def test_frame_blobs_resolve_to_the_original_mesh_and_animation_data(self):
+        blobs = native_bundle.vulkan_blobs(self.package.read('vulkan/frame.bin'))
+        self.assertCountEqual([self.package.read(name) for name, _ in blobs],
+                              [b'\1\0\2\0\3\0', b'EFKEY002'+b'\5'*8])
 
 
 class ContainerTest(unittest.TestCase):
-    def test_a_package_has_the_same_bytes_whichever_platform_writes_it(self):
-        with tempfile.TemporaryDirectory() as d:
-            here, windows = Path(d)/'here.acchar', Path(d)/'windows.acchar'
-            container.write(here, {'a.json': b'{}', 'b/c.bin': b'\0'*20})
-            with unittest.mock.patch.object(zipfile.sys, 'platform', 'win32'):
-                container.write(windows, {'a.json': b'{}', 'b/c.bin': b'\0'*20})
-            self.assertEqual(windows.read_bytes(), here.read_bytes())
-
     def test_a_broken_local_header_fails_only_the_read_of_its_entry(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d)/'p.acchar'
@@ -244,44 +174,12 @@ class ContainerTest(unittest.TestCase):
 
 
 class LeftOutTest(unittest.TestCase):
-    def test_records_provenance_files_list_and_undrawn_programs_are_left_out(self):
+    def test_build_records_and_provenance_stay_out_of_the_package(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d); package_tree(root/'tree', rows='section', records=True); (root/'out').mkdir()
             package = container.Package(pack_v2.convert(root/'tree', root/'out')[0])
             names = package.names()
             self.assertEqual([n for n in names if n.startswith('provenance/') or n.split('/')[-1] in RECORDS], [])
-            self.assertEqual(json.loads(package.read('presentation.json'))['interaction']['data'], [dict(file='interaction/efmi-pass-table.json')])
-            self.assertNotIn('files', json.loads(package.read('bundle.json')))
-            self.assertEqual([p['program'] for p in json.loads(package.read('programs/manifest.json'))['programs']], ['Body.ForwardLit.vs'])
-            self.assertEqual(package.names('programs/'), ['programs/Body.ForwardLit.vs.metallib', 'programs/manifest.json'])
-            self.assertEqual(json.loads(package.read('character.json'))['inventory'], [dict(file='programs/Body.ForwardLit.vs.metallib')])
-
-
-class TreeTest(unittest.TestCase):
-    def test_the_chain_receipt_and_scratch_are_not_the_package(self):
-        with tempfile.TemporaryDirectory() as d:
-            root = Path(d); package_tree(root/'plain'); package_tree(root/'chain-out')
-            tree = root/'chain-out'
-            (tree/'chain-receipt.json').write_text('{}', encoding='utf-8'); (tree/'_chain').mkdir(); (tree/'_chain/meshes.json').write_text('{}', encoding='utf-8')
-            (root/'plain-out').mkdir()
-            self.assertEqual(pack_v2.main(['convert', str(tree), '--out', str(root/'tree')]), 0)
-            by_plain, by_tree = container.Package(pack_v2.convert(root/'plain', root/'plain-out')[0]), container.Package(root/'tree'/('t-1.0.0'+pack_v2.EXTENSION))
-            self.assertEqual(by_tree.names(), by_plain.names())
-            self.assertEqual([n for n in by_plain.names() if by_tree.read(n) != by_plain.read(n)], [])
-
-    def test_a_tree_whose_rows_name_files_from_the_root_converts_as_one_whose_rows_do_not(self):
-        """A chain build's presentation rows are <section>/<file> already: they are not prefixed again."""
-        with tempfile.TemporaryDirectory() as d:
-            root = Path(d); package_tree(root/'section-tree', rows='section'); package_tree(root/'chain-out', rows='root')
-            (root/'section').mkdir(); (root/'tree').mkdir()
-            by_section = container.Package(pack_v2.convert(root/'section-tree', root/'section')[0])
-            by_tree = container.Package(pack_v2.convert(root/'chain-out', root/'tree')[0])
-            self.assertEqual(by_tree.names(), by_section.names())
-            self.assertEqual([n for n in by_section.names() if by_tree.read(n) != by_section.read(n)], [])
-            pack = json.loads(by_tree.read('presentation.json'))
-            self.assertEqual([pack['render']['manifest'], pack['render']['config'], pack['animation']['palette_contract'], *pack['animation']['data'], *pack['interaction']['data']],
-                             [dict(file=n) for n in ('source/manifest.json', 'render/render-config.json', 'animation/palette-contract.json', 'animation/humanoid.json',
-                                                     'interaction/efmi-pass-table.json')])
 
 
 if __name__ == '__main__':

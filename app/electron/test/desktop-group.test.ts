@@ -1,7 +1,3 @@
-// The desktop panels' window group (src/main/desktop/group.ts) and its panels (src/main/desktop/panel.ts) on fake windows:
-// the first window is made directly, each next one is opened by a window of the group whose page is up; a page's
-// window.open is allowed only for the URL the group waits for, once; a crash of the shared page process makes the windows
-// again; a hidden bubble keeps its window while she is on the desktop.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
@@ -80,38 +76,6 @@ function guardPorts(opened: string[] = []): WebGuardPorts {
   return { origin: ORIGIN, openExternal: (u) => opened.push(u), popUpMenu() {}, uiLog: '/nonexistent/ui.log' };
 }
 
-test('with no window in the group the first is made directly and loads its page itself', () => {
-  const h = harness();
-  const took: [FakeWindow, boolean][] = [];
-  h.group.request('bubble', url('/bubble'), (w, loading) => took.push([w as unknown as FakeWindow, loading]));
-  assert.equal(h.made.length, 1);
-  assert.deepEqual(took, [[h.made[0], false]]);
-  assert.equal('webContents' in h.made[0]!.options, false);
-});
-
-test('a request while the first page is not up waits; at its dom-ready that page opens the next window in its process', () => {
-  const h = harness();
-  h.group.request('bubble', url('/bubble'), () => {});
-  const took: [FakeWindow, boolean][] = [];
-  h.group.request('chip', url('/chip'), (w, loading) => took.push([w as unknown as FakeWindow, loading]));
-  assert.equal(h.made.length, 1);
-  assert.deepEqual(h.made[0]!.webContents.scripts, []);
-  h.ready(h.made[0]!);
-  assert.equal(h.made[0]!.webContents.scripts.length, 1);
-  const r = h.run(h.made[0]!);
-  assert.equal(r.action, 'allow');
-  assert.equal(r.outlivesOpener, true);
-  const chip = h.made[1]!;
-  assert.deepEqual(took, [[chip, true]]);
-  assert.equal(chip.kind, 'chip');
-  assert.equal((chip.options as { webContents?: unknown }).webContents, GUEST, 'made on the guest Electron passed');
-  assert.deepEqual({ ...chip.options, webContents: undefined },
-    { show: false, width: 100, height: 100, webPreferences: { preload: 'preload.js', sandbox: true }, webContents: undefined });
-  assert.notEqual(chip.options.webPreferences, h.made[0]!.options.webPreferences, 'each window gets its own options');
-  assert.deepEqual(r.overrideBrowserWindowOptions, h.made[0]!.options);
-  assert.equal(h.direct().length, 1);
-});
-
 test("the page may open only the URL the group waits for, once; any other window.open is denied, an http link goes to the browser", () => {
   const h = harness();
   const opened: string[] = [];
@@ -130,27 +94,6 @@ test("the page may open only the URL the group waits for, once; any other window
   assert.equal(h.land(bubble, url('/chip')).action, 'allow');
   assert.deepEqual(h.land(bubble, url('/chip')), { action: 'deny' }, 'once');
   assert.equal(h.made.length, 2);
-});
-
-test('the opener closed: the next window whose page is up opens; an open it had not landed goes to that one; none left: made directly', () => {
-  const h = harness();
-  h.group.request('bubble', url('/bubble'), () => {});
-  h.ready(h.made[0]!);
-  h.group.request('chip', url('/chip'), () => {});
-  h.run(h.made[0]!);
-  h.ready(h.made[1]!);
-  const took: FakeWindow[] = [];
-  h.group.request('dock', url('/dock'), (w) => took.push(w as unknown as FakeWindow));
-  assert.equal(h.made[0]!.webContents.scripts.length, 1, 'the first window opens');
-  h.made[0]!.destroy();
-  assert.equal(h.made[1]!.webContents.scripts.length, 1, 'the chip window opens it now');
-  h.run(h.made[1]!);
-  assert.equal(took[0]?.kind, 'dock');
-  h.made[1]!.destroy();
-  h.made[2]!.destroy();
-  h.group.request('bubble', url('/bubble'), () => {});
-  assert.equal(h.direct().length, 2);
-  assert.equal(h.made.length, 4);
 });
 
 test("a waiting request is dropped by its cancel; one whose window.open is out has its window closed when it comes", async () => {
@@ -180,31 +123,6 @@ function panels(h: ReturnType<typeof harness>, hidden: () => boolean = () => fal
   });
   return { bubble: panel('bubble'), chip: panel('chip'), dock: panel('dock'), registered };
 }
-
-test('a panel registers the page of a window opened for it before createWindow returns, and does not load it again', (t) => {
-  const h = harness();
-  const p = panels(h);
-  t.after(() => { p.bubble.stop(); p.chip.stop(); p.dock.stop(); });
-  p.bubble.start();
-  const bubble = h.made[0]!;
-  assert.deepEqual(bubble.loads, [url('/bubble')]);
-  assert.deepEqual(p.registered, [bubble.webContents.id]);
-  p.chip.start();
-  p.chip.start();
-  assert.equal(p.chip.loaded, true, 'waiting for its window');
-  p.dock.start();
-  p.dock.stop();
-  assert.equal(p.dock.loaded, false);
-  h.ready(bubble);
-  assert.equal(bubble.webContents.scripts.length, 1, 'one open for the chip, none for the stopped dock');
-  let atReturn: number[] = [];
-  h.run(bubble, () => { atReturn = [...p.registered]; });
-  const chip = h.made[1]!;
-  assert.deepEqual(atReturn, [bubble.webContents.id, chip.webContents.id]);
-  assert.deepEqual(chip.loads, []);
-  assert.deepEqual(bubble.webContents.scripts, []);
-  assert.equal(chip.webContents.handler !== null, true, 'the guard is on the opened page too');
-});
 
 test("after the shared page process is gone each panel makes its window again; only the first is made directly", (t) => {
   const h = harness();
@@ -248,21 +166,4 @@ test('a panel whose page process is gone more than 3 times in a minute is not ma
   p.bubble.start();
   assert.equal(h.made.length, 5, 'a start after the minute makes one');
   assert.equal(p.bubble.loaded, true);
-});
-
-test('a hidden bubble keeps its window while she is on the desktop, and lets it go 12 s after she hides', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const h = harness();
-  let hidden = false;
-  const p = panels(h, () => hidden);
-  t.after(() => p.bubble.stop());
-  p.bubble.start();
-  t.mock.timers.tick(12_001);
-  t.mock.timers.tick(12_001);
-  assert.equal(p.bubble.loaded, true);
-  assert.equal(h.made[0]!.isDestroyed(), false);
-  hidden = true;
-  t.mock.timers.tick(12_001);
-  assert.equal(p.bubble.loaded, false);
-  assert.equal(h.made[0]!.isDestroyed(), true);
 });

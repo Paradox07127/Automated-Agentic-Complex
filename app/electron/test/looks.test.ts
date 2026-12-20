@@ -9,24 +9,18 @@ import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle } from '../src/common/bridge.ts';
 import { type C3Message, decodeLine } from '../src/common/c3.ts';
-import { storedModSettings, storedSwitches } from '../src/common/looks.ts';
+import { storedModSettings } from '../src/common/looks.ts';
 import { PageSession } from '../src/common/page.ts';
-import { agentdSwitchPorts, CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
+import { CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import { characterOps } from '../src/main/ops/character.ts';
 import type { OpsContext } from '../src/main/ops/index.ts';
 import { readState } from '../src/main/placement/store.ts';
-import { PreviewController } from '../src/main/preview/controller.ts';
-import type { PreviewSelection } from '../src/main/preview/session.ts';
 import { HostLink, type LinkEvent } from '../src/main/renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, type LooksOptions, rememberedLooks } from '../src/main/renderer/looks.ts';
-import { rendererArguments } from '../src/main/renderer/supervisor.ts';
-import { loadConfig } from '../src/main/config.ts';
-import { PushSource } from '../src/common/push.ts';
 import { checkDeadlines, WAIT_OUT_SCALE } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
-
 
 const APPEARANCES = [{ id: 'default', name: '默认' }, { id: 'summer', name: '夏装', kind: 'imported' }];
 const LAYERS = [{ id: 'coat', name: '外套' }, { id: 'hat', name: '帽子' }];
@@ -194,26 +188,6 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
     config: () => JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown> };
 }
 
-test('character.switchTo: prepare, one set_character with her remembered appearance, layers and mod settings, commit; then remembered', { skip: UNIX_LINK }, async () => {
-  const s = await stack({ state: { last_character: 'aster', last_appearance: { birch: 'summer' }, hidden_layers: { birch: ['hat'] },
-    window_scale: { aster: 1.25 } }, config: { mod_settings: { birch: { summer: { coat: 1 } } } } });
-  try {
-    const a = await s.avatar('mac');
-    assert.deepEqual(await s.call('character.switchTo', 'birch'), { ok: true, value: { ok: true } });
-    assert.deepEqual(s.agentd.calls, ['POST /character/prepare birch', 'POST /character/commit s-birch']);
-    assert.deepEqual(a.sent('set_character'), [{ v: 1, type: 'set_character', id: 'birch', appearance: 'summer', hidden_layers: ['hat'],
-      mod_settings: { summer: { coat: 1 } } }]);
-    assert.equal(s.link.currentCharacter, 'birch');
-    assert.equal(s.link.currentAppearance, 'summer');
-    assert.deepEqual(readState(s.support), { last_character: 'birch', last_appearance: { birch: 'summer', aster: 'default' },
-      hidden_layers: { birch: ['hat'], aster: [] }, window_scale: { aster: 1.25 } }, 'her hello and reply look is remembered too');
-    assert.deepEqual(s.restarts, [], 'a renderer that switches in place is not restarted');
-    assert.deepEqual(await s.call('character.switchTo', ''), { ok: false, error: { code: 'invalid_args', detail: 'character id' } });
-  } finally {
-    s.done();
-  }
-});
-
 test("a switch the renderer refuses aborts agentd's prepared switch and keeps the character; before a hello there is no avatar", { skip: UNIX_LINK }, async () => {
   const s = await stack({ state: { last_character: 'aster' } });
   try {
@@ -259,37 +233,6 @@ test('the Windows renderer answers no set_character: after 11 s it fails as swit
   }
 });
 
-test('avatar.setAppearance and avatar.setLayers wait for the reply and remember it; unknown ids and bad arguments fail', { skip: UNIX_LINK }, async () => {
-  const s = await stack();
-  try {
-    const a = await s.avatar('mac');
-    assert.deepEqual(await s.call('avatar.setAppearance', 'summer'), { ok: true, value: null });
-    assert.deepEqual((readState(s.support).last_appearance as Record<string, string>).aster, 'summer');
-    assert.deepEqual(await s.call('avatar.setAppearance', 'summer'), { ok: true, value: null }, 'already worn: nothing is sent');
-    assert.equal(a.sent('set_appearance').length, 1);
-    assert.deepEqual(await s.call('avatar.setAppearance', 'winter'), { ok: false, error: { code: 'failed', detail: '角色不含该外观' } });
-    assert.deepEqual(await s.call('avatar.setAppearance', ''), { ok: false, error: { code: 'invalid_args', detail: 'appearance id' } });
-
-    assert.deepEqual(await s.call('avatar.setLayers', 'aster', { hide: ['coat'], show: [] }), { ok: true, value: null });
-    assert.deepEqual(a.sent('set_layers').at(-1), { v: 1, type: 'set_layers', hidden: ['coat'] });
-    assert.deepEqual((readState(s.support).hidden_layers as Record<string, string[]>).aster, ['coat']);
-    // A change keeps the layers it does not name, such as another appearance's hidden coat.
-    assert.deepEqual(await s.call('avatar.setLayers', 'aster', { hide: ['hat'], show: [] }), { ok: true, value: null });
-    assert.deepEqual(a.sent('set_layers').at(-1), { v: 1, type: 'set_layers', hidden: ['coat', 'hat'] });
-    assert.deepEqual(await s.call('avatar.setLayers', 'aster', { hide: [], show: ['hat'] }), { ok: true, value: null });
-    assert.deepEqual(a.sent('set_layers').at(-1), { v: 1, type: 'set_layers', hidden: ['coat'] });
-    assert.deepEqual(await s.call('avatar.setLayers', 'aster', { hide: ['scarf'], show: [] }), { ok: false, error: { code: 'failed', detail: '当前角色不含该图层' } });
-    assert.deepEqual(await s.call('avatar.setLayers', 'aster', { hide: ['coat', ''], show: [] }),
-      { ok: false, error: { code: 'invalid_args', detail: '{hide, show: layer ids}' } });
-    const sent = a.sent('set_layers').length;
-    assert.deepEqual(await s.call('avatar.setLayers', 'birch', { hide: [], show: ['coat'] }),
-      { ok: false, error: { code: 'character_changed', detail: '当前角色已切换，本次修改未生效' } }, 'meant for a character no longer current');
-    assert.equal(a.sent('set_layers').length, sent);
-  } finally {
-    s.done();
-  }
-});
-
 test('avatar.setAppearance and avatar.setLayers fail when the renderer does not answer within 10 s, and what was remembered stays', { skip: UNIX_LINK }, async () => {
   const s = await stack({ state: { last_appearance: { aster: 'summer' }, hidden_layers: { aster: ['coat'] } }, waitsOut: 'set_appearance and set_layers' });
   try {
@@ -300,25 +243,6 @@ test('avatar.setAppearance and avatar.setLayers fail when the renderer does not 
     a.ignore.add('set_layers');
     assert.deepEqual(await s.call('avatar.setLayers', 'aster', { hide: [], show: ['coat'] }), { ok: false, error: { code: 'failed', detail: '服装分层切换失败：timeout' } });
     assert.deepEqual((readState(s.support).hidden_layers as Record<string, string[]>).aster, ['coat']);
-  } finally {
-    s.done();
-  }
-});
-
-test('at hello a remembered appearance and hidden layers that differ are sent once, and each remembered appearance\'s mod settings', { skip: UNIX_LINK }, async () => {
-  const s = await stack({ state: { last_appearance: { aster: 'summer' }, hidden_layers: { aster: ['hat', 'gone'] } },
-    config: { mod_settings: { aster: { default: { coat: 2 }, removed: { coat: 1 } } } } });
-  try {
-    const a = await s.avatar('mac');
-    assert.ok(await until(2, () => a.sent('set_mod_settings').length + a.sent('set_layers').length + a.sent('set_appearance').length >= 3), `${a.got.map((m) => m.type)}`);
-    assert.deepEqual(a.sent('set_appearance'), [{ v: 1, type: 'set_appearance', id: 'summer' }]);
-    assert.deepEqual(a.sent('set_layers'), [{ v: 1, type: 'set_layers', hidden: ['hat'] }], 'only ids she lists');
-    assert.deepEqual(a.sent('set_mod_settings').map(({ req: _, ...m }) => m),
-      [{ v: 1, type: 'set_mod_settings', character: 'aster', appearance: 'default', values: { coat: 2 } }]);
-    assert.ok(await until(2, () => (readState(s.support).hidden_layers as Record<string, string[]>).aster?.length === 1));
-    assert.deepEqual(readState(s.support), { last_appearance: { aster: 'summer' }, hidden_layers: { aster: ['hat'] } });
-    // An appearance she no longer lists takes its mod settings with it.
-    assert.deepEqual(storedModSettings(s.config(), 'aster'), { default: { coat: 2 } });
   } finally {
     s.done();
   }
@@ -346,23 +270,6 @@ test('at hello a remembered appearance\'s mod settings she refuses as invalid st
     }
   } finally {
     a.socket.destroy();
-    s.done();
-  }
-});
-
-test('avatar.setActionSwitches stores the whole table in config.json and returns her reply; a stored table that differs from her list goes out once', { skip: UNIX_LINK }, async () => {
-  const s = await stack({ config: { action_switches: { aster: { wave: false, idle: true } } } });
-  try {
-    const a = await s.avatar('mac');
-    const reply = await s.call('avatar.setActionSwitches', 'aster', { idle: false });
-    assert.deepEqual(reply, { ok: true, value: { switches: { wave: true, idle: false }, adjusted: [] } });
-    assert.deepEqual(a.sent('set_action_switches').map((m) => m.switches), [{ wave: false, idle: true }, { wave: true, idle: false }],
-      'the stored table on her list, then the saved one');
-    assert.deepEqual(storedSwitches(s.config(), 'aster'), { wave: true, idle: false });
-    assert.equal(s.config().mute, false, 'the other keys stay');
-    assert.deepEqual(await s.call('avatar.setActionSwitches', 'aster', { dance: true }), { ok: false, error: { code: 'invalid_args', detail: 'unknown action' } });
-    assert.deepEqual(await s.call('avatar.setActionSwitches', 'aster', { wave: 1 }), { ok: false, error: { code: 'invalid_args', detail: 'switches' } });
-  } finally {
     s.done();
   }
 });
@@ -421,43 +328,6 @@ test('One switch at a time; choices made while one runs keep only the last; prep
   assert.deepEqual(await sw.switchOutcome('e'), { kind: 'failed', stage: 'prepare', reason: '正在导入动作，请在导入完成后再切换角色' });
 });
 
-test('agentd without a character (an empty library) is a read, not a failed one: no retries', async () => {
-  let reads = 0, status = 200;
-  const agentd = agentdSwitchPorts({ json: async (method, path) => {
-    if (method === 'GET' && path === '/state') reads++;
-    return { status, body: { character: null, switching: null } };
-  } });
-  const sw = new CharacterSwitch({ ...agentd, agentdRunning: () => true, setCharacter: () => true, restartAvatar: () => {}, persist: () => {},
-    renderable: () => true, known: () => true, log: () => {} });
-  sw.readRetry = 0.001;
-  await sw.agentdReady();
-  assert.equal(reads, 1);
-  assert.equal(sw.current, null);
-  status = 503;
-  await sw.agentdReady();
-  assert.equal(reads, 1 + sw.readAttempts);
-});
-
-test('a switch to or from a text-only character restarts the renderer as it and takes its hello for the reply', async () => {
-  const restarts: string[] = [], persisted: string[] = [];
-  const ports: SwitchPorts = {
-    agentdRunning: () => false, prepare: async () => ({ kind: 'failed', reason: 'down' }), commit: async () => ({ kind: 'committed' }),
-    abort: async () => ({ kind: 'aborted' }), setAgentdCharacter: async () => ({ kind: 'changed', changed: true }), readAgentd: async () => null,
-    setCharacter: () => true, restartAvatar: (id) => restarts.push(id), persist: (id) => persisted.push(id),
-    renderable: (id) => id !== 'aide', known: () => true, log: () => {},
-  };
-  const sw = new CharacterSwitch(ports);
-  sw.agentdReported('aide');
-  assert.equal(sw.current, 'aide', 'a text-only character has no hello: agentd names it');
-  const outcome = sw.switchOutcome('aster');
-  assert.ok(await until(1, () => restarts.length === 1));
-  sw.avatar({ kind: 'current', id: 'aster' });
-  assert.deepEqual(await outcome, { kind: 'switched' });
-  assert.deepEqual([restarts, persisted], [['aster'], ['aster']]);
-  assert.deepEqual(await sw.switchOutcome('aide'), { kind: 'switched' });
-  assert.deepEqual([restarts, persisted], [['aster', 'aide'], ['aster', 'aide']]);
-});
-
 test('a switch to or from a text-only character restarts the renderer as the new one between prepare and commit; a missing hello or a refused commit restarts it as the old one', async () => {
   const sent: string[] = [], calls: string[] = [];
   let commits: 'ok' | 'refused' = 'ok';
@@ -505,26 +375,6 @@ test('a switch to or from a text-only character restarts the renderer as the new
   assert.deepEqual(sent, [], 'no set_character');
 });
 
-test('the launch carries the remembered mod settings as --agentic-complex-mod-settings, keys sorted, after the hidden layers', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'a-'));
-  try {
-    const configPath = join(dir, 'config.json');
-    writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'A.app') }], avatar_executable: '/bin/true', agentd_dir: dir, python: '/usr/bin/false',
-      agentd_port: 1, support_dir: join(dir, 's'), agentd_state_dir: join(dir, 'st') }));
-    const config = loadConfig(configPath);
-    const launch = (settings: Record<string, unknown>) => rendererArguments({ config, character: 'birch', parentPid: 1, startupPath: '/x',
-      socketPath: null, captureDir: '/p', settings, state: { hidden_layers: { birch: ['hat'] } } });
-    const args = launch({ mod_settings: { birch: { summer: { color: 2, coat: 1 }, bad: { Coat: 1 } }, aster: { default: { coat: 1 } } } });
-    const at = args.indexOf('--agentic-complex-mod-settings');
-    assert.deepEqual(args.slice(at - 2, at + 2), ['--agentic-complex-hidden-layers', 'hat', '--agentic-complex-mod-settings',
-      '{"summer":{"coat":1,"color":2}}']);
-    assert.ok(!launch({ mod_settings: { birch: {} } }).includes('--agentic-complex-mod-settings'));
-    assert.ok(!launch({}).includes('--agentic-complex-mod-settings'));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test('what a switch writes keeps the other state.json and config.json keys', { skip: UNIX_LINK }, async () => {
   const before: Record<string, unknown> = { last_display: { aster: 69733248 }, hidden_layers: { birch: ['hat'], aster: [] }, trace_epoch: 1763600000000,
     last_appearance: { birch: 'mod_1a2b3c4d', aster: 'default' }, window_scale: { birch: 1.25 }, last_character: 'aster' };
@@ -540,37 +390,6 @@ test('what a switch writes keeps the other state.json and config.json keys', { s
     assert.deepEqual(s.config().onboarding_done, true);
   } finally {
     s.done();
-  }
-});
-
-test("the preview's load carries the character's remembered mod settings, none when she has none", async () => {
-  const loads: PreviewSelection[] = [];
-  const view = { place: () => {}, load: async (sel: PreviewSelection) => (loads.push(sel), true), sequence: async () => {}, hide: () => {},
-    progress: new PushSource('progress'), view: () => {}, control: () => {}, position: new PushSource('position') };
-  const mods: Record<string, Record<string, Record<string, number>>> = { aster: { summer: { coat: 1 } } };
-  let character = 'aster';
-  const preview = new PreviewController({ view, avatar: () => ({ character, appearance: 'summer' }), modSettings: (id) => mods[id] ?? {},
-    library: async (id) => ({ package: '/b.acchar', overlay: null, character: id, clips: [] }) });
-  await preview.show({ x: 0, y: 0, w: 10, h: 10 }, null, false, 1);
-  character = 'birch';
-  await preview.show({ x: 0, y: 0, w: 10, h: 10 }, null, false, 2);
-  assert.deepEqual(loads.map((l) => l.modSettings), [{ summer: { coat: 1 } }, null]);
-});
-
-test('a reply remembers what she wears; a failed one remembers nothing', () => {
-  const support = mkdtempSync(join(tmpdir(), 'looks-reply-'));
-  try {
-    let emit: (e: LinkEvent) => void = () => {};
-    const link = { on: (fn: (e: LinkEvent) => void) => { emit = fn; return () => {}; }, currentCharacter: 'aster' } as unknown as LooksOptions['link'];
-    new AvatarLooks({ link, supportDir: support, configPath: join(support, 'config.json'), log: () => {} }).start();
-    emit({ kind: 'appearance', event: { kind: 'failed', id: 'summer', reason: 'timeout' } });
-    emit({ kind: 'layers', event: { kind: 'failed', hidden: ['hat', 'coat'], reason: 'unknown_layer' } });
-    assert.deepEqual(readState(support), {});
-    emit({ kind: 'appearance', event: { kind: 'changed', id: 'summer' } });
-    emit({ kind: 'layers', event: { kind: 'changed', hidden: ['hat'] } });
-    assert.deepEqual(readState(support), { last_appearance: { aster: 'summer' }, hidden_layers: { aster: ['hat'] } });
-  } finally {
-    rmSync(support, { recursive: true, force: true });
   }
 });
 

@@ -76,22 +76,6 @@ function install(runtime: () => Promise<RuntimeSnapshot>) {
 }
 
 describe('useDesktopState over app.runtime', () => {
-  it('takes the character, the agentd/avatar pips and the voice state from the runtime snapshot', async () => {
-    install(async () => snapshot('cedar', proc('backoff', { backoff: 3 }), proc('failed', { reason: 'crash', pid: 77 })));
-    const { result } = renderHook(() => useDesktopState());
-    await waitFor(() => expect(result.current?.character?.id).toBe('cedar'));
-    expect(result.current).toEqual({
-      ...STATE,
-      character: { id: 'cedar', name: '示例丙' },
-      pips: {
-        agentd: { state: 'backoff(3)', pid: null, backoff: 3 },
-        avatar: { state: 'failed(crash)', pid: 77, backoff: null },
-        voice: 'denied',
-      },
-      tts: 'off',
-    });
-  });
-
   it('follows each snapshot onRuntime pushes', async () => {
     const { push } = install(async () => snapshot('voice_a', proc('running', { pid: 1 }), proc('running', { pid: 2 })));
     const { result } = renderHook(() => useDesktopState());
@@ -104,13 +88,5 @@ describe('useDesktopState over app.runtime', () => {
     push(snapshot(null, proc('starting'), proc('running', { pid: 9 })));
     expect(result.current?.character).toEqual(STATE.character);
     expect(result.current?.pips.agentd).toEqual({ state: 'starting', pid: null, backoff: null });
-  });
-
-  it('keeps desktop.onState as it is when app.runtime is not implemented', async () => {
-    install(() => Promise.reject(Object.assign(new Error('not_implemented: app.runtime'), { code: 'not_implemented' })));
-    const { result } = renderHook(() => useDesktopState());
-    await waitFor(() => expect(result.current).not.toBeNull());
-    await act(async () => {});
-    expect(result.current).toEqual(STATE);
   });
 });

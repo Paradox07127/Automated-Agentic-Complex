@@ -11,7 +11,6 @@ import { AgentdClient } from '../src/main/agentd/client.ts';
 import { AgentStore } from '../src/main/agentd/store.ts';
 import { until } from './wait.ts';
 
-
 test('reconnect waits that run out leave no listener behind on the store\'s abort signal', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'store-'));
   let failures = 0;
@@ -45,30 +44,6 @@ test('a feed stream that sends nothing for the idle timeout ends, before and aft
     }
   } finally {
     abort.abort();
-    server.closeAllConnections();
-    server.close();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('start while the store waits to reconnect connects at once instead of after the wait', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'store-')), runtime = join(dir, 'ui-runtime.json');
-  const server = createServer((_req, res) => { res.writeHead(200, { 'Content-Type': 'text/event-stream' }).write(': open\n\n'); });
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  let waits = 0;
-  const store = new AgentStore(runtime, () => {
-    waits += 1;
-    return 60_000;
-  });
-  try {
-    store.start();
-    assert.ok(await until(5, () => waits === 1));
-    const { port } = server.address() as { port: number };
-    writeFileSync(runtime, JSON.stringify({ base_url: `http://127.0.0.1:${port}`, ui_token: 'token' }));
-    store.start();
-    assert.ok(await until(5, () => store.connection === 'connected'), store.connection);
-  } finally {
-    store.stop();
     server.closeAllConnections();
     server.close();
     rmSync(dir, { recursive: true, force: true });

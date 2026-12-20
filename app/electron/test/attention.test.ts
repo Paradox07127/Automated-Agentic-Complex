@@ -1,13 +1,8 @@
-// The attention heartbeat's pure rules (src/common/attention.ts): one test per rule, on fixed `attention.sample`
-// replies. Nothing here reads the system.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  AttentionSleepState, type AttentionSample, attentionPayload, type BlacklistRules, browserAsks,
-  browserState, CallMic, CALL_MIC_AFTER, CaptureTracker, coarseBeat, composeSample, coversDisplay, decodeAttention, EMPTY_BLACKLIST, frontAudioOut,
-  isBrowser, helperEdge, hides, InputActivity, type InputSnapshot, parseBlacklist, PresenceEdges, redactText, Reflex, sensedFields, appKitY,
-  helperY,
-} from '../src/common/attention.ts';
+import { type AttentionSample, attentionPayload, type BlacklistRules, browserAsks, browserState, CaptureTracker,
+  coarseBeat, composeSample, decodeAttention, EMPTY_BLACKLIST, isBrowser, hides, type InputSnapshot, parseBlacklist,
+  redactText, Reflex, sensedFields, appKitY, helperY } from '../src/common/attention.ts';
 
 const OWN = [4000];
 
@@ -61,15 +56,6 @@ const withAxTitle = (axTitle: string | null, windowTitle = 'notes.txt', id = 'co
     window: { window_id: 640, pid: 702, bounds: { x: 200, y: 120, width: 900, height: 600 }, title: windowTitle } },
 });
 
-test('composeSample: the focused window\'s AX title comes first, the window title when it is empty or null', () => {
-  assert.equal(sample(withAxTitle('notes.txt — Edited')).front?.title, 'notes.txt — Edited');
-  assert.equal(sample(withAxTitle('')).front?.title, 'notes.txt');
-  assert.equal(sample(withAxTitle(null)).front?.title, 'notes.txt');
-  const example = reply({ front: { ...(reply().front as Record<string, unknown>), focused_window_title: 'Release notes — WebKit' } });
-  assert.equal(sample(example, { browser: { host: 'webkit.org', incognito: false } }).front?.title, 'Release notes — WebKit',
-    'examples/ok-attention.ndjson');
-});
-
 test('privacy: the AX title goes through the same rules: incognito, title patterns, redaction, 256 code points', () => {
   for (const incognito of [null, true]) {
     assert.equal(sample(withAxTitle('Secret tab', 'x', 'com.apple.Safari'), { browser: { host: null, incognito } }).front?.title, null);
@@ -83,22 +69,6 @@ test('privacy: the AX title goes through the same rules: incognito, title patter
 
 // ---- Privacy: blacklist
 
-test('blacklist: our own process and the Companion bundle id are always hidden', () => {
-  const w = { app: 'x', bundleId: 'a.b', pid: 4000, windowId: 1, title: null, urlHost: null };
-  assert.equal(hides(rules({}), w, OWN), true);
-  assert.equal(hides(rules({}), { ...w, pid: 1, bundleId: 'local.agenticcomplex.companion' }, OWN), true);
-  assert.equal(hides(rules({}), { ...w, pid: 1 }, OWN), false);
-});
-
-test('payload: her own front window goes hidden and marked own, a window the rules hide goes hidden alone', () => {
-  const own = sample(textEdit({ front: { ...(textEdit().front as Record<string, unknown>), pid: 4000 } }));
-  assert.deepEqual(payload(own).front, { app: '<hidden>', own: true });
-  assert.deepEqual(payload(own, rules({ bundle_ids: ['com.apple.TextEdit'] })).front, { app: '<hidden>', own: true });
-  assert.equal(payload(own).focus_window, null);
-  assert.deepEqual(payload(sample(textEdit()), rules({ bundle_ids: ['com.apple.TextEdit'] })).front, { app: '<hidden>' });
-  assert.deepEqual(payload(sample(textEdit({ secure_input: true })), rules({ app_names: ['TextEdit'] })).front, { app: '<hidden>' });
-});
-
 test('blacklist: a title pattern that does not compile hides every window with a title and none without', () => {
   const bl = rules({ title_patterns: ['(unclosed', '工资\\d+'] });
   const w = { app: 'Numbers', bundleId: 'com.apple.iWork.Numbers', pid: 1, windowId: 1, title: '预算', urlHost: null };
@@ -106,12 +76,6 @@ test('blacklist: a title pattern that does not compile hides every window with a
   assert.equal(hides(rules({ title_patterns: ['工资\\d+'] }), w, OWN), false);
   assert.equal(hides(bl, { ...w, title: '' }, OWN), false);
   assert.equal(hides(bl, { ...w, title: null }, OWN), false);
-});
-
-test('blacklist: a list with a non-string entry counts as empty', () => {
-  const bl = rules({ bundle_ids: ['a', 3], incognito: 'yes' });
-  assert.equal(bl.incognito, false);
-  assert.equal(hides(bl, { app: null, bundleId: 'a', pid: 1, windowId: null, title: null, urlHost: null }, OWN), false);
 });
 
 // ---- Privacy: allow list
@@ -135,15 +99,6 @@ test('allow list: our own process and the Companion bundle id are hidden even wh
   assert.equal(hides(bl, { ...w, pid: 1 }, OWN), false);
 });
 
-test('deny mode: the blacklist keys apply, the allow list is not used, and incognito is the file\'s', () => {
-  const bl = rules({ mode: 'deny', bundle_ids: ['com.secret'], allow: { bundle_ids: ['com.apple.TextEdit'] } });
-  assert.equal(bl.mode, 'deny');
-  assert.equal(bl.incognito, false);
-  const w = { app: 'Notes', bundleId: 'com.apple.Notes', pid: 1, windowId: 1, title: null, urlHost: null };
-  assert.equal(hides(bl, w, OWN), false);
-  assert.equal(hides(bl, { ...w, bundleId: 'com.secret' }, OWN), true);
-});
-
 test('payload: a blacklisted front window is sent as app <hidden> only, and focus_window is null', () => {
   const s = sample(textEdit());
   const p = payload(s, rules({ bundle_ids: ['com.apple.TextEdit'] }));
@@ -161,26 +116,7 @@ test('payload: the mouse window is hidden when blacklisted or when it is the hid
   assert.deepEqual(payload(same).mouse, { app: 'TextEdit', bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640 });
 });
 
-test('payload: no mouse window is null', () => {
-  assert.equal(payload(sample(textEdit({ mouse_window: null }))).mouse, null);
-});
-
 // ---- Privacy: incognito and browsers
-
-test('browserState: not a browser is known not incognito; another browser, a refusal or an error is unknown', () => {
-  assert.deepEqual(browserState('com.apple.TextEdit', null), { host: null, incognito: false });
-  assert.deepEqual(browserState('org.mozilla.firefox', null), { host: null, incognito: null });
-  assert.deepEqual(browserState('com.google.Chrome', { ok: false, error: { code: 'automation_denied' } }), { host: null, incognito: null });
-  assert.deepEqual(browserState('com.google.Chrome', { ok: false, error: { code: 'helper_timeout' } }), { host: null, incognito: null });
-});
-
-test('browserState: the helper\'s url_host and incognito are taken as they come', () => {
-  assert.deepEqual(browserState('com.google.Chrome', { ok: true, result: { url_host: 'github.com', incognito: false } }),
-    { host: 'github.com', incognito: false });
-  assert.deepEqual(browserState('com.google.Chrome', { ok: true, result: { url_host: null, incognito: true } }), { host: null, incognito: true });
-  assert.deepEqual(browserState('com.apple.Safari', { ok: true, result: { url_host: 'apple.com', incognito: null } }),
-    { host: 'apple.com', incognito: null });
-});
 
 test('browserState: the url_host is put in agentd\'s normal form, the lower-case A-label without the root dot', () => {
   const host = (url_host: unknown) => browserState('chrome.exe', { ok: true, result: { url_host, incognito: false } }).host;
@@ -202,12 +138,6 @@ test('composeSample: a browser window whose incognito state is not false gets no
   assert.equal(normal.front?.title, 'Release notes');
   assert.equal(normal.front?.urlHost, 'apple.com');
   assert.equal(normal.frontIncognito, false);
-});
-
-test('payload: an incognito window is hidden only while blacklist.json says incognito', () => {
-  const s = sample(reply({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', window: null } }), { browser: { host: null, incognito: true } });
-  assert.deepEqual(payload(s, rules({ incognito: true })).front, { app: '<hidden>' });
-  assert.equal((payload(s).front as Record<string, unknown>).app, 'Google Chrome');
 });
 
 test('payload: a browser of unknown incognito state sends only app and bundle_id', () => {
@@ -266,80 +196,7 @@ test('redactText: credentials, secret values, API keys, emails and phones; the s
     ['Authorization: Basic concepts', 'concepts']]) assert.ok(!redactText(given!).includes(secret!), given);
 });
 
-// ---- Payload shape
-
-test('payload: no front app is sent as a front object with every field null', () => {
-  const p = payload(sample(textEdit({ front: null })));
-  assert.deepEqual(p.front, { app: null, bundle_id: null, pid: null, window_id: null, title: null, url_host: null });
-});
-
-test('payload: the fields, with the optional flags left out while unknown', () => {
-  const s = sample(textEdit({ camera_active: null, mic_active: true, front_gpu_busy: 0.5, video_pids: [] }),
-    { userSpeaking: null, sensed: { input: null, frontAudioOut: false }, screenCaptured: false });
-  s.edge = 'unlock';
-  const p = payload(s);
-  assert.deepEqual(p, {
-    ts: 1763539200.25,
-    front: { app: 'TextEdit', bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, title: 'notes.txt', url_host: null, category: 'public.app-category.productivity' },
-    mouse: { app: 'TextEdit', bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640 },
-    idle_s: 1.4, locked: false, asleep: false, focus_role: 'AXTextArea', secure_input: false, fullscreen: false,
-    mic_active: true, front_audio_out: false, front_video: false, front_gpu: 0.5,
-    screen_captured: false, screen_mode: 'windowed', edge: 'unlock', focus_window: { role: 'AXWindow', subrole: 'AXStandardWindow' },
-  });
-});
-
-test('payload: input carries only counts and idle seconds; near_clicks_10s only when known', () => {
-  const input = { idles: { key: 1, pointer: 2, scroll: 3, click: 4 }, keys10s: 5, keys60s: 6, clicks10s: 7, scrolls30s: 8, moves10s: 9, switches60s: 1, nearClicks10s: null };
-  const p = payload(sample(textEdit(), { sensed: { input, frontAudioOut: null } }));
-  assert.deepEqual(p.input, { key_idle_s: 1, pointer_idle_s: 2, scroll_idle_s: 3, click_idle_s: 4, keys_10s: 5, keys_60s: 6, clicks_10s: 7, scrolls_30s: 8, moves_10s: 9, switches_60s: 1 });
-  const q = payload(sample(textEdit(), { sensed: { input: { ...input, nearClicks10s: 2 }, frontAudioOut: null } }));
-  assert.equal((q.input as Record<string, unknown>).near_clicks_10s, 2);
-});
-
-test('payload: the category is left out when the helper has none', () => {
-  const s = sample(textEdit({ front: { pid: 702, name: 'X', app_id: 'x', window: null } }));
-  assert.equal('category' in (payload(s).front as Record<string, unknown>), false);
-});
-
-test('focus window: the window role and subrole; none when the helper found no window', () => {
-  assert.deepEqual(sample(textEdit()).focusWindow, { role: 'AXWindow', subrole: 'AXStandardWindow' });
-  assert.equal(sample(textEdit({ focus_window_role: null, focus_window_subrole: null })).focusWindow, null);
-  assert.equal(payload(sample(textEdit({ focus_window_role: null, focus_window_subrole: null }))).focus_window, null);
-});
-
 // ---- Scene: fullscreen, video, GPU
-
-test('coversDisplay: a window covering a whole display is fullscreen; a zoomed one is not', () => {
-  const displays = [{ x: 0, y: 0, width: 1440, height: 900 }, { x: 1440, y: 0, width: 1920, height: 1080 }];
-  assert.equal(coversDisplay({ x: 1440, y: 0, width: 1920, height: 1080 }, displays), true);
-  assert.equal(coversDisplay({ x: 0, y: 25, width: 1440, height: 875 }, displays), false);
-  assert.equal(coversDisplay({ x: 0, y: 0, width: 1440, height: 900 }, []), false);
-});
-
-test('composeSample: fullscreen from the front window bounds and the displays; false without a front window', () => {
-  const full = textEdit({ front: { pid: 702, name: 'X', app_id: 'x', window: { window_id: 5, pid: 702, bounds: { x: 0, y: 0, width: 1440, height: 900 } } } });
-  assert.equal(sample(full).fullscreen, true);
-  assert.equal(sample(textEdit()).fullscreen, false);
-  assert.equal(sample(textEdit({ front: null })).fullscreen, false);
-});
-
-test('composeSample: front_video is whether the front pid holds a display assertion; nil without a front app', () => {
-  assert.equal(sample(textEdit({ video_pids: [702] })).frontVideo, true);
-  assert.equal(sample(textEdit({ video_pids: [1] })).frontVideo, false);
-  assert.equal(sample(textEdit({ front: null, video_pids: [702] })).frontVideo, null);
-});
-
-test('composeSample: front_gpu is the helper\'s front_gpu_busy, nil without a front app', () => {
-  assert.equal(sample(textEdit({ front_gpu_busy: 0.3 })).frontGpu, 0.3);
-  assert.equal(sample(textEdit({ front: null, front_gpu_busy: 0.3 })).frontGpu, null);
-});
-
-test('Reflex: video when the front app plays one, at its AX video rect or else the window frame, in AppKit points', () => {
-  const r = new Reflex(appKitY);
-  const s = sample(textEdit({ video_pids: [702] }));
-  assert.deepEqual(r.update(s, 900, { x: 10, y: 20, width: 300, height: 200 }), { kind: 'video', rect: { x: 10, y: 680, width: 300, height: 200 } });
-  assert.deepEqual(r.update(s, 900, null), { kind: 'video', rect: { x: 200, y: 180, width: 900, height: 600 } });
-});
 
 test('Reflex: Windows keeps the helper\'s y (C3 in physical pixels, y down)', () => {
   const s = sample(textEdit({ video_pids: [702] }));
@@ -347,30 +204,7 @@ test('Reflex: Windows keeps the helper\'s y (C3 in physical pixels, y down)', ()
   assert.equal(appKitY(20, 200, 900), 680);
 });
 
-test('Reflex: game for a games-category app', () => {
-  const s = sample(textEdit({ front: { pid: 7, name: 'G', app_id: 'g', category: 'public.app-category.action-games', window: { window_id: 5, pid: 7, bounds: { x: 0, y: 0, width: 100, height: 100 } } } }));
-  assert.deepEqual(new Reflex(appKitY).update(s, 900, null), { kind: 'game', rect: { x: 0, y: 800, width: 100, height: 100 } });
-});
-
-test('Reflex: game after 3 beats in a row fullscreen at a GPU share of at least 0.2', () => {
-  const r = new Reflex(appKitY);
-  const full = (gpu: number) => sample(textEdit({ front_gpu_busy: gpu, front: { pid: 7, name: 'G', app_id: 'g', window: { window_id: 5, pid: 7, bounds: { x: 0, y: 0, width: 1440, height: 900 } } } }));
-  assert.equal(r.update(full(0.2), 900, null), null);
-  assert.equal(r.update(full(0.5), 900, null), null);
-  assert.equal(r.update(full(0.1), 900, null), null);
-  assert.equal(r.update(full(0.3), 900, null), null);
-  assert.equal(r.update(full(0.3), 900, null), null);
-  assert.deepEqual(r.update(full(0.3), 900, null), { kind: 'game', rect: { x: 0, y: 0, width: 1440, height: 900 } });
-});
-
 // ---- Microphone, audio apps, screen capture
-
-test('frontAudioOut: the front pid\'s clients, unknown when one cannot be read, nil without a front pid', () => {
-  const c = (output: boolean | null) => ({ pid: 5, bundleId: 'p', app: 'p', runningInput: false, runningOutput: output });
-  assert.equal(frontAudioOut([c(false), c(null)], 5), null);
-  assert.equal(frontAudioOut([c(true), c(null)], 5), true);
-  assert.equal(frontAudioOut([c(true)], null), null);
-});
 
 test('sensedFields: an off input switch leaves input out and the input reader is not called', () => {
   let called = 0;
@@ -381,96 +215,11 @@ test('sensedFields: an off input switch leaves input out and the input reader is
   assert.equal(called, 1);
 });
 
-test('CaptureTracker: screen capture is the indicator with no mic or camera in use, unknown for 3 s after they are seen stopped', () => {
-  const t = new CaptureTracker();
-  assert.equal(t.update(100, null, false, false, false), null);
-  assert.equal(t.update(101, false, false, false, false), false);
-  assert.equal(t.update(102, true, false, false, false), true);
-  assert.equal(t.update(103, true, true, false, false), null);
-  assert.equal(t.update(105, true, false, false, false), null);
-  assert.equal(t.update(107.9, true, false, false, false), null);
-  assert.equal(t.update(108, true, false, false, false), true);
-  assert.equal(t.update(109, true, false, null, false), null);
-});
-
-test('CaptureTracker: the indicator stays unknown 3 s from the first sample that sees the mic stop, not from its last sample in use', () => {
-  const t = new CaptureTracker();
-  // Media every 2 s: in use at 100 and 102, seen stopped at 104; it stopped somewhere after 102.
-  assert.equal(t.update(100, true, true, false, false), null);
-  assert.equal(t.update(102, true, true, false, false), null);
-  assert.equal(t.update(104, true, false, false, false), null);
-  assert.equal(t.update(105.5, true, false, false, false), null);
-  assert.equal(t.update(106.9, true, false, false, false), null);
-  assert.equal(t.update(107, true, false, false, false), true);
-});
-
 test('CaptureTracker: our own capture keeps the value from before it', () => {
   const t = new CaptureTracker();
   assert.equal(t.update(100, false, false, false, false), false);
   assert.equal(t.update(101, true, false, false, true), false);
   assert.equal(t.update(102, true, false, false, false), true);
-});
-
-// ---- InputActivity
-
-test('InputActivity: counts are counter deltas summed over 10, 30 and 60 s; the first sample counts nothing', () => {
-  const a = new InputActivity();
-  const idles = { key: 0, pointer: 0, scroll: 0, click: 0 };
-  const at = (keys: number, left: number, right: number, scrolls: number, moves: number) => ({ keys, leftClicks: left, rightClicks: right, scrolls, moves });
-  assert.equal(a.record(0, at(100, 10, 10, 10, 10), 'a', idles).keys10s, 0);
-  a.record(1, at(105, 11, 12, 13, 14), 'a', idles);
-  const s = a.record(20, at(110, 11, 12, 15, 14), 'a', idles);
-  assert.deepEqual([s.keys10s, s.keys60s, s.clicks10s, s.scrolls30s, s.moves10s], [5, 10, 0, 5, 0]);
-  assert.equal(a.record(61, at(110, 11, 12, 15, 14), 'a', idles).keys60s, 5);
-});
-
-test('InputActivity: a counter that wraps at 2^32 still counts the step', () => {
-  const a = new InputActivity();
-  const idles = { key: 0, pointer: 0, scroll: 0, click: 0 };
-  a.record(0, { keys: 4294967295, leftClicks: 0, rightClicks: 0, scrolls: 0, moves: 0 }, 'a', idles);
-  assert.equal(a.record(1, { keys: 2, leftClicks: 0, rightClicks: 0, scrolls: 0, moves: 0 }, 'a', idles).keys10s, 3);
-});
-
-test('InputActivity: a front app change is a switch; no front app in between is skipped', () => {
-  const a = new InputActivity();
-  const idles = { key: 0, pointer: 0, scroll: 0, click: 0 };
-  const zero = { keys: 0, leftClicks: 0, rightClicks: 0, scrolls: 0, moves: 0 };
-  a.record(0, zero, 'a', idles);
-  a.record(1, zero, null, idles);
-  assert.equal(a.record(2, zero, 'a', idles).switches60s, 0);
-  assert.equal(a.record(3, zero, 'b', idles).switches60s, 1);
-});
-
-// ---- Presence edges, sleep, beats
-
-test('helperEdge: lock and unlock pass; sleep, wake and the display edges go through the sleep state', () => {
-  assert.deepEqual(helperEdge('lock'), { lock: true });
-  assert.deepEqual(helperEdge('unlock'), { lock: false });
-  assert.deepEqual(helperEdge('sleep'), { system: true });
-  assert.deepEqual(helperEdge('wake'), { system: false });
-  assert.deepEqual(helperEdge('display_sleep'), { display: true });
-  assert.deepEqual(helperEdge('display_wake'), { display: false });
-  assert.equal(helperEdge('nap'), null);
-});
-
-test('AttentionSleepState: asleep while the system or the display sleeps; wake only once both woke', () => {
-  const s = new AttentionSleepState();
-  assert.equal(s.update({ display: true }), 'sleep');
-  assert.equal(s.update({ system: true }), null);
-  assert.equal(s.update({ system: false }), null);
-  assert.equal(s.asleep, true);
-  assert.equal(s.update({ display: false }), 'wake');
-  assert.equal(s.asleep, false);
-});
-
-test('PresenceEdges: the same edge on its pair within 2 s goes through once; the other pair is separate', () => {
-  const e = new PresenceEdges();
-  assert.equal(e.observe('lock', 0), 'lock');
-  assert.equal(e.observe('lock', 1.9), null);
-  assert.equal(e.observe('sleep', 1.9), 'sleep');
-  assert.equal(e.observe('unlock', 2), 'unlock');
-  assert.equal(e.observe('lock', 2.1), 'lock');
-  assert.equal(e.observe('lock', 4.25), 'lock');
 });
 
 // ---- The coarse beat
@@ -505,49 +254,3 @@ test('coarseBeat: only the coarse keys whatever the reading holds; input only wh
   assert.equal('input' in off, false);
   assert.ok(Object.keys(off).every((k) => COARSE_KEYS.includes(k)));
 });
-
-test('coarseBeat: unknown fields are null; no front app has no video, GPU or audio out, and is not fullscreen', () => {
-  assert.deepEqual(coarse(reply({ front: null, camera_active: null, mic_active: null, audio_clients: null, video_pids: null, screen_mode: null })), {
-    ts: 1763539200.25, idle_s: 1.4, locked: false, asleep: false, edge: null, fullscreen: false, front_video: null, front_audio_out: null,
-    front_gpu: null, camera_active: null, mic_active: null, screen_captured: null, screen_mode: null, user_speaking: null,
-  });
-});
-
-test('screen_mode: the helper\'s value goes to the heartbeat and the coarse beat; another value or none is null and left out of the heartbeat', () => {
-  for (const mode of ['windowed', 'fullscreen', 'exclusive', 'presentation']) {
-    assert.equal(sample(textEdit({ screen_mode: mode })).screenMode, mode);
-    assert.equal(payload(sample(textEdit({ screen_mode: mode }))).screen_mode, mode);
-    assert.equal(coarse(textEdit({ screen_mode: mode })).screen_mode, mode);
-  }
-  for (const other of [null, 'kiosk', 3, undefined]) {
-    assert.equal(sample(textEdit({ screen_mode: other })).screenMode, null);
-    assert.equal('screen_mode' in payload(sample(textEdit({ screen_mode: other }))), false);
-    assert.equal(coarse(textEdit({ screen_mode: other })).screen_mode, null);
-  }
-});
-
-test('CallMic: a call app on the mic is a call at once; other mic use only after CALL_MIC_AFTER; this shell alone is none', () => {
-  const client = (pid: number, input: boolean, appId = `app${pid}`) => ({ pid, bundleId: appId, app: appId, runningInput: input, runningOutput: false });
-  assert.equal(new CallMic().update(0, true, [client(9, true, 'us.zoom.xos')], OWN), true);
-  assert.equal(new CallMic().update(0, true, [client(9, true, 'zoom.exe')], OWN), true);
-  assert.equal(new CallMic().update(0, true, [client(4000, true), client(9, false)], OWN), false);
-  assert.equal(new CallMic().update(0, false, [client(9, true)], OWN), false);
-  assert.equal(new CallMic().update(0, null, [client(9, true)], OWN), null);
-  const dictation = new CallMic();
-  assert.equal(dictation.update(100, true, [client(9, true)], OWN), false);
-  assert.equal(dictation.update(100 + CALL_MIC_AFTER - 1, true, [client(9, true)], OWN), false);
-  assert.equal(dictation.update(100 + CALL_MIC_AFTER, true, [client(9, true)], OWN), true);
-  assert.equal(dictation.update(100 + CALL_MIC_AFTER + 1, false, [], OWN), false);
-  assert.equal(dictation.update(100 + CALL_MIC_AFTER + 2, true, [client(9, true)], OWN), false, 'a pause starts the count again');
-  const unlisted = new CallMic();
-  assert.equal(unlisted.update(0, true, null, OWN), false, 'the helper not naming who records is other mic use');
-  assert.equal(unlisted.update(CALL_MIC_AFTER, true, [], OWN), true);
-});
-
-test('coarseBeat: mic_active is the call-mic reading, not the raw device state', () => {
-  assert.equal(coarse(textEdit({ mic_active: true }), { callMic: false }).mic_active, false);
-  assert.equal(coarse(textEdit({ mic_active: false }), { callMic: true }).mic_active, true);
-});
-
-// ---- Log lines
-

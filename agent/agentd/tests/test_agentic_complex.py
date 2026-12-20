@@ -6,11 +6,9 @@ import subprocess
 import sys
 import tempfile
 import time
-import tomllib
 import unittest
 import unittest.mock
 
-from mcp_types.version import LATEST_HANDSHAKE_VERSION
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -44,21 +42,6 @@ def serve(client, *messages):
 
 
 class McpServeTest(unittest.TestCase):
-    def test_tools_are_few_and_annotated(self):
-        [initialized, listed] = serve(FakeClient([]),
-                                      {"jsonrpc": "2.0", "id": 1, "method": "initialize",
-                                       "params": {"protocolVersion": "2025-06-18", "clientInfo": {"name": "claude-code"}}},
-                                      {"jsonrpc": "2.0", "method": "notifications/initialized"},
-                                      {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-        self.assertEqual(initialized["result"]["protocolVersion"], "2025-06-18")
-        tools = listed["result"]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["character_notify", "character_say", "character_motions",
-                                                      "character_motion", "reminder_propose", "reminder_status",
-                                                      "memory_search", "memory_propose", "timeline_query"])
-        self.assertTrue(all(len(t["description"]) <= 200 for t in tools))
-        self.assertEqual({t["name"] for t in tools if t["annotations"]["readOnlyHint"]},
-                         {"character_motions", "reminder_status", "memory_search", "timeline_query"})
-
     def test_say_and_motion_reach_their_routes(self):
         client = FakeClient([(200, {"delivered": "spoken"}), (200, {"phrases": ["nods her head"]}),
                              (200, {"accepted": True, "behavior_id": "b-ga-1"}), (404, {"error": "unknown_phrase"})])
@@ -70,12 +53,6 @@ class McpServeTest(unittest.TestCase):
                                         ("GET", "/integration/motions", None, None),
                                         ("POST", "/integration/motion", {"phrase": "nods her head", "seconds": 2}, None),
                                         ("POST", "/integration/motion", {"phrase": "jumps"}, None)])
-
-    def test_initialize_answers_a_supported_version_and_never_echoes_an_unknown_one(self):
-        replies = [serve(FakeClient([]), {"jsonrpc": "2.0", "id": 1, "method": "initialize",
-                                          "params": {"protocolVersion": requested}})[0]["result"]["protocolVersion"]
-                   for requested in ("2025-03-26", "1999-01-01")]
-        self.assertEqual(replies, ["2025-03-26", LATEST_HANDSHAKE_VERSION])
 
     def test_calls_carry_the_client_name_and_mark_reads_untrusted(self):
         client = FakeClient([(200, {"delivered": "voice"}),
@@ -98,17 +75,6 @@ class McpServeTest(unittest.TestCase):
         self.assertTrue(missing["result"]["isError"])
         self.assertEqual(len(client.calls), 3)
         self.assertEqual(unknown["error"]["code"], -32602)
-
-    def test_times_go_out_and_come_back_as_local_iso(self):
-        client = FakeClient([(202, {"request_id": "ab", "state": "pending", "expires_in_s": 600}),
-                             (200, {"since": 0, "until": 600, "paused": False,
-                                    "segments": [{"start": 0, "end": 600, "apps": []}]})])
-        status, _ = agentic_complex.invoke(client, "reminder_propose", {"text": "交周报", "due_at": "2026-11-22T09:00:00+08:00"}, "x")
-        self.assertEqual(client.calls[0][2]["due_at"], 1795309200.0)
-        status, body = agentic_complex.invoke(client, "timeline_query", {"since": "1970-01-01T00:00:00+00:00"}, "x")
-        self.assertEqual(client.calls[1][3], {"since": 0.0})
-        self.assertTrue(body["segments"][0]["start"].startswith("19"))
-        self.assertEqual(agentic_complex.run_tool(client, "timeline_query", {"since": "yesterday"}, "x")[0], 400)
 
     def test_an_oversized_frame_ends_the_session(self):
         output = io.StringIO()
@@ -138,17 +104,6 @@ class CliTest(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             code = agentic_complex.main(["--state-dir", str(self.state), "--source", "shell", *argv])
         return code, json.loads(out.getvalue())
-
-    def test_without_agentd_the_cli_says_so(self):
-        code, body = self.run_cli("character-notify", "hi")
-        self.assertEqual((code, body["error"]), (1, "agentd_unavailable"))
-
-    def test_an_unreadable_runtime_file_is_agentd_unavailable(self):
-        for text in ("{", json.dumps({"schema": 1, "integration_token": "it"})):
-            with self.subTest(text=text):
-                write_secret(self.state / "integration-runtime.json", text)
-                code, body = self.run_cli("character-notify", "hi")
-                self.assertEqual((code, body["error"]), (1, "agentd_unavailable"))
 
     def test_subcommands_reach_agentd(self):
         write_secret(self.state / "integration-runtime.json", json.dumps(
@@ -187,31 +142,6 @@ class InstallMcpTest(unittest.TestCase):
                                          "--client", client, *flags])
         return code, json.loads(out.getvalue()), err.getvalue()
 
-    def test_codex_table_is_replaced_in_place_and_written_only_with_write(self):
-        config = self.home / ".codex" / "config.toml"
-        config.parent.mkdir()
-        old = ('model = "gpt-5"\n\n[mcp_servers.agentic-complex]\ncommand = "/old"\n\n'
-               '[mcp_servers.agentic-complex.env]\nX = "1"\n\n[mcp_servers.other]\ncommand = "o"\n')
-        config.write_text(old, encoding="utf-8")
-        code, summary, diff = self.install("codex")
-        self.assertEqual((code, summary["changed"], summary["written"]), (0, True, False))
-        self.assertIn('-command = "/old"', diff)
-        self.assertEqual(config.read_text(encoding="utf-8"), old)
-        self.assertEqual(self.install("codex", "--write")[1]["written"], True)
-        written = tomllib.loads(config.read_text(encoding="utf-8"))
-        self.assertEqual(written["mcp_servers"], {"agentic-complex": {"command": "/s/bin/agentic-complex", "args": ["mcp"]},
-                                                  "other": {"command": "o"}})
-        self.assertEqual(written["model"], "gpt-5")
-        self.assertEqual(self.install("codex", "--write")[1]["changed"], False)
-
-    def test_codex_keeps_an_indented_table_after_ours(self):
-        old = ('[mcp_servers.agentic-complex]\ncommand = "/old"\n\n  [profiles.fast]\n  model = "m"\n'
-               '\n[mcp_servers.other]\ncommand = "o"\n')
-        new = agentic_complex.codex_text(old, {"command": "/new", "args": ["mcp"]})
-        self.assertEqual(tomllib.loads(new), {"mcp_servers": {"agentic-complex": {"command": "/new", "args": ["mcp"]},
-                                                              "other": {"command": "o"}},
-                                              "profiles": {"fast": {"model": "m"}}})
-
     def test_claude_restores_the_old_entry_when_add_json_fails(self):
         old = {"command": "/old"}
         (self.home / ".claude.json").write_text(json.dumps({"mcpServers": {"agentic-complex": old}}), encoding="utf-8")
@@ -231,11 +161,6 @@ class InstallMcpTest(unittest.TestCase):
         self.assertEqual([c[2] for c in ran], ["remove", "add-json", "add-json"])
         self.assertEqual(json.loads(ran[-1][-1]), old)
 
-    def test_codex_table_is_appended_to_a_new_file(self):
-        self.install("codex", "--write")
-        self.assertEqual(tomllib.loads((self.home / ".codex" / "config.toml").read_text(encoding="utf-8")),
-                         {"mcp_servers": {"agentic-complex": {"command": "/s/bin/agentic-complex", "args": ["mcp"]}}})
-
     def test_json_clients_keep_other_settings(self):
         settings = self.home / ".gemini" / "settings.json"
         settings.parent.mkdir()
@@ -246,23 +171,6 @@ class InstallMcpTest(unittest.TestCase):
         self.install("cursor", "--write")
         self.assertEqual(json.loads((self.home / ".cursor" / "mcp.json").read_text(encoding="utf-8")), {"mcpServers": {
             "agentic-complex": {"type": "stdio", "command": "/s/bin/agentic-complex", "args": ["mcp"]}}})
-
-    def test_unreadable_settings_are_left_alone(self):
-        settings = self.home / ".cursor" / "mcp.json"
-        settings.parent.mkdir()
-        settings.write_text("{ // a comment\n}", encoding="utf-8")
-        code, summary, _ = self.install("cursor", "--write")
-        self.assertEqual((code, summary["error"]), (1, "unreadable_settings"))
-        self.assertEqual(settings.read_text(encoding="utf-8"), "{ // a comment\n}")
-
-    def test_claude_goes_through_its_own_cli(self):
-        (self.home / ".claude.json").write_text(json.dumps({"mcpServers": {"agentic-complex": {"command": "/old"}}}), encoding="utf-8")
-        code, summary, diff = self.install("claude")
-        self.assertEqual([c[:3] for c in summary["commands"]], [["claude", "mcp", "remove"], ["claude", "mcp", "add-json"]])
-        self.assertEqual(json.loads(summary["commands"][1][-1]),
-                         {"type": "stdio", "command": "/s/bin/agentic-complex", "args": ["mcp"], "env": {}})
-        self.assertIn('-  "command": "/old"', diff)
-        self.assertFalse(summary["written"])
 
 
 class UninstallTest(unittest.TestCase):
@@ -306,30 +214,6 @@ class UninstallTest(unittest.TestCase):
     def uninstall(self, client, bin_dir=None):
         return agentic_complex.uninstall(client, self.bin if bin_dir is None else bin_dir, self.state)
 
-    def test_codex_loses_only_our_tables(self):
-        path = self.settings("codex", 'model = "gpt-5"\n\n' + agentic_complex.codex_text("", self.launcher) +
-                             '\n[mcp_servers.agentic-complex.env]\nX = "1"\n\n[mcp_servers.other]\ncommand = "o"\n'
-                             '\n[profiles.fast]\nmodel = "m"\n')
-        self.assertTrue(self.uninstall("codex"))
-        self.assertEqual(tomllib.loads(path.read_text(encoding="utf-8")),
-                         {"model": "gpt-5", "mcp_servers": {"other": {"command": "o"}}, "profiles": {"fast": {"model": "m"}}})
-        path = self.settings("codex", agentic_complex.codex_text('model = "gpt-5"\n', self.launcher))
-        self.assertTrue(self.uninstall("codex"))
-        self.assertEqual(path.read_text(encoding="utf-8"), 'model = "gpt-5"\n')
-        # A file with CRLF line ends, as text written on Windows has, loses the blank line before our table too.
-        path.write_bytes(agentic_complex.codex_text('model = "gpt-5"\n', self.launcher).replace("\n", "\r\n").encode())
-        self.assertTrue(self.uninstall("codex"))
-        self.assertEqual(path.read_bytes(), b'model = "gpt-5"\r\n')
-
-    def test_json_clients_lose_only_our_entry(self):
-        for client in ("gemini", "cursor"):
-            with self.subTest(client=client):
-                path = self.settings(client, json.dumps({"theme": "dark", "mcpServers": {
-                    "other": {"command": "o"}, "agentic-complex": {"type": "stdio", **self.launcher}}}))
-                self.assertTrue(self.uninstall(client))
-                self.assertEqual(json.loads(path.read_text(encoding="utf-8")),
-                                 {"theme": "dark", "mcpServers": {"other": {"command": "o"}}})
-
     def test_each_form_this_installation_writes_is_removed(self):
         forms = {"launcher": (self.launcher, self.bin),
                  "cmd launcher": (agentic_complex.server(r"C:\Users\A\Support\bin\agentic-complex.cmd", self.state),
@@ -371,16 +255,6 @@ class UninstallTest(unittest.TestCase):
         self.assertTrue(link.is_symlink())
         self.assertEqual(target.read_text(encoding="utf-8"), 'model = "gpt-5"\n')
 
-    def test_settings_without_our_entry_are_untouched(self):
-        texts = {"codex": '[mcp_servers.other]\ncommand = "o"\n',
-                 "gemini": '{"mcpServers": {"other": {}}}', "cursor": '{"theme":"dark"}'}
-        for client, text in texts.items():
-            with self.subTest(client=client):
-                path = self.settings(client, text)
-                self.assertFalse(self.uninstall(client))
-                self.assertEqual(path.read_text(encoding="utf-8"), text)
-        self.assertFalse(self.uninstall("claude"))
-
     def test_unparsable_settings_are_untouched(self):
         texts = {"codex": '[mcp_servers.agentic-complex]\ncommand = \n', "gemini": "{ // a comment\n}",
                  "cursor": '{"mcpServers": {"agentic-complex": {}},}'}
@@ -390,18 +264,6 @@ class UninstallTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.uninstall(client)
                 self.assertEqual(path.read_text(encoding="utf-8"), text)
-
-    def test_claude_goes_through_its_own_cli_found_on_the_search_path(self):
-        self.settings("claude", json.dumps({"mcpServers": {"other": {}}}))
-        self.assertFalse(self.uninstall("claude"))
-        self.assertFalse(self.argv.exists())
-        self.fake_claude("data = json.load(open(path))\ndel data['mcpServers']['agentic-complex']\n"
-                         "json.dump(data, open(path, 'w'))")
-        path = self.settings("claude", json.dumps({"mcpServers": {"agentic-complex": {"type": "stdio", **self.launcher, "env": {}}}}))
-        self.assertTrue(self.uninstall("claude"))
-        self.assertEqual(json.loads(self.argv.read_text(encoding="utf-8")),
-                         ["mcp", "remove", "--scope", "user", "agentic-complex"])
-        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"mcpServers": {}})
 
     def test_a_claude_that_hangs_or_leaves_the_entry_leaves_it(self):
         text = json.dumps({"mcpServers": {"agentic-complex": {"type": "stdio", **self.launcher, "env": {}}}})

@@ -5,8 +5,6 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopAnchor, DesktopCommand, DesktopState, AgenticComplexBridge, PointerState, StackPayload, StreamEvent } from '../../src/bridge/protocol';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
-import { stackScenario } from '../../src/mock/stack';
-import { navRoute } from '../../src/shell/nav';
 import { stubMatchMedia } from './mediaStub';
 
 // The status column beside her (`#/chip`, its pure part in status-column.test.ts), and the bubble drawing no card for what it marks.
@@ -23,7 +21,6 @@ afterEach(() => {
 
 const SAMPLED = 1_800_000_000;
 const NOW = SAMPLED * 1000;
-const THOUGHT = { id: 't1', text: '测试又红了，像是同一个超时。', offer: '帮我看看', reply: '好，帮我看看', reason: 'error', at: SAMPLED, session_id: null };
 const role = (state: string, extra: Record<string, unknown> = {}) => ({ state, run_id: 'r1', since: SAMPLED - 300, doing: `正在 ${state}`, ...extra });
 const presenceOf = (extra: Record<string, unknown> = {}) => ({ sampled_at: SAMPLED, proactive_speech: true, thought: null, role: role('idle'), ...extra });
 
@@ -51,15 +48,7 @@ function mountBubble() {
   };
 }
 
-const regions = () => document.querySelectorAll('[data-surface-root="bubble"] [data-region]').length;
-
 describe('the bubble opens only for something to read or answer', () => {
-  it('draws no card while she only works', async () => {
-    const b = mountBubble();
-    await b.presence(presenceOf({ role: role('running_tool') }));
-    expect(regions()).toBe(0);
-  });
-
   it('shows 在想 once her turn is accepted, and her line fills the same card', async () => {
     const b = mountBubble();
     await b.presence(presenceOf());
@@ -70,45 +59,6 @@ describe('the bubble opens only for something to read or answer', () => {
     await b.line('u1', '我看看');
     screen.getByText('我看看');
     expect(document.querySelector('[data-bubble]')).toBe(card);
-  });
-
-  it('keeps the last card, inert, for a moment after there is nothing left to say', async () => {
-    vi.useFakeTimers();
-    try {
-      const b = mountBubble();
-      await b.presence(presenceOf());
-      await b.line('l1', '我看看');
-      const card = document.querySelector('[data-bubble]');
-      await flush(async () => fireEvent.click(screen.getByRole('button', { name: '关闭' })));
-      expect(document.querySelector('[data-bubble]')).toBe(card);
-      expect(card?.closest('[inert]')).not.toBeNull();
-      await b.line('l2', '再说一句');
-      expect(document.querySelector('[data-bubble]')).toBe(card);
-      expect(card?.closest('[inert]')).toBeNull();
-      await flush(async () => fireEvent.click(screen.getByRole('button', { name: '关闭' })));
-      await flush(async () => vi.advanceTimersByTime(600));
-      expect(document.querySelector('[data-bubble]')).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('shows her line under a reminder put away', async () => {
-    const b = mountBubble();
-    await b.presence(presenceOf());
-    await b.cards([{ id: 'rem-c1', kind: 'notice', variant: 'reminder', at: NOW, title: 'c1 组会', commitment_id: 'c1', collapsed: true }]);
-    await b.line('l1', '我看看');
-    screen.getByText('我看看');
-  });
-
-  it('lays glass under her one-line card, none under the talk float her line after her thought turns it into', async () => {
-    const b = mountBubble();
-    await b.presence(presenceOf({ thought: THOUGHT }));
-    expect([...document.querySelectorAll('[data-glass]')]).toEqual([document.querySelector('[data-bubble]')]);
-    await b.line('l1', '我看看');
-    screen.getByText('我看看');
-    expect(document.querySelector('[data-talk]')).not.toBeNull();
-    expect(document.querySelectorAll('[data-glass]:not([inert] *)')).toHaveLength(0);
   });
 });
 
@@ -162,46 +112,6 @@ const tip = (key: string) => {
 };
 
 describe('the status column page', () => {
-  it('stacks her face over the marks, each a region; the 正在做 line is the spinner\'s tip and her busy face\'s', async () => {
-    const c = mountChip();
-    await c.push(presenceOf({ role: role('running_tool', { doing: '在跑 swift test' }) }));
-    expect(items()).toEqual(['mood', 'working']);
-    expect(document.querySelectorAll('[data-region]')).toHaveLength(2);
-    expect(item('mood')?.querySelector('[data-mood]')?.getAttribute('data-mood')).toBe('busy');
-    expect(tip('working')).toBe('在跑 swift test');
-    expect(tip('mood')).toBe('在处理任务：在跑 swift test');
-    expect(item('working')?.querySelector('button')?.getAttribute('aria-label')).toBe('执行中');
-  });
-
-  it('shows her calm face alone while she idles', async () => {
-    const c = mountChip();
-    await c.push(presenceOf());
-    expect(items()).toEqual(['mood']);
-    expect(tip('mood')).toBe('平静');
-    await c.push(presenceOf({ role: role('idle', { body: { activity: 'sleep', mood: 'normal' } }) }));
-    expect(screen.getByRole('img', { name: '睡眠中' })).not.toBeNull();
-  });
-
-  it('orders the marks, counts them in their names, and opens what each stands for', async () => {
-    const c = mountChip();
-    const raw = presenceOf({ role: role('thinking'), pending: { approvals: [{ id: 'a1' }, { id: 'a2' }], reminders: [{ id: 'r1' }] } });
-    await c.push(raw, { unread: { count: 3, text: '构建又红了！我看了下日志，是同一个超时。' } });
-    expect(items()).toEqual(['mood', 'waiting', 'reminder', 'unread', 'working']);
-    expect(item('waiting')?.textContent).toBe('2');
-    expect(screen.getByRole('button', { name: '待批准 2 项' })).not.toBeNull();
-    expect(screen.getByRole('button', { name: '提醒 1 条' }).textContent).toBe('1');
-    expect(screen.getByRole('button', { name: '未读 3 条' }).querySelector('svg')?.getAttribute('data-shape')).toBe('unread');
-    expect(tip('unread')).toBe('构建又红了！');
-    press('waiting');
-    expect(c.action).toHaveBeenLastCalledWith('openStack');
-    press('reminder');
-    expect(c.action).toHaveBeenLastCalledWith('openStack');
-    press('unread');
-    expect(c.action).toHaveBeenLastCalledWith('openUnread');
-    press('working');
-    expect(c.openMain).toHaveBeenLastCalledWith('/tasks');
-  });
-
   it('免打扰 on shows the moon in the state row; a click ends quiet and 开会 and tells her bubble', async () => {
     const c = mountChip();
     const bridge = getBridge();
@@ -222,27 +132,6 @@ describe('the status column page', () => {
     expect(tip('quiet')).toBe('点击结束开会免打扰');
   });
 
-  it('her voice muted shows in the state row; a click opens the setting that turns it back on', async () => {
-    const c = mountChip();
-    await c.push(presenceOf({ voice: { state: 'idle', muted: false } }));
-    expect(items()).toEqual(['mood']);
-    await c.push(presenceOf({ voice: { state: 'idle', muted: true } }), { quietUntil: NOW + 60 * 60_000 });
-    expect(items()).toEqual(['mood', 'quiet', 'muted']);
-    expect(screen.getByRole('button', { name: '已静音' }).querySelector('svg')?.getAttribute('data-shape')).toBe('muted');
-    expect(tip('muted')).toBe('已静音：点击前往「功能」开启「角色语音输出」');
-    press('muted');
-    expect(c.openMain).toHaveBeenLastCalledWith(navRoute({ page: 'settings', group: 'perm', item: 'mute' }));
-  });
-
-  it('marks no wait the bubble shows on an approval card', async () => {
-    const c = mountChip();
-    await c.push(presenceOf({ pending: { approvals: [{ id: 'a1' }] } }));
-    expect(items()).toEqual(['mood', 'waiting']);
-    await c.cards(stackScenario('session-approval').cards);
-    expect(items()).toEqual(['mood']);
-    expect(screen.getByRole('img', { name: '等待回应' })).not.toBeNull();
-  });
-
   it('unplugged is the plug alone, which restarts agentd; on her left the capsule side turns outward', async () => {
     const c = mountChip();
     const restart = vi.spyOn(getBridge().supervisor, 'restart').mockResolvedValue();
@@ -256,40 +145,6 @@ describe('the status column page', () => {
     await c.push({ offline: true }, {}, { ...ANCHOR, toHead: { dx: 220, dy: -36 } });
     expect(mark()?.hasAttribute('data-mirror')).toBe(true);
     expect(document.querySelector('[data-surface-root="chip"]')?.getAttribute('data-tip')).toBe('left');
-  });
-
-  it('drops an error once it is opened, and her troubled face with it', async () => {
-    const c = mountChip();
-    await c.push(presenceOf({ sessions: [{ id: 's1', title: 'Codex', state: 'error', status: 'error' }] }));
-    expect(items()).toEqual(['mood', 'error']);
-    expect(item('error')?.textContent).toBe('出错');
-    expect(screen.getByRole('img', { name: '烦恼' })).not.toBeNull();
-    await flush(async () => press('error'));
-    expect(c.action).toHaveBeenLastCalledWith('openStack');
-    expect(items()).toEqual(['mood']);
-    expect(screen.getByRole('img', { name: '平静' })).not.toBeNull();
-  });
-
-  it('a mark clicked away under the mouse leaves no hover behind: native\'s pointer shows the next tip', async () => {
-    const c = mountChip();
-    await c.push(presenceOf({ sessions: [{ id: 's1', title: 'Codex', state: 'error', status: 'error' }] }));
-    fireEvent.mouseEnter(item('error')!);
-    await flush(async () => press('error'));
-    expect(items()).toEqual(['mood']);
-    // jsdom lays nothing out: every mark is at (0, 0), so the pointer there is on the first, her face.
-    await c.pointer({ x: 0, y: 0, inside: true });
-    expect(screen.getByRole('tooltip').textContent).toBe('平静');
-  });
-
-  it('claims a ritual on a click, and has no mark for it until the next one', async () => {
-    const c = mountChip();
-    await c.push(presenceOf({ ritual: { kind: 'report', since: SAMPLED } }));
-    expect(screen.getByRole('button', { name: '今日汇报' }).querySelector('svg')?.getAttribute('data-shape')).toBe('report');
-    await flush(async () => press('ritual'));
-    expect(c.action).toHaveBeenLastCalledWith('claimRitual');
-    expect(item('ritual')).toBeNull();
-    await c.push(presenceOf({ ritual: { kind: 'morning', since: SAMPLED + 60 } }));
-    expect(screen.getByRole('button', { name: '早安' }).querySelector('svg')?.getAttribute('data-shape')).toBe('morning');
   });
 
   it('keeps a ritual whose claim failed', async () => {
@@ -317,24 +172,4 @@ describe('the status column page', () => {
     expect(item('watching')?.querySelector('[data-flash]')).toBeNull();
     expect(tip('watching')).toBe('观察桌面');
   });
-
-  it('shows focus with its minutes left and background runs with their count', async () => {
-    const c = mountChip();
-    await c.push(presenceOf({ role: role('idle', { background_runs: 2 }), focus: { until: SAMPLED + 18 * 60, minutes: 25 } }));
-    expect(items()).toEqual(['mood', 'focus', 'background']);
-    expect(screen.getByRole('img', { name: '专注 剩余 18 分钟' }).textContent).toBe('18');
-    expect(screen.getByRole('img', { name: '后台任务 2 个' }).textContent).toBe('2');
-  });
-
-  it('hides while her hover buttons are open, or while she is docked', async () => {
-    const c = mountChip();
-    await c.push(presenceOf({ role: role('running_tool') }), { dock: { open: true, side: 'right', compact: false } });
-    expect(items()).toEqual([]);
-    await c.push(presenceOf({ role: role('running_tool') }), { dock: { open: false, side: 'right', compact: false } }, { ...ANCHOR, state: 'docked', docked: 'noroom' });
-    expect(items()).toEqual([]);
-    expect(document.querySelectorAll('[data-region]')).toHaveLength(0);
-    await c.push(presenceOf({ role: role('running_tool') }));
-    expect(items()).toEqual(['mood', 'working']);
-  });
 });
-

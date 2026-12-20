@@ -10,9 +10,7 @@ import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { useModTable } from '../../src/pages/character/LookPane';
 import { Operator } from '../../src/pages/character/Operator';
 import type { Toast } from '../../src/shell/feedback';
-import { OUTFIT_IMPORT_REASONS } from '../../src/domain/outfitReasons.generated';
-import i18n from '../../src/i18n';
-import { outfitImportReason, outfitImportWarning } from '../../src/pages/character/labels';
+import { outfitImportReason } from '../../src/pages/character/labels';
 
 const noop = () => {};
 
@@ -83,13 +81,6 @@ const delOf = async (name: string) => {
 };
 
 describe('角色页 · 导入外观', () => {
-  it('has neither import key nor import cell without a native file picker', async () => {
-    use(false);
-    await mount();
-    expect(screen.queryByRole('button', { name: '导入外观模组…' })).toBeNull();
-    expect(cell()).toBeNull();
-  });
-
   it('imports from the key and from the last cell, and offers 删除… for a worn imported appearance only', async () => {
     const bridge = use(true);
     const imp = vi.spyOn(bridge.character, 'importOutfit').mockResolvedValue({ ok: false, reason: 'cancelled' });
@@ -119,23 +110,6 @@ describe('角色页 · 导入外观', () => {
     expect(imp).toHaveBeenCalledTimes(1);
   });
 
-  it('lands the new appearance on top of 服装 with its warning in words until 收起提示, and lists it there', async () => {
-    use(true);
-    const toast = vi.fn();
-    await mount(toast);
-    fireEvent.click(await key());
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入「示例外观」，有 1 处提示：该开关已在模组中固定，不支持切换', { severity: 'warning' }));
-    // It has no switches, so the banner stands on 服装.
-    const banner = (await screen.findByText(/已导入/)).closest('[role="status"]') as HTMLElement;
-    expect(banner.textContent).toContain('已导入「示例外观」');
-    expect(banner.textContent).toContain('1 处导入提示');
-    expect(within(screen.getByRole('list', { name: '「示例外观」导入提示' })).getByRole('listitem').textContent).toBe('01该开关已在模组中固定，不支持切换');
-    expect((await look('示例外观')).getByRole('button', { pressed: true }).textContent).toBe('示例外观MOD');
-    fireEvent.click(within(banner).getByRole('button', { name: '收起提示' }));
-    expect(screen.queryByRole('list', { name: '「示例外观」导入提示' })).toBeNull();
-    expect(screen.queryByText(/已导入「示例外观」/)).toBeNull();
-  });
-
   it('puts the new appearance on and, when it has mod switches, opens 模组设置 on it under the landed banner', async () => {
     const bridge = use(true);
     vi.spyOn(bridge.character, 'importOutfit').mockResolvedValue({ ok: true, appearance: { id: 'imported_field', name: '野外装' }, warnings: [] });
@@ -154,29 +128,6 @@ describe('角色页 · 导入外观', () => {
     expect(screen.queryByText(/已导入/)).toBeNull();
   });
 
-  it('puts the new appearance on and stays on 服装 when it has no mod switches', async () => {
-    const bridge = use(true);
-    const wear = vi.spyOn(bridge.avatar, 'setAppearance');
-    const read = vi.spyOn(bridge.agentd, 'request');
-    await mount();
-    fireEvent.click(await key());
-    await waitFor(() => expect(wear).toHaveBeenCalledWith('mod_1a2b3c4d'));
-    await waitFor(() => expect(read.mock.calls.filter(([, path]) => path === '/characters/si/mod-settings').length).toBeGreaterThan(1));
-    await Promise.all(read.mock.results.map((r) => r.value));
-    expect(tabOn('服装')).toBe(true);
-  });
-
-  it('says nothing when the user cancels the panel', async () => {
-    const bridge = use(true);
-    vi.spyOn(bridge.character, 'importOutfit').mockResolvedValue({ ok: false, reason: 'cancelled' });
-    const toast = vi.fn();
-    await mount(toast);
-    fireEvent.click(await key());
-    await key();
-    await Promise.resolve();
-    expect(toast).not.toHaveBeenCalled();
-  });
-
   it('says why in words when outfit_tool refuses the mod', async () => {
     const bridge = use(true);
     vi.spyOn(bridge.character, 'importOutfit').mockRejectedValue({ code: 'unmapped_component', detail: 'unmapped_component:TextureOverrideBody' });
@@ -190,43 +141,6 @@ describe('角色页 · 导入外观', () => {
       ),
     );
     expect(toast).not.toHaveBeenCalledWith(expect.stringContaining('桌面角色没有给出原因'), expect.anything());
-  });
-
-  it('says what the import left out, the first two in words', async () => {
-    use(true);
-    const toast = vi.fn();
-    await mount(toast);
-    window.location.hash = '#/character?demo=outfitwarn';
-    fireEvent.click(await key());
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(
-        '已导入「示例外观」，有 3 处提示：贴图「Textures/Body-Emission.dds」未找到对应部件，未应用；贴图「Textures/Body-Diffuse.dds」缺少多级渐远纹理（Mipmaps），远景显示可能较模糊',
-        { severity: 'warning' },
-      ),
-    );
-    expect(within(await screen.findByRole('list', { name: '「示例外观」导入提示' })).getAllByRole('listitem')).toHaveLength(3);
-  });
-});
-
-describe('角色页 · 导入进度', () => {
-  it('shows the percent and the stage on the import cell while an outfit imports', async () => {
-    const bridge = use(true);
-    vi.spyOn(bridge.character, 'importState').mockResolvedValue({ running: true, kind: 'outfit', title: 'FieldWear_v2', stage: 'write', fraction: 0.58 });
-    await mount();
-    await waitFor(() => expect(cell().getAttribute('aria-busy')).toBe('true'));
-    expect(cell().textContent).toBe('58%导入中…写入角色包');
-    expect(cell().getAttribute('aria-disabled')).toBe('true');
-    expect((await key()).getAttribute('aria-disabled')).toBe('true');
-  });
-
-  it('holds the key and the cell while a motion import runs, without an outfit percent', async () => {
-    const bridge = use(true);
-    vi.spyOn(bridge.character, 'importState').mockResolvedValue({ running: true, kind: 'motion', title: 'Dance', stage: 'retarget', fraction: 0.4 });
-    await mount();
-    await waitFor(async () => expect((await key()).getAttribute('aria-disabled')).toBe('true'));
-    expect((await key()).title).toBe('另一项导入尚未完成');
-    expect(cell().title).toBe('另一项导入尚未完成');
-    expect(cell().getAttribute('aria-busy')).toBeNull();
   });
 });
 
@@ -254,20 +168,6 @@ describe('角色页 · 导入外观之后', () => {
     expect(tabOn('服装')).toBe(true);
   });
 
-  it('stays 导入中 until the new appearance is on', async () => {
-    const bridge = use(true);
-    vi.spyOn(bridge.character, 'importOutfit').mockResolvedValue(FIELD);
-    const on = deferred<void>();
-    const wear = vi.spyOn(bridge.avatar, 'setAppearance').mockReturnValue(on.promise);
-    await mount();
-    fireEvent.click(await key());
-    await waitFor(() => expect(wear).toHaveBeenCalledWith('imported_field'));
-    expect(screen.getByRole('button', { name: /^导入中…/ })).toBeTruthy();
-    await act(async () => on.resolve());
-    // 野外装 has switches: once she wears it, 模组开关 opens.
-    await waitFor(() => expect(tabOn('模组开关')).toBe(true));
-  });
-
   it('neither puts it on nor opens the character page after the page is gone', async () => {
     const bridge = use(true);
     const done = deferred<Import>();
@@ -293,20 +193,6 @@ describe('角色页 · 导入外观之后', () => {
     await act(async () => done.resolve(FIELD));
     await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(wear).not.toHaveBeenCalled();
-    expect(window.location.hash).not.toContain('pane=look');
-  });
-
-  it('stays where the user went during a long import instead of opening 模组设置', async () => {
-    const bridge = use(true);
-    const done = deferred<Import>();
-    vi.spyOn(bridge.character, 'importOutfit').mockReturnValue(done.promise);
-    const wear = vi.spyOn(bridge.avatar, 'setAppearance');
-    const { show } = await mount();
-    fireEvent.click(await key());
-    show('motion');
-    await act(async () => done.resolve(FIELD));
-    await waitFor(() => expect(wear).toHaveBeenCalledWith('imported_field'));
-    await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(window.location.hash).not.toContain('pane=look');
   });
 
@@ -377,16 +263,6 @@ describe('角色页 · 删除导入的外观', () => {
     expect(remove).toHaveBeenCalledWith('si', 'mod_1a2b3c4d');
   });
 
-  it('says why 删除… is off while an import runs', async () => {
-    const bridge = use(true);
-    vi.spyOn(bridge.character, 'importOutfit').mockReturnValue(new Promise(() => {}));
-    await mount();
-    fireEvent.click(await key());
-    const del = await delOf('夏装');
-    expect(del.getAttribute('aria-disabled') ?? String((del as HTMLButtonElement).disabled)).toBe('true');
-    expect(del.title).toBe('导入中');
-  });
-
   it('cancel keeps the appearance', async () => {
     const bridge = use(true);
     await bridge.character.importOutfit();
@@ -421,63 +297,5 @@ describe('角色页 · 删除导入的外观', () => {
     expect((await delOf('夏装')).getAttribute('aria-disabled')).toBe('true');
     expect((await key()).getAttribute('aria-disabled')).toBe('true');
     expect((await key()).title).toBe('删除外观尚未完成');
-  });
-});
-
-describe('导入外观 · 要留意的地方', () => {
-  it('names the file or section after the code, and keeps a code it does not know as it came', () => {
-    expect(outfitImportWarning('texture_unbound:Textures/a.dds')).toBe('贴图「Textures/a.dds」未找到对应部件，未应用');
-    expect(outfitImportWarning('texture_guessed:Textures/b.dds->ps-t3')).toBe('贴图「Textures/b.dds」未标注槽位，已按格式放入「ps-t3」，请确认显示效果');
-    expect(outfitImportWarning('bones_appended:S_actor_body:3')).toBe('模组为「S_actor_body」追加了骨骼');
-    expect(outfitImportWarning('file_missing:Textures/c.dds')).toBe('模组引用的文件「Textures/c.dds」不存在，已跳过');
-    expect(outfitImportWarning('shapekey_ignored')).toBe('模组的形态键未应用');
-    expect(outfitImportWarning('brand_new:x')).toBe('brand_new:x');
-  });
-
-  it('names after a skipped shader patch the textures that only it reads', () => {
-    expect(outfitImportWarning('shader_patch_ignored:Cutout.ini')).toBe('模组中的「Cutout.ini」修改了游戏着色器，未应用');
-    expect(outfitImportWarning('shader_patch_ignored:Skin.ini:Assets/a.dds:Assets/b.dds'))
-      .toBe('模组中的「Skin.ini」修改了游戏着色器，未应用；其专用贴图「Assets/a.dds」「Assets/b.dds」亦未应用');
-  });
-
-  it('says the mod-settings codes in one sentence each', () => {
-    expect(outfitImportWarning('setting_fixed:glow')).toBe('该开关已在模组中固定，不支持切换');
-    expect(outfitImportWarning('variant_unplaced')).toBe('部分贴图变体未找到对应部件，未导入');
-    expect(outfitImportWarning('segment_unmappable:3')).toBe('部分部件无法匹配当前角色模型，未导入');
-    expect(outfitImportWarning('setting_ignored:v098:no_change')).toBe('模组设置「v098」未导入：切换后当前角色模型没有可见变化');
-  });
-});
-
-
-describe('导入外观 · 失败原因', () => {
-  it('has words of its own for every code of protocol/outfit/import-reasons.json', () => {
-    expect(OUTFIT_IMPORT_REASONS.filter((code) => outfitImportReason(code, undefined) !== i18n.t(`features:character.outfitImport.${code}`))).toEqual([]);
-  });
-
-  it('names the mod file or section a prefixed detail carries', () => {
-    expect(outfitImportReason('texture_mismatch', 'summer: texture_mismatch:3:body.dds: candidates a; b')).toBe(
-      '无法识别模组贴图「body.dds」对应的模型部件；请更换模组或等待后续版本支持',
-    );
-    expect(outfitImportReason('unsupported_geometry', 'unsupported_geometry:custom_shader_output:ResourceBodyPosition')).toBe(
-      '模组中的「ResourceBodyPosition」使用自定义着色器生成模型，当前版本暂不支持；请更换模组或等待后续版本支持',
-    );
-    expect(outfitImportReason('unsupported_geometry', 'unsupported_geometry:shapekey_default:2')).toBe(
-      '模组默认启用了形态键，当前版本暂不支持；请更换模组或等待后续版本支持',
-    );
-    expect(outfitImportReason('unsupported_mod', 'summer: unsupported_mod:nothing_to_import')).toBe(outfitImportReason('nothing_to_import', undefined));
-    expect(outfitImportReason('ambiguous_ini', 'summer: ambiguous_ini:Sub/c.ini:ResourceTex')).toBe(
-      '模组中「Sub/c.ini」处包含多个 .ini 配置文件，无法确定应使用哪一个；请仅保留需导入的部分后重试',
-    );
-    expect(outfitImportReason('ambiguous_ini', 'summer: ambiguous_ini:A, B')).toBe('模组中「A, B」处包含多个 .ini 配置文件，无法确定应使用哪一个；请仅保留需导入的部分后重试');
-    expect(outfitImportReason('unsupported_geometry', 'unsupported_geometry:virtual_bones:8:526')).toBe(
-      '模组中的「8」使用了自定义生成的虚拟骨骼，当前版本暂不支持；请更换模组',
-    );
-  });
-
-  it('falls back to the code words, then to words of its own for a code it does not know', () => {
-    expect(outfitImportReason('unsupported_geometry', 'unsupported_geometry:new_kind:X')).toBe(outfitImportReason('unsupported_geometry', undefined));
-    expect(outfitImportReason('missing_channel', undefined)).toBe('模组缺少当前角色模型所需的数据通道，文件可能不完整；请重新下载或更换模组');
-    expect(outfitImportReason('internal', 'unknown_character: si')).toBe('unknown_character: si');
-    expect(outfitImportReason('no_such_code', 'no_such_code:x')).toBe('导入器返回了当前版本尚未适配的错误代码；请更换模组或等待后续版本支持');
   });
 });

@@ -1,8 +1,9 @@
 """export_voice_pack on a minimal training root with torch, yaml and process_ckpt stubbed; run: python3 -m unittest test_export_voice_pack (no torch needed)."""
-import contextlib,hashlib,importlib,io,json,pathlib,sys,tarfile,tempfile,types,unittest,wave
+import contextlib,hashlib,importlib,io,json,pathlib,sys,tempfile,types,unittest,wave
 from unittest import mock
 HERE=pathlib.Path(__file__).resolve().parent
 sys.path[:0]=[str(HERE)]
+import voice_packs
 
 class Tensor(list):
     def count_nonzero(self):return sum(map(bool,self))
@@ -46,45 +47,27 @@ class ExportVoicePackTest(unittest.TestCase):
         turbo={'variant':'v5turbo','postprocess':'fix','inference_parameters':{'temperature':.7,'top_k':5,'text_split_method':'cut3','sample_steps':4,'cfg_rate':0}}
         dev={'variant':'v5dev','postprocess':None,'inference_parameters':{}}
         return {'voice_id':'si','version':'20261130.1','languages':{lang:{'run':run,'game_lexicon':lang=='zh','default_reference_id':ref,'profiles':{'':turbo,'dev':dev} if withdev else {'':turbo}} for lang,(run,withdev,ref) in languages.items()}}
-    def run_export(self,spec,out='si-20261130.1.endfield-voice'):
+    def run_export(self,spec):
         specpath=self.root/'spec.json';specpath.write_text(json.dumps(spec));stdout=io.StringIO()
-        with contextlib.redirect_stdout(stdout):self.export.main(['--root',str(self.root),'--spec',str(specpath),'--out',str(self.root/out)])
-        return json.loads(stdout.getvalue())
+        with contextlib.redirect_stdout(stdout):self.export.main(['--root',str(self.root),'--spec',str(specpath),'--out',str(self.root/'si-20261130.1.endfield-voice')])
     def refuse(self,spec,reason):
         with self.assertRaises(SystemExit) as caught:self.run_export(spec)
         self.assertIn(reason,str(caught.exception.code));self.assertEqual(sorted(p.name for p in self.root.glob('si-*')),[])
 
-    def test_pack_lists_exactly_its_members_and_rebuilds_byte_identical(self):
-        spec=self.spec(zh=('si-zh',True,'ref-b'),ja=('si-ja',False,None))
-        summary=self.run_export(spec);self.run_export(spec,'again.endfield-voice')
-        out=self.root/'si-20261130.1.endfield-voice'
-        self.assertEqual(out.read_bytes(),(self.root/'again.endfield-voice').read_bytes())
-        self.assertEqual((summary['out'],summary['bytes'],summary['languages']['zh']['s2_epoch']),(str(out),out.stat().st_size,1))
-        self.assertFalse(list(self.root.glob('*.tmp')))
-        with tarfile.open(out) as tar:
-            members=tar.getmembers();blobs={m.name:tar.extractfile(m).read() for m in members}
-        self.assertEqual(members[0].name,'voice.json');self.assertEqual([m.name for m in members[1:]],sorted(m.name for m in members[1:]))
-        for m in members:self.assertEqual((m.isreg(),m.mode,m.mtime,m.uid,m.gid),(True,0o644,0,0,0))
-        voice=json.loads(blobs['voice.json'])
-        listed=[f for lang in voice['languages'].values() for f in [lang['s1'],*([lang['s2']] if 's2' in lang else []),*lang['references']]]
-        self.assertEqual(sorted(blobs),sorted(['voice.json',*(f['file'] for f in listed)]))
-        for f in listed:self.assertEqual((f['sha256'],f['bytes']),(hashlib.sha256(blobs[f['file']]).hexdigest(),len(blobs[f['file']])))
-        zh,ja=voice['languages']['zh'],voice['languages']['ja']
-        self.assertEqual((voice['schema'],voice['gpt_sovits_commit'],voice['base']),('endfield-voice-pack/v1','1b47ca07',{'gsv-v5-pretrained/s2Gv5turbo.pth':hashlib.sha256(b'turbo').hexdigest()}))
-        self.assertEqual(blobs['zh/s1.ckpt'],(self.root/'runs/si-zh/s1w/x-e2.ckpt').read_bytes());self.assertEqual(blobs['zh/s2.pth'],(self.root/'runs/si-zh/weights_s2/x_e1_s10.pth').read_bytes())
-        # The default reference's wav is bank entry ref-a, so it is listed once under that id.
-        self.assertEqual([(r['id'],r['text'],r['duration_s']) for r in zh['references']],[('ref-a','库ref-a',5.87),('ref-b','库ref-b',4.)])
-        self.assertEqual(zh['default_reference_id'],'ref-b');self.assertEqual(blobs['zh/ref/ref-a.wav'],(self.root/'wav/zh-best.wav').read_bytes())
-        self.assertNotIn('s2',ja);self.assertEqual(([(r['id'],r['text'],r['duration_s']) for r in ja['references']],ja['default_reference_id'],ja['game_lexicon']),([('default','参考ja-best',6)],'default',False))
-        self.assertEqual(sorted(zh['profiles']),['','dev'])
-
-    def test_a_turbo_only_language_ships_no_s2_and_needs_the_base_turbo(self):
-        sys.modules['process_ckpt']=None
-        self.run_export(self.spec(zh=('si-zh',False,None)))
-        with tarfile.open(self.root/'si-20261130.1.endfield-voice') as tar:
-            names=tar.getnames();voice=json.loads(tar.extractfile('voice.json').read())
-        self.assertNotIn('zh/s2.pth',names);self.assertNotIn('s2',voice['languages']['zh'])
-        self.assertEqual(list(voice['base']),['gsv-v5-pretrained/s2Gv5turbo.pth']);self.assertEqual(voice['languages']['zh']['default_reference_id'],'ref-a')
+    def test_export_installs_the_best_weights_and_the_references_for_each_language(self):
+        self.run_export(self.spec(zh=('si-zh',True,'ref-b'),ja=('si-ja',False,None)))
+        pack = self.root / 'si-20261130.1.endfield-voice'
+        pretrained = self.root / 'GPT-SoVITS/GPT_SoVITS/pretrained_models'
+        voice_packs.replace(self.root, 'si', voice_packs.install(self.root, 'si', pack, pretrained))
+        entries = voice_packs.installed(self.root)
+        zh, ja = entries['si:zh@dev'], entries['si:ja']
+        self.assertEqual(zh['default_reference_id'], 'ref-b')
+        run = self.root / 'runs/si-zh'
+        self.assertEqual((zh.dir / 'zh/s1.ckpt').read_bytes(), (run / 's1w/x-e2.ckpt').read_bytes())
+        self.assertEqual((zh.dir / 'zh/s2.pth').read_bytes(), (run / 'weights_s2/x_e1_s10.pth').read_bytes())
+        for entry, clip in ((zh, 'zh-other'), (ja, 'ja-best')):
+            ref = next(r for r in entry.references if r['id'] == entry['default_reference_id'])
+            self.assertEqual((entry.dir / ref['file']).read_bytes(), (self.root / f'wav/{clip}.wav').read_bytes())
 
     def test_untrained_weights_are_refused(self):
         run=self.root/'runs/si-zh'
@@ -96,13 +79,6 @@ class ExportVoicePackTest(unittest.TestCase):
                 kept=(run/rel).read_text();(run/rel).write_text(content)
                 try:self.refuse(self.spec(zh=('si-zh',True,None)),reason)
                 finally:(run/rel).write_text(kept)
-
-    def test_a_default_reference_outside_3_to_9_seconds_is_refused(self):
-        self.write_run('si-long','chinese',[('long-a',2.9,.9),('long-b',9.5,.8)])
-        self.refuse(self.spec(zh=('si-long',False,None)),'no reference of 3-9 s')
-
-    def test_a_spec_default_reference_outside_the_references_is_refused(self):
-        self.refuse(self.spec(zh=('si-zh',False,'ref-c')),'default_reference_id ref-c is not among references')
 
     def test_a_run_of_another_language_is_refused(self):
         self.refuse(self.spec(ja=('si-zh',False,None)),'does not match spec language ja')

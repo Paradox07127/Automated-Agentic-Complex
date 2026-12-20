@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { Capabilities } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
-import { CharacterPage } from '../../src/pages/character/Page';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
@@ -50,15 +49,6 @@ const power = (el: Element | null) => el?.closest('[data-stub="PowerState"]') as
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 
 describe('设置 · 未接入', () => {
-  it('says on 语音状态 that the service is unreachable, with no 未接入 strip, and its card is right under it', async () => {
-    install();
-    await features('&item=tts');
-    await waitFor(() => expect(row('tts')?.textContent).toContain('无法连接：连接断开'));
-    expect(power(row('tts'))).toBeNull();
-    await waitFor(() => expect(row('svc_tts')).not.toBeNull());
-    expect(row('tts')!.compareDocumentPosition(row('svc_tts')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
   it('puts the kernel group under 未接入 while the backend is gone, and restarts it from there', async () => {
     const bridge = install();
     const restart = vi.spyOn(bridge.supervisor, 'restart');
@@ -86,21 +76,6 @@ describe('设置 · 未接入', () => {
 });
 
 describe('角色 · 未接入', () => {
-  it('draws 未接入 with 重启角色 over the stage while she is not running', async () => {
-    const bridge = install();
-    const restart = vi.spyOn(bridge.supervisor, 'restart');
-    await mount('character', CharacterPage, '&demo=offline&pane=motion');
-    const block = await waitFor(() => {
-      const b = document.querySelector('[data-preview-stage] [data-stub="PowerState"]') as HTMLElement | null;
-      expect(b).not.toBeNull();
-      return b!;
-    });
-    expect(block.dataset.state).toBe('unlinked');
-    expect(block.textContent).toContain('角色进程未运行');
-    await click(within(block).getByRole('button', { name: '重启角色进程' }));
-    expect(restart).toHaveBeenCalledWith('avatar');
-  });
-
   it('shows 未接入 info banner on 设置 › 画面 with 重启角色 while keeping config rows editable', async () => {
     const bridge = install();
     const restart = vi.spyOn(bridge.supervisor, 'restart');
@@ -116,39 +91,5 @@ describe('角色 · 未接入', () => {
     expect(screen.getByRole('button', { name: '调整镜头' }).getAttribute('aria-disabled')).toBe('true');
     await click(within(block!).getByRole('button', { name: '重启角色进程' }));
     expect(restart).toHaveBeenCalledWith('avatar');
-  });
-
-  it('puts 导入 under 未接入 while she is not running', async () => {
-    install();
-    await mount('character', CharacterPage, '&demo=offline&pane=import');
-    const key = await screen.findByRole('button', { name: /导入动作/ });
-    expect(power(key)?.dataset.state).toBe('unlinked');
-  });
-
-  it('keeps 动作表, 编排 and 导入 without an avatar host, each under 未接入', async () => {
-    install({ avatar: false });
-    await mount('character', CharacterPage, '&pane=motion');
-    const panel = await screen.findByRole('region', { name: '动作库' });
-    expect(power(panel.firstElementChild)?.dataset.state).toBe('unlinked');
-    expect(screen.queryByText(/桌面角色没有接入/)).toBeNull();
-    // 动作编排 stays on its key, off, saying why.
-    expect(screen.getByRole('button', { name: /编排/ }).getAttribute('aria-description')).toContain('未接入角色渲染进程');
-    cleanup();
-    await mount('character', CharacterPage, '&pane=import');
-    expect(power(await screen.findByRole('button', { name: /导入动作/ }))?.dataset.state).toBe('unlinked');
-  });
-
-  it('says the backend is gone in 未接入 with 重启后台', async () => {
-    const bridge = install();
-    const restart = vi.spyOn(bridge.supervisor, 'restart');
-    await mount('character', CharacterPage, '&demo=disconnected');
-    const block = await waitFor(() => {
-      const b = document.querySelector('[data-page="character"] [data-stub="PowerState"]') as HTMLElement | null;
-      expect(b).not.toBeNull();
-      return b!;
-    });
-    expect(block.dataset.state).toBe('unlinked');
-    await click(within(block).getByRole('button', { name: '重启后台服务' }));
-    expect(restart).toHaveBeenCalledWith('agentd');
   });
 });

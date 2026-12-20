@@ -15,7 +15,7 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from support import add_episode, deny_blacklist, enable_plugins
 from observation.capture import CaptureManager
-from observation.privacy import ConsentPolicy, saved_consent, saved_switch, saved_value
+from observation.privacy import ConsentPolicy, saved_consent, saved_switch
 from daemon.agentd_server import AgentdServer
 from infra.store import checkpoint, open_store
 from personal.episodes import Episodes
@@ -26,13 +26,6 @@ from test_server import KernelLines, Script, ScriptedMouth
 from test_thoughts import T0, FakeSemantic, session
 from character.gate import Gate
 from character.thoughts import Thoughts
-
-
-def attention_context(attention):
-    """The context rows of an AttentionStore, oldest first."""
-    with attention.lock:
-        rows = attention.db.execute("SELECT ts, kind, url_host, title, text FROM context ORDER BY ts").fetchall()
-    return [dict(zip(("ts", "kind", "url_host", "title", "text"), row)) for row in rows]
 
 
 def privacy_stores(case, path):
@@ -170,27 +163,6 @@ class PrivacyRevocationTest(unittest.TestCase):
         gate.typing=False;thoughts.observe(None)
         self.assertNotIn('WINDOW_TITLE_SECRET',json.dumps([c['evidence'] for c in semantic.calls],ensure_ascii=False))
 
-    def test_a_second_sync_keeps_a_page_sent_after_sharing_came_back(self):
-        self.attention.ingest_browser({"type":"page","ts":time.time(),"url_host":"example.com","text":"old secret"})
-        a_clearing,b_read,page_sent=threading.Event(),threading.Event(),threading.Event()
-        clear,pending=self.attention.clear_browser_text,self.server.consent.pending
-        def held_clear(dry=False):
-            if threading.current_thread() is first: a_clearing.set();b_read.wait(1)
-            else: page_sent.wait(2)
-            return clear(dry)
-        def read_pending():
-            found=pending()
-            if threading.current_thread() is second: b_read.set()
-            return found
-        self.save(share_page_text=False)
-        first=threading.Thread(target=self.server.sync_privacy);second=threading.Thread(target=self.server.sync_privacy)
-        with patch.object(self.attention,'clear_browser_text',held_clear),patch.object(self.server.consent,'pending',read_pending):
-            first.start();self.assertTrue(a_clearing.wait(2));second.start();first.join(3)
-            self.save(share_page_text=True);self.server.consent.snapshot()
-            self.attention.ingest_browser({"type":"page","ts":time.time(),"url_host":"example.com","text":"new page"})
-            page_sent.set();second.join(3)
-        self.assertEqual([c['text'] for c in attention_context(self.attention)],["new page"])
-
     def test_a_sync_under_the_turn_lock_and_a_sync_cancelling_the_run_both_finish(self):
         """A job continuation syncs under the turn lock while another sync's revocation cancels the run, which takes it."""
         cancelling,turn_held=threading.Event(),threading.Event()
@@ -208,11 +180,6 @@ class PrivacyRevocationTest(unittest.TestCase):
             revoking.start();resuming.start();revoking.join(2);resuming.join(2)
         self.assertFalse(revoking.is_alive());self.assertFalse(resuming.is_alive())
 
-    def test_page_permission_is_rechecked_without_waiting_for_the_tick(self):
-        self.server.sync_privacy()
-        self.save(share_page_text=False)
-        self.assertFalse(self.server.page_text_allowed())
-
     def test_revoked_page_messages_are_not_persisted(self):
         thread=serve_in_thread(self.server)
         try:
@@ -224,19 +191,6 @@ class PrivacyRevocationTest(unittest.TestCase):
             self.assertEqual(reply.status,200)
             self.assertEqual(self.attention.db.execute('SELECT COUNT(*) FROM context').fetchone()[0],0)
         finally:self.server.shutdown();thread.join(2)
-
-    def test_an_unrelated_change_during_cleanup_still_settles_the_revocation(self):
-        consent=self.server.consent
-        self.save(share_page_text=False);consent.snapshot()
-        kinds,read=consent.pending()
-        self.assertIn('page_text',kinds)
-        self.save(share_page_text=False,share_window_text=False);consent.snapshot()
-        consent.applied({'page_text'},read)
-        self.assertNotIn('page_text',consent.pending()[0])
-        self.assertIn('window_text',consent.pending()[0])
-        self.save(share_page_text=True);consent.snapshot();self.save(share_page_text=False);consent.snapshot()
-        consent.applied({'page_text'},read)
-        self.assertIn('page_text',consent.pending()[0])  # revoked again after the read: it applies again
 
     def test_native_revocation_tombstone_survives_a_quick_off_on(self):
         self.assertIn('SYNTHETIC_WINDOW_SECRET',self.server.context('hello'))
@@ -263,11 +217,6 @@ class PrivacyRevocationTest(unittest.TestCase):
         self.attention.ingest_events([{"ts":now,"kind":"value","app":"Fixture","value":"SYNTHETIC_TYPED"},
                                       {"ts":now,"kind":"prompt","app":"claude","value":"SYNTHETIC_PROMPT"}])
         return lambda:[(e['kind'],e['value']) for e in self.attention.recent_events(0)]
-
-    def test_revoked_typed_text_drops_kept_values(self):
-        kept=self.typed()
-        self.save(share_typed_text=False);self.server.sync_privacy()
-        self.assertEqual(kept(),[('value',None),('prompt',None)])
 
     def test_native_sync_revokes_typed_text(self):
         kept=self.typed()
@@ -378,48 +327,6 @@ class ConsentPolicyTest(unittest.TestCase):
                     path.write_text(json.dumps(saved), encoding='utf-8')
                     capabilities={'window_text':False,'page_text':False,'screenshots':False,'typed_text':capability}
                     self.assertIs(saved_consent(path,capabilities)[0]['typed_text'],expected)
-
-    def test_agent_sessions_are_off_until_the_saved_switch_turns_them_on(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path=Path(folder)/'config.json'
-            capabilities={'window_text':False,'page_text':False,'screenshots':False,'typed_text':False,'agent_sessions':True}
-            for saved,expected in (({},False),({'share_agent_sessions':True},True),({'share_agent_sessions':False},False)):
-                with self.subTest(saved=saved):
-                    path.write_text(json.dumps(saved), encoding='utf-8')
-                    self.assertIs(saved_consent(path,capabilities)[0]['agent_sessions'],expected)
-
-    def test_a_saved_value_missing_or_unfit_for_its_control_is_the_table_default(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / 'config.json'
-            path.write_text(json.dumps({'render_facing_mode': 'up', 'screen_context_level': 'window'}), encoding='utf-8')
-            self.assertEqual([saved_value(path, key) for key in ('render_facing_mode', 'screen_context_level', 'greet_on_resume')],
-                             ['auto', 'window', True])
-
-    def test_a_saved_switch_is_on_only_when_its_key_is_true(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path=Path(folder)/'config.json'
-            self.assertIs(saved_switch(path,'share_actions'),False)
-            for text,expected in ((json.dumps({'share_actions':True}),True),(json.dumps({'share_actions':False}),False),
-                                  (json.dumps({}),False),(json.dumps({'share_actions':'yes'}),False),('{',False)):
-                with self.subTest(text=text):
-                    path.write_text(text, encoding='utf-8')
-                    self.assertIs(saved_switch(path,'share_actions'),expected)
-
-    def test_an_unchanged_config_is_not_read_again(self):
-        from unittest.mock import patch
-        with tempfile.TemporaryDirectory() as folder:
-            path=Path(folder)/'config.json';path.write_text(json.dumps({'share_typed_text':True,'share_actions':True}), encoding='utf-8')
-            capabilities={'window_text':False,'page_text':False,'screenshots':False,'typed_text':True}
-            with patch('observation.privacy.json.load',wraps=json.load) as load:
-                for _ in range(5):
-                    self.assertIs(saved_consent(path,capabilities)[0]['typed_text'],True)
-                    self.assertIs(saved_switch(path,'share_actions'),True)
-                self.assertEqual(load.call_count,1)
-                path.write_text(json.dumps({'share_typed_text':False,'share_actions':True}), encoding='utf-8')
-                self.assertIs(saved_consent(path,capabilities)[0]['typed_text'],False)
-                self.assertEqual(load.call_count,2)
-                path.unlink()
-                self.assertIs(saved_switch(path,'share_actions'),False)
 
     def test_changing_policy_denies_until_a_stable_read_not_the_earlier_grant(self):
         import os

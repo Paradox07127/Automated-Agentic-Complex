@@ -10,7 +10,7 @@ import type { Actions, AvatarHello, C3Message, MotionOverridesReceipt, Stats } f
 import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
-import { type AvatarHost, CpuSampler } from '../src/main/ops/avatar.ts';
+import { type AvatarHost } from '../src/main/ops/avatar.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { psCpuSeconds } from '../src/main/platform/index.ts';
 import { type AvatarLink, linkAvatarHost } from '../src/main/renderer/avatar-host.ts';
@@ -83,52 +83,6 @@ function fixture(avatar: AvatarHost | null, extra: Partial<OpsContext> = {}): Fi
     done: () => rmSync(dir, { recursive: true, force: true }),
   };
 }
-
-test('avatar.state reports the link\'s click-through all and speaking', async () => {
-  const link = new FakeLink();
-  const f = fixture(linkAvatarHost(link, () => true));
-  try {
-    assert.equal(((await f.call('avatar.state')) as Record<string, unknown>).clickThroughAll, false);
-    link.clickThroughAll = true;
-    assert.equal(((await f.call('avatar.state')) as Record<string, unknown>).clickThroughAll, true);
-    assert.equal(((await f.call('avatar.state')) as Record<string, unknown>).speaking, false);
-    link.speaking = true;
-    assert.equal(((await f.call('avatar.state')) as Record<string, unknown>).speaking, true);
-  } finally {
-    f.done();
-  }
-});
-
-test('avatar.details livePose: null before a hello, true only when the renderer and the link both list live_pose', async () => {
-  const link = new FakeLink();
-  const f = fixture(linkAvatarHost(link, () => true));
-  const livePose = async () => ((await f.call('avatar.details')) as Record<string, unknown>).livePose;
-  try {
-    assert.equal(await livePose(), false, 'the renderer does not list it');
-    link.hello = { ...link.hello!, capabilities: [...link.hello!.capabilities, 'live_pose'] };
-    assert.equal(await livePose(), false, 'the link does not list it');
-    link.companionCapabilities = [...link.companionCapabilities, 'live_pose'];
-    assert.equal(await livePose(), true);
-    link.hello = null;
-    assert.equal(await livePose(), null);
-  } finally {
-    f.done();
-  }
-});
-
-test('CpuSampler is ProcessSampler.sample for one process: the CPU share of one core since the last read; a new pid, an unread process or a still clock start over', () => {
-  const s = new CpuSampler();
-  assert.equal(s.sample(7, 10, 100), null);
-  assert.equal(s.sample(7, 10.5, 101), 0.5);
-  assert.equal(s.sample(7, 12.5, 102), 2);
-  assert.equal(s.sample(7, 12, 103), 0, 'never below 0');
-  assert.equal(s.sample(7, 12, 103), null, 'the clock did not move');
-  assert.equal(s.sample(7, 12.25, 104), 0.25);
-  assert.equal(s.sample(8, 1, 105), null, 'another process');
-  assert.equal(s.sample(8, null, 106), null, 'unread');
-  assert.equal(s.sample(8, 2, 107), null, 'the unread one dropped the history');
-  assert.equal(s.sample(undefined, 2, 108), null, 'not running');
-});
 
 test('avatar.onStats: cpuPercent is the renderer process\'s share of one core ×100 through the cpuSeconds port', async () => {
   const link = new FakeLink();

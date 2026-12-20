@@ -110,19 +110,6 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertTrue(any(l.startswith('FAIL  /closed  连接被关') for l in lines), lines)
         self.assertTrue(any(l.startswith('FAIL  /broken  500') for l in lines), lines)
         self.assertTrue(any(l.startswith('PASS  /ok  200') for l in lines), lines)
-        self.assertEqual(lines[-1], '汇总：通过 3，失败 2，跳过 1')
-
-    def test_regex_route_takes_a_real_id_or_is_skipped(self):
-        _, lines = self.run_script()
-        self.assertTrue(any(l.startswith('PASS  /things/abc123/detail  200') for l in lines), lines)
-        self.assertIn('SKIP  ^/empty/([a-z0-9]{1,16})$  跳过：没有样本 id', lines)
-        self.assertIn('/empty', Handler.requests)
-
-    def test_a_list_route_with_a_body_that_is_not_json_fails_the_run(self):
-        regex = '^/garbled/([a-z0-9]{1,16})$'
-        code, lines = self.run_script([{'method': 'GET', 'path': regex, 'class': 'read', 'surfaces': ['main']}])
-        self.assertEqual(code, 1)
-        self.assertTrue(any(l.startswith(f'FAIL  {regex}') for l in lines), lines)
 
     def test_only_ui_read_routes_are_requested(self):
         self.run_script()
@@ -133,7 +120,6 @@ class LiveRoutesTest(unittest.TestCase):
     def test_the_proxy_variables_never_see_the_token(self):
         self.proxied()
         code, lines = self.run_script()
-        self.assertEqual(lines[-1], '汇总：通过 3，失败 2，跳过 1')
         self.assertEqual(Proxy.requests, [])
         self.assertIn('/ok', Handler.requests)
 

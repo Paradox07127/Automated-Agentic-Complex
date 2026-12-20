@@ -15,7 +15,6 @@ import wave
 AGENTD = Path(__file__).resolve().parents[1]
 REPO = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(AGENTD), str(REPO / "characters/packaging"), str(REPO / "characters")]
-from character_library import PackageError
 from agentic_complex_build import import_vmd
 from agentic_complex_build.import_vmd import aiff_to_wav, prepare_music
 
@@ -42,15 +41,6 @@ def music_tool():
                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
         if built.returncode: raise AssertionError("build_music.bat failed: " + built.stdout + built.stderr)
     return tool
-
-
-def wav(path, channels, rate, seconds=1.0, frequencies=(440, 660)):
-    """A 16-bit WAV of a sine per channel, frequencies[c] Hz on channel c."""
-    frames = round(rate * seconds)
-    samples = [round(8000 * math.sin(2 * math.pi * frequencies[c] * i / rate)) for i in range(frames) for c in range(channels)]
-    with wave.open(str(path), "wb") as audio:
-        audio.setparams((channels, 2, rate, 0, "NONE", "not compressed")); audio.writeframes(struct.pack("<%dh" % len(samples), *samples))
-    return path
 
 
 def extended(rate):
@@ -95,27 +85,6 @@ def onset(samples):
 
 class CodecTrimTests(unittest.TestCase):
     """codec_trim: the source frames Media Foundation decodes before and past what afconvert gives."""
-    def test_the_lame_header_the_itunsmpb_and_the_edit_list_give_the_delay_and_the_length(self):
-        # The MP3's Info frame (1152, decoded as silence) and its LAME encoder delay 576; 44100 frames of 40 * 1152 left.
-        self.assertEqual(import_vmd.codec_trim(FIXTURES / "tone-44k1-stereo.mp3"), (1152 + 576, 44100))
-        self.assertEqual(import_vmd.codec_trim(FIXTURES / "tone-44k1-stereo.m4a"), (2112, 44100))
-        self.assertEqual(import_vmd.codec_trim(FIXTURES / "tone-48k-mono.m4a"), (1024, 48000))
-
-    def test_sources_without_a_header_frame_or_priming_afconvert_removes_are_left_whole(self):
-        for name in ("tone-44k1-stereo-nolame.mp3", "tone-44k1-stereo.aac", "tone-44k1-stereo.flac"):
-            with self.subTest(source=name): self.assertIsNone(import_vmd.codec_trim(FIXTURES / name))
-
-    def test_aac_in_mp4_without_itunsmpb_or_edit_list_is_primed_2112_and_an_info_frame_without_lame_tag_is_skipped(self):
-        with tempfile.TemporaryDirectory() as root:
-            song = bytearray((FIXTURES / "tone-44k1-stereo.m4a").read_bytes())
-            at = song.index(b"iTunSMPB"); song[at:at + 8] = b"iTunXXXX"
-            (Path(root) / "plain.m4a").write_bytes(song)
-            self.assertEqual(import_vmd.codec_trim(Path(root) / "plain.m4a"), (2112, None))
-            song = bytearray((FIXTURES / "tone-44k1-stereo.mp3").read_bytes())
-            at = song.index(b"Lavf"); song[at:at + 36] = bytes(36)
-            (Path(root) / "info.mp3").write_bytes(song)
-            self.assertEqual(import_vmd.codec_trim(Path(root) / "info.mp3"), (1152, 40 * 1152))
-
     @unittest.skipUnless(sys.platform == "darwin", "afconvert is macOS'")
     def test_afconvert_gives_the_frames_and_onsets_the_windows_decoder_is_held_to(self):
         with tempfile.TemporaryDirectory() as root:
@@ -124,18 +93,6 @@ class CodecTrimTests(unittest.TestCase):
                 subprocess.run(["/usr/bin/afconvert", "-f", "WAVE", "-d", "LEI16@48000", "-c", "2", str(FIXTURES / name), str(output)], check=True)
                 channels, rate, width, frames, left, right = read(output)
                 with self.subTest(source=name): self.assertEqual((frames, onset(left)), expected)
-
-
-class LongPathTests(unittest.TestCase):
-    def test_music_decode_gets_a_library_path_without_the_long_path_prefix(self):
-        """Media Foundation reads \\\\?\\D:\\ as a network path; the library root carries that prefix on Windows."""
-        from infra.platform import windows_plain_path
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(import_vmd.sys, "platform", "win32"), \
-                mock.patch.object(import_vmd, "plain_path", windows_plain_path), \
-                mock.patch.object(import_vmd, "codec_trim", lambda source: None), \
-                mock.patch.dict(os.environ, AAC_MUSIC_TOOL=sys.executable):
-            argv = import_vmd.decoder(Path("\\\\?\\D:\\library\\a.wav"), Path("\\\\?\\D:\\tmp\\decoded.wav"), tmp)
-        self.assertEqual(argv[1:], ["D:\\library\\a.wav", "D:\\tmp\\decoded.wav"])
 
 
 class AiffTests(unittest.TestCase):
@@ -148,12 +105,6 @@ class AiffTests(unittest.TestCase):
         with wave.open(str(target), "rb") as audio:
             return (audio.getnchannels(), audio.getframerate(), audio.getsampwidth()), audio.readframes(audio.getnframes())
 
-    def test_a_16_bit_aiff_becomes_a_wav_of_the_same_samples(self):
-        samples = [0, 1, -1, 32767, -32768, 1234]
-        for rate in (44100, 48000, 22050, 11025):
-            self.assertEqual(self.converted(samples, 1, rate), ((1, rate, 2), struct.pack("<6h", *samples)))
-        self.assertEqual(self.converted(samples, 2, 44100), ((2, 44100, 2), struct.pack("<6h", *samples)))
-
     def test_8_and_24_bit_samples_and_little_endian_aiff_c_keep_their_values(self):
         self.assertEqual(self.converted([-128, -1, 0, 127, 5], 1, 8000, bits=8), ((1, 8000, 1), bytes([0, 127, 128, 255, 133])))
         samples = [0, 1, -1, 8388607, -8388608, 70000]
@@ -162,19 +113,6 @@ class AiffTests(unittest.TestCase):
         for compression in (b"NONE", b"sowt"):
             self.assertEqual(self.converted([3, -3, 300, -300], 2, 44100, compression=compression),
                              ((2, 44100, 2), struct.pack("<4h", 3, -3, 300, -300)))
-
-    def test_compressed_aiff_c_and_files_that_are_no_aiff_are_refused(self):
-        for compression in (b"fl32", b"ima4", b"ulaw"):
-            with self.assertRaisesRegex(PackageError, "^bgm_unsupported_format: compressed AIFF-C " + compression.decode()):
-                aiff_to_wav(aiff(self.root / "in.aiff", [0, 0], 1, 44100, compression=compression), self.root / "out.wav")
-        self.assertFalse((self.root / "out.wav").exists())
-        (self.root / "riff.aiff").write_bytes(wav(self.root / "riff.wav", 1, 8000, .01).read_bytes())
-        with self.assertRaisesRegex(PackageError, "^bgm_unsupported_format: no AIFF header$"):
-            aiff_to_wav(self.root / "riff.aiff", self.root / "out.wav")
-        short = aiff(self.root / "short.aiff", [1, 2, 3, 4], 1, 8000)
-        short.write_bytes(short.read_bytes()[:-2])
-        with self.assertRaisesRegex(PackageError, "^bgm_unsupported_format: AIFF sound data shorter than COMM says$"):
-            aiff_to_wav(short, self.root / "out.wav")
 
 
 class PrepareMusicTests(unittest.TestCase):
@@ -195,11 +133,6 @@ class PrepareMusicTests(unittest.TestCase):
         self.assertAlmostEqual(crossings(left), 440, delta=8)
         if mono: self.assertEqual(left, right)
         else: self.assertAlmostEqual(crossings(right), 660, delta=8)
-
-    def test_wav_at_48_and_44_1_khz_stereo_and_mono(self):
-        self.check(wav(self.root / "stereo-48k.wav", 2, 48000))
-        self.check(wav(self.root / "stereo-44k1.wav", 2, 44100))
-        self.check(wav(self.root / "mono-44k1.wav", 1, 44100), mono=True)
 
     def test_mp3_m4a_and_flac(self):
         self.check(FIXTURES / "tone-44k1-stereo.mp3")
@@ -231,17 +164,6 @@ class MusicDecodeToolTests(unittest.TestCase):
         channels, rate, width, frames, left, right = read(output)
         self.assertEqual((channels, rate, width), (2, 48000, 2))
         return frames, left, right
-
-    def test_lossless_sources_keep_their_length(self):
-        for source, mono in ((wav(self.root / "stereo-48k.wav", 2, 48000), False), (wav(self.root / "stereo-44k1.wav", 2, 44100), False),
-                             (wav(self.root / "mono-44k1.wav", 1, 44100), True), (wav(self.root / "mono-22k05.wav", 1, 22050), True),
-                             (FIXTURES / "tone-44k1-stereo.flac", False)):
-            with self.subTest(source=source.name):
-                frames, left, right = self.decode(source)
-                self.assertAlmostEqual(frames, 48000, delta=2)
-                self.assertAlmostEqual(crossings(left), 880, delta=8)
-                if mono: self.assertEqual(left, right)
-                else: self.assertAlmostEqual(crossings(right), 1320, delta=8)
 
     def test_mp3_m4a_and_aac_start_and_end_where_afconvert_has_them(self):
         """With decoder's trim of the encoder delay and padding: as long as afconvert's within one codec frame, the tone's

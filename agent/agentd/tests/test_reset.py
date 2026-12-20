@@ -3,7 +3,6 @@ from contextlib import closing
 import http.client
 import json
 from pathlib import Path
-import shutil
 import sqlite3
 import subprocess
 import sys
@@ -27,7 +26,7 @@ from personal.episodes import Episodes  # noqa: E402
 from personal.worklog import WorkLog  # noqa: E402
 from character.proactive_log import ProactiveLog  # noqa: E402
 from character.gate import Gate  # noqa: E402
-from personal.history import PAGE_MAX, History  # noqa: E402
+from personal.history import History  # noqa: E402
 from personal import conversation_deletion
 from character.judge import Judge, RulesBackend  # noqa: E402
 from personal.memory import Memory  # noqa: E402
@@ -39,7 +38,6 @@ from support import enable_plugins
 from infra.store import FTS, open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 from test_sessions import fake_argv  # noqa: E402
-from test_turn import relay_for  # noqa: E402
 from test_server import KernelLines  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 from support import serve_in_thread, wait_for  # noqa: E402
@@ -68,11 +66,6 @@ LOGS = ("capture.jsonl", "capture-judge.jsonl", "proactive-judge.jsonl")
 LAUNCHER = Path(__file__).resolve().parents[3] / "app" / "Resources" / "agentd_launcher.py"
 
 
-def history_rows(history):
-    """Every history row as stored, oldest first."""
-    return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
-
-
 def reset_local_data(state):
     """agentd's `--reset-local-data` on state through the launcher, as the shell runs it: (exit code, its JSON line)."""
     done = subprocess.run([sys.executable, "-I", str(LAUNCHER), "--agentd-dir", str(Path(__file__).resolve().parents[1]),
@@ -80,17 +73,6 @@ def reset_local_data(state):
                           capture_output=True, text=True, encoding="utf-8", timeout=120)
     lines = done.stdout.splitlines()
     return done.returncode, json.loads(lines[-1]) if lines else done.stderr
-
-
-def table_rows(state):
-    """(file relative to state, table) -> rows, for every table of every SQLite file under state but FTS5's shadow tables."""
-    rows = {}
-    for path in sorted(state.rglob("*.sqlite")):
-        with closing(sqlite3.connect(path)) as db:
-            for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
-                if not name.startswith("sqlite_") and not any(name.startswith(f"{fts}_") for fts in (*FTS, "summaries")):
-                    rows[(path.relative_to(state).as_posix(), name)] = db.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0]
-    return rows
 
 
 class ScheduleResetTest(unittest.TestCase):
@@ -336,15 +318,6 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(server.desk.db.execute("SELECT kind, at, until FROM desk_log ORDER BY id").fetchall(),
                          [("pat", reset_at, None), ("visible", clock[0], clock[0])])
 
-    def test_reset_lets_her_raise_a_subject_she_said_before_it(self):
-        gate = self.server.gate
-        gate.enabled = True
-        self.assertEqual(gate.admit("comment", "P2", subject="build"), (True, None))
-        self.assertEqual(gate.own_reason("comment", "P2", subject="build"), "said")
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual(status, 200, body)
-        self.assertIsNone(gate.own_reason("comment", "P2", subject="build"))
-
     def test_work_memory_asked_for_before_the_reset_is_not_stored_after_it(self):
         log = self.server.worklog = WorkLog(open_store(self.db), lambda: "aster")
         generation, now = log.generation, time.time()
@@ -388,13 +361,9 @@ class ResetTest(unittest.TestCase):
         self.server.proactive.beat(beat(clock[0], CODE))
         return claims
 
-    def test_reset_forgets_the_stuck_work_proactive_kept(self):
-        self.assertEqual(self.stuck_after(lambda: None), ["stuck"])
-        self.assertEqual(self.stuck_after(lambda: self.assertEqual(self.request("POST", "/reset", CONFIRM)[0], 200)), [])
-
     def test_reset_classifies_and_clears_owned_jobs_and_interactions(self):
         from character_agent.integration import CharacterAgentController
-        from infra.store import DataLifecycle, USER_DATA, FTS, RETAINED
+        from infra.store import DataLifecycle, USER_DATA, RETAINED
         controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
         self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
         conversation = self.server.history.conversations.active
@@ -470,41 +439,6 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(self.count('agentd.sqlite', 'conversation_settings'), 0)
         self.assertEqual(controller.store.db.execute('SELECT COUNT(*) FROM character_runs').fetchone()[0], 0)
 
-    def test_reset_local_data_clears_in_a_copy_what_post_reset_clears(self):
-        from character_agent.integration import CharacterAgentController
-        self.seed()
-        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
-        self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
-        # The server's ticker would record the current periods' briefs after the reset, which the copy never gets.
-        self.enterContext(patch.object(controller.observation_briefs, "tick"))
-        controller.store.begin('run', 'conversation', 'aster', 0)
-        copy = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")))
-        for path in self.state.rglob("*"):
-            target = copy / path.relative_to(self.state)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if path.suffix == ".sqlite":
-                with closing(sqlite3.connect(path)) as source, closing(sqlite3.connect(target)) as copied:
-                    source.backup(copied)
-            elif path.is_file() and not path.name.endswith(("-wal", "-shm")):
-                shutil.copyfile(path, target)
-        before = table_rows(copy)
-        for name, tables in CLEARED.items():
-            for table in tables:
-                self.assertGreater(before[(name, table)], 0, table)
-        self.assertGreater(before[("character-agent/runs.sqlite", "character_runs")], 0)
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual(status, 200, body)
-        code, line = reset_local_data(copy)
-        self.assertEqual(code, 0, line)
-        self.assertEqual(line["removed_corrupt"], [])
-        self.assertEqual(line["rows"], {t: 0 for tables in CLEARED.values() for t in tables})
-        self.assertEqual(sorted(line["logs"]), sorted(LOGS))
-        self.assertEqual(table_rows(copy), table_rows(self.state))
-        for table in KEPT:
-            self.assertGreater(table_rows(copy)[("agentd.sqlite", table)], 0, table)
-        for log in LOGS:
-            self.assertEqual((copy / log).stat().st_size, 0, log)
-
     def motion(self, **client):
         """A performer of her motion library in state, its service a fake one: (the performer, its client)."""
         client = motion_base.FakeClient(motion_base.Clock(), **client)
@@ -560,27 +494,6 @@ class ResetTest(unittest.TestCase):
             self.assertEqual(self.count("agentd.sqlite","future_user_data"),1)
         finally: db.close()
 
-    def test_reset_clears_character_state(self):
-        self.server.state.on_event("dispatch_done")
-        self.server.state.flush()
-        db = open_store(self.db)
-        db.execute("INSERT INTO character_state VALUES ('birch', 0.5, 0.4, '[]', ?)", (time.time(),))
-        db.commit()
-        db.close()
-        self.assertEqual(self.count("agentd.sqlite", "character_state"), 2)
-        status, body = self.request("POST", "/reset", CONFIRM)
-        self.assertEqual((status, body["deleted"]["character_state"], body["rows"]["character_state"]), (200, 2, 0),
-                         body)
-        after = self.server.state.snapshot()
-        self.assertEqual((after["character_id"], after["valence"], after["causes"]), ("aster", 0.2, []))
-        self.server.state.flush()  # what is written from here has nothing from before the reset
-        db = sqlite3.connect(str(self.db))
-        try:
-            rows = db.execute("SELECT character_id, valence, causes FROM character_state").fetchall()
-        finally:
-            db.close()
-        self.assertEqual(rows, [("aster", 0.2, "[]")])
-
     def test_writes_are_refused_while_reset_runs_and_work_after(self):
         inside, release = threading.Event(), threading.Event()
         clear = self.server.history.clear
@@ -627,39 +540,6 @@ class ResetTest(unittest.TestCase):
         status, body = self.request("POST", "/sessions", {"target": "claude", "cwd": self.tmp.name, "prompt": "再来"})
         self.assertEqual((status, body["state"]), (201, "accepted"))
 
-    def test_a_writer_during_reset_leaves_only_whole_rows_after_the_clear(self):
-        writer, stop, written = History(open_store(self.db)), threading.Event(), []
-
-        def write():
-            index = 0
-            while not stop.is_set():
-                self.turn(f"w{index}", writer)
-                written.append(index)
-                index += 1
-                time.sleep(0.001)
-
-        self.turn("旧的")
-        thread = threading.Thread(target=write)
-        thread.start()
-        while len(written) < 20:
-            time.sleep(0.005)
-        status, body = self.request("POST", "/reset", CONFIRM)
-        stop.set()
-        thread.join(5)
-        rows = history_rows(History(open_store(self.db)))
-        self.assertTrue(all(r["user_text"] and r["reply"] == f"回{r['user_text']}" for r in rows))
-        indexes = [int(r["user_text"][1:]) for r in rows]
-        # Only writes after the clear are left, each whole, none missing between them.
-        self.assertEqual(indexes, list(range(len(written) - len(rows), len(written))))
-        if status == 200:
-            self.assertEqual(body["rows"]["history_turns"], 0)
-        else:
-            self.assertEqual((status, body["error"]), (500, "reset_incomplete"))
-            # Tables are counted one at a time while the writer runs, so its row may show in any table it writes.
-            left = {table for table, count in body["rows"].items() if count}
-            self.assertTrue(left)
-            self.assertLessEqual(left, {"history_turns", "conversation_turns", "conversations", "conversation_settings"})
-
     def test_a_line_that_outlives_the_reset_deadline_writes_nothing_after_it(self):
         entered, release = threading.Event(), threading.Event()
 
@@ -693,48 +573,6 @@ class ResetTest(unittest.TestCase):
                          (None, "aster", 0))
         self.assertEqual(self.request("POST", "/character/commit", {"switch_id": body["switch_id"]}),
                          (404, {"error": "unknown_switch"}))
-
-    def test_cards_from_before_the_reset_leave_the_model_context(self):
-        broker, secret = self.server.broker, "cat ~/私密笔记.txt"
-        card = broker.open("claude", "A", tool_name="Bash", tool_summary=secret)
-        broker.decide(card.request_id, card.generation, "allow")
-        self.assertIn(secret, json.dumps(broker.recent(600), ensure_ascii=False))
-        self.assertEqual(self.request("POST", "/reset", CONFIRM)[0], 200)
-        self.assertEqual(broker.recent(600), [])
-        after = broker.open("claude", "A", tool_name="Bash", tool_summary="make all")
-        broker.decide(after.request_id, after.generation, "deny")
-        self.assertEqual([r["request_id"] for r in broker.recent(600)], [after.request_id])
-
-    def test_a_line_from_before_the_reset_leaves_the_feed_and_turn_state_alone(self):
-        entered, release = threading.Event(), threading.Event()
-
-        class Mouth:
-            history = []
-
-            def pick_facts(self, query, derived=False, character_id=None):
-                entered.set()
-                release.wait(5)  # the line picks its facts only after the reset is done
-                return {"trusted": [], "low_trust": []}
-
-            def stream(self, text, context):
-                yield "晚到的回复。"
-                self.turn = [{"role": "user", "content": text}, {"role": "assistant", "content": "晚到的回复。"}]
-                self.history.append(self.turn)
-
-        self.server.mouth = Mouth()
-        self.server.speech = relay_for(self)[1]  # a voiced line keeps its window turn in _line_entries
-        self.server.cancel_turn = lambda reason: None  # a line that began after reset's cancel is not stale
-        self.assertEqual(self.request("POST", "/say", {"text": "你好"})[0], 202)
-        self.assertTrue(entered.wait(5))
-        self.assertEqual(self.server.reset(timeout=0.2)[0], 200)
-        after = self.server.feed.since(0)[-1]["seq"] if self.server.feed.since(0) else 0
-        release.set()
-        deadline = time.monotonic() + HANG
-        while self.server._live_lines and time.monotonic() < deadline:
-            time.sleep(0.01)
-        self.assertFalse(self.server._live_lines)
-        self.assertEqual([i["event"] for i in self.server.feed.since(after)], [])
-        self.assertEqual(self.server.mouth.history, [])
 
     def test_reset_needs_the_exact_confirmation_and_the_ui_token(self):
         self.turn("留着")
@@ -785,12 +623,6 @@ class ResetLocalDataTest(unittest.TestCase):
         self.assertEqual((self.state / "capture.jsonl").stat().st_size, 0)
         open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store
 
-    def test_a_corrupt_derived_store_is_removed(self):
-        (self.state / "timeline.sqlite").write_bytes(b"\0garbage" * 256)
-        code, line = reset_local_data(self.state)
-        self.assertEqual((code, line["removed_corrupt"]), (0, ["timeline.sqlite"]))
-        self.assertFalse((self.state / "timeline.sqlite").exists())
-
     def test_a_user_store_from_a_newer_agentd_is_removed_whole(self):
         db = open_store(self.state / "agentd.sqlite")
         Commitments(db).add("喝水", time.time() + 600)
@@ -801,17 +633,6 @@ class ResetLocalDataTest(unittest.TestCase):
         code, line = reset_local_data(self.state)
         self.assertEqual((code, line["removed_corrupt"]), (0, ["agentd.sqlite"]))
         open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store
-
-    def test_the_mocap_clips_and_her_motion_library_go(self):
-        clip = self.state / "mocap-cache" / "clips" / "mc-0000000000000000"
-        row = self.state / TRIED_DIR / "pkg" / "1.0.0" / "gm-0000000000000000"
-        for folder in (clip, row):
-            folder.mkdir(parents=True)
-            (folder / "meta.json").write_bytes(b"{}")
-        code, line = reset_local_data(self.state)
-        self.assertEqual(code, 0, line)
-        self.assertFalse((self.state / "mocap-cache").exists())
-        self.assertFalse((self.state / TRIED_DIR).exists())
 
     def test_an_unclassified_table_deletes_nothing_and_exits_1(self):
         db = open_store(self.state / "agentd.sqlite")

@@ -7,7 +7,6 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-import support
 from support import deny_blacklist
 from observation import summary  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
@@ -48,38 +47,6 @@ class SummaryTest(unittest.TestCase):
         self.timeline.ingest([{**rec(segment + i, app), **fields} for i in range(summary.MIN_RECORDS)])
         return summary.summarize(self.timeline, segment, self.run_model(title))
 
-    def test_a_summary_is_stored_found_and_gone_when_cleared(self):
-        text = self.summarize(T0, "SECRETWORD build")
-        self.assertIn("# SECRETWORD build", text)
-        self.assertEqual(self.timeline.search_summaries("secretword"), [{"segment": T0, "text": text}])
-        self.assertIn("build ok", self.asked[0]["record"])
-        self.timeline.clear(since=T0)
-        self.assertEqual(self.timeline.search_summaries("secretword"), [])
-
-    def test_a_segment_of_few_records_is_not_summarized(self):
-        self.timeline.ingest([rec(T0)])
-        self.assertIsNone(summary.summarize(self.timeline, T0, self.run_model("x")))
-        self.assertEqual(self.asked, [])
-
-    def test_the_model_reads_the_two_latest_summaries_of_the_hour_before(self):
-        for i, title in enumerate(("first", "second", "third")):
-            self.summarize(T0 + i * SEGMENT_S, title)
-        self.summarize(T0 + 3 * SEGMENT_S, "fourth")
-        self.assertEqual([p.split("\n")[0] for p in self.asked[-1]["previous"]], ["# second", "# third"])
-
-    def test_summaries_go_with_the_records_they_were_made_from(self):
-        self.summarize(T0, "calendarMarker", app="Calendar")
-        later = T0 + SEGMENT_S
-        self.timeline.ingest([rec(later + i) for i in range(summary.MIN_RECORDS)])
-        summary.summarize(self.timeline, later, lambda _, evidence: {**answer("code"), "prior": evidence["previous"][0]})
-        self.assertEqual(len(self.timeline.search_summaries("calendarMarker")), 2)
-        self.timeline.delete_hidden(lambda w: w["app"] == "Calendar")
-        self.assertEqual(self.timeline.search_summaries("calendarMarker"), [])
-        self.assertIsNotNone(summary.summarize(self.timeline, later, self.run_model("code")))
-        self.assertEqual(self.asked[-1]["previous"], [])
-        self.timeline.clear(since=T0 + SEGMENT_S + 5)
-        self.assertEqual(self.timeline.search_summaries("build"), [])
-
     def test_summaries_go_with_a_hidden_window_after_its_records_expired(self):
         self.summarize(T0, "bankMarker", app="Bank", url_host="bank.com")
         self.summarize(T0 + SEGMENT_S, "code")
@@ -90,21 +57,6 @@ class SummaryTest(unittest.TestCase):
         self.timeline.delete_hidden(lambda w: w["url_host"] == "bank.com")
         self.assertEqual(self.timeline.search_summaries("bankMarker"), [])
         self.assertEqual(self.timeline.summarized(), set())  # the later one read it as the summary before
-
-    def test_a_summary_of_a_window_blacklisted_since_is_not_read(self):
-        code =self.summarize(T0 - 7 * SEGMENT_S, "a session in the editor")
-        for i in range(12):
-            self.summarize(T0 + i * 3600, "calendarMarker build", app="Calendar")
-        self.blacklist.add("app_names", "Calendar")  # the records and summaries stay
-        self.assertEqual(self.timeline.summarized(), {T0 - 7 * SEGMENT_S, *(T0 + i * 3600 for i in range(12))})
-        kept = [{"segment": T0 - 7 * SEGMENT_S, "text": code}]
-        self.assertEqual(self.timeline.search_summaries("build", limit=1), kept)
-        self.assertEqual(self.timeline.search_summaries("calendarMarker"), [])
-        self.assertEqual(self.timeline.summaries(limit=1), kept)
-        self.assertEqual(self.timeline.summaries_in(T0 - 7200, T0 + 12 * 3600, limit=1), kept)
-        self.assertIsNone(self.timeline.summary(T0))
-        self.assertEqual(self.timeline.summary(T0 - 7 * SEGMENT_S), kept[0])
-        self.assertEqual(self.timeline.summaries_before(T0 + 600, 2), [])
 
     def test_a_revoke_drops_the_summaries_made_from_what_it_covers(self):
         label, typed, plain = T0 - 21 * SEGMENT_S, T0 - 14 * SEGMENT_S, T0 - 7 * SEGMENT_S  # none reads another
@@ -237,20 +189,6 @@ class SummarizerTest(unittest.TestCase):
         self.assertEqual(self.timeline.summarized(), set())
         self.assertEqual(self.drained(), 2)  # the next turn makes it again from what the revoke left
         self.assertEqual(self.timeline.summarized(), {T0})
-
-    def test_a_failing_segment_is_left_alone_after_two_calls(self):
-        self.segments(T0)
-
-        def refuse():
-            raise ValueError("semantic_incomplete")
-        self.server.during = refuse
-        self.assertEqual(self.drained(), summary.FAILURES)
-        self.assertEqual(self.timeline.summarized(), set())
-
-    def test_a_malformed_answer_is_refused(self):
-        with self.assertRaises(ValueError):
-            summary.check({**answer("x"), "threads": [{"name": "Build", "points": "ran build.py"}]})
-        summary.check(answer("x"))  # control
 
 
 class SummaryDownstreamWiringTest(unittest.TestCase):

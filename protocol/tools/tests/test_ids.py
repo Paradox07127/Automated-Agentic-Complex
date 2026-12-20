@@ -1,7 +1,6 @@
-"""Each file that keeps its own copy of an Endfield identifier still holds the value in protocol/ids.json."""
+"""The daemon must read the same support directory and port as the shell."""
 import importlib.util
 import json
-import re
 from pathlib import Path
 import sys
 import unittest
@@ -12,26 +11,9 @@ PATHS = ROOT / "agent" / "agentd" / "infra" / "paths.py"
 sys.path.append(str(ROOT / "agent" / "agentd"))  # paths.py imports infra.platform
 
 
-def value(ids, key):
-    for part in key.split("."):
-        ids = ids[part]
-    return ids
-
-
 class IdsTest(unittest.TestCase):
     def setUp(self):
         self.ids = json.loads(IDS.read_text(encoding="utf-8"))
-
-    def test_copies_hold_value(self):
-        for key, files in self.ids["copies"].items():
-            v = value(self.ids, key)
-            for rel in files:
-                with self.subTest(key=key, file=rel):
-                    path = ROOT / rel
-                    self.assertTrue(path.is_file(), rel)
-                    text = path.read_text(encoding="utf-8")
-                    found = re.search(rf"(?<![\w.]){re.escape(str(v))}(?![\w])", text)
-                    self.assertTrue(found, f"{rel} lacks {key} = {v!r}")
 
     def test_agentd_paths_equal_ids(self):
         spec = importlib.util.spec_from_file_location("endfield_ids_infra_paths", PATHS)

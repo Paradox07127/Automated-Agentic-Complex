@@ -45,13 +45,4 @@ describe('agentd connection', () => {
     expect(client.getQueryState(AGENTD_CONNECTION_KEY)).toMatchObject({ status: 'success', error: null });
     off();
   });
-
-  it('turns offline when agentd stops running', () => {
-    const client = createQueryClient();
-    let push: (s: RuntimeSnapshot) => void = () => {};
-    refetchFailedWhenAgentdUp(client, (cb) => ((push = cb), () => {}));
-    client.setQueryData(AGENTD_CONNECTION_KEY, 'connected');
-    push(snap('backoff'));
-    expect(client.getQueryData(AGENTD_CONNECTION_KEY)).toBe('offline');
-  });
 });

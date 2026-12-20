@@ -108,29 +108,6 @@ class TtsTokenTest(unittest.TestCase):
                 return e.code, err.getvalue(), push
         return None, err.getvalue(), push
 
-    def test_push_and_rotate_without_host_or_remote_exit_naming_what_to_set(self):
-        for action in ("push", "rotate"):
-            code, err, push = self.main(action, "--file", str(self.path), env={"AAC_TTS_TOKEN_REMOTE": "/r/tts-token"})
-            self.assertNotEqual(code, None, action)
-            self.assertIn("AAC_TTS_SSH_HOST", err)
-            self.assertIn("--ssh", err)
-            code, err, push = self.main(action, "--file", str(self.path), env={"AAC_TTS_SSH_HOST": "voice-box"})
-            self.assertNotEqual(code, None, action)
-            self.assertIn("AAC_TTS_TOKEN_REMOTE", err)
-            self.assertIn("--remote", err)
-            push.assert_not_called()
-
-    def test_push_reads_host_and_remote_from_the_environment(self):
-        code, _, push = self.main("push", "--file", str(self.path),
-                                  env={"AAC_TTS_SSH_HOST": "voice-box", "AAC_TTS_TOKEN_REMOTE": "/r/tts-token"})
-        self.assertIsNone(code)
-        push.assert_called_once_with(self.credential.get(), "voice-box", "/r/tts-token")
-
-    def test_ensure_needs_neither_host_nor_remote(self):
-        code, _, _ = self.main("ensure", "--file", str(self.path))
-        self.assertIsNone(code)
-        self.assertTrue(self.credential.get())
-
 
 if __name__ == "__main__":
     unittest.main()

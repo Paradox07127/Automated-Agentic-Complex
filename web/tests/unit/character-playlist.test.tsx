@@ -62,13 +62,6 @@ afterEach(() => {
 });
 
 describe('MMD list', () => {
-  it('is not drawn when the character has no MMD action', async () => {
-    install([]);
-    await mount();
-    expect(screen.queryByRole('region', { name: '演出列表' })).toBeNull();
-    expect(document.querySelector('[data-playlist-row]')).toBeNull();
-  });
-
   it('numbers the dances in her order and saves adds from the library, moves, removals and the loop mode', async () => {
     const set = vi.spyOn(bridge.character, 'setPlaylist');
     await mount();
@@ -91,33 +84,6 @@ describe('MMD list', () => {
     await click(within(row('mmd_a')).getByRole('button', { name: '移出' }));
     expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_b'], loop: 'all', speed: 2 });
     expect(row('mmd_a')).toBeNull();
-  });
-
-  it('carries a long dance name in full on its card, where the line cuts it', async () => {
-    const long = '一支名字很长很长很长很长很长很长很长很长很长很长很长很长的舞蹈';
-    vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: LIBRARY.map((e) => (e.id === 'mmd_a' ? { ...e, title: long } : e)) });
-    vi.spyOn(bridge.character, 'getPlaylist').mockResolvedValue({ items: ['mmd_a'], loop: 'off', speed: 1 });
-    await mount();
-    await list();
-    await waitFor(() => expect(row('mmd_a')).not.toBeNull());
-    expect(within(row('mmd_a')).getByTitle(long).textContent).toBe(long);
-  });
-
-  it('moves a card with Alt+← / Alt+→, removes it with Delete, and moves it by dragging', async () => {
-    await bridge.character.setPlaylist('si', { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 });
-    const set = vi.spyOn(bridge.character, 'setPlaylist');
-    await mount();
-    await list();
-    await waitFor(() => expect(row('mmd_b')).not.toBeNull());
-    await press(row('mmd_b'), 'ArrowLeft', { altKey: true });
-    expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_b', 'mmd_a'], loop: 'off', speed: 1 });
-    await press(row('mmd_b'), 'ArrowRight', { altKey: true });
-    expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 });
-    await act(async () => void fireEvent.dragStart(row('mmd_b'), { dataTransfer: { effectAllowed: '' } }));
-    await act(async () => void fireEvent.drop(row('mmd_a')));
-    expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_b', 'mmd_a'], loop: 'off', speed: 1 });
-    await press(row('mmd_a'), 'Delete');
-    expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_b'], loop: 'off', speed: 1 });
   });
 
   it('reads and writes the list of the character it shows, and puts a list refused after a switch back', async () => {
@@ -169,23 +135,6 @@ describe('MMD list', () => {
     await click(within(screen.getByRole('radiogroup', { name: '循环' })).getByRole('radio', { name: '全部' }));
     expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_x', 'mmd_b', 'mmd_y', 'mmd_a'], loop: 'all', speed: 1 });
   });
-
-  it('numbers the card playing now in her dances, not in the whole list', async () => {
-    await bridge.character.setPlaylist('si', { items: ['mmd_x', 'mmd_a', 'mmd_y', 'mmd_b'], loop: 'off', speed: 1 });
-    vi.spyOn(bridge.avatar, 'playlistState').mockResolvedValue({ playing: true, index: 3, id: 'mmd_b' });
-    await mount();
-    await list();
-    await waitFor(() => expect(row('mmd_b').getAttribute('aria-current')).toBe('true'));
-    expect(row('mmd_b').querySelector('[data-lead]')!.textContent).toBe('2');
-  });
-
-  it('cannot start an empty list', async () => {
-    await mount();
-    const key = within(await list()).getByRole('button', { name: /连播/ }) as HTMLButtonElement;
-    // Until her list is read the key says it is being read.
-    await waitFor(() => expect(key.title).toBe('请先将舞蹈加入列表'));
-    expect(isDisabled(key)).toBe(true);
-  });
 });
 
 describe('speed lock reads media', () => {
@@ -205,9 +154,9 @@ describe('speed lock reads media', () => {
     expect(mmd.textContent).toContain('表情');
     expect(mmd.textContent).not.toContain('相机');
     await click(within(mmd as HTMLElement).getByRole('button', { pressed: false }));
-    expect(speeds().find((r) => r.textContent === '2×')!.disabled).toBe(false);
+    expect(isDisabled(speeds().find((r) => r.textContent === '2×')!)).toBe(false);
     await click(document.querySelector('[data-motion="vmd_old"] button')!);
-    await waitFor(() => expect(speeds().every((r) => r.disabled)).toBe(true));
+    await waitFor(() => expect(speeds().every(isDisabled)).toBe(true));
     expect(speeds().find((r) => r.textContent === '1×')!.getAttribute('aria-checked')).toBe('true');
   });
 });

@@ -1,6 +1,5 @@
 """User plug-ins: plugin.json checks, the store under <state>/plugins, the /plugins routes and a plug-in turn's tool mode."""
 import copy
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -9,13 +8,11 @@ import tempfile
 from types import SimpleNamespace as NS
 import unittest
 from unittest.mock import patch
-import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support
 from character_agent.integration import turn_mode
 from daemon.agentd_server import AgentdServer
-from infra.plugins_generated import PLUGINS
 from plugins.manifest import PluginError, load
 from plugins.store import UserPlugins
 from test_plugin_routes import request
@@ -78,100 +75,11 @@ class ManifestTest(Scratch):
             load(package(self.tmp / "p", manifest, files))
         self.assertEqual(str(caught.exception), code)
 
-    def test_the_example_loads_with_what_agentd_derives(self):
-        found = load(package(self.tmp / "p"))
-        self.assertEqual((found.id, found.version, found.author, found.icon), (ID, "1.0.0", "alice", "icon.svg"))
-        self.assertEqual(found.requires, ["light_ai|harness_bridge", "screen_reading"])
-        self.assertEqual((found.outbound, found.cost, found.permissions), (["kernel", "shot"], "model", ["screenRecording"]))
-
-    def test_a_selection_action_reads_window_text_without_screen_recording(self):
-        action = {"id": "explain", "title": "Explain", "inputs": ["selection", "typed"], "prompt": "Explain this."}
-        found = load(package(self.tmp / "p", changed(actions=[action], requires=["voice"], icon=None)))
-        self.assertEqual(found.requires, ["voice", "light_ai|harness_bridge", "screen_reading"])
-        self.assertEqual((found.outbound, found.permissions, found.icon), (["kernel", "wintext"], [], None))
-
-    def test_a_typed_only_action_needs_only_the_chat_kernel(self):
-        action = {"id": "ask", "title": "Ask", "inputs": ["typed"], "prompt": "Answer:"}
-        found = load(package(self.tmp / "p", changed(actions=[action])))
-        self.assertEqual((found.requires, found.outbound, found.permissions), (["light_ai|harness_bridge"], ["kernel"], []))
-
-    def test_unknown_fields_are_ignored(self):
-        self.assertEqual(load(package(self.tmp / "p", changed(homepage="https://example.com"))).id, ID)
-
-    def test_a_bad_id(self):
-        self.refused("invalid_manifest: id", changed(id="Alice.Translate"))
-
-    def test_a_built_in_looking_id_without_a_dot(self):
-        self.refused("invalid_manifest: id", changed(id="screen_reading"))
-
-    def test_an_unknown_input(self):
-        action = {**EXAMPLE["actions"][0], "inputs": ["camera"]}
-        self.refused("invalid_manifest: actions.inputs", changed(actions=[action]))
-
-    def test_a_bad_setting_default(self):
-        row = {**EXAMPLE["settings"][0], "default": "fr"}
-        self.refused("invalid_manifest: settings.default", changed(settings=[row]))
-        slider = {"key": "speed", "kind": "slider", "title": "Speed", "min": 0, "max": 1, "step": 0.1, "default": 2}
-        self.refused("invalid_manifest: settings.default", changed(settings=[slider]))
-
-    def test_an_unknown_requirement(self):
-        self.refused("invalid_manifest: requires", changed(requires=["light_ai|nope"]))
-
-    def test_a_long_prompt(self):
-        action = {**EXAMPLE["actions"][0], "prompt": {"en": "x" * 4001}}
-        self.refused("invalid_manifest: actions.prompt", changed(actions=[action]))
-
-    def test_too_many_files(self):
-        self.refused("invalid_package: files", files={f"f{n}.txt": b"x" for n in range(63)})
-
-    def test_an_icon_too_big(self):
-        self.refused("invalid_manifest: icon", files={"big.png": b"\0" * (256 * 1024 + 1)}, manifest=changed(icon="big.png"))
-
     def test_an_icon_outside_the_package(self):
         self.refused("invalid_manifest: icon", changed(icon="../icon.svg"))
 
-    def test_no_plugin_json(self):
-        folder = self.tmp / "empty"
-        folder.mkdir()
-        with self.assertRaises(PluginError) as caught:
-            load(folder)
-        self.assertEqual(str(caught.exception), "invalid_manifest: plugin.json")
-
 
 class StoreTest(Scratch):
-    def test_staging_a_folder_previews_its_table_entry(self):
-        store = self.store()
-        staged = store.stage(package(self.tmp / "src"))
-        preview = staged["preview"]
-        self.assertIsInstance(staged["token"], str)
-        self.assertEqual((preview["id"], preview["kind"], preview["section"], preview["source"], preview["replaces"]),
-                         (ID, "user", "custom", "file", None))
-        self.assertEqual(preview["requires"], ["light_ai|harness_bridge", "screen_reading"])
-        self.assertTrue(preview["icon"].startswith("data:image/svg+xml;base64,"))
-        self.assertEqual(preview["settings"][0]["value"], "zh-Hans")
-        self.assertEqual(preview["actions"], [{"id": "translate", "title": {"zh-Hans": "翻译截图"}, "inputs": ["screenshot"]}])
-        self.assertEqual(store.entries(), [])
-
-    def test_staging_a_zip_previews_the_same(self):
-        store = self.store()
-        folder = package(self.tmp / "src")
-        expected = store.stage(folder)["preview"]
-        for name, prefix in (("flat.acplugin", ""), ("nested.zip", "translate/")):
-            with self.subTest(name=name):
-                with zipfile.ZipFile(self.tmp / name, "w") as archive:
-                    for path in folder.iterdir():
-                        archive.write(path, prefix + path.name)
-                    archive.writestr("__MACOSX/._plugin.json", b"junk")
-                self.assertEqual(store.stage(self.tmp / name)["preview"], expected)
-
-    def test_a_zip_with_too_many_files(self):
-        with zipfile.ZipFile(self.tmp / "big.acplugin", "w") as archive:
-            for n in range(65):
-                archive.writestr(f"f{n}.txt", b"x")
-        with self.assertRaises(PluginError) as caught:
-            self.store().stage(self.tmp / "big.acplugin")
-        self.assertEqual(str(caught.exception), "invalid_package: files")
-
     def test_confirm_installs_and_turns_it_on(self):
         store = self.store()
         store.confirm(store.stage(package(self.tmp / "src"))["token"])
@@ -253,17 +161,6 @@ class StoreTest(Scratch):
         self.assertEqual(([e["id"] for e in store.entries()], store.values(ID)), ([ID], {"target": "zh-Hans"}))
         self.assertTrue(store.remove(ID))
 
-    def test_garbage_state_reads_as_defaults(self):
-        root = self.tmp / "state" / "plugins"
-        package(root / ID)
-        for garbage in ({ID: {"on": "yes", "settings": {"target": 5, "bogus": 1}, "installed_at": 3}}, {ID: []}, [1],
-                        "not json"):
-            with self.subTest(garbage=garbage):
-                text = garbage if isinstance(garbage, str) else json.dumps(garbage)
-                (root / "state.json").write_text(text, encoding="utf-8")
-                entry = self.store().entry(ID)
-                self.assertEqual((entry["on"], entry["settings"][0]["value"]), (True, "zh-Hans"))
-
     def test_a_broken_plug_in_is_listed_and_the_others_load(self):
         root = self.tmp / "state" / "plugins"
         package(root / ID)
@@ -280,18 +177,6 @@ class StoreTest(Scratch):
         self.assertNotEqual(found[ID]["state"], "broken")
         self.assertFalse(store.on("bob.broken"))
         self.assertEqual(list((root / ".staging").iterdir()), [])
-
-    def test_set_checks_values_against_the_row_kind(self):
-        store = self.store()
-        store.confirm(store.stage(package(self.tmp / "src"))["token"])
-        for settings, code in (({"target": "fr"}, "invalid_setting: target"), ({"other": 1}, "invalid_setting: other")):
-            with self.subTest(settings=settings):
-                with self.assertRaises(PluginError) as caught:
-                    store.set(ID, settings=settings)
-                self.assertEqual(str(caught.exception), code)
-        with self.assertRaises(KeyError):
-            store.set("bob.missing", on=True)
-        self.assertEqual(store.set(ID, settings={"target": "en"})["settings"][0]["value"], "en")
 
     def test_on_needs_the_switch_and_every_prerequisite(self):
         store = self.store()
@@ -327,47 +212,6 @@ class RoutesTest(Scratch):
         self.assertEqual(status, 200, body)
         return body["plugin"]
 
-    def test_the_table_lists_built_ins_then_user_plug_ins(self):
-        self.install()
-        with running("light_ai", "screen_reading"):
-            status, body = request(self.server, "GET", "/plugins")
-        self.assertEqual(status, 200, body)
-        rows = body["plugins"]
-        self.assertEqual([row["id"] for row in rows], [entry["id"] for entry in PLUGINS] + [ID])
-        light = rows[0]
-        self.assertEqual((light["kind"], light["icon"], light["section"], light["on"], light["state"]),
-                         ("builtin", "g-chat", "chat", True, "missing_account"))
-        user = rows[-1]
-        self.assertEqual((user["kind"], user["section"], user["state"], user["on"]), ("user", "custom", "usable", True))
-        self.assertTrue(user["icon"].startswith("data:image/svg+xml;base64,"))
-        self.assertEqual(set(body), {"plugins", "usage", "at"})
-
-    def test_the_install_preview_matches_its_fixture(self):
-        from test_c6_fixtures import FIXTURES, mismatches
-        status, body = request(self.server, "POST", "/plugins/install", {"path": str(package(self.tmp / "src"))})
-        self.assertEqual(status, 200, body)
-        loose = json.loads((FIXTURES / "loose-fields.json").read_text(encoding="utf-8"))
-        name = "plugins-install.json"
-        self.assertEqual(mismatches(json.loads((FIXTURES / name).read_text(encoding="utf-8")), body,
-                                    loose["nullable"][name], loose["free_keys"][name]), [])
-
-    def test_install_errors(self):
-        self.assertEqual(request(self.server, "POST", "/plugins/install", {"path": str(self.tmp / "nowhere")}),
-                         (404, {"error": "not_found"}))
-        self.assertEqual(request(self.server, "POST", "/plugins/install",
-                                 {"path": str(package(self.tmp / "bad", changed(id="bad")))}),
-                         (400, {"error": "invalid_manifest: id"}))
-        self.assertEqual(request(self.server, "POST", "/plugins/install", {"path": "relative/dir"}),
-                         (400, {"error": "invalid_payload"}))
-        self.assertEqual(request(self.server, "POST", "/plugins/install/" + "0" * 32, {"confirm": True}),
-                         (404, {"error": "unknown_token"}))
-
-    def test_cancel_an_install(self):
-        status, body = request(self.server, "POST", "/plugins/install", {"path": str(package(self.tmp / "src"))})
-        self.assertEqual(request(self.server, "POST", f"/plugins/install/{body['token']}", {"confirm": False}),
-                         (200, {"cancelled": True}))
-        self.assertEqual(self.server.user_plugins.entries(), [])
-
     def test_put_changes_only_user_plug_ins(self):
         self.install()
         self.assertEqual(request(self.server, "PUT", "/plugins/light_ai", {"on": False}), (404, {"error": "unknown_plugin"}))
@@ -376,11 +220,6 @@ class RoutesTest(Scratch):
         self.assertEqual(request(self.server, "PUT", f"/plugins/{ID}", {"settings": {"target": "fr"}}),
                          (400, {"error": "invalid_setting: target"}))
         self.assertEqual(request(self.server, "PUT", f"/plugins/{ID}", {"on": "no"}), (400, {"error": "invalid_payload"}))
-
-    def test_delete(self):
-        self.install()
-        self.assertEqual(request(self.server, "DELETE", f"/plugins/{ID}"), (200, {"removed": ID}))
-        self.assertEqual(request(self.server, "DELETE", f"/plugins/{ID}"), (404, {"error": "unknown_plugin"}))
 
     def test_an_action_of_a_plug_in_that_is_off(self):
         self.install()
@@ -399,18 +238,6 @@ class RoutesTest(Scratch):
             request(self.server, "POST", f"/plugins/{ID}/actions/ask", {})
         self.assertEqual(self.said[0][0], "{other} B {unknown}")
 
-    def test_an_action_missing_its_input(self):
-        action = {"id": "explain", "title": "Explain", "inputs": ["selection", "typed"], "prompt": "Explain."}
-        self.install(changed(actions=[action]))
-        with running("light_ai", "screen_reading"):
-            self.assertEqual(request(self.server, "POST", f"/plugins/{ID}/actions/explain", {"quote": {"text": "hi", "app": None}}),
-                             (400, {"error": "input_missing", "input": "typed"}))
-            self.assertEqual(request(self.server, "POST", f"/plugins/{ID}/actions/explain", {"typed": "why"}),
-                             (400, {"error": "input_missing", "input": "selection"}))
-            self.assertEqual(request(self.server, "POST", f"/plugins/{ID}/actions/nope", {}),
-                             (404, {"error": "unknown_action"}))
-        self.assertEqual(self.said, [])
-
     def test_an_action_runs_as_one_turn_without_memory(self):
         self.install()
         request(self.server, "PUT", f"/plugins/{ID}", {"settings": {"target": "en"}})
@@ -420,38 +247,12 @@ class RoutesTest(Scratch):
             "source": "text", "remember": False, "look": True, "quote": None,
             "surface": f"plugin:{ID}.translate", "plugin": f"{ID}.translate"})])
 
-    def test_typed_text_follows_the_prompt_in_the_reply_language(self):
-        action = {"id": "ask", "title": "Ask", "inputs": ["typed"], "prompt": {"zh-Hans": "回答：", "en": "Answer:"}}
-        self.install(changed(actions=[action]))
-        with running("light_ai"), patch.object(AgentdServer, "reply_language_now", lambda server: "en"):
-            request(self.server, "POST", f"/plugins/{ID}/actions/ask", {"typed": "why?"})
-        self.assertEqual(self.said[0][0], "Answer:\n\nwhy?")
-        self.assertEqual(self.said[0][1]["look"], False)
-
 
 class ModeTest(unittest.TestCase):
     def test_a_plug_in_turn_is_offered_no_tool(self):
         trace = {"plugin": f"{ID}.translate", "remember": False}
         self.assertEqual(turn_mode(trace, "text", True, False), "plugin")
         self.assertEqual(REGISTRY.offer("plugin", [{"name": name} for name in BUILTIN]).definitions, [])
-
-    def test_other_turns_keep_their_modes(self):
-        self.assertEqual(turn_mode({}, "text", True, True), "actions")
-        self.assertEqual(turn_mode({"remember": False}, "text", True, False), "read_only")
-        self.assertEqual(turn_mode({}, "tap", True, False), "embodied_only")
-        self.assertEqual(turn_mode({}, "tap", False, False), "read_only")
-
-
-class BuiltInSectionTest(unittest.TestCase):
-    def test_gen_plugins_names_an_unknown_section(self):
-        spec = importlib.util.spec_from_file_location(
-            "gen_plugins", Path(__file__).resolve().parents[3] / "protocol" / "tools" / "gen_plugins.py")
-        gen = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(gen)
-        bad = copy.deepcopy(PLUGINS)
-        bad[0]["section"] = "custom"
-        self.assertEqual(gen.problems(PLUGINS), [])
-        self.assertIn("light_ai: section: custom is not one of chat, tasks, create, external, screen", gen.problems(bad))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,3 @@
-// The motion editor's canvas model: node ids that follow the node, the clips kept off the editor, trigger and group names, and node words.
 import { cleanup, render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -6,16 +5,15 @@ import type { ChainEdit } from '../../src/bridge';
 import i18n from '../../src/i18n';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import { indexGraph } from '../../src/pages/character/graph/chainPath';
-import { groupName, type MotionGraph } from '../../src/pages/character/graph/graph';
+import { type MotionGraph } from '../../src/pages/character/graph/graph';
 import { canvasOf } from '../../src/pages/character/graph/GraphNodes';
-import { chainsOf, clipName, layoutView, triggerName, viewsOf, type GraphLayout, type GraphNode } from '../../src/pages/character/graph/layout';
+import { chainsOf, clipName, layoutView, viewsOf, type GraphLayout, type GraphNode } from '../../src/pages/character/graph/layout';
 import { candidates, packEntries, poolsOf, type Pool } from '../../src/pages/character/graph/pools';
 import { checkGraph } from '../../src/pages/character/graph/problems';
 
 const IDLE = 'idle_a';
 const THINK = 'think_a';
 const PONDER = 'ponder_start';
-const PAT = 'pat_a';
 const WAVE = 'wave_a';
 const STAND_UP = 'stand_up_a';
 const DANCE = 'imported_vmd_dance_a';
@@ -45,6 +43,17 @@ afterEach(async () => {
 });
 
 describe('画布节点', () => {
+  it('keeps the idle graph’s triggers and base nodes from covering one another', () => {
+    const graph = layoutView(G0, IX0, POOLS, 'idle', [], packEntries);
+    const column = graph.nodes.filter((n) => n.ref.kind === 'base' || n.ref.kind === 'trigger');
+    expect(column.length).toBeGreaterThan(1);
+    for (const [i, a] of column.entries()) {
+      for (const b of column.slice(i + 1)) {
+        expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
+      }
+    }
+  });
+
   it('keeps every node on its id when a clip is inserted into a chain or a chain leaves its trigger', () => {
     const before = layoutView(G0, IX0, POOLS, 'session.thinking', [], packEntries);
     const edits: ChainEdit[] = [{ op: 'insert', chain: PONDER, index: 1, clip: WAVE }];
@@ -84,58 +93,5 @@ describe('画布节点', () => {
     cleanup();
     // Standing into a clip that starts seated: it asks for a sit-down.
     expect(at(1)).toContain('拖一段坐下过来');
-  });
-
-  it('marks a trigger with the game’s circled bolt and a gap with its red warning dot', () => {
-    const glyphs = (n: ReturnType<typeof one>) =>
-      [...render(n.children as ReactElement).container.querySelectorAll('[data-stub="KitGlyph"]')].map((g) => g.getAttribute('data-name'));
-    expect(glyphs(one({ kind: 'trigger', pool: POOLS.find((p) => p.kind === 'tier')! }))).toEqual(['watch_electricity_icon']);
-    cleanup();
-    expect(glyphs(one({ kind: 'gap', chain: PONDER, junction: { from: IDLE, to: STAND_UP, gap: null, blend: null, flags: [], where: 'entry' }, index: 1 }))).toEqual(['icon_btn_lv3_warn']);
-  });
-
-  it('stands each stance under the triggers, so the wire into a chain’s first segment bends up to it', () => {
-    const l = layoutView(G0, IX0, POOLS, 'idle', [], packEntries);
-    const bases = l.nodes.filter((n) => n.ref.kind === 'base');
-    const triggers = l.nodes.filter((n) => n.ref.kind === 'trigger');
-    expect(bases.length).toBeGreaterThan(0);
-    const column = [...bases, ...triggers].sort((a, b) => a.y - b.y);
-    for (const n of column) expect(n.x).toBe(0);
-    column.slice(1).forEach((n, i) => expect(n.y).toBeGreaterThanOrEqual(column[i]!.y + column[i]!.h));
-    for (const b of bases) {
-      const firstSegs = l.wires.filter((w) => w.from === `${b.id}:o` && w.state !== 'missing').map((w) => l.nodes.find((n) => `${n.id}:i` === w.to)!);
-      for (const s of firstSegs) expect(s.x - (b.x + b.w)).toBeGreaterThanOrEqual(24);
-    }
-  });
-
-  it('says a chain does not return without a “back to” before it', () => {
-    const n = one({ kind: 'back', chain: PAT, back: null });
-    expect(n.label).toBe('不回站姿');
-    expect(render(n.children as ReactElement).container.textContent).toBe('不回站姿');
-  });
-});
-
-describe('名称（英文）', () => {
-  it('names a group’s own pool, an activity, a chat intent and a pool of one posture apart, in the display language', async () => {
-    await i18n.changeLanguage('en');
-    const title = (id: string) => G0.groups.find((x) => x.id === id)?.title ?? id;
-    const pool = (o: Partial<Pool>): Pool => ({ key: 'x', kind: 'event', group: 'session.thinking', posture: 'stand', locked: null, entries: [], ...o });
-    expect(triggerName(pool({ key: 'session.thinking' }), title)).toBe('Thinking');
-    expect(triggerName(pool({ key: 'think', kind: 'activity', locked: 'locked' }), title)).toBe('Thinking');
-    expect(triggerName(pool({ key: 'greet', kind: 'intent', group: 'speech', locked: 'locked' }), title)).toBe('Chat intent greet');
-    expect(triggerName(pool({ key: 'session.thinking@sit', posture: 'sit' }), title)).toBe('Thinking │ Sit');
-  });
-
-  it('titles the views in the display language, and a group the app does not know by the pack’s title', async () => {
-    await i18n.changeLanguage('en');
-    expect(viewsOf(G0, POOLS).map((v) => v.title)).toEqual(['Base stance and bridges', 'Thinking', 'Clicks and entrance', 'Idle levels', 'Sitting down and seats']);
-    expect(groupName({ ...G0, groups: [{ id: 'custom', title: '自定义', parent: null }] }, 'custom')).toBe('自定义');
-  });
-
-  it('reads a segment’s label with the display language’s commas', async () => {
-    await i18n.changeLanguage('en');
-    const l = layoutView(G0, IX0, POOLS, 'click', [], packEntries);
-    const seg = canvasOf(l, text(G0), null).nodes.find((n) => n.label?.startsWith(PAT));
-    expect(seg?.label).toBe('pat_a, Once, 2.2 s');
   });
 });

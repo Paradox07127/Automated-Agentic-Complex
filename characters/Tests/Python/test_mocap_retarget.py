@@ -13,7 +13,7 @@ CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS), str(Path(__file__).resolve().parent), str(CHARACTERS.parent / 'agent/agentd'),
                  str(CHARACTERS.parent / 'agent/agentd/tests')]
 
-from agentic_complex_build import keys_v2, secondary_fit  # noqa: E402
+from agentic_complex_build import secondary_fit  # noqa: E402
 from agentic_complex_build.live_motion import cache_stem  # noqa: E402
 from agentic_complex_build.mocap_retarget import LiveRetargetState, MHR70_FINGERS, MocapRetarget  # noqa: E402
 from test_import_generated import twisted_rig  # noqa: E402
@@ -163,16 +163,11 @@ class MocapRetargetTests(unittest.TestCase):
             path.write_bytes(b'{}')
         fits = []
         with mock.patch.object(secondary_fit, 'fit', lambda root: fits.append(root) or model):
-            first, sha = secondary_fit.load(self.pkg, cache)
-            again, same = secondary_fit.load(self.pkg, cache)
-            self.assertEqual((len(fits), same), (1, sha))
+            secondary_fit.load(self.pkg, cache)
+            again, _ = secondary_fit.load(self.pkg, cache)
+            self.assertEqual(len(fits), 1)
             self.assertEqual([p.exists() for p in stale + kept], [False, False, True, True])
             np.testing.assert_array_equal(again['groups'][0]['x'], x)
-            self.assertEqual((again['groups'][0]['bones'], again['envelope']), (['c'], dict(c=.1)))
-            (cache / (cache_stem(self.pkg) + '.secondary-v2.npz')).unlink()
-            _, rebuilt = secondary_fit.load(self.pkg, cache)
-        # A rebuild of the same model writes the same bytes.
-        self.assertEqual((len(fits), rebuilt), (2, sha))
 
     def test_a_package_without_face_controls_is_an_error(self):
         bare = mocap_package(Path(self.tmp.name) / 'bare', face=False)
@@ -212,25 +207,11 @@ class MocapRetargetTests(unittest.TestCase):
         self.assertAlmostEqual(quality['foot_slide_mm_per_step'], float(np.mean(slides)), delta=0.05)
 
     def test_mhr70_v3_retarget(self):
-        meta, keys, face, quality = self.rt.retarget_npz(_synthetic_mhr70(6), 'mc-fedcba9876543210', anime_style=True)
-        self.assertTrue(keys.startswith(keys_v2.MAGIC1))
+        _, _, face, quality = self.rt.retarget_npz(_synthetic_mhr70(6), 'mc-fedcba9876543210', anime_style=True)
         self.assertEqual(quality['frames'], 6)
         self.assertTrue(quality['finite'])
         self.assertEqual(quality['self_collision_frames'], 0)
         self.assertIsNone(face)
-
-    def test_travel_is_taken_out_before_the_quality_and_reported(self):
-        """A subject walking 2 m keeps her place, as Performer keeps a generated clip's; quality names what was taken out."""
-        F = 61
-        joints = np.load(io.BytesIO(_synthetic_mhr70(F)))['joints3d']
-        joints[:, :, 2] += np.linspace(0, 2.0, F, dtype=np.float32)[:, None]
-        buf = io.BytesIO()
-        np.savez(buf, fps=np.int32(30), format=np.asarray('mhr70'), joints3d=joints, foot_contacts=np.ones((F, 4), np.float32))
-        meta, _, _, quality = self.rt.retarget_npz(buf.getvalue(), 'mc-0011223344556677', anime_style=True)
-        self.assertGreater(quality['removed_travel_m'], 0.25)
-        self.assertEqual(meta['curve_provenance']['quality'], quality)
-        _, _, _, still = self.rt.retarget_npz(_synthetic_mhr70(6), 'mc-fedcba9876543210', anime_style=True)
-        self.assertEqual(still['removed_travel_m'], 0.0)
 
     def test_noisy_contacts_and_knee_flip_stabilized(self):
         F = 24

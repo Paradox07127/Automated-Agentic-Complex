@@ -1,8 +1,7 @@
 #!/bin/bash
-# The helper-mac gate suite: builds ac-helper (.build/release/ac-helper, the path the Electron shell starts), runs the
-# package's unit tests and the C12 replay. The last line is the result.
+# A standalone run builds the helper. The gate builds it once for both Electron and this replay.
 cd "$(dirname "$0")/.." || exit 1
-if ! build=$(swift build -c release 2>&1); then
+if [ "${1:-}" != "--built" ] && ! build=$(swift build -c release 2>&1); then
   printf '%s\n' "$build" | tail -20
   echo "HELPER-MAC: FAIL swift build"
   exit 1

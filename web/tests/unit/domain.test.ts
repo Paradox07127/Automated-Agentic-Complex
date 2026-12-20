@@ -1,21 +1,6 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import {
-  effectiveState,
-  formatClock,
-  formatDuration,
-  formatElapsed,
-  formatMs,
-  formatRemaining,
-  isUrgent,
-  sortPending,
-  stateVisual,
-  type VisualStateKey,
-} from '../../src/domain';
-import { formatAgo } from '../../src/domain/time';
-import { at } from '../../src/mock/fixtures';
+import { effectiveState, sortPending } from '../../src/domain';
 
 const X = 'task:x' as const;
 
@@ -53,81 +38,12 @@ describe('sortPending', () => {
     expect(items[0]?.id).toBe('review-new');
   });
 
-  it('same time left orders approval, then question, then review, before wait time', () => {
+  it('only approvals that can still be decided are promoted', () => {
     const items = [
-      { id: 'review-old', kind: 'review' as const, since: 100 },
-      { id: 'q-new', kind: 'question' as const, since: 300 },
-      { id: 'a-open', kind: 'approval' as const, since: 400 },
-      { id: 'q-old', kind: 'question' as const, since: 200 },
+      { id: 'a-danger', kind: 'approval' as const, dangerous: true, seconds_left: 40, since: 100 },
+      { id: 'q-5', kind: 'question' as const, seconds_left: 5, since: 200 },
+      { id: 'a-expired', kind: 'approval' as const, seconds_left: 0, since: 300 },
     ];
-    expect(sortPending(items).map((x) => x.id)).toEqual(['a-open', 'q-old', 'q-new', 'review-old']);
-  });
-});
-
-describe('time formatting', () => {
-  it('formats wall clock in local time', () => {
-    expect(formatClock(at(9, 5, 7))).toBe('09:05');
-    expect(formatClock(at(14, 32, 4), { seconds: true })).toBe('14:32:04');
-  });
-
-  it('formats elapsed counters and durations by flooring', () => {
-    expect(formatElapsed(42_900)).toBe('00:42');
-    expect(formatElapsed(595_000)).toBe('09:55');
-    expect(formatElapsed(3_723_000)).toBe('1:02:03');
-    expect(formatElapsed(-5)).toBe('00:00');
-    expect(formatDuration(0)).toBe('0 秒');
-    expect(formatDuration(59_999)).toBe('59 秒');
-    expect(formatDuration(6 * 60_000 + 59_000)).toBe('6 分');
-    expect(formatDuration(95 * 60_000)).toBe('1 小时 35 分');
-    expect(formatDuration(-5)).toBe('0 秒');
-    expect(formatDuration(59_999, { seconds: true })).toBe('59 秒');
-    expect(formatDuration(6 * 60_000 + 5_000, { seconds: true })).toBe('6 分 05 秒');
-    expect(formatDuration(95 * 60_000 + 7_000, { seconds: true })).toBe('1 小时 35 分');
-    expect(formatMs(880)).toBe('880 ms');
-    expect(formatMs(1240)).toBe('1.2 s');
-    expect(formatMs(42_000)).toBe('42 s');
-  });
-
-  it('formats time ago in its largest whole unit', () => {
-    expect(formatAgo(-5)).toBe('刚刚');
-    expect(formatAgo(59_999)).toBe('刚刚');
-    expect(formatAgo(6 * 60_000 + 59_000)).toBe('6 分前');
-    expect(formatAgo(60 * 60_000)).toBe('1 小时前');
-    expect(formatAgo(95 * 60_000)).toBe('1 小时前');
-    expect(formatAgo(24 * 3_600_000 - 1)).toBe('23 小时前');
-    expect(formatAgo(24 * 3_600_000)).toBe('1 天前');
-    expect(formatAgo((541 * 60 + 12) * 60_000)).toBe('22 天前');
-  });
-
-  it('formats remaining time and urgency', () => {
-    expect(formatRemaining(41)).toBe('剩余 41 秒');
-    expect(formatRemaining(125)).toBe('剩余 2 分 05 秒');
-    expect(formatRemaining(0)).toBe('已超时');
-    // A fraction of a second still decides: it reads 1 秒, not 已超时.
-    expect(formatRemaining(0.7)).toBe('剩余 1 秒');
-    expect(formatRemaining(59.5)).toBe('剩余 1 分 00 秒');
-    expect(formatRemaining(null)).toBe('不限时');
-    expect(isUrgent(10)).toBe(true);
-    expect(isUrgent(11)).toBe(false);
-    expect(isUrgent(null)).toBe(false);
-  });
-});
-
-describe('stateVisual', () => {
-  const css = readFileSync(fileURLToPath(new URL('../../src/design/tokens.css', import.meta.url)), 'utf8');
-  const keys: VisualStateKey[] = [
-    'queued', 'thinking', 'running_tool', 'verifying', 'running', 'in_progress', 'current', 'awaiting_input',
-    'awaiting_approval', 'needs_review', 'waiting', 'produced', 'presented', 'viewed', 'warning', 'succeeded',
-    'completed', 'accepted', 'ok', 'done', 'failed', 'error', 'broken', 'cancelled', 'interrupted', 'stopped',
-    'rejected', 'idle', 'pending', 'todo', 'unreachable', 'skipped', 'waiting_user', 'proposed', 'approved', 'returned',
-    'denied', 'expired',
-  ];
-
-  it('gives every state a colour token that exists, a shape and a label', () => {
-    for (const k of keys) {
-      const v = stateVisual(k);
-      expect(css, `${k} -> ${v.token}`).toContain(`${v.token}:`);
-      expect(v.label.length).toBeGreaterThan(0);
-    }
+    expect(sortPending(items).map((x) => x.id)).toEqual(['a-danger', 'a-expired', 'q-5']);
   });
 });

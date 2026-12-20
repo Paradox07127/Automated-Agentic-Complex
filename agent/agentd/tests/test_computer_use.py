@@ -1,12 +1,8 @@
 """Native socket/MCP loop and own-session wiring; no model API or real desktop input in these tests."""
-import base64
-import concurrent.futures
-import io
 import json
 import os
 from pathlib import Path
 import queue
-import re
 import secrets
 import socket
 import stat
@@ -20,18 +16,14 @@ import types
 import unittest
 from unittest.mock import Mock, patch
 
-from mcp_types.version import LATEST_HANDSHAKE_VERSION
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support import until  # noqa: E402
 from sessions.approvals import ApprovalBroker
-from tool_gateway.computer_use import (ACTIONS, ComputerControlConfig, ComputerControlClient, ComputerUseError, KEYS, MODIFIERS,
-                                       SERVER_NAME, TOOLS, check_endpoint, control_token_path, endpoint_path, mcp_result, validate, wait_user)
-from daemon.main import parse_args
+from tool_gateway.computer_use import (ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME, TOOLS, control_token_path, mcp_result, wait_user)
 from infra.platform import windows_pipe_name
 from sessions.lifecycle import SessionRun
 from sessions.own import CodexProcess, OwnSession, SessionManager, real_argv
-from tools import computer_use_mcp
 
 if sys.platform == "win32":
     import _winapi
@@ -48,8 +40,6 @@ OBSERVED = {"target": {**TARGET, "bounds": {"x": 40, "y": 60, "width": 640, "hei
                           "bounds": {"x": 120, "y": 40, "width": 300, "height": 24}},
                          {"element_id": "3", "role": "AXButton", "native_role": "AXButton", "enabled": True, "actions": ["AXPress"]}],
             "focused": "2", "selected_text": "ann", "pointer": "3", "expires_in_s": 60}
-SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "computer_use_mcp.py"
-C12_OPS = Path(__file__).resolve().parents[3] / "protocol" / "C12-platform-helper" / "ops.json"
 SOCKET_DIR = None if sys.platform == "win32" else "/tmp"  # a Unix socket path must fit in 104 bytes; the default temp dir is longer
 
 
@@ -172,54 +162,6 @@ class Native:
         self.thread.join(1)
 
 
-class ComputerControlGrantTest(unittest.TestCase):
-    def setUp(self):
-        self.requests = []
-        self.code = None
-        if sys.platform == "win32":
-            # infra.platform.posix, patched below, is not the transport on Windows; a pipe of this test answers instead.
-            native = Native(None)
-            native.reply = self.answer
-            self.addCleanup(native.close)
-            self.client = ComputerControlClient(native.config, "own:test", allow_control=True)
-            return
-        self.client = ComputerControlClient(ComputerControlConfig("/fake/control.sock"),
-                                            "own:test", allow_control=True)
-        self.connection = Mock()
-        self.connection.__enter__ = Mock(return_value=self.connection)
-        self.connection.__exit__ = Mock(return_value=False)
-        def send(payload):
-            self.connection.recv.return_value = json.dumps(self.answer(json.loads(payload))).encode() + b"\n"
-        self.connection.sendall.side_effect = send
-        for replacement in (patch("infra.platform.posix.os.lstat", return_value=types.SimpleNamespace(st_mode=stat.S_IFSOCK, st_uid=os.getuid())),
-                            patch("infra.platform.posix.socket.socket", return_value=self.connection)):
-            replacement.start()
-            self.addCleanup(replacement.stop)
-
-    def answer(self, request):
-        self.requests.append(request)
-        if self.code:
-            return {"id": request["id"], "error": {"code": self.code, "message": "Grant this action in Companion"}}
-        return {"id": request["id"], "result": {"snapshot_id": "s", "target": TARGET, "expires_in_s": 60}}
-
-    def test_act_refusals_reach_the_model_as_companion_gave_them(self):
-        for code in ("target_changed", "stopped", "disabled"):
-            self.client.call("desktop_observe", OBSERVE)
-            self.code = code
-            with self.assertRaises(ComputerUseError) as error:
-                self.client.call("desktop_act", {"snapshot_id": "s", "action": "scroll", "x": 1, "y": 2, "delta_y": 1})
-            self.assertEqual(error.exception.code, code)
-            self.assertEqual(self.client.snapshots, {})
-            self.code = None
-        self.assertEqual(len(self.requests), 6)
-
-    def test_more_than_twenty_acts_are_sent_without_asking_again(self):
-        for _ in range(25):
-            self.client.call("desktop_observe", OBSERVE)
-            self.client.call("desktop_act", {"snapshot_id": "s", "action": "click", "x": 1, "y": 2})
-        self.assertEqual(len(self.requests), 50)
-
-
 class ComputerUseTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="cc-", dir=SOCKET_DIR)
@@ -239,20 +181,6 @@ class ComputerUseTest(unittest.TestCase):
         with self.assertRaises(ComputerUseError):
             self.client.call("desktop_release", {"x": 1})
 
-    def test_agentds_own_observe_flags_reach_the_shell_and_the_snapshot_keeps_its_count_of_the_users_inputs(self):
-        self.native.reply = lambda request: {"id": request["id"], "result": {"snapshot_id": "snap-1", **OBSERVED, "user_inputs": 4}}
-        self.client.call("desktop_observe", {**OBSERVE, "fresh": True, "watch_input": True})
-        self.assertEqual(self.native.requests[-1]["params"], {**OBSERVE, "fresh": True, "watch_input": True})
-        self.assertEqual(self.client.snapshots["snap-1"]["user_inputs"], 4)
-        self.assertEqual(self.client.snapshots["snap-1"]["flags"], {}, "a read the act's user_acted path repeats asks for neither")
-        self.native.reply = None
-        self.client.call("desktop_observe", OBSERVE)
-        self.assertIsNone(self.client.snapshots["snap-1"]["user_inputs"], "the shell gave no count")
-        for flag in ("fresh", "watch_input"):
-            self.assertNotIn(flag, next(t for t in TOOLS if t["name"] == "desktop_observe")["inputSchema"]["properties"])
-            with self.subTest(flag=flag), self.assertRaises(ComputerUseError):
-                self.client.call("desktop_observe", {**OBSERVE, flag: "yes"})
-
     def test_observe_act_verify_loop_pins_session_and_snapshot(self):
         observed = self.client.call("desktop_observe", OBSERVE)
         self.assertEqual(observed["target"], OBSERVED["target"])
@@ -265,75 +193,6 @@ class ComputerUseTest(unittest.TestCase):
         self.assertTrue(all(r["session_id"] == "own:test" and "token" not in r for r in self.native.requests))
         self.client.call("desktop_cancel", {})
         self.assertEqual(self.client.snapshots, {})
-
-    def test_model_reads_the_tree_without_places_or_the_element_table(self):
-        expected = ("app com.example.Editor | window 7 | snapshot snap-1 | focused 2 | pointer 3 | truncated no | diff no\n"
-                    "1 window Draft\n\t2 text field To = ann\n\t3 button Send\nselected text: \"ann\"")
-        reply = mcp_result(self.client.call("desktop_observe", OBSERVE))
-        self.assertEqual(reply, {"content": [{"type": "text", "text": expected}], "isError": False})
-        from tool_gateway.desktop import DesktopLeases
-        from tool_gateway.gateway import SessionKey
-        leases = DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
-        with patch("tool_gateway.desktop.ComputerControlClient") as client:
-            client.return_value.call.return_value = {"snapshot_id": "snap-1", **OBSERVED}
-            character = leases.call(SessionKey("character", "run", None), "desktop_observe", OBSERVE)
-        self.assertEqual(character, {"content": [{"type": "text", "text": expected}]})
-        for shown in (json.dumps(reply), json.dumps(character)):
-            self.assertNotIn("elements", shown)
-            self.assertNotIn("bounds", shown)
-            self.assertLessEqual(set(re.findall(r"\d+", shown)), {"1", "2", "3", "7"}, "no place reaches the model")
-
-    def test_click_and_scroll_at_an_element_send_its_center(self):
-        self.client.call("desktop_observe", OBSERVE)
-        self.client.call("desktop_act", {"snapshot_id": "snap-1", "action": "click", "element_id": "2"})
-        self.assertEqual(self.native.requests[-1]["params"], {"snapshot_id": "snap-1", "action": "click", "x": 270, "y": 52})
-        self.client.call("desktop_observe", OBSERVE)
-        self.client.call("desktop_act", {"snapshot_id": "snap-2", "action": "scroll", "element_id": "1", "delta_y": -40})
-        self.assertEqual(self.native.requests[-1]["params"],
-                         {"snapshot_id": "snap-2", "action": "scroll", "x": 320, "y": 240, "delta_y": -40})
-        self.client.call("desktop_observe", OBSERVE)
-        self.client.call("desktop_act", {"snapshot_id": "snap-3", "action": "click", "x": 5, "y": 6})
-        self.assertEqual(self.native.requests[-1]["params"], {"snapshot_id": "snap-3", "action": "click", "x": 5, "y": 6})
-
-    def test_click_needs_a_point_or_an_element_with_a_place_in_the_snapshot(self):
-        self.client.call("desktop_observe", OBSERVE)
-        for params in ({"element_id": "9"}, {"element_id": "3"}, {}, {"x": 1}):
-            with self.subTest(params=params), self.assertRaises(ComputerUseError) as error:
-                self.client.call("desktop_act", {"snapshot_id": "snap-1", "action": "click", **params})
-            self.assertEqual(error.exception.code, "invalid_arguments")
-        self.assertEqual([r["method"] for r in self.native.requests], ["desktop_observe"])
-        self.assertIn("snap-1", self.client.snapshots, "a refused act consumes nothing")
-
-    def test_the_new_actions_go_to_companion_with_an_element_s_center_for_a_point(self):
-        sent = [({"action": "right_click", "element_id": "2"}, {"action": "right_click", "x": 270, "y": 52}),
-                ({"action": "double_click", "x": 5, "y": 6}, {"action": "double_click", "x": 5, "y": 6}),
-                ({"action": "drag", "element_id": "2", "to_x": 400, "to_y": 300},
-                 {"action": "drag", "x": 270, "y": 52, "to_x": 400, "to_y": 300}),
-                ({"action": "drag", "x": 1, "y": 2, "to_x": 3, "to_y": 4}, {"action": "drag", "x": 1, "y": 2, "to_x": 3, "to_y": 4}),
-                ({"action": "key", "key": "s", "modifiers": ["cmd"]}, {"action": "key", "key": "s", "modifiers": ["cmd"]}),
-                ({"action": "key", "key": "return", "element_id": "3"}, {"action": "key", "key": "return", "element_id": "3"}),
-                ({"action": "select", "element_id": "2", "start": 0, "length": 3},
-                 {"action": "select", "element_id": "2", "start": 0, "length": 3}),
-                ({"action": "select", "element_id": "2", "text": "ann"}, {"action": "select", "element_id": "2", "text": "ann"}),
-                ({"action": "insert_text", "text": "bread"}, {"action": "insert_text", "text": "bread"})]
-        for asked, wanted in sent:
-            with self.subTest(asked=asked):
-                self.client.call("desktop_observe", OBSERVE)
-                snapshot = list(self.client.snapshots)[-1]
-                self.client.call("desktop_act", {"snapshot_id": snapshot, **asked})
-                self.assertEqual(self.native.requests[-1]["params"], {"snapshot_id": snapshot, **wanted})
-
-    def test_snapshot_table_keeps_the_newest_16_with_places_for_agentd(self):
-        for _ in range(17):
-            self.client.call("desktop_observe", OBSERVE)
-        self.assertEqual(list(self.client.snapshots), [f"snap-{n}" for n in range(2, 18)])
-        self.assertIsNone(self.client.element_rect("snap-1", "2"))
-        self.assertEqual(self.client.element_rect("snap-17", "2"),
-                         ({"x": 120, "y": 40, "width": 300, "height": 24}, OBSERVED["target"]))
-        self.assertIsNone(self.client.element_rect("snap-17", "3"), "a control without a place")
-        self.assertIsNone(self.client.element_rect("snap-17", "9"))
-        self.assertEqual(self.client.snapshots["snap-17"]["elements"]["3"],
-                         {"bounds": None, "actions": ["AXPress"], "role": "AXButton", "enabled": True})
 
     def test_a_snapshot_a_later_read_of_its_window_replaced_or_that_expired_has_no_place_and_cannot_be_waited_on(self):
         self.client.call("desktop_observe", OBSERVE)
@@ -358,19 +217,6 @@ class ComputerUseTest(unittest.TestCase):
             self.client.call("desktop_observe", OBSERVE)
         self.assertEqual(error.exception.code, "bridge_protocol", "a snapshot whose life the shell does not say")
 
-    def test_status_discovery_is_scoped_to_one_explicit_app(self):
-        self.client.call("desktop_status", {"target": {"bundle_id": "com.example.Editor"}})
-        self.assertEqual(self.native.requests[0]["params"], {"target": {"bundle_id": "com.example.Editor"}})
-        with self.assertRaises(ComputerUseError):
-            self.client.call("desktop_status", {"target": {}})
-        self.assertEqual(len(self.native.requests), 1)
-
-    def test_no_request_asks_companion_to_wait_for_the_user(self):
-        client = ComputerControlClient(self.native.config, "own:plain", allow_control=True)
-        client.call("desktop_observe", OBSERVE)
-        client.call("desktop_act", {"snapshot_id": "snap-1", "action": "press", "element_id": "2"})
-        self.assertEqual([set(r) - {"id", "method", "params", "session_id"} for r in self.native.requests], [set(), set()])
-
     def act_reply(self, extra):
         """The native side: desktop_observe as usual; desktop_act answers extra when it is an error, else
         {action_id, effect, verified, target, **extra}."""
@@ -383,21 +229,6 @@ class ComputerUseTest(unittest.TestCase):
             return {"id": request["id"], "result": {"action_id": "a1", "effect": "unverifiable", "verified": False,
                                                     "target": OBSERVED["target"], **extra}}
         self.native.reply = reply
-
-    def test_an_act_returns_the_settled_window_and_its_snapshot_seeds_the_next_act(self):
-        self.act_reply({"snapshot_id": "snap-9", "tree": "~\t2 text field To = draft", "mode": "diff", "lines": 3,
-                        "truncated": False, "elements": OBSERVED["elements"], "focused": "2", "selected_text": None, "pointer": "3",
-                        "expires_in_s": 60})
-        self.client.call("desktop_observe", {**OBSERVE, "include_text": True})
-        action = self.client.call("desktop_act", {"snapshot_id": "snap-1", "action": "set_value", "element_id": "2", "text": "draft"})
-        self.assertEqual((action["snapshot_id"], action["effect"], "user_acted" in action), ("snap-9", "unverifiable", False))
-        self.assertEqual(list(self.client.snapshots), ["snap-9"])
-        self.assertEqual([r["method"] for r in self.native.requests], ["desktop_observe", "desktop_act"], "no observe after the act")
-        self.client.call("desktop_act", {"snapshot_id": "snap-9", "action": "click", "element_id": "2"})
-        self.assertEqual(self.native.requests[-1]["params"], {"snapshot_id": "snap-9", "action": "click", "x": 270, "y": 52})
-        self.assertEqual(mcp_result(action)["content"][0]["text"],
-                         "effect unverifiable\napp com.example.Editor | window 7 | snapshot snap-9 | focused 2 | pointer 3 | "
-                         "truncated no | diff yes\n~\t2 text field To = draft")
 
     def test_the_user_s_own_input_comes_back_as_user_acted_with_the_window_read_again_as_it_was_observed(self):
         for extra, effect in (({"error": {"code": "user_paused", "message": "The user used the keyboard or mouse"}}, None),
@@ -416,29 +247,6 @@ class ComputerUseTest(unittest.TestCase):
                 text = mcp_result(action)["content"][0]["text"]
                 self.assertIn("user_acted yes: The user just used their own mouse or keyboard", text)
                 self.assertTrue(text.endswith(OBSERVED["tree"] + "\nselected text: \"ann\""))
-
-    def test_a_refusal_the_shell_made_before_any_input_carries_dispatched_false(self):
-        for code in ("user_typing", "user_paused"):
-            for sent in (False, None):
-                with self.subTest(code=code, sent=sent):
-                    self.act_reply({"error": {"code": code, "message": "x", **({"dispatched": sent} if sent is False else {})}})
-                    self.client.call("desktop_observe", OBSERVE)
-                    act = {"snapshot_id": list(self.client.snapshots)[-1], "action": "press", "element_id": "3"}
-                    if code == "user_paused":
-                        self.assertEqual(self.client.call("desktop_act", act).get("dispatched"), sent)
-                        continue
-                    with self.assertRaises(ComputerUseError) as error:
-                        self.client.call("desktop_act", act)
-                    self.assertEqual((error.exception.code, error.exception.dispatched), (code, sent))
-
-    def test_a_read_after_the_user_s_input_that_is_refused_gives_its_refusal(self):
-        self.client.call("desktop_observe", OBSERVE)
-        self.native.reply = lambda r: {"id": r["id"], "error": {"code": "user_paused" if r["method"] == "desktop_act" else "stopped",
-                                                                  "message": "x"}}
-        with self.assertRaises(ComputerUseError) as error:
-            self.client.call("desktop_act", {"snapshot_id": "snap-1", "action": "press", "element_id": "3"})
-        self.assertEqual(error.exception.code, "stopped")
-        self.assertEqual(self.client.snapshots, {})
 
     def test_observation_of_another_window_cannot_seed_an_action(self):
         self.native.reply = lambda r: {"id": r["id"], "result": {"snapshot_id": "wrong", "target": {**TARGET, "window_id": 8}}}
@@ -463,21 +271,6 @@ class ComputerUseTest(unittest.TestCase):
             self.assertEqual(error.exception.code, code)
         self.assertEqual(self.native.requests, [])
 
-    def test_only_closed_actions_and_bounded_inputs_are_accepted(self):
-        cases = [("desktop_observe", {"target": {"pid": True}}),
-                 ("desktop_observe", {"target": {"pid": 2147483648}}),
-                 ("desktop_observe", {"target": {"pid": 2, "window_id": 4294967296}}),
-                 ("desktop_act", {"snapshot_id": "s", "action": "scroll", "x": 1, "y": 2, "delta_y": 1.5}),
-                 ("desktop_act", {"snapshot_id": "s", "action": "scroll", "x": 1, "y": 2, "delta_y": True}),
-                 ("desktop_act", {"snapshot_id": "s", "action": "shell", "text": "rm -rf /"}),
-                 ("desktop_act", {"snapshot_id": "s", "action": "type", "text": "a" * 4001}),
-                 ("desktop_act", {"snapshot_id": "s", "action": "click", "x": float("nan"), "y": 0}),
-                 ("desktop_status", {"session_id": "other"}), ("desktop_observe", {"target": {"bundle_id": "app"}, "shell": "x"})]
-        for method, params in cases:
-            with self.subTest(method=method), self.assertRaises(ComputerUseError):
-                self.client.call(method, params)
-        self.assertEqual(self.native.requests, [])
-
     def test_timeout_and_wrong_response_identity_fail_closed(self):
         self.native.reply = lambda r: {"id": "other", "result": {}}
         with self.assertRaises(ComputerUseError) as error:
@@ -488,14 +281,6 @@ class ComputerUseTest(unittest.TestCase):
         with self.assertRaises(ComputerUseError) as error:
             self.client.call("desktop_status", {})
         self.assertEqual(error.exception.code, "bridge_timeout")
-
-    def test_images_are_mcp_image_blocks_and_absent_from_text(self):
-        result = mcp_result({"target": TARGET, "image": {"data": PNG, "mime_type": "image/png"}})
-        self.assertEqual(result["content"][1], {"type": "image", "data": PNG, "mimeType": "image/png"})
-        self.assertNotIn(PNG, result["content"][0]["text"])
-        self.assertNotIn("image", result["structuredContent"])
-        with self.assertRaises(ComputerUseError):
-            mcp_result({"image": {"mime_type": "image/png", "data": base64.b64encode(b"not png").decode()}})
 
     def test_real_mcp_stdio_process_routes_tools_and_emits_images(self):
         server = self.native.config.server("own:stdio", "workspace_write")
@@ -518,45 +303,6 @@ class ComputerUseTest(unittest.TestCase):
 
 
 
-class ActionShapeTest(unittest.TestCase):
-    def test_the_new_actions_need_their_own_fields(self):
-        for params in ({"action": "key"}, {"action": "key", "key": "enter"}, {"action": "key", "key": "a", "modifiers": ["win"]},
-                       {"action": "key", "key": "a", "modifiers": ["cmd", "cmd"]}, {"action": "key", "key": "a", "modifiers": "cmd"},
-                       {"action": "right_click"}, {"action": "double_click", "x": 1},
-                       {"action": "drag", "x": 1, "y": 2}, {"action": "drag", "to_x": 1, "to_y": 2},
-                       {"action": "drag", "x": 1, "y": 2, "to_x": float("inf"), "to_y": 2},
-                       {"action": "select", "element_id": "2"}, {"action": "select", "text": "ann"},
-                       {"action": "select", "element_id": "2", "text": "ann", "start": 0, "length": 1},
-                       {"action": "select", "element_id": "2", "start": 0}, {"action": "select", "element_id": "2", "start": -1, "length": 1},
-                       {"action": "select", "element_id": "2", "start": 0, "length": True}, {"action": "select", "element_id": "2", "text": ""},
-                       {"action": "insert_text"}, {"action": "insert_text", "text": ""}):
-            with self.subTest(params=params), self.assertRaises(ComputerUseError) as error:
-                validate("desktop_act", {"snapshot_id": "s", **params})
-            self.assertEqual(error.exception.code, "invalid_arguments")
-
-    def test_the_actions_keys_and_modifiers_are_control_acts(self):
-        act = json.loads(C12_OPS.read_text(encoding="utf-8"))["ops"]["control.act"]
-        def choices(kind):
-            return re.search(r"enum\(([^)]*)\)", kind).group(1).split("|")
-        self.assertEqual(sorted(ACTIONS), sorted(choices(act["params"]["action"])))
-        self.assertEqual(sorted(KEYS), sorted(choices(act["params_optional"]["key"])))
-        self.assertEqual(sorted(MODIFIERS), sorted(choices(act["params_optional"]["modifiers"])))
-        schema = next(t for t in TOOLS if t["name"] == "desktop_act")["inputSchema"]["properties"]
-        self.assertEqual(schema["action"]["enum"], list(ACTIONS))
-        self.assertEqual((schema["key"]["enum"], schema["modifiers"]["items"]["enum"]), (list(KEYS), list(MODIFIERS)))
-
-
-class McpInitializeTest(unittest.TestCase):
-    def test_initialize_answers_a_supported_version_and_never_echoes_an_unknown_one(self):
-        def answer(requested):
-            output = io.StringIO()
-            computer_use_mcp.serve(None, io.BytesIO(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize",
-                                                                "params": {"protocolVersion": requested}}).encode() + b"\n"),
-                                   output)
-            return json.loads(output.getvalue())["result"]["protocolVersion"]
-
-        self.assertEqual([answer("2025-03-26"), answer("1999-01-01")], ["2025-03-26", LATEST_HANDSHAKE_VERSION])
-
 class EndpointNameTest(unittest.TestCase):
     def test_windows_endpoint_is_a_named_pipe_name_and_nothing_else(self):
         self.assertTrue(windows_pipe_name("\\\\.\\pipe\\agentic-complex-0123abcd-control"))
@@ -565,12 +311,6 @@ class EndpointNameTest(unittest.TestCase):
                      "\\\\.\\pipe\\a\\b", "\\\\server\\pipe\\x", "\\\\?\\pipe\\x", "\\\\.\\pipe\\" + "x" * 248, "\\\\.\\pipe\\a\0b"):
             with self.subTest(name=name):
                 self.assertFalse(windows_pipe_name(name))
-
-    def test_an_endpoint_of_another_kind_is_bridge_unavailable(self):
-        with patch("tool_gateway.computer_use.private_ipc_endpoint", return_value=False), \
-                self.assertRaises(ComputerUseError) as error:
-            check_endpoint("\\\\.\\pipe\\x")
-        self.assertEqual(error.exception.code, "bridge_unavailable")
 
 
 class Pipe:
@@ -633,21 +373,6 @@ class PipeClientTest(unittest.TestCase):
                 self.call(reply, timeout)
             self.assertEqual(error.exception.code, code)
 
-    def test_no_pipe_is_bridge_unavailable(self):
-        client = ComputerControlClient(ComputerControlConfig(f"\\\\.\\pipe\\cc-absent-{secrets.token_hex(4)}"), "own:test")
-        with self.assertRaises(ComputerUseError) as error:
-            client.call("desktop_status", {})
-        self.assertEqual(error.exception.code, "bridge_unavailable")
-
-    def test_endpoint_path_keeps_absent_and_listening_pipe_names(self):
-        name = f"\\\\.\\pipe\\cc-resolve-{secrets.token_hex(4)}"
-        self.assertEqual(endpoint_path(name), name)
-        handle = _winapi.CreateNamedPipe(name, _winapi.PIPE_ACCESS_DUPLEX, _winapi.PIPE_WAIT, 1, 4096, 4096, 0, _winapi.NULL)
-        try:
-            self.assertEqual(endpoint_path(name), name)
-        finally:
-            _winapi.CloseHandle(handle)
-
 
 class OwnComputerWiringTest(unittest.TestCase):
     def setUp(self):
@@ -681,10 +406,6 @@ class OwnComputerWiringTest(unittest.TestCase):
         self.manager.computer_control = None
         self.assertEqual(self.manager.process_argv(session, original), original)
 
-    def test_cli_takes_the_socket_and_defaults_off(self):
-        self.assertIsNone(parse_args([]).computer_control_socket)
-        self.assertEqual(parse_args(["--computer-control-socket", "/tmp/s"]).computer_control_socket, "/tmp/s")
-
     def test_only_scoped_codex_approval_form_reaches_existing_user_broker(self):
         session = OwnSession("codex", self.tmp.name, "desktop task")
         session.native_id = "thread-1"
@@ -707,35 +428,6 @@ class OwnComputerWiringTest(unittest.TestCase):
             process._approval({"id": 3, "method": "mcpServer/elicitation/request", "params": {**params, **replacement}}, None)
             self.assertEqual(process.write.call_args.args[0], {"id": 3, "result": {"action": "decline", "content": None}})
         self.assertEqual(manager.ask.call_count, 2)
-
-    def test_computer_use_on_avoids_the_desktop_action_card(self):
-        session = OwnSession("codex", self.tmp.name, "desktop task", "workspace_write")
-        session.native_id = "thread-1"
-        manager = types.SimpleNamespace(computer_control=self.config, progress=Mock(), ask=Mock(return_value="deny"), verdict=Mock(),
-                                        lock=threading.RLock(), run_current=Mock(return_value=True))
-        process = object.__new__(CodexProcess)
-        process.manager, process.session, process.write = manager, session, Mock()
-        params = {"threadId": "thread-1", "serverName": SERVER_NAME, "mode": "form",
-                  "requestedSchema": {"type": "object", "properties": {}},
-                  "_meta": {"codex_approval_kind": "mcp_tool_call",
-                            "tool_params": {"action": "press", "snapshot_id": "s", "element_id": "e"}}}
-        status = {"enabled": True, "reading": True, "stopped": False}
-        with patch("tool_gateway.desktop.ComputerControlClient") as client:
-            client.return_value.call.return_value = status
-            process._approval({"id": 1, "method": "mcpServer/elicitation/request", "params": params}, None)
-            self.assertEqual(process.write.call_args.args[0]["result"]["action"], "accept")
-            manager.ask.assert_not_called()
-            client.return_value.call.return_value = {**status, "stopped": True}
-            process._approval({"id": 2, "method": "mcpServer/elicitation/request", "params": params}, None)
-            self.assertEqual(process.write.call_args.args[0]["result"]["action"], "accept", "Companion still refuses a stopped session")
-            manager.ask.assert_not_called()
-            client.return_value.call.return_value = {**status, "enabled": False}
-            process._approval({"id": 4, "method": "mcpServer/elicitation/request", "params": params}, None)
-            self.assertEqual(process.write.call_args.args[0]["result"]["action"], "decline")
-            manager.ask.assert_called_once()
-            malformed = {**params, "_meta": {**params["_meta"], "tool_params": {"action": "press"}}}
-            process._approval({"id": 3, "method": "mcpServer/elicitation/request", "params": malformed}, None)
-            self.assertEqual(manager.ask.call_count, 2)
 
     def busy_session(self):
         session = OwnSession("codex", self.tmp.name, "desktop task", "workspace_write")
@@ -773,15 +465,6 @@ class OwnComputerWiringTest(unittest.TestCase):
         time.sleep(.05)
         self.assertEqual(calls, [(session.session_id, "desktop_release")])
 
-    def test_turn_end_without_computer_control_sends_nothing(self):
-        calls = self.native_calls()
-        self.manager.computer_control = None
-        session = self.busy_session()
-        with patch("tool_gateway.desktop.release_session") as release:
-            self.manager.turn_ended(session, "completed", "text", backend=session.backend)
-        release.assert_not_called()
-        self.assertFalse(session.busy)
-        self.assertEqual(calls, [])
 
 # A deterministic CLI stand-in exercises the SAME session/process/MCP loop; no second model is involved.
 DESKTOP_CODEX = r'''

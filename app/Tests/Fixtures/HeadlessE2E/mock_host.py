@@ -3,7 +3,7 @@
 
 It lists `heartbeat` and `ack`, as both renderers do, and acks every command with a `req`.
 Faults: <support>/run/e2e-host-faults.json maps a launch number ("1", "2", ...) or "*" to
-{"silent_after_s", "placement", "looks"}. "placement" ({"x", "y", "scale",
+{"placement", "looks"}. "placement" ({"x", "y", "scale",
 "display_id"}, its x, y and scale replaced by --agentic-complex-placement when given) lists the capability `placement`,
 reports a `window_frame` and that placement after the hello, and applies each `set_placement` and reports it. "looks"
 ({"appearances", "layers"}, C3's lists) lists `layers` and `mod_settings`, reports the appearance and hidden layers
@@ -74,10 +74,9 @@ def connect(path):
 
 class Host:
     def __init__(self, sock, character, faults, transcript, placement=None, appearance=None, hidden=None):
-        self.sock, self.character, self.faults = sock, character, faults
+        self.sock, self.character = sock, character
         self.transcript = open(transcript, "a", buffering=1)
         self.lock = threading.Lock()
-        self.silent_at = None
         self.placement = placement
         self.looks = faults.get("looks")
         if self.looks:
@@ -99,8 +98,6 @@ class Host:
     def send(self, message):
         message = {"v": 1, **message}
         with self.lock:
-            if self.silent_at is not None and time.monotonic() >= self.silent_at:
-                return
             self.record("a2c", message)
             try:
                 self.sock.sendall((json.dumps(message) + "\n").encode())
@@ -126,8 +123,6 @@ class Host:
                    + (["layers", "mod_settings"] if self.looks else []), **self.look_fields()})
         if self.placement:
             self.report_placement("start")
-        if "silent_after_s" in self.faults:
-            self.silent_at = time.monotonic() + self.faults["silent_after_s"]
         threading.Thread(target=self.heartbeats, daemon=True).start()
         handshaken = False
         for line in self.sock.makefile("rb"):

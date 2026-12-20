@@ -19,7 +19,7 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 - `still=1`: the page layout (`src/shell/Layout.tsx`) adds the `still` class to `<html>` to freeze animation; the fake bridge's feed sends no events.
 - The theme follows the system by default: `src/shell/useSystemTheme.ts` reads `prefers-color-scheme` and the bridge's appearance events, and both the main window and the desktop panels write `<html data-theme>`. `theme=light|dark` is for screenshots and debugging only and wins over the system.
 - `demo=palette` opens ⌘K Search.
-- Each page lists its screenshot states (name and URL parameters) in `demos` in its `route.ts`; the smoke test opens and captures each one.
+- Each page lists the names and URL parameters of its preview states in the `demos` field of `route.ts`.
 
 ## Interface rules
 
@@ -30,7 +30,7 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 - Panels have square corners and a 1px `line-subtle` stroke, and do not nest. Shadows are only for overlays (dialogs, menus, tooltips, dropdowns, desktop panels); in-page elements use strokes.
 - `#FFF100` (`--ef-accent`) is only for primary buttons, the selected tab and the focus ring; each view has at most one yellow primary button. Buttons are pill shaped; other panels have square corners.
 - Art: decorative images are written only under `:global(html[data-art])` and reference `url('/art/common/<key>.png')`. `src/ui/CharacterArt.tsx` adds `data-art` to `<html>` when the app carries an art directory; a build without art (the public one included) shows CSS stand-ins. Single-colour images that need tinting use `mask` with a colour token.
-- Game sprites: white templates sit under `game-ui/kit/` of the page's origin. `src/ui/kit/sprites.ts` reads `kit.json` only inside the app and, when it reads as an object, sets `data-kit` on `<html>`. Only `src/ui/**` may name `html[data-kit]` and `/game-ui/kit/` (`check:boundary` checks this); pages reach the sprites only through ui pieces, and without sprites a piece keeps its own CSS drawing.
+- Game sprites: white templates sit under `game-ui/kit/` of the page's origin. `src/ui/kit/sprites.ts` reads `kit.json` only inside the app and, when it reads as an object, sets `data-kit` on `<html>`. Only `src/ui/**` may name `html[data-kit]` and `/game-ui/kit/`; pages reach the sprites only through ui pieces, and without sprites a piece keeps its own CSS drawing.
 
 ## Copy
 
@@ -48,11 +48,9 @@ The main window uses hash routes: `main.html#/<page id>?state=loading|empty|erro
 
 ## Checks
 
-- `check:copy` (`scripts/check-copy.mjs`) scans the on-screen strings (string literals, JSX text, CSS `content:`) in `src/pages`, `src/features`, `src/surfaces`, `src/ui` and `src/charts`, and the protocol/i18n tables (zh-Hans by every rule, en and ja by the language-neutral ones); any banned content above is listed as `file:line` and the script exits 1. A Chinese or Japanese string in a `.ts` or `.tsx` file under `src/` or `app/electron/src/` fails too, except in demo data (`src/mock/`, `*.demos.ts(x)`) and in Chinese that other code compares as it is (the `UNMIGRATED` list, each with its reason). `scripts/i18n.mjs` then checks that the three languages have the same keys and placeholders and that `resources.d.ts` is current.
-- `tests/e2e/style-guard.spec.ts` opens every demo of every page and the desktop panels under both the light and dark system appearance and checks: visible Chinese text is at least 12px and all text at least 11px; in-page elements have no drop shadow (except `role=dialog/menu/tooltip`, `[data-overlay]` and panel cards; rings and inset strokes with no blur and no offset do not count); each view has at most two visible elements with an accent background and at most one visible yellow primary button. The component catalog mount opens one component at a time with its demos side by side, checked for type size and shadows only. A new overlay needs `data-overlay` to carry a shadow. Failures list `<page>-<demo>: <rule> <element>` one per line.
-- `main.tsx` puts a read-only route list on `window.__EF_ROUTES__` (id, path, demos); the smoke test reads each page's demos from it.
-- `check:ui` (`scripts/check-ui.mjs`) counts UI drift per file in `src/pages`, `src/features`, `src/surfaces`, `src/shell`, `src/ui` and `src/charts`: bare `<button`s with a className or style and `role="button"`, px font sizes, colour literals, px spacing and px radii; any count that differs from `scripts/check-ui.baseline.json` fails, so the baseline only goes down (`--write-baseline` rewrites it from the current code). Tests and demos are not counted.
-- vitest's persistent transform cache misses files newly matched by the `import.meta.glob` in `src/mock/index.ts`, so the `mock-glob-cache-key` plugin in `vite.config.ts` adds the file list of `src/mock` to that file's cache key.
+- `npm run check` checks keys, placeholders and generated types across all three languages, then runs TypeScript.
+- `npm run e2e:smoke` opens each page with a `route.ts` file, checks for visible, nonempty main content and reports page errors. Set `EF_SHOTS=1` to save screenshots.
+- Unit tests use `isDisabled` from `tests/unit/dom.ts` to check both native `disabled` and `aria-disabled`.
 
 ## Layout
 
@@ -73,7 +71,7 @@ src/
   domain/   state unions, entity types, time formats and the like
   mock/fixtures/  shared mock data
 tests/      unit/ (vitest)  e2e/ (Playwright)  fixtures/catalog/ (component catalog mount, for tests only)
-scripts/    check-copy.mjs  i18n.mjs  check-boundary.mjs  check-ui.mjs  route-contract.ts
+scripts/    i18n.mjs  check-boundary.mjs  route-contract.ts
 ```
 
 ## Adding a page
@@ -82,7 +80,7 @@ scripts/    check-copy.mjs  i18n.mjs  check-boundary.mjs  check-ui.mjs  route-co
 
 ## Component catalog
 
-The design system and chart showcases are not in the app and have no page. `tests/fixtures/catalog/` is a mount for tests only: `catalog.ts` pairs the `<Name>` and `<Name>Demos` exports of `src/ui`, `src/ui/game`, `src/charts` and `src/features/*` by name, and `index.html#?c=<Name>&d=<demo>` renders one demo of one component (without `d`, all its demos); `still`, `theme` and `plugins` work as on the pages, and `state=loading|empty|error` wraps a chart in `ChartState`. `window.__EF_CATALOG__` lists every component and its demo names. Only the non-`app` build carries it (the third entry in `vite.config.ts`); Playwright opens it from the `npm run build` output, and unit tests import `catalog.ts` directly.
+Development builds include `tests/fixtures/catalog/index.html#?c=<Name>&d=<demo>`. Omit `d` for all examples of the component. `window.__EF_CATALOG__` lists component and example names.
 
 ## Mock
 

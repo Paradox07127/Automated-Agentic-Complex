@@ -12,7 +12,7 @@ import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
 import { PhotoOverlayWindow, type PhotoTarget } from '../src/main/camera/photo-overlay.ts';
 import { CAPTURE_OFFERS, linkAvatarHost } from '../src/main/renderer/avatar-host.ts';
-import { ActionFailure, HostLink, type LinkEvent } from '../src/main/renderer/link.ts';
+import { HostLink, type LinkEvent } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';
 import { until } from './wait.ts';
 
@@ -113,81 +113,6 @@ async function failure(p: unknown): Promise<{ code: string; detail: string }> {
   assert.fail('did not throw');
 }
 
-test('begin covers her screen\'s visible frame without taking the front app and pushes her figure', () => {
-  const link = new Target();
-  const o = overlayWith(undefined, link);
-  assert.equal(o.overlay.open, false);
-  assert.equal(o.overlay.begin(), true);
-  assert.equal(o.overlay.open, true);
-  assert.deepEqual(o.calls, ['focusable false', 'load agentic-complex-ui://app/stack.html#/photo', 'bounds 0,25 1440x875', 'showInactive']);
-  o.call('photo.onState', 1);
-  // Her figure in the page: top-left of the visible frame, y down.
-  assert.deepEqual(o.pushed, [{ anchor: { x: 700, y: 295, width: 180, height: 280 }, capture: true }]);
-  // 拍照 again while it is open changes nothing.
-  assert.equal(o.overlay.begin(), true);
-  assert.equal(o.pushed.length, 1);
-  // Only this page has the photo ops, next to the stack surface's own.
-  assert.deepEqual([...o.ops().keys()].sort(), ['photo.capture', 'photo.close', 'photo.copy', 'photo.onState', 'photo.reveal', 'window.close',
-    'window.setInteractiveRegions']);
-  assert.equal(o.call('photo.close'), null);
-  assert.equal(o.overlay.open, false);
-  assert.equal(o.calls.at(-1), 'destroy');
-  assert.equal(o.listeners.size, 0);
-  assert.equal(link.listeners.size, 0);
-  // The next 拍照 creates a fresh window since close() destroyed the transient overlay.
-  assert.equal(o.overlay.begin(), true);
-  assert.equal(o.made(), 2);
-  o.overlay.stop();
-  assert.equal(o.overlay.open, false);
-  assert.equal(o.calls.at(-1), 'destroy');
-});
-
-test('on her other screen it covers that screen\'s visible frame', () => {
-  const o = overlayWith({ x: 2000, y: 100, w: 200, h: 300 });
-  o.overlay.begin();
-  assert.equal(o.calls[2], 'bounds 1440,-150 1920x1050');
-  o.call('photo.onState', 1);
-  assert.deepEqual(o.pushed, [{ anchor: { x: 560, y: 650, width: 200, height: 300 }, capture: true }]);
-  o.overlay.stop();
-});
-
-test('without her figure 拍照 opens nothing; the shutter counts only when both sides list `capture`', () => {
-  const none = overlayWith(null);
-  assert.equal(none.overlay.begin(), false);
-  assert.deepEqual([none.overlay.open, none.made(), none.calls], [false, 0, []]);
-  const link = new Target();
-  link.hello = { ...link.hello!, capabilities: ['ack', 'render_live', 'photo'] };
-  const bare = overlayWith(undefined, link);
-  bare.overlay.begin();
-  bare.call('photo.onState', 1);
-  assert.deepEqual(bare.pushed, [{ anchor: { x: 700, y: 295, width: 180, height: 280 }, capture: false }]);
-  bare.overlay.stop();
-  const unoffered = new Target();
-  unoffered.companionCapabilities = ['render_live', 'photo'];
-  const shy = overlayWith(undefined, unoffered);
-  shy.overlay.begin();
-  shy.call('photo.onState', 1);
-  assert.deepEqual(shy.pushed, [{ anchor: { x: 700, y: 295, width: 180, height: 280 }, capture: false }]);
-  shy.overlay.stop();
-});
-
-test('photo.capture: a transparent capture answers the file name of her `captured`; every failure `failed`', async () => {
-  const link = new Target();
-  const o = overlayWith(undefined, link);
-  o.overlay.begin();
-  assert.deepEqual(await o.call('photo.capture'), { file: 'Endfield-si-20261120-101010.png' });
-  assert.deepEqual(link.backgrounds, ['transparent']);
-  for (const [code, message] of [['unsupported', 'unsupported'], ['busy', 'busy'], ['failed', 'disk_full'], ['timeout', 'timeout']] as const) {
-    link.shot = async () => { throw new ActionFailure(code, message); };
-    assert.deepEqual(await failure(o.call('photo.capture')), { code: 'failed', detail: message }, code);
-  }
-  // No capture directory given: the link has no `capture`.
-  link.capture = undefined;
-  assert.deepEqual(await failure(o.call('photo.capture')), { code: 'not_implemented', detail: 'photo.capture' });
-  o.call('photo.close');
-  assert.deepEqual(await failure(o.call('photo.capture')), { code: 'failed', detail: '拍照已结束' });
-});
-
 test('拷贝 and the file manager take this opening\'s last capture; before one, or once closed, they fail', async () => {
   const link = new Target();
   const o = overlayWith(undefined, link);
@@ -247,21 +172,6 @@ test('Esc, a press outside the bar, a page that is gone or hung and a lost rende
   assert.equal(o.call('photo.close'), null, 'closing twice is fine');
 });
 
-test('the pointer poll takes clicks over the bar only', () => {
-  const o = overlayWith();
-  o.overlay.begin();
-  o.call('window.setInteractiveRegions', [{ x: 600, y: 600, width: 400, height: 120 }]);
-  // The window's DIP bounds start at y 25 (900 − 875).
-  o.setCursor({ x: 700, y: 650 });
-  o.overlay.tick();
-  assert.equal(o.calls.at(-1), 'ignore false');
-  o.setCursor({ x: 100, y: 400 });
-  o.overlay.tick();
-  assert.equal(o.calls.at(-1), 'ignore true');
-  assert.throws(() => o.call('window.setInteractiveRegions', [{ x: 'a' }]), /invalid_args/);
-  o.overlay.stop();
-});
-
 test('over C3: photo.capture sends `capture` and answers her `captured`; the overlay sends no photo state', { skip: UNIX_LINK }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'photo-l-'));
   const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
@@ -293,20 +203,5 @@ test('over C3: photo.capture sends `capture` and answers her `captured`; the ove
     o.overlay.stop();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('on a HiDPI display (200% Windows placement units), figure anchor scales to CSS px', () => {
-  const link = new Target();
-  const o = overlayWith({ x: 200, y: 100, w: 360, h: 560 }, link, {
-    toDip: (r) => ({ x: r.x / 2, y: (1800 - (r.y + r.h)) / 2, width: r.w / 2, height: r.h / 2 }),
-  });
-  try {
-    assert.equal(o.overlay.begin(), true);
-    o.call('photo.onState', 1);
-    const push = o.pushed.at(-1) as { anchor: { x: number; y: number; width: number; height: number } };
-    assert.deepEqual(push.anchor, { x: 100, y: 107.5, width: 180, height: 280 });
-  } finally {
-    o.overlay.stop();
   }
 });

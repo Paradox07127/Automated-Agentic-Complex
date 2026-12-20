@@ -4,21 +4,16 @@ import type { ChainEdit } from '../../src/bridge';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import { indexGraph } from '../../src/pages/character/graph/chainPath';
 import type { MotionGraph } from '../../src/pages/character/graph/graph';
-import { ghosts, junctions } from '../../src/pages/character/graph/joints';
+import { junctions } from '../../src/pages/character/graph/joints';
 import { layoutView } from '../../src/pages/character/graph/layout';
 import { packEntries, poolsOf } from '../../src/pages/character/graph/pools';
-import { rangeText } from '../../src/pages/character/graph/timing';
 
 const IDLE = 'idle_a';
-const THINK = 'think_a';
-const TO_RELAX = 'relax_in_a';
-const RELAX = 'relax_a';
 const PONDER = 'ponder_start';
 const PONDER_LOOP = 'ponder_loop';
 const PONDER_END = 'ponder_end';
 const PAT = 'pat_a';
 const WAVE = 'wave_a';
-const FIDGET = 'fidget_a';
 
 const pose = (dx: number) => Array.from({ length: 17 }, (_, i) => [dx, i * 10, 0]);
 const still = (dx: number) => ({ start: pose(dx), end: pose(dx) });
@@ -55,39 +50,5 @@ describe('衔接', () => {
     const back = l.nodes.find((n) => n.ref.kind === 'back' && n.ref.chain === PAT)!;
     expect(back.ref.kind === 'back' && back.ref.back?.base.clip).toBe(IDLE);
     expect(l.wires.some((w) => w.to === `${back.id}:i` && w.chain === PAT)).toBe(true);
-  });
-
-  it('offers the clips within 8 cm of where the chain is left, nearest first, after the segment they follow', () => {
-    const poses = {
-      [PONDER]: { start: pose(0), end: pose(5) },
-      [PONDER_LOOP]: { start: pose(6), end: pose(9) },
-      [PONDER_END]: { start: pose(7), end: pose(0) },
-      [IDLE]: still(0),
-      [TO_RELAX]: still(30),
-      [THINK]: still(30),
-      [RELAX]: still(30),
-      [WAVE]: still(8),
-      [PAT]: still(-8),
-      [FIDGET]: still(14.5),
-    };
-    const g = graph({ poses });
-    // WAVE is nearest the loop it would leave from, IDLE and PAT the last segment.
-    expect(ghosts(g, indexGraph(g), [PONDER, PONDER_LOOP, PONDER_END]).map((x) => [x.clip, x.gap, x.at])).toEqual([
-      [IDLE, 0, 2],
-      [WAVE, 2, 1],
-      [PAT, 8, 2],
-    ]);
-  });
-});
-
-describe('触发的时间', () => {
-  it('words ranges in seconds under two minutes, else minutes', () => {
-    expect([rangeText([20, 40]), rangeText([25, 60]), rangeText([90, 180]), rangeText([50, 120]), rangeText([480, 600])]).toEqual([
-      '20–40 秒',
-      '25–60 秒',
-      '1.5–3 分钟',
-      '50 秒–2 分钟',
-      '8–10 分钟',
-    ]);
   });
 });

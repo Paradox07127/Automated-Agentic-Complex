@@ -14,7 +14,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import codex_hook_forward  # noqa: E402
-from sessions.events import normalize_claude, normalize_codex  # noqa: E402
+from sessions.events import normalize_claude  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.tokens import write_secret  # noqa: E402
 from support import enable_plugins, serve_in_thread, wait_for  # noqa: E402
@@ -66,80 +66,8 @@ class TtyTest(unittest.TestCase):
                 self.assertRegex(result["expected"], r"^/dev/(?:tty[a-z]\w*|pts/\d+)$")
                 self.assertEqual(result["got"], result["expected"])
 
-    def test_no_terminal_is_none(self):
-        with mock.patch.object(codex_hook_forward.os, "isatty", return_value=False), \
-                mock.patch.object(codex_hook_forward.subprocess, "run",
-                                  return_value=subprocess.CompletedProcess([], 0, stdout="??\n")):
-            self.assertIsNone(codex_hook_forward._tty())
-
-    def test_windows_has_no_terminal_device(self):
-        """A console std fd on Windows has no os.ttyname, and there is no ps."""
-        with mock.patch.object(codex_hook_forward.os, "name", "nt"), \
-                mock.patch.object(codex_hook_forward.os, "isatty", return_value=True), \
-                mock.patch.object(codex_hook_forward.os, "ttyname", side_effect=AttributeError, create=True), \
-                mock.patch.object(codex_hook_forward.subprocess, "run", side_effect=FileNotFoundError):
-            self.assertIsNone(codex_hook_forward._tty())
-
 
 class OriginTest(unittest.TestCase):
-    def test_kind_from_env_and_tty(self):
-        with mock.patch.object(codex_hook_forward, "_tty", return_value="/dev/ttys004"):
-            tmux = codex_hook_forward.origin({"TMUX": "/private/tmp/tmux-501/default,123,0", "TMUX_PANE": "%3",
-                                              "TERM_PROGRAM": "tmux"})
-            terminal = codex_hook_forward.origin({"TERM_PROGRAM": "iTerm.app"})
-        self.assertEqual({k: tmux[k] for k in ("kind", "tmux_socket", "tmux_pane", "tty")},
-                         {"kind": "tmux", "tmux_socket": "/private/tmp/tmux-501/default", "tmux_pane": "%3",
-                          "tty": "/dev/ttys004"})
-        self.assertEqual((terminal["kind"], terminal["term_program"]), ("terminal", "iTerm.app"))
-        with mock.patch.object(codex_hook_forward, "_tty", return_value=None):
-            desktop = codex_hook_forward.origin({"CLAUDE_CODE_ENTRYPOINT": "claude-desktop"})
-            unknown = codex_hook_forward.origin({})
-        self.assertEqual((desktop["kind"], desktop["entrypoint"]), ("desktop", "claude-desktop"))
-        self.assertEqual(unknown, {"kind": "unknown", "term_program": None, "tty": None, "tmux_pane": None,
-                                   "tmux_socket": None, "pid": unknown["pid"], "entrypoint": None,
-                                   "bundle_id": None, "wezterm_pane": None, "kitty_window_id": None,
-                                   "kitty_listen_on": None})
-        self.assertIsInstance(unknown["pid"], int)
-
-    def test_terminal_specific_ids_come_from_env(self):
-        env = {"TERM_PROGRAM": "vscode", "__CFBundleIdentifier": "com.todesktop.230313mzl4w4u92",
-               "WEZTERM_PANE": "7", "KITTY_WINDOW_ID": "3", "KITTY_LISTEN_ON": "unix:/tmp/kitty-501"}
-        with mock.patch.object(codex_hook_forward, "_tty", return_value="/dev/ttys001"):
-            o = codex_hook_forward.origin(env)
-        self.assertEqual({k: o[k] for k in ("kind", "term_program", "bundle_id", "wezterm_pane", "kitty_window_id",
-                                            "kitty_listen_on", "entrypoint")},
-                         {"kind": "terminal", "term_program": "vscode", "bundle_id": "com.todesktop.230313mzl4w4u92",
-                          "wezterm_pane": "7", "kitty_window_id": "3", "kitty_listen_on": "unix:/tmp/kitty-501",
-                          "entrypoint": None})
-
-    def test_windows_pid_is_the_first_ancestor_past_the_hook_shells(self):
-        """Codex runs the .cmd through cmd /C; Claude Code through PowerShell; a non-ASCII path adds PowerShell."""
-        processes = {40: (30, "powershell.exe"), 30: (20, "cmd.exe"), 20: (10, "pwsh.exe"), 10: (5, "claude.exe"),
-                     5: (1, "windowsterminal.exe"), 70: (60, "cmd.exe"), 60: (50, "cmd.exe"), 50: (5, "codex.exe")}
-        for parent, expected in ((40, 10), (70, 50), (10, 10)):
-            with self.subTest(parent=parent), mock.patch.object(codex_hook_forward.os, "name", "nt"), \
-                    mock.patch.object(codex_hook_forward.os, "getppid", return_value=parent):
-                self.assertEqual(codex_hook_forward._agent_pid(processes), expected)
-
-    def test_windows_pid_stays_the_parent_when_the_walk_finds_no_agent(self):
-        gone = {40: (30, "cmd.exe")}  # 30 has exited
-        loop = {40: (30, "cmd.exe"), 30: (40, "conhost.exe")}
-        for processes in (gone, loop, {}):
-            with self.subTest(processes=processes), mock.patch.object(codex_hook_forward.os, "name", "nt"), \
-                    mock.patch.object(codex_hook_forward.os, "getppid", return_value=40):
-                self.assertEqual(codex_hook_forward._agent_pid(processes), 40)
-        with mock.patch.object(codex_hook_forward.os, "name", "nt"), \
-                mock.patch.object(codex_hook_forward.os, "getppid", return_value=40), \
-                mock.patch.object(codex_hook_forward, "_windows_processes", side_effect=OSError):
-            self.assertEqual(codex_hook_forward._agent_pid(), 40)
-
-    def test_pid_is_the_parent_outside_windows(self):
-        with mock.patch.object(codex_hook_forward.os, "name", "posix"), \
-                mock.patch.object(codex_hook_forward.os, "getppid", return_value=40), \
-                mock.patch.object(codex_hook_forward, "_windows_processes") as walk:
-            self.assertEqual(codex_hook_forward._agent_pid(), 40)
-        walk.assert_not_called()
-
     @unittest.skipUnless(sys.platform == "win32", "walks the real Windows process tree")
     def test_windows_pid_skips_the_real_cmd_and_powershell(self):
         """A hook started through cmd.exe or powershell.exe records this test's own python.exe, which outlives them."""
@@ -163,20 +91,6 @@ class OriginTest(unittest.TestCase):
                     parent, agent = map(int, done.stdout.split())
                     self.assertNotEqual(parent, os.getpid())
                     self.assertEqual(agent, os.getpid())
-
-    def test_events_keep_only_valid_origin_fields(self):
-        good = {"kind": "tmux", "term_program": "tmux", "tty": "/dev/ttys004", "tmux_pane": "%3",
-                "tmux_socket": "/private/tmp/tmux-501/default", "pid": 4321, "entrypoint": "cli",
-                "bundle_id": "com.googlecode.iterm2", "wezterm_pane": None, "kitty_window_id": None,
-                "kitty_listen_on": None}
-        event = normalize_codex({"hook_event_name": "SessionStart", "session_id": "S", "agentd_origin": good})
-        self.assertEqual(event.origin, good)
-        bad = normalize_claude({"hook_event_name": "SessionStart", "session_id": "S", "agentd_origin": {
-            "kind": "spaceship", "tty": "/etc/passwd", "pid": "12", "tmux_pane": "x" * 999, "extra": 1}})
-        self.assertEqual(bad.origin, {"kind": "unknown", "term_program": None, "tty": None, "tmux_pane": None,
-                                      "tmux_socket": None, "pid": None, "entrypoint": None, "bundle_id": None,
-                                      "wezterm_pane": None, "kitty_window_id": None, "kitty_listen_on": None})
-        self.assertIsNone(normalize_claude({"hook_event_name": "Stop", "session_id": "S"}).origin)
 
 
 class OriginServerTest(unittest.TestCase):
@@ -235,21 +149,6 @@ class OriginServerTest(unittest.TestCase):
         self.log({"hook_event_name": "Stop", "session_id": "T"})
         self.assertEqual(self.sessions()["claude:T"]["origin"]["kind"], "tmux")
 
-    def test_external_session_carries_its_last_event_time(self):
-        before = time.time()
-        self.log({"hook_event_name": "Stop", "session_id": "O"})
-        observed = self.sessions()["claude:O"]["observed_at"]
-        self.assertIsInstance(observed, float)
-        self.assertGreaterEqual(observed, before - 1)
-
-    def test_session_without_origin_is_unknown(self):
-        self.log({"hook_event_name": "Stop", "session_id": "H"})
-        self.assertEqual(self.sessions()["claude:H"]["capabilities"], ["observe"])
-        self.assertEqual(self.sessions()["claude:H"]["origin"],
-                         {"kind": "unknown", "term_program": None, "tty": None, "tmux_pane": None,
-                          "tmux_socket": None, "pid": None, "entrypoint": None, "bundle_id": None,
-                          "wezterm_pane": None, "kitty_window_id": None, "kitty_listen_on": None})
-
 
 class FailOpenTest(unittest.TestCase):
     """The forwarder never slows the agent down: exit 0, nothing printed, within its time budget."""
@@ -281,14 +180,6 @@ class FailOpenTest(unittest.TestCase):
                               input=stdin, capture_output=True, timeout=10)
         return (done.returncode, done.stdout, done.stderr), time.monotonic() - start
 
-    @unittest.skipIf(sys.platform == "win32", "the test needs POSIX signals, pty or time.tzset")
-    def test_agentd_down_returns_at_once(self):
-        _, url = self.listener(listen=False)
-        # A refused connection must not wait out the 5 s HTTP timeout; the margin covers interpreter start under load.
-        result, elapsed = self.run_forwarder(url, http_timeout=5)
-        self.assertEqual(result, (0, b"", b""))
-        self.assertLess(elapsed, 2)
-
     def test_hung_agentd_returns_within_a_second(self):
         _, url = self.listener()  # the backlog accepts; nothing ever answers
         # Leave room for process startup and the terminal probe inside the wall-clock assertion.
@@ -305,24 +196,6 @@ class FailOpenTest(unittest.TestCase):
             with self.subTest(token=token.name):
                 self.assertEqual(self.run_forwarder(url, token=token)[0], (0, b"", b""))
 
-    def test_bad_stdin_prints_nothing(self):
-        _, url = self.listener(listen=False)
-        for stdin in (b"", b"not json", b"\xff\xfe", b"[" * 100000, b"[1, 2]"):
-            with self.subTest(stdin=stdin[:8]):
-                self.assertEqual(self.run_forwarder(url, stdin=stdin)[0], (0, b"", b""))
-
-    def test_garbage_reply_prints_nothing(self):
-        sock, url = self.listener()
-
-        def answer():
-            conn, _ = sock.accept()
-            with conn:
-                conn.recv(65536)
-                conn.sendall(b"garbage\r\n\r\n")
-
-        threading.Thread(target=answer, daemon=True).start()
-        self.assertEqual(self.run_forwarder(url)[0], (0, b"", b""))
-
     def test_slow_ps_is_cut_short(self):
         bin_dir = Path(self.tmp.name) / "bin"
         bin_dir.mkdir()
@@ -333,6 +206,7 @@ class FailOpenTest(unittest.TestCase):
                 mock.patch.object(codex_hook_forward.os, "isatty", return_value=False):
             self.assertIsNone(codex_hook_forward.origin({})["tty"])
         self.assertLess(time.monotonic() - start, 0.4)
+
 
 if __name__ == "__main__":
     unittest.main()

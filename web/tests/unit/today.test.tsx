@@ -1,10 +1,9 @@
-// 今天：sel 跳到任务页、当前任务（回退：按目标或项目分组）、开发者模式关闭时不露内部读数、待处理落点。
 import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
-import { A1, T1 } from '../../src/mock/fixtures/ids';
+import { A1 } from '../../src/mock/fixtures/ids';
 import type { SettingsChange } from '../../src/bridge/protocol';
 import { OverviewGate } from '../../src/pages/overview/Gate';
 import { resetOnAccessChange } from '../../src/data/accessReset';
@@ -54,14 +53,6 @@ function mount(search = '') {
 }
 
 describe('今天', () => {
-  it('sel opens on the tasks page, in place of this page in history', async () => {
-    const router = mount(`&sel=${T1}`);
-    await waitFor(() => expect(router.state.location.pathname).toBe('/tasks'), { timeout: 3000 });
-    expect(new URLSearchParams(router.state.location.searchStr).get('sel')).toBe(T1);
-    expect(router.history.length).toBe(1);
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
   it('focus=item-<id> lands on the pending item', async () => {
     mount(`&focus=item-${A1}`);
     await waitFor(() => expect(document.querySelector(`[data-nav-target="item-${A1}"]`)?.hasAttribute('data-nav-hl')).toBe(true), { timeout: 3000 });

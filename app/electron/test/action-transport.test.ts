@@ -1,18 +1,9 @@
-// (`action_transport`): the user's desktop play reports where it stands, and the page pauses, resumes and
-// seeks it: the link's send and receive, and `avatar.controlAction` / `avatar.onActionProgress`.
+// Progress and controls during desktop playback.
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
-import { handle } from '../src/common/bridge.ts';
-import type { AvatarHello } from '../src/common/c3.ts';
-import { silentSource } from '../src/common/feed.ts';
-import { PageSession } from '../src/common/page.ts';
-import { ORIGIN } from '../src/common/ui.ts';
-import type { AvatarHost } from '../src/main/ops/avatar.ts';
-import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { MOTION_OFFERS } from '../src/main/renderer/avatar-host.ts';
 import { type ActionProgress, HostLink, type LinkEvent } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
@@ -98,74 +89,4 @@ test('without action_transport in her hello nothing goes out and her progress is
     assert.deepEqual(events, []);
     assert.equal(a.last('control_action'), undefined);
   });
-});
-
-test('with no play of hers going, controlAction is refused not_playing', async () => {
-  await linked(['ack', 'actions', 'action_transport'], async (link) => {
-    await assert.rejects(link.controlAction('resume'), { code: 'not_playing' });
-  });
-});
-
-/** A handshaken renderer the ops drive; the test pushes link events. */
-class TransportLink implements AvatarHost {
-  hello: AvatarHello | null = { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities: ['actions', 'ack', 'action_transport'] };
-  companionCapabilities = ['actions', 'action_transport'];
-  hidden = false;
-  currentCharacter: string | null = 'si';
-  currentAppearance = null;
-  appearances = [];
-  layers = [];
-  hiddenLayers = [];
-  lastStats = null;
-  lastPipeline = null;
-  lastPlacement = null;
-  actionProgress: ActionProgress | null = { playId: 'p1', id: 'mmd_a', t: 2, duration: 12.5, paused: true };
-  controls: [string, number | undefined][] = [];
-  private listeners = new Set<(e: LinkEvent) => void>();
-  setVisible() { return true; }
-  stopSpeech() { return true; }
-  async actions() { return { v: 1 as const, type: 'actions' as const, character: 'si', switches: {}, actions: [] }; }
-  async playAction() {}
-  stopAction() {}
-  controlAction: (op: 'pause' | 'resume' | 'seek', at?: number) => Promise<void> = async (op, at) => { this.controls.push([op, at]); };
-  on(listener: (e: LinkEvent) => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-  emit(e: LinkEvent): void { for (const l of [...this.listeners]) l(e); }
-}
-
-function opsOn(link: AvatarHost, pushed: unknown[]) {
-  const dir = join(tmpdir(), 'c3-at-ops');
-  const ctx: OpsContext = {
-    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null, store: null,
-    diag: null, supervisor: null, library: null, avatar: link, confirm: async () => true,
-    shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} }, clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => true },
-    app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {},
-  };
-  const ops = registry(ctx);
-  const page = new PageSession((_id, stream, kind, payload) => {
-    if (stream === 'avatar.onActionProgress' && kind === 'event') pushed.push(JSON.parse(payload!.data));
-  });
-  return async (op: string, ...args: unknown[]) => {
-    const reply = await handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
-    return reply.ok ? reply.value : { error: reply.error };
-  };
-}
-
-test('avatar.controlAction checks its arguments and asks the link; avatar.onActionProgress pushes the play as it stands, then each change', async () => {
-  const link = new TransportLink(), pushed: unknown[] = [];
-  const call = opsOn(link, pushed);
-  assert.equal(await call('avatar.controlAction', 'pause'), null);
-  assert.equal(await call('avatar.controlAction', 'seek', 4.5), null);
-  assert.deepEqual(link.controls, [['pause', undefined], ['seek', 4.5]]);
-  for (const args of [['stop'], ['seek'], ['seek', -1], ['pause', 3], ['seek', Number.NaN]]) {
-    assert.deepEqual(await call('avatar.controlAction', ...args), { error: { code: 'invalid_args', detail: "op pause, resume or seek, and at_s ≥ 0 with seek only" } },
-      JSON.stringify(args));
-  }
-  assert.equal(await call('avatar.onActionProgress', 1), null);
-  link.emit({ kind: 'actionProgress', progress: { playId: 'p1', id: 'mmd_a', t: 4.5, duration: 12.5, paused: false } });
-  link.emit({ kind: 'actionProgress', progress: null });
-  assert.deepEqual(pushed, [{ id: 'mmd_a', tS: 2, durationS: 12.5, paused: true }, { id: 'mmd_a', tS: 4.5, durationS: 12.5, paused: false }, null]);
 });

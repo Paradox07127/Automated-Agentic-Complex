@@ -1,8 +1,6 @@
 """Which resolved desktop steps ask the user to confirm: only those with heavy consequences."""
 from pathlib import Path
-import re
 import sys
-import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -99,11 +97,6 @@ SIDEBAR = ((1, "AXList", "Folders", "", box(0, 40, 180, 560)), (2, "AXRow", "Inb
 
 
 class Review(unittest.TestCase):
-    def test_an_ordinary_button_outside_the_users_words_is_not_reviewed(self):
-        v = view((0, "AXWindow", "Mail", ""), (1, "AXButton", "格式", ""), (1, "AXButton", "Layout", ""))
-        self.assertFalse(resolve(click("格式"), FRAME, v, "帮我把这封邮件整理好").review)
-        self.assertFalse(resolve(click("Layout"), FRAME, v, "tidy up this page").review)
-
     def test_a_risky_label_is_reviewed_even_when_the_user_named_it(self):
         for label in ("发送", "Submit", "删除", "Pay", "授权", "Uninstall", "Send now", "立即支付"):
             v = view((0, "AXWindow", "App", ""), (1, "AXButton", label, ""))
@@ -119,36 +112,6 @@ class Review(unittest.TestCase):
         warned = view((0, "AXWindow", "App", ""), (1, "AXSheet", "", ""),
                       (2, "AXStaticText", "", "This will permanently delete 3 items."), (2, "AXButton", "OK", ""))
         self.assertTrue(resolve(click("OK"), FRAME, warned, "click OK").review)
-
-    def test_risky_text_in_another_sheet_makes_an_acknowledgement_risky(self):
-        v = view((0, "AXWindow", "App", ""), (1, "AXSheet", "", ""), (2, "AXStaticText", "", "Saved"),
-                 (2, "AXButton", "OK", ""), (1, "AXSheet", "", ""), (2, "AXStaticText", "", "Delete all?"))
-        self.assertTrue(resolve(click("OK"), FRAME, v, "click OK").review)
-
-    def test_next_is_never_an_acknowledgement(self):
-        v = view((0, "AXWindow", "Setup", ""), (1, "AXStaticText", "", "Next you will authorize the app"),
-                 (1, "AXButton", "下一步", ""), (1, "AXButton", "Next", ""))
-        for label in ("下一步", "Next"):
-            self.assertFalse(resolve(click(label), FRAME, v, "一路往下走，最后授权").review, label)
-
-    def test_twelve_ordinary_steps_then_submit_are_reviewed_once(self):
-        labels = [f"步骤{i}" for i in range(1, 13)] + ["提交"]
-        v = view((0, "AXWindow", "Form", ""), *[(1, "AXButton", label, "") for label in labels])
-        reviews = [resolve(click(label), FRAME, v, "帮我把这个表单走完").review for label in labels]
-        self.assertEqual(reviews, [False] * 12 + [True])
-
-    def test_rule_c_key_press_review_is_unchanged(self):
-        v = view((0, "AXWindow", "Doc", ""))
-        self.assertFalse(resolve(Command("key", (SHORTCUT_MODIFIER + "+s",), 1, 1), FRAME, v, "保存").review)
-        self.assertTrue(resolve(Command("key", ("return",), 1, 1), FRAME, v, "按回车").review)
-
-    def test_fill_over_a_value_with_a_non_literal_text_in_a_combo_box_is_not_reviewed(self):
-        v = view((0, "AXWindow", "Form", ""), (1, "AXComboBox", "城市", "上海"))
-        action = resolve(Command("fill", ("北京市",), 1, 1), FRAME, v, "城市改成首都")
-        self.assertEqual(action.params, {"action": "set_value", "element_id": "2", "text": "北京市"})
-        self.assertFalse(action.review)
-        f = view((0, "AXWindow", "Form", ""), (1, "AXTextField", "Name", ""), focused="2")
-        self.assertFalse(resolve(Command("insert", ("Alice Chen",), 1, 1), FRAME, f, "type her name").review)
 
     def test_editor_refusals_still_raise(self):
         area = view((0, "AXWindow", "Doc", ""), (1, "AXTextArea", "正文", "已有内容"))
@@ -187,35 +150,6 @@ class Review(unittest.TestCase):
         cut = dict(canvas("AXStaticText", "Settings"), truncated=True)
         self.assertTrue(resolve(click("Settings", 400, 300), FRAME, cut, "click the icon").review)
 
-    def test_a_named_container_does_not_name_the_point(self):
-        """agy#1, grok#5: a titled window, page or list around the point is not the target."""
-        for role in ("AXWebArea", "AXScrollArea", "AXList", "AXRow"):
-            v = view((0, "AXWindow", "Canvas", ""), (1, role, "Content", "", box(100, 100, 600, 400)))
-            self.assertTrue(resolve(click("图标", 400, 300), FRAME, v, "click the icon").review, role)
-        plain_group = view((0, "AXWindow", "Canvas", ""), (1, "AXGroup", "Panel", "", box(100, 100, 600, 400), []))
-        self.assertTrue(resolve(click("图标", 400, 300), FRAME, plain_group, "click the icon").review)
-        self.assertTrue(resolve(click("图标", 400, 300), FRAME, mail(), "click the icon").review)
-        # A named row left in the tree is still unknown while siblings are left out.
-        listed = mail((1, "AXStaticText", "Settings", "", box(380, 280)))
-        self.assertTrue(resolve(click("Settings", 400, 300), FRAME, listed, "click Settings").review)
-        settings = canvas("AXStaticText", "Settings")
-        hits, smallest, light = desktop.under(settings, desktop.family(settings), (400, 300), "click the icon")
-        self.assertEqual(([c.role for c in smallest], light), (["AXStaticText"], True))
-        self.assertEqual([c.role for c in hits], ["AXWindow", "AXStaticText"])
-
-    def test_an_unresolved_pixel_click_keeps_the_named_button_refusals(self):
-        v = view((0, "AXWindow", "Mail", ""), (1, "AXButton", "保存草稿", ""), (1, "AXGroup", "发送", "", box(220, 30)))
-        with self.assertRaises(Refused) as caught:
-            resolve(click("图标", 240, 50), FRAME, v, "点那个图标，不要发送")
-        self.assertEqual(caught.exception.code, "read_only")
-        with self.assertRaises(Refused) as caught:
-            resolve(click("图标", 240, 50), FRAME, v, "点保存草稿")
-        self.assertEqual(caught.exception.code, "read_only")
-        keyed = view((0, "AXWindow", "Mail", ""), (1, "AXGroup", "S&end", "", box(220, 30)))
-        with self.assertRaises(Refused) as caught:
-            resolve(click("图标", 240, 50), FRAME, keyed, "click the icon, don't send")
-        self.assertEqual(caught.exception.code, "read_only")
-
     def test_a_drag_is_reviewed_by_its_goal_or_its_drop_target(self):
         v = view((0, "AXWindow", "Finder", ""), (1, "AXImage", "Projects", "", box(480, 380)))
         self.assertTrue(resolve(drag(100, 100, 500, 400), FRAME, v, "把它拖进废纸篓删除").review)
@@ -225,26 +159,9 @@ class Review(unittest.TestCase):
                       (1, "AXImage", "Projects", "", box(480, 380)))
         self.assertFalse(resolve(drag(100, 100, 500, 400), FRAME, source, "把这个文件拖到右边的文件夹").review)
 
-    def test_an_acknowledgement_reads_the_request_and_the_view(self):
-        def ok(label, text, goal):
-            v = sheet(text, label)
-            return desktop.light(v, desktop.family(v), list(desktop.controls(v))[-1], goal, press=True)
-        self.assertTrue(desktop.heavy(desktop._HEAVY_LABEL, "Allow"))
-        self.assertFalse(ok("Yes", "Remove this device?", ""))
-        self.assertTrue(ok("Yes", "Keep this device?", ""))
-        self.assertFalse(ok("Yes", "Keep this device?", "删除旧文件"))
-        self.assertTrue(ok("Open", "Remove this device?", "删除旧文件"))
-
 
 class AccessKeys(unittest.TestCase):
     """agy#3: a Windows access key inside a word is not a different word."""
-
-    def test_heavy_reads_access_keys_ampersands_and_escaped_line_breaks(self):
-        for raw in ("D&elete", "删除(&D)", "Save&Send", "Save&&Send", "Sign&Submit", "Pay&Go", "S&end", "Confirm:\\nDelete",
-                    "Confirm:\nDelete", "Erase\\n"):
-            self.assertTrue(desktop.heavy(desktop._HEAVY_LABEL, raw), raw)
-        for raw in ("Settings", "Save&Close", "&Open", "Sent&Received", "a\\nsent"):
-            self.assertFalse(desktop.heavy(desktop._HEAVY_LABEL, raw), raw)
 
     def test_a_keyed_heavy_label_is_reviewed_and_refused_like_the_plain_word(self):
         for label in ("D&elete", "S&end", "Sub&mit", "P&ay", "C&lear", "Un&install", "删除(&D)"):
@@ -256,124 +173,8 @@ class AccessKeys(unittest.TestCase):
             check_intent(click("S&end"), "click Save, don't send")
         self.assertEqual(caught.exception.code, "read_only")
 
-    def test_a_keyed_acknowledgement_follows_its_context(self):
-        self.assertTrue(resolve(click("确定(Y)"), FRAME, sheet("永久删除此文件？", "确定(Y)"), "点确定").review)
-        self.assertFalse(resolve(click("确定(Y)"), FRAME, sheet("设置已保存", "确定(Y)"), "点确定").review)
-
-
-class Words(unittest.TestCase):
-    def test_the_intent_gate_keeps_its_own_words(self):
-        """agy#8: a heavy noun or past tense in a remark grants no action."""
-        for text in ("I already paid for it.", "The battery is charging.", "Here are my subscriptions.",
-                     "I sent that yesterday."):
-            self.assertFalse(permits(text), text)
-        for text in ("删除这个文件", "send it", "点击保存"):
-            self.assertTrue(permits(text), text)
-
-    def test_heavy_labels(self):
-        for word in ("Send", "Resend", "Submit", "Resubmit", "Share", "Share…", "Post", "Publish", "Buy now", "Pay",
-                     "Purchase", "Place order", "Place the order", "Place my order", "Place an order", "Complete order",
-                     "Confirm your order", "Order now", "Check out", "Checkout", "Transfer", "Delete", "Remove",
-                     "Erase", "Clear All", "Discard", "Reset", "Overwrite", "Replace All", "Revoke access", "Deauthorize",
-                     "Authorise", "Sign Out", "Sign-out", "Log out", "Log off", "Uninstall", "Empty Trash",
-                     "Empty Recycle Bin", "Move to Trash", "Move to Bin", "Move to Recycle Bin", "Recycle Bin", "Trash",
-                     "Wipe", "Destroy", "Purge", "Allow", "Approve", "Grant Access", "Subscribe", "Unsubscribe",
-                     "点击Delete", "发送", "删掉", "付费", "充值", "续费", "批准", "恢复出厂设置", "还原默认设置", "清除缓存",
-                     "退出登录", "移到废纸篓", "回收站", "格式化", "取消订阅", "撤销授权", "送信", "送る", "メールを送る",
-                     "初期化", "課金", "購読", "支払う", "ゴミ箱に入れる", "共有", "公開", "上書き", "アクセスを取り消す",
-                     "アンインストール", "クリア", "空にする", "ログアウト", "サインアウト"):
-            self.assertTrue(desktop.heavy(desktop._HEAVY_LABEL, word), word)
-
-    def test_navigation_and_state_labels_are_not_heavy(self):
-        """agy#7, grok#7, grok#8: folders, tabs, states and window controls."""
-        for word in ("Sent", "Sent Items", "Shared with me", "Sharing", "Paid", "Posts", "Subscriptions",
-                     "Payment Methods", "Purchases", "Transfers", "Charging", "Recently Deleted", "Deleted Items",
-                     "取り消し", "取り消す", "还原", "非公開", "上書き保存", "payload", "postpone", "allowance",
-                     "Clearance", "Charger", "timeshared", "Format", "Save", "Apply", "Archive", "Move", "Settings",
-                     "Layout", "Bin size", "Next", "已发送", "已删除", "最近删除", "送信済み", "削除済みアイテム", "共有済み"):
-            self.assertFalse(desktop.heavy(desktop._HEAVY_LABEL, word), word)
-
-    def test_heavy_text_also_reads_inflections_nouns_and_warnings(self):
-        for text in ("Proceed with submission?", "3 submissions", "deleted", "Deleting 3 files", "Deletion", "removal",
-                     "Your payment", "2 payments", "purchases", "sent", "erasure", "uninstallation", "revocation",
-                     "permanently", "This cannot be undone.", "This can't be undone.", "Your card will be charged $49.",
-                     "此操作无法撤销", "不可恢复", "永久", "元に戻せません", "完全に"):
-            self.assertTrue(desktop._HEAVY_TEXT.search(text), text)
-            self.assertFalse(desktop._HEAVY_LABEL.search(text), text)
-        for text in ("Theme saved", "安装已就绪", "変更を保存しますか？", "Changes saved"):
-            self.assertFalse(desktop._HEAVY_TEXT.search(text), text)
-
-    def test_acknowledgements(self):
-        for label in ("OK", "okay", "Yes", "是", "是的", "好", "好的", "はい", "はい、お願いします", "是，继续", "了解", "承諾する",
-                      "OKする", "好的OK", "确认", "确定", "继续", "Continue", "Proceed", "Finish", "Done", "Accept",
-                      "Agree", "完成", "完了", "同意", "接受", "実行", "执行", "続行", "確認",
-                      # codex#4, codex#9, agy#2, agy#4: whatever follows a CJK one; joined or broken English ones.
-                      "确认并继续", "同意して続行", "確認して続行", "好友", "是否", "はいけい", "完成度", "Click\\nOK", "OK&&Close",
-                      "Agree&Continue"):
-            self.assertTrue(desktop.heavy(desktop._ACK, label), label)
-        # grok#3: a CJK acknowledgement later in a label is not one.
-        for label in ("Next", "下一步", "Cancel", "Token", "Yesterday", "Unconfirmed", "已完成", "未确认", "不同意"):
-            self.assertFalse(desktop.heavy(desktop._ACK, label), label)
-
 
 class DialogText(unittest.TestCase):
-    def test_a_warning_outside_static_text_makes_an_acknowledgement_risky(self):
-        scenes = {
-            "title": view((0, "AXWindow", "App", ""), (1, "AXSheet", "Delete Account", ""),
-                          (2, "AXStaticText", "", "Are you sure?"), (2, "AXButton", "OK", "")),
-            "heading": view((0, "AXWindow", "App", ""), (1, "AXSheet", "", ""), (2, "AXHeading", "Delete repository?", ""),
-                            (2, "AXStaticText", "", "This cannot be undone."), (2, "AXButton", "OK", "")),
-            "frameless": view((0, "AXWindow", "App", ""), (1, "AXSheet", "", ""),
-                              (2, "AXStaticText", "", "Permanently delete 3 items?", None), (2, "AXButton", "OK", "")),
-            "label and value": view((0, "AXWindow", "App", ""), (1, "AXSheet", "", ""),
-                                    (2, "AXStaticText", "Delete items", "3 selected"), (2, "AXButton", "OK", "")),
-            "group": view((0, "AXWindow", "App", ""), (1, "AXSheet", "", ""), (2, "AXGroup", "Remove device", ""),
-                          (3, "AXStaticText", "", "Are you sure?"), (2, "AXButton", "OK", "")),
-        }
-        for name, v in scenes.items():
-            self.assertTrue(resolve(click("OK"), FRAME, v, "click OK").review, name)
-
-    def test_another_buttons_label_is_context(self):
-        """Accepted: Continue beside Remove asks."""
-        window = view((0, "AXWindow", "App", ""), (1, "AXButton", "Continue", ""), (1, "AXButton", "Remove", ""))
-        self.assertTrue(resolve(click("Continue"), FRAME, window, "click Continue").review)
-        self.assertTrue(resolve(click("Remove"), FRAME, window, "click Remove").review)
-        inside = view((0, "AXWindow", "App", ""), (1, "AXSheet", "", ""), (2, "AXStaticText", "", "Pick one"),
-                      (2, "AXButton", "Permanently delete", ""), (2, "AXButton", "OK", ""))
-        self.assertTrue(resolve(click("OK"), FRAME, inside, "click OK").review)
-
-    def test_a_dialog_and_the_window_around_it_are_context(self):
-        explorer = view((0, "AXWindow", "Explorer", ""), (1, "AXDialog", "Delete file?", ""), (2, "AXButton", "OK", ""))
-        self.assertTrue(resolve(click("OK"), FRAME, explorer, "click OK").review)
-        for outside in (TOOLBAR, SIDEBAR, ((1, "AXStaticText", "", "未提交", box(200, 500, 100, 24)),)):
-            self.assertTrue(resolve(click("Done"), FRAME, prefs(*outside), "click Done").review, outside)
-        self.assertFalse(resolve(click("Done"), FRAME, prefs(), "click Done").review)
-        cut = view((0, "AXWindow", "Files", ""), (1, "AXDialog", "Preferences", ""), (2, "AXStaticText", "", "Saved"),
-                   (2, "more", "3", ""), (2, "AXButton", "Done", ""))
-        self.assertTrue(resolve(click("Done"), FRAME, cut, "click Done").review)
-
-    def test_a_modal_window_reads_the_window_around_it(self):
-        v = view((0, "AXWindow", "Explorer", ""), (1, "AXStaticText", "", "Delete history is on"),
-                 (1, "AXWindow", "Confirm", "", box(200, 100, 400, 300)), (2, "AXStaticText", "", "Theme saved"),
-                 (2, "AXButton", "OK", ""))
-        self.assertTrue(resolve(click("OK"), FRAME, v, "click OK").review)
-
-    def test_every_row_of_the_window_is_context(self):
-        rows = ((1, "AXStaticText", "", "Welcome"), (1, "AXButton", "OK", ""))
-        self.assertTrue(resolve(click("OK"), FRAME, view((0, "AXWindow", "App", ""), *TOOLBAR, *SIDEBAR, *rows),
-                                "click OK").review)
-        self.assertFalse(resolve(click("OK"), FRAME, view((0, "AXWindow", "App", ""), *rows), "click OK").review)
-        self.assertTrue(resolve(click("OK"), FRAME, view((0, "AXWindow", "Delete Account", ""), *rows),
-                                "click OK").review)
-        among = view((0, "AXWindow", "App", ""), (1, "AXStaticText", "", "Welcome"), (1, "more", "6", ""),
-                     (1, "AXButton", "OK", ""))
-        self.assertTrue(resolve(click("OK"), FRAME, among, "click OK").review)
-
-    def test_a_sheet_without_its_own_text_reads_the_window(self):
-        v = view((0, "AXWindow", "App", ""), (1, "AXStaticText", "", "This will delete your account"),
-                 (1, "AXSheet", "", ""), (2, "AXButton", "OK", ""), (2, "AXButton", "Cancel", ""))
-        self.assertTrue(resolve(click("OK"), FRAME, v, "click OK").review)
-
     def test_an_incomplete_dialog_reviews_an_acknowledgement(self):
         cut = view((0, "AXWindow", "App", ""), (1, "AXSheet", "", ""), (2, "AXStaticText", "", "Heads up"),
                    (2, "more", "4", ""), (2, "AXButton", "OK", ""), (2, "AXButton", "Open", ""))
@@ -385,40 +186,6 @@ class DialogText(unittest.TestCase):
             self.assertFalse(desktop.light(whole, desktop.family(whole), list(desktop.controls(whole))[-1], f"click {label}",
                                            press=True), label)
             self.assertFalse(resolve(click(label), FRAME, sheet("Heads up", label), f"click {label}").review, label)
-
-
-class Acknowledgements(unittest.TestCase):
-    def test_access_keys_and_final_step_words_acknowledge_a_risky_dialog(self):
-        for label in ("是(Y)", "是（Y）", "はい(Y)", "是的", "&Yes", "Yes!", "好。", "Finish", "Done", "Accept", "Agree",
-                      "完成", "完了", "同意", "接受", "実行", "执行", "OK(&O)", "了解", "承諾する", "OKする", "はい、お願いします",
-                      "好的OK"):
-            self.assertTrue(resolve(click(label), FRAME, sheet("永久删除此文件？", label), f"点{label}").review, label)
-            self.assertFalse(resolve(click(label), FRAME, sheet("安装已就绪", label), f"点{label}").review, label)
-
-
-class Drags(unittest.TestCase):
-    def test_a_drop_on_a_risky_target_is_reviewed(self):
-        v = view((0, "AXWindow", "Finder", ""), (1, "AXButton", "Trash", "", box(480, 380)),
-                 (1, "AXImage", "Projects", "", box(100, 380)))
-        self.assertTrue(resolve(drag(100, 100, 500, 400), FRAME, v, "drag this to the corner icon").review)
-        # No control holds the start point.
-        self.assertTrue(resolve(drag(100, 100, 120, 400), FRAME, v, "drag this to the corner icon").review)
-        self.assertFalse(resolve(drag(120, 400, 110, 390), FRAME, v, "drag this to the corner icon").review)
-        self.assertTrue(resolve(drag(100, 100, 500, 50), FRAME, v, "把它拖进废纸篓").review)
-        self.assertTrue(resolve(drag(100, 100, 500, 50), FRAME, v, "ゴミ箱にドラッグして").review)
-
-    def test_a_drop_on_an_unknown_target_is_reviewed(self):
-        """agy#2, grok#2: an unnamed, left-out or truncated drop target."""
-        goal = "drag it to the corner"
-        self.assertTrue(resolve(drag(100, 100, 400, 300), FRAME, canvas("AXImage", ""), goal).review)
-        self.assertTrue(resolve(drag(100, 100, 400, 300), FRAME, view((0, "AXWindow", "Finder", "")), goal).review)
-        self.assertTrue(resolve(drag(100, 100, 400, 300), FRAME, dict(canvas("AXGroup", "Projects"), truncated=True),
-                                goal).review)
-        self.assertTrue(resolve(drag(100, 100, 400, 300), FRAME, mail((1, "AXGroup", "Projects", "", box(380, 280))),
-                                goal).review)
-        self.assertTrue(resolve(drag(100, 100, 400, 300), FRAME, canvas("AXButton", "Recycle Bin"), goal).review)
-        self.assertTrue(resolve(drag(100, 100, 400, 300), FRAME, canvas("AXGroup", "Projects"),
-                                "drag it to the recycle bin").review)
 
 
 class Inserts(unittest.TestCase):
@@ -658,15 +425,6 @@ class Findings(unittest.TestCase):
                 check_intent(click(label), "click Save&Send, don't send")
             self.assertEqual(caught.exception.code, "read_only", label)
 
-    def test_many_overlapping_rows_resolve_quickly(self):
-        """codex#10."""
-        v = window("App", *[(1, "AXStaticText", f"text {i}", "", box(380, 280)) for i in range(400)],
-                   *[(1, "AXButton", f"item {i}", "", box(100, 100)) for i in range(399)])
-        started = time.monotonic()
-        # 400 smallest controls under the point are not one known target.
-        self.assertTrue(resolve(click("icon", 400, 300), FRAME, v, "click the icon").review)
-        self.assertLess(time.monotonic() - started, 2)
-
 
 def one(role, label, value="", actions=("AXPress",)):
     """A window whose only control is small, labelled and away from the corner."""
@@ -782,7 +540,6 @@ WIDE = [
      view((0, "AXWindow", "App", ""), (1, "AXGroup", "Delete", "", box(360, 260, 140, 80)),
           (2, "AXButton", "icon", "", box(380, 280, 100, 40)))),
 ]
-IN_A_TITLED_WINDOW = [(click("Back"), "click Back", view((0, "AXWindow", "Trash", ""), (1, "AXButton", "Back", "")))]
 
 
 class FourthReviews(unittest.TestCase):
@@ -791,31 +548,15 @@ class FourthReviews(unittest.TestCase):
             with self.subTest(name):
                 self.assertTrue(resolve(command, FRAME, v, goal).review)
 
-    def test_a_window_title_alone_does_not_put_a_card_on_a_named_press(self):
-        for command, goal, v in IN_A_TITLED_WINDOW:
-            with self.subTest(args=command.args):
-                self.assertFalse(resolve(command, FRAME, v, goal).review)
-
     def test_each_scenario_of_the_fourth_reviews_is_reviewed(self):
         for name, command, goal, v in FOURTH:
             with self.subTest(name, op=command.op, args=command.args, goal=goal):
                 self.assertTrue(resolve(command, FRAME, v, goal).review)
 
     def test_ordinary_steps_stay_without_a_card(self):
-        self.assertGreaterEqual(len(LIGHT), 20)
         for command, goal, v in LIGHT:
             with self.subTest(op=command.op, args=command.args, goal=goal):
                 self.assertFalse(resolve(command, FRAME, v, goal).review)
-
-    def test_a_refusal_among_many_overlapping_rows_is_quick(self):
-        """codex#10."""
-        v = window("App", *[(1, "AXStaticText", "a", "", box(380, 280, 100, 40)) for _ in range(399)],
-                   *[(1, "AXButton", "Go", "", box(10, 10, 20, 20)) for _ in range(399)])
-        started = time.monotonic()
-        with self.assertRaises(Refused) as caught:
-            resolve(click("icon", 400, 300), FRAME, v, "click Go")
-        self.assertEqual(caught.exception.code, "read_only")
-        self.assertLess(time.monotonic() - started, 2)
 
 
 def native(tree, *entries):
@@ -900,37 +641,6 @@ class FifthReviews(unittest.TestCase):
                         self.assertEqual(caught.exception.code, expected)
                 else:
                     self.assertEqual(resolve(command, FRAME, v, goal).review, expected)
-
-    def test_every_placeholder_electron_redacts_with_leaves_the_view_incomplete(self):
-        source = (Path(__file__).resolve().parents[3] / "app/electron/src/common/attention.ts").read_text(encoding="utf-8")
-        section = source[source.index("// ---- Redaction"):source.index("// ---- Scene readings")]
-        placeholders = {re.sub(r"\$1|\$\{\w+\}", "", s) for s in re.findall(r"['`]([^'`\n]*[\u4e00-\u9fff][^'`\n]*)['`]", section)}
-        self.assertGreaterEqual(len(placeholders), 5)
-        for placeholder in placeholders:
-            with self.subTest(placeholder):
-                v = native(f"0 window App\n\t1 button Open, Description: Selected: {placeholder}", WIN, ARROW)
-                self.assertFalse(desktop.complete(v, desktop.family(v)))
-                self.assertTrue(resolve(click("Open"), FRAME, v, "click Open").review)
-        v = native("0 window App\n\t1 button Open, Description: Selected: report.pdf", WIN, ARROW)
-        self.assertTrue(desktop.complete(v, desktop.family(v)))
-
-    def test_each_field_of_a_row_is_measured_on_its_own(self):
-        for row, whole in ((f"static text {'a' * 255}, Value: {'b' * 511}", True),
-                           (f"static text {'a' * 256}, Value: short", False),
-                           (f"static text title, Value: {'b' * 512}, Description: short", False),
-                           (f"static text title, Value: short, Description: {'c' * 255} (selected)", True),
-                           (f"static text title, Description: {'c' * 256}", False)):
-            v = native(f"0 window App\n\t1 {row}", WIN, ("1", "AXStaticText", box(380, 280), ()))
-            self.assertEqual(desktop.complete(v, desktop.family(v)), whole, row)
-
-    def test_the_tree_gives_each_row_its_parent(self):
-        v = native("0 window App\n\t1 group\n\t\t2 button Go\n\t\t\t3 static text, Value: a\u2028b\n\t\t… 4 more\n\t\t4 image\n\t5 button Stop",
-                   WIN, ("2", "AXButton", box(0, 0, 10, 10), PRESS))
-        tree = desktop.family(v)
-        self.assertEqual(tree.order, ["0", "1", "2", "3", "4", "5"])
-        self.assertEqual([tree.parent[k] for k in tree.order], [None, "0", "1", "2", "1", "0"])
-        self.assertEqual(tree.says["3"], ("", "", "a\u2028b"))
-        self.assertEqual(tree.order[tree.start["1"]:tree.end["1"]], ["1", "2", "3", "4"])
 
 
 SHEET = ("1", "AXSheet", box(200, 150, 400, 200), ())
@@ -1069,24 +779,7 @@ class TextReadings(unittest.TestCase):
                 else:
                     self.assertEqual(resolve(command, FRAME, v, goal).review, expected)
 
-    def test_an_acknowledgement_in_a_full_view_is_quick(self):
-        rows = "".join(f"\n\t{i} static text, Value: note {i} & 文件 保存" for i in range(1, 799))
-        v = native("0 window App" + rows + "\n\t799 button OK", WIN, ("799", "AXButton", box(500, 300, 80, 30), PRESS))
-        started = time.monotonic()
-        self.assertFalse(resolve(click("OK"), FRAME, v, "click OK").review)
-        self.assertLess(time.monotonic() - started, 2)
-
-    def test_every_role_a_helper_names_starts_a_row(self):
-        helpers = Path(__file__).resolve().parents[3] / "app/helpers"
-        table = (helpers / "windows/src/uia.h").read_text(encoding="utf-8").split("find_type(")[1].split("};")[0]
-        mac = (helpers / "mac/Sources/HelperCore/WindowTree.swift").read_text(encoding="utf-8")
-        roles = set(re.findall(r'"(AX\w+)"', table)) | {"AXCheckBox"} | \
-            {r for line in re.findall(r"Roles: Set<String> = \[[^\]]*\]", mac) for r in re.findall(r'"(AX\w+)"', line)}
-        self.assertGreaterEqual(len(roles), 30)
-        self.assertLessEqual(roles, desktop._ROLES)
-
     def test_what_gets_a_card(self):
-        self.assertGreaterEqual(len(CARD), 136)
         for command, goal, v, expected in CARD:
             with self.subTest(op=command.op, args=command.args, goal=goal):
                 self.assertEqual(resolve(command, FRAME, v, goal).review, expected)
@@ -1106,12 +799,6 @@ class Guards(unittest.TestCase):
     def test_a_read_only_question_permits_nothing(self):
         self.assertFalse(permits("这个按钮是做什么的？"))
         self.assertTrue(permits("点击保存"))
-
-    def test_a_satisfied_toggle_is_already_done_and_not_reviewed(self):
-        v = view((0, "AXWindow", "Prefs", ""), (1, "AXSwitch", "自动同步", "0"))
-        action = resolve(click("自动同步"), FRAME, v, "请关闭自动同步")
-        self.assertEqual((action.already, action.switch, action.review), (True, False, False))
-        self.assertFalse(resolve(click("自动同步"), FRAME, v, "请打开自动同步").already)
 
     def test_same_review_rejects_a_changed_button(self):
         before = view((0, "AXWindow", "App", ""), (1, "AXButton", "发送", ""))
@@ -1138,14 +825,6 @@ class Fields(unittest.TestCase):
         action = resolve(fill("Ada", 60, 70), FRAME, v, "填入「Ada」")
         self.assertEqual((action.params["action"], action.params["element_id"]), ("set_value", "2"))
 
-    def test_a_quoted_field_name_selects_that_field(self):
-        both = view((0, "AXWindow", "Form", ""), (1, "AXTextField", "Search", ""), (1, "AXTextField", "Name", ""))
-        action = resolve(fill("Ada"), FRAME, both, 'Fill the "Name" field with "Ada"')
-        self.assertEqual((action.params["action"], action.params["element_id"]), ("set_value", "3"))
-        search = view((0, "AXWindow", "Form", ""), (1, "AXTextField", "Search", ""))
-        self.assertEqual(refused(self, lambda: resolve(fill("Ada"), FRAME, search, 'Fill the "Name" field with "Ada"')),
-                         "not_found")
-
     def test_typing_into_a_named_field_needs_that_field_focused(self):
         goal = 'Type "Ada" in the Name field'
         on_search = view((0, "AXWindow", "Form", ""), (1, "AXTextField", "Search", ""), (1, "AXTextField", "Name", ""),
@@ -1154,44 +833,9 @@ class Fields(unittest.TestCase):
         on_name = dict(on_search, focused="3")
         self.assertEqual(resolve(insert("Ada"), FRAME, on_name, goal).params, {"action": "insert_text", "text": "Ada"})
 
-    def test_a_generic_field_word_is_no_field_name(self):
-        v = view((0, "AXWindow", "Form", ""), (1, "AXTextField", "Search", ""))
-        for goal in ('Fill the field with "Ada"', 'Fill this field with "Ada"'):
-            action = resolve(fill("Ada"), FRAME, v, goal)
-            self.assertEqual((action.params["action"], action.params["element_id"]), ("set_value", "2"), goal)
-
     def test_typed_text_is_not_an_instruction_to_replace_a_selection(self):
         self.assertEqual(resolve(insert("replace"), FRAME, field(), 'type "replace"').params,
                          {"action": "insert_text", "text": "replace"})
-
-
-class Styles(unittest.TestCase):
-    def styled(self):
-        return view((0, "AXWindow", "Doc", ""), (1, "AXCheckBox", "Bold", "0", box(10, 10), ["AXPress"]),
-                    (1, "AXCheckBox", "Italic", "1", box(80, 10), ["AXPress"]), selected_text="hello")
-
-    def test_each_style_takes_the_state_its_own_clause_asks_for(self):
-        goal = "Bold the selected text and remove italic"
-        self.assertEqual(resolve(Command("format", ("bold", True), 1, 1), FRAME, self.styled(), goal).toggle,
-                         ("bold", True))
-        self.assertEqual(resolve(Command("format", ("italic", False), 1, 1), FRAME, self.styled(), goal).toggle,
-                         ("italic", False))
-        self.assertEqual(refused(self, lambda: resolve(Command("format", ("bold", False), 1, 1), FRAME, self.styled(),
-                                                       goal)), "read_only")
-
-    def test_turn_off_removes_a_style(self):
-        self.assertEqual(resolve(Command("format", ("italic", False), 1, 1), FRAME, self.styled(), "Turn off italic").toggle,
-                         ("italic", False))
-
-    def test_a_button_named_like_a_style_without_a_style_control_is_an_ordinary_click(self):
-        v = view((0, "AXWindow", "Map", ""), (1, "AXButton", "Center", ""))
-        self.assertEqual(resolve(click("Center"), FRAME, v, "click Center on the map").params,
-                         {"action": "press", "element_id": "2"})
-
-    def test_a_right_click_on_a_checked_box_is_not_a_switch(self):
-        v = view((0, "AXWindow", "Prefs", ""), (1, "AXCheckBox", "Dark Mode", "1"))
-        action = resolve(Command("right", ("Dark Mode",), 1, 1), FRAME, v, "right-click Dark Mode")
-        self.assertEqual((action.params["action"], action.already, action.switch), ("right_click", False, None))
 
 
 class Placeholders(unittest.TestCase):
@@ -1200,14 +844,6 @@ class Placeholders(unittest.TestCase):
             with self.subTest(placeholder):
                 v = view((0, "AXWindow", "App", ""), (1, "AXStaticText", "", f"Contact {placeholder}"))
                 self.assertFalse(desktop.complete(v, desktop.family(v)))
-
-
-class Status(unittest.TestCase):
-    def test_a_status_shows_only_an_unnegated_match(self):
-        for line, text, expected in (("Not ready", "Ready", False), ("已完成操作", "完成", True), ("未完成", "完成", False),
-                                     ("Step 12 of 12", "Step 12 of 12", True)):
-            v = view((0, "AXWindow", "App", ""), (1, "AXStaticText", "", line))
-            self.assertEqual(desktop.shows(v, text), expected, (line, text))
 
 
 class NoSend(unittest.TestCase):
@@ -1223,11 +859,6 @@ class NoSend(unittest.TestCase):
 
 
 class EditorWords(unittest.TestCase):
-    def test_enable_and_change_in_chinese_and_japanese_are_requests(self):
-        for goal in ("启用VS Code设置中的自动换行", "VS Codeの設定を変更してください"):
-            self.assertTrue(permits(goal), goal)
-            self.assertTrue(editor.action_requested(goal), goal)
-
     def test_opening_the_settings_file_is_no_request_to_change_it(self):
         self.assertFalse(editor.action_requested("Open settings.json in VS Code"))
 

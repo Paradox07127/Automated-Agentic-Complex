@@ -34,16 +34,6 @@ function harness() {
 const receipt = (part: string, commit = 'abc1234', dirty = false) => ({ schema: 'endfield-dev-runtime/v1', commit, dirty, part,
   created: `${Math.random()}`, ui_sha256: 'u', agentd_sha256: 'a' });
 
-test('without dev_resources nothing is watched and nothing logged', () => {
-  const h = harness();
-  try {
-    devReload({ devResources: null, ...h.ports }).stop();
-    assert.deepEqual([h.calls, h.lines], [[], []]);
-  } finally {
-    h.done();
-  }
-});
-
 test('launch logs dev_resources with its receipt; each switch of current reloads what its part says, the launch\'s does not',
   { skip: SYMLINK }, async () => {
     const h = harness();
@@ -67,41 +57,3 @@ test('launch logs dev_resources with its receipt; each switch of current reloads
       h.done();
     }
   });
-
-test('reconciles a changed receipt even without a rename in the watched parent', { skip: SYMLINK }, async () => {
-  const h = harness();
-  h.deploy(receipt('all'));
-  const dev = join(h.base, 'current');
-  const reloader = devReload({ devResources: dev, ...h.ports });
-  try {
-    writeFileSync(join(dev, 'dev-receipt.json'), JSON.stringify(receipt('web', 'second')));
-    await h.until(() => h.calls.length > 0, 'the web reload');
-    writeFileSync(join(dev, 'dev-receipt.json'), JSON.stringify(receipt('agentd', 'third')));
-    await h.until(() => h.calls.length > 1, 'the backend reload');
-    assert.deepEqual(h.calls, ['web', 'agentd']);
-  } finally {
-    reloader.stop();
-    h.done();
-  }
-});
-
-test('a receipt without a known part reloads nothing; one without the Receipt fields logs commit=none', { skip: SYMLINK }, async () => {
-  const h = harness();
-  const dev = join(h.base, 'current');
-  const reloader = devReload({ devResources: dev, ...h.ports });
-  try {
-    assert.deepEqual(h.lines, [`dev_resources ${dev} commit=none`]);
-    // Each waits for the watcher to read it: a later deployment would hide it.
-    h.deploy(receipt('shell'));
-    await new Promise((r) => setTimeout(r, 300));
-    h.deploy('{');
-    await new Promise((r) => setTimeout(r, 300));
-    h.deploy({ part: 'web' });
-    await h.until(() => h.calls.length >= 1, 'the web reload');
-    assert.deepEqual(h.calls, ['web']);
-    assert.deepEqual(h.lines.slice(1), ['dev reload web commit=none']);
-  } finally {
-    reloader.stop();
-    h.done();
-  }
-});

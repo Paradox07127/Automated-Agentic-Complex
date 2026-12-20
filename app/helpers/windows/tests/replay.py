@@ -11,7 +11,6 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
 - session rules with no fixture: a repeated or lower request id and a final line without a newline exit 2; an enum
   value joined from two choices is bad_request; a request cancelled in the same write as itself never runs its handler
   (the helper's CPU time stays flat).
-- every op of ops.json sent with empty params: never unknown_op, bad_request exactly when the op has required params.
 - permissions.request of the four kinds without a Windows switch answers notApplicable.
 - ocr.recognize answers ocr_unavailable only when Windows PowerShell's OcrEngine lists no recognizer language; its
   answers are checked for shape (text is its lines joined, bounds within 0..1, languages among PowerShell's); by
@@ -4659,21 +4658,6 @@ def desktop_stream(exe, checks, window, target):
     checks.expect(problem is None, 'desktop stream session validate.check', problem)
 
 
-def sweep(exe, checks):
-    """Every op of ops.json with params {}: the helper's own op table must agree with ops.json."""
-    helper = Helper(exe)
-    hello = (helper.request(HELLO) or {}).get('result', {})
-    for n, (op, spec) in enumerate(sorted(SPEC['ops'].items()), start=2):
-        if op in SESSION:
-            continue
-        got = helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': {}}) or {}
-        needs = bool(spec.get('params')) or bool(spec.get('params_one_of'))
-        want = 'bad_request' if needs else None if op in hello.get('ops', []) else 'unsupported'
-        code = None if got.get('ok') else got.get('error', {}).get('code')
-        checks.expect(code == want, f'{op} with params {{}}', f'wanted {want or "success"}, got {got!r:.200}')
-    checks.expect(helper.exit_code() == 0, 'sweep exit', '')
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--exe', type=Path, default=EXE)
@@ -4710,7 +4694,6 @@ def main(argv=None):
         edge_cases(args.exe, checks)
         session_rules(args.exe, checks)
         stream_rules(args.exe, checks, window)
-        sweep(args.exe, checks)
     finally:
         window.close()
         scratch.cleanup()

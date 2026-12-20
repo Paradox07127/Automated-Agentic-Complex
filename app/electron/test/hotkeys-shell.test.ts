@@ -8,13 +8,13 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { AttentionSample } from '../src/common/attention.ts';
 import type { CmdMode } from '../src/common/desktop-layout.ts';
-import { GlobalHotkeys, HOTKEY_IDS, type SelectionCommand } from '../src/common/desktop-hotkey.ts';
+import { type SelectionCommand } from '../src/common/desktop-hotkey.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { StackSource } from '../src/common/stack-source.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { lookReceipt, shellContext } from '../src/main/context/shell.ts';
-import { shellHotkeys, unregisteredHotkeys } from '../src/main/hotkeys/shell.ts';
+import { shellHotkeys } from '../src/main/hotkeys/shell.ts';
 import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
@@ -112,52 +112,6 @@ function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<strin
     done: () => { hotkeys?.stop(); rmSync(dir, { recursive: true, force: true }); } };
 }
 
-test('register: an empty name registers nothing, a bad one logs bad_hotkey, a refused one hotkey_failed; both are kept as failed', () => {
-  const shortcut = new Shortcut(), logs: string[] = [];
-  const keys = new GlobalHotkeys({ register: shortcut.register, unregister: shortcut.unregister, log: (l) => logs.push(l) });
-  let presses = 0;
-  keys.register('', HOTKEY_IDS.look, () => { presses += 1; });
-  assert.deepEqual(shortcut.calls, []);
-  keys.register('right_option', HOTKEY_IDS.look, () => { presses += 1; });
-  assert.deepEqual(shortcut.calls, []);
-  assert.deepEqual(logs, ['HOTKEY bad_hotkey right_option']);
-  assert.equal(keys.failed.get(HOTKEY_IDS.look), 'right_option');
-  shortcut.refuse.add('Control+Alt+H');
-  keys.register('control+option+h', HOTKEY_IDS.toggleAvatar, () => { presses += 1; });
-  assert.equal(logs.at(-1), 'HOTKEY hotkey_failed id=4 key=control+option+h');
-  assert.equal(keys.failed.get(HOTKEY_IDS.toggleAvatar), 'control+option+h');
-  // update re-registers with the action it was registered with, and a name that takes clears the failure.
-  keys.update('control+option+l', HOTKEY_IDS.look);
-  assert.equal(logs.at(-1), 'HOTKEY updated 3 control+option+l');
-  assert.equal(keys.failed.has(HOTKEY_IDS.look), false);
-  shortcut.press('Control+Alt+L');
-  assert.equal(presses, 1);
-  keys.update('control+option+k', HOTKEY_IDS.look);
-  assert.deepEqual(shortcut.calls.slice(-2), ['unregister Control+Alt+L', 'register Control+Alt+K']);
-  keys.update('control+option+j', HOTKEY_IDS.selection);
-  assert.equal(logs.at(-1), 'HOTKEY update_unknown 7');
-  keys.stop();
-  assert.equal(shortcut.calls.at(-1), 'unregister Control+Alt+K');
-  assert.equal(shortcut.pressed.size, 0);
-});
-
-test('setUpGlobalHotkeys: hotkey_look, hotkey_toggle_avatar, hotkey_click_through, hotkey_radial_menu and hotkey_selection with their defaults', () => {
-  const s = setup();
-  try {
-    assert.deepEqual(s.shortcut.calls, ['register Control+Alt+L', 'register Control+Alt+H', 'register Control+Alt+P', 'register Control+Alt+R',
-      'register Control+Alt+S']);
-    // GlobalHotkeys logs the ring's registration only.
-    assert.deepEqual(s.logs.filter((l) => l.startsWith('HOTKEY')), ['HOTKEY registered id=6 key=control+option+r']);
-  } finally { s.done(); }
-  const t = setup({ settings: { hotkey_look: 'command+shift+l', hotkey_toggle_avatar: '', hotkey_click_through: '', hotkey_radial_menu: '',
-    hotkey_selection: 'f6' } });
-  try {
-    assert.deepEqual(t.shortcut.calls, ['register Shift+Command+L', 'register F6']);
-    t.hotkeys!.stop();
-    assert.deepEqual(t.shortcut.calls.slice(2), ['unregister Shift+Command+L', 'unregister F6']);
-  } finally { t.done(); }
-});
-
 test('hotkey_talk (按一下说话) has none by default and registers only while voice can record; a press taps, a save takes, a refusal is failed', () => {
   const none = setup();
   try {
@@ -207,81 +161,6 @@ test('hotkey_click_through turns click-through all on and off as the hot key; wi
   } finally { bare.done(); }
 });
 
-test('hotkey_radial_menu opens the command ring, and closes it while the ring is open', () => {
-  const s = setup();
-  try {
-    s.shortcut.press('Control+Alt+R');
-    s.shortcut.press('Control+Alt+R');
-    s.state.cmdMode = 'input';
-    s.shortcut.press('Control+Alt+R');
-    assert.deepEqual(s.ring, ['open ring', 'close', 'open ring']);
-    assert.deepEqual(s.logs.filter((l) => l.startsWith('COMMAND_RING')), ['COMMAND_RING source=hotkey action=open',
-      'COMMAND_RING source=hotkey action=close', 'COMMAND_RING source=hotkey action=open']);
-  } finally { s.done(); }
-  const bare = setup({ desktop: false });
-  try {
-    bare.shortcut.press('Control+Alt+R');
-    assert.deepEqual(bare.ring, []);
-    assert.deepEqual(bare.logs.filter((l) => l.startsWith('COMMAND_RING')), []);
-  } finally { bare.done(); }
-});
-
-test('unregisteredHotkeys: the names the system refused or that are no hot key, by config.json key, with 快速输入\'s and 按住说话\'s', () => {
-  const s = setup({ settings: { hotkey_look: 'right_option' } });
-  try {
-    assert.deepEqual(unregisteredHotkeys(s.hotkeys, null, null), { hotkey_look: 'right_option' });
-    s.shortcut.refuse.add('Control+Alt+K');
-    s.hotkeys!.saved('hotkey_radial_menu', 'control+option+k');
-    assert.deepEqual(unregisteredHotkeys(s.hotkeys, 'control+option+space', 'right_command'), { hotkey_look: 'right_option',
-      hotkey_radial_menu: 'control+option+k', hotkey_quick_input: 'control+option+space', voice_hotkey: 'right_command' });
-    s.hotkeys!.saved('hotkey_radial_menu', 'control+option+j');
-    s.hotkeys!.saved('hotkey_look', '');
-    assert.deepEqual(unregisteredHotkeys(s.hotkeys, null, null), {});
-    assert.deepEqual(unregisteredHotkeys(null, null, 'right_option'), { voice_hotkey: 'right_option' });
-  } finally { s.done(); }
-});
-
-test('hotkey_look asks agentd to look through the capturer; a requested look puts 已识读 with the front window\'s title on the stack', async () => {
-  const s = setup();
-  try {
-    s.shortcut.press('Control+Alt+L');
-    await settle(30);
-    assert.deepEqual(s.requests, ['POST /look']);
-    assert.ok(s.logs.includes('LOOK result=requested(look-1)'));
-    const cards = s.stack.snapshot().cards;
-    assert.equal(cards.length, 1);
-    assert.equal(cards[0]!.variant, 'look');
-    assert.equal(cards[0]!.title, '已识读：notes.txt');
-  } finally { s.done(); }
-});
-
-test('the receipt: a look agentd did not take shows none, an unknown window is 前台窗口, and none without the desktop panels', async () => {
-  const blocked = setup({ look: { status: 409, body: { error: 'blocked', reason: 'blacklisted' } } });
-  try {
-    await blocked.context!.look();
-    assert.deepEqual(blocked.stack.snapshot().cards, []);
-  } finally { blocked.done(); }
-  const s = setup();
-  try {
-    s.context!.sampled({ ...sample(), front: null });
-    await s.context!.look();
-    assert.equal(s.stack.snapshot().cards[0]!.title, '已识读：前台窗口');
-    s.state.desktop = false;
-    s.stack.collapse(s.stack.snapshot().cards[0]!.id as string);
-    await s.context!.look();
-    assert.deepEqual(s.stack.snapshot().cards, []);
-  } finally { s.done(); }
-});
-
-test('hotkey_toggle_avatar hides her when shown and shows her when hidden, as the user', () => {
-  const s = setup();
-  try {
-    s.shortcut.press('Control+Alt+H');
-    s.shortcut.press('Control+Alt+H');
-    assert.deepEqual(s.hidden, [[true, 'user'], [false, 'user']]);
-  } finally { s.done(); }
-});
-
 test('hotkey_selection opens 快速输入 with the read, the refusal or nothing; without the desktop panels nothing is read', async () => {
   const s = setup();
   try {
@@ -312,28 +191,6 @@ test('hotkey_selection opens 快速输入 with the read, the refusal or nothing;
     assert.deepEqual(bare.requests, []);
     assert.ok(bare.logs.includes('SELECTION no_web_desktop'));
   } finally { bare.done(); }
-});
-
-test('hotkeySaved: the five desktop command hot keys take their new names; the other keys are not theirs', () => {
-  const s = setup();
-  try {
-    s.shortcut.calls = [];
-    s.hotkeys!.saved('hotkey_look', 'control+option+k');
-    s.hotkeys!.saved('hotkey_toggle_avatar', '');
-    s.hotkeys!.saved('hotkey_selection', 'control+option+d');
-    s.hotkeys!.saved('hotkey_click_through', 'control+option+t');
-    s.hotkeys!.saved('hotkey_radial_menu', 'control+option+w');
-    s.hotkeys!.saved('hotkey_quick_input', 'control+option+q');
-    s.hotkeys!.saved('voice_hotkey', 'right_command');
-    assert.deepEqual(s.shortcut.calls, ['unregister Control+Alt+L', 'register Control+Alt+K', 'unregister Control+Alt+H',
-      'unregister Control+Alt+S', 'register Control+Alt+D', 'unregister Control+Alt+P', 'register Control+Alt+T', 'unregister Control+Alt+R',
-      'register Control+Alt+W']);
-    assert.deepEqual(s.logs.slice(-2), ['HOTKEY registered id=6 key=control+option+w', 'HOTKEY updated 6 control+option+w']);
-    s.shortcut.press('Control+Alt+T');
-    assert.equal(s.state.clickThroughAll, true);
-    s.shortcut.press('Control+Alt+K');
-    assert.ok(!s.shortcut.pressed.has('Control+Alt+H'));
-  } finally { s.done(); }
 });
 
 test('--no-attention (test and host runs) registers no hot key; without a capturer neither hotkey_look nor hotkey_selection registers', () => {

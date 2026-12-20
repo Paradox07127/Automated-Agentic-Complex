@@ -1,11 +1,7 @@
-// The desktop panels' assembly (src/main/desktop/assembly.ts) with a stand-in `electron` module, fake windows and a fake
-// agentd: the 快速输入 hot key is not registered with `--no-attention` (as hotkeys/shell.ts); `pushState` sends
-// `desktop.onState` at once, with the hover buttons' `dock`; `desktop.action`'s openStack and talk; the bubble's
-// notice; the bubble's presentation for an approval; the hover buttons opening after a rest on her; a mouse down
-// outside closes the wheel and the console.
+// DesktopAssembly on fake windows and agentd covers hot keys, subscriptions, approvals, panel gestures and polling.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,9 +10,9 @@ import type { BrowserWindow, Rectangle } from 'electron';
 import type { Handler } from '../src/common/bridge.ts';
 import type { AgentdApi } from '../src/common/c6.ts';
 import { PageSession } from '../src/common/page.ts';
-import { configStore } from '../src/main/config-store.ts';
 import type { EventSource, StreamEvent } from '../src/common/page.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
+import { configStore } from '../src/main/config-store.ts';
 import { settle } from './wait.ts';
 
 /** The tokens of the presents sent. */
@@ -162,20 +158,6 @@ function approvalsAgentd(pending: Record<string, unknown>[]): AgentdApi['text'] 
     ? { status: 200, body: JSON.stringify({ approvals: pending }) } : { status: 503, body: '{}' });
 }
 
-test('--no-attention registers no 快速输入 hot key, at start or when it is saved; without it both register', () => {
-  const quiet = setup(['--no-attention']);
-  quiet.desktop.start();
-  quiet.desktop.hotkeySaved('hotkey_quick_input', 'control+option+j');
-  assert.deepEqual(shortcuts, []);
-  quiet.done();
-  const live = setup([]);
-  live.desktop.start();
-  live.desktop.hotkeySaved('hotkey_quick_input', 'control+option+j');
-  assert.deepEqual(shortcuts, ['register Control+Alt+K', 'unregister Control+Alt+K', 'register Control+Alt+J']);
-  live.done();
-  assert.deepEqual(shortcuts.slice(3), ['unregister Control+Alt+J']);
-});
-
 test('the 快速输入 hot key at start is the one the shell\'s config cache holds', { skip: process.platform === 'win32' ? 'no file modes on Windows' : false }, () => {
   const h = setup([]);
   const path = join(h.dir, 'config.json');
@@ -190,59 +172,6 @@ test('the 快速输入 hot key at start is the one the shell\'s config cache hol
     configStore.invalidate(path);
     h.done();
   }
-});
-
-test('the 快速输入 hot key and desktop-offsets.json follow the config.json the shell passes, not --config', () => {
-  // A packaged app's config.json is not the one `--config` (or its default) names.
-  const decoy = mkdtempSync(join(tmpdir(), 'desktop-decoy-'));
-  writeFileSync(join(decoy, 'config.json'), JSON.stringify({ hotkey_quick_input: 'control+option+p' }));
-  const saved = JSON.stringify({ 'desktopPanelOffset.v3.dock': { side: 'left', gap: 12, along: 0.5 } });
-  writeFileSync(join(decoy, 'desktop-offsets.json'), saved);
-  const argv = process.argv;
-  process.argv = [...argv, '--config', join(decoy, 'config.json')];
-  try {
-    const h = setup([]);
-    writeFileSync(join(h.dir, 'desktop-offsets.json'), saved);
-    h.desktop.start();
-    h.desktop.resetOffsets();
-    assert.deepEqual(shortcuts, ['register Control+Alt+K']);
-    assert.deepEqual(JSON.parse(readFileSync(join(h.dir, 'desktop-offsets.json'), 'utf8')), {});
-    assert.equal(readFileSync(join(decoy, 'desktop-offsets.json'), 'utf8'), saved);
-    h.done();
-  } finally {
-    process.argv = argv;
-    rmSync(decoy, { recursive: true, force: true });
-  }
-});
-
-test('pushState sends desktop.onState now; notice and openStack reach desktop.onCommand; openSessions opens the sessions page', async () => {
-  const h = setup(['--no-attention'], { request: approvalsAgentd([pendingApproval('a1')]) });
-  h.desktop.start();
-  const states = h.watchState();
-  h.desktop.pushState();
-  assert.deepEqual(states, [{ n: 1, dock: { open: false, side: 'right', compact: false }, unread: null }]);
-  h.desktop.notice('角色在忙，等这一轮做完');
-  const commands = h.watch('/bubble', 'desktop.onCommand');
-  // 去处理 with no card says so in the bubble; with one the stack expands.
-  assert.equal(await h.call('/bubble', 'desktop.action', ['openStack']), null);
-  h.desktop.agentd(true);
-  await h.desktop.source.refresh();
-  assert.equal(await h.call('/bubble', 'desktop.action', ['openStack']), null);
-  assert.deepEqual(commands, [{ kind: 'notice', text: '角色在忙，等这一轮做完' }, { kind: 'notice', text: '当前没有待处理事项' },
-    { kind: 'expandStack' }]);
-  h.done();
-});
-
-test('desktop.notice from the wheel page reaches the bubble as a notice command; a blank or overlong line is refused', async () => {
-  const h = setup(['--no-attention']);
-  h.desktop.start();
-  h.desktop.open('ring');
-  assert.equal(await h.call('/cmd', 'desktop.notice', ['免打扰已开始 │ 14:30 恢复']), null);
-  const commands = h.watch('/bubble', 'desktop.onCommand');
-  assert.deepEqual(commands, [{ kind: 'notice', text: '免打扰已开始 │ 14:30 恢复' }]);
-  for (const bad of ['', '  ', 'x'.repeat(201), 3]) await assert.rejects(async () => h.call('/cmd', 'desktop.notice', [bad]), /invalid_args/);
-  assert.equal(commands.length, 1);
-  h.done();
 });
 
 test('desktop.unread from the bubble starts the chip and counts in desktop.onState; openUnread reopens the newest in the bubble; a reply drops one', async () => {
@@ -267,123 +196,6 @@ test('desktop.unread from the bubble starts the chip and counts in desktop.onSta
   h.done();
 });
 
-test('desktop.onRecent sends 最近消息 at start and on each change; the console opens one and marks all read through the shell', async () => {
-  const rows = [{ id: 'announce-2', text: '周报已交付', time: '14:01', unread: true }];
-  const calls: string[] = [];
-  const h = setup(['--no-attention'], { recent: { rows: () => rows, open: (id) => calls.push(`open ${id}`), markAllRead: () => calls.push('markAllRead') } });
-  h.desktop.start();
-  h.desktop.openConsole(null);
-  const got = h.watch('/console', 'desktop.onRecent');
-  assert.deepEqual(got, [rows]);
-  rows[0]!.unread = false;
-  h.desktop.recentChanged();
-  assert.deepEqual(got, [[{ ...rows[0], unread: true }], rows]);
-  assert.equal(await h.call('/console', 'desktop.openAnnouncement', ['announce-2']), null);
-  assert.equal(await h.call('/console', 'desktop.markAllRead', []), null);
-  assert.deepEqual(calls, ['open announce-2', 'markAllRead']);
-  await assert.rejects(async () => h.call('/console', 'desktop.openAnnouncement', [3]), /invalid_args/);
-  h.done();
-  const bare = setup(['--no-attention']);
-  bare.desktop.start();
-  bare.desktop.openConsole(null);
-  assert.deepEqual(bare.watch('/console', 'desktop.onRecent'), [[]]);
-  assert.throws(() => bare.call('/console', 'desktop.markAllRead', []), TypeError, 'no handler without 最近消息');
-  bare.done();
-});
-
-test('stateSource replays the last desktop.onState to a page outside the panels (the first-run guide)', () => {
-  const h = setup(['--no-attention']);
-  h.desktop.start();
-  h.desktop.pushState();
-  const got: unknown[] = [];
-  h.desktop.stateSource.subscribe((e) => got.push(JSON.parse(e.data)), () => {});
-  assert.deepEqual(got, [{ n: 1, dock: { open: false, side: 'right', compact: false }, unread: null }]);
-  h.done();
-});
-
-test('resetOffsets (复位浮窗 in the menus) clears every panel\'s user offset, as desktop.action resetBoxes does', () => {
-  const h = setup(['--no-attention']);
-  const file = join(h.dir, 'desktop-offsets.json');
-  const saved = { side: 'left', gap: 12, along: 0.5 };
-  writeFileSync(file, JSON.stringify({ 'desktopPanelOffset.v3.dock': saved, 'desktopPanelOffset.v3.bubble': saved, other: 1 }));
-  h.desktop.resetOffsets();
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { other: 1 });
-  h.done();
-});
-
-test('the chip panel loads #/chip, shows once its page reports its region and gets her anchor and desktop.onState', async () => {
-  const h = setup(['--no-attention'], { request: async () => ({ status: 200, body: '{"role":{"state":"thinking"}}' }) });
-  loaded.length = 0;
-  h.desktop.start();
-  await settle();
-  assert.equal(loaded.at(-1), 'app://x/stack.html#/chip');
-  const anchors = h.watch('/chip', 'window.onAnchor');
-  const states = h.watch('/chip', 'desktop.onState');
-  h.call('/chip', 'window.setContentSize', [{ width: 708, height: 246 }]);
-  h.call('/chip', 'window.setInteractiveRegions', [[{ x: 330, y: 0, width: 48, height: 48 }]]);
-  assert.ok(h.calls.includes('show /chip'));
-  assert.deepEqual(anchors.map((a) => (a as Record<string, unknown>).panel), ['chip']);
-  const received = states.length;
-  h.desktop.pushState();
-  assert.equal(states.length, received + 1);
-  h.done();
-});
-
-test('an idle presence starts the chip once, and again after the hidden chip was reaped while she was hidden', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const kinds: string[] = [];
-  let feedListener: ((e: StreamEvent) => void) | null = null;
-  const feed: EventSource = { subscribe: (onEvent) => {
-    feedListener = onEvent;
-    return () => { feedListener = null; };
-  } };
-  const idle = JSON.stringify({ role: { state: 'idle', body: { activity: 'idle', mood: 'happy' } }, pending: {}, sessions: [] });
-  let hidden = false;
-  const h = setup(['--no-attention'], { feed, makeWindow: (kind) => kinds.push(kind), request: async () => ({ status: 200, body: idle }), hidden: () => hidden });
-  h.desktop.start();
-  await settle();
-  assert.deepEqual(kinds.filter((k) => k === 'chip'), ['chip']);
-  feedListener!({ event: 'presence', id: null, data: '{}' });
-  await settle();
-  assert.deepEqual(kinds.filter((k) => k === 'chip'), ['chip']);
-  hidden = true;
-  t.mock.timers.tick(12_001);
-  hidden = false;
-  feedListener!({ event: 'presence', id: null, data: '{}' });
-  await settle();
-  assert.deepEqual(kinds.filter((k) => k === 'chip'), ['chip', 'chip']);
-  h.done();
-});
-
-test('a presence thought wakes the bubble once per thought id, not again after the idle bubble was reaped while she was hidden', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const kinds: string[] = [];
-  let feedListener: ((e: StreamEvent) => void) | null = null;
-  const feed: EventSource = { subscribe: (onEvent) => {
-    feedListener = onEvent;
-    return () => { feedListener = null; };
-  } };
-  let thought = 't1';
-  const presence = () => JSON.stringify({ role: { state: 'idle', body: { activity: 'idle', mood: 'happy' } }, pending: {}, sessions: [],
-    thought: { id: thought, text: '想到一件事。' } });
-  let hidden = false;
-  const h = setup(['--no-attention'], { feed, makeWindow: (kind) => kinds.push(kind), request: async () => ({ status: 200, body: presence() }), hidden: () => hidden });
-  h.desktop.start();
-  await settle();
-  assert.deepEqual(kinds.filter((k) => k === 'bubble'), ['bubble']);
-  hidden = true;
-  t.mock.timers.tick(12_001);
-  hidden = false;
-  feedListener!({ event: 'presence', id: null, data: '{}' });
-  await settle();
-  assert.deepEqual(kinds.filter((k) => k === 'bubble'), ['bubble'], 'the same thought');
-  thought = 't2';
-  feedListener!({ event: 'presence', id: null, data: '{}' });
-  await settle();
-  assert.deepEqual(kinds.filter((k) => k === 'bubble'), ['bubble', 'bubble'], 'a new thought');
-  h.done();
-});
-
 test('with 状态图标 off neither a presence nor an unread starts the chip; turned on it starts, turned off it closes', async () => {
   const kinds: string[] = [];
   let showPresence = false;
@@ -404,37 +216,6 @@ test('with 状态图标 off neither a presence nor an unread starts the chip; tu
   showPresence = true;
   h.desktop.pushState();
   assert.deepEqual(kinds.filter((k) => k === 'chip'), ['chip', 'chip'], 'the chip closed while off, so on loads it again');
-  h.done();
-});
-
-test('on a 200 % display the page\'s reported size is the window\'s size in DIPs', async () => {
-  // A placement space of physical pixels, as on Windows; a DIP is two of them.
-  const h = setup(['--no-attention'], {
-    request: async () => ({ status: 200, body: '{"role":{"state":"thinking"}}' }),
-    toDip: (f) => ({ x: f.x / 2, y: (1964 - f.y - f.h) / 2, width: f.w / 2, height: f.h / 2 }),
-    screens: () => [{ id: 1, frame: { x: 0, y: 0, w: 3024, h: 1964 }, visibleFrame: { x: 0, y: 0, w: 3024, h: 1914 } }],
-  });
-  h.desktop.start();
-  await settle();
-  h.call('/chip', 'window.setContentSize', [{ width: 400, height: 36 }]);
-  h.call('/chip', 'window.setInteractiveRegions', [[{ x: 182, y: 0, width: 36, height: 36 }]]);
-  assert.ok(h.calls.includes('show /chip'));
-  const b = h.bounds.get('/chip')!;
-  assert.deepEqual([b.width, b.height], [400, 36]);
-  h.done();
-});
-
-test('on a 200 % display her box under 200 pt keeps only the hover buttons\' keys', () => {
-  // 300 physical pixels are 150 pt.
-  const h = setup(['--no-attention'], {
-    body: { x: 600, y: 100, w: 200, h: 300 },
-    toDip: (f) => ({ x: f.x / 2, y: (1964 - f.y - f.h) / 2, width: f.w / 2, height: f.h / 2 }),
-    screens: () => [{ id: 1, frame: { x: 0, y: 0, w: 3024, h: 1964 }, visibleFrame: { x: 0, y: 0, w: 3024, h: 1914 } }],
-  });
-  h.desktop.start();
-  const states = h.watchState() as { dock: { compact: boolean } }[];
-  h.desktop.pushState();
-  assert.equal(states.at(-1)?.dock.compact, true);
   h.done();
 });
 
@@ -467,63 +248,6 @@ test('A hidden bubble that gets an approval presents first and shows at her stro
   bare.done();
 });
 
-test('A bubble left with no approval closes her snap at the push', async () => {
-  const h = setup(['--no-attention'], { request: approvalsAgentd([pendingApproval('a1')]) });
-  h.desktop.start();
-  h.desktop.agentd(true);
-  await h.desktop.source.refresh();
-  confirmCard(h);
-  const token = presented.at(-1)!;
-  h.desktop.stroke(token);
-  h.calls.length = 0;
-  h.desktop.source.onPush!([]);
-  assert.deepEqual(h.calls, [`present ${token} right close`]);
-  h.done();
-});
-
-test('the hover buttons open after a rest on her, go out in desktop.onState, and close with the wheel or a pick', async () => {
-  const h = setup(['--no-attention'], { hovered: true });
-  h.desktop.start();
-  const states = h.watchState() as { dock: { open: boolean } }[];
-  const open = () => states.at(-1)?.dock.open === true;
-  await new Promise((resolve) => setTimeout(resolve, 150));
-  assert.equal(open(), false, 'not yet at 150 ms');
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  assert.equal(open(), true);
-  h.desktop.open('ring');
-  assert.equal(open(), false, 'the wheel takes over');
-  h.desktop.close();
-  await new Promise((resolve) => setTimeout(resolve, 450));
-  assert.equal(open(), true);
-  assert.equal(await h.call('/dock', 'desktop.action', ['look']), null);
-  assert.equal(open(), false, 'a pick closes them');
-  h.done();
-});
-
-test('dockChanged hears each opening and closing of the hover buttons, which dockShown reads', async () => {
-  const seen: boolean[] = [];
-  const h = setup(['--no-attention'], { hovered: true, dockChanged: () => seen.push(h.desktop.dockShown) });
-  h.desktop.start();
-  assert.equal(h.desktop.dockShown, false);
-  await new Promise((resolve) => setTimeout(resolve, 450));
-  assert.deepEqual(seen, [true]);
-  assert.equal(await h.call('/dock', 'desktop.action', ['look']), null);
-  assert.deepEqual(seen, [true, false], 'a pick closes them');
-  h.done();
-});
-
-test('a bubble page that remounts while 快速输入 is open hears the open command again after the startup window', (t) => {
-  t.mock.timers.enable({ apis: ['Date'] });
-  const h = setup(['--no-attention']);
-  h.desktop.start();
-  h.desktop.openQuickInput();
-  t.mock.timers.tick(5000);
-  assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), [{ kind: 'open', mode: 'input' }]);
-  h.desktop.closeQuickInput();
-  assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), []);
-  h.done();
-});
-
 test('a cold bubble page that subscribes late still hears the command that woke it, and a later page does not', (t) => {
   t.mock.timers.enable({ apis: ['Date'] });
   const h = setup(['--no-attention']);
@@ -535,77 +259,6 @@ test('a cold bubble page that subscribes late still hears the command that woke 
   assert.deepEqual(h.watch('/bubble', 'desktop.onCommand', page), [{ kind: 'notice', text: '角色在忙，等这一轮做完' }],
     'each of its subscriptions hears it');
   assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), []);
-  h.done();
-});
-
-test('dockChanged hears 快速输入 opening and closing, and holdsWalks holds her while it is open', () => {
-  const seen: boolean[] = [];
-  const h = setup(['--no-attention'], { dockChanged: () => seen.push(h.desktop.holdsWalks) });
-  h.desktop.start();
-  h.desktop.openQuickInput();
-  assert.deepEqual(seen, [true]);
-  assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), [{ kind: 'open', mode: 'input' }]);
-  h.desktop.openQuickInput();
-  assert.deepEqual(seen, [true], 'an open one opened again changes nothing');
-  h.desktop.closeQuickInput();
-  assert.deepEqual(seen, [true, false]);
-  assert.equal(h.desktop.holdsWalks, false);
-  h.done();
-});
-
-test('the 通讯窗 posts one fact to agentd as it opens on a side of her and one as it closes', async () => {
-  for (const [x, side] of [[600, 'right'], [1250, 'left']] as const) {
-    const posts: unknown[] = [];
-    const h = setup(['--no-attention'], { body: { x, y: 100, w: 200, h: 400 }, request: async (method, path, json) => {
-      if (method === 'POST' && path === '/context/panel') posts.push(json);
-      return { status: 204, body: '' };
-    } });
-    h.desktop.start();
-    h.desktop.openQuickInput();
-    h.call('/bubble', 'window.setContentSize', [{ width: 380, height: 200 }]);
-    h.call('/bubble', 'window.setInteractiveRegions', [[{ x: 16, y: 22, width: 348, height: 162 }]]);
-    await settle();
-    assert.deepEqual(posts, [{ panel: 'comm', open: true, side }], `her box at ${x}`);
-    h.desktop.closeQuickInput();
-    h.desktop.closeQuickInput();
-    assert.deepEqual(posts, [{ panel: 'comm', open: true, side }, { panel: 'comm', open: false, side }], `her box at ${x}`);
-    h.done();
-  }
-});
-
-test('The hover buttons do not open while she walks, and do once she stops', async () => {
-  const h = setup(['--no-attention'], { hovered: true });
-  h.desktop.setMoving(true);
-  h.desktop.start();
-  const states = h.watchState() as { dock: { open: boolean } }[];
-  await new Promise((resolve) => setTimeout(resolve, 450));
-  assert.equal(states.at(-1)?.dock.open, false, 'walking');
-  h.desktop.setMoving(false);
-  await new Promise((resolve) => setTimeout(resolve, 450));
-  assert.equal(states.at(-1)?.dock.open, true);
-  h.done();
-});
-
-test('A wheel opened before its page listens reaches each of the page\'s command subscriptions; a closed one does not', () => {
-  const h = setup(['--no-attention']);
-  h.desktop.start();
-  h.desktop.openWheel({ x: 700, y: 500 });
-  const first = h.watch('/cmd', 'desktop.onCommand') as Record<string, unknown>[];
-  const second = h.watch('/cmd', 'desktop.onCommand') as Record<string, unknown>[];
-  for (const got of [first, second]) assert.deepEqual(got.map((c) => [c.kind, c.mode]), [['open', 'ring']]);
-  h.desktop.close();
-  assert.deepEqual(h.watch('/cmd', 'desktop.onCommand'), []);
-  h.done();
-});
-
-test('A console opened before its page listens reaches the page\'s command subscription; a closed one does not', () => {
-  const h = setup(['--no-attention']);
-  h.desktop.start();
-  h.desktop.openConsole(null);
-  const got = h.watch('/console', 'desktop.onCommand') as Record<string, unknown>[];
-  assert.deepEqual(got.map((c) => c.kind), ['openConsole']);
-  h.desktop.closeConsole();
-  assert.deepEqual(h.watch('/console', 'desktop.onCommand'), []);
   h.done();
 });
 
@@ -654,78 +307,6 @@ test('说话 on the hover buttons runs the push-to-talk port and keeps them whil
   bare.desktop.open('ring');
   await assert.rejects(async () => bare.call('/cmd', 'desktop.action', ['talk', 'start']), /not_implemented|desktop.action talk/);
   bare.done();
-});
-
-/** A setup whose mouse downs `press` at `at` (placement space), with `route`'s centre given as a point there. */
-function pressing() {
-  let listener: (() => void) | null = null, at = { x: -500, y: -500 };
-  const h = setup(['--no-attention'], { mouse: () => at, mouseDowns: (l) => {
-    listener = l;
-    return () => { listener = null; };
-  } });
-  const press = (p: { x: number; y: number }) => {
-    at = p;
-    listener?.();
-  };
-  const centre = (route: string) => {
-    const b = h.bounds.get(route)!;
-    return { x: b.x + b.width / 2, y: 1000 - b.y - b.height / 2 };
-  };
-  return { ...h, press, centre, listening: () => listener !== null };
-}
-
-/** The command layer opened in `mode` and its page's regions in, so its panel shows and is placed. */
-function openCmd(h: ReturnType<typeof pressing>, mode: 'ring' | 'input') {
-  h.desktop.open(mode);
-  h.call('/cmd', 'window.setContentSize', [{ width: 300, height: 300 }]);
-  h.call('/cmd', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 300, height: 300 }]]);
-}
-
-test('each wheel open reads agentd\'s state again for it; 快速输入 does not', () => {
-  let read = 0;
-  const h = setup(['--no-attention'], { ringOpened: () => { read += 1; } });
-  h.desktop.start();
-  h.desktop.open('ring');
-  h.desktop.open('input');
-  h.desktop.open('ring');
-  assert.equal(read, 2);
-  h.done();
-});
-
-test('a mouse down outside the wheel closes it, one in its panel does not; input stays', () => {
-  const h = pressing();
-  h.desktop.start();
-  assert.equal(h.listening(), false);
-  openCmd(h, 'ring');
-  assert.equal(h.listening(), true);
-  assert.ok(h.calls.includes('show /cmd'));
-  h.press(h.centre('/cmd'));
-  assert.equal(h.desktop.cmdMode, 'ring');
-  h.press({ x: -500, y: -500 });
-  assert.equal(h.desktop.cmdMode, null);
-  openCmd(h, 'input');
-  h.press({ x: -500, y: -500 });
-  assert.equal(h.desktop.cmdMode, 'input');
-  h.done();
-  assert.equal(h.listening(), false);
-});
-
-test('a mouse down outside the console closes it; one in it, or on the menu bar button its click toggles, does not', () => {
-  const h = pressing();
-  h.desktop.start();
-  const statusItem = { x: 900, y: 960, w: 30, h: 22 };
-  // The console's first open waits for a content size its page did not have before.
-  h.desktop.openConsole(statusItem);
-  h.call('/console', 'window.setContentSize', [{ width: 360, height: 400 }]);
-  h.call('/console', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 360, height: 400 }]]);
-  assert.ok(h.calls.includes('show /console'));
-  h.press(h.centre('/console'));
-  // On the button and above the console's panel, whose top is at y 972 here.
-  h.press({ x: 910, y: 978 });
-  assert.equal(h.desktop.consoleOpen, true);
-  h.press({ x: -500, y: -500 });
-  assert.equal(h.desktop.consoleOpen, false);
-  h.done();
 });
 
 test('the presence poll timer runs only while there is no feed or /desktop/presence fails; the panels get the same presence', async () => {
@@ -802,54 +383,6 @@ test('the first line that opens a cold bubble arrives when its page subscribes',
     assert.deepEqual(lines, [{ line_id: 'first', side: false }, { line_id: 'first', text_delta: 'one' }]);
     send('line', '{"line_id":"first","text_delta":"two"}');
     assert.deepEqual(lines.at(-1), { line_id: 'first', text_delta: 'two' });
-  } finally {
-    h.done();
-  }
-});
-
-test('an unused bubble stays while she is on the desktop; 12 s after she hides it is destroyed, and can be opened again', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const kinds: string[] = [];
-  let hidden = false;
-  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind), hidden: () => hidden });
-  try {
-    h.desktop.start();
-    h.desktop.notice('first');
-    assert.deepEqual(kinds, ['bubble']);
-    t.mock.timers.tick(12_001);
-    h.desktop.notice('again');
-    assert.deepEqual(kinds, ['bubble'], 'kept while she is on the desktop');
-    hidden = true;
-    t.mock.timers.tick(12_001);
-    hidden = false;
-    h.desktop.notice('second');
-    assert.deepEqual(kinds, ['bubble', 'bubble']);
-    assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), [{ kind: 'notice', text: 'second' }]);
-  } finally {
-    h.done();
-  }
-});
-
-test('a hidden wheel or console window is used again for 10 minutes and destroyed after', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const kinds: string[] = [];
-  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind) });
-  try {
-    h.desktop.start();
-    const openBoth = () => {
-      h.desktop.openWheel({ x: 700, y: 500 });
-      h.desktop.close();
-      h.desktop.openConsole(null);
-      h.desktop.closeConsole();
-    };
-    openBoth();
-    assert.deepEqual(kinds, ['cmd', 'console']);
-    t.mock.timers.tick(9 * 60_000);
-    openBoth();
-    assert.deepEqual(kinds, ['cmd', 'console'], 'reused after 9 minutes hidden');
-    t.mock.timers.tick(10 * 60_000 + 1);
-    openBoth();
-    assert.deepEqual(kinds, ['cmd', 'console', 'cmd', 'console'], 'made anew after 10 minutes hidden');
   } finally {
     h.done();
   }

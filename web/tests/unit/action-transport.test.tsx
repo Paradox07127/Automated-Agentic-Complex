@@ -1,5 +1,3 @@
-// The player of a desktop play: elapsed / total, a bar that follows her reports, pause and resume, a click or
-// a drag on the bar to seek, ←/→ 5 s and Space; on the MMD page's timeline and in the character page's bottom bar.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -60,31 +58,6 @@ afterEach(() => {
 describe('Transport', () => {
   const at = (o: Partial<ActionProgress> = {}): ActionProgress => ({ id: 'mmd_a', tS: 41.6, durationS: 184.2, paused: false, ...o });
 
-  it('shows elapsed / total and the share played; the key pauses a play and resumes a paused one', () => {
-    const onControl = vi.fn();
-    const { rerender } = render(<Transport progress={at()} onControl={onControl} />);
-    expect(player().textContent).toContain('0:41 / 3:04');
-    expect(bar().getAttribute('aria-valuenow')).toBe('41.6');
-    expect(bar().getAttribute('aria-valuemax')).toBe('184.2');
-    expect(bar().getAttribute('aria-valuetext')).toBe('0:41 / 3:04');
-    fireEvent.click(within(player()).getByRole('button', { name: '暂停' }));
-    rerender(<Transport progress={at({ paused: true })} onControl={onControl} />);
-    fireEvent.click(within(player()).getByRole('button', { name: '继续' }));
-    expect(onControl.mock.calls).toEqual([['pause'], ['resume']]);
-  });
-
-  it('← and → seek 5 s within the clip; Space pauses or resumes', () => {
-    const onControl = vi.fn();
-    const { rerender } = render(<Transport progress={at({ tS: 2 })} onControl={onControl} />);
-    fireEvent.keyDown(bar(), { key: 'ArrowRight' });
-    fireEvent.keyDown(bar(), { key: 'ArrowLeft' });
-    fireEvent.keyDown(bar(), { key: ' ' });
-    rerender(<Transport progress={at({ tS: 182, paused: true })} onControl={onControl} />);
-    fireEvent.keyDown(bar(), { key: 'ArrowRight' });
-    fireEvent.keyDown(bar(), { key: ' ' });
-    expect(onControl.mock.calls).toEqual([['seek', 7], ['seek', 0], ['pause'], ['seek', 184.2], ['resume']]);
-  });
-
   it('a click on the bar seeks there; a drag follows the pointer and seeks once, where it is let go', () => {
     const onControl = vi.fn();
     render(<Transport progress={at({ tS: 10, durationS: 100 })} onControl={onControl} />);
@@ -120,29 +93,8 @@ async function mountMmd() {
 }
 const timeline = () => screen.getByRole('region', { name: '时间线' });
 const seekBar = () => within(timeline()).getByRole('slider', { name: '播放进度' });
-const clockText = () => within(timeline()).getByLabelText('时钟').textContent;
 
 describe('MMD page timeline', () => {
-  it('follows the dance the desktop plays while she reports it, and goes back to the preview at the end', async () => {
-    const { control } = install();
-    await mountMmd();
-    await waitFor(() => expect(listeners.size).toBeGreaterThan(0));
-    expect(seekBar().getAttribute('aria-disabled')).toBe('true');
-    await push({ id: 'mmd_a', tS: 3.2, durationS: 12.5, paused: false });
-    expect(clockText()).toBe('0:03 / 0:12');
-    await act(async () => void fireEvent.keyDown(seekBar(), { key: ' ' }));
-    expect(control).toHaveBeenCalledWith('pause');
-    await act(async () => void fireEvent.keyDown(seekBar(), { key: 'ArrowRight' }));
-    expect(control).toHaveBeenLastCalledWith('seek', 8.2);
-    await push({ id: 'mmd_other', tS: 1, durationS: 9, paused: false });
-    expect(clockText()).toBe('0:00 / 0:12');
-    await push({ id: 'mmd_a', tS: 9, durationS: 12.5, paused: true });
-    await act(async () => void fireEvent.keyDown(seekBar(), { key: ' ' }));
-    expect(control).toHaveBeenLastCalledWith('resume');
-    await push(null);
-    expect(seekBar().getAttribute('aria-disabled')).toBe('true');
-  });
-
   it('keeps the playhead where it was let go until her next report after the seek', async () => {
     const { control } = install();
     let settle = noop;

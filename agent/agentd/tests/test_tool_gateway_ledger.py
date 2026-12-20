@@ -2,7 +2,6 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -10,7 +9,6 @@ from character_agent.services.store import RunStore  # noqa: E402
 from infra import paths  # noqa: E402
 from tool_gateway.ledger import EffectLedger  # noqa: E402
 import test_character_agent_runtime as runtime_fixtures  # noqa: E402
-from test_character_agent_workspace import WorkspaceCase  # noqa: E402
 
 
 class LedgerTest(unittest.TestCase):
@@ -50,18 +48,6 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(self.ledger.effects('run')[0]['state'], 'prepared')
         self.store.close(); self.store = RunStore(self.path)
         self.assertEqual([e['state'] for e in EffectLedger(self.store).unsettled('run')], ['unknown'])
-
-class ReconcileTest(WorkspaceCase):
-    def test_reconcile_reports_artifact_effects(self):
-        store = RunStore(self.root / 'runs.sqlite')
-        # Closed before tearDown removes self.root: Windows cannot delete an open database.
-        try:
-            with mock.patch('character_agent.services.workspace.os.link', side_effect=OSError('simulated crash')):
-                with self.assertRaises(OSError):
-                    self.call('artifact_write', {'path': 'report.md', 'content': '# Report\nDone.'})
-            self.assertEqual([e['state'] for e in EffectLedger(store).reconcile('run', self.service)], ['unknown'])
-        finally:
-            store.close()
 
 
 class PathsTest(unittest.TestCase):

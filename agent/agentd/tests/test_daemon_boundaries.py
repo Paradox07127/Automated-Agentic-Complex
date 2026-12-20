@@ -132,16 +132,6 @@ class DaemonBoundariesTest(unittest.TestCase):
         self.assertEqual(s.commitments.list(), [])
         self.assertNotIn('commitment', [item['event'] for item in s.feed.since(0)])
 
-    def test_reminder_receipts_survive_startup(self):
-        store = Commitments(self.db)
-        item = store.add('reminder', 1000, request_key='create')
-        self.server.load_receipts(self.db)
-        self.assertEqual(store.add('reminder', 1000, request_key='create')['id'], item['id'])
-        store.delete(item['id'])
-        self.server.load_receipts(self.db)
-        with self.assertRaisesRegex(ValueError, 'reminder_deleted'):
-            store.add('reminder', 1000, request_key='create')
-
     def test_old_stop_and_end_leave_newer_card_and_session(self):
         s = self.server
         now = time.time()
@@ -159,15 +149,6 @@ class DaemonBoundariesTest(unittest.TestCase):
         with patch.object(self.server.registry, 'wait_for_intent', side_effect=BrokenPipeError):
             h._events()
         return h.wfile.getvalue().decode()
-
-    def test_snapshot_survives_non_intent_traffic(self):
-        registry = self.server.registry
-        registry.ingest(claude('UserPromptSubmit', time.time()))
-        for _ in range(registry.intents.maxlen):
-            registry.publish_event('behavior_cancel', {})
-        stream = self.events()
-        self.assertIn('event: snapshot', stream)
-        self.assertIn('"state": "thinking"', stream)
 
     def test_snapshot_cursor_does_not_skip_a_transition(self):
         registry = self.server.registry

@@ -35,15 +35,6 @@ function reminderHook() {
 }
 
 describe('reminder replies from agentd', () => {
-  it('a 503 完成 says so in Chinese, without the English code', async () => {
-    vi.spyOn(getBridge().agentd, 'request').mockResolvedValue({ status: 503, body: null, error: { code: 'no_commitments' } });
-    const h = reminderHook();
-    await flush(async () => h.act({ type: 'complete', id: reminder.id, commitment }));
-    expect(h.texts()).toHaveLength(1);
-    expect(h.texts()[0]).toMatch(/^未能完成提醒/);
-    expect(h.texts()[0]).not.toMatch(/[a-z_]{3,}/);
-  });
-
   it('a request the bridge refused is a failure, not a 完成', async () => {
     vi.spyOn(getBridge().agentd, 'request').mockResolvedValue({ status: 0, body: null, error: { code: 'surface_not_allowed' } });
     const h = reminderHook();

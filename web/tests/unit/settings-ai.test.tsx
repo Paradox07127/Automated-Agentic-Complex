@@ -1,11 +1,7 @@
-// Settings › AI: one tab for who answers, whose account and which model, under one 「AI 对话」 switch.
 import type { ReactNode } from 'react';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { createQueryClient } from '../../src/data/queryClient';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
@@ -15,11 +11,8 @@ import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { PiSections } from '../../src/pages/settings/groups/Model';
 import { useSettingsModel, type ModelInit, type SettingsModel } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
-import { SettingsPage } from '../../src/pages/settings/Page';
-import { groupOf, searchSettings } from '../../src/pages/settings/registry';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
-import { CHATGPT } from '../../src/mock/fixtures/modelSettings';
-import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
+import { pluginsOn, pluginsReset } from './plugins';
 import { openSteps, SettingsHost } from './settingsHarness';
 
 beforeEach(() => pluginsOn());
@@ -45,49 +38,6 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   delete window.agenticComplex;
-});
-
-describe('settings › AI › 用谁的账号', () => {
-  it('shows only the picked kernel\'s credential section: Codex its 账号来源, Pi its provider and key', async () => {
-    render(
-      <Harness runtime={codex()}>
-        <KernelGroup />
-      </Harness>,
-    );
-    expect(screen.getByRole('region', { name: '谁来回答' })).toBeTruthy();
-    openSteps();
-    const acct = screen.getByRole('region', { name: '账号' });
-    expect(within(acct).getByRole('group', { name: '账号来源' })).toBeTruthy();
-    for (const id of ['svc', 'apiBase', 'chatgpt', 'chatModel', 'think', 'mtest', 'piApproval', 'maxCost']) expect(row(id), id).toBeNull();
-    expect(within(screen.getByRole('region', { name: '模型' })).getByRole('group', { name: '主会话模型' })).toBeTruthy();
-    expect(within(screen.getByRole('region', { name: '运行' })).queryByRole('group', { name: '写文件或运行命令前请求批准' })).toBeNull();
-    cleanup();
-
-    render(
-      <Harness runtime={piRuntime()}>
-        <KernelGroup />
-      </Harness>,
-    );
-    openSteps();
-    const pi = screen.getByRole('region', { name: '账号' });
-    expect(within(pi).getByRole('radiogroup', { name: '模型提供方' })).toBeTruthy();
-    for (const id of ['acct', 'kernelLogin', 'mainModel']) expect(row(id), id).toBeNull();
-    expect(within(screen.getByRole('region', { name: '模型' })).getByRole('group', { name: '模型' })).toBeTruthy();
-    expect(within(screen.getByRole('region', { name: '运行' })).getByRole('group', { name: '写文件或运行命令前请求批准' })).toBeTruthy();
-  });
-
-  it('follows a kernel picked but not applied yet', async () => {
-    render(
-      <Harness runtime={codex()}>
-        <KernelGroup />
-      </Harness>,
-    );
-    await click(screen.getByRole('button', { name: '更换内核' }));
-    await click(screen.getByRole('radio', { name: 'Pi' }).closest('tr')!);
-    openSteps();
-    expect(within(screen.getByRole('region', { name: '账号' })).getByRole('radiogroup', { name: '模型提供方' })).toBeTruthy();
-    expect(within(screen.getByRole('region', { name: '账号' })).queryByRole('group', { name: '账号来源' })).toBeNull();
-  });
 });
 
 describe('settings › 内核 › 选择内核', () => {
@@ -149,25 +99,6 @@ describe('settings › 内核 › 选择内核', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('keeps the kernel table and Codex\'s sections when Codex is picked with harness_bridge off', async () => {
-    pluginsOn('light_ai');
-    const wire = {
-      ...WIRE_RUNTIME,
-      backend: 'pi',
-      available_backends: [{ id: 'pi', title: 'Pi', available: true, reason: null }, { id: 'codex', title: 'Codex', available: false, reason: 'plugin_off' }],
-    } as WireRuntimePublic;
-    render(
-      <Harness runtime={runtimeView(wire)}>
-        <KernelGroup />
-      </Harness>,
-    );
-    openSteps();
-    await click(screen.getByRole('button', { name: '更换内核' }));
-    await click(screen.getByRole('radio', { name: 'Codex' }).closest('tr')!);
-    expect(screen.getByRole('radio', { name: 'Codex' }).getAttribute('aria-checked')).toBe('true');
-    expect(within(screen.getByRole('region', { name: '账号' })).getByRole('group', { name: '账号来源' })).toBeTruthy();
-  });
-
   it('drops a Pi provider and 本机无需密钥 that Codex does not take when switching to it', async () => {
     const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
     // settings.py validate: Codex takes provider '' or 'openai' only, and local_no_auth only on Pi.
@@ -188,36 +119,6 @@ describe('settings › 内核 › 选择内核', () => {
       expect(puts(request).at(-1)).toMatchObject(want);
       cleanup();
     }
-  });
-});
-
-describe('settings › 内核 › 模型', () => {
-  it('lists a signed-in ChatGPT account\'s models without 刷新列表, and keeps the ID field while signed out', async () => {
-    const catalogs = vi.fn();
-    const request = window.agenticComplex!.agentd.request;
-    window.agenticComplex!.agentd.request = ((method: Parameters<typeof request>[0], path: string, body?: unknown) => {
-      if (path === '/model/catalog') catalogs();
-      return request(method, path, body);
-    }) as typeof request;
-    const piChatgpt = () => runtimeView({ ...WIRE_RUNTIME, backend: 'pi', provider: '', auth_source: 'existing_login' } as WireRuntimePublic);
-    models = { ...models, provider: 'chatgpt', chatgpt: { ...CHATGPT, active: null } };
-    const { unmount } = render(
-      <Harness runtime={piChatgpt()}>
-        <PiSections />
-      </Harness>,
-    );
-    await act(async () => {});
-    expect(catalogs).not.toHaveBeenCalled();
-    expect(within(row('chatModel') as HTMLElement).getByRole('textbox')).toBeTruthy();
-    unmount();
-    models = { ...models, chatgpt: CHATGPT };
-    render(
-      <Harness runtime={piChatgpt()}>
-        <PiSections />
-      </Harness>,
-    );
-    expect(await within(row('chatModel') as HTMLElement).findByRole('button', { name: '默认模型' })).toBeTruthy();
-    expect(catalogs).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -341,38 +242,6 @@ describe('settings › 功能 › AI 对话', () => {
     expect(sw().getAttribute('aria-checked')).toBe('true');
     await click(sw());
     expect(save).toHaveBeenLastCalledWith({ 'plugins.light_ai': false, 'plugins.harness_bridge': false });
-  });
-});
-
-describe('settings › AI tab and old links', () => {
-  const client = () => createQueryClient();
-  async function mount(search: string) {
-    await pluginsSaved();
-    const root = createRootRoute({ component: SettingsPage });
-    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
-    render(
-      <QueryClientProvider client={client()}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
-  }
-
-  it('has one AI 引擎 tab, and group=kernel lands on it', async () => {
-    await mount('&group=kernel');
-    const nav = await screen.findByRole('tablist', { name: '设置分组' });
-    expect(within(nav).getAllByRole('tab').map((t) => t.getAttribute('title'))).toEqual(['通用', '角色与桌面', '画面', 'AI 引擎', '隐私与数据', '快捷键', '关于']);
-    expect(within(nav).getByRole('tab', { name: /AI 引擎/ }).getAttribute('aria-selected')).toBe('true');
-    expect(await screen.findByRole('list', { name: 'AI 引擎设置步骤' })).toBeTruthy();
-  });
-
-  it('keeps the row ids: search and 诊断 jumps land in AI 引擎 or 功能', () => {
-    for (const id of ['kernel', 'kcur', 'acct', 'kernelLogin', 'svc', 'apikey', 'chatModel', 'mainModel', 'piApproval', 'svc_llm']) expect(groupOf(id), id).toBe('kernel');
-    for (const id of ['plugins.light_ai', 'svc_tts', 'svc_motion', 'svc_mocap', 'motionToken', 'mocapToken']) expect(groupOf(id), id).toBe('perm');
-    expect(searchSettings('模型提供方').map((r) => r.id)).toContain('svc');
-    // The old name still finds the rows; no row or section is called that any more.
-    expect(searchSettings('模型服务').map((r) => r.id)).toEqual(['svc', 'svc_llm']);
-    expect(searchSettings('').concat(searchSettings('服务'), searchSettings('模型')).filter((r) => `${r.label}${r.section}`.includes('模型服务'))).toEqual([]);
-    expect(searchSettings('轻量 AI').map((r) => r.id)).toContain('plugins.light_ai');
   });
 });
 

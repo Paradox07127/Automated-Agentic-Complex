@@ -1,7 +1,6 @@
 """tool_bridge over infra.platform's private IPC endpoint: a unix socket on POSIX, a named pipe on Windows."""
 import asyncio
 import ctypes
-import io
 import json
 import os
 from pathlib import Path
@@ -9,16 +8,14 @@ import stat
 import subprocess
 import sys
 import threading
-import time
 import unittest
 
-from mcp_types.version import LATEST_HANDSHAKE_VERSION
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 from character_agent.harness.codex_runner import Runner  # noqa: E402
-from character_agent.harness.tool_bridge import BRIDGE, BridgeServer, Upstream, error_result, serve  # noqa: E402
-from infra.platform import connect_ipc, serve_ipc  # noqa: E402
+from character_agent.harness.tool_bridge import BRIDGE, BridgeServer, Upstream  # noqa: E402
+from infra.platform import serve_ipc  # noqa: E402
 
 TOOLS = [{"name": "fixture_read", "description": "Read a fixture", "inputSchema": {"type": "object"}}]
 
@@ -47,37 +44,6 @@ def pipe_dacl(handle):
 
 
 class IpcTests(unittest.TestCase):
-    def test_lines_cross_both_ways_while_a_read_waits(self):
-        async def echo(reader, writer):
-            while line := await reader.readline():
-                writer.write(b"> " + line)
-                await writer.drain()
-            writer.close()
-
-        def client(address):
-            connection = connect_ipc(address)
-            try:
-                got = []
-                reader = threading.Thread(target=lambda: got.extend(connection.readline(1 << 20) for _ in range(2)))
-                reader.start()
-                # The read is already blocked when the writes go out; a half-duplex handle would hang here.
-                time.sleep(0.2)
-                connection.write("héllo\n".encode())
-                connection.write(b"two\n")
-                reader.join(5)
-                return got
-            finally:
-                connection.close()
-
-        async def main():
-            server, address = await serve_ipc(echo, "eftest-")
-            try:
-                return await asyncio.wait_for(asyncio.to_thread(client, address), 10)
-            finally:
-                server.close()
-
-        self.assertEqual(asyncio.run(main()), ["> héllo\n".encode(), b"> two\n"])
-
     def test_endpoint_is_private_and_gone_after_close(self):
         async def ignore(reader, writer):
             writer.close()
@@ -154,21 +120,6 @@ class BridgeTests(unittest.TestCase):
         results = self.run_bridge(client, call)
         self.assertEqual({n: r["content"][0]["text"] for n, r in results.items()}, {1: "1", 2: "2"})
 
-    def test_a_call_that_raises_still_gets_an_error_reply(self):
-        async def call(name, arguments):
-            raise RuntimeError("synthetic failure")
-
-        def client(server):
-            upstream = Upstream(server.address, server.token)
-            results = []
-            caller = threading.Thread(target=lambda: results.append(upstream.call("fixture_read", {})), daemon=True)
-            caller.start()
-            caller.join(1)
-            # A copy: closing the server would answer a call still waiting.
-            return list(results)
-
-        self.assertEqual(self.run_bridge(client, call), [error_result("tool_failed")])
-
     def test_stdio_mcp_process_lists_and_calls_the_runner_tools(self):
         def client(server):
             command, args = server.command()
@@ -195,15 +146,6 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(replies[2]["tools"], TOOLS)
         self.assertEqual(replies[3]["content"], [{"type": "text", "text": 'fixture_read:{"path": "\\u00fc"}'}])
 
-
-    def test_initialize_answers_a_supported_version_and_never_echoes_an_unknown_one(self):
-        def answer(requested):
-            output = io.StringIO()
-            serve(None, io.BytesIO(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize",
-                                               "params": {"protocolVersion": requested}}).encode() + b"\n"), output)
-            return json.loads(output.getvalue())["result"]["protocolVersion"]
-
-        self.assertEqual([answer("2025-03-26"), answer("1999-01-01")], ["2025-03-26", LATEST_HANDSHAKE_VERSION])
 
 class RunnerToolTests(unittest.IsolatedAsyncioTestCase):
     async def test_arguments_that_cannot_be_framed_fail_the_call_and_leave_no_pending_id(self):

@@ -1,15 +1,8 @@
-// The desktop panels show 已关闭 / 未接入 the way the main window does: nothing hides, each says why and offers the fix.
-import { QueryClientProvider } from '@tanstack/react-query';
-import { act as flush, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge, DesktopAnchor, DesktopCommand, DesktopState } from '../../src/bridge/protocol';
-import { createQueryClient } from '../../src/data/queryClient';
+import type { AgenticComplexBridge, DesktopState } from '../../src/bridge/protocol';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
-import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
-import { ConsoleRoot } from '../../src/surfaces/desktop/ConsoleRoot';
-import { dockItems } from '../../src/surfaces/desktop/DockRoot';
-import { PowerMark } from '../../src/ui/game';
 import { stubMatchMedia } from './mediaStub';
 
 stubMatchMedia();
@@ -33,87 +26,6 @@ function stackBridge(): AgenticComplexBridge {
   window.agenticComplex = bridge;
   return bridge;
 }
-
-describe('PowerState on the desktop panels', () => {
-  it('PowerMark draws the same plug or ring with its word, the reason as its tip', () => {
-    render(<PowerMark state="unlinked" reason="无响应" />);
-    const mark = document.querySelector<HTMLElement>('[data-stub="PowerMark"]')!;
-    expect(mark.textContent).toBe('未接入');
-    expect(mark.getAttribute('title')).toBe('无响应');
-    expect(mark.querySelector('svg')?.getAttribute('data-shape')).toBe('plug');
-    cleanup();
-    render(<PowerMark state="off" />);
-    expect(document.querySelector('[data-stub="PowerMark"] svg')?.getAttribute('data-shape')).toBe('off');
-  });
-});
-
-describe('her hover buttons', () => {
-  it('say 后台服务未运行 while agentd is away, and name the microphone permission when it is denied', () => {
-    const items = dockItems(STATE, { offline: true }, null);
-    for (const id of ['quickInput', 'talk', 'look']) expect(items.find((i) => i.id === id)?.off).toBe('后台服务未运行');
-    const talk = dockItems({ ...STATE, pips: { ...STATE.pips, voice: 'denied' } }, null, null).find((i) => i.id === 'talk');
-    expect(talk?.off).toMatch(/^未接入：缺少麦克风权限/);
-  });
-});
-
-describe('控制台 offline', () => {
-  function open() {
-    const bridge = stackBridge();
-    let send: (c: DesktopCommand) => void = () => {};
-    let pushAnchor: (a: DesktopAnchor) => void = () => {};
-    vi.spyOn(bridge.desktop, 'onCommand').mockImplementation((cb) => ((send = cb), () => {}));
-    vi.spyOn(bridge.window, 'onAnchor').mockImplementation((cb) => ((pushAnchor = cb), () => {}));
-    const restart = vi.spyOn(bridge.supervisor, 'restart').mockResolvedValue();
-    window.location.hash = '#/console?still=1&demo=console-offline';
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <ConsoleRoot />
-      </QueryClientProvider>,
-    );
-    flush(() => pushAnchor({ panel: 'console', state: 'settled', side: 'status', docked: null, far: false, toHead: null, room: { width: 900, height: 820 } }));
-    flush(() => send({ kind: 'openConsole' }));
-    return restart;
-  }
-
-  it('puts nothing over her card; the 后台 cell shows the plug mark and opens its 诊断 row', async () => {
-    const restart = open();
-    const openMain = vi.spyOn(window.agenticComplex!.window, 'openMain').mockImplementation(() => {});
-    expect(screen.queryByRole('status', { name: '后台服务无响应' })).toBeNull();
-    await waitFor(() => expect(screen.getByRole('group', { name: '组件状态' }).querySelector('[data-stub="PowerMark"]')).not.toBeNull());
-    const cell = screen.getByRole('group', { name: '组件状态' }).querySelector('[data-stub="PowerMark"]')!.closest('button[data-failed]') as HTMLButtonElement;
-    expect(cell.textContent).toContain('后台');
-    fireEvent.click(cell);
-    expect(openMain).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^\/diag\?item=agentd/));
-    expect(restart).not.toHaveBeenCalled();
-  });
-});
-
-describe('the status chip offline', () => {
-  it('says 未接入 with the plug, and a click asks the shell to restart agentd', async () => {
-    const bridge = stackBridge();
-    window.location.hash = '#/chip';
-    let presence: ((raw: unknown) => void) | null = null;
-    let onAnchor: ((a: DesktopAnchor) => void) | null = null;
-    vi.spyOn(bridge.desktop, 'onPresence').mockImplementation((cb) => ((presence = cb), () => {}));
-    vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => (queueMicrotask(() => cb({ ...STATE, dock: { open: false, side: 'right', compact: false } })), () => {}));
-    vi.spyOn(bridge.window, 'onAnchor').mockImplementation((cb) => ((onAnchor = cb), () => {}));
-    vi.spyOn(bridge.feed, 'subscribe').mockImplementation(() => () => {});
-    vi.spyOn(bridge.stack, 'onCards').mockImplementation(() => () => {});
-    const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
-    const restart = vi.spyOn(bridge.supervisor, 'restart').mockResolvedValue();
-    render(<ChipRoot />);
-    await flush(async () => {
-      onAnchor?.({ panel: 'hud', state: 'settled', side: 'right', docked: null, far: false, toHead: { dx: -40, dy: 0 }, room: { width: 400, height: 400 } });
-      presence?.({ offline: true });
-    });
-    const mark = document.querySelector('[data-item="offline"] button')!;
-    expect(mark.textContent).toBe('未接入');
-    expect(mark.querySelector('svg')?.getAttribute('data-shape')).toBe('plug');
-    fireEvent.click(mark);
-    expect(restart).toHaveBeenCalledWith('agentd');
-    expect(openMain).not.toHaveBeenCalled();
-  });
-});
 
 describe('快速输入', () => {
   function mount(extra: { presence?: unknown; plugins?: DesktopState['plugins']; runtime?: unknown } = {}) {

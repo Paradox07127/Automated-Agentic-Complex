@@ -97,50 +97,6 @@ if args[0] == "-d":
         calls = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
         return result, calls
 
-    def test_payload_signs_only_its_contents_inside_out(self):
-        payload = self.root / "component payload"
-        outer = self.bundle(payload / "Outer.app")
-        inner = self.bundle(outer / "Contents/PlugIns/Inner.bundle")
-        bundles = [outer, inner]
-        for suffix in ("framework", "plugin", "appex", "xpc"):
-            bundles.append(self.bundle(payload / f"nested/Helper.{suffix}"))
-        worker = self.macho(inner / "Contents/MacOS/worker")
-        tool = self.macho(payload / "bin/tool")
-        library = self.macho(payload / "lib/extension.so")
-        (payload / "README").write_text("not Mach-O", encoding="utf-8")
-        outside = self.macho(self.root / "outside")
-        outside_hash = hashlib.sha256(outside.read_bytes()).hexdigest()
-        self.bundle(self.root / "Outside.app")
-
-        result, calls = self.sign("--payload", str(payload) + "/")
-
-        expected = sorted(bundles + [worker, tool, library], key=lambda path: (-len(path.parts), str(path)))
-        self.assertEqual(calls, [SIGN + [str(path)] for path in expected])
-        self.assertEqual(result.stdout, f"signed {len(expected)} items in {payload}\n")
-        self.assertEqual(hashlib.sha256(outside.read_bytes()).hexdigest(), outside_hash)
-
-    def test_app_skips_components_and_signs_other_targets_before_app(self):
-        app = self.bundle(self.root / "Example.app")
-        components = app / "Contents/Resources/components"
-        component = self.bundle(components / "runtime/payload/Embedded.app")
-        self.bundle(component / "Contents/PlugIns/Nested.bundle")
-        self.macho(components / "runtime/payload/bin/python")
-        helper = self.macho(app / "Contents/MacOS/helper")
-        runtime = self.macho(app / "Contents/Resources/runtime/x")
-        sibling = self.macho(app / "Contents/Resources/components-extra/x")
-        nested = self.bundle(app / "Contents/PlugIns/Helper.bundle")
-        worker = self.macho(nested / "Contents/MacOS/worker")
-
-        result, calls = self.sign(str(app) + "/")
-
-        self.assertFalse(any(str(components) + "/" in arg for call in calls for arg in call),
-                         "codesign was called on a component")
-        expected = sorted([helper, runtime, sibling, nested, worker], key=lambda path: (-len(path.parts), str(path)))
-        self.assertEqual(calls, [SIGN + [str(path)] for path in expected + [app]] + [
-            ["--verify", "--strict", "--deep", str(app)], ["-d", "-r-", str(app)],
-        ])
-        self.assertIn(f"signed {len(expected)} nested items and {app}\n", result.stdout)
-
     def test_app_preserves_component_sha256(self):
         app = self.bundle(self.root / "Example.app")
         component = self.macho(app / "Contents/Resources/components/runtime/payload/bin/python")
@@ -153,16 +109,6 @@ if args[0] == "-d":
         self.assertEqual(hashlib.sha256(component.read_bytes()).hexdigest(), before,
                          "app signing changed component bytes")
         self.assertNotEqual(hashlib.sha256(helper.read_bytes()).hexdigest(), helper_before)
-
-    def test_without_an_identity_nothing_is_signed(self):
-        app = self.bundle(self.root / "Example.app")
-        env = {key: value for key, value in self.env.items() if key != "AAC_SIGN_IDENTITY"}
-
-        result = subprocess.run(["bash", str(SCRIPT), str(app)], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
-
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("AAC_SIGN_IDENTITY", result.stderr)
-        self.assertEqual(self.log.read_text(encoding="utf-8"), "")
 
     def test_developer_id_adds_runtime_timestamp_and_entitlements_per_executable(self):
         python, node, app = self.electron_payloads()

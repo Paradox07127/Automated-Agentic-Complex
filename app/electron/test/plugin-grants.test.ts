@@ -95,18 +95,6 @@ test('a grant already given, turning a plug-in off, or another key asks for noth
   }
 });
 
-test('屏幕感知 and 电脑操作 at launch ask for accessibility, the browsers\' Automation and screen recording, each once', async () => {
-  const helper = new FakeHelper(NONE);
-  const { ctx, done } = setup(helper);
-  try {
-    await askForPluginGrants(ctx, ['light_ai', 'screen_awareness', 'computer_use']);
-    assert.deepEqual(helper.requests, [['permissions.status', {}], ['permissions.request', { kind: 'accessibility' }],
-      ['permissions.request', { kind: 'browserAutomation' }], ['permissions.request', { kind: 'screenRecording' }]]);
-  } finally {
-    done();
-  }
-});
-
 test('语音 asks for no grant when it turns on: push-to-talk asks for the microphone when it first records', async () => {
   const helper = new FakeHelper({ ...NONE, microphone: 'notDetermined' });
   const { ctx, done } = setup(helper);

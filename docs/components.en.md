@@ -50,7 +50,7 @@ The commands below can run without other release components installed. `<python>
 
 | Component | Run independently | When a peer is absent | Gate suite |
 |---|---|---|---|
-| `host` | `app/electron/test/e2e-headless.test.ts` starts the main process's supervision, agentd from the checkout, a simulated renderer (fixtures in `app/Tests/Fixtures/HeadlessE2E`), and fake TTS without windows. It covers missing agentd and missing renderer. After `npm --prefix app/electron run build`, run `AAC_ELECTRON_E2E=1 node --test test/e2e-headless.test.ts` in `app/electron`. Tests skip unless `AAC_ELECTRON_E2E=1` is set. | The missing subprocess is marked failed. Other subprocesses continue. | `electron-e2e` |
+| `host` | Prepare [Electron](development.en.md) and run `npm --prefix app/electron run build`. In `app/electron`, run `AAC_ELECTRON_E2E=1 node test/count.mjs ELECTRON-E2E test/e2e-headless.test.ts`. The shell supervises this checkout’s agentd and a simulated renderer with no window. | Check process recovery, approval responses and shutdown order. | `electron-e2e` |
 | `renderer` | `Agentic Complex.app/Contents/MacOS/AgenticComplexMetalAvatar --describe` prints supported interface versions. Omitting `--agentic-complex-host-socket` runs the renderer independently of Companion. | If agentd is unavailable it reports `configuration_unavailable`, retries periodically, and continues showing the character. | — |
 | `web-ui` | Run `npm --prefix web run dev` and open `/main.html#/overview`. The fake bridge supplies host and agentd responses. | — | `web-unit`, `web-visual` |
 | `runtime.python` | `<python> -c 'import sys; print(sys.version)'` | — | Release `artifact_smoke.py` |
@@ -58,7 +58,7 @@ The commands below can run without other release components installed. `<python>
 | `characters.<id>` | `<python> <agentd>/agentd/character_tool.py validate <character-package-dir>` | — | `agentd-unit` (`test_character_library.py`) |
 | Browser extension (separate from the release) | `node --test agent/browser/extension/test_*.mjs` | The native host runs and reports that agentd is unavailable. | `browser-unit` |
 
-Components exchange data through their defined interfaces. The `cross-paths` gate (`python3 -I tools/qa/check_paths.py --components`) checks shipping sources for direct paths into other components. `protocol/cross-paths.json` lists permitted exceptions and known cases to fix.
+Components exchange data through their interfaces. Check each entry point in the table, then verify that the app starts and loads the components it needs.
 
 ## 5. Downloadable components
 

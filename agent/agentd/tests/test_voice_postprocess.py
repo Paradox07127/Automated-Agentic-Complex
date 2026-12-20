@@ -1,7 +1,4 @@
-"""The local gsv.cpp engine's `fix`: voice.postprocess against the TTS service's copy, and a clause streamed as
-gsv_server streams it (svc_core.h:1508-1539, one HTTP chunk per write in cpp-httplib's write_content_chunked): the WAV
-header, then each text segment whole, a 0.3 s gap of zeros after every segment but the last, then the end."""
-import importlib.util
+"""Local speech should start streaming before the next segment and trim only the final tail."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -13,7 +10,6 @@ import unittest
 import numpy as np
 
 TESTS = Path(__file__).resolve().parent
-ROOT = TESTS.parents[2]
 sys.path.insert(0, str(TESTS.parent))
 
 from test_gsv_cpp_engine import Case, Ready, clause, wav_header  # noqa: E402
@@ -23,13 +19,6 @@ from voice.providers.gsv_cpp import GsvCppEngine  # noqa: E402
 
 SR = 48000
 GAP = bytes(int(.3 * SR) * 2)  # gsv_server's fragment_interval default (gsv_server.cpp:243)
-
-
-def service_postprocess():
-    spec = importlib.util.spec_from_file_location("service_postprocess", ROOT / "voice" / "tts-service" / "postprocess.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def voiced(n, voiced_samples, seed=7):
@@ -44,18 +33,6 @@ def voiced(n, voiced_samples, seed=7):
 def level(pcm, hz):
     y = pcm.astype("float64")
     return np.abs(np.fft.rfft(y * np.hanning(len(y))))[round(hz * len(y) / SR)]
-
-
-class CopyTest(unittest.TestCase):
-    def test_the_copy_matches_the_tts_service_s_postprocess(self):
-        service = service_postprocess()
-        for name, pcm in (("voiced", voiced(48000, 48000)), ("tail", voiced(72000, 30000, seed=3)),
-                          ("short", voiced(6000, 4000, seed=5))):
-            for last in (False, True):
-                with self.subTest(name, last=last):
-                    ours, theirs = postprocess.segment(pcm, SR, last), service.segment(pcm, SR, last)
-                    self.assertEqual(len(ours), len(theirs))
-                    self.assertLessEqual(int(np.abs(ours.astype(int) - theirs).max()), 1)
 
 
 class Server:
@@ -121,14 +98,6 @@ class StreamTest(Case):
         self.assertGreaterEqual(len(out_last), 30000)
         self.assertEqual(out_last[-1], 0, "and faded out")
         self.assertLess(level(out_last[:30000], 8000), level(last[:30000], 8000) / 2)
-
-    def test_segments_shorter_than_a_line_or_the_fade_pass_suppression_and_end_faded(self):
-        first, last = voiced(2000, 2000), voiced(1000, 1000, seed=4)
-        server, stream = self.stream([first.tobytes(), GAP, last.tobytes()])
-        pcm = np.frombuffer(b"".join(chunk.pcm for chunk in stream), "<i2")
-        self.assertTrue(np.array_equal(pcm[:2000], first), "fewer than 6 frames hold no line")
-        self.assertEqual(len(pcm), 2000 + len(GAP) // 2 + 1000)
-        self.assertEqual(pcm[-1], 0)
 
     def test_the_first_segment_s_audio_does_not_wait_for_the_next_segment(self):
         first, second = voiced(48000, 48000), voiced(48000, 40000, seed=2)

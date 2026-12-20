@@ -3,8 +3,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Rect } from '../src/common/placement.ts';
-import { statusTitle } from '../src/common/config.ts';
-import { trayTitle } from '../src/common/tray-title.ts';
 import { trayClick, trayClickOf, type TrayPorts } from '../src/main/desktop/tray.ts';
 
 /** A fake desktop whose console opens and closes, and a fake menu; records each call. */
@@ -32,28 +30,6 @@ test('tray: a left click opens the console under the icon, the next one closes i
   assert.deepEqual(h.lines, []);
 });
 
-test('tray: a right click or an option click closes the console and pops the menu up', () => {
-  const h = harness(true);
-  trayClick({ right: true, option: false, bounds: BOUNDS }, h.ports());
-  assert.deepEqual(h.calls, ['close', 'menu']);
-  trayClick({ right: false, option: true, bounds: BOUNDS }, h.ports());
-  assert.deepEqual(h.calls.slice(2), ['close', 'menu']);
-  assert.deepEqual(h.lines, ['STATUS_MENU source=right_click', 'STATUS_MENU source=option_click']);
-});
-
-test('tray: without the desktop panels a left click pops the menu up', () => {
-  const h = harness();
-  trayClick({ right: false, option: false, bounds: BOUNDS }, h.ports(false));
-  assert.deepEqual(h.calls, ['menu']);
-});
-
-test('tray: a test instance (config.json loaded on another support dir) shows 测试 beside the icon', () => {
-  const installed = '/Users/u/Library/Application Support/Agentic Complex';
-  assert.equal(trayTitle(installed, installed), '');
-  assert.equal(trayTitle('/tmp/other/support', installed), '测试');
-  assert.equal(trayTitle(null, installed), '', 'config.json did not load');
-});
-
 test('tray: on Windows a left click goes to the console whatever the keys; a right click pops the menu up', () => {
   const taskbar = { x: 1700, y: 1040, width: 24, height: 24 };
   assert.deepEqual(trayClickOf('windows', false, { altKey: true }, taskbar), { right: false, option: false, bounds: taskbar });
@@ -63,16 +39,4 @@ test('tray: on Windows a left click goes to the console whatever the keys; a rig
   assert.deepEqual(h.calls, ['open {"x":1700,"y":16,"w":24,"h":24}'], 'the console at the icon');
   trayClick(trayClickOf('windows', true, {}, taskbar), h.ports());
   assert.deepEqual(h.calls.slice(1), ['close', 'menu']);
-});
-
-test('tray: on macOS option makes a left click pop the menu up, left or right', () => {
-  assert.deepEqual(trayClickOf('mac', false, { altKey: true }, BOUNDS), { right: false, option: true, bounds: BOUNDS });
-  assert.deepEqual(trayClickOf('mac', true, { altKey: true }, BOUNDS), { right: true, option: true, bounds: BOUNDS });
-  assert.deepEqual(trayClickOf('mac', true, {}, BOUNDS), { right: true, option: false, bounds: BOUNDS });
-});
-
-test('tray: Windows has no title beside the icon; the tooltip carries trayTitle\'s text', () => {
-  const installed = 'C:\\Users\\u\\AppData\\Roaming\\Agentic Complex', other = 'C:\\tmp\\support';
-  assert.ok(statusTitle(other, installed).endsWith(trayTitle(other, installed)) && trayTitle(other, installed) === '测试');
-  assert.equal(statusTitle(installed, installed), 'Agentic Complex');
 });

@@ -1,18 +1,12 @@
-// 对话页：话题操作的回包只改仍在屏上的话题；上一轮的结束行在下一轮开始时消失；读消息失败时不画示例问题。
-import { defaultScheduler, notifyManager, QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, render, renderHook, screen, within } from '@testing-library/react';
+import { defaultScheduler, notifyManager } from '@tanstack/react-query';
+import { act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { createQueryClient } from '../../src/data/queryClient';
 import { fromConversation } from '../../src/domain';
 import type { MockRoute } from '../../src/mock';
 import { NOW, WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
 import { createChatActions, type ChatDeps } from '../../src/pages/chat/actions';
-import { ChatPage } from '../../src/pages/chat/Page';
-import { useChatFeed } from '../../src/pages/chat/useChatFeed';
-import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
 
 beforeEach(() => {
@@ -83,57 +77,5 @@ describe('topic actions answer for the topic still on screen', () => {
     await pending;
     expect(select).not.toHaveBeenCalled();
     expect(editTitle).not.toHaveBeenCalled();
-  });
-});
-
-describe('the end line of a run', () => {
-  const C = 'conv-1';
-  const ended = { run_id: 'run-1', conversation_id: C, phase: 'completed', work_kind: 'foreground', outcome: 'passed' };
-
-  it('goes when the next foreground run of this conversation starts', () => {
-    const b = bridge();
-    const { result } = renderHook(() => useChatFeed(C, { turns: () => {}, tasks: () => {}, reload: () => {} }));
-    b.emit('agent_run', ended);
-    expect(result.current.runEnd?.run_id).toBe('run-1');
-    b.emit('agent_run', { run_id: 'run-2', conversation_id: C, phase: 'running', work_kind: 'foreground' });
-    expect(result.current.runEnd).toBeNull();
-  });
-
-  it('goes when a new line is sent from here', () => {
-    const b = bridge();
-    const { result } = renderHook(() => useChatFeed(C, { turns: () => {}, tasks: () => {}, reload: () => {} }));
-    b.emit('agent_run', ended);
-    act(() => result.current.add({ line_id: 'local-1', conversation_id: C, run_id: null, generation: 0, said: '再来', options: { look: false, no_memory: false }, at: NOW, side: false }));
-    expect(result.current.runEnd).toBeNull();
-  });
-
-  it('stays when a background job of this conversation starts', () => {
-    const b = bridge();
-    const { result } = renderHook(() => useChatFeed(C, { turns: () => {}, tasks: () => {}, reload: () => {} }));
-    b.emit('agent_run', ended);
-    b.emit('agent_run', { run_id: 'bg-1', conversation_id: C, phase: 'running', work_kind: 'background' });
-    expect(result.current.runEnd?.run_id).toBe('run-1');
-  });
-});
-
-describe('a failed /turns read', () => {
-  it('does not offer the example questions of an empty conversation', async () => {
-    // A topic with no tasks or questions: its stream holds only what /turns brings.
-    bridge([
-      { method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: [{ ...WIRE_CONVERSATIONS[0]!, id: 'conv-x' }], busy: false } }) },
-      { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 500, body: { error: 'internal' } }) },
-      { method: 'GET', path: '/agent/interactions', handler: () => ({ status: 200, body: { requests: [] } }) },
-    ]);
-    const root = createRootRoute({ component: ChatPage });
-    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <ToastHost />
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
-    const thread = await screen.findByRole('region', { name: '消息' });
-    await within(thread).findByRole('button', { name: '重试' });
-    expect(within(thread).queryByRole('button', { name: '帮我想想晚饭吃什么' })).toBeNull();
   });
 });

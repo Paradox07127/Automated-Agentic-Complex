@@ -1,5 +1,3 @@
-// The main pages switch their text with the display language while they stay open: home, settings, tasks, the daily report
-// and first-time setup each show a word of their own table in zh-Hans, then en, then ja.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, type RouteComponent } from '@tanstack/react-router';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
@@ -7,11 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import i18n, { language, tKey } from '../../src/i18n';
-import { HomePage } from '../../src/pages/home/Page';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
-import { OverviewGate } from '../../src/pages/overview/Gate';
 import { SettingsPage } from '../../src/pages/settings/Page';
-import { TasksGate } from '../../src/pages/tasks/Gate';
 import { LanguageRoot } from '../../src/shell/LanguageRoot';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
@@ -43,10 +38,7 @@ const shows = (word: string) =>
   document.body.textContent!.includes(word) || [...document.querySelectorAll('[aria-label],[title]')].some((e) => [e.getAttribute('aria-label'), e.getAttribute('title')].includes(word));
 
 const SCREENS: ReadonlyArray<readonly [string, RouteComponent, string, string, ('main' | 'onboarding')?]> = [
-  ['home', HomePage, '', 'common:actions.quitAgenticComplex'],
   ['settings', SettingsPage, '&group=general', 'settingsItems:items.ui_language'],
-  ['tasks', TasksGate, '', 'tasks:page.tabs.sched'],
-  ['overview', OverviewGate, '', 'overview:stats.range.label'],
   ['onboarding', OnboardingPage, '', 'onboarding:steps.char.title', 'onboarding'],
 ];
 

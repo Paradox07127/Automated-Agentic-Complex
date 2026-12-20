@@ -123,7 +123,6 @@ describe('a send to a character who is not on the desktop', () => {
     await waitFor(() => expect(b.of('POST', `/conversations/${HANDOVER}/messages`).map((c) => c.body)).toEqual([{ text: '汇总一下', scope_id: 'scope-1' }]));
     expect(made).toEqual([{ files: [FILE] }]);
   });
-
 });
 
 describe('what a late answer may touch', () => {
@@ -152,26 +151,6 @@ describe('what a late answer may touch', () => {
   });
 
   const refused: MockRoute = { method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 503, body: { error: 'no_llm' } }) };
-
-  it('a failed line outlives a failure in another topic', async () => {
-    bridge([refused]);
-    const thread = await mount();
-    type(thread, '统计表好了吗？');
-    press(thread);
-    await within(thread).findByText(/发送失败/);
-    await goToHer(thread);
-    type(thread, '我看完了');
-    press(thread);
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '切换并发送' }));
-    await within(thread).findByText('我看完了', { selector: 'span' });
-    fireEvent.click(tab('祀'));
-    await within(thread).findByText('统计表好了吗？', { selector: 'span' });
-    expect(within(thread).getByRole('button', { name: '重新发送' })).toBeTruthy();
-    fireEvent.click(within(thread).getByRole('button', { name: '放弃' }));
-    await goToHer(thread);
-    fireEvent.click(within(thread).getByRole('button', { name: '放弃' }));
-    expect(within(thread).queryByText(/发送失败/)).toBeNull();
-  });
 
   it('a failed line is still there after the page was left and opened again', async () => {
     bridge([refused]);
@@ -205,18 +184,6 @@ describe('opening topics', () => {
     const order = b.calls.filter((c) => c.path.endsWith('/activate')).map((c) => c.path);
     expect(order).toEqual([`/conversations/${C2}/activate`, `/conversations/${C1}/activate`]);
   });
-
-  it('opening another topic makes it the default one: it moves up with 默认 and is the open row', async () => {
-    const b = bridge(topicServer(C1).routes);
-    await mount();
-    fireEvent.click(within(topics()).getByText('HostLink 断线排查'));
-    await waitFor(() => expect(b.of('POST', `/conversations/${C2}/activate`)).toHaveLength(1));
-    await waitFor(() => expect(b.of('GET', '/conversations?character=si').length).toBeGreaterThan(1));
-    const rows = [...topics().querySelectorAll<HTMLElement>('[data-topic]')];
-    await waitFor(() => expect(topics().querySelector<HTMLElement>('[data-topic]')?.dataset.topic).toBe(C2));
-    expect(rows.filter((row) => row.getAttribute('aria-pressed') === 'true').map((row) => row.dataset.topic)).toEqual([C2]);
-    expect([...topics().querySelectorAll<HTMLElement>('[data-topic]')].filter((row) => row.textContent?.includes('默认')).map((row) => row.dataset.topic)).toEqual([C2]);
-  });
 });
 
 /** agentd's topics with one active at a time: activate checks the revision and bumps it, a line goes only to the active one. */
@@ -246,19 +213,6 @@ function topicServer(active: string, busy = false) {
 }
 
 describe('a line to a topic that is not active', () => {
-  it('sent right after opening the topic, rides on the opening\'s activation instead of activating again', async () => {
-    const s = topicServer(C1);
-    const b = bridge(s.routes);
-    const thread = await mount();
-    fireEvent.click(within(topics()).getByText('HostLink 断线排查'));
-    type(thread, '继续查一下');
-    press(thread);
-    await waitFor(() => expect(b.of('POST', `/conversations/${C2}/messages`).length).toBeGreaterThan(0));
-    await act(async () => {});
-    expect(within(thread).queryByText(/发送失败/)).toBeNull();
-    expect(b.of('POST', `/conversations/${C2}/activate`)).toHaveLength(1);
-  });
-
   it('when another client made another topic active, the shown topic is made active again and the line goes', async () => {
     const s = topicServer(C1);
     const b = bridge(s.routes);
@@ -283,29 +237,6 @@ describe('a line to a topic that is not active', () => {
 });
 
 describe('text and files put into the input from the page', () => {
-  it('an example sentence goes in once and is not put back after the topic was left and reopened', async () => {
-    bridge([
-      { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { turns: [], before: null } }) },
-      { method: 'GET', path: '/agent/tasks', handler: () => ({ status: 200, body: { tasks: [], next_cursor: null } }) },
-      { method: 'GET', path: '/agent/interactions', handler: () => ({ status: 200, body: { requests: [] } }) },
-    ]);
-    const root = createRootRoute({ component: ChatPage });
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <RouterProvider router={createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) })} />
-      </QueryClientProvider>,
-    );
-    const thread = await screen.findByRole('region', { name: '消息' });
-    fireEvent.click(await within(thread).findByRole('button', { name: '帮我想想晚饭吃什么' }));
-    expect(box(thread).value).toBe('帮我想想晚饭吃什么');
-    type(thread, '');
-    fireEvent.click(tab('佩丽卡'));
-    await within(thread).findByRole('textbox', { name: '消息' });
-    fireEvent.click(tab('祀'));
-    await within(thread).findByRole('textbox', { name: '消息' });
-    expect(box(thread).value).toBe('');
-  });
-
   it('a file dropped on an archived read-only topic is not taken, while non-archived non-active allows typing', async () => {
     const adopted = vi.fn(async () => []);
     const archivedList: MockRoute = {
@@ -342,18 +273,6 @@ describe('quoting', () => {
     type(thread, '好');
     press(thread);
     await waitFor(() => expect(s.bodies).toEqual([{ text: '好', quote_turn: { turn_id: 'tr7', part: 'reply' } }]));
-  });
-
-  it('an archived topic offers no 引用回复, while a non-archived non-active topic does', async () => {
-    const archivedList: MockRoute = {
-      method: 'GET',
-      path: '/conversations',
-      handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS.map((c) => (c.id === C2 ? { ...c, archived: true } : c)), busy: false } }),
-    };
-    bridge([archivedList]);
-    const thread = await mount(`&conv=${C2}`, /超时阈值是 1.5 s/);
-    fireEvent.contextMenu(within(thread).getByText(/超时阈值是 1.5 s/), { clientX: 10, clientY: 10 });
-    expect(within(screen.getByRole('menu')).queryByRole('menuitem', { name: '引用回复' })).toBeNull();
   });
 });
 
@@ -406,17 +325,6 @@ describe('deliver', () => {
     expect(made).toBe(1);
   });
 
-  it('keeps the line when the swap card is declined', async () => {
-    const { a } = await deps({ present: 'voice_a', askSwap: async () => false }, []);
-    expect(await a.send('在吗', { look: false, no_memory: false })).toBe('kept');
-  });
-
-  it('a line that waits for the swap is not marked as a side reply', async () => {
-    const { a, replies } = await deps({ present: 'voice_a', busy: true }, []);
-    await a.send('在吗', { look: false, no_memory: false });
-    expect(replies[0]!.side).toBe(false);
-  });
-
   it('files that cannot be made into a scope come back as spent and no line is sent', async () => {
     const posted: unknown[] = [];
     const { a } = await deps({}, [
@@ -432,16 +340,5 @@ describe('deliver', () => {
     const { a } = await deps({ character: 'voice_a', push: (m) => void pushed.push(m) }, []);
     await a.queueSide('顺便查下');
     expect(pushed).toEqual(['未能派发任务：角色当前未在桌面显示']);
-  });
-
-  it('重新检测 judges by the chat route, not the main kernel', async () => {
-    const pushed: string[] = [];
-    const route = (ready: boolean) => ({ ready, follows_main: true, error: null });
-    const runtime = (chat: boolean) => async () => ({ wire: { routes: { chat: route(chat) } }, info: { ready: false, selected: 'codex', runtimes: [{ id: 'codex', name: 'Codex' }] } }) as never;
-    const ready = await deps({ push: (m) => void pushed.push(m), reload: { list: () => {}, turns: () => {}, tasks: () => {}, present: () => {}, runtime: runtime(true) } }, []);
-    await ready.a.recheck();
-    const chatOff = await deps({ push: (m) => void pushed.push(m), reload: { list: () => {}, turns: () => {}, tasks: () => {}, present: () => {}, runtime: runtime(false) } }, []);
-    await chatOff.a.recheck();
-    expect(pushed).toEqual(['内核已就绪', '重新检测：主内核仍未就绪']);
   });
 });

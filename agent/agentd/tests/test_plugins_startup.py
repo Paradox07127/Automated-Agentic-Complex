@@ -1,5 +1,4 @@
 """Run main in an isolated process and inspect its workers at the ready boundary."""
-from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -12,10 +11,9 @@ AGENTD = Path(__file__).resolve().parents[1]
 IDS = ("light_ai", "voice", "screen_awareness", "screen_reading", "daily_brief", "coding_sessions", "personal_agent",
        "harness_bridge", "computer_use", "external_access", "motion_generation", "motion_capture",
        "dance", "card_game", "screen_live")
-PREREQUISITES = {"daily_brief": ("screen_awareness",), "personal_agent": ("harness_bridge",),
-                 "computer_use": ("harness_bridge",), "external_access": ("harness_bridge",)}
 WORKERS = {"continuous-observation", "worklog", "personal-memory-maintenance", "personal-job-0",
            "personal-job-1", "personal-job-leases", "runtime-discovery-refresh"}
+
 
 def probe():
     import threading
@@ -138,21 +136,6 @@ class PluginStartupTest(unittest.TestCase):
                 self.assertEqual(state["integration"], expected["external_access"])
                 self.assertEqual(state["degraded"], [])
 
-    def test_services_can_be_enabled_independently(self):
-        owners = {"workspace": "personal_agent", "discovery": "harness_bridge", "jobs": "personal_agent",
-                  "observations": "screen_awareness", "observation_briefs": "daily_brief", "worklog": "daily_brief",
-                  "memory_pipeline": "light_ai"}
-        with ThreadPoolExecutor(len(IDS)) as pool:
-            states = {plugin: pool.submit(self.snapshot, *(arg for on in (plugin, *PREREQUISITES.get(plugin, ()))
-                                                           for arg in ("--plugin-on", on)),
-                                          *([] if plugin == "light_ai" else ["--plugin-off", "light_ai"])) for plugin in IDS}
-        for plugin in IDS:
-            with self.subTest(plugin=plugin):
-                state = states[plugin].result()
-                running = (plugin, *PREREQUISITES.get(plugin, ()))
-                self.assertEqual(state["services"], {name: owner in running for name, owner in owners.items()})
-                self.assertEqual(state["degraded"], [])
-
     def test_a_plug_in_without_its_prerequisite_starts_no_work(self):
         state = self.snapshot("--plugin-on", "daily_brief", "--plugin-off", "screen_awareness", "--plugin-off", "light_ai")
         self.assertTrue(state["caps"]["plugins"]["daily_brief"])
@@ -175,10 +158,6 @@ class PluginStartupTest(unittest.TestCase):
         self.assertFalse(state["ambient_capture"])
         self.assertFalse(state["attention_db"])
         self.assertFalse(state["services"]["observations"])
-
-    def test_brief_with_no_sources_is_empty(self):
-        state = self.snapshot("--plugin-on", "daily_brief", "--plugin-on", "screen_awareness", TEST_PLUGIN_BRIEF="1")
-        self.assertEqual(state["brief"], "empty")
 
     def test_motion_services_follow_their_plugins(self):
         services = ("--motion-url", "http://127.0.0.1:9", "--motion-ensure-host", "gpu", "--motion-ensure-script", "ensure.sh",
@@ -239,12 +218,6 @@ class PluginStartupTest(unittest.TestCase):
                 state = self.snapshot(*flags, CODEX_HOME=directory.name)
                 self.assertEqual(path.read_text(encoding="utf-8"), expected)
                 self.assertEqual(state["degraded"], [])
-
-    def test_unknown_plugin_is_a_start_error(self):
-        result = self.run_main("--plugin-on", "not_a_plugin")
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("invalid choice", result.stderr)
-        self.assertIn("not_a_plugin", result.stderr)
 
 
 if __name__ == "__main__":

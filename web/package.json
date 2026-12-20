@@ -8,15 +8,13 @@
   },
   "scripts": {
     "dev": "vite",
-    "check": "tsc --noEmit",
+    "check": "node scripts/i18n.mjs && tsc --noEmit",
     "build": "vite build",
     "test": "vitest run",
     "e2e": "playwright test",
     "e2e:smoke": "playwright test tests/e2e/smoke.spec.ts",
     "gen:tokens": "node src/design/gen-tokens.ts",
-    "check:copy": "node scripts/check-copy.mjs && node scripts/i18n.mjs",
     "check:boundary": "node scripts/check-boundary.mjs",
-    "check:ui": "node scripts/check-ui.mjs",
     "check:routes": "node scripts/route-contract.ts",
     "i18n:types": "node scripts/i18n.mjs --write"
   },

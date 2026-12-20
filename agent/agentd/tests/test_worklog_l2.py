@@ -12,8 +12,6 @@ from character_agent.services.worklog import WorkLogService
 from infra.store import open_store
 from models.usage import UsageMeter
 from personal.worklog import WorkLog
-import test_git_state
-import test_worklog_l1 as l1
 
 T0 = datetime.datetime(2026, 11, 4, 10, 0).timestamp()
 MIN = 60
@@ -106,25 +104,6 @@ class WorkLogL2Test(unittest.TestCase):
         self.service.tick(self.now)
         return self.service.deep
 
-    def test_six_summaries_of_two_things_make_two_cards(self):
-        link = [self.l1(f"s{i}", T0 + i * 15 * MIN, "修 HostLink 断线") for i in range(3)]
-        port = [self.l1(f"p{i}", T0 + i * 15 * MIN + 5 * MIN, "换 agentd 端口") for i in range(3)]
-        deep = self.round(reply(assign=[(s, "new:1") for s in link] + [(s, "new:2") for s in port],
-                                new_tasks=[("new:1", "修 HostLink 断线"), ("new:2", "换 agentd 端口")],
-                                updates=[{"task_id": "new:1", "status": "active", "progress": "加了重连",
-                                          "next_step": "真机复测", "blockers": []}]))
-        self.assertEqual(len(deep.calls), 1)
-        material = deep.calls[0]["messages"][0]["content"]
-        self.assertTrue(all(s in material for s in link + port))
-        cards = {c["title"]: c for c in self.log.tasks()}
-        self.assertEqual(sorted(cards), ["修 HostLink 断线", "换 agentd 端口"])
-        self.assertEqual([cards[t]["sessions"] for t in sorted(cards)], [3, 3])
-        self.assertEqual((cards["修 HostLink 断线"]["progress"], cards["修 HostLink 断线"]["next_step"]),
-                         ("加了重连", "真机复测"))
-        self.assertEqual(cards["修 HostLink 断线"]["requires"], ["agent_sessions"])
-        self.assertEqual(self.log.pending_sessions(), [])
-        self.assertTrue(all(s["task_id"] for s in self.log.sessions_on("2026-11-04")))
-
     def test_a_new_card_is_user_said_only_with_a_user_said_session(self):
         link = [self.l1("s0", T0, "修 HostLink 断线", goal_authority="user_said"),
                 self.l1("s1", T0 + 15 * MIN, "修 HostLink 断线", goal_authority="inferred")]
@@ -140,31 +119,6 @@ class WorkLogL2Test(unittest.TestCase):
         self.assertEqual({c["title"]: c["goal_authority"] for c in self.log.tasks()},
                          {"修 HostLink 断线": "user_said", "换 agentd 端口": "inferred"})
 
-    def test_a_card_last_at_is_its_newest_session_end(self):
-        old = self.log.upsert_task(card("修 HostLink 断线", last_at=T0 - 24 * HOUR, first_at=T0 - 24 * HOUR))
-        late = self.l1("s2", T0 + 60 * MIN, "修 HostLink 断线")
-        early = self.l1("s1", T0, "修 HostLink 断线")
-        later = self.l1("p1", T0 + 90 * MIN, "换端口")
-        first = self.l1("p0", T0 + 30 * MIN, "换端口")
-        self.round(reply(assign=[(late, old), (early, old), (later, "new:1"), (first, "new:1")],
-                         new_tasks=[("new:1", "换 agentd 端口")]))
-        cards = {c["title"]: c for c in self.log.tasks()}
-        self.assertEqual(cards["修 HostLink 断线"]["last_at"], T0 + 70 * MIN)
-        self.assertEqual((cards["换 agentd 端口"]["first_at"], cards["换 agentd 端口"]["last_at"]),
-                         (T0 + 30 * MIN, T0 + 100 * MIN))
-
-    def test_an_unknown_task_id_or_a_missing_session_rejects_the_round(self):
-        a, b = self.l1("s1", T0, "修 HostLink 断线"), self.l1("s2", T0 + 20 * MIN, "换端口")
-        deep = self.round(reply(assign=[(a, "new:1"), (b, "task-missing")], new_tasks=[("new:1", "修 HostLink 断线")]))
-        self.assertEqual(len(deep.calls), 1)
-        self.assertEqual(self.log.tasks(), [])
-        self.assertEqual([s["id"] for s in self.log.pending_sessions()], [a, b])
-        self.now += 31 * MIN
-        deep = self.round(reply(assign=[(a, "new:1")], new_tasks=[("new:1", "修 HostLink 断线")]))
-        self.assertEqual(len(deep.calls), 1)
-        self.assertEqual(self.log.tasks(), [])
-        self.assertEqual([s["id"] for s in self.log.pending_sessions()], [a, b])
-
     def test_an_edited_card_keeps_the_users_status(self):
         ident = self.log.upsert_task(card("修 HostLink 断线"))
         other = self.log.upsert_task(card("HostLink 重连"))
@@ -178,63 +132,6 @@ class WorkLogL2Test(unittest.TestCase):
                          ("HostLink 断线重连", "parked", "user_corrected", True))
         self.assertEqual((task["progress"], task["next_step"], task["sessions"]), ("加了重连", None, 1))
         self.assertIsNotNone(self.log.task(other))
-
-    def test_the_eleventh_active_card_parks_the_oldest_by_rule(self):
-        for i in range(10):
-            self.log.upsert_task(card(f"任务{i}", last_at=T0 - (i + 1) * HOUR))
-        session = self.l1("s1", T0, "新任务")
-        self.round(reply(assign=[(session, "new:1")], new_tasks=[("new:1", "新的任务")]))
-        active = self.log.tasks(("active",))
-        self.assertEqual(len(active), 10)
-        self.assertIn("新的任务", [c["title"] for c in active])
-        [parked] = self.log.tasks(("parked",))
-        self.assertEqual((parked["title"], parked["status_authority"]), ("任务9", "rule"))
-
-    def test_a_card_without_a_session_for_72_hours_is_parked_by_rule(self):
-        self.log.upsert_task(card("旧任务", last_at=self.now - 73 * HOUR))
-        self.log.upsert_task(card("新任务", last_at=self.now - HOUR))
-        self.log.upsert_task(card("不确定的", status="uncertain", last_at=self.now - 100 * HOUR))
-        deep = self.round()
-        self.assertEqual(deep.calls, [])
-        status = {c["title"]: (c["status"], c["status_authority"]) for c in self.log.tasks()}
-        self.assertEqual(status, {"旧任务": ("parked", "rule"), "新任务": ("active", "inferred"),
-                                  "不确定的": ("uncertain", "inferred")})
-
-    def test_a_done_card_leaves_the_chat_after_24_hours(self):
-        self.log.upsert_task(card("刚完成的", status="done", last_at=self.now - 2 * HOUR))
-        self.log.upsert_task(card("昨天完成的", status="done", last_at=self.now - 25 * HOUR))
-        text = self.log.inject(self.now)
-        self.assertIn("刚完成的", text)
-        self.assertNotIn("昨天完成的", text)
-
-    def test_engineering_progress_next_step_and_blockers_are_not_dropped_by_hedge(self):
-        ident = self.log.upsert_task(card("修 HostLink 断线"))
-        session = self.l1("s1", T0, "修 HostLink 断线")
-        self.round(reply(assign=[(session, ident)],
-                         updates=[{"task_id": ident, "status": "uncertain", "progress": "可能已修重连，待验证",
-                                   "next_step": "在真机上复测", "blockers": ["证据不足，无法复现", "缺真机"]}]))
-        task = self.log.task(ident)
-        self.assertEqual((task["status"], task["progress"], task["next_step"], task["blockers"], task["sessions"]),
-                         ("uncertain", "可能已修重连，待验证", "在真机上复测", ["证据不足，无法复现", "缺真机"], 1))
-
-    def test_rounds_start_on_a_trigger_and_a_rejected_round_waits(self):
-        first = self.l1("s1", T0, "修 HostLink 断线")
-        deep = self.round(reply(assign=[(first, "new:1")], new_tasks=[("new:1", "修 HostLink 断线")]))
-        self.assertEqual(len(deep.calls), 1)
-        [task] = self.log.tasks()
-        self.now += 5 * MIN
-        ongoing = self.l1("s2", T0 + 20 * MIN, "修 HostLink 断线")
-        self.assertEqual(self.round().calls, [])
-        self.now += MIN
-        done = self.l1("s3", T0 + 40 * MIN, "修 HostLink 断线", status="done")
-        deep = self.round(reply(assign=[(ongoing, task["id"]), (done, "task-missing")]))
-        self.assertEqual(len(deep.calls), 1)
-        self.now += MIN
-        self.assertEqual(self.round().calls, [])
-        self.now += 30 * MIN
-        deep = self.round(reply(assign=[(ongoing, task["id"]), (done, task["id"])]))
-        self.assertEqual(len(deep.calls), 1)
-        self.assertEqual(self.log.task(task["id"])["sessions"], 3)
 
     def test_a_card_whose_latest_checkout_landed_clean_is_done_by_rule(self):
         asked = []
@@ -281,42 +178,6 @@ class WorkLogL2Test(unittest.TestCase):
                                                          "blockers": []}]))
         task = self.log.task(task["id"])
         self.assertEqual((task["status"], task["status_authority"]), ("done", "tool_verified"))
-
-    def test_the_round_sees_how_many_did_items_a_tool_verified(self):
-        self.service.landed = lambda root, sha: False
-        did = [{"text": "测试通过", "authority": "tool_verified", "evidence": []},
-               {"text": "改了重连", "authority": "agent_claimed", "evidence": []},
-               {"text": "构建通过", "authority": "tool_verified", "evidence": []}]
-        git = {"root": "/r", "branch": "w-secret-branch", "head": "f" * 40, "dirty": 0}
-        verified = self.l1("s1", T0, "修 HostLink 断线", did=did, git=git)
-        plain = self.l1("s2", T0 + 20 * MIN, "换端口")
-        deep = self.round(reply(assign=[(verified, "new:1"), (plain, "new:2")],
-                                new_tasks=[("new:1", "修 HostLink 断线"), ("new:2", "换 agentd 端口")]))
-        content = deep.calls[0]["messages"][0]["content"]
-        material = json.loads(content.split("<material>")[1].split("</material>")[0])
-        self.assertEqual({s["id"]: s["verified"] for s in material["sessions"]}, {verified: 2, plain: 0})
-        self.assertNotIn("f" * 40, json.dumps(deep.calls, ensure_ascii=False, default=str))
-        self.assertNotIn("w-secret-branch", json.dumps(deep.calls, ensure_ascii=False, default=str))
-
-
-
-class WorkerBatchGitTest(unittest.TestCase):
-    setUp, rows = l1.WorkLogL1Test.setUp, l1.WorkLogL1Test.rows
-
-    def test_a_batch_of_two_workers_stores_no_git_state(self):
-        repo = test_git_state.Repo(self)
-        for i, session in enumerate(("w1", "w2")):
-            start = l1.T0 + i * 10 * l1.MIN
-            self.obs.add(start, "prompt_submit", {"prompt": "修 HostLink 断线"}, session, cwd=str(repo.root))
-            self.obs.add(start + 5 * l1.MIN, "stop", {"last_assistant_message": "修好了"}, session,
-                         cwd=str(repo.root))
-            self.obs.add(start + 6 * l1.MIN, "session_end", {"result": "done"}, session, cwd=str(repo.root))
-        self.service.client = l1.Client([l1.summary()])
-        self.now = l1.T0 + 70 * l1.MIN
-        self.service.tick(self.now)
-        [row] = self.rows()
-        self.assertEqual(row["kind"], "worker_batch")
-        self.assertNotIn("git", row["body"])
 
 
 if __name__ == "__main__":

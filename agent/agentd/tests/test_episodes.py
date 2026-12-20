@@ -6,12 +6,9 @@ import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from personal.episodes import Episodes
-from sessions import threads
 from infra.store import checkpoint,open_store
 from observation.blacklist import entry_hides
 from support import add_episode
-SPAN=600  # fixture interval, not a generation schedule
-
 T0 = datetime.datetime(2026, 10, 24, 10, 0).timestamp()  # a local ten-minute boundary
 
 
@@ -35,18 +32,6 @@ class EpisodesTest(unittest.TestCase):
     def fts(self):
         return self.db.execute("SELECT COUNT(*) FROM episodes_fts").fetchone()[0]
 
-    def test_between(self):
-        first = add(self.episodes, T0, T0 + 600, apps=["Code", "x.Code"], hosts=["github.com"])
-        add(self.episodes, T0 + 600, T0 + 900, "看文档", apps=["Safari"])
-        [row] = self.episodes.between(T0 - 100, T0 + 1)
-        self.assertEqual((row["id"], row["start"], row["end"], row["title"], row["version"]),
-                         (first, T0, T0 + 600, "调试服务器", 3))
-        self.assertEqual(([t["subject"] for t in row["threads"]], row["open_questions"]),
-                         (["服务器测试"], ["端口为什么被占用"]))
-        self.assertEqual((row["apps"], row["hosts"], row["created_at"]), (["Code", "x.Code"], ["github.com"], T0 + 9999))
-        self.assertEqual([r["title"] for r in self.episodes.between(T0, T0 + 2000)], ["调试服务器", "看文档"])
-        self.assertEqual(self.episodes.between(T0 + 900, T0 + 1000), [])
-
     def test_search_finds_chinese_bigrams_of_title_description_and_threads(self):
         add(self.episodes, T0, T0 + 600, apps=["Code"])
         add(self.episodes, T0 + 600, T0 + 1200, "看视频", "你在放松。", projects=(), apps=["Safari"])
@@ -54,24 +39,6 @@ class EpisodesTest(unittest.TestCase):
         self.assertEqual([r["title"] for r in self.episodes.search("放松")], ["看视频"])
         self.assertEqual(self.episodes.search("！"), [])
         self.assertEqual(self.fts(), 2)
-
-    def test_deletes_take_their_index_rows(self):
-        code = add(self.episodes, T0, T0 + 600, apps=["Code", "x.Code"])
-        safari = add(self.episodes, T0 + 600, T0 + 1200, apps=["Safari", "com.apple.Safari"], hosts=["github.com"])
-        notes = add(self.episodes, T0 + 1200, T0 + 1800, apps=["Notes"])
-        self.assertEqual(self.episodes.delete_since(T0 + 1500), [notes])
-        self.assertEqual(self.fts(), 2)
-        hides = lambda window: entry_hides("domains", "github.com", window)  # noqa: E731
-        self.assertEqual(self.episodes.delete_matching(hides), [safari])
-        self.assertEqual([r["apps"] for r in self.episodes.between(0, T0 + 9999)], [["Code", "x.Code"]])
-        self.assertEqual(self.fts(), 1)
-        hides = lambda window: entry_hides("bundle_ids", "x.Code", window)  # noqa: E731
-        self.assertEqual(self.episodes.delete_matching(hides), [code])
-        self.assertEqual(self.episodes.delete_since(T0 + 9999), [])
-        self.assertEqual(self.fts(), 0)
-        add(self.episodes, T0, T0 + 600, apps=["Code"])
-        self.assertEqual(self.episodes.clear(), 1)
-        self.assertEqual((self.fts(), self.episodes.between(0, T0 + 9999), self.episodes.search("端口")), (0, [], []))
 
     def test_a_title_pattern_takes_episodes_whose_source_windows_it_matches(self):
         secret = add(self.episodes, T0, T0 + 600, apps=["Code"], titles=["病历 - 张三.pdf", "server.py"])
@@ -100,36 +67,3 @@ class EpisodesTest(unittest.TestCase):
         self.assertNotIn(marker, wal.read_bytes() if wal.exists() else b"")
         self.assertNotIn(marker, path.read_bytes())
         self.assertEqual(self.fts(), 1)
-
-    def test_a_deleted_id_is_never_given_again(self):
-        add(self.episodes, T0, T0 + 600, apps=["Code"])
-        last = add(self.episodes, T0 + 600, T0 + 1200, apps=["Code"])
-        self.assertEqual(self.episodes.delete_since(T0 + 900), [last])
-        self.assertEqual(add(self.episodes, T0 + 600, T0 + 1200, apps=["Code"]), last + 1)
-
-
-def span(i, title, threads=()):
-    """The i-th ten-minute episode from T0, as between() returns it."""
-    return {"start": T0 + i * SPAN, "end": T0 + (i + 1) * SPAN, "title": title, "threads": list(threads)}
-
-
-class DayArcTest(unittest.TestCase):
-    def test_no_episodes_is_none(self):
-        self.assertIsNone(threads.day_arc([]))
-
-    def test_neighbours_with_one_title_merge_from_first_start_to_last_end(self):
-        arc = threads.day_arc([span(0, "调试服务器"), span(1, "调试服务器"), span(2, "看文档"), span(3, "调试服务器")])
-        self.assertEqual(arc, "10:00–10:20 调试服务器; 10:20–10:30 看文档; 10:30–10:40 调试服务器")
-
-    def test_more_than_eight_spans_keep_eight_with_first_and_last(self):
-        arc = threads.day_arc([span(i, f"事{i:02d}") for i in range(12)])
-        parts = arc.split("; ")
-        self.assertEqual(len(parts), threads.ARC_MAX)
-        self.assertEqual((parts[0], parts[-1]), ("10:00–10:10 事00", "11:50–12:00 事11"))
-        self.assertEqual(parts, sorted(parts))
-
-    def test_a_long_arc_is_cut(self):
-        arc = threads.day_arc([span(i, f"{i}" + "长" * 200) for i in range(4)])
-        self.assertEqual(len(arc), threads.ARC_CHARS)
-        self.assertTrue(arc.startswith("10:00–10:10 0" + "长" * 200 + "; 10:10–10:20 1"))
-

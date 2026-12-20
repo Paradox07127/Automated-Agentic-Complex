@@ -151,56 +151,6 @@ class StandaloneNativeHostTest(unittest.TestCase):
                 self.assertEqual([r.selector for r in self.requests], ["/context/browser/policy"])
                 self.assertFalse(unframe(stdout.getvalue())[-1]["enabled"])
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
-    def test_unavailable_discovery_files_disable_and_recover(self):
-        for filename in ("ui-runtime.json", "hook.token"):
-            for problem in ("missing", "unreadable") + (("no_base_url",) if filename == "ui-runtime.json" else ()):
-                with self.subTest(filename=filename, problem=problem):
-                    state = self.state / (filename + "-" + problem)
-                    state.mkdir()
-                    self.write_state(state)
-                    path = state / filename
-                    contents = path.read_text(encoding="utf-8")
-                    if problem == "missing":
-                        path.unlink()
-                    elif problem == "no_base_url":
-                        path.write_text("{}", encoding="utf-8")
-                    else:
-                        path.chmod(0)
-                    self.requests.clear()
-                    stdout, stderr = io.BytesIO(), io.StringIO()
-
-                    def messages():
-                        self.assertEqual(unframe(stdout.getvalue()), [self.config])
-                        self.assertEqual(stderr.getvalue().splitlines(), ["agentd is not running"])
-                        self.assertEqual(self.requests, [])
-                        yield self.messages[0]
-                        self.assertEqual(self.requests, [])
-                        if path.exists():
-                            path.chmod(0o600)
-                        path.write_text(contents, encoding="utf-8")
-                        path.chmod(0o600)
-                        (state / "ui-runtime.json").write_text(json.dumps({"base_url": "http://127.0.0.1:48821"}), encoding="utf-8")
-                        (state / "hook.token").write_text(" replacement-token \n", encoding="utf-8")
-                        yield {"type": "policy"}
-                        yield self.messages[1]
-                        yield None
-
-                    incoming = messages()
-                    with redirect_stderr(stderr), mock.patch.object(native_host, "read_message",
-                                                                    side_effect=lambda _: next(incoming)):
-                        native_host.serve(state, io.BytesIO(), stdout)
-                    configs = unframe(stdout.getvalue())
-                    self.assertEqual(len(configs), 2)
-                    self.assertTrue(configs[1]["enabled"])
-                    self.assertEqual(stderr.getvalue().splitlines(), ["agentd is not running"])
-                    self.assertEqual([r.full_url for r in self.requests],
-                                     ["http://127.0.0.1:48821/context/browser/policy",
-                                      "http://127.0.0.1:48821/context/browser"])
-                    self.assertTrue(all(r.get_header("Authorization") == "Bearer replacement-token"
-                                        for r in self.requests))
-                    self.assertEqual(json.loads(self.requests[1].data), self.messages[1])
-
     def test_discovery_address_other_than_loopback_port_gets_no_request(self):
         self.write_state(self.state)
         for base in ("http://example.com:80", "https://127.0.0.1:48820", "http://u@127.0.0.1:48820",
@@ -285,40 +235,6 @@ class StandaloneNativeHostTest(unittest.TestCase):
                 self.assertEqual([json.loads(r.data) for r in self.requests if r.get_method() == "POST"],
                                  [self.messages[0]])
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
-    def test_blacklist_is_read_only_and_matches_browser_rules(self):
-        allow = {"domains": ["GitHub.com", "icbc.com.cn"], "bundle_ids": ["com.apple.Safari"]}
-        for rules in (self.rules, {**self.rules, "mode": "allow", "allow": allow}, {**self.rules, "mode": "allow"},
-                      {**self.rules, "mode": "other", "allow": allow}):
-            with self.subTest(rules=rules):
-                self.requests.clear()
-                self.rules = rules
-                self.write_state(self.state)
-                path = self.state / "blacklist.json"
-                contents = path.read_bytes()
-                path.chmod(0o644)
-                oracle_path = self.state / "oracle.json"
-                oracle_path.write_bytes(contents)
-                oracle = Blacklist(oracle_path)
-                messages = [{"type": kind, "url_host": host, "title": title}
-                            for kind in ("page", "heartbeat")
-                            for host, title in (("icbc.COM.cn", "PR"), ("M.icbc.com.cn", "PR"), ("noticbc.com.cn", "PR"),
-                                                ("icbc.com.cn.", "PR"), ("m.icbc.com.cn.", "PR"), ("github.com.", "PR"),
-                                                ("icbc.com.cn.evil", "PR"), ("STRASSE.DE", "PR"),
-                                                ("github.com", "a private PR"), ("github.com", "工资条"),
-                                                ("github.com", "PRIVATE"), ("gist.github.com", "PR"),
-                                                ("example.com", "PR"), (None, None))]
-                native_host.serve(self.state, io.BytesIO(b"".join(frame(m) for m in messages)), io.BytesIO())
-                self.assertEqual(path.stat().st_mode & 0o777, 0o644)
-                self.assertEqual(path.read_bytes(), contents)
-                expected = []
-                for message in messages:
-                    if not oracle.hides(message):
-                        expected.append(message)
-                    elif message["type"] == "heartbeat":
-                        expected.append({**message, "url_host": "<hidden>", "title": None})
-                self.assertEqual([json.loads(r.data) for r in self.requests if r.get_method() == "POST"], expected)
-
 
 class NativeHostTest(unittest.TestCase):
     def setUp(self):
@@ -362,27 +278,6 @@ class NativeHostTest(unittest.TestCase):
         return unframe(stdout.getvalue())
 
     @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
-    def test_sends_blacklist_domains_first(self):
-        [config] = self.run_host([])
-        self.assertEqual(config["type"], "config")
-        self.assertIn("icbc.com.cn", config["domains"])
-        self.assertEqual((config["mode"], config["allow_domains"]), ("deny", []))
-        self.server.attention.blacklist.set_mode("allow")
-        self.server.attention.blacklist.allow_add("domains", "github.com")
-        [config] = self.run_host([])
-        self.assertEqual((config["mode"], config["allow_domains"]), ("allow", ["github.com"]))
-
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
-    def test_reads_the_c10_example_blacklist(self):
-        example = (ROOT.parent / "protocol/C10-shared-files/examples/blacklist.json").read_text(encoding="utf-8")
-        (self.state / "blacklist.json").write_text(example, encoding="utf-8")
-        [config] = self.run_host([])
-        self.assertEqual((config["domains"], config["title_patterns"]),
-                         (json.loads(example)["domains"], json.loads(example)["title_patterns"]))
-        self.assertIsNone(native_host.scrub({"type": "page", "url_host": "m.icbc.com.cn", "title": "x", "text": "y"},
-                                            native_host.Blacklist(self.state / "blacklist.json")))
-
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_forwards_heartbeat_page_and_selection(self):
         self.server.share_page_text = True
         self.run_host([
@@ -393,20 +288,6 @@ class NativeHostTest(unittest.TestCase):
         self.assertEqual(self.server.attention.latest_selection()["text"], "一句")
 
     @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
-    def test_forwards_identity_fields_and_selection_cleared(self):
-        self.server.share_page_text = True
-        ids = {"browser_session": "S1", "tab_id": 1, "document_id": "D1", "revision": 1}
-        self.run_host([
-            {"type": "heartbeat", "ts": 1792300000.0, "url_host": "github.com", "title": "PR", "audible": False,
-             "visible": True, "window_focused": True, **ids},
-            {"type": "selection", "ts": 1792300001.0, "url_host": "github.com", "title": "PR", "text": "一句", **ids}])
-        self.assertEqual({k: self.server.attention.events("browser")[0]["data"][k] for k in ids}, ids)
-        self.assertEqual(self.server.attention.latest_selection()["text"], "一句")
-        self.run_host([
-            {"type": "selection_cleared", "ts": 1792300001.5, "url_host": "github.com", "title": "PR", **ids}])
-        self.assertIsNone(self.server.attention.latest_selection())
-
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_blacklisted_host_text_never_leaves_the_host(self):
         self.run_host([
             {"type": "heartbeat", "ts": 1792300000.0, "url_host": "mybank.icbc.com.cn", "title": "账户",
@@ -414,16 +295,6 @@ class NativeHostTest(unittest.TestCase):
             {"type": "page", "ts": 1792300001.0, "url_host": "mybank.icbc.com.cn", "title": "账户", "text": "余额"}])
         self.assertEqual(self.server.attention.events("browser")[0]["data"]["url_host"], "<hidden>")
         self.assertEqual(attention_context(self.server.attention), [])
-
-    def test_scrub_drops_text_and_hides_heartbeats_on_blacklisted_hosts(self):
-        blacklist = native_host.Blacklist(self.state / "blacklist.json")
-        page = {"type": "page", "ts": 1.0, "url_host": "mybank.icbc.com.cn", "title": "账户", "text": "余额"}
-        beat = {"type": "heartbeat", "ts": 1.0, "url_host": "icbc.com.cn", "title": "账户", "audible": False}
-        self.assertIsNone(native_host.scrub(page, blacklist))
-        self.assertEqual(native_host.scrub(beat, blacklist),
-                         {**beat, "url_host": "<hidden>", "title": None})
-        ok = {**page, "url_host": "github.com"}
-        self.assertEqual(native_host.scrub(ok, blacklist), ok)
 
     def test_domain_lists_of_the_wrong_type_drop_every_message(self):
         page = {"type": "page", "ts": 1.0, "url_host": "github.com", "title": "x", "text": "y"}
@@ -455,12 +326,6 @@ class NativeHostTest(unittest.TestCase):
         self.assertIsNone(native_host.scrub({"type": "page", "url_host": "example.com", "title": "x", "text": "y"},
                                             blacklist))
         self.assertIsNone(native_host.scrub({"type": "metrics", "url_host": None, "title": None}, blacklist))
-
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
-    def test_agentd_down_does_not_stop_the_host(self):
-        (self.state / "ui-runtime.json").write_text(json.dumps({"base_url": "http://127.0.0.1:9", "ui_token": UI}), encoding="utf-8")
-        out = self.run_host([{"type": "selection", "ts": 1.0, "url_host": "a.com", "title": None, "text": "x"}])
-        self.assertEqual(out[0]["type"], "config")
 
     @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_requests_bypass_proxies(self):

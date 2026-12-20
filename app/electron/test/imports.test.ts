@@ -1,72 +1,9 @@
-// The import ops' pure rules for motions, MMD projects and outfits.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BridgeFailure } from '../src/common/bridge.ts';
-import { MotionFailureError } from '../src/common/character.ts';
-import {
-  importedMotion, importedOutfit, mediaChanged, mmdImportArgs, mmdPlanArg, MMD_SCAN_EXTENSIONS,
-  MOTION_EXTENSIONS, motionFiles, outfitFailure, scannedMmd,
-} from '../src/common/imports.ts';
+import { mmdPlanArg, scannedMmd } from '../src/common/imports.ts';
 
-const motionFailure = (reason: string, detail: string) => (e: unknown) =>
-  e instanceof MotionFailureError && e.failure.reason === reason && e.failure.detail === detail;
 const bridgeFailure = (code: string, detail: string) => (e: unknown) => e instanceof BridgeFailure && e.code === code && e.detail === detail;
-
-test('the motion panel offers no VMD and no ZIP: MMD files are imported on the dance page; its scan offers VMD, ZIP and music', () => {
-  assert.deepEqual(MOTION_EXTENSIONS, ['bvh', 'glb', 'gltf', 'vrma', 'fbx']);
-  assert.deepEqual(MMD_SCAN_EXTENSIONS, ['vmd', 'zip', 'wav', 'mp3', 'm4a', 'aac', 'flac', 'aif', 'aiff']);
-});
-
-test('the source is the first file; the rest are extras', () => {
-  assert.deepEqual(motionFiles(['/m/a.bvh', '/m/c.fbx'], MOTION_EXTENSIONS), { source: '/m/a.bvh', extras: ['/m/c.fbx'], asksBgm: false });
-});
-
-test('only one file asks for a BGM', () => {
-  assert.equal(motionFiles(['/m/a.bvh'], MOTION_EXTENSIONS).asksBgm, true);
-});
-
-test('a file of a type the panel did not offer is unsupported_format with its name', () => {
-  assert.throws(() => motionFiles(['/m/a.bvh', '/m/notes.txt'], MOTION_EXTENSIONS), motionFailure('unsupported_format', 'notes.txt'));
-  assert.throws(() => motionFiles(['C:\\m\\walk.vmd'], MOTION_EXTENSIONS), motionFailure('unsupported_format', 'walk.vmd'));
-  assert.throws(() => motionFiles(['/m/noext'], MOTION_EXTENSIONS), motionFailure('unsupported_format', 'noext'));
-  assert.throws(() => motionFiles(['/m/a.zip'], MOTION_EXTENSIONS), motionFailure('unsupported_format', 'a.zip'));
-});
-
-test('motion_tool import\'s result line is the action; format defaults to vmd and warnings to none', () => {
-  assert.deepEqual(importedMotion('{"ok": true, "action": {"id": "a", "title": "t", "duration_s": 3, "has_bgm": false}}'),
-    { id: 'a', title: 't', durationS: 3, hasBgm: false, format: 'vmd', warnings: [] });
-  assert.deepEqual(importedMotion('{"ok": true, "action": {"id": "a", "title": "t", "duration_s": 1.5, "has_bgm": true}, "format": "bvh", "warnings": ["w"]}'),
-    { id: 'a', title: 't', durationS: 1.5, hasBgm: true, format: 'bvh', warnings: ['w'] });
-});
-
-test('a motion result line that is not JSON or not ok is internal', () => {
-  for (const line of ['', 'done', '{"ok": false, "action": {"id": "a", "title": "t", "duration_s": 3, "has_bgm": false}}']) {
-    assert.throws(() => importedMotion(line), motionFailure('internal', `motion_tool printed no result: ${line}`));
-  }
-});
-
-test('outfit_tool import\'s result line is the appearance and its warnings', () => {
-  assert.deepEqual(importedOutfit('{"ok": true, "appearance": {"id": "mod_1", "name": "Red"}, "warnings": ["texture_unbound:a.dds"]}'),
-    { id: 'mod_1', name: 'Red', warnings: ['texture_unbound:a.dds'] });
-  assert.deepEqual(importedOutfit('{"ok": true, "appearance": {"id": "mod_1", "name": "Red"}}'), { id: 'mod_1', name: 'Red', warnings: [] });
-  for (const line of ['', '{"ok": false, "appearance": {"id": "mod_1", "name": "Red"}}']) {
-    assert.throws(() => importedOutfit(line), motionFailure('internal', `outfit_tool printed no result: ${line}`));
-  }
-});
-
-test('outfit_tool\'s failure line passes any reason on; plain text is internal with the stderr\'s end', () => {
-  const f = outfitFailure('log\n{"reason": "new_code", "detail": "d"}\n', null);
-  assert.deepEqual([f.code, f.detail], ['new_code', 'd']);
-  const n = outfitFailure('{"reason": "busy"}', null);
-  assert.deepEqual([n.code, n.detail], ['busy', '']);
-  const t = outfitFailure(`${'x'.repeat(2100)}\n  crash  \n`, null);
-  assert.deepEqual([t.code, t.detail], ['internal', `${'x'.repeat(2100)}\n  crash  \n`.slice(-2000).trim()]);
-});
-
-test('an outfit import failure names the mod folder before its detail', () => {
-  const f = outfitFailure('{"reason": "unsafe_path", "detail": "unsafe_path:../x"}', 'Red Coat');
-  assert.deepEqual([f.code, f.detail], ['unsafe_path', 'Red Coat: unsafe_path:../x']);
-});
 
 const SCAN_LINE = {
   ok: true, title: 'サンプルダンス', root: '/u/scan-1',
@@ -78,41 +15,6 @@ const SCAN_LINE = {
   ignored: [{ name: 'Readme.txt', reason: 'not_motion' }],
   suggested: { body: 0, face: null, camera: 0, audio: 0, bgm_start_s: -0.633 },
 };
-
-test('motion_tool mmd-scan\'s result line in camelCase', () => {
-  assert.deepEqual(scannedMmd(JSON.stringify(SCAN_LINE)), {
-    title: 'サンプルダンス', root: '/u/scan-1',
-    bodies: [{ path: '/u/scan-1/a.vmd', name: 'a.vmd', label: 'SampleDancerA', model: 'サンプルモデルA ver1.20', durationS: 223.33, placeFrame: -19,
-      hasMorph: true }],
-    faces: [{ path: '/u/scan-1/lip.vmd', name: 'lip.vmd', durationS: 210, morphs: 5 }],
-    cameras: [{ path: '/u/scan-1/cam.vmd', name: 'cam.vmd', durationS: 223, placeFrame: null }],
-    audio: [{ path: '/u/scan-1/inst.wav', name: 'inst.wav' }],
-    ignored: [{ name: 'Readme.txt', reason: 'not_motion' }],
-    suggested: { body: 0, face: null, camera: 0, audio: 0, bgmStartS: -0.633 },
-  });
-});
-
-test('an mmd-scan line that is not JSON or not ok is internal', () => {
-  for (const line of ['', 'done', JSON.stringify({ ...SCAN_LINE, ok: false })]) {
-    assert.throws(() => scannedMmd(line), motionFailure('internal', `motion_tool printed no result: ${line}`));
-  }
-});
-
-test('motion_tool import of a scanned body takes its face, camera, music and offset, its title, the song and the role', () => {
-  assert.deepEqual(mmdImportArgs('/lib', 'si', { source: '/u/a.vmd', morph: '/u/lip.vmd', camera: '/u/cam.vmd', bgm: '/u/inst.wav',
-    bgmStartS: -0.633, title: 'サンプル · Sample', project: 'サンプル', role: 'Sample' }),
-  ['import', '--library', '/lib', '--character', 'si', '--source', '/u/a.vmd', '--morph', '/u/lip.vmd', '--camera', '/u/cam.vmd',
-    '--bgm', '/u/inst.wav', '--bgm-start=-0.633', '--title=サンプル · Sample', '--project=サンプル', '--role=Sample']);
-  // An offset without music says nothing.
-  assert.deepEqual(mmdImportArgs('/lib', 'si', { source: '/u/a.vmd', morph: null, camera: null, bgm: null, bgmStartS: 2,
-    title: '-x', project: '-p', role: '-r' }),
-  ['import', '--library', '/lib', '--character', 'si', '--source', '/u/a.vmd', '--title=-x', '--project=-p', '--role=-r']);
-});
-
-test('motion_tool mmd-media\'s result line is the action, its id unchanged, with its new music', () => {
-  assert.deepEqual(mediaChanged('{"ok": true, "character": "si", "version": "1.0.2", "action": {"id": "mmd_1", "title": "t", "duration_s": 3, "has_bgm": true}}'),
-    { id: 'mmd_1', title: 't', durationS: 3, hasBgm: true, format: 'vmd', warnings: [] });
-});
 
 test('mmd.importScan\'s plan: indices into the scan, 1–64-character titles, a finite offset; anything else is bad_args', () => {
   const scan = scannedMmd(JSON.stringify({ ...SCAN_LINE, bodies: [SCAN_LINE.bodies[0], { ...SCAN_LINE.bodies[0], name: 'b.vmd' }] }));

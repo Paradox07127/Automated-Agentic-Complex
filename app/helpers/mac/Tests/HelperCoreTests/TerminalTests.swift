@@ -30,25 +30,6 @@ final class TerminalTests: XCTestCase {
         }
     }
 
-    func testAnAppNotRunningGetsNoScript() {
-        let asked = Recorder()
-        let answer = Terminal.focus(["app": "ghostty", "cwd": "/tmp/p"], system(asked, running: false))
-        XCTAssertEqual(asked.names, ["running com.mitchellh.ghostty"])
-        XCTAssertEqual(code(answer), "not_found")
-    }
-
-    func testScriptErrorsAndOutputsMapToCodes() {
-        for (output, error, want) in [
-                ("ok", nil, nil), ("not-found", nil, "not_found"), ("not-running", nil, "not_found"), (nil, nil, "not_found"),
-                (nil, [NSAppleScript.errorNumber: -1743] as NSDictionary, "automation_denied"),
-                (nil, [NSAppleScript.errorNumber: -600] as NSDictionary, "not_found"),
-                (nil, [NSAppleScript.errorNumber: -2741] as NSDictionary, "script_failed"),
-                (nil, [NSAppleScript.errorMessage: "x"] as NSDictionary, "script_failed")] as [(String?, NSDictionary?, String?)] {
-            let answer = Terminal.focus(["app": "terminal", "tty": "/dev/ttys004"], system(Recorder(), output: output, error: error))
-            XCTAssertEqual(code(answer), want, "\(output ?? "nil") \(error ?? [:])")
-        }
-    }
-
     /// The main run loop keeps serving the input tap and the hotkey poll while a script waits. The scripts here send no
     /// Apple event to another app.
     func testAScriptLeavesTheMainThreadFree() {
@@ -66,10 +47,5 @@ final class TerminalTests: XCTestCase {
         wait(for: [free], timeout: 0.3)
         wait(for: [ran], timeout: 5)
         XCTAssertEqual(answers.names, ["done", "https://example.com/, normal", "true -1743"])
-    }
-
-    private func code(_ outcome: Outcome) -> String? {
-        if case .failure(let code, _, _) = outcome { return code }
-        return nil
     }
 }

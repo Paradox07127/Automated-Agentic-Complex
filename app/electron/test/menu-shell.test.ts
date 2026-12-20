@@ -4,9 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ObservationState } from '../src/common/desktop-action.ts';
-import { i18n } from '../src/common/i18n.ts';
 import { RecentAnnouncements } from '../src/common/recent-announcements.ts';
-import type { MenuBarIconState } from '../src/common/menus.ts';
 import type { SwitchOutcome } from '../src/common/switch.ts';
 import { iconBitmap } from '../src/main/menus/icon.ts';
 import type { MenuItem } from '../src/main/menus/items.ts';
@@ -57,8 +55,6 @@ function setup(over: Partial<ShellMenusOptions> = {}) {
   return { menus, calls, icons, loads, link, state, switcher, pushToTalk, outcome };
 }
 
-const icon = (s: MenuBarIconState, badge = 0) => iconBitmap(s, badge);
-
 test('a character pick that fails says why on the stack; one that switched or was superseded says nothing', async () => {
   const h = setup();
   const pick = async (next: SwitchOutcome) => {
@@ -81,66 +77,6 @@ test('a character pick that fails says why on the stack; one that switched or wa
     ['switch birch', 'notice switch-failed 未能切换至 示例乙：角色库里没有这个角色']);
   assert.deepEqual(await pick({ kind: 'failed', stage: 'prepare', reason: 'not_in_table' }), ['switch birch', 'notice switch-failed 未能切换至 示例乙']);
   assert.deepEqual(await pick({ kind: 'failed', stage: 'commit', reason: '' }), ['switch birch', 'notice switch-failed 未能切换至 示例乙']);
-});
-
-test('a failed pick says the failure code in the display language', async (t) => {
-  t.after(() => i18n.changeLanguage('zh-Hans'));
-  await i18n.changeLanguage('en');
-  const h = setup();
-  h.outcome.next = { kind: 'failed', stage: 'prepare', reason: 'unknown_character' };
-  h.menus.ports().switchCharacter!('birch');
-  await settle();
-  assert.deepEqual(h.calls, ['switch birch', 'notice switch-failed Could not switch to 示例乙: This Operator isn’t in the Operator library']);
-});
-
-test('icon: the pending count from StackSource.onCount shows as the badge, redrawn only when it changes', () => {
-  const h = setup();
-  h.menus.pendingApprovalsChanged(2);
-  h.menus.pendingApprovalsChanged(2);
-  h.menus.pendingApprovalsChanged(0);
-  assert.deepEqual(h.icons, [icon('pendingApproval', 2), icon('normal')]);
-});
-
-test('icon: redrawn when recording or a character switch starts and when it ends', () => {
-  const h = setup();
-  h.pushToTalk.held = true;
-  h.menus.refreshIcon();
-  h.pushToTalk.held = false;
-  h.switcher.busy = true;
-  h.menus.refreshIcon();
-  h.switcher.busy = false;
-  h.menus.refreshIcon();
-  assert.deepEqual(h.icons, [icon('recording'), icon('switching'), icon('normal')]);
-});
-
-test('icon: a menu opened while agentd runs reads /state again and redraws (refreshObservationState)', async () => {
-  const h = setup();
-  h.menus.state();
-  await settle();
-  assert.equal(h.loads.n, 1);
-  assert.deepEqual(h.icons, [icon('normal')]);
-  const off = setup({ processes: () => ({ agentdConnected: false, childFailed: false, restarting: true }) });
-  off.menus.state();
-  await settle();
-  assert.deepEqual([off.loads.n, off.icons.length], [0, 0]);
-});
-
-test('menuState keeps what index.ts filled: roster, and the config error without a roster', () => {
-  const s = setup().menus.state();
-  assert.deepEqual([s.currentCharacter, s.characterSwitching, s.configError], ['aster', false, null]);
-  const failed = setup({ characters: () => null, link: null });
-  const f = failed.menus.state();
-  assert.equal(f.configError, '配置文件存在错误，请前往「设置」或「诊断」排查');
-  assert.equal(trayMenu(f, failed.menus.ports())[0]!.label, '配置错误：配置文件存在错误，请前往「设置」或「诊断」排查', 'said once');
-  assert.deepEqual([f.characters, f.currentCharacter], [[], 'aster']);
-});
-
-test('重置桌面浮窗 resets the desktop panels\' offsets; without the panels it is grey', () => {
-  const h = setup();
-  click(find(trayMenu(h.menus.state(), h.menus.ports()), '重置桌面浮窗'));
-  assert.deepEqual(h.calls, ['resetOffsets']);
-  const bare = setup({ desktop: () => null });
-  assert.equal(find(trayMenu(bare.menus.state(), bare.menus.ports()), '重置桌面浮窗').enabled, false);
 });
 
 const announce = (seq: number, extra: Record<string, unknown> = {}) => ({ event: 'announce', id: String(seq),

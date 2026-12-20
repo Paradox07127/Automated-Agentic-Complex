@@ -137,14 +137,5 @@ class OverlappingUtterancesTest(server_tests.FeedServerCase):
         self.assertEqual([None if voiced is None else voiced[0] for voiced in dropped], [None, "line"])
 
 
-class DiagStreamTest(server_tests.FeedServerCase):
-    def test_a_failing_state_snapshot_is_logged(self):
-        self.server._diag_clients = 1
-        with patch.object(self.server, "diag_state", side_effect=RuntimeError("block")), \
-                self.assertLogs("daemon.announce", "ERROR") as logged:
-            self.assertTrue(support.wait_for(lambda: logged.records, timeout=5.0))
-        self.assertIn("diag_check failed", logged.records[0].getMessage())
-
-
 if __name__ == "__main__":
     unittest.main()

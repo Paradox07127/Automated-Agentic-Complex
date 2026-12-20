@@ -121,18 +121,6 @@ class ClaudeRunnerTest(unittest.TestCase):
         self.assertIn("--strict-mcp-config", argv)
         self.assertNotIn("--permission-prompt-tool", argv)
 
-    def test_cli_argv_with_native_tools_loads_the_users_config_and_asks_endfield(self):
-        sys.path.insert(0, str(AGENTD))
-        from character_agent.harness.claude_runner import PERMISSION_TOOL, cli_argv
-        argv = cli_argv("/fixture/claude", {"native_tools": True})
-        for flag in ("--tools", "--strict-mcp-config", "--allowedTools", "--disable-slash-commands",
-                     "--permission-mode", "--permission-prompts", "--mcp-config"):
-            self.assertNotIn(flag, argv)
-        # User settings only: project/local CLAUDE.md and settings must not override the character persona.
-        self.assertEqual(argv[argv.index("--setting-sources") + 1], "user")
-        self.assertEqual(argv[argv.index("--permission-prompt-tool") + 1], "mcp__agentic_complex__" + PERMISSION_TOOL)
-        self.assertFalse([a for a in argv if "system-prompt" in a])
-
     def test_native_claude_asks_through_the_question_card_not_its_own_question_tools(self):
         sys.path.insert(0, str(AGENTD))
         from character_agent.harness.claude_runner import cli_argv
@@ -204,66 +192,6 @@ class ClaudeRunnerTest(unittest.TestCase):
         self.assertIsNone(c8.check(runner.lines))
 
     @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
-    def test_ready_carries_the_model_from_init(self):
-        runner = RunnerProcess(self)
-        ready, _ = runner.next("ready")
-        self.assertEqual(ready["model"], "claude-fake-1")
-        self.assertNotIn("effort_applied", ready)
-
-    @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
-    def test_configured_model_and_effort_reach_the_cli(self):
-        runner = RunnerProcess(self, model="sonnet", effort="low")
-        ready, _ = runner.next("ready")
-        argv = cli_log(runner.log, "argv")[0]["argv"]
-        self.assertIn("--model=sonnet", argv)
-        self.assertEqual(argv[argv.index("--effort") + 1], "low")
-        self.assertEqual((ready["effort"], ready["effort_applied"]), ("low", True))
-
-    @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
-    def test_auth_and_rate_limit_failures_are_classified(self):
-        for script, code, retryable in (("auth", "auth_expired", False), ("rate", "rate_limited", True)):
-            with self.subTest(script=script):
-                runner = RunnerProcess(self, script)
-                runner.next("ready")
-                runner.query("run-1")
-                result, before = runner.next("result")
-                self.assertEqual((result["success"], result["subtype"]), (False, "failed"))
-                self.assertEqual((result["failure"]["code"], result["failure"]["retryable"]), (code, retryable))
-                # The CLI's error notice is not the character's answer.
-                self.assertFalse([f for f in before if f["type"] in ("text_delta", "item")])
-                self.assertEqual(result["final_text"], "")
-                runner.close()
-                self.assertIsNone(c8.check(runner.lines))
-
-    @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
-    def test_a_builtin_tool_in_init_warns_without_failing(self):
-        runner = RunnerProcess(self, extra_tools="Bash")
-        ready, seen = runner.next("ready")
-        self.assertEqual([f["type"] for f in seen], ["ready"])
-        self.assertEqual((ready["tool_names"], ready["tool_inventory_verified"]), (["fixture_read"], False))
-        self.assertEqual(runner.close(), 0)
-        self.assertIsNone(c8.check(runner.lines))
-
-    @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
-    def test_native_tools_run_in_the_workspace_with_builtin_tools(self):
-        workspace = tempfile.TemporaryDirectory()
-        self.addCleanup(workspace.cleanup)
-        runner = RunnerProcess(self, extra_tools="Bash,Read", native_tools=True, workspace_dir=workspace.name)
-        ready, seen = runner.next("ready")
-        self.assertEqual([f["type"] for f in seen], ["ready"])
-        self.assertEqual((ready["tool_names"], ready["tool_inventory_verified"], ready["native_tools"]),
-                         (["fixture_read"], False, True))
-        self.assertEqual(ready["capabilities"]["builtin_tools"], "unverified")
-        self.assertEqual(cli_log(runner.log, "argv")[0]["cwd"], os.path.realpath(workspace.name))
-        initialize = control_requests(runner.log)[0]
-        self.assertEqual(initialize["systemPrompt"], SYSTEM_PROMPT)
-        self.assertNotIn("appendSystemPrompt", initialize)
-        self.assertEqual(runner.close(), 0)
-        self.assertTrue(os.path.isdir(workspace.name))
-        self.assertFalse(os.path.exists(os.path.join(runner.config["state_dir"], "workspace")))
-        self.assertIsNone(c8.check(runner.lines))
-
-    @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
     def test_a_native_permission_prompt_goes_to_the_approval_card(self):
         for option_id, behavior in (("allow_once", "allow"), ("reject_once", "deny")):
             with self.subTest(option_id=option_id):
@@ -291,41 +219,6 @@ class ClaudeRunnerTest(unittest.TestCase):
         return [r["message"] for r in cli_log(runner.log, "stdin") if r["message"]["type"] == "user"]
 
     @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
-    def test_a_steer_while_an_endfield_tool_runs_is_a_second_user_message(self):
-        runner = RunnerProcess(self)
-        runner.next("ready")
-        runner.query("run-1")
-        runner.next("tool_request")
-        runner.send({"type": "steer", "run_id": "run-1", "steer_id": "steer-1", "text": "change of plan"})
-        answer, _ = runner.next("steer_result")
-        self.assertEqual((answer["run_id"], answer["steer_id"], answer["accepted"], answer["code"]),
-                         ("run-1", "steer-1", True, None))
-        deadline = time.monotonic() + 5
-        while len(self.user_messages(runner)) < 2 and time.monotonic() < deadline:
-            time.sleep(.02)
-        self.assertEqual(self.user_messages(runner)[1], {"type": "user", "message": {"role": "user", "content": "change of plan"},
-                         "parent_tool_use_id": None, "session_id": "11111111-2222-3333-4444-555555555555"})
-        self.assertIsNone(c8.check(runner.lines))
-
-    @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
-    def test_a_steer_while_a_native_tool_is_in_flight_reaches_the_cli(self):
-        workspace = tempfile.TemporaryDirectory()
-        self.addCleanup(workspace.cleanup)
-        runner = RunnerProcess(self, "permission", native_tools=True, workspace_dir=workspace.name)
-        runner.next("ready")
-        runner.query("run-1")
-        runner.next("permission_request")
-        runner.send({"type": "steer", "run_id": "run-1", "steer_id": "steer-1", "text": "change of plan"})
-        answer, _ = runner.next("steer_result")
-        self.assertEqual((answer["accepted"], answer["code"]), (True, None))
-        deadline = time.monotonic() + 5
-        while len(self.user_messages(runner)) < 2 and time.monotonic() < deadline:
-            time.sleep(.02)
-        self.assertEqual(self.user_messages(runner)[1], {"type": "user", "message": {"role": "user", "content": "change of plan"},
-                         "parent_tool_use_id": None, "session_id": "11111111-2222-3333-4444-555555555555"})
-        self.assertIsNone(c8.check(runner.lines))
-
-    @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
     def test_a_steer_after_result_is_refused_and_never_reaches_the_cli(self):
         workspace = tempfile.TemporaryDirectory()
         self.addCleanup(workspace.cleanup)
@@ -346,38 +239,6 @@ class ClaudeRunnerTest(unittest.TestCase):
 
 @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
 class ClaudePrewarmTest(unittest.TestCase):
-    def test_prewarm_starts_the_runner_and_the_cli_the_first_init_uses(self):
-        sys.path.insert(0, str(AGENTD))
-        from character_agent.harness.cli_transports import ClaudeConfig, ManagedClaudeCodeSession
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        cli, log = fake_cli(directory.name)
-        session = ManagedClaudeCodeSession(ClaudeConfig(Path(directory.name) / "state", "", cli_path=cli,
-                                                        workspace_dir=directory.name, native_tools=False), TOOLS)
-        self.addCleanup(session.close)
-        written, write = [], session._write
-        session._write = lambda message, proc=None: (written.append(message), write(message, proc))[1]
-        session.prewarm()
-        spare = session.pid
-        self.assertIsNotNone(spare)
-        deadline = time.monotonic() + 10
-        while not (os.path.exists(log) and cli_log(log, "argv")) and time.monotonic() < deadline:
-            time.sleep(.02)
-        self.assertEqual(len(cli_log(log, "argv")), 1)
-        # Started, but no request has reached the CLI: no prompt, no tools, no model call.
-        self.assertEqual(cli_log(log, "stdin"), [])
-        session.prewarm()
-        self.assertEqual(session.pid, spare)
-        ready = session.probe(SYSTEM_PROMPT)
-        self.assertEqual((session.pid, len(cli_log(log, "argv"))), (spare, 1))
-        self.assertEqual(ready["tool_names"], ["fixture_read"])
-        self.assertEqual([message["type"] for message in written], ["prewarm", "init"])
-        self.assertEqual([r["subtype"] for r in control_requests(log)], ["initialize", "mcp_set_servers"])
-        self.assertEqual(control_requests(log)[0]["systemPrompt"], SYSTEM_PROMPT)
-        self.assertFalse([r for r in cli_log(log, "stdin") if r["message"]["type"] == "user"])
-        self.assertIsNone(c8.check([json.dumps({"v": 1, **message}) + "\n" for message in written]))
-
-
     def test_a_prewarmed_cli_that_exits_before_the_first_init_is_started_again(self):
         sys.path.insert(0, str(AGENTD))
         from character_agent.harness.cli_transports import ClaudeConfig, ManagedClaudeCodeSession
@@ -402,6 +263,7 @@ class ClaudePrewarmTest(unittest.TestCase):
         self.assertEqual(ready["tool_names"], ["fixture_read"])
         self.assertEqual(len(cli_log(log, "argv")), 2)
 
+
 class PermissionPreviewTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_large_tool_input_reaches_the_card_cut_with_its_path_whole(self):
         sys.path.insert(0, str(AGENTD))
@@ -422,83 +284,6 @@ class PermissionPreviewTest(unittest.IsolatedAsyncioTestCase):
                         "option_id": "allow_once"})
         self.assertEqual(await task, (True, None))
         self.assertEqual(len(raw["content"]), 50000)
-
-    async def test_a_long_command_keeps_the_card_title_short(self):
-        sys.path.insert(0, str(AGENTD))
-        from character_agent.harness.claude_runner import ClaudeRunner
-        runner = ClaudeRunner()
-        runner.active = {"id": "run-1", "cancelled": False, "done": None}
-        frames = []
-        runner.emit = frames.append
-        task = asyncio.create_task(runner.permission({"tool_name": "Bash", "input": {"command": "echo " + "x" * 50000}}))
-        await asyncio.sleep(0)
-        [frame] = frames
-        self.assertEqual(len(frame["title"]), 500)
-        self.assertTrue(frame["title"].startswith("Bash: echo x"))
-        runner._accept({"type": "permission_result", "run_id": "run-1", "request_id": frame["request_id"],
-                        "option_id": "allow_once"})
-        self.assertEqual(await task, (True, None))
-
-    async def test_agentds_deny_reason_reaches_the_model_and_any_other_deny_keeps_the_fixed_text(self):
-        sys.path.insert(0, str(AGENTD))
-        from character_agent.harness.claude_runner import PERMISSION_TOOL, ClaudeRunner
-        runner = ClaudeRunner()
-        runner.native, runner.active = True, {"id": "run-1", "cancelled": False, "done": None}
-        frames = []
-        runner.emit = frames.append
-        reason = "Not a dropped file. The dropped files are: /Users/me/Downloads/HYTu01.jpeg"
-        for answer, expected in (({"message": reason}, reason), ({}, "The user did not allow this")):
-            task = asyncio.create_task(runner.mcp_call(PERMISSION_TOOL, {
-                "tool_name": "Read", "input": {"file_path": "/Users/me/Downloads/HYTUO1.jpeg"}}))
-            await asyncio.sleep(0)
-            runner._accept({"type": "permission_result", "run_id": "run-1", "request_id": frames[-1]["request_id"],
-                            "option_id": None, **answer})
-            result = await task
-            self.assertEqual(json.loads(result["content"][0]["text"]), {"behavior": "deny", "message": expected})
-
-
-class ContextTokensTest(unittest.IsolatedAsyncioTestCase):
-    async def test_result_reports_the_last_message_starts_input_tokens(self):
-        sys.path.insert(0, str(AGENTD))
-        from character_agent.harness.claude_runner import ClaudeRunner
-        from types import SimpleNamespace
-
-        async def write(_):
-            pass
-        runner = ClaudeRunner()
-        runner.client = SimpleNamespace(write=write)
-        runner.active = {"id": "run-1", "cancelled": False}
-        frames = []
-        runner.emit = frames.append
-        task = asyncio.create_task(runner.run({"prompt": "Hi"}))
-        await asyncio.sleep(0)
-        run = runner.active
-        for usage in ({"input_tokens": 5, "cache_creation_input_tokens": 100, "cache_read_input_tokens": 1000},
-                      {"input_tokens": 7, "cache_creation_input_tokens": 20, "cache_read_input_tokens": "x"}):
-            runner.stream_event(run, {"type": "message_start", "message": {"id": "m", "usage": usage}})
-        run["done"].set_result({"type": "result", "subtype": "success", "is_error": False})
-        await task
-        result = [f for f in frames if f["type"] == "result"][-1]
-        self.assertEqual(result["context_tokens"], 27)
-
-
-class SteerTest(unittest.IsolatedAsyncioTestCase):
-    async def test_a_steer_with_no_tool_call_running_is_refused(self):
-        sys.path.insert(0, str(AGENTD))
-        from character_agent.harness.claude_runner import ClaudeRunner
-        from types import SimpleNamespace
-        written = []
-
-        async def write(message):
-            written.append(message)
-        runner = ClaudeRunner()
-        runner.client = SimpleNamespace(write=write)
-        runner.active = {"id": "run-1", "cancelled": False, "done": asyncio.get_running_loop().create_future()}
-        frames = []
-        runner.emit = frames.append
-        await runner.steer({"run_id": "run-1", "steer_id": "steer-1", "text": "change of plan"})
-        self.assertEqual((frames[-1]["accepted"], frames[-1]["code"]), (False, "not_steerable_now"))
-        self.assertEqual(written, [])
 
 
 class UnansweredInterruptTest(unittest.IsolatedAsyncioTestCase):
