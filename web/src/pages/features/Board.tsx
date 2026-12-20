@@ -72,8 +72,9 @@ export function FeatureBoard() {
   // A link to a plug-in or one of its rows picks its node; otherwise the first one.
   const linked = item ? cardOf(item) : null;
   const [picked, setPicked] = useState<{ from: string | null; id: string | null } | null>(null);
-  const sel = picked && picked.from === linked ? picked.id : (linked ?? graph.nodes[0]?.id ?? null);
-  const pick = (id: string | null) => setPicked({ from: linked, id });
+  // A pick holds until the next link, to another row of the same card too.
+  const sel = picked && picked.from === (item ?? null) ? picked.id : (linked ?? graph.nodes[0]?.id ?? null);
+  const pick = (id: string | null) => setPicked({ from: item ?? null, id });
 
   const lang = i18n.language;
   const nodes = useMemo((): CanvasNodeSpec[] => {
@@ -84,7 +85,7 @@ export function FeatureBoard() {
         ...at(n.id),
         ...NODE,
         state: n.state,
-        label: `${nameOf(n.id)}，${t(`featureBoard.state.${n.state}`)}`,
+        label: t('featureBoard.nodeLabel', { name: nameOf(n.id), state: t(`featureBoard.state.${n.state}`) }),
         ...(n.section === 'custom' ? { badge: t('featureBoard.plugin') } : {}),
         children: <NodeBody id={n.id} state={n.state} />,
       })),

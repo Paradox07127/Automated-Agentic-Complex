@@ -55,7 +55,7 @@ export function SeeGroup() {
           }
           control={c.toggle('mask', labelOf('mask'))}
         />
-        <FeatureJumpRow plugin="screen_awareness" title={labelOf('exclude')} />
+        <FeatureJumpRow plugin="screen_awareness" id="feature-screen_awareness-exclude" title={labelOf('exclude')} desc={i18next.t('settings:featureBoard.jump.excludeDesc')} />
       </SetSection>
 
       <PermSection open={[item, hl].some((x) => x != null && PERM_KINDS.has(x))} />

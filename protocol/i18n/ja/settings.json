@@ -241,7 +241,7 @@
     "unreadTip": "{{label}}：バックグラウンドの設定をまだ読み取っていません",
     "unread": "未読み取り",
     "pluginOff": "「{{plugin}}」はオフです。「{{group}}」でオンにしてください",
-    "turnOnAbove": "上の「{{plugin}}」をオンにしてください"
+    "turnOnAbove": "「機能」で「{{plugin}}」をオンにしてください"
   },
   "overlays": {
     "gotIt": "OK",
@@ -1155,7 +1155,7 @@
         "tasks": "「定時」タブと新しいタスク",
         "attach": "入力欄の「＋」でファイル追加、またはドロップ",
         "home": "「定時」キー",
-        "palette": "「タスクを任せる」⌘N"
+        "palette": "「タスクを任せる」{{key}}"
       },
       "harness_bridge": {
         "kernel": "「設定 › AIエンジン」のエンジン選択",
@@ -1203,10 +1203,14 @@
     "turnOff": "オフにする",
     "turnOnWith": "{{names}}と一緒にオンにする",
     "pickKernel": "AI エンジンでエンジンを選ぶ",
+    "nodeLabel": "{{name}}、{{state}}",
     "jump": {
       "keys": "{{name}}のショートカット",
       "records": "{{name}}の記録",
-      "go": "「機能」で設定"
+      "go": "「機能」で設定",
+      "desc": "{{name}}のこれらの設定は「機能」の詳細にあります",
+      "excludeDesc": "キャラクターが見ない、または見るだけのアプリとサイトを選びます",
+      "recordsDesc": "最近の観察記録、または活動記録をすべて消去します"
     },
     "tagState": {
       "lit": "オン",

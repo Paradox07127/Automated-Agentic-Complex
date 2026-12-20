@@ -135,7 +135,12 @@ export function DataSections() {
       </SetSection>
 
       <SetSection title={t('data.cleanup')}>
-        <FeatureJumpRow plugin="screen_awareness" title={i18next.t('settings:featureBoard.jump.records', { name: labelOf('plugins.screen_awareness') })} />
+        <FeatureJumpRow
+          plugin="screen_awareness"
+          id="feature-screen_awareness-records"
+          title={i18next.t('settings:featureBoard.jump.records', { name: labelOf('plugins.screen_awareness') })}
+          desc={i18next.t('settings:featureBoard.jump.recordsDesc')}
+        />
         <SetRow
           id="delall"
           title={labelOf('delall')}

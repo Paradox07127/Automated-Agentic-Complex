@@ -7351,7 +7351,7 @@ export interface Resources {
       "unreadTip": "{{label}}：尚未读取后台设置",
       "unread": "未读取",
       "pluginOff": "「{{plugin}}」已关闭，在「{{group}}」开启",
-      "turnOnAbove": "请先开启上方的「{{plugin}}」"
+      "turnOnAbove": "请先在「功能」里开启「{{plugin}}」"
     },
     "overlays": {
       "gotIt": "知道了",
@@ -8265,7 +8265,7 @@ export interface Resources {
           "tasks": "「定时」页签与新建任务",
           "attach": "输入框「＋」添加文件，或直接拖文件给角色",
           "home": "「定时」键",
-          "palette": "「派发任务」⌘N"
+          "palette": "「派发任务」{{key}}"
         },
         "harness_bridge": {
           "kernel": "「设置 › AI 引擎」的内核选择",
@@ -8313,10 +8313,14 @@ export interface Resources {
       "turnOff": "关闭",
       "turnOnWith": "连同{{names}}一起开启",
       "pickKernel": "前往 AI 引擎选择",
+      "nodeLabel": "{{name}}，{{state}}",
       "jump": {
         "keys": "{{name}}的快捷键",
         "records": "{{name}}的记录",
-        "go": "在「功能」里设置"
+        "go": "在「功能」里设置",
+        "desc": "{{name}}的这些设置在「功能」里它的详情中",
+        "excludeDesc": "设定角色不看或只看哪些应用和网站",
+        "recordsDesc": "清除最近的观察记录，或清空全部活动记录"
       },
       "tagState": {
         "lit": "开着",

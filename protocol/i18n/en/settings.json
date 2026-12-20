@@ -243,7 +243,7 @@
     "unreadTip": "{{label}}: not read from the background service yet",
     "unread": "Not Read",
     "pluginOff": "{{plugin}} is off. Turn it on in {{group}}",
-    "turnOnAbove": "Turn on {{plugin}} above"
+    "turnOnAbove": "Turn on {{plugin}} in Features"
   },
   "overlays": {
     "gotIt": "Got It",
@@ -1167,7 +1167,7 @@
         "tasks": "The Scheduled tab and new tasks",
         "attach": "Input + to add files, or drop files on the Operator",
         "home": "The Scheduled key",
-        "palette": "Assign Task ⌘N"
+        "palette": "Assign Task {{key}}"
       },
       "harness_bridge": {
         "kernel": "Engine picker in Settings › AI Engine",
@@ -1215,10 +1215,14 @@
     "turnOff": "Turn Off",
     "turnOnWith": "Turn on with {{names}}",
     "pickKernel": "Pick an engine on AI Engine",
+    "nodeLabel": "{{name}}: {{state}}",
     "jump": {
       "keys": "{{name}} shortcuts",
       "records": "{{name}} records",
-      "go": "Set in Features"
+      "go": "Set in Features",
+      "desc": "These {{name}} settings are in its details on Features",
+      "excludeDesc": "Choose the apps and sites she skips, or the only ones she watches",
+      "recordsDesc": "Clear what she observed recently, or her whole activity record"
     },
     "tagState": {
       "lit": "On",

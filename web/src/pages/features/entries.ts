@@ -1,5 +1,6 @@
 // What each plug-in adds elsewhere while it is on, as the pages, keys and menus that check its switch do; and its node's icon.
 import type { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { keyText } from '../../bridge/platformText';
 import i18next, { tKey } from '../../i18n';
 import type { PluginId } from '../../shell/plugins';
 import type { FeatureIconName } from '../../ui/game';
@@ -33,7 +34,8 @@ const WHERE: Readonly<Record<PluginId, ReadonlyArray<[Place, string]>>> = {
 
 /** The places a plug-in adds to; none for one the table does not know (the user's own). */
 export function entriesOf(id: string): Array<{ place: string; what: string }> {
-  return (WHERE[id as PluginId] ?? []).map(([place, key]) => ({ place: placeText(place), what: tKey(`settings:featureBoard.entry.${id}.${key}`) }));
+  // `{{key}}`: 派发任务's shortcut, as the shell's platform spells it.
+  return (WHERE[id as PluginId] ?? []).map(([place, key]) => ({ place: placeText(place), what: tKey(`settings:featureBoard.entry.${id}.${key}`, { key: keyText('⌘N') }) }));
 }
 
 /** Each plug-in's game icon on its node and its size there (the details' block draws it a third larger). */

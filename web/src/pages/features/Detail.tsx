@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { navigate } from '../../shell/nav';
 import { pluginKey, usePlugins, type PluginId } from '../../shell/plugins';
-import { offReason, openable, PLUGIN_OPEN, switchRoute } from '../../shell/switches';
+import { kernelOff, offReason, openable, PLUGIN_OPEN, pluginSaveChanges, switchRoute } from '../../shell/switches';
 import { Btn, Pill, SRow, StatusTag } from '../../ui';
 import { FeatureIcon, SideKV } from '../../ui/game';
 import { BAND, sendsOf, Why } from '../settings/Band';
@@ -59,12 +59,15 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const f = useFeature(id);
   const p = PLUGINS.find((x) => x.id === id)!;
   const state = graph.nodes.find((n) => n.id === id)?.state ?? 'off';
-  const isOn = on(id);
+  const pi = String(model.value('kernel') ?? runtime?.selected ?? 'pi') === 'pi';
+  // 「AI 对话」 is on only with every plug-in its kernel runs on, as its card's switch reads it.
+  const isOn = id === 'light_ai' ? !kernelOff(pi, on) : on(id);
   const reqs = p.requires as readonly string[];
   const unmet = reqs.filter((r) => !r.split('|').some(on));
   const drives = items.filter((it) => it.requires.some((r) => r.split('|').includes(id))).map((it) => it.id);
-  // Turned off, these lose their last running prerequisite.
-  const without = (x: string) => x !== id && on(x);
+  // Turned off, these lose their last running prerequisite; 「AI 对话」 takes harness_bridge off with it.
+  const off = new Set(Object.keys(pluginSaveChanges(id, false, pi)));
+  const without = (x: string) => !off.has(pluginKey(x as PluginId)) && on(x);
   const stops = isOn ? drives.filter((d) => on(d) && items.find((it) => it.id === d)!.requires.some((r) => r.split('|').includes(id) && !r.split('|').some(without))) : [];
   const rows = featureRows(id).filter((r) => groupOf(r) === 'perm');
   // harness_bridge's switch is the kernel picked on AI 引擎.
@@ -151,7 +154,12 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
             <h3 className={styles.dname}>
               {nameOf(id)}
               <Pill tone={TAG_TONE[state]}>{t(`featureBoard.tagState.${state}`)}</Pill>
-              {f.state === 'restart' && <StatusTag state="waiting" label={t('feature.state.restart')} />}
+              {f.state !== 'usable' && f.state !== 'off' && (
+                <StatusTag
+                  state={f.state === 'restart' ? 'waiting' : f.state === 'unknown' ? 'pending' : 'blocked'}
+                  label={(id === 'screen_live' || f.missing.includes('screen_live')) && f.state === 'missing_account' ? t('feature.liveKey') : t(`feature.state.${f.state}`, { n: f.missing.length })}
+                />
+              )}
             </h3>
             <p className={styles.what}>{BAND[id].desc}</p>
           </div>
