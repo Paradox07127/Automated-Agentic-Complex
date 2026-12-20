@@ -675,7 +675,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         if self.server.capture is not None:
             self.server.capture.clear()
         trace = self.server.trace  # T1: trace events are cleared with the attention records
-        deleted = self.server.attention.clear()
+        deleted = sum(self.server.attention.clear_tables().values())
         if self.server.timeline is not None:
             self.server.timeline.clear()
         self.server.forget_user_state()

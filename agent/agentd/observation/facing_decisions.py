@@ -25,8 +25,6 @@ FACING_STATUS_TOOL = {'name':'avatar_facing_status','description':
     'input_schema':{'type':'object','properties':{'behavior_id':{'type':'string','maxLength':64,'description':'Optional behavior_id from avatar_face; omit for the latest request.'}},'additionalProperties':False}}
 
 def validate(value):
-    if not isinstance(value,dict) or set(value)!={'yaw_degrees','hold_seconds','reason'}:
-        raise ValueError('invalid_facing_decision')
     yaw,hold,reason=value['yaw_degrees'],value['hold_seconds'],value['reason']
     def number(v,lo,hi):return not isinstance(v,bool) and isinstance(v,(int,float)) and math.isfinite(v) and lo<=v<=hi
     if not number(yaw,-180,180) or not number(hold,1,300) \
@@ -49,7 +47,7 @@ class FacingDecisions:
             self.deferred = self.clock() + seconds
             self.last = -math.inf
 
-    def apply(self, context, *, allowed, valid=lambda: True):
+    def apply(self, context, *, allowed, valid):
         """A face toward the user that is due now, {yaw, reason, hold_seconds, valid, taken}, else None; taken() tells
         that it was acted on: she faces the user, and none is due again until the speech or attention ends or a tool
         turns her."""
@@ -61,7 +59,7 @@ class FacingDecisions:
                 return None
             attend = context.get('state') in ('listen', 'attend', 'attend_session') \
                 or context.get('session') is not None and context.get('state') in ATTEND \
-                or context.get('attending', False)
+                or context['attending']
             if not any(context.get(k) for k in ('user_speaking', 'speaking', 'voicing')) and not attend:
                 self.last = -math.inf
                 return None

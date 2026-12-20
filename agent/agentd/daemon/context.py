@@ -167,17 +167,21 @@ class ContextMixin:
         return ""
 
     def activity(self):
-        """ActivityContext of the live stores (no judge) with the user's correction, or None without attention.
+        """ActivityContext of the live stores with the user's correction, or None without attention.
         A correction that no longer holds is dropped here."""
         if self.attention is None:
             return None
         correction = self.correction
         inputs = activity.snapshot(self.attention, self.registry, self.capture, self.sessions,
                                    self.user_now.snapshot(), self.gate.fullscreen)
-        inputs["interpreted"] = self._interpreted(inputs["now"])
+        # The continuous interpreter's fresh tasks; none without its service or its consent.
+        service = getattr(self.character_agent, "observations", None)
+        understanding = service.understanding() if service else None
+        inputs["interpreted"] = activity.interpreted(understanding, service.get, inputs["now"]) if service else []
         scene = activity.assemble(inputs, correction=correction)
-        if self.activity_decisions is not None:
-            scene = self.activity_decisions.apply(inputs, scene)
+        if understanding is not None:
+            scene = {**scene, "understanding": understanding, "semantic_available": bool(understanding.get("tasks")),
+                     "semantic_as_of": understanding.get("interpreted_at")}
         if correction is not None and not scene["corrected"] and self.correction is correction:
             self.correction = None
         now = inputs["now"]
@@ -204,13 +208,6 @@ class ContextMixin:
         return {**now, "window": None, "artifact": None, "url_host": None,
                 "actions": [{**a, "target": None, "text": None if a["kind"] == "selection" else a["text"]}
                             for a in now["actions"]]}
-
-    def _interpreted(self, now):
-        """The continuous interpreter's fresh tasks for assemble(); none without its service or its consent."""
-        service = getattr(self.character_agent, "observations", None)
-        if not service:
-            return []
-        return activity.interpreted(service.understanding(), service.get, now)
 
     def forget_user_state(self):
         """Observations were deleted or consent revoked: the held state may quote them."""

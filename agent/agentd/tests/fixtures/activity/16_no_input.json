@@ -4,6 +4,7 @@
     "now": 1800000000.0,
     "focus": null,
     "dwell_s": null,
+    "user": null,
     "presence": null,
     "page": null,
     "recent_pages": [],

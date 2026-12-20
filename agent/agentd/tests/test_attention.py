@@ -250,7 +250,7 @@ class AttentionTest(unittest.TestCase):
         self.metrics(T0 + 7)
         self.store.blacklist.add("domains", "github.com")
         self.assertIsNone(self.store.browser_summary(T0, self.now)["current"])
-        self.store.clear()
+        self.store.clear_tables()
         self.assertEqual(self.store.browser_summary(T0, self.now)["samples_received"], 0)
 
     def test_beats_and_browser_messages_from_before_a_clear_are_not_stored(self):
@@ -343,7 +343,7 @@ class RawEventsTest(unittest.TestCase):
                                        (T0 + 1, "prompt", None), (T0 + 1, "prompt", "帮我看看")])
 
     def test_events_from_before_a_delete_are_not_stored_after_it(self):
-        for delete in (lambda: self.store.delete_since(T0), self.store.clear):
+        for delete in (lambda: self.store.delete_since(T0), self.store.clear_tables):
             with self.subTest(delete=delete):
                 self.now = T0 + 10
                 delete()

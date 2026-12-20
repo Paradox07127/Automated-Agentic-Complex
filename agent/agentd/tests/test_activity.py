@@ -37,15 +37,6 @@ def input_ids(inputs):
     return ids
 
 
-class CountingJudge:
-    def __init__(self):
-        self.calls = []
-
-    def __call__(self, inputs, candidate):
-        self.calls.append(candidate)
-        return {"inference": "看上去在读一段日志", "confidence": 0.4}
-
-
 class Tracked(dict):
     """An inputs dict that records which keys assemble looked up."""
 
@@ -79,16 +70,14 @@ class AssembleTest(unittest.TestCase):
                     self.assertTrue(fact["evidence_ids"])
                     self.assertLessEqual(set(fact["evidence_ids"]), ids)
 
-    def test_secure_input_neither_judges_nor_reads_window_text(self):
+    def test_secure_input_does_not_read_window_text(self):
         secure = [p for p in FIXTURES if (load(p)["inputs"].get("focus") or {}).get("secure_input")]
         self.assertTrue(secure)
         for path in secure:
             inputs = Tracked(load(path)["inputs"])
             self.assertTrue(inputs["window_text"])
             inputs.read.clear()
-            judge = CountingJudge()
-            result = assemble(inputs, judge=judge)
-            self.assertEqual(judge.calls, [])
+            result = assemble(inputs)
             self.assertNotIn("window_text", inputs.read)
             self.assertEqual((result["activity"], result["status"]), ("unreadable", "degraded"))
             self.assertIn("secure_input", result["degraded_reasons"])
@@ -99,10 +88,10 @@ class CorrectionTest(unittest.TestCase):
         return {"now": T0, "focus": {"id": "focus:a", "app": app, "bundle_id": bundle_id, "window_id": 2,
                                      "title": "ledger.py", "since": T0 - 100, "secure_input": False,
                                      "fullscreen": fullscreen},
-                "dwell_s": 100.0, "presence": None, "page": None, "recent_pages": [], "selection": None,
+                "dwell_s": 100.0, "presence": None, "user": None, "page": None, "recent_pages": [], "selection": None,
                 "window_text": window_text, "observations": [], "sessions": [], "own_sessions": [], "events": []}
 
-    def test_a_holding_correction_replaces_rules_and_judge(self):
+    def test_a_holding_correction_replaces_the_rules(self):
         correction = {"activity": "reading", "until": T0 + 120, "focus_id": "focus:a"}
         inferred = assemble(self.inputs())
         self.assertEqual((inferred["activity"], inferred["corrected"]), ("editing_code", False))
@@ -116,13 +105,6 @@ class CorrectionTest(unittest.TestCase):
         self.assertFalse(assemble(self.inputs(fullscreen=True), correction=correction)["can_interrupt"])
         # A focus id of null holds on any focus.
         self.assertTrue(assemble(self.inputs(), correction={**correction, "focus_id": None})["corrected"])
-        # Neither the rules nor the judge run.
-        judge = CountingJudge()
-        unknown = self.inputs(app="Other", bundle_id="x.other", window_text={"id": "window_text:1", "text": "日志"})
-        self.assertEqual(assemble(unknown, judge=judge)["activity"], "unknown")
-        self.assertEqual(len(judge.calls), 1)
-        self.assertEqual(assemble(unknown, judge=judge, correction=correction)["activity"], "reading")
-        self.assertEqual(len(judge.calls), 1)
 
 
 class SnapshotTest(unittest.TestCase):
@@ -226,7 +208,7 @@ class InterpretedTest(unittest.TestCase):
                 "state": state, "observed_at": T0 - age, "windows": [{"window_id": window_id, "bundle_id": bundle_id}]}
         return {"now": T0, "focus": {"id": "focus:c", "app": app, "bundle_id": bundle_id, "window_id": 9,
                                      "title": "WAL", "since": T0 - 100, "secure_input": False, "fullscreen": False},
-                "dwell_s": 100.0, "presence": None, "page": None, "recent_pages": [], "selection": None,
+                "dwell_s": 100.0, "presence": None, "user": None, "page": None, "recent_pages": [], "selection": None,
                 "window_text": None, "observations": [], "sessions": [], "own_sessions": [], "events": [],
                 "interpreted": [task]}
 

@@ -71,7 +71,6 @@ class _Daemon(ContextMixin):
     """The server's activity() with typed_text and page_text consent granted, no interpreter, judge or correction."""
 
     correction = None
-    activity_decisions = None
     capture = None
     timeline = None
     character_agent = None

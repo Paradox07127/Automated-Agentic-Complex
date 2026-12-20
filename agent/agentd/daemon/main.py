@@ -690,7 +690,6 @@ def main(secret_store=None):
     usage.on_near_cap = lambda headline: server.announce({
         "ts": server.clock(), "level": "P2", "kind": "usage_near_cap", "headline": headline, "project": None,
         "session_id": None, "detail": None, "origin": None})
-    from observation.activity import ActivityDecisions
     from character_agent.integration import CharacterAgentController
     from character_agent.services.semantic import SemanticJudge
     server.share_typed_text = awareness and args.share_typed_text
@@ -722,10 +721,9 @@ def main(secret_store=None):
         server.character_agent.discovery.warm()  # the runtime probes take seconds; the main window reads them first
     step("character_agent.discovery")
     if awareness:
-        server.activity_decisions = ActivityDecisions(server.character_agent.semantic)
         from observation.facing_decisions import FacingDecisions
         server.facing_decisions = FacingDecisions()
-    step("character_agent.activity_decisions")
+    step("character_agent.facing_decisions")
     if args.share_screenshots and server.capture is not None:
         from character_agent.services.semantic import SemanticVision
         server.capture.vision=SemanticVision(server.character_agent.semantic)

@@ -314,7 +314,7 @@ class NativeHostTest(unittest.TestCase):
     def test_allow_mode_forwards_only_tabs_on_the_allow_list(self):
         self.server.share_page_text = True
         self.server.attention.blacklist.set_mode("allow")
-        self.server.attention.blacklist.allow_add("domains", "github.com")
+        self.server.attention.blacklist.add("domains", "github.com", allow=True)
         tab = {"audible": False, "visible": True, "tab_id": 1, "window_focused": True}
         self.run_host([
             {"type": "heartbeat", "ts": 1792300000.0, "url_host": "news.example.com", "title": "新闻", **tab},

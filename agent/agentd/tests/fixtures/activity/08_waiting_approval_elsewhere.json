@@ -14,6 +14,7 @@
       "secure_input": false
     },
     "dwell_s": 90.0,
+    "user": null,
     "presence": {
       "id": "afk:saf-1",
       "status": "active",

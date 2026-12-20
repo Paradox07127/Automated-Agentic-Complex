@@ -4,7 +4,7 @@ The one judgment of what the user does: user_now's doing (DOING) and user_state'
 activity. assemble() reads only a plain inputs dict (see snapshot()), so fixtures replay it unchanged. Three deterministic
 associations tie the focus window to sessions: window or page identity, project path, same-task events. Titles,
 page and window text are low-trust material: rules only match them, and facts describe the scene, never
-the user's tastes. The judge is asked only when no rule names an activity and readable text exists."""
+the user's tastes."""
 import hashlib
 import json
 import math
@@ -52,8 +52,6 @@ CONFIDENCE = {
     "switches": 0.5,  # front app switches the Companion counted
     "none": 0.0,
 }
-JUDGE_MAX = 0.6  # a judge's inference never outranks a deterministic association
-JUDGE_ACTIVITIES = {"editing_code", "build_failed", "comparing_sources", "watching_video", "typing", "reading"}
 
 # Focus app category -> the activity it names at once; a browser's "browsing" turns "reading" after READ_DWELL. A
 # meeting app names none: its call is user_now's meeting, by the microphone or camera.
@@ -239,27 +237,27 @@ class _Scene:
     def __init__(self, inputs):
         self.inputs = inputs
         self.now = inputs["now"]
-        self.focus = inputs.get("focus")
+        self.focus = inputs["focus"]
         self.withheld = self.focus is not None and self.focus.get("app") == HIDDEN["app"]  # no content, no app
         self.own = self.withheld and self.focus.get("own") is True  # her own window, which the shell withholds
         self.hidden = self.withheld and not self.own  # the blacklist withholds it
         self.secure = self.focus is not None and bool(self.focus.get("secure_input"))
         self.kind = None if self.focus is None or self.withheld else category(self.focus)
-        self.dwell = inputs.get("dwell_s") or 0.0
-        self.presence = inputs.get("presence")
-        self.user = inputs.get("user")  # user_now's, or None
+        self.dwell = inputs["dwell_s"] or 0.0  # None without a focus
+        self.presence = inputs["presence"]
+        self.user = inputs["user"]  # user_now's, or None
         self.sensed = (self.presence or {}).get("inputs") or []  # ring entries, oldest first
         self.counts = [e["input"] for e in self.sensed if "input" in e]
-        self.page = inputs.get("page")
-        self.pages = inputs.get("recent_pages") or []
-        self.events = inputs.get("events") or []
+        self.page = inputs["page"]
+        self.pages = inputs["recent_pages"]
+        self.events = inputs["events"]
         self.sessions = [{"id": s["display_session"], "source": s["source"], "cwd": s.get("cwd"),
                           "state": s.get("effective_state") or s.get("state"), "tool": s.get("tool_name"),
-                          "origin": s.get("origin") or {}} for s in inputs.get("sessions") or []]
+                          "origin": s.get("origin") or {}} for s in inputs["sessions"]]
         self.sessions += [{"id": s["session_id"], "source": s.get("target"), "cwd": s.get("cwd"),
-                           "state": s.get("state"), "tool": None, "origin": {}} for s in inputs.get("own_sessions") or []]
+                           "state": s.get("state"), "tool": None, "origin": {}} for s in inputs["own_sessions"]]
         window_id = None if self.focus is None else self.focus.get("window_id")
-        mine = [o for o in inputs.get("observations") or [] if window_id is not None and o.get("window_id") == window_id
+        mine = [o for o in inputs["observations"] if window_id is not None and o.get("window_id") == window_id
                 and self.now - (o.get("observed_at") or o.get("requested_at") or 0.0) <= OBSERVATION_FRESH]
         self.observation = max(mine, key=lambda o: o.get("requested_at") or 0.0, default=None)
         self.facts, self.used, self.related, self.identity = [], {}, {}, set()
@@ -585,10 +583,9 @@ RULES = (_unreadable, _meeting, _gaming, _watching_video, _away, _waiting_approv
          _comparing_sources, _switching, _by_category, _typing)
 
 
-def assemble(inputs, judge=None, correction=None):
-    """judge: optional callable(inputs, candidate) -> {"inference", "confidence"[, "activity"]}.
-    correction: the user's {"activity", "until", "focus_id"}; while it holds (same focus or a null focus_id, and
-    before until) it is the activity and neither the rules nor the judge run."""
+def assemble(inputs, correction=None):
+    """correction: the user's {"activity", "until", "focus_id"}; while it holds (same focus or a null focus_id, and
+    before until) it is the activity and the rules do not run."""
     scene = _Scene(inputs)
     _base_facts(scene)
     _relate(scene)
@@ -615,14 +612,6 @@ def assemble(inputs, judge=None, correction=None):
               "confidence": confidence, "related_session_ids": sorted(scene.related), "focus_id": focus_id,
               "corrected": corrected, "interpreted": task and {k: task[k] for k in
                                                               ("task_key", "title", "summary", "state", "observed_at")}}
-    if not corrected and found is None and judge is not None and scene.readable():
-        for source, _, _ in scene.readable():
-            scene.used[source] = True
-        answer = judge(inputs, dict(result))
-        result["inference"] = answer.get("inference")
-        result["confidence"] = min(max(float(answer.get("confidence") or 0.0), 0.0), JUDGE_MAX)
-        if answer.get("activity") in JUDGE_ACTIVITIES:
-            result["activity"] = activity = answer["activity"]
     result["can_interrupt"] = CAN_INTERRUPT[activity] and not any(scene.flags[h] for h in INTERRUPT_HOLDS) \
         and (scene.user is None or scene.user["stage"] not in ("offstage", "quiet"))
     result["holds"] = [h for h in INTERRUPT_HOLDS if scene.flags[h]]
@@ -634,17 +623,3 @@ def assemble(inputs, judge=None, correction=None):
         result["degraded_reasons"] = reasons
     return result
 
-
-# Activity reads retain the rule label, including unknown.
-class ActivityDecisions:
-    def __init__(self, semantic):
-        self.result = None
-        self.running = False
-        self.semantic = semantic
-
-    def apply(self, inputs, scene):
-        service=getattr(self.semantic.controller,'observations',None) if hasattr(self.semantic,'controller') else None
-        if service is None: return scene
-        current=service.understanding()
-        return {**scene,'understanding':current,'semantic_available':bool(current.get('tasks')),
-                'semantic_as_of':current.get('interpreted_at')}

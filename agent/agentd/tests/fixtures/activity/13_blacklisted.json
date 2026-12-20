@@ -9,6 +9,7 @@
       "secure_input": false
     },
     "dwell_s": 60.0,
+    "user": null,
     "presence": {
       "id": "afk:hid-1",
       "status": "active",

@@ -25,7 +25,6 @@ HOST = re.compile(r"[\w-]+(?:\.[\w-]+)*\.?|\[[0-9A-Fa-f:.]+\]")
 # Other local.agenticcomplex.* bundles (including user test fixtures) are not implicitly hidden.
 CONTROL_PANEL_BUNDLES = frozenset((COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID))
 DEFAULTS = {
-    "schema": 1,
     "bundle_ids": ["com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
                    "org.keepassxc.keepassxc", "com.keepassium.macos", "com.hicknhacksoftware.MacPass",
                    "com.strongboxsafe.Strongbox", "com.dashlane.Dashlane", "com.dashlane.dashlanephonefinal",
@@ -115,14 +114,17 @@ class Blacklist:
             self._stamp = stamp
             return rules
 
-    def add(self, field, value):
-        """Appends value to field's list once, rewrites the file atomically (0600) and reloads; True when added."""
+    def add(self, field, value, allow=False):
+        """Appends value to field's list (with allow, the allow list's) once, rewrites the file atomically (0600) and
+        reloads; True when added."""
         with self._lock:
             self._load()
-            values = self.data.get(field, [])
+            lists = self.data.get("allow", {}) if allow else self.data
+            values = lists.get(field, [])
             if value in values:
                 return False
-            self._write({**self.data, field: values + [value]})
+            edited = {**lists, field: values + [value]}
+            self._write({**self.data, "allow": edited} if allow else edited)
             return True
 
     def restore_defaults(self):
@@ -138,36 +140,17 @@ class Blacklist:
                                              for field, values in missing.items()}})
             return added
 
-    def remove(self, field, value):
-        """Drops value from field's list, rewrites the file atomically (0600) and reloads; True when it was there."""
+    def remove(self, field, value, allow=False):
+        """Drops value from field's list (with allow, the allow list's), rewrites the file atomically (0600) and
+        reloads; True when it was there."""
         with self._lock:
             self._load()
-            values = self.data.get(field, [])
+            lists = self.data.get("allow", {}) if allow else self.data
+            values = lists.get(field, [])
             if value not in values:
                 return False
-            self._write({**self.data, field: [v for v in values if v != value]})
-            return True
-
-    def allow_add(self, field, value):
-        """Appends value to the allow list `field` once, as add() does; True when added."""
-        with self._lock:
-            self._load()
-            allow = self.data.get("allow", {})
-            values = allow.get(field, [])
-            if value in values:
-                return False
-            self._write({**self.data, "allow": {**allow, field: values + [value]}})
-            return True
-
-    def allow_remove(self, field, value):
-        """Drops value from the allow list `field`, as remove() does; True when it was there."""
-        with self._lock:
-            self._load()
-            allow = self.data.get("allow", {})
-            values = allow.get(field, [])
-            if value not in values:
-                return False
-            self._write({**self.data, "allow": {**allow, field: [v for v in values if v != value]}})
+            edited = {**lists, field: [v for v in values if v != value]}
+            self._write({**self.data, "allow": edited} if allow else edited)
             return True
 
     def set_mode(self, mode):
@@ -179,8 +162,7 @@ class Blacklist:
     def _write(self, data):
         if self._rules is HIDE_ALL:  # writing would replace the user's unreadable lists with this edit alone
             raise RuntimeError("blacklist_unreadable")
-        atomic_write_json(self.path, {**data, "schema": DEFAULTS["schema"]}, 0o600, newline=True, ensure_ascii=False,
-                          indent=2)
+        atomic_write_json(self.path, data, 0o600, newline=True, ensure_ascii=False, indent=2)
         self._stamp = None  # reload even when the new file's stamp equals the old one's
         self._load()
 

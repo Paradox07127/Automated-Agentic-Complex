@@ -148,8 +148,7 @@ class ObservationMixin:
         blacklist = self.server.attention.blacklist
         blacklist._load()
         values = blacklist.data.get("allow", {}).get(field, []) if allow else blacklist.data.get(field, [])
-        remove = blacklist.allow_remove if allow else blacklist.remove
-        removed = any([remove(field, stored) for stored in _stored(values, field, value)])
+        removed = any([blacklist.remove(field, stored, allow=allow) for stored in _stored(values, field, value)])
         if allow and removed:
             self._forget_hidden(blacklist.hides)
         self.json(200, {"removed": removed})
@@ -177,7 +176,7 @@ class ObservationMixin:
             if not (field in ALLOW_FIELDS and isinstance(value, str) and 0 < len(value) <= BLACKLIST_VALUE_MAX
                     and (value := _entry(field, value)) is not None):
                 return self.json(400, {"error": "invalid_payload"})
-            return self.json(200, {"added": attention.blacklist.allow_add(field, value),
+            return self.json(200, {"added": attention.blacklist.add(field, value, allow=True),
                                     "deleted": {"events": 0, "context": 0, "observations": 0}})
         if not (field in FIELDS and isinstance(value, str) and 0 < len(value) <= BLACKLIST_VALUE_MAX
                 and body.get("list", "deny") == "deny" and isinstance(body.get("delete_existing"), bool)

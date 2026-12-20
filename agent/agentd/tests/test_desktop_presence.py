@@ -100,7 +100,7 @@ class PendingPresenceTests(unittest.TestCase):
             broker=self.broker, tasks=TaskLedger(self.db),
             commitments=Commitments(self.db, clock=lambda: self.now), _mouth_lock=threading.Lock(), rituals=None,
             focus=Focus(clock=lambda: self.now), consent=SimpleNamespace(snapshot=lambda: ({'typed_text': True}, 1)),
-            _streaming_lines=0, thoughts=None, voice=NoVoice(), observation_paused=lambda: False,
+            _streaming_lines=0, thoughts=None, voice=NoVoice(), muted=False, observation_paused=lambda: False,
             interaction=SimpleNamespace(proactive_speech=True), gate=SimpleNamespace(enabled=True), attention=None)
         self.server.registry.titles = dict
 

@@ -511,7 +511,7 @@ class ObservationService:
 
     def ingest_image(self, window_id, request_id, image, metadata, capture_valid=lambda:True, *, budget=None):
         _,width,height=image_size(image)
-        settle = None if budget is None else lambda: budget.sent_in_transaction(request_id, self.db)
+        settle = None if budget is None else lambda: budget.sent_in_transaction(request_id)
         ident=self.ingest('screen_keyframe',metadata=metadata|{'window_id':window_id,'request_id':request_id,
             'pixel_width':width,'pixel_height':height,
             'coverage':{'status':'complete','scope':'window_image','reasons':[]}},image=image,

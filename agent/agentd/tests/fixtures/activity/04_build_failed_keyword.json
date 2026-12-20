@@ -14,6 +14,7 @@
       "secure_input": false
     },
     "dwell_s": 25.0,
+    "user": null,
     "presence": {
       "id": "afk:wez-1",
       "status": "active",

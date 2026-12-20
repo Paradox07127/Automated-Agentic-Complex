@@ -197,7 +197,7 @@ class AttentionStore:
         if mouse is not None:
             mouse.pop("category", None)
         afk = absent if absent is not None else \
-            idle is not None and idle >= AFK_AFTER or bool(beat.get("locked")) or bool(beat.get("asleep"))
+            idle is not None and idle >= AFK_AFTER or locked_asleep
         counts = beat.get("input") or {}
         pointed = min(counts.get("scroll_idle_s", math.inf), counts.get("click_idle_s", math.inf))
         # The window under the mouse is the gaze only while a scroll or click on it is recent and newer than a key.
@@ -206,7 +206,7 @@ class AttentionStore:
         sensed = {k: beat[k] for k in SENSED if k in beat}
         if category is not None:
             sensed["category"] = category
-        idles = [v for k, v in (beat.get("input") or {}).items()
+        idles = [v for k, v in counts.items()
                  if k in ("key_idle_s", "click_idle_s", "scroll_idle_s")]
         last_input = ts - min(idles) if idles else None if idle is None else ts - idle
         with self.lock:
@@ -392,7 +392,6 @@ class AttentionStore:
         sent_hidden = host == HIDDEN["app"]  # the extension's own blacklist hid the tab
         host = normal_host(host) if bare_host(host) else None
         title = message.get("title")
-        title = title if isinstance(title, str) else None
         admitted = None
         with self.lock:
             if not self.browser_capture_allowed() or ts < self._browser_after or ts <= self.raw_floor:
@@ -406,20 +405,20 @@ class AttentionStore:
                     {"url_host": host, "title": title, "audible": audible, **ids,
                      "window_focused": message.get("window_focused", True), "visible": message.get("visible", True)}
                 self._heartbeat("browser", ts, data, WEB_PULSE)
-                if not data.get("window_focused", True) or hidden:
+                if not data["window_focused"] or hidden:
                     self._browser_metrics = None
             elif kind == "metrics":
                 current = self._last("browser")
-                if (not hidden and self.browser_capture_allowed() and valid_metrics(message.get("metrics")) and current is not None
+                if (not hidden and current is not None
                         and 0 <= ts - (current[1] + current[2]) <= WEB_PULSE
-                        and current[3].get("window_focused", True) and current[3].get("visible", True)
+                        and current[3]["window_focused"] and current[3]["visible"]
                         and all(ids[k] is not None and ids[k] == current[3].get(k) for k in IDENTITY)
                         and host == current[3].get("url_host")
                         and (self._browser_metrics is None or ts >= self._browser_metrics["ts"])):
                     self._browser_metrics = {"ts": ts, "url_host": host, "title": title, **ids, "metrics": message["metrics"]}
                     self._browser_samples += 1
             elif not hidden and generation in (None, self.context_generation) \
-                    and (kind == "selection_cleared" or not self._secure and (kind == "page" or message.get("text"))):
+                    and (kind == "selection_cleared" or not self._secure):
                 text = "" if kind == "selection_cleared" else message["text"][:TEXT_MAX]
                 self.db.execute("INSERT INTO context (ts, kind, url_host, title, text, browser_session, tab_id,"
                                 " document_id, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -465,7 +464,7 @@ class AttentionStore:
             cleared = [] if row is None or kind != "selection" else self.db.execute(
                 f"SELECT {columns} FROM context WHERE kind = 'selection_cleared' AND ts > ?", (row[0],)).fetchall()
         if (row is None or page is None or now - row[0] > fresh or row[0] < self._browser_after or not row[3]
-                or not data.get("window_focused", True) or not data.get("visible", True)):
+                or not data["window_focused"] or not data["visible"]):
             return None
         _, start, duration, _ = page
         if now - (start + duration) > WEB_PULSE:
@@ -584,8 +583,8 @@ class AttentionStore:
             browser = self._range("browser", since, until)
         not_afk = [(a, b) for a, b, data in afk if data["status"] == "not-afk"]
         # As in ActivityWatch: an audible tab keeps the time active even while AFK.
-        active = _union(not_afk + [(a, b) for a, b, data in browser if data.get("audible") and data.get("window_focused", True)
-                               and data.get("visible", True) and not self.blacklist.hides(data)])
+        active = _union(not_afk + [(a, b) for a, b, data in browser if data.get("audible") and data["window_focused"]
+                               and data["visible"] and not self.blacklist.hides(data)])
         active_ends = [end for _, end in active]
         totals = {}
         for a, b, data in spans:
@@ -593,7 +592,7 @@ class AttentionStore:
                 continue
             if by == "domain" and data.get("url_host") is None and data.get("bundle_id") in CHROMIUM:
                 parts = [(max(a, x), min(b, y), d.get("url_host")) for x, y, d in browser if min(b, y) > max(a, x)
-                         and d.get("window_focused", True) and d.get("visible", True) and not self.blacklist.hides(d)]
+                         and d["window_focused"] and d["visible"] and not self.blacklist.hides(d)]
             else:
                 key = data.get(KEYS[by]) or (None if by == "domain" else data.get("app"))
                 parts = [(a, b, key)]
@@ -626,7 +625,7 @@ class AttentionStore:
             latest = self._last("browser")
             metrics = self._browser_metrics
             connected = latest is not None and 0 <= until - (latest[1] + latest[2]) <= WEB_PULSE
-            focused = bool(connected and latest[3].get("window_focused", True) and latest[3].get("visible", True))
+            focused = bool(connected and latest[3]["window_focused"] and latest[3]["visible"])
             current = None
             if (focused and self.browser_capture_allowed() and metrics is not None and 0 <= until - metrics["ts"] <= 15
                     and all(metrics.get(k) == latest[3].get(k) for k in IDENTITY)
@@ -635,7 +634,7 @@ class AttentionStore:
             rows = self._range("browser", since, until)
             runs = []
             for _, _, data in rows:
-                if (not data.get("window_focused", True) or not data.get("visible", True)
+                if (not data["window_focused"] or not data["visible"]
                         or not data.get("url_host") or data.get("url_host") == HIDDEN["app"] or self.blacklist.hides(data)):
                     continue
                 key = tuple(data.get(k) for k in ("browser_session", "tab_id", "document_id", "url_host"))
@@ -753,9 +752,6 @@ class AttentionStore:
             self._open.clear()
             self._open_flush_ts = float("-inf")
         return len(events), len(context)
-
-    def clear(self):
-        return sum(self.clear_tables().values())
 
     def clear_tables(self):
         """Every table emptied in one transaction: {"events": deleted, "context": deleted, "events_raw": deleted}; the

@@ -15,6 +15,7 @@
       "fullscreen": false
     },
     "dwell_s": 300.0,
+    "user": null,
     "presence": {
       "id": "afk:iina-1",
       "status": "active",

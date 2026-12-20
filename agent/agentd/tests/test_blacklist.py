@@ -141,7 +141,7 @@ class BlacklistTest(unittest.TestCase):
     def test_a_deny_entry_hides_an_allowed_app_in_allow_mode(self):
         bl = Blacklist(self.path)
         window = {"app": "Code", "bundle_id": "com.microsoft.VSCode"}
-        bl.allow_add("app_names", "Code")
+        bl.add("app_names", "Code", allow=True)
         self.assertFalse(bl.hides(window))
         self.assertTrue(bl.add("app_names", "Code"))
         self.assertTrue(bl.hides(window))
@@ -187,7 +187,7 @@ class BlacklistTest(unittest.TestCase):
     def test_an_unreadable_file_is_not_overwritten_by_an_edit(self):
         self.path.write_text("{not json", encoding="utf-8")
         bl = self.recording()
-        for edit in (lambda: bl.add("app_names", "Notes"), lambda: bl.allow_add("app_names", "Notes"),
+        for edit in (lambda: bl.add("app_names", "Notes"), lambda: bl.add("app_names", "Notes", allow=True),
                      lambda: bl.set_mode("deny"), bl.restore_defaults):
             with self.assertRaises(RuntimeError):
                 edit()

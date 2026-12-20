@@ -258,8 +258,8 @@ def snapshot(server, now=None):
     controller = server.character_agent
     from character_agent.services.embodiment import project
     run = project(controller.store, character_id, now) if controller else None
+    jobs = getattr(controller, 'jobs', None)
     if run:
-        jobs = getattr(controller, 'jobs', None)
         titles = {job['run_id']: job['title'] for job in jobs.store.list(states=('running',), limit=None)} if jobs else {}
         role['background'] = [{**r, 'title': ' '.join(titles.get(r['run_id'], phrases['background']).split())[:80]} for r in run['background']]
         role.update(state=run['state'], activity=labels.get(run['state'], phrases['unknown']), backend=run['backend'],
@@ -313,7 +313,6 @@ def snapshot(server, now=None):
             row['target'] = ' '.join(row['target'].split())
         row['doing'] = (phrases['stale'].format(minutes=max(1, int(now - row['updated_at']) // 60))
                         if row['state'] == 'stale' else _doing(row['state'], row['tool'], row['target'], language))
-    jobs = getattr(controller, 'jobs', None)
     if jobs:
         for row in jobs.store.list(states=('queued', 'running', 'interrupted', 'needs_review'), limit=None):
             pending['tasks'].append({'id': row['job_id'], 'generation': row['generation'],
@@ -350,7 +349,7 @@ def snapshot(server, now=None):
             'pending': pending, 'ritual': ritual, 'agent': agent_state({'sessions': work}, waiting, ended, now),
             'focus': server.focus.presence(), 'proactive_speech': proactive,
             'thought': thoughts.latest() if proactive and thoughts is not None else None,
-            'voice': {'state': server.voice.state().state, 'muted': getattr(server, 'muted', False)},
+            'voice': {'state': server.voice.state().state, 'muted': server.muted},
             'observation': {'paused': observation_paused,
                             'active': server.attention is not None and not observation_paused}}
 

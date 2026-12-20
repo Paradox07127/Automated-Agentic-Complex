@@ -34,6 +34,7 @@ IMAGE_TTL = 60.0  # seconds an image request stays open
 WINDOW_TEXT_MAX = 2_000_000  # transport pages bound requests; source text is never reduced to a prompt preview
 WINDOW_TEXT_FRESH = 300.0  # seconds that text stays current
 RESULTS_MAX = 32  # observations kept for result() and observation()
+TEXT_KEYS = ("text", "text_ts", "text_epoch")  # a window state's current text
 FAILURES = {"capture_failed": "failed", "permission_denied": "declined", "window_gone": "unavailable"}
 TEXT_FAILURES = {**FAILURES, "ax_unavailable": "unavailable", "ax_empty": "unavailable"}  # of a look_window text request
 QUESTIONS = [{"id": "need_image", "type": "yes_no", "text": "The window text does not show what this window is doing; is a screenshot needed?"}]
@@ -125,12 +126,10 @@ class Budget:
         """The image went to the model: the reservation is spent for good."""
         self._settle(request_id, "sent")
 
-    def sent_in_transaction(self, request_id, db):
+    def sent_in_transaction(self, request_id):
         """Spend the reservation inside the observation store's transaction."""
         if self.db is None:
             return
-        if db is not self.db or not db.in_transaction:
-            raise ValueError("image and capture budget must share the observation transaction")
         if not self._mark_settled(request_id, "sent", self.clock()):
             raise sqlite3.IntegrityError("capture reservation is no longer pending")
 
@@ -164,6 +163,16 @@ class Budget:
         return bool(self.db.execute("UPDATE capture_budget SET state = ?, settled_at = ?"
                                     " WHERE request_id = ? AND state = 'reserved'",
                                     (state, now, request_id)).rowcount)
+
+
+def _visual(window):
+    return category(window) in ("canvas", "video", "remote_desktop", "game") \
+        or (window.get("category") or "").rsplit(".", 1)[-1] in ("video", "graphics-design")
+
+
+def _drop_text(state):
+    for key in TEXT_KEYS:
+        state.pop(key, None)
 
 
 class CaptureManager:
@@ -204,7 +213,7 @@ class CaptureManager:
     def _allowed(self, kind):
         if self.consent is None:
             return self.share_text if kind == "window_text" else self.vision is not None
-        return self.consent()[0][kind]
+        return self._consent_scope[0][kind]  # what the last _sync_policy() read
 
     def text(self, body, *, one_shot=False):
         """One POST /context/text body (validated by the server). Returns the response body."""
@@ -258,8 +267,7 @@ class CaptureManager:
             window = {**(focus if focus and focus.get("window_id") == window_id else {}), **meta}
             if self.app_category is not None:
                 window["category"] = self.app_category(meta)
-            visual = category(window) in ("canvas", "video", "remote_desktop", "game") \
-                or (window.get("category") or "").rsplit(".", 1)[-1] in ("video", "graphics-design")
+            visual = _visual(window)
             if body["source"] == "ax":
                 if state.get("ax_hash") != digest:
                     state["ocr_chars"] = 0
@@ -303,9 +311,7 @@ class CaptureManager:
                         self._focus_decision = (window_id, decide)
                     return
                 self._focus_decision = None
-                window = {**(self.focus() or {}), **meta}
-                judged["visual"] = category(window) in ("canvas", "video", "remote_desktop", "game") \
-                    or (window.get("category") or "").rsplit(".", 1)[-1] in ("video", "graphics-design")
+                judged["visual"] = _visual({**(self.focus() or {}), **meta})
             answers = {a["id"]: a["value"] for a in self.judge.ask(judged, QUESTIONS, valid=valid)["answers"]}
             self._apply_text_decision(window_id, answers, valid)
         with self._lock:
@@ -368,10 +374,10 @@ class CaptureManager:
     def look(self, window_id=None, mode="text"):
         """POST /look:an image of the focus window without the judge.
         window_id (a /say look_window): that window's text, or with mode "image" its image, instead."""
-        if (window_id is None or mode == "image") and (self.vision is None or not self._allowed("screenshots")):
-            return 409, {"error": "vision_off", "status": "unavailable"}
         with self._lock:
             self._sync_policy()
+            if (window_id is None or mode == "image") and (self.vision is None or not self._allowed("screenshots")):
+                return 409, {"error": "vision_off", "status": "unavailable"}
             window = self.focus() if window_id is None else {"window_id": window_id}
             if self._secure:
                 return 409, {"error": "blocked", "reason": "secure_input", "status": "declined"}
@@ -402,6 +408,7 @@ class CaptureManager:
         keeps the window's controls from being read, else that reason; the screenshot and window text settings do not
         count."""
         with self._lock:
+            self._sync_policy()
             return self._blocked(window_id)
 
     def image(self, request_id, window_id, image, url_host=None):
@@ -411,6 +418,7 @@ class CaptureManager:
             opened = self.open.get(request_id)
             if opened is None or opened[0] != window_id:
                 return 404, {"error": "unknown_request"}
+            self._sync_policy()
             blocked = "blacklisted" if url_host and self.blacklist.hides_domain(url_host) else \
                 self._blocked(window_id)
             if request_id not in self.open:  # cancelled by a policy change found just now
@@ -512,8 +520,7 @@ class CaptureManager:
             now = self.clock()
             for window_id, state in self.windows.items():
                 if "text_ts" in state and now - state["text_ts"] > WINDOW_TEXT_FRESH:
-                    for key in ("text", "text_ts", "text_epoch"):
-                        state.pop(key, None)
+                    _drop_text(state)
                 pending = state.get("ocr_decision")
                 if pending is not None and pending[0] <= now:
                     state["ocr_decision"] = None
@@ -551,16 +558,15 @@ class CaptureManager:
         if not self.share_text:
             return False
         with self._lock:
+            self._sync_policy()
             state = self._focus_text()
             if state is None:
                 return False
-            for key in ("text", "text_ts", "text_epoch"):
-                state.pop(key)
+            _drop_text(state)
             return True
 
     def _focus_text(self):
         """The focus window's state while its text is current, else None."""
-        self._sync_policy()
         window = self.focus()
         if window is None or window == HIDDEN or window.get("window_id") is None:
             return None
@@ -614,7 +620,9 @@ class CaptureManager:
     def observations_snapshot(self):
         """Copies of every kept request's record, oldest first."""
         with self._lock:  # the dict changes under the capture lock
-            return [self.observation(request_id) for request_id in list(self.observations)]
+            self._sync_policy()
+            self._expire()
+            return [{k: v for k, v in r.items() if not k.startswith("_")} for r in self.observations.values()]
 
     def diagnostic_observation(self, request_id, *, paused=False, fresh_seconds=300):
         """Bounded, in-memory detail for the local UI; never returns screenshot pixels.
@@ -685,8 +693,7 @@ class CaptureManager:
                 self._view = None
             for state in self.windows.values():
                 if "text_ts" in state and state["text_ts"] >= cutoff:
-                    for key in ("text", "text_ts", "text_epoch"):
-                        state.pop(key, None)
+                    _drop_text(state)
             return self._drop([r for r, record in self.observations.items() if record["requested_at"] >= cutoff])
 
     def forget_hidden(self, hides, field=None, delete_existing=True):
@@ -758,8 +765,8 @@ class CaptureManager:
                 perms, _ = scope
                 had_data = bool(self.observations or self.open or self._view is not None
                                 or any("text" in s for s in self.windows.values()))
-                if had_data and ((self.share_text and not perms.get("window_text", True))
-                                 or (self.vision is not None and not perms.get("screenshots", True))):
+                if had_data and ((self.share_text and not perms["window_text"])
+                                 or (self.vision is not None and not perms["screenshots"])):
                     bump = True
             else:
                 prev_perms, prev_epoch = prev
@@ -786,14 +793,12 @@ class CaptureManager:
             record.pop("_period", None)
             record.pop("_ax_hash", None)
         for state in self.windows.values():
-            for key in ("text", "text_ts", "text_epoch"):
-                state.pop(key, None)
+            _drop_text(state)
             state["hash"] = state["ocr_for"] = state["ax_hash"] = None
             state["ocr_decision"] = None
 
     def _blocked(self, window_id):
         """None, or why nothing of this window may be requested or kept."""
-        self._sync_policy()
         if self._secure:
             return "secure_input"
         state = self.windows.get(window_id)
@@ -906,8 +911,6 @@ class CaptureManager:
 
     def _log(self, event, window_id, reason, request_id=None):
         # Reasons and ids only: never window text or image bytes.
-        if self.log_path is None:
-            return
         record = {"ts": self.clock(), "event": event, "window_id": window_id, "reason": reason,
                   "request_id": request_id}
         with self._lock:

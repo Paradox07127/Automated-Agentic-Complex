@@ -14,6 +14,7 @@
       "secure_input": false
     },
     "dwell_s": 8.0,
+    "user": null,
     "presence": {
       "id": "afk:card-1",
       "status": "active",

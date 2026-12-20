@@ -15,6 +15,7 @@
       "fullscreen": true
     },
     "dwell_s": 400.0,
+    "user": null,
     "presence": {
       "id": "afk:yt-1",
       "status": "active",
