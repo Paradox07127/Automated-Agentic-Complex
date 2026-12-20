@@ -536,6 +536,15 @@ class Pack:
             w = 1 if e.get("weight") is None else e["weight"]
         return w * 2 if mood is not None and mood in (e.get("moods") or []) else w
 
+    def base_pool(self, key):
+        """(clip, weight) pool `key` draws without overrides: its library context's clips, else its idle tier's or
+        event's pool; [] for an event key the chooser lacks."""
+        if self.contexts.get(key):
+            return [(c, self.weight(c, key)) for c in self.contexts[key]]
+        if key.startswith("idle.t"):
+            return list(self.tiers[int(key[len("idle.t"):]) - 1].pool)
+        return list(self.events[key].pool) if key in self.events else []
+
     def primary(self, intent):
         return next((c for c in self.ordered if intent in self.entries[c].intents), None)
 
@@ -1030,7 +1039,7 @@ class MotionChooser:
                 p.events[event].pool if event in p.events else [(c, 1) for c in p.click_reactions or []])
             clips, weights = [c for c, _ in rows], [w if self.open(c, posture) else 0 for c, w in rows]
         elif key is not None:
-            clips, weights = self._pool(key, p.events[key].pool, posture=posture)
+            clips, weights = self._pool(key, posture=posture)
         else:
             return []
         return [(c, w) for c, w in zip(clips, weights) if w > 0]
@@ -1309,16 +1318,10 @@ class MotionChooser:
             return c
         return None
 
-    def _pool(self, context, fallback, allowed=None, posture=None):
-        p = self.pack
+    def _pool(self, context, allowed=None, posture=None):
         ok = lambda c: self.open(c, posture) and (allowed is None or allowed(c))  # noqa: E731
-        if context in self.pool_overrides:
-            rows = self.pool_overrides[context]
-            return [c for c, _ in rows], [w if ok(c) else 0 for c, w in rows]
-        variants = p.contexts.get(context) or []
-        if variants:
-            return variants, [p.weight(c, context) if ok(c) else 0 for c in variants]
-        return [c for c, _ in fallback], [w if ok(c) else 0 for c, w in fallback]
+        rows = self.pool_overrides[context] if context in self.pool_overrides else self.pack.base_pool(context)
+        return [c for c, _ in rows], [w if ok(c) else 0 for c, w in rows]
 
     # State the rules read.
 
@@ -1978,7 +1981,7 @@ class MotionChooser:
         if pool_key is None:
             return None
         e = p.events[pool_key]
-        clips, weights = self._pool(pool_key, e.pool)
+        clips, weights = self._pool(pool_key)
         weights = [w if p.requested_loop(c) is None and (loops or not p.loop(c)) else 0 for c, w in zip(clips, weights)]
         return self._draw(clips, weights, 2 if e.no_repeat is None else e.no_repeat, "event")
 
@@ -2557,7 +2560,7 @@ class MotionChooser:
                 level == "mid" and entry is not None and entry.interruptible is not True) or (
                 level == "low" and (a.target is not None or not self._resting(a.active) or self.semantic != "idle"))):
             return "waiting"
-        clips, weights = self._pool(pool_key, e.pool)
+        clips, weights = self._pool(pool_key)
         pick = self._draw(clips, weights, 2 if e.no_repeat is None else e.no_repeat, "event")
         if pick is None:
             return "empty"
@@ -2687,7 +2690,7 @@ class MotionChooser:
             return (allowed is None or allowed(c)) and not (
                 c in t.min_gap_s and at is not None and f32(self.clock - at) < t.min_gap_s[c]) and not (
                 at is not None and f32(self.clock - at) < cooldown)
-        clips, weights = self._pool("idle.t%d" % (i + 1), t.pool, ok)
+        clips, weights = self._pool("idle.t%d" % (i + 1), ok)
         if len(clips) > 1 and i in self.tier_last:
             weights = [0 if c == self.tier_last[i] else w for c, w in zip(clips, weights)]
         no_repeat = 2 if t.no_repeat is None else t.no_repeat

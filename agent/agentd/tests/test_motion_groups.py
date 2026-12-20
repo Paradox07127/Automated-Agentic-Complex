@@ -97,6 +97,18 @@ class ProposeTest(unittest.TestCase):
         self.assertIn({"clip": "blink", "reason": "wired"}, out["excluded"])
         self.assertFalse(any(r["clip"] == "blink" for pool in out["pools"].values() for r in pool["proposal"]))
 
+    def test_a_click_key_lists_the_context_clips_the_chooser_draws(self):
+        order = self.pack / "animation/intent-motion-map.json"
+        doc = json.loads(order.read_text(encoding="utf-8"))
+        doc["events"]["click.head"] = {"pool": [{"clip": "tap"}], "interrupt": "user"}
+        doc.setdefault("motion_library", {})["pat_react"] = {"reviewed": True, "contexts": ["click.head"],
+                                                             "context_weights": {"click.head": 3}}
+        order.write_text(json.dumps(doc), encoding="utf-8")
+        chooser = MotionChooser(self.pack)
+        out = propose(chooser.pack, self.graph)
+        self.assertEqual(out["pools"]["click.head"]["pack"], [{"clip": "pat_react", "weight": 3}])
+        self.assertEqual(chooser.pool("click.head"), [("pat_react", 3)])
+
     def test_every_proposal_passes_the_chooser_s_pool_check(self):
         out = propose(self.chooser.pack, self.graph)
         for key, pool in out["pools"].items():

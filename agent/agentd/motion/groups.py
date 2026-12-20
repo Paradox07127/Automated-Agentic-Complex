@@ -19,18 +19,6 @@ from motion.chooser import EVENT_RULES
 RULES = json.loads(Path(__file__).with_name("groups.json").read_text(encoding="utf-8"))
 
 
-def _pack_rows(p, key):
-    """(clip, weight) the pack's pool `key` draws without overrides; [] for an event key the pack lacks."""
-    event = p.pack_events.get(key)
-    if key.startswith("click.") and key != "click.repeat":  # the renderer's click reactions (MotionChooser.pool) draw only from the events pool
-        return list(event.pool) if event else []
-    if p.contexts.get(key):
-        return [(c, p.weight(c, key)) for c in p.contexts[key]]
-    if key.startswith("idle.t"):
-        return list(p.tiers[int(key[len("idle.t"):]) - 1].pool)
-    return list(event.pool) if event else []
-
-
 def _word_seq(clip):
     return [w.rstrip("0123456789") for w in clip.lower().split("_")]
 
@@ -96,7 +84,7 @@ def propose(pack, graph):
     postures = {k: v for k in keys if (v := p.pool_posture(k)) is not None}
     pools, pooled, own = {}, set(), {}
     for k, posture in postures.items():
-        rows = _pack_rows(p, k)
+        rows = p.base_pool(k)
         pools[k] = {"posture": posture, "pack": [{"clip": c, "weight": w} for c, w in rows], "proposal": [],
                     "rejected": []}
         for c, _ in rows:
