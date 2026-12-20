@@ -1,11 +1,13 @@
 // In-memory ConfigStore (src/main/config-store.ts): cache hits with zero extra reads, write updates, external file change
-// invalidation, deletion eviction, mutation isolation, and corrupt/non-object JSON refusal.
+// invalidation, deletion eviction, mutation isolation, corrupt/non-object JSON refusal, and the config.json.lock it shares
+// with agentd.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { ConfigStore, configStore, type ConfigStoreFs } from '../src/main/config-store.ts';
+import { Worker } from 'node:worker_threads';
+import { ConfigStore, configStore, LOCK_STALE_MS, type ConfigStoreFs } from '../src/main/config-store.ts';
 import { writeAtomic } from '../src/main/files.ts';
 import { saveSettings } from '../src/main/ops/settings.ts';
 
@@ -98,6 +100,29 @@ test('ConfigStore tells a file replaced in place from the one it read by its ful
     utimesSync(path, 1000, 1000);
     file = 1n;
     assert.deepEqual(store.read(path), { a: 2 });
+  });
+});
+
+test('ConfigStore.write waits for a held config.json.lock, removes a stale one, and leaves none behind', () => {
+  withTemp((dir) => {
+    const path = join(dir, 'config.json');
+    const lock = `${path}.lock`;
+    writeFileSync(lock, '');
+    // Another process's hold: released 200 ms from now, while write blocks this thread.
+    const release = new Worker(`setTimeout(() => require('node:fs').rmSync(${JSON.stringify(lock)}), 200)`, { eval: true });
+    const started = Date.now();
+    new ConfigStore().write(path, { mute: true });
+    assert.ok(Date.now() - started >= 150);
+    assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { mute: true });
+    assert.equal(existsSync(lock), false);
+    void release.terminate();
+
+    writeFileSync(lock, '');
+    const old = (Date.now() - LOCK_STALE_MS - 5000) / 1000;
+    utimesSync(lock, old, old);
+    new ConfigStore().write(path, { mute: false });
+    assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { mute: false });
+    assert.equal(existsSync(lock), false);
   });
 });
 

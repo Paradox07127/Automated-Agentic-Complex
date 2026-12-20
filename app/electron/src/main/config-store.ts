@@ -1,5 +1,5 @@
 // In-memory cache for JSON object files (config.json, state.json), invalidated on writes and when stat metadata changes.
-import { readFileSync, statSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { isObject } from '../common/json.ts';
 import { writeAtomic } from './files.ts';
@@ -35,6 +35,55 @@ const sortedKeys = (v: unknown): unknown => {
   return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortedKeys((v as Record<string, unknown>)[k])]));
 };
 
+/** A holder writes in milliseconds, so a lock this old was left by a process that died; agentd uses the same age. */
+export const LOCK_STALE_MS = 10_000;
+const LOCK_POLL_MS = 5;
+/** A creation refused this long is a real permission error, not a lock being deleted. */
+const LOCK_REFUSED_MS = 1000;
+
+const lockAgeMs = (lock: string): number | null => {
+  try {
+    return Date.now() - statSync(lock).mtimeMs;
+  } catch {
+    return null;
+  }
+};
+
+/** Runs `fn` holding `<path>.lock`, created exclusively, the lock agentd's infra/config_file.py takes; a lock older than
+ *  LOCK_STALE_MS is removed first. */
+function withLock(path: string, fn: () => void): void {
+  const lock = `${path}.lock`;
+  let refusedSince: number | null = null;
+  for (;;) {
+    try {
+      closeSync(openSync(lock, 'wx'));
+      break;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === 'EEXIST') {
+        refusedSince = null;
+      } else if (code === 'EPERM' || code === 'EACCES') {
+        // Windows refuses, for a moment, to create a file whose deletion is still pending.
+        refusedSince ??= Date.now();
+        if (Date.now() - refusedSince > LOCK_REFUSED_MS) throw e;
+      } else {
+        throw e;
+      }
+    }
+    const age = lockAgeMs(lock);
+    if (age !== null && age > LOCK_STALE_MS) {
+      rmSync(lock, { force: true });
+      continue;
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_POLL_MS);
+  }
+  try {
+    fn();
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
+
 /** config.json's text: keys sorted at every level, two-space indent, no final newline. */
 export function configText(object: Record<string, unknown>): string {
   return JSON.stringify(sortedKeys(object), null, 2);
@@ -68,11 +117,12 @@ export class ConfigStore {
     }
   }
 
-  /** Atomically writes `object` to `path` (owner-only) and refreshes the cached entry from the written file. */
+  /** Atomically writes `object` to `path` (owner-only) under `<path>.lock` and refreshes the cached entry from the
+   *  written file. */
   write(path: string, object: Record<string, unknown>): void {
     const text = configText(object);
     this.cache.delete(path);
-    this.fs.writeAtomic(path, text, 0o600);
+    withLock(path, () => this.fs.writeAtomic(path, text, 0o600));
     try {
       const st = this.fs.statSync(path, { bigint: true });
       this.cache.set(path, {

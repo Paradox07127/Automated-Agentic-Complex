@@ -11,8 +11,7 @@ from brain.look import redact_look
 from character_agent.services.interactions import REFUSED, approved
 from character_agent.services.workspace import WorkspaceError, _validate_arguments
 from daemon.error_record import FILE as ERROR_FILE
-from fsutil import atomic_write_json
-from infra import plugins
+from infra import config_file, plugins
 from infra.platform import OS_NAME
 from infra.plugins_generated import PLUGINS
 from models import capabilities, plugin_state
@@ -605,24 +604,15 @@ def validate_config_changes(changes):
 
 
 def _write_config_json(path, plugin_updates, scalar_updates):
-    """Atomically merge safe plugin and scalar keys into config.json."""
-    config_path = Path(path)
-    body = {}
-    if config_path.is_file():
-        try:
-            loaded = json.loads(config_path.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                body = loaded
-        except (OSError, ValueError):
-            body = {}
-    if plugin_updates:
-        current_plugins = dict(body.get("plugins")) if isinstance(body.get("plugins"), dict) else {}
-        current_plugins.update(plugin_updates)
-        body["plugins"] = current_plugins
-    for key, value in scalar_updates.items():
-        body[key] = value
-    config_path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_json(config_path, body)
+    """Merge safe plugin and scalar keys into config.json; raises config_file.ConfigUnreadable when it cannot be read."""
+    def merged(body):
+        if plugin_updates:
+            current_plugins = dict(body.get("plugins")) if isinstance(body.get("plugins"), dict) else {}
+            current_plugins.update(plugin_updates)
+            body["plugins"] = current_plugins
+        body.update(scalar_updates)
+
+    config_file.update(path, merged)
 
 
 def apply_config_changes(controller, changes):
