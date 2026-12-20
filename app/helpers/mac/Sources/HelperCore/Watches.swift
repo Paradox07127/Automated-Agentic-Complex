@@ -120,6 +120,13 @@ struct ActivityThrottle {
         last[kind] = now
         return true
     }
+
+    /// A move goes out when the throttle allows it or its motion class changed; either starts the next interval.
+    mutating func allow(_ kind: String, at now: TimeInterval, changed: Bool) -> Bool {
+        guard changed else { return allow(kind, at: now) }
+        last[kind] = now
+        return true
+    }
 }
 
 /// Summarize only the current gesture, before throttling. A fast first move or a drag
@@ -146,8 +153,8 @@ struct PointerMotion {
 }
 
 /// `input.watch`: a listen-only event tap for the input kinds computer control watches and the mouse
-/// releases. Movement uses relative deltas locally. No key code is read; the pointer position only finds the window
-/// under it for `own` and is never sent.
+/// releases. Movement uses relative deltas locally. A key's code is read only when Escape is asked for, to find
+/// Escape presses; no pointer position is read.
 enum InputWatch {
     /// The marker `control.act` sets on the events it generates.
     static let marker: Int64 = 0x454E44464355
@@ -193,17 +200,19 @@ enum InputWatch {
     static func escapeWanted(enabled: Bool, asked: Bool?, running: Bool, was: Bool) -> Bool { enabled && (asked ?? (running && was)) }
 
     /// A key down that input.activity reports as an Escape press: asked for, a first press, and not control.act's own.
-    static func escapePress(asked: Bool, type: CGEventType, keyCode: Int64, autorepeat: Int64, userData: Int64) -> Bool {
-        asked && type == .keyDown && keyCode == escapeKeyCode && autorepeat == 0 && userData != marker
+    static func escapePress(asked: Bool, type: CGEventType, userData: Int64, key: () -> (code: Int64, autorepeat: Int64)) -> Bool {
+        guard asked, type == .keyDown, userData != marker else { return false }
+        let key = key()
+        return key.code == escapeKeyCode && key.autorepeat == 0
     }
 
     /// The process a key goes to: the event's target, else the one with the keyboard focus.
     static func keyTarget(event pid: Int32, focused: () -> Int32?) -> Int32? { pid > 0 ? pid : focused() }
 
     /// The process a pointer input goes to: that of the window the event names as able to take it, which leaves out
-    /// click-through windows, else that of the top visible window under the pointer. `windows` front to back.
-    static func pointerTarget(window id: Int, at point: CGPoint, in windows: [Windows.Window]) -> Int32? {
-        (id > 0 ? windows.first { $0.id == id } : windows.first { $0.alpha > 0 && $0.bounds.contains(point) })?.pid
+    /// click-through windows; none when the event names no window.
+    static func pointerTarget(window id: Int, in windows: [Windows.Window]) -> Int32? {
+        id > 0 ? windows.first { $0.id == id }?.pid : nil
     }
 
     /// The app with the keyboard focus, from the system-wide element; a non-activating panel's app while it has the focus.
@@ -253,14 +262,14 @@ enum InputWatch {
         }
         guard event.getIntegerValueField(.eventSourceUserData) != marker else { return Unmanaged.passUnretained(event) }
         let kind = kind(type), now = ProcessInfo.processInfo.systemUptime
-        if escapePress(asked: escape, type: type, keyCode: event.getIntegerValueField(.keyboardEventKeycode),
-                       autorepeat: event.getIntegerValueField(.keyboardEventAutorepeat),
-                       userData: event.getIntegerValueField(.eventSourceUserData)) {
+        if escapePress(asked: escape, type: type, userData: event.getIntegerValueField(.eventSourceUserData), key: {
+            (event.getIntegerValueField(.keyboardEventKeycode), event.getIntegerValueField(.keyboardEventAutorepeat))
+        }) {
             send(kind, nil, event, escapeAt: now)
         } else if kind == "move" {
             let motion = pointer.change(at: now, dx: event.getDoubleValueField(.mouseEventDeltaX),
                                         dy: event.getDoubleValueField(.mouseEventDeltaY), dragging: type != .mouseMoved)
-            if throttle.allow(kind, at: now) || motion.changed { send(kind, motion.motion, event) }
+            if throttle.allow(kind, at: now, changed: motion.changed) { send(kind, motion.motion, event) }
         } else if throttle.allow(kind, at: now) {
             send(kind, nil, event)
         }
@@ -276,11 +285,10 @@ enum InputWatch {
         }
         let pid = Int32(truncatingIfNeeded: event.getIntegerValueField(.eventTargetUnixProcessID))
         let window = Int(event.getIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent))
-        let point = event.location
         reads.async {
             guard state.live(generation) else { return }
             let target = kind == "key" ? keyTarget(event: pid, focused: focusedPid)
-                : pointerTarget(window: window, at: point, in: Windows.onScreen(titles: false))
+                : pointerTarget(window: window, in: Windows.onScreen(titles: false))
             state.send("input.activity", activityData(kind: kind, motion: motion, own: own, target: target, escapeAt: escapeAt),
                        generation)
         }

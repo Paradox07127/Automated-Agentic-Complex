@@ -75,7 +75,7 @@ final class AttentionTests: XCTestCase {
 
     func testOnlyAnAskedFirstRealEscapePressIsReportedWithItsTime() {
         func press(asked: Bool = true, type: CGEventType = .keyDown, code: Int64 = 53, repeats: Int64 = 0, data: Int64 = 0) -> Bool {
-            InputWatch.escapePress(asked: asked, type: type, keyCode: code, autorepeat: repeats, userData: data)
+            InputWatch.escapePress(asked: asked, type: type, userData: data) { (code, repeats) }
         }
         XCTAssertTrue(press())
         XCTAssertFalse(press(asked: false))
@@ -85,6 +85,22 @@ final class AttentionTests: XCTestCase {
         XCTAssertFalse(press(type: .leftMouseDown))
         XCTAssertEqual(InputWatch.activityData(kind: "key", motion: nil, own: [500], target: 77, escapeAt: 12.5) as NSDictionary,
                        ["kind": "key", "own": false, "key": "escape", "at": 12.5] as NSDictionary)
+    }
+
+    func testNoKeyCodeIsReadUnlessEscapeIsAsked() {
+        var reads = 0
+        func press(asked: Bool, type: CGEventType) -> Bool {
+            InputWatch.escapePress(asked: asked, type: type, userData: 0) {
+                reads += 1
+                return (53, 0)
+            }
+        }
+        XCTAssertFalse(press(asked: false, type: .keyDown))
+        XCTAssertFalse(press(asked: true, type: .leftMouseDown))
+        XCTAssertFalse(press(asked: false, type: .scrollWheel))
+        XCTAssertEqual(reads, 0)
+        XCTAssertTrue(press(asked: true, type: .keyDown))
+        XCTAssertEqual(reads, 1)
     }
 
     func testEscapeReportsFollowTheEnableThatAsksAndEndWithTheWatch() {
@@ -102,9 +118,19 @@ final class AttentionTests: XCTestCase {
         }
         // A click-through panel of the app over another app's window.
         let windows = [window(1, 501), window(2, 77)]
-        XCTAssertEqual(InputWatch.pointerTarget(window: 2, at: CGPoint(x: 10, y: 10), in: windows), 77)
-        XCTAssertEqual(InputWatch.pointerTarget(window: 0, at: CGPoint(x: 10, y: 10), in: windows), 501)
-        XCTAssertEqual(InputWatch.pointerTarget(window: 0, at: CGPoint(x: 10, y: 10), in: [window(1, 501, alpha: 0), window(2, 77)]), 77)
-        XCTAssertNil(InputWatch.pointerTarget(window: 0, at: CGPoint(x: 900, y: 10), in: windows))
+        XCTAssertEqual(InputWatch.pointerTarget(window: 2, in: windows), 77)
+        XCTAssertNil(InputWatch.pointerTarget(window: 0, in: windows))
+        XCTAssertNil(InputWatch.pointerTarget(window: 3, in: windows))
+    }
+
+    func testAPointerInputWithoutItsWindowCountsAsTheUsers() {
+        let target = InputWatch.pointerTarget(window: 0, in: [window(1, 501), window(2, 77)])
+        XCTAssertEqual(InputWatch.activityData(kind: "mouse_down", motion: nil, own: [501], target: target) as NSDictionary,
+                       ["kind": "mouse_down", "own": false] as NSDictionary)
+    }
+
+    private func window(_ id: Int, _ pid: Int32) -> Windows.Window {
+        Windows.Window(id: id, pid: pid, bounds: CGRect(x: 0, y: 0, width: 400, height: 300), layer: 0, alpha: 1,
+                       title: nil, owner: nil)
     }
 }

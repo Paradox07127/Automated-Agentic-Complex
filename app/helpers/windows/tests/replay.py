@@ -1680,7 +1680,7 @@ def input_probe(exe, checks):
     turn and a key tagged INPUT_MARKER, as control.act sends them, then the same untagged, as another program's SendInput
     comes (no input is sent to this host): only the untagged ones are input.activity and count in input_counters."""
     helper = Helper(exe, env=dict(os.environ, AC_HELPER_INPUT_PROBE='1'))
-    ids = iter(range(2, 100))
+    ids = iter(range(2, 400))
 
     def counters():
         got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'attention.sample',
@@ -1733,6 +1733,28 @@ def input_probe(exe, checks):
     helper.wait_event(lambda e: len([x for x in helper.events[seen:] if x['event'] == 'input.activity']) >= 8, 3)
     escapes = [e for e in helper.events[seen:] if e['event'] == 'input.activity' and 'key' in e['data']]
     checks.expect(escapes == [], 'input probe: after a stop an enable without escape reports no Escape', escapes)
+    # Enables that arrive together from idle, as the shell's watchers send them: one asks for Escape, the others say
+    # nothing of it; a later enable's probe still reports its Escape press.
+    lost = []
+    for round in range(30):
+        helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': False}})
+        together = [next(ids) for _ in range(8)]
+        lines = [json.dumps({'v': PROTOCOL, 'id': request, 'op': 'input.watch', 'params': params}, separators=(',', ':'))
+                 + '\n' for request, params in zip(together, [{'enabled': True, 'escape': True}] + [{'enabled': True}] * 7)]
+        helper.transcript.extend(lines)
+        helper.send(''.join(lines).encode('utf-8'))  # one write: the helper reads them back to back
+        answered = helper.answers(together, 5)
+        helper.wait_event(lambda e: False, 0.5)  # their probes' input
+        seen = len(helper.events)
+        got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': True}}) or {}
+        helper.wait_event(lambda e: any(x['event'] == 'input.activity' and 'key' in x['data']
+                                        for x in helper.events[seen:]), 2)
+        escapes = [e['data'] for e in helper.events[seen:] if e['event'] == 'input.activity' and 'key' in e['data']]
+        if (len(escapes) != 1 or got.get('result') != {'watching': True}
+                or any(a.get('result') != {'watching': True} for a in answered.values()) or len(answered) != 8):
+            lost.append((round, escapes, answered))
+    checks.expect(not lost, 'input probe: enables at once from idle, one asking for Escape, keep Escape reported',
+                  f'{len(lost)} of 30 rounds lost it: {lost!r:.600}')
     got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': False}}) or {}
     checks.expect(got.get('result') == {'watching': False}, 'input probe input.watch off', f'answer {got!r:.300}')
     checks.expect(helper.exit_code() == 0, 'input probe session exit', '')
