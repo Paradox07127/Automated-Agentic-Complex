@@ -20,7 +20,6 @@ export interface Kpi {
   value: ReactNode;
   /** The value as words, for the block's name. */
   said: string;
-  unit?: string;
   note?: ReactNode;
   warn?: boolean;
   /** Opens what the figure counts; `to` ends its button's name. */
@@ -35,7 +34,7 @@ export function Kpis({ list }: { list: Kpi[] }) {
       {list.map((k, i) => (
         <div key={k.id} role="group" aria-label={`${k.label} ${k.said}`} className={s.kpi} data-kpi={k.id} data-big={i === 0 || undefined}>
           {k.open && <button type="button" className={s.hit} title={typeof k.note === 'string' ? k.note : undefined} aria-label={t('stats.kpi.open', { name: k.label, value: k.said, to: k.open.to })} onClick={k.open.run} />}
-          <NumBlock label={k.label} value={k.value} {...(k.unit && { unit: k.unit })} note={k.note} warn={k.warn ?? false} />
+          <NumBlock label={k.label} value={k.value} note={k.note} warn={k.warn ?? false} />
         </div>
       ))}
     </div>

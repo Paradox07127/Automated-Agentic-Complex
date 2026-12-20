@@ -29,12 +29,14 @@ const t = (key: string, opts?: Record<string, unknown>) => tKey(`overview:stats.
 
 const fmtOf = (m: Metric) => (m === 'active_min' ? hm : (v: number) => String(Math.round(v)));
 
-const total = (d: BriefRange['days'][number], m: Metric) => d.total[m];
+/** The day with the most of a metric; null when every day is 0. */
+const busiest = (range: BriefRange, m: Metric) =>
+  range.days.reduce<BriefRange['days'][number] | null>((b, d) => (d.total[m] > (b?.total[m] ?? 0) ? d : b), null);
 
 /** The busiest day of a metric: `M.DD │ value`, none when every day is 0. */
 function peak(range: BriefRange, m: Metric): string | null {
-  const best = range.days.reduce<{ date: string; v: number } | null>((b, d) => (total(d, m) > (b?.v ?? 0) ? { date: d.date, v: total(d, m) } : b), null);
-  return best && t('kpi.peak', { date: md(best.date), value: fmtOf(m)(best.v) });
+  const best = busiest(range, m);
+  return best && t('kpi.peak', { date: md(best.date), value: fmtOf(m)(best.total[m]) });
 }
 
 function kpis(range: BriefRange): Kpi[] {
@@ -72,7 +74,7 @@ export function RangeView({ range, view, today, min, minReason, side, onSide, go
   const partial = appsFrom && appsFrom > range.from ? t('apps.since', { date: md(appsFrom), count: range.days.filter((d) => d.date >= appsFrom).length }) : undefined;
   const title = t('cal.title', { from: md(range.from), to: md(range.to) });
   const kept = range.days.filter((d) => d.recorded);
-  const best = kept.reduce<BriefRange['days'][number] | null>((b, d) => (d.total.said > (b?.total.said ?? 0) ? d : b), null);
+  const best = busiest(range, 'said');
   return (
     <div className={s.span} data-view={view}>
       <Kpis list={kpis(range)} />

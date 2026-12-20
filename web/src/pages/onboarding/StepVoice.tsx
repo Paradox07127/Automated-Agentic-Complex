@@ -10,7 +10,7 @@ import { usePlugins } from '../../shell/plugins';
 import { loadPendingRestart } from '../settings/pendingRestart';
 import { useSettings } from '../settings/ctx';
 import { jobFailure } from '../settings/groups/breezeLibrary';
-import { capsOf } from '../settings/groups/Keys';
+import { capsOf, useHotkeyRecorder } from '../settings/groups/Keys';
 import { Btn } from '../../ui';
 import { GameSeg, LoadBar, StatusLamp } from '../../ui/game';
 import { Dis, KeyCell } from '../settings/kit';
@@ -151,23 +151,10 @@ function YourVoice() {
   const { t } = useTranslation(['onboarding', 'common']);
   const { model, caps, perms, recheckPerms, ro } = useSettings();
   const bridge = getBridge();
-  const [recording, setRecording] = useState(false);
+  const rec = useHotkeyRecorder();
+  const recording = rec.recording === 'hk_ptt';
   const label = labelOf('hk_ptt');
   const combo = String(model.value('hk_ptt') ?? '');
-  const record = async () => {
-    setRecording(true);
-    try {
-      const next = await bridge.settings.recordHotkey('hk_ptt');
-      if (!next) return model.notify({ message: t('voice.noKey', { label }) });
-      const r = await bridge.settings.validateHotkey('hk_ptt', next);
-      if (!r.ok) return model.notify({ message: t('voice.keyTaken', { key: hotkeyText(next), other: r.conflictWith, label }), severity: 'warning', persistent: true });
-      model.set('hk_ptt', next);
-    } catch {
-      model.notify({ message: t('voice.recordFailed', { label }), severity: 'warning', persistent: true });
-    } finally {
-      setRecording(false);
-    }
-  };
   const settingsName = systemSettingsText();
   const openSettings = async (p: PermRow) => {
     try {
@@ -208,7 +195,7 @@ function YourVoice() {
         control={
           <>
             <KeyCell keys={combo ? capsOf(hotkeyText(combo)) : undefined} none={combo === ''} recording={recording} />
-            <Btn loading={recording} disabled={ro || !caps.hotkeys} disabledReason={t('voice.noHotkeys')} onClick={() => void record()}>
+            <Btn loading={recording} disabled={ro || !caps.hotkeys} disabledReason={t('voice.noHotkeys')} onClick={() => void rec.record('hk_ptt', label)}>
               {t('voice.change')}
             </Btn>
           </>
@@ -270,5 +257,3 @@ export function StepVoice({ g, v, her }: { g: GuideSettings; v: GuideVoice; her:
     </Frame>
   );
 }
-
-/** Drawn figure for the desk when her package has no portrait. */

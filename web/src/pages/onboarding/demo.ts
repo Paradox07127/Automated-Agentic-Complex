@@ -19,6 +19,7 @@ const CONNECTED = new Set(['chat-ok', 'voice', 'voice-loading', 'voice-nochar', 
 export function demoOps(base: OnboardingOps, demo: string | null, state: DemoState | null): OnboardingOps {
   let warm: Promise<void> | null = null;
   return {
+    ...base,
     state: async () => {
       if (state === 'loading') return new Promise<never>(() => {});
       if (state === 'error') throw { code: 'offline', detail: '' } satisfies BridgeError;
@@ -28,11 +29,6 @@ export function demoOps(base: OnboardingOps, demo: string | null, state: DemoSta
       await warm;
       return base.state();
     },
-    advance: (opts) => base.advance(opts),
-    back: () => base.back(),
-    goto: (step) => base.goto(step),
-    skip: () => base.skip(),
-    complete: (end) => base.complete(end),
   };
 }
 

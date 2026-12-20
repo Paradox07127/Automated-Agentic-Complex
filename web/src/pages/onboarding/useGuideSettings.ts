@@ -223,13 +223,13 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const kernelError = local && !connected && !signsIn ? (RUNTIME_ERROR[runtime!.error ?? ''] ?? RUNTIME_ERROR_UNKNOWN).label : null;
   const test = tested && tested.change === change && tested.kernel === kernel ? tested.test : IDLE;
 
+  const kernelReadFailed = useCallback(
+    (e: unknown) => notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf('kernel'), reason: failure(e).text }), severity: 'danger' }),
+    [notify],
+  );
   const loadRuntime = useCallback(
-    () =>
-      get<WireRuntimePublic>('/character/runtime').then(
-        (r) => setRuntime(preview ? demoRuntime(demo, r) : r),
-        (e: unknown) => notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf('kernel'), reason: failure(e).text }), severity: 'danger' }),
-      ),
-    [preview, demo, notify],
+    () => get<WireRuntimePublic>('/character/runtime').then((r) => setRuntime(preview ? demoRuntime(demo, r) : r), kernelReadFailed),
+    [preview, demo, kernelReadFailed],
   );
   useEffect(() => {
     if (talks && reachable) void loadRuntime();
@@ -252,10 +252,10 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
       (e: unknown) => {
         probed.current = false;
         setKernels([]);
-        notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf('kernel'), reason: failure(e).text }), severity: 'danger' });
+        kernelReadFailed(e);
       },
     );
-  }, [talks, reachable, preview, demo, notify]);
+  }, [talks, reachable, preview, demo, kernelReadFailed]);
 
   const pickKernel = useCallback(
     (id: string) => {

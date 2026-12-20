@@ -17,8 +17,3 @@ export function leftAt(item: PendingItem, now: number, at: number): number | nul
 export function isExpired(item: PendingItem, now: number, at: number): boolean {
   return item.kind === 'approval' && leftAt(item, now, at) === 0;
 }
-
-/** The item decided in place: the first one still open. */
-export function focusOf(items: readonly PendingItem[], now: number, at: number): PendingItem | null {
-  return items.find((x) => !isExpired(x, now, at)) ?? null;
-}

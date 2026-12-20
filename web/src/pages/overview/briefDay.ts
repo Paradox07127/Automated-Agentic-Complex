@@ -159,12 +159,6 @@ export interface BriefRange {
   clips: BriefClip[];
 }
 
-/** Minutes rounded to whole minutes, as hours and the minutes left over. */
-export function hoursMinutes(min: number): { h: number; m: number } {
-  const total = Math.round(min);
-  return { h: Math.floor(total / 60), m: total % 60 };
-}
-
 export const readBriefDay = (date: string) => get<BriefDay>(`/brief/day?date=${date}`);
 
 export const readBriefRange = (from: string, to: string) => get<BriefRange>(`/brief/range?from=${from}&to=${to}`);

@@ -196,7 +196,6 @@ function AccountRows({ connected, missingModel, onKey }: { connected: boolean; m
   const setReplacing = (r: boolean) => setTyped({ ...mine, replacing: r });
   const cfg = models?.backends[svc as keyof NonNullable<typeof models>['backends']];
   const saveKey = () => {
-    if (saving) return;
     if (key.trim().length < 8) return model.notify({ message: t('chat.keyTooShort'), severity: 'warning' });
     setSaving(true);
     void saveModels({ provider: svc, api_key: key.trim() })
@@ -281,7 +280,7 @@ export function StepChat({ g }: { g: GuideSettings }) {
             control={
               <>
                 {test.state !== 'bad' && <StatusLamp size="sm" state={testTone} label={testText} />}
-                <Btn loading={test.state === 'testing'} disabled={ro || !connected} disabledReason={roReason ?? t('chat.connectFirst')} onClick={runTest}>
+                <Btn loading={test.state === 'testing'} disabled={!connected} disabledReason={t('chat.connectFirst')} onClick={runTest}>
                   {t('chat.test')}
                 </Btn>
               </>

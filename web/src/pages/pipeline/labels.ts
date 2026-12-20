@@ -5,10 +5,8 @@ import i18next from '../../i18n';
 const isIn = <K extends string>(ids: readonly K[], v: string): v is K => (ids as readonly string[]).includes(v);
 
 /** Run states of /memory/runs (memory_service.py). */
-const RUN_STATES = ['running', 'completed', 'committed', 'no_new_knowledge', 'rejected', 'failed', 'cancelled', 'interrupted'] as const;
-export const runState = (state: string): string | undefined => (isIn(RUN_STATES, state) ? i18next.t(`pipeline:labels.runState.${state}`) : undefined);
-
-const RUN_LAMP: Readonly<Record<string, VisualStateKey>> = {
+type RunState = 'running' | 'completed' | 'committed' | 'no_new_knowledge' | 'rejected' | 'failed' | 'cancelled' | 'interrupted';
+const RUN_LAMP: Readonly<Record<RunState, VisualStateKey>> = {
   running: 'running',
   completed: 'ok',
   committed: 'ok',
@@ -18,9 +16,11 @@ const RUN_LAMP: Readonly<Record<string, VisualStateKey>> = {
   cancelled: 'cancelled',
   interrupted: 'interrupted',
 };
+const RUN_STATES = Object.keys(RUN_LAMP) as RunState[];
+export const runState = (state: string): string | undefined => (isIn(RUN_STATES, state) ? i18next.t(`pipeline:labels.runState.${state}`) : undefined);
 
 /** The result lamp of a memory run. */
-export const runLamp = (state: string): { state: VisualStateKey; label: string } => ({ state: RUN_LAMP[state] ?? 'idle', label: runState(state) ?? i18next.t('pipeline:labels.otherState') });
+export const runLamp = (state: string): { state: VisualStateKey; label: string } => ({ state: isIn(RUN_STATES, state) ? RUN_LAMP[state] : 'idle', label: runState(state) ?? i18next.t('pipeline:labels.otherState') });
 
 export const isBad = (state: string) => state === 'failed' || state === 'rejected';
 

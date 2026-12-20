@@ -11,7 +11,7 @@ export function useKernelRead<T>(demo: string | null, select: (r: WireRuntimePub
   return useRuntimePublic({ demo: d, select, enabled: plugins.light_ai || plugins.harness_bridge });
 }
 
-export interface OverviewRuntime {
+interface OverviewRuntime {
   kernel: OverviewSnapshot['kernel'];
   runtime: Health['runtime'];
 }

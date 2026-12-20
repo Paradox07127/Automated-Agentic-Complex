@@ -32,8 +32,6 @@ import { RunSheet } from './RunSheet';
 import { StoreView } from './StoreView';
 import styles from './Pipeline.module.css';
 
-/** The page clock's step: a waiting observation's bar moves once a second. */
-const TICK_MS = 1000;
 const noItem = () => {};
 const NO_DIAG: Partial<WireDiagState> = {};
 const offlineOf = (e: unknown) => e instanceof AgentdCallError && e.code === 'offline';
@@ -64,7 +62,7 @@ export function PipelineView() {
   const go = useGo();
   const qc = useQueryClient();
   const base = useMemo(() => pageNow(), []);
-  const now = useNow(base, still, TICK_MS);
+  const now = useNow(base, still);
   const reads = state !== 'loading' && state !== 'error';
   const empty = state === 'empty';
   const day = dayKey(now);
@@ -270,7 +268,7 @@ export function PipelineView() {
   const detail = (): ReactNode => {
     const st = states[sel];
     if (st.phase === 'loading') return <Skel rows={5} />;
-    if (sel === 'obs') return diagData ? <ObsView diag={diagData} readAt={diag.dataUpdatedAt || now} now={now} selected={row} onSelect={setRow} /> : <Unread onRetry={retry} message={t('page.unread.obs')} />;
+    if (sel === 'obs') return diagData ? <ObsView diag={diagData} readAt={diag.dataUpdatedAt || now} selected={row} onSelect={setRow} /> : <ErrBar message={t('page.unread.obs')} onRetry={retry} />;
     if (sel === 'interp')
       return interpData ? (
         <InterpView
@@ -285,18 +283,18 @@ export function PipelineView() {
           onClear={act.clearItems}
         />
       ) : (
-        <Unread onRetry={retry} message={t('page.unread.interp')} />
+        <ErrBar message={t('page.unread.interp')} onRetry={retry} />
       );
     if (sel === 'mem')
       return runData ? (
         <MemView runs={runData} digest={runs.digest} today={today} picked={params.get('run')} selected={row} onSelect={setRow} onRecord={setSheet} onChat={() => go({ page: 'chat' })} />
       ) : (
-        <Unread onRetry={retry} message={t('page.unread.mem')} />
+        <ErrBar message={t('page.unread.mem')} onRetry={retry} />
       );
     return facts ? (
       <StoreView bySource={bySource} added={added} since={now - 13 * DAY} selected={row} onSelect={setRow} onSource={(src) => go({ page: 'memory', view: 'about', src })} />
     ) : (
-      <Unread onRetry={retry} message={t('page.unread.store')} />
+      <ErrBar message={t('page.unread.store')} onRetry={retry} />
     );
   };
 
@@ -364,8 +362,4 @@ export function PipelineView() {
       <RunSheet id={sheet} onClose={() => setSheet(null)} />
     </div>
   );
-}
-
-function Unread({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return <ErrBar message={message} onRetry={onRetry} />;
 }

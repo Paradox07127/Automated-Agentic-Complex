@@ -11,7 +11,7 @@ import { useToast } from '../../shell/toast';
 import { ErrBar, KV, SecHead, Sheet, Skel } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import { lastReason, purposeKey, type WireRunDetail } from './data';
-import { BACKEND, runLamp, runState } from './labels';
+import { BACKEND, isBad, runLamp, runState } from './labels';
 import styles from './RunSheet.module.css';
 
 /** The words for a known id, else undefined. */
@@ -55,7 +55,7 @@ export function RunSheet({ id, onClose }: { id: string | null; onClose: () => vo
     gcTime: 0,
   });
   const r = q.data;
-  const bad = r?.state === 'failed' || r?.state === 'rejected';
+  const bad = r != null && isBad(r.state);
   const code = r && bad ? lastReason(r.events) : null;
   return (
     <Sheet open={id != null} title={t('sheet.title')} width={480} onClose={onClose}>

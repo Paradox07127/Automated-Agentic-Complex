@@ -8,11 +8,10 @@ import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, InfoTip, Tabs } from '../../ui';
-import { FootBar, PageMark, StatusLamp } from '../../ui/game';
+import { FootBar, LoadBar, PageMark, StatusLamp } from '../../ui/game';
 import { SettingsCtx } from '../settings/ctx';
 import { SettingsOverlays } from '../settings/SettingsOverlays';
 import page from '../settings/Page.module.css';
-import { Loading } from './Bits';
 import { backendIndicator, STEPS, STEP_IDS } from './copy';
 import { GuideCard } from './GuideCard';
 import { MediaIn, Primary, useGuideMotion } from './guideMotion';
@@ -127,7 +126,12 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
     body = (
       <section className={styles.step}>
         <GuideCard n={0} title={t('common:nav.firstTimeSetup')} />
-        <Frame n={1}>{o.loadError ? <ErrBar message={o.loadError} onRetry={o.reload} /> : <Loading tip={t('page.loading')} />}</Frame>
+        <Frame n={1}>{o.loadError ? <ErrBar message={o.loadError} onRetry={o.reload} /> : (
+          <div className={styles.loading} role="status" aria-busy="true">
+            <span className={styles.tip}>{t('page.loading')}</span>
+            <LoadBar fraction={0} indeterminate />
+          </div>
+        )}</Frame>
       </section>
     );
   else if (step === 4)

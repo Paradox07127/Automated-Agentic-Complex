@@ -23,13 +23,12 @@ const DOING: Readonly<Record<string, string>> = labelTable(
 const SOURCES = ['window_text', 'screenshots', 'page_text'] as const satisfies ReadonlyArray<keyof WireDiagState['context']['sources']>;
 
 export function roleOf(d: Pick<WireDiagState, 'context' | 'behavior' | 'observation' | 'body'>): RoleNow {
-  const run = d.behavior?.running?.[0]?.type ?? d.body?.activity ?? null;
-  const ok = d.observation?.recent?.find((r) => r.state === 'ready');
-  const src = d.context?.sources;
+  const run = d.behavior.running[0]?.type ?? d.body.activity;
+  const ok = d.observation.recent.find((r) => r.state === 'ready');
   return {
-    app: d.context?.window?.app ?? null,
+    app: d.context.window?.app ?? null,
     doing: run == null ? null : (DOING[run] ?? null),
-    sources: src ? SOURCES.filter((k) => src[k] === 'connected').map((k) => i18next.t(`overview:role.source.${k}`)) : [],
+    sources: SOURCES.filter((k) => d.context.sources[k] === 'connected').map((k) => i18next.t(`overview:role.source.${k}`)),
     last_at: ok ? isoToMs(ok.at) : null,
   };
 }

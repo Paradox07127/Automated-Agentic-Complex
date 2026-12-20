@@ -22,9 +22,9 @@ const rejected = (e: unknown): Failure => {
 const SWITCH_PART = { prepare: 'agentd', avatar: 'renderer', commit: 'agentd' } as const;
 
 function opErrorText(e: unknown): string {
-  const err = (e ?? {}) as Partial<BridgeError>;
-  const code = OP_CODES.find((c) => c === err.code);
-  return code ? i18next.t(`onboarding:op.${code}`) : failureText({ status: 0, code: err.code ?? null, detail: err.detail ?? null }).text;
+  const f = rejected(e);
+  const code = OP_CODES.find((c) => c === f.code);
+  return code ? i18next.t(`onboarding:op.${code}`) : failureText({ status: 0, code: f.code, detail: f.detail ?? null }).text;
 }
 
 /** Whether she is on the desktop: unread until the desktop reports, appearing while a switch loads her. */
@@ -118,7 +118,7 @@ export function useOnboarding(): Onboarding {
           (r) => {
             if (r.ok) return;
             const failure = { ...parseFailure(r.reason), ...(r.detail ? { detail: r.detail } : {}) };
-            toast(i18next.t('onboarding:op.switchFailed', { reason: failureLine(failure, SWITCH_PART[r.stage] ?? 'renderer') }), { severity: 'danger', persistent: true });
+            toast(i18next.t('onboarding:op.switchFailed', { reason: failureLine(failure, SWITCH_PART[r.stage]) }), { severity: 'danger', persistent: true });
           },
           (e: unknown) => toast(i18next.t('onboarding:op.switchFailed', { reason: failureLine(rejected(e), 'shell') }), { severity: 'danger', persistent: true }),
         )
@@ -130,7 +130,7 @@ export function useOnboarding(): Onboarding {
     [switching, readCharacters],
   );
 
-  const packages = usePackageImport(toast, () => readCharacters());
+  const packages = usePackageImport(toast, readCharacters);
 
   const run = useCallback<Onboarding['run']>(
     async (name, call) => {

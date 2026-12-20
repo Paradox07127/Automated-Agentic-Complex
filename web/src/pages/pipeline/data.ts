@@ -56,10 +56,8 @@ export interface WireRunDetail extends WireRun {
 }
 
 /** The last reason code a failed or rejected run left in its events. */
-export const lastReason = (events: WireRunDetail['events']): string | null => {
-  const r = [...events].reverse().find((e) => typeof e.reason === 'string' && e.reason)?.reason;
-  return typeof r === 'string' ? r : null;
-};
+export const lastReason = (events: WireRunDetail['events']): string | null =>
+  events.findLast((e): e is typeof e & { reason: string } => typeof e.reason === 'string' && e.reason !== '')?.reason ?? null;
 
 /** A run's prompt_version without its `-vN`: memory_extract, conversation, or another. */
 export const purposeKey = (promptVersion: string) => promptVersion.replace(/-v\d+$/, '');

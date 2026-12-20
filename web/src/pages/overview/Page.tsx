@@ -29,7 +29,7 @@ import { useGo, useNow } from './nav';
 import type { SideTab } from './Parts';
 import { isExpired } from './pending';
 import { RangeView } from './RangeView';
-import { hourAvg, MAX_BACK, rangeOf, shift, VIEWS, type View } from './stats';
+import { dayStart, hourAvg, MAX_BACK, md, rangeOf, shift, VIEWS, type View } from './stats';
 import { parseTodayParams } from './today';
 import { useOverview, type OverviewScope } from './useOverview';
 import s from './Stats.module.css';
@@ -39,8 +39,7 @@ const SCOPE: OverviewScope = { snapshot: true, running: false, brief: true };
 
 /** Noon of `day`: the reads that take a clock pick their day from it. */
 function noonOf(day: string): number {
-  const [y = 0, m = 1, d = 1] = day.split('-').map(Number);
-  return new Date(y, m - 1, d, 12).getTime();
+  return new Date(dayStart(day)).setHours(12);
 }
 
 /** Old links name a tab of the four-tab brief: 当日动态 opens her column, 时间 the apps. */
@@ -101,8 +100,8 @@ export function OverviewPage() {
   const waiting = isToday && (work || plugins.external_access) ? snap.pending.filter((p) => !p.resolved) : [];
   // Approval windows run out by the second; the list drops one as soon as it has.
   const now = useNow(snap.now, still, waiting.length > 0 ? 1000 : 60_000);
-  const day0 = new Date(`${date}T00:00:00`).getTime();
-  const day1 = new Date(`${shift(date, 1)}T00:00:00`).getTime();
+  const day0 = dayStart(date);
+  const day1 = dayStart(shift(date, 1));
   const inDay = (at: number) => at >= day0 && at < day1;
   const pending = sortPending(waiting.filter((p) => !isExpired(p, now, snap.now)));
   const done = q.data && work ? snap.tasks.filter((x) => x.source !== 'ext' && inDay(x.updated_at) && effectiveState(x, snap) === 'done') : [];
@@ -118,7 +117,6 @@ export function OverviewPage() {
   const sumRow = sumQ.data?.find((r) => r.id === sum) ?? null;
   const [errs, setErrs] = useState(false);
 
-  const [, mm = 0, dd = 0] = date.split('-').map(Number);
   const views = VIEWS.map((v) => ({ value: v, label: t(`stats.range.${v}`) }));
   const content =
     view === 'd' ? (
@@ -166,9 +164,7 @@ export function OverviewPage() {
             <GameSeg label={t('stats.range.label')} value={view} onChange={(v) => put({ range: v as View })} options={views} />
             <span className={s.date}>
               <IconBtn icon="chevl" label={t('page.prevDay')} shape="square" disabled={date <= shift(today, -back)} disabledReason={t('page.backLimit', { count: back })} onClick={() => put({ date: shift(date, -1) })} />
-              <b data-date={date}>
-                {mm}.{String(dd).padStart(2, '0')}
-              </b>
+              <b data-date={date}>{md(date)}</b>
               <span data-fold="1">{new Date(day0).toLocaleDateString(intlLocale(), { weekday: 'short' })}</span>
               <IconBtn icon="chev" label={t('page.nextDay')} shape="square" disabled={isToday} disabledReason={t('page.latestDay')} onClick={() => put({ date: shift(date, 1) })} />
             </span>

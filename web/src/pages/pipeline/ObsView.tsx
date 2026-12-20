@@ -1,29 +1,24 @@
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { appNow } from '../../bridge/clock';
 import { formatClock, formatMs, type WireDiagState } from '../../domain';
-import { isoToMs, isoToMsOrNull } from '../../domain/units';
-import i18next from '../../i18n';
+import { isoToMs } from '../../domain/units';
+import { useDemo } from '../../shell/demo';
+import { useNow } from '../overview/nav';
 import { GameTable, LoadBar, StatusLamp, type GameTableRow } from '../../ui/game';
 import { None, Panel, Reads } from './Detail';
 import { modeLabel, obsReason, obsResult } from './labels';
+import { obsState } from './model';
 import { OBS_ID, ObsRecord } from './ObsRecord';
 import styles from './Views.module.css';
 
 /** A wait this long fills the bar. */
 const WAIT_FULL_MS = 5000;
 
-/** What switches observation off right now, else 开着. */
-function switchWord(o: WireDiagState['observation'] | undefined): string {
-  if (o?.off) return i18next.t('pipeline:model.why.obsOff');
-  const paused = isoToMsOrNull(o?.paused_until);
-  if (paused != null) return i18next.t('pipeline:model.why.pausedUntil', { time: formatClock(paused) });
-  const quiet = isoToMsOrNull(o?.quiet_until);
-  if (quiet != null) return i18next.t('pipeline:model.why.quietUntil', { time: formatClock(quiet) });
-  return o?.meeting ? i18next.t('pipeline:model.why.meeting') : i18next.t('pipeline:obs.on');
-}
-
 /** 观察：额度读数和最近的请求，一行一次，展开看那一次的详情。 */
-export function ObsView({ diag, readAt, now, selected, onSelect }: { diag: Partial<WireDiagState>; readAt: number; now: number; selected: string | null; onSelect: (id: string) => void }) {
+export function ObsView({ diag, readAt, selected, onSelect }: { diag: Partial<WireDiagState>; readAt: number; selected: string | null; onSelect: (id: string) => void }) {
   const { t } = useTranslation('pipeline');
+  const { still } = useDemo();
   const cols = [
     { key: 'at', label: t('col.time'), width: '76px' },
     { key: 'mode', label: t('obs.col.mode'), width: '84px' },
@@ -34,6 +29,11 @@ export function ObsView({ diag, readAt, now, selected, onSelect }: { diag: Parti
   const o = diag.observation;
   const pending = o?.pending ?? [];
   const recent = o?.recent ?? [];
+  // A waiting request's bar moves once a second; the clock runs only while one waits.
+  const waiting = pending.length > 0;
+  const base = useMemo(() => (waiting ? appNow() : undefined), [waiting]);
+  const now = useNow(base, still, 1000);
+  const switched = obsState(o, null);
   const full = shots != null && shots.limit > 0 && shots.used >= shots.limit;
   const rows: GameTableRow[] = [
     ...pending.map((p): GameTableRow => {
@@ -76,7 +76,7 @@ export function ObsView({ diag, readAt, now, selected, onSelect }: { diag: Parti
           { value: shots ? shots.limit - shots.used : '—', label: t('obs.read.left'), tone: full ? 'warn' : 'main' },
           { value: shots?.reserved ?? '—', label: t('obs.read.reserved') },
           { value: shots?.released ?? '—', label: t('obs.read.released'), opt: true },
-          { value: switchWord(o), label: t('obs.read.switch'), tone: 'ink' },
+          { value: (switched.phase === 'pause' && switched.why) || t('obs.on'), label: t('obs.read.switch'), tone: 'ink' },
         ]}
       />
       <Panel title={t('obs.recent')} count={recent.length} micro="REQUESTS" tip={t('obs.recentTip')}>

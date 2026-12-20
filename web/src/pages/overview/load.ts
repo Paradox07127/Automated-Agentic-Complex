@@ -54,7 +54,7 @@ export interface Reminder {
   seen_at: number | null;
 }
 
-export interface DaySession {
+interface DaySession {
   id: string;
   started_at: number;
   ended_at: number | null;
@@ -62,7 +62,7 @@ export interface DaySession {
   last_gate: 'pass' | 'fail' | null;
 }
 
-export type CharacterMood = Pick<CharacterState, 'energy' | 'valence' | 'engagement' | 'labels'>;
+type CharacterMood = Pick<CharacterState, 'energy' | 'valence' | 'engagement' | 'labels'>;
 
 export interface Pause {
   paused_until: number | null;
@@ -241,7 +241,7 @@ export async function readRole(demo: string | null): Promise<RoleRead> {
       ...part(profiles, (list) => ({ id: list.find((c) => c.active)?.id ?? null, en: list.find((c) => c.active)?.en ?? null, head: list.find((c) => c.active)?.head ?? null })),
       mood: part(character, (c) => ({ energy: c.energy, valence: c.valence, engagement: c.engagement, labels: c.labels ?? { energy: '', mood: '', engagement: '' } })),
     },
-    activity: part(diag, (d) => (d.context?.activity ? activityLabel(d.context.activity.activity) : null)),
+    activity: part(diag, (d) => (d.context.activity ? activityLabel(d.context.activity.activity) : null)),
     role: part(diag, roleOf),
     health: diagView?.health ?? null,
     quota: diagView ? { screenshots: diagView.quota.screenshots, gate: diagView.quota.gate } : null,
@@ -261,7 +261,7 @@ export function readDay(demo: string | null, now: number): Promise<WireDaySegmen
 }
 
 /** The section reads that have answered so far; a missing one leaves its part empty. */
-export interface OverviewParts {
+interface OverviewParts {
   snapshot?: SnapshotRead | undefined;
   running?: RunningRead | undefined;
   /** Why `/sessions` or `/agent/runs` could not be read. */
@@ -298,9 +298,14 @@ export function overviewOf(p: OverviewParts): OverviewSnapshot {
 
   const laneErrors: Record<string, string> = {};
   if (p.runningError) laneErrors.runs = i18next.t('overview:load.runsFailed', { reason: p.runningError });
-  const segments = p.day ? part({ status: 'fulfilled', value: p.day }, (d) => daySegments(d, sessions)) : null;
-  if (p.day && !segments) laneErrors.code = i18next.t('overview:load.codeFailed', { reason: i18next.t('overview:load.unreadable') });
-  else if (p.dayError) laneErrors.code = i18next.t('overview:load.codeFailed', { reason: p.dayError });
+  let segments: OverviewSnapshot['day']['segments'] | null = null;
+  if (p.day) {
+    try {
+      segments = daySegments(p.day, sessions);
+    } catch {
+      laneErrors.code = i18next.t('overview:load.codeFailed', { reason: i18next.t('overview:load.unreadable') });
+    }
+  } else if (p.dayError) laneErrors.code = i18next.t('overview:load.codeFailed', { reason: p.dayError });
 
   return {
     now,

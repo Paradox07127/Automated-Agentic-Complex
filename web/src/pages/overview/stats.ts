@@ -15,6 +15,9 @@ export function shift(date: string, n: number): string {
   return dayKey(new Date(y, m - 1, d + n).getTime());
 }
 
+/** Local midnight of a `YYYY-MM-DD`, in ms. */
+export const dayStart = (date: string) => new Date(`${date}T00:00:00`).getTime();
+
 /** The days a range view reads, ending on `date`; never past agentd's 90 days. */
 export function rangeOf(view: '7' | '30', date: string, today: string): { from: string; to: string } {
   const from = shift(date, 1 - Number(view));
@@ -39,19 +42,21 @@ export function heatLevel(v: number, lo: number, hi: number): 0 | 1 | 2 | 3 | 4 
   return Math.min(4, 1 + Math.floor(((v - lo) / (hi - lo)) * 3.999)) as 1 | 2 | 3 | 4;
 }
 
+/** Minutes rounded to whole minutes, as hours and the minutes left over. */
+export function hoursMinutes(min: number): { h: number; m: number } {
+  const total = Math.round(min);
+  return { h: Math.floor(total / 60), m: total % 60 };
+}
+
 /** Minutes as `7h 42m`, `44m` under an hour. */
 export function hm(min: number): string {
-  const total = Math.round(min);
-  const h = Math.floor(total / 60);
-  const m = total % 60;
+  const { h, m } = hoursMinutes(min);
   return h ? i18next.t('overview:stats.hm', { h, m: String(m).padStart(2, '0') }) : i18next.t('overview:stats.m', { m });
 }
 
 /** Minutes in words: `1 小时 32 分`, `1 小时`, `44 分钟`. */
 export function dur(min: number): string {
-  const total = Math.round(min);
-  const h = Math.floor(total / 60);
-  const m = total % 60;
+  const { h, m } = hoursMinutes(min);
   return i18next.t(h ? (m ? 'overview:stats.dur.hm' : 'overview:stats.dur.h') : 'overview:stats.dur.m', { h, m });
 }
 
@@ -70,7 +75,7 @@ export function md(date: string): string {
 }
 
 /** The four parts of an hour's bar: 工作, 沟通, 娱乐, 其他. */
-export type CatGroup = 'work' | 'comm' | 'fun' | 'other';
+type CatGroup = 'work' | 'comm' | 'fun' | 'other';
 export const CAT_GROUPS: CatGroup[] = ['work', 'comm', 'fun', 'other'];
 
 /** agentd's app categories (character/behavior.py) by part; any other category is 其他. */
@@ -99,7 +104,7 @@ export interface HourStack {
 
 /** null without hourly category data. */
 export function hourStack(categories: readonly BriefCategory[], total: readonly number[]): HourStack | null {
-  const cats = categories.filter((c) => Array.isArray(c.hours) && c.hours.length === 24);
+  const cats = categories.filter((c) => c.hours.length === 24);
   if (cats.length === 0) return null;
   const rows = Array.from({ length: 24 }, (_, h) => {
     const parts = CAT_GROUPS.map((g) => sum(cats.filter((c) => groupOf(c.key) === g).map((c) => c.hours[h] ?? 0)));

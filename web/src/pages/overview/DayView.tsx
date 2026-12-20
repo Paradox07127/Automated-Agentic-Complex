@@ -5,7 +5,7 @@ import { dayKey, formatClock } from '../../domain';
 import { Btn, Region, Sheet } from '../../ui';
 import { secToMs } from '../../domain/units';
 import i18next, { tKey } from '../../i18n';
-import { hoursMinutes, STANCES, type BriefDay } from './briefDay';
+import { STANCES, type BriefDay } from './briefDay';
 import { StatPanel } from '../../ui/game';
 import { BriefHealth } from '../observe/BriefHealth';
 import { BriefsSec } from '../observe/BriefsSec';
@@ -14,7 +14,7 @@ import { Tally, HourChart, type LaneMark, type Span } from './Charts';
 import { itemLanding, LANE_KINDS, type DayEvent } from './events';
 import type { Go } from './nav';
 import { AppRows, ClipRows, Kpis, OffNote, Side, StanceRows, type Kpi, type SideTab } from './Parts';
-import { CAT_GROUPS, dur, hm, hourStack, md, ms, stanceBand, sum } from './stats';
+import { CAT_GROUPS, dayStart, dur, hm, hoursMinutes, hourStack, md, ms, shift, stanceBand, sum } from './stats';
 import s from './Stats.module.css';
 
 export interface DayViewProps {
@@ -109,9 +109,8 @@ function kpis({ day, isToday, onErrors, onCost, go }: DayViewProps): Kpi[] {
   return list;
 }
 
-function HourPanel({ day, avg, events, go }: Pick<DayViewProps, 'day' | 'avg' | 'events' | 'go'>) {
+function HourPanel({ day, day0, avg, events, go }: Pick<DayViewProps, 'day' | 'avg' | 'events' | 'go'> & { day0: number }) {
   const f = day.focus;
-  const day0 = new Date(`${day.date}T00:00:00`).getTime();
   const frac = (ms: number) => Math.max(0, Math.min(1, (ms - day0) / 86_400_000));
   const quiet: Span[] = f.quiet.map((q) => ({ kind: q.kind, a: frac(secToMs(q.start)), b: frac(secToMs(q.end)) }));
   const marks: LaneMark[] = events.filter((e) => LANE_KINDS.has(e.kind)).map((e) => ({ key: e.key, at: frac(e.at), kind: e.kind, title: `${formatClock(e.at)} ${e.title}` }));
@@ -235,12 +234,10 @@ function EventRow({ e, go, day0 }: { e: DayEvent; go: Go; day0: number }) {
 function ObsBrief({ date, isToday }: { date: string; isToday: boolean }) {
   const b = useBriefs();
   const [all, setAll] = useState(false);
-  const [y = 0, m = 1, d = 1] = date.split('-').map(Number);
-  const of = isToday ? dayKey(new Date(y, m - 1, d - 1).getTime()) : date;
+  const of = isToday ? shift(date, -1) : date;
   const r = b.reports.find((x) => x.period === 'daily' && x.date === of && x.state === 'completed');
-  const [oy = 0, om = 1, od = 1] = of.split('-').map(Number);
   const minute = b.settings?.minute ?? 9 * 60;
-  const due = new Date(oy, om - 1, od + 1, 0, minute).getTime();
+  const due = new Date(dayStart(shift(of, 1))).setMinutes(minute);
   const ot = (key: string, opts?: Record<string, unknown>) => tKey(`overview:obs.${key}`, opts);
   const parts = r && ([
     ['details', r.observed_details.map((x) => x.detail)],
@@ -300,12 +297,12 @@ export function DayView(p: DayViewProps) {
   const { day, isToday, events, side, onSide, go } = p;
   const f = day.focus;
   const half = Math.ceil(events.length / 2);
-  const day0 = new Date(`${day.date}T00:00:00`).getTime();
+  const day0 = dayStart(day.date);
   const appsNote = !day.switches.read ? t('apps.noRead') : !day.switches.sites ? t('apps.noSites') : undefined;
   return (
     <div className={s.day} data-view="d">
       <Kpis list={kpis(p)} />
-      <HourPanel day={day} avg={p.avg} events={events} go={go} />
+      <HourPanel day={day} day0={day0} avg={p.avg} events={events} go={go} />
       <Side
         title={t('side.day')}
         tab={side}
