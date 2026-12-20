@@ -1,4 +1,4 @@
-"""Compare the compiled MLX decoder's greedy output to the reference decoder."""
+"""The compiled MLX decoder's greedy output on a fixed random decoder."""
 import unittest
 
 import mlx.core as mx
@@ -8,6 +8,10 @@ from ar_fast import FastAR
 from gsvmlx.gpt.t2s import Text2SemanticDecoder
 
 D, HEADS, LAYERS, VOCAB, PHONES, FFN = 512, 16, 3, 1025, 732, 2048
+# The vendored reference decoder's greedy tokens for random_decoder(0) and the inputs in setUp.
+WANT = [767, 68, 1019, 739, 765, 461, 379, 389, 869, 694, 840, 640, 1019, 1019, 68, 714, 581, 767, 68, 1008, 68, 68,
+        835, 456, 765, 781, 68, 68, 68, 68, 68, 410, 164, 910, 161, 124, 5, 449, 338, 672, 91, 1019, 68, 68, 238, 765,
+        765, 68, 68, 457, 765, 765, 765, 482, 515, 68, 68, 68, 68, 68]
 
 
 def random_decoder(seed):
@@ -23,7 +27,7 @@ def random_decoder(seed):
                    f"block.{b}.mlp2.w": r(D, FFN), f"block.{b}.mlp2.b": r(D),
                    f"block.{b}.norm2.g": mx.ones((D,), mx.float16), f"block.{b}.norm2.b": r(D)}
     config = {"model": {"hidden_dim": D, "embedding_dim": D, "head": HEADS, "n_layer": LAYERS, "vocab_size": VOCAB,
-                        "phoneme_vocab_size": PHONES, "EOS": VOCAB - 1}, "data": {"max_sec": 54}}
+                        "phoneme_vocab_size": PHONES, "EOS": VOCAB - 1}}
     gpt = Text2SemanticDecoder(config).load(params)
     mx.eval(params)
     return gpt
@@ -39,9 +43,7 @@ class FastARTest(unittest.TestCase):
 
     def test_greedy_decode_matches(self):
         got = np.array(FastAR(self.gpt).infer(self.phones, self.bert, self.prompt, top_k=1, early_stop_num=60))[0]
-        want = np.array(self.gpt.infer(self.phones, self.bert, self.prompt, top_k=1, early_stop_num=60))[0]
-        self.assertGreater(len(want), 10)
-        np.testing.assert_array_equal(got, want[:-1])  # the vendored infer keeps the stopping step's token
+        np.testing.assert_array_equal(got, WANT)
 
 
 if __name__ == "__main__":

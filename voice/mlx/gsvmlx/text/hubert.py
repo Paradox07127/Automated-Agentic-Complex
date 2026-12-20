@@ -15,10 +15,6 @@ import mlx.core as mx
 import mlx.nn as nn
 
 
-def _gelu(x: mx.array) -> mx.array:
-    return nn.gelu(x)
-
-
 class HubertLayer:
     def __init__(self, arrays, i: int, dim: int, heads: int, inter: int, eps: float):
         g = arrays.get
@@ -48,7 +44,7 @@ class HubertLayer:
     def __call__(self, x: mx.array, mask) -> mx.array:
         x = x + self._attn(x, mask)          # attention on raw x (no pre-norm)
         x = mx.fast.layer_norm(x, self.a_ln_w, self.a_ln_b, self.eps)
-        h = _gelu(x @ self.fc1_w.T + self.fc1_b) @ self.fc2_w.T + self.fc2_b
+        h = nn.gelu(x @ self.fc1_w.T + self.fc1_b) @ self.fc2_w.T + self.fc2_b
         x = mx.fast.layer_norm(x + h, self.f_ln_w, self.f_ln_b, self.eps)
         return x
 
@@ -62,11 +58,8 @@ class HubertModel:
         conv_dims = config["conv_dim"]
         conv_kernels = config["conv_kernel"]
         conv_strides = config["conv_stride"]
-        self.conv_kernels = conv_kernels
-        self.conv_strides = conv_strides
         self.convs = []
         self.convs_ln = []
-        c_in = 1
         for i, (d, k, s) in enumerate(zip(conv_dims, conv_kernels, conv_strides)):
             w = g(f"feature_extractor.conv_layers.{i}.conv.weight")
             self.convs.append((w, s))  # weight (d, k, c_in) MLX layout
@@ -76,7 +69,6 @@ class HubertModel:
                 self.convs_ln.append((ln_w, ln_b))
             else:
                 self.convs_ln.append(None)
-            c_in = d
         self.feat_ln_w = g("feature_projection.layer_norm.weight")
         self.feat_ln_b = g("feature_projection.layer_norm.bias")
         self.proj_w = g("feature_projection.projection.weight")
@@ -95,7 +87,6 @@ class HubertModel:
             self.layers.append(HubertLayer(arrays, i, self.dim,
                                            config["num_attention_heads"],
                                            config["intermediate_size"], self.eps))
-        self.mask_emb = arrays.get("masked_spec_embed")
 
     def _conv_front(self, wav: mx.array) -> mx.array:
         # wav: (B, T) -> (B, T', C)
@@ -103,11 +94,13 @@ class HubertModel:
         for i, ((w, s), ln) in enumerate(zip(self.convs, self.convs_ln)):
             x = mx.conv1d(x, w, stride=s)  # HF hubert: valid conv, no padding
             if ln is not None:
-                x = GroupNormFx(ln, x)
+                # first conv layer's group norm (groups=512, one channel each) over time
+                ln_w, ln_b = ln
+                x = (x - x.mean(axis=1, keepdims=True)) / mx.sqrt(x.var(axis=1, keepdims=True) + 1e-5) * ln_w + ln_b
             x = nn.gelu(x)
         return x
 
-    def __call__(self, wav: mx.array, attention_mask=None) -> mx.array:
+    def __call__(self, wav: mx.array) -> mx.array:
         """wav (B, T) float16/32 -> last_hidden_state (B, T', 768)."""
         x = self._conv_front(wav)
         x = mx.fast.layer_norm(x, self.feat_ln_w, self.feat_ln_b, self.eps)
@@ -117,19 +110,8 @@ class HubertModel:
         pe = mx.conv1d(xp, self.pos_weight, stride=1, groups=self.pos_groups)
         pe = pe[:, : x.shape[1], :]
         pe = pe + self.pos_bias[None, None, :]
-        x = x + _gelu(pe)
+        x = x + nn.gelu(pe)
         x = mx.fast.layer_norm(x, self.enc_ln_w, self.enc_ln_b, self.eps)
-        mask = None
-        if attention_mask is not None:
-            mask = (1.0 - attention_mask[:, None, None, :].astype(mx.float32)) * -1e9
         for layer in self.layers:
-            x = layer(x, mask)
+            x = layer(x, None)
         return x
-
-
-def GroupNormFx(ln_params, x: mx.array) -> mx.array:
-    """First conv layer group norm (groups=512, one channel each) on (B, T, C)."""
-    w, b = ln_params
-    mean = x.mean(axis=1, keepdims=True)
-    var = x.var(axis=1, keepdims=True)
-    return (x - mean) / mx.sqrt(var + 1e-5) * w + b

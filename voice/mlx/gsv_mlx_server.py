@@ -30,15 +30,20 @@ def pcm16(wav):
 
 def params(body):
     """gsv_server's parse_params defaults (gsv_server.cpp:213-248, gsv_sampler.h:19-22) for the fields agentd and
-    api_v2 send; v5turbo's auto cfg is 0 and steps 4."""
+    api_v2 send; v5turbo's auto cfg is 0 and steps 4. ValueError when the sampler cannot run sample_steps or cfg_rate."""
     def num(k, d):
         v = body.get(k)
         return d if v is None or v == "" else type(d)(v)
     steps, cfg = num("sample_steps", -1), num("cfg_rate", -1.0)
+    steps, cfg = 4 if steps < 0 else steps, 0.0 if cfg < 0 else cfg
+    if steps not in (4, 8, 16, 32):
+        raise ValueError("sample_steps must be one of 4, 8, 16, 32")
+    if not 0 <= cfg <= 2:
+        raise ValueError("cfg_rate must be a finite value between 0 and 2")
     return {"text": str(body.get("text", "")), "text_lang": str(body.get("text_lang", "zh")),
             "ref_audio_path": str(body.get("ref_audio_path", "")), "prompt_text": str(body.get("prompt_text", "")),
             "prompt_lang": str(body.get("prompt_lang", "zh")), "voice": str(body.get("voice", "")),
-            "sample_steps": 4 if steps < 0 else steps, "cfg_rate": 0.0 if cfg < 0 else cfg, "seed": num("seed", -1),
+            "sample_steps": steps, "cfg_rate": cfg, "seed": num("seed", -1),
             "max_steps": num("max_steps", 1500), "speed_factor": num("speed_factor", 1.0),
             "fragment_interval": num("fragment_interval", 0.3), "top_k": num("top_k", 15), "top_p": num("top_p", 1.0),
             "temperature": num("temperature", 1.0), "repetition_penalty": num("repetition_penalty", 1.35),
@@ -109,8 +114,8 @@ def main():
         def do_GET(self):
             url = urlsplit(self.path)
             if url.path == "/health":
-                return self._json(200, {"ok": True, "engine": "ready", "voice": engine.voice, "reloading": False,
-                                        "sidecar": engine.sidecar_alive(), "queue": 0})
+                return self._json(200, {"ok": True, "engine": "ready", "voice": engine.voice,
+                                        "sidecar": engine.sidecar_alive()})
             if not self._authorized():
                 return self._error(401, "unauthorized", "missing or invalid token")
             if url.path == "/set_sovits_weights":
@@ -118,7 +123,7 @@ def main():
                 return self._json(200, {"voice": engine.voice})
             if url.path == "/set_gpt_weights":
                 q = parse_qs(url.query)
-                want = (q.get("weights_path") or q.get("voice") or [""])[0]
+                want = (q.get("weights_path") or [""])[0]
                 if not want:
                     return self._error(400, "bad_request", "weights_path is required")
                 t = time.perf_counter()
@@ -134,7 +139,11 @@ def main():
                 return self._error(401, "unauthorized", "missing or invalid token")
             if urlsplit(self.path).path != "/tts":
                 return self._error(404, "not_found", self.path)
-            p = params(json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}"))
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            try:
+                p = params(body)
+            except ValueError as e:
+                return self._error(400, "bad_request", str(e))
             ref = os.path.realpath(p["ref_audio_path"])
             if not p["text"] or not os.path.isfile(ref):
                 return self._error(400, "bad_request", "text and an existing ref_audio_path are required")

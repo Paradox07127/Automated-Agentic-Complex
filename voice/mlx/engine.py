@@ -16,10 +16,6 @@ import urllib.request
 import mlx.core as mx
 import numpy as np
 
-# cfm.py compiles a new closure on every call, so compiling retraces the DiT for every segment and costs more than it
-# saves; must be set before cfm.py reads it per call.
-os.environ.setdefault("GSOVITS_DIT_STEP_COMPILE", "0")
-
 from ar_fast import FastAR
 from ar_gguf import load_ar
 from audio import load_audio
@@ -123,7 +119,8 @@ class Engine:
         self.loaded = False
         self.last_used = time.monotonic()
         self.run(self._unload)
-        threading.Thread(target=self._idle_loop, daemon=True).start()
+        if idle_unload_s > 0:
+            threading.Thread(target=self._idle_loop, daemon=True).start()
 
     def run(self, fn, *args):
         return self._mlx.submit(fn, *args).result()
@@ -148,8 +145,7 @@ class Engine:
             return
         t = time.perf_counter()
         self.bert = BertModel(*base_gguf.load_bert(self._base("bert")))
-        self.sov = build_sovits_v3(*base_gguf.load_sovits(self._base("cond"), self._base("dit"), self._base("refcode")),
-                                   "v5turbo")
+        self.sov = build_sovits_v3(*base_gguf.load_sovits(self._base("cond"), self._base("dit"), self._base("refcode")))
         self.voc = build_vocoder_v4(*base_gguf.load_vocoder(self._base("vocoder")))
         self.loaded = True
         self.log(f"base loaded in {time.perf_counter() - t:.2f} s")
@@ -171,7 +167,7 @@ class Engine:
     def _idle_loop(self):
         while True:
             time.sleep(5)
-            if (self.idle_unload_s and self.loaded and time.monotonic() - self.last_used > self.idle_unload_s
+            if (self.loaded and time.monotonic() - self.last_used > self.idle_unload_s
                     and self.lock.acquire(blocking=False)):
                 try:
                     self.run(self._unload)
@@ -187,9 +183,14 @@ class Engine:
             found[doc["name"]] = os.path.join(os.path.dirname(path), doc["ar"])
         return found
 
+    def _ar_path(self, name):
+        """name's AR path, the loaded voice's without reading the manifests; KeyError when no manifest names it."""
+        loaded = self.voice_ar
+        return loaded[1] if loaded and loaded[0] == name else self.voices()[name]
+
     def switch_voice(self, name):
         """Load name's AR unless it is current; KeyError when no manifest names it."""
-        ar = self.voices()[name]
+        ar = self._ar_path(name)
         with self.lock:
             self.run(self._switch, name, ar)
 
@@ -248,10 +249,10 @@ class Engine:
         refer = spectrogram(mx.array(w32[None]), 2048, 640, 2048)[:, :704, :]
         mask = mx.ones((1, 1, refer.shape[2]), dtype=refer.dtype)
         ge = self.sov.ref_enc(refer * mask, mask)
-        fea_ref, ge = self.sov.decode_encp(prompt_sem[None], mx.array([p_ids], mx.int32), refer=refer, ge=ge)
-        mel2 = norm_spec(mel_spectrogram(mx.array(w32[None]), 1280, 100, 32000, 320, 1280, 0, None, center=False))
+        fea_ref, ge = self.sov.decode_encp(prompt_sem[None], mx.array([p_ids], mx.int32), ge=ge)
+        mel2 = norm_spec(mel_spectrogram(mx.array(w32[None]), 1280, 100, 32000, 320, 1280, 0, None))
         mx.eval(prompt_sem, fea_ref, ge, mel2)
-        return dict(prompt_sem=prompt_sem, refer=refer, ge=ge, fea_ref=fea_ref, mel2=mel2, p_ids=p_ids, p_bert=p_bert)
+        return dict(prompt_sem=prompt_sem, ge=ge, fea_ref=fea_ref, mel2=mel2, p_ids=p_ids, p_bert=p_bert)
 
     # ---- synthesis ----
     def segment(self, ref, text, p, timing, g2p=None):
@@ -273,8 +274,7 @@ class Engine:
 
     def _synth(self, ref, codes, ids, speed, steps, cfg, key):
         """48 kHz float32 PCM for semantic codes [1, T] and the segment's phone ids."""
-        fea, _ = self.sov.decode_encp(codes[:, None, :], mx.array([ids], mx.int32), refer=ref["refer"], ge=ref["ge"],
-                                      speed=speed)
+        fea, _ = self.sov.decode_encp(codes[:, None, :], mx.array([ids], mx.int32), ge=ref["ge"], speed=speed)
         mel = synthesize_v5_mel(self.sov, ref["fea_ref"], fea, ref["mel2"], sample_steps=steps, cfg_rate=cfg, key=key)
         audio = self.voc.infer(denorm_spec(mel))
         mx.eval(audio)
@@ -283,13 +283,13 @@ class Engine:
     def synth_stream(self, p, timing):
         """Yields float32 48 kHz PCM: each text segment's audio, with fragment_interval of silence between them."""
         name = p["voice"] or self.voice  # the current voice's AR is gone after an idle unload
-        voices = self.voices() if name else {}
+        ar = self._ar_path(name) if name else None
         with self.lock:
             self.last_used = time.monotonic()
 
             def begin():
                 if name:
-                    self._switch(name, voices[name])
+                    self._switch(name, ar)
                 self._load()
                 if self.gpt is None:
                     raise RuntimeError("no voice loaded")

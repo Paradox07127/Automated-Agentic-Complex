@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
 import mlx.core as mx
 import mlx.nn as nn
 
@@ -20,11 +18,9 @@ from .mrte import MRTE
 
 class TextEncoder(nn.Module):
     def __init__(self, out_channels, hidden_channels, filter_channels, n_heads, n_layers,
-                 kernel_size, p_dropout, latent_channels=192, version="v2", n_symbols=732):
+                 kernel_size, p_dropout, n_symbols=732):
         super().__init__()
         self.out_channels = out_channels
-        self.hidden_channels = hidden_channels
-        self.version = version
 
         self.ssl_proj = Conv1d(768, hidden_channels, 1)
         self.encoder_ssl = Encoder(hidden_channels, filter_channels, n_heads, n_layers // 2,
@@ -120,12 +116,6 @@ class Generator(nn.Module):
         x = self.conv_pre(x)
         if g is not None:
             x = x + self.cond(g)
-        # GSOVITS_HIFIGAN_STAGE_TRIM=1: eval + clear_cache per upsample stage.
-        # Same disease/cure as the BigVGAN fix (6124273): freed transients
-        # otherwise pile into MLX's buffer cache (measured ~5 GB on the
-        # v2ProPlus 8.8 s stream). Placement-only; off by default pending
-        # conv-fp16's task-8 A/B (timing + parity).
-        trim = os.environ.get("GSOVITS_HIFIGAN_STAGE_TRIM") == "1"
         for i in range(self.num_upsamples):
             x = nn.leaky_relu(x, self.LRELU_SLOPE)
             x = self.ups[i](x)
@@ -133,28 +123,18 @@ class Generator(nn.Module):
             for j in range(self.num_kernels):
                 xs = xs + self.resblocks[i * self.num_kernels + j](x)
             x = xs / self.num_kernels
-            if trim:
-                mx.eval(x)
-                try:
-                    mx.clear_cache()
-                except AttributeError:
-                    mx.metal.clear_cache()
         x = nn.leaky_relu(x)
         x = self.conv_post(x)
         return mx.tanh(x)
 
     def infer(self, x: mx.array, g: mx.array | None = None) -> mx.array:
-        """Decode in the parameter dtype, optionally compiling immutable weights.
+        """Decode in the parameter dtype through a compiled graph of the immutable weights.
 
         Reload a model after weight changes; do not mutate after the first trace.
-        Stage trimming uses eager execution so its eval/clear barriers run.
         """
         dtype = self.conv_pre.weight.dtype
         x = x.astype(dtype)
         g = g.astype(dtype) if g is not None else None
-        if (os.environ.get("GSOVITS_VOCODER_FAST", "1") == "0"
-                or os.environ.get("GSOVITS_HIFIGAN_STAGE_TRIM") == "1"):
-            return self(x, g).astype(mx.float32)
         if getattr(self, "_inference_fn", None) is None:
             self._inference_fn = mx.compile(self)
         return self._inference_fn(x, g).astype(mx.float32)

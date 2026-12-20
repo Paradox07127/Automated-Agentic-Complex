@@ -80,17 +80,13 @@ def _load_ref_enc(re_, g):
     re_.fc.weight, re_.fc.bias = g("ref_enc.fc"), g("ref_enc.fc.b")
 
 
-def build_sovits_v3(arrays, meta, version: str = "v3"):
-    """SynthesizerTrnV3 (v3/v4/v5 family) from converted arrays and their sovits.json-shaped meta."""
+def build_sovits_v3(arrays, meta):
+    """v5turbo SynthesizerTrnV3 from converted arrays and their sovits.json-shaped meta."""
     hps = meta["model_hps"]
     g = arrays.get
-    # v1/v2-only constructor fields are unused by SynthesizerTrnV3
-    m = SynthesizerTrnV3(1025, 20, hps["inter_channels"], hps["hidden_channels"],
-                         768, 2, 6, 3, 0.1, "1", [3, 7, 11], [[1, 3, 5]] * 3,
-                         [10, 8, 2, 2, 2], 512, [16, 16, 8, 2, 2],
-                         gin_channels=hps["gin_channels"],
-                         semantic_frame_rate=hps.get("semantic_frame_rate") or "25hz",
-                         version=version)
+    m = SynthesizerTrnV3(hps["inter_channels"], hps["hidden_channels"], 768, 2, 6, 3, 0.1,
+                         gin_channels=hps["gin_channels"], semantic_frame_rate=hps["semantic_frame_rate"],
+                         version="v5turbo")
     _load_text_encoder_shared(m.enc_p, g, arrays)
     _load_ref_enc(m.ref_enc, g)
     if "ssl_proj.weight" in arrays:
@@ -111,8 +107,7 @@ def build_sovits_v3(arrays, meta, version: str = "v3"):
         m.wns1.enc.res_skip_layers[wi].bias = g(f"wns1.skip.{wi}.b")
     if "linear_mel.weight" in arrays:
         m.linear_mel.weight, m.linear_mel.bias = g("linear_mel.weight"), g("linear_mel.bias")
-    load_dit_params(m.cfm.estimator, arrays, meta["dit"]["depth"],
-                    meta["dit"]["text_blocks"], has_d_embed=version not in {"v5", "v5dev", "v5turbo"})
+    load_dit_params(m.cfm.estimator, arrays, meta["dit"]["depth"], meta["dit"]["text_blocks"])
     eval_tree(m)
     return m
 

@@ -69,12 +69,6 @@ def supports(x, w, b, residual=None):
                                      and residual.size == w.shape[0])))
 
 
-def mixed_gemv(x, w, b, *, relu=False, residual=None):
-    if not supports(x, w, b, residual):
-        raise ValueError("Mixed GEMV requires a supported GPU single-vector shape")
-    return _launch(x, w, b, relu=relu, residual=residual)
-
-
 def _launch(x, w, b, *, relu=False, residual=None, bm=4):
     """Internal hot path; caller has already checked the geometry and device."""
     global _KERNEL

@@ -12,15 +12,6 @@ import numpy as np
 import mlx.core as mx
 
 
-def _hann_window(n: int) -> np.ndarray:
-    return np.hanning(n + 1).astype(np.float32)[:n]  # torch.hann_window periodic=True
-
-
-def _reflect_pad(x: np.ndarray, left: int, right: int) -> np.ndarray:
-    # torch F.pad reflect (1D numpy, last axis)
-    return np.pad(x, ((0, 0), (left, right)), mode="reflect")
-
-
 def _librosa_mel(sr: int, n_fft: int, n_mels: int, fmin: float, fmax: float | None) -> np.ndarray:
     """librosa.filters.mel equivalent (slaney scale + slaney norm)."""
     def _hz_to_mel(f):
@@ -58,14 +49,13 @@ def _librosa_mel(sr: int, n_fft: int, n_mels: int, fmin: float, fmax: float | No
     return fb
 
 
-def stft_magnitude(y: mx.array, n_fft: int, hop_size: int, win_size: int,
-                   center: bool = False) -> mx.array:
+def spectrogram(y: mx.array, n_fft: int, hop_size: int, win_size: int) -> mx.array:
     """y (B, T) -> magnitude (B, n_fft//2+1, T')."""
     x = np.array(y.astype(mx.float32), dtype=np.float32)
     pad = (n_fft - hop_size) // 2
     if pad:
-        x = _reflect_pad(x, pad, pad)
-    win = _hann_window(win_size)
+        x = np.pad(x, ((0, 0), (pad, pad)), mode="reflect")  # torch F.pad reflect
+    win = np.hanning(win_size + 1).astype(np.float32)[:win_size]  # torch.hann_window periodic=True
     b, t = x.shape
     n_frames = 1 + (t - n_fft) // hop_size if t >= n_fft else 0
     idx = np.arange(n_fft)[None, :] + hop_size * np.arange(n_frames)[:, None]
@@ -75,21 +65,16 @@ def stft_magnitude(y: mx.array, n_fft: int, hop_size: int, win_size: int,
     return mx.array(mag.transpose(0, 2, 1))  # (B, F, T')
 
 
-def spectrogram(y: mx.array, n_fft: int, hop_size: int, win_size: int,
-                center: bool = False) -> mx.array:
-    return stft_magnitude(y, n_fft, hop_size, win_size, center)
-
-
-def spectral_normalize(spec: mx.array, C: float = 1.0) -> mx.array:
-    """torch spectral_normalize_torch: ln(max(spec, clip))*C, clip 1e-5."""
-    return mx.log(mx.maximum(spec * C, 1e-5))
+def spectral_normalize(spec: mx.array) -> mx.array:
+    """torch spectral_normalize_torch with C=1: ln(max(spec, clip)), clip 1e-5."""
+    return mx.log(mx.maximum(spec, 1e-5))
 
 
 def mel_spectrogram(y: mx.array, n_fft: int, num_mels: int, sampling_rate: int,
                     hop_size: int, win_size: int, fmin: float = 0.0,
-                    fmax: float | None = None, center: bool = False) -> mx.array:
+                    fmax: float | None = None) -> mx.array:
     """(B, T) audio -> log-mel (B, num_mels, T'). Matches module.mel_processing."""
-    spec = stft_magnitude(y, n_fft, hop_size, win_size, center)
+    spec = spectrogram(y, n_fft, hop_size, win_size)
     mel_fb = _librosa_mel(sampling_rate, n_fft, num_mels, fmin, fmax)
     mel = mx.array(mel_fb) @ spec
     return spectral_normalize(mel)

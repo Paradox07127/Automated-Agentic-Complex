@@ -98,30 +98,22 @@ class FFN(nn.Module):
     """module.attentions.FFN."""
 
     def __init__(self, in_channels: int, out_channels: int, filter_channels: int,
-                 kernel_size: int, p_dropout: float = 0.0, activation: str | None = None,
-                 causal: bool = False):
+                 kernel_size: int, p_dropout: float = 0.0):
         super().__init__()
         self.kernel_size = kernel_size
-        self.causal = causal
-        self.activation = activation
         self.conv_1 = Conv1d(in_channels, filter_channels, kernel_size)
         self.conv_2 = Conv1d(filter_channels, out_channels, kernel_size)
 
     def _pad(self, x: mx.array) -> mx.array:
         if self.kernel_size == 1:
             return x
-        if self.causal:
-            return mx.pad(x, [(0, 0), (0, 0), (self.kernel_size - 1, 0)])
         pad_l = (self.kernel_size - 1) // 2
         pad_r = self.kernel_size // 2
         return mx.pad(x, [(0, 0), (0, 0), (pad_l, pad_r)])
 
     def __call__(self, x: mx.array, x_mask: mx.array) -> mx.array:
         x = self.conv_1(self._pad(x * x_mask))
-        if self.activation == "gelu":
-            x = x * mx.sigmoid(1.702 * x)
-        else:
-            x = nn_relu(x)
+        x = nn_relu(x)
         x = self.conv_2(self._pad(x * x_mask))
         return x * x_mask
 
@@ -134,8 +126,7 @@ class Encoder(nn.Module):
     """attentions.Encoder: self-attention (window_size=4) + FFN stack, no gin."""
 
     def __init__(self, hidden_channels: int, filter_channels: int, n_heads: int, n_layers: int,
-                 kernel_size: int = 1, p_dropout: float = 0.0, window_size: int = 4,
-                 isflow: bool = False, **kwargs):
+                 kernel_size: int = 1, p_dropout: float = 0.0, window_size: int = 4):
         super().__init__()
         self.hidden_channels = hidden_channels
         self.n_layers = n_layers
@@ -152,7 +143,7 @@ class Encoder(nn.Module):
         ]
         self.norm_layers_2 = [LayerNormChannels(hidden_channels) for _ in range(n_layers)]
 
-    def __call__(self, x: mx.array, x_mask: mx.array, g: mx.array | None = None) -> mx.array:
+    def __call__(self, x: mx.array, x_mask: mx.array) -> mx.array:
         attn_mask = x_mask[:, :, None, :] * x_mask[:, :, :, None]
         x = x * x_mask
         for i in range(self.n_layers):

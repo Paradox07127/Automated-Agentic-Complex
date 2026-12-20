@@ -59,7 +59,6 @@ class LayerNormChannels(nn.Module):
 
     def __init__(self, channels: int, eps: float = 1e-5):
         super().__init__()
-        self.channels = channels
         self.eps = eps
         self.gamma = mx.ones((channels,))
         self.beta = mx.zeros((channels,))
@@ -73,7 +72,7 @@ class LayerNormChannels(nn.Module):
 class LinearNorm(nn.Module):
     """modules.LinearNorm (nn.Linear wrapper, bias=True). Accepts (B, T, C)."""
 
-    def __init__(self, in_dim: int, out_dim: int, bias: bool = True, w_init_gain: str = "linear"):
+    def __init__(self, in_dim: int, out_dim: int, bias: bool = True):
         super().__init__()
         limit = 1.0 / math.sqrt(in_dim)
         self.weight = mx.random.uniform(-limit, limit, (out_dim, in_dim))
@@ -95,11 +94,6 @@ class Conv1d(nn.Module):
     """Conv1d, torch weight layout (out, in, k), applied to (B, C, T).
 
     MLX conv is channels-last, so we transpose input/output (zero-copy views in MLX).
-
-    Live weight norm (training only): if ``weight_v`` is set (and ``weight_g``),
-    the effective weight is computed per call as g*v/||v||_per-out-channel —
-    torch.nn.utils.weight_norm semantics. The inference path never sets these
-    attributes and is unchanged.
     """
 
     def __init__(self, in_ch: int, out_ch: int, k: int, stride: int = 1, padding: int = 0,
@@ -109,26 +103,16 @@ class Conv1d(nn.Module):
         limit = 1.0 / math.sqrt(in_ch * k / groups)
         self.weight = mx.random.uniform(-limit, limit, (out_ch, k, in_ch // groups))
         self.bias = mx.zeros((out_ch,)) if bias else None
-        self.weight_g = None
-        self.weight_v = None
         self.stride = stride
         self.padding = padding
         self.dilation = dilation
         self.groups = groups
 
-    def effective_weight(self, dtype):
-        if self.weight_v is None:
-            return self.weight.astype(dtype)
-        v32 = self.weight_v.astype(mx.float32)
-        norm = mx.sqrt(mx.sum(v32 * v32, axis=(1, 2), keepdims=True))
-        w = self.weight_g.reshape(-1)[:, None, None].astype(mx.float32) * v32 / norm
-        return w.astype(dtype)
-
     def __call__(self, x: mx.array) -> mx.array:
         x = mx.transpose(x, (0, 2, 1))  # B C T -> B T C
         if self.padding:
             x = mx.pad(x, [(0, 0), (self.padding, self.padding), (0, 0)])
-        out = mx.conv1d(x, self.effective_weight(x.dtype), stride=self.stride, padding=0,
+        out = mx.conv1d(x, self.weight.astype(x.dtype), stride=self.stride, padding=0,
                         dilation=self.dilation, groups=self.groups)
         out = mx.transpose(out, (0, 2, 1))
         if self.bias is not None:
@@ -137,40 +121,18 @@ class Conv1d(nn.Module):
 
 
 class ConvTranspose1d(nn.Module):
-    """ConvTranspose1d, torch weight layout (in, out, k), applied to (B, C, T).
-
-    Live weight norm supported like Conv1d (training path only): stored
-    weight_v is MLX-layout (out, k, in) after extraction; the call
-    transposes to the kernel layout (in, k, out) for mx.conv_transpose1d.
-    """
+    """ConvTranspose1d, torch weight layout (in, out, k), applied to (B, C, T)."""
 
     def __init__(self, in_ch: int, out_ch: int, k: int, stride: int = 1, padding: int = 0, bias: bool = True):
         super().__init__()
         limit = 1.0 / math.sqrt(in_ch * k)
         self.weight = mx.random.uniform(-limit, limit, (out_ch, k, in_ch))
         self.bias = mx.zeros((out_ch,)) if bias else None
-        self.weight_g = None
-        self.weight_v = None
         self.stride = stride
         self.padding = padding
 
-    def effective_weight(self, dtype):
-        """(out, k, in) MLX-layout effective weight (torch weight_norm dim=0).
-
-        torch ConvTranspose1d weight is (in, out, k) with weight_g (in,1,1):
-        the norm is over (out,k) PER IN-CHANNEL. In MLX layout (out,k,in)
-        that means normalize over axes (0,1) and broadcast g on the last.
-        """
-        if self.weight_v is None:
-            return self.weight.astype(dtype)
-        v32 = self.weight_v.astype(mx.float32)
-        norm = mx.sqrt(mx.sum(v32 * v32, axis=(0, 1), keepdims=True))
-        w = v32 / norm * self.weight_g.reshape(1, 1, -1).astype(mx.float32)
-        return w.astype(dtype)
-
     def __call__(self, x: mx.array) -> mx.array:
-        dtype = x.dtype
-        w = self.effective_weight(dtype)  # (out, k, in) == mx kernel layout
+        w = self.weight.astype(x.dtype)  # (out, k, in) == mx kernel layout
         x = mx.transpose(x, (0, 2, 1))
         out = mx.conv_transpose1d(x, w, stride=self.stride, padding=self.padding)
         out = mx.transpose(out, (0, 2, 1))
@@ -186,7 +148,7 @@ class Conv1dGLU(nn.Module):
     Converted to MLX layout (2C, k, C).
     """
 
-    def __init__(self, in_channels: int, out_channels: int, kernel_size: int, dropout: float = 0.1):
+    def __init__(self, in_channels: int, out_channels: int, kernel_size: int):
         super().__init__()
         self.out_channels = out_channels
         self.kernel_size = kernel_size
@@ -216,19 +178,11 @@ class ResBlock1(nn.Module):
         self.convs2 = [Conv1d(channels, channels, kernel_size, 1,
                               dilation=1, padding=get_padding(kernel_size, 1)) for _ in dilation]
 
-    def __call__(self, x: mx.array, x_mask=None) -> mx.array:
+    def __call__(self, x: mx.array) -> mx.array:
         for c1, c2 in zip(self.convs1, self.convs2):
-            xt = nn.leaky_relu(x, 0.1)
-            if x_mask is not None:
-                xt = xt * x_mask
-            xt = c1(xt)
-            xt = nn.leaky_relu(xt, 0.1)
-            if x_mask is not None:
-                xt = xt * x_mask
-            xt = c2(xt)
+            xt = c1(nn.leaky_relu(x, 0.1))
+            xt = c2(nn.leaky_relu(xt, 0.1))
             x = xt + x
-        if x_mask is not None:
-            x = x * x_mask
         return x
 
 
@@ -238,15 +192,9 @@ class ResBlock2(nn.Module):
         self.convs = [Conv1d(channels, channels, kernel_size, 1,
                              dilation=d, padding=get_padding(kernel_size, d)) for d in dilation]
 
-    def __call__(self, x: mx.array, x_mask=None) -> mx.array:
+    def __call__(self, x: mx.array) -> mx.array:
         for c in self.convs:
-            xt = nn.leaky_relu(x, 0.1)
-            if x_mask is not None:
-                xt = xt * x_mask
-            xt = c(xt)
-            x = xt + x
-        if x_mask is not None:
-            x = x * x_mask
+            x = c(nn.leaky_relu(x, 0.1)) + x
         return x
 
 
@@ -257,12 +205,11 @@ class WN(nn.Module):
     """
 
     def __init__(self, hidden_channels: int, kernel_size: int, dilation_rate: int, n_layers: int,
-                 gin_channels: int = 0, p_dropout: float = 0.0):
+                 gin_channels: int = 0):
         super().__init__()
         assert kernel_size % 2 == 1
         self.hidden_channels = hidden_channels
         self.n_layers = n_layers
-        self.gin_channels = gin_channels
         if gin_channels != 0:
             self.cond_layer = Conv1d(gin_channels, 2 * hidden_channels * n_layers, 1)
         self.in_layers = []
