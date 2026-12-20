@@ -15,7 +15,7 @@ export interface FootBarProps {
 
 export function FootBar({ look = 'page', label, hint, actions }: FootBarProps) {
   return (
-    <div role="group" aria-label={label} className={styles.bar} data-stub="FootBar" data-look={look}>
+    <div role="group" aria-label={label} className={styles.bar} data-stub="FootBar" data-look={look} data-theme={look === 'paper' ? undefined : 'dark'}>
       <div className={styles.hint}>{hint}</div>
       {actions != null && <div className={styles.actions}>{actions}</div>}
     </div>

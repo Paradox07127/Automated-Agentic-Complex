@@ -236,11 +236,9 @@
   grid-column: 3;
   min-width: 0;
   overflow: hidden;
-  color: color-mix(in srgb, currentColor 60%, transparent);
+  color: color-mix(in srgb, currentColor 70%, transparent);
   font-size: var(--ef-fs-caption);
   font-weight: var(--ef-fw-regular);
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 /* current: where the user is now, a selected row with the accent bar. */

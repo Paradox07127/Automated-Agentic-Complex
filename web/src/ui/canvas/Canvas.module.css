@@ -82,8 +82,9 @@
   align-items: center;
   /* 14 on the board; 2 less absorbs the 12 px text floor (11.5 there), so the capsule keeps its length. */
   gap: var(--ef-sp-4) var(--ef-sp-12);
-  /* Left of the zoom bar and minimap column (about 230 px); past that it wraps into more rows. */
-  max-width: calc(100% - 270px);
+  /* Left of the zoom bar and minimap column (about 240 px wide, 20 in from the right); past that it wraps into more rows,
+     and an entry longer than the whole capsule wraps its words. */
+  max-width: calc(100% - 300px);
   min-height: 30px;
   padding: var(--ef-sp-6) var(--ef-sp-12);
   border-radius: var(--ef-r-15);
@@ -91,7 +92,6 @@
   box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--ef-cv-hud-ring);
   color: color-mix(in srgb, var(--ef-cv-white) 80%, transparent);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / normal var(--ef-font-sans);
-  white-space: nowrap;
   cursor: default;
 }
 
@@ -99,9 +99,11 @@
   display: flex;
   align-items: center;
   gap: var(--ef-sp-6);
+  max-width: 100%;
 }
 
 .mark {
+  flex: none;
   width: 22px;
   height: 0;
   border-top: 2px dashed var(--ef-g-state-closed);

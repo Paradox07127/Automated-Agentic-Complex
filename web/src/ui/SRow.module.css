@@ -180,18 +180,21 @@
   display: contents;
 }
 
-/* The foot line (.s-desc): a yellow left rule, the row's title in bold, then its description on one line; white on the dark
-   ground, the theme's inks on the light one (FootBar sets the dark ground's inks on either theme). */
+/* The foot line (.s-desc): a yellow left rule, the row's title in bold, then its description; white on the dark ground, the
+   theme's inks on the light one (FootBar sets the dark ground's inks on either theme). The pointer cannot reach its title
+   without leaving the row, so a long description wraps to a second line, which still fits the 40 px foot bar. The two
+   lines are kept at all times, a short note centred in them, so the bar does not grow as the pointer moves between rows. */
 .foot {
   flex: 1;
+  align-content: center;
   min-width: 0;
+  height: 2lh;
   margin: 0;
   padding-left: var(--ef-sp-10);
   overflow: hidden;
   border-left: var(--ef-lw-focus) solid var(--ef-accent);
-  font: var(--ef-fw-regular) var(--ef-fs-12h) / 1.4 var(--ef-font-sans);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font: var(--ef-fw-regular) var(--ef-fs-12h) / 1.25 var(--ef-font-sans);
+  overflow-wrap: anywhere;
 }
 
 /* Nothing pointed at: no rule either, or it stands alone as a yellow tick. */
@@ -204,16 +207,17 @@
   color: var(--ef-foot-title);
 }
 
-.foot span {
+/* Only the description itself: a status tag inside it keeps its own colours. */
+.foot > span {
   color: var(--ef-foot-desc);
 }
 
 /* The tones are the theme-fixed vivid ones. */
-.foot[data-tone='attention'] span {
+.foot[data-tone='attention'] > span {
   color: var(--ef-accent);
 }
 
-.foot[data-tone='bad'] span {
+.foot[data-tone='bad'] > span {
   color: var(--ef-danger-vivid);
 }
 
