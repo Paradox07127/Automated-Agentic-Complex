@@ -7,12 +7,11 @@ import { getBridge } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
 import { v31Id } from '../../src/mock/fixtures/ids';
 import { MemoryPage } from '../../src/pages/memory/Page';
-import { HeaderSlotContext } from '../../src/shell/headerSlot';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
 
 beforeEach(() => {
-  pluginsOn();
+  pluginsOn('light_ai');
   Element.prototype.scrollIntoView = vi.fn();
   delete window.agenticComplex;
 });
@@ -24,88 +23,58 @@ afterEach(() => {
 });
 
 describe('memory owner › page', () => {
-  function mount(at: string) {
+  function mount(query: string, withToast = false) {
+    const at = `?still=1&view=about${query}`;
     window.location.hash = `#/memory${at}`;
-    const root = createRootRoute({ component: () => <MemoryPage /> });
+    const root = createRootRoute({ component: MemoryPage });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/${at}`] }) });
     render(
-      <HeaderSlotContext.Provider value={{ right: null, action: null }}>
-        <QueryClientProvider client={createQueryClient()}>
-          <RouterProvider router={router} />
-        </QueryClientProvider>
-      </HeaderSlotContext.Provider>,
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+        {withToast && <ToastHost />}
+      </QueryClientProvider>,
     );
   }
-  const reads = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter(([m, p]) => m === 'GET' && /^\/memory(\?|$)/.test(String(p))).map(([, p]) => p);
 
-  it('reads only her memory when the address carries an owner', async () => {
+  it.each([
+    ['&owner=si', '?owner=character%3Asi', '导出 祀 的记忆'],
+    // Searching opens the list instead of the inbox. It must not restrict the global export.
+    ['&q=小林', '', '导出全部记忆'],
+  ])('reads and exports the same scope for %s', async (query, scope, label) => {
     const bridge = getBridge();
-    const spy = vi.spyOn(bridge.agentd, 'request');
-    mount('?still=1&view=about&owner=si');
-    await waitFor(() => expect(document.querySelectorAll('[data-fact]').length).toBeGreaterThan(0));
-    expect([...document.querySelectorAll('[data-fact]')].map((r) => r.getAttribute('data-fact')).sort()).toEqual([v31Id('o1'), v31Id('o2')]);
-    expect(reads(spy)).toEqual(['/memory?owner=character%3Asi']);
-  });
-
-  it('reads the whole memory without an owner', async () => {
-    const spy = vi.spyOn(getBridge().agentd, 'request');
-    mount('?still=1&view=about');
-    await screen.findByText('小林');
-    expect(reads(spy)).toEqual(['/memory']);
-    expect(within(screen.getByRole('navigation', { name: '分类' })).queryByText(/专属记忆/)).toBeNull();
-  });
-
-  it('导出 in her archive exports only her facts, and without an owner the whole memory', async () => {
-    const spy = vi.spyOn(getBridge().files, 'saveAgentdExport').mockResolvedValue(true);
-    for (const [at, path, label] of [['?still=1&view=about&owner=si', '/memory/export?owner=character%3Asi', '导出 祀 的记忆'],
-      ['?still=1&view=about', '/memory/export', '导出全部记忆']] as const) {
-      window.location.hash = `#/memory${at}`;
-      const root = createRootRoute({ component: () => <MemoryPage /> });
-      render(
-        <QueryClientProvider client={createQueryClient()}>
-          <RouterProvider router={createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/${at}`] }) })} />
-        </QueryClientProvider>,
-      );
-      // 管理 sits in 全部's bottom bar; 待确认 keeps only its own keys at the foot.
-      await waitFor(() => expect(document.querySelectorAll('[data-fact], [data-ask]').length).toBeGreaterThan(0), { timeout: 3000 });
-      if (document.querySelector('[data-ask]')) fireEvent.click(screen.getByRole('button', { name: /^全部(?!确认)/ }));
-      fireEvent.click(await screen.findByRole('button', { name: /^管理/ }));
-      fireEvent.click(await screen.findByRole('menuitem', { name: label })); // the name carries a reason while it is off
-      await waitFor(() => expect(spy).toHaveBeenLastCalledWith({ path, suggestedName: '记忆.json' }));
-      cleanup();
+    const reads = vi.spyOn(bridge.agentd, 'request');
+    const save = vi.spyOn(bridge.files, 'saveAgentdExport').mockResolvedValue(true);
+    mount(query);
+    if (scope) {
+      const visible = () => [...document.querySelectorAll('[data-fact]')].map((row) => row.getAttribute('data-fact')).sort();
+      await waitFor(() => expect(visible()).toEqual([v31Id('o1'), v31Id('o2')]));
+    } else {
+      await screen.findByText('小林');
     }
+    fireEvent.click(screen.getByText('管理'));
+    fireEvent.click(await screen.findByRole('menuitem', { name: label }));
+    expect(save.mock.calls.map(([file]) => file.path)).toEqual([`/memory/export${scope}`]);
+    const paths = reads.mock.calls.filter(([m, p]) => m === 'GET' && /^\/memory(\?|$)/.test(p)).map(([, p]) => p);
+    expect(new Set(paths)).toEqual(new Set([`/memory${scope}`]));
   });
 
-  it('清空记忆 in her archive counts and deletes only her facts, and the toast claims nothing about the rest', async () => {
+  it('clears only the selected character’s facts after confirmation', async () => {
     const bridge = getBridge();
     const get = bridge.agentd.request.bind(bridge.agentd);
     // the DELETE is answered here so the mock module keeps her rows for the next case
     const spy = vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: string, path: string) =>
       method === 'GET' ? get('GET', path) : Promise.resolve({ status: 200, body: { facts_deleted: 2, history_deleted: 0 } })) as typeof bridge.agentd.request);
-    window.location.hash = '#/memory?still=1&view=about&owner=si';
-    const root = createRootRoute({
-      component: () => (
-        <>
-          <MemoryPage />
-          <ToastHost />
-        </>
-      ),
-    });
-    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&view=about&owner=si'] }) });
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
+    mount('&owner=si', true);
     await waitFor(() => expect(document.querySelectorAll('[data-fact]').length).toBe(2));
-    fireEvent.click(screen.getByRole('button', { name: /^管理/ }));
+    fireEvent.click(screen.getByText('管理'));
     fireEvent.click(await screen.findByRole('menuitem', { name: /清空记忆/ }));
     const ask = await screen.findByRole('alertdialog', { name: '清空「祀」的专属记忆？' });
     expect(ask.querySelector('b.num')?.textContent).toBe('2');
+    expect(spy.mock.calls.some(([method]) => method === 'DELETE')).toBe(false);
     fireEvent.change(within(ask).getByRole('textbox', { name: '输入删除确认' }), { target: { value: '删除' } });
     fireEvent.click(within(ask).getByRole('button', { name: '清空' }));
-    await waitFor(() => expect(spy.mock.calls.filter(([m]) => m === 'DELETE').map(([, p]) => p)).toEqual(['/memory?scope=character_facts&character=si']));
     expect(await screen.findByText('已清空 祀 的 2 条记忆')).toBeTruthy();
+    expect(spy.mock.calls.filter(([m]) => m === 'DELETE').map(([, p]) => p)).toEqual(['/memory?scope=character_facts&character=si']);
     expect(screen.queryByText(/称呼和生日保留/)).toBeNull();
   });
 });

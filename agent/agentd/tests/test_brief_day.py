@@ -70,10 +70,6 @@ class BriefDayTest(unittest.TestCase):
         from personal.brief_day import brief_day
         return brief_day(self.server, self.day, self.now)
 
-    def record(self, at, kind):
-        self.at = at
-        return self.handler._record({'kind': kind})
-
     def clock(self, hours, day=0):
         return self.start + day * 86400 + hours * 3600
 

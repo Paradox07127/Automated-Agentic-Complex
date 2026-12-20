@@ -93,7 +93,7 @@ class Case(unittest.TestCase):
 class UploadTest(Case):
     def setUp(self):
         super().setUp()
-        self.install()
+        self.install([TWO[0], {**TWO[1], "default_for": ["breeze_cpp"]}])
 
     def test_a_48k_stereo_clip_becomes_24k_mono_of_its_duration_and_keeps_its_original(self):
         picked = self.clip("stereo.wav", pcm16(samples(5, 48000, (440, 15000)), 48000, channels=2))
@@ -126,16 +126,21 @@ class UploadTest(Case):
                 self.refs.add("fixture", self.clip(name, data), "测试", "zh")
             self.assertEqual(caught.exception.reason, "unsupported_format")
 
-    def test_removing_the_chosen_clip_clears_the_choice(self):
+    def test_removing_the_chosen_clip_restores_the_package_default(self):
         entry = self.upload()
         other = self.upload()
         self.choose(entry["id"])
+        self.assertEqual(self.current(), [entry["id"]])
+        resolve = self.refs.resolver()
+        self.assertEqual(resolve("fixture", "fixture", "zh")[1], entry["text"])
         self.refs.remove("fixture", entry["id"])
         self.assertIsNone(self.tuning.breeze("fixture")["reference_id"])
+        self.assertEqual(self.current(), ["second"])
+        self.assertEqual(resolve("fixture", "fixture", "zh")[1], "第二段")
         self.assertEqual([e["id"] for e in self.refs.list("fixture", "zh")], ["first", "second", other["id"]])
-        self.choose("second")
+        self.choose("first")
         self.refs.remove("fixture", other["id"])
-        self.assertEqual(self.tuning.breeze("fixture")["reference_id"], "second")
+        self.assertEqual(self.current(), ["first"])
         for ref_id in ("first", other["id"], "../imports"):
             with self.subTest(ref_id=ref_id), self.assertRaises(KeyError):
                 self.refs.remove("fixture", ref_id)

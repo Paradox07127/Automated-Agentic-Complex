@@ -808,6 +808,74 @@ def ensure(daemon):
     return 0
 
 
+def _recent_counts(root):
+    """Newest full commit passes first. A concurrent writer can open or prune a receipt while we read."""
+    try:
+        paths = gate_receipt.runs(gate_receipt.store_dir(root) / 'commit')[-gate_receipt.KEEP:]
+    except (OSError, ValueError):
+        return
+    for path in reversed(paths):
+        try:
+            doc = json.loads(path.read_text(encoding='utf-8'))
+            if doc['profile'] != 'commit' or gate_receipt.validate(doc) or not isinstance(doc['head'], str):
+                continue
+            rows = doc['suites']
+            if not all(s['status'] == 'PASS' and isinstance(s['id'], str) for s in rows):
+                continue
+            # Native runners report individual assertions in the tests field.
+            counts = {s['id']: s['tests'] for s in rows if type(s.get('tests')) is int and s['tests'] >= 0
+                      and not any(re.search(r'\d+ checks, \d+ failed$', line) for line in s['lines'])}
+            if counts:
+                yield doc['head'], counts, rows
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            continue
+
+
+def test_review(root, head):
+    """An advisory comparison with the preceding and oldest distinct commits in the window."""
+    if not head:
+        return None
+    runs = _recent_counts(root)
+    latest = next(((counts, rows) for sha, counts, rows in runs if sha == head), None)
+    if not latest:
+        return None
+    current, rows = latest
+    timed = {s['id']: s['seconds'] for s in rows if not s.get('cached') and
+             isinstance(s.get('seconds'), (int, float)) and 0 < s['seconds'] < float('inf')}
+    slow = sorted(timed, key=timed.get, reverse=True)[:3]
+    report = dict(head=head, cases=sum(current.values()), counted=len(current), suites=len(rows),
+                  slowest={k: timed[k] for k in slow}, comparisons=[])
+    previous = {}
+    for sha, counts, _ in runs:
+        if sha != head:
+            previous.setdefault(sha, counts)
+    if not previous:
+        return report
+    for sha in dict.fromkeys((next(iter(previous)), next(reversed(previous)))):
+        old = previous[sha]
+        delta = {k: current[k] - old[k] for k in sorted(current.keys() & old.keys()) if current[k] != old[k]}
+        report['comparisons'].append(dict(base=sha, delta=delta, added=sorted(current.keys() - old.keys()),
+                                          removed=sorted(old.keys() - current.keys())))
+    return report
+
+
+def print_test_review(report):
+    if not report:
+        return
+    print(f'TESTS {report["head"][:12]}  {report["cases"]} reported cases in {report["counted"]}/{report["suites"]} suites')
+    for row in report['comparisons']:
+        changes = row['delta']
+        largest = sorted(changes, key=lambda k: abs(changes[k]), reverse=True)[:4]
+        detail = ', '.join(f'{k} {changes[k]:+d}' for k in largest)
+        if len(changes) > len(largest):
+            detail += f', {len(changes) - len(largest)} more'
+        print(f'  vs {row["base"][:12]}  {sum(changes.values()):+d} in shared suites' + (f' ({detail})' if detail else ''))
+        if row['added'] or row['removed']:
+            print('  counting scope  ' + ' '.join(['+' + k for k in row['added']] + ['-' + k for k in row['removed']]))
+    if report['slowest']:
+        print('  slowest uncached  ' + ', '.join(f'{k} {v:.1f}s' for k, v in report['slowest'].items()))
+
+
 def status(daemon, as_json):
     st = daemon.load()
     pid = daemon.running_pid()
@@ -821,6 +889,7 @@ def status(daemon, as_json):
                flaky=st.get('flaky', []), last_full=st.get('last_full'), green_mac=rev(daemon.root, GREEN_MAC),
                last_mac=st.get('last_mac'), last_mac_red=st.get('last_mac_red'), green_win=rev(daemon.root, GREEN_WIN),
                last_win=st.get('last_win'), locks={name: fifo_lock.queue(name, daemon.locks) for name in LOCKS})
+    doc['test_review'] = test_review(daemon.root, green)
     if as_json:
         print(json.dumps(doc, indent=1))
         return 0
@@ -832,6 +901,7 @@ def status(daemon, as_json):
     print(f'green: {green or "none"}' + (f' (main is {ahead} ahead)' if ahead is not None else ''))
     if doc['last']:
         print(f'last:  {doc["last"]["sha"][:12]} {doc["last"]["result"]} at {doc["last"]["finished_at"]}')
+    print_test_review(doc['test_review'])
     red = doc['last_red']
     if red:
         print(f'last red: {red["sha"][:12]} at {red["at"]}: {", ".join(red["suites"]) or "see logs"}')
@@ -955,6 +1025,8 @@ def wait(daemon, commits):
         found = verdict(daemon, tip, mine)
         if found:
             print(found[1])
+            if found[0] == 0:
+                print_test_review(test_review(daemon.root, tip))
             if note := mac_note(daemon):
                 print(note)
             return found[0]

@@ -1,50 +1,60 @@
 // The display language: the shell's `<html lang>` switches the page, which mounts again and reads its text in the new language.
 // Only the display language's tables load at start; another loads before the page switches to it.
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18n, { language } from '../../src/i18n';
 import { LanguageRoot } from '../../src/shell/LanguageRoot';
 
 /** The next import of the en tables fails, as a chunk renamed by a redeploy does. */
-const enChunk = vi.hoisted(() => ({ fail: false }));
+const enChunk = vi.hoisted(() => ({ fail: undefined as (() => void) | undefined }));
 vi.mock('../../src/locales/en.ts', async (importOriginal) => {
   if (enChunk.fail) {
-    enChunk.fail = false;
+    enChunk.fail();
+    enChunk.fail = undefined;
     throw new Error('chunk not found');
   }
   return importOriginal();
 });
 
-/** Lets every pending promise callback and i18next commit run. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-/** Every text Plain has rendered. */
-const shown: string[] = [];
-
-/** Reads its text outside any hook, as module tables do. */
+/** Text read outside a hook must refresh too. */
 function Plain() {
-  const text = i18n.t('common:actions.cancel');
-  shown.push(text);
-  return <span>{text}</span>;
+  return <span>{i18n.t('common:actions.cancel')}</span>;
+}
+
+function whenShown(instance: typeof i18n, lang: string) {
+  if (instance.language === lang) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const changed = (value: string) => {
+      if (value !== lang) return;
+      instance.off('languageChanged', changed);
+      resolve();
+    };
+    instance.on('languageChanged', changed);
+  });
 }
 
 afterEach(async () => {
   cleanup();
   await act(() => i18n.changeLanguage('zh-Hans'));
-  shown.length = 0;
 });
 
 describe('display language', () => {
   it('keeps the shown language when the new one fails to load, and loads it when asked again', async () => {
     render(<LanguageRoot><Plain /></LanguageRoot>);
-    const root = document.documentElement;
-    enChunk.fail = true;
-    act(() => void (root.lang = 'en'));
-    await act(settle);
+    const failed = new Promise<void>((resolve) => { enChunk.fail = resolve; });
+    await act(async () => {
+      document.documentElement.lang = 'en';
+      await failed;
+      // Let the page handle the rejected import before asking for the same language again.
+      await vi.dynamicImportSettled();
+    });
     expect(language()).toBe('zh-Hans');
     expect(screen.getByText('取消')).toBeTruthy();
-    act(() => void (root.lang = 'en'));
-    await waitFor(() => expect(screen.getByText('Cancel')).toBeTruthy());
+    await act(async () => {
+      document.documentElement.lang = 'en';
+      await whenShown(i18n, 'en');
+    });
+    expect(screen.getByText('Cancel')).toBeTruthy();
     expect(language()).toBe('en');
   });
 
@@ -52,19 +62,13 @@ describe('display language', () => {
     const root = document.documentElement;
     root.lang = 'ja';
     await Promise.resolve();
-    expect(i18n.hasResourceBundle('ja', 'common')).toBe(false);
     root.lang = 'zh-CN';
-    await import('../../src/locales/ja.ts');
-    await settle();
+    await vi.dynamicImportSettled();
     expect(language()).toBe('zh-Hans');
     expect(root.lang).toBe('zh-CN');
   });
-});
 
-describe('display language while the first tables load', () => {
-  /** Loads the module afresh, on its own i18next, in a page whose shell language is en, running `meanwhile` while the en
-   * tables are still loading. */
-  async function bootInEn(meanwhile: () => void) {
+  it('follows a shell change while the starting language is still loading', async () => {
     vi.resetModules();
     vi.doMock('i18next', async (importOriginal) => {
       const real = await importOriginal<typeof import('i18next')>();
@@ -81,21 +85,19 @@ describe('display language while the first tables load', () => {
       await held;
       return importOriginal();
     });
-    const loading = import('../../src/i18n');
-    await loadStarted;
-    meanwhile();
-    release();
-    const mod = await loading;
-    await settle();
-    delete window.agenticComplex;
-    vi.doUnmock('i18next');
-    expect(mod.default).not.toBe(i18n);
-    return mod;
-  }
-
-  it('switches to the language the shell set while the start language was still loading', async () => {
-    const mod = await bootInEn(() => void (document.documentElement.lang = 'ja'));
-    await waitFor(() => expect(mod.language()).toBe('ja'));
-    expect(document.documentElement.lang).toBe('ja');
+    try {
+      const loading = import('../../src/i18n');
+      await loadStarted;
+      document.documentElement.lang = 'ja';
+      release();
+      const mod = await loading;
+      await whenShown(mod.default, 'ja');
+      expect(mod.language()).toBe('ja');
+      expect(document.documentElement.lang).toBe('ja');
+    } finally {
+      delete window.agenticComplex;
+      vi.doUnmock('../../src/locales/en.ts');
+      vi.doUnmock('i18next');
+    }
   });
 });

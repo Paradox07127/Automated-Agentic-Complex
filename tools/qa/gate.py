@@ -123,7 +123,10 @@ def _numbers(pattern, text):
 def parse_exit(suite, output, code, modules):
     line = suite.get('line') or {}
     text = line.get('pass' if code == 0 else 'fail')
-    return dict(lines=[text] if text else [])
+    parsed = dict(lines=[text] if text else [])
+    if suite.get('id') == 'browser-unit' and (counts := _numbers(r'(?m)^(?:#|ℹ) tests (\d+)', output)):
+        parsed.update(tests=sum(counts), skipped=sum(_numbers(r'(?m)^(?:#|ℹ) skipped (\d+)', output)))
+    return parsed
 
 
 def parse_build(suite, output, code, modules):
@@ -135,6 +138,8 @@ def parse_build(suite, output, code, modules):
 
 def parse_tail1(suite, output, code, modules):
     lines = output.splitlines()[-1:]
+    if lines and (swift := re.search(r'^HELPER-MAC: .*swift test (\d+) tests,', lines[0])):
+        return dict(lines=lines, tests=int(swift[1]))
     if lines and (counts := re.fullmatch(r'ELECTRON-[\w-]+ (\d+) passed (\d+) failed (\d+) skipped', lines[0])):
         passed, failed, skipped = map(int, counts.groups())
         return dict(lines=lines, tests=passed + failed + skipped, failures=failed, skipped=skipped,

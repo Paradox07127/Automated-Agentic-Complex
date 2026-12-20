@@ -104,13 +104,6 @@ class UserNowReadersTest(unittest.TestCase):
         self.ts += step
         return self.request("POST", "/user/coarse", {"ts": self.ts, "idle_s": idle_s, **fields})
 
-    def counts(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        policy = Path(tmp.name) / "privacy.json"
-        policy.write_text('{"sense_input_counts": true}', encoding="utf-8")
-        self.server.privacy_config = policy
-
     def test_the_answer_says_paused_while_observation_is_paused_or_she_is_hidden(self):
         support.enable_plugins(self, "screen_awareness")
         shown = lambda visible: self.request("PUT", "/avatar/visibility", {"visible": visible, "reason": "user"})[0]  # noqa: E731
@@ -1556,9 +1549,6 @@ class CharacterSwitchTest(FeedServerCase):
     def events(self, kind):
         return [i for i in self.server.registry.intents_since(0) if i.get("event") == kind]
 
-    def spoken(self):
-        return [(turn_id, text) for what, turn_id, text in self.server.speech.calls if what == "speak"]
-
     def test_prepare_cuts_the_turn_and_holds_new_input(self):
         self.server.spatial.observe = lambda: dict(self.QUIET)
         self.server.spatial.poll()  # a random tick: one behavior runs
@@ -2009,9 +1999,6 @@ class AttentionServerTest(FeedServerCase):
                 "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False, "focus_role": None,
                 "secure_input": False, **extra}
         return self.request("POST", "/context/attention", body)
-
-    def coarse(self, ts, **fields):
-        return self.request("POST", "/user/coarse", {"ts": ts, "idle_s": 3, **fields})
 
     def test_mouth_context_names_apps_and_durations_but_no_titles(self):
         self.server.mouth = FakeMouth(["好。"])
@@ -2554,16 +2541,10 @@ class ContextEditTest(FeedServerCase):
         self.now = time.time()
         clock = lambda: self.now  # noqa: E731
         self.server.clock = clock
-        self.server.share_page_text = True
         self.server.attention = AttentionStore(state / "attention.sqlite", Blacklist(support.deny_blacklist(state / "blacklist.json")),
                                                clock=clock)
         self.addCleanup(self.server.attention.close)
         self.server.share_page_text = True
-
-    def focus(self, front, seconds=10):
-        for i in range(seconds):
-            self.server.attention.ingest({"ts": self.now - seconds + 1 + i, "front": front, "mouse": None,
-                                          "idle_s": 5.0, "locked": False, "asleep": False})
 
     def clear(self, kind, token=UI):
         return self.request("DELETE", f"/context/items/{kind}", token=token)
