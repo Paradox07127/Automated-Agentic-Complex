@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "expected_revision": {
+      "type": "integer"
+    },
+    "generation": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "expected_revision",
+    "generation"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "expected_revision": 1,
+      "generation": 1
+    }
+  ]
+}

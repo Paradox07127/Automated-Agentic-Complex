@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "deleted": {
+      "const": 1
+    },
+    "facts": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "deleted",
+    "facts"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "deleted": 1,
+      "facts": 0
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "expected_revision": {
+      "type": "integer"
+    },
+    "generation": {
+      "type": "integer"
+    },
+    "delivery_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "expected_revision",
+    "generation",
+    "delivery_id"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "expected_revision": 2,
+      "generation": 1,
+      "delivery_id": "delivery-4e65d3fbe8ad6535681b021b30785b12"
+    }
+  ]
+}

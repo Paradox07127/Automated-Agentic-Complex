@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "run_id"
+        ]
+      }
+    }
+  },
+  "required": [
+    "files"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "files": []
+    }
+  ]
+}

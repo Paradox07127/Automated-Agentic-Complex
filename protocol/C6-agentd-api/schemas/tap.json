@@ -1,0 +1,37 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "null"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "line_id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "line_id",
+        "kind"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "examples": [
+    {
+      "kind": null
+    }
+  ]
+}

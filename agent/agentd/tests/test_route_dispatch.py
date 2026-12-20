@@ -41,12 +41,12 @@ class OwnerDeclinesTest(unittest.TestCase):
 
     def test_declined_path_answers_resetting_while_resetting(self):
         self.server.resetting = True
-        self.assertEqual(self.request("POST", self.path, {"revision": 1}), (503, {"error": "resetting"}))
+        self.assertEqual(self.request("POST", self.path, {"revision": 1, "action": "reject"}), (503, {"error": "resetting"}))
 
     def test_mutating_owner_route_syncs_privacy_before_dispatch(self):
         seen = []
         with unittest.mock.patch.object(self.server, "sync_privacy", side_effect=lambda: seen.append("sync")):
-            self.assertEqual(self.request("POST", self.path, {"revision": 1}), (404, {"error": "not_found"}))
+            self.assertEqual(self.request("POST", self.path, {"revision": 1, "action": "reject"}), (404, {"error": "not_found"}))
         self.assertEqual(seen, ["sync"])
 
 

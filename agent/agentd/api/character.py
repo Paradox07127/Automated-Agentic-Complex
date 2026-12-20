@@ -329,15 +329,14 @@ class CharacterMixin:
     def _annotations_gone(self, body):
         """POST /annotations/gone {id, reason}: the shell took one of her annotations down; removed is whether it was
         still hers."""
-        if not (isinstance(body, dict) and set(body) == {"id", "reason"} and isinstance(body["id"], str)
-                and 0 < len(body["id"]) <= 64 and body["reason"] in ("user", "window_gone", "overlay_lost")):
+        if not 0 < len(body["id"]) <= 64:
             return self.json(400, {"error": "invalid_payload"})
         self.json(200, {"removed": self.server.guide.gone(body["id"], body["reason"])})
 
     def _annotations_pressed(self, body):
         """POST /annotations/pressed {id}: the user pressed inside the box annotation id, the click going on to the app
         under it; waited is whether a desktop_wait_user heard it."""
-        if not (isinstance(body, dict) and set(body) == {"id"} and isinstance(body["id"], str) and 0 < len(body["id"]) <= 64):
+        if not 0 < len(body["id"]) <= 64:
             return self.json(400, {"error": "invalid_payload"})
         self.json(200, {"waited": self.server.guide.pressed(body["id"])})
 

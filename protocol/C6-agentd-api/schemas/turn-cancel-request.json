@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "reason": {
+      "enum": [
+        "barge_in",
+        "client_cancel"
+      ]
+    },
+    "generation": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "line_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "reason"
+  ],
+  "examples": [
+    {
+      "reason": "client_cancel"
+    }
+  ]
+}

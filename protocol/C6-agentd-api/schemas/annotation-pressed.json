@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "waited": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "waited"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "waited": false
+    }
+  ]
+}

@@ -49,27 +49,9 @@ def entry(code):
     return ERRORS.get(code) or next((row for key, row in ERRORS.items() if key.endswith("_") and code.startswith(key)), None)
 
 
-def _text(value):
-    return value is None or isinstance(value, str)
-
-
-def _valid_preview(body):
-    if not isinstance(body, dict) or set(body) != {"code", "detail", "records", "app"}:
-        return False
-    app, records = body["app"], body["records"]
-    return (isinstance(body["code"], str) and body["code"] and _text(body["detail"])
-            and isinstance(records, list) and len(records) <= RECORDS_MAX
-            and all(isinstance(r, dict) and set(r) == {"t", "component", "code", "message", "detail"}
-                    and all(isinstance(r[k], str) for k in ("t", "component", "code"))
-                    and _text(r["message"]) and _text(r["detail"]) for r in records)
-            and isinstance(app, dict) and set(app) == {"version", "os", "processes"}
-            and isinstance(app["version"], str) and isinstance(app["os"], str) and isinstance(app["processes"], dict)
-            and all(isinstance(v, str) for v in app["processes"].values()))
-
-
 def preview(server, body):
     """(status, reply) of POST /say/look/preview; no model call."""
-    if not _valid_preview(body):
+    if not body["code"] or len(body["records"]) > RECORDS_MAX:
         return 400, {"error": "invalid_request"}
     code, row = body["code"], entry(body["code"])
     app = body["app"]
@@ -104,11 +86,8 @@ def check(value):
 
 def ask(semantic, egress, body):
     """(status, reply) of POST /say/look: one 'look' run over what the user kept, masked again here."""
-    items = body.get("items") if isinstance(body, dict) else None
-    if not isinstance(body, dict) or set(body) != {"code", "items"} or not isinstance(body["code"], str) \
-            or not body["code"] or not isinstance(items, list) \
-            or not all(isinstance(i, dict) and set(i) == {"id", "text"} and i["id"] in IDS and isinstance(i["text"], str)
-                       for i in items) or len({i["id"] for i in items}) != len(items):
+    items = body["items"]
+    if not body["code"] or len({i["id"] for i in items}) != len(items):
         return 400, {"error": "invalid_request"}
     evidence = {"code": redact_look(egress, body["code"])[:TEXT_MAX],
                 "shared": [{"id": i["id"], "text": redact_look(egress, i["text"])[:TEXT_MAX]} for i in items],

@@ -1,0 +1,57 @@
+{
+  "type": "object",
+  "properties": {
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "number"
+          },
+          "role": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "ts": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "seq",
+          "role",
+          "text",
+          "ts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "next": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "lines",
+    "next"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "lines": [
+        {
+          "seq": 1,
+          "role": "assistant",
+          "text": "分组已核对",
+          "ts": 1797803965.758304
+        }
+      ],
+      "next": 1
+    },
+    {
+      "lines": [],
+      "next": 0
+    }
+  ]
+}

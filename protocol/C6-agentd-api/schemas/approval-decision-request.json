@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "properties": {
+    "decision": {
+      "enum": [
+        "allow",
+        "allow_session",
+        "deny"
+      ]
+    },
+    "generation": {
+      "type": "integer"
+    },
+    "mode": {
+      "enum": [
+        "read_only",
+        "workspace_write",
+        null
+      ]
+    },
+    "message": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "decision",
+    "generation"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "decision": "allow",
+      "generation": 1
+    }
+  ]
+}

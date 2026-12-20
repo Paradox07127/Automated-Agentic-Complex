@@ -614,10 +614,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self._context_text(body) if path == "/context/text" else self._context_image(body)
 
     def _tap(self, body):
-        count = body.get("count", 1) if isinstance(body, dict) else 1
-        if type(count) is not int or not 1 <= count <= 20:
+        count = body.get("count", 1)
+        if not 1 <= count <= 20:
             return self.json(400, {"error": "invalid_payload", "field": "count"})
-        region = body.get("region") if isinstance(body, dict) else None
+        region = body.get("region")
         if region is not None and not (isinstance(region, str) and region in TAP_REGION_TEXT):
             print(f"agentd: /interaction/tap region ignored: {type(region).__name__}", file=sys.stderr)
             region = None
@@ -629,8 +629,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(*self.server.gift(body))
 
     def _focus_post(self, body):
-        if not isinstance(body, dict) or set(body) != {"minutes"} or type(body["minutes"]) is not int:
-            return self.json(400, {"error": "invalid_payload", "field": "minutes"})
         try:
             return self.json(200, {"focus": self.server.focus_start(body["minutes"])})
         except ValueError as error:

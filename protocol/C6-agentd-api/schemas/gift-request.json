@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "action_id": {
+      "type": "string"
+    }
+  },
+  "required": [],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "action_id": "flower"
+    }
+  ]
+}

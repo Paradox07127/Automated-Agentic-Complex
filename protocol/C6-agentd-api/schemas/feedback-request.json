@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "line_id": {
+      "type": "string"
+    },
+    "value": {
+      "enum": [
+        "useful",
+        "dont_disturb",
+        "dismissed",
+        "less"
+      ]
+    }
+  },
+  "required": [
+    "line_id",
+    "value"
+  ],
+  "examples": [
+    {
+      "line_id": "line-1",
+      "value": "useful"
+    }
+  ]
+}

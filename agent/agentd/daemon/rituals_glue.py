@@ -123,8 +123,7 @@ class RitualsGlueMixin:
         return 202, {"line_id": line_id}
 
     def gift(self, body):
-        if not isinstance(body, dict) or set(body) - {"action_id"} or "action_id" in body and \
-                (not isinstance(body["action_id"], str) or len(body["action_id"].encode()) > 64):
+        if len(body.get("action_id", "").encode()) > 64:
             return 400, {"error": "invalid_payload"}
         with self._slot_lock:
             if self._gift_pending is None:

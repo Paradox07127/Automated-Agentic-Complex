@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "revision": {
+      "type": "number"
+    },
+    "action": {
+      "enum": [
+        "correct",
+        "reject"
+      ]
+    },
+    "text": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "revision",
+    "action",
+    "text"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "id": "hyp-134e4110a536179ce4fba99d01b5bc7d",
+      "revision": 2,
+      "action": "correct",
+      "text": "修复 CI 的渲染测试"
+    }
+  ]
+}

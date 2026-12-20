@@ -1,0 +1,84 @@
+{
+  "type": "object",
+  "properties": {
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "n": {
+            "type": "number"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "n",
+          "tag",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "run": {
+      "type": "object",
+      "properties": {
+        "backend": {
+          "type": "string"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attempt": {
+          "type": "number"
+        },
+        "duration_ms": {
+          "type": "number"
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "backend",
+        "model",
+        "attempt",
+        "duration_ms",
+        "outcome",
+        "reasons"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "lines",
+    "run"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "lines": [],
+      "run": {
+        "backend": "codex",
+        "model": "native",
+        "attempt": 1,
+        "duration_ms": 0,
+        "outcome": "committed",
+        "reasons": []
+      }
+    }
+  ]
+}

@@ -460,7 +460,7 @@ class IntegrationTests(IntegrationFixture):
         first = workspace.write_artifact(scope, 'run-1', 'report.md', 'first')
         workspace.write_artifact(scope, 'run-1', 'report.md', 'second', expected_version=1)
         status, body = self.request('POST', '/agent/artifacts/revert', {'run_id': 'run-1', 'path': 'report.md', 'expected_version': '2'})
-        self.assertEqual((status, body), (400, {'error': 'invalid_payload'}))
+        self.assertEqual((status, body), (400, {'error': 'invalid_payload', 'path': 'expected_version'}))
         status, body = self.request('POST', '/agent/artifacts/revert', {'run_id': 'run-1', 'path': 'report.md', 'expected_version': 2})
         self.assertEqual(status, 200, body)
         self.assertEqual(body, workspace.run_artifacts('run-1')[0])

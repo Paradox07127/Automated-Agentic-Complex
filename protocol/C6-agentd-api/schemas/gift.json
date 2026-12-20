@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "gift_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "gift_id"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "gift_id": "57ecc4b71e23"
+    }
+  ]
+}

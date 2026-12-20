@@ -2,7 +2,6 @@
 from urllib.parse import parse_qs, urlparse
 
 from daemon.constants import MAX_SAY
-from sessions.own import MODES
 from api.views import _is_dir
 
 UNKNOWN_ORIGIN = {"kind": "unknown", "term_program": None, "tty": None, "tmux_pane": None,
@@ -43,16 +42,10 @@ class SessionsMixin:
         if manager is None:
             return 503, {"error": "no_sessions"}
         if match is None:
-            body = body if isinstance(body, dict) else {}
-            for field, ok in (("target", body.get("target") in ("claude", "codex")),
-                              ("cwd", _is_dir(body.get("cwd"))),
-                              ("prompt", isinstance(body.get("prompt"), str) and body["prompt"].strip())):
+            for field, ok in (("cwd", _is_dir(body["cwd"])), ("prompt", body["prompt"].strip())):
                 if not ok:
                     return 400, {"error": "invalid_session", "field": field}
-            mode = body.get("mode", "read_only")
-            if not isinstance(mode, str) or mode not in MODES:
-                return 400, {"error": "unsupported_mode"}
-            session = manager.create(body["target"], body["cwd"], body["prompt"], mode=mode)
+            session = manager.create(body["target"], body["cwd"], body["prompt"], mode=body.get("mode", "read_only"))
             if session.state == "error":  # its CLI did not start
                 return 502, {"error": "start_failed"}
             return 201, {"session_id": session.session_id, "state": "accepted"}
@@ -138,8 +131,7 @@ class SessionsMixin:
     def _commitment_seen(self, commitment_id, body):
         """POST /commitments/<id>/seen: the reminder's card was on screen, which delivers a due one-off reminder; a
         repeating one its tick already re-armed only records it."""
-        if (not isinstance(body, dict) or set(body) != {"revision"}
-                or type(body["revision"]) is not int or body["revision"] < 2):
+        if body["revision"] < 2:
             return self.json(400, {"error": "invalid_payload"})
         commitments = self.server.commitments
         if commitments is None:

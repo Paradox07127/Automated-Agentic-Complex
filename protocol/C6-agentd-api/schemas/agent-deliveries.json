@@ -1,0 +1,266 @@
+{
+  "type": "object",
+  "properties": {
+    "deliveries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "delivery_version": {
+            "type": "number"
+          },
+          "delivery_id": {
+            "type": "string"
+          },
+          "canonical_task_id": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "job_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "goal_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conversation_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "character_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_run_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent_run_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "generation": {
+            "type": "number"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "verification_source": {
+            "type": "string"
+          },
+          "decision_source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "produced_at": {
+            "type": "number"
+          },
+          "presented_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "viewed_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "decided_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "redacted": {
+            "type": "boolean"
+          },
+          "schema_version": {
+            "type": "number"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "artifact_id": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "absolute_path": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "number"
+                },
+                "self_checked": {
+                  "type": "boolean"
+                },
+                "sha256": {
+                  "type": "string"
+                },
+                "opened_at": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "artifact_id",
+                "path",
+                "absolute_path",
+                "version",
+                "self_checked",
+                "sha256",
+                "opened_at"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "kind": {
+            "type": "string"
+          },
+          "material_is_instruction": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "delivery_version",
+          "delivery_id",
+          "canonical_task_id",
+          "run_id",
+          "task_id",
+          "job_id",
+          "goal_id",
+          "conversation_id",
+          "character_id",
+          "source_run_id",
+          "parent_run_id",
+          "scope_id",
+          "generation",
+          "revision",
+          "state",
+          "outcome",
+          "verification_source",
+          "decision_source",
+          "title",
+          "produced_at",
+          "presented_at",
+          "viewed_at",
+          "decided_at",
+          "redacted",
+          "schema_version",
+          "summary",
+          "artifacts",
+          "kind",
+          "material_is_instruction"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "next_cursor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "deliveries",
+    "next_cursor"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "deliveries": [
+        {
+          "delivery_id": "delivery-4e65d3fbe8ad6535681b021b30785b12",
+          "canonical_task_id": "task:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "run_id": "run-1",
+          "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "job_id": null,
+          "goal_id": null,
+          "conversation_id": "28a3da4c6d81447cb44ec35d8a51abe5",
+          "character_id": "birch",
+          "source_run_id": null,
+          "parent_run_id": null,
+          "scope_id": null,
+          "generation": 1,
+          "revision": 1,
+          "state": "produced",
+          "outcome": "needs_review",
+          "verification_source": "unverified",
+          "decision_source": null,
+          "title": "整理周报",
+          "produced_at": 1797803963.348966,
+          "presented_at": null,
+          "viewed_at": null,
+          "decided_at": null,
+          "redacted": false,
+          "schema_version": 1,
+          "delivery_version": 1,
+          "summary": "",
+          "artifacts": [
+            {
+              "artifact_id": "art-1",
+              "path": "周报.md",
+              "absolute_path": "/tmp/周报.md",
+              "version": 1,
+              "self_checked": true,
+              "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "opened_at": null
+            }
+          ],
+          "kind": "task_notice",
+          "material_is_instruction": false
+        }
+      ],
+      "next_cursor": null
+    }
+  ]
+}

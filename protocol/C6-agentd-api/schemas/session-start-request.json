@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "properties": {
+    "target": {
+      "enum": [
+        "claude",
+        "codex"
+      ]
+    },
+    "cwd": {
+      "type": "string"
+    },
+    "prompt": {
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "read_only",
+        "workspace_write"
+      ]
+    }
+  },
+  "required": [
+    "target",
+    "cwd",
+    "prompt"
+  ],
+  "examples": [
+    {
+      "target": "codex",
+      "cwd": "/Users/demo/work/orbit",
+      "prompt": "整理周报"
+    }
+  ]
+}

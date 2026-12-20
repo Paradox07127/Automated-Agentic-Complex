@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "revision": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "revision"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "revision": 2
+    }
+  ]
+}

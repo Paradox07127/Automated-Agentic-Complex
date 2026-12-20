@@ -1,0 +1,179 @@
+{
+  "type": "object",
+  "properties": {
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "conversation_id": {
+            "type": "string"
+          },
+          "character_id": {
+            "type": "string"
+          },
+          "generation": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string"
+          },
+          "scope_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "task_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sdk_session_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dependencies": {
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "result": {},
+          "started_at": {
+            "type": "number"
+          },
+          "ended_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "delivery_eligible": {
+            "type": "number"
+          },
+          "delivery_revoked": {
+            "type": "number"
+          },
+          "state_since": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "run_id",
+          "conversation_id",
+          "character_id",
+          "generation",
+          "state",
+          "scope_id",
+          "task_id",
+          "sdk_session_id",
+          "dependencies",
+          "result",
+          "started_at",
+          "ended_at",
+          "delivery_eligible",
+          "delivery_revoked",
+          "state_since"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "runs"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "runs": [
+        {
+          "run_id": "semantic-6678d446571647afa5c2391b9c3a48cd",
+          "conversation_id": "a3c66064-9981-4fbb-9773-22b95aea15e8",
+          "character_id": "birch",
+          "generation": 0,
+          "state": "completed",
+          "scope_id": null,
+          "task_id": null,
+          "sdk_session_id": null,
+          "dependencies": [],
+          "result": {
+            "purpose": "observation_brief",
+            "duration_ms": 1,
+            "timing": {
+              "queue_ms": 0,
+              "adapter_ready_ms": null,
+              "first_output_ms": 0
+            },
+            "error": null
+          },
+          "started_at": 1797803963.289404,
+          "ended_at": 1797803963.2898188,
+          "delivery_eligible": 0,
+          "delivery_revoked": 0,
+          "state_since": 1797803963.2898188
+        },
+        {
+          "run_id": "semantic-dc7b60a629bc430a9675c3a2581adbd5",
+          "conversation_id": "a3c66064-9981-4fbb-9773-22b95aea15e8",
+          "character_id": "birch",
+          "generation": 0,
+          "state": "completed",
+          "scope_id": null,
+          "task_id": null,
+          "sdk_session_id": null,
+          "dependencies": [],
+          "result": {
+            "purpose": "observation_interpret",
+            "duration_ms": 1,
+            "timing": {
+              "queue_ms": 0,
+              "adapter_ready_ms": null,
+              "first_output_ms": 0
+            },
+            "error": null
+          },
+          "started_at": 1797803963.287136,
+          "ended_at": 1797803963.287602,
+          "delivery_eligible": 0,
+          "delivery_revoked": 0,
+          "state_since": 1797803963.287602
+        },
+        {
+          "run_id": "run-1",
+          "conversation_id": "f6007872be0c436085808775b11641a5",
+          "character_id": "birch",
+          "generation": 1,
+          "state": "completed",
+          "scope_id": null,
+          "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sdk_session_id": null,
+          "dependencies": [],
+          "result": {
+            "artifacts": [
+              {
+                "artifact_id": "art-1",
+                "path": "周报.md",
+                "absolute_path": "/tmp/周报.md",
+                "version": 1,
+                "self_checked": true,
+                "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+              }
+            ]
+          },
+          "started_at": 1797803963.283593,
+          "ended_at": 1797803963.283627,
+          "delivery_eligible": 1,
+          "delivery_revoked": 0,
+          "state_since": 1797803963.283627
+        }
+      ]
+    }
+  ]
+}

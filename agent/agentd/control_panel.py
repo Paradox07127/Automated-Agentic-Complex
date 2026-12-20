@@ -117,7 +117,6 @@ def route(h, method, path):
             if server.resetting or server.closing:
                 return reply(503, {'error': 'unavailable'})
             if path == '/conversations' and method == 'POST':
-                if set(body) - {'title', 'character_id'}: raise ValueError('invalid_payload')
                 character = body.get('character_id', server.character)
                 if character is None and 'character_id' not in body: return reply(409, {'error': 'no_character'})
                 if character not in server.characters.ids(): raise ValueError('unknown_character')

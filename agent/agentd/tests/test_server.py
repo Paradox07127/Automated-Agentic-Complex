@@ -362,8 +362,9 @@ class ServerTest(unittest.TestCase):
         hook, result, card = self.ask_in_background("rm -rf build/", None)
         url, deny = f"/approvals/{card['request_id']}/decision", {"decision": "deny", "generation": card["generation"]}
         self.assertEqual(self.request("POST", url, {**deny, "reason": "build/ is mine"}),
-                         (400, {"error": "invalid_payload", "field": "reason"}))
-        self.assertEqual(self.request("POST", url, {**deny, "message": 3}), (400, {"error": "invalid_payload"}))
+                         (400, {"error": "invalid_payload", "path": "reason"}))
+        self.assertEqual(self.request("POST", url, {**deny, "message": 3}),
+                         (400, {"error": "invalid_payload", "path": "message"}))
         self.assertEqual(self.decide(card, "deny")[0], 200)
         hook.join(5)
 

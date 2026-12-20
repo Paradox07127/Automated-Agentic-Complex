@@ -14,7 +14,6 @@ DENY_MESSAGE = "Denied on the desktop character approval card."
 # decide() refusals that a different request body could fix: 400 rather than 409
 BAD_DECISIONS = {"invalid_decision", "invalid_mode", "unsupported_mode", "scope_unavailable"}
 MESSAGE_MAX = 500  # characters of the reason a deny may carry
-DECISION_KEYS = {"decision", "generation", "mode", "message"}  # what a decision body may hold
 
 
 def _broad_rule(content):
@@ -125,15 +124,7 @@ class HooksMixin:
             self.connection.settimeout(timeout)
 
     def _decision(self, request_id, body):
-        if not isinstance(body, dict):
-            return self.json(400, {"error": "invalid_payload"})
-        unknown = next((key for key in body if key not in DECISION_KEYS), None)
-        if unknown is not None:
-            return self.json(400, {"error": "invalid_payload", "field": unknown})
-        message = body.get("message")
-        if message is not None and not isinstance(message, str):
-            return self.json(400, {"error": "invalid_payload"})
-        message = (message or "").strip()[:MESSAGE_MAX] or None
+        message = (body.get("message") or "").strip()[:MESSAGE_MAX] or None
         ok, reason = self.server.broker.decide(request_id, body.get("generation"), body.get("decision"),
                                                body.get("mode"), message)
         if ok:

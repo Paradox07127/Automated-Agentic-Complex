@@ -1,0 +1,93 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "character_id": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "preview": {
+      "type": "string"
+    },
+    "pinned": {
+      "type": "boolean"
+    },
+    "archived": {
+      "type": "boolean"
+    },
+    "revision": {
+      "type": "number"
+    },
+    "created_at": {
+      "type": "number"
+    },
+    "updated_at": {
+      "type": "number"
+    },
+    "turn_count": {
+      "type": "number"
+    },
+    "active": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "id",
+    "character_id",
+    "title",
+    "preview",
+    "pinned",
+    "archived",
+    "revision",
+    "created_at",
+    "updated_at",
+    "turn_count",
+    "active"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "id": "22399a5d05454b31acf1847fa7a66e24",
+      "title": "新话题",
+      "pinned": false,
+      "archived": false,
+      "revision": 1,
+      "created_at": 1797803963.4737148,
+      "character_id": "birch",
+      "updated_at": 1797803963.4737148,
+      "turn_count": 0,
+      "active": true,
+      "preview": ""
+    },
+    {
+      "id": "22399a5d05454b31acf1847fa7a66e24",
+      "title": "改名",
+      "pinned": false,
+      "archived": false,
+      "revision": 2,
+      "created_at": 1797803963.4737148,
+      "character_id": "birch",
+      "updated_at": 1797803963.4737148,
+      "turn_count": 0,
+      "active": true,
+      "preview": ""
+    },
+    {
+      "id": "b3c18d46882048c880de0d5643976184",
+      "title": "新对话",
+      "pinned": false,
+      "archived": false,
+      "revision": 1,
+      "created_at": 1797803963.475467,
+      "character_id": "birch",
+      "updated_at": 1797803963.475467,
+      "turn_count": 0,
+      "active": true,
+      "preview": ""
+    }
+  ]
+}

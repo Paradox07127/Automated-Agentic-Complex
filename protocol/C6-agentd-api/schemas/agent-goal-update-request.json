@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "expected_version": {
+      "type": "integer"
+    },
+    "state": {
+      "enum": [
+        "active",
+        "paused",
+        "completed",
+        "cancelled"
+      ]
+    }
+  },
+  "required": [
+    "expected_version",
+    "state"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "expected_version": 1,
+      "state": "paused"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "session_id": {
+      "type": "string"
+    },
+    "state": {
+      "const": "accepted"
+    }
+  },
+  "required": [
+    "session_id",
+    "state"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "session_id": "own:0123456789ab",
+      "state": "accepted"
+    }
+  ]
+}

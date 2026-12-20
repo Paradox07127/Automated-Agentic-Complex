@@ -9,7 +9,7 @@ import time
 from urllib.parse import parse_qs, urlparse
 
 from character.binding import INTERFACE_FIELDS, interface_voice
-from daemon.constants import FEEDBACK, MAX_SAY, say_text
+from daemon.constants import MAX_SAY, say_text
 from infra.secrets import ModelError
 from voice.providers.base import ClauseRequest
 from voice.providers.gsv_cpp import package_profile, voice_model
@@ -19,7 +19,6 @@ from voice.reasons_generated import UNREACHABLE
 from voice.references import USER_ID, References
 from voice.speech import EXPIRES_MS, REASONS, SpeechRelay, endpoint, port
 from api.views import _incomplete, _is_dir
-from character_agent.turn_context import SURFACE_NAMES
 from voice import packs
 from voice.tuning import (BREEZE_INSTRUCTIONS, EMOTION_STRENGTH, PROFILE, profiles, reference_audio, request_fields,
                           valid, valid_breeze, wav_reply)
@@ -83,54 +82,34 @@ class SpeechMixin:
 
     def _say(self, body):
         """(code, body) of one /say."""
-        text = body.get("text") if isinstance(body, dict) else None
+        text = body["text"]
         if not say_text(text, MAX_SAY):
             return 400, {"error": "invalid_text"}
         source = body.get("source", "text")
-        if source not in ("text", "voice"):
-            return 400, {"error": "invalid_source"}
         look = body.get("look", False)
-        if not isinstance(look, bool):
-            return 400, {"error": "invalid_look"}
         no_memory = body.get("no_memory", False)
-        if not isinstance(no_memory, bool):
-            return 400, {"error": "invalid_no_memory"}
         cwd = body.get("cwd")
         if cwd is not None and not (_is_dir(cwd) and os.path.isabs(cwd)):
             return 400, {"error": "invalid_payload", "field": "cwd"}
         verify_cmd = body.get("verify_cmd")
-        if verify_cmd is not None and not isinstance(verify_cmd, str):
-            return 400, {"error": "invalid_payload", "field": "verify_cmd"}
         voice_timing = body.get("voice_timing")
         if voice_timing is not None:
             keys = ("pressed_ms", "released_ms", "final_ms")
-            marks = [voice_timing.get(k) for k in keys] if isinstance(voice_timing, dict) else []
-            if source != "voice" or len(marks) != 3 \
-                    or not all(isinstance(m, int) and not isinstance(m, bool) and m > 0 for m in marks) \
-                    or not marks[0] <= marks[1] <= marks[2]:
+            marks = [voice_timing[k] for k in keys]
+            if source != "voice" or not 0 < marks[0] <= marks[1] <= marks[2]:
                 return 400, {"error": "invalid_payload", "field": "voice_timing"}
             voice_timing = dict(zip(keys, marks))
         surface = body.get("surface")
-        if surface is not None and surface not in SURFACE_NAMES:
-            return 400, {"error": "invalid_payload", "field": "surface"}
         quote = body.get("quote")
         if quote is not None:
-            if not isinstance(quote, dict) or not set(quote) <= {"text", "app"} \
-                    or not say_text(quote.get("text"), MAX_SAY) \
-                    or not isinstance(quote.get("app"), (str, type(None))):
+            if not say_text(quote["text"], MAX_SAY):
                 return 400, {"error": "invalid_payload", "field": "quote"}
             quote = {"text": quote["text"], "app": quote.get("app")}
         reply_to = body.get("reply_to")
-        if reply_to is not None and (not isinstance(reply_to, dict) or set(reply_to) != {"kind", "id"}
-                                     or reply_to["kind"] not in ("line", "thought")
-                                     or not isinstance(reply_to["id"], str) or not reply_to["id"]):
+        if reply_to is not None and not reply_to["id"]:
             return 400, {"error": "invalid_payload", "field": "reply_to"}
         look_window = body.get("look_window")
-        positive = lambda value: isinstance(value, int) and not isinstance(value, bool) and value > 0  # noqa: E731
-        if look_window is not None and (look or not isinstance(look_window, dict)
-                                        or not set(look_window) <= {"window_id", "pid"}
-                                        or not positive(look_window.get("window_id"))
-                                        or "pid" in look_window and not positive(look_window["pid"])):
+        if look_window is not None and (look or look_window["window_id"] <= 0 or look_window.get("pid", 1) <= 0):
             return 400, {"error": "invalid_payload", "field": "look_window"}
         # 读网页: the page the user asked her to read, whose site this turn may read without asking.
         read_url = body.get("read_url")
@@ -199,11 +178,8 @@ class SpeechMixin:
         self.json(200, {"applied": applied, "why": why})
 
     def _turn_cancel(self, body):
-        generation = body.get("generation") if isinstance(body, dict) else None
-        line_id = body.get("line_id") if isinstance(body, dict) else None
-        if not isinstance(body, dict) or body.get("reason") not in ("barge_in", "client_cancel") \
-                or not (generation is None or isinstance(generation, int) and not isinstance(generation, bool)) \
-                or not (line_id is None or isinstance(line_id, str) and 0 < len(line_id.encode()) <= 64):
+        generation, line_id = body.get("generation"), body.get("line_id")
+        if line_id is not None and not 0 < len(line_id.encode()) <= 64:
             return self.json(400, {"error": "invalid_payload"})
         result = self.server.cancel_turn(self.server._keeping(body["reason"]), generation, line_id)
         if result[0] == "stale_line":
@@ -213,8 +189,8 @@ class SpeechMixin:
         self.json(202, {"generation": result[1], "cancelled": result[2]})
 
     def _feedback(self, body):
-        line_id = body.get("line_id") if isinstance(body, dict) else None
-        if not isinstance(line_id, str) or not 0 < len(line_id.encode()) <= 64 or body.get("value") not in FEEDBACK:
+        line_id = body["line_id"]
+        if not 0 < len(line_id.encode()) <= 64:
             return self.json(400, {"error": "invalid_payload"})
         if not self.server.feedback(line_id, body["value"]):
             return self.json(404, {"error": "unknown_line"})

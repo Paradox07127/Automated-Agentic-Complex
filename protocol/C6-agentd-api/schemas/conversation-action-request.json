@@ -1,0 +1,101 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "expected_version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "expected_version"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "look": {
+          "type": "boolean"
+        },
+        "scope_id": {
+          "type": "string"
+        },
+        "quote_turn": {
+          "type": "object",
+          "properties": {
+            "turn_id": {
+              "type": "string"
+            },
+            "part": {
+              "enum": [
+                "user",
+                "reply"
+              ]
+            }
+          },
+          "required": [
+            "turn_id",
+            "part"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "reply_to": {
+          "type": "object",
+          "properties": {
+            "request_id": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "request_id",
+            "revision"
+          ],
+          "additionalProperties": false
+        },
+        "answers": {}
+      },
+      "required": [
+        "reply_to",
+        "answers"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "run_id",
+        "generation"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "examples": [
+    {
+      "text": "静音"
+    }
+  ]
+}

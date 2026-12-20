@@ -53,9 +53,7 @@ class DiagMixin:
         store = self.server.trace
         if store is None:
             return self.json(503, {"error": "no_trace"})
-        events = body.get("events") if isinstance(body, dict) else None
-        if not isinstance(events, list):
-            return self.json(400, {"error": "invalid_payload"})
+        events = body["events"]
         if len(events) > BATCH_MAX:
             return self.json(413, {"error": "too_many"})
         result = store.ingest(events)

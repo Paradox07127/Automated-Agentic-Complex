@@ -252,7 +252,7 @@ class ConversationWebTests(integration.IntegrationFixture):
         self.assertEqual(body['key_set'], True)
         self.assertEqual(self.controller.web_search.backend().key, 'route-secret-key')
         status, body = self.request('PUT', '/agent/web-search', {'provider': 'duckduckgo'})
-        self.assertEqual((status, body), (400, {'error': 'invalid_search_provider'}))
+        self.assertEqual((status, body), (400, {'error': 'invalid_payload', 'path': 'provider'}))
 
 
 if __name__ == '__main__':

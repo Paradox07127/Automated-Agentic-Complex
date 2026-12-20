@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "run_id": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
+    "expected_version": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "run_id",
+    "path",
+    "expected_version"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "run_id": "write-run",
+      "path": "notes.md",
+      "expected_version": 2
+    }
+  ]
+}

@@ -88,6 +88,40 @@ BAD_BODIES = {
     "observation-meeting.json": ({"on": 1}, "on"),
     "character-state-switch.json": ({"affects_behavior": None}, "affects_behavior"),
     "memory-paused.json": ([], "$"),
+    "agent-artifact-revert-request.json": ({"run_id": "r", "path": "a.md", "expected_version": "2"}, "expected_version"),
+    "agent-delivery-opened-request.json": ({"artifact_id": 1}, "artifact_id"),
+    "agent-delivery-receipt-request.json": ({"expected_revision": 1}, "$"),
+    "agent-task-decision-request.json": ({"expected_revision": 1, "generation": 1, "delivery_id": None}, "delivery_id"),
+    "agent-goal-request.json": ({"title": "t", "objective": "o", "due": 1}, "due"),
+    "agent-goal-update-request.json": ({"expected_version": 1, "state": "done"}, "state"),
+    "agent-interaction-request.json": ({"expected_version": "1"}, "expected_version"),
+    "agent-job-request.json": ({"title": "t"}, "$"),
+    "agent-job-action-request.json": ({"use_current_backend": "yes"}, "use_current_backend"),
+    "agent-run-cancel-request.json": ({"generation": True}, "generation"),
+    "agent-scope-request.json": ({"output_root": "/tmp"}, "$"),
+    "agent-scope-revoke-request.json": ([], "$"),
+    "agent-web-search-request.json": ({"provider": "google"}, "provider"),
+    "annotation-gone-request.json": ({"id": "a", "reason": "closed"}, "reason"),
+    "annotation-pressed-request.json": ({"id": 1}, "id"),
+    "approval-decision-request.json": ({"decision": "allow", "generation": 1, "note": "x"}, "note"),
+    "character-task-request.json": ({"text": 1}, "text"),
+    "commitment-seen-request.json": ({"revision": "2"}, "revision"),
+    "conversation-action-request.json": ({"text": 1}, "text"),
+    "conversation-create-request.json": ({"title": 1}, "title"),
+    "conversation-update-request.json": ({"title": "t"}, "$"),
+    "feedback-request.json": ({"line_id": "l", "value": "great"}, "value"),
+    "focus-request.json": ({"minutes": 2.5}, "minutes"),
+    "gift-request.json": ({"action_id": 5}, "action_id"),
+    "look-preview-request.json": ({"code": "x", "detail": None, "records": [],
+                                   "app": {"version": "1", "os": "m", "processes": {"a": 1}}}, "app.processes.a"),
+    "look-request.json": ({"code": "x", "items": [{"id": "logs", "text": "t"}]}, "items[0].id"),
+    "say-request.json": ({"text": "hi", "look": "yes"}, "look"),
+    "session-start-request.json": ({"target": "gemini", "cwd": "/tmp", "prompt": "p"}, "target"),
+    "session-update-request.json": ({"expected_version": 1, "pinned": "yes"}, "pinned"),
+    "tap-request.json": ({"count": "2"}, "count"),
+    "task-understanding-correction-request.json": ({"revision": 1, "action": "reject", "text": "x"}, "action"),
+    "trace-events-request.json": ({"events": {}}, "events"),
+    "turn-cancel-request.json": ({"reason": "stop"}, "reason"),
 }
 
 
@@ -209,6 +243,12 @@ class C6SchemaTest(unittest.TestCase):
         server.user_plugins.scan()
         server.trace = TraceStore(self.db, producer_epoch=server.registry.epoch)
         server.trace.emit("input.received", "5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e", turn_id="tr1", turn_generation=1, attrs={"source": "text"}, texts={"text": "你好"})
+        episode = next(e["id"] for e in server.episodes.day(datetime.date.today()) if e["run_id"] == "native-extract")
+        self.params.update(session_id=next(iter(server.sessions.sessions)), trace_id="5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e",
+                           episode_id=str(episode), run_id="run-1", job_id=jobs.list()[0]["job_id"])
+        # /agent/tasks/:task_id names a canonical task, not the work log card /memory/tasks/:task_id names.
+        canonical = {"task_id": "task:" + "a" * 32}
+        self.route_params = {"/agent/tasks/:task_id": canonical, "/agent/tasks/:task_id/files": canonical}
 
     def seed_day(self, state, lock):
         """Today's rows for the memory, episode, day and summary run routes, which read today without a date."""
@@ -492,7 +532,9 @@ class C6SchemaTest(unittest.TestCase):
         backed = [r for r in REGISTRY if r.method == "GET" and r.response is not None]
         self.assertTrue(backed)
         for route in backed:
-            path = re.sub(r":(\w+)", lambda m: self.params[m[1]], (route.templates or (route.path,))[0])
+            template = (route.templates or (route.path,))[0]
+            values = {**self.params, **self.route_params.get(template, {})}
+            path = re.sub(r":(\w+)", lambda m: values[m[1]], template)
             name = route.response
             with self.subTest(method=route.method, path=path):
                 self.assertEqual(route.method, "GET")

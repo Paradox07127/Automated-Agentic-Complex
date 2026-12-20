@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "reason": {
+      "enum": [
+        "user",
+        "window_gone",
+        "overlay_lost"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "reason"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "id": "note-1",
+      "reason": "user"
+    }
+  ]
+}

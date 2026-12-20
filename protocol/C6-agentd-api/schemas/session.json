@@ -1,0 +1,119 @@
+{
+  "type": "object",
+  "properties": {
+    "session_id": {
+      "type": "string"
+    },
+    "own": {
+      "const": true
+    },
+    "target": {
+      "enum": [
+        "claude",
+        "codex"
+      ]
+    },
+    "cwd": {
+      "type": "string"
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "state": {
+      "type": "string"
+    },
+    "last_line": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "started_at": {
+      "type": "number"
+    },
+    "updated_at": {
+      "type": "number"
+    },
+    "origin": {
+      "type": "null"
+    },
+    "task_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "mode": {
+      "enum": [
+        "read_only",
+        "workspace_write"
+      ]
+    },
+    "pinned": {
+      "type": "boolean"
+    },
+    "archived": {
+      "type": "boolean"
+    },
+    "revision": {
+      "type": "number"
+    },
+    "cancel_requested": {
+      "type": "boolean"
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "session_id",
+    "own",
+    "target",
+    "cwd",
+    "title",
+    "state",
+    "last_line",
+    "started_at",
+    "updated_at",
+    "origin",
+    "task_id",
+    "mode",
+    "pinned",
+    "archived",
+    "revision",
+    "cancel_requested",
+    "capabilities"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "session_id": "own:e830b486e57c",
+      "own": true,
+      "target": "codex",
+      "cwd": "/Users/demo/work/orbit",
+      "title": "周报",
+      "state": "awaiting_input",
+      "last_line": "待确认分组",
+      "started_at": 1797803965.75263,
+      "updated_at": 1797803965.75263,
+      "origin": null,
+      "task_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "mode": "read_only",
+      "pinned": true,
+      "archived": false,
+      "revision": 2,
+      "cancel_requested": false,
+      "capabilities": [
+        "observe",
+        "resume",
+        "control"
+      ]
+    }
+  ]
+}

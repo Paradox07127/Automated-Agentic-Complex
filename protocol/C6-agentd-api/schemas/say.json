@@ -1,0 +1,77 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "line_id": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "number"
+        },
+        "trace_id": {
+          "type": "string"
+        },
+        "scope_warning": {
+          "type": "string"
+        },
+        "command": {
+          "const": "look"
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "runtime": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runtime_reason": {
+          "const": "temporary_read_only"
+        }
+      },
+      "required": [
+        "line_id",
+        "generation",
+        "trace_id",
+        "run_id",
+        "runtime"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "command": {
+          "enum": [
+            "stop",
+            "mute",
+            "unmute",
+            "deny"
+          ]
+        },
+        "request_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "examples": [
+    {
+      "command": "mute"
+    },
+    {
+      "line_id": "ea33a9fc37c3",
+      "generation": 1,
+      "trace_id": "4e396ead-c834-41ec-b112-2ffec1326172",
+      "run_id": "ea33a9fc37c3",
+      "runtime": "codex",
+      "runtime_reason": "temporary_read_only"
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "type": "object",
+  "properties": {
+    "commitment": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "due_at": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "state": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "number"
+        },
+        "created_line": {},
+        "delivered_line": {},
+        "updated_at": {
+          "type": "number"
+        },
+        "revision": {
+          "type": "number"
+        },
+        "repeat": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trigger": {},
+        "seen_at": {},
+        "handled_at": {}
+      },
+      "required": [
+        "id",
+        "text",
+        "due_at",
+        "state",
+        "created_at",
+        "created_line",
+        "delivered_line",
+        "updated_at",
+        "revision",
+        "repeat",
+        "trigger",
+        "seen_at",
+        "handled_at"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "commitment"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "commitment": {
+        "id": "dc8fba92878e",
+        "text": "提醒喝水",
+        "due_at": 1797804565.844615,
+        "state": "armed",
+        "created_at": 1797803965.834097,
+        "created_line": null,
+        "delivered_line": null,
+        "updated_at": 1797803965.844637,
+        "revision": 2,
+        "repeat": null,
+        "trigger": null,
+        "seen_at": null,
+        "handled_at": 1797803965.844637
+      }
+    },
+    {
+      "commitment": {
+        "id": "7e2f9895c081",
+        "text": "交周报",
+        "due_at": 1797803964.8448079,
+        "state": "fulfilled",
+        "created_at": 1797803965.8448079,
+        "created_line": null,
+        "delivered_line": null,
+        "updated_at": 1797803965.845006,
+        "revision": 3,
+        "repeat": null,
+        "trigger": null,
+        "seen_at": 1797803965.845006,
+        "handled_at": null
+      }
+    },
+    {
+      "commitment": {
+        "id": "dc8fba92878e",
+        "text": "提醒喝水",
+        "due_at": 1797804565.844615,
+        "state": "cancelled",
+        "created_at": 1797803965.834097,
+        "created_line": null,
+        "delivered_line": null,
+        "updated_at": 1797803965.845166,
+        "revision": 3,
+        "repeat": null,
+        "trigger": null,
+        "seen_at": null,
+        "handled_at": 1797803965.845166
+      }
+    }
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string"
+        },
+        "cancelled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "job_id",
+        "cancelled"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string"
+        },
+        "goal_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "previous_run_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "result": {},
+        "created_at": {
+          "type": "number"
+        },
+        "updated_at": {
+          "type": "number"
+        },
+        "conversation_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_turn_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "generation": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "job_id",
+        "goal_id",
+        "title",
+        "state",
+        "run_id",
+        "previous_run_id",
+        "result",
+        "created_at",
+        "updated_at",
+        "conversation_id",
+        "source_turn_id",
+        "generation"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "examples": [
+    {
+      "job_id": "5983bf4f5fee4a3c9405d2d9d53bb1a3",
+      "cancelled": false
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "generation": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "generation"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "generation": 1
+    }
+  ]
+}

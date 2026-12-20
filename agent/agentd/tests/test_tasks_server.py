@@ -141,7 +141,7 @@ class TaskServerTest(unittest.TestCase):
             check_verify("read_only", "pytest")
         self.assertEqual(self.request("POST", "/say", {"text": "让 claude 跑测试", "cwd": self.tmp.name,
                                                        "verify_cmd": 1}),
-                         (400, {"error": "invalid_payload", "field": "verify_cmd"}))
+                         (400, {"error": "invalid_payload", "path": "verify_cmd"}))
         self.assertEqual((self.server.broker.pending(), self.tasks()), ([], {}))
 
     def test_a_restart_interrupts_a_running_task_with_one_announcement(self):

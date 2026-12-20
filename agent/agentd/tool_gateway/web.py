@@ -120,14 +120,12 @@ class WebSearchSettings:
 
     def update(self, body):
         """{provider?, url?, key?}: provider None turns search off; an empty key deletes the saved one."""
-        if not isinstance(body, dict) or not body or set(body) - {"provider", "url", "key"}:
+        if not body:
             raise ValueError("invalid_payload")
-        if body.get("provider") not in (None, *PROVIDERS):
-            raise ValueError("invalid_search_provider")
         if body.get("url") is not None:
             _check_search_url(body["url"])
         key = body.get("key")
-        if "key" in body and (not isinstance(key, str) or len(key) > MAX_KEY):
+        if "key" in body and len(key) > MAX_KEY:
             raise ValueError("invalid_search_key")
         with self._lock:
             saved = {"provider": body.get("provider", self.provider), "url": body.get("url", self.url)}

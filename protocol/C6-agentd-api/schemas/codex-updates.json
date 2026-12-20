@@ -1,0 +1,201 @@
+{
+  "type": "object",
+  "properties": {
+    "cached_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "checked_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "notices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "body"
+        ]
+      }
+    },
+    "has_update": {
+      "type": "boolean"
+    },
+    "source": {
+      "enum": [
+        "builtin",
+        "cache"
+      ]
+    },
+    "bundle": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "string"
+            },
+            "updated_at": {
+              "type": "string"
+            },
+            "notices": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "body"
+                ]
+              }
+            },
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "category"
+                ]
+              }
+            },
+            "guides": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "category"
+                ]
+              }
+            }
+          },
+          "required": [
+            "version",
+            "updated_at",
+            "notices",
+            "entries",
+            "guides"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "cached_version",
+    "checked_at",
+    "notices",
+    "has_update",
+    "source",
+    "bundle"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "cached_version": null,
+      "checked_at": null,
+      "notices": [],
+      "has_update": false,
+      "source": "builtin",
+      "bundle": null
+    },
+    {
+      "cached_version": "2026.12.1",
+      "checked_at": "2026-12-20T16:59:23.433-05:00",
+      "notices": [
+        {
+          "id": "n1",
+          "title": "新版图鉴",
+          "body": "补了三篇条目。",
+          "level": "info"
+        }
+      ],
+      "has_update": false,
+      "source": "cache",
+      "bundle": {
+        "version": "2026.12.1",
+        "updated_at": "2026-12-01",
+        "notices": [
+          {
+            "id": "n1",
+            "title": "新版图鉴",
+            "body": "补了三篇条目。",
+            "level": "info"
+          }
+        ],
+        "entries": [
+          {
+            "id": "voice-setup",
+            "title": "语音设置",
+            "body": "打开设置。",
+            "category": "manual"
+          }
+        ],
+        "guides": [
+          {
+            "id": "first-run",
+            "title": "第一次使用",
+            "body": "跟着向导走。",
+            "category": "guides"
+          }
+        ]
+      }
+    }
+  ]
+}

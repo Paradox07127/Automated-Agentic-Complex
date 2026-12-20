@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "properties": {
+    "generation": {
+      "type": "number"
+    },
+    "cancelled": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "type": "boolean"
+        },
+        "speech": {
+          "type": "boolean"
+        },
+        "observation": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "line",
+        "speech",
+        "observation"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "generation",
+    "cancelled"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "generation": 2,
+      "cancelled": {
+        "line": true,
+        "speech": false,
+        "observation": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,201 @@
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string"
+    },
+    "source": {
+      "enum": [
+        "text",
+        "voice"
+      ]
+    },
+    "look": {
+      "type": "boolean"
+    },
+    "no_memory": {
+      "type": "boolean"
+    },
+    "cwd": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "verify_cmd": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "voice_timing": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "pressed_ms": {
+              "type": "integer"
+            },
+            "released_ms": {
+              "type": "integer"
+            },
+            "final_ms": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "pressed_ms",
+            "released_ms",
+            "final_ms"
+          ]
+        }
+      ]
+    },
+    "surface": {
+      "enum": [
+        "quick_input",
+        "bubble_reply",
+        "thought_offer",
+        "chat",
+        null
+      ]
+    },
+    "quote": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "app": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "reply_to": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "line",
+                "thought"
+              ]
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "look_window": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "window_id": {
+              "type": "integer"
+            },
+            "pid": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "window_id"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "read_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "scope_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "resume_run_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "expected_outputs": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "artifacts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "checks": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "artifacts"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "text"
+  ],
+  "examples": [
+    {
+      "text": "帮我看看周报",
+      "no_memory": true
+    }
+  ]
+}

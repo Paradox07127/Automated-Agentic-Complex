@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "count": {
+      "type": "integer"
+    },
+    "region": {}
+  },
+  "required": [],
+  "examples": [
+    {
+      "count": 2
+    }
+  ]
+}

@@ -114,14 +114,9 @@ def route(handler, method, path):
             if method != 'POST': return reply(405, {'error': 'method_not_allowed'})
             body = h.body()
             if delivery and delivery[2] == 'opened':
-                if not isinstance(body, dict) or set(body) != {'artifact_id'} or not isinstance(body['artifact_id'], str):
-                    raise DeliveryError('invalid_delivery_payload', 400)
                 return reply(200, {'delivery': service.opened(delivery[1], body['artifact_id'])})
-            required = {'expected_revision', 'generation'} | ({'delivery_id'} if canonical else set())
-            if not isinstance(body, dict) or set(body) != required: raise DeliveryError('invalid_delivery_payload', 400)
             options = {key: body[key] for key in ('expected_revision', 'generation')}
             if canonical and canonical[2] in ('accept', 'reject'):
-                if not isinstance(body['delivery_id'], str): raise DeliveryError('invalid_delivery_payload', 400)
                 return reply(200, service.decide(ident, body['delivery_id'], canonical[2], **options))
             if delivery and delivery[2] in ('presented', 'viewed'):
                 return reply(200, {'delivery': service.receipt(delivery[1], delivery[2], **options)})
@@ -194,7 +189,6 @@ def route(handler, method, path):
         if not isinstance(body, dict):
             return reply(400, {"error": "invalid_payload"})
         if run and method == 'POST':
-            if set(body) != {'generation'} or type(body['generation']) is not int: raise ValueError('invalid_payload')
             return reply(*controller.cancel_run(run[1], body['generation']))
         if path in ("/character/login/start", "/character/login/cancel", "/character/login/logout") and method == "POST":
             return reply(200, controller.login(path.rsplit("/", 1)[1], body))
@@ -203,8 +197,8 @@ def route(handler, method, path):
             return reply(200, controller.acp_install(body["agent_id"]))
         if interaction and method == 'POST':
             ident, action = interaction.groups()
-            required = {'expected_version', 'answers'} if action == 'answer' else {'expected_version'}
-            if set(body) != required or type(body.get('expected_version')) is not int: raise ValueError('invalid_interaction')
+            # The schema cannot tie answers to the path's action.
+            if ('answers' in body) != (action == 'answer'): raise ValueError('invalid_interaction')
             if action == 'answer':
                 answered = controller.interactions.record_answer(ident, body['expected_version'], body['answers'])
                 return reply(200, controller.interactions.resume_answer(answered))
@@ -223,14 +217,10 @@ def route(handler, method, path):
         if method == 'POST' and (path in ('/agent/goals', '/agent/jobs') or goal or job):
             _jobs(controller)  # 503 without a job store
             if path == '/agent/goals':
-                if set(body) != {'title', 'objective'}: raise ValueError('invalid_goal')
                 return reply(201, controller.jobs.store.create_goal(body['title'], body['objective']))
             if goal:
-                if set(body) != {'expected_version', 'state'}: raise ValueError('invalid_goal_update')
                 return reply(200, controller.update_goal(goal[1], body['expected_version'], body['state']))
             if path == '/agent/jobs':
-                if set(body) - {'title', 'text', 'scope_id', 'expected_outputs', 'goal_id'} or not {'title', 'text'} <= set(body):
-                    raise ValueError('invalid_job')
                 validate_say(body)
                 try:
                     value = controller.submit_job(body['title'], body['text'], body['text'],
@@ -243,8 +233,6 @@ def route(handler, method, path):
                 if body: raise ValueError('invalid_payload')
                 return reply(202, {'job_id': job[1], 'cancelled': controller.jobs.cancel(job[1])})
             if job_action and job_action[2] == 'resume':
-                if set(body) - {'text', 'use_current_backend'} or type(body.get('use_current_backend', False)) is not bool:
-                    raise ValueError('invalid_payload')
                 return reply(202, controller.resume_job(job[1], text=body.get('text', ''), use_current_backend=body.get('use_current_backend', False)))
             return reply(405, {'error': 'method_not_allowed'})
         if path == "/character/runtime" and method == "PUT":
@@ -255,17 +243,12 @@ def route(handler, method, path):
             except ModelError:
                 return reply(503, {"error": "secret_store_unavailable"})
         if path == "/agent/scopes" and method == "POST":
-            if set(body) - {"roots", "output_root", "files"} or not {"roots", "files"} & set(body):
-                return reply(400, {"error": "invalid_scope"})
             with server._write_lock:
                 if server.resetting or server.closing:
                     return reply(503, {"error": "resetting" if server.resetting else "shutting_down"})
                 value = controller.workspace.create_scope(**body)
             return reply(201, value)
         if path == "/agent/artifacts/revert" and method == "POST":
-            if set(body) != {"run_id", "path", "expected_version"} or not isinstance(body["run_id"], str) \
-                    or not isinstance(body["path"], str) or type(body["expected_version"]) is not int:
-                return reply(400, {"error": "invalid_payload"})
             artifact = next((a for a in controller.workspace.run_artifacts(body["run_id"]) if a["path"] == body["path"]), None)
             if artifact is None:
                 return reply(404, {"error": "unknown_artifact"})
@@ -289,7 +272,7 @@ def route(handler, method, path):
                 return reply(202, {"task_id": task[1], "cancellation_requested": True})
             if item["state"] == "accepted":
                 return reply(409, {"error": "task_already_accepted"})
-            if set(body) - {"text"} or not isinstance(body.get("text", ""), str) or len(body.get("text", "")) > 8000:
+            if len(body.get("text", "")) > 8000:
                 return reply(400, {"error": "invalid_payload"})
             if controller.jobs:
                 for background in controller.jobs.store.list(limit=None):

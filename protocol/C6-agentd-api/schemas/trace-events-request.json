@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "events": {
+      "type": "array"
+    }
+  },
+  "required": [
+    "events"
+  ],
+  "examples": [
+    {
+      "events": [
+        {
+          "kind": "nope"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,200 @@
+{
+  "type": "object",
+  "properties": {
+    "approvals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "generation": {
+            "type": "number"
+          },
+          "display_session": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tool_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tool_summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "dispatch": {},
+          "summary_truncated": {
+            "type": "boolean"
+          },
+          "summary_length": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "content_preview": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content_preview_truncated": {
+            "type": "boolean"
+          },
+          "content_preview_length": {
+            "type": "number"
+          },
+          "cwd": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dangerous": {
+            "type": "boolean"
+          },
+          "danger_rule": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trace_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "session_scope": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "detail"
+            ],
+            "additionalProperties": false
+          },
+          "status": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "number"
+          },
+          "window_s": {
+            "type": "number"
+          },
+          "seconds_left": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "request_id",
+          "generation",
+          "display_session",
+          "source",
+          "session_id",
+          "agent_id",
+          "tool_name",
+          "tool_summary",
+          "kind",
+          "dispatch",
+          "summary_truncated",
+          "summary_length",
+          "content_preview",
+          "content_preview_truncated",
+          "content_preview_length",
+          "cwd",
+          "dangerous",
+          "danger_rule",
+          "trace_id",
+          "options",
+          "session_scope",
+          "status",
+          "created_at",
+          "window_s",
+          "seconds_left"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "approvals"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "approvals": [
+        {
+          "request_id": "f636b5a33377c581",
+          "generation": 1,
+          "display_session": "claude:session",
+          "source": "claude",
+          "session_id": "session",
+          "agent_id": null,
+          "tool_name": "Read",
+          "tool_summary": "file",
+          "kind": "tool",
+          "dispatch": null,
+          "summary_truncated": false,
+          "summary_length": 4,
+          "content_preview": null,
+          "content_preview_truncated": false,
+          "content_preview_length": 0,
+          "cwd": null,
+          "dangerous": false,
+          "danger_rule": null,
+          "trace_id": null,
+          "options": [
+            "allow",
+            "deny"
+          ],
+          "session_scope": null,
+          "status": "pending",
+          "created_at": 1797803963.379581,
+          "window_s": 55.0,
+          "seconds_left": 54.993
+        }
+      ]
+    }
+  ]
+}

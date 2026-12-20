@@ -1,0 +1,55 @@
+{
+  "type": "object",
+  "properties": {
+    "artifact_id": {
+      "type": "string"
+    },
+    "run_id": {
+      "type": "string"
+    },
+    "scope_id": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
+    "sha256": {
+      "type": "string"
+    },
+    "version": {
+      "type": "number"
+    },
+    "validation": {},
+    "self_checked": {
+      "type": "boolean"
+    },
+    "absolute_path": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "artifact_id",
+    "run_id",
+    "scope_id",
+    "path",
+    "sha256",
+    "version",
+    "validation",
+    "self_checked",
+    "absolute_path"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "artifact_id": "34e0d6ea2acabd84c412f96000d6d423",
+      "run_id": "write-run",
+      "scope_id": "cb359f86207d4b394c50e26ea5b49a82",
+      "path": "notes.md",
+      "sha256": "812f7047193410c913d8e95673ba09353bd79236e4642a0a08f97df36b4c5788",
+      "version": 3,
+      "validation": null,
+      "self_checked": false,
+      "absolute_path": "/Users/demo/work/orbit/character-agent/files/drop-outputs/cb359f86207d4b394c50e26ea5b49a82/run-4c23c15b52695595c95e2483/notes.md"
+    }
+  ]
+}

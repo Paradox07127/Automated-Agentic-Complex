@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "properties": {
+    "accepted": {
+      "type": "number"
+    },
+    "rejected": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "number"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "error"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "accepted",
+    "rejected"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "accepted": 0,
+      "rejected": [
+        {
+          "index": 0,
+          "error": "missing v"
+        }
+      ]
+    }
+  ]
+}

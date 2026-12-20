@@ -1,0 +1,103 @@
+{
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "phase": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "parent_item_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "number"
+          },
+          "updated_at": {
+            "type": "number"
+          },
+          "steps": {}
+        },
+        "required": [
+          "run_id",
+          "item_id",
+          "seq",
+          "kind",
+          "phase",
+          "status",
+          "name",
+          "summary",
+          "text",
+          "parent_item_id",
+          "created_at",
+          "updated_at",
+          "steps"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "items": [
+        {
+          "run_id": "run-1",
+          "item_id": "item-1",
+          "seq": 1,
+          "kind": "assistant_text",
+          "phase": null,
+          "status": "completed",
+          "name": null,
+          "summary": null,
+          "text": "周报已整理",
+          "parent_item_id": null,
+          "created_at": 1797803963.2909708,
+          "updated_at": 1797803963.2909708,
+          "steps": null
+        }
+      ]
+    }
+  ]
+}

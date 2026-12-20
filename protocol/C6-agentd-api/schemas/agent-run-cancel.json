@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "run_id": {
+      "type": "string"
+    },
+    "cancellation_requested": {
+      "const": true
+    }
+  },
+  "required": [
+    "run_id",
+    "cancellation_requested"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "run_id": "live-run",
+      "cancellation_requested": true
+    }
+  ]
+}

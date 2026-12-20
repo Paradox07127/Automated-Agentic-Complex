@@ -1,0 +1,95 @@
+{
+  "type": "object",
+  "properties": {
+    "code": {
+      "type": "string"
+    },
+    "detail": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "t": {
+            "type": "string"
+          },
+          "component": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "t",
+          "component",
+          "code",
+          "message",
+          "detail"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "app": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string"
+        },
+        "processes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "version",
+        "os",
+        "processes"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "code",
+    "detail",
+    "records",
+    "app"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "code": "tts_unreachable",
+      "detail": null,
+      "records": [],
+      "app": {
+        "version": "1.4.0",
+        "os": "macOS 15.2",
+        "processes": {
+          "agentd": "running"
+        }
+      }
+    }
+  ]
+}

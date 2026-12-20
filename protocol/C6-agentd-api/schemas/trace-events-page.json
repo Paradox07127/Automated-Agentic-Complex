@@ -1,0 +1,253 @@
+{
+  "type": "object",
+  "properties": {
+    "events": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "v": {
+                "type": "number"
+              },
+              "event_id": {
+                "type": "string"
+              },
+              "trace_id": {
+                "type": "string"
+              },
+              "turn_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "turn_generation": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "span_id": {
+                "type": "string"
+              },
+              "parent_span_id": {},
+              "causation_id": {},
+              "producer": {
+                "type": "string"
+              },
+              "producer_epoch": {
+                "type": "number"
+              },
+              "seq": {
+                "type": "number"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "t_wall": {
+                "type": "string"
+              },
+              "t_mono_ms": {
+                "type": "number"
+              },
+              "status": {
+                "type": "string"
+              },
+              "attrs": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "v",
+              "event_id",
+              "trace_id",
+              "turn_id",
+              "turn_generation",
+              "span_id",
+              "parent_span_id",
+              "causation_id",
+              "producer",
+              "producer_epoch",
+              "seq",
+              "kind",
+              "t_wall",
+              "t_mono_ms",
+              "status",
+              "attrs"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "v": {
+                "type": "number"
+              },
+              "event_id": {
+                "type": "string"
+              },
+              "trace_id": {
+                "type": "string"
+              },
+              "turn_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "turn_generation": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "span_id": {
+                "type": "string"
+              },
+              "parent_span_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "causation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "producer": {
+                "type": "string"
+              },
+              "producer_epoch": {
+                "type": "number"
+              },
+              "seq": {
+                "type": "number"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "t_wall": {
+                "type": "string"
+              },
+              "t_mono_ms": {
+                "type": "number"
+              },
+              "duration_ms": {
+                "type": "number"
+              },
+              "status": {
+                "type": "string"
+              },
+              "attrs": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "v",
+              "event_id",
+              "trace_id",
+              "turn_id",
+              "turn_generation",
+              "span_id",
+              "parent_span_id",
+              "causation_id",
+              "producer",
+              "producer_epoch",
+              "seq",
+              "kind",
+              "t_wall",
+              "t_mono_ms",
+              "duration_ms",
+              "status",
+              "attrs"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "events"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "events": [
+        {
+          "v": 1,
+          "event_id": "5c9d5d8f-91fe-4e71-bf33-f3e04acac63f",
+          "trace_id": "5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e",
+          "turn_id": "tr1",
+          "turn_generation": 1,
+          "span_id": "9fd99f99d8f6b394",
+          "parent_span_id": null,
+          "causation_id": null,
+          "producer": "agentd",
+          "producer_epoch": 1797803966,
+          "seq": 2,
+          "kind": "gate.decided",
+          "t_wall": "2026-12-20T16:59:26.418-05:00",
+          "t_mono_ms": 429476957,
+          "status": "ok",
+          "attrs": {
+            "decision": "speak"
+          }
+        }
+      ]
+    },
+    {
+      "events": [
+        {
+          "v": 1,
+          "event_id": "3cab3cf6-9a88-43fb-999b-2a48fbcf302b",
+          "trace_id": "5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e",
+          "turn_id": "tr1",
+          "turn_generation": 1,
+          "span_id": "102a4821d005b4b5",
+          "parent_span_id": null,
+          "causation_id": null,
+          "producer": "agentd",
+          "producer_epoch": 1797803966,
+          "seq": 1,
+          "kind": "input.received",
+          "t_wall": "2026-12-20T16:59:26.415-05:00",
+          "t_mono_ms": 429476954,
+          "status": "ok",
+          "attrs": {
+            "source": "text",
+            "text": {
+              "len": 2
+            }
+          }
+        },
+        {
+          "v": 1,
+          "event_id": "5c9d5d8f-91fe-4e71-bf33-f3e04acac63f",
+          "trace_id": "5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e",
+          "turn_id": "tr1",
+          "turn_generation": 1,
+          "span_id": "9fd99f99d8f6b394",
+          "parent_span_id": null,
+          "causation_id": null,
+          "producer": "agentd",
+          "producer_epoch": 1797803966,
+          "seq": 2,
+          "kind": "gate.decided",
+          "t_wall": "2026-12-20T16:59:26.418-05:00",
+          "t_mono_ms": 429476957,
+          "status": "ok",
+          "attrs": {
+            "decision": "speak"
+          }
+        }
+      ]
+    }
+  ]
+}

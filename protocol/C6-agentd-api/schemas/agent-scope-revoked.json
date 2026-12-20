@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "revoked": {
+      "const": true
+    }
+  },
+  "required": [
+    "revoked"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "revoked": true
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer"
+        },
+        "action": {
+          "const": "correct"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "revision",
+        "action",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer"
+        },
+        "action": {
+          "const": "reject"
+        }
+      },
+      "required": [
+        "revision",
+        "action"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "examples": [
+    {
+      "revision": 1,
+      "action": "correct",
+      "text": "修复 CI 的渲染测试"
+    }
+  ]
+}

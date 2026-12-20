@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "provider": {
+      "enum": [
+        "brave",
+        "tavily",
+        "searxng",
+        "exa",
+        null
+      ]
+    },
+    "url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "key": {
+      "type": "string"
+    }
+  },
+  "required": [],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "provider": "searxng",
+      "url": "http://127.0.0.1:8888"
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "hookSpecificOutput": {
+          "type": "object",
+          "properties": {
+            "hookEventName": {
+              "const": "PermissionRequest"
+            },
+            "decision": {
+              "type": "object",
+              "properties": {
+                "behavior": {
+                  "enum": [
+                    "allow",
+                    "deny"
+                  ]
+                },
+                "updatedPermissions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "behavior"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "hookEventName",
+            "decision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "hookSpecificOutput"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "examples": [
+    {},
+    {
+      "hookSpecificOutput": {
+        "hookEventName": "PermissionRequest",
+        "decision": {
+          "behavior": "deny",
+          "message": "Denied on the desktop character approval card. Reason from the user: 先别动"
+        }
+      }
+    }
+  ]
+}

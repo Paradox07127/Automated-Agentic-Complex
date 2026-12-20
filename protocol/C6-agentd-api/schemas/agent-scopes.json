@@ -1,0 +1,122 @@
+{
+  "type": "object",
+  "properties": {
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "scope_id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "directory",
+              "drop"
+            ]
+          },
+          "roots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "directory": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "directory"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "output": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false
+          },
+          "created_at": {
+            "type": "number"
+          },
+          "expires_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "revoked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "scope_id",
+          "revision",
+          "kind",
+          "roots",
+          "files",
+          "output",
+          "created_at",
+          "expires_at",
+          "revoked"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "scopes"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "scopes": [
+        {
+          "created_at": 1797803963.321541,
+          "expires_at": null,
+          "files": [],
+          "kind": "directory",
+          "output": {
+            "path": "/Users/demo/work/orbit/character-agent/files/drop-outputs/cb359f86207d4b394c50e26ea5b49a82"
+          },
+          "revision": 1,
+          "roots": [
+            {
+              "path": "/Users/demo/work/orbit"
+            }
+          ],
+          "scope_id": "cb359f86207d4b394c50e26ea5b49a82",
+          "revoked": false
+        }
+      ]
+    }
+  ]
+}

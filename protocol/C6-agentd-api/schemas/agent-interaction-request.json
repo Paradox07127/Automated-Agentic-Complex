@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "expected_version": {
+      "type": "integer"
+    },
+    "answers": {}
+  },
+  "required": [
+    "expected_version"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "expected_version": 1
+    }
+  ]
+}

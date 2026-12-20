@@ -158,7 +158,9 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.server.say = Mock(return_value=(202, {'line_id': 'line-1'}))
         self.assertEqual(self.request('POST', path, {'text': '汇总一下', 'scope_id': 'scope-1'})[0], 202)
         self.server.say.assert_called_once_with('汇总一下', conversation_id=item['id'], scope_id='scope-1')
-        for value in (5, 'x' * 129, ''):
+        self.assertEqual(self.request('POST', path, {'text': 't', 'scope_id': 5}),
+                         (400, {'error': 'invalid_payload', 'path': 'scope_id'}))
+        for value in ('x' * 129, ''):
             self.assertEqual(self.request('POST', path, {'text': 't', 'scope_id': value}), (400, {'error': 'invalid_scope_id'}))
         self.assertEqual(self.server.say.call_count, 1)
 

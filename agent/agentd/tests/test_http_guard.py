@@ -140,7 +140,7 @@ class HttpGuardTest(unittest.TestCase):
                                  (415, {"error": "unsupported_media_type"}))
         for headers in ({"Content-Type": "application/json; charset=utf-8"}, {}):
             self.assertEqual(self.request("POST", "/say", TOKENS["ui_token"], headers, b"{}"),
-                             (400, {"error": "invalid_text"}))
+                             (400, {"error": "invalid_payload", "path": "$"}))
 
     def test_guards_run_in_order_and_close_without_reading_the_body(self):
         for method, headers, expected in (
@@ -167,8 +167,8 @@ class HttpGuardTest(unittest.TestCase):
                 self.assertEqual(json.loads(response.read())["status"], "ok")
 
     def test_early_replies_to_a_request_with_an_unread_body_keep_the_connection_in_step(self):
-        self.server.closing = True  # /sessions answers 503 shutting_down before reading its body
-        for path in ("/agent/runs/r1/cancel", "/sessions"):
+        self.server.closing = True  # these answer 503 shutting_down before reading their body
+        for path in ("/character/login/cancel", "/sessions/s1/messages"):
             with self.subTest(path=path):
                 conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=HANG_S)
                 self.addCleanup(conn.close)
