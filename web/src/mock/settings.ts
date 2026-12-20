@@ -218,7 +218,7 @@ const BLACKLIST: WireBlacklist = {
   incognito: true,
   mode: 'deny',
   allow: { bundle_ids: ['com.microsoft.VSCode'], app_names: ['Terminal'], domains: ['github.com'] },
-};
+} as unknown as WireBlacklist;
 const FIELDS: BlacklistField[] = ['bundle_ids', 'app_names', 'domains', 'title_patterns'];
 const ALLOW_FIELDS: AllowField[] = ['bundle_ids', 'app_names', 'domains'];
 const MODES: Array<WireBlacklist['mode']> = ['allow', 'deny'];
@@ -301,7 +301,7 @@ export const routes: MockRoute[] = [
         return ok({ added, deleted: { events: 0, context: 0, observations: 0 } });
       }
       if (!FIELDS.includes(b.field as BlacklistField) || typeof b.value !== 'string' || typeof b.delete_existing !== 'boolean') return bad('invalid_payload');
-      const list = BLACKLIST[b.field as BlacklistField];
+      const list = BLACKLIST[b.field as BlacklistField] as string[];
       const added = !list.includes(b.value);
       if (added) list.push(b.value);
       const n = b.delete_existing ? 3 : 0;
@@ -315,7 +315,7 @@ export const routes: MockRoute[] = [
       const b = obj(body);
       const allow = b.list === 'allow';
       if (!(allow ? ALLOW_FIELDS : FIELDS).includes(b.field as AllowField) || typeof b.value !== 'string') return bad('invalid_payload');
-      const list = allow ? BLACKLIST.allow[b.field as AllowField] : BLACKLIST[b.field as BlacklistField];
+      const list = (allow ? BLACKLIST.allow[b.field as AllowField] : BLACKLIST[b.field as BlacklistField]) as string[];
       const i = list.indexOf(b.value);
       if (i >= 0) list.splice(i, 1);
       return ok({ removed: i >= 0 });

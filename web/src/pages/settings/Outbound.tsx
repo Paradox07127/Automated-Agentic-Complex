@@ -125,7 +125,7 @@ export function OutboundPlate() {
         label: labelOf('exclude'),
         value: !blacklist ? null : blacklist.mode === 'allow'
           ? t('outbound.allowList', { n: Object.values(blacklist.allow).flat().length })
-          : t('outbound.deny', { n: (['app_names', 'bundle_ids', 'domains', 'title_patterns'] as const).reduce((n, f) => n + blacklist[f].length, 0) }),
+          : t('outbound.deny', { n: (['app_names', 'bundle_ids', 'domains', 'title_patterns'] as const).reduce((n, f) => n + (blacklist[f]?.length ?? 0), 0) }),
         row: 'exclude',
       };
   const filters: Stop[] = [

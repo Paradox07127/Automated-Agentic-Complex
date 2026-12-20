@@ -47,6 +47,7 @@ function install(override: (path: string) => AgentdResponse<unknown> | null = ()
 
 const ledger = (over: Partial<WireLedgerTask>): WireLedgerTask => ({
   task_id: '9c0d1e2f3a4b5c6d',
+  requested_by: null,
   target: 'codex',
   cwd: '/Users/me/Endfield/app',
   title: '修 HostLink 重连测试',

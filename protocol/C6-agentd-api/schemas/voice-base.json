@@ -35,9 +35,10 @@
       "type": "string"
     },
     "variant": {
-      "type": [
-        "string",
-        "null"
+      "enum": [
+        "v5turbo",
+        "v5dev",
+        null
       ]
     },
     "in_use": {

@@ -121,7 +121,7 @@ const row = (conversation_id: string | null) => (o: Proto): WireTraceTurn => ({
   result: o.res ?? (o.fail ? 'failed' : 'ok'),
   duration_ms: o.ms,
   conversation_id,
-});
+} as unknown as WireTraceTurn);
 
 const FULL: Proto[] = [
   { turn_id: 'tr8', start: at(14, 14, 2), ms: 4800, ttft: 1800, obs: { app: 'Terminal', title: 'zsh · ~/demo-app', shot: true }, motion: { name: '思考', ms: 1600 }, judge: [0.91, 0.06, 0.03], model: { name: 'claude-sonnet-4-5', in: 2860, cache: 1920, out: 96, cost: 0.011 } },

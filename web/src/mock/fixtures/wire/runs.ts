@@ -17,7 +17,7 @@ export const run = (run_id: string, task: boolean, generation: number, state: st
   started_at,
   ended_at,
   state_since: ended_at ?? started_at,
-});
+} as unknown as WireRun);
 
 /** Runs of role tasks; their times match the task, delivery, error and character-cause fixtures. */
 export const WIRE_TASK_RUNS: WireRun[] = [

@@ -60,7 +60,10 @@
         "type": "object",
         "properties": {
           "attr": {
-            "type": "string"
+            "enum": [
+              "energy",
+              "valence"
+            ]
           },
           "cause": {
             "type": "string"

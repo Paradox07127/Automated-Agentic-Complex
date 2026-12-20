@@ -12,7 +12,7 @@ const tts = (state: WireVoice['state'], retry_after_s: number | null = null): Tt
     processes: { server: null, sidecar: null }, breeze_model: null, unloaded: false });
 
 const connections = (t: Tts): WireDiagConnections => ({
-  agentd: { started_at: '2026-10-31T00:00:00Z', epoch: null },
+  agentd: { started_at: '2026-10-31T00:00:00Z', epoch: 1 },
   tts: t,
   browser: { last_message_at: null },
   avatar: { speech_readers: 0, heartbeat_at: null },

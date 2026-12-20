@@ -43,7 +43,7 @@ const profile = (id: string, title: string, base_url: string, docs: string) => (
 const PUBLIC = {
   ...WIRE_RUNTIME,
   capability_flags: { product_checkpoint: true, cost_limit_supported: false, catalog_priced: false, native_images: false, custom_tools: true },
-  capabilities: CAPABILITIES,
+  capabilities: CAPABILITIES as unknown as WireRuntimePublic['capabilities'],
   provider_profiles: [
     profile('xai', 'Grok / xAI', 'https://api.x.ai/v1', 'https://docs.x.ai/developers/tools/function-calling'),
     profile('deepseek', 'DeepSeek', 'https://api.deepseek.com', 'https://api-docs.deepseek.com/'),

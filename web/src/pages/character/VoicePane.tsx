@@ -11,7 +11,7 @@ import { speechGain } from '../../domain/pcm';
 import { ttsText, voiceInterface, voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
 import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireOpenaiVoice, WireVoiceProfile, WireVoiceTuning } from '../../domain/wire';
 import type { Toast } from '../../shell/feedback';
-import i18next from '../../i18n';
+import i18next, { tKey } from '../../i18n';
 import { useImportState } from '../../features/character/useImportState';
 import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
@@ -44,7 +44,8 @@ interface VoicePaneProps {
 const UNSET: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
 const KEYS = Object.keys(UNSET) as Array<keyof WireVoiceTuning>;
 
-const variant = (v: WireVoiceProfile['variant']) => i18next.t(`character:voice.variant.${v}`);
+/** The TTS server's registry names the variant, so agentd types it as any string. */
+const variant = (v: WireVoiceProfile['variant']) => tKey(`character:voice.variant.${v}`);
 
 type Param = 'temperature' | 'top_k' | 'sample_steps' | 'cfg_rate';
 const PARAMS: Array<{ key: Param; min: number; max: number; step: number }> = [

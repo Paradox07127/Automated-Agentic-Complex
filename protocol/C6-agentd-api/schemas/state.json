@@ -298,7 +298,12 @@
             "null"
           ]
         },
-        "quiet_until": {},
+        "quiet_until": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "meeting": {
           "type": "boolean"
         },

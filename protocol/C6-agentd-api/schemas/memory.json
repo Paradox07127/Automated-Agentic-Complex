@@ -16,7 +16,10 @@
             "type": "number"
           },
           "state": {
-            "type": "string"
+            "enum": [
+              "active",
+              "candidate"
+            ]
           },
           "owner": {
             "type": [
@@ -31,7 +34,12 @@
             "type": "string"
           },
           "source": {
-            "type": "string"
+            "enum": [
+              "asserted_by_user",
+              "observed_context",
+              "inferred_hypothesis",
+              "confirmed_by_user"
+            ]
           },
           "evidence": {
             "type": "array",
@@ -93,7 +101,10 @@
                   "type": "number"
                 },
                 "mode": {
-                  "type": "string"
+                  "enum": [
+                    "injected",
+                    "mentioned"
+                  ]
                 }
               },
               "required": [

@@ -365,7 +365,7 @@ export interface StateResponse {
   switching: { switch_id: string; to: string; expires_at: string } | null;
   turn_generation: number;
   reply_language: string | null;
-  observation: { paused_until: string | null; quiet_until: unknown; meeting: boolean; off: boolean };
+  observation: { paused_until: string | null; quiet_until: string | null; meeting: boolean; off: boolean };
   avatar: { visible: boolean; reason: string | null; since: string };
 }
 
@@ -377,7 +377,7 @@ export interface CharacterStateResponse {
   engagement: number | null;
   activity: string | null;
   labels: { energy: string; mood: string; engagement: string } | null;
-  causes: Array<{ attr: string; cause: string; delta: number; at: string }>;
+  causes: Array<{ attr: 'energy' | 'valence'; cause: string; delta: number; at: string }>;
   affects_behavior: boolean;
 }
 
@@ -557,7 +557,7 @@ export interface VoiceBaseResponse {
   bytes_total: number;
   reason: string | null;
   version: string;
-  variant: string | null;
+  variant: 'v5turbo' | 'v5dev' | null;
   in_use: boolean;
   old: Array<{ version: string; bytes: number; modified: number }>;
 }
@@ -777,8 +777,20 @@ export interface ApprovalsResponse {
     agent_id: string | null;
     tool_name: string | null;
     tool_summary: string | null;
-    kind: string;
-    dispatch: unknown;
+    kind: 'tool' | 'dispatch';
+    dispatch: null | {
+      target: string;
+      cwd: string;
+      prompt: string;
+      source: 'text' | 'voice' | 'agent';
+      utterance: string | null;
+      modes: string[];
+      mode: string;
+      verify_cmd: string | null;
+      cwd_from: null | { source: 'explicit' } | { source: 'focus'; display_session: string; state: string } | { source: 'agent'; project: string | null; matched: 'cwd' | 'project' | 'focus' | 'workspace' };
+      title?: string;
+      requested_by?: { run_id: string; conversation_id: string | null };
+    };
     summary_truncated: boolean;
     summary_length: number | null;
     content_preview: string | null;
@@ -788,9 +800,9 @@ export interface ApprovalsResponse {
     dangerous: boolean;
     danger_rule: string | null;
     trace_id: string | null;
-    options: string[];
+    options: Array<'allow' | 'allow_session' | 'deny'>;
     session_scope: { kind: string; detail: string } | null;
-    status: string;
+    status: 'pending' | 'decided' | 'consumed' | 'expired' | 'cancelled' | 'abandoned';
     created_at: number;
     window_s: number;
     seconds_left: number;
@@ -822,20 +834,20 @@ export interface AgentSnapshotResponse {
     requests: Array<{
       request_id: string;
       run_id: string;
-      kind: string;
-      state: string;
+      kind: 'question' | 'approval';
+      state: 'pending' | 'answered' | 'resuming';
       revision: number;
       data: {
-        character_id: string | null;
-        job_id: string | null;
+        questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
         preview: unknown;
-        questions: Array<{
-          id: string;
-          options: Array<{ label: string } | { label: string; description: string }>;
-          question: string;
-        }>;
+        preview_text?: string;
+        dangerous?: boolean;
+        danger_rule?: string | null;
+        approval_answers?: Array<'allow' | 'allow_session' | 'deny'>;
+        character_id: string | null;
         scope_id: string | null;
         user_text: string;
+        job_id: string | null;
       } | null;
       answer: unknown;
       created_at: number;
@@ -908,9 +920,9 @@ export interface AgentSnapshotResponse {
         scope_id: string | null;
         generation: number;
         revision: number;
-        state: string;
+        state: 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';
         outcome: string;
-        verification_source: string;
+        verification_source: 'automatic_checks' | 'unverified';
         decision_source: string | null;
         title: string;
         produced_at: number;
@@ -928,6 +940,7 @@ export interface AgentSnapshotResponse {
           self_checked: boolean;
           sha256: string;
           opened_at: number | null;
+          validation?: null | { ok: boolean; checks: Array<{ check: string; ok: boolean }> };
         }>;
         kind: string;
         material_is_instruction: boolean;
@@ -954,9 +967,9 @@ export interface AgentSnapshotResponse {
       scope_id: string | null;
       generation: number;
       revision: number;
-      state: string;
+      state: 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';
       outcome: string;
-      verification_source: string;
+      verification_source: 'automatic_checks' | 'unverified';
       decision_source: string | null;
       title: string;
       produced_at: number;
@@ -974,6 +987,7 @@ export interface AgentSnapshotResponse {
         self_checked: boolean;
         sha256: string;
         opened_at: number | null;
+        validation?: null | { ok: boolean; checks: Array<{ check: string; ok: boolean }> };
       }>;
       kind: string;
       material_is_instruction: boolean;
@@ -1049,7 +1063,22 @@ export interface AttentionBrowserResponse {
   items: Array<{ key: string; seconds: number }>;
   connected: boolean;
   focused: boolean;
-  current: null | { at: number; url_host: string | null };
+  current: null | {
+    at: number;
+    url_host: string | null;
+    scroll_percent: number | null;
+    max_scroll_percent: number | null;
+    tab_count: number;
+    audible_tab_count: number;
+    media: null | {
+      kind: 'video' | 'audio';
+      state: 'playing' | 'paused' | 'ended' | 'buffering';
+      position_s: number | null;
+      duration_s: number | null;
+      playback_rate: number;
+      muted: boolean;
+    };
+  };
   page_switches: number;
   samples_received: number;
 }
@@ -1116,11 +1145,11 @@ export interface MemoryResponse {
   facts: Array<{
     fact_id: string;
     version: number;
-    state: string;
+    state: 'active' | 'candidate';
     owner: string | null;
     kind: string;
     text: string;
-    source: string;
+    source: 'asserted_by_user' | 'observed_context' | 'inferred_hypothesis' | 'confirmed_by_user';
     evidence: string[];
     occurred_at: number | null;
     recorded_at: number;
@@ -1132,7 +1161,7 @@ export interface MemoryResponse {
     uses_today: number;
     last_injected_at: number | null;
     last_mentioned_at: number | null;
-    recent_uses: Array<{ line_id: string; at: number; mode: string }>;
+    recent_uses: Array<{ line_id: string; at: number; mode: 'injected' | 'mentioned' }>;
   }>;
   counts: {
     asserted_by_user: number;
@@ -1259,7 +1288,15 @@ export interface MemoryExportResponse {
 }
 
 /** protocol/C6-agentd-api/schemas/memory-versions.json */
-export interface MemoryVersionsResponse { versions: Array<{ version: number; text: string; source: string; by: string | null; at: number }> }
+export interface MemoryVersionsResponse {
+  versions: Array<{
+    version: number;
+    text: string;
+    source: 'asserted_by_user' | 'observed_context' | 'inferred_hypothesis' | 'confirmed_by_user';
+    by: 'user' | 'character' | 'pipeline' | 'integration' | null;
+    at: number;
+  }>;
+}
 
 /** protocol/C6-agentd-api/schemas/memory-cascade.json */
 export interface MemoryCascadeResponse { fact_ids: string[] }
@@ -1306,7 +1343,7 @@ export interface DiagStateResponse {
   proactive: {
     focus: { category: string; dwell_s: number } | null;
     next_judge_at: string | null;
-    held: unknown;
+    held: 'companion_off' | null;
     last_judge: { backend: string; answers: Array<{ id: string; value: boolean; prob: number }>; at: string } | null;
     misses: number | null;
     factor: number | null;
@@ -1314,10 +1351,10 @@ export interface DiagStateResponse {
   };
   observation: {
     policy_epoch: number | null;
-    pending: Array<{ request_id: string; window_id: number; mode: string; reason: unknown; waited_ms: number }>;
+    pending: Array<{ request_id: string; window_id: number; mode: string; reason: string | null; waited_ms: number }>;
     recent: Array<{ request_id: string; mode: string; state: string; reason: string | null; at: string }>;
-    paused_until: unknown;
-    quiet_until: unknown;
+    paused_until: string | null;
+    quiet_until: string | null;
     meeting: boolean;
     off: boolean;
     updated_at: string;
@@ -1393,23 +1430,26 @@ export interface DiagStateResponse {
     agentd: { started_at: string; epoch: number };
     tts: {
       configured: boolean;
-      result: unknown;
-      at: unknown;
-      provider: string;
-      state: string;
+      result: string | null;
+      at: string | null;
+      provider: 'remote-ws' | 'local-gsv' | 'local-breeze' | 'breeze-api' | 'gsv-api' | 'openai-speech' | 'none';
+      state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
       reason: string | null;
-      retry_after_s: unknown;
+      retry_after_s: number | null;
       token_set: boolean;
-      processes: { server: unknown; sidecar: unknown };
-      breeze_model: unknown;
+      processes: { server: number | null; sidecar: number | null };
+      breeze_model: string | null;
       unloaded: boolean;
+      fraction?: number | null;
+      bytes_total?: number | null;
+      sources?: string[];
     };
     browser: { last_message_at: string | null };
-    avatar: { speech_readers: number; heartbeat_at: unknown };
+    avatar: { speech_readers: number; heartbeat_at: null };
     updated_at: string;
   };
   context: {
-    items: Array<{ type: string; observation_id: unknown; at: string; expires_at: string | null; expired: boolean }>;
+    items: Array<{ type: string; observation_id: string | null; at: string; expires_at: string | null; expired: boolean }>;
     window: { app: string | null; title: { len: number; head: string } | null } | null;
     page: {
       url_host: string;
@@ -1429,7 +1469,7 @@ export interface DiagStateResponse {
       activity: string;
       confidence: number;
       corrected: boolean;
-      until: unknown;
+      until: string | null;
       mode: string;
       state: string;
       evidence: string[];
@@ -1440,8 +1480,16 @@ export interface DiagStateResponse {
   };
   behavior: {
     running: Array<{ behavior_id: string; type: string; target: unknown; since: string }>;
-    switches: { stay_in_place: boolean; sit_window_top: boolean; hold_window_edge: boolean };
-    last_receipt: { behavior_id: string; phase: string; reason: unknown; detail: unknown; at: string } | null;
+    switches: {
+      stay_in_place: boolean;
+      sit_window_top: boolean;
+      hold_window_edge: boolean;
+      bust_framing?: boolean;
+      hold_free_walks?: boolean;
+      reduce_motion?: boolean;
+      window_push?: boolean;
+    };
+    last_receipt: { behavior_id: string; phase: string; reason: string | null; detail: string | null; at: string } | null;
     capability_character: string | null;
     capabilities: Record<string, string | null> | null;
     unsupported: Record<string, number>;
@@ -1460,9 +1508,9 @@ export interface DiagStateResponse {
     energy: number | null;
     valence: number | null;
     engagement: number | null;
-    activity: unknown;
+    activity: string | null;
     labels: { energy: string; mood: string; engagement: string } | null;
-    causes: Array<{ attr: string; cause: string; delta: number; at: string }>;
+    causes: Array<{ attr: 'energy' | 'valence'; cause: string; delta: number; at: string }>;
     affects_behavior: boolean;
     updated_at: string;
   };
@@ -1678,8 +1726,8 @@ export interface TasksResponse {
     session_id: string | null;
     created_at: number;
     updated_at: number;
-    result: unknown;
-    requested_by: unknown;
+    result: null | { exit_code?: number | null; output_tail?: string | null; reason?: string | null; delivery_id?: string };
+    requested_by: null | { kind: 'agent'; run_id: string; conversation_id: string | null; character_id: string };
   }>;
 }
 
@@ -2410,7 +2458,7 @@ export interface SummaryRunsResponse {
 export interface TraceTurnsResponse {
   turns: Array<{
     trace_id: string;
-    turn_id: string | null;
+    turn_id: string;
     source: string;
     head: string | null;
     len: number | null;
@@ -2421,9 +2469,9 @@ export interface TraceTurnsResponse {
     provider: string | null;
     account_label: string | null;
     model: string | null;
-    error_code: unknown;
+    error_code: string | null;
     turn_state: string | null;
-    turn_outcome: unknown;
+    turn_outcome: string | null;
     conversation_id: string | null;
   }>;
 }
@@ -2623,86 +2671,86 @@ export interface ConversationsTurnsResponse {
 
 /** protocol/C6-agentd-api/schemas/character-runtime.json */
 export interface CharacterRuntimeResponse {
-  backend: string;
-  runtime_source: string;
-  executable: unknown;
-  auth_source: string;
+  backend: 'codex' | 'pi' | 'acp' | 'claude';
+  runtime_source: 'bundled' | 'local';
+  executable: string | null;
+  auth_source: 'existing_login' | 'api_key' | 'product_login' | 'local_no_auth';
   provider: string;
   model: string;
-  effort: string | null;
+  effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   max_budget_usd: number;
   scope_id: string | null;
   interactive_tools: boolean;
-  history_retention: string;
-  web_access: string;
+  history_retention: 'keep' | '7d' | '30d';
+  web_access: 'off' | 'search' | 'search_and_fetch';
   routes: {
     chat: {
-      backend: string;
-      acp_agent: unknown;
-      model: unknown;
-      effort: unknown;
+      backend: 'codex' | 'pi' | 'acp' | 'claude';
+      acp_agent: string | null;
+      model: string | null;
+      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       follows_main: boolean;
       ready: boolean;
-      error: unknown;
+      error: string | null;
     };
     background: {
-      backend: string;
-      acp_agent: unknown;
+      backend: 'codex' | 'pi' | 'acp' | 'claude';
+      acp_agent: string | null;
       model: string | null;
-      effort: string | null;
+      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       follows_main: boolean;
       ready: boolean;
-      error: unknown;
+      error: string | null;
     };
     judge: {
-      backend: string;
-      acp_agent: unknown;
+      backend: 'codex' | 'pi' | 'acp' | 'claude';
+      acp_agent: string | null;
       model: string | null;
-      effort: string | null;
+      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       follows_main: boolean;
       ready: boolean;
       error: string | null;
     };
     understand: {
-      backend: string;
-      acp_agent: unknown;
-      model: unknown;
-      effort: unknown;
+      backend: 'codex' | 'pi' | 'acp' | 'claude';
+      acp_agent: string | null;
+      model: string | null;
+      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       follows_main: boolean;
       ready: boolean;
-      error: unknown;
+      error: string | null;
     };
     memory: {
-      backend: string;
-      acp_agent: unknown;
-      model: unknown;
-      effort: unknown;
+      backend: 'codex' | 'pi' | 'acp' | 'claude';
+      acp_agent: string | null;
+      model: string | null;
+      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       follows_main: boolean;
       ready: boolean;
-      error: unknown;
+      error: string | null;
     };
     computer: {
-      backend: string;
-      acp_agent: unknown;
-      model: unknown;
-      effort: unknown;
+      backend: 'codex' | 'pi' | 'acp' | 'claude';
+      acp_agent: string | null;
+      model: string | null;
+      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       follows_main: boolean;
       ready: boolean;
-      error: unknown;
+      error: string | null;
     };
   };
-  acp_agent: null;
-  acp_launcher: string;
+  acp_agent: string | null;
+  acp_launcher: 'local' | 'npx' | 'uvx';
   workspace_dir: string | null;
-  reply_language: string;
+  reply_language: 'auto' | 'zh-Hans' | 'en' | 'ja' | 'harness';
   pi_tool_approval: boolean;
   daily_budget_usd: number | null;
   daily_token_cap: number | null;
   unpriced_usd_per_mtok: { input: number; output: number };
   ready: boolean;
-  error: unknown;
+  error: string | null;
   auto_selected: boolean;
-  available_backends: Array<{ id: string; title: string; available: boolean; reason: string | null } | { id: string; title: string; available: boolean; reason: unknown }>;
+  available_backends: Array<{ id: 'codex' | 'pi' | 'acp' | 'claude'; title: string; available: boolean; reason: string | null }>;
   installed_runtimes: Array<{
     backend: string;
     runtime_source: string;
@@ -2710,12 +2758,13 @@ export interface CharacterRuntimeResponse {
     version: string;
     entry_supported: boolean;
     boundary_verified: null;
-    reason: unknown;
+    reason: string | null;
     compatibility: { strategy: string; version_required: boolean; policy_verification: string };
     authenticated: boolean;
     auth_mode: string;
     auth_method: string;
     login_command: string | null;
+    auth_error?: string;
   }>;
   selected_runtime: {
     backend: string;
@@ -2724,12 +2773,13 @@ export interface CharacterRuntimeResponse {
     version: string;
     entry_supported: boolean;
     boundary_verified: null;
-    reason: unknown;
+    reason: string | null;
     compatibility: { strategy: string; version_required: boolean; policy_verification: string };
     authenticated: boolean;
     auth_mode: string;
     auth_method: string;
     login_command: string | null;
+    auth_error?: string;
   } | null;
   busy: boolean;
   capability_flags: {
@@ -2743,14 +2793,14 @@ export interface CharacterRuntimeResponse {
     sdk_version: string;
     builtin_tools: string[];
     builtin_tools_unavailable: Record<string, string>;
-    shell: { bash: string | null; powershell: unknown };
+    shell: { bash: string | null; powershell: string | null };
     tool_approval: boolean;
     workspace_dir: string | null;
   } | null;
   product_login: {
-    pending: unknown;
-    error: unknown;
-    detail: unknown;
+    pending: null | { backend: string; acp_agent: string | null };
+    error: string | null;
+    detail: string | null;
     accounts: Record<string, { signed_in: boolean; email: string | null; plan: string | null }>;
   };
   capabilities: {
@@ -2927,7 +2977,7 @@ export interface AgentGoalsResponse {
     goal_id: string;
     title: string;
     objective: string;
-    state: string;
+    state: 'active' | 'paused' | 'completed' | 'cancelled';
     revision: number;
     created_at: number;
     updated_at: number;
@@ -2985,9 +3035,9 @@ export interface AgentTasksResponse {
       scope_id: string | null;
       generation: number;
       revision: number;
-      state: string;
+      state: 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';
       outcome: string;
-      verification_source: string;
+      verification_source: 'automatic_checks' | 'unverified';
       decision_source: string | null;
       title: string;
       produced_at: number;
@@ -3005,6 +3055,7 @@ export interface AgentTasksResponse {
         self_checked: boolean;
         sha256: string;
         opened_at: number | null;
+        validation?: null | { ok: boolean; checks: Array<{ check: string; ok: boolean }> };
       }>;
       kind: string;
       material_is_instruction: boolean;
@@ -3049,9 +3100,9 @@ export type AgentTaskResponse = {
       scope_id: string | null;
       generation: number;
       revision: number;
-      state: string;
+      state: 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';
       outcome: string;
-      verification_source: string;
+      verification_source: 'automatic_checks' | 'unverified';
       decision_source: string | null;
       title: string;
       produced_at: number;
@@ -3069,6 +3120,7 @@ export type AgentTaskResponse = {
         self_checked: boolean;
         sha256: string;
         opened_at: number | null;
+        validation?: null | { ok: boolean; checks: Array<{ check: string; ok: boolean }> };
       }>;
       kind: string;
       material_is_instruction: boolean;
@@ -3112,9 +3164,9 @@ export interface AgentDeliveriesResponse {
     scope_id: string | null;
     generation: number;
     revision: number;
-    state: string;
+    state: 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';
     outcome: string;
-    verification_source: string;
+    verification_source: 'automatic_checks' | 'unverified';
     decision_source: string | null;
     title: string;
     produced_at: number;
@@ -3132,6 +3184,7 @@ export interface AgentDeliveriesResponse {
       self_checked: boolean;
       sha256: string;
       opened_at: number | null;
+      validation?: null | { ok: boolean; checks: Array<{ check: string; ok: boolean }> };
     }>;
     kind: string;
     material_is_instruction: boolean;
@@ -3172,9 +3225,9 @@ export interface AgentTaskDecisionResponse {
       scope_id: string | null;
       generation: number;
       revision: number;
-      state: string;
+      state: 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';
       outcome: string;
-      verification_source: string;
+      verification_source: 'automatic_checks' | 'unverified';
       decision_source: string | null;
       title: string;
       produced_at: number;
@@ -3192,6 +3245,7 @@ export interface AgentTaskDecisionResponse {
         self_checked: boolean;
         sha256: string;
         opened_at: number | null;
+        validation?: null | { ok: boolean; checks: Array<{ check: string; ok: boolean }> };
       }>;
       kind: string;
       material_is_instruction: boolean;
@@ -3215,9 +3269,9 @@ export interface AgentTaskDecisionResponse {
     scope_id: string | null;
     generation: number;
     revision: number;
-    state: string;
+    state: 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';
     outcome: string;
-    verification_source: string;
+    verification_source: 'automatic_checks' | 'unverified';
     decision_source: string | null;
     title: string;
     produced_at: number;
@@ -3235,6 +3289,7 @@ export interface AgentTaskDecisionResponse {
       self_checked: boolean;
       sha256: string;
       opened_at: number | null;
+      validation?: null | { ok: boolean; checks: Array<{ check: string; ok: boolean }> };
     }>;
     kind: string;
     material_is_instruction: boolean;
@@ -3258,9 +3313,9 @@ export interface AgentDeliveryResponse {
     scope_id: string | null;
     generation: number;
     revision: number;
-    state: string;
+    state: 'produced' | 'presented' | 'viewed' | 'accepted' | 'rejected';
     outcome: string;
-    verification_source: string;
+    verification_source: 'automatic_checks' | 'unverified';
     decision_source: string | null;
     title: string;
     produced_at: number;
@@ -3278,6 +3333,7 @@ export interface AgentDeliveryResponse {
       self_checked: boolean;
       sha256: string;
       opened_at: number | null;
+      validation?: null | { ok: boolean; checks: Array<{ check: string; ok: boolean }> };
     }>;
     kind: string;
     material_is_instruction: boolean;
@@ -3519,66 +3575,20 @@ export interface AgentInteractionsResponse {
   requests: Array<{
     request_id: string;
     run_id: string;
-    kind: string;
-    state: string;
+    kind: 'question' | 'approval';
+    state: 'pending' | 'answered' | 'resuming';
     revision: number;
     data: {
-      character_id: string | null;
-      job_id: string | null;
+      questions: Array<{ id: string; question: string; options?: Array<{ label: string; description?: string }> }>;
       preview: unknown;
-      questions: Array<{
-        id: string;
-        options: Array<{ label: string } | { label: string; description: string }>;
-        question: string;
-      }>;
+      preview_text?: string;
+      dangerous?: boolean;
+      danger_rule?: string | null;
+      approval_answers?: Array<'allow' | 'allow_session' | 'deny'>;
+      character_id: string | null;
       scope_id: string | null;
       user_text: string;
-    } | null;
-    answer: unknown;
-    created_at: number;
-    expires_at: number;
-    conversation_id: string | null;
-    generation: number;
-  } | {
-    request_id: string;
-    run_id: string;
-    kind: string;
-    state: string;
-    revision: number;
-    data: {
-      questions: Array<{ id: string; question: string; options: Array<{ label: string }> }>;
-      preview: { server: string; tool: string; catalog_sha256: string; arguments: { command: string } } | null;
-      preview_text: string;
-      dangerous: boolean;
-      danger_rule: null;
-      approval_answers: string[];
-      character_id: string | null;
-      scope_id: unknown;
-      user_text: string;
-      job_id: unknown;
-    } | null;
-    answer: unknown;
-    created_at: number;
-    expires_at: number;
-    conversation_id: string | null;
-    generation: number;
-  } | {
-    request_id: string;
-    run_id: string;
-    kind: string;
-    state: string;
-    revision: number;
-    data: {
-      questions: Array<{ id: string; question: string; options: Array<{ label: string }> }>;
-      preview: { server: string; tool: string; catalog_sha256: string; arguments: { command: string } } | null;
-      preview_text: string;
-      dangerous: boolean;
-      danger_rule: string;
-      approval_answers: string[];
-      character_id: string | null;
-      scope_id: unknown;
-      user_text: string;
-      job_id: unknown;
+      job_id: string | null;
     } | null;
     answer: unknown;
     created_at: number;
@@ -3683,8 +3693,8 @@ export interface SpeechPlaybackResponse { applied: boolean; why: string | null }
 /** protocol/C6-agentd-api/schemas/voice-reset.json */
 export interface VoiceResetResponse {
   tts: {
-    provider: string;
-    state: string;
+    provider: 'remote-ws' | 'local-gsv' | 'local-breeze' | 'breeze-api' | 'gsv-api' | 'openai-speech' | 'none';
+    state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
     reason: string | null;
     retry_after_s: number | null;
     fraction?: number | null;
@@ -4291,7 +4301,7 @@ export interface AgentGoalResponse {
   goal_id: string;
   title: string;
   objective: string;
-  state: string;
+  state: 'active' | 'paused' | 'completed' | 'cancelled';
   revision: number;
   created_at: number;
   updated_at: number;

@@ -57,12 +57,89 @@
                 "string",
                 "null"
               ]
+            },
+            "scroll_percent": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "max_scroll_percent": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "tab_count": {
+              "type": "integer"
+            },
+            "audible_tab_count": {
+              "type": "integer"
+            },
+            "media": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "video",
+                        "audio"
+                      ]
+                    },
+                    "state": {
+                      "enum": [
+                        "playing",
+                        "paused",
+                        "ended",
+                        "buffering"
+                      ]
+                    },
+                    "position_s": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "duration_s": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "playback_rate": {
+                      "type": "number"
+                    },
+                    "muted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "state",
+                    "position_s",
+                    "duration_s",
+                    "playback_rate",
+                    "muted"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
             }
           },
           "required": [
             "at",
-            "url_host"
-          ]
+            "url_host",
+            "scroll_percent",
+            "max_scroll_percent",
+            "tab_count",
+            "audible_tab_count",
+            "media"
+          ],
+          "additionalProperties": false
         }
       ]
     },

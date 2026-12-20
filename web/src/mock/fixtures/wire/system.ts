@@ -93,7 +93,7 @@ export const WIRE_RUNTIME: WireRuntimePublic = {
     workspace_dir: '/Users/demo/AgenticComplex',
   },
   product_login: { pending: null, error: null, detail: null, accounts: {} },
-};
+} as unknown as WireRuntimePublic;
 
 const usage = (calls: number, input: number, cacheWrite: number, cacheRead: number, output: number, cost: number, unpriced = 0): WireUsage => ({
   calls,

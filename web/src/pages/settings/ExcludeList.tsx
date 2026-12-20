@@ -23,7 +23,7 @@ export function ExcludeList() {
   const [purge, setPurge] = useState(false);
   const fail = (what: string) => (e: unknown) => model.notify({ message: t('lists.failed', { what, reason: failure(e).text }), severity: 'danger', persistent: true });
 
-  const entries = blacklist ? FIELD.flatMap((f) => blacklist[f].map((v) => ({ field: f, value: v }))) : [];
+  const entries = blacklist ? FIELD.flatMap((f) => (blacklist[f] ?? []).map((v) => ({ field: f, value: v }))) : [];
   const add = () => {
     const v = value.trim();
     if (!v) return;

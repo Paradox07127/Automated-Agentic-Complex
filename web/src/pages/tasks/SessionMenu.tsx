@@ -29,7 +29,7 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
   const key = ['tasks-page', 'session', sessionId];
   const row = useQuery({
     queryKey: key,
-    queryFn: async () => (await get<{ sessions: WireSession[] }>('/sessions')).sessions.find((s) => s.session_id === sessionId && s.own) ?? null,
+    queryFn: async () => (await get<{ sessions: WireSession[] }>('/sessions')).sessions.find((s): s is Extract<WireSession, { own: true }> => s.session_id === sessionId && s.own) ?? null,
     staleTime: Number.POSITIVE_INFINITY,
   });
   const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);

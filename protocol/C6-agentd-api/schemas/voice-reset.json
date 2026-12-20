@@ -5,10 +5,25 @@
       "type": "object",
       "properties": {
         "provider": {
-          "type": "string"
+          "enum": [
+            "remote-ws",
+            "local-gsv",
+            "local-breeze",
+            "breeze-api",
+            "gsv-api",
+            "openai-speech",
+            "none"
+          ]
         },
         "state": {
-          "type": "string"
+          "enum": [
+            "unknown",
+            "probing",
+            "ready",
+            "cold",
+            "unreachable",
+            "off"
+          ]
         },
         "reason": {
           "type": [

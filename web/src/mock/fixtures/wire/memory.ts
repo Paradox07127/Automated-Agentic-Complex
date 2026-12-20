@@ -153,7 +153,7 @@ const episode = (n: number, start: [number, number], end: [number, number], titl
   outcome: null,
   apps,
   ...(hosts ? { hosts } : {}),
-});
+} as unknown as WireEpisode);
 
 /** `GET /episodes?date=2026-10-29` episodes. The last one is still being written, so it ends at the latest sample. */
 export const WIRE_EPISODES: WireEpisode[] = [

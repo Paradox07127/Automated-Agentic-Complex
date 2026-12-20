@@ -25,7 +25,7 @@ const NOW_S = NOW / 1000;
 
 /** own.py `manage`: PUT/DELETE /sessions/<own id> with {expected_version, …}; the fixture row is not changed, so every demo write starts from revision 1. */
 function manageSession(id: string, body: unknown, del: boolean): MockResponse {
-  const s = WIRE_SESSIONS.find((x) => x.own && x.session_id === id);
+  const s = WIRE_SESSIONS.find((x) => x.own && x.session_id === id) as Extract<(typeof WIRE_SESSIONS)[number], { own: true }> | undefined;
   if (!s) return bad('unknown_session', 404);
   const b = obj(body);
   if (typeof b.expected_version !== 'number' || !Number.isInteger(b.expected_version)) return bad('invalid_session_update');

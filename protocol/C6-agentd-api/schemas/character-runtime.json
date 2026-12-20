@@ -2,14 +2,32 @@
   "type": "object",
   "properties": {
     "backend": {
-      "type": "string"
+      "enum": [
+        "codex",
+        "pi",
+        "acp",
+        "claude"
+      ]
     },
     "runtime_source": {
-      "type": "string"
+      "enum": [
+        "bundled",
+        "local"
+      ]
     },
-    "executable": {},
+    "executable": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "auth_source": {
-      "type": "string"
+      "enum": [
+        "existing_login",
+        "api_key",
+        "product_login",
+        "local_no_auth"
+      ]
     },
     "provider": {
       "type": "string"
@@ -18,9 +36,14 @@
       "type": "string"
     },
     "effort": {
-      "type": [
-        "string",
-        "null"
+      "enum": [
+        null,
+        "inherit",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
       ]
     },
     "max_budget_usd": {
@@ -36,10 +59,18 @@
       "type": "boolean"
     },
     "history_retention": {
-      "type": "string"
+      "enum": [
+        "keep",
+        "7d",
+        "30d"
+      ]
     },
     "web_access": {
-      "type": "string"
+      "enum": [
+        "off",
+        "search",
+        "search_and_fetch"
+      ]
     },
     "routes": {
       "type": "object",
@@ -48,18 +79,48 @@
           "type": "object",
           "properties": {
             "backend": {
-              "type": "string"
+              "enum": [
+                "codex",
+                "pi",
+                "acp",
+                "claude"
+              ]
             },
-            "acp_agent": {},
-            "model": {},
-            "effort": {},
+            "acp_agent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "effort": {
+              "enum": [
+                null,
+                "inherit",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
             "follows_main": {
               "type": "boolean"
             },
             "ready": {
               "type": "boolean"
             },
-            "error": {}
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           },
           "required": [
             "backend",
@@ -76,9 +137,19 @@
           "type": "object",
           "properties": {
             "backend": {
-              "type": "string"
+              "enum": [
+                "codex",
+                "pi",
+                "acp",
+                "claude"
+              ]
             },
-            "acp_agent": {},
+            "acp_agent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "model": {
               "type": [
                 "string",
@@ -86,9 +157,14 @@
               ]
             },
             "effort": {
-              "type": [
-                "string",
-                "null"
+              "enum": [
+                null,
+                "inherit",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
               ]
             },
             "follows_main": {
@@ -97,7 +173,12 @@
             "ready": {
               "type": "boolean"
             },
-            "error": {}
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           },
           "required": [
             "backend",
@@ -114,9 +195,19 @@
           "type": "object",
           "properties": {
             "backend": {
-              "type": "string"
+              "enum": [
+                "codex",
+                "pi",
+                "acp",
+                "claude"
+              ]
             },
-            "acp_agent": {},
+            "acp_agent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "model": {
               "type": [
                 "string",
@@ -124,9 +215,14 @@
               ]
             },
             "effort": {
-              "type": [
-                "string",
-                "null"
+              "enum": [
+                null,
+                "inherit",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
               ]
             },
             "follows_main": {
@@ -157,18 +253,48 @@
           "type": "object",
           "properties": {
             "backend": {
-              "type": "string"
+              "enum": [
+                "codex",
+                "pi",
+                "acp",
+                "claude"
+              ]
             },
-            "acp_agent": {},
-            "model": {},
-            "effort": {},
+            "acp_agent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "effort": {
+              "enum": [
+                null,
+                "inherit",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
             "follows_main": {
               "type": "boolean"
             },
             "ready": {
               "type": "boolean"
             },
-            "error": {}
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           },
           "required": [
             "backend",
@@ -185,18 +311,48 @@
           "type": "object",
           "properties": {
             "backend": {
-              "type": "string"
+              "enum": [
+                "codex",
+                "pi",
+                "acp",
+                "claude"
+              ]
             },
-            "acp_agent": {},
-            "model": {},
-            "effort": {},
+            "acp_agent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "effort": {
+              "enum": [
+                null,
+                "inherit",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
             "follows_main": {
               "type": "boolean"
             },
             "ready": {
               "type": "boolean"
             },
-            "error": {}
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           },
           "required": [
             "backend",
@@ -213,18 +369,48 @@
           "type": "object",
           "properties": {
             "backend": {
-              "type": "string"
+              "enum": [
+                "codex",
+                "pi",
+                "acp",
+                "claude"
+              ]
             },
-            "acp_agent": {},
-            "model": {},
-            "effort": {},
+            "acp_agent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "effort": {
+              "enum": [
+                null,
+                "inherit",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
             "follows_main": {
               "type": "boolean"
             },
             "ready": {
               "type": "boolean"
             },
-            "error": {}
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           },
           "required": [
             "backend",
@@ -249,10 +435,17 @@
       "additionalProperties": false
     },
     "acp_agent": {
-      "type": "null"
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "acp_launcher": {
-      "type": "string"
+      "enum": [
+        "local",
+        "npx",
+        "uvx"
+      ]
     },
     "workspace_dir": {
       "type": [
@@ -261,7 +454,13 @@
       ]
     },
     "reply_language": {
-      "type": "string"
+      "enum": [
+        "auto",
+        "zh-Hans",
+        "en",
+        "ja",
+        "harness"
+      ]
     },
     "pi_tool_approval": {
       "type": "boolean"
@@ -274,7 +473,7 @@
     },
     "daily_token_cap": {
       "type": [
-        "number",
+        "integer",
         "null"
       ]
     },
@@ -297,64 +496,48 @@
     "ready": {
       "type": "boolean"
     },
-    "error": {},
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "auto_selected": {
       "type": "boolean"
     },
     "available_backends": {
       "type": "array",
       "items": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "title": {
-                "type": "string"
-              },
-              "available": {
-                "type": "boolean"
-              },
-              "reason": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
-            },
-            "required": [
-              "id",
-              "title",
-              "available",
-              "reason"
-            ],
-            "additionalProperties": false
+        "type": "object",
+        "properties": {
+          "id": {
+            "enum": [
+              "codex",
+              "pi",
+              "acp",
+              "claude"
+            ]
           },
-          {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "title": {
-                "type": "string"
-              },
-              "available": {
-                "type": "boolean"
-              },
-              "reason": {}
-            },
-            "required": [
-              "id",
-              "title",
-              "available",
-              "reason"
-            ],
-            "additionalProperties": false
+          "title": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
-        ]
+        },
+        "required": [
+          "id",
+          "title",
+          "available",
+          "reason"
+        ],
+        "additionalProperties": false
       }
     },
     "installed_runtimes": {
@@ -380,7 +563,12 @@
           "boundary_verified": {
             "type": "null"
           },
-          "reason": {},
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "compatibility": {
             "type": "object",
             "properties": {
@@ -415,6 +603,9 @@
               "string",
               "null"
             ]
+          },
+          "auth_error": {
+            "type": "string"
           }
         },
         "required": [
@@ -458,7 +649,12 @@
         "boundary_verified": {
           "type": "null"
         },
-        "reason": {},
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "compatibility": {
           "type": "object",
           "properties": {
@@ -493,6 +689,9 @@
             "string",
             "null"
           ]
+        },
+        "auth_error": {
+          "type": "string"
         }
       },
       "required": [
@@ -572,7 +771,12 @@
                 "null"
               ]
             },
-            "powershell": {}
+            "powershell": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           },
           "required": [
             "bash",
@@ -603,9 +807,44 @@
     "product_login": {
       "type": "object",
       "properties": {
-        "pending": {},
-        "error": {},
-        "detail": {},
+        "pending": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "backend": {
+                  "type": "string"
+                },
+                "acp_agent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "backend",
+                "acp_agent"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "accounts": {
           "type": "object",
           "additionalProperties": {

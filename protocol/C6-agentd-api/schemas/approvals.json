@@ -43,9 +43,161 @@
             ]
           },
           "kind": {
-            "type": "string"
+            "enum": [
+              "tool",
+              "dispatch"
+            ]
           },
-          "dispatch": {},
+          "dispatch": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "type": "string"
+                  },
+                  "cwd": {
+                    "type": "string"
+                  },
+                  "prompt": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "enum": [
+                      "text",
+                      "voice",
+                      "agent"
+                    ]
+                  },
+                  "utterance": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "modes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "mode": {
+                    "type": "string"
+                  },
+                  "verify_cmd": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "cwd_from": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "const": "explicit"
+                          }
+                        },
+                        "required": [
+                          "source"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "const": "focus"
+                          },
+                          "display_session": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "display_session",
+                          "state"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "const": "agent"
+                          },
+                          "project": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "matched": {
+                            "enum": [
+                              "cwd",
+                              "project",
+                              "focus",
+                              "workspace"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "project",
+                          "matched"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "requested_by": {
+                    "type": "object",
+                    "properties": {
+                      "run_id": {
+                        "type": "string"
+                      },
+                      "conversation_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "run_id",
+                      "conversation_id"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "target",
+                  "cwd",
+                  "prompt",
+                  "source",
+                  "utterance",
+                  "modes",
+                  "mode",
+                  "verify_cmd",
+                  "cwd_from"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
           "summary_truncated": {
             "type": "boolean"
           },
@@ -91,7 +243,11 @@
           "options": {
             "type": "array",
             "items": {
-              "type": "string"
+              "enum": [
+                "allow",
+                "allow_session",
+                "deny"
+              ]
             }
           },
           "session_scope": {
@@ -114,7 +270,14 @@
             "additionalProperties": false
           },
           "status": {
-            "type": "string"
+            "enum": [
+              "pending",
+              "decided",
+              "consumed",
+              "expired",
+              "cancelled",
+              "abandoned"
+            ]
           },
           "created_at": {
             "type": "number"

@@ -415,4 +415,4 @@ export const WIRE_SESSIONS: WireSession[] = [
     revision: 1,
     capabilities: ['observe', 'resume', 'control'],
   },
-];
+] as unknown as WireSession[];

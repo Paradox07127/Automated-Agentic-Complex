@@ -57,7 +57,7 @@ describe(' 运行记录 under 1200 px', () => {
 describe(' 运行记录 复制 JSON', () => {
   it('keeps no text: every {len, head} head is blank and error_message is gone', () => {
     const row: WireTraceTurn = { trace_id: 't1', turn_id: 'u1', source: 'text', head: null, len: 4, producers: ['agentd'], started_at: '2026-11-24T10:00:00.000Z',
-      result: 'failed', duration_ms: 900 };
+      result: 'failed', duration_ms: 900, provider: null, account_label: null, model: null, error_code: null, turn_state: null, turn_outcome: null, conversation_id: null };
     const t1 = (seq: number) => ({ v: 1, event_id: `e${seq}`, trace_id: 't1', turn_id: 'u1', turn_generation: null, span_id: `s${seq}`, parent_span_id: null,
       causation_id: null, producer: 'agentd', producer_epoch: 1, seq, t_mono_ms: seq });
     const events = [

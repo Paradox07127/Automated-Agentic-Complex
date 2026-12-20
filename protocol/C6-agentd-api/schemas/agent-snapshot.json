@@ -100,10 +100,17 @@
                 "type": "string"
               },
               "kind": {
-                "type": "string"
+                "enum": [
+                  "question",
+                  "approval"
+                ]
               },
               "state": {
-                "type": "string"
+                "enum": [
+                  "pending",
+                  "answered",
+                  "resuming"
+                ]
               },
               "revision": {
                 "type": "number"
@@ -114,19 +121,6 @@
                   "null"
                 ],
                 "properties": {
-                  "character_id": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "job_id": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "preview": {},
                   "questions": {
                     "type": "array",
                     "items": {
@@ -135,52 +129,63 @@
                         "id": {
                           "type": "string"
                         },
+                        "question": {
+                          "type": "string"
+                        },
                         "options": {
                           "type": "array",
                           "items": {
-                            "anyOf": [
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "label": {
-                                    "type": "string"
-                                  }
-                                },
-                                "required": [
-                                  "label"
-                                ],
-                                "additionalProperties": false
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string"
                               },
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "label": {
-                                    "type": "string"
-                                  },
-                                  "description": {
-                                    "type": "string"
-                                  }
-                                },
-                                "required": [
-                                  "label",
-                                  "description"
-                                ],
-                                "additionalProperties": false
+                              "description": {
+                                "type": "string"
                               }
-                            ]
+                            },
+                            "required": [
+                              "label"
+                            ],
+                            "additionalProperties": false
                           }
-                        },
-                        "question": {
-                          "type": "string"
                         }
                       },
                       "required": [
                         "id",
-                        "options",
                         "question"
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "preview": {},
+                  "preview_text": {
+                    "type": "string"
+                  },
+                  "dangerous": {
+                    "type": "boolean"
+                  },
+                  "danger_rule": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "approval_answers": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "allow",
+                        "allow_session",
+                        "deny"
+                      ]
+                    }
+                  },
+                  "character_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "scope_id": {
                     "type": [
@@ -190,15 +195,21 @@
                   },
                   "user_text": {
                     "type": "string"
+                  },
+                  "job_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
-                  "character_id",
-                  "job_id",
-                  "preview",
                   "questions",
+                  "preview",
+                  "character_id",
                   "scope_id",
-                  "user_text"
+                  "user_text",
+                  "job_id"
                 ],
                 "additionalProperties": false
               },
@@ -548,13 +559,22 @@
                     "type": "number"
                   },
                   "state": {
-                    "type": "string"
+                    "enum": [
+                      "produced",
+                      "presented",
+                      "viewed",
+                      "accepted",
+                      "rejected"
+                    ]
                   },
                   "outcome": {
                     "type": "string"
                   },
                   "verification_source": {
-                    "type": "string"
+                    "enum": [
+                      "automatic_checks",
+                      "unverified"
+                    ]
                   },
                   "decision_source": {
                     "type": [
@@ -622,6 +642,43 @@
                           "type": [
                             "number",
                             "null"
+                          ]
+                        },
+                        "validation": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "ok": {
+                                  "type": "boolean"
+                                },
+                                "checks": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "check": {
+                                        "type": "string"
+                                      },
+                                      "ok": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "check",
+                                      "ok"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "ok",
+                                "checks"
+                              ]
+                            }
                           ]
                         }
                       },
@@ -805,13 +862,22 @@
                 "type": "number"
               },
               "state": {
-                "type": "string"
+                "enum": [
+                  "produced",
+                  "presented",
+                  "viewed",
+                  "accepted",
+                  "rejected"
+                ]
               },
               "outcome": {
                 "type": "string"
               },
               "verification_source": {
-                "type": "string"
+                "enum": [
+                  "automatic_checks",
+                  "unverified"
+                ]
               },
               "decision_source": {
                 "type": [
@@ -879,6 +945,43 @@
                       "type": [
                         "number",
                         "null"
+                      ]
+                    },
+                    "validation": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "ok": {
+                              "type": "boolean"
+                            },
+                            "checks": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "check": {
+                                    "type": "string"
+                                  },
+                                  "ok": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "check",
+                                  "ok"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "ok",
+                            "checks"
+                          ]
+                        }
                       ]
                     }
                   },

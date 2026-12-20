@@ -13,12 +13,20 @@
             "type": "string"
           },
           "source": {
-            "type": "string"
+            "enum": [
+              "asserted_by_user",
+              "observed_context",
+              "inferred_hypothesis",
+              "confirmed_by_user"
+            ]
           },
           "by": {
-            "type": [
-              "string",
-              "null"
+            "enum": [
+              "user",
+              "character",
+              "pipeline",
+              "integration",
+              null
             ]
           },
           "at": {

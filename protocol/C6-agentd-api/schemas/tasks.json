@@ -42,8 +42,74 @@
           "updated_at": {
             "type": "number"
           },
-          "result": {},
-          "requested_by": {}
+          "result": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "exit_code": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "output_tail": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "delivery_id": {
+                    "type": "string"
+                  }
+                },
+                "required": []
+              }
+            ]
+          },
+          "requested_by": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "agent"
+                  },
+                  "run_id": {
+                    "type": "string"
+                  },
+                  "conversation_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "character_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "run_id",
+                  "conversation_id",
+                  "character_id"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
         },
         "required": [
           "task_id",

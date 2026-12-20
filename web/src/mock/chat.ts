@@ -144,7 +144,7 @@ export function chatRoutes({ present, said, board = false }: ChatMockHooks): Moc
     const n = lines++;
     const line_id = (0x7a1e5c0b9d24 + n).toString(16);
     const started = NOW / 1000 + 60 * n;
-    const turn: WireTurn = { id: 1000 + n, event_id: `evt-mock-${n}`, turn_id: `tr-mock-${n}`, source: 'text', character_id: row.character_id, persona_revision: '3', user_text: text, reply: replyText(row.character_id), state: 'completed', started_at: started, ended_at: started + 4 };
+    const turn: WireTurn = { id: 1000 + n, event_id: `evt-mock-${n}`, turn_id: `tr-mock-${n}`, source: 'text', character_id: row.character_id, persona_revision: '3', user_text: text, reply: replyText(row.character_id), state: 'completed', started_at: started, ended_at: started + 4 } as unknown as WireTurn;
     const own = (turns[row.id] ??= []);
     own.push(turn);
     Object.assign(row, { turn_count: row.turn_count + 1, updated_at: started + 4, preview: previewOf(own, row.preview) });

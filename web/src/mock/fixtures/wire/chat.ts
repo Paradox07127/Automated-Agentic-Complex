@@ -43,4 +43,4 @@ export const wireTurn = (conversation_id: string | null, n: number, turn_id: str
   started_at,
   ended_at,
   conversation_id,
-});
+} as unknown as WireTurn);

@@ -146,13 +146,22 @@
               "type": "number"
             },
             "state": {
-              "type": "string"
+              "enum": [
+                "produced",
+                "presented",
+                "viewed",
+                "accepted",
+                "rejected"
+              ]
             },
             "outcome": {
               "type": "string"
             },
             "verification_source": {
-              "type": "string"
+              "enum": [
+                "automatic_checks",
+                "unverified"
+              ]
             },
             "decision_source": {
               "type": [
@@ -220,6 +229,43 @@
                     "type": [
                       "number",
                       "null"
+                    ]
+                  },
+                  "validation": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "checks": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "check": {
+                                  "type": "string"
+                                },
+                                "ok": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "check",
+                                "ok"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "ok",
+                          "checks"
+                        ]
+                      }
                     ]
                   }
                 },
@@ -381,13 +427,22 @@
           "type": "number"
         },
         "state": {
-          "type": "string"
+          "enum": [
+            "produced",
+            "presented",
+            "viewed",
+            "accepted",
+            "rejected"
+          ]
         },
         "outcome": {
           "type": "string"
         },
         "verification_source": {
-          "type": "string"
+          "enum": [
+            "automatic_checks",
+            "unverified"
+          ]
         },
         "decision_source": {
           "type": [
@@ -455,6 +510,43 @@
                 "type": [
                   "number",
                   "null"
+                ]
+              },
+              "validation": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "ok": {
+                        "type": "boolean"
+                      },
+                      "checks": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "check": {
+                              "type": "string"
+                            },
+                            "ok": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "check",
+                            "ok"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "ok",
+                      "checks"
+                    ]
+                  }
                 ]
               }
             },

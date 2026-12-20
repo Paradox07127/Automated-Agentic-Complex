@@ -4,488 +4,159 @@
     "requests": {
       "type": "array",
       "items": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "request_id": {
-                "type": "string"
-              },
-              "run_id": {
-                "type": "string"
-              },
-              "kind": {
-                "type": "string"
-              },
-              "state": {
-                "type": "string"
-              },
-              "revision": {
-                "type": "number"
-              },
-              "data": {
-                "type": [
-                  "object",
-                  "null"
-                ],
-                "properties": {
-                  "character_id": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "job_id": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "preview": {},
-                  "questions": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string"
-                        },
-                        "options": {
-                          "type": "array",
-                          "items": {
-                            "anyOf": [
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "label": {
-                                    "type": "string"
-                                  }
-                                },
-                                "required": [
-                                  "label"
-                                ],
-                                "additionalProperties": false
-                              },
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "label": {
-                                    "type": "string"
-                                  },
-                                  "description": {
-                                    "type": "string"
-                                  }
-                                },
-                                "required": [
-                                  "label",
-                                  "description"
-                                ],
-                                "additionalProperties": false
-                              }
-                            ]
-                          }
-                        },
-                        "question": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "options",
-                        "question"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "scope_id": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "user_text": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "character_id",
-                  "job_id",
-                  "preview",
-                  "questions",
-                  "scope_id",
-                  "user_text"
-                ],
-                "additionalProperties": false
-              },
-              "answer": {},
-              "created_at": {
-                "type": "number"
-              },
-              "expires_at": {
-                "type": "number"
-              },
-              "conversation_id": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "generation": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "request_id",
-              "run_id",
-              "kind",
-              "state",
-              "revision",
-              "data",
-              "answer",
-              "created_at",
-              "expires_at",
-              "conversation_id",
-              "generation"
-            ],
-            "additionalProperties": false
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
           },
-          {
-            "type": "object",
+          "run_id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "question",
+              "approval"
+            ]
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "answered",
+              "resuming"
+            ]
+          },
+          "revision": {
+            "type": "number"
+          },
+          "data": {
+            "type": [
+              "object",
+              "null"
+            ],
             "properties": {
-              "request_id": {
-                "type": "string"
-              },
-              "run_id": {
-                "type": "string"
-              },
-              "kind": {
-                "type": "string"
-              },
-              "state": {
-                "type": "string"
-              },
-              "revision": {
-                "type": "number"
-              },
-              "data": {
-                "type": [
-                  "object",
-                  "null"
-                ],
-                "properties": {
-                  "questions": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string"
-                        },
-                        "question": {
-                          "type": "string"
-                        },
-                        "options": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "label": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "label"
-                            ],
-                            "additionalProperties": false
-                          }
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "question",
-                        "options"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "preview": {
-                    "type": [
-                      "object",
-                      "null"
-                    ],
-                    "properties": {
-                      "server": {
-                        "type": "string"
-                      },
-                      "tool": {
-                        "type": "string"
-                      },
-                      "catalog_sha256": {
-                        "type": "string"
-                      },
-                      "arguments": {
+              "questions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "question": {
+                      "type": "string"
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
                         "type": "object",
                         "properties": {
-                          "command": {
+                          "label": {
+                            "type": "string"
+                          },
+                          "description": {
                             "type": "string"
                           }
                         },
                         "required": [
-                          "command"
+                          "label"
                         ],
                         "additionalProperties": false
                       }
-                    },
-                    "required": [
-                      "server",
-                      "tool",
-                      "catalog_sha256",
-                      "arguments"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "preview_text": {
-                    "type": "string"
-                  },
-                  "dangerous": {
-                    "type": "boolean"
-                  },
-                  "danger_rule": {
-                    "type": "null"
-                  },
-                  "approval_answers": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
                     }
                   },
-                  "character_id": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "scope_id": {},
-                  "user_text": {
-                    "type": "string"
-                  },
-                  "job_id": {}
-                },
-                "required": [
-                  "questions",
-                  "preview",
-                  "preview_text",
-                  "dangerous",
-                  "danger_rule",
-                  "approval_answers",
-                  "character_id",
-                  "scope_id",
-                  "user_text",
-                  "job_id"
-                ],
-                "additionalProperties": false
+                  "required": [
+                    "id",
+                    "question"
+                  ],
+                  "additionalProperties": false
+                }
               },
-              "answer": {},
-              "created_at": {
-                "type": "number"
+              "preview": {},
+              "preview_text": {
+                "type": "string"
               },
-              "expires_at": {
-                "type": "number"
+              "dangerous": {
+                "type": "boolean"
               },
-              "conversation_id": {
+              "danger_rule": {
                 "type": [
                   "string",
                   "null"
                 ]
               },
-              "generation": {
-                "type": "number"
+              "approval_answers": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "allow",
+                    "allow_session",
+                    "deny"
+                  ]
+                }
+              },
+              "character_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scope_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "user_text": {
+                "type": "string"
+              },
+              "job_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
-              "request_id",
-              "run_id",
-              "kind",
-              "state",
-              "revision",
-              "data",
-              "answer",
-              "created_at",
-              "expires_at",
-              "conversation_id",
-              "generation"
+              "questions",
+              "preview",
+              "character_id",
+              "scope_id",
+              "user_text",
+              "job_id"
             ],
             "additionalProperties": false
           },
-          {
-            "type": "object",
-            "properties": {
-              "request_id": {
-                "type": "string"
-              },
-              "run_id": {
-                "type": "string"
-              },
-              "kind": {
-                "type": "string"
-              },
-              "state": {
-                "type": "string"
-              },
-              "revision": {
-                "type": "number"
-              },
-              "data": {
-                "type": [
-                  "object",
-                  "null"
-                ],
-                "properties": {
-                  "questions": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string"
-                        },
-                        "question": {
-                          "type": "string"
-                        },
-                        "options": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "label": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "label"
-                            ],
-                            "additionalProperties": false
-                          }
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "question",
-                        "options"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "preview": {
-                    "type": [
-                      "object",
-                      "null"
-                    ],
-                    "properties": {
-                      "server": {
-                        "type": "string"
-                      },
-                      "tool": {
-                        "type": "string"
-                      },
-                      "catalog_sha256": {
-                        "type": "string"
-                      },
-                      "arguments": {
-                        "type": "object",
-                        "properties": {
-                          "command": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "command"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "required": [
-                      "server",
-                      "tool",
-                      "catalog_sha256",
-                      "arguments"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "preview_text": {
-                    "type": "string"
-                  },
-                  "dangerous": {
-                    "type": "boolean"
-                  },
-                  "danger_rule": {
-                    "type": "string"
-                  },
-                  "approval_answers": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "character_id": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "scope_id": {},
-                  "user_text": {
-                    "type": "string"
-                  },
-                  "job_id": {}
-                },
-                "required": [
-                  "questions",
-                  "preview",
-                  "preview_text",
-                  "dangerous",
-                  "danger_rule",
-                  "approval_answers",
-                  "character_id",
-                  "scope_id",
-                  "user_text",
-                  "job_id"
-                ],
-                "additionalProperties": false
-              },
-              "answer": {},
-              "created_at": {
-                "type": "number"
-              },
-              "expires_at": {
-                "type": "number"
-              },
-              "conversation_id": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "generation": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "request_id",
-              "run_id",
-              "kind",
-              "state",
-              "revision",
-              "data",
-              "answer",
-              "created_at",
-              "expires_at",
-              "conversation_id",
-              "generation"
-            ],
-            "additionalProperties": false
+          "answer": {},
+          "created_at": {
+            "type": "number"
+          },
+          "expires_at": {
+            "type": "number"
+          },
+          "conversation_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "generation": {
+            "type": "number"
           }
-        ]
+        },
+        "required": [
+          "request_id",
+          "run_id",
+          "kind",
+          "state",
+          "revision",
+          "data",
+          "answer",
+          "created_at",
+          "expires_at",
+          "conversation_id",
+          "generation"
+        ],
+        "additionalProperties": false
       }
     }
   },

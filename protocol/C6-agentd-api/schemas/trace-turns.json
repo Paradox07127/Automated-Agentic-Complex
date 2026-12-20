@@ -10,10 +10,7 @@
             "type": "string"
           },
           "turn_id": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "source": {
             "type": "string"
@@ -63,14 +60,24 @@
               "null"
             ]
           },
-          "error_code": {},
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "turn_state": {
             "type": [
               "string",
               "null"
             ]
           },
-          "turn_outcome": {},
+          "turn_outcome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "conversation_id": {
             "type": [
               "string",

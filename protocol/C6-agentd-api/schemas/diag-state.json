@@ -277,7 +277,12 @@
             "null"
           ]
         },
-        "held": {},
+        "held": {
+          "enum": [
+            "companion_off",
+            null
+          ]
+        },
         "last_judge": {
           "type": [
             "object",
@@ -371,7 +376,12 @@
               "mode": {
                 "type": "string"
               },
-              "reason": {},
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "waited_ms": {
                 "type": "number"
               }
@@ -420,8 +430,18 @@
             "additionalProperties": false
           }
         },
-        "paused_until": {},
-        "quiet_until": {},
+        "paused_until": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "quiet_until": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "meeting": {
           "type": "boolean"
         },
@@ -823,13 +843,38 @@
             "configured": {
               "type": "boolean"
             },
-            "result": {},
-            "at": {},
+            "result": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "provider": {
-              "type": "string"
+              "enum": [
+                "remote-ws",
+                "local-gsv",
+                "local-breeze",
+                "breeze-api",
+                "gsv-api",
+                "openai-speech",
+                "none"
+              ]
             },
             "state": {
-              "type": "string"
+              "enum": [
+                "unknown",
+                "probing",
+                "ready",
+                "cold",
+                "unreachable",
+                "off"
+              ]
             },
             "reason": {
               "type": [
@@ -837,15 +882,30 @@
                 "null"
               ]
             },
-            "retry_after_s": {},
+            "retry_after_s": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
             "token_set": {
               "type": "boolean"
             },
             "processes": {
               "type": "object",
               "properties": {
-                "server": {},
-                "sidecar": {}
+                "server": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "sidecar": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
               },
               "required": [
                 "server",
@@ -853,9 +913,32 @@
               ],
               "additionalProperties": false
             },
-            "breeze_model": {},
+            "breeze_model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "unloaded": {
               "type": "boolean"
+            },
+            "fraction": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "bytes_total": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -894,7 +977,9 @@
             "speech_readers": {
               "type": "number"
             },
-            "heartbeat_at": {}
+            "heartbeat_at": {
+              "type": "null"
+            }
           },
           "required": [
             "speech_readers",
@@ -926,7 +1011,12 @@
               "type": {
                 "type": "string"
               },
-              "observation_id": {},
+              "observation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "at": {
                 "type": "string"
               },
@@ -1129,7 +1219,12 @@
             "corrected": {
               "type": "boolean"
             },
-            "until": {},
+            "until": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "mode": {
               "type": "string"
             },
@@ -1260,6 +1355,18 @@
             },
             "hold_window_edge": {
               "type": "boolean"
+            },
+            "bust_framing": {
+              "type": "boolean"
+            },
+            "hold_free_walks": {
+              "type": "boolean"
+            },
+            "reduce_motion": {
+              "type": "boolean"
+            },
+            "window_push": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -1281,8 +1388,18 @@
             "phase": {
               "type": "string"
             },
-            "reason": {},
-            "detail": {},
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "detail": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "at": {
               "type": "string"
             }
@@ -1430,7 +1547,12 @@
             "null"
           ]
         },
-        "activity": {},
+        "activity": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "labels": {
           "type": [
             "object",
@@ -1460,7 +1582,10 @@
             "type": "object",
             "properties": {
               "attr": {
-                "type": "string"
+                "enum": [
+                  "energy",
+                  "valence"
+                ]
               },
               "cause": {
                 "type": "string"

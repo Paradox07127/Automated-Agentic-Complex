@@ -11,7 +11,12 @@
       "type": "string"
     },
     "state": {
-      "type": "string"
+      "enum": [
+        "active",
+        "paused",
+        "completed",
+        "cancelled"
+      ]
     },
     "revision": {
       "type": "number"
