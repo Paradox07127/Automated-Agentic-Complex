@@ -230,9 +230,7 @@
       "unsupported": "Not Supported",
       "startFailed": "Start Failed",
       "unloaded": "Paused"
-    },
-    "baseOffer": "About {{size}}, from {{sources}}",
-    "listSeparator": ", "
+    }
   },
   "time": {
     "duration": {

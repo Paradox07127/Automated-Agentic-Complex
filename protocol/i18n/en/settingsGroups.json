@@ -836,9 +836,6 @@
       "desc": "Fast starts speaking sooner; Detailed computes more per sentence and starts later",
       "info": "Before Detailed is first used, you’re asked before another 0.8 GB base model downloads. On a weaker graphics card, Detailed may not keep up and speech can break up. Takes effect after a background service restart."
     },
-    "base": "Base Model",
-    "baseAsk": "Not downloaded │ {{ask}}",
-    "baseInfo": "You can also download these files another way, put them in one folder and import it: the files in the KakaruHayate/GSV.CPP repository on Hugging Face, and open_jtalk_dic_utf_8-1.11.tar.gz from the r9y9/open_jtalk releases on GitHub.",
     "download": "Download",
     "baseProgress": "Base model download progress",
     "baseMissing_one": "The folder is missing {{count}} base model file",

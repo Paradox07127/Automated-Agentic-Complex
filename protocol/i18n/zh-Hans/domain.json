@@ -228,9 +228,7 @@
       "unsupported": "不支持",
       "startFailed": "启动失败",
       "unloaded": "暂停"
-    },
-    "baseOffer": "约 {{size}}，来自 {{sources}}",
-    "listSeparator": "、"
+    }
   },
   "time": {
     "duration": {

@@ -228,9 +228,7 @@
       "unsupported": "非対応",
       "startFailed": "起動失敗",
       "unloaded": "一時停止"
-    },
-    "baseOffer": "約 {{size}}、{{sources}} から",
-    "listSeparator": "、"
+    }
   },
   "time": {
     "duration": {

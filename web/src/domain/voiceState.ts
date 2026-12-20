@@ -199,14 +199,6 @@ export function voiceShort(state: VoiceState, reason?: string | null): string {
   return state === 'off' && reason && reason !== 'not_configured' ? i18next.t('domain:voice.short.startFailed') : i18next.t(SHORT[state]);
 }
 
-/** The base model's download hosts (agentd's `sources`) in words; any other host as is. */
-const BASE_SOURCES: Readonly<Record<string, string>> = { 'huggingface.co': 'Hugging Face', 'github.com': 'GitHub' };
-
 /** 2.6 GB, or whole MB under 1 GB. */
 export const downloadSize = (bytes: number): string => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`);
 
-/** What the absent base model's download takes, from agentd's `bytes_total` and `sources`: 约 2.6 GB，来自 …. */
-export function voiceBaseOffer(bytes: number, sources: readonly string[]): string {
-  const list = sources.map((s) => BASE_SOURCES[s] ?? s).join(i18next.t('domain:voice.listSeparator'));
-  return i18next.t('domain:voice.baseOffer', { size: downloadSize(bytes), sources: list });
-}

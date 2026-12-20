@@ -8,14 +8,14 @@ import type { VisualStateKey } from '../../../domain/states';
 import { pluginKey, usePlugins, type PluginId } from '../../../shell/plugins';
 import type { ServiceId, ServiceMode, ServiceRecord } from '../../../bridge/services';
 import { voiceInterface, voiceLamp, VOICE_INTERFACES, type VoiceInterface } from '../../../domain/voiceState';
-import { Btn, Field, IconBtn, InfoTip, RadioDot, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
+import { Field, IconBtn, InfoTip, RadioDot, StatusTag, Table, TableCell, TableHead, TableRow } from '../../../ui';
 import { GameSeg } from '../../../ui/game';
 import { useSettings } from '../ctx';
 import { draftOf, problem, recordOf, SERVICE_NAME, serviceRow, type ServiceDraft } from '../servicesDraft';
 import { GROUP_LABEL, groupOf, labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
 import { BreezeRows, breezeEstimate, memoryText, useBreezeModels, useVoiceBase } from './BreezeModels';
-import { ComponentLine, Progress, VOICE_ENGINE, type Components } from './Components';
+import { ComponentLine, VOICE_ENGINE, type Components } from './Components';
 import { LlmSecretRows, MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
 import { TtsSecretRows } from './SpeakService';
 import band from '../band.module.css';
@@ -344,13 +344,6 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
     const gib = i === 'breeze' ? breezeEstimate(b.models) : i === 'gsv' && gsvBuiltin && knowsGsvMemory() ? GSV_SPEAKING_GIB : null;
     return gib === null ? null : memoryText(gib);
   };
-  const baseFailed = builtin && diag.voice?.reason?.startsWith('base_failed') === true;
-  const missing = diag.voice?.reason?.match(/^base_failed:import_missing:(\d+)$/)?.[1];
-  const importBtn = (
-    <Btn disabled={run.disabled} disabledReason={t('shared.cantOperate')} onClick={() => void base.importFolder()}>
-      {t('services.importFolder')}
-    </Btn>
-  );
 
   return (
     <Card
@@ -425,52 +418,6 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
               info={t('services.gsvVariant.info')}
               control={<GameSeg label={labelOf('gsvVariant')} value={String(model.value('gsvVariant'))} options={gsvVariants()} disabled={ro} onChange={(v) => model.set('gsvVariant', v)} />}
             />
-            {diag.voiceBaseAsk !== null && (
-              <SetRow
-                id="voiceBase"
-                title={t('services.base')}
-                desc={t('services.baseAsk', { ask: diag.voiceBaseAsk })}
-                info={t('services.baseInfo')}
-                control={
-                  <>
-                    {importBtn}
-                    <Btn disabled={run.disabled} disabledReason={t('shared.cantOperate')} onClick={base.retry}>
-                      {t('services.download')}
-                    </Btn>
-                  </>
-                }
-              />
-            )}
-            {diag.voiceBase !== null && (
-              <SetRow
-                id="voiceBase"
-                title={t('services.base')}
-                control={
-                  <>
-                    <Progress pct={Math.round(diag.voiceBase * 100)} label={t('services.baseProgress')} />
-                    <Btn variant="secondary" disabled={run.disabled} disabledReason={t('shared.cantOperate')} onClick={base.cancel}>
-                      {t('common:actions.cancel')}
-                    </Btn>
-                  </>
-                }
-              />
-            )}
-            {baseFailed && (
-              <SetRow
-                id="voiceBase"
-                title={t('services.base')}
-                desc={missing ? t('services.baseMissing', { count: Number(missing) }) : t('services.baseFailed')}
-                descTone="bad"
-                control={
-                  <>
-                    {importBtn}
-                    <Btn disabled={run.disabled} disabledReason={t('shared.cantOperate')} onClick={base.retry}>
-                      {t('common:actions.retry')}
-                    </Btn>
-                  </>
-                }
-              />
-            )}
           </>
         )}
         {card && id && card.draft.mode !== 'off' && (

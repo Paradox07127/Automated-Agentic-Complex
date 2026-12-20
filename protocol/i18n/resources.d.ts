@@ -2946,9 +2946,7 @@ export interface Resources {
         "unsupported": "不支持",
         "startFailed": "启动失败",
         "unloaded": "暂停"
-      },
-      "baseOffer": "约 {{size}}，来自 {{sources}}",
-      "listSeparator": "、"
+      }
     },
     "time": {
       "duration": {
@@ -9185,9 +9183,6 @@ export interface Resources {
         "desc": "快速模式起声延迟更低；细腻模式每句计算更充分，出声略慢",
         "info": "首次启用细腻模式前将征得确认，并额外下载约 0.8 GB 底模文件。若显卡性能较弱，细腻模式可能出现合成延迟或语音断续。修改后须重启后台服务生效。"
       },
-      "base": "底模",
-      "baseAsk": "未下载 │ {{ask}}",
-      "baseInfo": "亦可手动下载以下文件并放入同一文件夹后导入：Hugging Face 仓库 KakaruHayate/GSV.CPP 中的文件，以及 GitHub 仓库 r9y9/open_jtalk 发布的 open_jtalk_dic_utf_8-1.11.tar.gz。",
       "download": "下载",
       "baseProgress": "底模下载进度",
       "baseMissing_other": "所选文件夹缺少 {{count}} 个必需底模文件",

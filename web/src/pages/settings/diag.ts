@@ -1,6 +1,6 @@
 // `/diag/state` blocks → what the settings rows show. Each block is optional: an older agentd may lack one.
 import { isoToMsOrNull } from '../../domain/units';
-import { voiceBaseOffer, voiceState, type Voice } from '../../domain/voiceState';
+import { voiceState, type Voice } from '../../domain/voiceState';
 import type { WireVoice } from '../../domain/wire';
 import i18next from '../../i18n';
 import type { WireDiagSlice } from './wire';
@@ -22,10 +22,6 @@ export interface DiagView {
   voiceNone: boolean;
   /** A TTS token is saved; false when not reported. */
   voiceTokenSet: boolean;
-  /** The built-in engine's base model share on disk while it downloads; null otherwise. */
-  voiceBase: number | null;
-  /** What the built-in engine's absent base model's download takes (voiceBaseOffer); null unless it is absent. */
-  voiceBaseAsk: string | null;
   /** agentd's live mute (config.json, or a spoken「静音」since it started); null when not reported. */
   muted: boolean | null;
   /** When the running agentd started, epoch ms. */
@@ -56,8 +52,6 @@ export function diagView(d: WireDiagSlice | null): DiagView {
     voiceSource: tts?.provider ? { provider: tts.provider, reason: tts.reason ?? null } : null,
     voiceNone: tts?.provider === 'none' && tts.reason === 'not_configured',
     voiceTokenSet: tts?.token_set === true,
-    voiceBase: tts?.reason === 'base_downloading' ? (tts.fraction ?? 0) : null,
-    voiceBaseAsk: tts?.reason === 'base_absent' ? voiceBaseOffer(tts.bytes_total ?? 0, tts.sources ?? []) : null,
     muted: typeof d?.mouth_voice?.muted === 'boolean' ? d.mouth_voice.muted : null,
     agentdStartedAt: typeof d?.connections?.agentd?.started_at === 'string' ? isoToMsOrNull(d.connections.agentd.started_at) : null,
     usage: budget?.model
