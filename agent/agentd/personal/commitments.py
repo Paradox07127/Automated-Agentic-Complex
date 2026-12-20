@@ -1,12 +1,12 @@
 """Persistent reminders the user asked for ("提醒我…"): armed until due, triggered once, then fulfilled or missed."""
 import json
-import hashlib
 import math
 import re
 import secrets
 import threading
 import time
 from brain.language import localized
+from infra.canonical_json import digest
 
 TRANSITIONS = {"armed": ("armed", "triggered", "fulfilled", "missed", "cancelled"),
                "triggered": ("armed", "fulfilled", "missed", "cancelled"), "fulfilled": ("armed",),
@@ -230,8 +230,7 @@ class Commitments:
         if request_key is None:
             return None
         key = "character-reminder:" + request_key
-        encoded = 'sha256:' + hashlib.sha256(json.dumps(request, sort_keys=True, ensure_ascii=False,
-                                                       allow_nan=False).encode()).hexdigest()
+        encoded = 'sha256:' + digest(request)
         if item is None:
             row = self.db.execute("SELECT request, answer FROM idempotency_receipts WHERE key = ?", (key,)).fetchone()
             if row:

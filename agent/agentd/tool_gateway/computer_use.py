@@ -18,6 +18,7 @@ import socket
 import sys
 import time
 
+from infra.mcp_stdio import schema
 from infra.platform import PIPE_PREFIX, connect_ipc_until, private_ipc_endpoint, user_app_dir
 from infra.tokens import TokenError, read_token
 
@@ -63,10 +64,6 @@ TARGET = {"type": "object", "properties": {"bundle_id": {"type": "string", "maxL
           "pid": {"type": "integer", "minimum": 1, "maximum": MAX_PID, "description": "Process id of the app, instead of bundle_id."},
           "window_id": {"type": "integer", "minimum": 1, "maximum": MAX_WINDOW_ID, "description": "One window of that app, from desktop_status."}},
           "additionalProperties": False, "description": "The app the user named: bundle_id or pid, optionally window_id."}
-
-
-def schema(properties=None, required=()):
-    return {"type": "object", "properties": properties or {}, "required": list(required), "additionalProperties": False}
 
 
 TEXT = {"type": "string", "maxLength": MAX_TEXT}

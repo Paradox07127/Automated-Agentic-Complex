@@ -12,7 +12,7 @@ from infra.secrets import MemorySecrets  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from motion.performer import Performer  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
-from traces.trace_format import validate_stream  # noqa: E402
+from support import validate_stream  # noqa: E402
 from traces.trace_store import TraceStore, new_trace_id  # noqa: E402
 import test_character_agent_integration as integration  # noqa: E402
 

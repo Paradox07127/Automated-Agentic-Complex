@@ -42,7 +42,7 @@ def rotate(credential, host, remote, run=subprocess.run):
         push(token, host, remote, run)
 
 
-def main(secret_store=None):
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("ensure", "push", "rotate"))
     parser.add_argument("--file", default=os.environ.get("AAC_TTS_TOKEN_FILE", str(DEFAULT_FILE)))
@@ -55,7 +55,7 @@ def main(secret_store=None):
             parser.error(f"{args.action} needs the TTS host: pass --ssh HOST or set AAC_TTS_SSH_HOST")
         if not args.remote:
             parser.error(f"{args.action} needs the token path on the TTS host: pass --remote PATH or set AAC_TTS_TOKEN_REMOTE")
-    credential = TtsCredential(args.file, system_store(app_state_dir()) if secret_store is None else secret_store)
+    credential = TtsCredential(args.file, system_store(app_state_dir()))
     if args.action == "ensure":
         ensure(credential)
         print(credential.ref)

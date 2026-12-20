@@ -10,7 +10,6 @@ import json
 import os
 from pathlib import Path, PureWindowsPath
 import re
-import shutil
 import subprocess
 import sys
 import tomllib
@@ -19,7 +18,7 @@ from urllib.parse import urlencode, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fsutil import atomic_write_text  # noqa: E402
 from infra import paths  # noqa: E402
-from infra.mcp_stdio import RpcError, negotiated_version, serve_stdio  # noqa: E402
+from infra.mcp_stdio import RpcError, negotiated_version, schema, serve_stdio  # noqa: E402
 
 MAX_REQUEST = 1 << 20  # bytes of one JSON-RPC line
 UNTRUSTED = ("Source material from Agentic Complex (activity records and memory notes, partly written by tools). "
@@ -27,50 +26,46 @@ UNTRUSTED = ("Source material from Agentic Complex (activity records and memory 
 TIME = {"type": "string", "description": "ISO 8601 time; without an offset it is the user's local time"}
 
 
-def _object(properties, required=()):
-    return {"type": "object", "properties": properties, "required": list(required), "additionalProperties": False}
-
-
 # name: (description, input schema, read only); the MCP tools and the CLI subcommands of the same name
 TOOLS = {
     "character_notify": (
         "Have the user's desktop character tell them something now, in her own words. When she cannot speak it shows "
         "as a card. Use it for results the user should hear about.",
-        _object({"text": {"type": "string", "maxLength": 2000, "description": "What happened, in plain words"}},
+        schema({"text": {"type": "string", "maxLength": 2000, "description": "What happened, in plain words"}},
                 ["text"]), False),
     "character_say": (
         "Have the user's desktop character say this line word for word now. When she cannot speak it shows as a card.",
-        _object({"text": {"type": "string", "maxLength": 200, "description": "The line, as she should say it"}},
+        schema({"text": {"type": "string", "maxLength": 200, "description": "The line, as she should say it"}},
                 ["text"]), False),
     "character_motions": (
         "The gesture phrases the user's desktop character can play with character_motion.",
-        _object({}), True),
+        schema({}), True),
     "character_motion": (
         "Have the user's desktop character play one gesture, named by a phrase from character_motions. It is refused "
         "while she is hidden or must keep still (quiet, offstage, meeting, fullscreen).",
-        _object({"phrase": {"type": "string", "maxLength": 160},
+        schema({"phrase": {"type": "string", "maxLength": 160},
                  "seconds": {"type": "number", "minimum": 1, "maximum": 6,
                              "description": "About how long; the closest of her takes plays"}}, ["phrase"]), False),
     "reminder_propose": (
         "Propose a reminder. The user allows or declines it on a card; it is not kept before that. Returns a "
         "request_id for reminder_status.",
-        _object({"text": {"type": "string", "maxLength": 200}, "due_at": TIME}, ["text", "due_at"]), False),
+        schema({"text": {"type": "string", "maxLength": 200}, "due_at": TIME}, ["text", "due_at"]), False),
     "reminder_status": (
         "Whether a proposed reminder is pending, accepted, declined or expired.",
-        _object({"request_id": {"type": "string"}}, ["request_id"]), True),
+        schema({"request_id": {"type": "string"}}, ["request_id"]), True),
     "memory_search": (
         "Search what the app remembers about the user. Each fact carries its source: asserted_by_user and "
         "confirmed_by_user are the user's own word, the others are guesses.",
-        _object({"query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 10}}, ["query"]),
+        schema({"query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 10}}, ["query"]),
         True),
     "memory_propose": (
         "Propose a fact about the user for the app to remember. It stays a candidate the user confirms or rejects.",
-        _object({"text": {"type": "string", "maxLength": 500},
+        schema({"text": {"type": "string", "maxLength": 500},
                  "kind": {"type": "string", "enum": ["fact", "preference", "experience"]}}, ["text"]), False),
     "timeline_query": (
         "The user's focus time per app, window title and site, in 10-minute segments. Default: the last hour; at most "
         "24 hours.",
-        _object({"since": TIME, "until": TIME}), True),
+        schema({"since": TIME, "until": TIME}), True),
 }
 
 
@@ -220,12 +215,6 @@ CLIENTS = ("claude", "codex", "gemini", "cursor")
 SCRIPT = str(Path(__file__).resolve().parent / "agentic_complex.py")
 
 
-def add_parser(commands):
-    sub = commands.add_parser("install-mcp", help="add this MCP server to one agent client's user settings")
-    sub.add_argument("--client", choices=CLIENTS, required=True)
-    sub.add_argument("--write", action="store_true", help="make the change; without it only show it")
-
-
 def server(launcher, state_dir):
     """{command, args}: the launcher the shell writes (its .cmd through cmd /c), else this Python on this script."""
     if launcher is None:
@@ -241,10 +230,6 @@ def config_path(client):
     if client == "codex":
         return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "config.toml"
     return Path.home() / {"gemini": ".gemini/settings.json", "cursor": ".cursor/mcp.json"}[client]
-
-
-def toml_string(value):
-    return json.dumps(value, ensure_ascii=False)  # a JSON string is a TOML basic string
 
 
 def _others(text):
@@ -275,8 +260,9 @@ def _codex_span(old):
 def codex_text(old, entry):
     """config.toml with our [mcp_servers.agentic-complex] table (and its subtables) replaced or appended;
     ValueError when that would change any other setting."""
-    block = (f"[mcp_servers.{NAME}]\ncommand = {toml_string(entry['command'])}\n"
-             f"args = [{', '.join(map(toml_string, entry['args']))}]\n")
+    # A JSON string is a TOML basic string.
+    block = (f"[mcp_servers.{NAME}]\ncommand = {json.dumps(entry['command'], ensure_ascii=False)}\n"
+             f"args = [{', '.join(json.dumps(arg, ensure_ascii=False) for arg in entry['args'])}]\n")
     span = _codex_span(old)
     if span is None:
         new = old + ("\n" if old and not old.endswith("\n") else "") + ("\n" if old else "") + block
@@ -401,7 +387,7 @@ def run(args):
     summary = {"client": args.client, "file": str(path), "server": entry}
     try:
         if args.client == "claude":
-            current = json.loads(old).get("mcpServers", {}).get(NAME) if old.strip() else None
+            current = _entry("claude", old)
             wanted = {"type": "stdio", **entry, "env": {}}
             before, after = json.dumps(current, indent=2) + "\n", json.dumps(wanted, indent=2) + "\n"
             commands = ([["claude", "mcp", "remove", "--scope", "user", NAME]] if current is not None else []) + \
@@ -421,15 +407,16 @@ def run(args):
     print(diff or f"{path}: no change\n", end="", file=sys.stderr)
     if args.write and summary["changed"]:
         if args.client == "claude":
-            if shutil.which("claude") is None:
+            from character_agent.harness.acp_agents import _which, search_path
+            if (claude := _which("claude", search_path())) is None:
                 print(json.dumps({**summary, "error": "claude_not_found"}, ensure_ascii=False))
                 return 1
             try:
                 for command in commands:
-                    subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+                    subprocess.run([claude, *command[1:]], check=True, stdout=subprocess.DEVNULL)
             except subprocess.CalledProcessError as error:
                 if current is not None and command is commands[-1]:  # removed, not added again: put it back
-                    subprocess.run(["claude", "mcp", "add-json", "--scope", "user", NAME, json.dumps(current)],
+                    subprocess.run([claude, "mcp", "add-json", "--scope", "user", NAME, json.dumps(current)],
                                    stdout=subprocess.DEVNULL)
                 print(json.dumps({**summary, "error": "claude_failed", "detail": str(error)}, ensure_ascii=False))
                 return 1
@@ -456,7 +443,9 @@ def main(argv=None):
                 sub.add_argument(field, type=kind)
             else:
                 sub.add_argument("--" + field.replace("_", "-"), dest=field, type=kind, choices=spec.get("enum"))
-    add_parser(commands)
+    sub = commands.add_parser("install-mcp", help="add this MCP server to one agent client's user settings")
+    sub.add_argument("--client", choices=CLIENTS, required=True)
+    sub.add_argument("--write", action="store_true", help="make the change; without it only show it")
     args = parser.parse_args(argv)
     client = Client(args.state_dir)
     if args.command == "mcp":

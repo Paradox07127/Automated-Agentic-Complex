@@ -50,10 +50,6 @@ def hook_entry(args):
     return {**hook, "onFailure": "continue", "timeout": HOOK_TIMEOUT}
 
 
-def is_ours(event, group, url):
-    return approval_hooks.is_approval(event, group, url)
-
-
 def load(path):
     """The file's JSON object, or None when the file is missing."""
     try:
@@ -82,15 +78,10 @@ def install(data, hook, url, path):
         del groups[i]
 
 
-def uninstall(data, url):
-    """Removes our groups, then event lists and a hooks object that only became empty by that."""
-    approval_hooks.remove_groups(data, lambda event, group: is_ours(event, group, url))
-
-
 def owned(data, url):
     hooks = (data or {}).get("hooks") or {}
     return {event: mine for event, groups in hooks.items() if isinstance(groups, list)
-            for mine in [[g for g in groups if is_ours(event, g, url)]] if mine}
+            for mine in [[g for g in groups if approval_hooks.is_approval(event, g, url)]] if mine}
 
 
 def report(path, before, after, url):
@@ -124,7 +115,7 @@ def disconnect(path, url):
     original = path.read_bytes() if path.exists() else None
     before = load(path)
     after = copy.deepcopy(before or {})
-    uninstall(after, url)
+    approval_hooks.remove_groups(after, lambda event, group: approval_hooks.is_approval(event, group, url))
     if after == (before or {}):
         return {"installed": False}
     # Refuse to overwrite settings another application edited during preparation.
@@ -166,7 +157,7 @@ def main(argv=None):
         before = load(path)
         after = copy.deepcopy(before or {})
         if args.uninstall:
-            uninstall(after, args.url)
+            approval_hooks.remove_groups(after, lambda event, group: approval_hooks.is_approval(event, group, args.url))
         else:
             install(after, hook_entry(args), args.url, path)
     except Refused as e:

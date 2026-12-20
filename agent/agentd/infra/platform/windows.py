@@ -41,6 +41,7 @@ import threading
 import time
 import winreg
 
+from infra.platform._common import _declare, _unavailable
 
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
@@ -91,10 +92,6 @@ class _PowerStatus(ctypes.Structure):
 
 class _Blob(ctypes.Structure):
     _fields_ = [("size", ctypes.c_uint32), ("data", ctypes.c_void_p)]
-
-
-def _declare(function, restype, *argtypes):
-    function.restype, function.argtypes = restype, argtypes
 
 
 _declare(_kernel32.LockFileEx, wintypes.BOOL, wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
@@ -392,20 +389,27 @@ def interrupt_socket(sock):
     socket.close(sock.detach())
 
 
-def connect_ipc(address):
-    deadline = time.monotonic() + PIPE_BUSY_WAIT_S
+def _open_pipe(address, deadline):
+    """An overlapped handle on the pipe; TimeoutError when every instance stays busy until deadline."""
     while True:
         try:
-            return _PipeConnection(_winapi.CreateFile(address, _winapi.GENERIC_READ | _winapi.GENERIC_WRITE, 0,
-                                                      _winapi.NULL, _winapi.OPEN_EXISTING, _winapi.FILE_FLAG_OVERLAPPED,
-                                                      _winapi.NULL))
+            return _winapi.CreateFile(address, _winapi.GENERIC_READ | _winapi.GENERIC_WRITE, 0, _winapi.NULL,
+                                      _winapi.OPEN_EXISTING, _winapi.FILE_FLAG_OVERLAPPED, _winapi.NULL)
         except OSError as error:
             if error.winerror != _winapi.ERROR_PIPE_BUSY:
                 raise
-        if time.monotonic() >= deadline:
-            raise TimeoutError(f"every instance of {address} stayed busy")
         # Every instance is taken until the server makes the next one.
-        _winapi.WaitNamedPipe(address, 1000)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"every instance of {address} stayed busy")
+        try:
+            _winapi.WaitNamedPipe(address, math.ceil(min(remaining, 1) * 1000))
+        except OSError:
+            pass
+
+
+def connect_ipc(address):
+    return _PipeConnection(_open_pipe(address, time.monotonic() + PIPE_BUSY_WAIT_S))
 
 
 class _DeadlinePipe:
@@ -439,22 +443,7 @@ class _DeadlinePipe:
 
 
 def connect_ipc_until(address, deadline):
-    while True:
-        try:
-            handle = _winapi.CreateFile(address, _winapi.GENERIC_READ | _winapi.GENERIC_WRITE, 0, _winapi.NULL,
-                                        _winapi.OPEN_EXISTING, _winapi.FILE_FLAG_OVERLAPPED, _winapi.NULL)
-            return _DeadlinePipe(handle, deadline)
-        except OSError as error:
-            if error.winerror != _winapi.ERROR_PIPE_BUSY:
-                raise
-        # Every instance is taken until the server makes the next one.
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise socket.timeout()
-        try:
-            _winapi.WaitNamedPipe(address, math.ceil(min(remaining, 1) * 1000))
-        except OSError:
-            pass
+    return _DeadlinePipe(_open_pipe(address, deadline), deadline)
 
 
 def dir_lock_path(directory):
@@ -486,8 +475,8 @@ def clone_file(source, destination):
 
 def user_app_dir(mac_dir, windows_name, local=False):
     if local:
-        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / windows_name
-    return Path(os.environ.get("APPDATA") or Path.home() / "AppData/Roaming") / windows_name
+        return Path(os.environ["LOCALAPPDATA"]) / windows_name
+    return Path(os.environ["APPDATA"]) / windows_name
 
 
 def child_environment(tmp):
@@ -525,7 +514,7 @@ def read_ac_power():
 
 
 def launch_desktop_app(bundle_id, windows_relpath, *, run=subprocess.run):
-    client = Path(os.environ.get("LOCALAPPDATA", "")) / windows_relpath
+    client = user_app_dir(None, windows_relpath, local=True)
     if not client.is_file():
         return False
     os.startfile(client)
@@ -571,12 +560,6 @@ def watch_parent(pid, stop):
     threading.Thread(target=stdin_eof, daemon=True).start()
 
 
-def _unavailable():
-    # Imported here, not at the top: infra.platform loads without the rest of infra (tools/qa/test_artifact_smoke.py:79).
-    from infra.secrets import ModelError
-    return ModelError("secret_store_unavailable")
-
-
 class DPAPI:
     def __init__(self, directory):
         self.directory = Path(directory) / "credentials"
@@ -607,7 +590,7 @@ class DPAPI:
         try:
             make_private_dir(self.directory)
             write_secret(self._path(name), base64.b64encode(protected).decode("ascii"))
-        except (OSError, SystemExit) as error:
+        except OSError as error:
             raise _unavailable() from error
 
     def get(self, name):
@@ -616,7 +599,7 @@ class DPAPI:
             protected = base64.b64decode(read_token(self._path(name)), validate=True)
         except FileNotFoundError:
             return None
-        except (OSError, ValueError, SystemExit) as error:
+        except (OSError, ValueError) as error:
             raise _unavailable() from error
         return self._crypt(self.unprotect, protected)
 

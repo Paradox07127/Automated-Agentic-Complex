@@ -40,8 +40,6 @@ class DiagMixin:
                 body = {"events": events, "cursor": cursor}
             else:
                 limit = int(query.get("limit", ["100"])[0])
-                if not 1 <= limit <= PAGE_MAX:
-                    raise ValueError(limit)
                 # parse_qs drops blank values, so an empty id is looked for in the raw query.
                 ids = {key: raw[key][0] for key in ("trace_id", "request_id") if key in raw}
                 if "" in ids.values():

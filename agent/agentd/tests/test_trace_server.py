@@ -18,7 +18,7 @@ import test_character_agent_integration  # noqa: E402
 import test_server  # noqa: E402
 from test_server import EVENTS, Script, ScriptedMouth  # noqa: E402
 from test_turn import relay_for, wait_for  # noqa: E402
-from traces.trace_format import validate_stream  # noqa: E402
+from support import validate_stream  # noqa: E402
 from traces.trace_store import TraceStore, new_span_id  # noqa: E402
 
 REPLY = ["[intent:greet]你来了", "，管理员。"]

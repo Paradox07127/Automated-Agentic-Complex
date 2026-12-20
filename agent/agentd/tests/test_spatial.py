@@ -653,7 +653,7 @@ class MotionLaneServerTest(ServerCase):
         return [e for e in map(lambda row: json.loads(row[0]), rows) if not kinds or e["kind"] in kinds]
 
     def test_the_lane_s_events_are_stored_valid_from_the_user_s_signal_to_the_renderer_s_answer(self):
-        from traces.trace_format import validate_stream
+        from support import validate_stream
         self.server.user_now.coarse({"ts": time.time(), "idle_s": 0, "mic_active": True})
         self.server.spatial.use_motion(MotionChooser(PACK))
         self.server.spatial.motion_step()

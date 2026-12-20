@@ -20,7 +20,7 @@ import threading
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from infra.mcp_stdio import negotiated_version
+from infra.mcp_stdio import Later, RpcError, negotiated_version, serve_stdio
 from infra.platform import connect_ipc, serve_ipc
 
 BRIDGE = Path(__file__).resolve()
@@ -159,49 +159,19 @@ def error_result(text):
 
 
 def serve(upstream, source, output):
-    output_lock = threading.Lock()
+    def handle(method, params):
+        if method == "initialize":
+            return {"protocolVersion": negotiated_version(params),
+                    "capabilities": {"tools": {}}, "serverInfo": {"name": "agentic_complex", "version": "1"}}
+        if method == "ping":
+            return {}
+        if method == "tools/list":
+            return {"tools": upstream.tools}
+        if method == "tools/call":
+            return Later(lambda: upstream.call(params.get("name"), params.get("arguments", {})))
+        raise RpcError(-32601, "Method not found")
 
-    def reply(message):
-        raw = json.dumps(message, ensure_ascii=False, allow_nan=False) + "\n"
-        with output_lock:
-            output.write(raw)
-            output.flush()
-
-    def call(request_id, name, arguments):
-        reply({"jsonrpc": "2.0", "id": request_id, "result": upstream.call(name, arguments)})
-
-    while True:
-        line = source.readline(MAX_FRAME + 1)
-        if not line:
-            return
-        if len(line) > MAX_FRAME or not line.endswith(b"\n"):
-            return
-        request_id = None
-        try:
-            message = json.loads(line)
-            if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
-                raise ValueError("invalid request")
-            request_id, method = message.get("id"), message.get("method")
-            if request_id is None:
-                continue
-            params = message.get("params") or {}
-            if method == "initialize":
-                result = {"protocolVersion": negotiated_version(params),
-                          "capabilities": {"tools": {}}, "serverInfo": {"name": "agentic_complex", "version": "1"}}
-            elif method == "ping":
-                result = {}
-            elif method == "tools/list":
-                result = {"tools": upstream.tools}
-            elif method == "tools/call":
-                threading.Thread(target=call, args=(request_id, params.get("name"), params.get("arguments", {})),
-                                 daemon=True).start()
-                continue
-            else:
-                reply({"jsonrpc": "2.0", "id": request_id, "error": {"code": -32601, "message": "Method not found"}})
-                continue
-            reply({"jsonrpc": "2.0", "id": request_id, "result": result})
-        except (ValueError, TypeError, AttributeError):
-            reply({"jsonrpc": "2.0", "id": request_id, "error": {"code": -32600, "message": "Invalid request"}})
+    serve_stdio(source, output, handle, MAX_FRAME)
 
 
 def main():

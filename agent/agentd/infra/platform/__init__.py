@@ -63,8 +63,8 @@ watch_parent(pid, stop)            for a process whose parent pid supervises it:
                                    stop request.
 store_app_folders(prefix)          the install folders of the current user's Microsoft Store packages whose full name starts
                                    with prefix, from the registry; [] on POSIX.
-THIS_MACHINE, USER_MACHINE         how prompts name the machine she runs on: 这台 Mac / the user's Mac on macOS,
-                                   这台电脑 / the user's computer on Windows.
+USER_MACHINE                       how prompts name the machine she runs on: the user's Mac on macOS, the user's
+                                   computer on Windows.
 FBX_TOOL                           the file name of the packaged fbx-motion program the FBX importer runs: fbx-motion.exe
                                    on Windows, fbx-motion on macOS.
 MUSIC_TOOL                         the file name of the program the motion importer decodes imported music with, shipped
@@ -108,7 +108,7 @@ import shlex
 import sys
 import time
 
-THIS_MACHINE, USER_MACHINE = ("这台电脑", "the user's computer") if sys.platform == "win32" else ("这台 Mac", "the user's Mac")
+USER_MACHINE = "the user's computer" if sys.platform == "win32" else "the user's Mac"
 SHORTCUT_MODIFIER = "ctrl" if sys.platform == "win32" else "cmd"
 FBX_TOOL = "fbx-motion.exe" if sys.platform == "win32" else "fbx-motion"
 MUSIC_TOOL = "music-decode.exe" if sys.platform == "win32" else None
@@ -164,8 +164,8 @@ def posix_cli_dirs(home):
 def windows_cli_dirs(home, environ):
     r"""Claude Code's native installer: %USERPROFILE%\.local\bin\claude.exe; Codex's: a junction
     %LOCALAPPDATA%\Programs\OpenAI\Codex\bin\codex.exe; npm's global shims: %APPDATA%\npm\<name>.cmd."""
-    appdata = Path(environ.get("APPDATA") or home / "AppData/Roaming")
-    local = Path(environ.get("LOCALAPPDATA") or home / "AppData/Local")
+    appdata = Path(environ["APPDATA"])
+    local = Path(environ["LOCALAPPDATA"])
     return ([(home / ".local/bin", ".exe"), (local / "Programs/OpenAI/Codex/bin", ".exe")],
             [(appdata / "npm", ".cmd")])
 
@@ -211,11 +211,3 @@ def on_ac_power(clock=time.monotonic):
         _ac_power[:] = [read_ac_power(), now]
     return _ac_power[0]
 
-
-__all__ = ["agent_cli_dirs", "child_environment", "clone_file", "command_line", "connect_ipc", "connect_ipc_until", "connect_tcp",
-           "dir_lock_path", "dir_may_be_locked", "interrupt_socket", "launch_desktop_app", "lock_dir",
-           "lock_file", "long_path", "make_private_dir", "make_private_tree", "new_group_options", "on_ac_power",
-           "on_stop_signals", "open_private_file", "owned_by_current_user", "plain_path", "plain_text", "private_ipc_endpoint",
-           "private_mode", "read_ac_power",
-           "release_group", "secret_store", "serve_ipc", "set_private_mode", "signal_group", "stop_own_group", "store_app_folders",
-           "sync_directory", "track_group", "unlock_file", "user_app_dir", "watch_parent"]

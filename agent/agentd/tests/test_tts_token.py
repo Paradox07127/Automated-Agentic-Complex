@@ -100,10 +100,11 @@ class TtsTokenTest(unittest.TestCase):
         environ.update(env or {})
         err = io.StringIO()
         with mock.patch.dict(os.environ, environ, clear=True), mock.patch.object(sys, "argv", ["tts_token.py", *argv]), \
-                mock.patch.object(tts_token, "push") as push, contextlib.redirect_stderr(err), \
+                mock.patch.object(tts_token, "push") as push, \
+                mock.patch.object(tts_token, "system_store", return_value=self.store), contextlib.redirect_stderr(err), \
                 contextlib.redirect_stdout(io.StringIO()):
             try:
-                tts_token.main(self.store)
+                tts_token.main()
             except SystemExit as e:
                 return e.code, err.getvalue(), push
         return None, err.getvalue(), push

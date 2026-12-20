@@ -155,7 +155,7 @@ class InstallMcpTest(unittest.TestCase):
             return subprocess.CompletedProcess(command, code)
 
         with unittest.mock.patch("tools.agentic_complex.subprocess.run", side_effect=run), \
-                unittest.mock.patch("tools.agentic_complex.shutil.which", return_value="/bin/claude"):
+                unittest.mock.patch("character_agent.harness.acp_agents._which", return_value="/bin/claude"):
             code, summary, _ = self.install("claude", "--write")
         self.assertEqual((code, summary["error"], summary["written"]), (1, "claude_failed", False))
         self.assertEqual([c[2] for c in ran], ["remove", "add-json", "add-json"])

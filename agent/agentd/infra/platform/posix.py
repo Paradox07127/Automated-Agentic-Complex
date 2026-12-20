@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 
+from infra.platform._common import _declare, _unavailable
 
 
 def lock_file(file, blocking=True):
@@ -278,16 +279,6 @@ def watch_parent(pid, stop):
     if os.getppid() != pid:
         kq.close(); stop(); return
     threading.Thread(target=lambda: (kq.control(None, 1, None), kq.close(), stop()), daemon=True).start()
-
-
-def _declare(function, result, *args):
-    function.restype, function.argtypes = result, args
-
-
-def _unavailable():
-    # Imported here, not at the top: infra.platform loads without the rest of infra (tools/qa/test_artifact_smoke.py:79).
-    from infra.secrets import ModelError
-    return ModelError("secret_store_unavailable")
 
 
 class Keychain:

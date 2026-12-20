@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from traces.trace_format import validate_stream  # noqa: E402
+from support import validate_stream  # noqa: E402
 
 SAMPLE = Path(__file__).with_name("trace-sample.ndjson")
 

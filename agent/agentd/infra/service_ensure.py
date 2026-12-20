@@ -63,7 +63,7 @@ class ServiceEnsurer:
     def _stop(self):
         try:
             result = self.run(self._command("stop"), capture_output=True, text=True, errors="replace", timeout=TIMEOUT)
-            why = (result.stdout or "").strip() or f"exit {result.returncode}"
+            why = result.stdout.strip() or f"exit {result.returncode}"
         except (subprocess.TimeoutExpired, OSError) as e:
             why = type(e).__name__
         LOG.info("%s ensure withdrawn: stop %s", self.service, why)
@@ -80,14 +80,14 @@ class ServiceEnsurer:
         """Block until the current ensure ends or timeout passes; True only when it answered ready."""
         with self._lock:
             done = self._done
-        return done.wait(max(0.0, timeout)) and self._ready
+        return done.wait(timeout) and self._ready
 
     def _ensure(self, done):
         try:
             start = self.clock()
             try:
                 result = self.run(self._command("ensure"), capture_output=True, text=True, errors="replace", timeout=TIMEOUT)
-                lines = (result.stdout or "").splitlines()
+                lines = result.stdout.splitlines()
                 first = lines[0].strip() if lines else ""
                 ready = result.returncode == 0 and first.split(" ")[0] == "ready"
                 why = first or f"exit {result.returncode}"

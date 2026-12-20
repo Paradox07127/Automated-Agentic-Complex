@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra.store import open_store  # noqa: E402
 from traces.trace_store import TraceStore, new_trace_id  # noqa: E402
-from traces.trace_format import validate_stream  # noqa: E402
+from support import validate_stream  # noqa: E402
 
 SAMPLE = Path(__file__).with_name("trace-sample.ndjson")
 DAY = 86400
@@ -233,7 +233,7 @@ class TraceStoreTest(unittest.TestCase):
         self.now += 31 * DAY
         self.input(text="你好")
         conversation = history.conversations.get(history.conversations.active)
-        with mock.patch("traces.trace_store._forget_archived", side_effect=Killed()), contextlib.suppress(Killed):
+        with mock.patch("personal.conversation_deletion.forget_archived", side_effect=Killed()), contextlib.suppress(Killed):
             intent, _ = history.conversations.begin_delete(conversation["id"],
                                                            {"expected_version": conversation["revision"]})
             conversation_deletion.finish(self.db, history.lock, conversation["id"], intent, None)

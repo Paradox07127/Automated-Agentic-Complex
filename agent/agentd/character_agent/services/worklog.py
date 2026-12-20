@@ -3,7 +3,6 @@
 card holds go to cards in rounds of one run (purpose worklog_deep), whose reply is used whole or not at all; a day and a
 week get one run each (purpose worklog_deep), whose reply is checked item by item."""
 import datetime
-import hashlib
 import json
 import logging
 from pathlib import Path
@@ -13,6 +12,7 @@ import time
 from character_agent.services.memory_pipeline import HEDGE
 from character_agent.services.semantic import room
 from character_agent.services.worklog_digest import digest, segments
+from infra import canonical_json
 from personal.rituals import REPORT_TIME
 from personal.worklog import TASK_FIELDS
 from sessions.git_state import landed, snapshot
@@ -272,7 +272,7 @@ class WorkLogService:
         material = digest(full, self._previous(full))
         ident = self.log.add_segment(
             full["kind"], full["session_key"], full["start"], full["end"],
-            input_sha256=hashlib.sha256(json.dumps(material, ensure_ascii=False, sort_keys=True).encode()).hexdigest(),
+            input_sha256=canonical_json.digest(material),
             requires=full["requires"], sources=full["sources"], agent=full["agent"], project=full["project"],
             cwd=full["cwd"], yours=full["yours"], agent_events=full["agent_events"], away=full["away"],
             generation=generation)

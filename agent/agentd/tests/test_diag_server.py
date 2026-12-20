@@ -18,7 +18,7 @@ import test_capture  # noqa: E402
 from test_server import HOOK, UI  # noqa: E402
 from test_trace_server import TraceServerCase  # noqa: E402
 from test_turn import wait_for  # noqa: E402
-from traces.trace_format import validate_stream  # noqa: E402
+from support import validate_stream  # noqa: E402
 
 SELECTION = "一段很长的私密选中文字"
 TITLE = "某个私密的页面标题"

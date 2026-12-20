@@ -14,6 +14,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character_library import SUFFIX, container  # noqa: E402
+from traces.trace_format import validate_event  # noqa: E402
 
 UI = "ui-token"
 # A ProactiveLog that keeps nothing, for the thoughts, signals and proactive lines a test builds without a store.
@@ -151,3 +152,29 @@ def request(self, method, path, body=None, token=UI, timeout=5):
     data = json.loads(response.read() or b"null")
     conn.close()
     return response.status, data
+
+
+def validate_stream(events):
+    """Per-event errors plus the cross-event rules: unique event_id, seq rising per producer epoch,
+    causation_id and parent_span_id pointing inside the stream."""
+    errors, ids, spans, last_seq = [], set(), set(), {}
+    good = []
+    for i, e in enumerate(events):
+        found = validate_event(e)
+        errors += [f"line {i + 1}: {msg}" for msg in found]
+        if not found:
+            good.append((i, e))
+            spans.add(e["span_id"])
+    for i, e in good:
+        if e["event_id"] in ids:
+            errors.append(f"line {i + 1}: duplicate event_id {e['event_id']}")
+        ids.add(e["event_id"])
+        key = (e["producer"], e["producer_epoch"])
+        if key in last_seq and e["seq"] <= last_seq[key]:
+            errors.append(f"line {i + 1}: seq {e['seq']} of {key[0]}/{key[1]} is not above {last_seq[key]}")
+        last_seq[key] = e["seq"]
+        if e["causation_id"] is not None and e["causation_id"] not in ids:
+            errors.append(f"line {i + 1}: causation_id {e['causation_id']} is not an earlier event")
+        if e["parent_span_id"] is not None and e["parent_span_id"] not in spans:
+            errors.append(f"line {i + 1}: parent_span_id {e['parent_span_id']} is no span in the stream")
+    return errors

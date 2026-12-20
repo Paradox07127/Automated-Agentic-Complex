@@ -7,7 +7,6 @@ from pathlib import Path
 import sqlite3
 import threading
 import time
-import traceback
 
 from fsutil import atomic_write_text
 
@@ -273,7 +272,7 @@ class _Checkpoints:
                 try:
                     db._idle_checkpoint()
                 except Exception:  # one connection's failure must not end every other connection's checkpoints
-                    traceback.print_exc()
+                    LOG.exception("sqlite idle checkpoint failed")
 
 
 checkpoints = _Checkpoints()
@@ -364,8 +363,7 @@ class IdleConnection(sqlite3.Connection):
                 self._checkpoint_wal()
             except sqlite3.OperationalError as error:
                 if error.sqlite_errorcode not in (sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_BUSY):
-                    import logging
-                    logging.getLogger(__name__).warning("sqlite idle checkpoint failed: %s", type(error).__name__)
+                    LOG.warning("sqlite idle checkpoint failed: %s", type(error).__name__)
                 self._schedule_checkpoint(300)
 
     def close(self):
@@ -376,6 +374,9 @@ class IdleConnection(sqlite3.Connection):
                 self._idle_scheduled = False
             super().close()
 
+
+# secure_delete zeroes deleted rows, so a checkpoint leaves no copy of them.
+PRIVATE_PRAGMAS = ("journal_mode=WAL", "busy_timeout=5000", "journal_size_limit=4194304", "secure_delete=ON")
 
 USER_VERSION = 2
 # What moves a store from the version before each key to it; SCHEMA already has every table as it is now.
@@ -399,10 +400,8 @@ def open_store(path):
     if version > USER_VERSION:
         db.close()
         raise NewerStoreError(path, version)
-    db.execute("PRAGMA journal_mode=WAL")
-    db.execute("PRAGMA busy_timeout=5000")
-    db.execute("PRAGMA journal_size_limit=4194304")
-    db.execute("PRAGMA secure_delete=ON")  # deleted rows are zeroed, so a checkpoint leaves no copy of them
+    for pragma in PRIVATE_PRAGMAS:
+        db.execute(f"PRAGMA {pragma}")
     # Reads go through the OS page cache instead of pread into SQLite's 2 MB heap cache; mapped pages are reclaimable.
     db.execute("PRAGMA mmap_size=268435456")
     with db:
@@ -477,11 +476,9 @@ def open_private_db(path, schema, *, row_factory=None):
     db = sqlite3.connect(path, check_same_thread=False, factory=IdleConnection)
     if row_factory is not None:
         db.row_factory = row_factory
-    db.execute("PRAGMA journal_mode=WAL")
+    for pragma in PRIVATE_PRAGMAS:
+        db.execute(f"PRAGMA {pragma}")
     db.execute("PRAGMA synchronous=NORMAL")
-    db.execute("PRAGMA busy_timeout=5000")
-    db.execute("PRAGMA journal_size_limit=4194304")
-    db.execute("PRAGMA secure_delete=ON")
     db.executescript(schema)
     db.commit()
     return db

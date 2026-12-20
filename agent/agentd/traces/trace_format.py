@@ -1,11 +1,6 @@
-#!/usr/bin/env python3
-"""T1 trace event format v1: validate one event or an NDJSON file.
-
-Usage: traces/trace_format.py <file.ndjson>   exit 0 when every line and the stream as a whole are valid."""
-import json
+"""T1 trace event format v1: validate one event."""
 import math
 import re
-import sys
 from datetime import datetime
 
 
@@ -321,49 +316,3 @@ def validate_event(e):
                 elif not isinstance(full, str) or len(full) > TEXT_MAX or not full.startswith(value["head"]):
                     errors.append(f"bad text.{key}")
     return errors
-
-
-def validate_stream(events):
-    """Per-event errors plus the cross-event rules: unique event_id, seq rising per producer epoch,
-    causation_id and parent_span_id pointing inside the stream."""
-    errors, ids, spans, last_seq = [], set(), set(), {}
-    good = []
-    for i, e in enumerate(events):
-        found = validate_event(e)
-        errors += [f"line {i + 1}: {msg}" for msg in found]
-        if not found:
-            good.append((i, e))
-            spans.add(e["span_id"])
-    for i, e in good:
-        if e["event_id"] in ids:
-            errors.append(f"line {i + 1}: duplicate event_id {e['event_id']}")
-        ids.add(e["event_id"])
-        key = (e["producer"], e["producer_epoch"])
-        if key in last_seq and e["seq"] <= last_seq[key]:
-            errors.append(f"line {i + 1}: seq {e['seq']} of {key[0]}/{key[1]} is not above {last_seq[key]}")
-        last_seq[key] = e["seq"]
-        if e["causation_id"] is not None and e["causation_id"] not in ids:
-            errors.append(f"line {i + 1}: causation_id {e['causation_id']} is not an earlier event")
-        if e["parent_span_id"] is not None and e["parent_span_id"] not in spans:
-            errors.append(f"line {i + 1}: parent_span_id {e['parent_span_id']} is no span in the stream")
-    return errors
-
-
-def main(argv):
-    if len(argv) != 2:
-        sys.exit(__doc__)
-    with open(argv[1], encoding="utf-8") as stream:
-        lines = [line for line in stream if line.strip()]
-    try:
-        events = [json.loads(line) for line in lines]
-    except ValueError as e:
-        sys.exit(f"not NDJSON: {e}")
-    errors = validate_stream(events)
-    for error in errors:
-        print(error)
-    print(f"{len(events)} events, {len(errors)} errors")
-    return 1 if errors else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv))
