@@ -1,29 +1,20 @@
 import type { KeyboardEvent, ReactNode } from 'react';
-import { DevMark } from './DevMark';
 import { MicroLabel } from './game/Marks';
 import { InfoTip } from './InfoTip';
 import styles from './SecHead.module.css';
 
-/** 分组标题：黄竖条、标题、[n] 计数，有语义时一个方形状态点，其后一条通栏细线，右端操作、微型英文和一段刻线收尾。要折叠时用 Fold 的 head 变体。 */
+/** 分组标题：黄竖条、标题、[n] 计数，其后一条通栏细线，右端操作、微型英文和一段刻线收尾。要折叠时用 Fold 的 head 变体。 */
 export interface SecHeadProps {
   /** 标题 */
   title: string;
-  /** 标题前的图标位（一个 Icon 或自画的小图） */
-  lead?: ReactNode;
   /** 编号，例如 01（装饰，读屏跳过） */
   no?: string;
   /** 计数 */
   count?: number | string;
-  /** 计数的写法：bracket 带方括号 [n]（默认），plain 只写数 */
-  countStyle?: 'bracket' | 'plain';
   /** 标题后紧跟的 ⓘ 说明（InfoTip 只收文字） */
   info?: string;
-  /** 开发者项：标题旁一个 DEV 标 */
-  dev?: boolean;
   /** 字色：white 白字（默认），yellow 黄字（设置页分组），ink 纸面上的墨色 */
   hue?: 'yellow' | 'white' | 'ink';
-  /** 状态点的语义色，默认 none（不画点） */
-  tone?: 'waiting' | 'running' | 'failed' | 'ok' | 'none';
   /** 右侧操作 */
   right?: ReactNode;
   /** 右端的微型英文（装饰，读屏跳过） */
@@ -47,7 +38,7 @@ interface SecHeadFold {
   onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
-export function SecHead({ title, lead, no, count, countStyle = 'bracket', info, dev, hue = 'white', tone = 'none', right, micro, variant = 'band', rule = true, fold }: SecHeadProps) {
+export function SecHead({ title, no, count, info, hue = 'white', right, micro, variant = 'band', rule = true, fold }: SecHeadProps) {
   const pre = (
     <>
       <i className={styles.bar} aria-hidden="true" />
@@ -56,11 +47,9 @@ export function SecHead({ title, lead, no, count, countStyle = 'bracket', info, 
           {no}
         </span>
       )}
-      {tone !== 'none' && <span className={styles.dot} data-dot={tone} />}
-      {lead != null && <span className={styles.lead}>{lead}</span>}
     </>
   );
-  const bracket = countStyle === 'bracket' && variant !== 'panel';
+  const bracket = variant !== 'panel';
   const counter = count != null && (
     <span className={styles.count}>
       {bracket && <span aria-hidden="true">[</span>}
@@ -69,16 +58,14 @@ export function SecHead({ title, lead, no, count, countStyle = 'bracket', info, 
     </span>
   );
   const tip = info != null && <InfoTip>{info}</InfoTip>;
-  const devMark = dev && <DevMark />;
   return (
-    <div className={styles.head} data-stub="SecHead" data-hue={hue} data-tone={tone} data-variant={variant} data-fold={fold ? '' : undefined} data-rule={rule ? undefined : 'off'}>
+    <div className={styles.head} data-stub="SecHead" data-hue={hue} data-variant={variant} data-fold={fold ? '' : undefined} data-rule={rule ? undefined : 'off'}>
       {fold ? (
         <h3 className={styles.title}>
           <button type="button" className={styles.toggle} aria-expanded={fold.open} aria-controls={fold.open ? fold.bodyId : undefined} onClick={fold.onToggle} onKeyDown={fold.onKeyDown}>
             {fold.chev}
             {pre}
             <span>{title}</span>
-            {devMark}
             {counter}
             {fold.summary != null && (
               // The summary may hold markup (a time in .num); its tooltip is its text.
@@ -95,7 +82,6 @@ export function SecHead({ title, lead, no, count, countStyle = 'bracket', info, 
           {pre}
           <h3 className={styles.title}>{title}</h3>
           {tip}
-          {devMark}
           {counter}
         </>
       )}

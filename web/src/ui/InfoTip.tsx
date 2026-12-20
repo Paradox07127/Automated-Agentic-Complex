@@ -16,8 +16,6 @@ export interface InfoTipProps {
   children: string;
   /** ⓘ 的读屏名称，默认「说明」 */
   label?: string;
-  /** 初始就显示（截图用） */
-  defaultOpen?: boolean;
 }
 
 const TIP_MAX = 275;
@@ -45,9 +43,9 @@ export function useTipPlace(anchor: RefObject<HTMLElement | null>, tip: RefObjec
   return place;
 }
 
-export function InfoTip({ children, label, defaultOpen = false }: InfoTipProps) {
+export function InfoTip({ children, label }: InfoTipProps) {
   const { t } = useTranslation('ui');
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const tip = useRef<HTMLSpanElement>(null);
   const tipId = useId();

@@ -63,7 +63,8 @@ describe('Menu', () => {
   ];
 
   it('does not run disabled items and shows why', () => {
-    render(<Menu label="管理" items={items} open />);
+    render(<Menu label="管理" items={items} />);
+    fireEvent.click(screen.getByRole('button', { name: /管理/ }));
     const item = screen.getByRole('menuitem', { name: /归档/ });
     expect(item.getAttribute('aria-disabled')).toBe('true');
     expect(item.textContent).toContain('先停止任务');

@@ -34,8 +34,6 @@ export interface NumberFieldProps {
   freeInput?: boolean;
   /** 值还没读到：照旧步进器写 min */
   unread?: boolean;
-  /** 高 32 / 24，默认 md */
-  size?: 'md' | 'sm';
   /** 打开时聚焦输入（「自定义」刚选中时） */
   autoFocus?: boolean;
   /** 禁用 */
@@ -46,9 +44,10 @@ export interface NumberFieldProps {
   onChange?: (value: number | null) => void;
 }
 
-const tidy = (v: number) => Number(v.toFixed(6));
+/** Drops float noise such as 0.30000000000000004. */
+export const tidy = (v: number) => Number(v.toFixed(6));
 
-export function NumberField({ label, value, min = -Infinity, max = Infinity, step = 1, int, nullable, prefix, unit, format, snap, freeInput, unread, size = 'md', autoFocus, disabled, disabledReason, onChange }: NumberFieldProps) {
+export function NumberField({ label, value, min = -Infinity, max = Infinity, step = 1, int, nullable, prefix, unit, format, snap, freeInput, unread, autoFocus, disabled, disabledReason, onChange }: NumberFieldProps) {
   const { t } = useTranslation('ui');
   const [shown, set] = useControlled(value == null && unread ? min : value, onChange);
   const [draft, setDraft] = useState<string | null>(null);
@@ -95,11 +94,10 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
   const atMin = shown != null && shown <= min;
   const atMax = shown != null && shown >= max;
   return (
-    <span className={styles.num} data-stub="NumberField" data-size={size}>
+    <span className={styles.num} data-stub="NumberField">
       <Field
         label={label}
         value={text}
-        size={size}
         role="spinbutton"
         inputMode={int ? 'numeric' : 'decimal'}
         autoComplete="off"

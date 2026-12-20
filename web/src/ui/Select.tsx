@@ -29,16 +29,15 @@ export interface SelectProps {
   width?: number;
   /** light 浅色胶囊（默认）；dark 深色小胶囊（顶栏上的图名，.mg-gname）：28 高、#2c2c2c 底、浅灰细描边、14 px 白字、小三角 */
   look?: 'light' | 'dark';
-  /** md 27 高（默认）；xs 22 高、12 px 字、按字宽 96–150（窄行 .fc-dd；SRowCompactScope 里默认） */
-  size?: 'md' | 'xs';
   /** 选择 */
   onChange?: (value: string) => void;
 }
 
-export function Select({ value, options, label, prefix, open: forced, disabled, width, look = 'light', size: asked, onChange }: SelectProps) {
+export function Select({ value, options, label, prefix, open: forced, disabled, width, look = 'light', onChange }: SelectProps) {
   const { t } = useTranslation('ui');
   const compact = useCompact();
-  const size = asked ?? (compact ? 'xs' : 'md');
+  // md 27 high; in an SRowCompactScope xs: 22 high, 12 px text, as wide as its words within 96–150 (.fc-dd).
+  const size = compact ? 'xs' : 'md';
   const [current, setCurrent] = useControlled(value, onChange);
   const [openState, setOpen] = useState(false);
   const open = !!forced || openState;
@@ -85,7 +84,6 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
   }, [active]);
 
   const show = () => {
-    if (disabled) return;
     setActive(selIndex);
     setOpen(true);
   };
@@ -95,7 +93,7 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
   };
   const choose = (i: number) => {
     const o = options[i];
-    if (!o || disabled) return;
+    if (!o) return;
     setCurrent(o.value);
     close(true);
   };

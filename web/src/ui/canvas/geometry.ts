@@ -46,7 +46,7 @@ export interface CanvasNodeBox extends CanvasRect {
 }
 
 /** A wire between `node`, `node:port` or join ids. */
-export interface CanvasWireEnds {
+interface CanvasWireEnds {
   from: string;
   to: string;
 }
@@ -60,7 +60,7 @@ export interface CanvasJoinEnds {
   dx?: number;
 }
 
-export interface CanvasGroupMembers {
+interface CanvasGroupMembers {
   id: string;
   members: string[];
 }
@@ -74,7 +74,7 @@ const DEFAULT_PORTS: { in: CanvasPort[]; out: CanvasPort[] } = { in: [{ id: 'in'
 export const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
 
 /** Node id of an end `node:port`. */
-export const nodeOf = (end: string) => end.split(':')[0] ?? end;
+const nodeOf = (end: string) => end.split(':')[0] ?? end;
 
 export const portsOf = (box: CanvasNodeBox) => ({ in: box.ports ? (box.ports.in ?? []) : DEFAULT_PORTS.in, out: box.ports ? (box.ports.out ?? []) : DEFAULT_PORTS.out });
 
@@ -203,6 +203,9 @@ export interface CanvasLayout {
   frames: Map<string, CanvasRect>;
 }
 
+/** Whether the node of `end`, or the join `end`, is lit. */
+const isLit = (nodes: ReadonlyMap<string, CanvasNodeBox>, joins: ReadonlyMap<string, { lit: boolean }>, end: string) => nodes.get(nodeOf(end))?.state === 'lit' || joins.get(end)?.lit === true;
+
 interface Resolved {
   nodes: Map<string, CanvasNodeBox>;
   boxes: Map<string, CanvasRect>;
@@ -214,13 +217,12 @@ export function resolve(nodes: CanvasNodeBox[], joins: CanvasJoinEnds[] = []): R
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const boxes = new Map<string, CanvasRect>(nodes.map((n) => [n.id, { x: n.x, y: n.y, w: n.w, h: n.h }]));
   const out = new Map<string, { at: CanvasPoint; lit: boolean }>();
-  const lit = (id: string) => byId.get(id)?.state === 'lit' || out.get(id)?.lit === true;
   for (const j of joins) {
     const pick = (ids: string[]) => ids.flatMap((e) => boxes.get(nodeOf(e)) ?? []);
     const outs = pick(j.outs);
     if (outs.length === 0) continue;
     const at = joinPoint(pick(j.ins), outs, j.dx);
-    out.set(j.id, { at, lit: j.ins.some((e) => lit(nodeOf(e))) });
+    out.set(j.id, { at, lit: j.ins.some((e) => isLit(byId, out, e)) });
     boxes.set(j.id, { x: at.x - JOIN_HALF, y: at.y - JOIN_HALF, w: JOIN_HALF * 2, h: JOIN_HALF * 2 });
   }
   return { nodes: byId, boxes, joins: out };
@@ -250,10 +252,9 @@ export interface CanvasWireSpec extends CanvasWireEnds {
 type ListedWire = CanvasWireEnds & Pick<CanvasWireGeom, 'state' | 'tone' | 'label'>;
 
 /** Every wire the canvas draws: each join's in and out wires (lit when their source is), then `wires`. */
-export function wireList(joins: CanvasJoinEnds[], wires: CanvasWireSpec[], r: Resolved): ListedWire[] {
-  const lit = (end: string) => r.nodes.get(nodeOf(end))?.state === 'lit' || r.joins.get(end)?.lit === true;
+function wireList(joins: CanvasJoinEnds[], wires: CanvasWireSpec[], r: Resolved): ListedWire[] {
   const fromJoins = joins.flatMap((j) => [
-    ...j.ins.map((from) => ({ from, to: j.id, state: lit(from) ? ('lit' as const) : ('off' as const) })),
+    ...j.ins.map((from) => ({ from, to: j.id, state: isLit(r.nodes, r.joins, from) ? ('lit' as const) : ('off' as const) })),
     ...j.outs.map((to) => ({ from: j.id, to, state: r.joins.get(j.id)?.lit ? ('lit' as const) : ('off' as const) })),
   ]);
   return [...fromJoins, ...wires.map((w) => ({ from: w.from, to: w.to, state: w.state ?? 'off', tone: w.tone, label: w.label }))];

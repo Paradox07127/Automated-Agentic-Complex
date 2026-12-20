@@ -36,8 +36,8 @@ export interface FoldProps {
   right?: ReactNode;
   /** head：分组标题（SecHead 的样子）当折叠头 */
   variant?: 'row' | 'head';
-  /** head 变体：编号、字色、状态点、右端微型英文 */
-  head?: Pick<SecHeadProps, 'no' | 'hue' | 'tone' | 'micro'>;
+  /** head 变体：编号 */
+  head?: Pick<SecHeadProps, 'no'>;
   /** 展开后的内容 */
   children: ReactNode;
 }
@@ -49,27 +49,14 @@ const KEY = 'ef.fold:';
 /** The page a fold belongs to: the hash route (main window) or the document (desktop surfaces). */
 const pageKey = () => (location.hash.replace(/^#/, '').split('?')[0] || location.pathname) + ':';
 
-function recall(id: string): boolean | undefined {
-  try {
-    const v = sessionStorage.getItem(KEY + pageKey() + id);
-    return v == null ? undefined : v === '1';
-  } catch {
-    return undefined;
-  }
-}
-
-function remember(id: string, open: boolean) {
-  try {
-    sessionStorage.setItem(KEY + pageKey() + id, open ? '1' : '0');
-  } catch {
-    // Storage refused (private mode, quota): the fold still toggles, it just is not remembered.
-  }
-}
-
 export function Fold({ id, label, count, info, open: given, onToggle, rule = true, summary, defaultOpen = false, autoOpen = false, rows, right, variant = 'row', head, children }: FoldProps) {
   const controlled = given !== undefined;
   const compact = useCompact();
-  const [own, setOpen] = useState(() => !controlled && (autoOpen || ((id ? recall(id) : undefined) ?? defaultOpen)));
+  const [own, setOpen] = useState(() => {
+    if (controlled) return false;
+    const kept = id ? sessionStorage.getItem(KEY + pageKey() + id) : null;
+    return autoOpen || (kept == null ? defaultOpen : kept === '1');
+  });
   const open = controlled ? given : own;
   const [wasAuto, setWasAuto] = useState(autoOpen);
   if (wasAuto !== autoOpen) {
@@ -81,7 +68,7 @@ export function Fold({ id, label, count, info, open: given, onToggle, rule = tru
   const set = (next: boolean) => {
     if (next === open) return;
     if (!controlled) {
-      if (id) remember(id, next);
+      if (id) sessionStorage.setItem(KEY + pageKey() + id, next ? '1' : '0');
       setOpen(next);
     }
     onToggle?.(next);

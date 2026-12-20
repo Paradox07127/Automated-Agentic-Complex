@@ -1,7 +1,7 @@
 import { useId, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from 'react';
 import styles from './Row.module.css';
 
-/** 列表行 = 任务行：暗底板右端半圆，左 4 px 类别条常显（none 只在指向时出现），外部会话用虚线框；选中加浅色带与类别色斜纹，带子从右向左展开，左缘一道类别色光条外溢。右端可放追踪标 ◎。 */
+/** 列表行 = 任务行：暗底板右端半圆，左 4 px 类别条常显（none 只在指向时出现）；选中加浅色带与类别色斜纹，带子从右向左展开，左缘一道类别色光条外溢。右端可放追踪标 ◎。 */
 export interface RowProps {
   /** 标题 */
   title: ReactNode;
@@ -9,8 +9,8 @@ export interface RowProps {
   sub?: ReactNode;
   /** 左侧 40 px 图标位（任务类别图标），右边一道细竖线 */
   icon?: ReactNode;
-  /** 左类别条：角色任务 / 智能体会话 / 外部会话（虚线框）；按状态：yours 黄（等你处理）、doing 蓝（她在做）、timed 绿（定时）；imported 洋红（导入的、自有的） */
-  category?: 'mission' | 'neutral' | 'ext' | 'none' | 'yours' | 'doing' | 'timed' | 'imported';
+  /** 左类别条：角色任务 / 智能体会话；按状态：yours 黄（等你处理）、doing 蓝（她在做）、timed 绿（定时） */
+  category?: 'mission' | 'neutral' | 'none' | 'yours' | 'doing' | 'timed';
   /** 「需要你」：类别条换成等你橙 */
   attention?: boolean;
   /** 高 56 / 40，默认 task */

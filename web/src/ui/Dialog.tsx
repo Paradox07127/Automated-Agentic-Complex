@@ -33,26 +33,23 @@ function tabStops(panel: HTMLElement): HTMLElement[] {
 
 // WebKit does not focus a clicked button, so activeElement at open time can be <body>; remember the pressed control instead.
 let lastPressed: HTMLElement | null = null;
-if (typeof document !== 'undefined') {
-  document.addEventListener(
-    'pointerdown',
-    (e) => {
-      lastPressed = e.target instanceof Element ? e.target.closest<HTMLElement>(`${FOCUSABLE}, [role="switch"]`) : null;
-    },
-    true,
-  );
-}
+document.addEventListener(
+  'pointerdown',
+  (e) => {
+    lastPressed = e.target instanceof Element ? e.target.closest<HTMLElement>(`${FOCUSABLE}, [role="switch"]`) : null;
+  },
+  true,
+);
 
 // Open overlays, newest last; only the last one answers Esc.
 const openStack: object[] = [];
 
 /**
- * Shared by Dialog, Sheet and the pages' own overlays: focuses `initial`'s pick, else the first control outside `[data-part="head"]` and InfoTips, on
+ * Shared by Dialog, Sheet and the pages' own overlays: focuses the first control outside `[data-part="head"]` and InfoTips, on
  * mount, closes on Esc (only the topmost overlay, unless a child already handled it), returns focus on unmount. The returned handler
  * keeps Tab inside `panel`.
  */
-export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (() => void) | undefined,
-  initial?: (panel: HTMLElement) => HTMLElement | null) {
+export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (() => void) | undefined) {
   const latest = useRef(onClose);
   latest.current = onClose;
 
@@ -60,7 +57,7 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
     const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     const prev = active ?? lastPressed;
     const el = panel.current;
-    const first = el && (initial?.(el) ?? tabStops(el).find((n) => !n.closest('[data-part="head"], [data-stub="InfoTip"]')));
+    const first = el && tabStops(el).find((n) => !n.closest('[data-part="head"], [data-stub="InfoTip"]'));
     (first ?? el)?.focus({ preventScroll: true });
     const self = {};
     openStack.push(self);
@@ -92,7 +89,7 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
     const direction = e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
     const active = document.activeElement;
     const next = active && list.find((control) => active.compareDocumentPosition(control) & direction);
-    (next ?? list[0])?.focus({ preventScroll: true });
+    (next ?? list[0]!).focus({ preventScroll: true });
   };
 }
 

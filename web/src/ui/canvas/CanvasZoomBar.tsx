@@ -1,5 +1,4 @@
 import { useTranslation } from 'react-i18next';
-import i18n from '../../i18n';
 import styles from './CanvasZoomBar.module.css';
 
 /**
@@ -16,7 +15,7 @@ export interface CanvasZoomBarProps {
 }
 
 export function CanvasZoomBar({ look = 'tree', zoom, onZoom, onArrange, onFit }: CanvasZoomBarProps) {
-  const { t } = useTranslation('ui', { i18n });
+  const { t } = useTranslation('ui');
   const pct = `${Math.round(zoom * 100)}%`;
   if (look === 'editor')
     return (

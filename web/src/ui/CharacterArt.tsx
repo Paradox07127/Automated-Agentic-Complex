@@ -1,14 +1,10 @@
 import { useState, type CSSProperties } from 'react';
 import styles from './CharacterArt.module.css';
 
-/** Inside the app, or a local preview built with `VITE_EF_ART=1` and `/art` mounted; a plain browser has no art, and a 404 would log a console error. */
-function artEnabled(): boolean {
-  return typeof window !== 'undefined' && (window.agenticComplex != null || import.meta.env.VITE_EF_ART === '1');
-}
-
 /** Page CSS shows its common/ decorations only under html[data-art]; an app built without art never gets it. */
 function markArt(): void {
-  if (!artEnabled()) return;
+  // Inside the app, or a local preview built with `VITE_EF_ART=1` and `/art` mounted; a plain browser has no art, and a 404 would log a console error.
+  if (window.agenticComplex == null && import.meta.env.VITE_EF_ART !== '1') return;
   const probe = new Image();
   probe.onload = () => {
     document.documentElement.dataset.art = '';

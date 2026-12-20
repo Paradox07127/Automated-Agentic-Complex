@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import { CompactCtx, useCompact } from './compact';
-import { EffectTag } from './EffectTag';
 import { InfoTip } from './InfoTip';
 import styles from './SRow.module.css';
 
@@ -15,8 +14,6 @@ export interface SRowProps {
   title: string;
   /** 常显的一行副标题，在 SRowFootScope 里也留在行里 */
   subtitle?: ReactNode;
-  /** 副标题的语义色（只换字色，行高不变） */
-  subtitleTone?: 'warn' | 'danger' | undefined;
   /** 说明，只显示 1 行，超出省略 */
   desc?: ReactNode;
   /** 说明的语义色 */
@@ -27,10 +24,6 @@ export interface SRowProps {
   marks?: ReactNode;
   /** 右列控件 */
   control: ReactNode;
-  /** 生效方式，非 now 时显示生效标签 */
-  effect?: 'now' | 'backend' | 'character';
-  /** 已保存、未生效（⟳ 待应用） */
-  pending?: boolean;
   /** 上一行的子行，缩进 */
   indent?: boolean | undefined;
   /** 标题和控件顶端对齐，给说明里放列表的行 */
@@ -117,7 +110,7 @@ export function SRowFoot() {
   );
 }
 
-export function SRow({ id, title, subtitle, subtitleTone, desc, descTone, tip, marks, control, effect = 'now', pending, indent, tall, wrap, tone, selected, disabled, disabledReason, className, children, ...data }: SRowProps) {
+export function SRow({ id, title, subtitle, desc, descTone, tip, marks, control, indent, tall, wrap, tone, selected, disabled, disabledReason, className, children, ...data }: SRowProps) {
   const scope = useContext(ReportCtx);
   const compact = useCompact();
   // A row marked data-keep-description keeps it in the row rather than in the foot line; a tone can come with a switch flip, so it does not.
@@ -160,8 +153,6 @@ export function SRow({ id, title, subtitle, subtitleTone, desc, descTone, tip, m
       title={disabled ? disabledReason : undefined}
       className={className ? `${styles.row} ${className}` : styles.row}
       data-stub="SRow"
-      data-effect={effect === 'now' ? undefined : effect}
-      data-pending={pending || undefined}
       {...data}
       data-sub={indent || undefined}
       data-tall={tall || undefined}
@@ -180,11 +171,10 @@ export function SRow({ id, title, subtitle, subtitleTone, desc, descTone, tip, m
             {title}
           </span>
           {tip && <InfoTip>{tip}</InfoTip>}
-          {effect !== 'now' && <EffectTag target={effect} pending={pending} />}
           {marks}
         </div>
         {subtitle != null && (
-          <div className={styles.st} data-tone={subtitleTone} title={typeof subtitle === 'string' ? subtitle : undefined}>
+          <div className={styles.st} title={typeof subtitle === 'string' ? subtitle : undefined}>
             {subtitle}
           </div>
         )}

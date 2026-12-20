@@ -28,21 +28,11 @@
   font-size: var(--ef-fs-caption);
 }
 
-.kbd[data-hud] {
-  --bg: var(--ef-hud-row);
-}
-
 /* On paper (the palette's foot): a light key, dark letters, a grey edge. */
 .kbd[data-paper] {
   --bg: var(--ef-kit-key-paper);
   border-color: var(--ef-kit-key-paper-rim);
   color: var(--ef-kit-key-paper-ink);
-}
-
-.kbd[data-size='lg'] {
-  min-width: 22px;
-  height: 20px;
-  padding: 0 var(--ef-sp-6);
 }
 
 /* Inside a disabled control: the letters dimmed, no opacity on the cap. */

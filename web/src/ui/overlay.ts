@@ -10,7 +10,7 @@ const OVERLAY = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [ro
 
 /** Whether keys sent to `t` are typed into a field. */
 export function isTyping(t: EventTarget | null): boolean {
-  return t instanceof Element && (t.closest(FIELD) != null || (t as HTMLElement).isContentEditable === true);
+  return t instanceof Element && t.closest(FIELD) != null;
 }
 
 /** Whether a dialog, sheet, menu or dropdown list is open; it owns the keys meanwhile. The copy left playing an exit does not count. */

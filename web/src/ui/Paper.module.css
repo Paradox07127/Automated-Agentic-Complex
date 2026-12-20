@@ -9,8 +9,3 @@
   background: var(--ef-raised);
   color: var(--ef-raised-fg);
 }
-
-/* Red tape only for a decision that deletes. */
-.paper[data-priority='0'] {
-  --tape-hi: var(--ef-danger-vivid);
-}

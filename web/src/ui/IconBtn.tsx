@@ -19,8 +19,6 @@ export interface IconBtnProps {
   tone?: 'dark' | 'light';
   /** 切换类按钮的按下态 */
   pressed?: boolean;
-  /** 快捷键（如 '⌘,'）：写在 tooltip 的名称后面，也写进 aria-keyshortcuts */
-  shortcut?: string;
   /** 打开菜单或面板的按钮：展开时写 aria-expanded，样子同 Btn 的按下态 */
   expanded?: boolean;
   /** 禁用 */
@@ -36,11 +34,7 @@ export interface IconBtnProps {
   ref?: Ref<HTMLButtonElement>;
 }
 
-const KEY_NAME: Record<string, string> = { '⌘': 'Meta', '⌃': 'Control', '⌥': 'Alt', '⇧': 'Shift' };
-/** '⌘,' → 'Meta+,', 'Ctrl+,' → 'Control+,'. */
-const ariaKeys = (s: string) => (s.includes('+') ? s.replace(/^Ctrl\b/, 'Control') : [...s].map((c) => KEY_NAME[c] ?? c).join('+'));
-
-export function IconBtn({ icon, label, size = 'md', shape, tone, pressed, shortcut, expanded, disabled, disabledReason, onClick, ref, ...aria }: IconBtnProps) {
+export function IconBtn({ icon, label, size = 'md', shape, tone, pressed, expanded, disabled, disabledReason, onClick, ref, ...aria }: IconBtnProps) {
   const [tip, setTip] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const tipEl = useRef<HTMLSpanElement>(null);
@@ -68,8 +62,7 @@ export function IconBtn({ icon, label, size = 'md', shape, tone, pressed, shortc
         data-tone={tone}
         aria-label={label}
         {...aria}
-        title={why ? undefined : shortcut ? `${label} ${shortcut}` : label}
-        aria-keyshortcuts={shortcut && ariaKeys(shortcut)}
+        title={why ? undefined : label}
         aria-pressed={pressed}
         aria-expanded={expanded}
         aria-disabled={why ? true : undefined}

@@ -78,7 +78,7 @@ export function Table({ label, head, children, selected = null, onSelect, onOpen
 
   return (
     <div className={styles.wrap} data-stub="Table" data-scroll={maxHeight ? '' : undefined} style={maxHeight ? { maxHeight } : undefined}>
-      <RowCtx.Provider value={{ selected: current, tabStop, select: (id) => select(id) }}>
+      <RowCtx.Provider value={{ selected: current, tabStop, select }}>
         <table className={styles.table} role="grid" aria-label={label}>
           {head}
           <tbody onKeyDown={onKeyDown}>{children}</tbody>

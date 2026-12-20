@@ -1,6 +1,7 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TypeIn } from './fieldParts';
+import { tidy } from './NumberField';
 import styles from './OrbitPad.module.css';
 
 /** 方向球的一根轴：连续取值（min–max，按 step），或给了 stops 时只取这些值。 */
@@ -37,12 +38,17 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 /** The index of the stop nearest to `v`. */
 const nearest = (stops: readonly number[], v: number) => stops.reduce((best, s, k) => (Math.abs(s - v) < Math.abs(stops[best]! - v) ? k : best), 0);
 
+/** `v` kept in range: with stops, the nearest stop. */
+function snap(a: OrbitAxis, v: number): number {
+  const c = clamp(v, a.min, a.max);
+  return a.stops?.length ? a.stops[nearest(a.stops, c)]! : tidy(c);
+}
+
 /** The axis value nearest to `t` in −1…1. */
 function valueAt(a: OrbitAxis, t: number): number {
   const raw = a.min + ((clamp(t, -1, 1) + 1) / 2) * (a.max - a.min);
-  if (a.stops?.length) return a.stops[nearest(a.stops, raw)]!;
   const step = a.step ?? 1;
-  return Number(clamp(a.min + Math.round((raw - a.min) / step) * step, a.min, a.max).toFixed(6));
+  return snap(a, a.stops?.length ? raw : a.min + Math.round((raw - a.min) / step) * step);
 }
 
 const posOf = (a: OrbitAxis, v: number) => (a.max > a.min ? clamp(((v - a.min) / (a.max - a.min)) * 2 - 1, -1, 1) : 0);
@@ -54,8 +60,8 @@ function stepFrom(a: OrbitAxis, v: number, dir: number): number {
     return ahead.length ? (dir > 0 ? Math.min(...ahead) : Math.max(...ahead)) : v;
   }
   const step = a.step ?? 1;
-  const i = Number(((v - a.min) / step).toFixed(6));
-  return Number(clamp(a.min + (dir > 0 ? Math.floor(i) + 1 : Math.ceil(i) - 1) * step, a.min, a.max).toFixed(6));
+  const i = tidy((v - a.min) / step);
+  return tidy(clamp(a.min + (dir > 0 ? Math.floor(i) + 1 : Math.ceil(i) - 1) * step, a.min, a.max));
 }
 
 // The axes span a square; the disc shows it squeezed round (elliptical grid mapping) so each corner sits on the rim.
@@ -86,12 +92,8 @@ const text = (a: OrbitAxis, v: number) => a.format?.(v) ?? String(v);
 
 /** One axis's reading: a typed value is kept in range (with stops, the nearest stop). */
 function Reading({ a, v, disabled, onCommit }: { a: OrbitAxis; v: number; disabled?: boolean; onCommit: (v: number) => void }) {
-  const commit = (n: number) => {
-    const c = clamp(n, a.min, a.max);
-    onCommit(a.stops?.length ? a.stops[nearest(a.stops, c)]! : Number(c.toFixed(6)));
-  };
   return (
-    <TypeIn value={v} text={text(a, v)} label={a.label} min={a.min} max={a.max} disabled={disabled} className={styles.value} editClassName={styles.edit} onCommit={commit}>
+    <TypeIn value={v} text={text(a, v)} label={a.label} min={a.min} max={a.max} disabled={disabled} className={styles.value} editClassName={styles.edit} onCommit={(n) => onCommit(snap(a, n))}>
       {text(a, v)}
     </TypeIn>
   );
@@ -102,6 +104,8 @@ const KEYS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight:
 export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
   const { t } = useTranslation('ui');
   const disc = useRef<HTMLDivElement>(null);
+  // Measured once per drag: the disc does not move while dragged.
+  const box = useRef<DOMRect | null>(null);
   // The pair being dragged, then the pair asked last until its answer settles.
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const [held, setHeld] = useState<{ x: number; y: number } | null>(null);
@@ -120,15 +124,16 @@ export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
   };
 
   const read = (e: PointerEvent) => {
-    const box = disc.current!.getBoundingClientRect();
-    const r = box.width / 2;
-    const p = fromDisc((e.clientX - box.left - r) / r, -(e.clientY - box.top - r) / r);
+    const b = box.current!;
+    const r = b.width / 2;
+    const p = fromDisc((e.clientX - b.left - r) / r, -(e.clientY - b.top - r) / r);
     return { x: valueAt(x, p.x), y: valueAt(y, p.y) };
   };
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (disabled || e.button !== 0) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
+    box.current = disc.current!.getBoundingClientRect();
     setDrag(read(e));
   };
   const move = (e: PointerEvent) => drag && setDrag(read(e));

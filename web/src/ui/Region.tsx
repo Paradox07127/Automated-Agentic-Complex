@@ -16,8 +16,8 @@ export interface RegionProps<T> {
   what: string;
   /** 和正常态一样高：预计行数或像素高 */
   reserve?: { rows: number } | { height: number };
-  /** 加载时骨架的形状，随区块内容；默认按 reserve：给行数画行，给高度画整块 */
-  skel?: 'rows' | 'cards' | 'chart';
+  /** 加载时画卡片骨架；默认按 reserve：给行数画行，给高度画整块 */
+  skel?: 'cards';
   /** 判空，默认空数组算空 */
   isEmpty?: (data: T) => boolean;
   /** 空态：一行原因，最多一个动作；默认「还没有<what>」 */
@@ -46,32 +46,11 @@ function Retry({ onRetry }: { onRetry?: (() => void) | undefined }) {
   );
 }
 
-interface RegionFailProps {
-  /** 没读到的对象 */
-  what: string;
-  /** 原因 */
-  reason: string;
-  onRetry?: (() => void) | undefined;
-}
-
-/** 就地写的失败行「没有读到X：原因 · [重试]」：区块整体没数据时用它。 */
-function RegionFail({ what, reason, onRetry }: RegionFailProps) {
-  const { t } = useTranslation('ui');
-  return (
-    <p role="alert" className={styles.fail} data-region-fail="">
-      <span className={styles.sq} aria-hidden="true" />
-      <span>
-        {t('region.failed', { what, reason })}
-        <Retry onRetry={onRetry} />
-      </span>
-    </p>
-  );
-}
-
 export function Region<T>({ q, what, reserve, skel, isEmpty, empty, onRetry, children }: RegionProps<T>) {
   const { t } = useTranslation('ui');
   const v = useRegion(q, isEmpty);
-  const retry = onRetry ?? (q.refetch ? () => void q.refetch?.() : undefined);
+  const refetch = q.refetch;
+  const retry = onRetry ?? (refetch && (() => void refetch()));
   const atPage = usePageIssue(v.state === 'stale' ? { what, reason: v.reason, at: v.at, retry } : null);
   const bannerAt = useBannerAt(v.state === 'offline' ? null : v.reason);
   const minHeight = reservedPx(reserve);
@@ -87,7 +66,7 @@ export function Region<T>({ q, what, reserve, skel, isEmpty, empty, onRetry, chi
     case 'loading':
     case 'slow': {
       const rows = reserve && 'rows' in reserve ? reserve.rows : 0;
-      const px = reservedPx(reserve) ?? 0;
+      const px = minHeight ?? 0;
       const shape = skel ?? (rows > 0 ? 'rows' : 'block');
       // Rows and cards fill the reserved height when only a height is given.
       const n = rows || (shape === 'cards' ? 2 : Math.max(2, Math.floor((px - 16) / ROW_PX)));
@@ -105,7 +84,16 @@ export function Region<T>({ q, what, reserve, skel, isEmpty, empty, onRetry, chi
       );
     }
     case 'failed':
-      return box(<RegionFail what={what} reason={v.reason} onRetry={retry} />);
+      // Nothing to show: the failure line「没有读到X：原因 · [重试]」in place.
+      return box(
+        <p role="alert" className={styles.fail} data-region-fail="">
+          <span className={styles.sq} aria-hidden="true" />
+          <span>
+            {t('region.failed', { what, reason: v.reason })}
+            <Retry onRetry={retry} />
+          </span>
+        </p>,
+      );
     case 'empty':
       return (
         <div className={styles.region} data-stub="Region" data-state="empty">

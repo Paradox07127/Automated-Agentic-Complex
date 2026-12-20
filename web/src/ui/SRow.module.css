@@ -177,15 +177,6 @@
   margin-top: calc(-1 * var(--ef-sp-1));
 }
 
-/* Only the colour changes with the tone, so a switch that turns the warning on or off leaves the row's height alone. */
-.st[data-tone='warn'] {
-  color: var(--ef-warn-text);
-}
-
-.st[data-tone='danger'] {
-  color: var(--ef-danger-text);
-}
-
 /* Selected, or pointed at inside a foot scope (.g-row.sel): a yellow 1 px frame in place of the rim. */
 .row[data-sel],
 .row[data-foot]:hover {

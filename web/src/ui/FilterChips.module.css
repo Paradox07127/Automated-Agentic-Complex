@@ -48,16 +48,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.mod {
-  display: inline-flex;
-  flex: none;
-}
-
-/* On the yellow fill the yellow mark turns to the fill's ink. */
-.chip:is(:hover, [aria-pressed='true']) .mod > * {
-  background: var(--ef-on-accent);
-}
-
 .chip:hover .count,
 .chip[aria-pressed='true'] .count {
   color: var(--ef-on-accent);

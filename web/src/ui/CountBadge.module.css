@@ -1,5 +1,4 @@
-/* Marks (board .g-numb / .g-cnt / .g-new / .g-dot): number is a red block, count a dark block for list counts, new the
-   yellow NEW tag (left point, square right), dot the orange diamond that only says "something new", breathing. */
+/* Marks (board .g-numb): number is a red block; square the red square number on graph nodes and cells. */
 .badge {
   display: inline-grid;
   flex: none;
@@ -14,106 +13,9 @@
   white-space: nowrap;
 }
 
-.badge:is([data-kind='square'], [data-kind='ink']) {
+.badge[data-kind='square'] {
   min-width: 16px;
   height: 16px;
   padding: 0 var(--ef-sp-4);
   font-size: var(--ef-fs-caption);
-}
-
-.badge[data-kind='ink'] {
-  background: var(--ef-on-accent);
-  color: var(--ef-accent);
-}
-
-.badge[data-kind='count'] {
-  display: inline-block;
-  min-width: 26px;
-  height: 20px;
-  padding: 0 var(--ef-sp-6);
-  background: var(--ef-kit-cnt);
-  color: var(--ef-kit-cnt-ink);
-  font-size: var(--ef-fs-text);
-  line-height: 20px;
-  text-align: right;
-}
-
-/* NEW: new_bg tinted yellow behind the words; drawn as a plain yellow tag without the sprites. */
-.badge[data-kind='new'] {
-  position: relative;
-  isolation: isolate;
-  display: inline-block;
-  width: 32px;
-  height: 16px;
-  padding: 0 0 0 var(--ef-sp-5);
-  background: none;
-  color: var(--ef-kit-new-ink);
-  font: var(--ef-fw-wide) var(--ef-fs-mark) / 16px var(--ef-font-num);
-  letter-spacing: 0.04em;
-  text-align: center;
-}
-
-.badge[data-kind='new']::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--ef-kit-new);
-  clip-path: polygon(6px 0, 100% 0, 100% 100%, 6px 100%, 0 50%);
-}
-
-:global(html[data-kit]) .badge[data-kind='new']::before {
-  inset: -1px;
-  clip-path: none;
-  -webkit-mask: url('/game-ui/kit/new_bg.png') center / 34px 18px no-repeat;
-  mask: url('/game-ui/kit/new_bg.png') center / 34px 18px no-repeat;
-}
-
-@keyframes dot-pulse {
-  50% {
-    filter: drop-shadow(0 0 6px var(--ef-kit-dot));
-  }
-}
-
-/* Dot: red_dot tinted orange with a breathing glow; a diamond without the sprites. */
-.dot {
-  position: relative;
-  display: inline-block;
-  flex: none;
-  width: 22px;
-  height: 22px;
-  filter: drop-shadow(0 0 3px var(--ef-kit-dot-glow));
-  animation: dot-pulse 1.6s ease-in-out infinite;
-}
-
-.dot::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 9px;
-  height: 9px;
-  border: 1.5px solid var(--ef-new-mark-edge);
-  background: var(--ef-kit-dot);
-  transform: translate(-50%, -50%) rotate(45deg);
-}
-
-:global(html[data-kit]) .dot {
-  background: var(--ef-kit-dot);
-  -webkit-mask: url('/game-ui/kit/red_dot.png') center / 26px 26px no-repeat;
-  mask: url('/game-ui/kit/red_dot.png') center / 26px 26px no-repeat;
-}
-
-:global(html[data-kit]) .dot::before {
-  content: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dot {
-    animation: none;
-  }
-}
-
-:global(.still) .dot {
-  animation: none;
 }

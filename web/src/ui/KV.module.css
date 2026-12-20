@@ -38,24 +38,11 @@
   padding-top: var(--ef-sp-4);
 }
 
-/* Two columns: the items fill the rows left to right. */
-.kv[data-columns='2'] {
-  grid-template-columns: repeat(2, minmax(64px, max-content) minmax(0, 1fr));
-}
-
-.kv[data-columns='2']:not([data-look='row']) .row:nth-child(2n) .key {
-  margin-left: var(--ef-sp-12);
-}
-
 /* Row look (.g-kv): a 34 px #424241 bar per item at 15 px, the key in light grey over a short barcode (deco_num03), the value
    at the right end: a text value in a 20 px capsule of 25 % white, a control as it is; ··· after it. Dark in both themes. */
 .kv[data-look='row'] {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--ef-sp-6);
-}
-
-.kv[data-look='row'][data-columns='2'] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .kv[data-look='row'] .row {

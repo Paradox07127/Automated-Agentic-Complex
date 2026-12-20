@@ -24,10 +24,6 @@
   --row-cat: var(--ef-mission-accent);
 }
 
-.row[data-category='ext'] {
-  --row-cat: var(--ef-line-strong);
-}
-
 .row[data-category='yours'] {
   --row-cat: var(--ef-accent);
 }
@@ -38,10 +34,6 @@
 
 .row[data-category='timed'] {
   --row-cat: var(--ef-g-mission-green);
-}
-
-.row[data-category='imported'] {
-  --row-cat: var(--ef-tri-magenta);
 }
 
 .row[data-attention] {
@@ -88,12 +80,6 @@
 
 :global([data-theme='light']) .row {
   --row-line: var(--ef-line);
-}
-
-/* External sessions run in the background: a dashed frame. */
-.row[data-category='ext'] {
-  outline: var(--ef-lw-hair) dashed var(--ef-line-strong);
-  outline-offset: -1px;
 }
 
 .row[data-height='compact'] {
@@ -156,7 +142,7 @@
   background-image: url('/game-ui/kit/bg_mission_select_blue.png');
 }
 
-:global(html[data-kit]) .row:is([data-category='ext'], [data-category='timed'], [data-category='imported'], [data-attention]) .lit {
+:global(html[data-kit]) .row:is([data-category='timed'], [data-attention]) .lit {
   background: var(--row-cat);
   -webkit-mask: url('/game-ui/kit/bg_mission_select_yellow.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/bg_mission_select_yellow.png') center / 100% 100% no-repeat;

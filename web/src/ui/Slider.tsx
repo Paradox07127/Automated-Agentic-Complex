@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react
 import { useTranslation } from 'react-i18next';
 import { useCompact } from './compact';
 import { TypeIn, type TypeInHandle } from './fieldParts';
+import { tidy } from './NumberField';
 import { useControlled } from './useControlled';
 import styles from './Slider.module.css';
 
@@ -28,21 +29,19 @@ export interface SliderProps {
   disabled?: boolean;
   /** 禁用时说明原因 */
   disabledReason?: string;
-  /** 槽的宽度 px，默认 190（SRowCompactScope 里 120） */
-  width?: number;
   /** 变更 */
   onChange?: (value: number) => void;
 }
 
 const frac = (v: number, min: number, max: number) => (max > min ? Math.min(1, Math.max(0, (v - min) / (max - min))) : 0);
-const tidy = (v: number) => Number(v.toFixed(6));
 /** Keys that move the value, in steps; Shift multiplies them by ten. */
 const MOVE: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 };
 
-export function Slider({ value, min, max, label, step = 1, defaultValue, unit, digits, disabled, disabledReason, width: asked, onChange }: SliderProps) {
+export function Slider({ value, min, max, label, step = 1, defaultValue, unit, digits, disabled, disabledReason, onChange }: SliderProps) {
   const { t } = useTranslation('ui');
   const compact = useCompact();
-  const width = asked ?? (compact ? 120 : undefined);
+  // The track is 190 px wide, 120 in an SRowCompactScope.
+  const width = compact ? 120 : undefined;
   const [current, setCurrent] = useControlled(value, onChange);
   const typeIn = useRef<TypeInHandle>(null);
   const range = useRef<HTMLInputElement>(null);
@@ -63,7 +62,7 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
     const el = range.current;
     if (!el) return;
     const wheel = (e: WheelEvent) => {
-      if (document.activeElement !== el || el.disabled || e.deltaY === 0) return;
+      if (document.activeElement !== el || e.deltaY === 0) return;
       e.preventDefault();
       latest.current(e.deltaY < 0 ? 1 : -1);
     };
@@ -72,7 +71,6 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
   }, []);
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (disabled) return;
     const move = MOVE[e.key];
     if (move !== undefined) {
       e.preventDefault();

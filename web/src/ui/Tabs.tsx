@@ -51,7 +51,7 @@ export interface TabsProps {
   onChange?: (id: string) => void;
 }
 
-export type TabStep = 'done' | 'todo' | 'mark' | 'skip';
+type TabStep = 'done' | 'todo' | 'mark' | 'skip';
 
 /** tabSelectOut: the tab just left folds its plate for this long. */
 const LEAVE_MS = 333;
@@ -59,7 +59,6 @@ const LEAVE_MS = 333;
 export function Tabs({ tabs, value, label, keys = true, loop = true, variant, onChange }: TabsProps) {
   const { t: tr } = useTranslation('ui');
   const [current, setCurrent] = useControlled(value, onChange);
-  const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const sel = tabs.findIndex((t) => t.id === current);
   const index = Math.max(0, sel);
   const root = useRef<HTMLDivElement>(null);
@@ -88,14 +87,10 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
     if (root.current?.contains(document.activeElement)) root.current.querySelector<HTMLElement>(`[data-tab="${current}"]`)?.focus();
   }, [current]);
 
-  const go = (i: number, focus: boolean) => {
+  const go = (i: number) => {
     const n = tabs.length;
     if (n === 0) return;
-    const j = (i + n) % n;
-    const t = tabs[j];
-    if (!t) return;
-    setCurrent(t.id);
-    if (focus) refs.current[j]?.focus();
+    setCurrent(tabs[(i + n) % n]!.id);
   };
 
   // Q / E switch tabs from anywhere on the page, except while typing or while an overlay is open.
@@ -112,7 +107,7 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
       const { index: at, go: to, loop: wrap, n } = latest.current;
       const next = at + (k === 'q' ? -1 : 1);
       if (!wrap && (next < 0 || next >= n)) return;
-      to(next, false);
+      to(next);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -122,7 +117,7 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
     const step: Record<string, number> = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 };
     if (!(e.key in step)) return;
     e.preventDefault();
-    go(step[e.key] ?? index, true);
+    go(step[e.key]!);
   };
 
   return (
@@ -134,9 +129,6 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
         return (
           <button
             key={t.id}
-            ref={(el) => {
-              refs.current[i] = el;
-            }}
             type="button"
             role="tab"
             className={styles.tab}
@@ -151,7 +143,7 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
             data-guide={t.guide}
             data-dormant={t.dormant ? '' : undefined}
             title={t.dormant ?? (cell ? t.label : undefined)}
-            onClick={() => go(i, false)}
+            onClick={() => go(i)}
           >
             {cell && (
               <>

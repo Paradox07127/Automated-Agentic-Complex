@@ -44,15 +44,22 @@ export function PageIssues({ offline = false, at, children }: PageIssuesProps) {
     });
   }, []);
   const ctx = useMemo(() => ({ offline, report }), [offline, report]);
-  const groups = new Map<string, PageIssue[]>();
-  for (const i of issues.values()) groups.set(i.reason, [...(groups.get(i.reason) ?? []), i]);
-  const bars = [...groups].map(([reason, list]) => {
-    const ats = list.flatMap((i) => (i.at != null ? [i.at] : []));
-    return { reason, list, staleAt: ats.length ? Math.min(...ats) : undefined };
-  });
-  const bannerAt = new Map<string | null, number>();
-  if (offline && at != null) bannerAt.set(null, at);
-  if (!offline) for (const b of bars) if (b.staleAt != null) bannerAt.set(b.reason, b.staleAt);
+  const { bars, bannerAt } = useMemo(() => {
+    const groups = new Map<string, PageIssue[]>();
+    for (const i of issues.values()) {
+      const list = groups.get(i.reason);
+      if (list) list.push(i);
+      else groups.set(i.reason, [i]);
+    }
+    const bars = [...groups].map(([reason, list]) => {
+      const ats = list.flatMap((i) => (i.at != null ? [i.at] : []));
+      return { reason, list, staleAt: ats.length ? Math.min(...ats) : undefined };
+    });
+    const bannerAt = new Map<string | null, number>();
+    if (offline && at != null) bannerAt.set(null, at);
+    if (!offline) for (const b of bars) if (b.staleAt != null) bannerAt.set(b.reason, b.staleAt);
+    return { bars, bannerAt };
+  }, [issues, offline, at]);
   return (
     <IssuesCtx.Provider value={ctx}>
       <BannerAtCtx.Provider value={bannerAt}>

@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import type { GameClip } from '../../design/gameClips.generated';
 import { animate, fxCalm } from './motion';
 
-export interface GameClipOptions {
+interface GameClipOptions {
   /** Play forward once mounted (entrances). */
   autoplay?: boolean;
 }
 
-export interface GameClipControls {
+interface GameClipControls {
   /** Forward from where the clip stands; resolves when it ends. */
   play(): Promise<void>;
   /** Backward to the first frame (hover out). */
@@ -22,7 +22,8 @@ export interface GameClipControls {
   readonly finished: Promise<void>;
 }
 
-function targets(root: Element, key: string): Element[] {
+/** The `[data-g="<key>"]` elements under root, root included. */
+export function targets(root: Element, key: string): Element[] {
   const sel = `[data-g="${key}"]`;
   return [...(root.matches(sel) ? [root] : []), ...root.querySelectorAll(sel)];
 }
@@ -44,7 +45,8 @@ export function delayClip(clip: GameClip, ms: number): GameClip {
   };
 }
 
-function keyframes(track: GameClip['tracks'][number]): Keyframe[] {
+/** A track's keyframes as Web Animations keyframes. */
+export function keyframes(track: GameClip['tracks'][number]): Keyframe[] {
   return track.keyframes.map((k) => ({ offset: k.offset, easing: k.easing, [track.property]: k.value }));
 }
 

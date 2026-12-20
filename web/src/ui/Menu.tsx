@@ -39,16 +39,12 @@ export interface MenuProps {
   items: MenuItem[];
   /** 用图标按钮触发 */
   icon?: IconName;
-  /** 强制展开（演示、截图） */
-  open?: boolean;
   /** 对齐，默认 left */
   align?: 'left' | 'right';
   /** 有非默认的筛选：触发键带黄色小块 */
   narrowed?: boolean;
   /** bar：顶栏页面名的深色扁平签（只给外壳顶栏用）；默认深色胶囊 Btn */
   look?: 'bar';
-  /** look="bar" 时画在名字前的图标 */
-  labelIcon?: IconName;
 }
 
 /** 已关闭's ⊗ (PowerState's ring cut twice round a ×) and the word, grey. */
@@ -178,10 +174,9 @@ function MenuList({
   );
 }
 
-export function Menu({ label, items, icon, open: forced, align = 'left', narrowed, look, labelIcon }: MenuProps) {
+export function Menu({ label, items, icon, align = 'left', narrowed, look }: MenuProps) {
   const { t } = useTranslation('ui');
-  const [openState, setOpen] = useState(false);
-  const open = !!forced || openState;
+  const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
@@ -197,8 +192,14 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
   }, [align]);
   const { inline, layer, ready, portal } = usePopupLayer(open, root, place);
 
+  const close = () => {
+    setOpen(false);
+    setFocusOn(null);
+    trigger.current?.focus();
+  };
+
   useEffect(() => {
-    if (!openState || forced) return;
+    if (!open) return;
     const away = (e: MouseEvent) => {
       const t = e.target as Node;
       if (root.current && !root.current.contains(t) && !pop.current?.contains(t)) setOpen(false);
@@ -209,9 +210,7 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
       if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopPropagation();
-      setOpen(false);
-      setFocusOn(null);
-      trigger.current?.focus();
+      close();
     };
     document.addEventListener('mousedown', away);
     document.addEventListener('keydown', esc, true);
@@ -219,19 +218,13 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
       document.removeEventListener('mousedown', away);
       document.removeEventListener('keydown', esc, true);
     };
-  }, [openState, forced]);
+  }, [open]);
 
   const show = (at: 'first' | 'last') => {
     setOpen(true);
     setFocusOn((at === 'first' ? actionable[0] : actionable[actionable.length - 1]) ?? null);
   };
-  const close = () => {
-    setOpen(false);
-    setFocusOn(null);
-    trigger.current?.focus();
-  };
-
-  const toggle = () => (openState ? close() : (setOpen(true), setFocusOn(null)));
+  const toggle = () => (open ? close() : (setOpen(true), setFocusOn(null)));
   const menuAria = { 'aria-haspopup': 'menu', 'aria-controls': open ? `${id}-menu` : undefined } as const;
 
   const picked = (it: MenuEntry) => {
@@ -250,11 +243,7 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
   };
 
   const onMenuKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-    } else if (e.key === 'Tab') {
+    if (e.key === 'Tab') {
       // The popup sits at the end of body: Tab goes on from the trigger, Shift+Tab lands on it.
       trigger.current?.focus();
       if (e.shiftKey) e.preventDefault();
@@ -269,7 +258,6 @@ export function Menu({ label, items, icon, open: forced, align = 'left', narrowe
         <IconBtn ref={trigger} icon={icon} label={narrowed ? t('menu.narrowedLabel', { label }) : label} size="sm" expanded={open} onClick={toggle} {...menuAria} />
       ) : look === 'bar' ? (
         <button ref={trigger} type="button" className={styles.trigger} aria-expanded={open} onClick={toggle} {...menuAria}>
-          {labelIcon && <Icon name={labelIcon} size={20} />}
           {label}
           {narrowed && <span className={styles.vh}>{t('menu.narrowed')}</span>}
           <Icon name="chevd" size={14} />

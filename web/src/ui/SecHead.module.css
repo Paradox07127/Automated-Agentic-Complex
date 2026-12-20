@@ -57,24 +57,6 @@
   mask: url('/game-ui/kit/deco_mission_end.png') right center / 42px 4px no-repeat;
 }
 
-/* State mark: a square in the state's shape, no hue. */
-.dot {
-  flex: none;
-  width: var(--ef-sp-8);
-  height: var(--ef-sp-8);
-  border: var(--ef-lw-hair) solid var(--ef-text-1);
-}
-
-.head[data-tone='waiting'] .dot,
-.head[data-tone='failed'] .dot {
-  border-color: var(--ef-accent);
-  background: var(--ef-accent);
-}
-
-.head[data-tone='ok'] .dot {
-  background: var(--ef-text-1);
-}
-
 .no {
   flex: none;
   color: var(--ef-text-2);
@@ -161,14 +143,6 @@
 
 .head[data-rule='off'] .right::before {
   content: none;
-}
-
-/* The icon slot right before the title. */
-.lead {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  color: var(--sec-ink);
 }
 
 /* Folding head (Fold variant="head"): the chevron, bar, title, count and summary are one button inside the heading. */

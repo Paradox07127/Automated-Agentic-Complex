@@ -3,7 +3,6 @@ import { isStill } from '../still';
 
 /** Jump to end states instead of animating: still screenshots, the reduce-motion switch, or the system setting. */
 export function fxCalm(): boolean {
-  if (typeof window === 'undefined') return true;
   const root = document.documentElement;
   return (
     isStill() ||
