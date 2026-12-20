@@ -34,6 +34,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'platform'))
 import fifo_lock  # noqa: E402
+from gate import load_suites, profile_suites, receipt_path, red_suites  # noqa: E402
 import gate_guard  # noqa: E402
 
 # Requests one gate run stacks: each red one in a batch costs about log2(BATCH) more gate runs to find.
@@ -75,7 +76,7 @@ def gate(worktree, log, only=None):
                 print(line, end='', flush=True)
                 lines.append(line.rstrip('\n'))
             code = run.wait()
-        receipt = next((line[len('receipt: '):] for line in reversed(lines) if line.startswith('receipt: ')), None)
+        receipt = receipt_path(lines)
         if not receipt or not Path(receipt).is_file():
             continue
         data = json.loads(Path(receipt).read_text(encoding='utf-8'))
@@ -86,7 +87,7 @@ def gate(worktree, log, only=None):
             continue
         if not only and (data.get('selection') or {}).get('base') != 'main':
             continue
-        red = [s['id'] for s in data.get('suites', []) if s.get('status') == 'FAIL']
+        red = red_suites(data)
         passed = code == 0 and lines[-1:] == ['GATE PASS'] and data.get('result') == 'PASS' and not red
         if passed and Path(receipt).resolve().parent != (worktree / '.local/gate-receipts/dev').resolve():
             raise GateError(f'LAND REFUSED: GATE PASS without a stored dev receipt for {head[:12]}; log {log}')
@@ -248,20 +249,6 @@ class Batch:
                     if base != mine else f'{request["branch"]} had no commits over main')
             self.settle(request, 0, out=f'LANDED {old[:12]}..{tip[:12]}\nlanded as {mine}\n{wait}\n')
 
-    def suites(self):
-        """Only dev members can be probed. Public dev may inherit and swap entries before private lanes join."""
-        ids = set()
-        for path in (self.stack / 'tools/qa/suites.json', self.stack / 'private/suites.json'):
-            if not path.is_file():
-                continue
-            profiles = json.loads(path.read_text(encoding='utf-8'))['profiles']
-            dev = profiles.get('dev', {})
-            phases = profiles[dev['from']]['phases'] if 'from' in dev else dev.get('phases', [])
-            swap = dev.get('swap', {})
-            for item in (item for phase in phases for lane in phase['lanes'] for item in lane):
-                ids.update(swap.get(sid, sid) for sid in (item['suites'] if isinstance(item, dict) else [item]))
-        return ids
-
     def gated(self, sha, step, only=None, *, probe=False):
         self.moved_to(sha)
         leader = self.queue / LEADER
@@ -280,7 +267,8 @@ class Batch:
                              f'{sha[:12]}; nothing merged; log {self.log}')
         if probe:
             # A later request may introduce a new suite. An empty --only would accidentally run --changed.
-            known = self.suites()
+            known = set(profile_suites(load_suites(self.stack / 'tools/qa/suites.json',
+                                                   self.stack / 'private/suites.json'), 'dev'))
             only = [sid for sid in only if sid in known]
         if probe and not only:
             result = True, [], None

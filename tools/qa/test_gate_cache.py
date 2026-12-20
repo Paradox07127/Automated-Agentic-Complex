@@ -21,7 +21,6 @@ def stub_suite(sid, **extra):
 
 
 SUITES = {
-    'schema': 'endfield-gate-suites/v1',
     'full_on': ['tools/qa/gate.py', 'tools/release/gate_receipt.py', 'tools/release/source_fingerprint.py',
                 'tools/platform/'],
     'no_suite': [],

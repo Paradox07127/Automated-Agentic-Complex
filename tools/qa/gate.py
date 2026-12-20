@@ -41,6 +41,7 @@ import contextlib
 import dataclasses
 import datetime
 import fnmatch
+import functools
 import hashlib
 import json
 import os
@@ -64,7 +65,6 @@ import gate_receipt
 import release
 import source_fingerprint
 
-SCHEMA = 'endfield-gate-suites/v1'
 SUITES_FILE = HERE / 'suites.json'
 PRIVATE_SUITES_FILE = RUNNER_ROOT / 'private/suites.json'
 HOST_RUNNER = 'private/remote/winhost.py'
@@ -214,17 +214,8 @@ def _count(output, word, pattern):
     return int(found.group(1)) if found else 0
 
 
-def _counted(suite, output, pattern):
-    passed, failed = _count(output, 'passed', pattern), _count(output, 'failed', pattern)
-    return dict(lines=[suite['line'].format(passed=passed, failed=failed)], tests=passed, failures=failed)
-
-
-def parse_vitest_count(suite, output, code, modules):
-    return _counted(suite, output, r'^ +Tests +[0-9]')
-
-
-def parse_playwright_count(suite, output, code, modules):
-    passed, failed = _count(output, 'passed', r'^ +[0-9]+ passed'), _count(output, 'failed', r'^ +[0-9]+ failed')
+def _counted(passed_pattern, failed_pattern, suite, output, code, modules):
+    passed, failed = _count(output, 'passed', passed_pattern), _count(output, 'failed', failed_pattern)
     return dict(lines=[suite['line'].format(passed=passed, failed=failed)], tests=passed, failures=failed)
 
 
@@ -245,8 +236,10 @@ def parse_remote(suite, output, code, modules):
 
 PARSERS = dict(exit=parse_exit, tail1=parse_tail1, last_passfail=parse_last_passfail,
                xctest_sum=parse_xctest_sum, checks=parse_checks,
-               unittest_modules=parse_unittest_modules, vitest_count=parse_vitest_count,
-               playwright_count=parse_playwright_count, host_link=parse_host_link, build=parse_build,
+               unittest_modules=parse_unittest_modules,
+               vitest_count=functools.partial(_counted, r'^ +Tests +[0-9]', r'^ +Tests +[0-9]'),
+               playwright_count=functools.partial(_counted, r'^ +[0-9]+ passed', r'^ +[0-9]+ failed'),
+               host_link=parse_host_link, build=parse_build,
                remote=parse_remote)
 # Parsers whose suites print NZ after a non-zero exit.
 NZ_PARSERS = {'tail1', 'last_passfail', 'xctest_sum', 'host_link'}
@@ -258,8 +251,6 @@ def suites_files():
 
 def load_suites(path=SUITES_FILE, private=PRIVATE_SUITES_FILE):
     doc = json.loads(Path(path).read_text(encoding='utf-8'))
-    if doc.get('schema') != SCHEMA:
-        raise ValueError(f'{path}: schema is not {SCHEMA}')
     for profile in doc['profiles'].values():
         if 'from' in profile:
             swap = profile.pop('swap', {})
@@ -269,8 +260,6 @@ def load_suites(path=SUITES_FILE, private=PRIVATE_SUITES_FILE):
                                  for phase in doc['profiles'][profile.pop('from')]['phases']]
     if Path(private).exists():
         extra = json.loads(Path(private).read_text(encoding='utf-8'))
-        if extra.get('schema') != SCHEMA:
-            raise ValueError(f'{private}: schema is not {SCHEMA}')
         for sid, suite in extra['suites'].items():
             if sid in doc['suites']:
                 raise ValueError(f'{private}: suite {sid} is already in {path}')
@@ -336,6 +325,22 @@ def load_suites(path=SUITES_FILE, private=PRIVATE_SUITES_FILE):
     return doc
 
 
+def receipt_path(lines):
+    """The receipt the `receipt: ` line of gate.py's output names, else None."""
+    return next((line[len('receipt: '):] for line in reversed(lines) if line.startswith('receipt: ')), None)
+
+
+def red_suites(receipt):
+    """The ids of the suites a receipt document records as FAIL."""
+    return [s['id'] for s in receipt.get('suites', []) if s.get('status') == 'FAIL']
+
+
+def profile_suites(doc, name):
+    """The ids of the suites in profile name of a load_suites doc, in order."""
+    return [sid for phase in doc['profiles'][name]['phases'] for lane in phase['lanes'] for item in lane
+            for sid in (item['suites'] if isinstance(item, dict) else [item])]
+
+
 def _under(path, entries):
     """Entries ending in / are directories; the others are files."""
     return any(path == entry or (entry.endswith('/') and path.startswith(entry)) for entry in entries)
@@ -368,8 +373,7 @@ def select(doc, changed, profile=None):
             return None, f"{path} is in no suite's paths"
         picked |= hit
     if profile is not None:
-        picked &= {sid for phase in doc['profiles'][profile]['phases'] for lane in phase['lanes']
-                   for item in lane for sid in (item['suites'] if isinstance(item, dict) else [item])}
+        picked &= set(profile_suites(doc, profile))
     return with_requires(suites, picked), None
 
 
@@ -824,11 +828,7 @@ def run_profile(phases, ctx, hits=None, finished=None):
         lines += [line for result in done for line in result.lines]
     if abort:
         lines = list(abort.lines)
-    return lines, results, skipped, verdict(results), phase_seconds
-
-
-def verdict(results):
-    return all(result.status == 'PASS' for result in results)
+    return lines, results, skipped, all(result.status == 'PASS' for result in results), phase_seconds
 
 
 def git(root, *args):
@@ -953,12 +953,8 @@ def library_digest(repo):
     profile = local if local.is_file() else Path(repo, 'app/packaging/release.json')
     default = '.local/library/current.json'
     paths = [repo / default, (repo / 'private').resolve().parent / default]
-    try:
-        catalog = json.loads(profile.read_text(encoding='utf-8')).get('character_catalog')
-        if isinstance(catalog, str):
-            paths.append(repo / catalog)
-    except (OSError, ValueError):
-        pass
+    if catalog := json.loads(profile.read_text(encoding='utf-8')).get('character_catalog'):
+        paths.append(repo / catalog)
     for var in ('AAC_CHARACTER_CATALOG', 'AAC_CARDTABLE_LIBRARY', 'AAC_TABLE_LIBRARY'):
         if override := os.environ.get(var):
             cwd = 'renderer/host' if var == 'AAC_TABLE_LIBRARY' else 'charbuild/tests'

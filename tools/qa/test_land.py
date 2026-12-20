@@ -63,7 +63,7 @@ print('GATE FAIL' if red else 'GATE PASS')
 sys.exit(1 if red else 0)
 '''
 LINK_STUB = ''
-SUITES = {'suites': {name: {} for name in ('swift', 'web-unit', 'web-ci', 'repo-scan')}}
+SUITES = {'suites': {name: {'parse': 'exit'} for name in ('swift', 'web-unit', 'web-ci', 'repo-scan')}}
 SUITES['profiles'] = {'dev': {'phases': [{'lanes': [list(SUITES['suites'])]}]}}
 
 

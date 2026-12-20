@@ -220,7 +220,7 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(red['logs'], {'agentd': str(self.repo / f'.local/gate-daemon/logs/{c2[:12]}-rerun/agentd.log')})
         self.assertEqual([(c['sha'], c['subject']) for c in red['commits']], [(c2, 'Break agentd'), (c1, 'one')])
         self.assertEqual(self.events('red')[-1]['commits'], red['commits'])
-        self.assertEqual(self.notes[-1][0], 'Endfield 门禁红')
+        self.assertEqual(self.notes[-1][0], 'Agentic Complex 门禁红')
         self.assertTrue(self.notes[-1][1].startswith(f'{c2[:8]} 红: agentd，自 green 起 2 个提交'))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -338,7 +338,7 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual((red['sha'], red['suites'], red['log']), (self.c0, ['helper-win', 'electron-e2e-win'],
                                                                    str(calls[2][2])))
         self.assertEqual(Path(red['receipt']).name, '20261218T000003Z-runner-win-win-ci.json')
-        self.assertEqual(self.notes[-1][0], 'Endfield 门禁红')
+        self.assertEqual(self.notes[-1][0], 'Agentic Complex 门禁红')
         status = self.status()
         self.assertEqual((status['win_verified'], status['last_win']['result'], status['last_win']['red']),
                          (self.c0, 'FAIL', ['helper-win', 'electron-e2e-win']))

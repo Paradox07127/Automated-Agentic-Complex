@@ -45,7 +45,7 @@ def shell(sid, script, **extra):
 
 
 SUITES = {
-    'schema': gate.SCHEMA, 'no_suite': ['docs/'],
+    'no_suite': ['docs/'],
     'full_on': ['tools/qa/gate.py', 'tools/release/gate_receipt.py', 'tools/release/source_fingerprint.py',
                 'tools/platform/'],
     'suites': {
@@ -151,7 +151,7 @@ class StubTree(unittest.TestCase):
 
     def test_changed_runs_a_private_suite_whose_ignored_files_are_newer_than_the_base(self):
         write(self.root / '.git/info/exclude', '/private/\n')
-        write(self.root / 'private/suites.json', json.dumps({'schema': gate.SCHEMA, 'suites': {'private-p': {
+        write(self.root / 'private/suites.json', json.dumps({'suites': {'private-p': {
             'paths': ['private/renderer/p/'], 'run': [sys.executable, '-I', '-c', 'pass'], 'parse': 'exit',
             'line': {'pass': 'PRIVATE-P ok', 'fail': 'PRIVATE-P fail'}}},
             'profiles': {'p': {'phases': [{'lanes': [['private-p']]}]}}}))
@@ -236,7 +236,7 @@ class StubTree(unittest.TestCase):
 
 class CheckoutLock(unittest.TestCase):
     """gate.py in a worktree is admitted to the `gate` lock of tools/platform/fifo_lock.py in the main checkout by load."""
-    SUITES = {'schema': 'endfield-gate-suites/v1', 'full_on': [], 'no_suite': [],
+    SUITES = {'full_on': [], 'no_suite': [],
               'suites': {'hold': dict(run=['bash', '-c', 'echo run >> "$1/runs"; until [ -f "$1/release" ]; do sleep 0.05; done',
                                            '_', '{repo}/../../..'],
                                       parse='exit', line={'pass': 'HOLD ok', 'fail': 'HOLD fail'}),
@@ -383,9 +383,9 @@ class LoadSuites(unittest.TestCase):
     def load(self, suites, profiles, private=None):
         with tempfile.TemporaryDirectory() as tmp:
             path, extra = Path(tmp, 'suites.json'), Path(tmp, 'private-suites.json')
-            path.write_text(json.dumps({'schema': gate.SCHEMA, 'suites': suites, 'profiles': profiles}), encoding='utf-8')
+            path.write_text(json.dumps({'suites': suites, 'profiles': profiles}), encoding='utf-8')
             if private is not None:
-                extra.write_text(json.dumps(dict(private, schema=gate.SCHEMA)), encoding='utf-8')
+                extra.write_text(json.dumps(private), encoding='utf-8')
             return gate.load_suites(path, private=extra)
 
     def test_window_suite_outside_a_gpu_block_is_refused(self):

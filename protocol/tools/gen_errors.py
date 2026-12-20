@@ -30,13 +30,6 @@ OP = re.compile(r"[a-z]+\.[A-Za-z]+(?: [a-z_]+)?|(?:GET|POST|PUT|PATCH|DELETE) /
 CJK = re.compile(r"[一-鿿]")
 
 
-def entry(table, code):
-    """The row of `code`: its own, else the prefix row (a code ending in `_`) it starts with; None for neither."""
-    rows = table["errors"]
-    return next((e for e in rows if e["code"] == code), None) or \
-        next((e for e in rows if e["code"].endswith("_") and code.startswith(e["code"])), None)
-
-
 def action_problems(actions):
     if not isinstance(actions, dict):
         return ["actions must be an object"]

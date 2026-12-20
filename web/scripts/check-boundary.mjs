@@ -6,14 +6,14 @@ import { dirname, join, posix, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** Whether a module (path from the web root, `src/…`) is demo code. */
-export function inside(rel) {
+function inside(rel) {
   return (
     /^src\/(mock|bridge\/fake)\//.test(rel) || /\.demos\.tsx?$/.test(rel) || /^src\/pages\/[^/]+\/demos\.ts$/.test(rel)
   );
 }
 
 /** [file, specifier, reason]: imports into the boundary that the build already keeps out of the shipped app. */
-export const EXCEPTIONS = [
+const EXCEPTIONS = [
   ['src/bridge/index.ts', './fake', 'the fake bridge type, the MODE === test import and the import guarded by MODE !== app'],
   ['src/shell/registry.ts', '../pages/*/demos.ts', 'the page presets glob sits behind MODE !== app'],
 ];
@@ -36,7 +36,7 @@ const PATTERNS = [
 ];
 
 /** [line, specifier, kind] of every import in a source file; kind `glob` is an `import.meta.glob` pattern. */
-export function imports(src) {
+function imports(src) {
   // Blank out comment lines so their text cannot match, keeping line numbers.
   const code = src
     .split('\n')

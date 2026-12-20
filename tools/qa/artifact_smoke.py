@@ -81,14 +81,11 @@ def payload_package(payload):
     return found[0]
 
 
-def build_config(app, support, port=PORT):
+def build_config(app, manifest, support, port=PORT):
     """Config for `--config`: managed paths from the components, the fresh-install defaults of
-    PackagedDistribution.prepare, and all user state under support."""
+    PackagedDistribution.prepare, and all user state under support; manifest is the app's distribution.json."""
     contents = app / 'Contents'
     resources = contents / 'Resources'
-    manifest = json.loads((resources / 'distribution.json').read_text(encoding='utf-8'))
-    if manifest['schema'] != 'endfield-distribution/v3':
-        raise SmokeFailure('distribution.json must use endfield-distribution/v3')
     if manifest['layout'] != 'portable':
         raise SmokeFailure('distribution.json layout must be portable')
     lock = json.loads((resources / 'composition.lock.json').read_text(encoding='utf-8'))
@@ -205,7 +202,7 @@ def smoke(app, fingerprint, port=PORT, label=None, status_s=90, hello_s=180, qui
     """Runs the check; start_s bounds the wait for the gpu lock and the STARTED line, the others count from STARTED."""
     if port == FORBIDDEN_PORT: raise ValueError('artifact smoke must not use Companion port %d' % FORBIDDEN_PORT)
     app = Path(os.path.realpath(app))
-    result = dict(schema='endfield-artifact-smoke/v1', app=str(app), fingerprint=fingerprint, port=port,
+    result = dict(schema='agentic-complex-artifact-smoke/v1', app=str(app), fingerprint=fingerprint, port=port,
         result='FAIL', error=None, leftover=[], support_dir=None, layout=None)
     try:
         error = codesign_verify(app)
@@ -214,9 +211,9 @@ def smoke(app, fingerprint, port=PORT, label=None, status_s=90, hello_s=180, qui
         if found != fingerprint: raise SmokeFailure('Info.plist AgenticComplexBuildFingerprint %s is not %s' % (found, fingerprint))
         manifest = json.loads((app / 'Contents/Resources/distribution.json').read_text(encoding='utf-8'))
         result['layout'] = manifest['layout']
-        support = Path(os.path.realpath(tempfile.mkdtemp(prefix='endfield-smoke-')))
+        support = Path(os.path.realpath(tempfile.mkdtemp(prefix='agentic-complex-smoke-')))
         result['support_dir'] = str(support)
-        settings = build_config(app, support, port)
+        settings = build_config(app, manifest, support, port)
         has_renderer = default_has_renderer(settings['character_catalog'], manifest['defaultCharacter'])
         error = content_import_error(settings) or fbx_tool_error(settings)
         if error: raise SmokeFailure(error)

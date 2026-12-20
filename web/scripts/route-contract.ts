@@ -36,7 +36,7 @@ export interface DynamicCall {
   text: string;
 }
 
-export const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ROUTES_JSON = join(ROOT, '../protocol/ui-bridge/routes.json');
 
 const DENIED = new Set(['native_only', 'host_only', 'hook_only', 'integration_only', 'stream']);

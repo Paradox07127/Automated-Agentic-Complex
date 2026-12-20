@@ -398,11 +398,12 @@ class Daemon:
             # gate.py's SIGTERM exit.
             if child.returncode == 143:
                 raise Stopped(f'gate.py --profile {profile} stopped while it waited for a gate slot')
+        import gate
         lines = output.splitlines()
-        receipt = next((line[len('receipt: '):] for line in reversed(lines) if line.startswith('receipt: ')), None)
+        receipt = gate.receipt_path(lines)
         red = []
         if receipt and Path(receipt).is_file():
-            red = [s['id'] for s in json.loads(Path(receipt).read_text(encoding='utf-8')).get('suites', []) if s.get('status') == 'FAIL']
+            red = gate.red_suites(json.loads(Path(receipt).read_text(encoding='utf-8')))
         prune(self.logs, set(self.busy))
         return child.returncode == 0 and lines[-1:] == ['GATE PASS'], red, receipt
 
@@ -438,7 +439,7 @@ class Daemon:
         self.update(**{'last_red' if kind == 'red' else 'last_mac_red': dict(fields, at=utc())})
         self.event(kind, **fields)
         private = f'，private 自 green 起改了 {len(fields["private_changed"])} 个文件' if fields.get('private_changed') else ''
-        notify('Endfield GPU 门禁红' if kind == 'red-mac' else 'Endfield 门禁红',
+        notify('Agentic Complex GPU 门禁红' if kind == 'red-mac' else 'Agentic Complex 门禁红',
                f'{sha[:8]} 红: {", ".join(red) or "见日志"}，自 green 起 {count} 个提交{private}')
 
     def private_changed(self, green):
@@ -485,9 +486,13 @@ class Daemon:
                                                   *extra, profile=profile)
         if passed:
             with self.mutex:
-                self.update(flaky=self.load().get('flaky', [])[-19:] + [dict(sha=sha, suites=red, at=utc())])
+                self.record_flaky(sha, red)
                 self.flaky_tests(sha, red, first)
         return passed, red2, receipt, True
+
+    def record_flaky(self, sha, suites):
+        """Adds a rerun that passed to status.json's last 20 flaky runs; the caller holds self.mutex."""
+        self.update(flaky=self.load().get('flaky', [])[-19:] + [dict(sha=sha, suites=suites, at=utc())])
 
     def flaky_tests(self, sha, red, receipt):
         """Appends to flaky.jsonl, per suite of red, the tests that failed in receipt's run; the suite id when none."""
@@ -510,7 +515,7 @@ class Daemon:
                 git(self.root, 'update-ref', GREEN, sha)
                 self.event('green', sha=sha, receipt=receipt)
                 if before.get('result') == 'FAIL':
-                    notify('Endfield 门禁转绿', f'{sha[:8]} 通过 commit 档')
+                    notify('Agentic Complex 门禁转绿', f'{sha[:8]} 通过 commit 档')
             else:
                 self.red('red', sha, red, receipt, rev(self.root, GREEN))
             self.update(verified=sha, last=dict(sha=sha, result='PASS' if passed else 'FAIL', red=red,
@@ -551,7 +556,7 @@ class Daemon:
                                            at=utc()))
                 self.event('no-cache', sha=sha, result='PASS' if passed else 'FAIL', suites=red)
                 if not passed:
-                    notify('Endfield 门禁红', f'{sha[:8]} 无缓存全量红: {", ".join(red) or "见日志"}')
+                    notify('Agentic Complex 门禁红', f'{sha[:8]} 无缓存全量红: {", ".join(red) or "见日志"}')
             finally:
                 self.update(current=None)
 
@@ -559,14 +564,15 @@ class Daemon:
         """One poll of the commit tier; returns True when the checked-out gate_daemon.py differs from the running one."""
         status = self.load()
         main = rev(self.root, MAIN)
-        if main and main != status.get('verified'):
+        new = main and main != status.get('verified')
+        if new:
             self.verify(main)
-            mine = self.gr / 'tools/qa/gate_daemon.py'
-            return mine.is_file() and sha256(mine) != self.self_hash
         mine = self.gr / 'tools/qa/gate_daemon.py'
         # A reload waiting for the mac tier execs gr's gate_daemon.py: a no-cache run would check out an older one.
         if mine.is_file() and sha256(mine) != self.self_hash:
             return True
+        if new:
+            return False
         green = rev(self.root, GREEN)
         last_full = status.get('last_full')
         if green and (not last_full or
@@ -623,8 +629,8 @@ class Daemon:
         # The store is every checkout's; a receipt that was there before this run is not its own.
         new = sorted(set(store.glob(pattern)) - before)
         receipt = str(new[-1]) if new else None
-        red = [s['id'] for s in json.loads(Path(receipt).read_text(encoding='utf-8')).get('suites', [])
-               if s.get('status') == 'FAIL'] if receipt else []
+        import gate
+        red = gate.red_suites(json.loads(Path(receipt).read_text(encoding='utf-8'))) if receipt else []
         return code == 0, red, receipt, code
 
     def win_judge(self, sha, log, suites):
@@ -662,8 +668,7 @@ class Daemon:
                     return
                 import gate
                 doc = gate.load_suites(self.gw / 'tools/qa/suites.json', self.gw / 'private/suites.json')
-                suites = [sid for phase in doc['profiles']['win-ci']['phases'] for lane in phase['lanes'] for item in lane
-                          for sid in (item['suites'] if isinstance(item, dict) else [item])]
+                suites = gate.profile_suites(doc, 'win-ci')
                 log = logs / 'test.log'
                 if not (done := self.win_judge(sha, log, suites)):
                     return
@@ -676,13 +681,13 @@ class Daemon:
                     passed, red, receipt = done
                     if passed:
                         with self.mutex:
-                            self.update(flaky=self.load().get('flaky', [])[-19:] + [dict(sha=sha, suites=first, at=utc())])
+                            self.record_flaky(sha, first)
                 if passed:
                     git(self.root, 'update-ref', GREEN_WIN, sha)
                     self.event('green-win', sha=sha, receipt=receipt)
                 else:
                     self.event('red-win', sha=sha, suites=red, receipt=receipt, log=str(log), host_logs=str(logs / 'host'))
-                    notify('Endfield 门禁红', f'{sha[:8]} Windows 红: {", ".join(red) or "见日志"}')
+                    notify('Agentic Complex 门禁红', f'{sha[:8]} Windows 红: {", ".join(red) or "见日志"}')
                     self.winhost(logs / 'fetch.log', SYNC_S, 'fetch', '--task', WIN_TASK, '--out', str(logs / 'host'),
                                  '--checkout', str(self.gw))
                 self.update(win_verified=sha, last_win=dict(sha=sha, result='PASS' if passed else 'FAIL', red=red,
@@ -707,27 +712,15 @@ class Daemon:
             return
         self.win_run(green, reloading)
 
-def mac_serve(daemon, reloading):
-    """The mac tier's loop; once a reload is pending it starts no run and ends."""
+def tier_serve(daemon, reloading, tick, tier):
+    """The loop of the mac or win tier; once a reload is pending it starts no run and ends."""
     while not reloading.is_set():
         seen = daemon.moved()
         try:
-            daemon.mac_tick(reloading)
+            tick(reloading)
         except Exception:
             traceback.print_exc()
-            daemon.event('error', tier='mac', error=traceback.format_exc().splitlines()[-1])
-        daemon.sleep(POLL_S, seen, reloading.is_set)
-
-
-def win_serve(daemon, reloading):
-    """The win tier's loop; once a reload is pending it starts no run and ends."""
-    while not reloading.is_set():
-        seen = daemon.moved()
-        try:
-            daemon.win_tick(reloading)
-        except Exception:
-            traceback.print_exc()
-            daemon.event('error', tier='win', error=traceback.format_exc().splitlines()[-1])
+            daemon.event('error', tier=tier, error=traceback.format_exc().splitlines()[-1])
         daemon.sleep(POLL_S, seen, reloading.is_set)
 
 
@@ -756,9 +749,11 @@ def serve(daemon):
         daemon.update(pid=os.getpid(), started_at=utc(), current=None, current_mac=None, current_win=None)
         daemon.event('serve', pid=os.getpid())
         reloading = threading.Event()
-        mac = threading.Thread(target=mac_serve, args=(daemon, reloading), name='mac-tier', daemon=True)
+        mac = threading.Thread(target=tier_serve, args=(daemon, reloading, daemon.mac_tick, 'mac'), name='mac-tier',
+                               daemon=True)
         mac.start()
-        win = threading.Thread(target=win_serve, args=(daemon, reloading), name='win-tier', daemon=True)
+        win = threading.Thread(target=tier_serve, args=(daemon, reloading, daemon.win_tick, 'win'), name='win-tier',
+                               daemon=True)
         win.start()
         tiers_done = lambda: not mac.is_alive() and not win.is_alive()
         while True:
@@ -847,18 +842,18 @@ def _recent_counts(root):
     for path in reversed(paths):
         try:
             doc = json.loads(path.read_text(encoding='utf-8'))
-            if doc['profile'] != 'commit' or gate_receipt.validate(doc) or not isinstance(doc['head'], str):
-                continue
-            rows = doc['suites']
-            if not all(s['status'] == 'PASS' and isinstance(s['id'], str) for s in rows):
-                continue
-            # Native runners report individual assertions in the tests field.
-            counts = {s['id']: s['tests'] for s in rows if type(s.get('tests')) is int and s['tests'] >= 0
-                      and not any(re.search(r'\d+ checks, \d+ failed$', line) for line in s['lines'])}
-            if counts:
-                yield doc['head'], counts, rows
-        except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        except (FileNotFoundError, ValueError):
             continue
+        if doc['profile'] != 'commit' or gate_receipt.validate(doc):
+            continue
+        rows = doc['suites']
+        if not all(s['status'] == 'PASS' for s in rows):
+            continue
+        # Native runners report individual assertions in the tests field.
+        counts = {s['id']: s['tests'] for s in rows if s.get('tests') is not None
+                  and not any(re.search(r'\d+ checks, \d+ failed$', line) for line in s['lines'])}
+        if counts:
+            yield doc['head'], counts, rows
 
 
 def test_review(root, head):
@@ -1063,10 +1058,8 @@ def wait(daemon, commits):
             print(found[1])
             if found[0] == 0:
                 # A later green can contain unrelated changes. Match the request's own batch.
-                batch = tip
-                with contextlib.suppress(OSError, ValueError, TypeError, AttributeError, KeyError):
-                    landed = read_jsonl(daemon.state / 'landed.jsonl')
-                    batch = next((item['tip'] for item in reversed(landed) if tip in item['commits']), tip)
+                landed = read_jsonl(daemon.state / 'landed.jsonl')
+                batch = next((item['tip'] for item in reversed(landed) if tip in item['commits']), tip)
                 print_test_review(test_review(daemon.root, batch))
             if note := mac_note(daemon):
                 print(note)

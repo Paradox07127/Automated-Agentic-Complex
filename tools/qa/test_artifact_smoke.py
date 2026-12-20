@@ -186,7 +186,8 @@ class ArtifactSmokeTests(unittest.TestCase):
 
     def test_bundled_python_without_the_importer_fails_before_launch(self):
         app = stub_app(self.root)
-        self.assertIsNone(artifact_smoke.content_import_error(artifact_smoke.build_config(app, self.root / 'probe')))
+        self.assertIsNone(artifact_smoke.content_import_error(artifact_smoke.build_config(
+            app, json.loads((app / 'Contents/Resources/distribution.json').read_text(encoding='utf-8')), self.root / 'probe')))
         service = app / 'Contents/Resources/components/agentd/payload'
         (service / 'agentd/numpy.py').unlink()
         (service / 'content/import_vmd.py').unlink()
