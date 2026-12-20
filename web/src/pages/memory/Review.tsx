@@ -7,15 +7,16 @@ import { keyText } from '../../bridge/platformText';
 import { get, seg } from '../../bridge/agentd';
 import { Btn, Empty, ErrBar, InfoTip, KV, Pill, SearchField, Skel, Spinner } from '../../ui';
 import { IndexCell } from '../../ui/game';
-import { useGo } from './api';
+import { useGo } from '../../shell/nav';
+import cells from './Cells.module.css';
 import { Frame, Note, Spacer, Text } from './Detail';
 import detail from './Detail.module.css';
 import { errorText } from './errors';
 import { LeftCol } from './Index';
-import { Block, DetailCol, DetailHead, Glyph, List, Lnk, Panel, Quote, Row, Sep, useNarrow } from './parts';
+import { Block, DetailCol, DetailHead, Glyph, List, Lnk, Panel, Quote, Row, useNarrow } from './parts';
 import styles from './Cols.module.css';
 import { isAccessChange } from '../../data/accessReset';
-import { dayKey } from '../../domain';
+import { dayKey, formatClock } from '../../domain';
 
 type SourceKind = 'work_events' | 'raw';
 type Metadata = Record<string, unknown>;
@@ -44,8 +45,12 @@ interface Reference {
 
 const KEY = ['memory', 'activity'];
 const SOURCE_ID = /^(?:obs|work)-[a-f0-9]{32}$/;
-const day = (t: number) => new Intl.DateTimeFormat(intlLocale(), { month: 'long', day: 'numeric', weekday: 'short' }).format(t);
-const clock = (t: number) => new Intl.DateTimeFormat(intlLocale(), { hour: '2-digit', minute: '2-digit', hour12: false }).format(t);
+let dayFormat: { locale: string; format: Intl.DateTimeFormat } | null = null;
+const day = (t: number) => {
+  const locale = intlLocale();
+  if (dayFormat?.locale !== locale) dayFormat = { locale, format: new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', weekday: 'short' }) };
+  return dayFormat.format.format(t);
+};
 const SLICE_SECONDS = 600;
 const KINDS: ReadonlyArray<{ id: SourceKind; icon: 'history' | 'eye' }> = [
   { id: 'work_events', icon: 'history' },
@@ -97,35 +102,33 @@ export function Review({ reads = true }: { reads?: boolean }) {
     enabled: reads,
   });
 
-  useEffect(
-    () =>
-      getBridge().feed.subscribe(
-        (e) => {
-          if (e.event === 'reset') {
-            setSel(null);
-            void client.resetQueries({ queryKey: KEY });
-          }
-          if (e.event !== 'observation') return;
-          try {
-            const event = JSON.parse(e.data) as { analysis_id?: string };
-            if (event.analysis_id) void client.invalidateQueries({ queryKey: KEY });
-          } catch {
-            // An event with an unreadable body does not change the visible records.
-          }
-        },
-        () => void client.invalidateQueries({ queryKey: KEY }),
-      ),
-    [client],
-  );
+  useEffect(() => {
+    if (!reads) return;
+    return getBridge().feed.subscribe(
+      (e) => {
+        if (e.event === 'reset') {
+          setSel(null);
+          void client.resetQueries({ queryKey: KEY });
+        }
+        if (e.event !== 'observation') return;
+        try {
+          const event = JSON.parse(e.data) as { analysis_id?: string };
+          if (event.analysis_id) void client.invalidateQueries({ queryKey: KEY });
+        } catch {
+          // An event with an unreadable body does not change the visible records.
+        }
+      },
+      () => void client.invalidateQueries({ queryKey: KEY }),
+    );
+  }, [client, reads]);
 
-  useEffect(
-    () =>
-      getBridge().settings.onChange(({ ids }) => {
-        // accessReset.ts drops the reads themselves.
-        if (isAccessChange(ids)) setSel(null);
-      }),
-    [],
-  );
+  useEffect(() => {
+    if (!reads) return;
+    return getBridge().settings.onChange(({ ids }) => {
+      // accessReset.ts drops the reads themselves.
+      if (isAccessChange(ids)) setSel(null);
+    });
+  }, [reads]);
 
   const items = [...new Map(list.data?.pages.flatMap((p) => p.items.map((item) => [item.id, item] as const))).values()];
   const open = items.find((x) => x.id === sel) ?? (narrow ? undefined : items[0]);
@@ -177,12 +180,12 @@ export function Review({ reads = true }: { reads?: boolean }) {
             <div key={item.id} data-activity={item.id}>
               {head && (
                 <h3 className={styles.slot}>
-                  {day(start)} │ {clock(start)}–{clock(start + SLICE_SECONDS * 1000)}
+                  {day(start)} │ {formatClock(start)}–{formatClock(start + SLICE_SECONDS * 1000)}
                 </h3>
               )}
               <Row
                 selected={open?.id === item.id}
-                lead={<time dateTime={new Date(item.at * 1000).toISOString()}>{clock(item.at * 1000)}</time>}
+                lead={<time dateTime={new Date(item.at * 1000).toISOString()}>{formatClock(item.at * 1000)}</time>}
                 title={title(item)}
                 sub={summary ? <span className={styles.sum} title={summary}>{summary}</span> : undefined}
                 end={<Pill tone="mission">{kindOf(item)}</Pill>}
@@ -204,7 +207,9 @@ export function Review({ reads = true }: { reads?: boolean }) {
   return (
     <div className={styles.body} data-wide={!open || undefined}>
       <LeftCol label={t('review.kindCol')}>
-        <Sep en="Seen / Records" />
+        <div className={cells.sep} aria-hidden="true">
+          Seen / Records
+        </div>
         {KINDS.map((k, i) => (
           <IndexCell key={k.id} i={i} icon={<Glyph name={k.icon} />} label={t(`review.kinds.${k.id}`)} pressed={kind === k.id} onClick={() => (setKind(k.id), setSel(null), setDrawer(false))} />
         ))}
@@ -295,7 +300,7 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
     </>
   );
   return (
-    <Frame id={item.id} head={<DetailHead title={original ? title(item) : t('review.evidenceTitle')} micro={`${item.origin === 'work_event' ? 'Event' : 'Raw'} / ${clock(at)}`} {...(onClose ? { onClose } : {})} />} foot={foot}>
+    <Frame id={item.id} head={<DetailHead title={original ? title(item) : t('review.evidenceTitle')} micro={`${item.origin === 'work_event' ? 'Event' : 'Raw'} / ${formatClock(at)}`} {...(onClose ? { onClose } : {})} />} foot={foot}>
       <div ref={top} tabIndex={-1}>
         <KV
           look="row"
@@ -304,7 +309,7 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
               key: t('review.time'),
               value: (
                 <span className="num">
-                  {day(at)} │ {clock(at)}
+                  {day(at)} │ {formatClock(at)}
                 </span>
               ),
             },

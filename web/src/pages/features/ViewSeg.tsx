@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { GameSeg } from '../../ui/game';
 import styles from './ViewSeg.module.css';
 
-export type FeaturesView = 'canvas' | 'list';
+type FeaturesView = 'canvas' | 'list';
 
 /** 画布 / 列表 in the top bar; the list is `?view=list`, so a link or a reload keeps it. */
 export function ViewSeg({ view }: { view: FeaturesView }) {

@@ -16,7 +16,7 @@ import { FeatureSettings, NO_ROWS } from '../settings/groups/FeatureRows';
 import type { Services } from '../settings/groups/ServicesData';
 import { featureRows, groupOf, labelOf } from '../settings/registry';
 import { costText, entriesOf, iconOf, nameOf, type FeatureEntry } from './entries';
-import type { FeatureGraph } from './graph';
+import { TAG_TONE, unmet, type FeatureGraph } from './graph';
 import styles from './board.module.css';
 
 interface DetailProps {
@@ -30,9 +30,6 @@ interface DetailProps {
   /** Picks another node (a chip of 需要 or 带动). */
   onPick: (id: string) => void;
 }
-
-/** The state tag's hue: yellow on, grey off, orange for a missing prerequisite. */
-const TAG_TONE = { lit: 'attention', off: 'neutral', lock: 'warn' } as const;
 
 /** A plug-in on its own: its alternatives, each as a chip that picks its node, green while on, orange while off. */
 function Chips({ ids, on, onPick }: { ids: readonly string[]; on: (id: string) => boolean; onPick: (id: string) => void }) {
@@ -59,12 +56,12 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const flip = usePluginFlip();
   const f = useFeature(id);
   const p = PLUGINS.find((x) => x.id === id)!;
-  const state = graph.nodes.find((n) => n.id === id)?.state ?? 'off';
+  const state = graph.nodes.find((n) => n.id === id)!.state;
   const pi = String(model.value('kernel') ?? runtime?.selected ?? 'pi') === 'pi';
   // 「AI 对话」 is on only with every plug-in its kernel runs on, as its card's switch reads it.
   const isOn = id === 'light_ai' ? !kernelOff(pi, on) : on(id);
   const reqs = p.requires as readonly string[];
-  const unmet = reqs.filter((r) => !r.split('|').some(on));
+  const lacks = unmet(reqs, on);
   const drives = items.filter((it) => it.requires.some((r) => r.split('|').includes(id))).map((it) => it.id);
   const named = (x: string) => nameOf(x, items.find((it) => it.id === x)?.user);
   // Turned off, these lose their last running prerequisite; 「AI 对话」 takes harness_bridge off with it.
@@ -93,18 +90,14 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   // Asked for by part of the feature only; it runs without them.
   const optional = rowsOf(p.asks_permissions as readonly string[]);
   const sends = sendsOf(id, model.value);
-  const withIds = unmet.map((r) => r.split('|')[0] as PluginId);
+  const withIds = lacks.map((r) => r.split('|')[0] as PluginId);
   const blocked = !native || ([id, ...withIds].includes('light_ai') && !kernelKnown(model, runtime));
 
   // Yellow is for turning on alone; what an on plug-in offers is a white capsule.
   let key;
   if (kernel)
-    key = isOn ? (
-      <Btn size="lg" minWidth={180} go onClick={() => navigate(switchRoute('harness_bridge'))}>
-        {t('featureBoard.pickKernel')}
-      </Btn>
-    ) : (
-      <Btn variant="primary" size="lg" minWidth={180} go onClick={() => navigate(switchRoute('harness_bridge'))}>
+    key = (
+      <Btn variant={isOn ? undefined : 'primary'} size="lg" minWidth={180} go onClick={() => navigate(switchRoute('harness_bridge'))}>
         {t('featureBoard.pickKernel')}
       </Btn>
     );
@@ -129,7 +122,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
       value: (
         <>
           {reqs.map((r) => (
-            <span key={r} className={styles.alts} data-miss={unmet.includes(r) || undefined}>
+            <span key={r} className={styles.alts} data-miss={lacks.includes(r) || undefined}>
               <Chips ids={r.split('|').filter((a) => items.some((it) => it.id === a))} on={on} onPick={onPick} />
             </span>
           ))}

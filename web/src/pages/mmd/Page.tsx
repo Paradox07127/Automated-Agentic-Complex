@@ -6,12 +6,11 @@ import { useRoster } from '../../data/roster';
 import type { CharacterProfile } from '../../domain';
 import i18next from '../../i18n';
 import { PageHeaderSlot } from '../../shell/headerSlot';
-import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
-import { offReason, switchRoute } from '../../shell/switches';
+import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, InfoTip, Menu, Pill, SearchField } from '../../ui';
-import { FootBar, GameSeg, LoadBar, PowerState, type GameTab } from '../../ui/game';
+import { FootBar, GameSeg, LoadBar, type GameTab } from '../../ui/game';
 import { usePageParams } from '../../shell/feedback';
 import { HeadStrip } from '../character/HeadStrip';
 import opStyles from '../character/Operator.module.css';
@@ -23,6 +22,7 @@ import { saveSettings, useCharSettings } from '../character/settings';
 import { GO } from '../character/Side';
 import { stageFrame } from '../character/useInspect';
 import type { SwitchState } from '../character/useSwitch';
+import { Off } from '../memory/Power';
 import { motionImportReason, PLAY_REFUSED, playRefusedSeverity } from '../../features/character/labels';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
 import { useActionTransport } from '../../features/character/Transport';
@@ -71,7 +71,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const qc = useQueryClient();
   const bridge = getBridge();
   const canAvatar = bridge.capabilities.avatar;
-  const canLoop = bridge.capabilities.actionLoop === true;
+  const canLoop = bridge.capabilities.actionLoop;
   const params = usePageParams();
   const host = useHostCharacter(canAvatar);
   // Off, the page reads nothing of dances: no library, sync, list of hers or scan of a drop.
@@ -165,7 +165,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const entries = dance && ch && list.data?.ok && !list.isError ? list.data.entries : [];
   const visible = filtered(entries, current, filter, query);
   const picked = visible.find((e) => e.id === sel) ?? visible[0];
-  const baked = picked != null && notBaked(stateOf(picked, current)) == null;
+  const why = picked ? notBaked(stateOf(picked, current)) : null;
+  const baked = picked != null && why == null;
   // Her MMD dances: only these can be in her list.
   const mine = dance && ch ? (motions.data ?? []).filter((a) => a.id.startsWith('mmd_')) : [];
   const ids = mine.map((a) => a.id);
@@ -286,7 +287,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
       />
     );
   const failedSwitch = shell.sw.phase === 'failed' ? shell.sw : null;
-  const unsynced = picked && !baked ? t('page.notSynced', { title: picked.title, why: notBaked(stateOf(picked, current)) ?? '' }) : null;
+  const unsynced = picked && why != null ? t('page.notSynced', { title: picked.title, why }) : null;
 
   return (
     <div ref={opRef} className={`${opStyles.op} ${styles.page}`} data-page="mmd" data-view="mmd" data-panel="wide" data-deck={(lib && entries.length > 0) || undefined} data-drawer={drawer ? undefined : 'closed'} data-theme="light">
@@ -364,9 +365,9 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
           <Panel tabs={TABS.map((x) => ({ ...x, label: t(x.id === 'library' ? 'page.tabLibrary' : 'page.tabMocap') }))} value={tab} onTab={(id) => setTab(id as MmdTab)} pane="mmd">
             {lib && !dance && (
               <section className={styles.lib} aria-label={t('page.libraryAria')}>
-                <PowerState state="off" mode="page" title={t('plugins:dance')} reason={offReason('dance')} action={{ label: t('common:actions.turnOnInSettings'), onClick: () => navigate(switchRoute('dance')) }}>
+                <Off plugin="dance" title={t('plugins:dance')} reason={offReason('dance')}>
                   {null}
-                </PowerState>
+                </Off>
               </section>
             )}
             {lib && dance && (

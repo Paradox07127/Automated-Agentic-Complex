@@ -7,7 +7,7 @@ import { motionImportReason } from '../../features/character/labels';
 import i18next from '../../i18n';
 import styles from './Library.module.css';
 
-export type MmdState = MmdEntry['characters'][number];
+type MmdState = MmdEntry['characters'][number];
 
 const PENDING: MmdState = { id: '', state: 'pending', reason: null };
 
@@ -28,13 +28,13 @@ const counts = (entries: MmdEntry[], current: string) => {
 };
 
 /** The rows a filter chip and the search keep; the chip keeps every row while the chips are not drawn. */
-export const filtered = (entries: MmdEntry[], current: string, f: MmdFilter, query = '') => {
+export const filtered = (entries: MmdEntry[], current: string, f: MmdFilter, query = '', tabs?: boolean) => {
   const q = query.trim().toLowerCase();
-  const tab = f === 'all' || !counts(entries, current).tabs ? entries : entries.filter((e) => stateOf(e, current).state === 'baked');
+  const tab = f === 'all' || !(tabs ?? counts(entries, current).tabs) ? entries : entries.filter((e) => stateOf(e, current).state === 'baked');
   return q ? tab.filter((e) => [e.title, e.role, e.project].some((x) => x?.toLowerCase().includes(q))) : tab;
 };
 
-export interface LibraryProps {
+interface LibraryProps {
   data: MmdListResult | undefined;
   /** `mmd.list` threw: its error code. */
   error: string | null | false;
@@ -126,7 +126,7 @@ export function Library(p: LibraryProps) {
 
   const { tabs } = counts(d.entries, p.current);
   const f = tabs ? (p.filter ?? 'all') : 'all';
-  const rows = filtered(d.entries, p.current, f, p.query);
+  const rows = filtered(d.entries, p.current, f, p.query, tabs);
 
   const onKeyDown = (e: MmdEntry, i: number) => (k: KeyboardEvent<HTMLLIElement>) => {
     if (!(k.target as HTMLElement).matches('button[aria-pressed]')) return;

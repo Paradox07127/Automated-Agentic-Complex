@@ -5,7 +5,6 @@ import { Btn, IconBtn, Row as SharedRow, SecHead, Sheet, type RowProps as Shared
 import { Barcode, Diamond, MicroLabel } from '../../ui/game';
 import { useMaxWidth } from '../pipeline/narrow';
 import { SRC } from './model';
-import cells from './Cells.module.css';
 import styles from './parts.module.css';
 import side from './Side.module.css';
 
@@ -17,7 +16,7 @@ const PATHS = {
   search: 'M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-2 2-5.4-5.4A8 8 0 1 1 10 2zm0 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10z',
   close: 'M5.1 3L12 9.9 18.9 3 21 5.1 14.1 12 21 18.9 18.9 21 12 14.1 5.1 21 3 18.9 9.9 12 3 5.1z',
 } as const;
-export type GlyphName = keyof typeof PATHS;
+type GlyphName = keyof typeof PATHS;
 
 export const Glyph = ({ name, size = 20 }: { name: GlyphName; size?: number }) => (
   <svg className={styles.glyph} width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
@@ -25,21 +24,11 @@ export const Glyph = ({ name, size = 20 }: { name: GlyphName; size?: number }) =
   </svg>
 );
 
-/** The dark data panel's class, for a panel that lays out its own children. */
-export const PANEL = styles.pn;
-
 /** Below 1200 px the detail column folds into a drawer that opens over the list. */
 export const useNarrow = (): boolean => useMaxWidth(1199);
 
 /** Source mark: filled = 你说的, dot = 你确认的, half = 她看到的, dashed hatch = 她猜的; the word goes beside it. */
 export const SrcMark = ({ src }: { src: MemorySource }) => <i className={styles.sg} data-s={SRC[src].key} aria-hidden="true" />;
-
-/** `INDEX ───── ⁄⁄⁄⁄` line over the left column's cells. */
-export const Sep = ({ en }: { en: string }) => (
-  <div className={cells.sep} aria-hidden="true">
-    {en}
-  </div>
-);
 
 /** Dark data panel with corner ticks; the rows and the detail sit on it in both themes. */
 export const Panel = ({ children, label }: { children: ReactNode; label?: string }) => (
@@ -48,7 +37,7 @@ export const Panel = ({ children, label }: { children: ReactNode; label?: string
   </div>
 );
 
-export interface RowProps {
+interface RowProps {
   lead: ReactNode;
   title: ReactNode;
   sub?: ReactNode;

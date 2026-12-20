@@ -12,6 +12,7 @@ import { Pop } from '../../ui/game';
 import { useSettings } from '../settings/ctx';
 import { usePluginFlip } from '../settings/flip';
 import { costText, nameOf } from './entries';
+import { unmet } from './graph';
 
 interface Staged {
   token: string;
@@ -112,4 +113,4 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
 
 /** The built-ins it needs that are off: of each `a|b`, the first. */
 const unmetOf = (p: UserPlugin, on: (id: string) => boolean): PluginId[] =>
-  p.requires.filter((r) => !r.split('|').some(on)).map((r) => r.split('|')[0] as PluginId);
+  unmet(p.requires, on).map((r) => r.split('|')[0] as PluginId);

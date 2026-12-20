@@ -20,7 +20,7 @@ import rowStyles from '../character/SettingRows.module.css';
 import { ReadError } from './Library';
 import styles from './MocapTry.module.css';
 
-export interface MocapTryProps {
+interface MocapTryProps {
   /** The character the page shows; a clip made for another one is dropped. */
   character: string;
   toast: Toast;
@@ -33,8 +33,6 @@ type SourceMode = 'live' | 'file';
 interface LiveStats {
   fps: number;
   totalMs: number;
-  analyzeMs: number;
-  retargetMs: number;
   detected: boolean;
   detectedFace: boolean;
   faceControls: number;
@@ -73,8 +71,7 @@ const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? '';
 
 /** A failed call's toast: `key` is the whole sentence, the renderer's answer its reason. */
 const failed = (key: 'pickFailed' | 'playFailed', toast: Toast) => (e: unknown) => {
-  const code = (e as { code?: string } | null)?.code;
-  toast(i18next.t(`mmd:mocap.${key}`, { reason: i18next.t(code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse') }), { severity: 'danger' });
+  toast(i18next.t(`mmd:mocap.${key}`, { reason: i18next.t(codeOf(e) === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse') }), { severity: 'danger' });
 };
 
 export function MocapTry(p: MocapTryProps) {
@@ -112,7 +109,7 @@ export function MocapTry(p: MocapTryProps) {
   liveOptsRef.current = { includeHands, includeFace, animeStyle };
   const enabled = usePlugins().motion_capture;
 
-  const stopLiveStream = (notifyHost = true, reportError = false) => {
+  const stopLiveStream = (reportError = false) => {
     const wasStarted = hostStartedRef.current;
     hostStartedRef.current = false;
     liveActiveRef.current = false;
@@ -123,7 +120,7 @@ export function MocapTry(p: MocapTryProps) {
       setStarting(false);
       setLiveStats(null);
     }
-    if (notifyHost && wasStarted) {
+    if (wasStarted) {
       void getBridge()
         .mocap.stopLive({ streamId: streamIdRef.current })
         .catch((e: unknown) => {
@@ -136,7 +133,7 @@ export function MocapTry(p: MocapTryProps) {
     live.current = true;
     return () => {
       live.current = false;
-      stopLiveStream(true);
+      stopLiveStream();
     };
   }, []);
 
@@ -163,7 +160,7 @@ export function MocapTry(p: MocapTryProps) {
   }, [enabled, p.hidden]);
 
   useEffect(() => {
-    stopLiveStream(true);
+    stopLiveStream();
   }, [p.character]);
 
   const refreshSources = () => {
@@ -190,19 +187,19 @@ export function MocapTry(p: MocapTryProps) {
 
   useEffect(() => {
     if (p.hidden || !enabled || off === true || sourceMode !== 'live') {
-      stopLiveStream(true);
-    } else if (enabled && off === false) {
+      stopLiveStream();
+    } else if (off === false) {
       refreshSources();
     }
   }, [enabled, off, sourceMode, p.hidden]);
 
   const inputs = `${video?.handle ?? ''}|${engine}|${includeHands}|${animeStyle}`;
   const now = run.character === p.character && run.inputs === inputs ? run.run : ({ phase: 'idle' } as const);
-  const canCapture = sourceMode === 'file' ? Boolean(video) : true;
+  const canCapture = video != null;
 
   const startLive = async () => {
     if (liveActiveRef.current) {
-      stopLiveStream(true);
+      stopLiveStream();
       return;
     }
     const s = ++session.current;
@@ -241,8 +238,6 @@ export function MocapTry(p: MocapTryProps) {
         setLiveStats({
           fps: Math.round(10 / result.dt) / 10,
           totalMs: Math.max(1, performance.now() - start),
-          analyzeMs: Number(result.timingMs.analyze ?? 0),
-          retargetMs: Number(result.timingMs.retarget ?? 0),
           detected: result.detected,
           detectedFace: result.detectedFace,
           faceControls: result.faceControls,
@@ -270,7 +265,6 @@ export function MocapTry(p: MocapTryProps) {
   };
 
   const capture = () => {
-    if (!canCapture || sourceMode === 'live') return;
     const character = p.character;
     const k = ++asked.current;
     const mine = () => live.current && k === asked.current;
@@ -428,7 +422,7 @@ export function MocapTry(p: MocapTryProps) {
           {liveActive && preview && <img src={preview} className={styles.preview} alt={t('mocap.previewAria')} />}
           <div className={styles.keys}>
             {liveActive ? (
-              <Btn size="deck" icon="stop" onClick={() => stopLiveStream(true, true)}>
+              <Btn size="deck" icon="stop" onClick={() => stopLiveStream(true)}>
                 {t('mocap.stopLive')}
               </Btn>
             ) : (
@@ -461,7 +455,7 @@ export function MocapTry(p: MocapTryProps) {
               <DarkRow
                 mark="ok"
                 title={t('mocap.clipTitle', { seconds: now.clip.seconds.toFixed(1), engine: now.clip.engine })}
-                sub={t('mocap.clipSub', { frames: now.clip.quality.self_collision_frames ?? 0, deg: Number(now.clip.quality.finger_lateral_max_deg ?? 0).toFixed(1) })}
+                sub={t('mocap.clipSub', { frames: now.clip.quality.self_collision_frames ?? 0, deg: (now.clip.quality.finger_lateral_max_deg ?? 0).toFixed(1) })}
               />
               <div className={styles.keys}>
                 <Btn size="deck" icon="play" onClick={() => play(now.clip.id)}>

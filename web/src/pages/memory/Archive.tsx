@@ -1,13 +1,13 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import { keyText } from '../../bridge/platformText';
 import type { Fact, FactKind } from '../../domain';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
-import { Btn, Empty, ErrBar, pageKeysOff, Pill, SecHead, Select, Skel } from '../../ui';
+import { Btn, Empty, ErrBar, Kbd, pageKeysOff, Pill, SecHead, Select, Skel } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import type { Evidence } from './data';
 import { Detail } from './Detail';
-import { Keys } from './Keys';
 import { LeftCol, Plate } from './Index';
 import { catName, catOf, CATS, factText, isCandidate, isDormant, matches, plateOf, recentText, SORTERS, SORTS, SRC, ymd, type Cat, type Sort } from './model';
 import { AddPop, DeleteCard } from './Papers';
@@ -66,7 +66,7 @@ const FactRow = memo(function FactRow({ fact, selected, fresh, uses, onActivate 
   );
 });
 
-export interface ArchiveProps {
+interface ArchiveProps {
   /** Every row of GET /memory, candidates included; undefined while it loads. */
   facts: Fact[] | undefined;
   /** Why GET /memory failed; null when it did not. */
@@ -284,12 +284,15 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
   ];
   const level = cat === 'pending' ? t('votes.title') : cat === 'all' ? t('archive.all') : catName(cat);
   const wide = cat === 'pending' || !listing;
-  const legend: Array<[string[], string]> = [
-    [['↑', '↓'], t('keys.select')],
-    [['Enter'], t('common:actions.edit')],
-    [['Del'], t('common:actions.delete')],
-    [['Esc'], t('keys.home')],
-  ];
+  // The bottom bar's key legend: `[↑][↓] 选择  [Enter] 修改 …`; a narrow or short window keeps the first two.
+  const legend = (
+    [
+      [['↑', '↓'], t('keys.select')],
+      [['Enter'], t('common:actions.edit')],
+      [['Del'], t('common:actions.delete')],
+      [['Esc'], t('keys.home')],
+    ] as const
+  ).map(([caps, what], i) => ({ keys: caps.map((c) => keyText(c)), label: what, ...(i >= 2 ? { more: true } : {}) }));
 
   return (
     <div className={styles.body} data-wide={(wide && cat !== 'pending') || undefined} data-inbox={cat === 'pending' || undefined} data-guide="memory-facts">
@@ -356,7 +359,7 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
           }}
         />
       )}
-      {cat !== 'pending' && <BottomBarSlot lead={<Keys keys={legend} />} actions={actions} />}
+      {cat !== 'pending' && <BottomBarSlot lead={<Kbd variant="bar" held items={legend} />} actions={actions} />}
     </div>
   );
 }

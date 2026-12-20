@@ -1,5 +1,5 @@
 // 流水线页和片段抽屉的观察写操作：删除片段、排除名单（/blacklist）、更正推断、清除本轮上下文。
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { del, post, put, seg } from '../../bridge/agentd';
@@ -8,20 +8,9 @@ import { BLACKLIST_KEY } from '../../data/blacklist';
 import { DIAG_STATE_KEY } from '../../data/diag';
 import { FACTS_KEY } from '../../data/memory';
 import type { Episode } from '../../domain';
+import { useFeedback } from '../../shell/feedback';
 import { toast } from '../../shell/toast';
-import { Btn, Dialog, ErrBar } from '../../ui';
 import { errorText, KEY, type TaskGuess } from './data';
-
-/** A confirm: the question, a note and a warning under it; danger makes the confirm red. */
-export interface ConfirmSpec {
-  title: string;
-  note?: string;
-  warning?: string;
-  danger?: boolean;
-  confirmLabel: string;
-  cancelLabel?: string;
-  onConfirm: () => void;
-}
 
 /** Minutes an activity correction holds. */
 const CORRECTION_MIN = 60;
@@ -41,7 +30,7 @@ export interface ObserveActions {
 export function useActions(): ObserveActions {
   const { t } = useTranslation(['observe', 'common']);
   const qc = useQueryClient();
-  const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
+  const { ask, node } = useFeedback();
   const refresh = (...keys: ReadonlyArray<readonly unknown[]>) => keys.forEach((queryKey) => void qc.invalidateQueries({ queryKey }));
   /** `undo` gets the reply and returns the undo, or undefined when this write changed nothing to take back. */
   const run = async <R,>(what: Verb, write: () => Promise<R>, done: string, keys: ReadonlyArray<readonly unknown[]>, undo?: (r: R) => (() => void) | undefined) => {
@@ -54,38 +43,10 @@ export function useActions(): ObserveActions {
     }
     refresh(...keys);
   };
-  const confirmNode = confirm && (
-    <Dialog
-      open
-      danger={confirm.danger}
-      title={confirm.title}
-      onClose={() => setConfirm(null)}
-      footer={
-        <>
-          <Btn variant="secondary" kbd="esc" onClick={() => setConfirm(null)}>
-            {confirm.cancelLabel ?? t('common:actions.cancel')}
-          </Btn>
-          <Btn
-            variant={confirm.danger ? 'danger' : 'primary'}
-            onClick={() => {
-              setConfirm(null);
-              confirm.onConfirm();
-            }}
-          >
-            {confirm.confirmLabel}
-          </Btn>
-        </>
-      }
-    >
-      {confirm.note && <p>{confirm.note}</p>}
-      {confirm.warning && <ErrBar tone="warning" message={confirm.warning} />}
-    </Dialog>
-  );
-
   return {
-    confirmNode,
+    confirmNode: node,
     deleteEpisode: (e, memories, done) =>
-      setConfirm({
+      ask({
         title: t('actions.deleteTitle', { title: e.title }),
         // `memories` counts the facts of /memory, which reads 0 until it answers.
         note:
@@ -110,7 +71,7 @@ export function useActions(): ObserveActions {
           })(),
       }),
     exclude: (app) =>
-      setConfirm({
+      ask({
         title: t('actions.excludeTitle', { app }),
         note: t('actions.excludeNote', { app }),
         confirmLabel: t('actions.excludeConfirm'),
@@ -120,7 +81,7 @@ export function useActions(): ObserveActions {
             () => post<{ added: boolean }>('/blacklist', { field: 'app_names', value: app, delete_existing: false }),
             t('actions.added', { rule: app }),
             [BLACKLIST_KEY],
-            (r) => (r.added === true ? () => void run('undo', () => del('/blacklist', { field: 'app_names', value: app }), t('actions.undone'), [BLACKLIST_KEY]) : undefined),
+            (r) => (r.added ? () => void run('undo', () => del('/blacklist', { field: 'app_names', value: app }), t('actions.undone'), [BLACKLIST_KEY]) : undefined),
           ),
       }),
     correct: (code, label) =>

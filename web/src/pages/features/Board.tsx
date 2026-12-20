@@ -126,14 +126,13 @@ export function FeatureBoard() {
       graph.sections.flatMap((s) => {
         const spec = SECTIONS.find((x) => x.id === s.id)!;
         // 自定义插件 shows once the user has a plug-in of their own: importing one has no backend yet.
-        const members = s.members;
-        if (members.length === 0) return [];
-        return [{ id: s.id, members, title: t(`featureBoard.sections.${s.id}`), ...(s.members.length ? { count: `${s.lit}/${s.members.length}` } : {}), ...(spec.tone ? { tone: spec.tone } : {}), ...(spec.dashed ? { dashed: true } : {}) }];
+        if (s.members.length === 0) return [];
+        return [{ id: s.id, members: s.members, title: t(`featureBoard.sections.${s.id}`), count: `${s.lit}/${s.members.length}`, ...(spec.tone ? { tone: spec.tone } : {}), ...(spec.dashed ? { dashed: true } : {}) }];
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [graph, lang],
   );
-  const wires = useMemo((): CanvasWire[] => graph.wires, [graph]);
+  const wires: CanvasWire[] = graph.wires;
   const joins = useMemo((): CanvasJoinSpec[] => graph.joins.map((j) => ({ ...j, label: t('featureBoard.any') })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [graph, lang]);

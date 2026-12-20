@@ -15,7 +15,7 @@ export const pageNow = appNow;
 export const isMock = (): boolean => window.agenticComplex == null;
 
 /** task_understanding.py `context()`; both sources include hypothesis state and epoch-second timestamps. */
-export interface WireTaskUnderstanding {
+interface WireTaskUnderstanding {
   available: boolean;
   reason: string | null;
   hypotheses: Array<{
@@ -52,19 +52,19 @@ const REASON_LABEL = {
   paused: 'observe:now.reason.paused',
 } as const;
 
-const isOne = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v);
+export const isOne = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v);
 const itemLabel = (type: string) => (isOne(ITEMS, type) ? i18next.t(`observe:now.item.${type}`) : i18next.t('observe:now.item.other'));
 const modeLabel = (mode: string) => (isOne(MODES, mode) ? i18next.t(`observe:now.mode.${mode}`) : i18next.t('plugins:screen_reading'));
 const reasonLabel = (reason: string | null | undefined) =>
   reason && Object.hasOwn(REASON_LABEL, reason) ? i18next.t(REASON_LABEL[reason as keyof typeof REASON_LABEL]) : i18next.t('observe:now.reason.other');
 
-export interface ContextItem {
+interface ContextItem {
   type: string;
   label: string;
   clearable: boolean;
 }
 
-export interface ObsRequest {
+interface ObsRequest {
   id: string;
   at: number;
   mode: string;
@@ -124,7 +124,7 @@ export interface TaskGuess {
   id: string;
   revision: number;
   task: string;
-  expiresAt: number | null;
+  expiresAt: number;
 }
 
 /** The newest hypothesis still standing: agentd lists only live ones (active or corrected, unexpired), newest first. */
@@ -135,7 +135,7 @@ export function taskGuessOf(w: WireTaskUnderstanding | undefined): TaskGuess | n
         id: h.id,
         revision: h.revision,
         task: h.task,
-        expiresAt: h.expires_at == null ? null : secToMs(h.expires_at),
+        expiresAt: secToMs(h.expires_at),
       }
     : null;
 }

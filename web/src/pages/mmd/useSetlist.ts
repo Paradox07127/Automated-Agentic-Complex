@@ -78,15 +78,15 @@ export function useSetlist(character: string, ids: string[], toast: Toast, activ
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   useEffect(() => {
     if (!shown || !active) return;
-    let timer: number | undefined;
     let request = 0;
+    let unsubscribe: (() => void) | null = null;
     const stop = () => {
       ++request;
-      window.clearTimeout(timer);
+      unsubscribe?.();
+      unsubscribe = null;
       refresh.current = null;
     };
-    const poll = async () => {
-      window.clearTimeout(timer);
+    const read = async () => {
       const seq = ++request;
       try {
         const next = await getBridge().avatar.playlistState();
@@ -97,13 +97,20 @@ export function useSetlist(character: string, ids: string[], toast: Toast, activ
         if (seq !== request) return;
         setPlaybackError(said('readFailed', e));
       }
-      timer = window.setTimeout(poll, 1000);
     };
     const follow = () => {
       stop();
       if (document.visibilityState !== 'visible') return;
-      refresh.current = poll;
-      void poll();
+      refresh.current = read;
+      void read();
+      // The list's run changes only where the desktop's play does: it starts, moves to another dance or ends.
+      let playing: string | null = null;
+      unsubscribe = getBridge().avatar.onActionProgress((p) => {
+        const id = p?.id ?? null;
+        if (id === playing) return;
+        playing = id;
+        void read();
+      });
     };
     follow();
     document.addEventListener('visibilitychange', follow);

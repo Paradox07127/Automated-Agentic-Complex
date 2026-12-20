@@ -18,7 +18,7 @@ type AnswerLabel = Parameters<ReturnType<typeof useOverviewActions>['onAnswer']>
 const ALLOW = PROTOCOL.answers.allow as AnswerLabel;
 const DENY = PROTOCOL.answers.deny as AnswerLabel;
 
-export interface DiscProps {
+interface DiscProps {
   /** The disc's accessible name. */
   title: string;
   /** What she is doing and her mood, once read. */

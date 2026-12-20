@@ -6,7 +6,7 @@ import { Btn, Field } from '../../ui';
 import { GameSeg, Pop } from '../../ui/game';
 import styles from './ImportDialog.module.css';
 
-export interface MediaDialogProps {
+interface MediaDialogProps {
   entry: MmdEntry;
   onSave: (media: { bgm: 'pick' | 'none'; bgmStartS: number | null }) => void;
   onCancel: () => void;

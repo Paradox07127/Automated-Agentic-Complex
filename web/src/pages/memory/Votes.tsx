@@ -137,7 +137,10 @@ export function Votes({ asks, now, still, interactive, initialSel = null, onConf
   }, [cur, sel, waiting]);
 
   // 确认并记住: the sentence as it stands in the field, rewritten or not.
-  const keep = (f: Fact) => (edited(f) ? decide(f, 'fix', (editing[f.id] ?? f.text).trim()) : decide(f, 'keep'));
+  const keep = (f: Fact) => {
+    const d = editing[f.id];
+    return d != null && d.trim() !== f.text ? decide(f, 'fix', d.trim()) : decide(f, 'keep');
+  };
 
   // 1 / 2 / 3 confirm, edit and drop the selected row.
   const keys = useRef({ cur, keep, decide, blank, interactive });

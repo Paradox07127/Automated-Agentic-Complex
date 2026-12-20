@@ -10,7 +10,7 @@ export type ActId = 'search' | 'quickInput' | 'look' | 'stopSpeech';
 
 /** A key of the right-hand list. An action whose plug-in is off is off with its 已关闭 reason; a page key whose plug-in
  *  is off keeps its place with the 已关闭 mark and still opens the page. */
-export interface RightSpec {
+interface RightSpec {
   id: string;
   icon: IconName;
   /** The tab's own name where it says enough by itself. */

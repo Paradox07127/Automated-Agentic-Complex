@@ -28,9 +28,6 @@ export function rankFromSummary(apps: ReadonlyArray<AppTime>): AppRank {
   return { order: apps.filter((a) => a.app !== REST_KEY).sort((a, b) => b.seconds - a.seconds).map((a) => a.app) };
 }
 
-/** Minutes of `s` inside [a, b]. */
-export const overlapMin = (s: { t0: number; t1: number }, a: number, b: number) => Math.max(0, (Math.min(b, s.t1) - Math.max(a, s.t0)) / MINUTE);
-
 export const catOf = (rank: AppRank, app: string): Cat => {
   const i = rank.order.indexOf(app);
   return i >= 0 && i < 3 ? ((i + 1) as Cat) : 'other';
@@ -41,7 +38,9 @@ export const colorOf = (c: Cat) => `var(--ef-cat-${c})`;
 export function episodeApps(e: Episode, segs: ReadonlyArray<ObsSegment> | null, end: number): Array<{ app: string; minutes: number | null }> {
   if (!segs) return e.apps.map((app) => ({ app, minutes: null }));
   const m: Record<string, number> = {};
-  for (const s of segs) m[s.app] = (m[s.app] ?? 0) + overlapMin(s, e.start, e.end ?? end);
+  const b = e.end ?? end;
+  // Minutes of each span inside the episode.
+  for (const s of segs) m[s.app] = (m[s.app] ?? 0) + Math.max(0, (Math.min(b, s.t1) - Math.max(e.start, s.t0)) / MINUTE);
   return Object.entries(m)
     .map(([app, v]) => ({ app, minutes: Math.round(v) }))
     .filter((x) => x.minutes > 0)

@@ -39,20 +39,22 @@ const ROW = NODE.h + 14;
 /** Under a frame's 14 below and above the next frame's 34 title, 4 between frames. */
 const SECTION_GAP = 14 + 4 + 34;
 
-export const sectionOf = (it: FeatureItem): SectionId => SECTIONS.find((s) => s.id === it.section)?.id ?? 'custom';
+/** The state tag's hue: yellow on, grey off, orange for a missing prerequisite. */
+export const TAG_TONE = { lit: 'attention', off: 'neutral', lock: 'warn' } as const;
 
 /** Members of each section in the table's order. */
 function grouped(items: readonly FeatureItem[]): Map<SectionId, FeatureItem[]> {
   const out = new Map<SectionId, FeatureItem[]>(SECTIONS.map((s) => [s.id, []]));
-  for (const it of items) out.get(sectionOf(it))!.push(it);
+  for (const it of items) out.get(SECTIONS.find((s) => s.id === it.section)?.id ?? 'custom')!.push(it);
   return out;
 }
 
-const unmet = (it: FeatureItem, on: (id: string) => boolean) => it.requires.filter((r) => !r.split('|').some(on));
+/** The prerequisites none of whose alternatives is on. */
+export const unmet = (requires: readonly string[], on: (id: string) => boolean) => requires.filter((r) => !r.split('|').some(on));
 
 export function featureGraph(items: readonly FeatureItem[], on: (id: string) => boolean): FeatureGraph {
   const ids = new Set(items.map((i) => i.id));
-  const state = new Map(items.map((it): [string, CanvasNodeState] => [it.id, unmet(it, on).length ? 'lock' : on(it.id) ? 'lit' : 'off']));
+  const state = new Map(items.map((it): [string, CanvasNodeState] => [it.id, unmet(it.requires, on).length ? 'lock' : on(it.id) ? 'lit' : 'off']));
   const lit = (id: string) => state.get(id) === 'lit';
   const by = grouped(items);
   const wires: FeatureGraph['wires'] = [];

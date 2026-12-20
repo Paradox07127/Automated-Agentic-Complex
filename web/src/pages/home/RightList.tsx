@@ -1,10 +1,10 @@
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
+import { memo, useCallback, useId, useMemo, useRef, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { IconName } from '../../ui';
 import { WatchDeco, WatchKey } from '../../ui/game';
-import { arcX, C, KEY, LIST, LIST_LINES, LIST_SHIFT, listKey, listMax, ROW, type Box } from './geometry';
-import { Group } from './Tiles';
+import { arcX, at, C, KEY, LIST, LIST_LINES, LIST_SHIFT, listKey, listMax, ROW, type Box } from './geometry';
 import { useListScroll } from './useListScroll';
+import { usePageHidden } from './watchMotion';
 import styles from './RightList.module.css';
 
 export interface ListKey {
@@ -21,7 +21,6 @@ export interface ListKey {
   onClick: () => void;
 }
 
-const at = (b: Box): CSSProperties => ({ left: b.left, top: b.top, width: b.width, height: b.height });
 const VIEW = LIST.bottom - LIST.top;
 /** The band where a row centre counts as in view: inside the fades. */
 const IN = [LIST.top + LIST.fade, LIST.bottom - LIST.fade] as const;
@@ -125,12 +124,7 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
   const max = listMax(keys.length);
   const scroll = useListScroll(max, VIEW, scale);
   const root = useRef<HTMLDivElement>(null);
-  const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.visibilityState === 'hidden');
-  useEffect(() => {
-    const sync = () => setHidden(document.visibilityState === 'hidden');
-    document.addEventListener('visibilitychange', sync);
-    return () => document.removeEventListener('visibilitychange', sync);
-  }, []);
+  const hidden = usePageHidden();
 
   // Keep per-key click wrappers stable across parent ticks while always invoking the latest handler.
   const latestClicks = useRef(new Map<string, () => void>());
@@ -224,8 +218,9 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
     >
       <span className={styles.hit} style={HIT_STYLE} aria-hidden="true" data-guide="home-tools" />
       {rows.map((pair, r) => (
-        // Keyed by row: a key coming or going must not remount a group the entrance clip is playing.
-        <Group key={r} g={`group${r + 1}`}>
+        // Keyed by row: a key coming or going must not remount a group the entrance clip is playing; the entrance flashes
+        // and brings the group forward as one.
+        <div key={r} className={styles.group} data-g={`group${r + 1}`}>
           {pair.map(({ key, box, clipTop, clipBottom, out }) => (
             <RightKey
               key={key.id}
@@ -245,7 +240,7 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
               onClick={stableClicks.current.get(key.id)!}
             />
           ))}
-        </Group>
+        </div>
       ))}
       <Line box={LIST_LINES[0]} dot={dotAbove} which="up" />
       <Line box={LIST_LINES[1]} dot={dotBelow} which="down" />

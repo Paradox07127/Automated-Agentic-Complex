@@ -33,7 +33,7 @@ import { isCandidate } from '../memory/model';
 import { useToast } from '../../shell/toast';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
 import { Disc } from './Disc';
-import { BANNER, CARD, CLOSE, COUNTERS, HELP, KEY_SHIFT, leftTiles, QUIT, STAGE, STATUS, TOP_ICON } from './geometry';
+import { BANNER, CARD, CLOSE, COUNTERS, HELP, KEY_SHIFT, LEFT_KEYS, QUIT, STAGE, STATUS, TOP_ICON } from './geometry';
 import { RightList, type ListKey } from './RightList';
 import { RIGHT, rightBlock, type ActId } from './rightKeys';
 import { Contours, Floor } from './Terrain';
@@ -148,24 +148,22 @@ export function HomePage() {
     };
   }, [watchIn]);
 
-  const pages = (keys: readonly string[]) =>
-    keys.flatMap((id): ListKey[] => {
-      const r = listed(id);
-      const closed = r && routeBlock(r, plugins);
-      if (!r?.icon) return [];
-      const base = { id, icon: r.icon, title: pageTitle(r), hotkey: r.hotkey };
-      if (!closed) return [{ ...base, dormant: undefined, onClick: () => go({ page: id as PageId }) }];
-      // 任务 with 派发任务与定时任务 off and 每日简报 on: today's runs are on 每日简报.
-      if (id === 'tasks' && todayOn) return [{ ...base, dormant: undefined, onClick: () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) }];
-      return [{ ...base, dormant: closed.reason, onClick: () => go(closed.to) }];
-    });
   const acts: Record<ActId, () => void> = {
     search: () => window.dispatchEvent(new Event(OPEN_PALETTE)),
     look: () => void look(),
     quickInput: () => void openQuickInput(),
     stopSpeech: () => void stopSpeech(),
   };
-  const left = pages(LEFT);
+  const left = LEFT.flatMap((id): ListKey[] => {
+    const r = listed(id);
+    const closed = r && routeBlock(r, plugins);
+    if (!r?.icon) return [];
+    const base = { id, icon: r.icon, title: pageTitle(r), hotkey: r.hotkey };
+    if (!closed) return [{ ...base, dormant: undefined, onClick: () => go({ page: id as PageId }) }];
+    // 任务 with 派发任务与定时任务 off and 每日简报 on: today's runs are on 每日简报.
+    if (id === 'tasks' && todayOn) return [{ ...base, dormant: undefined, onClick: () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) }];
+    return [{ ...base, dormant: closed.reason, onClick: () => go(closed.to) }];
+  });
   // A disabled read still returns what it cached while 档案 was on.
   const asks = plugins.light_ai ? (facts.data?.facts.filter(isCandidate).length ?? 0) : 0;
   const keys: ListKey[] = RIGHT.flatMap((k): ListKey[] => {
@@ -205,7 +203,6 @@ export function HomePage() {
     el.style.setProperty('--tilt-y', '0deg');
     el.style.setProperty('--tilt-x', '0deg');
   };
-  const leftKeys = leftTiles(left.length);
   const character = routeOf('character');
   const worn = useLook().id;
   const roster = useRoster(getBridge().capabilities.avatar);
@@ -248,7 +245,7 @@ export function HomePage() {
             </div>
             <div className={styles.layer} style={z(40)} role="group" aria-label={t('page.mainPages')} data-guide="home-pages" data-guide-fit="">
               {left.map((t, i) => {
-                const k = leftKeys[i]!;
+                const k = LEFT_KEYS[i]!;
                 return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big shift={KEY_SHIFT} plate={(i + 1) as 1 | 2 | 3 | 4} glyph={GLYPH[t.id as keyof typeof GLYPH]} icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} g={LEFT_G[i]} onClick={t.onClick} />;
               })}
             </div>

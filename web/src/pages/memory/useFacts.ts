@@ -17,7 +17,7 @@ export const useVersions = (f: Fact) =>
 /** `GET /memory/facts/{id}/cascade`: the other facts that correcting or deleting f deletes with it, those citing the same observation summary. */
 export const readCascade = async (f: Fact) => (await get<{ fact_ids: string[] }>(`/memory/facts/${seg(f.id)}/cascade`)).fact_ids;
 
-export interface FactsModel {
+interface FactsModel {
   facts: Fact[];
   confirm: (f: Fact) => Promise<WriteResult>;
   reject: (f: Fact) => Promise<WriteResult>;
@@ -31,7 +31,7 @@ export interface FactsModel {
 }
 
 /** Writes to `/memory/facts…` with the row's version; the cached row takes the reply, then `GET /memory` is read again. */
-export function useFacts(facts: Fact[], owner: string | null = null): FactsModel {
+export function useFacts(facts: Fact[], owner: string | null): FactsModel {
   const qc = useQueryClient();
   const reread = () => void qc.invalidateQueries({ queryKey: FACTS_KEY });
   const setRow = (id: string, next: (f: Fact) => Fact | null) =>

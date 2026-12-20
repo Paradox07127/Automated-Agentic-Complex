@@ -22,8 +22,6 @@ const processState = (state: RuntimeChildState): [Lamp, string] => [PROCESS[stat
 
 const TTS_LAMP: Record<RuntimeSnapshot['tts']['state'], Lamp> = { ready: 'ok', probing: 'idle', unknown: 'idle', cold: 'paused', unreachable: 'failed', off: 'idle' };
 
-const tts = (t: RuntimeSnapshot['tts']): [Lamp, string] => [TTS_LAMP[t.state], voiceShort(t.state, t.reason)];
-
 /** What the page's own reads of agentd say. */
 export type Conn = 'loading' | 'failed' | 'refused' | 'lost' | 'stale' | 'ok';
 
@@ -46,6 +44,6 @@ function backend(state: RuntimeChildState | undefined, conn: Conn): [Lamp, strin
 export function Status({ box, conn }: { box: Box; conn: Conn }) {
   const [rt] = useRuntimeSnapshot();
   const rows: Array<[string, [Lamp, string]]> = [[i18next.t('home:status.backend'), backend(rt?.processes.agentd.state, conn)]];
-  if (rt) rows.push([i18next.t('common:nav.operator'), processState(rt.processes.avatar.state)], [i18next.t('plugins:voice'), tts(rt.tts)]);
+  if (rt) rows.push([i18next.t('common:nav.operator'), processState(rt.processes.avatar.state)], [i18next.t('plugins:voice'), [TTS_LAMP[rt.tts.state], voiceShort(rt.tts.state, rt.tts.reason)]]);
   return <StatusRow box={box} items={rows.map(([name, [tone, state]]) => ({ name, failed: tone === 'failed', state: <StatusLamp size="sm" state={tone} label={state} /> }))} />;
 }

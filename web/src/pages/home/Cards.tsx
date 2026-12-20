@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react';
 import { getBridge } from '../../bridge';
 import { formatClock, fpsReadout } from '../../domain';
 import { weekdayLabel } from '../../domain/schedules';
@@ -9,12 +8,10 @@ import { CharMeta, WatchDeco } from '../../ui/game';
 import { Slab, type Pt } from '../../ui/game/Slab';
 import { useRenderStats } from '../diag/useDiag';
 import { useNow } from '../overview/nav';
-import { BAR, BAR_SLOTS, type Box, type KeyShape } from './geometry';
+import { at, BAR, BAR_SLOTS, type Box, type KeyShape } from './geometry';
 import styles from './Cards.module.css';
 
-const at = (b: Box): CSSProperties => ({ left: b.left, top: b.top, width: b.width, height: b.height });
-
-export interface BarAction {
+interface BarAction {
   icon: IconName;
   title: string;
   /** Its plug-in is off: a padlock in the icon's place, as on a locked watch key; the text says so on hover and to screen readers. */

@@ -18,13 +18,13 @@ const SPEEDS = [
   { value: '2', label: '2×' },
 ];
 
-export interface SetlistCard {
+interface SetlistCard {
   id: string;
   title: string;
   durationS: number | null;
 }
 
-export interface SetlistProps {
+interface SetlistProps {
   /** Her name: the list is hers. */
   who: string;
   /** The list's dances in order. */
@@ -35,10 +35,9 @@ export interface SetlistProps {
 }
 
 /** 演出列表（.cr-set）：舞蹈库下面角色的一节。标题带项数和总长；循环、速度两个分段和「连播 / 停止」一个白键在一行；下面是排好的曲目行（.cr-trk），拖动或 ◀ ▶ 排序、移出，桌面正在播的一项黄框、序号格变黄。 */
-export function Setlist({ who, cards, list, blocked }: SetlistProps) {
+export function Setlist({ who, cards, list, blocked: off }: SetlistProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const [drag, setDrag] = useState<number | null>(null);
-  const off = blocked;
   const { items, now } = list;
   const total = cards.reduce((s, c) => s + (c.durationS ?? 0), 0);
   const drop = (to: number) => {

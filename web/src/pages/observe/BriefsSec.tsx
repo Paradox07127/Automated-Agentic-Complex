@@ -6,6 +6,7 @@ import { Btn, ErrBar, Fold, Region, Row, Sheet, Skel, timeText } from '../../ui'
 import { briefError, useBrief, useBriefs, type Brief, type BriefStatus } from './useBriefs';
 import s from './Briefs.module.css';
 import { BriefHealth } from './BriefHealth';
+import { isOne } from './data';
 
 const PERIODS = ['daily', 'weekly'] as const;
 const STATE = {
@@ -20,7 +21,6 @@ const STATE = {
 } as const;
 const SOURCES = ['segment', 'episode', 'work_event'] as const;
 
-const isOne = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v);
 /** 日报 / 周报, or 简报 for a period this list does not know. */
 const periodName = (period: string) => (isOne(PERIODS, period) ? i18next.t(`observe:briefs.period.${period}`) : i18next.t('observe:briefs.report'));
 const stateName = (state: string, other: string) => (Object.hasOwn(STATE, state) ? i18next.t(STATE[state as keyof typeof STATE]) : other);
@@ -177,7 +177,6 @@ export function BriefsSec({ no }: { no: string }) {
   // A report agentd no longer lists closes its sheet.
   const shown = open != null && b.reports.some((r) => r.id === open) ? open : null;
   const [busy, setBusy] = useState(false);
-  const hour = timeText(b.settings?.minute ?? 9 * 60);
   const generate = async () => {
     setBusy(true);
     try {
@@ -190,7 +189,7 @@ export function BriefsSec({ no }: { no: string }) {
     }
   };
   // BriefHealth shows the latest daily and weekly attempt when it failed.
-  const failed = ['daily', 'weekly'].some((period) => ['failed', 'interrupted'].includes(b.list.data?.attempts?.find((a) => a.period === period)?.state ?? ''));
+  const failed = ['daily', 'weekly'].some((period) => ['failed', 'interrupted'].includes(b.list.data?.attempts.find((a) => a.period === period)?.state ?? ''));
   return (
     <Fold
       id="briefs"
@@ -206,7 +205,7 @@ export function BriefsSec({ no }: { no: string }) {
         </Btn>
       }
     >
-      <Region q={b.list} what={t('briefs.report')} reserve={{ rows: 2 }} isEmpty={() => b.reports.length === 0} empty={{ text: t('briefs.empty', { hour }) }}>
+      <Region q={b.list} what={t('briefs.report')} reserve={{ rows: 2 }} isEmpty={() => b.reports.length === 0} {...(b.list.data ? { empty: { text: t('briefs.empty', { hour: timeText(b.list.data.settings.minute) }) } } : {})}>
         {() => (
           <ul className={s.rows}>
             {b.reports.map((r) => (

@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { KEY1, KEY2, KEY3, KEY4, SLOT_L, SLOT_R } from './outlines';
 import type { Pt } from '../../ui/game/Slab';
 
@@ -15,10 +16,13 @@ export interface Box {
   height: number;
 }
 
+/** A box as an absolutely placed element's style. */
+export const at = (b: Box): CSSProperties => ({ left: b.left, top: b.top, width: b.width, height: b.height });
+
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** A `w`×`h` box centred `x`, `y` from the ring centre, in stage coordinates. */
-export function box(x: number, y: number, w: number, h: number): Box {
+function box(x: number, y: number, w: number, h: number): Box {
   return { left: r1(C.x + x - w / 2), top: r1(C.y + y - h / 2), width: r1(w), height: r1(h) };
 }
 
@@ -27,23 +31,21 @@ export function around(x: number, y: number, w: number, h: number): Box {
   return { left: r1(x - w / 2), top: r1(y - h / 2), width: r1(w), height: r1(h) };
 }
 
-export type Outline = Array<readonly [number, number]>;
-
 export interface KeyShape {
   box: Box;
   /** Outline in the key's own px. */
-  pts: Outline;
+  pts: Pt[];
   /** Where its content centres, in its own px. */
-  mid: readonly [number, number];
+  mid: Pt;
 }
 
 /** A shape given in ring-centre coordinates, placed in its bounding box. */
-function place(outline: Outline, mid: readonly [number, number]): KeyShape {
+function place(outline: Pt[], mid: Pt): KeyShape {
   const xs = outline.map((p) => p[0]);
   const ys = outline.map((p) => p[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const b = box((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0);
-  const local = ([x, y]: readonly [number, number]) => [r1(C.x + x - b.left), r1(C.y + y - b.top)] as const;
+  const local = ([x, y]: Pt) => [r1(C.x + x - b.left), r1(C.y + y - b.top)] as const;
   return { box: b, pts: outline.map(local), mid: local(mid) };
 }
 
@@ -54,19 +56,14 @@ function sprite(outline: readonly Pt[], x: number, y: number, w: number, h: numb
   return place(outline.map(ring), ring(mid));
 }
 
-/** LeftBtn1–4: rightbutton_bg01–04 at their game size and x (half size), raised 40 px to clear the player card; each
- *  under the one above with 6 px between their outlines. */
-const LEFT_KEYS = [
+/** LeftBtn1–4, the large keys on the left top to bottom: rightbutton_bg01–04 at their game size and x (half size), raised
+ *  40 px to clear the player card; each under the one above with 6 px between their outlines. */
+export const LEFT_KEYS = [
   sprite(KEY1, -294.3, -149.2, 145.4, 81.5),
   sprite(KEY2, -322.7, -66.5, 117.4, 82.3),
   sprite(KEY3, -325.9, 17.5, 120, 84.1),
   sprite(KEY4, -305, 92.1, 131, 63.5),
 ];
-
-/** The large keys on the left, top to bottom; at most four. */
-export function leftTiles(n: number): KeyShape[] {
-  return LEFT_KEYS.slice(0, n);
-}
 
 /** The right-hand list's rows, two keys a row: 68 px apart (the game's 152 × 0.4165, scaled with the keys), the first at
  *  y −108 with the list at its top. */

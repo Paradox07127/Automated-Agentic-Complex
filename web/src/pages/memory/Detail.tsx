@@ -7,9 +7,10 @@ import { Btn, Fold, KV, Menu, Pill, TextArea, useGameClip } from '../../ui';
 import { useDevMode } from '../../shell/devMode';
 import { useEvidence, type Evidence } from './data';
 import { byText, catName, catOf, CATS, factText, howText, isDormant, recentText, SRC, stamp, sum, useSpark, ymd } from './model';
-import { Block, DetailHead, Lnk, PANEL, Quote, SrcMark } from './parts';
+import { Block, DetailHead, Lnk, Quote, SrcMark } from './parts';
 import { useVersions } from './useFacts';
 import styles from './Detail.module.css';
+import parts from './parts.module.css';
 
 /** 她用到它: a 14-day ruler, one tick per day with uses (a count when more than one), today a yellow line. */
 function UseAxis({ spark, now }: { spark: number[]; now: number }) {
@@ -42,7 +43,7 @@ function UseAxis({ spark, now }: { spark: number[]; now: number }) {
 }
 
 /** 出处: the chat line it was read from, or the episode she saw; nothing at all means the user added it here. */
-export function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump: (ev: Evidence) => void }) {
+function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump: (ev: Evidence) => void }) {
   const { t } = useTranslation(['memory', 'common']);
   const { ev, pending, error } = useEvidence(fact, now);
   if (pending) return <Quote>{t('common:status.loading')}</Quote>;
@@ -81,7 +82,7 @@ export function Frame({ head, foot, children, id }: { head: ReactNode; foot?: Re
   const ref = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.wikiItemIn, ref, { autoplay: true });
   return (
-    <div ref={ref} className={`${PANEL} ${styles.det}`} data-theme="dark" data-detail={id} data-g="item">
+    <div ref={ref} className={`${parts.pn} ${styles.det}`} data-theme="dark" data-detail={id} data-g="item">
       {head}
       <div className={styles.body} data-g="itemBody">
         {children}
@@ -106,7 +107,7 @@ export const Line = ({ at, children, end }: { at: string; children: ReactNode; e
 export const Lines = ({ children }: { children: ReactNode }) => <div className={styles.uses}>{children}</div>;
 export const Spacer = () => <span className={styles.sp} />;
 
-export interface DetailProps {
+interface DetailProps {
   fact: Fact;
   now: number;
   editing: boolean;

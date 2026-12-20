@@ -4,7 +4,7 @@ import type { MotionImport } from '../character/useMotionImport';
 import { motionImportReason } from '../../features/character/labels';
 import i18next from '../../i18n';
 
-export interface MmdImport {
+interface MmdImport {
   /** Scanning, importing or changing a dance's music. */
   running: boolean;
   /** The last result line, gone once the next scan starts; null before the first and after a cancel. */
@@ -87,7 +87,7 @@ export function useMmdImport(onImported: () => void): MmdImport {
   };
 
   const cancel = () => {
-    if (pending) void getBridge().mmd.dropScan(pending.token).catch(() => {});
+    if (pending) void getBridge().mmd.dropScan(pending.token);
     setPending(null);
   };
 

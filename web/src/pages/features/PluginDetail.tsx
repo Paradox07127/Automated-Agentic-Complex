@@ -10,10 +10,8 @@ import { FeatureIcon, SideKV } from '../../ui/game';
 import { useSettings } from '../settings/ctx';
 import { permMissingText } from '../settings/perms';
 import { costText, entriesOf, iconOf, nameOf, type FeatureEntry } from './entries';
-import type { FeatureGraph, FeatureItem } from './graph';
+import { TAG_TONE, unmet, type FeatureGraph, type FeatureItem } from './graph';
 import styles from './board.module.css';
-
-const TAG_TONE = { lit: 'attention', off: 'neutral', lock: 'warn' } as const;
 
 /** One row of a user plug-in's own settings, saved as it changes. */
 function SettingRow({ row, onSave }: { row: UserPluginSetting; onSave: (value: unknown) => void }) {
@@ -51,7 +49,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
   const [busy, setBusy] = useState(false);
   const p = entry.user;
   const name = nameOf(p.id, p);
-  const state = graph.nodes.find((n) => n.id === p.id)?.state ?? 'off';
+  const state = graph.nodes.find((n) => n.id === p.id)!.state;
   const broken = p.state === 'broken';
   const refresh = () => qc.invalidateQueries({ queryKey: PLUGIN_TABLE_KEY });
 
@@ -78,7 +76,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
     }
   };
 
-  const unmet = p.requires.filter((r) => !r.split('|').some(on));
+  const lacks = unmet(p.requires, on);
   const need: Array<{ key: string; value: ReactNode }> = [
     {
       key: t('detail.from'),
@@ -98,7 +96,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
         const a = alts.find(on) ?? alts[0];
         return a
           ? [
-              <span key={r} className={styles.alts} data-miss={unmet.includes(r) || undefined}>
+              <span key={r} className={styles.alts} data-miss={lacks.includes(r) || undefined}>
                 <button type="button" className={styles.chip} data-on={on(a) || undefined} onClick={() => onPick(a)}>
                   {nameOf(a)}
                 </button>

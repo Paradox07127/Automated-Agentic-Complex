@@ -120,3 +120,11 @@
     transition: none;
   }
 }
+
+/* A right-hand key group (ui/game/WatchKey keys inside). */
+.group {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-style: preserve-3d;
+}

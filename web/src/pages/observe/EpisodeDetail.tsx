@@ -4,7 +4,7 @@ import { Btn, Plate, Row } from '../../ui';
 import { catOf, colorOf, type AppRank } from './model';
 import s from './Timeline.module.css';
 
-export interface EpisodeDetailProps {
+interface EpisodeDetailProps {
   episode: Episode | null;
   /** Apps used inside the episode; minutes only with the observation events. */
   apps: Array<{ app: string; minutes: number | null }>;

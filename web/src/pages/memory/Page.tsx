@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
+import { appNow } from '../../bridge/clock';
 import { keyText } from '../../bridge/platformText';
 import { AgentdCallError, del, get, put } from '../../bridge/agentd';
 import type { MemoryTasksResponse } from '../../bridge/agentd-routes.generated';
@@ -15,13 +16,13 @@ import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
 import { PageHeaderSlot } from '../../shell/headerSlot';
+import { useGo } from '../../shell/nav';
 import { usePlugins, type PluginId } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { Btn, Menu, SearchField } from '../../ui';
 import { GameSeg, Ground, PowerState, WikiTabs } from '../../ui/game';
 import { PipelineView } from '../pipeline/Page';
-import { pageNow, useGo } from './api';
 import { Archive } from './Archive';
 import { EVIDENCE_KEYS, RUNS_KEY, useLastConsolidation, type Evidence } from './data';
 import { errorText } from './errors';
@@ -60,7 +61,7 @@ export function MemoryPage() {
   const params = usePageParams();
   const go = useGo();
   const qc = useQueryClient();
-  const now = pageNow();
+  const now = appNow();
 
   const { t, i18n } = useTranslation(['memory', 'common', 'plugins']);
   const owner = params.get('owner');
@@ -119,7 +120,8 @@ export function MemoryPage() {
         // Any change but an add redacts every run's quotes in agentd (memory.py `_redact_agent_journal`).
         if (d.action !== 'added') for (const queryKey of EVIDENCE_KEYS) void qc.invalidateQueries({ queryKey });
         if (d.action === 'extracted') for (const queryKey of [RUNS_KEY, ['pipeline']]) void qc.invalidateQueries({ queryKey });
-        if (d.action === 'added' && d.fact_id) setFresh((s) => new Set(s).add(d.fact_id ?? ''));
+        const id = d.fact_id;
+        if (d.action === 'added' && id) setFresh((s) => new Set(s).add(id));
       },
       () => {
         for (const queryKey of [['memory'], ['pipeline'], EPISODES_KEY]) void qc.invalidateQueries({ queryKey });
@@ -308,11 +310,9 @@ export function MemoryPage() {
       <span className={styles.dark}>
         <Ground tone="dark" />
       </span>
-      {tabs.length > 1 && (
-        <span className={styles.tabs}>
-          <WikiTabs label={t('page.viewTabs')} value={view} onChange={(id) => setPicked(id as View)} tabs={tabs} />
-        </span>
-      )}
+      <span className={styles.tabs}>
+        <WikiTabs label={t('page.viewTabs')} value={view} onChange={(id) => setPicked(id as View)} tabs={tabs} />
+      </span>
       {view === 'pipeline' ? (
         <div className={styles.pipe}>
           <PipelineView />
