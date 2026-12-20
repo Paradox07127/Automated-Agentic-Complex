@@ -5,7 +5,7 @@ import time
 
 from sessions.own import MODES, title_of
 from sessions.tasks import check_verify
-from tool_gateway.policy import POLICY
+from tool_gateway.policy import WINDOWS
 from brain.language import localized
 
 # Announcement headlines by reply language code; "harness" (None) takes the Chinese ones.
@@ -21,7 +21,7 @@ class Dispatcher:
         self.broker = broker
         self.sessions = sessions  # SessionManager; its turns announce the result
         self.tasks = None  # TaskLedger; None keeps no task rows
-        self.window = POLICY.window("dispatch")
+        self.window = WINDOWS["dispatch"]
 
     def propose(self, target, cwd, prompt, source="text", utterance=None, cwd_from=None, verify_cmd=None,
                 title=None, requested_by=None):

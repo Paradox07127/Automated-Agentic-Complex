@@ -47,16 +47,16 @@ class ApprovalPolicy:
         return Verdict("card", dangerous, rule, window_s=window,
                        reason="dispatch" if kind != "tool" else "dangerous" if dangerous else "ordinary")
 
-    def desktop_elicitation(self, mode, tool_params, native_status):
+    def desktop_elicitation(self, mode, native_status):
         """Codex's desktop_act approval form in an own session: accepted for Companion to check when the session may act
-        and Companion reports computer use on (the plug-in switched on is the user's consent), else a card. tool_params has
-        passed computer_use.validate; native_status is the session's desktop_status, None when it was not read."""
+        and Companion reports computer use on (the plug-in switched on is the user's consent), else a card. native_status
+        is the session's desktop_status, read only for params that passed computer_use.validate; None when it was not read."""
         status = native_status or {}
-        if mode == "workspace_write" and isinstance(tool_params, dict) and status.get("enabled") is True:
+        if mode == "workspace_write" and status.get("enabled") is True:
             return Verdict("native_panel", reason="computer_use_on")
         return Verdict("card", reason="computer_use_off")
 
-    def desktop(self, caller, name):
+    def desktop(self, name):
         """A desktop_* call; Companion checks the plug-ins and its refusals, the policy only names the method."""
         if BUILTIN[name].grant == "none":
             return Verdict("none", reason="no_window_access")
@@ -73,7 +73,7 @@ class ApprovalPolicy:
     def verify_command(self, mode, cmd):
         if mode == "read_only":
             return cmd in READ_ONLY_PRESETS
-        if not isinstance(cmd, str) or not cmd.strip():
+        if not cmd:
             return False
         if self.danger("Bash", (cmd,))[0]:
             return False
@@ -88,9 +88,6 @@ class ApprovalPolicy:
             return False
         return (bool(argv) and tokens == argv and not _VERIFY_ASSIGNMENT.match(argv[0])
                 and not any(tok and set(tok) <= set(_VERIFY_PUNCTUATION) for tok in tokens))
-
-    def window(self, name):
-        return WINDOWS[name]
 
 
 POLICY = ApprovalPolicy()

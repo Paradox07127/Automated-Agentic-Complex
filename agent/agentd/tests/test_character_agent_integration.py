@@ -148,7 +148,7 @@ class IntegrationTests(IntegrationFixture):
         session = 'character:' + self.server.history.conversations.active
         self.assertIn((session, 'desktop_status'), [c[:2] for c in calls])
         until(self, lambda: (session, 'desktop_release') in [c[:2] for c in calls], timeout=3)
-        self.assertEqual(self.controller.tools.desktop.held(), {})
+        self.assertEqual(self.controller.tools.desktop._held, {})
 
     def test_control_panel_switch_preserves_role_and_goals_but_isolates_native_context(self):
         first = self.server.history.conversations.list()[0]
@@ -930,8 +930,8 @@ class ScopedCancelTests(unittest.TestCase):
                 self.assertTrue(stopped.wait(1), 'owned desktop client was not cancelled')
                 self.assertEqual(client.call_args.args[1], ident)
                 client.return_value.call.assert_called_once_with('desktop_cancel', {})
-            self.assertNotIn(ident, self.c.tools.desktop.held())
-            self.assertEqual(self.c.tools.desktop.held()['other'], 'other')
+            self.assertNotIn(ident, self.c.tools.desktop._held)
+            self.assertEqual(self.c.tools.desktop._held['other'].session_id, 'other')
             self.c.tools.desktop._held.clear()
             self.wait(lambda: not self.c.runtime.busy())
 

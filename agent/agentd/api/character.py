@@ -2,8 +2,8 @@
 from urllib.parse import parse_qs, urlparse
 
 import c1
-from api.views import _number
 from character.desk_log import COUNTED
+from infra.numbers import finite_number
 
 
 def _id64(value):
@@ -39,7 +39,7 @@ def _place_ok(place, flags, sided):
 def _body_state_ok(body):
     """A C3 body_state without v and type; facing_yaw only from a renderer that reports her facing."""
     if not (isinstance(body, dict) and set(body) - {"facing_yaw"} == {"rev", "at_ms", "holder", "blocks", "places"}
-            and ("facing_yaw" not in body or _number(body["facing_yaw"]))
+            and ("facing_yaw" not in body or finite_number(body["facing_yaw"]))
             and _int(body["rev"]) and body["rev"] >= 0 and _int(body["at_ms"]) and body["at_ms"] >= 0
             and (body["holder"] is None or body["holder"] in c1.BODY_HOLDERS)
             and isinstance(body["blocks"], list) and all(b in c1.BODY_BLOCKS for b in body["blocks"])):
@@ -51,7 +51,7 @@ def _body_state_ok(body):
         and isinstance(places["window_tops"], list) and all(_place_ok(p, ("sit", "climb"), False) for p in places["window_tops"]) \
         and isinstance(places["edges"], list) and all(_place_ok(p, ("reach",), True) for p in places["edges"]) \
         and isinstance(walk, dict) and set(walk) == {"left_pt", "right_pt", "free_left", "free_right"} \
-        and all(map(_number, walk.values()))
+        and all(map(finite_number, walk.values()))
 
 
 def _body_action_ok(body):
@@ -62,7 +62,7 @@ def _body_action_ok(body):
         and body["phase"] in c1.BODY_ACTION_PHASES \
         and (body["behavior_id"] is None or _id64(body["behavior_id"])) \
         and (body["window_id"] is None or _int(body["window_id"])) and _word_or_none(body["reason"]) \
-        and all(body[k] is None or _number(body[k]) for k in ("from_x", "to_x"))
+        and all(body[k] is None or finite_number(body[k]) for k in ("from_x", "to_x"))
 
 
 UNIT_PHASES = ("arrived", "acted")  # C3 unit_state's phase
@@ -72,7 +72,7 @@ def _unit_state_ok(body):
     """A C3 unit_state without v and type."""
     return isinstance(body, dict) and set(body) == {"behavior_id", "phase", "at_ms", "point"} \
         and _id64(body["behavior_id"]) and body["phase"] in UNIT_PHASES and _int(body["at_ms"]) and body["at_ms"] >= 0 \
-        and isinstance(body["point"], list) and len(body["point"]) == 2 and all(_number(v, MAX_COORDINATE) for v in body["point"])
+        and isinstance(body["point"], list) and len(body["point"]) == 2 and all(finite_number(v, MAX_COORDINATE) for v in body["point"])
 
 
 def _key(value):
@@ -99,7 +99,7 @@ def _motion_prefs_ok(body):
     is_bool = lambda v: isinstance(v, bool)  # noqa: E731
     return _id64(body["character_id"]) and _table(body["action_switches"], 192, is_bool) \
         and isinstance(o, dict) and set(o) == {"chains", "pools", "blend_in"} and _table(o["chains"], 512, is_bool) \
-        and _table(o["pools"], 64, _pool_ok) and _table(o["blend_in"], 512, lambda v: _number(v) and 0 <= v <= 2)
+        and _table(o["pools"], 64, _pool_ok) and _table(o["blend_in"], 512, lambda v: finite_number(v) and 0 <= v <= 2)
 
 
 MAX_COORDINATE = 100000  # C3's bound on a global point
@@ -114,11 +114,11 @@ def _id31(value):
 
 
 def _fraction(value):
-    return _number(value, 1) and value >= 0
+    return finite_number(value, 1) and value >= 0
 
 
 def _box_ok(box):
-    return isinstance(box, dict) and set(box) == {"x", "y", "w", "h"} and all(_number(v, MAX_COORDINATE) for v in box.values()) \
+    return isinstance(box, dict) and set(box) == {"x", "y", "w", "h"} and all(finite_number(v, MAX_COORDINATE) for v in box.values()) \
         and box["w"] > 0 and box["h"] > 0
 
 
@@ -126,7 +126,7 @@ def _edges_ok(edges):
     return isinstance(edges, list) and len(edges) <= 3 and all(
         isinstance(e, dict) and set(e) == {"side", "segments"} and e["side"] in ("top", "left", "right")
         and isinstance(e["segments"], list) and len(e["segments"]) <= SCENE_SEGMENTS
-        and all(isinstance(g, list) and len(g) == 2 and all(_number(v, MAX_COORDINATE) for v in g) and g[0] <= g[1]
+        and all(isinstance(g, list) and len(g) == 2 and all(finite_number(v, MAX_COORDINATE) for v in g) and g[0] <= g[1]
                 for g in e["segments"]) for e in edges)
 
 

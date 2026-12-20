@@ -29,7 +29,6 @@ def paged(records, args):
 class ToolSpec:
     name: str
     family: str        # knowledge|workspace|task|memory|orchestration|interaction|desktop|embodied|web
-    effect: str        # read|write|external_write|desktop_input|embodied
     grant: str         # none|run_actions|scope|card|native_panel
     callers: frozenset  # character|character_side|character_background|own_session
     modes: frozenset   # subset of MODES
@@ -37,55 +36,55 @@ class ToolSpec:
 
 
 def _family(family, modes, callers, tools):
-    return {name: ToolSpec(name, family, effect, grant, frozenset(callers), frozenset(modes), receipt)
-            for name, effect, grant, receipt in tools}
+    return {name: ToolSpec(name, family, grant, frozenset(callers), frozenset(modes), receipt)
+            for name, grant, receipt in tools}
 
 
 _FOREGROUND = ("character",)
 _WORK = ("character", "character_background")
 BUILTIN = {
     **_family("knowledge", MODES, ("character", "character_side", "character_background"), [
-        (name, "read", "none", False) for name in (
+        (name, "none", False) for name in (
             "personal_profile", "knowledge_search", "knowledge_read", "task_context", "behavior_context",
             "observation_status", "observation_search", "observation_read", "observation_changes",
             "observation_image", "observation_refresh")]),
     **_family("desktop", ("actions",), ("character", "own_session"), [
-        ("desktop_status", "read", "none", False), ("desktop_observe", "read", "native_panel", False),
-        ("desktop_act", "desktop_input", "native_panel", True), ("desktop_verify", "read", "native_panel", False),
-        ("desktop_cancel", "write", "none", False)]),
+        ("desktop_status", "none", False), ("desktop_observe", "native_panel", False),
+        ("desktop_act", "native_panel", True), ("desktop_verify", "native_panel", False),
+        ("desktop_cancel", "none", False)]),
     **_family("desktop", ("actions",), _FOREGROUND, [
-        ("desktop_task", "desktop_input", "native_panel", True)]),
+        ("desktop_task", "native_panel", True)]),
     # agentd's own, on the guide: they read and frame, never act.
     **_family("desktop", ("actions", "read_only"), _FOREGROUND, [
-        ("desktop_show", "read", "none", False), ("desktop_wait_user", "read", "native_panel", False)]),
+        ("desktop_show", "none", False), ("desktop_wait_user", "native_panel", False)]),
     **_family("embodied", ("actions", "embodied_only"), _FOREGROUND, [
-        ("avatar_face", "embodied", "none", False), ("avatar_facing_status", "read", "none", False),
-        ("avatar_motions_list", "read", "none", False), ("avatar_motion", "embodied", "none", False),
-        ("avatar_outfits_list", "read", "none", False)]),
+        ("avatar_face", "none", False), ("avatar_facing_status", "none", False),
+        ("avatar_motions_list", "none", False), ("avatar_motion", "none", False),
+        ("avatar_outfits_list", "none", False)]),
     # Companion saves what she wears as the user's own choice: only the user's own turn may change it.
-    **_family("embodied", ("actions",), _FOREGROUND, [("avatar_outfit", "write", "none", False)]),
+    **_family("embodied", ("actions",), _FOREGROUND, [("avatar_outfit", "none", False)]),
     **_family("workspace", ("actions", "background"), _WORK, [
-        ("artifact_write", "write", "scope", False), ("artifact_read", "read", "scope", False), ("artifact_verify", "read", "scope", False),
-        ("document_read", "read", "scope", False)]),
+        ("artifact_write", "scope", False), ("artifact_read", "scope", False), ("artifact_verify", "scope", False),
+        ("document_read", "scope", False)]),
     **_family("task", ("actions", "background"), _WORK, [
-        ("task_plan", "write", "run_actions", False), ("artifact_read_previous", "read", "scope", False)]),
-    **_family("memory", ("actions",), _FOREGROUND, [("memory_propose", "write", "run_actions", False)]),
+        ("task_plan", "run_actions", False), ("artifact_read_previous", "scope", False)]),
+    **_family("memory", ("actions",), _FOREGROUND, [("memory_propose", "run_actions", False)]),
     **_family("orchestration", ("actions",), _FOREGROUND, [
-        ("desktop_live", "write", "native_panel", False),
-        ("schedule_propose", "write", "run_actions", False), ("schedules_list", "read", "none", False),
-        ("schedule_update", "write", "card", False), ("settings_read", "read", "none", False), ("settings_update", "write", "run_actions", False),
-        ("dispatch_session", "external_write", "card", False), ("dispatch_status", "read", "none", False),
-        ("reminders_list", "read", "none", False), ("reminder_create", "write", "run_actions", False),
-        ("reminder_update", "write", "run_actions", False), ("goals_list", "read", "none", False),
-        ("goal_create", "write", "run_actions", False), ("goal_update", "write", "run_actions", False),
-        ("background_start", "write", "run_actions", False), ("background_status", "read", "none", False),
-        ("background_cancel", "write", "run_actions", False), ("task_continue", "write", "run_actions", False),
-        ("focus_start", "write", "run_actions", False), ("focus_stop", "write", "run_actions", False)]),
-    **_family("orchestration", ("actions", "read_only"), _FOREGROUND, [("focus_status", "read", "none", False)]),
-    **_family("interaction", ("actions", "background"), _WORK, [("ask_user", "read", "none", False)]),
+        ("desktop_live", "native_panel", False),
+        ("schedule_propose", "run_actions", False), ("schedules_list", "none", False),
+        ("schedule_update", "card", False), ("settings_read", "none", False), ("settings_update", "run_actions", False),
+        ("dispatch_session", "card", False), ("dispatch_status", "none", False),
+        ("reminders_list", "none", False), ("reminder_create", "run_actions", False),
+        ("reminder_update", "run_actions", False), ("goals_list", "none", False),
+        ("goal_create", "run_actions", False), ("goal_update", "run_actions", False),
+        ("background_start", "run_actions", False), ("background_status", "none", False),
+        ("background_cancel", "run_actions", False), ("task_continue", "run_actions", False),
+        ("focus_start", "run_actions", False), ("focus_stop", "run_actions", False)]),
+    **_family("orchestration", ("actions", "read_only"), _FOREGROUND, [("focus_status", "none", False)]),
+    **_family("interaction", ("actions", "background"), _WORK, [("ask_user", "none", False)]),
     # web_fetch asks once per host in a run (policy.web).
     **_family("web", ("actions", "read_only", "background"), _WORK, [
-        ("web_search", "read", "none", False), ("web_fetch", "read", "card", False)]),
+        ("web_search", "none", False), ("web_fetch", "card", False)]),
 }
 
 

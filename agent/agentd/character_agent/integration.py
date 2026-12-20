@@ -440,7 +440,7 @@ class CharacterAgentController:
         finally:
             runtime.close()
             with self._lock: self._background_runtimes.pop(job['run_id'], None)
-            self.tools.close(job['run_id'], 'run_end')
+            self.tools.desktop.release(job['run_id'], 'run_end')
 
     def _cancel_job(self, ident):
         with self._lock:
@@ -470,7 +470,7 @@ class CharacterAgentController:
         if job is None: raise ValueError('unknown_job')
         missing_checkpoint = self.store.load_checkpoint(run_id=job['run_id']) is None
         if self.tools.ledger.unsettled(job['run_id']): raise ValueError('effect_unknown')
-        if any(e['state'] != 'committed' for e in self.tools.ledger.reconcile(job['run_id'], self.workspace)): raise ValueError('effect_unknown')
+        if any(e['state'] != 'committed' for e in self.workspace.reconcile(job['run_id'])): raise ValueError('effect_unknown')
         if missing_checkpoint and (self.tools.ledger.effects(job['run_id']) or self.workspace.run_artifacts(job['run_id'])):
             raise ValueError('checkpoint_missing')
         start_fresh = missing_checkpoint and not job['payload'].get('resume_run_id')
@@ -1211,7 +1211,7 @@ class CharacterAgentController:
             return {'error':{'code':'invalid_arguments'}} if args != {} else self.looks.outfits()
         if name == 'avatar_outfit':
             return self.looks.change(args)
-        self.tools.verdict(run_id, name, self.tools.policy.desktop("character", name))
+        self.tools.verdict(run_id, name, self.tools.policy.desktop(name))
         if name == 'desktop_task':
             from tool_gateway.computer_toolset import run_desktop_task
             config = RuntimeSettings.route(self.settings.snapshot(), 'computer')
@@ -1588,7 +1588,7 @@ class CharacterAgentController:
             if run and run['state'] == 'waiting_user' and \
                     not any(job['run_id'] == run_id for job in (self.jobs.store.list(limit=None) if self.jobs else ())):
                 self._cancel_waiting_run(run)
-        if cancelled: self.tools.close(cancelled, 'turn_cancelled')
+        if cancelled: self.tools.desktop.release(cancelled, 'turn_cancelled')
         voiced = self.server._voiced
         speech_run = self.store.get(voiced[0]) if voiced else None
         if speech_run and speech_run['conversation_id'] == conversation_id:
@@ -1669,7 +1669,7 @@ class CharacterAgentController:
                 if cancelled is None: return 409, {'error': 'run_finished'}
         if job and not self.jobs.cancel(job['job_id'], run_id=run_id, generation=generation) and cancelled is None:
             return 409, {'error': 'run_finished'}
-        if cancelled and not job: self.tools.close(cancelled, 'turn_cancelled')
+        if cancelled and not job: self.tools.desktop.release(cancelled, 'turn_cancelled')
         self.server.cancel_run_speech(run_id)
         return 202, {'run_id': run_id, 'cancellation_requested': True}
 
@@ -1753,7 +1753,7 @@ class CharacterAgentController:
             self.store.redact_items(affected)
             if self.deliveries: self.deliveries.revoke(affected)
             self.interactions.invalidate(run_ids=affected)
-            for run_id in affected: self.tools.close(run_id, reason)
+            for run_id in affected: self.tools.desktop.release(run_id, reason)
             if self.memory_journal:
                 self.memory_journal.redact(reason)
             return
@@ -1781,7 +1781,7 @@ class CharacterAgentController:
             foreground = [runtime for runtime in (self.runtime, self._embodied) if runtime]
             sides = [side for _, side in self._side_runtimes.values() if side is not self._embodied]
         # Before invalidate, so the ending run's own run_end release cannot take the lease first.
-        self.tools.close_all(reason)
+        self.tools.desktop.release_all(reason)
         for runtime in foreground:
             if reason != "turn_cancelled" or runtime.busy():
                 runtime.invalidate(reason)
@@ -1821,7 +1821,7 @@ class CharacterAgentController:
             with self._lock:
                 runtime = self.runtime
                 run_id = runtime.cancel("user_cancelled_task", task_id=task_id) if runtime else None
-            if run_id: self.tools.close(run_id, "user_cancelled_task")
+            if run_id: self.tools.desktop.release(run_id, "user_cancelled_task")
             return run_id is not None
 
     def forget(self):

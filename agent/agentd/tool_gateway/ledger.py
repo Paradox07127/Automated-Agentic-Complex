@@ -62,7 +62,3 @@ class EffectLedger:
 
     def unsettled(self, run_id):
         return [e for e in self.effects(run_id) if e["state"] != "committed"]
-
-    def reconcile(self, run_id, workspace):
-        """The run's artifact effects after the workspace confirms or keeps unknown each prepared write."""
-        return workspace.reconcile(run_id)

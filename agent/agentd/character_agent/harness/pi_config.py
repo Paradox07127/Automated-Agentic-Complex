@@ -8,7 +8,7 @@ import shutil
 from infra.platform import NODE_EXE, PROGRAM_DIR_VARS, child_environment, make_private_dir
 from infra.urls import api_url_problem, is_loopback
 from models.usage import UNPRICED_USD_PER_MTOK
-from tool_gateway.policy import POLICY
+from tool_gateway.policy import WINDOWS
 
 from .transport import STARTUP_TIMEOUT, TOOL_TIMEOUT
 
@@ -60,7 +60,7 @@ class PiConfig:
     native_tools: bool = False
     # An approval card before each bash, powershell, write and edit call; a refusal or timeout blocks the call.
     tool_approval: bool = True
-    permission_timeout: float = POLICY.window("exact_call")
+    permission_timeout: float = WINDOWS["exact_call"]
     # With native_tools: the user's own Pi agent directory (its mcp.json) and the Skill directories Pi reads.
     user_agent_dir: str | Path | None = None
     skill_dirs: tuple = ()

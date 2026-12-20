@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 from infra.urls import api_url_problem
-from tool_gateway.policy import POLICY
+from tool_gateway.policy import WINDOWS
 
 from .acp_agents import search_path
 from .transport import (STARTUP_TIMEOUT, TOOL_TIMEOUT, HarnessError, ManagedRunnerSession, check_cli_path,
@@ -111,7 +111,7 @@ class AcpConfig:
     agent_env: dict = field(default_factory=dict, repr=False)
     session_meta: dict | None = None
     mode: str | None = None
-    permission_timeout: float = POLICY.window("exact_call")
+    permission_timeout: float = WINDOWS["exact_call"]
     effort: str | None = None
     # The runtime setting: "off" refuses the agent's fetch-kind permission requests unasked on a native turn.
     web_access: str = "off"

@@ -247,9 +247,9 @@ class DesktopTaskTests(unittest.TestCase):
         key = SessionKey('character', 'run', 'conversation')
         lease.enter(key)
         with patch('tool_gateway.desktop.ComputerControlClient') as client, patch.object(lease, '_revoke') as revoke:
-            client.return_value.call.return_value = {'enabled': True}
+            client.return_value.call.return_value, client.return_value.timeout = {'enabled': True}, 195
             lease.computer_call(key, 'desktop_status', {}, timeout=2)
             lease.release('run', 'run_end')
             self.assertEqual(revoke.call_count, 1, 'desktop_task must not retain the lease past run_end')
-            self.assertEqual(lease.held(), {})
+            self.assertEqual(lease._held, {})
         lease.release_all('shutdown')

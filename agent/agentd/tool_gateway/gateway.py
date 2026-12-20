@@ -32,7 +32,7 @@ class ToolSession:
         return self
 
     def __exit__(self, *exc):
-        self.gateway.close(self.key.run_id, "run_end")
+        self.gateway.desktop.release(self.key.run_id, "run_end")
 
 
 class ToolGateway:
@@ -42,17 +42,10 @@ class ToolGateway:
         DesktopLeases."""
         self.policy, self.ledger, self.report = POLICY, EffectLedger(run_store), report
         self.registry = REGISTRY
-        self.computer_control, self.egress = computer_control, egress
         self.desktop = DesktopLeases(computer_control, egress, report, user_input=user_input)
 
     def session(self, key):
         return ToolSession(self, key)
-
-    def close(self, run_id, reason):
-        return self.desktop.release(run_id, reason)
-
-    def close_all(self, reason):
-        self.desktop.release_all(reason)
 
     def verdict(self, run_id, tool, verdict):
         self.report("tool.verdict", {"tool": tool, "method": verdict.method, "dangerous": verdict.dangerous,

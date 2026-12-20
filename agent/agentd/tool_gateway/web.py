@@ -82,11 +82,7 @@ def page_host(url):
     """The host of an http(s) page URL as web_fetch compares it; ValueError for anything else."""
     if not isinstance(url, str) or len(url) > net_guard.MAX_URL_LEN:
         raise ValueError("invalid_url")
-    parts = urllib.parse.urlsplit(url.strip())
-    host = (parts.hostname or "").rstrip(".")
-    if parts.scheme.lower() not in ("http", "https") or not host or "@" in parts.netloc:
-        raise ValueError("invalid_url")
-    return host
+    return net_guard.host(url.strip())
 
 
 def _check_search_url(value):
@@ -293,13 +289,11 @@ class WebTurn:
     def _fetch(self, args, report):
         url = self.observed(args["url"])
         try:
-            host = (urllib.parse.urlsplit(url).hostname or "").rstrip(".")
-        except ValueError:
-            host = ""
-        if not host:
-            raise WebError("invalid_url")
+            host = net_guard.host(url)
+        except net_guard.NetGuardError as error:
+            raise WebError(error.code) from error
         with self._lock:
-            verdict = POLICY.web("web_fetch", host, frozenset(self.allowed))
+            verdict = POLICY.web("web_fetch", host, self.allowed)
         report(verdict)
         if verdict.method == "card" and not self.ask:
             raise WebError("site_not_allowed")

@@ -1,14 +1,12 @@
 """desktop_task: a bounded kernel sub-run whose only executor is the current native lease on one window."""
-import base64
 import logging
-import math
-import struct
 import threading
 import time
 
-from tool_gateway.computer_use import (ComputerUseError, ID, KEY_HELP, KEYS, MAX_GOAL, MAX_IMAGE, MAX_SCROLL, MAX_STEPS, MODIFIERS,
-                                       PNG_SIGNATURE, SHOW_TEXT, TASK_MODES, TEXT, WAIT_DEFAULT, WAIT_MAX, observation_text, schema,
+from tool_gateway.computer_use import (ComputerUseError, ID, KEY_HELP, KEYS, MAX_GOAL, MAX_SCROLL, MAX_STEPS, MODIFIERS,
+                                       SHOW_TEXT, TASK_MODES, TEXT, WAIT_DEFAULT, WAIT_MAX, observation_text, png, schema,
                                        snapshot_elements, validate)
+from infra.numbers import finite_number
 from infra.platform import USER_MACHINE
 
 log = logging.getLogger(__name__)
@@ -162,15 +160,6 @@ def available(config, bridge, acp_capabilities=None):
                  if ready)
 
 
-def _png_size(data):
-    if len(data) < 33 or not data.startswith(PNG_SIGNATURE) or data[12:16] != b'IHDR':
-        raise ValueError('invalid_image')
-    width, height = struct.unpack('>II', data[16:24])
-    if not 0 < width <= 8192 or not 0 < height <= 8192 or width * height > 16_000_000:
-        raise ValueError('invalid_image')
-    return width, height
-
-
 class _Stop(Exception):
     def __init__(self, code):
         super().__init__(code)
@@ -182,10 +171,6 @@ class _ActionError(Exception):
         super().__init__(message)
         self.code = code
         self.message = message
-
-
-def _number(value):
-    return type(value) in (int, float) and math.isfinite(value)
 
 
 class _Window:
@@ -223,20 +208,26 @@ class _Window:
             raise _Stop(code if code in USER_CODES else 'bridge_failed')
         return result
 
+    def _pin(self, result):
+        """(pid and window_id of result's window, its snapshot_id); target_changed when it is another window."""
+        target = result['target']
+        if any(target.get(k) != v for k, v in self.target.items()):
+            raise _Stop('target_changed')
+        pinned = {k: target[k] for k in ('pid', 'window_id')}
+        validate('desktop_observe', {'target': pinned})
+        if not isinstance(result['snapshot_id'], str) or not result['snapshot_id']:
+            raise ValueError()
+        return pinned, result['snapshot_id']
+
     def read(self, result):
         """Guide: the model's text of an observation of this window, now the latest snapshot."""
         try:
-            pinned = {k: result['target'][k] for k in ('pid', 'window_id')}
-            if any(result['target'].get(k) != v for k, v in self.target.items()):
-                raise _Stop('target_changed')
-            validate('desktop_observe', {'target': pinned})
-            if not isinstance(result['snapshot_id'], str) or not result['snapshot_id']:
-                raise ValueError()
+            pinned, snapshot_id = self._pin(result)
             text = observation_text(result)
         except (KeyError, ValueError, TypeError, AttributeError, ComputerUseError):
             raise _Stop('invalid_observation') from None
-        self.target, self.snapshot_id = pinned, result['snapshot_id']
-        self.seen.add(self.snapshot_id)
+        self.target, self.snapshot_id = pinned, snapshot_id
+        self.seen.add(snapshot_id)
         return text
 
     def observe(self):
@@ -258,10 +249,10 @@ class _Window:
         return self._host('desktop_show', {'snapshot_id': self.snapshot_id, **args})
 
     def wait(self, args):
-        params = {'snapshot_id': self.snapshot_id, **args} if isinstance(args, dict) else None
+        if not isinstance(args, dict):
+            raise _ActionError('invalid_action', 'desktop_wait_user takes an element_id and maybe timeout_s.')
+        params = {'snapshot_id': self.snapshot_id, **args}
         try:
-            if params is None or 'element_id' not in params or set(params) - {'snapshot_id', 'element_id', 'timeout_s'}:
-                raise ComputerUseError('invalid_arguments', 'desktop_wait_user takes an element_id and maybe timeout_s.')
             validate('desktop_wait_user', params)
         except ComputerUseError as error:
             raise _ActionError('invalid_action', error.message) from None
@@ -285,26 +276,16 @@ class _Window:
         with its image when it has one."""
         image = result.get('image') if self.allow_images else None
         try:
-            target = result['target']
-            if any(target.get(k) != v for k, v in self.target.items()):
-                raise _Stop('target_changed')
-            pinned = {k: target[k] for k in ('pid', 'window_id')}
-            validate('desktop_observe', {'target': pinned})
-            if any(type(pinned[k]) is not int for k in pinned):
-                raise ValueError()
-            snapshot_id = result['snapshot_id']
-            if not isinstance(snapshot_id, str) or not snapshot_id:
-                raise ValueError()
+            pinned, snapshot_id = self._pin(result)
             controls = snapshot_elements(result.get('elements'))
             text = observation_text(result)
             if image is not None:
-                data = base64.b64decode(image['data'], validate=True)
-                if image.get('mime_type') != 'image/png' or len(data) > MAX_IMAGE:
+                _, width, height = png(image)
+                if not 0 < width <= 8192 or not 0 < height <= 8192 or width * height > 16_000_000:
                     raise ValueError()
-                width, height = _png_size(data)
-                bounds = target['bounds']
+                bounds = result['target']['bounds']
                 window_size = (bounds['width'], bounds['height'])
-                if any(not _number(n) or n <= 0 for n in window_size):
+                if any(not finite_number(n) or n <= 0 for n in window_size):
                     raise ValueError()
                 text = f'screenshot {width}x{height} pixels\n' + text
         except (KeyError, ValueError, TypeError, AttributeError, ComputerUseError):
@@ -335,7 +316,7 @@ class _Window:
             raise _ActionError('screenshot_required', 'Take a screenshot before an action at x, y.')
         x, y = args.get('x'), args.get('y')
         width, height = self.image_size
-        if set(args) != {'x', 'y'} or not _number(x) or not _number(y) or not (0 <= x < width and 0 <= y < height):
+        if set(args) != {'x', 'y'} or not finite_number(x) or not finite_number(y) or not (0 <= x < width and 0 <= y < height):
             raise _ActionError('invalid_action', 'Give element_id, or x and y as finite coordinates within the screenshot.')
         return {'x': x * self.window_size[0] / width, 'y': y * self.window_size[1] / height}
 

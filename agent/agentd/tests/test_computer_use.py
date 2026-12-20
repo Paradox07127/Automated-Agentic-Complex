@@ -547,10 +547,11 @@ class ControlTokenAuthTest(unittest.TestCase):
     def test_control_token_path_matches_posix_and_windows_pipes(self):
         self.assertEqual(control_token_path("/Users/me/run/computer-control.sock"), Path("/Users/me/run/computer-control.token"))
         self.assertEqual(control_token_path("/tmp/cc/control"), Path("/tmp/cc/control.token"))
-        self.assertEqual(
-            control_token_path(r"\\.\pipe\agentic-complex-0123456789abcdef-computer-control", local_app_dir=Path("/local")),
-            Path("/local/run/agentic-complex-0123456789abcdef-computer-control.token"),
-        )
+        with patch("tool_gateway.computer_use.user_app_dir", return_value=Path("/local")):
+            self.assertEqual(
+                control_token_path(r"\\.\pipe\agentic-complex-0123456789abcdef-computer-control"),
+                Path("/local/run/agentic-complex-0123456789abcdef-computer-control.token"),
+            )
 
     def test_client_sends_token_from_file_and_reloads_on_unauthorized_after_rotation(self):
         with tempfile.TemporaryDirectory(prefix="cc-auth-", dir=SOCKET_DIR) as folder:

@@ -1,8 +1,8 @@
 """Explicit desktop collaboration. Ordinary chat and ambient observations never enter this router."""
 import base64
-import math
 
 from infra import plugins
+from infra.numbers import finite_number
 from infra.secrets import ModelError
 from live.commands import input_text
 from live.tables import valid_lines
@@ -166,7 +166,7 @@ def _input(body):
 
 
 def _rect(bounds):
-    return isinstance(bounds, dict) and set(bounds) == set(BOUNDS) and all(_number(bounds[k]) for k in BOUNDS) \
+    return isinstance(bounds, dict) and set(bounds) == set(BOUNDS) and all(finite_number(bounds[k]) for k in BOUNDS) \
         and bounds["width"] > 0 and bounds["height"] > 0
 
 
@@ -195,7 +195,7 @@ def _frame(body):
     elif "gap" in body and body["gap"] is True:
         keys.add("gap")
     if "capture_ms" in body:
-        if not _number(body["capture_ms"]) or not 0 <= body["capture_ms"] <= 60000:
+        if not finite_number(body["capture_ms"]) or not 0 <= body["capture_ms"] <= 60000:
             return None
         keys.add("capture_ms")
     if set(body) != keys | ({"screens", "focus", "views", "left"} if desktop else set()):
@@ -203,7 +203,7 @@ def _frame(body):
     pid, wid, bounds = body["pid"], body["window_id"], body["window"]
     if not (_whole(pid) and _whole(wid) and _rect(bounds) and _whole(body["width"]) and _whole(body["height"])
             and 0 < body["width"] <= side and 0 < body["height"] <= side
-            and _number(body["captured_at"]) and _number(body["change_ratio"]) and 0 <= body["change_ratio"] <= 1
+            and finite_number(body["captured_at"]) and finite_number(body["change_ratio"]) and 0 <= body["change_ratio"] <= 1
             and isinstance(body["jpeg_base64"], str)):
         return None
     if desktop:
@@ -265,7 +265,3 @@ def _frame(body):
 
 def _whole(value):
     return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)

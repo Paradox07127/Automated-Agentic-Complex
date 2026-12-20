@@ -15,10 +15,12 @@ import queue
 import re
 import secrets
 import socket
+import struct
 import sys
 import time
 
 from infra.mcp_stdio import schema
+from infra.numbers import finite_number
 from infra.platform import PIPE_PREFIX, connect_ipc_until, private_ipc_endpoint, user_app_dir
 from infra.tokens import TokenError, read_token
 
@@ -94,7 +96,6 @@ def desktop_task_tool(modes):
     }
 
 
-DESKTOP_TASK_TOOL = desktop_task_tool(TASK_MODES)
 TOOLS = [
     {"name": "desktop_status", "description": "Read desktop bridge readiness: whether reading (reading) and acting (enabled) are on, the system permissions, and whether the user stopped this task (stopped); nothing is shown to the user. "
      "For an explicitly named app (bundle_id or pid) it can also list title-free window IDs; it never enumerates all apps, so it cannot tell you what is open. "
@@ -233,26 +234,18 @@ def validate(method, params):
             raise ComputerUseError("invalid_arguments", "Action lacks its required bounded target or input")
 
 
-def check_endpoint(path):
-    r"""bridge_unavailable unless path is the desktop endpoint's kind: on Windows a named pipe name \\.\pipe\<name>
-    (the helper's pipe DACL admits this user alone and refuses remote clients), elsewhere a Unix socket this user owns."""
-    if not private_ipc_endpoint(path):
-        raise ComputerUseError("bridge_unavailable", "Desktop endpoint is not this user's named pipe or local socket")
-
-
 def endpoint_path(value):
     """--computer-control-socket as the client opens it: a pipe name unchanged (resolving a listening pipe opens it as a
     client and raises), else the absolute socket path."""
     return value if value[:len(PIPE_PREFIX)].lower() == PIPE_PREFIX else str(Path(value).expanduser().resolve())
 
 
-def control_token_path(socket_path, *, local_app_dir=None):
+def control_token_path(socket_path):
     r"""Path of the 0600 per-launch auth token file for socket_path: beside a Unix socket (<base>.token),
     or under %LOCALAPPDATA%\Agentic Complex\run\<pipe_name>.token for a Windows named pipe."""
     if socket_path[:len(PIPE_PREFIX)].lower() == PIPE_PREFIX:
         pipe_name = socket_path[len(PIPE_PREFIX):]
-        base = Path(local_app_dir) if local_app_dir is not None else user_app_dir(
-            "~/Library/Application Support/local.agenticcomplex.companion", "Agentic Complex", local=True)
+        base = user_app_dir("~/Library/Application Support/local.agenticcomplex.companion", "Agentic Complex", local=True)
         return base / "run" / f"{pipe_name}.token"
     return Path(socket_path[:-5] + ".token" if socket_path.endswith(".sock") else socket_path + ".token")
 
@@ -295,7 +288,7 @@ def snapshot_elements(elements):
             continue
         box = element.get("bounds")
         place = {k: box[k] for k in ("x", "y", "width", "height")} if isinstance(box, dict) and all(
-            type(box.get(k)) in (int, float) and math.isfinite(box[k]) for k in ("x", "y", "width", "height")) else None
+            finite_number(box.get(k)) for k in ("x", "y", "width", "height")) else None
         table[element["element_id"]] = {"bounds": place, "actions": element.get("actions", []),
                                         "role": element.get("role"), "enabled": element.get("enabled", True)}
     return table
@@ -428,7 +421,10 @@ class ComputerControlClient:
 
     def _send_once(self, socket_path, method, params, timeout, token):
         try:
-            check_endpoint(socket_path)
+            # on Windows a named pipe whose DACL admits this user alone and refuses remote clients, elsewhere a Unix
+            # socket this user owns
+            if not private_ipc_endpoint(socket_path):
+                raise ComputerUseError("bridge_unavailable", "Desktop endpoint is not this user's named pipe or local socket")
             request_id = secrets.token_hex(12)
             request = {"id": request_id, "method": method, "params": params, "session_id": self.session_id}
             if token is not None:
@@ -457,8 +453,6 @@ class ComputerControlClient:
             result = reply.get("result")
             if not isinstance(result, dict):
                 raise ComputerUseError("bridge_protocol", "Desktop response is not a structured result")
-        except ComputerUseError:
-            raise
         except socket.timeout:
             raise ComputerUseError("bridge_timeout", "Desktop request timed out; inspect status before retrying an action") from None
         except (OSError, ValueError):
@@ -624,6 +618,18 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
             next_read = clock() + (SETTLE if grew else POLL)
 
 
+def png(image):
+    """(bytes, width, height) of a desktop image block, a base64 PNG of at most MAX_IMAGE bytes; else bridge_protocol."""
+    try:
+        mime, data = image["mime_type"], base64.b64decode(image["data"], validate=True)
+    except (KeyError, ValueError, TypeError):
+        raise ComputerUseError("bridge_protocol", "Desktop returned an invalid image") from None
+    if mime != "image/png" or not 33 <= len(data) <= MAX_IMAGE or not data.startswith(PNG_SIGNATURE) or data[12:16] != b"IHDR":
+        raise ComputerUseError("bridge_protocol", "Desktop returned an unsupported or oversized image")
+    width, height = struct.unpack(">II", data[16:24])
+    return data, width, height
+
+
 def mcp_result(result):
     """Images reach the existing model as MCP image blocks, never as base64 in a text prompt; an observation (it has
     a tree) as observation_text."""
@@ -631,14 +637,8 @@ def mcp_result(result):
     image = result.pop("image", None)
     blocks = []
     if image is not None:
-        try:
-            mime, encoded = image["mime_type"], image["data"]
-            decoded = base64.b64decode(encoded, validate=True)
-        except (KeyError, ValueError, TypeError):
-            raise ComputerUseError("bridge_protocol", "Desktop returned an invalid image") from None
-        if mime != "image/png" or len(decoded) > MAX_IMAGE or not decoded.startswith(PNG_SIGNATURE):
-            raise ComputerUseError("bridge_protocol", "Desktop returned an unsupported or oversized image")
-        blocks.append({"type": "image", "data": encoded, "mimeType": mime})
+        png(image)
+        blocks.append({"type": "image", "data": image["data"], "mimeType": "image/png"})
     if "tree" in result:
         # An observation: its element table stays in ComputerControlClient.snapshots.
         return {"content": [{"type": "text", "text": observation_text(result)}, *blocks], "isError": False}

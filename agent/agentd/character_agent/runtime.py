@@ -11,6 +11,7 @@ from brain.egress import EgressPolicy
 from brain.voice_check import for_replay, out_of_voice
 from character_agent.services.store import TERMINAL
 from character_agent.services.workspace import WorkspaceError, _validate_arguments
+from tool_gateway.registry import BUILTIN
 from brain.language import localized
 from infra.canonical_json import digest
 
@@ -347,7 +348,7 @@ class PersonalAgentRuntime:
                     raise ValueError("scope_changed")
                 # Without a workspace (personal_agent off) a checkpoint holds only a question.
                 if self.workspace is not None:
-                    if any(effect["state"] != "committed" for effect in self.tools.ledger.reconcile(resume_run_id, self.workspace)):
+                    if any(effect["state"] != "committed" for effect in self.workspace.reconcile(resume_run_id)):
                         raise ValueError("effect_unknown")
                     previous["artifacts"] = self.workspace.run_artifacts(resume_run_id)
                 if not knowledge.valid(previous.get("dependencies", []), strict=False):
@@ -533,7 +534,7 @@ class PersonalAgentRuntime:
                     value = self.workspace.call(name, args, scope_id=scope_id, run_id=run_id, is_current=current,
                                                 effect_id=(run_id + ":" + tool_call_id) if tool_call_id else None)
                 elif family in ("desktop", "embodied"):
-                    if name in ("desktop_act", "desktop_task"):
+                    if BUILTIN[name].receipt:
                         begin_task()
                         native_verified = False
                         effect_id = run_id + ":" + (tool_call_id or str(uuid.uuid4()))

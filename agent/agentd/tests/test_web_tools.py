@@ -29,7 +29,7 @@ class FakeFetch:
     def __init__(self, content_type='text/html', body=PAGE, status=200):
         self.content_type, self.body, self.status, self.urls, self.same_host = content_type, body, status, [], []
 
-    def __call__(self, url, *, max_bytes, timeout=15.0, headers=None, same_host_only=False):
+    def __call__(self, url, *, max_bytes, timeout=15.0, same_host_only=False):
         self.urls.append(url)
         self.same_host.append(same_host_only)
         return FetchResult(url, self.status, self.content_type, self.body)

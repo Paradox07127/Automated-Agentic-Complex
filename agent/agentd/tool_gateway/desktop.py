@@ -35,10 +35,6 @@ def status(config, session_id, *, switches_only=False):
     return ComputerControlClient(config, session_id, timeout=3).call("desktop_status", params)
 
 
-def session_client(config, session_id, mode):
-    return ComputerControlClient(config, session_id, allow_control=mode == "workspace_write", timeout=195)
-
-
 def recent_input(now):
     """wait_user's active() from user_now's snapshot now: whether the keyboard or mouse was used in about the last two
     seconds (HID idle at the last coarse beat, mouse moves too); None when no beat came lately or observation is paused,
@@ -109,10 +105,7 @@ class DesktopLeases:
         """The user stopped her turn while its run goes on, as Companion's stop key leaves a session: each run open now is
         refused every desktop call with stopped until it ends, its desktop_wait_user returns stopped, and the shell
         cancels the act at hand (one the helper already performs still completes)."""
-        with self._lock:
-            clients = self._halt(set(self._runs))
-        for client in clients:
-            release_session(client.config, client.session_id, reason)
+        self._stop_runs(self._runs, reason)
 
     @contextlib.contextmanager
     def task(self, run_id):
@@ -129,25 +122,22 @@ class DesktopLeases:
 
     def end_tasks(self, reason):
         """The user began a new turn: each run with a desktop_task going on now is stopped as stop() stops it."""
-        with self._lock:
-            clients = self._halt(set(self._tasks))
-        for client in clients:
-            release_session(client.config, client.session_id, reason)
+        self._stop_runs(self._tasks, reason)
 
     def end_direct(self, reason):
         """The user began a new turn: each run waiting for the user's step or acting in its own call (not in a
         desktop_task) now is stopped as stop() stops it."""
+        self._stop_runs(self._direct, reason)
+
+    def _stop_runs(self, run_ids, reason):
+        """The runs (run ids, read under _lock) are halted; their leases' sessions are released outside it (a call to
+        the shell)."""
         with self._lock:
-            clients = self._halt(set(self._direct))
+            self._halted.update(run_ids)
+            leases = {_lease(self._runs[run_id]) for run_id in run_ids if run_id in self._runs}
+            clients = [client for lease, client in self._held.items() if lease in leases]
         for client in clients:
             release_session(client.config, client.session_id, reason)
-
-    def _halt(self, run_ids):
-        """Called under _lock: the runs are halted; their leases' clients, for the caller to release outside it (a call
-        to the shell)."""
-        self._halted.update(run_ids)
-        leases = {_lease(self._runs[run_id]) for run_id in run_ids if run_id in self._runs}
-        return [client for lease, client in self._held.items() if lease in leases]
 
     def call(self, key, name, args, *, computer_task=False, timeout=None, guide=None, is_current=lambda: True, seen=None):
         """guide (character.guide.Guide) shows and hears the presses of desktop_show and desktop_wait_user, which wait_user
@@ -213,8 +203,7 @@ class DesktopLeases:
                 remaining = task_deadline - time.monotonic()
                 if remaining <= 0:
                     return tool_error("bridge_timeout")
-                base_timeout = client.timeout if isinstance(client.timeout, (int, float)) else 195
-                result = client.call(name, args, timeout=min(base_timeout, remaining), **reading)
+                result = client.call(name, args, timeout=min(client.timeout, remaining), **reading)
             elif timeout is not None:
                 result = client.call(name, args, timeout=timeout, **reading)
             else:
@@ -295,11 +284,6 @@ class DesktopLeases:
             held = [(self._owner.get(lease, lease), *self._take(lease)) for lease in list(self._held)]
         for run_id, client, done in held:
             self._revoke(run_id, client, reason, done)
-
-    def held(self):
-        """lease (conversation id, or run id) -> native session id."""
-        with self._lock:
-            return {lease: client.session_id for lease, client in self._held.items()}
 
     def _idle_release(self, lease, run_id):
         """Called under _lock."""

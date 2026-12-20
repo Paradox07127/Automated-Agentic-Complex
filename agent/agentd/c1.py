@@ -3,6 +3,8 @@ motion, session_reaction, expression, gaze, cards and the execution receipt (`ch
 import math
 import re
 
+from infra.numbers import finite_number
+
 TYPES = ("idle", "observe", "short_walk", "sit", "hold_window_edge", "climb_window_top", "attend_session",
          "accompany", "listen", "think", "face", "perform", "dispatch_unit")
 # companion: a dispatch_unit's floating unit, not her body
@@ -128,7 +130,7 @@ def _short_str(value, limit):
 
 
 def _number_in(value, bounds):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and bounds[0] <= value <= bounds[1]
+    return finite_number(value) and bounds[0] <= value <= bounds[1]
 
 
 def _target(message):

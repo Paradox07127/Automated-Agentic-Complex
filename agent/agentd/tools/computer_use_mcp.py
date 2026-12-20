@@ -7,8 +7,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.mcp_stdio import RpcError, negotiated_version, serve_stdio
-from tool_gateway.computer_use import ComputerControlConfig, ComputerUseError, MAX_REQUEST, mcp_result
-from tool_gateway import desktop
+from tool_gateway.computer_use import ComputerControlClient, ComputerControlConfig, ComputerUseError, MAX_REQUEST, mcp_result
 from tool_gateway.registry import REGISTRY
 
 
@@ -39,7 +38,8 @@ def main():
     parser.add_argument("--session-id", required=True)
     parser.add_argument("--mode", choices=("read_only", "workspace_write"), default="read_only")
     args = parser.parse_args()
-    client = desktop.session_client(ComputerControlConfig(args.socket), args.session_id, args.mode)
+    client = ComputerControlClient(ComputerControlConfig(args.socket), args.session_id,
+                                   allow_control=args.mode == "workspace_write", timeout=195)
     serve(client)
 
 

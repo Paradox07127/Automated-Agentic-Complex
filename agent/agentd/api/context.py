@@ -16,7 +16,8 @@ from observation.privacy import saved_switch
 from observation.user_now import ABSENT, CONTENT_KINDS, SCREEN_MODES
 from daemon.constants import RAW_KINDS, RAW_PAST, RAW_TEXT
 from infra.localtime import midnight
-from api.views import _number, _window_id
+from infra.numbers import finite_number
+from api.views import _window_id
 RAW_AHEAD = 5.0  # seconds past now a raw event's ts may be
 
 LOG = logging.getLogger(__name__)
@@ -44,7 +45,7 @@ COARSE_COUNTS = {"key_idle_s", "pointer_idle_s", "keys_10s", "keys_60s", "switch
 def idle(body):
     """idle_s is seconds since the last input, or null when the helper could not read it."""
     value = body.get("idle_s", False)
-    return value is None or _number(value) and value >= 0
+    return value is None or finite_number(value) and value >= 0
 
 
 def _url_host(value):
@@ -126,14 +127,14 @@ def _without_input(server, body):
 class ContextInputMixin:
     def _user_coarse(self, body):
         if not (isinstance(body, dict) and body.keys() <= COARSE_KEYS
-                and _number(body.get("ts")) and idle(body)
+                and finite_number(body.get("ts")) and idle(body)
                 and all(type(body[k]) is bool for k in COARSE_BOOLS & body.keys())
                 and all(body[k] is None or type(body[k]) is bool for k in COARSE_NULLABLE & body.keys())
                 and body.get("edge") in (None, "lock", "unlock", "sleep", "wake")
-                and (body.get("front_gpu") is None or _number(body["front_gpu"]) and 0 <= body["front_gpu"] <= 1)
+                and (body.get("front_gpu") is None or finite_number(body["front_gpu"]) and 0 <= body["front_gpu"] <= 1)
                 and body.get("screen_mode") in (None, *SCREEN_MODES)
                 and ("input" not in body or isinstance(body["input"], dict) and body["input"].keys() <= COARSE_COUNTS
-                     and all(_number(v) and v >= 0 for v in body["input"].values()))):
+                     and all(finite_number(v) and v >= 0 for v in body["input"].values()))):
             return self.json(400, {"error": "invalid_coarse"})
         body = _without_input(self.server, body)
         user_now = self.server.user_now
@@ -157,8 +158,8 @@ class ContextInputMixin:
         # C6 `input` carries only counts and idle seconds of these kinds, never a key or a position.
         input_keys = {"key_idle_s", "pointer_idle_s", "scroll_idle_s", "click_idle_s", "keys_10s", "keys_60s",
                       "clicks_10s", "scrolls_30s", "moves_10s", "switches_60s", "near_clicks_10s"}
-        counts = lambda v: isinstance(v, dict) and all(k in input_keys and _number(n) and n >= 0 for k, n in v.items())
-        if not (isinstance(body, dict) and _number(body.get("ts")) and idle(body)
+        counts = lambda v: isinstance(v, dict) and all(k in input_keys and finite_number(n) and n >= 0 for k, n in v.items())
+        if not (isinstance(body, dict) and finite_number(body.get("ts")) and idle(body)
                 and isinstance(body.get("front"), dict) and _url_host(body["front"].get("url_host"))
                 and (body.get("mouse") is None or isinstance(body["mouse"], dict) and _url_host(body["mouse"].get("url_host")))
                 and (body.get("focus_window") is None or isinstance(body["focus_window"], dict)
@@ -168,7 +169,7 @@ class ContextInputMixin:
                 and ("input" not in body or counts(body["input"]))
                 and isinstance(body.get("front_audio_out"), (bool, type(None)))
                 and isinstance(body.get("front_video"), (bool, type(None)))
-                and (body.get("front_gpu") is None or _number(body["front_gpu"]) and 0 <= body["front_gpu"] <= 1)
+                and (body.get("front_gpu") is None or finite_number(body["front_gpu"]) and 0 <= body["front_gpu"] <= 1)
                 and isinstance(body.get("screen_captured"), (bool, type(None)))
                 and body.get("screen_mode") in (None, *SCREEN_MODES)
                 and body.get("edge") in (None, "lock", "unlock", "sleep", "wake")):
@@ -280,8 +281,8 @@ class ContextInputMixin:
             return self.json(400, {"error": "invalid_payload"})
         # The share of the window's area its text nodes cover, sent with the window's area, or neither.
         if ("text_area_ratio" in body) != ("window_area" in body) or "text_area_ratio" in body and not (
-                _number(body["text_area_ratio"]) and 0 <= body["text_area_ratio"] <= 1
-                and _number(body["window_area"]) and body["window_area"] > 0):
+                finite_number(body["text_area_ratio"]) and 0 <= body["text_area_ratio"] <= 1
+                and finite_number(body["window_area"]) and body["window_area"] > 0):
             return self.json(400, {"error": "invalid_payload"})
         count,page=body.get('snapshot_pages',1),body.get('snapshot_page',0)
         if type(count) is not int or type(page) is not int or not 1<=count<=10000 or not 0<=page<count or count>1 and not isinstance(body.get('snapshot_id'),str):
@@ -342,7 +343,7 @@ class ContextInputMixin:
         # The upper bound is SQLite's INTEGER range.
         optional_int = lambda v, low: v is None or isinstance(v, int) and not isinstance(v, bool) and low <= v < 2**63
         if not (isinstance(body, dict) and body.get("type") in ("heartbeat", "page", "selection", "selection_cleared", "metrics")
-                and _number(body.get("ts"))
+                and finite_number(body.get("ts"))
                 and all(k not in body or type(body[k]) is bool for k in ("window_focused", "visible", "audible"))
                 and (body.get("url_host") == HIDDEN["app"] or _url_host(body.get("url_host"))) and optional_str(body.get("title"))
                 and optional_id(body.get("browser_session")) and optional_id(body.get("document_id"))

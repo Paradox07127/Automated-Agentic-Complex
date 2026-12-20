@@ -37,10 +37,11 @@ from sessions.events import normalize_claude
 from route_registry import COMMITMENT_PATH, REGISTRY, SERVER, SESSION_PATH, reads_no_body
 from infra import plugins
 from infra.localtime import midnight, wall
+from infra.numbers import finite_number
 from infra.secrets import ModelError
 from infra.store import checkpoint
 from tools import install_hooks
-from api.views import _fact_text, _number, _query_date
+from api.views import _fact_text, _query_date
 from daemon.error_record import SLUG
 
 NORMALIZERS = {"/hook/claude": normalize_claude}
@@ -461,7 +462,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                 not isinstance(body.get('session_id'), str) or not 1 <= len(body['session_id']) <= 200:
             return self.json(400, {'error': 'invalid_session'})
         updated = body.get('updated_at')
-        if updated is not None and not _number(updated):
+        if updated is not None and not finite_number(updated):
             return self.json(400, {'error': 'invalid_session'})
         if self.server.resetting or self.server.closing:
             return self.json(503, {'error': 'presence_unavailable'})

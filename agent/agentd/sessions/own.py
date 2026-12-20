@@ -471,7 +471,7 @@ class CodexProcess(_Process):
                         status = desktop.status(self.manager.computer_control, self.session.session_id)
                     except (ComputerUseError, ValueError, TypeError):
                         pass
-                verdict = POLICY.desktop_elicitation(self.session.mode, tool_params, status)
+                verdict = POLICY.desktop_elicitation(self.session.mode, status)
                 self.manager.verdict(self.session, "desktop_act", verdict)
                 if verdict.method == "native_panel":
                     accepted = self._current(run)

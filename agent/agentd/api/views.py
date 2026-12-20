@@ -1,6 +1,5 @@
 """Module helpers the api and daemon modules share: JSON views and request checks."""
 import datetime
-import math
 import os
 import re
 
@@ -16,11 +15,6 @@ def _fact_text(body):
 
 def _window_id(value):
     return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _number(value, bound=math.inf):
-    """A JSON number, not a bool, finite and at most bound in size."""
-    return (type(value) is int or type(value) is float and math.isfinite(value)) and abs(value) <= bound
 
 
 def _is_dir(value):

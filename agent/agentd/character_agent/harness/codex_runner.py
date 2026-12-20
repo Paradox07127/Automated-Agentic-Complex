@@ -23,7 +23,7 @@ if __package__ in (None, ""):
 else:
     from .transport import MAX_FRAME, PROTOCOL_VERSION, classify_failure
 from infra.platform import new_group_options, on_stop_signals, release_group, signal_group, stop_own_group, track_group
-from tool_gateway.policy import POLICY
+from tool_gateway.policy import WINDOWS
 
 TOOL_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 # What every native client of this app initializes with; Codex records the name as a thread's originator.
@@ -240,7 +240,7 @@ class Runner:
                 self.emit(frame)
             except RunnerFailure:
                 self.emit({**frame, "raw_input": {"truncated": True}})
-            return await asyncio.wait_for(future, self.config.get("permission_timeout", POLICY.window("exact_call")))
+            return await asyncio.wait_for(future, self.config.get("permission_timeout", WINDOWS["exact_call"]))
         except asyncio.TimeoutError:
             return None, None
         finally:

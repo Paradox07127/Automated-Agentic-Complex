@@ -926,7 +926,7 @@ class Desktop:
         if not self.current():
             raise Refused("interrupted")
         tools = self.controller.tools
-        tools.verdict(self.key.run_id, method, tools.policy.desktop("character", method))
+        tools.verdict(self.key.run_id, method, tools.policy.desktop(method))
         started = time.monotonic()
         result = tools.desktop.computer_call(self.key, method, params, timeout=5, is_current=self.current)
         if self.journal:

@@ -57,14 +57,14 @@ class LeaseTests(unittest.TestCase):
         self.assertEqual(self.leases.call(a, 'desktop_observe', {'target': {'pid': 1}}), {'ready': True})
         self.assertEqual(self.leases.call(b, 'desktop_status', {})['error']['code'], 'desktop_busy')
         self.assertEqual(calls, [('character:run-a', 'desktop_observe'), ('character:run-b', 'desktop_status')])
-        self.assertEqual(set(self.leases.held()), {'run-a', 'run-b'})
+        self.assertEqual(set(self.leases._held), {'run-a', 'run-b'})
         self.leases.release('run-b', 'user_cancelled_task')
         until(self, lambda: len(calls) == 3, timeout=3)
         self.assertEqual(calls[2], ('character:run-b', 'desktop_cancel'))
         desktop.release_session(self.config, 'own-1', 'own_interrupt')
         until(self, lambda: len(calls) == 4, timeout=3)
         self.assertEqual(calls[3], ('own-1', 'desktop_cancel'))
-        self.assertEqual(set(self.leases.held()), {'run-a'})
+        self.assertEqual(set(self.leases._held), {'run-a'})
 
 
 class FakeTimers:
@@ -110,7 +110,7 @@ class ConversationLeaseTests(unittest.TestCase):
         until(self, lambda: len(calls) == 2, timeout=3)
         self.assertEqual(calls[1], ('character:conv-1', 'desktop_release'))
         self.assertEqual(self.released(), [('run-a', 'character:conv-1', 'conversation_idle')])
-        self.assertEqual(self.leases.held(), {})
+        self.assertEqual(self.leases._held, {})
 
     def test_run_in_another_conversation_releases_the_old_lease_first(self):
         gate = threading.Event(); self.addCleanup(gate.set)
@@ -121,7 +121,7 @@ class ConversationLeaseTests(unittest.TestCase):
         self.assertEqual(calls[:3], [('character:conv-1', 'desktop_status'), ('character:conv-1', 'desktop_release'),
                                      ('character:conv-2', 'desktop_status')])
         self.assertEqual(self.released(), [('run-b', 'character:conv-1', 'conversation_switch')])
-        self.assertEqual(self.leases.held(), {'conv-2': 'character:conv-2'})
+        self.assertEqual({k: c.session_id for k, c in self.leases._held.items()}, {'conv-2': 'character:conv-2'})
         self.assertTrue(self.timers.made[0].cancelled)
 
     def test_cancel_still_cancels_the_conversation_lease_at_once(self):
@@ -132,7 +132,7 @@ class ConversationLeaseTests(unittest.TestCase):
         until(self, lambda: len(calls) == 2, timeout=3)
         self.assertEqual(calls[1], ('character:conv-1', 'desktop_cancel'))
         self.assertFalse(self.leases.release('run-a', 'run_end'))
-        self.assertEqual((self.leases.held(), self.timers.made), ({}, []))
+        self.assertEqual((self.leases._held, self.timers.made), ({}, []))
 
     def test_run_without_conversation_preserves_busy_conversation(self):
         calls = fake_bridge(self, refuse={'desktop_status':'desktop_busy'})
@@ -198,7 +198,7 @@ class CharacterDesktopTests(test_server.FeedServerCase):
         until(self, lambda: not self.server._live_lines, timeout=HANG)
         self.assertEqual([r['error']['code'] for r in results], ['tool_not_available'] * 2)
         self.assertEqual(calls, [])
-        self.assertEqual(self.controller.tools.desktop.held(), {})
+        self.assertEqual(self.controller.tools.desktop._held, {})
 
 
 

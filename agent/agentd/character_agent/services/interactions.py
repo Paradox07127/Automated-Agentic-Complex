@@ -4,7 +4,7 @@ import threading
 import time
 import uuid
 
-from tool_gateway.policy import POLICY
+from tool_gateway.policy import WINDOWS
 from brain.language import localized
 from infra.canonical_json import digest, dump
 
@@ -33,7 +33,7 @@ APPROVAL_LABELS = {label: decision for labels in APPROVAL_OPTIONS.values() for d
 
 
 class InteractionService:
-    def __init__(self, store, emit=lambda value:None, clock=time.time, wait_seconds=POLICY.window('exact_call'), resume=None, waiting=None):
+    def __init__(self, store, emit=lambda value:None, clock=time.time, wait_seconds=WINDOWS['exact_call'], resume=None, waiting=None):
         self.store,self.db,self.lock,self.emit,self.clock=store,store.db,store.lock,emit,clock
         self.wait_seconds=wait_seconds
         self.resume,self.waiting=resume,waiting
