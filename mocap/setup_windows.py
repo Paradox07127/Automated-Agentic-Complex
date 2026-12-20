@@ -9,7 +9,7 @@ with pip, as on a Mac; prints the command run_windows.bat is started with, which
 Needs an NVIDIA driver of 580 or newer for torch's CUDA 13.2.
 """
 import argparse
-import os
+import csv
 import secrets
 import subprocess
 import sys
@@ -60,16 +60,24 @@ def main():
     weights = root / 'weights'
     token = root / 'token'
 
-    if not python.exists():
+    # venv over an interrupted venv runs ensurepip again.
+    if not python.exists() or subprocess.run([str(python), '-m', 'pip', '--version'],
+                                             capture_output=True).returncode != 0:
         run('venv', [sys.executable, '-m', 'venv', str(venv)])
     run('packages', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', '--require-hashes', '--no-deps',
                      '--extra-index-url', TORCH_INDEX, '-r', str(here / 'requirements-windows.lock')])
     weights.mkdir(exist_ok=True)
+    whoami = subprocess.run(['whoami', '/user', '/fo', 'csv', '/nh'], capture_output=True, text=True, errors='replace')
+    if whoami.returncode != 0 or not whoami.stdout.strip():
+        fail('cannot read this user\'s SID with whoami /user; the token cannot be locked to this user')
+    sid = next(csv.reader([whoami.stdout.strip().splitlines()[0]]))[-1]
     if not token.exists():
-        with open(token, 'x', encoding='utf-8') as f:
-            f.write(secrets.token_urlsafe(32) + '\n')
-        # The service cannot check owner or mode bits on Windows; only the installing user may read the token.
-        run('token', ['icacls', str(token), '/inheritance:r', '/grant:r', f'{os.environ["USERNAME"]}:(R,W)'])
+        open(token, 'x').close()
+    # The service cannot check owner or mode bits on Windows; only the installing user may read the token. A name
+    # could resolve to another account of that name, the SID cannot.
+    run('token', ['icacls', str(token), '/inheritance:r', '/grant:r', f'*{sid}:(R,W)'])
+    if token.stat().st_size == 0:
+        token.write_text(secrets.token_urlsafe(32) + '\n', encoding='utf-8')
 
     print(f'\nready. The token for the settings is in {token}.')
     print(f'Put the weights in {weights} and the InstantHMR, GEM-X and FAH checkouts in {root}; local command for the '
