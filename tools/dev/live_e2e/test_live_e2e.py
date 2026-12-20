@@ -220,6 +220,17 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(evidence.usage_delta(before, {'_session': 's2', 'requests': 1}), {'requests': 1})
         self.assertEqual(evidence.usage_delta(before, {}), {})
 
+    def test_usage_delta_keeps_the_session_that_ended_mid_request(self):
+        # An ended session's /live/state has no session_id but still carries its totals.
+        before = {'_session': 'x', 'requests': 20}
+        self.assertEqual(evidence.usage_delta(before, {'_session': None, 'requests': 21}), {'requests': 1})
+
+    def test_bypassed_says_the_yield_click_is_synthesized_by_the_test_window(self):
+        import run
+        for bypassed, api in ((run.BYPASSED, 'CGEvent'), (run.WINDOWS_BYPASSED, 'SendInput')):
+            self.assertIn('除「让开」场景外', bypassed[0])
+            self.assertTrue(any('「让开」' in line and api in line for line in bypassed[1:]), api)
+
     def test_medians_and_rates(self):
         self.assertEqual(evidence.median([3, None, 1, 2]), 2)
         self.assertEqual(evidence.median([1, 2]), 1.5)

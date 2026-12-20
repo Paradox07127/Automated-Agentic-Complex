@@ -272,11 +272,12 @@ def answer_matches(text, expected):
 
 def usage_delta(before, after):
     """The provider counters /live/state's `usage` gained between two reads; a session change in between restarts the
-    counters, so then `after` alone is the delta."""
+    counters, so then `after` alone is the delta. A session that ended in between drops its id but keeps its totals, so
+    a missing id after counts as the same session."""
     if not after:
         return {}
     numbers = {k: v for k, v in after.items() if isinstance(v, (int, float))}
-    if not before or before.get('_session') != after.get('_session'):
+    if not before or after.get('_session') not in (None, before.get('_session')):
         return numbers
     return {k: v - before.get(k, 0) for k, v in numbers.items()}
 

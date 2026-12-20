@@ -869,6 +869,26 @@ class SuiteTimeout(unittest.TestCase):
         self.assertIn('Fatal Python error: Aborted', log)
         self.assertIn('File "<string>", line 1', log)
 
+    def test_on_windows_a_timed_out_suite_tree_is_killed_with_taskkill(self):
+        calls = []
+
+        def taskkill(argv, **_kwargs):
+            calls.append(argv)
+            os.kill(int(argv[-1]), signal.SIGKILL)
+
+        def no_killpg(*_args):
+            raise AttributeError("module 'os' has no attribute 'killpg'")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / 'hang.log'
+            with mock.patch.object(gate.os, 'name', 'nt'), mock.patch.object(gate.os, 'killpg', no_killpg), \
+                    mock.patch.object(gate.subprocess, 'run', taskkill):
+                code, output = gate.run_command(['sleep', '20'], tmp, None, log, 0.5)
+        self.assertEqual(code, 124)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][:4], ['taskkill', '/T', '/F', '/PID'])
+        self.assertIn('timed out after 0.5 s', output)
+
 
 if __name__ == '__main__':
     unittest.main()
