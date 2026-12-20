@@ -62,14 +62,6 @@ constexpr double kLinePixels = 100.0 / 3.0;
 constexpr DWORD kDragMs = limits::control_act_drag_ms;  // from a drag's down to its up
 constexpr int kDragSteps = limits::control_act_drag_steps;
 
-std::wstring wide(const std::string& text) {
-    if (text.empty()) return {};
-    int count = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-    std::wstring out(static_cast<size_t>(count > 0 ? count : 0), L'\0');
-    if (count > 0) MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), count);
-    return out;
-}
-
 Outcome stale() { return failure("stale_snapshot", "no live snapshot has that id; observe again"); }
 Outcome target_changed() { return failure("target_changed", "the window moved, changed or closed since the snapshot"); }
 // retryable only when no action can have gone out.
@@ -113,7 +105,7 @@ json::Value target_json(const Target& t) {
     v.set("pid", json::integer(t.pid));
     v.set("app_id", json::str(t.app_id));
     v.set("window_id", win32::handle_id(t.hwnd));
-    v.set("bounds", uia::rect(t.bounds));
+    v.set("bounds", win32::rect(t.bounds));
     v.set("launched_at", json::number(t.launched_at));
     return v;
 }
@@ -224,15 +216,13 @@ void action_out() {
 IUIAutomationCacheRequest* g_cache = nullptr;
 
 IUIAutomationCacheRequest* control_cache(IUIAutomation* automation) {
-    if (g_cache || FAILED(automation->CreateCacheRequest(&g_cache))) return g_cache;
+    if (g_cache) return g_cache;
+    IUIAutomationCacheRequest* base = uia::cache_request(automation);
+    if (!base || FAILED(base->Clone(&g_cache))) return g_cache = nullptr;
     for (PROPERTYID id :
-         {UIA_ControlTypePropertyId, UIA_BoundingRectanglePropertyId, UIA_IsPasswordPropertyId,
-          UIA_IsOffscreenPropertyId, UIA_ProcessIdPropertyId, UIA_NamePropertyId, UIA_HelpTextPropertyId,
-          UIA_ClassNamePropertyId, UIA_IsValuePatternAvailablePropertyId, UIA_ValueIsReadOnlyPropertyId,
-          UIA_WindowIsModalPropertyId, UIA_IsEnabledPropertyId, UIA_IsInvokePatternAvailablePropertyId,
-          UIA_IsTogglePatternAvailablePropertyId, UIA_IsExpandCollapsePatternAvailablePropertyId,
-          UIA_ExpandCollapseExpandCollapseStatePropertyId, UIA_IsSelectionItemPatternAvailablePropertyId,
-          UIA_NativeWindowHandlePropertyId}) {
+         {UIA_IsEnabledPropertyId, UIA_IsInvokePatternAvailablePropertyId, UIA_IsTogglePatternAvailablePropertyId,
+          UIA_IsExpandCollapsePatternAvailablePropertyId, UIA_ExpandCollapseExpandCollapseStatePropertyId,
+          UIA_IsSelectionItemPatternAvailablePropertyId, UIA_NativeWindowHandlePropertyId}) {
         g_cache->AddProperty(id);
     }
     return g_cache;
@@ -286,7 +276,7 @@ Outcome look(IUIAutomation* automation, const Target& target, bool text, const R
         if (item.has_bounds) {
             RECT r = item.bounds;
             OffsetRect(&r, -target.bounds.left, -target.bounds.top);
-            entry.set("bounds", uia::rect(r));
+            entry.set("bounds", win32::rect(r));
         }
         out.elements.push(std::move(entry));
     }
@@ -600,7 +590,7 @@ Outcome read_on(IUIAutomation* automation, const Snapshot& snapshot, const std::
     Info i = uia::info(element.Get());
     bool is_text = i.type == UIA_TextControlTypeId;
     json::Value value =
-        is_text ? json::str(uia::utf8(i.name)) : uia::value_text(element.Get(), i, uia::kMaxTextUnits, reads);
+        is_text ? json::str(win32::utf8(i.name)) : uia::value_text(element.Get(), i, uia::kMaxTextUnits, reads);
     // A check box's, switch's or radio button's value is its state, as its line shows it.
     ComPtr<IUIAutomationCacheRequest> states = tree::cache_request(automation, false, TreeScope_Element);
     ComPtr<IUIAutomationElement> stated;
@@ -612,7 +602,7 @@ Outcome read_on(IUIAutomation* automation, const Snapshot& snapshot, const std::
     if (reads.timed_out) return late(true);
     json::Value result = json::object();
     result.set("value", std::move(value));
-    result.set("title", is_text ? json::null() : json::str(uia::utf8(i.name)));
+    result.set("title", is_text ? json::null() : json::str(win32::utf8(i.name)));
     return success(std::move(result));
 }
 
@@ -1074,7 +1064,7 @@ Outcome select_on(IUIAutomation* automation, const Snapshot& snapshot, const std
                                : failure("action_refused", "the element did not take the selection");
     }
     json::Value chosen = uia::selected_text(element.Get(), uia::info(element.Get()), reads);
-    std::string want = uia::utf8(doc.substr(offset, count));
+    std::string want = win32::utf8(doc.substr(offset, count));
     bool same = want.empty() ? chosen.type == json::Type::Null : chosen.type == json::Type::Str && chosen.s == want;
     return effect(same ? "confirmed" : "unverifiable");
 }
@@ -1309,7 +1299,7 @@ Outcome control_observe(const json::Value& params) {
     if (!uia::available()) return failure("internal", "UI Automation could not start");
     // A front window that answers no message cannot say where its focus is; its read would hold up the UIA thread.
     HWND front = GetForegroundWindow();
-    if (front && uia::answers(front) && focus_password(win32::owner_pid(front))) {
+    if (front && uia::answers(front) && focus_blocked(win32::owner_pid(front), false)) {
         return failure("secure_input", "secure event input is on");
     }
     bool text = win32::flag(params, "include_text"), image = win32::flag(params, "include_image");
@@ -1493,7 +1483,7 @@ Outcome control_act(const json::Value& params) {
         work = [=](IUIAutomation* automation) { *out = input_on(automation, *snapshot, kind, points, turn, *request); };
     } else if (keyboard) {
         std::string id = element_id ? element_id->s : std::string(), name = key ? key->s : std::string();
-        std::wstring typed = text ? wide(text->s) : std::wstring();
+        std::wstring typed = text ? win32::wide(text->s) : std::wstring();
         bool is_key = action == "key";
         work = [=](IUIAutomation* automation) {
             *out = keyboard_on(automation, *snapshot, id, is_key, name, modifiers, typed, *request);
@@ -1501,14 +1491,14 @@ Outcome control_act(const json::Value& params) {
     } else if (action == "select") {
         std::string id = element_id->s;
         bool by_text = text != nullptr;
-        std::wstring wanted = by_text ? wide(text->s) : std::wstring();
+        std::wstring wanted = by_text ? win32::wide(text->s) : std::wstring();
         int64_t from = start ? start->i : 0, count = length ? length->i : 0;
         work = [=](IUIAutomation* automation) {
             *out = select_on(automation, *snapshot, id, by_text, wanted, from, count, *request);
         };
     } else {
         std::string id = element_id->s;
-        std::wstring value = press ? std::wstring() : wide(text->s);
+        std::wstring value = press ? std::wstring() : win32::wide(text->s);
         work = [=](IUIAutomation* automation) { *out = act_on(automation, *snapshot, id, press, value, *request); };
     }
     if (win32::flag(params, "streaming")) {
@@ -1517,11 +1507,7 @@ Outcome control_act(const json::Value& params) {
             Reads reads;
             reads.pid = snapshot->target.pid;
             auto focus = uia::focused(automation, reads.pid, reads);
-            ComPtr<IUIAutomationTextEditPattern> edit;
-            ComPtr<IUIAutomationTextRange> composition;
-            if (focus && !uia::info(focus.Get()).secure &&
-                reads.ok(focus->GetCurrentPatternAs(UIA_TextEditPatternId, IID_PPV_ARGS(&edit))) && edit &&
-                reads.ok(edit->GetActiveComposition(&composition)) && composition) {
+            if (focus && !uia::info(focus.Get()).secure && composing(focus.Get(), reads)) {
                 *out = failure("composition_active", "finish choosing text in the input method first");
                 return;
             }

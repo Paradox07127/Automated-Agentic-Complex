@@ -31,8 +31,7 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
   element_id element_required before that.
 - voice: ptt.register registers the combos the helper knows and answers
   bad_hotkey for the Windows key and unknown keys, and hotkey_taken for a combo the replay holds with RegisterHotKey
-  for that one request; with AC_HELPER_PTT_PROBE the helper feeds its Raw Input path an AltGr hold with a key typed
-  during it, which gives ptt.typed once, and a hold without one, which does not;
+  for that one request;
   mic.start answers locale_unsupported, mic_busy and not_recording where
   due, and records (no_audio_device or permission_denied where the machine has no usable microphone) with mic.level
   for level_events. With an empty models directory speech.model says missing with the model's bytes and both hosts, github.com alone with only Silero's file missing (unsupported for a
@@ -1608,7 +1607,7 @@ def voice_model(exe, checks):
         checks.expect(got.get('error', {}).get('code') == 'locale_unsupported', 'voice speech.fetch fr-FR is locale_unsupported',
                       f'answer {got!r:.300}')
         checks.expect(not any(empty.iterdir()), 'voice model session downloads nothing', f'files {list(empty.iterdir())}')
-        # SenseVoice's files at their sizes (speech.model reads only sizes): only Silero is missing.
+        # SenseVoice's files there (speech.model checks only that they exist): only Silero is missing.
         (empty / MODEL_DIR).mkdir()
         for name in ('model.int8.onnx', 'tokens.txt'):
             with open(empty / MODEL_DIR / name, 'wb') as out:
@@ -1648,31 +1647,6 @@ def taken(ask, checks):
     got = ask('ptt.unregister')
     checks.expect(got.get('result') == {'unregistered': True}, f'voice ptt.unregister of {TAKEN_COMBO}',
                   f'answer {got!r:.300}')
-
-
-def voice_typed(exe, checks):
-    """right_option and right_control with AC_HELPER_PTT_PROBE, whose helper feeds its Raw Input path holds of that key
-    (no key is pressed on this host): right_option's AltGr hold with Q typed during it, then a hold without a key;
-    right_control's left Ctrl hold with C typed during it, which is not the combo, then a right Ctrl hold with C and one
-    without a key. Each gives ptt.down, ptt.typed, ptt.up, then ptt.down and ptt.up without ptt.typed; the session
-    passes validate.check."""
-    for combo, held in (('right_option', 'right Alt'), ('right_control', 'right Ctrl')):
-        helper = Helper(exe, env=dict(os.environ, AC_HELPER_PTT_PROBE='1'))
-        helper.request(HELLO)
-        got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'ptt.register', 'params': {'combo': combo}}) or {}
-        checks.expect(got.get('result') == {'registered': True}, f'voice probe ptt.register {combo}',
-                      f'answer {got!r:.300}')
-        helper.wait_event(lambda e: len([x for x in helper.events if x['event'].startswith('ptt.')]) >= 5, 3)
-        names = [e['event'] for e in helper.events if e['event'].startswith('ptt.')]
-        checks.expect(names == ['ptt.down', 'ptt.typed', 'ptt.up', 'ptt.down', 'ptt.up'],
-                      f'voice probe {combo}: a key typed during {held} is ptt.typed, once; a hold without one is not',
-                      f'{names}')
-        got = helper.request({'v': PROTOCOL, 'id': 3, 'op': 'ptt.unregister', 'params': {}}) or {}
-        checks.expect(got.get('result') == {'unregistered': True}, f'voice probe {combo} ptt.unregister',
-                      f'answer {got!r:.300}')
-        checks.expect(helper.exit_code() == 0, f'voice probe {combo} session exit', '')
-        problem = validate.check(helper.transcript, SPEC)
-        checks.expect(problem is None, f'voice probe {combo} session validate.check', problem)
 
 
 def input_probe(exe, checks):
@@ -4741,7 +4715,6 @@ def main(argv=None):
         browser_tab(args.exe, checks, target, window)
         voice(args.exe, checks)
         voice_model(args.exe, checks)
-        voice_typed(args.exe, checks)
         input_probe(args.exe, checks)
         # Before replay_ok and voice_spoken, which then find the model in MODELS.
         recognizer(args.exe, checks, wavs)

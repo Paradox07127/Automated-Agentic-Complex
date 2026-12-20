@@ -75,14 +75,6 @@ const ModelFile kModel[] = {
 const std::pair<const char*, const char*> kLocales[] = {
     {"zh", "zh-CN"}, {"en", "en-US"}, {"ja", "ja-JP"}, {"ko", "ko-KR"}, {"yue", "yue-HK"}};
 
-std::wstring wide(const std::string& text) {
-    if (text.empty()) return {};
-    int chars = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-    std::wstring out(static_cast<size_t>(chars > 0 ? chars : 0), L'\0');
-    if (chars > 0) MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), chars);
-    return out;
-}
-
 std::string ascii_lower(std::string text) {
     for (char& c : text) {
         if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
@@ -121,16 +113,7 @@ struct Sherpa {
 };
 
 std::wstring helper_dir() {
-    std::wstring path(512, L'\0');
-    for (;;) {
-        DWORD length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
-        if (length == 0) return {};
-        if (length < path.size()) {
-            path.resize(length);
-            break;
-        }
-        path.resize(path.size() * 2);
-    }
+    std::wstring path = exe_path();
     return path.substr(0, path.find_last_of(L'\\'));
 }
 
@@ -189,15 +172,12 @@ std::wstring model_dir() {
     return base + L"\\sensevoice-" + wide(std::string(kModel[0].sha256, 8));
 }
 
-bool file_size_is(const std::wstring& path, uint64_t size) {
-    WIN32_FILE_ATTRIBUTE_DATA data{};
-    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) return false;
-    return (static_cast<uint64_t>(data.nFileSizeHigh) << 32 | data.nFileSizeLow) == size;
-}
+// fetch checks a file's size and sha256 before it gives the file its name.
+bool file_exists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
 bool model_present(const std::wstring& dir) {
     for (const ModelFile& file : kModel) {
-        if (!file_size_is(dir + L"\\" + file.name, file.size)) return false;
+        if (!file_exists(dir + L"\\" + file.name)) return false;
     }
     return true;
 }
@@ -333,7 +313,7 @@ void download_thread(std::wstring dir) {
     }
     for (const ModelFile& file : kModel) {
         if (!problem.empty()) break;
-        if (!file_size_is(dir + L"\\" + file.name, file.size)) problem = fetch(file, dir);
+        if (!file_exists(dir + L"\\" + file.name)) problem = fetch(file, dir);
     }
     std::lock_guard<std::mutex> hold(g_download.lock);
     g_download.running = false;
@@ -353,7 +333,7 @@ std::string ensure_model(const std::wstring& dir, const std::string* session, bo
             g_download.error.clear();
             g_download.completed = g_download.total = 0;
             for (const ModelFile& file : kModel) {
-                if (!file_size_is(dir + L"\\" + file.name, file.size)) g_download.total += file.size;
+                if (!file_exists(dir + L"\\" + file.name)) g_download.total += file.size;
             }
             try {
                 std::thread(download_thread, dir).detach();
@@ -690,6 +670,16 @@ HRESULT open_capture(IMMDeviceEnumerator* devices, const std::string& asked, HAN
     return hr;
 }
 
+// mic.silence with heard, at most once a session.
+void send_silence_event(Session& s, bool heard) {
+    if (s.silence_sent) return;
+    s.silence_sent = true;
+    json::Value data = json::object();
+    data.set("session", json::str(s.id));
+    data.set("heard", json::boolean(heard));
+    send_event("mic.silence", std::move(data), s.live);
+}
+
 // Initializes the asked capture endpoint, or the default one, for 16 kHz mono float, tells mic.start how that went,
 // waits for go and records until stop. Recovers from device hot-swap/invalidation on the asked input, or without one
 // on the default input, or signals stream_lost so the session ends cleanly. All WASAPI calls stay on this thread.
@@ -697,7 +687,7 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
     std::wstring wav(32768, L'\0');
     wav.resize(GetEnvironmentVariableW(L"AC_HELPER_MIC_WAV", wav.data(), static_cast<DWORD>(wav.size())));
     if (!wav.empty()) return play_wav(std::move(s), std::move(opened), wav);
-    HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    Com com;
     {
         ComPtr<IMMDeviceEnumerator> devices;
         ComPtr<IAudioClient> client;
@@ -793,12 +783,8 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
                                     json::Value data = json::object();
                                     data.set("session", json::str(s->id));
                                     send_event("mic.lost", std::move(data), s->live);
-                                } else if (!gone && !s->stop && s->live && !s->silence_sent) {
-                                    s->silence_sent = true;
-                                    json::Value data = json::object();
-                                    data.set("session", json::str(s->id));
-                                    data.set("heard", json::boolean(false));
-                                    send_event("mic.silence", std::move(data), s->live);
+                                } else if (!gone && !s->stop && s->live) {
+                                    send_silence_event(*s, false);
                                 }
                             }
                         }
@@ -834,7 +820,6 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
         }
         if (ready) CloseHandle(ready);
     }
-    if (SUCCEEDED(com)) CoUninitialize();
 }
 
 // mic.level every 50 ms with the RMS of the samples since the previous one.
@@ -861,12 +846,7 @@ void send_silence(Session& s, const Segments& segments) {
     bool heard = segments.heard();
     bool due = heard ? s.end_silence && segments.quiet() >= s.end_silence
                      : s.no_speech && segments.fed() >= s.no_speech;
-    if (s.silence_sent || !due) return;
-    s.silence_sent = true;
-    json::Value data = json::object();
-    data.set("session", json::str(s.id));
-    data.set("heard", json::boolean(heard));
-    send_event("mic.silence", std::move(data), s.live);
+    if (due) send_silence_event(s, heard);
 }
 
 // SenseVoice does not stream: every kVadMs the VAD gets the new audio, and every kPartialMs the speech going on is
@@ -889,13 +869,7 @@ void send_partials(std::shared_ptr<Session> s) {
             send_silence(*s, segments);
         }
         if (lost) {
-            if (!s->silence_sent && !s->device_gone) {
-                s->silence_sent = true;
-                json::Value data = json::object();
-                data.set("session", json::str(s->id));
-                data.set("heard", json::boolean(segments.heard()));
-                send_event("mic.silence", std::move(data), s->live);
-            }
+            if (!s->device_gone) send_silence_event(*s, segments.heard());
             break;
         }
         if (audio.empty()) continue;
@@ -950,10 +924,6 @@ std::string match_locale(const std::string& asked) {
         if (language == locale.first) return locale.second;
     }
     return {};
-}
-
-Outcome asr_unavailable(std::string why, bool retryable = false) {
-    return failure("asr_unavailable", std::move(why), retryable);
 }
 
 // MARK: the hot key
@@ -1036,54 +1006,9 @@ bool hotkey_taken(const Combo& combo) {
     return GetLastError() == ERROR_HOTKEY_ALREADY_REGISTERED;
 }
 
-// The replay's switch: ptt.register of right_option or right_control then feeds ptt_key, as Raw Input reports them,
-// holds of that key with a letter typed during one, so ptt.down, ptt.typed and ptt.up come without a key pressed.
-bool ptt_probe() { return GetEnvironmentVariableW(L"AC_HELPER_PTT_PROBE", nullptr, 0) > 0; }
-
-template <size_t N>
-void feed(const unsigned (&keys)[N][3]) {
-    for (const auto& key : keys) {
-        Sleep(20);
-        ptt_key(key[0], key[1], key[2]);
-    }
-}
-
-void probe_holds(unsigned lone) {
-    // VKey, MakeCode and Flags. An AltGr hold with Q typed, then one without a key; AltGr's synthetic left Ctrl comes
-    // before its right Alt, which repeats while held.
-    static const unsigned alt[][3] = {
-        {VK_CONTROL, 0x1D, RI_KEY_MAKE}, {VK_MENU, 0x38, RI_KEY_E0},       {'Q', 0x10, RI_KEY_MAKE},
-        {'Q', 0x10, RI_KEY_BREAK},       {VK_MENU, 0x38, RI_KEY_E0},       {VK_CONTROL, 0x1D, RI_KEY_BREAK},
-        {VK_MENU, 0x38, RI_KEY_E0 | RI_KEY_BREAK},
-        {VK_CONTROL, 0x1D, RI_KEY_MAKE}, {VK_MENU, 0x38, RI_KEY_E0},       {VK_CONTROL, 0x1D, RI_KEY_BREAK},
-        {VK_MENU, 0x38, RI_KEY_E0 | RI_KEY_BREAK}};
-    // A left Ctrl hold with C typed, which is not the combo; a right Ctrl hold with C typed, then one without a key.
-    static const unsigned control[][3] = {
-        {VK_CONTROL, 0x1D, RI_KEY_MAKE},          {'C', 0x2E, RI_KEY_MAKE},  {'C', 0x2E, RI_KEY_BREAK},
-        {VK_CONTROL, 0x1D, RI_KEY_BREAK},
-        {VK_CONTROL, 0x1D, RI_KEY_E0},            {'C', 0x2E, RI_KEY_MAKE},  {'C', 0x2E, RI_KEY_BREAK},
-        {VK_CONTROL, 0x1D, RI_KEY_E0},            {VK_CONTROL, 0x1D, RI_KEY_E0 | RI_KEY_BREAK},
-        {VK_CONTROL, 0x1D, RI_KEY_E0},            {VK_CONTROL, 0x1D, RI_KEY_E0 | RI_KEY_BREAK}};
-    if (lone == VK_MENU) feed(alt);
-    else feed(control);
-}
-
 void ptt_answered() {
     std::lock_guard<std::mutex> hold(g_ptt_lock);
     *g_ptt_live = true;
-}
-
-void ptt_probe_answered() {
-    ptt_answered();
-    unsigned lone;
-    {
-        std::lock_guard<std::mutex> hold(g_ptt_lock);
-        lone = g_combo.lone;
-    }
-    try {
-        std::thread(probe_holds, lone).detach();
-    } catch (const std::exception&) {
-    }
 }
 
 }  // namespace
@@ -1100,7 +1025,7 @@ Outcome speech_model(const json::Value& params) {
         size_t from = url.find("://") + 3;
         std::string host = url.substr(from, url.find('/', from) - from);
         if (std::find(all.begin(), all.end(), host) == all.end()) all.push_back(host);
-        if (file_size_is(dir + L"\\" + file.name, file.size)) continue;
+        if (file_exists(dir + L"\\" + file.name)) continue;
         missing += file.size;
         if (std::find(hosts.begin(), hosts.end(), host) == hosts.end()) hosts.push_back(host);
     }
@@ -1139,11 +1064,11 @@ Outcome mic_start(const json::Value& params) {
     if (locale.empty()) return failure("locale_unsupported", "SenseVoice has no language like the locale");
     const Sherpa* api = s->transcribe ? sherpa() : nullptr;
     if (s->transcribe && !api) {
-        return asr_unavailable("the sherpa-onnx DLLs beside ac-helper.exe are missing or do not load");
+        return failure("asr_unavailable", "the sherpa-onnx DLLs beside ac-helper.exe are missing or do not load");
     }
     std::wstring dir = s->transcribe ? model_dir() : std::wstring();
     if (s->transcribe && dir.empty()) {
-        return asr_unavailable("there is no local application data directory for the model");
+        return failure("asr_unavailable", "there is no local application data directory for the model");
     }
     if (s->transcribe && !model_present(dir)) {
         return failure("model_missing", "the model is not downloaded; speech.fetch downloads it");
@@ -1167,9 +1092,9 @@ Outcome mic_start(const json::Value& params) {
     SetEvent(s->go);
     if (s->transcribe) {
         std::string problem = load_recognizer(*api, dir);
-        if (!problem.empty()) return abandon(s, asr_unavailable(problem));
+        if (!problem.empty()) return abandon(s, failure("asr_unavailable", problem));
         const SherpaOnnxVoiceActivityDetector* vad = create_vad(*api, dir);
-        if (!vad) return abandon(s, asr_unavailable("sherpa-onnx could not load the Silero VAD model"));
+        if (!vad) return abandon(s, failure("asr_unavailable", "sherpa-onnx could not load the Silero VAD model"));
         s->segments = std::make_unique<Segments>(*api, vad);
     }
     try {
@@ -1195,7 +1120,7 @@ Outcome mic_start(const json::Value& params) {
 
 // The active capture endpoints, the default console one marked; none opened.
 Outcome mic_devices(const json::Value&) {
-    HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    Com com;
     json::Value list = json::array();
     {
         ComPtr<IMMDeviceEnumerator> devices;
@@ -1223,7 +1148,6 @@ Outcome mic_devices(const json::Value&) {
             list.push(std::move(entry));
         }
     }
-    if (SUCCEEDED(com)) CoUninitialize();
     json::Value result = json::object();
     result.set("devices", std::move(list));
     return success(std::move(result));
@@ -1305,7 +1229,7 @@ Outcome ptt_register(const json::Value& params) {
     g_combo = wanted;
     g_ptt_registered = true;
     g_ptt_down = false;
-    out.answered = wanted.lone && ptt_probe() ? ptt_probe_answered : ptt_answered;
+    out.answered = ptt_answered;
     return out;
 }
 

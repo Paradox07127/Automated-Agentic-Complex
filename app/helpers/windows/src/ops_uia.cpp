@@ -37,7 +37,6 @@ RECT rect_param(const json::Value& r) {
 
 // UIA thread only: cached IUIAutomationCacheRequest, condition and walker objects reused across calls.
 struct UiaCaches {
-    IUIAutomation* owner = nullptr;
     ComPtr<IUIAutomationCacheRequest> dialog_window;
     ComPtr<IUIAutomationCacheRequest> dialog_buttons;
     ComPtr<IUIAutomationCondition> modal_window;
@@ -61,14 +60,6 @@ struct UiaCaches {
 
 UiaCaches g_uia_caches;
 
-UiaCaches& caches_for(IUIAutomation* automation) {
-    if (g_uia_caches.owner != automation) {
-        g_uia_caches = UiaCaches{};
-        g_uia_caches.owner = automation;
-    }
-    return g_uia_caches;
-}
-
 ComPtr<IUIAutomationCacheRequest> make_cache(IUIAutomation* automation, std::initializer_list<PROPERTYID> props,
                                              AutomationElementMode mode = AutomationElementMode_Full) {
     ComPtr<IUIAutomationCacheRequest> cache;
@@ -81,103 +72,25 @@ ComPtr<IUIAutomationCacheRequest> make_cache(IUIAutomation* automation, std::ini
     return cache;
 }
 
-bool read_cached_bool(IUIAutomationElement* element, PROPERTYID property, bool& out) {
-    VARIANT value;
-    VariantInit(&value);
-    HRESULT hr = element->GetCachedPropertyValue(property, &value);
-    if (hr == E_INVALIDARG) {
-        VariantClear(&value);
-        hr = element->GetCurrentPropertyValue(property, &value);
-    }
-    bool found = SUCCEEDED(hr) && value.vt == VT_BOOL;
-    if (found) out = value.boolVal != VARIANT_FALSE;
-    VariantClear(&value);
-    return found;
-}
-
-bool read_cached_flag(IUIAutomationElement* element, PROPERTYID property) {
-    bool on = false;
-    return read_cached_bool(element, property, on) && on;
-}
-
-bool read_cached_bounds(IUIAutomationElement* element, RECT& out) {
-    RECT r{};
-    HRESULT hr = element->get_CachedBoundingRectangle(&r);
-    if (hr == E_INVALIDARG) hr = element->get_CurrentBoundingRectangle(&r);
-    if (FAILED(hr) || r.right <= r.left || r.bottom <= r.top) return false;
-    out = r;
-    return true;
-}
-
-bool read_cached_offscreen(IUIAutomationElement* element) {
-    BOOL off = FALSE;
-    HRESULT hr = element->get_CachedIsOffscreen(&off);
-    if (hr == E_INVALIDARG) hr = element->get_CurrentIsOffscreen(&off);
-    return SUCCEEDED(hr) && off != FALSE;
-}
-
-std::wstring read_cached_class_name(IUIAutomationElement* element) {
-    BSTR text = nullptr;
-    HRESULT hr = element->get_CachedClassName(&text);
-    if (hr == E_INVALIDARG) {
-        if (text) SysFreeString(text);
-        text = nullptr;
-        hr = element->get_CurrentClassName(&text);
-    }
-    if (FAILED(hr)) {
-        if (text) SysFreeString(text);
-        return {};
-    }
-    return uia::take_wide(text);
-}
-
-std::wstring read_cached_automation_id(IUIAutomationElement* element) {
-    BSTR text = nullptr;
-    HRESULT hr = element->get_CachedAutomationId(&text);
-    if (hr == E_INVALIDARG) {
-        if (text) SysFreeString(text);
-        text = nullptr;
-        hr = element->get_CurrentAutomationId(&text);
-    }
-    if (FAILED(hr)) {
-        if (text) SysFreeString(text);
-        return {};
-    }
-    return uia::take_wide(text);
-}
-
-std::wstring read_cached_name(IUIAutomationElement* element) {
-    BSTR text = nullptr;
-    HRESULT hr = element->get_CachedName(&text);
-    if (hr == E_INVALIDARG) {
-        if (text) SysFreeString(text);
-        text = nullptr;
-        hr = element->get_CurrentName(&text);
-    }
-    if (FAILED(hr)) {
-        if (text) SysFreeString(text);
-        return {};
-    }
-    return uia::take_wide(text);
+// Its bounds, when it has some and UIA does not say it is off screen.
+bool on_screen(IUIAutomationElement* element, RECT& bounds) {
+    bool off = false;
+    return tree::read_bounds(element, bounds) && !(tree::read_is_offscreen(element, off) && off);
 }
 
 Info read_hit_info(IUIAutomationElement* element) {
     Info i;
     if (!element) return i;
-    HRESULT hr = element->get_CachedControlType(&i.type);
-    if (hr == E_INVALIDARG) element->get_CurrentControlType(&i.type);
-    i.has_bounds = read_cached_bounds(element, i.bounds);
-    BOOL pw = FALSE;
-    hr = element->get_CachedIsPassword(&pw);
-    if (hr == E_INVALIDARG) hr = element->get_CurrentIsPassword(&pw);
-    if (SUCCEEDED(hr)) i.password = pw != FALSE;
-    i.offscreen = read_cached_offscreen(element);
-    i.modal = read_cached_flag(element, UIA_WindowIsModalPropertyId);
+    tree::read_control_type(element, i.type);
+    i.has_bounds = tree::read_bounds(element, i.bounds);
+    tree::read_is_password(element, i.password);
+    tree::read_is_offscreen(element, i.offscreen);
+    i.modal = tree::cached_flag(element, UIA_WindowIsModalPropertyId);
     return i;
 }
 
 IUIAutomationCacheRequest* hit_cache(IUIAutomation* automation) {
-    UiaCaches& caches = caches_for(automation);
+    UiaCaches& caches = g_uia_caches;
     if (!caches.hit) {
         caches.hit = make_cache(automation, {UIA_ControlTypePropertyId, UIA_BoundingRectanglePropertyId,
                                              UIA_IsPasswordPropertyId, UIA_IsOffscreenPropertyId,
@@ -187,7 +100,7 @@ IUIAutomationCacheRequest* hit_cache(IUIAutomation* automation) {
 }
 
 IUIAutomationCacheRequest* focused_text_cache(IUIAutomation* automation) {
-    UiaCaches& caches = caches_for(automation);
+    UiaCaches& caches = g_uia_caches;
     if (!caches.focused_text) {
         ComPtr<IUIAutomationCacheRequest> base = tree::cache_request(automation, true, TreeScope_Element);
         ComPtr<IUIAutomationCacheRequest> cloned;
@@ -206,7 +119,7 @@ IUIAutomationCacheRequest* focused_text_cache(IUIAutomation* automation) {
 Outcome dialog_read(IUIAutomation* automation, DWORD pid) {
     Reads reads;
     reads.pid = pid;
-    UiaCaches& caches = caches_for(automation);
+    UiaCaches& caches = g_uia_caches;
     if (!caches.dialog_window) {
         caches.dialog_window = make_cache(automation, {UIA_WindowIsModalPropertyId, UIA_ClassNamePropertyId});
     }
@@ -239,8 +152,9 @@ Outcome dialog_read(IUIAutomation* automation, DWORD pid) {
     ComPtr<IUIAutomationElement> window, owner;
     if (hwnd && caches.dialog_window &&
         reads.ok(automation->ElementFromHandleBuildCache(hwnd, caches.dialog_window.Get(), &window)) && window) {
-        if (read_cached_flag(window.Get(), UIA_WindowIsModalPropertyId) ||
-            read_cached_class_name(window.Get()) == L"#32770") {
+        std::wstring class_name;
+        if (tree::cached_flag(window.Get(), UIA_WindowIsModalPropertyId) ||
+            (tree::read_class_name(window.Get(), class_name) && class_name == L"#32770")) {
             owner = window;
         }
         if (!owner && caches.modal_window) {
@@ -255,20 +169,20 @@ Outcome dialog_read(IUIAutomation* automation, DWORD pid) {
         bool seen_ok = false, seen_cancel = false;
         std::optional<RECT> ok_rect, cancel_rect;
         for (const auto& element : elements(found.Get())) {
-            std::wstring id = read_cached_automation_id(element.Get());
+            std::wstring id = tree::cached_wide(element.Get(), UIA_AutomationIdPropertyId);
             if (!seen_ok && id == L"1") {
                 seen_ok = true;
                 RECT bounds{};
-                if (read_cached_bounds(element.Get(), bounds)) ok_rect = bounds;
+                if (tree::read_bounds(element.Get(), bounds)) ok_rect = bounds;
             } else if (!seen_cancel && id == L"2") {
                 seen_cancel = true;
                 RECT bounds{};
-                if (read_cached_bounds(element.Get(), bounds)) cancel_rect = bounds;
+                if (tree::read_bounds(element.Get(), bounds)) cancel_rect = bounds;
             }
             if (seen_ok && seen_cancel) break;
         }
-        if (ok_rect) buttons.push(uia::rect(*ok_rect));
-        if (cancel_rect) buttons.push(uia::rect(*cancel_rect));
+        if (ok_rect) buttons.push(win32::rect(*ok_rect));
+        if (cancel_rect) buttons.push(win32::rect(*cancel_rect));
     }
     if (reads.timed_out) return uia::timeout();
     return success(uia::result_with("buttons", std::move(buttons)));
@@ -284,7 +198,7 @@ struct Overlay {
 // Each window is asked on its own, so that ax_overlays can leave out the ones that do not answer.
 Outcome overlays_read(IUIAutomation* automation, const std::vector<Overlay>& windows, json::Value banners) {
     Reads reads;
-    UiaCaches& caches = caches_for(automation);
+    UiaCaches& caches = g_uia_caches;
     if (!caches.overlay_window) {
         caches.overlay_window = make_cache(
             automation, {UIA_AutomationIdPropertyId, UIA_BoundingRectanglePropertyId, UIA_IsOffscreenPropertyId},
@@ -314,12 +228,10 @@ Outcome overlays_read(IUIAutomation* automation, const std::vector<Overlay>& win
                     !window) {
                     continue;
                 }
-                std::wstring id = read_cached_automation_id(window.Get());
+                std::wstring id = tree::cached_wide(window.Get(), UIA_AutomationIdPropertyId);
                 if (id != L"IME_Candidate_Window" && id != L"IME_Prediction_Window") continue;
                 RECT bounds{};
-                if (read_cached_bounds(window.Get(), bounds) && !read_cached_offscreen(window.Get())) {
-                    ime.push(uia::rect(bounds));
-                }
+                if (on_screen(window.Get(), bounds)) ime.push(win32::rect(bounds));
                 continue;
             }
             ComPtr<IUIAutomationElementArray> found;
@@ -330,9 +242,7 @@ Outcome overlays_read(IUIAutomation* automation, const std::vector<Overlay>& win
             }
             for (const auto& element : elements(found.Get())) {
                 RECT bounds{};
-                if (read_cached_bounds(element.Get(), bounds) && !read_cached_offscreen(element.Get())) {
-                    ime.push(uia::rect(bounds));
-                }
+                if (on_screen(element.Get(), bounds)) ime.push(win32::rect(bounds));
             }
         }
     }
@@ -356,7 +266,7 @@ ComPtr<IUIAutomationElement> descend(IUIAutomation* automation, HWND hwnd, POINT
         if (!child || child == at) break;
         at = child;
     }
-    UiaCaches& caches = caches_for(automation);
+    UiaCaches& caches = g_uia_caches;
     IUIAutomationCacheRequest* cache = hit_cache(automation);
     if (!caches.control_view) automation->get_ControlViewCondition(&caches.control_view);
     ComPtr<IUIAutomationElement> element;
@@ -372,8 +282,7 @@ ComPtr<IUIAutomationElement> descend(IUIAutomation* automation, HWND hwnd, POINT
         }
         for (const auto& child : elements(children.Get())) {
             RECT bounds{};
-            if (!hit && read_cached_bounds(child.Get(), bounds) && !read_cached_offscreen(child.Get()) &&
-                PtInRect(&bounds, p)) {
+            if (!hit && on_screen(child.Get(), bounds) && PtInRect(&bounds, p)) {
                 hit = child;
             }
         }
@@ -387,7 +296,7 @@ ComPtr<IUIAutomationElement> descend(IUIAutomation* automation, HWND hwnd, POINT
 Outcome hit_read(IUIAutomation* automation, HWND hwnd, DWORD pid, POINT p) {
     Reads reads;
     reads.pid = pid;
-    UiaCaches& caches = caches_for(automation);
+    UiaCaches& caches = g_uia_caches;
     IUIAutomationCacheRequest* cache = hit_cache(automation);
     ComPtr<IUIAutomationElement> element, root;
     HWND under = WindowFromPoint(p);
@@ -455,13 +364,6 @@ HWND matching_window(DWORD pid, const RECT& target) {
     return matches == 1 ? found : nullptr;
 }
 
-// The window's bounds as windows.list reads them.
-RECT window_rect(HWND hwnd) {
-    RECT r{};
-    if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r))) GetWindowRect(hwnd, &r);
-    return r;
-}
-
 Outcome unavailable() { return failure("ax_unavailable", "the app does not answer UI Automation reads of its window"); }
 
 // A line of walked holds its item's value cut to value_scalars.
@@ -510,7 +412,7 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request&
     const char* scope = p.focused_level ? "focused_control" : "visible_window";
     HWND hwnd = p.bounds ? matching_window(p.pid, *p.bounds) : uia::front_window(p.pid);
     if (!hwnd) return text_answer(false, "", json::array(), coverage(scope, false, {}, 0, 0));
-    RECT window = window_rect(hwnd);
+    RECT window = win32::frame_rect(hwnd);
     size_t max_scalars = p.focused_level ? kFocusedScalars : kWindowScalars;
     Reads reads;
     reads.pid = p.pid;
@@ -570,7 +472,7 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request&
     json::Value selection = json::null();
     if (focused_line != tree::kNone && focus && !unread.count(tree::key(focus.Get()))) {
         bool has_text_pattern = true;
-        if (!read_cached_bool(focus.Get(), UIA_IsTextPatternAvailablePropertyId, has_text_pattern) ||
+        if (!tree::cached_bool(focus.Get(), UIA_IsTextPatternAvailablePropertyId, has_text_pattern) ||
             has_text_pattern) {
             selection = uia::selected_text(focus.Get(), uia::info(focus.Get()), reads);
         }
@@ -609,7 +511,7 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request&
         v.set("label", label.empty() ? json::null() : json::str(label));
         v.set("value", n.value.empty() ? json::null() : json::str(uia::first_scalars(n.value, kTextValueScalars)));
         v.set("selection", id == focused_line ? kept_selection : json::null());
-        v.set("bounds", item.has_bounds ? uia::rect(item.bounds) : json::null());
+        v.set("bounds", item.has_bounds ? win32::rect(item.bounds) : json::null());
         nodes.push(std::move(v));
     }
     std::vector<std::string> reasons;
@@ -684,7 +586,7 @@ Outcome tree_read(IUIAutomation* automation, const TreeParams& p, const Request&
     HWND hwnd = p.bounds ? matching_window(p.pid, *p.bounds) : uia::front_window(p.pid);
     if (!hwnd) return success(tree_result(false, "t-" + std::to_string(++g_tree_ids), "full", "", 0, false, false));
     tree::Read read;
-    Outcome walked = tree::walk(automation, hwnd, p.pid, window_rect(hwnd), true, false, request, read);
+    Outcome walked = tree::walk(automation, hwnd, p.pid, win32::frame_rect(hwnd), true, false, request, read);
     if (!walked.ok) return walked.code == "window_gone" ? unavailable() : walked;
     tree::Walked lines = tree::outline(read.items, tree::Text(), kTreeLines, kTreeScalars, {read.focused});
     lines.truncated = lines.truncated || read.skipped || shows_unread(read.items, lines, read.unread);
@@ -707,7 +609,7 @@ HWND browser_window(const wchar_t* exe) {
         wchar_t type[32] = {};
         if (!IsWindowVisible(hwnd) || win32::is_cloaked(hwnd) || GetWindow(hwnd, GW_OWNER) ||
             !GetClassNameW(hwnd, type, 32) || std::wcscmp(type, L"Chrome_WidgetWin_1") != 0 ||
-            uia::window_title(hwnd).empty()) {
+            win32::window_title(hwnd).empty()) {
             return TRUE;
         }
         DWORD pid = win32::owner_pid(hwnd);
@@ -782,7 +684,7 @@ struct Tab {
 void tab_read(IUIAutomation* automation, HWND hwnd, DWORD pid, Tab& tab) {
     Reads reads;
     reads.pid = pid;
-    UiaCaches& caches = caches_for(automation);
+    UiaCaches& caches = g_uia_caches;
     if (!caches.tab_name) {
         caches.tab_name = make_cache(automation, {UIA_NamePropertyId}, AutomationElementMode_None);
     }
@@ -802,7 +704,7 @@ void tab_read(IUIAutomation* automation, HWND hwnd, DWORD pid, Tab& tab) {
         reads.ok(window->FindFirstBuildCache(TreeScope_Children, caches.browser_root.Get(), caches.tab_name.Get(),
                                              &view)) &&
         view) {
-        tab.name = read_cached_name(view.Get());
+        tree::read_name(view.Get(), tab.name);
     }
     if (reads.timed_out || !caches.omnibox || !caches.tab_value ||
         !reads.ok(window->FindFirstBuildCache(TreeScope_Descendants, caches.omnibox.Get(), caches.tab_value.Get(),
@@ -821,16 +723,10 @@ void tab_read(IUIAutomation* automation, HWND hwnd, DWORD pid, Tab& tab) {
     VariantClear(&text);
 }
 
-// Whether the window is private (browser_private::decide); null when unknown.
-json::Value private_window(bool edge, const std::wstring& title, const std::wstring& name) {
-    std::optional<bool> known = browser_private::decide(edge, title, name);
-    return known ? json::boolean(*known) : json::null();
-}
-
 }  // namespace
 
 Outcome ax_dialog_buttons(const json::Value& params) {
-    DWORD pid = uia::live_pid(params.get("pid"));
+    DWORD pid = uia::live_pid(*params.get("pid"));
     if (!pid) return uia::gone();
     if (uia::skipped(pid)) return uia::timeout();
     return uia::on_uia(uia::kProbeMs, pid, [pid](IUIAutomation* automation) { return dialog_read(automation, pid); });
@@ -851,7 +747,7 @@ Outcome ax_overlays(const json::Value&) {
         wchar_t type[64] = {};
         GetClassNameW(w.hwnd, type, 64);
         if (exe->second == L"shellexperiencehost.exe" && std::wcscmp(type, L"Windows.UI.Core.CoreWindow") == 0) {
-            banners.push(uia::rect(w.bounds));
+            banners.push(win32::rect(w.bounds));
         }
         DWORD thread = GetWindowThreadProcessId(w.hwnd, nullptr);
         auto known = answering.find(thread);
@@ -895,7 +791,7 @@ Outcome ax_hit_chain(const json::Value& params) {
 
 Outcome ax_window_text(const json::Value& params) {
     TextParams p;
-    p.pid = uia::live_pid(params.get("pid"));
+    p.pid = uia::live_pid(*params.get("pid"));
     if (!p.pid) return uia::gone();
     if (uia::skipped(p.pid)) return uia::timeout();
     p.focused_level = params.get("level")->s == "focused";
@@ -907,7 +803,7 @@ Outcome ax_window_text(const json::Value& params) {
 
 Outcome ax_window_tree(const json::Value& params) {
     TreeParams p;
-    p.pid = uia::live_pid(params.get("pid"));
+    p.pid = uia::live_pid(*params.get("pid"));
     if (!p.pid) return uia::gone();
     if (uia::skipped(p.pid)) return uia::timeout();
     if (const json::Value* bounds = params.get("window_bounds")) p.bounds = rect_param(*bounds);
@@ -930,19 +826,18 @@ Outcome browser_front_tab(const json::Value& params) {
     if (!hwnd) return failure("process_gone", "the browser has no window");
     DWORD pid = win32::owner_pid(hwnd);
     if (uia::skipped(pid) || !uia::available()) return success(std::move(result));
-    wchar_t title[1024] = {};
-    int length = GetWindowTextW(hwnd, title, 1024);
+    std::wstring title = win32::wide(win32::window_title(hwnd));
     auto tab = std::make_shared<Tab>();
     if (!uia::call(uia::kTabMs, pid, [tab, hwnd, pid](IUIAutomation* automation) {
             tab_read(automation, hwnd, pid, *tab);
         })) {
         return success(std::move(result));
     }
-    json::Value incognito =
-        private_window(edge, std::wstring(title, length > 0 ? static_cast<size_t>(length) : 0), tab->name);
+    std::optional<bool> known = browser_private::decide(edge, title, tab->name);
+    json::Value incognito = known ? json::boolean(*known) : json::null();
     result.set("incognito", incognito);
     std::wstring host = incognito.type == json::Type::Bool && !incognito.b && tab->address ? url_host(*tab->address)
                                                                                          : std::wstring();
-    if (!host.empty()) result.set("url_host", json::str(uia::utf8(host)));
+    if (!host.empty()) result.set("url_host", json::str(win32::utf8(host)));
     return success(std::move(result));
 }

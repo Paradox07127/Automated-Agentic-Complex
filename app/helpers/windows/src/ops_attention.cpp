@@ -365,8 +365,13 @@ void display_state(const POWERBROADCAST_SETTING& setting) {
 }
 
 // EVENT_SYSTEM_FOREGROUND also reports windows that did not get the foreground, so GetForegroundWindow
-// must agree. A new virtual desktop shows as the front window's desktop changing.
+// must agree. A new virtual desktop shows as the front window's desktop changing; the first change after
+// workspace.watch turns on only records the desktop.
 void CALLBACK foreground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWORD) {
+    if (!g_workspace) {
+        g_desktop = GUID_NULL;
+        return;
+    }
     HWND front = GetForegroundWindow();
     if (!front || front != hwnd) return;
     DWORD pid = owner_pid(front);
@@ -405,7 +410,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
         }
         return TRUE;
     case WM_DISPLAYCHANGE:
-        workspace_changed("screens", front_pid());
+        if (g_workspace) workspace_changed("screens", front_pid());
         return 0;
     }
     return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -552,23 +557,6 @@ using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::Wrappers::HString;
 using Microsoft::WRL::Wrappers::HStringReference;
 
-// operation's result once it completed, before deadline (a GetTickCount64 tick); cancelled then.
-template <typename Result, typename Operation>
-bool await(Operation* operation, ULONGLONG deadline, Result** result) {
-    ComPtr<ABI::Windows::Foundation::IAsyncInfo> info;
-    if (!operation || FAILED(operation->QueryInterface(IID_PPV_ARGS(&info)))) return false;
-    ABI::Windows::Foundation::AsyncStatus status = ABI::Windows::Foundation::AsyncStatus::Started;
-    while (SUCCEEDED(info->get_Status(&status)) && status == ABI::Windows::Foundation::AsyncStatus::Started) {
-        if (GetTickCount64() >= deadline) {
-            info->Cancel();
-            return false;
-        }
-        Sleep(2);
-    }
-    return status == ABI::Windows::Foundation::AsyncStatus::Completed && SUCCEEDED(operation->GetResults(result)) &&
-           *result;
-}
-
 std::wstring lower_text(HSTRING text) {
     UINT32 length = 0;
     const wchar_t* raw = WindowsGetStringRawBuffer(text, &length);
@@ -587,7 +575,7 @@ bool playing_sessions(std::vector<std::wstring>& out) {
             HStringReference(RuntimeClass_Windows_Media_Control_GlobalSystemMediaTransportControlsSessionManager).Get(),
             IID_PPV_ARGS(&statics))) ||
         FAILED(statics->RequestAsync(&request)) ||
-        !await(request.Get(), GetTickCount64() + kMediaMs, manager.GetAddressOf()) ||
+        !await(request.Get(), GetTickCount64() + kMediaMs) || FAILED(request->GetResults(&manager)) || !manager ||
         FAILED(manager->GetSessions(&list)) || !list || FAILED(list->get_Size(&count))) {
         return false;
     }
@@ -828,7 +816,7 @@ json::Value input_idles() {
 
 // A live picture requires a positive UIA result. The ordinary attention counter keeps its
 // original IsPassword semantics. No element value or identifier leaves the helper.
-static bool focus_blocked(DWORD front, bool guard) {
+bool focus_blocked(DWORD front, bool guard) {
     auto password = std::make_shared<bool>(guard);
     auto work = [password, front, guard](IUIAutomation* automation) {
         uia::Reads reads;
@@ -841,8 +829,6 @@ static bool focus_blocked(DWORD front, bool guard) {
     if (!uia::available() || (front && uia::skipped(front)) || !uia::call(uia::kSampleMs, 0, work)) return guard;
     return *password;
 }
-
-bool focus_password(DWORD front) { return focus_blocked(front, false); }
 
 bool keyboard_watched() { return g_counting; }
 

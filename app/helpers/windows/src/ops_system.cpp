@@ -104,23 +104,6 @@ std::map<DWORD, DWORD> parent_table(std::map<DWORD, std::string>& names) {
     return table;
 }
 
-// CPU time in ns and the private working set, Task Manager's Memory column; nullopt when gone or unreadable.
-std::optional<std::pair<uint64_t, uint64_t>> process_use(DWORD pid) {
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!process) return std::nullopt;
-    std::optional<std::pair<uint64_t, uint64_t>> use;
-    DWORD code = 0;
-    FILETIME created, exited, kernel, user;
-    PROCESS_MEMORY_COUNTERS_EX2 memory{};
-    if (GetExitCodeProcess(process, &code) && code == STILL_ACTIVE &&
-        GetProcessTimes(process, &created, &exited, &kernel, &user) &&
-        GetProcessMemoryInfo(process, reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof memory)) {
-        use = std::make_pair((ticks(kernel) + ticks(user)) * 100, static_cast<uint64_t>(memory.PrivateWorkingSetSize));
-    }
-    CloseHandle(process);
-    return use;
-}
-
 // A counter's raw values by instance; empty when unreadable.
 std::vector<std::pair<std::wstring, int64_t>> raw_values(PDH_HCOUNTER counter) {
     std::vector<std::pair<std::wstring, int64_t>> values;
@@ -230,11 +213,11 @@ Outcome system_usage(const json::Value& params) {
     std::map<DWORD, Reading> readings;
     for (const auto& entry : owner) {
         const DWORD pid = entry.first;
-        std::optional<std::pair<uint64_t, uint64_t>> use = process_use(pid);
+        std::optional<ProcessUse> use = process_use(pid);
         if (!use) continue;
         Reading& reading = readings[pid];
-        reading.cpu = use->first;
-        reading.memory = use->second;
+        reading.cpu = use->cpu_ns;
+        reading.memory = use->private_bytes;
         auto held = memory.by_pid.find(pid);
         if (held != memory.by_pid.end()) reading.gpu_memory = held->second;
     }

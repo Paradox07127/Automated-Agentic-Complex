@@ -33,10 +33,11 @@ Outcome browser_front_tab(const json::Value& params);
 Outcome control_observe(const json::Value& params);
 Outcome control_act(const json::Value& params);
 Outcome control_read(const json::Value& params);
-// ops_attention.cpp: the focused element is a password control (UIA's IsPassword), as macOS's secure event input is on
-// while one has the focus; false when UIA does not answer in time. front: the foreground app. Calls the UIA thread, so
-// never from it.
-bool focus_password(DWORD front);
+// ops_attention.cpp: without guard, the focused element is a password control (UIA's IsPassword), as macOS's secure
+// event input is on while one has the focus; false when UIA does not answer in time. With guard, true unless UIA
+// positively shows a focus of front that is not secure. front: the foreground app. Calls the UIA thread, so never
+// from it.
+bool focus_blocked(DWORD front, bool guard);
 
 namespace uia {
 
@@ -59,13 +60,10 @@ constexpr int kMaxTextUnits = 1 << 18;
 // then gets the 2 s back-off) or UIA could not start; work that starts late still runs, so it may only touch what it
 // owns.
 bool call(DWORD limit_ms, DWORD pid, std::function<void(IUIAutomation*)> work);
-// Queues work for the UIA thread without waiting.
-void post(std::function<void(IUIAutomation*)> work);
 bool available();
 
 // An app that timed out answers ax_timeout for 2 s without being asked.
 bool skipped(DWORD pid);
-void back_off(DWORD pid);
 
 inline Outcome timeout() { return failure("ax_timeout", "the app did not answer UI Automation in time", true); }
 inline Outcome gone() { return failure("process_gone", "no process has that pid"); }
@@ -125,12 +123,6 @@ json::Value selected_text(IUIAutomationElement* element, const Info& info, Reads
 // unread, when given, is set when neither pattern gave a text.
 json::Value value_text(IUIAutomationElement* element, const Info& info, int max_units, Reads& reads,
                        bool* cut = nullptr, bool* unread = nullptr);
-// The caret at the selection's start when it lies within 40 px of the control, else null.
-json::Value caret(IUIAutomationElement* element, const Info& info, Reads& reads);
-// An ax_element of element in the top-level window: roles, label (a Text control's first 200 scalars),
-// the value's length, the window's title and element_key; selected_text and value only when asked. A password control
-// gives its roles, window title and key only, and a null value when asked.
-json::Value element_json(IUIAutomationElement* element, HWND window, bool selected, bool value, Reads& reads);
 
 // attention.sample's focus_* fields: the focused element's roles and those of the first Window up from
 // it; null where UIA does not answer. front: the foreground app.
@@ -153,9 +145,6 @@ inline std::wstring take_wide(BSTR text) {
     return out;
 }
 
-inline std::string utf8(const std::wstring& text) { return win32::utf8(text); }
-// Converts and frees text.
-inline std::string take(BSTR text) { return utf8(take_wide(text)); }
 
 // The number of Unicode scalars of UTF-8 text, and its first n of them.
 inline size_t scalars(const std::string& text) {
@@ -290,14 +279,7 @@ inline json::Value subrole(const Info& info) {
     return json::null();
 }
 
-// By role and subrole as ScreenTargets.isEditable, or a ValuePattern that is not read-only.
-inline bool editable(const Info& info) {
-    std::string r = role(info.type);
-    return r == "AXTextField" || r == "AXTextArea" || r == "AXComboBox" || info.password || info.editable_value;
-}
-
-inline json::Value rect(const RECT& r) { return win32::rect(r); }
-inline json::Value frame(const Info& info) { return info.has_bounds ? rect(info.bounds) : json::null(); }
+inline json::Value frame(const Info& info) { return info.has_bounds ? win32::rect(info.bounds) : json::null(); }
 
 inline bool intersects(const RECT& a, const RECT& b) {
     return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -341,9 +323,9 @@ inline bool alive(DWORD pid) {
 }
 
 // A pid param of a live process, else 0.
-inline DWORD live_pid(const json::Value* pid) {
-    if (!pid || pid->type != json::Type::Int || pid->i > static_cast<int64_t>(MAXDWORD)) return 0;
-    return alive(static_cast<DWORD>(pid->i)) ? static_cast<DWORD>(pid->i) : 0;
+inline DWORD live_pid(const json::Value& pid) {
+    if (pid.i > static_cast<int64_t>(MAXDWORD)) return 0;
+    return alive(static_cast<DWORD>(pid.i)) ? static_cast<DWORD>(pid.i) : 0;
 }
 
 // Lower case; empty when unknown.
@@ -392,13 +374,6 @@ inline void bring_front(HWND window) {
         if (joined) AttachThreadInput(mine, theirs, FALSE);
     }
     BringWindowToTop(window);
-}
-
-// Without a message to the window, so that a hung one cannot block.
-inline std::string window_title(HWND hwnd) {
-    wchar_t title[1024] = {};
-    int length = hwnd ? GetWindowTextW(hwnd, title, 1024) : 0;
-    return win32::utf8(title, length > 0 ? static_cast<size_t>(length) : 0);
 }
 
 inline std::vector<ComPtr<IUIAutomationElement>> elements(IUIAutomationElementArray* found) {

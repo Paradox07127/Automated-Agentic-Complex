@@ -35,30 +35,10 @@ using ABI::Windows::Globalization::ILanguage;
 // From the op's start to the end of its last recognition, inside ocr.recognize's 10000 ms timeout_ms of ops.json.
 constexpr ULONGLONG kRecognizeMs = 9000;
 
-// COM for one op thread, joined to the multithreaded apartment; declare it before the objects it outlives.
-class Com {
-public:
-    Com() : hr_(CoInitializeEx(nullptr, COINIT_MULTITHREADED)) {}
-    ~Com() {
-        if (SUCCEEDED(hr_)) CoUninitialize();
-    }
-    Com(const Com&) = delete;
-    Com& operator=(const Com&) = delete;
-
-private:
-    HRESULT hr_;
-};
-
 struct Language {
     std::string tag;
     ComPtr<ILanguage> language;
 };
-
-std::string text_of(const HString& text) {
-    UINT32 length = 0;
-    const wchar_t* raw = text.GetRawBuffer(&length);
-    return win32::utf8(raw, length);
-}
 
 ComPtr<ocr::IOcrEngineStatics> engines() {
     ComPtr<ocr::IOcrEngineStatics> statics;
@@ -76,7 +56,9 @@ std::vector<Language> available(ocr::IOcrEngineStatics* statics) {
         Language entry;
         HString tag;
         if (SUCCEEDED(list->GetAt(i, &entry.language)) && SUCCEEDED(entry.language->get_LanguageTag(tag.GetAddressOf()))) {
-            entry.tag = text_of(tag);
+            UINT32 length = 0;
+            const wchar_t* raw = tag.GetRawBuffer(&length);
+            entry.tag = win32::utf8(raw, length);
             out.push_back(std::move(entry));
         }
     }
@@ -236,23 +218,14 @@ bool recognize(ocr::IOcrEngine* engine, imaging::ISoftwareBitmap* bitmap, size_t
                ULONGLONG deadline, std::vector<Line>& out) {
     INT32 width = 0, height = 0;
     ComPtr<ABI::Windows::Foundation::IAsyncOperation<ocr::OcrResult*>> operation;
-    ComPtr<ABI::Windows::Foundation::IAsyncInfo> info;
     if (FAILED(bitmap->get_PixelWidth(&width)) || FAILED(bitmap->get_PixelHeight(&height)) ||
-        FAILED(engine->RecognizeAsync(bitmap, &operation)) || FAILED(operation.As(&info))) {
+        FAILED(engine->RecognizeAsync(bitmap, &operation))) {
         return false;
-    }
-    ABI::Windows::Foundation::AsyncStatus status = ABI::Windows::Foundation::AsyncStatus::Started;
-    while (SUCCEEDED(info->get_Status(&status)) && status == ABI::Windows::Foundation::AsyncStatus::Started) {
-        if (GetTickCount64() >= deadline) {
-            info->Cancel();
-            return false;
-        }
-        Sleep(5);
     }
     ComPtr<ocr::IOcrResult> result;
     ComPtr<collections::IVectorView<ocr::OcrLine*>> lines;
     UINT32 count = 0;
-    if (status != ABI::Windows::Foundation::AsyncStatus::Completed || FAILED(operation->GetResults(&result)) ||
+    if (!win32::await(operation.Get(), deadline) || FAILED(operation->GetResults(&result)) ||
         !result || FAILED(result->get_Lines(&lines)) || FAILED(lines->get_Size(&count))) {
         return false;
     }
@@ -296,7 +269,7 @@ bool recognize(ocr::IOcrEngine* engine, imaging::ISoftwareBitmap* bitmap, size_t
 
 Outcome ocr_recognize(const json::Value& params) {
     ULONGLONG deadline = GetTickCount64() + kRecognizeMs;
-    Com com;
+    win32::Com com;
     ComPtr<ocr::IOcrEngineStatics> statics = engines();
     std::vector<Language> languages = available(statics.Get());
     if (languages.empty()) return failure("ocr_unavailable", "Windows.Media.Ocr has no recognizer language");

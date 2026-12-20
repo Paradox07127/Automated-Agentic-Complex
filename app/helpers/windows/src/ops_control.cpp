@@ -20,6 +20,7 @@
 
 #include "json.h"
 #include "ops.h"
+#include "win32.h"
 
 namespace {
 
@@ -50,14 +51,6 @@ int64_t g_last_conn = 0;
 std::map<int64_t, Waiting> g_waiting;
 
 Outcome unavailable(std::string why) { return failure("endpoint_unavailable", std::move(why)); }
-
-std::wstring wide(const std::string& text) {
-    if (text.empty()) return {};
-    int count = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-    std::wstring out(static_cast<size_t>(count > 0 ? count : 0), L'\0');
-    if (count > 0) MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), count);
-    return out;
-}
 
 // \\.\pipe\ and a name without a backslash, 256 characters in all (CreateNamedPipe's rules).
 bool pipe_name(const std::wstring& name) {
@@ -406,20 +399,14 @@ Outcome listen(const std::wstring& name, std::string token) {
 }  // namespace
 
 Outcome control_listen(const json::Value& params) {
-    std::string token;
-    if (const json::Value* raw_token = params.get("token")) {
-        if (raw_token->type != json::Type::Str || raw_token->s.empty()) {
-            return failure("bad_request", "token must be a non-empty string");
-        }
-        token = raw_token->s;
-    }
+    std::string token = params.get("token") ? params.get("token")->s : std::string();
     {
         std::lock_guard<std::mutex> hold(g_lock);
         if (g_taken) return failure("already_running", "this helper listens already");
         g_taken = true;
     }
     const std::string& endpoint = params.get("endpoint")->s;
-    Outcome out = listen(wide(endpoint), std::move(token));
+    Outcome out = listen(win32::wide(endpoint), std::move(token));
     if (!out.ok) {
         std::lock_guard<std::mutex> hold(g_lock);
         g_taken = false;

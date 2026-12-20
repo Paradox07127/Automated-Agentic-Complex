@@ -130,6 +130,32 @@ bool range_rect(IUIAutomationTextRange* range, Reads& reads, RECT& out) {
     return true;
 }
 
+// The UTF-16 length of the document's text before first's start, read and dropped; -1 when unread or kMaxTextUnits
+// or more.
+int prefix_units(IUIAutomationTextPattern* pattern, IUIAutomationTextRange* first, Reads& reads) {
+    ComPtr<IUIAutomationTextRange> before;
+    BSTR head = nullptr;
+    int units = -1;
+    if (reads.ok(pattern->get_DocumentRange(&before)) && before &&
+        reads.ok(before->MoveEndpointByRange(TextPatternRangeEndpoint_End, first, TextPatternRangeEndpoint_Start)) &&
+        reads.ok(before->GetText(kMaxTextUnits, &head)) && SysStringLen(head) < kMaxTextUnits) {
+        units = static_cast<int>(SysStringLen(head));
+    }
+    SysFreeString(head);
+    return units;
+}
+
+// Queues work for the UIA thread without waiting.
+void post(std::function<void(IUIAutomation*)> work) {
+    start();
+    if (g_available) enqueue({std::move(work), nullptr});
+}
+
+void back_off(DWORD pid) {
+    std::lock_guard<std::mutex> hold(g_skip_lock);
+    g_skip_until[pid] = GetTickCount64() + kBackOffMs;
+}
+
 }  // namespace
 
 bool call(DWORD limit_ms, DWORD pid, std::function<void(IUIAutomation*)> work) {
@@ -144,11 +170,6 @@ bool call(DWORD limit_ms, DWORD pid, std::function<void(IUIAutomation*)> work) {
     return false;
 }
 
-void post(std::function<void(IUIAutomation*)> work) {
-    start();
-    if (g_available) enqueue({std::move(work), nullptr});
-}
-
 bool available() {
     start();
     return g_available;
@@ -158,11 +179,6 @@ bool skipped(DWORD pid) {
     std::lock_guard<std::mutex> hold(g_skip_lock);
     auto found = g_skip_until.find(pid);
     return found != g_skip_until.end() && found->second > GetTickCount64();
-}
-
-void back_off(DWORD pid) {
-    std::lock_guard<std::mutex> hold(g_skip_lock);
-    g_skip_until[pid] = GetTickCount64() + kBackOffMs;
 }
 
 bool Reads::ok(HRESULT hr) {
@@ -221,18 +237,14 @@ json::Value selected_text(IUIAutomationElement* element, const Info& info, Reads
         return json::null();
     }
     if (range && count == 1 && SysStringLen(text) < kMaxTextUnits) {
-        // Compare UTF-16 offsets, as on macOS. Discard the temporary prefix without returning its text.
-        ComPtr<IUIAutomationTextRange> before;
-        BSTR head = nullptr;
-        if (reads.ok(pattern->get_DocumentRange(&before)) && before &&
-            reads.ok(before->MoveEndpointByRange(TextPatternRangeEndpoint_End, first.Get(), TextPatternRangeEndpoint_Start)) &&
-            reads.ok(before->GetText(kMaxTextUnits, &head)) && SysStringLen(head) < kMaxTextUnits) {
-            range->start = static_cast<int>(SysStringLen(head));
+        // Compare UTF-16 offsets, as on macOS.
+        int start = prefix_units(pattern.Get(), first.Get(), reads);
+        if (start >= 0) {
+            range->start = start;
             range->length = static_cast<int>(SysStringLen(text));
         }
-        SysFreeString(head);
     }
-    std::string selected = take(text);
+    std::string selected = win32::utf8(take_wide(text));
     return selected.empty() ? json::null() : json::str(selected);
 }
 
@@ -245,7 +257,7 @@ json::Value value_text(IUIAutomationElement* element, const Info& info, int max_
             if (!text.empty() && IS_HIGH_SURROGATE(text.back())) text.pop_back();
             if (cut) *cut = true;
         }
-        return json::str(utf8(text));
+        return json::str(win32::utf8(text));
     };
     auto by_value = [&]() -> json::Value {
         ComPtr<IUIAutomationValuePattern> pattern;
@@ -274,6 +286,15 @@ json::Value value_text(IUIAutomationElement* element, const Info& info, int max_
     return second;
 }
 
+namespace {
+
+// By role and subrole as ScreenTargets.isEditable, or a ValuePattern that is not read-only.
+bool editable(const Info& info) {
+    std::string r = role(info.type);
+    return r == "AXTextField" || r == "AXTextArea" || r == "AXComboBox" || info.password || info.editable_value;
+}
+
+// The caret at the selection's start when it lies within 40 px of the control, else null.
 json::Value caret(IUIAutomationElement* element, const Info& info, Reads& reads) {
     if (info.secure || !info.has_bounds) return json::null();
     ComPtr<IUIAutomationTextRange> at;
@@ -317,23 +338,26 @@ json::Value caret(IUIAutomationElement* element, const Info& info, Reads& reads)
         return json::null();
     }
     r.right = std::max(r.right, r.left + 2);
-    return rect(r);
+    return win32::rect(r);
 }
 
+// An ax_element of element in the top-level window: roles, label (a Text control's first 200 scalars),
+// the value's length, the window's title and element_key; selected_text and value only when asked. A password control
+// gives its roles, window title and key only, and a null value when asked.
 json::Value element_json(IUIAutomationElement* element, HWND window, bool selected, bool value, Reads& reads) {
     Info i = info(element);
     json::Value v = json::object();
     v.set("role", json::str(role(i.type)));
     v.set("native_role", json::str(native_role(i.type)));
     v.set("subrole", subrole(i));
-    std::string label = utf8(!i.name.empty() ? i.name : i.help);
+    std::string label = win32::utf8(!i.name.empty() ? i.name : i.help);
     if (i.type == UIA_TextControlTypeId) label = first_scalars(label, kLabelScalars);
     v.set("label", i.secure || label.empty() ? json::null() : json::str(label));
     bool cut = false;
     json::Value read = value_text(element, i, kMaxTextUnits, reads, &cut);
     bool counted = read.type == json::Type::Str && !cut;
     v.set("value_length", counted ? json::integer(static_cast<int64_t>(scalars(read.s))) : json::null());
-    std::string title = window_title(window);
+    std::string title = win32::window_title(window);
     v.set("window_title", title.empty() ? json::null() : json::str(title));
     json::Value key = element_key(element);
     if (key.type == json::Type::Str) v.set("element_key", std::move(key));
@@ -341,6 +365,8 @@ json::Value element_json(IUIAutomationElement* element, HWND window, bool select
     if (value) v.set("value", std::move(read));
     return reads.timed_out ? json::null() : v;
 }
+
+}  // namespace
 
 void set_focus_roles(json::Value& result, DWORD front) {
     static const char* const keys[] = {"focus_role", "focus_native_role", "focus_window_role",
@@ -381,7 +407,7 @@ void set_focus_roles(json::Value& result, DWORD front) {
         (*read)[4] = subrole(w);
     };
     // No back-off for a wait that other ops' reads made long; a timeout of the app itself backs it off.
-    bool done = available() && !(front && skipped(front)) && call(kSampleMs, 0, work);
+    bool done = !(front && skipped(front)) && call(kSampleMs, 0, work);
     for (size_t k = 0; k < 5; ++k) result.set(keys[k], done ? (*read)[k] : json::null());
 }
 
@@ -508,7 +534,7 @@ json::Value watch_element(IUIAutomation* automation, const Watch& watch) {
 json::Value window_json(DWORD pid) {
     HWND hwnd = front_window(pid);
     if (!hwnd) return json::null();
-    std::string title = window_title(hwnd);
+    std::string title = win32::window_title(hwnd);
     json::Value v = json::object();
     v.set("title", title.empty() ? json::null() : json::str(title));
     v.set("doc", json::null());
@@ -682,14 +708,8 @@ void check_selection(IUIAutomationElement* element, Reads& reads, json::Value& f
         count == 1 && reads.ok(ranges->GetElement(0, &first)) && first &&
         reads.ok(first->CompareEndpoints(TextPatternRangeEndpoint_Start, first.Get(), TextPatternRangeEndpoint_End, &order))) {
         focus.set("selection_empty", json::boolean(order == 0));
-        ComPtr<IUIAutomationTextRange> before;
-        BSTR head = nullptr;
-        if (order == 0 && reads.ok(pattern->get_DocumentRange(&before)) && before &&
-            reads.ok(before->MoveEndpointByRange(TextPatternRangeEndpoint_End, first.Get(), TextPatternRangeEndpoint_Start)) &&
-            reads.ok(before->GetText(kMaxTextUnits, &head)) && SysStringLen(head) < kMaxTextUnits) {
-            focus.set("caret_offset", json::integer(static_cast<int64_t>(SysStringLen(head))));
-        }
-        SysFreeString(head);
+        int offset = order == 0 ? prefix_units(pattern.Get(), first.Get(), reads) : -1;
+        if (offset >= 0) focus.set("caret_offset", json::integer(offset));
     }
 }
 
@@ -733,7 +753,7 @@ Outcome selected_read(IUIAutomation* automation, DWORD pid) {
 
 Outcome ax_focused(const json::Value& params) {
     const json::Value* asked = params.get("pid");
-    DWORD pid = asked ? uia::live_pid(asked) : 0;
+    DWORD pid = asked ? uia::live_pid(*asked) : 0;
     if (asked && !pid) return success(uia::result_with("focus", json::null()));
     if (pid && uia::skipped(pid)) return uia::timeout();
     // UIA asks the foreground window's thread for the focus.
@@ -747,7 +767,7 @@ Outcome ax_focused(const json::Value& params) {
 
 // The selection of the focused control when pid owns it.
 Outcome ax_selected_text(const json::Value& params) {
-    DWORD pid = uia::live_pid(params.get("pid"));
+    DWORD pid = uia::live_pid(*params.get("pid"));
     if (!pid) return success(uia::result_with("text", json::null()));
     if (uia::skipped(pid)) return uia::timeout();
     return uia::on_uia(uia::kProbeMs, pid, [pid](IUIAutomation* automation) {
@@ -761,7 +781,7 @@ Outcome ax_watch(const json::Value& params) {
     std::string id = given ? given->s : std::string();
     const json::Value* asked = params.get("pid");
     bool stop = asked->type == json::Type::Null;
-    DWORD pid = stop ? 0 : uia::live_pid(asked);
+    DWORD pid = stop ? 0 : uia::live_pid(*asked);
     std::lock_guard<std::mutex> hold(uia::g_watch_lock);
     if (!stop && !pid) return uia::gone();
     if (!stop && !uia::available()) return failure("internal", "UI Automation could not start");

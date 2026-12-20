@@ -47,20 +47,6 @@ constexpr ULONGLONG kFrameWaitMs = 2000;  // inside capture.window's timeout_ms 
 // capture.window's max_bytes when the request gives none: base64 of it leaves 64 KiB of max_line_bytes for the rest.
 constexpr int64_t kDefaultMaxBytes = (16777216 - 65536) / 4 * 3;
 
-// COM for one op thread, joined to the multithreaded apartment; declare it before the objects it outlives.
-class Com {
-public:
-    Com() : hr_(CoInitializeEx(nullptr, COINIT_MULTITHREADED)) {}
-    ~Com() {
-        if (SUCCEEDED(hr_)) CoUninitialize();
-    }
-    Com(const Com&) = delete;
-    Com& operator=(const Com&) = delete;
-
-private:
-    HRESULT hr_;
-};
-
 // Closes a capture object when it goes out of scope, which stops the capture at once.
 struct Closing {
     ComPtr<IUnknown> object;
@@ -186,24 +172,16 @@ bool borderless_denied() {
     std::call_once(once, [] {
         ComPtr<wgc::IGraphicsCaptureAccessStatics> statics;
         ComPtr<__FIAsyncOperation_1_Windows__CSecurity__CAuthorization__CAppCapabilityAccess__CAppCapabilityAccessStatus> asked;
-        ComPtr<ABI::Windows::Foundation::IAsyncInfo> info;
         std::string said = "unavailable";
         if (SUCCEEDED(RoGetActivationFactory(
                 HStringReference(RuntimeClass_Windows_Graphics_Capture_GraphicsCaptureAccess).Get(), IID_PPV_ARGS(&statics))) &&
-            SUCCEEDED(statics->RequestAccessAsync(wgc::GraphicsCaptureAccessKind_Borderless, &asked)) &&
-            SUCCEEDED(asked.As(&info))) {
-            AsyncStatus status = AsyncStatus::Started;
-            for (ULONGLONG until = GetTickCount64() + kAccessMs;
-                 SUCCEEDED(info->get_Status(&status)) && status == AsyncStatus::Started && GetTickCount64() < until;) {
-                Sleep(10);
-            }
+            SUCCEEDED(statics->RequestAccessAsync(wgc::GraphicsCaptureAccessKind_Borderless, &asked))) {
             access::AppCapabilityAccessStatus answer = access::AppCapabilityAccessStatus_Allowed;
-            if (status == AsyncStatus::Completed && SUCCEEDED(asked->GetResults(&answer))) {
+            if (win32::await(asked.Get(), GetTickCount64() + kAccessMs) && SUCCEEDED(asked->GetResults(&answer))) {
                 denied = answer == access::AppCapabilityAccessStatus_DeniedByUser ||
                          answer == access::AppCapabilityAccessStatus_DeniedBySystem;
                 said = std::to_string(static_cast<int>(answer));
             } else {
-                if (status == AsyncStatus::Started) info->Cancel();
                 said = "no answer";
             }
         }
@@ -468,16 +446,7 @@ std::string grab_window(HWND hwnd, Pixels& out) {
     return grab_item(item.Get(), size, out);
 }
 
-// The long side scaled down to max_long_side when it is longer, the other side rounded to nearest (as on macOS).
-void scaled_size(UINT& width, UINT& height, const json::Value* max_long_side) {
-    UINT long_side = std::max(width, height);
-    if (!max_long_side || max_long_side->i >= static_cast<int64_t>(long_side)) return;
-    double scale = static_cast<double>(max_long_side->i) / long_side;
-    width = std::max(1u, static_cast<UINT>(std::lround(width * scale)));
-    height = std::max(1u, static_cast<UINT>(std::lround(height * scale)));
-}
-
-// The long side scaled down to side when it is longer, as scaled_size.
+// The long side scaled down to side when it is longer, the other side rounded to nearest (as on macOS).
 void fit_side(UINT& width, UINT& height, UINT side) {
     UINT long_side = std::max(width, height);
     if (side >= long_side) return;
@@ -652,7 +621,7 @@ bool window_seen(HWND hwnd, RECT& bounds, DWORD& pid) {
 // answered, drains the pool every kStreamPollMs into a staging copy of the newest frame and sends that frame when
 // interval_ms has passed since the last one sent and its grid changed enough.
 void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started) {
-    Com com;
+    win32::Com com;
     std::shared_ptr<D3DDevice> d3d;
     ComPtr<IGraphicsCaptureItemInterop> interop;
     ComPtr<wgc::IGraphicsCaptureItem> item;
@@ -883,14 +852,16 @@ Outcome capture_window(const json::Value& params) {
     if (!IsWindow(hwnd) || IsIconic(hwnd)) return failure("window_gone", "the window is gone or minimized");
     const json::Value* format = params.get("format");
     bool jpeg = format && format->s == "jpeg";
-    Com com;
+    win32::Com com;
     ComPtr<IWICImagingFactory> factory = wic_factory();
     if (!factory) return failure("internal", "cannot create a WIC imaging factory");
     Pixels frame;
     std::string problem = grab_window(hwnd, frame);
     if (!problem.empty()) return failure(IsWindow(hwnd) ? "capture_failed" : "window_gone", problem);
     UINT width = frame.width, height = frame.height;
-    scaled_size(width, height, params.get("max_long_side"));
+    if (const json::Value* side = params.get("max_long_side")) {
+        fit_side(width, height, static_cast<UINT>(std::min<int64_t>(side->i, UINT_MAX)));
+    }
     ComPtr<IWICBitmap> bitmap;
     Pixels sized;
     std::vector<BYTE> bytes;
@@ -997,7 +968,6 @@ Outcome stream_stop(const json::Value&) {
     {
         std::lock_guard<std::mutex> hold(g_stream_lock);
         s = std::move(g_stream);
-        g_stream.reset();
     }
     if (s) finish(s);
     json::Value result = json::object();

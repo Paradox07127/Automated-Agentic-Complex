@@ -6,11 +6,17 @@
 #include <windows.h>
 #include <appmodel.h>
 #include <dwmapi.h>
+#include <psapi.h>
+#include <windows.foundation.h>
 #include <winver.h>
+#include <wrl/client.h>
+#include <wrl/event.h>
 
 #include <cstdint>
 #include <cwchar>
 #include <map>
+#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -31,6 +37,54 @@ inline std::string utf8(const wchar_t* text, size_t length) {
 }
 
 inline std::string utf8(const std::wstring& text) { return utf8(text.data(), text.size()); }
+
+inline std::wstring wide(const std::string& text) {
+    if (text.empty()) return {};
+    int chars = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+    std::wstring out(static_cast<size_t>(chars > 0 ? chars : 0), L'\0');
+    if (chars > 0) MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), chars);
+    return out;
+}
+
+// Waits until operation completed, before deadline (a GetTickCount64 tick), then cancels it; false unless it completed.
+template <typename T>
+bool await(ABI::Windows::Foundation::IAsyncOperation<T>* operation, ULONGLONG deadline) {
+    namespace foundation = ABI::Windows::Foundation;
+    Microsoft::WRL::ComPtr<foundation::IAsyncInfo> info;
+    if (!operation || FAILED(operation->QueryInterface(IID_PPV_ARGS(&info)))) return false;
+    // The handler may run after a timeout, so it shares the event.
+    std::shared_ptr<void> done(CreateEventW(nullptr, TRUE, FALSE, nullptr), [](HANDLE event) {
+        if (event) CloseHandle(event);
+    });
+    if (!done.get()) return false;
+    auto handler = Microsoft::WRL::Callback<foundation::IAsyncOperationCompletedHandler<T>>(
+        [done](foundation::IAsyncOperation<T>*, foundation::AsyncStatus) {
+            SetEvent(done.get());
+            return S_OK;
+        });
+    if (!handler || FAILED(operation->put_Completed(handler.Get()))) return false;
+    ULONGLONG now = GetTickCount64();
+    if (WaitForSingleObject(done.get(), deadline > now ? static_cast<DWORD>(deadline - now) : 0) != WAIT_OBJECT_0) {
+        info->Cancel();
+        return false;
+    }
+    foundation::AsyncStatus status = foundation::AsyncStatus::Started;
+    return SUCCEEDED(info->get_Status(&status)) && status == foundation::AsyncStatus::Completed;
+}
+
+// COM for one op thread, joined to the multithreaded apartment; declare it before the objects it outlives.
+class Com {
+public:
+    Com() : hr_(CoInitializeEx(nullptr, COINIT_MULTITHREADED)) {}
+    ~Com() {
+        if (SUCCEEDED(hr_)) CoUninitialize();
+    }
+    Com(const Com&) = delete;
+    Com& operator=(const Com&) = delete;
+
+private:
+    HRESULT hr_;
+};
 
 inline json::Value rect(const RECT& r) {
     json::Value v = json::object();
@@ -72,6 +126,44 @@ inline std::wstring stem(const std::wstring& name) {
 inline std::wstring lower(std::wstring text) {
     if (!text.empty()) CharLowerBuffW(text.data(), static_cast<DWORD>(text.size()));
     return text;
+}
+
+// This executable's path; empty when unreadable.
+inline std::wstring exe_path() {
+    std::wstring path(512, L'\0');
+    for (;;) {
+        DWORD length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+        if (length == 0) return {};
+        if (length < path.size()) {
+            path.resize(length);
+            return path;
+        }
+        path.resize(path.size() * 2);
+    }
+}
+
+struct ProcessUse {
+    uint64_t cpu_ns = 0;
+    uint64_t private_bytes = 0;  // the private working set, Task Manager's Memory column
+    uint64_t working_set = 0;
+};
+
+// What a live process uses; nullopt when it is gone or unreadable.
+inline std::optional<ProcessUse> process_use(DWORD pid) {
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return std::nullopt;
+    std::optional<ProcessUse> use;
+    DWORD code = 0;
+    FILETIME created, exited, kernel, user;
+    PROCESS_MEMORY_COUNTERS_EX2 memory{};
+    if (GetExitCodeProcess(process, &code) && code == STILL_ACTIVE &&
+        GetProcessTimes(process, &created, &exited, &kernel, &user) &&
+        GetProcessMemoryInfo(process, reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof memory)) {
+        use = ProcessUse{(ticks(kernel) + ticks(user)) * 100, static_cast<uint64_t>(memory.PrivateWorkingSetSize),
+                         static_cast<uint64_t>(memory.WorkingSetSize)};
+    }
+    CloseHandle(process);
+    return use;
 }
 
 inline std::wstring image_path(HANDLE process) {
@@ -188,6 +280,20 @@ inline DWORD owner_pid(HWND hwnd) {
     return pid;
 }
 
+// The window's frame without its drop shadow, else its window rect.
+inline RECT frame_rect(HWND hwnd) {
+    RECT r{};
+    if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r))) GetWindowRect(hwnd, &r);
+    return r;
+}
+
+// GetWindowTextW reads another process's caption without sending it a message, so a hung window cannot block this.
+inline std::string window_title(HWND hwnd) {
+    wchar_t title[1024] = {};
+    int length = hwnd ? GetWindowTextW(hwnd, title, 1024) : 0;
+    return utf8(title, length > 0 ? static_cast<size_t>(length) : 0);
+}
+
 struct Window {
     HWND hwnd;
     DWORD pid;
@@ -206,8 +312,7 @@ inline std::vector<Window> screen_windows() {
         // shadow): it covers nothing and nothing stands on it.
         if ((ex & WS_EX_LAYERED) && (ex & WS_EX_TRANSPARENT)) return TRUE;
         DWORD pid = owner_pid(hwnd);
-        RECT r{};
-        if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r))) GetWindowRect(hwnd, &r);
+        RECT r = frame_rect(hwnd);
         if (!pid || r.right <= r.left || r.bottom <= r.top) return TRUE;
         double alpha = 1;
         BYTE level = 255;
@@ -229,11 +334,7 @@ inline json::Value window_json(const Window& w, bool titles, Apps& apps) {
     v.set("layer", json::integer(w.layer));
     v.set("alpha", json::number(w.alpha));
     if (titles) {
-        // GetWindowTextW reads another process's caption without sending it a message, so a hung window cannot
-        // block this.
-        wchar_t title[1024] = {};
-        int length = GetWindowTextW(w.hwnd, title, 1024);
-        v.set("title", json::str(utf8(title, length > 0 ? static_cast<size_t>(length) : 0)));
+        v.set("title", json::str(window_title(w.hwnd)));
         const App& app = apps.get(w.pid);
         v.set("app_name", app.name);
         v.set("app_id", app.app_id);

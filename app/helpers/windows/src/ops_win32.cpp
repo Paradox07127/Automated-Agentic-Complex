@@ -36,14 +36,6 @@ namespace {
 
 using namespace win32;
 
-std::wstring wide(const std::string& text) {
-    if (text.empty()) return {};
-    int chars = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-    std::wstring out(static_cast<size_t>(chars > 0 ? chars : 0), L'\0');
-    if (chars > 0) MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), chars);
-    return out;
-}
-
 // A window the taskbar shows: visible, uncloaked, not the desktop, and unowned and not a tool window, or marked
 // as an app window.
 bool is_app_window(HWND hwnd) {
@@ -74,12 +66,6 @@ HWND app_window(DWORD pid) {
     return search.second;
 }
 
-DWORD current_session() {
-    DWORD session = 0;
-    ProcessIdToSessionId(GetCurrentProcessId(), &session);
-    return session;
-}
-
 // Every process in this helper's session: (pid, parent pid, executable name).
 struct Process {
     DWORD pid, parent;
@@ -90,7 +76,8 @@ std::vector<Process> session_processes() {
     std::vector<Process> found;
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return found;
-    DWORD session = current_session();
+    DWORD session = 0;
+    ProcessIdToSessionId(GetCurrentProcessId(), &session);
     PROCESSENTRY32W entry{};
     entry.dwSize = sizeof entry;
     for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
@@ -100,16 +87,6 @@ std::vector<Process> session_processes() {
     }
     CloseHandle(snapshot);
     return found;
-}
-
-// A process that exists; one this helper may not open still exists.
-bool alive(DWORD pid) {
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!process) return GetLastError() == ERROR_ACCESS_DENIED;
-    DWORD code = 0;
-    bool running = GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
-    CloseHandle(process);
-    return running;
 }
 
 // The process's start in FILETIME ticks, or UINT64_MAX when it cannot be read.
@@ -445,10 +422,8 @@ DWORD app_ancestor(DWORD pid, HWND& window) {
 Outcome apps_activate(const json::Value& params) {
     DWORD pid = 0;
     if (const json::Value* given = params.get("pid")) {
-        if (given->i > static_cast<int64_t>(MAXDWORD) || !alive(static_cast<DWORD>(given->i))) {
-            return failure("process_gone", "no process has that pid");
-        }
-        pid = static_cast<DWORD>(given->i);
+        pid = uia::live_pid(*given);
+        if (!pid) return uia::gone();
     } else {
         pid = running_app(params.get("app_id")->s);
     }
@@ -470,16 +445,8 @@ Outcome apps_activate(const json::Value& params) {
 // The console window of pid's console and that console's title, read by `ac-helper.exe --console-of <pid>`: attaching
 // to another console replaces a process's standard handles, which this one's protocol runs on.
 HWND console_window(DWORD pid, std::wstring& title) {
-    std::wstring exe(512, L'\0');
-    for (;;) {
-        DWORD length = GetModuleFileNameW(nullptr, exe.data(), static_cast<DWORD>(exe.size()));
-        if (length == 0) return nullptr;
-        if (length < exe.size()) {
-            exe.resize(length);
-            break;
-        }
-        exe.resize(exe.size() * 2);
-    }
+    std::wstring exe = exe_path();
+    if (exe.empty()) return nullptr;
     SECURITY_ATTRIBUTES inherit{sizeof inherit, nullptr, TRUE};
     HANDLE read = nullptr, write = nullptr;
     if (!CreatePipe(&read, &write, &inherit, 1 << 13)) return nullptr;
@@ -557,11 +524,8 @@ bool select_tab(HWND window, const std::wstring& title) {
 // The window pid's session shows in: its console's own window, else the terminal window that owns its pseudo console
 // (Windows Terminal's), its tab selected, else the window of pid or its nearest ancestor with one (an IDE's).
 Outcome console_focus(const json::Value& params) {
-    const json::Value* given = params.get("pid");
-    if (given->i > static_cast<int64_t>(MAXDWORD) || !alive(static_cast<DWORD>(given->i))) {
-        return failure("process_gone", "no process has that pid");
-    }
-    DWORD pid = static_cast<DWORD>(given->i);
+    DWORD pid = uia::live_pid(*params.get("pid"));
+    if (!pid) return uia::gone();
     std::wstring title;
     HWND console = console_window(pid, title), window = nullptr;
     const char* kind = nullptr;
@@ -597,15 +561,14 @@ Outcome console_focus(const json::Value& params) {
 // ax.video_rect: the app's front window when it covers its whole display (a fullscreen player or browser) gives that
 // display's rect, else null. UIA names no video: Chromium's <video> is a plain Group, its controls' names translated.
 Outcome ax_video_rect(const json::Value& params) {
-    DWORD pid = uia::live_pid(params.get("pid"));
+    DWORD pid = uia::live_pid(*params.get("pid"));
     if (!pid) return uia::gone();
     HWND hwnd = uia::front_window(pid);
     MONITORINFO monitor{};
     monitor.cbSize = sizeof monitor;
-    RECT r{};
     json::Value found = json::null();
     if (hwnd && GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor)) {
-        if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r))) GetWindowRect(hwnd, &r);
+        RECT r = frame_rect(hwnd);
         const RECT& m = monitor.rcMonitor;
         if (r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom) found = rect(m);
     }
@@ -620,21 +583,13 @@ Outcome process_usage(const json::Value& params) {
     std::set<int64_t> seen;
     for (const json::Value& pid : params.get("pids")->values) {
         if (pid.i > static_cast<int64_t>(MAXDWORD) || !seen.insert(pid.i).second) continue;
-        HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid.i));
-        if (!process) continue;
-        DWORD code = 0;
-        FILETIME created, exited, kernel, user;
-        PROCESS_MEMORY_COUNTERS memory{};
-        if (GetExitCodeProcess(process, &code) && code == STILL_ACTIVE &&
-            GetProcessTimes(process, &created, &exited, &kernel, &user) &&
-            GetProcessMemoryInfo(process, &memory, sizeof memory)) {
-            json::Value entry = json::object();
-            entry.set("pid", json::integer(pid.i));
-            entry.set("cpu_time_ns", json::integer(static_cast<int64_t>((ticks(kernel) + ticks(user)) * 100)));
-            entry.set("resident_bytes", json::integer(static_cast<int64_t>(memory.WorkingSetSize)));
-            usage.push(std::move(entry));
-        }
-        CloseHandle(process);
+        std::optional<ProcessUse> use = process_use(static_cast<DWORD>(pid.i));
+        if (!use) continue;
+        json::Value entry = json::object();
+        entry.set("pid", json::integer(pid.i));
+        entry.set("cpu_time_ns", json::integer(static_cast<int64_t>(use->cpu_ns)));
+        entry.set("resident_bytes", json::integer(static_cast<int64_t>(use->working_set)));
+        usage.push(std::move(entry));
     }
     json::Value result = json::object();
     result.set("usage", std::move(usage));
@@ -664,7 +619,7 @@ std::string notifications_state() {
     namespace notifications = ABI::Windows::UI::Notifications;
     using Microsoft::WRL::ComPtr;
     using Microsoft::WRL::Wrappers::HStringReference;
-    HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    Com com;
     std::string state = "notDetermined";
     {
         ComPtr<notifications::IToastNotificationManagerStatics> manager;
@@ -679,7 +634,6 @@ std::string notifications_state() {
             state = setting == notifications::NotificationSetting_Enabled ? "granted" : "denied";
         }
     }
-    if (SUCCEEDED(com)) CoUninitialize();
     return state;
 }
 
@@ -697,7 +651,7 @@ Outcome permissions_status(const json::Value&) {
 
 // Starts and stops a shared-mode capture on the default microphone; without a device or access it does nothing.
 void open_microphone_once() {
-    HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    Com com;
     IMMDeviceEnumerator* devices = nullptr;
     IMMDevice* device = nullptr;
     IAudioClient* client = nullptr;
@@ -715,7 +669,6 @@ void open_microphone_once() {
     if (client) client->Release();
     if (device) device->Release();
     if (devices) devices->Release();
-    if (SUCCEEDED(com)) CoUninitialize();
 }
 
 // The other four answer notApplicable at once. Opening the microphone lets a system with a per-app
