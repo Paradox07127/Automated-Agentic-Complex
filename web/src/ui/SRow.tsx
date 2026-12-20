@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type FocusEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import { EffectTag } from './EffectTag';
 import { InfoTip } from './InfoTip';
 import styles from './SRow.module.css';
@@ -117,10 +117,24 @@ export function SRow({ id, title, subtitle, subtitleTone, desc, descTone, tip, m
     return () => report('select', note.id, null);
   }, [report, selected, note]);
   useEffect(() => () => report?.('point', id, null), [report, id]);
+  // The row is pointed at while it is hovered or holds focus; either one alone keeps it in the foot line.
+  const at = useRef({ hover: false, focus: false });
+  useEffect(() => {
+    if (report && (at.current.hover || at.current.focus)) report('point', id, note);
+  }, [report, id, note]);
 
-  const point = report && note ? () => report('point', id, note) : undefined;
-  const leave = report ? () => report('point', id, null) : undefined;
-  const blur = leave && ((e: FocusEvent<HTMLDivElement>) => !e.currentTarget.contains(e.relatedTarget) && leave());
+  const start = (how: 'hover' | 'focus') => {
+    at.current[how] = true;
+    if (note) report?.('point', id, note);
+  };
+  const end = (how: 'hover' | 'focus') => {
+    at.current[how] = false;
+    if (!at.current.hover && !at.current.focus) report?.('point', id, null);
+  };
+  const enter = report ? () => start('hover') : undefined;
+  const leave = report ? () => end('hover') : undefined;
+  const focus = report ? () => start('focus') : undefined;
+  const blur = report ? (e: FocusEvent<HTMLDivElement>) => !e.currentTarget.contains(e.relatedTarget) && end('focus') : undefined;
 
   return (
     <div
@@ -140,9 +154,9 @@ export function SRow({ id, title, subtitle, subtitleTone, desc, descTone, tip, m
       data-sel={selected || undefined}
       data-foot={scope ? '' : undefined}
       data-theme={tone}
-      onMouseEnter={point}
+      onMouseEnter={enter}
       onMouseLeave={leave}
-      onFocus={point}
+      onFocus={focus}
       onBlur={blur}
     >
       <div className={styles.lab}>

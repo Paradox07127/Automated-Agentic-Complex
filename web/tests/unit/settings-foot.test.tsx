@@ -39,4 +39,34 @@ describe('设置: the foot\'s 恢复这一页的默认值', () => {
     fireEvent.click(within(card).getByRole('button', { name: '恢复默认' }));
     await waitFor(() => expect(screen.getByRole('switch', { name: '换角色时显示名字动画' }).getAttribute('aria-checked')).toBe('true'));
   });
+describe('the foot line follows the row it shows', () => {
+  const scoped = (desc: string) => (
+    <SRowFootScope>
+      <SRow id="test" title="测试" desc={desc} control={<button type="button">运行</button>} />
+      <SRowFoot />
+    </SRowFootScope>
+  );
+  const line = () => document.querySelector('[data-stub="SRowFoot"]')!.textContent;
+
+  it('shows the pointed row\'s new description when it changes under the pointer', () => {
+    const { rerender } = render(scoped('运行中'));
+    fireEvent.mouseEnter(document.getElementById('set-test')!);
+    expect(line()).toBe('测试运行中');
+    rerender(scoped('已完成'));
+    expect(line()).toBe('测试已完成');
+  });
+
+  it('keeps the focused row\'s description after the pointer passes over and leaves it, and clears it on blur', () => {
+    render(scoped('运行中'));
+    const r = document.getElementById('set-test')!;
+    const button = r.querySelector('button')!;
+    act(() => button.focus());
+    fireEvent.mouseEnter(r);
+    fireEvent.mouseLeave(r);
+    expect(line()).toBe('测试运行中');
+    act(() => button.blur());
+    expect(line()).toBe('');
+  });
+});
+
 });
