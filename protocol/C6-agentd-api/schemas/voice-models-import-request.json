@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "path": "/Users/demo/Downloads/breeze-q8.gguf"
+    }
+  ]
+}

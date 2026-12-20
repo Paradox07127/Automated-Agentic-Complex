@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "language": {
+      "enum": [
+        "zh",
+        "en"
+      ]
+    }
+  },
+  "required": [
+    "path",
+    "text",
+    "language"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "path": "/Users/demo/clips/mine.wav",
+      "text": "用户的一段",
+      "language": "zh"
+    }
+  ]
+}

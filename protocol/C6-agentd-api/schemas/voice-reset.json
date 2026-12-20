@@ -1,0 +1,67 @@
+{
+  "type": "object",
+  "properties": {
+    "tts": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "retry_after_s": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "fraction": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "bytes_total": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "provider",
+        "state",
+        "reason",
+        "retry_after_s"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "tts"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "tts": {
+        "provider": "none",
+        "state": "off",
+        "reason": "not_configured",
+        "retry_after_s": null
+      }
+    }
+  ]
+}

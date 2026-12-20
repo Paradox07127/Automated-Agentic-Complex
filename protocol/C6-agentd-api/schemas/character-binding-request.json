@@ -1,0 +1,95 @@
+{
+  "type": "object",
+  "properties": {
+    "motion": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "driver": {
+              "enum": [
+                "game",
+                "generated"
+              ]
+            }
+          },
+          "required": [
+            "driver"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "persona": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "overrides": {
+              "type": "object",
+              "properties": {
+                "user_title": {
+                  "type": "string"
+                },
+                "identity": {
+                  "type": "string"
+                },
+                "personality": {
+                  "type": "string"
+                },
+                "relationship": {
+                  "type": "string"
+                },
+                "tone_rules": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "catchphrases": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "phrase": {
+                        "type": "string"
+                      },
+                      "when": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "phrase",
+                      "when"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "overrides"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "persona": {
+        "overrides": {
+          "user_title": "队长"
+        }
+      }
+    }
+  ]
+}

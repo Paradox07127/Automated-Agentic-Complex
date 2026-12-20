@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "properties": {
+    "ok": {
+      "type": "boolean"
+    },
+    "first_audio_ms": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "total_ms": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "ok",
+    "first_audio_ms",
+    "total_ms",
+    "reason"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "ok": true,
+      "first_audio_ms": 0,
+      "total_ms": 0,
+      "reason": null
+    }
+  ]
+}

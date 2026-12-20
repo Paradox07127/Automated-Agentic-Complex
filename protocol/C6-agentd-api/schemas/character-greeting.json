@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "line_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "line_id"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "line_id": "3a0b6d56e2a1"
+    }
+  ]
+}

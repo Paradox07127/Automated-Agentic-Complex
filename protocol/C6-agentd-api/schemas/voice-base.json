@@ -1,0 +1,101 @@
+{
+  "type": "object",
+  "properties": {
+    "state": {
+      "enum": [
+        "absent",
+        "downloading",
+        "verifying",
+        "ready",
+        "failed"
+      ]
+    },
+    "fraction": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "bytes_done": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "bytes_total": {
+      "type": "integer"
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "version": {
+      "type": "string"
+    },
+    "variant": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "in_use": {
+      "type": "boolean"
+    },
+    "old": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "modified": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "bytes",
+          "modified"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "state",
+    "fraction",
+    "bytes_done",
+    "bytes_total",
+    "reason",
+    "version",
+    "variant",
+    "in_use",
+    "old"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "state": "ready",
+      "fraction": 1.0,
+      "bytes_done": 10,
+      "bytes_total": 10,
+      "reason": null,
+      "version": "v1",
+      "variant": "v5turbo",
+      "in_use": false,
+      "old": [
+        {
+          "version": "v0",
+          "bytes": 12,
+          "modified": 1797807296
+        }
+      ]
+    }
+  ]
+}

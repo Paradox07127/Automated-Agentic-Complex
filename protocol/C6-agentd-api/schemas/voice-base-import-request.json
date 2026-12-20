@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "folder": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "folder"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "folder": "/Users/demo/Downloads/gsv-base"
+    }
+  ]
+}

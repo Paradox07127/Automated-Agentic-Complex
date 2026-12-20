@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "properties": {
+    "speech_id": {
+      "type": "string"
+    },
+    "clause_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "state": {
+      "enum": [
+        "started",
+        "buffering",
+        "resumed",
+        "ended",
+        "interrupted",
+        "failed",
+        "degraded"
+      ]
+    },
+    "sample": {
+      "type": "integer"
+    },
+    "rate": {
+      "type": "integer"
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "speech_id",
+    "state",
+    "sample",
+    "rate"
+  ],
+  "examples": [
+    {
+      "speech_id": "a1b2c3d4e5f6",
+      "clause_id": null,
+      "state": "started",
+      "sample": 0,
+      "rate": 48000
+    }
+  ]
+}

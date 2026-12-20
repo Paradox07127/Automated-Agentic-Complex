@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "type": "string"
+    },
+    "status": {
+      "const": "pending"
+    }
+  },
+  "required": [
+    "request_id",
+    "status"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "request_id": "84fd8e7cdd51",
+      "status": "pending"
+    }
+  ]
+}

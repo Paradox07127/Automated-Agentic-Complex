@@ -1,0 +1,151 @@
+{
+  "type": "object",
+  "properties": {
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "precision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "estimate_gib": {
+            "type": "number"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "precision",
+          "bytes",
+          "estimate_gib",
+          "default",
+          "installed",
+          "current",
+          "source"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "job": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "source": {
+              "enum": [
+                "huggingface",
+                "hf_mirror",
+                null
+              ]
+            },
+            "fraction": {
+              "type": "number"
+            },
+            "bytes": {
+              "type": "integer"
+            },
+            "state": {
+              "enum": [
+                "downloading",
+                "importing",
+                "verifying",
+                "failed"
+              ]
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "source",
+            "fraction",
+            "bytes",
+            "state",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "current": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "models",
+    "job",
+    "current"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "models": [
+        {
+          "id": "q8_0",
+          "name": "Q8_0",
+          "precision": "q8_0",
+          "bytes": 102400,
+          "estimate_gib": 3.8,
+          "default": true,
+          "installed": false,
+          "current": false,
+          "source": null
+        },
+        {
+          "id": "q4_k",
+          "name": "Q4_K",
+          "precision": "q4_k",
+          "bytes": 102400,
+          "estimate_gib": 2.9,
+          "default": false,
+          "installed": false,
+          "current": false,
+          "source": null
+        }
+      ],
+      "job": null,
+      "current": null
+    }
+  ]
+}

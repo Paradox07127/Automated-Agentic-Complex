@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "changed": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "id",
+    "changed"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "id": "birch",
+      "changed": false
+    }
+  ]
+}

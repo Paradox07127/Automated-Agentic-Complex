@@ -1,0 +1,179 @@
+{
+  "type": "object",
+  "properties": {
+    "tuning": {
+      "type": "object",
+      "properties": {
+        "reference_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "emotion_strength": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "temperature": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "top_k": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "instructions": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "zh": {
+                  "type": "object",
+                  "properties": {
+                    "afraid": {
+                      "type": "string"
+                    },
+                    "angry": {
+                      "type": "string"
+                    },
+                    "confident": {
+                      "type": "string"
+                    },
+                    "disdain": {
+                      "type": "string"
+                    },
+                    "happy": {
+                      "type": "string"
+                    },
+                    "hurt": {
+                      "type": "string"
+                    },
+                    "puzzled": {
+                      "type": "string"
+                    },
+                    "sad": {
+                      "type": "string"
+                    },
+                    "serious": {
+                      "type": "string"
+                    },
+                    "shy": {
+                      "type": "string"
+                    },
+                    "sleepy": {
+                      "type": "string"
+                    },
+                    "sulky": {
+                      "type": "string"
+                    },
+                    "surprised": {
+                      "type": "string"
+                    },
+                    "worried": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "en": {
+                  "type": "object",
+                  "properties": {
+                    "afraid": {
+                      "type": "string"
+                    },
+                    "angry": {
+                      "type": "string"
+                    },
+                    "confident": {
+                      "type": "string"
+                    },
+                    "disdain": {
+                      "type": "string"
+                    },
+                    "happy": {
+                      "type": "string"
+                    },
+                    "hurt": {
+                      "type": "string"
+                    },
+                    "puzzled": {
+                      "type": "string"
+                    },
+                    "sad": {
+                      "type": "string"
+                    },
+                    "serious": {
+                      "type": "string"
+                    },
+                    "shy": {
+                      "type": "string"
+                    },
+                    "sleepy": {
+                      "type": "string"
+                    },
+                    "sulky": {
+                      "type": "string"
+                    },
+                    "surprised": {
+                      "type": "string"
+                    },
+                    "worried": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "reference_id",
+        "emotion_strength",
+        "temperature",
+        "top_k",
+        "seed",
+        "instructions"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "tuning"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "tuning": {
+        "reference_id": "mine-1",
+        "emotion_strength": 2.3,
+        "temperature": 0.7,
+        "top_k": 40,
+        "seed": 2147483647,
+        "instructions": {
+          "zh": {
+            "happy": "用开心的语气说"
+          },
+          "en": {}
+        }
+      }
+    }
+  ]
+}

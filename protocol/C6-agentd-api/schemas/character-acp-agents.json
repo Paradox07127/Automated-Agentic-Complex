@@ -1,0 +1,134 @@
+{
+  "type": "object",
+  "properties": {
+    "agents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "enum": [
+              "local",
+              "npx",
+              "uvx"
+            ]
+          },
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "probe": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "agent_info": {},
+                  "auth_methods": {
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "ok",
+                  "agent_info",
+                  "auth_methods",
+                  "error"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "native_backend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "source",
+          "command",
+          "probe",
+          "native_backend"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "npx": {
+      "type": "boolean"
+    },
+    "uvx": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "agents",
+    "npx",
+    "uvx"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "agents": [
+        {
+          "id": "claude-acp",
+          "name": "Claude Agent",
+          "version": null,
+          "source": "local",
+          "command": [
+            "/opt/homebrew/bin/claude-agent-acp"
+          ],
+          "probe": null,
+          "native_backend": "claude"
+        },
+        {
+          "id": "qwen-code",
+          "name": "Qwen Code",
+          "version": "0.28.0",
+          "source": "npx",
+          "command": [
+            "/opt/homebrew/bin/npx",
+            "-y",
+            "@qwen-code/qwen-code@0.28.0",
+            "--acp"
+          ],
+          "probe": null,
+          "native_backend": null
+        }
+      ],
+      "npx": true,
+      "uvx": false
+    }
+  ]
+}

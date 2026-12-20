@@ -17,7 +17,7 @@ from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import voices
 from voice.reasons_generated import UNREACHABLE
 from voice.references import USER_ID, References
-from voice.speech import EXPIRES_MS, REASONS, SpeechRelay, endpoint, port
+from voice.speech import EXPIRES_MS, SpeechRelay, endpoint, port
 from api.views import _incomplete, _is_dir
 from voice import packs
 from voice.tuning import (BREEZE_INSTRUCTIONS, EMOTION_STRENGTH, PROFILE, profiles, reference_audio, request_fields,
@@ -25,7 +25,6 @@ from voice.tuning import (BREEZE_INSTRUCTIONS, EMOTION_STRENGTH, PROFILE, profil
 from voice.voice_provider import ENGINE_INFO, SERVICES, EngineVoice, base_wire, unsupported
 from voice.voice_test import check, engine_preview, preview, synthesized
 
-PLAYBACK_STATES = ("started", "buffering", "resumed", "ended", "interrupted", "failed", "degraded")
 ENSURE_S = 60.0  # seconds a voice tab read waits for an on-demand TTS start, as SpeechRelay._run does
 PREVIEW = ("ok", "reason", "first_audio_ms", "total_ms", "audio_ms", "rtf", "sample_rate", "pcm_base64")
 
@@ -132,16 +131,12 @@ class SpeechMixin:
         relay = self.server.speech
         if relay is None:
             return self.json(503, {"error": "no_tts"})
-        if not isinstance(body, dict):
-            return self.json(400, {"error": "invalid_payload"})
         speech_id = body.get("speech_id")
         reason = body.get("reason", "client_cancel")
         barge_in = reason == "barge_in"
         if barge_in:
             reason = "client_cancel"  # C2 `cancelled` has no barge_in reason
         if "speech_id" not in body:
-            if reason not in REASONS:
-                return self.json(400, {"error": "invalid_payload"})
             if barge_in:  # the user talks over her: the whole turn ends, the line still being generated too
                 cut = any(self.server.cancel_turn(self.server._keeping("barge_in"))[2].values())
             else:
@@ -149,8 +144,6 @@ class SpeechMixin:
             if not cut:
                 return self.json(404, {"error": "no_speech"})
             return self.json(202, {"ok": True})
-        if not isinstance(speech_id, str) or reason not in REASONS:
-            return self.json(400, {"error": "invalid_payload"})
         utterance_id = relay.utterance_of(speech_id)
         voiced = (relay.turn_of(speech_id), utterance_id, None) if utterance_id is not None else None
         result = relay.cancel_speech(speech_id, reason)
@@ -165,12 +158,9 @@ class SpeechMixin:
     def _speech_playback(self, body):
         if self.server.speech is None:
             return self.json(503, {"error": "no_speech"})
+        # What the request schema cannot say: ids and reasons of 1-64 bytes, counts not negative, a reason for a failure.
         short = lambda value: isinstance(value, str) and 0 < len(value.encode()) <= 64  # noqa: E731
-        count = lambda value: isinstance(value, int) and not isinstance(value, bool) and value >= 0  # noqa: E731
-        if not isinstance(body, dict) or not short(body.get("speech_id")) \
-                or not (body.get("clause_id") is None or isinstance(body["clause_id"], str)) \
-                or body.get("state") not in PLAYBACK_STATES or not count(body.get("sample")) \
-                or not count(body.get("rate")) or body["rate"] == 0 \
+        if not short(body["speech_id"]) or body["sample"] < 0 or body["rate"] <= 0 \
                 or body["state"] in ("interrupted", "failed", "degraded") and not short(body.get("reason")):
             return self.json(400, {"error": "invalid_payload"})
         applied, why = self.server.playback(body["speech_id"], body["state"], body["sample"], body["rate"],
@@ -274,7 +264,7 @@ class SpeechMixin:
     def _voice_base_import(self, body):
         """POST /voice/base/import {"folder"}: copy an absent or failed base model's files from a folder the user
         picked; base_wire after."""
-        if not isinstance(body, dict) or not _is_dir(body.get("folder")):
+        if not _is_dir(body["folder"]):
             return self.json(400, {"error": "invalid_payload"})
         base, voice = self.server.gsv_base, self.server.voice
         if voice.base is base:
@@ -342,13 +332,10 @@ class SpeechMixin:
     def _voice_token(self, body):
         """Saves the token of one remote interface: service tts_api, tts_openai or tts_breeze, the lip-sync service
         without; the running relay takes it when it speaks through that interface."""
-        token = body.get("token") if isinstance(body, dict) else None
-        if not isinstance(token, str) or not token.strip():
+        token = body["token"].strip()
+        if not token:
             return self.json(400, {"error": "invalid_token"})
         service = body.get("service", "tts")
-        if "service" in body and service not in ("tts_api", "tts_openai", "tts_breeze"):
-            return self.json(400, {"error": "invalid_service"})
-        token = token.strip()
         self.server.tts_credentials[service].put(token)
         if self.server.speech is not None and SERVICES.get(self.server.voice_kind) == service:
             self.server.speech.token = token
@@ -400,8 +387,8 @@ class SpeechMixin:
 
     def _character_voice_breeze_put(self, cid):
         """Saves cid's Breeze parameters."""
-        body = self.body_or_none()
-        if not isinstance(body, dict) or set(body) != {"tuning"} or not valid_breeze(body["tuning"]):
+        body = self.body()
+        if not valid_breeze(body["tuning"]):
             return self.json(400, {"error": "invalid_payload"})
         if not self.server.bindings.repository.available(cid):
             return self.json(404, {"error": "unknown_character"})
@@ -427,10 +414,9 @@ class SpeechMixin:
         """Saves cid's tuning and, when given, her interface voices (null clears one); a change to the on-screen
         character's voice decides at once whether she can be voiced."""
         bindings = self.server.bindings
-        body = self.body_or_none()
-        if not isinstance(body, dict) or "tuning" not in body or not set(body) <= {"tuning", *INTERFACE_FIELDS} \
-                or not valid(body["tuning"]) or any(body[key] is not None and interface_voice(key, body[key]) is None
-                                                    for key in INTERFACE_FIELDS if key in body):
+        body = self.body()
+        if not valid(body["tuning"]) or any(body[key] is not None and interface_voice(key, body[key]) is None
+                                            for key in INTERFACE_FIELDS if key in body):
             return self.json(400, {"error": "invalid_payload"})
         if body.get("openai_speech") is not None and not body["openai_speech"]["model"].strip():
             return self.json(400, {"error": "invalid_payload", "field": "openai_speech",

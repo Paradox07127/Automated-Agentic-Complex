@@ -1,0 +1,65 @@
+{
+  "type": "object",
+  "properties": {
+    "job": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "huggingface",
+            "hf_mirror",
+            null
+          ]
+        },
+        "fraction": {
+          "type": "number"
+        },
+        "bytes": {
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "downloading",
+            "importing",
+            "verifying",
+            "failed"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "fraction",
+        "bytes",
+        "state",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "job"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "job": {
+        "id": "imported-3815a693",
+        "source": null,
+        "fraction": 0.0,
+        "bytes": 0,
+        "state": "importing",
+        "reason": null
+      }
+    }
+  ]
+}

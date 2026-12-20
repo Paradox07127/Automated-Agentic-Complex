@@ -1,7 +1,7 @@
 // @vitest-environment node
 // The fake agentd answers each route with a response schema with a body that fits it (protocol/C6-agentd-api/schemas).
 import { readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { AGENTD_ROUTES } from '../../src/bridge/agentd-routes.generated';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
@@ -25,6 +25,8 @@ const PUSHED: Record<string, (b: AgenticComplexBridge) => Promise<unknown>> = {
 // these routes are listed instead of faked. A listed route the fake starts serving makes its case fail.
 const UNSERVED = new Set([
   // the fake has no handler
+  'DELETE /characters/:character_id/state',
+  'DELETE /characters/:character_id/voice/references/:clip_id',
   'DELETE /episodes/:episode_id',
   'DELETE /focus',
   'DELETE /plugins/:plugin_id',
@@ -34,6 +36,10 @@ const UNSERVED = new Set([
   'GET /agent/runs/:run_id/items',
   'GET /agent/tasks/:task_id',
   'GET /agent/tasks/:task_id/files',
+  'GET /characters/:character_id/binding',
+  'GET /characters/:character_id/mod-settings',
+  'GET /characters/:character_id/motion-groups',
+  'GET /characters/:character_id/profile',
   'GET /codex/updates',
   'GET /context/browser/policy',
   'GET /context/timeline/summaries',
@@ -53,9 +59,15 @@ const UNSERVED = new Set([
   'POST /agent/goals/:goal_id',
   'POST /annotations/gone',
   'POST /annotations/pressed',
+  'POST /avatar/looks/receipts',
   'POST /behavior/receipts',
   'POST /behavior/unit_states',
   'POST /behavior/window_scene',
+  'POST /character',
+  'POST /character/abort',
+  'POST /character/commit',
+  'POST /character/greeting',
+  'POST /character/prepare',
   'POST /codex/sync',
   'POST /commitments/:commitment_id/cancel',
   'POST /commitments/:commitment_id/seen',
@@ -81,6 +93,7 @@ const UNSERVED = new Set([
   'POST /interaction/tap',
   'POST /live/frame',
   'POST /live/invalidate',
+  'POST /look',
   'POST /mocap/live/stop',
   'POST /motion/test',
   'POST /motions/generate',
@@ -91,19 +104,26 @@ const UNSERVED = new Set([
   'POST /reset',
   'POST /schedules/:schedule_id/run',
   'POST /settings/changed',
+  'POST /speech/cancel',
+  'POST /speech/playback',
   'POST /tasks/:task_id/accept',
   'POST /tasks/:task_id/continue',
   'POST /trace/events',
   'POST /turn/cancel',
+  'POST /voice/models/download',
   'PUT /agent/web-search',
+  'PUT /avatar/visibility',
   'PUT /behavior/capabilities',
   'PUT /behavior/motion_prefs',
   'PUT /behavior/switches',
+  'PUT /character/state/switch',
+  'PUT /characters/:character_id/binding',
   'PUT /motions/library/:motion_id',
   'PUT /plugins/:plugin_id',
   'PUT /sessions/:session_id',
   // the empty probe body breaks the request schema
   'DELETE /blacklist',
+  'DELETE /character/state',
   'DELETE /context/items/:type',
   'DELETE /memory',
   'DELETE /memory/facts/:fact_id',
@@ -119,6 +139,8 @@ const UNSERVED = new Set([
   'POST /agent/tasks/:task_id/accept',
   'POST /blacklist',
   'POST /blacklist/mode',
+  'POST /character/acp/install',
+  'POST /characters/:character_id/voice/references',
   'POST /integrations/hooks/disconnect',
   'POST /memory/facts',
   'POST /memory/facts/:fact_id/confirm',
@@ -145,6 +167,8 @@ const UNSERVED = new Set([
   'PUT /schedules/:schedule_id',
   // the fake answers from a state the probe does not set up
   'DELETE /conversations/:conversation_id',
+  'DELETE /voice/base',
+  'GET /character/models',
   'POST /approvals/:request_id/decision',
   'POST /conversations',
   'POST /conversations/:conversation_id/activate',
@@ -152,6 +176,7 @@ const UNSERVED = new Set([
   // the route accepts work and answers 202
   'POST /agent/jobs/:job_id/cancel',
   'POST /observation/briefs',
+  'POST /voice/models/import',
 ]);
 // The fake answers these with a body that predates the schema.
 const DRIFTED = new Set([
@@ -172,6 +197,8 @@ async function body(r: (typeof backed)[number]): Promise<{ status: number; body:
 }
 
 describe('fake agentd bodies fit the C6 schemas', () => {
+  afterAll(() => vi.unstubAllGlobals());
+
   it('matches the observation state when observation is not authorized', async () => {
     const fixture: unknown = JSON.parse(readFileSync(new URL('observation-state-unauthorized.json', FIXTURES), 'utf8'));
     const bridge = createFakeBridge({ surface: 'main', still: true });
@@ -196,6 +223,8 @@ describe('fake agentd bodies fit the C6 schemas', () => {
   });
 
   it.each(backed.map((r) => [`${r.method} ${r.templates[0]}`, r] as const))('%s', async (key, r) => {
+    // Some fake routes read the shell's platform from window, which node lacks; an empty one reads as a plain browser.
+    vi.stubGlobal('window', {});
     const res = await body(r);
     if (UNSERVED.has(key)) return expect(res.status).not.toBe(200);
     expect(res.status).toBe(200);

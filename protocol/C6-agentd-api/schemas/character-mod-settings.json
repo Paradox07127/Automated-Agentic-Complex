@@ -1,0 +1,104 @@
+{
+  "type": "object",
+  "properties": {
+    "character": {
+      "type": "string"
+    },
+    "package_key": {
+      "type": "string"
+    },
+    "schema": {
+      "type": "string"
+    },
+    "appearances": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "values": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "integer"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "name"
+                    ]
+                  }
+                },
+                "default": {
+                  "type": "integer"
+                },
+                "icon": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "character",
+    "package_key",
+    "schema",
+    "appearances"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "character": "birch",
+      "package_key": "birch@1.0.0#0",
+      "schema": "endfield-mod-settings/v1",
+      "appearances": {
+        "mod_a": {
+          "settings": [
+            {
+              "id": "coat",
+              "name": "外套",
+              "category": "clothing",
+              "default": 0,
+              "values": [
+                {
+                  "value": 0,
+                  "name": "穿"
+                },
+                {
+                  "value": 1,
+                  "name": "脱"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

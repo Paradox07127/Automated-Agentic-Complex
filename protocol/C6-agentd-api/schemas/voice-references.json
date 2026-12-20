@@ -1,0 +1,93 @@
+{
+  "type": "object",
+  "properties": {
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "enum": [
+              "package",
+              "user"
+            ]
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duration_s": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "current": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "text",
+          "source",
+          "default",
+          "current"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "references"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "references": [
+        {
+          "id": "first",
+          "name": "first",
+          "text": "第一段",
+          "source": "package",
+          "default": true,
+          "current": true
+        },
+        {
+          "id": "second",
+          "name": "second",
+          "text": "第二段",
+          "source": "package",
+          "default": false,
+          "current": false
+        }
+      ]
+    }
+  ]
+}

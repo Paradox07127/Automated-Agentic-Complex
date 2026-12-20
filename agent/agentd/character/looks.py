@@ -101,10 +101,9 @@ def _refusal(change, listed):
 
 
 def _receipt_ok(body):
-    """{request_id, ok, reason?, appearance, values}: appearance is null while no character is shown."""
-    return isinstance(body, dict) and set(body) - {"reason"} == {"request_id", "ok", "appearance", "values"} \
-        and _id(body["request_id"]) and isinstance(body["ok"], bool) \
-        and ("reason" not in body or isinstance(body["reason"], str) and len(body["reason"]) <= 200) \
+    """What the receipt's request schema cannot say: ids of 1-64 characters, a reason of at most 200 and at most 64
+    values; appearance is null while no character is shown."""
+    return _id(body["request_id"]) and len(body.get("reason", "")) <= 200 \
         and (body["appearance"] is None or _id(body["appearance"])) and _values(body["values"])
 
 
@@ -182,7 +181,7 @@ class Looks:
 def route(h, method, path):
     if path != RECEIPT_PATH:
         return False
-    body = h.body_or_none()
+    body = h.body()
     if not _receipt_ok(body):
         h.json(400, {"error": "invalid_receipt"})
         return True

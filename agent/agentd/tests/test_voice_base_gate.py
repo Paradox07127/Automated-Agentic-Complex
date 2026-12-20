@@ -134,7 +134,8 @@ class ServerBaseGateTest(FeedServerCase):
         for body in ({}, {"folder": 1}, {"folder": str(Path(folder.name) / "none")},
                      {"folder": str(Path(folder.name) / "file")}):
             with self.subTest(body=body):
-                self.assertEqual(self.request("POST", "/voice/base/import", body), (400, {"error": "invalid_payload"}))
+                status, reply = self.request("POST", "/voice/base/import", body)
+                self.assertEqual((status, reply["error"]), (400, "invalid_payload"))
         self.assertEqual(self.base.starts, 0)
         status, body = self.request("POST", "/voice/base/import", {"folder": folder.name})
         self.assertEqual((status, body["state"], self.base.sources), (200, "downloading", [folder.name]))

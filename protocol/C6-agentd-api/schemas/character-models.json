@@ -1,0 +1,78 @@
+{
+  "type": "object",
+  "properties": {
+    "kernel": {
+      "enum": [
+        "codex",
+        "pi",
+        "acp",
+        "claude"
+      ]
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "efforts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "default_effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "efforts",
+          "default_effort",
+          "default"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "listed_at": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "kernel",
+    "models",
+    "listed_at"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "kernel": "codex",
+      "models": [
+        {
+          "id": "gpt-5.2",
+          "name": "GPT-5.2",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "default_effort": "medium",
+          "default": true
+        }
+      ],
+      "listed_at": 1797807296.806266
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "type": "object",
+  "properties": {
+    "kernels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "backend": {
+            "type": "string"
+          },
+          "acp_agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "enum": [
+              "missing",
+              "unsupported",
+              "signed_out",
+              "ready"
+            ]
+          }
+        },
+        "required": [
+          "backend",
+          "acp_agent",
+          "name",
+          "version",
+          "state"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "kernels"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "kernels": [
+        {
+          "backend": "codex",
+          "acp_agent": null,
+          "name": "Codex",
+          "version": "0.50.0",
+          "state": "ready"
+        },
+        {
+          "backend": "claude",
+          "acp_agent": null,
+          "name": "Claude Code",
+          "version": null,
+          "state": "missing"
+        },
+        {
+          "backend": "acp",
+          "acp_agent": "deepseek-harness",
+          "name": "DeepSeek Harness",
+          "version": null,
+          "state": "ready"
+        }
+      ]
+    }
+  ]
+}

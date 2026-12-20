@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "token": {
+      "type": "string"
+    },
+    "service": {
+      "enum": [
+        "tts_api",
+        "tts_openai",
+        "tts_breeze"
+      ]
+    }
+  },
+  "required": [
+    "token"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "token": "api-token",
+      "service": "tts_api"
+    }
+  ]
+}

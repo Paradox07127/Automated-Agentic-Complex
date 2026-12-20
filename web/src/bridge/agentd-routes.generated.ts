@@ -30,21 +30,21 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/events', templates: ['/events'], class: 'stream', surfaces: [] },
   { method: 'GET', path: '/speech', templates: ['/speech'], class: 'stream', surfaces: [], plugin: 'voice' },
   { method: 'GET', path: '/character/state', templates: ['/character/state'], class: 'read', surfaces: ['main'], response: 'character-state.json' },
-  { method: 'GET', path: '/character/state/history', templates: ['/character/state/history'], class: 'read', surfaces: ['main'] },
-  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/binding$', templates: ['/characters/:character_id/binding'], class: 'read', surfaces: ['main'] },
-  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/voice$', templates: ['/characters/:character_id/voice'], class: 'read', surfaces: ['main'] },
-  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/voice/breeze$', templates: ['/characters/:character_id/voice/breeze'], class: 'read', surfaces: ['main'] },
-  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/voice/references$', templates: ['/characters/:character_id/voice/references'], class: 'read', surfaces: ['main'] },
+  { method: 'GET', path: '/character/state/history', templates: ['/character/state/history'], class: 'read', surfaces: ['main'], response: 'character-state-history.json' },
+  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/binding$', templates: ['/characters/:character_id/binding'], class: 'read', surfaces: ['main'], response: 'character-binding.json' },
+  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/voice$', templates: ['/characters/:character_id/voice'], class: 'read', surfaces: ['main'], response: 'character-voice.json' },
+  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/voice/breeze$', templates: ['/characters/:character_id/voice/breeze'], class: 'read', surfaces: ['main'], response: 'character-voice-breeze.json' },
+  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/voice/references$', templates: ['/characters/:character_id/voice/references'], class: 'read', surfaces: ['main'], response: 'voice-references.json' },
   { method: 'GET', path: '/voice/reference', templates: ['/voice/reference'], class: 'read', surfaces: ['main'], plugin: 'voice' },
-  { method: 'GET', path: '/voice/base', templates: ['/voice/base'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
-  { method: 'GET', path: '/voice/models', templates: ['/voice/models'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
+  { method: 'GET', path: '/voice/base', templates: ['/voice/base'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', response: 'voice-base.json' },
+  { method: 'GET', path: '/voice/models', templates: ['/voice/models'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', response: 'voice-models.json' },
   { method: 'GET', path: '/components', templates: ['/components'], class: 'read', surfaces: ['main'], response: 'components.json' },
   { method: 'GET', path: '/codex/updates', templates: ['/codex/updates'], class: 'read', surfaces: ['main'], response: 'codex-updates.json' },
   { method: 'GET', path: '/play/blackjack', templates: ['/play/blackjack'], class: 'read', surfaces: ['main', 'stack'], plugin: 'card_game', response: 'play-blackjack.json' },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-graph$', templates: ['/characters/:character_id/motion-graph'], class: 'read', surfaces: ['main'] },
-  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-groups$', templates: ['/characters/:character_id/motion-groups'], class: 'read', surfaces: ['main'] },
-  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/mod-settings$', templates: ['/characters/:character_id/mod-settings'], class: 'read', surfaces: ['main'] },
-  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/profile$', templates: ['/characters/:character_id/profile'], class: 'read', surfaces: ['main'] },
+  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-groups$', templates: ['/characters/:character_id/motion-groups'], class: 'read', surfaces: ['main'], response: 'motion-groups.json' },
+  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/mod-settings$', templates: ['/characters/:character_id/mod-settings'], class: 'read', surfaces: ['main'], response: 'character-mod-settings.json' },
+  { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/profile$', templates: ['/characters/:character_id/profile'], class: 'read', surfaces: ['main'], response: 'character-profile.json' },
   { method: 'GET', path: '/approvals', templates: ['/approvals'], class: 'read', surfaces: ['main'], plugins: ['personal_agent', 'coding_sessions', 'external_access'], response: 'approvals.json' },
   { method: 'GET', path: '/feed', templates: ['/feed'], class: 'stream', surfaces: [] },
   { method: 'GET', path: '/agent/snapshot', templates: ['/agent/snapshot'], class: 'read', surfaces: ['main'], response: 'agent-snapshot.json' },
@@ -106,9 +106,9 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/conversations', templates: ['/conversations'], class: 'read', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'], response: 'conversations.json' },
   { method: 'GET', path: '^/conversations/([a-f0-9]{32})/turns$', templates: ['/conversations/:conversation_id/turns'], class: 'read', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'], response: 'conversations-turns.json' },
   { method: 'GET', path: '/character/runtime', templates: ['/character/runtime'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugins: ['light_ai', 'harness_bridge'], response: 'character-runtime.json' },
-  { method: 'GET', path: '/character/models', templates: ['/character/models'], class: 'read', surfaces: ['main', 'onboarding'], plugins: ['light_ai', 'harness_bridge'] },
-  { method: 'GET', path: '/character/local-kernels', templates: ['/character/local-kernels'], class: 'read', surfaces: ['main', 'onboarding'] },
-  { method: 'GET', path: '/character/acp/agents', templates: ['/character/acp/agents'], class: 'read', surfaces: ['main'], plugin: 'harness_bridge' },
+  { method: 'GET', path: '/character/models', templates: ['/character/models'], class: 'read', surfaces: ['main', 'onboarding'], plugins: ['light_ai', 'harness_bridge'], response: 'character-models.json' },
+  { method: 'GET', path: '/character/local-kernels', templates: ['/character/local-kernels'], class: 'read', surfaces: ['main', 'onboarding'], response: 'character-local-kernels.json' },
+  { method: 'GET', path: '/character/acp/agents', templates: ['/character/acp/agents'], class: 'read', surfaces: ['main'], plugin: 'harness_bridge', response: 'character-acp-agents.json' },
   { method: 'GET', path: '/agent/scopes', templates: ['/agent/scopes'], class: 'read', surfaces: ['main', 'stack'], plugin: 'personal_agent', response: 'agent-scopes.json' },
   { method: 'GET', path: '/agent/web-search', templates: ['/agent/web-search'], class: 'read', surfaces: ['main'], response: 'agent-web-search.json' },
   { method: 'GET', path: '/agent/runs', templates: ['/agent/runs'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-runs.json' },
@@ -154,16 +154,16 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/say', templates: ['/say'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'], request: 'say-request.json', response: 'say.json' },
   { method: 'POST', path: '/say/look/preview', templates: ['/say/look/preview'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'], request: 'look-preview-request.json', response: 'look-preview.json' },
   { method: 'POST', path: '/say/look', templates: ['/say/look'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'], request: 'look-request.json', response: 'look.json' },
-  { method: 'POST', path: '/speech/cancel', templates: ['/speech/cancel'], class: 'host_only', surfaces: [], plugin: 'voice' },
-  { method: 'POST', path: '/speech/playback', templates: ['/speech/playback'], class: 'host_only', surfaces: [], plugin: 'voice' },
-  { method: 'POST', path: '/voice/reset', templates: ['/voice/reset'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'voice', noBody: ['/voice/reset'] },
-  { method: 'POST', path: '/voice/base/retry', templates: ['/voice/base/retry'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', noBody: ['/voice/base/retry'] },
-  { method: 'POST', path: '/voice/base/cancel', templates: ['/voice/base/cancel'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', noBody: ['/voice/base/cancel'] },
-  { method: 'POST', path: '/voice/base/import', templates: ['/voice/base/import'], class: 'write', surfaces: ['main', 'stack'], plugin: 'voice' },
-  { method: 'POST', path: '/voice/models/download', templates: ['/voice/models/download'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
-  { method: 'POST', path: '/voice/models/cancel', templates: ['/voice/models/cancel'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', noBody: ['/voice/models/cancel'] },
-  { method: 'POST', path: '/voice/models/import', templates: ['/voice/models/import'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
-  { method: 'POST', path: '/voice/models/activate', templates: ['/voice/models/activate'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
+  { method: 'POST', path: '/speech/cancel', templates: ['/speech/cancel'], class: 'host_only', surfaces: [], plugin: 'voice', request: 'speech-cancel-request.json', response: 'ok.json' },
+  { method: 'POST', path: '/speech/playback', templates: ['/speech/playback'], class: 'host_only', surfaces: [], plugin: 'voice', request: 'speech-playback-request.json', response: 'speech-playback.json' },
+  { method: 'POST', path: '/voice/reset', templates: ['/voice/reset'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'voice', response: 'voice-reset.json', noBody: ['/voice/reset'] },
+  { method: 'POST', path: '/voice/base/retry', templates: ['/voice/base/retry'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', response: 'voice-base.json', noBody: ['/voice/base/retry'] },
+  { method: 'POST', path: '/voice/base/cancel', templates: ['/voice/base/cancel'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', response: 'voice-base.json', noBody: ['/voice/base/cancel'] },
+  { method: 'POST', path: '/voice/base/import', templates: ['/voice/base/import'], class: 'write', surfaces: ['main', 'stack'], plugin: 'voice', request: 'voice-base-import-request.json', response: 'voice-base.json' },
+  { method: 'POST', path: '/voice/models/download', templates: ['/voice/models/download'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', request: 'voice-model-request.json', response: 'voice-models.json' },
+  { method: 'POST', path: '/voice/models/cancel', templates: ['/voice/models/cancel'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', response: 'voice-models.json', noBody: ['/voice/models/cancel'] },
+  { method: 'POST', path: '/voice/models/import', templates: ['/voice/models/import'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', request: 'voice-models-import-request.json', response: 'voice-models-import.json' },
+  { method: 'POST', path: '/voice/models/activate', templates: ['/voice/models/activate'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', request: 'voice-model-request.json', response: 'voice-models.json' },
   { method: 'POST', path: '/components/refresh', templates: ['/components/refresh'], class: 'write', surfaces: ['main'], response: 'components.json', noBody: ['/components/refresh'] },
   { method: 'POST', path: '/codex/sync', templates: ['/codex/sync'], class: 'write', surfaces: ['main'], response: 'codex-sync.json' },
   { method: 'POST', path: '/components/install', templates: ['/components/install'], class: 'write', surfaces: ['main'], request: 'components-install-request.json', response: 'components.json' },
@@ -172,13 +172,13 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/play/blackjack/act', templates: ['/play/blackjack/act'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game', request: 'play-blackjack-act-request.json', response: 'play-blackjack.json' },
   { method: 'POST', path: '/play/blackjack/shop', templates: ['/play/blackjack/shop'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game', request: 'play-blackjack-shop-request.json', response: 'play-blackjack.json' },
   { method: 'POST', path: '/play/blackjack/leave', templates: ['/play/blackjack/leave'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game', response: 'play-blackjack.json', noBody: ['/play/blackjack/leave'] },
-  { method: 'POST', path: '/voice/test', templates: ['/voice/test'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'voice', request: 'voice-test.json' },
+  { method: 'POST', path: '/voice/test', templates: ['/voice/test'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'voice', request: 'voice-test.json', response: 'voice-test-result.json' },
   { method: 'POST', path: '/voice/preview', templates: ['/voice/preview'], class: 'write', surfaces: ['main'], plugin: 'voice' },
   { method: 'POST', path: '/voice/packs', templates: ['/voice/packs'], class: 'write', surfaces: ['main'], plugin: 'voice' },
-  { method: 'POST', path: '^/characters/([a-z0-9_-]{1,64})/voice/references$', templates: ['/characters/:character_id/voice/references'], class: 'write', surfaces: ['main'] },
-  { method: 'POST', path: '/voice/token', templates: ['/voice/token'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'voice' },
+  { method: 'POST', path: '^/characters/([a-z0-9_-]{1,64})/voice/references$', templates: ['/characters/:character_id/voice/references'], class: 'write', surfaces: ['main'], request: 'voice-reference-request.json', response: 'voice-reference.json' },
+  { method: 'POST', path: '/voice/token', templates: ['/voice/token'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'voice', request: 'voice-token-request.json', response: 'ok.json' },
   { method: 'POST', path: '/turn/cancel', templates: ['/turn/cancel'], class: 'write', surfaces: ['main', 'stack'], plugins: ['light_ai', 'harness_bridge'], request: 'turn-cancel-request.json', response: 'turn-cancel.json' },
-  { method: 'POST', path: '/character', templates: ['/character'], class: 'host_only', surfaces: [] },
+  { method: 'POST', path: '/character', templates: ['/character'], class: 'host_only', surfaces: [], request: 'character-request.json', response: 'character-set.json' },
   { method: 'POST', path: '/user/coarse', templates: ['/user/coarse'], class: 'host_only', surfaces: [], request: 'user-coarse-request.json', response: 'user-coarse.json' },
   { method: 'POST', path: '/context/attention', templates: ['/context/attention'], class: 'host_only', surfaces: [], plugin: 'screen_awareness', request: 'context-attention-request.json', response: 'context-attention.json' },
   { method: 'POST', path: '/context/events', templates: ['/context/events'], class: 'host_only', surfaces: [], plugin: 'screen_awareness', request: 'context-events-request.json', response: 'context-batch.json' },
@@ -199,7 +199,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/sessions', templates: ['/sessions'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions', request: 'session-start-request.json', response: 'session-started.json' },
   { method: 'POST', path: '/context/text', templates: ['/context/text'], class: 'host_only', surfaces: [], plugins: ['screen_reading', 'screen_awareness'], request: 'context-text-request.json', response: 'context-text.json' },
   { method: 'POST', path: '/context/image', templates: ['/context/image'], class: 'host_only', surfaces: [], plugins: ['screen_reading', 'screen_awareness'], request: 'context-image-request.json', response: 'context-image.json' },
-  { method: 'POST', path: '/look', templates: ['/look'], class: 'host_only', surfaces: [], plugin: 'screen_reading' },
+  { method: 'POST', path: '/look', templates: ['/look'], class: 'host_only', surfaces: [], plugin: 'screen_reading', request: 'empty-request.json', response: 'look-capture.json' },
   { method: 'POST', path: '/trace/events', templates: ['/trace/events'], class: 'host_only', surfaces: [], request: 'trace-events-request.json', response: 'trace-events-received.json' },
   { method: 'POST', path: '/memory/facts', templates: ['/memory/facts'], class: 'write', surfaces: ['main'], plugin: 'light_ai', request: 'memory-facts-request.json', response: 'memory-fact-added.json' },
   { method: 'POST', path: '/feedback', templates: ['/feedback'], class: 'write', surfaces: ['main', 'stack'], plugin: 'light_ai', request: 'feedback-request.json', response: 'feedback.json' },
@@ -214,7 +214,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/behavior/body_action', templates: ['/behavior/body_action'], class: 'host_only', surfaces: [], request: 'behavior-body-action-request.json' },
   { method: 'POST', path: '/behavior/window_scene', templates: ['/behavior/window_scene'], class: 'host_only', surfaces: [], request: 'behavior-window-scene-request.json', response: 'behavior-window-scene.json' },
   { method: 'POST', path: '/behavior/user_play', templates: ['/behavior/user_play'], class: 'host_only', surfaces: [], request: 'behavior-user-play.json' },
-  { method: 'POST', path: '/avatar/looks/receipts', templates: ['/avatar/looks/receipts'], class: 'host_only', surfaces: [] },
+  { method: 'POST', path: '/avatar/looks/receipts', templates: ['/avatar/looks/receipts'], class: 'host_only', surfaces: [], request: 'avatar-looks-receipts-request.json', response: 'avatar-looks-receipts.json' },
   { method: 'POST', path: '/play/blackjack/receipts', templates: ['/play/blackjack/receipts'], class: 'host_only', surfaces: [], plugin: 'card_game', request: 'play-blackjack-receipts-request.json', response: 'play-blackjack-receipts.json' },
   { method: 'POST', path: '/motions/generate', templates: ['/motions/generate'], class: 'host_only', surfaces: [], plugin: 'motion_generation', request: 'motions-generate-request.json', response: 'motions-generate.json' },
   { method: 'POST', path: '/motions/try', templates: ['/motions/try'], class: 'write', surfaces: ['main'], plugin: 'motion_generation', request: 'motions-try-request.json', response: 'motions-try.json' },
@@ -225,7 +225,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/interaction/tap', templates: ['/interaction/tap'], class: 'host_only', surfaces: [], request: 'tap-request.json', response: 'tap.json' },
   { method: 'POST', path: '/interaction/gift', templates: ['/interaction/gift'], class: 'host_only', surfaces: [], request: 'gift-request.json', response: 'gift.json' },
   { method: 'POST', path: '/interaction/record', templates: ['/interaction/record'], class: 'host_only', surfaces: [], request: 'interaction-record.json' },
-  { method: 'POST', path: '/character/greeting', templates: ['/character/greeting'], class: 'host_only', surfaces: [] },
+  { method: 'POST', path: '/character/greeting', templates: ['/character/greeting'], class: 'host_only', surfaces: [], request: 'empty-request.json', response: 'character-greeting.json' },
   { method: 'POST', path: '/model/settings', templates: ['/model/settings'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', request: 'model-settings-request.json', response: 'model-settings-saved.json' },
   { method: 'POST', path: '/model/catalog', templates: ['/model/catalog'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', request: 'model-request.json' },
   { method: 'POST', path: '/model/test', templates: ['/model/test'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', request: 'model-request.json', response: 'model-test.json' },
@@ -233,9 +233,9 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/model/chatgpt/cancel', templates: ['/model/chatgpt/cancel'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', request: 'model-request.json', response: 'chatgpt-auth.json' },
   { method: 'POST', path: '/model/chatgpt/select', templates: ['/model/chatgpt/select'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', request: 'model-chatgpt-request.json', response: 'chatgpt-auth.json' },
   { method: 'POST', path: '/model/chatgpt/logout', templates: ['/model/chatgpt/logout'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', request: 'model-chatgpt-request.json', response: 'chatgpt-logout.json' },
-  { method: 'POST', path: '/character/prepare', templates: ['/character/prepare'], class: 'host_only', surfaces: [] },
-  { method: 'POST', path: '/character/commit', templates: ['/character/commit'], class: 'host_only', surfaces: [] },
-  { method: 'POST', path: '/character/abort', templates: ['/character/abort'], class: 'host_only', surfaces: [] },
+  { method: 'POST', path: '/character/prepare', templates: ['/character/prepare'], class: 'host_only', surfaces: [], request: 'character-request.json', response: 'character-prepare.json' },
+  { method: 'POST', path: '/character/commit', templates: ['/character/commit'], class: 'host_only', surfaces: [], request: 'character-switch-request.json', response: 'character-commit.json' },
+  { method: 'POST', path: '/character/abort', templates: ['/character/abort'], class: 'host_only', surfaces: [], request: 'character-switch-request.json', response: 'character-abort.json' },
   { method: 'POST', path: '^/approvals/([0-9a-f]{1,64})/decision$', templates: ['/approvals/:request_id/decision'], class: 'write', surfaces: ['main', 'stack'], plugins: ['personal_agent', 'coding_sessions', 'external_access'], request: 'approval-decision-request.json', response: 'approval-decision.json' },
   { method: 'POST', path: '^/sessions/([^/]{1,200})/(messages|interrupt)$', templates: ['/sessions/:session_id/messages', '/sessions/:session_id/interrupt'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions', response: 'session-command.json', noBody: ['/sessions/:session_id/interrupt'] },
   { method: 'POST', path: '^/memory/facts/([^/]{1,64})/confirm$', templates: ['/memory/facts/:fact_id/confirm'], class: 'write', surfaces: ['main'], plugin: 'light_ai', request: 'memory-fact-version-request.json', response: 'memory-fact-version.json' },
@@ -250,10 +250,10 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/agent/artifacts/revert', templates: ['/agent/artifacts/revert'], class: 'write', surfaces: ['main'], plugin: 'personal_agent', request: 'agent-artifact-revert-request.json', response: 'agent-artifact.json' },
   { method: 'POST', path: '^/tasks/([^/]{1,128})/(continue|cancel)$', templates: ['/tasks/:task_id/continue', '/tasks/:task_id/cancel'], class: 'write', surfaces: ['main'], plugin: 'personal_agent', request: 'character-task-request.json', response: 'character-task.json' },
   { method: 'POST', path: '^/agent/runs/([A-Za-z0-9_-]{1,128})/cancel$', templates: ['/agent/runs/:run_id/cancel'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent', request: 'agent-run-cancel-request.json', response: 'agent-run-cancel.json' },
-  { method: 'POST', path: '/character/acp/install', templates: ['/character/acp/install'], class: 'write', surfaces: ['main'], plugin: 'harness_bridge' },
-  { method: 'POST', path: '/character/login/start', templates: ['/character/login/start'], class: 'write', surfaces: ['main', 'onboarding'] },
-  { method: 'POST', path: '/character/login/cancel', templates: ['/character/login/cancel'], class: 'write', surfaces: ['main', 'onboarding'] },
-  { method: 'POST', path: '/character/login/logout', templates: ['/character/login/logout'], class: 'write', surfaces: ['main', 'onboarding'] },
+  { method: 'POST', path: '/character/acp/install', templates: ['/character/acp/install'], class: 'write', surfaces: ['main'], plugin: 'harness_bridge', request: 'character-acp-install-request.json', response: 'character-acp-install.json' },
+  { method: 'POST', path: '/character/login/start', templates: ['/character/login/start'], class: 'write', surfaces: ['main', 'onboarding'], request: 'character-login-start-request.json', response: 'character-login.json' },
+  { method: 'POST', path: '/character/login/cancel', templates: ['/character/login/cancel'], class: 'write', surfaces: ['main', 'onboarding'], response: 'character-login.json' },
+  { method: 'POST', path: '/character/login/logout', templates: ['/character/login/logout'], class: 'write', surfaces: ['main', 'onboarding'], request: 'empty-request.json', response: 'character-login.json' },
   { method: 'POST', path: '^/agent/interactions/([a-f0-9]{32})/(answer|dismiss|continue)$', templates: ['/agent/interactions/:interaction_id/answer', '/agent/interactions/:interaction_id/dismiss', '/agent/interactions/:interaction_id/continue'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent', request: 'agent-interaction-request.json', response: 'agent-interaction-action.json' },
   { method: 'POST', path: '/agent/goals', templates: ['/agent/goals'], class: 'write', surfaces: ['main'], plugin: 'personal_agent', request: 'agent-goal-request.json', response: 'agent-goal.json' },
   { method: 'POST', path: '^/agent/goals/([a-f0-9]{32})$', templates: ['/agent/goals/:goal_id'], class: 'write', surfaces: ['main'], plugin: 'personal_agent', request: 'agent-goal-update-request.json', response: 'agent-goal.json' },
@@ -274,35 +274,35 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'PUT', path: '/behavior/motion_prefs', templates: ['/behavior/motion_prefs'], class: 'host_only', surfaces: [], request: 'behavior-motion-prefs-request.json', response: 'behavior-motion-prefs.json' },
   { method: 'PUT', path: '/behavior/switches', templates: ['/behavior/switches'], class: 'native_only', surfaces: [], request: 'behavior-switches.json', response: 'behavior-switches.json' },
   { method: 'POST', path: '/settings/changed', templates: ['/settings/changed'], class: 'native_only', surfaces: [], request: 'settings-changed-request.json', response: 'settings-changed.json' },
-  { method: 'PUT', path: '/avatar/visibility', templates: ['/avatar/visibility'], class: 'host_only', surfaces: [] },
-  { method: 'PUT', path: '/character/state/switch', templates: ['/character/state/switch'], class: 'native_only', surfaces: [], request: 'character-state-switch.json' },
+  { method: 'PUT', path: '/avatar/visibility', templates: ['/avatar/visibility'], class: 'host_only', surfaces: [], request: 'avatar-visibility-request.json', response: 'avatar-visibility.json' },
+  { method: 'PUT', path: '/character/state/switch', templates: ['/character/state/switch'], class: 'native_only', surfaces: [], request: 'character-state-switch.json', response: 'character-state-switch.json' },
   { method: 'PUT', path: '/memory/paused', templates: ['/memory/paused'], class: 'write', surfaces: ['main'], plugin: 'light_ai', request: 'memory-paused.json', response: 'memory-paused.json' },
   { method: 'PUT', path: '^/memory/facts/([^/]{1,64})/(locked|quiet)$', templates: ['/memory/facts/:fact_id/locked', '/memory/facts/:fact_id/quiet'], class: 'write', surfaces: ['main'], plugin: 'light_ai', request: 'memory-fact-mark-request.json', response: 'memory-fact-mark.json' },
   { method: 'PUT', path: '^/conversations/([a-f0-9]{32})$', templates: ['/conversations/:conversation_id'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'], request: 'conversation-update-request.json', response: 'conversation.json' },
   { method: 'PUT', path: '^/sessions/(own:[a-f0-9]{12})$', templates: ['/sessions/:session_id'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions', request: 'session-update-request.json', response: 'session.json' },
-  { method: 'PUT', path: '/character/runtime', templates: ['/character/runtime'], class: 'write', surfaces: ['main', 'onboarding'], plugins: ['light_ai', 'harness_bridge'] },
+  { method: 'PUT', path: '/character/runtime', templates: ['/character/runtime'], class: 'write', surfaces: ['main', 'onboarding'], plugins: ['light_ai', 'harness_bridge'], request: 'character-runtime-request.json', response: 'character-runtime.json' },
   { method: 'PUT', path: '/agent/web-search', templates: ['/agent/web-search'], class: 'write', surfaces: ['main'], request: 'agent-web-search-request.json', response: 'agent-web-search.json' },
-  { method: 'PUT', path: '^/characters/([a-z0-9_-]{1,64})/voice$', templates: ['/characters/:character_id/voice'], class: 'write', surfaces: ['main'] },
-  { method: 'PUT', path: '^/characters/([a-z0-9_-]{1,64})/voice/breeze$', templates: ['/characters/:character_id/voice/breeze'], class: 'write', surfaces: ['main'] },
-  { method: 'PUT', path: '^/characters/([a-z0-9_-]{1,64})/binding$', templates: ['/characters/:character_id/binding'], class: 'write', surfaces: ['main'] },
+  { method: 'PUT', path: '^/characters/([a-z0-9_-]{1,64})/voice$', templates: ['/characters/:character_id/voice'], class: 'write', surfaces: ['main'], request: 'character-voice-request.json', response: 'character-voice-saved.json' },
+  { method: 'PUT', path: '^/characters/([a-z0-9_-]{1,64})/voice/breeze$', templates: ['/characters/:character_id/voice/breeze'], class: 'write', surfaces: ['main'], request: 'character-voice-breeze-request.json', response: 'character-voice-breeze-saved.json' },
+  { method: 'PUT', path: '^/characters/([a-z0-9_-]{1,64})/binding$', templates: ['/characters/:character_id/binding'], class: 'write', surfaces: ['main'], request: 'character-binding-request.json', response: 'character-binding.json' },
   { method: 'PATCH', path: '^/memory/facts/([^/]{1,64})$', templates: ['/memory/facts/:fact_id'], class: 'write', surfaces: ['main'], plugin: 'light_ai', request: 'memory-fact-patch-request.json', response: 'memory-fact-version.json' },
   { method: 'DELETE', path: '/attention', templates: ['/attention'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness', response: 'attention-delete.json' },
   { method: 'DELETE', path: '/focus', templates: ['/focus'], class: 'write', surfaces: ['main', 'stack'], response: 'focus.json' },
   { method: 'DELETE', path: '/memory', templates: ['/memory'], class: 'write', surfaces: ['main'], plugin: 'light_ai', response: 'memory-delete.json' },
   { method: 'DELETE', path: '/observation', templates: ['/observation'], class: 'write', surfaces: ['main'], response: 'observation-delete.json' },
   { method: 'DELETE', path: '/blacklist', templates: ['/blacklist'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness', response: 'blacklist-remove.json' },
-  { method: 'DELETE', path: '^/characters/([a-z0-9_-]{1,64})/state$', templates: ['/characters/:character_id/state'], class: 'write', surfaces: ['main'] },
-  { method: 'DELETE', path: '/character/state', templates: ['/character/state'], class: 'write', surfaces: ['main'] },
+  { method: 'DELETE', path: '^/characters/([a-z0-9_-]{1,64})/state$', templates: ['/characters/:character_id/state'], class: 'write', surfaces: ['main'], response: 'character-state-forgotten.json' },
+  { method: 'DELETE', path: '/character/state', templates: ['/character/state'], class: 'write', surfaces: ['main'], request: 'character-state-reset-request.json', response: 'character-state.json' },
   { method: 'DELETE', path: '^/memory/facts/([^/]{1,64})$', templates: ['/memory/facts/:fact_id'], class: 'write', surfaces: ['main'], plugin: 'light_ai', response: 'deleted.json' },
   { method: 'DELETE', path: '^/context/items/([^/]{1,64})$', templates: ['/context/items/:type'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness', response: 'context-item-delete.json' },
   { method: 'DELETE', path: '^/episodes/(\\d{1,18})$', templates: ['/episodes/:episode_id'], class: 'write', surfaces: ['main'], plugin: 'daily_brief', response: 'episode-deleted.json' },
   { method: 'DELETE', path: '^/conversations/([a-f0-9]{32})$', templates: ['/conversations/:conversation_id'], class: 'write', surfaces: ['main'], plugins: ['light_ai', 'harness_bridge'], response: 'deleted.json' },
   { method: 'DELETE', path: '^/sessions/(own:[a-f0-9]{12})$', templates: ['/sessions/:session_id'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions', response: 'deleted.json' },
   { method: 'DELETE', path: '^/motions/library/(gm-[0-9a-f]{16})$', templates: ['/motions/library/:motion_id'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
-  { method: 'DELETE', path: '^/voice/models/([a-z0-9_-]{1,64})$', templates: ['/voice/models/:model_id'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
-  { method: 'DELETE', path: '/voice/base', templates: ['/voice/base'], class: 'write', surfaces: ['main', 'stack'], plugin: 'voice' },
-  { method: 'DELETE', path: '^/voice/base/old/([^/]{1,64})$', templates: ['/voice/base/old/:version'], class: 'write', surfaces: ['main', 'stack'], plugin: 'voice' },
-  { method: 'DELETE', path: '^/characters/([a-z0-9_-]{1,64})/voice/references/([^/]{1,64})$', templates: ['/characters/:character_id/voice/references/:clip_id'], class: 'write', surfaces: ['main'] },
+  { method: 'DELETE', path: '^/voice/models/([a-z0-9_-]{1,64})$', templates: ['/voice/models/:model_id'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', response: 'voice-models.json' },
+  { method: 'DELETE', path: '/voice/base', templates: ['/voice/base'], class: 'write', surfaces: ['main', 'stack'], plugin: 'voice', response: 'voice-base.json' },
+  { method: 'DELETE', path: '^/voice/base/old/([^/]{1,64})$', templates: ['/voice/base/old/:version'], class: 'write', surfaces: ['main', 'stack'], plugin: 'voice', response: 'voice-base.json' },
+  { method: 'DELETE', path: '^/characters/([a-z0-9_-]{1,64})/voice/references/([^/]{1,64})$', templates: ['/characters/:character_id/voice/references/:clip_id'], class: 'write', surfaces: ['main'], response: 'character-voice-breeze-saved.json' },
 ];
 
 /** protocol/C6-agentd-api/schemas/health.json */
@@ -379,6 +379,211 @@ export interface CharacterStateResponse {
   labels: { energy: string; mood: string; engagement: string } | null;
   causes: Array<{ attr: string; cause: string; delta: number; at: string }>;
   affects_behavior: boolean;
+}
+
+/** protocol/C6-agentd-api/schemas/character-state-history.json */
+export interface CharacterStateHistoryResponse { items: Array<{ at: number; energy: number; valence: number; cause: string | null }> }
+
+/** protocol/C6-agentd-api/schemas/character-binding.json */
+export interface CharacterBindingResponse {
+  character_id: string;
+  revision: number;
+  voice: { provider: string; voice_id: string; language: string; source: 'user' | 'package'; package?: string } | null;
+  motion: { driver: string; source: 'global' | 'user' };
+  persona: {
+    overrides: {
+      user_title?: string;
+      identity?: string;
+      personality?: string;
+      relationship?: string;
+      tone_rules?: string[];
+      catchphrases?: Array<{ phrase: string; when: string }>;
+    };
+    source: 'package' | 'user';
+    defaults: {
+      user_title?: string;
+      identity?: string;
+      personality?: string;
+      relationship?: string;
+      tone_rules?: string[];
+      catchphrases?: Array<{ phrase: string; when: string }>;
+    };
+  };
+}
+
+/** protocol/C6-agentd-api/schemas/character-voice.json */
+export interface CharacterVoiceResponse {
+  tuning: {
+    profile: string | null;
+    postprocess: 'fix' | 'none' | null;
+    reference_id: string | null;
+    temperature: number | null;
+    top_k: number | null;
+    sample_steps: number | null;
+    cfg_rate: number | null;
+    loudness_db: number | null;
+  };
+  language: string | null;
+  service: {
+    profiles: Array<{
+      id: string;
+      variant: string;
+      postprocess: string | null;
+      version: string | null;
+      defaults: {
+        temperature: number | null;
+        top_k: number | null;
+        sample_steps: number | null;
+        cfg_rate: number | null;
+      };
+      default_reference_id: string | null;
+      references: Array<{ id: string; duration_s: number; text: string }>;
+    }>;
+    reason: string | null;
+  };
+  gsv_api: {
+    gpt_weights: string;
+    sovits_weights: string;
+    ref_audio_path: string;
+    prompt_text: string;
+    prompt_lang: 'zh' | 'ja';
+  } | null;
+  openai_speech: { model: string; voice: string } | null;
+  openai_voices: string[];
+}
+
+/** protocol/C6-agentd-api/schemas/character-voice-breeze.json */
+export interface CharacterVoiceBreezeResponse {
+  tuning: {
+    reference_id: string | null;
+    emotion_strength: number | null;
+    temperature: number | null;
+    top_k: number | null;
+    seed: number | null;
+    instructions: {
+      zh?: {
+        afraid?: string;
+        angry?: string;
+        confident?: string;
+        disdain?: string;
+        happy?: string;
+        hurt?: string;
+        puzzled?: string;
+        sad?: string;
+        serious?: string;
+        shy?: string;
+        sleepy?: string;
+        sulky?: string;
+        surprised?: string;
+        worried?: string;
+      };
+      en?: {
+        afraid?: string;
+        angry?: string;
+        confident?: string;
+        disdain?: string;
+        happy?: string;
+        hurt?: string;
+        puzzled?: string;
+        sad?: string;
+        serious?: string;
+        shy?: string;
+        sleepy?: string;
+        sulky?: string;
+        surprised?: string;
+        worried?: string;
+      };
+    } | null;
+  };
+  defaults: {
+    emotion_strength: number;
+    instructions: {
+      zh: {
+        afraid?: string;
+        angry?: string;
+        confident?: string;
+        disdain?: string;
+        happy?: string;
+        hurt?: string;
+        puzzled?: string;
+        sad?: string;
+        serious?: string;
+        shy?: string;
+        sleepy?: string;
+        sulky?: string;
+        surprised?: string;
+        worried?: string;
+      };
+      en: {
+        afraid?: string;
+        angry?: string;
+        confident?: string;
+        disdain?: string;
+        happy?: string;
+        hurt?: string;
+        puzzled?: string;
+        sad?: string;
+        serious?: string;
+        shy?: string;
+        sleepy?: string;
+        sulky?: string;
+        surprised?: string;
+        worried?: string;
+      };
+    };
+  };
+}
+
+/** protocol/C6-agentd-api/schemas/voice-references.json */
+export interface VoiceReferencesResponse {
+  references: Array<{
+    id: string;
+    name: string | null;
+    text: string | null;
+    source: 'package' | 'user';
+    language?: string | null;
+    created_at?: string | null;
+    duration_s?: number | null;
+    default: boolean;
+    current: boolean;
+  }>;
+}
+
+/** protocol/C6-agentd-api/schemas/voice-base.json */
+export interface VoiceBaseResponse {
+  state: 'absent' | 'downloading' | 'verifying' | 'ready' | 'failed';
+  fraction: number | null;
+  bytes_done: number | null;
+  bytes_total: number;
+  reason: string | null;
+  version: string;
+  variant: string | null;
+  in_use: boolean;
+  old: Array<{ version: string; bytes: number; modified: number }>;
+}
+
+/** protocol/C6-agentd-api/schemas/voice-models.json */
+export interface VoiceModelsResponse {
+  models: Array<{
+    id: string;
+    name: string;
+    precision: string | null;
+    bytes: number;
+    estimate_gib: number;
+    default: boolean;
+    installed: boolean;
+    current: boolean;
+    source: string | null;
+  }>;
+  job: {
+    id: string;
+    source: 'huggingface' | 'hf_mirror' | null;
+    fraction: number;
+    bytes: number;
+    state: 'downloading' | 'importing' | 'verifying' | 'failed';
+    reason: string | null;
+  } | null;
+  current: string | null;
 }
 
 /** protocol/C6-agentd-api/schemas/components.json */
@@ -518,6 +723,48 @@ export interface PlayBlackjackResponse {
     shop_left_s: number | null;
   };
 }
+
+/** protocol/C6-agentd-api/schemas/motion-groups.json */
+export interface MotionGroupsResponse {
+  character: string;
+  pools: Record<string, {
+    posture: string;
+    pack: Array<{ clip: string; weight: number }>;
+    proposal: Array<{ clip: string; weight: number; why: string }>;
+    rejected: Array<{ clip: string; reason: string }>;
+  }>;
+  excluded: Array<{ clip: string; reason: string }>;
+  unclassified: string[];
+  counts: {
+    clips: number;
+    pooled: number;
+    proposed: number;
+    rejected: number;
+    excluded: number;
+    unclassified: number;
+    proposals: number;
+  };
+}
+
+/** protocol/C6-agentd-api/schemas/character-mod-settings.json */
+export interface CharacterModSettingsResponse {
+  character: string;
+  package_key: string;
+  schema: string;
+  appearances: Record<string, {
+    settings: Array<{
+      id?: string;
+      name?: string;
+      category?: string;
+      values?: Array<{ value: number; name: string }>;
+      default?: number;
+      icon?: string;
+    }>;
+  }>;
+}
+
+/** protocol/C6-agentd-api/schemas/character-profile.json */
+export interface CharacterProfileResponse { fields: Array<{ key: string | null; label: string | null; value: string | null }>; records: string[] }
 
 /** protocol/C6-agentd-api/schemas/approvals.json */
 export interface ApprovalsResponse {
@@ -2551,6 +2798,39 @@ export interface CharacterRuntimeResponse {
   }>;
 }
 
+/** protocol/C6-agentd-api/schemas/character-models.json */
+export interface CharacterModelsResponse {
+  kernel: 'codex' | 'pi' | 'acp' | 'claude';
+  models: Array<{ id: string; name: string; efforts: string[]; default_effort: string | null; default: boolean }>;
+  listed_at: number;
+}
+
+/** protocol/C6-agentd-api/schemas/character-local-kernels.json */
+export interface CharacterLocalKernelsResponse {
+  kernels: Array<{
+    backend: string;
+    acp_agent: string | null;
+    name: string;
+    version: string | null;
+    state: 'missing' | 'unsupported' | 'signed_out' | 'ready';
+  }>;
+}
+
+/** protocol/C6-agentd-api/schemas/character-acp-agents.json */
+export interface CharacterAcpAgentsResponse {
+  agents: Array<{
+    id: string;
+    name: string;
+    version: string | null;
+    source: 'local' | 'npx' | 'uvx';
+    command: string[];
+    probe: { ok: boolean; agent_info: unknown; auth_methods: unknown[] | null; error: string | null } | null;
+    native_backend: string | null;
+  }>;
+  npx: boolean;
+  uvx: boolean;
+}
+
 /** protocol/C6-agentd-api/schemas/agent-scopes.json */
 export interface AgentScopesResponse {
   scopes: Array<{
@@ -3394,6 +3674,37 @@ export interface LookPreviewResponse { items: Array<{ id: string; text: string }
 /** protocol/C6-agentd-api/schemas/look.json */
 export interface LookResponse { text: string; actions: string[] }
 
+/** protocol/C6-agentd-api/schemas/ok.json */
+export interface OkResponse { ok: true }
+
+/** protocol/C6-agentd-api/schemas/speech-playback.json */
+export interface SpeechPlaybackResponse { applied: boolean; why: string | null }
+
+/** protocol/C6-agentd-api/schemas/voice-reset.json */
+export interface VoiceResetResponse {
+  tts: {
+    provider: string;
+    state: string;
+    reason: string | null;
+    retry_after_s: number | null;
+    fraction?: number | null;
+    bytes_total?: number | null;
+    sources?: string[];
+  };
+}
+
+/** protocol/C6-agentd-api/schemas/voice-models-import.json */
+export interface VoiceModelsImportResponse {
+  job: {
+    id: string;
+    source: 'huggingface' | 'hf_mirror' | null;
+    fraction: number;
+    bytes: number;
+    state: 'downloading' | 'importing' | 'verifying' | 'failed';
+    reason: string | null;
+  };
+}
+
 /** protocol/C6-agentd-api/schemas/codex-sync.json */
 export interface CodexSyncResponse {
   ok: boolean;
@@ -3416,8 +3727,25 @@ export interface CodexSyncResponse {
   bundle_meta?: { version: string; updated_at: string; notices_count: number; entries_count: number; guides_count: number };
 }
 
+/** protocol/C6-agentd-api/schemas/voice-test-result.json */
+export interface VoiceTestResultResponse { ok: boolean; first_audio_ms: number | null; total_ms: number | null; reason: string | null }
+
+/** protocol/C6-agentd-api/schemas/voice-reference.json */
+export interface VoiceReferenceResponse {
+  id: string;
+  name: string;
+  text: string;
+  source: 'user';
+  language: string;
+  created_at: string;
+  duration_s: number;
+}
+
 /** protocol/C6-agentd-api/schemas/turn-cancel.json */
 export interface TurnCancelResponse { generation: number; cancelled: { line: boolean; speech: boolean; observation: boolean } }
+
+/** protocol/C6-agentd-api/schemas/character-set.json */
+export interface CharacterSetResponse { id: string; changed: boolean }
 
 /** protocol/C6-agentd-api/schemas/user-coarse.json */
 export interface UserCoarseResponse {
@@ -3494,6 +3822,9 @@ export type ContextTextResponse = { accepted: boolean; reason?: string } | { pau
 /** protocol/C6-agentd-api/schemas/context-image.json */
 export type ContextImageResponse = { accepted: true; request_id: string; status: 'pending' } | { request_id: string; status: string } | { paused: true };
 
+/** protocol/C6-agentd-api/schemas/look-capture.json */
+export interface LookCaptureResponse { request_id: string; status: 'pending' }
+
 /** protocol/C6-agentd-api/schemas/trace-events-received.json */
 export interface TraceEventsReceivedResponse { accepted: number; rejected: Array<{ index: number; error: string }> }
 
@@ -3530,6 +3861,9 @@ export interface BehaviorWindowSceneResponse {
   why: string;
 }
 
+/** protocol/C6-agentd-api/schemas/avatar-looks-receipts.json */
+export interface AvatarLooksReceiptsResponse { applied: boolean }
+
 /** protocol/C6-agentd-api/schemas/play-blackjack-receipts.json */
 export interface PlayBlackjackReceiptsResponse { applied: boolean }
 
@@ -3550,6 +3884,9 @@ export type TapResponse = { kind: null } | { line_id: string; kind: string };
 
 /** protocol/C6-agentd-api/schemas/gift.json */
 export interface GiftResponse { gift_id: string }
+
+/** protocol/C6-agentd-api/schemas/character-greeting.json */
+export interface CharacterGreetingResponse { line_id: string | null }
 
 /** protocol/C6-agentd-api/schemas/model-settings-saved.json */
 export interface ModelSettingsSavedResponse {
@@ -3608,6 +3945,15 @@ export interface ChatgptAuthResponse {
 
 /** protocol/C6-agentd-api/schemas/chatgpt-logout.json */
 export interface ChatgptLogoutResponse { revoked: boolean }
+
+/** protocol/C6-agentd-api/schemas/character-prepare.json */
+export interface CharacterPrepareResponse { switch_id: string; turn_generation: number }
+
+/** protocol/C6-agentd-api/schemas/character-commit.json */
+export interface CharacterCommitResponse { id: string; character_generation: number }
+
+/** protocol/C6-agentd-api/schemas/character-abort.json */
+export interface CharacterAbortResponse {  }
 
 /** protocol/C6-agentd-api/schemas/approval-decision.json */
 export interface ApprovalDecisionResponse { ok: true }
@@ -3829,6 +4175,17 @@ export type CharacterTaskResponse = { task_id: string; cancellation_requested: t
 /** protocol/C6-agentd-api/schemas/agent-run-cancel.json */
 export interface AgentRunCancelResponse { run_id: string; cancellation_requested: true }
 
+/** protocol/C6-agentd-api/schemas/character-acp-install.json */
+export interface CharacterAcpInstallResponse { ok: boolean; agent_id: string; command: string[]; exit: number | null; output_tail: string }
+
+/** protocol/C6-agentd-api/schemas/character-login.json */
+export interface CharacterLoginResponse {
+  pending: { backend: string; acp_agent: string | null } | null;
+  error: string | null;
+  detail: string | null;
+  accounts: Record<string, { signed_in: boolean; email: string | null; plan: string | null }>;
+}
+
 /** protocol/C6-agentd-api/schemas/agent-interaction-action.json */
 export type AgentInteractionActionResponse = { dismissed: true } | {
   job_id: string;
@@ -4036,6 +4393,12 @@ export interface BehaviorSwitchesResponse {
 /** protocol/C6-agentd-api/schemas/settings-changed.json */
 export interface SettingsChangedResponse { ok: true }
 
+/** protocol/C6-agentd-api/schemas/avatar-visibility.json */
+export interface AvatarVisibilityResponse { visible: boolean; reason: string | null; since: string }
+
+/** protocol/C6-agentd-api/schemas/character-state-switch.json */
+export interface CharacterStateSwitchResponse { affects_behavior: boolean }
+
 /** protocol/C6-agentd-api/schemas/memory-paused.json */
 export interface MemoryPausedResponse { paused: boolean }
 
@@ -4063,6 +4426,73 @@ export interface SessionResponse {
   capabilities: string[];
 }
 
+/** protocol/C6-agentd-api/schemas/character-voice-saved.json */
+export interface CharacterVoiceSavedResponse {
+  tuning: {
+    profile: string | null;
+    postprocess: 'fix' | 'none' | null;
+    reference_id: string | null;
+    temperature: number | null;
+    top_k: number | null;
+    sample_steps: number | null;
+    cfg_rate: number | null;
+    loudness_db: number | null;
+  };
+  gsv_api: {
+    gpt_weights: string;
+    sovits_weights: string;
+    ref_audio_path: string;
+    prompt_text: string;
+    prompt_lang: 'zh' | 'ja';
+  } | null;
+  openai_speech: { model: string; voice: string } | null;
+}
+
+/** protocol/C6-agentd-api/schemas/character-voice-breeze-saved.json */
+export interface CharacterVoiceBreezeSavedResponse {
+  tuning: {
+    reference_id: string | null;
+    emotion_strength: number | null;
+    temperature: number | null;
+    top_k: number | null;
+    seed: number | null;
+    instructions: {
+      zh?: {
+        afraid?: string;
+        angry?: string;
+        confident?: string;
+        disdain?: string;
+        happy?: string;
+        hurt?: string;
+        puzzled?: string;
+        sad?: string;
+        serious?: string;
+        shy?: string;
+        sleepy?: string;
+        sulky?: string;
+        surprised?: string;
+        worried?: string;
+      };
+      en?: {
+        afraid?: string;
+        angry?: string;
+        confident?: string;
+        disdain?: string;
+        happy?: string;
+        hurt?: string;
+        puzzled?: string;
+        sad?: string;
+        serious?: string;
+        shy?: string;
+        sleepy?: string;
+        sulky?: string;
+        surprised?: string;
+        worried?: string;
+      };
+    } | null;
+  };
+}
+
 /** protocol/C6-agentd-api/schemas/attention-delete.json */
 export interface AttentionDeleteResponse { deleted: number; trace_deleted: number }
 
@@ -4074,6 +4504,9 @@ export interface ObservationDeleteResponse { events: number; context: number; ob
 
 /** protocol/C6-agentd-api/schemas/blacklist-remove.json */
 export interface BlacklistRemoveResponse { removed: boolean }
+
+/** protocol/C6-agentd-api/schemas/character-state-forgotten.json */
+export interface CharacterStateForgottenResponse { deleted: number }
 
 /** protocol/C6-agentd-api/schemas/context-item-delete.json */
 export interface ContextItemDeleteResponse { type: 'view' | 'window_text' | 'page' | 'selection'; cleared: boolean; cancelled_line: boolean }
@@ -4087,9 +4520,19 @@ export interface AgentdResponses {
   'GET /context/browser/policy': ContextBrowserPolicyResponse;
   'GET /state': StateResponse;
   'GET /character/state': CharacterStateResponse;
+  'GET /character/state/history': CharacterStateHistoryResponse;
+  'GET /characters/:character_id/binding': CharacterBindingResponse;
+  'GET /characters/:character_id/voice': CharacterVoiceResponse;
+  'GET /characters/:character_id/voice/breeze': CharacterVoiceBreezeResponse;
+  'GET /characters/:character_id/voice/references': VoiceReferencesResponse;
+  'GET /voice/base': VoiceBaseResponse;
+  'GET /voice/models': VoiceModelsResponse;
   'GET /components': ComponentsResponse;
   'GET /codex/updates': CodexUpdatesResponse;
   'GET /play/blackjack': PlayBlackjackResponse;
+  'GET /characters/:character_id/motion-groups': MotionGroupsResponse;
+  'GET /characters/:character_id/mod-settings': CharacterModSettingsResponse;
+  'GET /characters/:character_id/profile': CharacterProfileResponse;
   'GET /approvals': ApprovalsResponse;
   'GET /agent/snapshot': AgentSnapshotResponse;
   'GET /attention/summary': AttentionSummaryResponse;
@@ -4143,6 +4586,9 @@ export interface AgentdResponses {
   'GET /conversations': ConversationsResponse;
   'GET /conversations/:conversation_id/turns': ConversationsTurnsResponse;
   'GET /character/runtime': CharacterRuntimeResponse;
+  'GET /character/models': CharacterModelsResponse;
+  'GET /character/local-kernels': CharacterLocalKernelsResponse;
+  'GET /character/acp/agents': CharacterAcpAgentsResponse;
   'GET /agent/scopes': AgentScopesResponse;
   'GET /agent/web-search': AgentWebSearchResponse;
   'GET /agent/runs': AgentRunsResponse;
@@ -4190,6 +4636,16 @@ export interface AgentdResponses {
   'POST /say': SayResponse;
   'POST /say/look/preview': LookPreviewResponse;
   'POST /say/look': LookResponse;
+  'POST /speech/cancel': OkResponse;
+  'POST /speech/playback': SpeechPlaybackResponse;
+  'POST /voice/reset': VoiceResetResponse;
+  'POST /voice/base/retry': VoiceBaseResponse;
+  'POST /voice/base/cancel': VoiceBaseResponse;
+  'POST /voice/base/import': VoiceBaseResponse;
+  'POST /voice/models/download': VoiceModelsResponse;
+  'POST /voice/models/cancel': VoiceModelsResponse;
+  'POST /voice/models/import': VoiceModelsImportResponse;
+  'POST /voice/models/activate': VoiceModelsResponse;
   'POST /components/refresh': ComponentsResponse;
   'POST /codex/sync': CodexSyncResponse;
   'POST /components/install': ComponentsResponse;
@@ -4198,7 +4654,11 @@ export interface AgentdResponses {
   'POST /play/blackjack/act': PlayBlackjackResponse;
   'POST /play/blackjack/shop': PlayBlackjackResponse;
   'POST /play/blackjack/leave': PlayBlackjackResponse;
+  'POST /voice/test': VoiceTestResultResponse;
+  'POST /characters/:character_id/voice/references': VoiceReferenceResponse;
+  'POST /voice/token': OkResponse;
   'POST /turn/cancel': TurnCancelResponse;
+  'POST /character': CharacterSetResponse;
   'POST /user/coarse': UserCoarseResponse;
   'POST /context/attention': ContextAttentionResponse;
   'POST /context/events': ContextBatchResponse;
@@ -4217,6 +4677,7 @@ export interface AgentdResponses {
   'POST /sessions': SessionStartedResponse;
   'POST /context/text': ContextTextResponse;
   'POST /context/image': ContextImageResponse;
+  'POST /look': LookCaptureResponse;
   'POST /trace/events': TraceEventsReceivedResponse;
   'POST /memory/facts': MemoryFactAddedResponse;
   'POST /feedback': FeedbackResponse;
@@ -4227,6 +4688,7 @@ export interface AgentdResponses {
   'POST /behavior/receipts': BehaviorAppliedResponse;
   'POST /behavior/unit_states': BehaviorAppliedResponse;
   'POST /behavior/window_scene': BehaviorWindowSceneResponse;
+  'POST /avatar/looks/receipts': AvatarLooksReceiptsResponse;
   'POST /play/blackjack/receipts': PlayBlackjackReceiptsResponse;
   'POST /motions/generate': MotionsGenerateResponse;
   'POST /motions/try': MotionsTryResponse;
@@ -4235,12 +4697,16 @@ export interface AgentdResponses {
   'POST /focus': FocusResponse;
   'POST /interaction/tap': TapResponse;
   'POST /interaction/gift': GiftResponse;
+  'POST /character/greeting': CharacterGreetingResponse;
   'POST /model/settings': ModelSettingsSavedResponse;
   'POST /model/test': ModelTestResponse;
   'POST /model/chatgpt/start': ChatgptAuthResponse;
   'POST /model/chatgpt/cancel': ChatgptAuthResponse;
   'POST /model/chatgpt/select': ChatgptAuthResponse;
   'POST /model/chatgpt/logout': ChatgptLogoutResponse;
+  'POST /character/prepare': CharacterPrepareResponse;
+  'POST /character/commit': CharacterCommitResponse;
+  'POST /character/abort': CharacterAbortResponse;
   'POST /approvals/:request_id/decision': ApprovalDecisionResponse;
   'POST /sessions/:session_id/messages': SessionCommandResponse;
   'POST /sessions/:session_id/interrupt': SessionCommandResponse;
@@ -4262,6 +4728,10 @@ export interface AgentdResponses {
   'POST /tasks/:task_id/continue': CharacterTaskResponse;
   'POST /tasks/:task_id/cancel': CharacterTaskResponse;
   'POST /agent/runs/:run_id/cancel': AgentRunCancelResponse;
+  'POST /character/acp/install': CharacterAcpInstallResponse;
+  'POST /character/login/start': CharacterLoginResponse;
+  'POST /character/login/cancel': CharacterLoginResponse;
+  'POST /character/login/logout': CharacterLoginResponse;
   'POST /agent/interactions/:interaction_id/answer': AgentInteractionActionResponse;
   'POST /agent/interactions/:interaction_id/dismiss': AgentInteractionActionResponse;
   'POST /agent/interactions/:interaction_id/continue': AgentInteractionActionResponse;
@@ -4283,23 +4753,35 @@ export interface AgentdResponses {
   'PUT /behavior/motion_prefs': BehaviorMotionPrefsResponse;
   'PUT /behavior/switches': BehaviorSwitchesResponse;
   'POST /settings/changed': SettingsChangedResponse;
+  'PUT /avatar/visibility': AvatarVisibilityResponse;
+  'PUT /character/state/switch': CharacterStateSwitchResponse;
   'PUT /memory/paused': MemoryPausedResponse;
   'PUT /memory/facts/:fact_id/locked': MemoryFactMarkResponse;
   'PUT /memory/facts/:fact_id/quiet': MemoryFactMarkResponse;
   'PUT /conversations/:conversation_id': ConversationResponse;
   'PUT /sessions/:session_id': SessionResponse;
+  'PUT /character/runtime': CharacterRuntimeResponse;
   'PUT /agent/web-search': AgentWebSearchResponse;
+  'PUT /characters/:character_id/voice': CharacterVoiceSavedResponse;
+  'PUT /characters/:character_id/voice/breeze': CharacterVoiceBreezeSavedResponse;
+  'PUT /characters/:character_id/binding': CharacterBindingResponse;
   'PATCH /memory/facts/:fact_id': MemoryFactVersionResponse;
   'DELETE /attention': AttentionDeleteResponse;
   'DELETE /focus': FocusResponse;
   'DELETE /memory': MemoryDeleteResponse;
   'DELETE /observation': ObservationDeleteResponse;
   'DELETE /blacklist': BlacklistRemoveResponse;
+  'DELETE /characters/:character_id/state': CharacterStateForgottenResponse;
+  'DELETE /character/state': CharacterStateResponse;
   'DELETE /memory/facts/:fact_id': DeletedResponse;
   'DELETE /context/items/:type': ContextItemDeleteResponse;
   'DELETE /episodes/:episode_id': EpisodeDeletedResponse;
   'DELETE /conversations/:conversation_id': DeletedResponse;
   'DELETE /sessions/:session_id': DeletedResponse;
+  'DELETE /voice/models/:model_id': VoiceModelsResponse;
+  'DELETE /voice/base': VoiceBaseResponse;
+  'DELETE /voice/base/old/:version': VoiceBaseResponse;
+  'DELETE /characters/:character_id/voice/references/:clip_id': CharacterVoiceBreezeSavedResponse;
 }
 
 /** protocol/C6-agentd-api/schemas/memory-task-request.json */
@@ -4417,6 +4899,28 @@ export interface LookPreviewRequestRequest {
 /** protocol/C6-agentd-api/schemas/look-request.json */
 export interface LookRequestRequest { code: string; items: Array<{ id: 'error' | 'records' | 'app' | 'status' | 'manual'; text: string }> }
 
+/** protocol/C6-agentd-api/schemas/speech-cancel-request.json */
+export interface SpeechCancelRequestRequest { speech_id?: string; reason?: 'client_cancel' | 'superseded' | 'error' | 'barge_in' }
+
+/** protocol/C6-agentd-api/schemas/speech-playback-request.json */
+export interface SpeechPlaybackRequestRequest {
+  speech_id: string;
+  clause_id?: string | null;
+  state: 'started' | 'buffering' | 'resumed' | 'ended' | 'interrupted' | 'failed' | 'degraded';
+  sample: number;
+  rate: number;
+  reason?: string | null;
+}
+
+/** protocol/C6-agentd-api/schemas/voice-base-import-request.json */
+export interface VoiceBaseImportRequestRequest { folder: string }
+
+/** protocol/C6-agentd-api/schemas/voice-model-request.json */
+export interface VoiceModelRequestRequest { id: string }
+
+/** protocol/C6-agentd-api/schemas/voice-models-import-request.json */
+export interface VoiceModelsImportRequestRequest { path: string }
+
 /** protocol/C6-agentd-api/schemas/components-install-request.json */
 export interface ComponentsInstallRequestRequest { id: string; version: string }
 
@@ -4432,8 +4936,17 @@ export type PlayBlackjackShopRequestRequest = { action: 'buy' | 'lock'; slot: nu
 /** protocol/C6-agentd-api/schemas/voice-test.json */
 export interface VoiceTestRequest { url?: string; token?: string }
 
+/** protocol/C6-agentd-api/schemas/voice-reference-request.json */
+export interface VoiceReferenceRequestRequest { path: string; text: string; language: 'zh' | 'en' }
+
+/** protocol/C6-agentd-api/schemas/voice-token-request.json */
+export interface VoiceTokenRequestRequest { token: string; service?: 'tts_api' | 'tts_openai' | 'tts_breeze' }
+
 /** protocol/C6-agentd-api/schemas/turn-cancel-request.json */
 export interface TurnCancelRequestRequest { reason: 'barge_in' | 'client_cancel'; generation?: number | null; line_id?: string | null }
+
+/** protocol/C6-agentd-api/schemas/character-request.json */
+export interface CharacterRequestRequest { id: string }
 
 /** protocol/C6-agentd-api/schemas/user-coarse-request.json */
 export interface UserCoarseRequestRequest {
@@ -4600,6 +5113,9 @@ export interface ContextImageRequestRequest {
   error?: string;
 }
 
+/** protocol/C6-agentd-api/schemas/empty-request.json */
+export interface EmptyRequestRequest {  }
+
 /** protocol/C6-agentd-api/schemas/trace-events-request.json */
 export interface TraceEventsRequestRequest { events: unknown[] }
 
@@ -4709,6 +5225,15 @@ export interface BehaviorWindowSceneRequestRequest {
 /** protocol/C6-agentd-api/schemas/behavior-user-play.json */
 export interface BehaviorUserPlayRequest { playing: boolean }
 
+/** protocol/C6-agentd-api/schemas/avatar-looks-receipts-request.json */
+export interface AvatarLooksReceiptsRequestRequest {
+  request_id: string;
+  ok: boolean;
+  reason?: string;
+  appearance: string | null;
+  values: Record<string, number>;
+}
+
 /** protocol/C6-agentd-api/schemas/play-blackjack-receipts-request.json */
 export interface PlayBlackjackReceiptsRequestRequest { request_id: string; seq: number; ok: boolean; reason?: string | null }
 
@@ -4755,6 +5280,9 @@ export type ModelRequestRequest = Record<string, unknown>;
 /** protocol/C6-agentd-api/schemas/model-chatgpt-request.json */
 export interface ModelChatgptRequestRequest { profile_id?: string | null }
 
+/** protocol/C6-agentd-api/schemas/character-switch-request.json */
+export interface CharacterSwitchRequestRequest { switch_id: string }
+
 /** protocol/C6-agentd-api/schemas/approval-decision-request.json */
 export interface ApprovalDecisionRequestRequest {
   decision: 'allow' | 'allow_session' | 'deny';
@@ -4789,6 +5317,12 @@ export interface CharacterTaskRequestRequest { text?: string }
 
 /** protocol/C6-agentd-api/schemas/agent-run-cancel-request.json */
 export interface AgentRunCancelRequestRequest { generation: number }
+
+/** protocol/C6-agentd-api/schemas/character-acp-install-request.json */
+export interface CharacterAcpInstallRequestRequest { agent_id: string }
+
+/** protocol/C6-agentd-api/schemas/character-login-start-request.json */
+export interface CharacterLoginStartRequestRequest { method_id?: string }
 
 /** protocol/C6-agentd-api/schemas/agent-interaction-request.json */
 export interface AgentInteractionRequestRequest { expected_version: number; answers?: unknown }
@@ -4923,6 +5457,9 @@ export interface BehaviorSwitchesRequest {
 /** protocol/C6-agentd-api/schemas/settings-changed-request.json */
 export interface SettingsChangedRequestRequest { ui_language: 'zh-Hans' | 'en' | 'ja' }
 
+/** protocol/C6-agentd-api/schemas/avatar-visibility-request.json */
+export interface AvatarVisibilityRequestRequest { visible: boolean; reason?: string | null }
+
 /** protocol/C6-agentd-api/schemas/character-state-switch.json */
 export interface CharacterStateSwitchRequest { affects_behavior: boolean }
 
@@ -4938,11 +5475,158 @@ export interface ConversationUpdateRequestRequest { expected_version: number; ti
 /** protocol/C6-agentd-api/schemas/session-update-request.json */
 export interface SessionUpdateRequestRequest { expected_version: number; title?: string; pinned?: boolean; archived?: boolean }
 
+/** protocol/C6-agentd-api/schemas/character-runtime-request.json */
+export interface CharacterRuntimeRequestRequest {
+  backend?: 'codex' | 'pi' | 'acp' | 'claude';
+  runtime_source?: 'bundled' | 'local';
+  executable?: string | null;
+  auth_source?: 'existing_login' | 'api_key' | 'product_login' | 'local_no_auth';
+  provider?: string;
+  model?: string;
+  effort?: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  max_budget_usd?: number;
+  scope_id?: string | null;
+  interactive_tools?: boolean;
+  history_retention?: 'keep' | '7d' | '30d';
+  web_access?: 'off' | 'search' | 'search_and_fetch';
+  routes?: {
+    chat?: {
+      backend: 'codex' | 'pi' | 'acp' | 'claude';
+      acp_agent: string | null;
+      model: string | null;
+      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+    };
+    background?: {
+      backend: 'codex' | 'pi' | 'acp' | 'claude';
+      acp_agent: string | null;
+      model: string | null;
+      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+    };
+    judge?: {
+      backend: 'codex' | 'pi' | 'acp' | 'claude';
+      acp_agent: string | null;
+      model: string | null;
+      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+    };
+    understand?: {
+      backend: 'codex' | 'pi' | 'acp' | 'claude';
+      acp_agent: string | null;
+      model: string | null;
+      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+    };
+    memory?: {
+      backend: 'codex' | 'pi' | 'acp' | 'claude';
+      acp_agent: string | null;
+      model: string | null;
+      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+    };
+    computer?: {
+      backend: 'codex' | 'pi' | 'acp' | 'claude';
+      acp_agent: string | null;
+      model: string | null;
+      effort: null | 'inherit' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+    };
+  };
+  acp_agent?: string | null;
+  acp_launcher?: 'local' | 'npx' | 'uvx';
+  workspace_dir?: string | null;
+  reply_language?: 'auto' | 'zh-Hans' | 'en' | 'ja' | 'harness';
+  pi_tool_approval?: boolean;
+  daily_budget_usd?: number | null;
+  daily_token_cap?: number | null;
+  unpriced_usd_per_mtok?: { input: number; output: number };
+}
+
 /** protocol/C6-agentd-api/schemas/agent-web-search-request.json */
 export interface AgentWebSearchRequestRequest { provider?: 'brave' | 'tavily' | 'searxng' | 'exa' | null; url?: string | null; key?: string }
 
+/** protocol/C6-agentd-api/schemas/character-voice-request.json */
+export interface CharacterVoiceRequestRequest {
+  tuning: {
+    profile: string | null;
+    postprocess: 'fix' | 'none' | null;
+    reference_id: string | null;
+    temperature: number | null;
+    top_k: number | null;
+    sample_steps: number | null;
+    cfg_rate: number | null;
+    loudness_db: number | null;
+  };
+  gsv_api?: {
+    gpt_weights: string;
+    sovits_weights: string;
+    ref_audio_path: string;
+    prompt_text: string;
+    prompt_lang: 'zh' | 'ja';
+  } | null;
+  openai_speech?: { model: string; voice: string } | null;
+}
+
+/** protocol/C6-agentd-api/schemas/character-voice-breeze-request.json */
+export interface CharacterVoiceBreezeRequestRequest {
+  tuning: {
+    reference_id: string | null;
+    emotion_strength: number | null;
+    temperature: number | null;
+    top_k: number | null;
+    seed: number | null;
+    instructions: {
+      zh?: {
+        afraid?: string;
+        angry?: string;
+        confident?: string;
+        disdain?: string;
+        happy?: string;
+        hurt?: string;
+        puzzled?: string;
+        sad?: string;
+        serious?: string;
+        shy?: string;
+        sleepy?: string;
+        sulky?: string;
+        surprised?: string;
+        worried?: string;
+      };
+      en?: {
+        afraid?: string;
+        angry?: string;
+        confident?: string;
+        disdain?: string;
+        happy?: string;
+        hurt?: string;
+        puzzled?: string;
+        sad?: string;
+        serious?: string;
+        shy?: string;
+        sleepy?: string;
+        sulky?: string;
+        surprised?: string;
+        worried?: string;
+      };
+    } | null;
+  };
+}
+
+/** protocol/C6-agentd-api/schemas/character-binding-request.json */
+export interface CharacterBindingRequestRequest {
+  motion?: { driver: 'game' | 'generated' } | null;
+  persona?: {
+    overrides: {
+      user_title?: string;
+      identity?: string;
+      personality?: string;
+      relationship?: string;
+      tone_rules?: string[];
+      catchphrases?: Array<{ phrase: string; when: string }>;
+    };
+  } | null;
+}
+
 /** protocol/C6-agentd-api/schemas/memory-fact-patch-request.json */
 export interface MemoryFactPatchRequestRequest { text: string; expected_version: number }
+
+/** protocol/C6-agentd-api/schemas/character-state-reset-request.json */
+export interface CharacterStateResetRequestRequest { character_id: string }
 
 /** The body type of each route with a request schema. */
 export interface AgentdRequests {
@@ -4973,12 +5657,21 @@ export interface AgentdRequests {
   'POST /say': SayRequestRequest;
   'POST /say/look/preview': LookPreviewRequestRequest;
   'POST /say/look': LookRequestRequest;
+  'POST /speech/cancel': SpeechCancelRequestRequest;
+  'POST /speech/playback': SpeechPlaybackRequestRequest;
+  'POST /voice/base/import': VoiceBaseImportRequestRequest;
+  'POST /voice/models/download': VoiceModelRequestRequest;
+  'POST /voice/models/import': VoiceModelsImportRequestRequest;
+  'POST /voice/models/activate': VoiceModelRequestRequest;
   'POST /components/install': ComponentsInstallRequestRequest;
   'POST /components/remove': ComponentsRemoveRequestRequest;
   'POST /play/blackjack/act': PlayBlackjackActRequestRequest;
   'POST /play/blackjack/shop': PlayBlackjackShopRequestRequest;
   'POST /voice/test': VoiceTestRequest;
+  'POST /characters/:character_id/voice/references': VoiceReferenceRequestRequest;
+  'POST /voice/token': VoiceTokenRequestRequest;
   'POST /turn/cancel': TurnCancelRequestRequest;
+  'POST /character': CharacterRequestRequest;
   'POST /user/coarse': UserCoarseRequestRequest;
   'POST /context/attention': ContextAttentionRequestRequest;
   'POST /context/events': ContextEventsRequestRequest;
@@ -4994,6 +5687,7 @@ export interface AgentdRequests {
   'POST /sessions': SessionStartRequestRequest;
   'POST /context/text': ContextTextRequestRequest;
   'POST /context/image': ContextImageRequestRequest;
+  'POST /look': EmptyRequestRequest;
   'POST /trace/events': TraceEventsRequestRequest;
   'POST /memory/facts': MemoryFactsRequestRequest;
   'POST /feedback': FeedbackRequestRequest;
@@ -5007,6 +5701,7 @@ export interface AgentdRequests {
   'POST /behavior/body_action': BehaviorBodyActionRequestRequest;
   'POST /behavior/window_scene': BehaviorWindowSceneRequestRequest;
   'POST /behavior/user_play': BehaviorUserPlayRequest;
+  'POST /avatar/looks/receipts': AvatarLooksReceiptsRequestRequest;
   'POST /play/blackjack/receipts': PlayBlackjackReceiptsRequestRequest;
   'POST /motions/generate': MotionsGenerateRequestRequest;
   'POST /motions/try': MotionsTryRequestRequest;
@@ -5015,6 +5710,7 @@ export interface AgentdRequests {
   'POST /interaction/tap': TapRequestRequest;
   'POST /interaction/gift': GiftRequestRequest;
   'POST /interaction/record': InteractionRecordRequest;
+  'POST /character/greeting': EmptyRequestRequest;
   'POST /model/settings': ModelSettingsRequestRequest;
   'POST /model/catalog': ModelRequestRequest;
   'POST /model/test': ModelRequestRequest;
@@ -5022,6 +5718,9 @@ export interface AgentdRequests {
   'POST /model/chatgpt/cancel': ModelRequestRequest;
   'POST /model/chatgpt/select': ModelChatgptRequestRequest;
   'POST /model/chatgpt/logout': ModelChatgptRequestRequest;
+  'POST /character/prepare': CharacterRequestRequest;
+  'POST /character/commit': CharacterSwitchRequestRequest;
+  'POST /character/abort': CharacterSwitchRequestRequest;
   'POST /approvals/:request_id/decision': ApprovalDecisionRequestRequest;
   'POST /memory/facts/:fact_id/confirm': MemoryFactVersionRequestRequest;
   'POST /memory/facts/:fact_id/reject': MemoryFactVersionRequestRequest;
@@ -5036,6 +5735,9 @@ export interface AgentdRequests {
   'POST /tasks/:task_id/continue': CharacterTaskRequestRequest;
   'POST /tasks/:task_id/cancel': CharacterTaskRequestRequest;
   'POST /agent/runs/:run_id/cancel': AgentRunCancelRequestRequest;
+  'POST /character/acp/install': CharacterAcpInstallRequestRequest;
+  'POST /character/login/start': CharacterLoginStartRequestRequest;
+  'POST /character/login/logout': EmptyRequestRequest;
   'POST /agent/interactions/:interaction_id/answer': AgentInteractionRequestRequest;
   'POST /agent/interactions/:interaction_id/dismiss': AgentInteractionRequestRequest;
   'POST /agent/interactions/:interaction_id/continue': AgentInteractionRequestRequest;
@@ -5059,12 +5761,18 @@ export interface AgentdRequests {
   'PUT /behavior/motion_prefs': BehaviorMotionPrefsRequestRequest;
   'PUT /behavior/switches': BehaviorSwitchesRequest;
   'POST /settings/changed': SettingsChangedRequestRequest;
+  'PUT /avatar/visibility': AvatarVisibilityRequestRequest;
   'PUT /character/state/switch': CharacterStateSwitchRequest;
   'PUT /memory/paused': MemoryPausedRequest;
   'PUT /memory/facts/:fact_id/locked': MemoryFactMarkRequestRequest;
   'PUT /memory/facts/:fact_id/quiet': MemoryFactMarkRequestRequest;
   'PUT /conversations/:conversation_id': ConversationUpdateRequestRequest;
   'PUT /sessions/:session_id': SessionUpdateRequestRequest;
+  'PUT /character/runtime': CharacterRuntimeRequestRequest;
   'PUT /agent/web-search': AgentWebSearchRequestRequest;
+  'PUT /characters/:character_id/voice': CharacterVoiceRequestRequest;
+  'PUT /characters/:character_id/voice/breeze': CharacterVoiceBreezeRequestRequest;
+  'PUT /characters/:character_id/binding': CharacterBindingRequestRequest;
   'PATCH /memory/facts/:fact_id': MemoryFactPatchRequestRequest;
+  'DELETE /character/state': CharacterStateResetRequestRequest;
 }

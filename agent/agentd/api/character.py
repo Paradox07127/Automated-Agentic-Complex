@@ -127,10 +127,8 @@ def _scene_ok(scene):
 
 class CharacterMixin:
     def _character(self, body):
-        cid = body.get("id") if isinstance(body, dict) else None
+        cid = body["id"]
         try:
-            if not isinstance(cid, str):
-                raise ValueError(cid)
             changed = self.server.set_character(cid)
         except ValueError:
             return self.json(400, {"error": "unknown_character"})
@@ -142,14 +140,9 @@ class CharacterMixin:
         """POST /character/prepare {id}, /character/commit and /character/abort {switch_id}."""
         path = urlparse(self.path).path
         if path == "/character/prepare":
-            cid = body.get("id") if isinstance(body, dict) else None
-            if not isinstance(cid, str):
-                return self.json(400, {"error": "unknown_character"})
-            return self.json(*self.server.prepare_switch(cid))
-        switch_id = body.get("switch_id") if isinstance(body, dict) else None
-        switch_id = switch_id if isinstance(switch_id, str) else None  # anything else is an unknown switch
+            return self.json(*self.server.prepare_switch(body["id"]))
         step = self.server.commit_switch if path == "/character/commit" else self.server.abort_switch
-        return self.json(*step(switch_id))
+        return self.json(*step(body["switch_id"]))
 
     def _character_state_history(self):
         query = parse_qs(urlparse(self.path).query)
@@ -169,10 +162,9 @@ class CharacterMixin:
 
     def _avatar_put(self):
         """PUT /avatar/visibility {visible, reason}:Companion's word on whether the character is shown."""
-        body = self.body_or_none()
-        visible, reason = (body.get("visible"), body.get("reason")) if isinstance(body, dict) else (None, None)
-        if not isinstance(visible, bool) or not (reason is None or isinstance(reason, str)
-                                                 and len(reason.encode()) <= 64):
+        body = self.body()
+        visible, reason = body["visible"], body.get("reason")
+        if reason is not None and len(reason.encode()) > 64:
             return self.json(400, {"error": "invalid_payload"})
         self.json(200, self.server.set_avatar(visible, reason))
 

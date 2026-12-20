@@ -1,0 +1,62 @@
+{
+  "type": "object",
+  "properties": {
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "fields",
+    "records"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "fields": [
+        {
+          "key": "race",
+          "label": "种族",
+          "value": "黎博利"
+        }
+      ],
+      "records": [
+        "档案一"
+      ]
+    }
+  ]
+}

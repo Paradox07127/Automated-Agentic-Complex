@@ -660,9 +660,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(*self.server.forget_character_state(cid))
 
     def _character_state_delete(self):
-        body = self.body_or_none()
-        expected = body.get("character_id") if isinstance(body, dict) else None
-        if not isinstance(expected, str) or not expected:
+        expected = self.body()["character_id"]
+        if not expected:
             return self.json(400, {"error": "invalid_character_id"})
         status, reply = self.server.reset_character_state(expected)
         return self.json(status, reply)

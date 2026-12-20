@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "method_id": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {}
+  ]
+}

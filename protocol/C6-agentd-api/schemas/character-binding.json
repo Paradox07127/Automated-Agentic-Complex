@@ -1,0 +1,211 @@
+{
+  "type": "object",
+  "properties": {
+    "character_id": {
+      "type": "string"
+    },
+    "revision": {
+      "type": "integer"
+    },
+    "voice": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string"
+            },
+            "voice_id": {
+              "type": "string"
+            },
+            "language": {
+              "type": "string"
+            },
+            "source": {
+              "enum": [
+                "user",
+                "package"
+              ]
+            },
+            "package": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "provider",
+            "voice_id",
+            "language",
+            "source"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "motion": {
+      "type": "object",
+      "properties": {
+        "driver": {
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "global",
+            "user"
+          ]
+        }
+      },
+      "required": [
+        "driver",
+        "source"
+      ]
+    },
+    "persona": {
+      "type": "object",
+      "properties": {
+        "overrides": {
+          "type": "object",
+          "properties": {
+            "user_title": {
+              "type": "string"
+            },
+            "identity": {
+              "type": "string"
+            },
+            "personality": {
+              "type": "string"
+            },
+            "relationship": {
+              "type": "string"
+            },
+            "tone_rules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "catchphrases": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "phrase": {
+                    "type": "string"
+                  },
+                  "when": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "phrase",
+                  "when"
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "source": {
+          "enum": [
+            "package",
+            "user"
+          ]
+        },
+        "defaults": {
+          "type": "object",
+          "properties": {
+            "user_title": {
+              "type": "string"
+            },
+            "identity": {
+              "type": "string"
+            },
+            "personality": {
+              "type": "string"
+            },
+            "relationship": {
+              "type": "string"
+            },
+            "tone_rules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "catchphrases": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "phrase": {
+                    "type": "string"
+                  },
+                  "when": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "phrase",
+                  "when"
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "overrides",
+        "source",
+        "defaults"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "character_id",
+    "revision",
+    "voice",
+    "motion",
+    "persona"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "character_id": "aster",
+      "revision": 0,
+      "voice": {
+        "provider": "gsv_remote",
+        "voice_id": "voice_a",
+        "language": "zh",
+        "source": "package",
+        "package": "aster"
+      },
+      "motion": {
+        "driver": "game",
+        "source": "global"
+      },
+      "persona": {
+        "overrides": {},
+        "source": "package",
+        "defaults": {
+          "user_title": "管理员",
+          "identity": "你是示例甲，agentd 测试用的占位角色，只在这台 Mac 上用文字和用户交谈。",
+          "personality": "平实、简洁。先听清要求再回答，拿不准就直说。",
+          "relationship": "你和用户是合作关系。称呼用户为「你」，自称「我」。",
+          "tone_rules": [
+            "一段回复一到三句，第一句先说结论。",
+            "语气平实，不用颜文字。"
+          ],
+          "catchphrases": [
+            {
+              "phrase": "好的",
+              "when": "接下任务时。"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

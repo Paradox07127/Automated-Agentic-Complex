@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "visible": {
+      "type": "boolean"
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "visible"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "visible": false,
+      "reason": "user_hide"
+    }
+  ]
+}

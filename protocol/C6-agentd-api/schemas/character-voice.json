@@ -1,0 +1,337 @@
+{
+  "type": "object",
+  "properties": {
+    "tuning": {
+      "type": "object",
+      "properties": {
+        "profile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "postprocess": {
+          "enum": [
+            "fix",
+            "none",
+            null
+          ]
+        },
+        "reference_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "temperature": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "top_k": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "sample_steps": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "cfg_rate": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "loudness_db": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "profile",
+        "postprocess",
+        "reference_id",
+        "temperature",
+        "top_k",
+        "sample_steps",
+        "cfg_rate",
+        "loudness_db"
+      ],
+      "additionalProperties": false
+    },
+    "language": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "service": {
+      "type": "object",
+      "properties": {
+        "profiles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "variant": {
+                "type": "string"
+              },
+              "postprocess": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "defaults": {
+                "type": "object",
+                "properties": {
+                  "temperature": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "top_k": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "sample_steps": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "cfg_rate": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "temperature",
+                  "top_k",
+                  "sample_steps",
+                  "cfg_rate"
+                ],
+                "additionalProperties": false
+              },
+              "default_reference_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "references": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "duration_s": {
+                      "type": "number"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "duration_s",
+                    "text"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "variant",
+              "postprocess",
+              "version",
+              "defaults",
+              "default_reference_id",
+              "references"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "profiles",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "gsv_api": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "gpt_weights": {
+              "type": "string"
+            },
+            "sovits_weights": {
+              "type": "string"
+            },
+            "ref_audio_path": {
+              "type": "string"
+            },
+            "prompt_text": {
+              "type": "string"
+            },
+            "prompt_lang": {
+              "enum": [
+                "zh",
+                "ja"
+              ]
+            }
+          },
+          "required": [
+            "gpt_weights",
+            "sovits_weights",
+            "ref_audio_path",
+            "prompt_text",
+            "prompt_lang"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "openai_speech": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "voice": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "model",
+            "voice"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "openai_voices": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "tuning",
+    "language",
+    "service",
+    "gsv_api",
+    "openai_speech",
+    "openai_voices"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "tuning": {
+        "profile": "turbo",
+        "postprocess": "fix",
+        "reference_id": "ref-2",
+        "temperature": 0.7,
+        "top_k": 30,
+        "sample_steps": 16,
+        "cfg_rate": 1.5,
+        "loudness_db": 2.5
+      },
+      "language": "zh",
+      "service": {
+        "profiles": [
+          {
+            "id": "",
+            "variant": "v5dev",
+            "postprocess": null,
+            "version": null,
+            "defaults": {
+              "temperature": 0.8,
+              "top_k": 50,
+              "sample_steps": null,
+              "cfg_rate": null
+            },
+            "default_reference_id": "ref-base",
+            "references": [
+              {
+                "id": "ref-base",
+                "duration_s": 3.5,
+                "text": "你好"
+              }
+            ]
+          },
+          {
+            "id": "turbo",
+            "variant": "v5turbo",
+            "postprocess": "fix",
+            "version": "20261130.1",
+            "defaults": {
+              "temperature": 0.6,
+              "top_k": 20,
+              "sample_steps": 8,
+              "cfg_rate": 0.5
+            },
+            "default_reference_id": "ref-turbo",
+            "references": [
+              {
+                "id": "ref-turbo",
+                "duration_s": 3.5,
+                "text": "你好"
+              }
+            ]
+          }
+        ],
+        "reason": null
+      },
+      "gsv_api": {
+        "gpt_weights": "voice_a.ckpt",
+        "sovits_weights": "voice_a.pth",
+        "ref_audio_path": "ref.wav",
+        "prompt_text": "你好",
+        "prompt_lang": "zh"
+      },
+      "openai_speech": null,
+      "openai_voices": []
+    }
+  ]
+}

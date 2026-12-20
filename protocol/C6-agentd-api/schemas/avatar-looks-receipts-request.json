@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "type": "string"
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "appearance": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "values": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer"
+      }
+    }
+  },
+  "required": [
+    "request_id",
+    "ok",
+    "appearance",
+    "values"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "request_id": "5f2a9c01d3e4b678",
+      "ok": true,
+      "appearance": "mod_a",
+      "values": {
+        "coat": 1
+      }
+    }
+  ]
+}

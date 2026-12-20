@@ -27,9 +27,7 @@ class VoiceRefsMixin:
 
     def _voice_references_add(self, cid, body):
         """A clip from the WAV file the user picked, with what it says; 400 with the reason the store refuses it for."""
-        if not isinstance(body, dict) or set(body) != {"path", "text", "language"} \
-                or not all(isinstance(body[key], str) for key in body) or body["language"] not in BREEZE_LANGUAGES \
-                or not os.path.isabs(body["path"]) or not os.path.isfile(body["path"]):
+        if not os.path.isabs(body["path"]) or not os.path.isfile(body["path"]):
             return self.json(400, {"error": "invalid_payload"})
         references = self._references(cid)
         if references is None:

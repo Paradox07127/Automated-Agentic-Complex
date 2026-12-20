@@ -40,7 +40,8 @@ from support import NO_LOG, NO_SESSIONS, add_episode, deny_blacklist  # noqa: E4
 from observation.capture import CaptureManager  # noqa: E402
 from personal.rituals import Rituals  # noqa: E402
 from character.proactive import Proactive  # noqa: E402
-from route_registry import REGISTRY  # noqa: E402
+from route_registry import (CHARACTER_BINDING_PATH, CHARACTER_MOTION_GROUPS_PATH, CHARACTER_VOICE_BREEZE_PATH,  # noqa: E402
+                            CHARACTER_VOICE_PATH, CHARACTER_VOICE_REFERENCES_PATH, REGISTRY)
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
@@ -196,9 +197,30 @@ BAD_BODIES = {
     "play-blackjack-receipts-request.json": ({"request_id": "r", "seq": 1, "ok": "yes"}, "ok"),
     "plugins-install-request.json": ({"path": 1}, "path"),
     "plugin-put-request.json": ({"on": "no"}, "on"),
+    "avatar-looks-receipts-request.json": ({"request_id": "r", "ok": "yes", "appearance": None, "values": {}}, "ok"),
+    "character-request.json": ({"id": 7}, "id"),
+    "character-switch-request.json": ({}, "$"),
+    "empty-request.json": ({"padding": "x"}, "padding"),
+    "character-acp-install-request.json": ({"agent_id": "qwen-code", "global": True}, "global"),
+    "character-login-start-request.json": ({"method_id": 1}, "method_id"),
+    "voice-reference-request.json": ({"path": "/a.wav", "text": "你好", "language": "ja"}, "language"),
+    "speech-cancel-request.json": ({"reason": "stop"}, "reason"),
+    "speech-playback-request.json": ({"speech_id": "s", "state": "done", "sample": 0, "rate": 1}, "state"),
+    "voice-base-import-request.json": ({"folder": None}, "folder"),
+    "voice-model-request.json": ({"id": 1}, "id"),
+    "voice-models-import-request.json": ({}, "$"),
+    "voice-token-request.json": ({"token": "t", "service": "tts"}, "service"),
+    "avatar-visibility-request.json": ({"visible": "yes"}, "visible"),
+    "character-runtime-request.json": ({"backend": "gemini"}, "backend"),
+    "character-binding-request.json": ({"motion": {"driver": "fast"}}, "motion.driver"),
+    "character-voice-request.json": ({"tuning": {}}, "tuning"),
+    "character-voice-breeze-request.json": ({"tuning": None}, "tuning"),
+    "character-state-reset-request.json": ({"character_id": 1}, "character_id"),
 }
-# GET routes whose bodies test_c6_schemas_ip1e checks on servers seeded for them.
-SEEDED_ELSEWHERE = {"/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health"}
+# GET routes whose bodies test_c6_schemas_ip1e and test_c6_schemas_ip1d check on servers seeded for them.
+SEEDED_ELSEWHERE = {"/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",
+                    "/character/models", "/voice/base", "/voice/models", CHARACTER_BINDING_PATH, CHARACTER_VOICE_PATH,
+                    CHARACTER_VOICE_BREEZE_PATH, CHARACTER_VOICE_REFERENCES_PATH, CHARACTER_MOTION_GROUPS_PATH}
 
 
 class C6SchemaTest(unittest.TestCase):
@@ -333,7 +355,9 @@ class C6SchemaTest(unittest.TestCase):
         # /agent/tasks/:task_id names a canonical task, not the work log card /memory/tasks/:task_id names.
         canonical = {"task_id": "task:" + "a" * 32}
         self.route_params = {"/agent/tasks/:task_id": canonical, "/agent/tasks/:task_id/files": canonical,
-                             "/agent/runs/:run_id/items": {"run_id": "run-1"}}
+                             "/agent/runs/:run_id/items": {"run_id": "run-1"},
+                             "/characters/:character_id/mod-settings": {"character_id": server.character},
+                             "/characters/:character_id/profile": {"character_id": server.character}}
 
     def seed_day(self, state, lock):
         """Today's rows for the memory, episode, day and summary run routes, which read today without a date."""

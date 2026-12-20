@@ -193,7 +193,6 @@ def route(handler, method, path):
         if path in ("/character/login/start", "/character/login/cancel", "/character/login/logout") and method == "POST":
             return reply(200, controller.login(path.rsplit("/", 1)[1], body))
         if path == "/character/acp/install" and method == "POST":
-            if set(body) != {"agent_id"} or not isinstance(body["agent_id"], str): raise ValueError("invalid_payload")
             return reply(200, controller.acp_install(body["agent_id"]))
         if interaction and method == 'POST':
             ident, action = interaction.groups()

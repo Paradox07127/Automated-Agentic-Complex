@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "visible": {
+      "type": "boolean"
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "since": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "visible",
+    "reason",
+    "since"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "visible": false,
+      "reason": "user_hide",
+      "since": "2026-12-20T17:54:56.599-05:00"
+    }
+  ]
+}

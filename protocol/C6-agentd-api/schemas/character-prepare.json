@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "switch_id": {
+      "type": "string"
+    },
+    "turn_generation": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "switch_id",
+    "turn_generation"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "switch_id": "k2-6ec3aa5da3d2",
+      "turn_generation": 1
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "switch_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "switch_id"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "switch_id": "k2-3f9a0c1d2e4b"
+    }
+  ]
+}

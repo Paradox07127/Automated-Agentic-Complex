@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "properties": {
+    "ok": {
+      "type": "boolean"
+    },
+    "agent_id": {
+      "type": "string"
+    },
+    "command": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "exit": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "output_tail": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ok",
+    "agent_id",
+    "command",
+    "exit",
+    "output_tail"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "ok": true,
+      "agent_id": "qwen-code",
+      "command": [
+        "npm",
+        "install",
+        "-g",
+        "@qwen-code/qwen-code@0.28.0"
+      ],
+      "exit": 0,
+      "output_tail": "added 1 package\n"
+    }
+  ]
+}
