@@ -48,9 +48,11 @@ EVENT_KEEP = 30*86400
 TASK_KEEP = 8*3600
 # Metadata keys that make a captured (non-input) frame a different revision; layout (nodes, coverage) only replaces the stored metadata.
 IDENTITY = ('bundle_id','app','window_id','title','url_host','document_id','secure_input','incognito','source')
-# The store is vacuumed at most once per process, while the user is away, when free pages pass this share of a file this large.
+# The store is vacuumed at most once per process, while the user is away, when free space passes this share of a file
+# this large. Text expiry blanks rows in place, so most free space sits inside used pages, not in free ones.
 RECLAIM_FREE = .5
 RECLAIM_BYTES = 128<<20
+RECLAIM_CHECK = 3600  # seconds between measurements: dbstat reads every page of the file
 RECLAIMED = threading.Event()
 BATCH_CHARS = 64000
 BATCH_SOURCES = 128
@@ -177,6 +179,7 @@ class ObservationService:
         self.due = {}
         self.queued = None  # (queue key, PENDING_ROWS)
         self.stripped = (0,0)  # (at, rowid) of the last frame whose metadata the retention reduced
+        self.reclaim_checked = float('-inf')  # monotonic time reclaim() last measured the file
         self.last_attempt = -MIN_GAP  # never attempted
         self.last_signature = None
         self.phase,self.error = 'pending',None
@@ -1158,10 +1161,15 @@ class ObservationService:
     def reclaim(self):
         scene=self.server.activity()
         if RECLAIMED.is_set() or not scene or 'away' not in (scene.get('activity'),scene.get('mode')): return
+        if time.monotonic()-self.reclaim_checked<RECLAIM_CHECK: return
+        self.reclaim_checked=time.monotonic()
         with self.lock:
-            free,pages=(self.db.execute('PRAGMA '+name).fetchone()[0] for name in ('freelist_count','page_count'))
             path=path_of(self.db)
-            if not pages or free/pages<=RECLAIM_FREE or os.path.getsize(path)<=RECLAIM_BYTES: return
+            if os.path.getsize(path)<=RECLAIM_BYTES: return
+            size,free=(self.db.execute('PRAGMA '+name).fetchone()[0] for name in ('page_size','freelist_count'))
+            try: unused=self.db.execute('SELECT SUM(unused) FROM dbstat').fetchone()[0] or 0
+            except sqlite3.OperationalError: unused=0  # an SQLite built without dbstat: free pages alone
+            if (free*size+unused)/os.path.getsize(path)<=RECLAIM_FREE: return
             RECLAIMED.set()
             # Held so this connection's users wait here; other connections' writers wait on their busy timeout.
             try: compact(path)

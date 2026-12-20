@@ -107,4 +107,26 @@ class PruneTests(unittest.TestCase):
                 db.close(); expected.close()
 
 
+class ReclaimTest(unittest.TestCase):
+    def test_text_blanked_in_place_makes_the_store_vacuum_while_the_user_is_away(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            db = open_store(Path(tmp)/'store.sqlite')
+            seed(db, 0)
+            db.executemany('INSERT INTO observation_content VALUES(?,?,?,?)',
+                           [(str(i), 'x'*3000, None, NOW) for i in range(400)])
+            db.commit()
+            db.execute("UPDATE observation_content SET text=''")  # as prune does past TEXT_KEEP_S
+            db.commit()
+            observation, _ = services(db)
+            observation.server = SimpleNamespace(activity=lambda: {'activity': 'away'})
+            observation.reclaim_checked = float('-inf')
+            frames.RECLAIMED.clear()
+            with patch.object(frames, 'RECLAIM_BYTES', 0), patch.object(frames, 'compact') as compact:
+                observation.reclaim()
+            frames.RECLAIMED.clear()
+            compact.assert_called_once()
+            db.close()
+
+
 if __name__ == '__main__': unittest.main()
