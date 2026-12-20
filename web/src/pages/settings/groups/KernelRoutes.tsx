@@ -8,6 +8,7 @@ import { useSettings } from '../ctx';
 import { effortOptions, KERNEL_LABEL, modelOptions, ROUTES, routeIds, type Opt, type TableRoute } from '../fields';
 import { labelOf } from '../registry';
 import { Slab } from '../Slab';
+import { usable } from './KernelCard';
 import styles from '../groups.module.css';
 
 /** Purposes that take the main effort on 跟随主内核; the others keep their own app default. */
@@ -73,11 +74,10 @@ export function KernelRoutes({ agents, models }: { agents: AcpAgent[]; models: K
   const { t } = useTranslation('settingsGroups');
   const { model, runtime } = useSettings();
   const c = useControls();
-  if (!runtime) return null;
   // ACP agents with their own kernel are offered as that kernel.
   const kernels: Opt[] = [
     { value: '', label: t('kernelRoutes.followMain') },
-    ...runtime.runtimes.filter((r) => r.id !== 'acp' && r.available !== false).map((r) => ({ value: r.id, label: KERNEL_LABEL[r.id] ?? r.name })),
+    ...runtime!.runtimes.filter((r) => r.id !== 'acp' && usable(r)).map((r) => ({ value: r.id, label: KERNEL_LABEL[r.id] ?? r.name })),
     ...agents.filter((a) => a.source === 'local' && !a.native_backend).map((a) => ({ value: `acp:${a.id}`, label: a.name })),
   ];
   // A saved kernel that is no longer offered still shows as itself.

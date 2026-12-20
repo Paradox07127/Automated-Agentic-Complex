@@ -8,7 +8,6 @@ import i18next from '../../i18n';
 import { PLUGIN_TABLE_KEY, readPluginTable, type BuiltinPlugin } from '../../shell/pluginTable';
 import { pluginKey, usePlugins, type PluginState } from '../../shell/plugins';
 import { prerequisiteReason, unmetRequires } from '../../shell/switches';
-export { eitherText } from '../../shell/switches';
 import { useSettings } from './ctx';
 import type { PermRow } from './perms';
 import { SERVICE_NAME } from './servicesDraft';
@@ -65,12 +64,8 @@ export function featureState(plugin: PluginId, { saved, plugins, agentd, perms, 
   if (agentd === 'reading') return state('unknown', [], i18next.t('settings:feature.why.reading'));
   const unmet = unmetRequires(plugin, plugins);
   if (unmet.length) return state('missing_prerequisite', unmet, prerequisiteReason(unmet));
-  if (agentd.state === 'missing_account' && agentd.account?.source === 'screen_live') {
-    return state('missing_account', ['screen_live'], agentd.account.error === 'secret_store_unavailable'
-      ? i18next.t('settingsGroups:liveScreen.storageError') : i18next.t('settingsGroups:liveScreen.key'));
-  }
-  if (plugin === 'screen_live' && agentd.state === 'missing_account') {
-    return state('missing_account', [], agentd.account?.error === 'secret_store_unavailable'
+  if (agentd.state === 'missing_account' && (plugin === 'screen_live' || agentd.account?.source === 'screen_live')) {
+    return state('missing_account', agentd.account?.source === 'screen_live' ? ['screen_live'] : [], agentd.account?.error === 'secret_store_unavailable'
       ? i18next.t('settingsGroups:liveScreen.storageError') : i18next.t('settingsGroups:liveScreen.key'));
   }
   if (agentd.state === 'missing_account') return state('missing_account', [], codeText(agentd.account?.error) ?? i18next.t('settings:feature.why.account'));

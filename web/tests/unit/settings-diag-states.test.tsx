@@ -4,6 +4,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { DIAG_STATE_KEY } from '../../src/data/diag';
 import { createQueryClient } from '../../src/data/queryClient';
+import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { CharGroup } from '../../src/pages/settings/groups/Character';
 import { searchSettings } from '../../src/pages/settings/registry';
 import { useSettingsData } from '../../src/pages/settings/useSettingsData';
@@ -48,7 +49,9 @@ describe('点击角色 row', () => {
     window.agenticComplex = fake;
     render(
       <QueryClientProvider client={client()}>
-        <CharGroup tab="behavior" />
+        <SettingsCtx.Provider value={{ item: null } as unknown as SettingsCtxValue}>
+          <CharGroup tab="behavior" />
+        </SettingsCtx.Provider>
       </QueryClientProvider>,
     );
     const seg = await screen.findByRole('radiogroup', { name: '点击角色' });

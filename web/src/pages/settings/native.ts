@@ -14,8 +14,7 @@ export interface Native {
 
 /** Schema and saved values; rejects when config.json cannot be read. */
 export async function loadNative(bridge: AgenticComplexBridge): Promise<Native> {
-  const schema = await bridge.settings.schema();
-  const snap = await bridge.settings.read();
+  const [schema, snap] = await Promise.all([bridge.settings.schema(), bridge.settings.read()]);
   return { rows: Object.fromEntries(schema.map((r) => [r.id, r])), saved: snap.saved, statuses: snap.statuses };
 }
 

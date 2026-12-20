@@ -417,7 +417,7 @@ describe('角色回复用的语言', () => {
 
 describe('外部语音服务', () => {
   it('stores the token once and tests without sending it again', async () => {
-    render(<Harness d={d}><TtsSecretRows pending={false} /></Harness>);
+    render(<Harness d={d}><TtsSecretRows pending={false} waiting={false} service="tts" /></Harness>);
     const token = screen.getByLabelText('令牌', { selector: 'input' }) as HTMLInputElement;
     expect(token.type).toBe('password');
     expect(token.value).toBe('');

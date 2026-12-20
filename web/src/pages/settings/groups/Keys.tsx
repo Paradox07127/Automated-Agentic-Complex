@@ -45,10 +45,6 @@ const PAGE_KEYS = [
   ['settings', 'settings', '⌘,'],
 ] as const;
 
-/** PAGE_KEYS with each page's name in the display language. */
-export const pageKeys = (): Array<[id: string, title: string, key: string]> =>
-  PAGE_KEYS.map(([id, name, key]) => [id, i18next.t(`common:nav.${name}`), key]);
-
 /** A combo as key caps: each modifier its own cap, the key after them one cap; Windows text splits on +. */
 export function capsOf(text: string): string[] {
   if (text.includes('+')) return text.split('+').map((k) => k.trim()).filter(Boolean);
@@ -154,7 +150,7 @@ export function KeysGroup() {
   const rec = useHotkeyRecorder();
   const noHotkeys = !caps.hotkeys;
   const fixed: Array<[id: string, title: string, key: string]> = [
-    ...pageKeys().map(([id, title, key]): [string, string, string] => [`hk_page_${id}`, title, key]),
+    ...PAGE_KEYS.map(([id, name, key]): [string, string, string] => [`hk_page_${id}`, i18next.t(`common:nav.${name}`), key]),
     ['hk_cmdk', labelOf('hk_cmdk'), '⌘K'],
     // ⌘N opens the tasks page's editor; the row shows while personal_agent is on.
     ['hk_new', t('common:actions.assignTask'), '⌘N'],

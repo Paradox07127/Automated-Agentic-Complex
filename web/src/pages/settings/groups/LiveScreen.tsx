@@ -13,6 +13,8 @@ import { KeyEditor } from './ApiKey';
 
 const keyQuery = ['settings', 'live-key'] as const;
 
+const phaseOf = (s: LiveState) => (s.phase === 'starting' ? 'starting' : s.on ? (s.receiving ? 'watching' : 'waiting') : 'idle');
+
 export function LiveScreen() {
   const { t } = useTranslation('settingsGroups');
   const { agentdOff, ro, native, model } = useSettings();
@@ -48,7 +50,7 @@ export function LiveScreen() {
     const at = generation.current;
     const apply = (s: LiveState) => {
       if (!alive) return;
-      setPhase(s.phase === 'starting' ? 'starting' : s.on ? (s.receiving ? 'watching' : 'waiting') : 'idle');
+      setPhase(phaseOf(s));
       if (s.on) {
         if (s.fps) setFps(String(s.fps));
         setFormat(s.video ? 'video' : 'image');
@@ -119,13 +121,18 @@ export function LiveScreen() {
         // The host's start, as her wheel's: its first-start notice and grant checks, on the saved scope; it tells why it did not start.
         await getBridge().desktop.action('collaborate', JSON.stringify({ fps: Number(fps), video: format === 'video' }));
         const s = await liveState();
-        if (at === generation.current) setPhase(s.phase === 'starting' ? 'starting' : s.on ? (s.receiving ? 'watching' : 'waiting') : 'idle');
+        if (at === generation.current) setPhase(phaseOf(s));
       }
     } catch (e) {
       if (at !== generation.current) return;
       setError(e instanceof AgentdCallError ? e.code : 'connection_failed');
       setPhase(active ? 'waiting' : 'idle');
     }
+  };
+
+  const write = (id: string) => async (value: string) => {
+    setWriting(true);
+    try { await model.set(id, value); } finally { setWriting(false); }
   };
 
   const needsKey = !saved || editing;
@@ -151,18 +158,12 @@ export function LiveScreen() {
       <SRow data-keep-description id="liveModel" indent title={labelOf('liveModel')} desc={t('liveScreen.modelDesc')} tip={t('liveScreen.modelTip')}
         control={<GameSeg label={labelOf('liveModel')} value={selected}
           options={native?.rows.liveModel?.options ?? []} disabled={active || ro || testing || writing || !enabled || !native}
-          onChange={async value => {
-            setWriting(true);
-            try { await model.set('liveModel', value); } finally { setWriting(false); }
-          }} />} />
+          onChange={write('liveModel')} />} />
       <SRow data-keep-description id="liveAppearance" indent title={labelOf('liveAppearance')}
         desc={t('liveScreen.appearanceDesc')} tip={t('liveScreen.appearanceTip')}
         control={<GameSeg label={labelOf('liveAppearance')} value={appearance}
           options={native?.rows.liveAppearance?.options ?? []} disabled={active || ro || writing || !enabled || !native}
-          onChange={async value => {
-            setWriting(true);
-            try { await model.set('liveAppearance', value); } finally { setWriting(false); }
-          }} />} />
+          onChange={write('liveAppearance')} />} />
       <SRow data-keep-description id="live-test" indent title={t('liveScreen.connection')}
         desc={testing ? t('liveScreen.testing') : tested && !needsKey ? t('liveScreen.tested') : t('liveScreen.testDesc')}
         descTone={tested && !needsKey ? 'ok' : undefined}
@@ -171,10 +172,7 @@ export function LiveScreen() {
       <SRow data-keep-description id="liveScope" indent title={labelOf('liveScope')} desc={t('liveScreen.scopeDesc')}
         control={<GameSeg label={labelOf('liveScope')} value={scope}
           options={native?.rows.liveScope?.options ?? []} disabled={ro || writing || !enabled || !native}
-          onChange={async value => {
-            setWriting(true);
-            try { await model.set('liveScope', value); } finally { setWriting(false); }
-          }} />} />
+          onChange={write('liveScope')} />} />
       <SRow data-keep-description id="live-transfer" indent title={t('liveScreen.transfer')} desc={t('liveScreen.transferDesc')}
         control={<GameSeg label={t('liveScreen.transfer')} value={format}
           options={[{ value: 'image', label: t('liveScreen.images') }, { value: 'video', label: t('liveScreen.video') }]}

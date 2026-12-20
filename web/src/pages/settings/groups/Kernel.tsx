@@ -12,6 +12,7 @@ import { failure } from '../api';
 import { useControls } from '../controls';
 import { SettingsCtx, useSettings } from '../ctx';
 import { acctOptions, effortOptions, modelOptions, providerOptions, ROUTES, routeIds, RUNSRC, RUNTIME_EFFORT, type ProviderProfile } from '../fields';
+import { selectedKernel } from '../flip';
 import { labelOf, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
@@ -23,16 +24,13 @@ import { breakLabel, KernelCard, readyOf, usable } from './KernelCard';
 import { KernelLoginRow } from './KernelLogin';
 import { KernelPi, WorkspaceRow } from './KernelPi';
 import { KernelRoutes, useKernelModels, type KernelModels } from './KernelRoutes';
-import { engineStop, KernelSteps, providerName, signInWord, stepDrafted, StepFold, stepOfRow, StepsCtx, stepStates, useChainFix, type StepCell, type StepId } from './KernelSteps';
+import { capOf, engineStop, KernelSteps, OTHERS, providerName, signInWord, stepDrafted, stepRow, StepFold, stepOfRow, StepsCtx, stepStates, useChainFix, type StepCell, type StepId } from './KernelSteps';
 import { PiSections } from './Model';
 import { ServiceCards, useServices } from './ServicesData';
 import { RowSource } from '../RowSource';
 import { AgentActSection } from './WebAccess';
 import band from '../band.module.css';
 import styles from '../groups.module.css';
-
-export const LIGHT = 'plugins.light_ai';
-export const OTHERS = 'plugins.harness_bridge';
 
 /**
  * AI 引擎: the steps bar (① who answers, ② account, ③ model, today's spending), then a section per step holding only what the picked
@@ -45,7 +43,7 @@ export function KernelGroup() {
   const plugins = usePlugins();
   const shown = useRowShown();
   const acp = useAcpAgents(agentdOff, plugins.harness_bridge || model.value(OTHERS) === true);
-  const selected = String(model.value('kernel') ?? runtime?.selected ?? 'pi');
+  const selected = selectedKernel(model, runtime);
   const pi = selected === 'pi';
   // A gated pick drafts harness_bridge on.
   const on = !kernelOff(pi, (id) => plugins[id] || (id === 'harness_bridge' && model.value(OTHERS) === true));
@@ -161,7 +159,7 @@ function EngineSteps({ acp, models: kernelModels, children }: { acp: AcpState; m
   }
   const selected = String(model.value('kernel'));
   const acpOwn = selected === 'acp' && model.value('acpAgent') !== 'deepseek-harness';
-  const anchor = (s: StepId) => (s === 'who' ? 'kcur' : s === 'account' ? (selected === 'pi' ? 'svc' : acpOwn ? 'kernelLogin' : 'acct') : selected === 'pi' ? 'chatModel' : 'mainModel');
+  const anchor = (s: StepId) => (s === 'account' && selected !== 'pi' && acpOwn ? 'kernelLogin' : stepRow(s, selected === 'pi'));
   const steps = {
     open: (s: StepId) => toggled[s] ?? (states[s] === 'stop' || stepDrafted(s, model.draft)),
     summary: (s: StepId) => cells.find((c) => c.id === s)!.value,
@@ -379,7 +377,7 @@ function CapsSection() {
   const { model, diag } = useSettings();
   const rate = t('kernel.perMillion');
   const used = diag.usage;
-  const cap = (id: string) => (typeof model.vals[id] === 'number' ? (model.vals[id] as number) : null);
+  const cap = (id: string) => capOf(model.vals, id);
   return (
     <SetSection title={t('engineSteps.costSection')}>
       <SetRow

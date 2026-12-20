@@ -567,7 +567,7 @@ describe('groups follow live state and the agentd-off lock', () => {
       render(
         <SettingsHost native={native}>
           <AboutGroup />
-          <MotionTokenRow pending={false} />
+          <MotionTokenRow pending={false} configured />
         </SettingsHost>,
       );
       expect(await screen.findByRole('button', { name: '重启后台服务' })).toBeTruthy();

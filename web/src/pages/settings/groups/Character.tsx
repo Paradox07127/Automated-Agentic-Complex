@@ -1,5 +1,5 @@
 import { QUALITY_ROWS, qualityPreset } from '../../../../../protocol/settings/quality.mts';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SettingValue } from '../../../bridge';
 import { RUNTIME_DOWN, useHostCharacter } from '../../../features/character/useHostCharacter';
@@ -12,7 +12,7 @@ import type { CharTab } from '../../character/sections';
 import { isChanged, SettingRows, tabRows } from '../../character/SettingRows';
 import { readFail, saveSettings, useCharSettings } from '../../character/settings';
 import { useLook } from '../../character/useLook';
-import { SettingsCtx } from '../ctx';
+import { useSettings } from '../ctx';
 import { rowOf } from '../registry';
 import { SettleSlider } from '../SettleSlider';
 import styles from './Character.module.css';
@@ -69,9 +69,7 @@ export function RenderGroup() {
 export function CharGroup({ tab }: { tab: CharTab }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { q, merge } = useCharSettings();
-  const page = useContext(SettingsCtx);
-  const item = page?.item ?? null;
-  const setPageReset = page?.setPageReset;
+  const { item, setPageReset } = useSettings();
   const avatar = getBridge().capabilities.avatar;
   const host = useHostCharacter(avatar);
   const offline = host.avatar != null && RUNTIME_DOWN.has(host.avatar.state);

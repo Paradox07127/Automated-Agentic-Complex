@@ -8,19 +8,30 @@ import { useSettings } from '../ctx';
 import { SERVICE_NAME } from '../servicesDraft';
 import { SetRow } from '../SetRow';
 
-/** POST /voice/test `reason` → what the test row says. */
-export function voiceTestFailure(reason: string | null): string {
-  const status = /^http_(\d+)$/.exec(reason ?? '')?.[1];
+/** A service test's `reason` → what its test row says; `own` names the reasons only that service gives, null for the rest. */
+export function testFailure(reason: string | null | undefined, own: (reason: string) => string | null): string {
   if (reason === 'http_401') return i18next.t('settingsGroups:shared.testFail.badToken');
+  const mine = reason ? own(reason) : null;
+  if (mine) return mine;
+  const status = /^http_(\d+)$/.exec(reason ?? '')?.[1];
   if (status) return i18next.t('settingsGroups:shared.testFail.httpStatus', { status });
   if (reason === 'unreachable' || reason === 'timeout') return i18next.t(`settingsGroups:shared.testFail.${reason}`);
-  if (reason === 'invalid_url' || reason === 'bad_stream' || reason === 'no_voice') return i18next.t(`settingsGroups:voiceTest.${reason}`);
   return i18next.t('settingsGroups:shared.testFail.other');
+}
+
+const VOICE_FAIL = ['invalid_url', 'bad_stream', 'no_voice'] as const;
+
+/** POST /voice/test `reason` → what the test row says. */
+export function voiceTestFailure(reason: string | null): string {
+  return testFailure(reason, (r) => {
+    const known = VOICE_FAIL.find((x) => x === r);
+    return known ? i18next.t(`settingsGroups:voiceTest.${known}`) : null;
+  });
 }
 
 /** 测试连接 of the voice provider in use, with `token` when one is on screen. `pending`: the card has a
  *  draft, so the running address is not the one shown; `waiting`: the interface shown runs only after a backend restart. */
-function VoiceTestRow({ token, pending = false, waiting = false }: { token: string; pending?: boolean; waiting?: boolean }) {
+function VoiceTestRow({ token, pending, waiting }: { token: string; pending: boolean; waiting: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const { agentdOff, diag } = useSettings();
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
@@ -63,7 +74,7 @@ function VoiceTestRow({ token, pending = false, waiting = false }: { token: stri
  * A voice interface's token (the OpenAI one's API Key) and test: the token goes to agentd and is never read back; the test may
  * try the one on screen. Both act on the running address, so they wait while the card has a draft.
  */
-export function TtsSecretRows({ pending, waiting = false, service = 'tts' }: { pending: boolean; waiting?: boolean; service?: 'tts' | 'tts_api' | 'tts_openai' | 'tts_breeze' }) {
+export function TtsSecretRows({ pending, waiting, service }: { pending: boolean; waiting: boolean; service: 'tts' | 'tts_api' | 'tts_openai' | 'tts_breeze' }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff, diag, reload } = useSettings();
   const [token, setToken] = useState('');

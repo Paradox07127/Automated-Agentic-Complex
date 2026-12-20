@@ -10,10 +10,8 @@ import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles
 import type { Native } from './native';
 import { loadPendingRestart, type Pending, savePendingRestart } from './pendingRestart';
 import { DELETE_WHAT, DRAFT_SECTION, labelOf } from './registry';
-import { applyService, serviceOf, tokenCleared, type ServiceDraft, type ServiceRejected } from './servicesDraft';
+import { applyService, serviceOf, type ServiceDraft, type ServiceRejected } from './servicesDraft';
 import type { WireModelSettings } from './wire';
-
-export type { Vals };
 
 /** One confirm dialog; danger ones open with focus on cancel. */
 export interface ConfirmSpec {
@@ -332,7 +330,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
             const { [row]: _sent, ...rest } = d;
             return rest;
           });
-          if (r.tokenCleared) note = { message: tokenCleared(), severity: 'warning', persistent: true };
+          if (r.tokenCleared) note = { message: i18next.t('settings:services.tokenCleared'), severity: 'warning', persistent: true };
           continue;
         }
         left += 1;

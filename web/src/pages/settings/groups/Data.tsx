@@ -47,7 +47,7 @@ const RANGES: Range[] = ['15m', '1h', 'today'];
 /** Groups 恢复默认 resets; the kernel and model rows, the login item and the character page stay. */
 const RESET_GROUPS = ['speak', 'keys', 'privacy', 'plugins', 'display'];
 
-const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0);
+const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
 
 /** 屏幕感知's records: forget the last span of observations, or clear the whole activity record (each confirmed on the white card; through agentd). */
 export function ForgetRows() {

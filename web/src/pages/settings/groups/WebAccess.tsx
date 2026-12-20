@@ -25,7 +25,7 @@ const PROVIDERS = [
 ];
 
 /** 联网's rows: how far she may go online; the search service only when the kernel has no search of its own. */
-export function WebAccessSection() {
+function WebAccessSection() {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { runtime, ro, model, agentdOff } = useSettings();
   const c = useControls();
@@ -44,10 +44,11 @@ export function WebAccessSection() {
       ),
     [],
   );
+  const needsService = web?.mode !== 'off' && web?.search_via === 'agentd';
   // Read again each time the backend comes back.
   useEffect(() => {
-    if (!agentdOff) read();
-  }, [agentdOff, read]);
+    if (!agentdOff && needsService) read();
+  }, [agentdOff, needsService, read]);
   const save = async (body: Partial<{ provider: string | null; url: string; key: string }>) => {
     setSaving(true);
     try {
@@ -68,7 +69,6 @@ export function WebAccessSection() {
   const desc = !web || web.mode === 'off' ? i18next.t('settings:rowDesc.webAccess')
     : web.backend_required ? t('webAccess.noSearch')
     : [searchVia && t('webAccess.searchVia', { via: searchVia }), web.fetch_via && t('webAccess.fetchVia', { via: web.fetch_via === 'kernel' ? t('webAccess.viaKernel') : t('webAccess.builtIn') })].filter(Boolean).join(' │ ');
-  const needsService = web?.mode !== 'off' && web?.search_via === 'agentd';
   const removeKey = () =>
     model.ask({
       title: t('apiKey.removeTitle', { name: PROVIDERS.find((o) => o.value === backend?.provider)?.label ?? backend?.provider ?? '' }),

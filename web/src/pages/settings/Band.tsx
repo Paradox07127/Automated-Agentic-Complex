@@ -8,10 +8,10 @@ import { Btn, Fold, InfoTip, Pill, StatusTag } from '../../ui';
 import { navigate } from '../../shell/nav';
 import type { PluginId } from '../../shell/plugins';
 import { pluginKey, usePlugins } from '../../shell/plugins';
-import { PLUGIN_OPEN, pluginBlock, unmetRequires } from '../../shell/switches';
+import { eitherText, PLUGIN_OPEN, pluginBlock, unmetRequires } from '../../shell/switches';
 import { useControls } from './controls';
 import { useSettings } from './ctx';
-import { eitherText, FeatureCards, FeatureServices, useFeature, type Feature, type FeatureStateId } from './featureState';
+import { FeatureCards, FeatureServices, useFeature, type Feature, type FeatureStateId } from './featureState';
 import { cardOf, labelOf, REGISTRY } from './registry';
 import band from './band.module.css';
 import card from './card.module.css';
@@ -41,7 +41,7 @@ const TONE: Record<FeatureStateId, VisualStateKey> = {
 };
 
 /** The outbound kinds a finer switch narrows: left out while it is off. */
-const NARROWED_BY: Readonly<Record<string, string>> = { wintext: 'wintext', web: 'web', typing: 'typing', shot: 'shot', agent_sessions: 'agent_sessions' };
+const NARROWED: ReadonlySet<string> = new Set(['wintext', 'web', 'typing', 'shot', 'agent_sessions']);
 /** Outbound kinds the 外发总览 already names. */
 const OUTBOUND_LABEL: Readonly<Record<string, () => string>> = {
   shot: () => i18next.t('settings:outbound.shot'),
@@ -51,7 +51,7 @@ const OUTBOUND_LABEL: Readonly<Record<string, () => string>> = {
   agent_sessions: () => i18next.t('plugins:coding_sessions'),
 };
 
-export interface BandProps {
+interface BandProps {
   plugin: PluginId;
   /** The child rows' names, for the folded line while the capability is off. */
   fold?: string;
@@ -84,7 +84,7 @@ function Go({ to, title, tone = 'attention', children }: { to: string; title?: s
 export function sendsOf(plugin: PluginId, value: (id: string) => unknown): string[] {
   const p = PLUGINS.find((x) => x.id === plugin)!;
   return (p.outbound as readonly string[])
-    .filter((k) => !(k in NARROWED_BY) || value(NARROWED_BY[k]!) !== false)
+    .filter((k) => !NARROWED.has(k) || value(k) !== false)
     // Window text at 仅应用状态 sends no text.
     .filter((k) => k !== 'wintext' || value('grain') !== 'status')
     .map((k) => OUTBOUND_LABEL[k]?.() ?? i18next.t(`settings:feature.outbound.${k as 'collaboration' | 'kernel' | 'tts' | 'motion' | 'mocap'}`));

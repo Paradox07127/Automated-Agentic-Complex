@@ -15,7 +15,7 @@ export function SetSearch({ q, onQ, onEnter }: { q: string; onQ: (q: string) => 
   );
 }
 
-export interface SetNavProps {
+interface SetNavProps {
   group: GroupId;
   /** Search is showing; no group reads as selected. */
   searching: boolean;

@@ -8,7 +8,7 @@ import styles from './groups.module.css';
 const FOLD = 8;
 const FLAT = 3;
 
-export interface ChipEntry<F extends BlacklistField> {
+interface ChipEntry<F extends BlacklistField> {
   field: F;
   value: string;
 }

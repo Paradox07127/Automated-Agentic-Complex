@@ -20,27 +20,30 @@ export function useAcpAgents(agentdOff: boolean, enabled: boolean) {
   const [list, setList] = useState<AcpAgents | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [probing, setProbing] = useState(false);
+  const load = (probe = false, live = () => true) =>
+    readAcpAgents(probe).then(
+      (a) => {
+        if (!live()) return;
+        setList(a);
+        setError(null);
+      },
+      (e) => {
+        if (live()) setError(failure(e).text);
+      },
+    );
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    readAcpAgents().then(
-      (a) => live && (setList(a), setError(null)),
-      (e) => live && setError(failure(e).text),
-    );
+    load(false, () => live);
     return () => {
       live = false;
     };
   }, [agentdOff, enabled]);
   const refresh = () => {
     setProbing(true);
-    return readAcpAgents(true)
-      .then(
-        (a) => (setList(a), setError(null)),
-        (e) => setError(failure(e).text),
-      )
-      .finally(() => setProbing(false));
+    return load(true).finally(() => setProbing(false));
   };
-  const reload = () => readAcpAgents().then((a) => (setList(a), setError(null)), (e) => setError(failure(e).text));
+  const reload = () => load();
   return { list, error, probing, refresh, reload };
 }
 

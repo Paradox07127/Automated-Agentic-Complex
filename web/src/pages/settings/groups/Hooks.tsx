@@ -18,11 +18,6 @@ const noInstaller = (): Step[] => [
   { label: i18next.t('settingsGroups:hooks.steps.install'), command: '', terminal: true },
 ];
 
-/** The app's installer steps, or the disabled stand-ins. */
-function installSteps(installer: Step[]): Step[] {
-  return installer.length ? installer : noInstaller();
-}
-
 function tag(h: Hook) {
   if (h.installed == null) return <StatusTag state="idle" label={i18next.t('settingsGroups:hooks.cantCheck')} />;
   return h.installed ? <StatusTag state="ok" label={i18next.t('settingsGroups:hooks.installed')} /> : <StatusTag state="idle" label={i18next.t('settingsGroups:hooks.notInstalled')} />;
@@ -88,7 +83,7 @@ export function HookRows() {
     >
       {h && h.installed !== true && (
         <ol className={styles.files} aria-label={t('hooks.stepsLabel')}>
-          {installSteps(installer ?? []).map((s, i) => (
+          {(installer?.length ? installer : noInstaller()).map((s, i) => (
             <li key={s.label}>
               <span className={styles.t2} title={s.command || undefined}>
                 {i + 1}. {s.label}

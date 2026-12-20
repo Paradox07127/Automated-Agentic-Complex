@@ -4,7 +4,7 @@ import { GROUP_LABEL, type RegEntry } from './registry';
 import { SetSection } from './SetSection';
 import styles from './SearchResults.module.css';
 
-export interface SearchResultsProps {
+interface SearchResultsProps {
   q: string;
   results: RegEntry[];
   onPick: (r: RegEntry) => void;

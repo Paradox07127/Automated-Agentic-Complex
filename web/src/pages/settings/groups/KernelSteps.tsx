@@ -14,8 +14,8 @@ import { breakLabel } from './KernelCard';
 import rows from '../rows.module.css';
 import styles from './KernelSteps.module.css';
 
-const LIGHT = 'plugins.light_ai';
-const OTHERS = 'plugins.harness_bridge';
+export const LIGHT = 'plugins.light_ai';
+export const OTHERS = 'plugins.harness_bridge';
 
 export type StepId = 'who' | 'account' | 'model';
 export type StepState = 'done' | 'stop' | 'wait';
@@ -52,6 +52,9 @@ export function stepOfRow(row: string): StepId | null {
   if (MODEL_ROWS.has(row)) return 'model';
   return null;
 }
+
+/** A usage cap's saved number; null when unset. */
+export const capOf = (vals: Vals, id: string) => (typeof vals[id] === 'number' ? (vals[id] as number) : null);
 
 /** The row a step's tab mark and its cell's jump land on. */
 export const stepRow = (step: StepId, pi: boolean): string => (step === 'who' ? 'kcur' : step === 'account' ? (pi ? 'svc' : 'acct') : pi ? 'chatModel' : 'mainModel');
@@ -153,9 +156,8 @@ export function KernelSteps({ cells, onOpen, anchor }: { cells: StepCell[]; onOp
   const { t: tr } = useTranslation(['settingsGroups', 'settings']);
   const { model, diag, goRow } = useSettings();
   const usage = diag.usage;
-  const cap = (id: string) => (typeof model.vals[id] === 'number' ? (model.vals[id] as number) : null);
-  const capUsd = cap('capUsd');
-  const capTokens = cap('capTokens');
+  const capUsd = capOf(model.vals, 'capUsd');
+  const capTokens = capOf(model.vals, 'capTokens');
   const go = (step: StepId) => {
     onOpen(step);
     goRow(anchor(step));

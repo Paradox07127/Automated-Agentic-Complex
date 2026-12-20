@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -10,7 +10,7 @@ import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { diagView } from '../../src/pages/settings/diag';
 import type { Native } from '../../src/pages/settings/native';
-import { ServicesGroup, type ServicesGroupProps } from '../../src/pages/settings/groups/Services';
+import { ServicesGroup } from '../../src/pages/settings/groups/Services';
 import { ComponentsSection, useComponents } from '../../src/pages/settings/groups/Components';
 import { ServiceCards, useServices } from '../../src/pages/settings/groups/ServicesData';
 import type { Go } from '../../src/shell/nav';
@@ -82,7 +82,7 @@ function ServicesData() {
 }
 
 function draw(records: Record<ServiceId, ServiceRecord>, runtimes: Record<ServiceId, RuntimeService | null>) {
-  const props: ServicesGroupProps = { ids: ALL, records, runtimes, onStart: vi.fn(), onStop: vi.fn(), onRestart: vi.fn(), onLogs: vi.fn(), disabled: false };
+  const props: ComponentProps<typeof ServicesGroup> = { ids: ALL, records, runtimes, onStart: vi.fn(), onStop: vi.fn(), onRestart: vi.fn(), onLogs: vi.fn(), disabled: false };
   render(
     <Harness>
       <ServicesGroup {...props} />

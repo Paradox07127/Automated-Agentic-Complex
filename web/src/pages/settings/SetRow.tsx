@@ -7,7 +7,7 @@ import { useSettings } from './ctx';
 import { DEV_ROWS, pluginOffText, useHelperLacks, useRowOff, useRowShown } from './registry';
 import styles from './rows.module.css';
 
-export interface SetRowProps {
+interface SetRowProps {
   id: string;
   title: string;
   /** A short line kept under the title on the page, for a row whose title alone does not say what the choice does. */

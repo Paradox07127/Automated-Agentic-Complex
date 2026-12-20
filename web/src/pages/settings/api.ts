@@ -114,7 +114,7 @@ export interface AcpInstall {
 /** A global `npm install -g` or `uv tool install` of a registry npx/uvx agent; it lists as local afterwards. */
 export const installAcpAgent = (agent_id: string) => post<AcpInstall>('/character/acp/install', { agent_id });
 
-export interface ProactiveTriggerStats {
+interface ProactiveTriggerStats {
   shown: number;
   replied: number;
   accepted: number;

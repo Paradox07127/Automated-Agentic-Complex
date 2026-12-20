@@ -33,7 +33,7 @@ function Redactions({ items }: { items: Array<{ label: string; count: number }> 
 /** 隐私与数据: what leaves the machine, redaction and exclusions, the system permissions, then the local data (retention and deletion). */
 export function SeeGroup() {
   const { t } = useTranslation('settingsGroups');
-  const { diag, item, hl } = useSettings();
+  const { diag, item, hl, perms } = useSettings();
   const c = useControls();
 
   return (
@@ -58,7 +58,7 @@ export function SeeGroup() {
         <FeatureJumpRow plugin="screen_awareness" id="feature-screen_awareness-exclude" title={labelOf('exclude')} desc={i18next.t('settings:featureBoard.jump.excludeDesc')} />
       </SetSection>
 
-      <PermSection open={[item, hl].some((x) => x != null && PERM_KINDS.has(x))} />
+      <PermSection open={[item, hl].some((x) => x != null && perms.some((p) => p.kind === x))} />
 
       <DataSections />
     </>
@@ -82,8 +82,6 @@ const ASKABLE: ReadonlySet<PermissionKind> = new Set(['microphone', 'inputMonito
 
 /** Kinds whose System Settings list takes the app dragged in (`permissions.guide`). */
 const DRAG_KINDS: ReadonlySet<PermissionKind> = new Set(['accessibility', 'screenRecording', 'inputMonitoring']);
-
-const PERM_KINDS: ReadonlySet<string> = new Set(['screenRecording', 'accessibility', 'microphone', 'inputMonitoring', 'automation', 'browserAutomation', 'notifications']);
 
 /** 系统权限: one summary line, then a fold with a row per permission, the features that are on and use it, its fix path and a re-check;
  *  open while one a feature that is on needs is missing. One no feature that is on uses is listed greyed, without a warning tone. */

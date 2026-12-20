@@ -40,7 +40,7 @@ export function AboutGroup() {
   }, [bridge]);
   const running = !agentdOff && agentd?.running === true;
   const act = (name: AppActionName, done: string, unsupported: string) => () =>
-    void bridge.app.action(name).then(
+    bridge.app.action(name).then(
       () => model.notify({ message: done }),
       () => model.notify({ message: unsupported, severity: 'warning' }),
     );
@@ -91,11 +91,7 @@ export function AboutGroup() {
                 model.ask({
                   title: t('about.onboarding.confirmTitle'),
                   confirmLabel: t('about.onboarding.start'),
-                  onConfirm: () =>
-                    bridge.app.action('open_onboarding').then(
-                      () => model.notify({ message: t('about.onboarding.done') }),
-                      () => model.notify({ message: t('about.onboarding.unsupported'), severity: 'warning' }),
-                    ),
+                  onConfirm: act('open_onboarding', t('about.onboarding.done'), t('about.onboarding.unsupported')),
                 })
               }
             >

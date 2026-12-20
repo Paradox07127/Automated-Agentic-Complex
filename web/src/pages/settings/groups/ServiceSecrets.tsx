@@ -8,19 +8,55 @@ import { useSettings } from '../ctx';
 import { Masked } from '../kit';
 import { SetRow } from '../SetRow';
 import { ApiKeyControl, keyNote } from './ApiKey';
+import { testFailure } from './SpeakService';
 import { useModelTest } from './useModelTest';
 
 /** POST /motion/test `reason` → what the test row says. */
 const MOTION_FAIL = ['no_service', 'ensure_failed', 'unsupported_motion_format', 'invalid_motion_skeleton', 'invalid_motion_format', 'retarget_failed'] as const;
 
 function motionTestFailure(reason: string | undefined): string {
-  const status = /^http_(\d+)$/.exec(reason ?? '')?.[1];
-  if (reason === 'http_401') return i18next.t('settingsGroups:shared.testFail.badToken');
-  if (reason === 'http_503') return i18next.t('settingsGroups:secrets.motionFail.busy');
-  if (status) return i18next.t('settingsGroups:shared.testFail.httpStatus', { status });
-  if (reason === 'unreachable' || reason === 'timeout') return i18next.t(`settingsGroups:shared.testFail.${reason}`);
-  const known = MOTION_FAIL.find((r) => r === reason);
-  return known ? i18next.t(`settingsGroups:secrets.motionFail.${known}`) : i18next.t('settingsGroups:shared.testFail.other');
+  return testFailure(reason, (r) => {
+    if (r === 'http_503') return i18next.t('settingsGroups:secrets.motionFail.busy');
+    const known = MOTION_FAIL.find((x) => x === r);
+    return known ? i18next.t(`settingsGroups:secrets.motionFail.${known}`) : null;
+  });
+}
+
+/** A service's secrets read while its plug-in `on` runs, and its token saved through `write` with the rest of `src`. */
+function useServiceSecret<S>(on: boolean, read: () => Promise<S>, write: (src: S, body: { token: string }) => Promise<S>) {
+  const { model, agentdOff } = useSettings();
+  const [src, setSrc] = useState<S | null>(null);
+  const [token, setToken] = useState('');
+  const [savingToken, setSavingToken] = useState(false);
+  useEffect(() => {
+    if (!on) {
+      setSrc(null);
+      return;
+    }
+    let live = true;
+    read().then(
+      (r) => live && setSrc(r),
+      (e) => console.error('reading service secrets failed', e),
+    );
+    return () => {
+      live = false;
+    };
+  }, [agentdOff, on]);
+  const save = (body: { token: string }, done: string, failed: (error: string) => string) => {
+    if (!src) return;
+    setSavingToken(true);
+    void write(src, body)
+      .then(
+        (r) => {
+          setSrc(r);
+          setToken('');
+          model.notify({ message: done, severity: 'success' });
+        },
+        (e) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
+      )
+      .finally(() => setSavingToken(false));
+  };
+  return { src, setSrc, token, setToken, savingToken, save };
 }
 
 /** A service card's token row: 已保存 with 移除, or a field with 保存; both wait while the card has a draft. */
@@ -65,7 +101,7 @@ function TokenRow({ id, desc, info, label, deleted, saved, token, setToken, off,
 
 /** The motion service card's token (GET/PUT /motion/settings), sent once and never read back; it waits while the card has a draft.
  *  The test may try the token on screen. */
-export function MotionTokenRow({ pending, configured = true }: { pending: boolean; configured?: boolean }) {
+export function MotionTokenRow({ pending, configured }: { pending: boolean; configured: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff } = useSettings();
   const motionOn = usePlugins().motion_generation;
@@ -73,38 +109,8 @@ export function MotionTokenRow({ pending, configured = true }: { pending: boolea
   const [testing, setTesting] = useState(false);
   const [savingBackend, setSavingBackend] = useState(false);
   const [savingAmbient, setSavingAmbient] = useState(false);
-  const [savingToken, setSavingToken] = useState(false);
-  const [src, setSrc] = useState<MotionSource | null>(null);
-  const [token, setToken] = useState('');
+  const { src, setSrc, token, setToken, savingToken, save } = useServiceSecret<MotionSource>(motionOn, readMotion, (s, body) => saveMotion({ backend: s.backend, ...body }));
   useEffect(() => setTest(null), [src?.token_set]);
-  useEffect(() => {
-    if (!motionOn) {
-      setSrc(null);
-      return;
-    }
-    let live = true;
-    readMotion().then(
-      (r) => live && setSrc(r),
-      (e) => console.error('reading service secrets failed', e),
-    );
-    return () => {
-      live = false;
-    };
-  }, [agentdOff, motionOn]);
-  const save = (body: { token: string }, done: string, failed: (error: string) => string) => {
-    if (!src) return;
-    setSavingToken(true);
-    void saveMotion({ backend: src.backend, ...body })
-      .then(
-        (r) => {
-          setSrc(r);
-          setToken('');
-          model.notify({ message: done, severity: 'success' });
-        },
-        (e) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
-      )
-      .finally(() => setSavingToken(false));
-  };
   const toggleBackend = (on: boolean) => {
     if (!src) return;
     setSavingBackend(true);
@@ -236,44 +242,12 @@ export function MotionTokenRow({ pending, configured = true }: { pending: boolea
 /** The mocap service card's token (`GET`/`PUT /mocap/settings`) and connection test (`GET /mocap/health`). */
 export function MocapTokenRow({ pending }: { pending: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro, agentdOff } = useSettings();
+  const { ro, agentdOff } = useSettings();
   const mocapOn = usePlugins().motion_capture;
-  const [src, setSrc] = useState<MocapSource | null>(null);
-  const [token, setToken] = useState('');
+  const { src, token, setToken, savingToken, save } = useServiceSecret<MocapSource>(mocapOn, readMocap, (s, body) => saveMocap({ engine: s.engine, ...body }));
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
-  const [savingToken, setSavingToken] = useState(false);
   useEffect(() => setTest(null), [src?.token_set]);
-
-  useEffect(() => {
-    if (!mocapOn) {
-      setSrc(null);
-      return;
-    }
-    let live = true;
-    readMocap().then(
-      (r) => live && setSrc(r),
-      (e) => console.error('reading service secrets failed', e),
-    );
-    return () => {
-      live = false;
-    };
-  }, [agentdOff, mocapOn]);
-
-  const save = (body: { token: string }, done: string, failed: (error: string) => string) => {
-    if (!src) return;
-    setSavingToken(true);
-    void saveMocap({ engine: src.engine, ...body })
-      .then(
-        (r) => {
-          setSrc(r);
-          setToken('');
-          model.notify({ message: done, severity: 'success' });
-        },
-        (e) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
-      )
-      .finally(() => setSavingToken(false));
-  };
 
   const runTest = async () => {
     setTesting(true);

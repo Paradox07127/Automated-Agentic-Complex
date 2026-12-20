@@ -7,6 +7,7 @@ import { get, post } from '../../../bridge/agentd';
 import type { ComponentInUse, WireComponentEntry, WireComponentJob, WireComponents } from '../../../bridge/components';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
+import { failure } from '../api';
 import { useSettings } from '../ctx';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
@@ -131,7 +132,7 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
   const notify = useRef(model.notify);
   notify.current = model.notify;
 
-  const readUsed = useCallback(() => void getBridge().components.list().then(setUsed, () => {}), []);
+  const readUsed = useCallback(() => void getBridge().components.list().then(setUsed, () => setFailed(true)), []);
   const take = useCallback((next: WireComponents) => {
     setBody(next);
     setFailed(false);
@@ -177,7 +178,7 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
     try {
       take(await call());
     } catch (e) {
-      model.notify({ message: t('components.actFailed', { what, error: e instanceof Error ? e.message : String(e) }), severity: 'danger', persistent: true });
+      model.notify({ message: t('components.actFailed', { what, error: failure(e).text }), severity: 'danger', persistent: true });
     }
     setBusy(null);
   };

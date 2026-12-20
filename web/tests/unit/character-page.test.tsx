@@ -16,6 +16,7 @@ import type { ImportState } from '../../src/bridge';
 import type { CharacterProfile } from '../../src/domain';
 import { useMotions } from '../../src/pages/character/useMotions';
 import { setNavRouter } from '../../src/shell/nav';
+import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { CharGroup, SizeRow } from '../../src/pages/settings/groups/Character';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsReset } from './plugins';
@@ -514,7 +515,9 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
       vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (cb(stopped), () => {}));
       render(
         <QueryClientProvider client={client()}>
-          <CharGroup tab="render" />
+          <SettingsCtx.Provider value={{ item: null } as unknown as SettingsCtxValue}>
+            <CharGroup tab="render" />
+          </SettingsCtx.Provider>
         </QueryClientProvider>,
       );
       await screen.findByText('角色进程未运行，修改将在重启角色进程后生效');

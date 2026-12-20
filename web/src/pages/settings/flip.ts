@@ -11,23 +11,23 @@ import { labelOf } from './registry';
 export function dailyOnAfter(saved: void | Promise<boolean>, model: { notify: (t: ToastSpec) => void }) {
   void Promise.resolve(saved).then(async (ok) => {
     if (ok !== true) return;
-    const b = await readBriefSettings().catch(() => null);
-    if (b?.daily !== false) return;
-    // The switch's own notice stays.
-    await saveBriefSettings({ daily: true }).catch((e: unknown) => {
+    try {
+      const b = await readBriefSettings();
+      if (b.daily !== false) return;
+      // The switch's own notice stays.
+      await saveBriefSettings({ daily: true });
+    } catch (e: unknown) {
       const label = labelOf(pluginKey('daily_brief'));
       model.notify({ message: i18next.t('settingsGroups:see.notSaved', { label, error: failure(e).text }), severity: 'danger', persistent: true });
-    });
+    }
   });
 }
 
 /** Whether the kernel 「AI 对话」 runs on is read: saved, or the runtime's. */
 export const kernelKnown = (model: Pick<SettingsModel, 'value'>, runtime: RuntimeView | null) => model.value('kernel') != null || runtime?.selected != null;
 
-/** What saving plug-in `id` on or off writes beyond its switch, as its card's switch does. */
-export function alsoSaved(id: PluginId, on: boolean): Vals | undefined {
-  return id === 'coding_sessions' ? { agent_sessions: on } : undefined;
-}
+/** The kernel 「AI 对话」 runs on: saved, else the runtime's, else Pi. */
+export const selectedKernel = (model: Pick<SettingsModel, 'value'>, runtime: RuntimeView | null) => String(model.value('kernel') ?? runtime?.selected ?? 'pi');
 
 /**
  * Turns a plug-in on or off as its card's switch does, `with` (prerequisites to turn on) saved with it. 「AI 对话」 takes
@@ -36,7 +36,7 @@ export function alsoSaved(id: PluginId, on: boolean): Vals | undefined {
 export function usePluginFlip() {
   const { model, runtime } = useSettings();
   const known = kernelKnown(model, runtime);
-  const pi = String(model.value('kernel') ?? runtime?.selected ?? 'pi') === 'pi';
+  const pi = selectedKernel(model, runtime) === 'pi';
   return (id: PluginId, next: boolean, withIds: readonly PluginId[] = []) => {
     if (!known && [id, ...withIds].includes('light_ai')) return;
     if (id === 'light_ai') {
@@ -48,7 +48,7 @@ export function usePluginFlip() {
       void model.save(changes, what).then((ok) => ok && model.notify({ message: i18next.t('settingsGroups:shared.changed', { label: what }), action: { label: i18next.t('common:actions.undo'), onClick: () => void model.save(old, what) } }));
       return;
     }
-    const extra: Vals = Object.assign({}, alsoSaved(id, next), ...withIds.map((p) => pluginSaveChanges(p, true, pi)));
+    const extra: Vals = Object.assign({}, id === 'coding_sessions' ? { agent_sessions: next } : undefined, ...withIds.map((p) => pluginSaveChanges(p, true, pi)));
     const saved = model.set(pluginKey(id), next, Object.keys(extra).length ? extra : undefined);
     if (id === 'daily_brief' && next) dailyOnAfter(saved, model);
   };

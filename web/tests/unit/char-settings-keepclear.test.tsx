@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { CharGroup } from '../../src/pages/settings/groups/Character';
 
 afterEach(() => {
@@ -17,7 +18,9 @@ async function view(avatar: boolean) {
   const keep = vi.spyOn(window.agenticComplex.avatar, 'keepClearOfMain');
   const r = render(
     <QueryClientProvider client={createQueryClient()}>
-      <CharGroup tab="render" />
+      <SettingsCtx.Provider value={{ item: null } as unknown as SettingsCtxValue}>
+        <CharGroup tab="render" />
+      </SettingsCtx.Provider>
     </QueryClientProvider>,
   );
   await screen.findByRole('region', { name: '画质与性能' });

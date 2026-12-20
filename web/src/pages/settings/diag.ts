@@ -1,7 +1,7 @@
 // `/diag/state` blocks → what the settings rows show. Each block is optional: an older agentd may lack one.
 import { isoToMsOrNull } from '../../domain/units';
 import { voiceState, type Voice } from '../../domain/voiceState';
-import type { WireVoice } from '../../domain/wire';
+import type { WireDiagHooks, WireVoice } from '../../domain/wire';
 import i18next from '../../i18n';
 import type { WireDiagSlice } from './wire';
 
@@ -30,9 +30,9 @@ export interface DiagView {
   usage: { usd: number; tokens: number } | null;
 }
 
-const hook = (h: { installed: boolean | null; last_at: string | null } | undefined): Hook => ({
-  installed: h?.installed ?? null,
-  last_at: typeof h?.last_at === 'string' ? isoToMsOrNull(h.last_at) : null,
+const hook = (h: WireDiagHooks['claude']): Hook => ({
+  installed: h.installed,
+  last_at: isoToMsOrNull(h.last_at),
 });
 
 export function diagView(d: WireDiagSlice | null): DiagView {
@@ -42,18 +42,18 @@ export function diagView(d: WireDiagSlice | null): DiagView {
   const voice = tts ? voiceState(tts) : null;
   return {
     screenshots: budget?.screenshots ?? null,
-    redactions: red && typeof red.key === 'number' ? [
+    redactions: red ? [
       { label: i18next.t('settings:diag.redaction.key'), count: red.key },
       { label: i18next.t('settings:diag.redaction.email'), count: red.email },
       { label: i18next.t('settings:diag.redaction.phone'), count: red.phone },
     ] : null,
-    hooks: d?.hooks && 'claude' in d.hooks ? { claude: hook(d.hooks.claude) } : null,
+    hooks: d?.hooks ? { claude: hook(d.hooks.claude) } : null,
     voice,
     voiceSource: tts?.provider ? { provider: tts.provider, reason: tts.reason ?? null } : null,
     voiceNone: tts?.provider === 'none' && tts.reason === 'not_configured',
-    voiceTokenSet: tts?.token_set === true,
-    muted: typeof d?.mouth_voice?.muted === 'boolean' ? d.mouth_voice.muted : null,
-    agentdStartedAt: typeof d?.connections?.agentd?.started_at === 'string' ? isoToMsOrNull(d.connections.agentd.started_at) : null,
+    voiceTokenSet: tts?.token_set ?? false,
+    muted: d?.mouth_voice?.muted ?? null,
+    agentdStartedAt: isoToMsOrNull(d?.connections?.agentd.started_at),
     usage: budget?.model
       ? {
           usd: budget.model.cost_usd + (budget.model.estimated_usd ?? 0),

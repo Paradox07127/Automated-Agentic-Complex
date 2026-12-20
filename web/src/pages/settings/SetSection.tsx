@@ -5,7 +5,7 @@ import { FeatureCards } from './featureState';
 import card from './card.module.css';
 import styles from './section.module.css';
 
-export interface SetSectionProps {
+interface SetSectionProps {
   title: string;
   /** ⓘ right after the title, only for what the rows do not already say. */
   info?: string;

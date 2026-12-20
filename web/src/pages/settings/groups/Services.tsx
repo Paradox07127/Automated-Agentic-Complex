@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import i18next from '../../../i18n';
-import { knowsGsvMemory } from '../../../bridge/platformText';
+import { knowsGsvMemory, memoryGibText } from '../../../bridge/platformText';
 import type { RuntimeService } from '../../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../../domain/states';
 import { pluginKey, usePlugins, type PluginId } from '../../../shell/plugins';
@@ -14,7 +14,7 @@ import { useSettings } from '../ctx';
 import { draftOf, problem, recordOf, SERVICE_NAME, serviceRow, type ServiceDraft } from '../servicesDraft';
 import { GROUP_LABEL, groupOf, labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
-import { BreezeRows, breezeEstimate, memoryText, useBreezeModels, useVoiceBase } from './BreezeModels';
+import { BreezeRows, breezeEstimate, useBreezeModels, useVoiceBase } from './BreezeModels';
 import { ComponentLine, VOICE_ENGINE, type Components } from './Components';
 import { LlmSecretRows, MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
 import { TtsSecretRows } from './SpeakService';
@@ -22,7 +22,7 @@ import band from '../band.module.css';
 import rows from '../rows.module.css';
 import styles from './Services.module.css';
 
-export interface ServicesGroupProps {
+interface ServicesGroupProps {
   /** The cards shown, each where the feature it serves is set. */
   ids: readonly ServiceCard[];
   /** The saved records, as config.json holds them. */
@@ -379,7 +379,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
   const breezeEstimated = picked === 'breeze' ? breezeBuiltin : cards.tts_breeze.draft.mode === 'off';
   const estimate = (i: VoiceInterface): string | null => {
     const gib = i === 'breeze' ? (breezeEstimated ? breezeEstimate(b.models) : null) : i === 'gsv' && gsvBuiltin && knowsGsvMemory() ? GSV_SPEAKING_GIB : null;
-    return gib === null ? null : memoryText(gib);
+    return gib === null ? null : memoryGibText(gib);
   };
 
   const mark = card?.dirty && record ? t('services.draftMark', { mode: modeLabel(record.mode) }) : null;

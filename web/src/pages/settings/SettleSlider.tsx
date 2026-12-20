@@ -4,7 +4,7 @@ import { Slider, type SliderProps } from '../../ui';
 /** How long a setting's slider rests, its pointer up, before its value takes effect. */
 const SETTLE_MS = 300;
 
-export interface SettleSliderProps extends Omit<SliderProps, 'onChange'> {
+interface SettleSliderProps extends Omit<SliderProps, 'onChange'> {
   /** Takes the value the slider came to rest at. Resolves false when it was not saved: the slider goes back to `value`. */
   onSettle: (v: number) => void | Promise<boolean>;
 }

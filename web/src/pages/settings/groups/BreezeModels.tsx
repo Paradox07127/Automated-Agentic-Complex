@@ -25,9 +25,6 @@ const POLL_MS = 1000;
 const LICENCE_URL = 'https://huggingface.co/BreezeBlue/Breeze-TTS-2/blob/main/LICENSE';
 const SOURCES = ['auto', 'huggingface', 'hf_mirror'] as const;
 
-/** 约 X GB 显存 on Windows, 约 X GB 内存 on macOS: a component's or model's memory on this machine. */
-export const memoryText = (gib: number): string => memoryGibText(gib);
-
 /** What Breeze takes: the current model's estimate, else the default model's; null before the library is read. */
 export function breezeEstimate(m: WireVoiceModels | null): number | null {
   const model = m && (m.models.find((x) => x.id === m.current) ?? defaultModel(m));
@@ -35,7 +32,7 @@ export function breezeEstimate(m: WireVoiceModels | null): number | null {
 }
 
 /** A model's plain name: the catalog's by its precision, an imported file's own. */
-export const modelName = (m: WireVoiceModel): string =>
+const modelName = (m: WireVoiceModel): string =>
   m.precision ? i18next.t(`settingsGroups:breeze.plain.${m.precision}`, { defaultValue: m.name }) : m.name;
 
 const MODELS_KEY = ['voice', 'models'] as const;
@@ -335,7 +332,7 @@ export function BreezeRows({ b, v, breeze, sounds, voiceOn, gsvEstimate, disable
         <Fold
           label={t('breeze.model')}
           info={t('breeze.estimateInfo')}
-          summary={!breeze ? undefined : current ? [modelName(current), current.precision ? current.name : t('breeze.imported'), memoryText(current.estimate_gib)].join(t('breeze.sep')) : m ? t('breeze.noModel') : t('shared.unread')}
+          summary={!breeze ? undefined : current ? [modelName(current), current.precision ? current.name : t('breeze.imported'), memoryGibText(current.estimate_gib)].join(t('breeze.sep')) : m ? t('breeze.noModel') : t('shared.unread')}
           right={offer || undefined}
           autoOpen={sel === 'voiceModelSource'}
         >
@@ -343,7 +340,7 @@ export function BreezeRows({ b, v, breeze, sounds, voiceOn, gsvEstimate, disable
             <SecHead title={t('services.baseModel.groupBreeze')} />
             {!m && unread('voiceModelUnread', t('breeze.model'), b.read)}
             {m?.models.map((x) => {
-              const meta = [x.precision ? x.name : t('breeze.imported'), downloadSize(x.bytes), memoryText(x.estimate_gib)].join(t('breeze.sep'));
+              const meta = [x.precision ? x.name : t('breeze.imported'), downloadSize(x.bytes), memoryGibText(x.estimate_gib)].join(t('breeze.sep'));
               return (
                 <SetRow
                   key={x.id}

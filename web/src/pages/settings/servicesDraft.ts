@@ -5,7 +5,7 @@ import i18next from '../../i18n';
 import { isLoopback } from './fields';
 
 /** The command field as argv: whitespace splits, a quoted span stays whole and loses its quotes. */
-export function splitCommand(text: string): string[] {
+function splitCommand(text: string): string[] {
   const out: string[] = [];
   let cur = '';
   let quote: string | null = null;
@@ -43,7 +43,7 @@ function quoteArg(a: string): string {
 }
 
 /** argv back into the field, quoting what splitCommand would otherwise split or strip. */
-export function joinCommand(argv: string[]): string {
+function joinCommand(argv: string[]): string {
   return argv.map(quoteArg).join(' ');
 }
 
@@ -98,12 +98,10 @@ export function problem(d: ServiceRecord): ['url' | 'ssh_host' | 'command', stri
 
 type SaveError = Exclude<Extract<ServicesSaveResult, { ok: false }>['error'], 'invalid_record' | 'declined'>;
 
-export const tokenCleared = () => i18next.t('settings:services.tokenCleared');
-
 /** A field the check or the shell refused, with its reason. */
 export interface ServiceRejected { field: string; message: string }
 
-export type ServiceApplied =
+type ServiceApplied =
   | { ok: true; record: ServiceRecord; tokenCleared: boolean }
   /** `message` null: the user declined the shell's confirm. */
   | { ok: false; message: string | null; rejected?: ServiceRejected };

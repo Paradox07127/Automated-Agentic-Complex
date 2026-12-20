@@ -1,7 +1,7 @@
 import { useCallback, useContext, useMemo } from 'react';
 import { SettingsCtx } from './ctx';
 import { ROUTES, routeIds } from './fields';
-import type { Capabilities } from '../../bridge';
+import { getBridge, type Capabilities } from '../../bridge';
 import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
 import { windowsOnly } from '../../bridge/platformText';
 import i18next, { tKey } from '../../i18n';
@@ -12,7 +12,7 @@ import { pluginKey, usePlugins, type PluginId, type PluginState } from '../../sh
 import type { KitGlyphName } from '../../ui/game';
 
 // 角色与桌面, 功能, AI 引擎 and 隐私与数据 keep the ids 'behavior', 'perm', 'kernel' and 'privacy' that other pages and agentd actions link to.
-export const GROUP_IDS: GroupId[] = SETTING_GROUPS.map((g) => g.id);
+const GROUP_IDS: GroupId[] = SETTING_GROUPS.map((g) => g.id);
 
 export const DEFAULT_GROUP: GroupId = 'general';
 
@@ -314,6 +314,8 @@ export const REGISTRY: RegEntry[] = RAW.map(([id, group, section, label = `setti
   };
 });
 
+const BY_ID: ReadonlyMap<string, RegEntry> = new Map([...REGISTRY].reverse().map((r) => [r.id, r]));
+
 /** Rows that name macOS or its parts: their label and keywords on the Windows shell. */
 const WINDOWS_TEXT: Readonly<Record<string, Pick<RegEntry, 'label' | 'keywords'>>> = {
   'rnd.bustCover': {
@@ -363,7 +365,7 @@ const DRAFT_LABEL: Readonly<Record<string, string>> = {
 };
 
 export function labelOf(id: string): string {
-  const r = REGISTRY.find((x) => x.id === id);
+  const r = BY_ID.get(id);
   return r ? onShell(r).label : (DRAFT_LABEL[id] ?? id);
 }
 
@@ -405,16 +407,20 @@ export function featureRows(p: PluginId): string[] {
 
 /** The plug-in whose card on 功能 holds a row or is that switch; null for a row of 设置. */
 export function cardOf(id: string): PluginId | null {
-  const row = rowOf(id);
-  const own = PLUGINS.find((p) => pluginKey(p.id) === row);
-  if (own) return own.id;
-  return PLUGINS.find((p) => featureRows(p.id).includes(row) && groupOf(row) === 'perm')?.id ?? null;
+  return CARD_OWNER.get(rowOf(id)) ?? null;
 }
 
 export function groupOf(id: string): GroupId | null {
-  const g = REGISTRY.find((r) => r.id === rowOf(id))?.group;
+  const g = BY_ID.get(rowOf(id))?.group;
   return g && isGroup(g) ? g : null;
 }
+
+/** cardOf's answers: each plug-in's switch, then the rows on 功能 the first plug-in listing them holds. */
+const CARD_OWNER: ReadonlyMap<string, PluginId> = (() => {
+  const m = new Map<string, PluginId>(PLUGINS.map((p) => [pluginKey(p.id), p.id]));
+  for (const p of PLUGINS) for (const row of featureRows(p.id)) if (!m.has(row) && groupOf(row) === 'perm') m.set(row, p.id);
+  return m;
+})();
 
 /** Case-insensitive match on label, section and keywords. */
 export function searchSettings(q: string): RegEntry[] {
@@ -430,9 +436,6 @@ const ROW_HELPER: Readonly<Record<string, HelperBit>> = {
   hk_ptt: 'helperPushToTalk', hk_talk: 'helperPushToTalk', micDevice: 'helperPushToTalk', wintext: 'helperWindowText',
   typing: 'helperTypedText', actions: 'helperActionTimeline', hk_sel: 'helperSelectedText',
 };
-
-const ALL_HELPER: Readonly<Record<HelperBit, true>> = { helperPushToTalk: true, helperWindowText: true, helperTypedText: true,
-  helperActionTimeline: true, helperSelectedText: true };
 
 /** Rows Pi has too: under Pi, which runs on light_ai alone, light_ai owns them in place of harness_bridge. */
 const KERNEL_ROWS: ReadonlySet<string> = new Set(['provider', 'routes', ...ROUTES.flatMap((p) => Object.values(routeIds(p)))]);
@@ -497,7 +500,6 @@ export function helperLacks(id: string, caps: Readonly<Pick<Capabilities, Helper
 }
 
 export function useHelperLacks(): (id: string) => boolean {
-  // The fake bridge's helper has every op.
-  const caps = window.agenticComplex?.capabilities ?? ALL_HELPER;
+  const caps = getBridge().capabilities;
   return useCallback((id: string) => helperLacks(id, caps), [caps]);
 }

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { Band } from '../Band';
 import { FeatureCards, FeatureServices } from '../featureState';
-import { dailyOnAfter, kernelKnown, usePluginFlip } from '../flip';
+import { dailyOnAfter, kernelKnown, selectedKernel, usePluginFlip } from '../flip';
 import { useSettings } from '../ctx';
 import { Switch } from '../../../ui';
 import { labelOf, useRowShown } from '../registry';
@@ -12,7 +12,7 @@ import { kernelOff } from '../../../shell/switches';
 import { SetSection } from '../SetSection';
 import { useComponents } from './Components';
 import { FeatureSettings } from './FeatureRows';
-import { LIGHT } from './Kernel';
+import { LIGHT } from './KernelSteps';
 import { useServices } from './ServicesData';
 
 /** The 功能 page's list: ActGroup's bands as cards in each section's grid. */
@@ -32,7 +32,7 @@ export function ActGroup() {
   const shown = useRowShown();
   const services = useServices();
   const components = useComponents();
-  const pi = String(model.value('kernel') ?? runtime?.selected ?? 'pi') === 'pi';
+  const pi = selectedKernel(model, runtime) === 'pi';
   const rows = (plugin: Parameters<typeof FeatureSettings>[0]['plugin']) => <FeatureSettings plugin={plugin} services={services} components={components} />;
   return (
     <FeatureServices.Provider value={services.runtimes}>

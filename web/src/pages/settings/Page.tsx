@@ -157,7 +157,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     models: data.models.data ?? null,
     agentdStartedAt: data.view.agentdStartedAt,
     merge,
-    reload: (t) => reload(t),
+    reload,
   });
   const [q, setQ] = useState(urlQ);
   const shownRow = useRowShown();
@@ -233,10 +233,9 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     },
     [go],
   );
-  const goPage = navTo;
   const pickResult = (r: RegEntry) => {
-    if (r.group === '@memory') return goPage({ page: 'memory', view: 'about' });
-    if (r.group === '@mmd') return goPage({ page: 'character', pane: 'mmd' });
+    if (r.group === '@memory') return navTo({ page: 'memory', view: 'about' });
+    if (r.group === '@mmd') return navTo({ page: 'character', pane: 'mmd' });
     goRow(r.id, r.group);
   };
 
@@ -283,7 +282,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     recheckPerms,
     attention,
     goRow,
-    goPage,
+    goPage: navTo,
     pageReset,
     setPageReset,
   };
