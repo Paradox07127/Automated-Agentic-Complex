@@ -117,7 +117,8 @@ class ChainProposalTest(unittest.TestCase):
         self.assertEqual(self.chain({"op": "insert", "chain": "a", "index": 3, "clip": "b"}), ["cycle:b"])
 
     def test_a_clip_goes_on_the_end_of_a_chain_that_ends_on_a_plain_clip(self):
-        self.assertEqual(self.chain({"op": "insert", "chain": "a", "index": 3, "clip": "game_loop"}), ["animation/intent-motion-map.json"])
+        stage = self.chain({"op": "insert", "chain": "a", "index": 3, "clip": "game_loop"})
+        self.assertTrue((stage / "animation/intent-motion-map.json").is_file())
 
     def test_nothing_goes_past_a_held_loop_the_chain_leaves_by_its_exit(self):
         """The chain shown goes on from the held loop's exit, so a clip after the loop is not on the end of it."""

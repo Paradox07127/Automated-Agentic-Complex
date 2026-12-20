@@ -39,7 +39,7 @@ export async function mount(toast: Toast = vi.fn<Toast>(), o: Parameters<typeof 
   return { ...r, qc };
 }
 
-const canvas = () => screen.getByRole('group', { name: '动作图' });
+export const canvas = () => screen.getByRole('group', { name: '动作图' });
 export const nodes = () => [...canvas().querySelectorAll<HTMLElement>('[data-node]')];
 /** The node whose name starts with `name` (a segment's is `name，role，length`). */
 export const node = (name: string) => {
