@@ -33,6 +33,7 @@ LOCAL_PRODUCERS = ("agentd", "tts")  # tts: the speech relay's lines, written by
 PURGE_EVERY = 3600
 HOT = 30 * 86400  # seconds an event stays in trace_events before it moves to the cold archive, while history is kept
 FORGET_CHUNK = 500  # turn_ids per query, under SQLite's bound-parameter limit
+ARCHIVE_CHUNK = 500  # ids per query of an archive pass, each its own short hold of the store's lock
 # Stored even past the daily cap, besides ENDS and any status other than ok.
 KEPT_KINDS = {"input.received", "gate.decided", "judge.decided", "behavior.ticked", "behavior.receipt", "egress.checked", "trace.dropped",
               "proactive.feedback", "signal.changed", "stage.changed", "director.level", "behavior.dispatched",
@@ -47,6 +48,8 @@ DECISION_KINDS = ("gate.decided", "judge.decided", "behavior.ticked", "proactive
 DECISION_PREFIXES = ("dispatch", "approval")
 COLUMNS = ("event_id", "trace_id", "turn_id", "producer", "producer_epoch", "seq", "kind", "status", "t_wall",
            "t_recv_wall", "day", "stored_at", "event", "text")
+# Held while archive files are read or rewritten; taken before the store's lock, never while holding it.
+_archive_lock = threading.Lock()
 
 
 def new_trace_id():
@@ -80,7 +83,8 @@ def _without_heads(value):
 
 
 def forget_text(db, turn_ids):
-    """Strip trace text in the caller's transaction, retaining the event structure."""
+    """Strip trace text in the caller's transaction, retaining the event structure. The caller runs
+    forget_archived after it releases the store's lock."""
     turn_ids, changed = list(turn_ids), 0
     for start in range(0, len(turn_ids), FORGET_CHUNK):
         chunk = turn_ids[start:start + FORGET_CHUNK]
@@ -92,8 +96,13 @@ def forget_text(db, turn_ids):
             db.execute("UPDATE trace_events SET event = ?, text = NULL WHERE id = ?",
                        (json.dumps(event, ensure_ascii=False), row_id))
         changed += len(rows)
-    _forget_archived(db, set(turn_ids))
     return changed
+
+
+def forget_archived(db, turn_ids):
+    """forget_text on the archived rows of turn_ids, after any archive pass that read their rows before forget_text."""
+    with _archive_lock:
+        _forget_archived(db, set(turn_ids))
 
 
 def archive_dir(db):
@@ -153,7 +162,7 @@ class TraceStore:
         self.lock = threading.Lock() if lock is None else lock
         self.seq = dict.fromkeys(LOCAL_PRODUCERS, 0)
         self.dropped, self.dropped_since, self.dropped_day = 0, None, None
-        self.purged_at = None
+        self.purged_at = self.archive_due = None
         self.cleared = 0  # how many times every event was deleted
 
     def emit(self, kind, trace_id, *, turn_id=None, turn_generation=None, span_id=None, parent_span_id=None,
@@ -165,6 +174,8 @@ class TraceStore:
                                   parent_span_id=parent_span_id, causation_id=causation_id, status=status,
                                   attrs=attrs, texts=texts, duration_ms=duration_ms, producer=producer)
             self.db.commit()
+            due, self.archive_due = self.archive_due, None
+        self._tidy_archive(due)
         return event_id
 
     def _emit(self, kind, trace_id, *, turn_id, turn_generation, span_id, parent_span_id, causation_id, status,
@@ -218,6 +229,8 @@ class TraceStore:
                     continue
                 rejected.append({"index": index, "error": error})
             self.db.commit()
+            due, self.archive_due = self.archive_due, None
+        self._tidy_archive(due)
         return {"accepted": accepted, "rejected": rejected}
 
     def _roll_day(self, now):
@@ -231,9 +244,9 @@ class TraceStore:
             keep = self.retention()
             if keep is not None:
                 self.db.execute("DELETE FROM trace_events WHERE stored_at < ?", (now - keep,))
-                _drop_archive(self.db)  # every retention option is at most HOT, so the archive holds nothing it keeps
+                self.archive_due = "drop"  # every retention option is at most HOT, so the archive holds nothing it keeps
             else:
-                self._archive(now - HOT)
+                self.archive_due = now - HOT
             self.purged_at = now
         if not _kept(event):
             # motion.* comes about once a second all day; its own daily_cap keeps it from crowding out every other kind.
@@ -256,23 +269,46 @@ class TraceStore:
                          None if text is None else json.dumps(text, ensure_ascii=False)))
         return True
 
+    def _tidy_archive(self, due):
+        """The archive work _write found due: "drop", a time to archive the rows stored before, or None."""
+        if due is None:
+            return
+        try:
+            with _archive_lock:
+                if due == "drop":
+                    _drop_archive(self.db)
+                else:
+                    self._archive(due)
+        except BaseException:
+            with self.lock:
+                self.purged_at = None  # the next write finds the work due again
+            raise
+
     def _archive(self, before):
-        """Adds the rows stored before `before` to the cold archive, then deletes them from trace_events."""
+        """Adds the rows stored before `before` to the cold archive, then deletes them from trace_events.
+        The caller holds _archive_lock; each query holds self.lock for one id range of ARCHIVE_CHUNK rows."""
         folder = archive_dir(self.db)
         if folder is None:
             return
-        # The planner otherwise scans the whole table for ORDER BY id, under the store's one lock.
-        rows = self.db.execute(f"SELECT {', '.join(COLUMNS)} FROM trace_events INDEXED BY trace_events_stored"
-                               " WHERE stored_at < ? ORDER BY id",
-                               (before,)).fetchall()
+        with self.lock:
+            first, last = self.db.execute("SELECT MIN(id), MAX(id) FROM trace_events INDEXED BY trace_events_stored"
+                                          " WHERE stored_at < ?", (before,)).fetchone()
+        if first is None:
+            return
+        chunks = [(start, min(start + ARCHIVE_CHUNK - 1, last)) for start in range(first, last + 1, ARCHIVE_CHUNK)]
         days = {}
-        for row in rows:
-            row = dict(zip(COLUMNS, row))
-            days.setdefault(row["day"], []).append(row)
+        for low, high in chunks:
+            with self.lock:
+                rows = self.db.execute(f"SELECT {', '.join(COLUMNS)} FROM trace_events"
+                                       " WHERE id BETWEEN ? AND ? AND stored_at < ? ORDER BY id",
+                                       (low, high, before)).fetchall()
+            for row in rows:
+                row = dict(zip(COLUMNS, row))
+                days.setdefault(row["day"], []).append(row)
         if days:
             folder.mkdir(exist_ok=True)
         for day, kept in days.items():
-            # Replaced whole: a kill mid-write keeps the old file, and a retry before the commit finds its rows there.
+            # Replaced whole: a kill mid-write keeps the old file, and a retry before the deletes finds its rows there.
             file = folder / f"{day}.jsonl.gz"
             archived = []
             if file.exists():
@@ -287,7 +323,10 @@ class TraceStore:
                 raw.flush()
                 os.fsync(raw.fileno())
             os.replace(temp, file)
-        self.db.execute("DELETE FROM trace_events WHERE stored_at < ?", (before,))
+        for low, high in chunks:
+            with self.lock:
+                self.db.execute("DELETE FROM trace_events WHERE id BETWEEN ? AND ? AND stored_at < ?", (low, high, before))
+                self.db.commit()
 
     def _report_dropped(self):
         count, since = self.dropped, self.dropped_since
@@ -297,7 +336,7 @@ class TraceStore:
                    texts=None, duration_ms=None)
 
     def clear(self):
-        with self.lock:
+        with _archive_lock, self.lock:
             deleted = self.db.execute("DELETE FROM trace_events").rowcount
             self.db.commit()
             _drop_archive(self.db)
@@ -306,8 +345,11 @@ class TraceStore:
 
     def forget(self, turn_ids):
         """The words of these turns' events go (text and each head); the events stay. The number of events changed."""
+        turn_ids = list(turn_ids)
         with self.lock, self.db:
-            return forget_text(self.db, turn_ids)
+            changed = forget_text(self.db, turn_ids)
+        forget_archived(self.db, turn_ids)
+        return changed
 
     def turn(self, trace_id, with_text=False):
         """Every event of one trace, ordered by wall time moved onto agentd's clock per producer epoch."""

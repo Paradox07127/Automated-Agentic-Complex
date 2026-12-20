@@ -5,6 +5,7 @@ import re
 import sqlite3
 
 from character_agent.services.store import RunStore
+from traces.trace_store import forget_archived
 
 
 PENDING = 'delete:pending:'
@@ -34,6 +35,8 @@ def finish(db, lock, ident, intent, runs):
     """Complete an already accepted deletion. Caller serializes with other deletes and reset."""
     if 'run_ids' not in intent:
         return
+    # begin_delete stripped the rows still in trace_events; before any lock, as an archive pass takes the store's.
+    forget_archived(db, intent['run_ids'])
     with (runs.lock if runs is not None else nullcontext()):
         if runs is not None:
             runs.forget_runs(intent['run_ids'], conversation_id=ident)

@@ -1,10 +1,13 @@
+import contextlib
 import copy
 import gzip
 from datetime import datetime, timedelta
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -362,10 +365,113 @@ class TraceStoreTest(unittest.TestCase):
     def test_an_archive_retried_after_its_rows_were_kept_stores_each_row_once(self):
         old = [self.input() for _ in range(2)]
         self.now += 31 * DAY
-        self.trace._archive(self.now - 30 * DAY)
-        self.db.rollback()
+        # agentd dies after the archive took the rows and before they leave trace_events
+        self.db.set_authorizer(lambda action, table, *args: sqlite3.SQLITE_DENY
+                               if action == sqlite3.SQLITE_DELETE and table == "trace_events" else sqlite3.SQLITE_OK)
+        with self.assertRaises(sqlite3.DatabaseError):
+            self.input()
+        self.db.set_authorizer(None)
+        self.assertEqual((len(self.archived()), self.rows()), (2, 3))
+        self.trace = self.make()
         self.input()
-        self.assertEqual(sorted(r["trace_id"] for r in self.archived()), sorted(old))
+        self.assertEqual((sorted(r["trace_id"] for r in self.archived()), self.rows()), (sorted(old), 2))
+
+    def test_a_failed_archive_pass_runs_again_at_the_next_write(self):
+        old = self.input()
+        self.now += 31 * DAY
+        with mock.patch("traces.trace_store.os.fsync", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                self.input()
+        self.input()
+        self.assertEqual(([r["trace_id"] for r in self.archived()], self.rows()), ([old], 2))
+
+    def test_an_archive_pass_deletes_one_chunk_per_hold_of_the_store_lock(self):
+        for _ in range(5):
+            self.input()
+        self.now += 31 * DAY
+        changes, db = [], self.db
+
+        class CountingLock:
+            """The rows each hold changed."""
+            lock = threading.Lock()
+
+            def __enter__(self):
+                self.lock.acquire()
+                self.at = db.total_changes
+
+            def __exit__(self, *exc):
+                changes.append(db.total_changes - self.at)
+                self.lock.release()
+
+        self.trace = self.make(lock=CountingLock())
+        with mock.patch("traces.trace_store.ARCHIVE_CHUNK", 2):
+            self.input()
+        self.assertEqual((len(self.archived()), self.rows(), max(changes)), (5, 1, 2))
+
+    def test_a_deletion_recovered_after_a_crash_removes_its_archived_words(self):
+        from personal import conversation_deletion
+        from personal.history import History
+        history = History(self.db, lock=self.trace.lock, character_id="aster")
+        history.record(turn_id="t1", source="text", character_id="aster", persona_revision="1",
+                       user_text="我养了一只猫", reply="好", state="completed", started_at=1)
+        self.input(text="我养了一只猫")
+        self.now += 31 * DAY
+        self.input(text="你好")
+        conversation = history.conversations.get(history.conversations.active)
+        with mock.patch("traces.trace_store._forget_archived", side_effect=Killed()), contextlib.suppress(Killed):
+            intent, _ = history.conversations.begin_delete(conversation["id"],
+                                                           {"expected_version": conversation["revision"]})
+            conversation_deletion.finish(self.db, history.lock, conversation["id"], intent, None)
+        self.assertIn("猫", json.dumps(self.archived(), ensure_ascii=False))
+        conversation_deletion.recover(self.db, history.lock, None)
+        [row] = self.archived()
+        self.assertIsNone(row["text"])
+        self.assertNotIn("猫", row["event"])
+
+    @contextlib.contextmanager
+    def held_archive(self):
+        """Starts a write whose archive pass waits inside its gzip rewrite until `release` is set."""
+        entered, release, real = threading.Event(), threading.Event(), gzip.open
+
+        def held_open(file, mode="rb", *args, **kwargs):
+            if "w" in mode and not isinstance(file, (str, Path)):  # the archive pass writes through its raw file
+                entered.set()
+                release.wait(10)
+            return real(file, mode, *args, **kwargs)
+
+        with mock.patch("traces.trace_store.gzip.open", held_open):
+            archiving = threading.Thread(target=self.input)
+            archiving.start()
+            try:
+                self.assertTrue(entered.wait(5))
+                yield release
+            finally:
+                release.set()
+                archiving.join(10)
+
+    def test_a_store_write_finishes_while_an_archive_pass_rewrites_its_file(self):
+        self.input(text="一个月前的话")
+        self.now += 31 * DAY
+        with self.held_archive():
+            other = threading.Thread(target=self.input, kwargs={"text": "同时写的话"})
+            other.start()
+            other.join(2)
+            self.assertFalse(other.is_alive())
+        other.join(10)
+        self.assertEqual((self.rows(), len(self.archived())), (2, 1))
+
+    def test_forget_during_an_archive_pass_leaves_no_words_in_the_archive(self):
+        self.input(text="我养了一只猫")
+        self.now += 31 * DAY
+        with self.held_archive() as release:
+            forgetting = threading.Thread(target=self.trace.forget, args=(["t1"],))
+            forgetting.start()
+            forgetting.join(0.5)
+            release.set()
+            forgetting.join(10)
+        [row] = self.archived()
+        self.assertIsNone(row["text"])
+        self.assertNotIn("猫", row["event"])
 
     def test_clear_and_a_retention_limit_delete_the_cold_archive(self):
         self.input()
