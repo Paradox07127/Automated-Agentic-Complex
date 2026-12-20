@@ -23,7 +23,7 @@ const SOURCE: Record<string, BeatSource> = { hard_rule: 'hard' };
 export async function readBeats(since: number): Promise<Beat[]> {
   const r = await get<{ events: WireTraceEvent[] }>(`/trace/decisions?kind=behavior.ticked&since=${encodeURIComponent(isoWithOffset(since))}&limit=${BEAT_LIMIT}`);
   return r.events
-    .filter((e) => e.kind === 'behavior.ticked' && typeof e.attrs.chosen === 'string')
+    .filter((e) => typeof e.attrs.chosen === 'string')
     .map((e) => ({ id: e.event_id, at: isoToMs(e.t_wall), chosen: e.attrs.chosen as string, source: SOURCE[String(e.attrs.reason)] ?? 'rules' }))
     .sort((a, b) => a.at - b.at);
 }

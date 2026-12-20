@@ -7,7 +7,7 @@ import { GameFrame, GameSeg } from '../../ui/game';
 import { median } from '../pipeline/model';
 import styles from './Flow.module.css';
 
-export interface HourBucket {
+interface HourBucket {
   at: number;
   n: number;
   fail: number;
@@ -27,7 +27,7 @@ export function bucketsOf(turns: readonly Turn[], range: '24h' | '7d', end: numb
   });
 }
 
-export interface HourBarsProps {
+interface HourBarsProps {
   buckets: HourBucket[];
   range: '24h' | '7d';
   onRange: (r: '24h' | '7d') => void;

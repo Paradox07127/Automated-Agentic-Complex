@@ -1,4 +1,5 @@
 import { del, isConflict, post, put, seg } from '../../bridge/agentd';
+import { appNow } from '../../bridge/clock';
 import {
   conversationCancel,
   conversationCreate,
@@ -15,9 +16,9 @@ import { getPlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import type { PushToast } from '../../shell/toast';
 import type { SendOptions } from './Composer';
-import { bringOut, createDeliver } from './deliver';
+import { bringOut, createDeliver, postActivate } from './deliver';
 import { kernelReasonOf, reasonOf } from './reasons';
-import { clock, type ChatRuntime } from './useChatData';
+import type { ChatRuntime } from './useChatData';
 import type { LiveReply } from './useChatFeed';
 
 
@@ -82,18 +83,15 @@ export interface ChatDeps {
 }
 
 export function createChatActions(d: ChatDeps) {
-  const failed = (e: unknown, what: string, reason = reasonOf(e)) => {
-    d.push(i18next.t('chat:actions.failed', { what, reason }), { severity: 'warning' });
-    if (isConflict(e)) {
-      d.reload.list();
-      d.reload.tasks();
-    }
-  };
   const attempt = async (what: string, fn: () => Promise<void>, why: (e: unknown) => string = reasonOf) => {
     try {
       await fn();
     } catch (e) {
-      failed(e, what, why(e));
+      d.push(i18next.t('chat:actions.failed', { what, reason: why(e) }), { severity: 'warning' });
+      if (isConflict(e)) {
+        d.reload.list();
+        d.reload.tasks();
+      }
     }
   };
 
@@ -168,7 +166,7 @@ export function createChatActions(d: ChatDeps) {
         d.reload.list();
         const undo = () =>
           void attempt(i18next.t('chat:actions.undoFailed'), async () => {
-            await put(`/conversations/${seg(c.id)}`, conversationPatch(fromConversation(row, clock()), { archived: false }));
+            await put(`/conversations/${seg(c.id)}`, conversationPatch(fromConversation(row, appNow()), { archived: false }));
             d.reload.list();
             d.push(i18next.t('chat:actions.restored', { title: c.title }));
           });
@@ -195,7 +193,7 @@ export function createChatActions(d: ChatDeps) {
     /** Opening a topic: make it its character's active one. */
     activate: (c: Conversation) =>
       attempt(i18next.t('chat:actions.activateFailed'), async () => {
-        await post(`/conversations/${seg(c.id)}/activate`, conversationDelete(c));
+        await postActivate(c);
         d.reload.list();
         d.reload.turns();
       }),

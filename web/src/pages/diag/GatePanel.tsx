@@ -11,7 +11,7 @@ import { readProactiveStats, type ProactiveStats } from '../settings/api';
 import { reasonOf } from './reason';
 import styles from './State.module.css';
 
-export interface GatePanelProps {
+interface GatePanelProps {
   waiting: HeldLines[];
   gate: WireDiagGate;
 }
@@ -68,7 +68,7 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
       readProactiveStats(7).then(
         (r) => {
           if (!live) return;
-          setStats(r ?? {});
+          setStats(r);
           setFailed(null);
         },
         (e: unknown) => live && setFailed(reasonOf(e)),

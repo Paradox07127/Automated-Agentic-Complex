@@ -63,7 +63,7 @@ interface Row extends DeviceRowProps {
 }
 
 /** 总览：one row per part (lamp, word, reason, fix, where to look next), dependencies as a tree, then the pipeline and proactive speech in one line each, then the error records. */
-export function Overview(p: OverviewProps) {
+export function Overview({ rows, ...p }: OverviewProps & { rows: ReturnType<typeof rowsOf> }) {
   const { t } = useTranslation(['diag', 'common']);
   if (p.loading)
     return (
@@ -72,7 +72,7 @@ export function Overview(p: OverviewProps) {
         <Skel rows={5} shape="cards" />
       </div>
     );
-  const { link, run } = rowsOf(p);
+  const { link, run } = rows;
   const gone = p.staleAt != null;
   const others = p.issues.filter((i) => !KERNEL_CAPS.has(i.id) && i.id !== 'voice');
   return (

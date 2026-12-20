@@ -38,13 +38,13 @@ export interface LiveReply {
 }
 
 /** The end of this conversation's latest run (`agent_run` with a terminal phase), until the next line or run starts. */
-export interface RunEnd {
+interface RunEnd {
   run_id: string;
   phase: string;
   outcome: string | null;
 }
 
-export interface FeedHandlers {
+interface FeedHandlers {
   /** A line of this conversation ended: re-read its turns and the list. */
   turns: () => void;
   /** A run, request or delivery changed: re-read the task reads. */
@@ -54,8 +54,8 @@ export interface FeedHandlers {
 }
 
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
-/** The feed events this page reads: replies, run items and ends, interactions, deliveries, approvals and tasks. */
-const EVENTS = new Set(['line', 'agent_item', 'agent_run', 'agent_interaction', 'delivery', 'background_job', 'turn_accepted', 'approval', 'task']);
+/** The feed events this page reads: replies, run items and ends, interactions and deliveries. */
+const EVENTS = new Set(['line', 'agent_item', 'agent_run', 'agent_interaction', 'delivery', 'background_job', 'turn_accepted']);
 
 type Data = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);

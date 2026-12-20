@@ -7,7 +7,7 @@ import { ContextMenu, Field, Icon, Pill, SearchField, type MenuItem } from '../.
 import { Diamond, FieldKey, TopicCell, TopicGroup } from '../../ui/game';
 import { playClip } from '../../ui/ToggleClip';
 import { Face } from './CharTabs';
-import { CellsIn } from './motion';
+import { Play } from './motion';
 import { useUnread, type ChatCharacter } from './useChatData';
 import styles from './ConvList.module.css';
 
@@ -37,10 +37,10 @@ export interface ConvListProps {
   onDelete: (c: Conversation) => void;
 }
 
-export const sameDay = (at: number, now: number) => new Date(at).toDateString() === new Date(now).toDateString();
+const sameDay = (at: number, now: number) => new Date(at).toDateString() === new Date(now).toDateString();
 
 /** 「14:02」 today; another day 「11月02日」, or with `short` the list's 「11-02」. */
-export function whenOf(at: number, now: number, short = false): string {
+function whenOf(at: number, now: number, short = false): string {
   if (sameDay(at, now)) return formatClock(at);
   const d = new Date(at);
   if (short) return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -253,7 +253,7 @@ export function ConvList(p: ConvListProps) {
         ) : (
           <p className={styles.none}>{t('topics.noMatch', { name: p.who, query: needle })}</p>
         )}
-        {(home || live.length > 0) && <CellsIn root={root} />}
+        {(home || live.length > 0) && <Play clip={gameClips.snsCellIn} root={root} />}
       </div>
       <FieldKey icon="g-plus" disabled={busy} disabledReason={busyNew} onClick={p.onNew}>
         {t('topics.new')}

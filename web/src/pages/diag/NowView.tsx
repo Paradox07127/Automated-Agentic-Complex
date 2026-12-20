@@ -5,6 +5,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { UsagePanel, useLoad } from '../../features/usage/ComponentsLoad';
 import { getBridge } from '../../bridge';
 import { resetVoice } from '../../bridge/agentd';
+import { appNow } from '../../bridge/clock';
 import { keyText } from '../../bridge/platformText';
 import { DIAG_STATE_KEY } from '../../data/diag';
 import { formatAgo } from '../../domain/time';
@@ -14,6 +15,7 @@ import { HOUR, isoToMsOrNull } from '../../domain/units';
 import i18next from '../../i18n';
 import { Btn, Dialog, Empty, ErrBar, Kbd, Menu, pageKeysOff, Skel, type IconName } from '../../ui';
 import { StatusLamp } from '../../ui/game';
+import { fxCalm } from '../../ui/fx/motion';
 import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { useToast } from '../../shell/toast';
@@ -29,7 +31,7 @@ import { renderWhy } from './renderWhy';
 import { overBudget, Resources } from './Resources';
 import { healthOf, issuesOf, processesOf } from './status';
 import { UsageCard } from './UsageCard';
-import { clock, useAgentdRuntime, useDecisions, useDiagSnap, useDiagStream, useFailEvents, useRenderStats, useSideReads, useTurns } from './useDiag';
+import { useAgentdRuntime, useDecisions, useDiagSnap, useDiagStream, useFailEvents, useRenderStats, useSideReads, useTurns } from './useDiag';
 import { confirmOf, serviceSettings, useDiagActions, viewLogs, type RestartTarget } from './useDiagActions';
 import { seedOf, useProcSamples } from './useProcSamples';
 import { sourceLabel } from './model';
@@ -86,7 +88,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const [confirm, setConfirm] = useState<RestartTarget | null>(demo === 'confirm' ? 'all' : null);
 
   const enabled = state !== 'loading';
-  const base = useMemo(() => clock(), []);
+  const base = useMemo(() => appNow(), []);
   const now = useNow(base, still);
   const ds = useDiagSnap(enabled);
   const side = useSideReads(enabled);
@@ -187,38 +189,52 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const procs = sup ? processesOf(sup, side.connection.data ?? null, load?.cores) : null;
 
   const since = now - HOUR;
-  const allTurns = turns.data?.turns ?? [];
-  const hourTurns = allTurns.filter((t) => t.started_at >= since);
-  const failed = hourTurns.filter((t) => t.result === 'failed');
-  const recentFailed = [...failed].sort((a, b) => b.started_at - a.started_at).slice(0, FAIL_READS);
+  const allTurns = useMemo(() => turns.data?.turns ?? [], [turns.data]);
+  const { hourTurns, failed, recentFailed } = useMemo(() => {
+    const hourTurns = allTurns.filter((t) => t.started_at >= since);
+    const failed = hourTurns.filter((t) => t.result === 'failed');
+    return { hourTurns, failed, recentFailed: [...failed].sort((a, b) => b.started_at - a.started_at).slice(0, FAIL_READS) };
+  }, [allTurns, since]);
   const failReads = useFailEvents(recentFailed.map((t) => t.id));
-  const failAt: Record<string, NodeId> = {};
-  const failRows: Array<FailRow & { node: NodeId }> = [];
-  failReads.forEach((q, i) => {
-    const t = recentFailed[i];
-    if (!t) return;
-    const bad = q.data?.events.find((e) => e.status === 'failed');
-    const at = bad ? nodeOfKind(bad.kind) : null;
-    if (at) failAt[t.id] = at;
-    const code = bad?.attrs.code ?? bad?.attrs.error ?? bad?.kind ?? i18next.t('common:status.failed');
-    failRows.push({ id: t.id, turn_id: t.turn_id, at: t.started_at, src: sourceLabel(USER.has(t.source) ? 'text' : 'proactive'), code: String(code), node: at ?? 'model' });
-  });
+  // useQueries hands back a new array each render; the reads' update times say when one changed.
+  const failReadsAt = failReads.map((q) => q.dataUpdatedAt).join();
+  const { failAt, failRows } = useMemo(() => {
+    const failAt: Record<string, NodeId> = {};
+    const failRows: Array<FailRow & { node: NodeId }> = [];
+    failReads.forEach((q, i) => {
+      const t = recentFailed[i];
+      if (!t) return;
+      const bad = q.data?.events.find((e) => e.status === 'failed');
+      const at = bad ? nodeOfKind(bad.kind) : null;
+      if (at) failAt[t.id] = at;
+      const code = bad?.attrs.code ?? bad?.attrs.error ?? bad?.kind ?? i18next.t('common:status.failed');
+      failRows.push({ id: t.id, turn_id: t.turn_id, at: t.started_at, src: sourceLabel(USER.has(t.source) ? 'text' : 'proactive'), code: String(code), node: at ?? 'model' });
+    });
+    return { failAt, failRows };
+  }, [recentFailed, failReadsAt]);
   const hooks = d?.hooks;
   const hookLast = isoToMsOrNull(hooks?.claude.last_at) ?? 0;
   const hookSub = !hooks ? t('flow.hook.readFailed') : hooks.claude.installed ? (hookLast ? formatAgo(now - hookLast) : t('flow.hook.installed')) : t('flow.hook.notInstalled');
-  const { nodes, edges } = flowOf({
-    turns: allTurns,
-    decisions: decisions.data ?? [],
-    since,
-    failAt,
-    voiceDown: health?.voice.state === 'unreachable',
-    hookSub,
-    hourly: full ? (slot.full?.hourly ?? null) : null,
-    p50: Object.fromEntries(Object.entries(d?.stages.nodes ?? {}).map(([id, s]) => [id, s.p50_ms])),
-  });
+  const approvals = useMemo(() => waitingApprovals(decisions.data ?? [], since), [decisions.data, since]);
+  const voiceDown = health?.voice.state === 'unreachable';
+  const stages = d?.stages;
+  const { nodes, edges } = useMemo(
+    () =>
+      flowOf({
+        turns: allTurns,
+        decisions: decisions.data ?? [],
+        since,
+        failAt,
+        voiceDown,
+        approvals,
+        hookSub,
+        hourly: full ? (slot.full?.hourly ?? null) : null,
+        p50: Object.fromEntries(Object.entries(stages?.nodes ?? {}).map(([id, s]) => [id, s.p50_ms])),
+      }),
+    [allTurns, decisions.data, since, failAt, voiceDown, approvals, hookSub, full, stages],
+  );
   const live = paused || offline ? null : liveEdgeOf(d?.turn.phase);
   const liveAt = live ? (nodes.find((n) => n.id === live[1])?.label ?? null) : null;
-  const approvals = waitingApprovals(decisions.data ?? [], since);
   const worst = nodes.filter((n) => (n.stat?.fail ?? 0) > 0).sort((a, b) => (b.stat?.fail ?? 0) - (a.stat?.fail ?? 0))[0];
   const hourTotal = full ? (slot.full?.hourly.ctx.count ?? hourTurns.length) : hourTurns.length;
   const hourFails = full ? nodes.reduce((a, n) => a + (n.stat?.fail ?? 0), 0) : failed.length;
@@ -228,7 +244,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const screenOff = side.perms.data != null && side.perms.data.screenRecording !== 'granted';
   const why = renderWhy(renderAvailable, health?.avatar ?? null, side.avatar.data ?? null);
   const loading = !enabled || (!ds.data && !ds.isError);
-  const calm = still || (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const calm = still || fxCalm();
 
   const ov: OverviewProps = {
     loading,
@@ -254,7 +270,8 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
     onRestart: (t) => setConfirm(t),
     onVoiceReset: reconnectVoice,
   };
-  const link = loading ? [] : rowsOf(ov).link;
+  const rows = loading ? { link: [], run: [] } : rowsOf(ov);
+  const link = rows.link;
   const linkOk = link.filter((r) => r.state === 'ok').length;
   const linkBad = link.filter((r) => r.state === 'failed').length;
 
@@ -348,7 +365,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
           </>
         }
       />
-      {tab === 'overview' && <Overview {...ov} />}
+      {tab === 'overview' && <Overview {...ov} rows={rows} />}
       {tab === 'proc' && (
         <div className={styles.view}>
           {gone}
@@ -364,7 +381,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
             uptime={health?.agentd.up && health.agentd.started_at ? { agentd: formatDuration(now - health.agentd.started_at) } : {}}
             agentdGone={staleAt != null}
             actions={act.actions}
-            highlight={highlight === 'agentd' || highlight === 'avatar' || highlight === 'tts' || highlight === 'motion' || highlight === 'llm' ? highlight : null}
+            highlight={highlight === 'agentd' || highlight === 'avatar' ? highlight : null}
             onRestart={setConfirm}
             onLogs={viewLogs}
             onService={serviceSettings}

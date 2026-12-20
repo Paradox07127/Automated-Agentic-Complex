@@ -16,7 +16,7 @@ export function Face({ c }: { c: ChatCharacter | undefined }) {
   );
 }
 
-export interface CharTabsProps {
+interface CharTabsProps {
   chars: ChatCharacter[];
   selected: string | null;
   /** The character on the desktop (`/state`). */

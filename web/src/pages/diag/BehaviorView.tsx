@@ -16,7 +16,7 @@ import { RUNTIME_DOWN, useHostCharacter } from '../../features/character/useHost
 import { BEAT_LIMIT, readBeats } from './beats';
 import { Behavior, type Range } from './Behavior';
 import { RestartAgentd } from './Overview';
-import { confirmOf, why } from './useDiagActions';
+import { confirmOf, useDiagActions } from './useDiagActions';
 import styles from './Behavior.module.css';
 import { useAgentdConnection } from '../../data/agentdConnection';
 
@@ -43,6 +43,8 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
   const beats = useQuery({ queryKey: ['character', 'beats', range], queryFn: () => readBeats(startOf(range, appNow())) });
   const conn = useAgentdConnection();
   const host = useHostCharacter(getBridge().capabilities.avatar);
+  const sup = useQuery({ queryKey: ['diag', 'supervisor'], queryFn: () => getBridge().supervisor.state(), staleTime: Number.POSITIVE_INFINITY });
+  const { restart } = useDiagActions(now, fb.toast, sup.data ?? null);
 
   const avatarState = demo === 'offline' ? 'stopped' : host.avatar?.state;
   const offline = avatarState != null && RUNTIME_DOWN.has(avatarState);
@@ -56,16 +58,9 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
   const none = state === 'empty' || cs.data === null;
   const charState = state === 'loading' ? undefined : none ? null : cs.data;
   const t0 = startOf(range, now);
-  const restartAgentd = () =>
-    void getBridge()
-      .supervisor.restart('agentd')
-      .then(
-        () => fb.toast(t('behavior.reconnecting')),
-        (e: unknown) => fb.toast(t('actions.restartFailed', { why: why(e) }), { severity: 'danger' }),
-      );
   const askRestart = () => {
     const c = confirmOf('agentd');
-    fb.ask({ title: c.title, note: c.note, danger: c.danger, confirmLabel: c.label, onConfirm: restartAgentd });
+    fb.ask({ title: c.title, note: c.note, danger: c.danger, confirmLabel: c.label, onConfirm: () => restart('agentd') });
   };
 
   const reset = () => {

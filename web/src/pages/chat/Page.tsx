@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import type { Conversation, Question, Task, WireTurn } from '../../domain';
+import type { ActiveRun, Conversation, Question, Task, WireTurn } from '../../domain';
 import { resumeOf, StopConfirm } from '../../features/task';
 import { getBridge } from '../../bridge';
-import { NEXT, storedFailure } from '../../domain/replyFailure';
+import { appNow } from '../../bridge/clock';
+import { storedFailure } from '../../domain/replyFailure';
 import { pronounOf } from '../../i18n';
 import { stopSpeech } from '../../shell/desktopOps';
 import { useToast } from '../../shell/toast';
@@ -20,23 +21,31 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { ChatReadBanner } from './ChatReadBanner';
 import { Composer } from './Composer';
 import { DeleteCard, SwapCard } from './ConvDialogs';
-import { ConvList, sameDay, whenOf } from './ConvList';
-import { LiveTail } from './LiveTail';
+import { ConvList } from './ConvList';
+import { LiveTail, nextOf } from './LiveTail';
 import { manageItems } from './manage';
-import { Examples, MessageList } from './MessageList';
+import { Examples, MessageList, timeLine } from './MessageList';
 import { ChatEmpty, useChatMotion } from './motion';
 import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
 import { tabMenu } from './tabMenu';
-import { clock, demoQuery, kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, useLookOff, usePresent, useRuntime, useTurns, type ChatCharacter } from './useChatData';
+import { demoQuery, kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, useLookOff, usePresent, useRuntime, useTurns, type ChatCharacter, type ChatTasks } from './useChatData';
 import { useChatFeed } from './useChatFeed';
-import { frontTask } from './frontTask';
 import { demoSource, learnedOf, useTraceRows, useTurnFacts } from './useTurnData';
 import styles from './Chat.module.css';
 import { useSwapAsk } from './useFrame';
 import { newTopic, useSendState } from './useSendState';
 import { useStreamScroll } from './useStreamScroll';
 import { useTopicOpen } from './useTopicOpen';
+
+/** The topic's role task whose run goes now, a foreground one first: 停止 asks before it stops that run, and a side reply names it. */
+function frontTask(data: ChatTasks | undefined, conv: string | null): { task: Task | null; run: ActiveRun | null } {
+  const base = data?.base;
+  if (!base) return { task: null, run: null };
+  const mine = base.tasks.filter((t) => t.conversation_id != null && t.conversation_id === conv && t.source === 'role' && base.activeRuns[t.id]);
+  const task = mine.find((t) => !t.run_id?.startsWith('bg-')) ?? mine[0] ?? null;
+  return { task, run: task ? (base.activeRuns[task.id] ?? null) : null };
+}
 
 export function ChatPage() {
   const { t } = useTranslation(['chat', 'common']);
@@ -47,7 +56,7 @@ export function ChatPage() {
   const off = state === 'loading' || state === 'empty';
   const live = !off && state !== 'error';
   const src = demoSource(demo);
-  const now = clock();
+  const now = appNow();
   const chars = useCharacters();
   const presentQ = usePresent();
   const present = presentQ.data ?? null;
@@ -93,20 +102,16 @@ export function ChatPage() {
   const [speaking, setSpeaking] = useState(false);
   useEffect(() => getBridge().avatar.onState((s) => setSpeaking(s.speaking)), []);
 
-  const feed = useChatFeed(conv, {
-    turns: () => {
-      void turns.query.refetch();
-      void traceRows.refetch();
-      void convs.refetch();
-    },
-    tasks: () => refetchTasks(),
-    reload: () => {
-      void convs.refetch();
-      void turns.query.refetch();
-      refetchTasks();
-      void traceRows.refetch();
-    },
-  });
+  const reloadTurns = () => {
+    void turns.query.refetch();
+    void traceRows.refetch();
+    void convs.refetch();
+  };
+  const reloadAll = () => {
+    reloadTurns();
+    refetchTasks();
+  };
+  const feed = useChatFeed(conv, { turns: reloadTurns, tasks: () => refetchTasks(), reload: reloadAll });
 
   useEffect(() => {
     setPicked(q.get('conv'));
@@ -119,8 +124,8 @@ export function ChatPage() {
   const topBusy = convs.data?.busy ?? false;
   const owner = tasksQ.data?.runConversation ?? {};
   // Requests of this topic still waiting: the stream shows one line that leads to them on the tasks page.
-  const requests: Question[] = (tasksQ.data?.base.questions ?? []).filter((r) => r.state === 'pending' && (r.conversation_id ?? owner[r.run_id ?? '']) === conv);
-  const messages = chatStream(turns.messages, requests, feed.allowedTools);
+  const requests: Question[] = useMemo(() => (tasksQ.data?.base.questions ?? []).filter((r) => r.state === 'pending' && (r.conversation_id ?? owner[r.run_id ?? '']) === conv), [tasksQ.data, conv]);
+  const messages = useMemo(() => chatStream(turns.messages, requests, feed.allowedTools), [turns.messages, requests, feed.allowedTools]);
   const replies = feed.replies.filter((r) => (r.conversation_id === slot || r.opened === slot) && !turns.turnIds.has(r.line_id));
   // The foreground line's run from its send reply: with 派发任务与定时任务 off there is no /agent/runs to name it.
   const liveTurn = replies.find((r) => r.run_id != null && !r.final && !r.side);
@@ -129,7 +134,7 @@ export function ChatPage() {
   const stopTask = stopRun?.run_id === headerRun?.run_id ? defaultTask : null;
   const { selected, kernel } = kernelState(runtime.data);
 
-  const wire: WireTurn[] = [...(turns.query.data?.pages ?? [])].reverse().flatMap((p) => p.turns);
+  const wire: WireTurn[] = useMemo(() => [...(turns.query.data?.pages ?? [])].reverse().flatMap((p) => p.turns), [turns.query.data]);
   const rowOf = (turnId: string | null | undefined) => (turnId ? (traceRows.data?.get(turnId) ?? null) : null);
   // A stored failed turn keeps only its state; its reason and the service's text come from agentd's error log.
   const failedTurns = turns.messages.flatMap((m) => (m.kind === 'ai' && m.state === 'failed' && m.turn_id ? [m.turn_id] : []));
@@ -144,7 +149,7 @@ export function ChatPage() {
   }, [failedKey]);
   const failureOf = (turnId: string) => {
     const f = errorLog.data && storedFailure(errorLog.data.records, turnId);
-    return f ? { reason: f.reason, detail: f.detail, next: NEXT[f.code] ?? null } : null;
+    return f ? { reason: f.reason, detail: f.detail, next: nextOf(f.code, dev) ?? null } : null;
   };
   const memsOf = (turnId: string | undefined) => ({ mems: (turnId && facts.data?.get(turnId)) || [], learned: turnId ? learnedOf(src, turnId) : [] });
 
@@ -213,11 +218,6 @@ export function ChatPage() {
     else setStopAsk(ask);
   };
 
-  const retryLoad = () => {
-    void convs.refetch();
-    void turns.query.refetch();
-    refetchTasks();
-  };
   const modelError = (demo === 'nomodel' ? 'no_llm' : null) ?? failed?.code ?? replies.at(-1)?.error ?? rowOf(wire.at(-1)?.turn_id)?.error_code ?? (selected?.id === 'pi' && runtime.data?.info.error === 'pi_connection_missing' ? 'pi_connection_missing' : null);
 
   const roleName = who?.name ?? t('common:nav.operator');
@@ -233,7 +233,8 @@ export function ChatPage() {
   const writable = (current != null && state == null && !empty) || fresh || listFailed;
   // Only a thread that shows a writable input takes files; elsewhere a drop is left alone.
   const takesFiles = writable && !history;
-  const tail = <LiveTail replies={replies} roleName={roleName} {...headUrl} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => void actions.resend(r.said, r.options)} {...(history ? {} : { onQuote: quoteLive })} {...(dev ? { onOpenTrace: (turn: string) => navigate({ page: 'diag', tab: 'turns', turn }) } : {})} />;
+  const traceProps = dev ? { onOpenTrace: (turn: string) => navigate({ page: 'diag', tab: 'turns', turn }) } : {};
+  const tail = <LiveTail replies={replies} roleName={roleName} {...headUrl} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => void actions.resend(r.said, r.options)} {...(history ? {} : { onQuote: quoteLive })} {...traceProps} />;
   let body;
   if (state === 'loading' || (!noChar && ((convs.isPending && !off) || (live && conv != null && turns.query.isPending && replies.length === 0)))) body = <Skel rows={6} />;
   else if (noChar)
@@ -258,7 +259,7 @@ export function ChatPage() {
             </Btn>
           </div>
         ) : (
-          firstAt != null && <TimeMark>{sameDay(firstAt, now) ? t('stream.todayAt', { time: whenOf(firstAt, now) }) : whenOf(firstAt, now)}</TimeMark>
+          firstAt != null && <TimeMark>{timeLine(firstAt, new Date(now).toDateString())}</TimeMark>
         )}
         <MessageList
           messages={messages}
@@ -275,7 +276,7 @@ export function ChatPage() {
           onQueueSide={(t) => void actions.queueSide(t)} queueOff={queueOff}
           selectedTurn={aim}
           {...(history ? {} : { onQuote: quoteLine })}
-          {...(dev ? { onOpenTrace: (turn: string) => navigate({ page: 'diag', tab: 'turns', turn }) } : {})}
+          {...traceProps}
           {...(!history && state == null && replies.length === 0 && turns.query.data != null ? { onExample: (text: string) => setDraft({ text, topic: slot }) } : {})}
         />
         {tail}
@@ -315,7 +316,7 @@ export function ChatPage() {
           setDropped({ files: [...e.dataTransfer.files], topic: slot });
         }}>{motion.node}
         {current && !empty && state == null && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={[...(stopsRun || stopsSpeech ? [{ kind: 'item', label: t('common:actions.stop'), onSelect: onStop } as const, { kind: 'sep' } as const] : []), ...manage(current)]} />} />}
-        {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={convs.data.offline} readAt={convs.dataUpdatedAt} onRetry={retryLoad} />}
+        {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={convs.data.offline} readAt={convs.dataUpdatedAt} onRetry={reloadAll} />}
         {fresh && replies.length === 0 ? (
           <ChatEmpty still={still}>
             <Examples onPick={(text) => setDraft({ text, topic: slot })} />

@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { ErrorRecordRow } from '../../bridge/logs';
 import { formatClock } from '../../domain';
+import { pad2 } from '../../domain/time';
 import { Btn, Region, SecHead } from '../../ui';
 import type { NavTarget } from '../overview/nav';
 import s from './ErrorPanel.module.css';
@@ -30,12 +31,10 @@ function groupsOf(records: ErrorRecordRow[]): Group[] {
   return [...by.values()];
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-
 /** The time alone today, with its date on another day. */
 function when(at: number, now: number): string {
   const d = new Date(at);
-  return d.toDateString() === new Date(now).toDateString() ? formatClock(at) : `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${formatClock(at)}`;
+  return d.toDateString() === new Date(now).toDateString() ? formatClock(at) : `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${formatClock(at)}`;
 }
 
 export function ErrorPanel({ now, go }: { now: number; go: (to: NavTarget) => void }) {

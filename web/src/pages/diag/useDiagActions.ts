@@ -5,22 +5,20 @@ import type { ProcessState, ServiceId, SupervisorTarget } from '../../bridge/pro
 import { formatClock } from '../../domain';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
-import type { PushToast } from '../../shell/toast';
-import { parseChild, type ProcessKey } from './status';
-import { clock } from './useDiag';
+import { useToast, type PushToast } from '../../shell/toast';
+import { parseChild, procName, type ProcKey } from './status';
+import { appNow } from '../../bridge/clock';
 
 export type RestartTarget = 'agentd' | 'avatar' | 'all';
 
 /** Per-row action state after the user acted: restart in flight, or done. */
 export type RowAction = { kind: 'restart'; phase: 'busy' | 'done'; at: number; text?: string };
 
-const name = (k: 'agentd' | 'avatar'): string => (k === 'agentd' ? i18next.t('diag:shared.agentd') : i18next.t('common:nav.operator'));
-
 /** The 日志 tab's source of a process row; voice runs inside agentd, the services share one log. */
-const LOG_OF: Record<ProcessKey, string> = { agentd: 'agentd', avatar: 'avatar', voice: 'voice', voiceText: 'voiceText', tts: 'services', tts_api: 'services', tts_openai: 'services', tts_breeze: 'services', motion: 'services', mocap: 'services', llm: 'services' };
+const LOG_OF: Record<ProcKey, string> = { agentd: 'agentd', avatar: 'avatar', voice: 'voice', voiceText: 'voiceText', tts: 'services', tts_api: 'services', tts_openai: 'services', tts_breeze: 'services', motion: 'services', mocap: 'services', llm: 'services' };
 
 /** 查看日志 opens that process's log on the 日志 tab. */
-export const viewLogs = (key: ProcessKey) => navigate({ page: 'diag', tab: 'logs', src: LOG_OF[key] });
+export const viewLogs = (key: ProcKey) => navigate({ page: 'diag', tab: 'logs', src: LOG_OF[key] });
 
 /** A service's card in 功能, the compatible API's in 设置 › AI 引擎; the voice interfaces' services share the voice card. */
 export const serviceSettings = (key: ServiceId) => navigate({ page: 'settings', group: key === 'llm' ? 'kernel' : 'perm', item: `svc_${key.startsWith('tts') ? 'tts' : key}` });
@@ -35,6 +33,17 @@ export const confirmOf = (target: RestartTarget): { title: string; note: string;
 
 /** A bridge op's rejection as one short reason; the shell may not implement the op. */
 export const why = (e: unknown) => ((e as { code?: string } | null)?.code === 'not_implemented' ? i18next.t('diag:actions.notSupported') : i18next.t('diag:actions.failed'));
+
+/** Copies raw text to the clipboard and says so, or why not. */
+export function useCopyRaw() {
+  const toast = useToast();
+  return (text: string) => {
+    getBridge()
+      .clipboard.writeText(text)
+      .then(() => toast(i18next.t('diag:actions.copiedRaw')))
+      .catch((e: unknown) => toast(i18next.t('diag:actions.copyFailed', { why: why(e) }), { severity: 'danger' }));
+  };
+}
 
 /** How long a dispatched restart waits for supervisor.state to show the process up again. */
 const RESTART_WAIT_MS = 60_000;
@@ -51,14 +60,14 @@ interface Restart {
   poll?: ReturnType<typeof setInterval>;
 }
 
-const names = (keys: SupervisorTarget[]) => keys.map(name).join(i18next.t('diag:shared.listSep'));
+const names = (keys: SupervisorTarget[]) => keys.map(procName).join(i18next.t('diag:shared.listSep'));
 
 /** Restart and copy: every control shows progress in its row and ends with a toast. A restart is done when
  *  supervisor.state (`sup`) shows the process running with a new pid, or failed. */
 export function useDiagActions(now: number, toast: PushToast, sup: Partial<Record<SupervisorTarget, ProcessState>> | null) {
   const qc = useQueryClient();
-  const [actions, setActions] = useState<Partial<Record<ProcessKey, RowAction>>>({});
-  const mark = useCallback((keys: ProcessKey[], a: RowAction) => setActions((x) => ({ ...x, ...Object.fromEntries(keys.map((k) => [k, a])) })), []);
+  const [actions, setActions] = useState<Partial<Record<ProcKey, RowAction>>>({});
+  const mark = useCallback((keys: ProcKey[], a: RowAction) => setActions((x) => ({ ...x, ...Object.fromEntries(keys.map((k) => [k, a])) })), []);
   // Every entry point goes through `restart`: a process in here is not asked again.
   const inFlight = useRef(new Map<SupervisorTarget, Restart>());
   const supRef = useRef(sup);
@@ -69,7 +78,7 @@ export function useDiagActions(now: number, toast: PushToast, sup: Partial<Recor
       if (inFlight.current.get(key) !== r) return;
       inFlight.current.delete(key);
       r.result[key] = result === 'ok' ? 'ok' : 'failed';
-      const at = clock();
+      const at = appNow();
       const text = result === 'ok' ? i18next.t('diag:actions.restarted', { time: formatClock(at) }) : result === 'failed' ? i18next.t('diag:actions.restartFailedMark') : i18next.t('diag:actions.restartUnseen');
       mark([key], { kind: 'restart', phase: 'done', at, text });
       if (r.keys.some((k) => !r.result[k])) return;

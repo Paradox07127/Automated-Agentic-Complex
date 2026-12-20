@@ -27,7 +27,7 @@ export interface ProcessesProps {
   onRestart: (target: 'agentd' | 'avatar') => void;
   onLogs: (key: ProcKey) => void;
   /** A service's card in 设置. */
-  onService?: (key: ServiceId) => void;
+  onService: (key: ServiceId) => void;
 }
 
 const SERVICES: ReadonlySet<ProcKey> = new Set(SERVICE_ROWS);
@@ -86,7 +86,7 @@ export function Processes({ rows, error, onRetry, samples, now, metric, onMetric
                 highlight={highlight === p.key}
                 onLogs={() => onLogs(p.key)}
                 onRestart={() => onRestart(p.key as 'agentd' | 'avatar')}
-                onFix={onService && SERVICES.has(p.key) && lampOf(p) !== 'ok' ? () => onService(p.key as ServiceId) : undefined}
+                onFix={SERVICES.has(p.key) && lampOf(p) !== 'ok' ? () => onService(p.key as ServiceId) : undefined}
               />
             ))}
           </div>

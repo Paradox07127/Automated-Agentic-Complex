@@ -29,20 +29,18 @@ import {
 import { failureText } from '../../domain/errorText';
 import i18next from '../../i18n';
 
-export const clock = appNow;
-
 /** Demo query parameters go to the fake bridge only; agentd answers an unknown query with 400. */
 export const demoQuery = (on: boolean, q: string) => (on && !window.agenticComplex ? q : '');
 
 /** A failed read: `offline` (or an offline agentd) is a disconnect, anything else says why in words. */
-export function loadError(e: unknown, conn: AgentdConnection, what: string): TasksLoadError {
+function loadError(e: unknown, conn: AgentdConnection, what: string): TasksLoadError {
   const code = e instanceof AgentdCallError ? e.code : null;
   if (conn === 'offline' || code === 'offline') return new TasksLoadError('disconnected', i18next.t('chat:load.offline', { what }));
   const f = e instanceof AgentdCallError ? failureText(e) : { text: i18next.t('chat:load.noResponse'), code: null };
   return new TasksLoadError(e instanceof AgentdCallError && e.status === 404 ? 'not_found' : 'other', i18next.t('chat:load.withReason', { what, reason: f.text }), f.code);
 }
 
-export interface ConvIndex {
+interface ConvIndex {
   /** Not archived, pinned first then newest; the active row carries the top-level `busy`. */
   conversations: Conversation[];
   archived: Conversation[];
@@ -61,7 +59,7 @@ export function useConversations(character: string | null, fail: boolean, enable
       const body = await get<{ conversations: WireConversation[]; busy: boolean }>(`/conversations?character=${encodeURIComponent(character ?? '')}${demoQuery(fail, '&fail=1') || demo}`).catch((e: unknown) => {
         throw loadError(e, conn, i18next.t('chat:load.conversations'));
       });
-      const now = clock();
+      const now = appNow();
       const rows = body.conversations.map((w) => fromConversation(w, now));
       return {
         conversations: rows.filter((c) => !c.archived).map((c) => (c.active ? { ...c, busy: body.busy } : c)),
@@ -92,10 +90,11 @@ export function useTurns(id: string | null) {
     staleTime: 5_000,
     refetchOnMount: 'always',
   });
-  const pages = q.data?.pages ?? [];
-  const turns = [...pages].reverse().flatMap((p) => p.turns);
-  const messages: Message[] = turnsToMessages(turns);
-  const turnIds = new Set(turns.flatMap((t) => (t.turn_id ? [t.turn_id] : [])));
+  const { messages, turnIds } = useMemo(() => {
+    const turns = [...(q.data?.pages ?? [])].reverse().flatMap((p) => p.turns);
+    const messages: Message[] = turnsToMessages(turns);
+    return { messages, turnIds: new Set(turns.flatMap((t) => (t.turn_id ? [t.turn_id] : []))) };
+  }, [q.data]);
   return { query: q, messages, turnIds };
 }
 
@@ -144,7 +143,7 @@ export function useChatTasks(conv: string | null, enabled: boolean) {
       ]).catch((e: unknown) => {
         throw loadError(e, conn, i18next.t('chat:load.tasks'));
       });
-      const now = clock();
+      const now = appNow();
       const rows = tasks.map((r) => fromTaskRow(r, ledger.tasks.find((t) => t.task_id === r.task_id), runs.runs.find((x) => x.run_id === r.run_id)));
       const activeTurn = runs.runs.find((r) => r.conversation_id === conv && frontRunning([r]));
       return {
@@ -167,7 +166,7 @@ export function useChatTasks(conv: string | null, enabled: boolean) {
     enabled: enabled && agent && conv != null,
     staleTime: 5_000,
     refetchOnMount: 'always',
-    refetchInterval: (query) => (typeof document !== 'undefined' && document.hidden ? false
+    refetchInterval: (query) => (document.hidden ? false
       : query.state.data?.frontRunning || Object.keys(query.state.data?.base.activeRuns ?? {}).length > 0 ? 30_000 : false),
   });
   return { query, refetch: () => void (agent && query.refetch()) };
@@ -198,7 +197,7 @@ export function useRuntime(loggedOutDemo: boolean, enabled: boolean) {
     // An unready kernel is reread on focus or remount: the user may have logged in elsewhere.
     staleTime: (q) => (q.state.data?.info.ready === false ? 0 : Number.POSITIVE_INFINITY),
     refetchInterval: (q) => {
-      if (typeof document !== 'undefined' && document.hidden) return false;
+      if (document.hidden) return false;
       if (q.state.data?.info.ready !== false) return false;
       const idx = Math.max(0, unreadyTries.current - 1);
       return idx < UNREADY_BACKOFF_MS.length ? UNREADY_BACKOFF_MS[idx]! : false;
@@ -224,14 +223,11 @@ export function kernelState(r: ChatRuntime | undefined) {
 }
 
 /** `/capabilities` share_screenshots (capabilities.py): why 附加窗口 cannot attach the window, or null when it can or nothing was read. */
-export function lookOffReason(caps: { items: Record<string, { state: string; reason: string | null }> } | null): string | null {
-  return caps?.items.share_screenshots?.reason === 'off' ? i18next.t('chat:load.lookOff') : null;
-}
-
 export function useLookOff(enabled: boolean) {
   return useQuery({
     queryKey: ['chat-look-off'],
-    queryFn: async () => lookOffReason(await get<{ items: Record<string, { state: string; reason: string | null }> }>('/capabilities')),
+    queryFn: async () =>
+      (await get<{ items: { share_screenshots: { state: string; reason: string | null } } }>('/capabilities')).items.share_screenshots.reason === 'off' ? i18next.t('chat:load.lookOff') : null,
     enabled,
   });
 }
@@ -259,11 +255,8 @@ export function useCharacters() {
 
 const seenKey = (id: string) => `ef.chat.seenTurns.${id}`;
 
-/** The turn count kept for each of her topics, or null before her first visit (an older per-character number reads as null). */
-function readSeen(id: string): Record<string, number> | null {
-  const kept: unknown = JSON.parse(localStorage.getItem(seenKey(id)) ?? 'null');
-  return kept !== null && typeof kept === 'object' ? (kept as Record<string, number>) : null;
-}
+/** The turn count kept for each of her topics, or null before her first visit. */
+const readSeen = (id: string) => JSON.parse(localStorage.getItem(seenKey(id)) ?? 'null') as Record<string, number> | null;
 
 const keepSeen = (id: string, seen: Record<string, number>) => localStorage.setItem(seenKey(id), JSON.stringify(seen));
 

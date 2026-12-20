@@ -20,7 +20,7 @@ export interface DiagTurns {
 }
 
 /** `/trace/turns` rows read since `start` at `end`; hourly failures and truncation are derived here. */
-export function turnsView(rows: readonly WireTraceTurn[], start: number, end: number, limit = TURN_LIMIT): DiagTurns {
+export function turnsView(rows: readonly WireTraceTurn[], start: number, end: number): DiagTurns {
   const turns = rows.map(fromTraceTurn);
   const bins = Array.from({ length: Math.max(1, Math.ceil((end - start) / HOUR)) }, () => 0);
   for (const d of turns) {
@@ -28,7 +28,7 @@ export function turnsView(rows: readonly WireTraceTurn[], start: number, end: nu
     const i = Math.min(bins.length - 1, Math.max(0, Math.floor((d.started_at - start) / HOUR)));
     bins[i] = (bins[i] ?? 0) + 1;
   }
-  return { start, end, failures_per_hour: bins, truncated: rows.length >= limit, turns };
+  return { start, end, failures_per_hour: bins, truncated: rows.length >= TURN_LIMIT, turns };
 }
 
 /** input.received sources (trace_format.py). */

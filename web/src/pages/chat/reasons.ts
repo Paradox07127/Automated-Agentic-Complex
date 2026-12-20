@@ -23,7 +23,6 @@ const REASONS = [
   'switching',
   'no_task',
   'ambiguous_task',
-  'no_cwd',
   'no_pending_approval',
   'ambiguous_approval',
   'scope_changed',

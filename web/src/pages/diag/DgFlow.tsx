@@ -9,7 +9,7 @@ const LH = 88;
 const NH = 58;
 const NT = 24;
 
-export interface DgFlowProps {
+interface DgFlowProps {
   nodes: FlowNode[];
   edges: FlowEdge[];
   /** The node whose detail is open. */
@@ -105,9 +105,7 @@ export function DgFlow({ nodes, edges, sel, onPick, onStation, live, dead, calm 
           {e.n}
         </span>
       ))}
-      {nodes.map((n0) => {
-        const n = N.get(n0.id);
-        if (!n) return null;
+      {[...N.values()].map((n) => {
         const tip = nodeTip(n);
         const station = n.station;
         return (

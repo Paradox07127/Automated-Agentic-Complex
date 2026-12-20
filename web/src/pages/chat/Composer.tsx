@@ -114,8 +114,10 @@ export const MAX_TEXT = 8000;
 const MAX_FILES = 16;
 const MAX_IMAGE = 5 * 1024 * 1024;
 
+/** The draft's files other than those the line took. */
+const unsent = (cur: Draft, sent: Draft) => cur.files.filter((f) => !sent.files.some((s) => s.handle === f.handle));
 /** The draft after its line went: the text only if it was not edited since, and not the files the line took. */
-const without = (cur: Draft, sent: Draft): Draft => ({ ...EMPTY, text: cur.text === sent.text ? '' : cur.text, files: cur.files.filter((f) => !sent.files.some((s) => s.handle === f.handle)) });
+const without = (cur: Draft, sent: Draft): Draft => ({ ...EMPTY, text: cur.text === sent.text ? '' : cur.text, files: unsent(cur, sent) });
 
 /** 语音输入: held down, the push-to-talk key's press and release (desktop.action `talk`, as her hover buttons' 说话), with the
  *  pointer or Space. Off, it says why; with the voice plug-in off a click opens its card, without the microphone its permission row. */
@@ -278,8 +280,8 @@ export function Composer(p: ComposerProps) {
         ...(p.quote ? { quote_turn: { turn_id: p.quote.turn_id, part: p.quote.part } } : {}),
       });
       if (result === 'kept') return;
-      if (typeof result === 'object') return update(k, (cur) => ({ ...cur, scope: result.scope_id, files: cur.files.filter((f) => !from.files.some((s) => s.handle === f.handle)) }));
-      update(k, (cur) => (result === 'sent' ? without(cur, from) : { ...cur, files: cur.files.filter((f) => !from.files.some((s) => s.handle === f.handle)) }));
+      if (typeof result === 'object') return update(k, (cur) => ({ ...cur, scope: result.scope_id, files: unsent(cur, from) }));
+      update(k, (cur) => (result === 'sent' ? without(cur, from) : { ...cur, files: unsent(cur, from) }));
       if (result === 'sent') {
         setTurnSeq((n) => n + 1);
         if (onScreen(k)) {
@@ -339,7 +341,7 @@ export function Composer(p: ComposerProps) {
       removeLabel: t('composer.removeFile', { name: f.displayName }),
       onRemove: () => {
         edit({ files: d.files.filter((_, j) => j !== i) });
-        void getBridge().files.release?.(f.handle).catch(() => undefined);
+        void getBridge().files.release?.(f.handle);
       },
     })),
     ...(look ? [{ key: 'look', name: t('plugins:screen_reading'), icon: 'g-window' as const, flag: true, removeLabel: t('composer.removeLook'), onRemove: () => edit({ look: false }) }] : []),

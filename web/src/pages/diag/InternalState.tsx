@@ -1,34 +1,26 @@
 import { Trans, useTranslation } from 'react-i18next';
-import { getBridge } from '../../bridge';
 import { fromTurnNow, fromWaiting } from '../../domain/adapt';
 import { RawFold } from '../../features/trace';
-import { useToast } from '../../shell/toast';
 import { SecHead } from '../../ui';
 import { GameFrame, MicroLabel, StatusLamp } from '../../ui/game';
 import { GatePanel, gateHolds } from './GatePanel';
 import { sourceLabel } from './model';
 import { NowPanel } from './NowPanel';
 import { PhaseStack } from './PhaseStack';
-import { why } from './useDiagActions';
+import { useCopyRaw } from './useDiagActions';
 import type { WireDiagState } from '../../domain/wire';
 import styles from './State.module.css';
 
-export interface InternalStateProps {
+interface InternalStateProps {
   d: WireDiagState;
 }
 
 /** 状态: the turn in progress, the proactive speech gate and what she is doing now, the raw /diag/state folded last. */
 export function InternalState({ d }: InternalStateProps) {
   const { t } = useTranslation(['diag', 'common']);
-  const toast = useToast();
-  const copyRaw = (text: string) => {
-    getBridge()
-      .clipboard.writeText(text)
-      .then(() => toast(t('actions.copiedRaw')))
-      .catch((e: unknown) => toast(t('actions.copyFailed', { why: why(e) }), { severity: 'danger' }));
-  };
+  const copyRaw = useCopyRaw();
   const turn = fromTurnNow(d.turn);
-  const live = turn != null && turn.phase != null && turn.phase !== 'ended';
+  const live = turn?.phase != null && turn.phase !== 'ended' ? turn : null;
   const holds = gateHolds(d.gate);
   const raw = JSON.stringify(d, null, 2);
   return (
@@ -48,7 +40,7 @@ export function InternalState({ d }: InternalStateProps) {
       />
       <div className={styles.phase}>
         <StatusLamp state={live ? 'running' : 'idle'} label={live ? sourceLabel(d.turn.source ?? '') : t('common:status.idle')} />
-        {live && turn ? <PhaseStack turn={turn} /> : <span className={styles.dim}>{turn ? t('state.ended') : t('state.noTurn')}</span>}
+        {live ? <PhaseStack turn={live} /> : <span className={styles.dim}>{turn ? t('state.ended') : t('state.noTurn')}</span>}
         <MicroLabel>TURN LIVE</MicroLabel>
       </div>
       <div className={styles.two}>

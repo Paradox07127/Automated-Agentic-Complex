@@ -89,7 +89,7 @@ const MAIN: NodeId[] = ['input', 'ctx', 'judge', 'model', 'line', 'tts', 'play',
 const PROACTIVE = new Set(['proactive', 'announce', 'ritual', 'tap']);
 
 /** The nodes a turn walks: proactive turns enter from the observation lane; a skip stops at the judge, a failure where it failed. */
-export function pathOf(source: string, result: TurnResult, failAt: NodeId | null = null): NodeId[] {
+function pathOf(source: string, result: TurnResult, failAt: NodeId | null = null): NodeId[] {
   let p: NodeId[] = PROACTIVE.has(source) ? ['obs', 'interp', ...MAIN.slice(1)] : [...MAIN];
   const cut = (id: NodeId) => {
     const i = p.indexOf(id);
@@ -130,7 +130,7 @@ const KIND_NODE: Readonly<Record<string, NodeId>> = {
 };
 export const nodeOfKind = (kind: string): NodeId | null => KIND_NODE[kind] ?? null;
 
-export interface FlowInput {
+interface FlowInput {
   turns: readonly Turn[];
   decisions: readonly WireTraceEvent[];
   since: number;
@@ -138,6 +138,8 @@ export interface FlowInput {
   failAt: Readonly<Record<string, NodeId>>;
   /** The voice is unreachable, so the speech node needs attention even without a failed turn. */
   voiceDown: boolean;
+  /** Approvals still waiting (waitingApprovals over the same decisions and `since`). */
+  approvals: number;
   /** Coding-tool hook line (installed and last event), shown when the node has no count. */
   hookSub: string;
   /** Stats from the hourly aggregate where one exists (mock `full` demo); they replace the computed ones. */
@@ -166,7 +168,7 @@ export function flowOf(f: FlowInput): { nodes: FlowNode[]; edges: FlowEdge[] } {
       add(count, id);
       if (i > 0) add(edgeN, `${p[i - 1]}>${id}`);
     });
-    if (t.result === 'failed') add(fail, p.at(-1) ?? 'model');
+    if (t.result === 'failed') add(fail, p[p.length - 1]!);
   }
   const recent = f.decisions.filter((e) => isoToMs(e.t_wall) >= f.since);
   const requests = new Set(recent.filter((e) => e.kind.startsWith('dispatch.')).map((e) => String(e.attrs.request_id ?? e.event_id)));
@@ -176,7 +178,6 @@ export function flowOf(f: FlowInput): { nodes: FlowNode[]; edges: FlowEdge[] } {
     count.set('appr', opened.length);
     add(edgeN, 'sess>appr', opened.length);
   }
-  const waiting = waitingApprovals(f.decisions, f.since) > 0;
   const nodes = NODE_DEF.map(([id, xi, yi]): FlowNode => {
     const label = i18next.t(`diag:flow.node.${id}`);
     const station = STATION[id];
@@ -184,7 +185,7 @@ export function flowOf(f: FlowInput): { nodes: FlowNode[]; edges: FlowEdge[] } {
     const h = f.hourly?.[id];
     const n = h?.count ?? count.get(id) ?? 0;
     const stat: NodeStat | null = h ?? (n > 0 ? { count: n, p50: f.p50?.[id] ?? null, fail: fail.get(id) ?? 0 } : null);
-    const att = (id === 'tts' && f.voiceDown) || (id === 'appr' && waiting);
+    const att = (id === 'tts' && f.voiceDown) || (id === 'appr' && f.approvals > 0);
     const state: NodeState = stat && stat.fail > 0 ? 'fail' : att ? 'att' : stat && stat.count > 0 ? 'ok' : 'idle';
     return { id, label, xi, yi, stat: stat && stat.count > 0 ? stat : null, state, ...(id === 'hook' ? { sub: f.hookSub } : {}) };
   });

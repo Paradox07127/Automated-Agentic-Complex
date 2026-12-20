@@ -2,7 +2,7 @@ import type { Conversation } from '../../domain';
 import i18next from '../../i18n';
 import type { MenuItem } from '../../ui';
 
-export interface ManageActions {
+interface ManageActions {
   restore: () => void;
   pin: () => void;
   archive: () => void;

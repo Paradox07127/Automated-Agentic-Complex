@@ -10,10 +10,8 @@ import type { NavTarget } from '../overview/nav';
 import type { WireDiagState } from '../../domain/wire';
 import type { WireCapabilities } from './wire';
 
-/** supervisor.state reports a service only under `ssh` or `local`, `voice` (gsv_server) and `voiceText` (its text sidecar)
- *  only while agentd runs them; supervisor.restart takes none of them. */
-export type ProcessKey = 'agentd' | 'avatar' | 'voice' | 'voiceText' | ServiceId;
-/** The processes supervisor.state reports. */
+/** The processes supervisor.state reports: a service only under `ssh` or `local`, `voice` (gsv_server) and `voiceText`
+ *  (its text sidecar) only while agentd runs them; supervisor.restart takes none of them. */
 export type ProcKey = SupervisorTarget | ServiceId | 'voice' | 'voiceText';
 type Supervised = Partial<Record<ProcKey, ProcessState>>;
 
@@ -122,8 +120,11 @@ export function processesOf(sup: Supervised | null, connection: AgentdConnection
   };
   const services = SERVICE_ROWS.filter((k) => sup?.[k]).map((k) => row(k, i18next.t(`diag:process.service.${k}.name`), i18next.t(`diag:process.service.${k}.sub`)));
   const voice = VOICE_ROWS.filter(([k]) => sup?.[k]).map(([k, sub]) => row(k, i18next.t(`diag:process.voice.${k}`), sub));
-  return [row('agentd', i18next.t('diag:shared.agentd'), 'agentd'), row('avatar', i18next.t('common:nav.operator'), i18next.t('diag:shared.renderHost')), ...services, ...voice];
+  return [row('agentd', procName('agentd'), 'agentd'), row('avatar', procName('avatar'), i18next.t('diag:shared.renderHost')), ...services, ...voice];
 }
+
+/** A restartable process's name. */
+export const procName = (k: SupervisorTarget): string => (k === 'agentd' ? i18next.t('diag:shared.agentd') : i18next.t('common:nav.operator'));
 
 /** Attention and too-high lines per process: CPU as a share of one core in percent, memory in MB. */
 export const LIMITS: Readonly<Record<ProcKey, { cpu: [number, number]; mem: [number, number] }>> = {
@@ -203,7 +204,7 @@ const CAP_REASON_PREFIX = [
 ] as const;
 
 /** A capability reason code in words; 其他原因 for a code this page does not know. */
-export const capReason = (code: string): string => {
+const capReason = (code: string): string => {
   const prefix = CAP_REASON_PREFIX.find(([p]) => code.startsWith(p))?.[1];
   return CAP_REASON[code] ?? (prefix ? i18next.t(`diag:cap.reasonPrefix.${prefix}`) : i18next.t('diag:cap.other'));
 };

@@ -11,7 +11,7 @@ import type { WireTraceTurn } from '../../domain/wire';
 import { demo as slot } from './demoSlot';
 import type { ChatDemoSource } from './demoTypes';
 import type { TiMem } from './turnTrace';
-import { clock } from './useChatData';
+import { appNow } from '../../bridge/clock';
 
 /** trace_store.py PAGE_MAX. */
 const ROW_LIMIT = 200;
@@ -27,7 +27,7 @@ export function useTraceRows(enabled: boolean, src: ChatDemoSource | null) {
   return useQuery({
     queryKey: ['chat-trace-rows', src ? src.rows.length : 'live'],
     queryFn: async (): Promise<Map<string, WireTraceTurn>> => {
-      const rows = src ? src.rows : (await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(isoWithOffset(clock() - DAY))}&limit=${ROW_LIMIT}`)).turns;
+      const rows = src ? src.rows : (await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(isoWithOffset(appNow() - DAY))}&limit=${ROW_LIMIT}`)).turns;
       return new Map(rows.map((r) => [r.turn_id, r]));
     },
     enabled,

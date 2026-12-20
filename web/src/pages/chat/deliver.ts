@@ -1,13 +1,14 @@
 import { getBridge } from '../../bridge';
 import { AgentdCallError, get, isConflict, post, seg } from '../../bridge/agentd';
+import { appNow } from '../../bridge/clock';
 import { formatScheduleTime } from '../../domain/schedules';
 import i18next from '../../i18n';
-import { conversationCreate, conversationDelete, formatClock, fromConversation, type WireConversation } from '../../domain';
+import { conversationCreate, conversationDelete, formatClock, fromConversation, type Conversation, type WireConversation } from '../../domain';
 import type { WireScope } from '../settings/wire';
 import type { ChatDeps, SendTarget } from './actions';
 import { moveDraft, type SendOptions, type SendResult } from './Composer';
 import { reasonOf } from './reasons';
-import { clock, demoQuery } from './useChatData';
+import { demoQuery } from './useChatData';
 import { newTopic } from './useSendState';
 
 /** Reply of `POST /conversations/{id}/messages` (turns.py say()); run_id and runtime only with the role agent on.
@@ -47,10 +48,13 @@ let localIds = 0;
 const SWAP_WAIT_MS = 10_000;
 const SWAP_POLL_MS = 250;
 
+/** `POST /conversations/{id}/activate` with the revision of `row`. */
+export const postActivate = (row: Conversation) => post(`/conversations/${seg(row.id)}/activate`, conversationDelete(row));
+
 /** Makes `id` the active topic of `character` from its row as agentd has it now, not as the page cached it. */
 async function activate(id: string, character: string | null) {
   const row = (await get<{ conversations: WireConversation[] }>(`/conversations?character=${encodeURIComponent(character ?? '')}`)).conversations.find((c) => c.id === id);
-  if (row && !row.active) await post(`/conversations/${seg(id)}/activate`, conversationDelete(fromConversation(row, clock())));
+  if (row && !row.active) await postActivate(fromConversation(row, appNow()));
 }
 
 /** Refusals after which the page's list of topics is wrong. */
@@ -93,7 +97,7 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
     }
     const sent: SendOptions = { look: !!options.look, ...(scope_id ? { scope_id } : {}), ...(options.quote_turn ? { quote_turn: options.quote_turn } : {}) };
     const local = `local-${++localIds}`;
-    d.addReply({ line_id: local, conversation_id: convId, ...(convId ? {} : { opened: from }), run_id: null, generation: 0, said: text, options: sent, at: clock(), side: d.busy && !away });
+    d.addReply({ line_id: local, conversation_id: convId, ...(convId ? {} : { opened: from }), run_id: null, generation: 0, said: text, options: sent, at: appNow(), side: d.busy && !away });
     let swapped = false;
     try {
       for (let swap = away; ; swap = true) {

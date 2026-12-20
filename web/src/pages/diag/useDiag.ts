@@ -5,13 +5,11 @@ import { get, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { pushDiagState, useDiagState } from '../../data/diag';
 import { useRuntimePublic } from '../../data/runtime';
-import type { RenderSample, WireRuntimePublic, WireTraceTurn } from '../../domain';
+import type { RenderSample, WireTraceTurn } from '../../domain';
 import { DAY, HOUR, isoWithOffset } from '../../domain/units';
 import { turnsView, TURN_LIMIT, type DiagTurns } from './model';
 import type { WireCapabilities, WireDiagItem, WireTraceEvent, WireTurnEvents } from './wire';
 import { AGENTD_CONNECTION_KEY, useAgentdConnection } from '../../data/agentdConnection';
-
-export const clock = appNow;
 
 const opts = { staleTime: Number.POSITIVE_INFINITY } as const;
 
@@ -19,7 +17,7 @@ const opts = { staleTime: Number.POSITIVE_INFINITY } as const;
 export function useDiagSnap(enabled: boolean) {
   const q = useDiagState({ enabled, ...opts, refetchOnMount: 'always' });
   // dataUpdatedAt is wall time; moved onto the page clock, which the fake bridge pins.
-  const at = useMemo(() => q.dataUpdatedAt - Date.now() + clock(), [q.dataUpdatedAt]);
+  const at = useMemo(() => q.dataUpdatedAt - Date.now() + appNow(), [q.dataUpdatedAt]);
   return { ...q, at };
 }
 
@@ -30,7 +28,7 @@ export function useSideReads(enabled: boolean) {
   const connection = useAgentdConnection(enabled);
   const caps = useQuery({ queryKey: ['diag', 'capabilities'], queryFn: () => get<WireCapabilities>('/capabilities'), enabled, ...opts });
   const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: enabled && bridge.capabilities.avatar, ...opts });
-  const runtime = useRuntimePublic({ select: (r: WireRuntimePublic) => (Array.isArray(r.available_backends) ? r : null) });
+  const runtime = useRuntimePublic({ enabled });
   const perms = useQuery({ queryKey: ['diag', 'permissions'], queryFn: () => bridge.permissions.status(), enabled, ...opts });
   const app = useQuery({ queryKey: ['diag', 'app'], queryFn: () => bridge.app.info(), enabled, ...opts });
   return { supervisor, connection, caps, runtime, avatar, perms, app };
@@ -84,7 +82,7 @@ export function useTurns(range: '24h' | '7d', enabled: boolean) {
   return useQuery<DiagTurns, Error>({
     queryKey: ['diag', 'turns', range],
     queryFn: async () => {
-      const end = clock();
+      const end = appNow();
       const start = end - (range === '7d' ? 7 * DAY : DAY);
       const r = await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(isoWithOffset(start))}&limit=${TURN_LIMIT}`);
       return turnsView(r.turns, start, end);
@@ -103,7 +101,7 @@ export function useFailEvents(ids: readonly string[]) {
 export function useDecisions(enabled: boolean) {
   return useQuery<WireTraceEvent[], Error>({
     queryKey: ['diag', 'decisions', 'hour'],
-    queryFn: async () => (await get<{ events: WireTraceEvent[] }>(`/trace/decisions?since=${encodeURIComponent(isoWithOffset(clock() - HOUR))}&limit=100`)).events,
+    queryFn: async () => (await get<{ events: WireTraceEvent[] }>(`/trace/decisions?since=${encodeURIComponent(isoWithOffset(appNow() - HOUR))}&limit=100`)).events,
     enabled,
     ...opts,
   });
@@ -116,7 +114,7 @@ export function useRenderStats(enabled: boolean): RenderSample[] {
     if (!enabled) return;
     return getBridge().avatar.onStats((s) =>
       setSamples((x) => {
-        const at = s.at ?? clock();
+        const at = s.at ?? appNow();
         const next: RenderSample = { at, fps: s.fps, p95_ms: s.frameMsP95 ?? null, gpu_ms: s.gpuMs ?? null };
         const last = x.at(-1);
         return (last && at - last.at < 1000 ? [...x.slice(0, -1), next] : [...x, next]).slice(-60);

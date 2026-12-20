@@ -44,7 +44,7 @@ describe('diag processes', () => {
     expect([cpuText(3.42), cpuText(21.6), cpuText(null)]).toEqual(['3.42%', '21.6%', '—']);
     expect([memText(168.4), memText(1210), memText(null)]).toEqual(['168 MB', '1.2 GB', '—']);
     const { container } = render(
-      <Processes rows={rows} error={null} onRetry={() => {}} samples={[]} now={0} metric="cpu" onMetric={() => {}} uptime={{}} agentdGone={false} actions={{}} highlight={null} onRestart={() => {}} onLogs={() => {}} />,
+      <Processes rows={rows} error={null} onRetry={() => {}} samples={[]} now={0} metric="cpu" onMetric={() => {}} uptime={{}} agentdGone={false} actions={{}} highlight={null} onRestart={() => {}} onLogs={() => {}} onService={() => {}} />,
     );
     const row = (key: string) => container.querySelector(`[data-nav-target="proc-${key}"]`)?.textContent;
     expect(row('agentd')).toMatch(/3\.42\s*%/);

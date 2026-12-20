@@ -23,7 +23,7 @@ export function useRowIn<T extends Element>(fresh: boolean, mine = false): RefOb
 }
 
 /** Plays a clip under root once, on mount; unmounting drops it. */
-function Play({ clip, root }: { clip: GameClip; root: RefObject<Element | null> }) {
+export function Play({ clip, root }: { clip: GameClip; root: RefObject<Element | null> }) {
   useGameClip(clip, root, { autoplay: true });
   return null;
 }
@@ -36,11 +36,6 @@ export function useChatMotion(conv: string | null, still: boolean) {
   if (seen.conv !== conv) setSeen({ conv, switched: seen.switched || seen.conv != null });
   const node = seen.switched && conv != null && !still ? <Play key={conv} clip={gameClips.snsDialogChange} root={ref} /> : null;
   return { ref, node };
-}
-
-/** snsCellIn on every contact cell under root, once they are there. */
-export function CellsIn({ root }: { root: RefObject<Element | null> }) {
-  return <Play clip={gameClips.snsCellIn} root={root} />;
 }
 
 /** No conversation: snsEmptyIn's backdrop mask and tips bar around the empty state. */

@@ -24,7 +24,7 @@ const parts = (u: WireUsage) => ({ in: u.input_tokens, cache: u.cache_read_input
 type BarRow = { k: string; label: string; v: number };
 
 /** Grey bars, the largest one in the emphasis colour. */
-function DgBars({ rows, label, fmt = (v) => i18next.t('diag:flow.count', { count: v }) }: { rows: BarRow[]; label: string; fmt?: (v: number) => string }) {
+function DgBars({ rows, label }: { rows: BarRow[]; label: string }) {
   const mx = Math.max(1, ...rows.map((r) => r.v));
   const top = rows.reduce<(typeof rows)[number] | null>((a, b) => (!a || b.v > a.v ? b : a), null);
   return (
@@ -35,7 +35,7 @@ function DgBars({ rows, label, fmt = (v) => i18next.t('diag:flow.count', { count
           <span className={styles.bt}>
             <i style={{ width: `${(r.v / mx) * 100}%` }} />
           </span>
-          <span className={styles.bv}>{fmt(r.v)}</span>
+          <span className={styles.bv}>{i18next.t('diag:flow.count', { count: r.v })}</span>
         </div>
       ))}
     </div>

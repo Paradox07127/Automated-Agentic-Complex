@@ -1,15 +1,13 @@
 import { useTranslation } from 'react-i18next';
-import { getBridge } from '../../bridge';
 import { formatClock, fpsReadout, type RenderSample } from '../../domain';
 import { useThrottled } from './useThrottled';
 import type { AvatarDetails } from '../../bridge/protocol';
 import { LineChart, type Pt } from '../../charts';
 import { RawFold } from '../../features/trace';
-import { useToast } from '../../shell/toast';
 import { Btn, KV, SecHead } from '../../ui';
 import { GameFrame, ReadTick } from '../../ui/game';
 import { detailRaw, hasDetails, rendererName, suspendedText } from './avatarDetails';
-import { why } from './useDiagActions';
+import { useCopyRaw } from './useDiagActions';
 import styles from './Res.module.css';
 
 const FRAME_BUDGET_MS = 16.7;
@@ -29,19 +27,13 @@ export interface ResourcesProps {
   details: AvatarDetails | null;
   onProc: () => void;
   /** The 角色 log on 日志. */
-  onLogs?: () => void;
+  onLogs: () => void;
 }
 
 /** 渲染：the frame readings large, frame rate and frame time over the last minute side by side, then the host's details. */
 export function Resources({ samples, renderWhy, details, onProc, onLogs }: ResourcesProps) {
   const { t } = useTranslation(['diag', 'common']);
-  const toast = useToast();
-  const copyRaw = (text: string) => {
-    getBridge()
-      .clipboard.writeText(text)
-      .then(() => toast(t('actions.copiedRaw')))
-      .catch((e: unknown) => toast(t('actions.copyFailed', { why: why(e) }), { severity: 'danger' }));
-  };
+  const copyRaw = useCopyRaw();
   // The readouts take a new sample at most once a second; the charts draw every one.
   const cur = useThrottled([...samples].reverse().find((s) => s.fps != null) ?? null);
   const over = overBudget(samples);
@@ -150,7 +142,7 @@ export function Resources({ samples, renderWhy, details, onProc, onLogs }: Resou
                   { key: t('host.pause'), value: p ? (p.suspended != null ? suspendedText(p.suspended) : t('shared.none')) : null },
                   {
                     key: t('host.lastIssue'),
-                    value: p?.error && onLogs ? (
+                    value: p?.error ? (
                       <>
                         {p.error}{' '}
                         <Btn size="sm" variant="text" go onClick={onLogs}>

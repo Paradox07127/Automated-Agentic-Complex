@@ -13,7 +13,13 @@ import { TextMessage } from './TextMessage';
 import type { LiveReply } from './useChatFeed';
 import styles from './Messages.module.css';
 
-export interface LiveTailProps extends MessageMenuProps {
+/** The next step offered under a failure of `code`; one into diagnostics only in dev mode. */
+export function nextOf(code: string, dev: boolean) {
+  const next = NEXT[code];
+  return next && (next.to.page !== 'diag' || dev) ? next : undefined;
+}
+
+interface LiveTailProps extends MessageMenuProps {
   /** Lines sent from here whose turn is not in `/turns` yet. */
   replies: LiveReply[];
   roleName: string;
@@ -59,8 +65,7 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
       {replies.map((r) => {
         const text = r.text || unmarked(r.items, r.final);
         const failed = !r.cancelled && r.error ? failedOf(r) : null;
-        const rawNext = failed?.code ? NEXT[failed.code] : undefined;
-        const next = rawNext && (rawNext.to.page !== 'diag' || dev) ? rawNext : undefined;
+        const next = failed?.code ? nextOf(failed.code, dev) : undefined;
         const thinking = r.note == null && !r.final && !text && !r.failure;
         return (
           <div key={r.key ?? r.line_id} data-live={r.line_id}>

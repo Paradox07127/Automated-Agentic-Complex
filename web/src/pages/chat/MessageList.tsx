@@ -18,7 +18,7 @@ import msg from './Messages.module.css';
 const GAP_MS = 10 * 60_000;
 
 /** 「今天 17:58」 or 「11月02日 10:12」. */
-function timeLine(at: number, nowDay: string) {
+export function timeLine(at: number, nowDay: string) {
   const d = new Date(at);
   if (d.toDateString() === nowDay) return i18next.t('chat:stream.todayAt', { time: formatClock(at) });
   return `${d.toLocaleDateString(intlLocale(), { month: 'short', day: '2-digit' })} ${formatClock(at)}`;
@@ -324,7 +324,7 @@ export function MessageList(p: MessageListProps) {
           <AiRow
             at={m.at}
             text={m.text}
-            roleName={other ? (names?.[m.character_id!] ?? t('common:nav.operator')) : roleName}
+            roleName={other ? (names[m.character_id!] ?? t('common:nav.operator')) : roleName}
             headUrl={other ? undefined : headUrl}
             first={first[i]!}
             latest={i === lastReply}
