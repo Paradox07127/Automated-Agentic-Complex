@@ -2,7 +2,7 @@
 """Render app/packaging/ui-art-src/<path>.svg to app/packaging/ui-art/<path>.png at the viewBox size, make
 brand/AppIcon.icns from brand/AppIcon-1024.png and write art-manifest.json (macOS: Google Chrome, iconutil, Pillow).
 Usage: python3 -I tools/release/render_ui_art.py"""
-import hashlib, json, re, shutil, subprocess, tempfile
+import json, re, shutil, subprocess, tempfile
 from pathlib import Path
 from PIL import Image
 
@@ -39,7 +39,6 @@ with tempfile.TemporaryDirectory() as tmp:
     for svg in sorted(SOURCE.rglob('*.svg')):
         render(svg, ART / svg.relative_to(SOURCE).with_suffix('.png'), Path(tmp))
     icns(ART / 'brand/AppIcon-1024.png', ART / 'brand/AppIcon.icns', Path(tmp))
-files = [dict(file=p.relative_to(ART).as_posix(), sha256=hashlib.sha256(p.read_bytes()).hexdigest())
-         for p in sorted(ART.rglob('*')) if p.is_file()]
-(ART / 'art-manifest.json').write_text(json.dumps(dict(schema='endfield-ui-art/v1', files=files), indent=1) + '\n', encoding='utf-8')
+files = [dict(file=p.relative_to(ART).as_posix()) for p in sorted(ART.rglob('*')) if p.is_file()]
+(ART / 'art-manifest.json').write_text(json.dumps(dict(files=files), indent=1) + '\n', encoding='utf-8')
 print(len(files), 'files in', ART)

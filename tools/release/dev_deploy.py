@@ -21,7 +21,7 @@ import build_components
 import component_manifest
 import package_app
 from character_library import write_json
-from release import build_web, default_profile, source_state
+from release import build_web, default_profile, git, source_state
 
 ROOT = package_app.ROOT
 BASE = ROOT / '.local/dev-runtime'
@@ -31,10 +31,6 @@ KEEP = 5
 NAME = re.compile(r'\d{8}T\d{6}Z-[0-9a-f]+(-dirty)?')
 # Each half and the directories that hold it in a deployment.
 HALVES = {'web': ['ui', 'ui-bridge'], 'agentd': ['runtime']}
-
-
-def git(*args):
-    return subprocess.check_output(['git', '-C', str(ROOT), *args], text=True, encoding='utf-8', errors='replace').strip()
 
 
 def deployments(base):
@@ -58,26 +54,17 @@ def prune(base, keep=KEEP):
         if old.resolve() != current: shutil.rmtree(old)
 
 
-def stage_web(target, web_dist, ui_art, game_ui=None):
-    if web_dist is not None:
-        receipt = build_components.stage_ui(web_dist, ui_art, target, game_ui=game_ui)
-    else:
-        profile = json.loads(default_profile(ROOT).read_text(encoding='utf-8'))
-        art = profile.get('ui_art')
-        art = ROOT / art if art else None
-        if art and not (art / 'art-manifest.json').is_file(): raise ValueError('UI art missing: ' + str(art) + '. Render it with tools/release/render_ui_art.py.')
-        game_ui = ROOT / profile['game_ui'] if profile.get('game_ui') else None
-        with tempfile.TemporaryDirectory() as tmp:
-            receipt = build_components.stage_ui(build_web(ROOT, Path(tmp) / 'ui'), art, target, game_ui=game_ui)
-    return component_manifest.tree_sha256(target / 'ui'), receipt
+def stage_web(target):
+    profile = json.loads(default_profile(ROOT).read_text(encoding='utf-8'))
+    art = profile.get('ui_art')
+    art = ROOT / art if art else None
+    if art and not (art / 'art-manifest.json').is_file(): raise ValueError('UI art missing: ' + str(art) + '. Render it with tools/release/render_ui_art.py.')
+    game_ui = ROOT / profile['game_ui'] if profile.get('game_ui') else None
+    with tempfile.TemporaryDirectory() as tmp:
+        build_components.stage_ui(build_web(ROOT, Path(tmp) / 'ui'), art, target, game_ui=game_ui)
 
 
-def stage_agentd(runtime):
-    """Stage agentd into runtime/agentd."""
-    build_components.stage_agentd(runtime / 'agentd')
-
-
-def deploy(part, base=BASE, web_dist=None, ui_art=None, game_ui=None, now=None):
+def deploy(part, base=BASE, now=None):
     """Writes one deployment of `part` (web, agentd or all) and switches current to it; returns its receipt."""
     state = source_state(ROOT)
     dirty = not state['shipping_sources_clean']
@@ -85,7 +72,7 @@ def deploy(part, base=BASE, web_dist=None, ui_art=None, game_ui=None, now=None):
     if part != 'all' and (previous is None or not (previous / RECEIPT).is_file()):
         raise ValueError('No previous deployment in ' + str(base) + ' to keep the other half from; deploy all first.')
     now = now or datetime.datetime.now(datetime.timezone.utc)
-    name = now.strftime('%Y%m%dT%H%M%SZ') + '-' + git('rev-parse', '--short', state['head']) + ('-dirty' if dirty else '')
+    name = now.strftime('%Y%m%dT%H%M%SZ') + '-' + git(ROOT, 'rev-parse', '--short', state['head']) + ('-dirty' if dirty else '')
     out = base / name
     if out.exists(): raise ValueError('Deployment already exists: ' + str(out))
     base.mkdir(parents=True, exist_ok=True)
@@ -97,9 +84,9 @@ def deploy(part, base=BASE, web_dist=None, ui_art=None, game_ui=None, now=None):
                 for directory in directories:
                     subprocess.run(['cp', '-c', '-R', str(previous / directory), str(staging / directory)], check=True)
             elif half == 'web':
-                stage_web(staging, web_dist, ui_art, game_ui)
+                stage_web(staging)
             else:
-                stage_agentd(staging / 'runtime')
+                build_components.stage_agentd(staging / 'runtime/agentd')
         receipt = dict(schema=SCHEMA, commit=state['head'], dirty=dirty, part=part, created=now.isoformat(),
                        ui_sha256=component_manifest.tree_sha256(staging / 'ui'),
                        agentd_sha256=component_manifest.tree_sha256(staging / 'runtime/agentd'))

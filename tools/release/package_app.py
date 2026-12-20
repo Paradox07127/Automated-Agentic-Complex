@@ -20,13 +20,13 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
 from character_library import Library, write_json
-from resource_store import digest
 from release import release_guard
-from harness_runtime import LAYOUT, validate_runtime
+from harness_runtime import LAYOUT
 import build_components
 import component_manifest
-from package_windows import ELECTRON_APP_FILES, velopack_sdk_files
+from package_windows import flip_fuses, velopack_sdk_files
 import source_fingerprint
+from source_fingerprint import digest
 
 
 def sign_payload(payload):
@@ -79,14 +79,7 @@ def stage_electron_host(host, electron_app, electron_dir, helper, identity, prod
             raise ValueError('electron_helper_id_unexpected: ' + info['CFBundleIdentifier'])
         info['CFBundleIdentifier'] = identity + info['CFBundleIdentifier'][len(electron_id):]
         plist.write_bytes(plistlib.dumps(info))
-    source = json.loads((Path(electron_dir) / 'package.json').read_text(encoding='utf-8'))
-    if source['main'] not in ELECTRON_APP_FILES: raise ValueError('electron_main_not_built: ' + source['main'])
-    app = host / 'Resources/app'
-    for relative in ELECTRON_APP_FILES + VELOPACK_SDK_FILES:
-        (app / relative).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(Path(electron_dir) / relative, app / relative)
-    write_json(app / 'package.json', dict(name=source['name'], productName=product_name, version=app_version,
-                                          private=True, type=source['type'], main=source['main']))
+    build_components.stage_electron_app(host / 'Resources/app', electron_dir, VELOPACK_SDK_FILES, product_name, app_version)
     shutil.copy2(helper, host / 'MacOS/ac-helper')
     strip_local_symbols(host / 'MacOS/ac-helper')
     shutil.copy2(ROOT / 'app/Resources/parent_watch.py', host / 'Resources/parent_watch.py')
@@ -108,8 +101,8 @@ def electron_info(info, identity, product_name, app_version, common, icon):
 def stage(args):
     out = args.output.resolve()
     if out.exists(): raise ValueError('output already exists')
-    if not getattr(args, 'harness_runtime', None): raise ValueError('prepared personal-agent runtime required')
-    harness_manifest = validate_runtime(args.harness_runtime)
+    # release.py validated the prepared runtime.
+    harness_manifest = json.loads((args.harness_runtime / 'manifest.json').read_text(encoding='utf-8'))
     harness_receipt = {key: value for key, value in harness_manifest.items() if key != 'files'}
     harness_receipt['prepared_manifest_sha256'] = digest(args.harness_runtime / 'manifest.json')
     library = Library(args.library.resolve())
@@ -117,8 +110,8 @@ def stage(args):
     out.mkdir(parents=True)
     identity = build_components.DEFAULT_ID
     port = build_components.DEFAULT_PORT
-    product_name = getattr(args, 'product_name', None) or 'Agentic Complex'
-    app_version = getattr(args, 'app_version', None) or build_components.DEFAULT_APP_VERSION
+    product_name = args.product_name or 'Agentic Complex'
+    app_version = args.app_version or build_components.DEFAULT_APP_VERSION
     app = out / 'Agentic Complex.app'
     contents = app / 'Contents'; resources = contents / 'Resources'; macos = contents / 'MacOS'
     resources.mkdir(parents=True)
@@ -126,9 +119,9 @@ def stage(args):
         component_stage = Path(temporary)
         components = build_components.stage_components(component_stage, python=args.python,
             harness_runtime=args.harness_runtime, web_dist=args.web_dist,
-            ui_art=getattr(args, 'ui_art', None), build_version=args.build_version,
-            fbx_tool=args.fbx_tool, lzfse_lib=args.lzfse_lib, game_ui=getattr(args, 'game_ui', None),
-            props=getattr(args, 'props', None))
+            ui_art=args.ui_art, build_version=args.build_version,
+            fbx_tool=args.fbx_tool, lzfse_lib=args.lzfse_lib, game_ui=args.game_ui,
+            props=args.props)
         strip_local_symbols(component_stage / 'harness.pi/payload' / LAYOUT['darwin-arm64']['node'])
         host = component_stage / 'host/payload'; host_resources = host / 'Resources'
         host_paths = stage_electron_host(host, args.electron_app, args.electron_dir, args.helper, identity,
@@ -139,7 +132,7 @@ def stage(args):
             shutil.copy2(ui / 'art/brand/AppIcon.icns', host_resources / 'AppIcon.icns')
             host_paths.append('Resources/AppIcon.icns')
         ui_art = None
-        if getattr(args, 'ui_art', None):
+        if args.ui_art:
             ui_art = dict(files=sum(path.is_file() for path in (ui / 'art').rglob('*')),
                           manifest_sha256=digest(args.ui_art / 'art-manifest.json'))
         node_version = subprocess.check_output(['node', '--version'], text=True, encoding='utf-8', errors='replace').strip()
@@ -162,7 +155,7 @@ def stage(args):
         # @electron/fuses takes an .app; point its Contents at the unsigned payload the manifest will hash.
         fuse_app = component_stage / app.name
         fuse_app.mkdir(); (fuse_app / 'Contents').symlink_to(host, target_is_directory=True)
-        fuses = json.loads(subprocess.check_output(['node', str(ROOT / 'tools/release/flip_fuses.mjs'), str(fuse_app)], text=True, encoding='utf-8', errors='replace'))
+        fuses = flip_fuses(fuse_app)
         for component in components: sign_payload(component_stage / component['id'] / 'payload')
         write_json(resources / 'distribution.json', build_components.distribution(identity, 'portable', port, args.build_version, catalog))
         components.extend([
@@ -172,19 +165,7 @@ def stage(args):
             components.append(dict(id='renderer', version=args.build_version, entrypoints={'executable': 'MacOS/AgenticComplexMetalAvatar'},
                                    provides={}, requires={}, placed={path: path for path in renderer_paths}))
         references = build_components.write_manifests(component_stage, components)
-        for component in components:
-            source = component_stage / component['id']
-            target = resources / 'components' / component['id']
-            if 'placed' not in component:
-                shutil.copytree(source, target, symlinks=True)
-                continue
-            target.mkdir(parents=True)
-            shutil.copy2(source / 'component.json', target / 'component.json')
-            for relative, placed in component['placed'].items():
-                path = source / 'payload' / relative; destination = contents / placed
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                if path.is_dir() and not path.is_symlink(): shutil.copytree(path, destination, symlinks=True)
-                else: shutil.copy2(path, destination, follow_symlinks=False)
+        build_components.place_components(component_stage, components, resources, contents)
         host_ref = next(ref for ref in references if ref['id'] == 'host')
         refs = [ref for ref in references if ref['id'] != 'host']
         component_manifest.write_lock(resources / 'composition.lock.json', 'portable', host_ref, refs)

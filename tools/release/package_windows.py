@@ -22,9 +22,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
 sys.path.insert(0, str(ROOT / 'app/packaging/windows'))
 from character_library import Library, write_json
-from resource_store import digest
 import build_components
 import publish_github
+from source_fingerprint import digest
 import windows_exe
 import windows_setup
 
@@ -41,8 +41,6 @@ RENDERER = 'efw.exe'
 # The licence texts of what efw.exe links (LZFSE; volk, the Vulkan loader), copied into licenses\.
 RENDERER_LICENSES = {'lzfse-LICENSE.txt': ROOT / 'private/renderer/core/third_party/lzfse/LICENSE',
                      'volk-LICENSE.md': ROOT / 'private/renderer/windows/third_party/volk/LICENSE.md'}
-# The built main process and the preview addon as app/electron/build.mjs writes them on either platform; source maps stay out.
-ELECTRON_APP_FILES = ('dist/main.mjs', 'dist/preload.cjs', 'dist/native/preview.node')
 
 
 def velopack_sdk_files(native):
@@ -89,14 +87,7 @@ def stage_host(host, electron_runtime, electron_dir, helper, product_name, app_v
         if pak.stem not in LOCALES: pak.unlink()
     # Electron's own app, loaded when resources\app is missing.
     (host / 'resources/default_app.asar').unlink()
-    source = json.loads((Path(electron_dir) / 'package.json').read_text(encoding='utf-8'))
-    if source['main'] not in ELECTRON_APP_FILES: raise ValueError('electron_main_not_built: ' + source['main'])
-    app = host / 'resources/app'
-    for relative in ELECTRON_APP_FILES + VELOPACK_SDK_FILES:
-        (app / relative).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(Path(electron_dir) / relative, app / relative)
-    write_json(app / 'package.json', dict(name=source['name'], productName=product_name, version=app_version,
-                                          private=True, type=source['type'], main=source['main']))
+    build_components.stage_electron_app(host / 'resources/app', electron_dir, VELOPACK_SDK_FILES, product_name, app_version)
     (host / BIN).mkdir()
     shutil.copy2(helper, host / BIN / HELPER)
     for name in HELPER_DLLS:
@@ -224,8 +215,6 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
     if output.exists(): raise ValueError('output already exists')
     product_name, app_version = product_name or 'Agentic Complex', app_version or build_components.DEFAULT_APP_VERSION
     version = release_version(app_version, build_version)
-    settings = json.loads(Path(profile).read_text(encoding='utf-8'))
-    if settings['schema'] != 'endfield-release-config/v1': raise ValueError('Unsupported release profile')
     library = Path(library).resolve()
     catalog = Library(library).snapshot()
     output.mkdir(parents=True)
@@ -251,19 +240,7 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
                  provides={}, requires={}, placed={path: f'{BIN}/{path}' for path in renderer_paths})])
         references = build_components.write_manifests(component_stage, components, platform=PLATFORM)
         # Same volume: the staged trees move into place instead of being copied again.
-        for component in components:
-            source = component_stage / component['id']
-            target = resources / 'components' / component['id']
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if 'placed' not in component:
-                os.replace(source, target)
-                continue
-            target.mkdir()
-            os.replace(source / 'component.json', target / 'component.json')
-            for relative, placed in component['placed'].items():
-                destination = package / placed
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(source / 'payload' / relative, destination)
+        build_components.place_components(component_stage, components, resources, package, move=True)
         write_json(resources / 'distribution.json', build_components.distribution(build_components.DEFAULT_ID, 'portable',
             build_components.DEFAULT_PORT, build_version, catalog))
         host_ref = next(ref for ref in references if ref['id'] == 'host')

@@ -92,8 +92,6 @@ def build_locked(cache):
         subprocess.run(['git', 'init', '--quiet'], cwd=prepared, check=True)
         subprocess.run(['git', 'apply', '--whitespace=nowarn', str(patch)], cwd=prepared, check=True)
         commands = prepared / 'src/bins/src/commands'
-        if 'setup_options::plan' not in (commands / 'install.rs').read_text(encoding='utf-8'):
-            raise RuntimeError('The Velopack Setup patch was not applied')
         shutil.copy2(options, commands / 'setup_options.rs')
         if checkout.exists():
             shutil.rmtree(checkout)

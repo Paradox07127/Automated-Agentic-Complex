@@ -152,7 +152,7 @@ def vpk_pack(vpk,env,app,releases,pack_id,version,identity,notary,channel,root=R
     everything inside) and, with notary, notarizes and staples it."""
     import publish_github
     publish_github.download_previous([str(vpk)],'osx-arm64-'+channel,releases,env)
-    with tempfile.TemporaryDirectory(prefix='endfield-vpk-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='aac-vpk-') as temporary:
         # vpk takes entitlements only from a file named *.entitlements.
         entitlements=Path(temporary)/'main.entitlements'
         shutil.copyfile(Path(root)/'app/packaging/entitlements/main.plist',entitlements)
@@ -165,26 +165,11 @@ def vpk_pack(vpk,env,app,releases,pack_id,version,identity,notary,channel,root=R
     return Path(releases)/f'{pack_id}-osx-arm64-{channel}-Portable.zip'
 
 
-def build_fbx_tool(root,directory):
-    """Builds fbx-motion from the vendored ufbx into directory; returns its path."""
-    tool=Path(directory)/'fbx-motion'
-    subprocess.run(['bash',str(root/'characters/agentic_complex_build/motion_import/native/build.sh'),str(tool)],check=True)
-    return tool
-
-
-def build_lzfse_lib(root,directory):
-    """Builds the LZFSE decoder library keys_v2 loads from the vendored decoder into directory; returns its path."""
-    library=Path(directory)/'liblzfse-decode.dylib'
-    subprocess.run(['bash',str(root/'characters/agentic_complex_build/motion_import/native/build_lzfse.sh'),str(library)],check=True)
-    return library
-
-
 def build(args,root=ROOT):
     from harness_runtime import lock_hashes, prepare, validate_runtime
     profile_path=default_profile(root)
     profile_bytes=profile_path.read_bytes();profile=json.loads(profile_bytes)
-    if profile['schema']!='endfield-release-config/v1':raise ValueError('Unsupported release profile')
-    notary=None if getattr(args,'skip_notarization',False) else profile.get('notary_keychain_profile')
+    notary=None if args.skip_notarization else profile.get('notary_keychain_profile')
     # A profile's ui_art names the art directory; null or absent ships without UI art and without an app icon.
     art=None if profile.get('ui_art') is None else root/profile['ui_art']
     if art is not None and not (art/'art-manifest.json').is_file():raise ValueError('UI art missing: '+str(art)+'. Render it with tools/release/render_ui_art.py.')
@@ -201,7 +186,7 @@ def build(args,root=ROOT):
     if files.get(source_fingerprint.PROFILE_KEY)!=hashlib.sha256(profile_bytes).hexdigest():
         raise ValueError('Release profile differs from the fingerprinted profile; set '+PROFILE_ENV+'='+str(profile_path))
     gate=gate_error=None
-    try:gate=gate_receipt.require(root,fingerprint,getattr(args,'gate_receipt',None))
+    try:gate=gate_receipt.require(root,fingerprint,args.gate_receipt)
     except ValueError as e:
         if not args.check:raise
         gate_error=str(e)
@@ -211,7 +196,7 @@ def build(args,root=ROOT):
     base=root/profile['output_root'];output=args.output or base/(stamp+'-'+state['head'][:8])
     if output.exists():raise ValueError('Release output already exists')
     runtime_key=hashlib.sha256(json.dumps(lock_hashes(root),sort_keys=True).encode()).hexdigest()[:16]
-    harness=getattr(args,'harness_runtime',None) or root/'.local/cache/personal-agent-runtime'/runtime_key
+    harness=args.harness_runtime or root/'.local/cache/personal-agent-runtime'/runtime_key
     if args.check:
         ready=harness.exists()
         if ready:validate_runtime(harness,root)
@@ -224,13 +209,13 @@ def build(args,root=ROOT):
     build_version=args.build_version or default_build_version(datetime.datetime.now())
     version=package_windows.release_version(profile.get('app_version') or package_windows.build_components.DEFAULT_APP_VERSION,build_version)
     # Removed when build() returns or raises.
-    web=tempfile.TemporaryDirectory(prefix='endfield-web-')
+    web=tempfile.TemporaryDirectory(prefix='aac-web-')
     ui=build_web(root,Path(web.name)/'ui')
     python=Path(subprocess.check_output(['bash',str(root/'tools/platform/agentd-python.sh')],text=True, encoding='utf-8', errors='replace').strip())
     # The app ships no characters: an empty directory is a library without characters to package_app.py.
     library=Path(web.name)/'library';library.mkdir()
     runtime=args.python_runtime or Path(subprocess.check_output([str(python),'-I','-c','import sys;print(sys.base_prefix)'],text=True, encoding='utf-8', errors='replace').strip())
-    if getattr(args,'harness_runtime',None):validate_runtime(harness,root,execute=True)
+    if args.harness_runtime:validate_runtime(harness,root,execute=True)
     else:prepare(harness,python,root)
     helper=root/'app/helpers/mac'
     # A public checkout has no renderer: its app runs text-only characters.
@@ -240,8 +225,12 @@ def build(args,root=ROOT):
         for static in ('core','common'):subprocess.run(['bash',str(renderer.parent/static/'build.sh')],check=True)
     for package in [helper]+([renderer] if renderer.is_dir() else []):
         subprocess.run(['swift','build','-c','release','--package-path',str(package)],check=True)
-    tools=tempfile.TemporaryDirectory(prefix='endfield-fbx-')
-    fbx_tool=build_fbx_tool(root,tools.name);lzfse_lib=build_lzfse_lib(root,tools.name)
+    tools=tempfile.TemporaryDirectory(prefix='aac-fbx-')
+    fbx_tool=Path(tools.name)/'fbx-motion';lzfse_lib=Path(tools.name)/'liblzfse-decode.dylib'
+    native=root/'characters/agentic_complex_build/motion_import/native'
+    subprocess.run(['bash',str(native/'build.sh'),str(fbx_tool)],check=True)
+    # The LZFSE decoder library keys_v2 loads.
+    subprocess.run(['bash',str(native/'build_lzfse.sh'),str(lzfse_lib)],check=True)
     def binary_path(package):return Path(subprocess.check_output(['swift','build','-c','release','--package-path',str(package),'--show-bin-path'],text=True, encoding='utf-8', errors='replace').strip())
     import electron_runtime
     electron_app,electron=electron_runtime.prepare(root/'.local/cache/electron-runtime',root)

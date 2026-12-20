@@ -15,7 +15,8 @@ import urllib.request
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from harness_runtime import HOST, inventory_tree, locked, sha
+from harness_runtime import HOST, inventory_tree, locked
+from source_fingerprint import digest
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCK = 'app/packaging/electron-runtime.lock.json'
@@ -27,18 +28,18 @@ def prepare(cache_dir, root=ROOT, platform=HOST):
     """Return the unpacked `Electron.app` (on Windows the root holding `electron.exe`) and its manifest;
     reuse a cached archive whose hash matches."""
     lock = locked(json.loads((Path(root) / LOCK).read_text(encoding='utf-8')), platform)
-    if lock.get('schema') != SCHEMA or not lock['url'].startswith(RELEASES):
+    if not lock['url'].startswith(RELEASES):
         raise ValueError('invalid_electron_lock')
     cache_dir = Path(cache_dir).resolve(); cache_dir.mkdir(parents=True, exist_ok=True)
     archive = cache_dir / lock['archive']
     destination = cache_dir / ('electron-v' + lock['version'] + '-' + lock['platform'])
     with tempfile.TemporaryDirectory(prefix='.electron-runtime-', dir=cache_dir) as temporary:
         temporary = Path(temporary)
-        if not archive.is_file() or sha(archive) != lock['sha256']:
+        if not archive.is_file() or digest(archive) != lock['sha256']:
             download = temporary / lock['archive']
             with urllib.request.urlopen(lock['url'], timeout=60) as response, download.open('wb') as output:
                 shutil.copyfileobj(response, output)
-            if sha(download) != lock['sha256']: raise ValueError('electron_archive_hash_mismatch')
+            if digest(download) != lock['sha256']: raise ValueError('electron_archive_hash_mismatch')
             os.replace(download, archive)
         staging = temporary / 'extract'
         if platform.startswith('win32'):

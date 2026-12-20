@@ -76,7 +76,8 @@ class SingleAppStageTests(unittest.TestCase):
             library=library,
             python=python, harness_runtime=prepared_fixture(self.root / 'harness'),
             host=binaries / 'metal-avatar-host', build_version='20261106.5', web_dist=web, ui_art=art,
-            fbx_tool=synthetic_fbx_tool(binaries), lzfse_lib=synthetic_lzfse_lib(binaries), **electron_fields(self, binaries))
+            fbx_tool=synthetic_fbx_tool(binaries), lzfse_lib=synthetic_lzfse_lib(binaries), game_ui=None, props=None,
+            **electron_fields(self, binaries))
         self.contents = self.args.output / 'Agentic Complex.app/Contents'
         self.resources = self.contents / 'Resources'
         self.components = self.resources / 'components'

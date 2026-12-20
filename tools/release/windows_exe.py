@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
 """The icon and version resource of a Windows executable, written with kernel32's BeginUpdateResource/UpdateResource.
 
-  python windows_exe.py ico <AppIcon-1024.png> <out.ico>   the .ico brand() embeds, for a look at it
 icon() derives the PNG-in-ICO images from the UI art's square RGBA brand/AppIcon-1024.png, the source of the macOS
 AppIcon.icns, in pure Python; brand() replaces every RT_ICON, RT_GROUP_ICON and RT_VERSION of the exe (the group keeps
 Electron's name, which its windows load) and reads them back.
 """
 import ctypes
 import struct
-import sys
 import zlib
 
 ICON_SIZES = (256, 64, 48, 32, 24, 16)
@@ -116,10 +114,6 @@ def _block(key, value=b'', children=(), text=False):
     return bytes(out)
 
 
-def _string(key, value):
-    return _block(key, value.encode('utf-16-le') + b'\0\0', text=True)
-
-
 def version_numbers(version):
     """The four 16-bit parts of a dotted version, missing ones 0."""
     parts = [int(part) for part in version.split('.')]
@@ -136,7 +130,7 @@ def version_info(product_name, app_version, build_version, executable):
     strings = [('CompanyName', product_name), ('FileDescription', product_name), ('FileVersion', app_version),
                ('InternalName', product_name), ('OriginalFilename', executable), ('ProductName', product_name),
                ('ProductVersion', app_version), ('BuildVersion', build_version)]
-    table = _block(f'{VERSION_LANG:04x}{VERSION_CODEPAGE:04x}', children=[_string(k, v) for k, v in strings], text=True)
+    table = _block(f'{VERSION_LANG:04x}{VERSION_CODEPAGE:04x}', children=[_block(k, v.encode('utf-16-le') + b'\0\0', text=True) for k, v in strings], text=True)
     var = _block('VarFileInfo', children=[_block('Translation', struct.pack('<HH', VERSION_LANG, VERSION_CODEPAGE))], text=True)
     return _block('VS_VERSION_INFO', fixed, [_block('StringFileInfo', children=[table], text=True), var])
 
@@ -230,9 +224,3 @@ def brand(path, *, icon_png, product_name, app_version, build_version, executabl
     now = resources(path)
     return dict(version=read_version(path), icons=len(now[RT_ICON]), icon_groups=[str(name) for name, _ in now[RT_GROUP_ICON]],
                 icon_sizes=list(images) if images is not None else None)
-
-
-if __name__ == '__main__':
-    if len(sys.argv) != 4 or sys.argv[1] != 'ico': sys.exit(__doc__)
-    with open(sys.argv[2], 'rb') as source: images = icon(source.read())
-    with open(sys.argv[3], 'wb') as out: out.write(ico(images))

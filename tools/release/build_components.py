@@ -11,10 +11,10 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'agent/agentd'))
-from resource_store import digest
+from character_library import write_json
 import component_manifest
-from harness_runtime import LAYOUT, copy_python_site, python_pins, validate_runtime
-from source_fingerprint import BROWSER_HOST_FILES, CONTENT_PACKAGES, CONTENT_SOURCES
+from harness_runtime import LAYOUT, copy_python_site, python_pins
+from source_fingerprint import BROWSER_HOST_FILES, CONTENT_PACKAGES, CONTENT_SOURCES, digest
 
 UFBX_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/UFBX-LICENSE'
 LZFSE_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/lzfse/LICENSE'
@@ -43,6 +43,8 @@ GSV_WINDOWS_FILES = ('gsv_server.exe', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu.dl
 BREEZE = ROOT / 'voice/breeze'
 # The built breeze-server per platform and build key; tools/qa/gate_daemon.py links it into each checkout.
 BREEZE_CACHE = ROOT / '.local/cache/breeze-server'
+# The built main process and the preview addon as app/electron/build.mjs writes them on either platform; source maps stay out.
+ELECTRON_APP_FILES = ('dist/main.mjs', 'dist/preload.cjs', 'dist/native/preview.node')
 
 
 def check_manifest_file(source, name, what):
@@ -233,80 +235,45 @@ def stage_runtime_python_windows(stage, *, python, prepared_site, pins):
     return dict(id='runtime.python', version=version, entrypoints={'python': 'python.exe'}, provides={}, requires={})
 
 
-def stage_fbx_tool(fbx_tool, service, name='fbx-motion'):
-    """Copy the fbx-motion executable to service/tools/<name> and ufbx's license to service/licenses/ufbx."""
-    (service / 'tools').mkdir(); shutil.copy2(fbx_tool, service / 'tools' / name)
-    (service / 'licenses').mkdir(); shutil.copy2(UFBX_LICENSE, service / 'licenses/ufbx')
-
-
-def stage_music_tool(music_tool, service, name='music-decode.exe'):
-    """Copy the Windows music-decode executable to service/tools/<name>, beside fbx-motion; it uses only Windows' own Media
-    Foundation, so no license comes with it."""
-    shutil.copy2(music_tool, service / 'tools' / name)
-
-
-def stage_lzfse_lib(lzfse_lib, service, name):
-    """Copy the LZFSE decoder library keys_v2 loads to service/tools/<name>, beside fbx-motion, and LZFSE's license to
-    service/licenses/lzfse."""
-    shutil.copy2(lzfse_lib, service / 'tools' / name)
-    shutil.copy2(LZFSE_LICENSE, service / 'licenses/lzfse')
-
-
-def gsv_build(script, command, platform, files):
-    """The directory holding files as voice/gsv/<script> (run by command, its output directory last) builds them, kept in
-    GSV_CACHE under the sha256 of lock.json (which pins every patch) and of the script: it runs again only when one of them
-    changes."""
-    key = hashlib.sha256(b''.join(hashlib.sha256((GSV / name).read_bytes()).digest()
+def cached_build(source, cache, engine, script, command, platform, files):
+    """The directory holding files as source/<script> (run by command, its output directory last) builds them, kept in
+    cache under the sha256 of source/lock.json (which pins every patch) and of the script: it runs again only when one of
+    them changes."""
+    key = hashlib.sha256(b''.join(hashlib.sha256((source / name).read_bytes()).digest()
                                   for name in ('lock.json', script))).hexdigest()
-    built = GSV_CACHE / (platform + '-' + key[:16])
+    built = cache / (platform + '-' + key[:16])
     if all((built / name).is_file() for name in files): return built
-    GSV_CACHE.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='.build-', dir=GSV_CACHE) as temporary:
-        done = subprocess.run([*command, str(GSV / script), temporary])
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.build-', dir=cache) as temporary:
+        done = subprocess.run([*command, str(source / script), temporary])
         if done.returncode:
-            raise ValueError(f'voice_gsv_build_failed: {GSV / script} exited {done.returncode}; its output is above')
+            raise ValueError(f'voice_{engine}_build_failed: {source / script} exited {done.returncode}; its output is above')
         built.mkdir(exist_ok=True)
         for name in files: os.replace(Path(temporary) / name, built / name)
     return built
 
 
 def gsv_server_macos():
-    """gsv_server as voice/gsv/build_mac.sh builds it, from gsv_build's cache."""
-    return gsv_build('build_mac.sh', ['bash'], 'macos-arm64', ('gsv_server',)) / 'gsv_server'
+    """gsv_server as voice/gsv/build_mac.sh builds it, from cached_build's cache."""
+    return cached_build(GSV, GSV_CACHE, 'gsv', 'build_mac.sh', ['bash'], 'macos-arm64', ('gsv_server',)) / 'gsv_server'
 
 
 def gsv_server_windows():
     """The directory of gsv_server.exe and its ggml DLLs as voice/gsv/build_windows.py builds them (with Visual Studio's x64
-    tools and the Vulkan SDK), from gsv_build's cache."""
-    return gsv_build('build_windows.py', [sys.executable, '-I'], 'windows-x64', GSV_WINDOWS_FILES)
-
-
-def breeze_build(script, command, platform, name):
-    """The file name as voice/breeze/<script> (run by command, its output directory last) builds it, kept in BREEZE_CACHE
-    under the sha256 of lock.json (which pins every patch) and of the script: it runs again only when one of them changes."""
-    key = hashlib.sha256(b''.join(hashlib.sha256((BREEZE / source).read_bytes()).digest()
-                                  for source in ('lock.json', script))).hexdigest()
-    built = BREEZE_CACHE / (platform + '-' + key[:16])
-    if (built / name).is_file(): return built / name
-    BREEZE_CACHE.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='.build-', dir=BREEZE_CACHE) as temporary:
-        done = subprocess.run([*command, str(BREEZE / script), temporary])
-        if done.returncode:
-            raise ValueError(f'voice_breeze_build_failed: {BREEZE / script} exited {done.returncode}; its output is above')
-        built.mkdir(exist_ok=True)
-        os.replace(Path(temporary) / name, built / name)
-    return built / name
+    tools and the Vulkan SDK), from cached_build's cache."""
+    return cached_build(GSV, GSV_CACHE, 'gsv', 'build_windows.py', [sys.executable, '-I'], 'windows-x64', GSV_WINDOWS_FILES)
 
 
 def breeze_server_macos():
-    """breeze-server as voice/breeze/build_mac.sh builds it (ggml and its Metal library linked in), from breeze_build's cache."""
-    return breeze_build('build_mac.sh', ['bash'], 'macos-arm64', 'breeze-server')
+    """breeze-server as voice/breeze/build_mac.sh builds it (ggml and its Metal library linked in), from cached_build's cache."""
+    return cached_build(BREEZE, BREEZE_CACHE, 'breeze', 'build_mac.sh', ['bash'], 'macos-arm64', ('breeze-server',)) / 'breeze-server'
 
 
 def breeze_server_windows():
     """breeze-server.exe as voice/breeze/build_windows.py builds it (ggml linked in, with Visual Studio's x64 tools and the
-    Vulkan SDK), from breeze_build's cache."""
-    return breeze_build('build_windows.py', [sys.executable, '-I'], 'windows-x64', 'breeze-server.exe')
+    Vulkan SDK), from cached_build's cache."""
+    return cached_build(BREEZE, BREEZE_CACHE, 'breeze', 'build_windows.py', [sys.executable, '-I'], 'windows-x64',
+                        ('breeze-server.exe',)) / 'breeze-server.exe'
 
 
 def visual_studios():
@@ -401,7 +368,8 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     stage, python, prepared = map(Path, (stage, python, harness_runtime))
     prepared = prepared.resolve()
     harness_platform, stage_python, fbx_name, music_name, lzfse_name = PLATFORMS[platform]
-    manifest = validate_runtime(prepared, platform=harness_platform)
+    # The release entry validated the prepared runtime.
+    manifest = json.loads((prepared / 'manifest.json').read_text(encoding='utf-8'))
     pins = python_pins()
     prepared_site = prepared / 'python-site'
     component = stage_python(stage, python=python, prepared_site=prepared_site, pins=pins)
@@ -421,9 +389,12 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     (service / 'browser').mkdir()
     for relative in BROWSER_HOST_FILES: shutil.copy2(ROOT / relative, service / 'browser' / Path(relative).name)
     stage_content(service / 'content')
-    stage_fbx_tool(fbx_tool, service, fbx_name)
-    if music_name: stage_music_tool(music_tool, service, music_name)
-    stage_lzfse_lib(lzfse_lib, service, lzfse_name)
+    (service / 'tools').mkdir(); shutil.copy2(fbx_tool, service / 'tools' / fbx_name)
+    (service / 'licenses').mkdir(); shutil.copy2(UFBX_LICENSE, service / 'licenses/ufbx')
+    # Windows' music-decode uses only Media Foundation, so no license comes with it.
+    if music_name: shutil.copy2(music_tool, service / 'tools' / music_name)
+    shutil.copy2(lzfse_lib, service / 'tools' / lzfse_name)
+    shutil.copy2(LZFSE_LICENSE, service / 'licenses/lzfse')
     # A public checkout has no renderer sources, so no meshoptimizer to license.
     if RENDERER_SOURCES.is_dir(): shutil.copy2(MESHOPTIMIZER_LICENSE, service / 'licenses/meshoptimizer')
     shutil.copy2(ROOT / 'app/Resources/agentd_launcher.py', service / 'agentd_launcher.py')
@@ -441,6 +412,39 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
                            provides={}, requires={}))
     if props and (component := stage_props(props, stage / 'props.cardtable/payload', build_version)): components.append(component)
     return components
+
+
+def stage_electron_app(app, electron_dir, sdk_files, product_name, app_version):
+    """Copy ELECTRON_APP_FILES and sdk_files from the built electron_dir into the host's resources app and write its
+    package.json."""
+    source = json.loads((Path(electron_dir) / 'package.json').read_text(encoding='utf-8'))
+    if source['main'] not in ELECTRON_APP_FILES: raise ValueError('electron_main_not_built: ' + source['main'])
+    for relative in ELECTRON_APP_FILES + sdk_files:
+        (app / relative).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(Path(electron_dir) / relative, app / relative)
+    write_json(app / 'package.json', dict(name=source['name'], productName=product_name, version=app_version,
+                                          private=True, type=source['type'], main=source['main']))
+
+
+def place_components(stage, components, resources, root, move=False):
+    """Put each staged component in resources/components/<id>: whole, or for one with placed paths its component.json there
+    and each placed payload path at root/<placed>. move renames on the same volume instead of copying."""
+    for component in components:
+        source = Path(stage) / component['id']
+        target = Path(resources) / 'components' / component['id']
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if 'placed' not in component:
+            if move: os.replace(source, target)
+            else: shutil.copytree(source, target, symlinks=True)
+            continue
+        target.mkdir()
+        (os.replace if move else shutil.copy2)(source / 'component.json', target / 'component.json')
+        for relative, placed in component['placed'].items():
+            path = source / 'payload' / relative; destination = Path(root) / placed
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if move: os.replace(path, destination)
+            elif path.is_dir() and not path.is_symlink(): shutil.copytree(path, destination, symlinks=True)
+            else: shutil.copy2(path, destination, follow_symlinks=False)
 
 
 def write_manifests(stage, components, platform='macos-arm64'):

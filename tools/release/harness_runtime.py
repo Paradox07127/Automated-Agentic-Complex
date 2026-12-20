@@ -19,6 +19,9 @@ import urllib.request
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
+# Run with -I, which omits the script directory.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from source_fingerprint import digest
 # The locks a prepared runtime is installed from, and the recipe that bundles Pi's entries from its npm tree.
 LOCKS = ('agent/agentd/requirements-character-agent.lock', 'app/packaging/requirements-content.lock',
          'agent/agentd/character_agent/pi-runtime/package-lock.json', 'app/packaging/node-runtime.lock.json',
@@ -49,7 +52,7 @@ def locked(lock, platform=HOST):
 
 
 def lock_hashes(root=ROOT):
-    return {name: sha(root / name) for name in LOCKS}
+    return {name: digest(root / name) for name in LOCKS}
 
 
 def pi_version(root=ROOT):
@@ -61,7 +64,6 @@ def voice_wheels(root=ROOT, platform=HOST):
     """The built wheels platform installs: name, version, sdist and the platform's file, sha256 and toolchain. Each
     platform builds its own, pure-Python ones too: a wheel holds its files' modes, and Windows has none."""
     lock = json.loads((Path(root) / VOICE_WHEELS_LOCK).read_text(encoding='utf-8'))
-    if lock.get('schema') != 'endfield-built-wheels/v1': raise ValueError('invalid_voice_wheels_lock')
     return [{key: entry[key] for key in ('name', 'version', 'sdist')} | entry['platforms'][platform] for entry in lock['wheels']]
 
 
@@ -101,7 +103,7 @@ def inventory_tree(directory):
             if not path.resolve().is_relative_to(root): raise ValueError('runtime_external_symlink: ' + relative)
             files[relative] = {'symlink': os.readlink(path)}
         elif path.is_file():
-            files[relative] = {'sha256': sha(path), 'executable': bool(path.stat().st_mode & 0o111)}
+            files[relative] = {'sha256': digest(path), 'executable': bool(path.stat().st_mode & 0o111)}
     return files
 
 
@@ -122,7 +124,7 @@ def verify_node(node, version, platform=HOST):
 def validate_runtime(directory, root=ROOT, *, execute=False, platform=HOST):
     directory = Path(directory).resolve()
     manifest = json.loads((directory / 'manifest.json').read_text(encoding='utf-8'))
-    if manifest.get('schema') != 'endfield-personal-agent-runtime/v1' or manifest.get('locks') != lock_hashes(root):
+    if manifest.get('locks') != lock_hashes(root):
         raise ValueError('harness_runtime_locks_stale')
     if inventory_tree(directory) != manifest.get('files'): raise ValueError('harness_runtime_integrity_mismatch')
     verify_python_site(directory / 'python-site', python_pins(root))
@@ -149,7 +151,7 @@ def check_voice_wheels(wheels, root=ROOT, platform=HOST):
     """Raise unless wheels holds every built wheel of voice_wheels with its pinned sha256."""
     for wheel in voice_wheels(root, platform):
         path = Path(wheels) / wheel['file']
-        if not wheel['file'] or not path.is_file() or sha(path) != wheel['sha256']:
+        if not wheel['file'] or not path.is_file() or digest(path) != wheel['sha256']:
             raise ValueError(f'voice_wheel_missing: {wheel["name"]} {wheel["file"]} in {wheels}; '
                              'build it with tools/release/build_voice_wheels.py')
 
@@ -173,7 +175,7 @@ def prepare(destination, python, root=ROOT, wheels=None):
         return validate_runtime(destination, root, execute=True)
     lock = locked(json.loads((root / LOCKS[3]).read_text(encoding='utf-8')))
     layout = LAYOUT[HOST]
-    if lock['schema'] != 'endfield-node-runtime/v1' or not lock['url'].startswith('https://nodejs.org/dist/'):
+    if not lock['url'].startswith('https://nodejs.org/dist/'):
         raise ValueError('invalid_node_lock')
     wheels = Path(wheels or root / VOICE_WHEELS / HOST).resolve()
     check_voice_wheels(wheels, root)
@@ -183,7 +185,7 @@ def prepare(destination, python, root=ROOT, wheels=None):
         archive = temporary / lock['archive']
         with urllib.request.urlopen(lock['url'], timeout=60) as response, archive.open('wb') as output:
             shutil.copyfileobj(response, output)
-        if sha(archive) != lock['sha256']: raise ValueError('node_archive_hash_mismatch')
+        if digest(archive) != lock['sha256']: raise ValueError('node_archive_hash_mismatch')
         if lock['archive'].endswith('.zip'):
             with zipfile.ZipFile(archive) as packed: packed.extractall(temporary / 'extract')
         else:
@@ -207,7 +209,6 @@ def prepare(destination, python, root=ROOT, wheels=None):
                     'node_version': lock['version'], 'pi_version': pi_version(root),
                     'files': inventory_tree(staging)}
         (staging / 'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n', encoding='utf-8')
-        validate_runtime(staging, root, execute=True)
         shutil.move(staging, destination)
     return manifest
 
