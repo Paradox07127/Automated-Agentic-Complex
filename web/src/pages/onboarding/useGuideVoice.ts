@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AgentdCallError, cancelVoiceBase, cancelVoiceModel, downloadVoiceModel, readVoiceBase, readVoiceModels, retryVoiceBase, testVoice,
+  AgentdCallError, activateVoiceModel, cancelVoiceBase, cancelVoiceModel, downloadVoiceModel, readVoiceBase, readVoiceModels, retryVoiceBase, testVoice,
 } from '../../bridge/agentd';
-import type { WireVoiceBase } from '../../domain/wire';
+import type { WireVoiceBase, WireVoiceModel } from '../../domain/wire';
 import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { failure } from '../settings/api';
@@ -41,14 +41,14 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean):
   const inFlight = useRef(false);
   const [testDue, setTestDue] = useState(false);
   const breeze = g.ctx.model.value('voiceProvider') === 'breeze_cpp';
-  /** Breeze's default model, the one the guide downloads. */
-  const fallback = useRef<string | null>(null);
+  /** Breeze's default model, the one the guide downloads, or puts to use when it is downloaded. */
+  const fallback = useRef<WireVoiceModel | null>(null);
 
   const readBase = useCallback(
     (): Promise<WireVoiceBase | null> =>
       breeze
         ? readVoiceModels().then((m) => {
-          fallback.current = defaultModel(m)?.id ?? null;
+          fallback.current = defaultModel(m) ?? null;
           return breezeBase(m);
         })
         // agentd answers under any engine; the guide offers the base only to the engine that runs from it.
@@ -68,11 +68,17 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean):
     inFlight.current = true;
     wanted.current = true;
     setBusy('download');
-    const start = breeze ? downloadVoiceModel(fallback.current ?? '').then(breezeBase) : retryVoiceBase();
+    const d = fallback.current;
+    const start = breeze ? (d?.installed ? activateVoiceModel(d.id) : downloadVoiceModel(d?.id ?? '')).then(breezeBase) : retryVoiceBase();
     void start
-      .then(setBase, (e: unknown) => {
+      .then((b) => {
+        // A download that started nothing would be asked for again at once.
+        if (b.state === 'absent') wanted.current = false;
+        setBase(b);
+      }, (e: unknown) => {
         wanted.current = false;
-        notify({ message: i18next.t('onboarding:voice.downloadFailed', { reason: failure(e).text }), severity: 'danger', persistent: true });
+        const reason = failure(e).text;
+        notify({ message: breeze ? i18next.t('onboarding:voice.breezeDownloadFailed', { reason }) : i18next.t('onboarding:voice.downloadFailed', { reason }), severity: 'danger', persistent: true });
       })
       .finally(() => {
         inFlight.current = false;

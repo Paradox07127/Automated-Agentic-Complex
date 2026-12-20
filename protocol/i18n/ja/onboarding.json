@@ -150,11 +150,13 @@
     "download": "ダウンロード",
     "baseReady": "ダウンロード済み",
     "baseLoading": "音声ベースモデルをダウンロード中 {{percent}}%",
+    "breezeLoading": "音声モデルをダウンロード中 {{percent}}%",
     "progress": "{{done}} / {{total}} ダウンロード済み",
     "waitsForCharacter": "オペレーターのインポート後に自動でテストします",
     "testing": "テスト中…",
     "testOk": "音声正常 │ {{seconds}} 秒",
     "downloadFailed": "音声ベースモデルのダウンロードを開始できませんでした：{{reason}}",
+    "breezeDownloadFailed": "音声モデルのダウンロードを開始できませんでした：{{reason}}",
     "cancelFailed": "ダウンロードをキャンセルできませんでした：{{reason}}",
     "downloadCanceled": "音声ベースモデルのダウンロードをキャンセルしました"
   },

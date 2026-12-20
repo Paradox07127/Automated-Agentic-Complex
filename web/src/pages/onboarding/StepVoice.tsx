@@ -28,8 +28,9 @@ import { Frame } from './Steps';
 export function baseText(b: WireVoiceBase, breeze = false): [VisualStateKey, string] {
   if (b.state === 'ready') return ['ok', i18next.t('onboarding:voice.baseReady')];
   if (b.state === 'failed') return ['broken', breeze ? jobFailure(b.reason) : ttsText(`base_failed:${b.reason ?? ''}`)];
-  if (b.state === 'absent') return ['waiting', i18next.t('domain:voice.baseAbsent')];
-  return ['waiting', i18next.t('onboarding:voice.baseLoading', { percent: Math.round((b.fraction ?? 0) * 100) })];
+  if (b.state === 'absent') return ['waiting', breeze ? i18next.t('settingsGroups:breeze.noModel') : i18next.t('domain:voice.baseAbsent')];
+  const percent = Math.round((b.fraction ?? 0) * 100);
+  return ['waiting', breeze ? i18next.t('onboarding:voice.breezeLoading', { percent }) : i18next.t('onboarding:voice.baseLoading', { percent })];
 }
 
 /** The built-in engine's base model: its size and 下载, the running download and 取消, then whether she can be heard. */
@@ -40,10 +41,11 @@ function ModelRow({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
   const b = v.base!;
   const loading = b.state === 'downloading' || b.state === 'verifying';
   const size = downloadSize(b.bytes_total);
+  const name = breeze ? t('settingsGroups:breeze.model') : t('voice.model');
   return (
     <SetRow
       id="voiceModel"
-      title={breeze ? t('settingsGroups:breeze.model') : t('voice.model')}
+      title={name}
       desc={
         loading ? t('voice.progress', { done: downloadSize(b.bytes_done ?? 0), total: size })
           : b.state === 'absent' ? t('voice.baseOffer', { size })
@@ -56,7 +58,7 @@ function ModelRow({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
         loading ? (
           <>
             <span className={styles.load}>
-              <LoadBar fraction={b.fraction ?? 0} variant="port" label={t('voice.model')} />
+              <LoadBar fraction={b.fraction ?? 0} variant="port" label={name} />
               <span>{Math.round((b.fraction ?? 0) * 100)}%</span>
             </span>
             <Btn loading={v.busy === 'cancel'} disabled={v.busy !== null} onClick={v.cancel}>{t('common:actions.cancel')}</Btn>

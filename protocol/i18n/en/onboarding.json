@@ -150,11 +150,13 @@
     "download": "Download",
     "baseReady": "Downloaded",
     "baseLoading": "Downloading the voice base model {{percent}}%",
+    "breezeLoading": "Downloading the voice model {{percent}}%",
     "progress": "{{done}} of {{total}} downloaded",
     "waitsForCharacter": "Tested once you import an Operator",
     "testing": "Testing…",
     "testOk": "Voice ready │ {{seconds}} s",
     "downloadFailed": "Could not start downloading the voice base model: {{reason}}",
+    "breezeDownloadFailed": "Could not start downloading the voice model: {{reason}}",
     "cancelFailed": "Could not cancel the download: {{reason}}",
     "downloadCanceled": "Voice base model download canceled"
   },

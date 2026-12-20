@@ -5800,11 +5800,13 @@ export interface Resources {
       "download": "下载",
       "baseReady": "已下载",
       "baseLoading": "正在下载语音底模 {{percent}}%",
+      "breezeLoading": "正在下载语音模型 {{percent}}%",
       "progress": "已下载 {{done}} / {{total}}",
       "waitsForCharacter": "导入角色后自动测试",
       "testing": "测试中…",
       "testOk": "语音正常 │ 耗时 {{seconds}} s",
       "downloadFailed": "未能开始下载语音底模：{{reason}}",
+      "breezeDownloadFailed": "未能开始下载语音模型：{{reason}}",
       "cancelFailed": "未能取消下载：{{reason}}",
       "downloadCanceled": "已取消语音底模下载"
     },
