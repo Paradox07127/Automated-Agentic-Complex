@@ -128,7 +128,7 @@ test('redact_sensitive is read from the saved settings at each beat, as the sens
         front: { pid: 702, name: 'Mail', app_id: 'com.apple.mail',
           window: { window_id: 5, pid: 702, bounds: { x: 0, y: 0, width: 1, height: 1 }, title: 'From a.b@example.com' } } } };
     }
-    return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported' } };
+    return op === 'presence.watch' ? { ok: true as const, result: { watching: true } } : { ok: false as const, error: { code: 'unsupported', message: '' } };
   } };
   const sampler = shellAttention({ argv: ['electron', '.'], helper, workspace: new WorkspaceWatch(helper),
       axWatch: new AxWatchMux(helper), media: () => true, helperY: appKitY, blacklist: new BlacklistFile(join(dir, 'blacklist.json')), settings: () => saved, plan: () => AWARE,

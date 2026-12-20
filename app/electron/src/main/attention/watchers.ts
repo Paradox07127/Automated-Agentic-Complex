@@ -14,7 +14,7 @@ import { every } from '../../common/sleep.ts';
 import { DEFAULT_TIMELINE_POLICY, type TimelinePolicy } from '../../common/timeline.ts';
 import { ActivityRecorder } from '../activity/recorder.ts';
 import type { AxWatchMux } from './ax-watch.ts';
-import { startGiveWay } from '../give-way/loop.ts';
+import { GiveWay } from '../give-way/loop.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 import { helperYFor, rendererExcludesCapture } from '../platform/index.ts';
 import type { SurfaceTrackEvent } from '../renderer/link.ts';
@@ -147,7 +147,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
     ...(o.windowScene && { windowScene: o.windowScene }), now: clock.now, every: sharedEvery, log: o.linkLog,
   });
   let rects: KeepClearRect[] = [];
-  const giveWay = startGiveWay({
+  const giveWay = new GiveWay({
     helper: o.helper, workspace: o.workspace, ownPids: o.ownPids, reflex: () => o.attention()?.reflex ?? null,
     keepClear: (next) => { rects = next; },
     // A fullscreen app is given way to, not hidden from.

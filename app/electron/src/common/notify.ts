@@ -1,6 +1,6 @@
 // A system notification's text and group and the main window route a click on it opens. Which announcements become one is StackSource's.
 import { i18n } from './i18n.ts';
-import { mainRoute } from './stack-cards.ts';
+import { mainRoute, sessionsRoute } from './stack-cards.ts';
 import type { AnnounceKind, SystemNote } from './stack-source.ts';
 
 /** The thread each kind's notifications group under. */
@@ -20,6 +20,6 @@ export function noteContent(note: SystemNote): NoteContent {
 export function clickRoute(note: SystemNote, path: string | null): string {
   if (path !== null) return path;
   if (note.traceId !== null) return mainRoute('/diag', [['tab', 'turns'], ['turn', note.traceId]]);
-  if (note.sessionId !== null) return mainRoute('/overview', [['sel', note.sessionId], ['focus', `task-${note.sessionId}`]]);
+  if (note.sessionId !== null) return sessionsRoute(note.sessionId);
   return '/home';
 }

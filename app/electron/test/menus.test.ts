@@ -6,7 +6,7 @@ import { PLUGIN_IDS, type Plugins } from '../src/common/plugins.ts';
 import { appMenu, pageShortcut } from '../src/main/menus/app.ts';
 import { makeOverlay } from '../src/main/platform/index.ts';
 import { type MenuItem, type MenuPorts } from '../src/main/menus/items.ts';
-import { trayContextMenu, trayMenu } from '../src/main/menus/tray.ts';
+import { trayContextMenu } from '../src/main/menus/tray.ts';
 
 /** MenuBarMenuState.sample. */
 const SAMPLE: MenuState = {
@@ -48,7 +48,7 @@ const click = (i: MenuItem) => (i.click as () => void)();
 
 test('menus: a config error keeps only the error, 打开主页, 诊断, 重启后台服务与角色 (enabled) and 退出', () => {
   const h = ports();
-  const menu = trayMenu({ ...SAMPLE, configError: '服务 tts 的地址无效' }, h.ports);
+  const menu = trayContextMenu('mac', { ...SAMPLE, configError: '服务 tts 的地址无效' }, h.ports);
   assert.deepEqual(titles(menu), ['配置错误：服务 tts 的地址无效', '打开主页', '诊断', '重启后台服务与角色', '退出 Agentic Complex']);
   assert.equal(find(menu, '配置错误：服务 tts 的地址无效').enabled, false);
   assert.equal(find(menu, '重启后台服务与角色').enabled, true);
@@ -58,12 +58,12 @@ test('menus: a config error keeps only the error, 打开主页, 诊断, 重启�
 
 test('menus: 诊断 and 对话轮次 only in 开发者模式, 诊断 kept on a config error; no 免打扰, the desktop status column has it', () => {
   const off = { ...SAMPLE, devMode: false };
-  for (const s of [SAMPLE, off]) assert.ok(!deepTitles(trayMenu(s, ports().ports)).includes('免打扰'));
-  assert.deepEqual(titles(trayMenu(off, ports().ports)), ['打开主页', '对话', '最近消息', '重置角色位置', '重置桌面浮窗', '切换角色', '设置…',
+  for (const s of [SAMPLE, off]) assert.ok(!deepTitles(trayContextMenu('mac', s, ports().ports)).includes('免打扰'));
+  assert.deepEqual(titles(trayContextMenu('mac', off, ports().ports)), ['打开主页', '对话', '最近消息', '重置角色位置', '重置桌面浮窗', '切换角色', '设置…',
     '检查更新', '重启后台服务与角色', '退出 Agentic Complex']);
-  for (const label of ['诊断', '对话轮次']) assert.ok(titles(trayMenu(SAMPLE, ports().ports)).includes(label), label);
-  assert.deepEqual(titles(trayContextMenu('windows', off, ports().ports)), titles(trayMenu(off, ports().ports)));
-  assert.ok(titles(trayMenu({ ...off, configError: 'x' }, ports().ports)).includes('诊断'));
+  for (const label of ['诊断', '对话轮次']) assert.ok(titles(trayContextMenu('mac', SAMPLE, ports().ports)).includes(label), label);
+  assert.deepEqual(titles(trayContextMenu('windows', off, ports().ports)), titles(trayContextMenu('mac', off, ports().ports)));
+  assert.ok(titles(trayContextMenu('mac', { ...off, configError: 'x' }, ports().ports)).includes('诊断'));
 });
 
 test('menus: ⌘W closes the focused window, never a desktop overlay', () => {

@@ -5,7 +5,7 @@ import { i18n } from '../../common/i18n.ts';
 import { iconState, MENU_STATE_DEFAULTS, type MenuBarStatus, type MenuOption, type MenuState } from '../../common/menus.ts';
 import type { PushToTalk } from '../../common/push-to-talk.ts';
 import type { RecentAnnouncements } from '../../common/recent-announcements.ts';
-import { mainRoute } from '../../common/stack-cards.ts';
+import { sessionsRoute } from '../../common/stack-cards.ts';
 import type { CharacterSwitch, SwitchOutcome } from '../../common/switch.ts';
 import type { DesktopAssembly } from '../desktop/assembly.ts';
 import type { ObservationControl } from '../ops/observation.ts';
@@ -17,12 +17,10 @@ import type { MenuPorts } from './items.ts';
 export interface ShellMenusOptions {
   /** The roster; null when config.json did not load. */
   characters(): MenuOption[] | null;
-  /** The character the app launched with; '' for none. */
-  launched: string;
-  currentCharacter?(): string | null;
+  currentCharacter(): string | null;
   /** processStatus of the children now. */
   processes(): Pick<MenuBarStatus, 'agentdConnected' | 'childFailed' | 'restarting'>;
-  link: Pick<HostLink, 'hidden' | 'clickThroughAll' | 'currentCharacter'> | null;
+  link: Pick<HostLink, 'hidden' | 'clickThroughAll'> | null;
   switcher: Pick<CharacterSwitch, 'busy' | 'switchOutcome'> | null;
   observation: Pick<ObservationControl, 'state' | 'quietUntil' | 'load'> | null;
   pushToTalk: Pick<PushToTalk, 'held'> | null;
@@ -35,9 +33,9 @@ export interface ShellMenusOptions {
   /** A notice card on the stack, under `id`. */
   notice(id: string, title: string): void;
   /** Puts the icon in the menu bar or the notification area. */
-  setIcon?(icon: IconBitmap): void;
-  /** 最近消息; absent leaves it empty. */
-  recent?: Pick<RecentAnnouncements, 'rows' | 'open' | 'markAllRead'>;
+  setIcon(icon: IconBitmap): void;
+  /** 最近消息. */
+  recent: Pick<RecentAnnouncements, 'rows' | 'open' | 'markAllRead'>;
 }
 
 export interface ShellMenus {
@@ -65,11 +63,12 @@ function switchFailure(outcome: SwitchOutcome): string | null {
  *  code the table lacks (left to the log). */
 const readable = (reason: string): string => (knownFailure(reason) ? failureReason(reason) : /^[a-z0-9_]*$/.test(reason) ? '' : reason);
 
-/** 最近消息's pick, from the menu or the console: read, and the sessions page with its session selected; one without a
- *  session leads nowhere. */
-export function openAnnouncement(recent: Pick<RecentAnnouncements, 'open'>, openMain: (route: string) => void, id: string): void {
+/** 最近消息's pick, from the menu, the console or a system notification: read, and the sessions page with its session
+ *  selected; false, opening nothing, for one without a session. */
+export function openAnnouncement(recent: Pick<RecentAnnouncements, 'open'>, openMain: (route: string) => void, id: string): boolean {
   const session = recent.open(id);
-  if (session !== null) openMain(mainRoute('/overview', [['sel', session], ['focus', `task-${session}`]]));
+  if (session !== null) openMain(sessionsRoute(session));
+  return session !== null;
 }
 
 export function shellMenus(o: ShellMenusOptions): ShellMenus {
@@ -77,7 +76,6 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
   let pending = 0;
 
   const refreshIcon = () => {
-    if (!o.setIcon) return;
     o.setIcon(iconBitmap(iconState({
       ...o.processes(),
       pendingApprovals: pending, recording: o.pushToTalk?.held ?? false, avatarHidden: link?.hidden ?? false,
@@ -87,18 +85,16 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
     }), pending));
   };
 
-  const current = () => o.currentCharacter ? o.currentCharacter() : link?.currentCharacter ?? (o.launched === '' ? null : o.launched);
-
   const state = (): MenuState => {
     const characters = o.characters();
     // refreshObservationState: quiet, meeting and pause set elsewhere show in the icon once agentd answers.
     if (observation && o.processes().agentdConnected) void observation.load().then(refreshIcon);
     return {
       ...MENU_STATE_DEFAULTS,
-      recent: o.recent?.rows() ?? [],
+      recent: o.recent.rows(),
       configError: characters ? null : i18n.t('menus:shell.configError'),
       characters: characters ?? [],
-      currentCharacter: current(),
+      currentCharacter: o.currentCharacter(),
       characterSwitching: switcher?.busy ?? false,
     };
   };
@@ -107,8 +103,8 @@ export function shellMenus(o: ShellMenusOptions): ShellMenus {
     const desktop = o.desktop(), placer = o.placer(), recent = o.recent;
     return {
       openMain: o.openMain, quit: o.quit,
-      openAnnouncement: recent ? (id) => openAnnouncement(recent, o.openMain, id) : undefined,
-      markAllAnnouncementsRead: recent ? () => recent.markAllRead() : undefined,
+      openAnnouncement: (id) => { openAnnouncement(recent, o.openMain, id); },
+      markAllAnnouncementsRead: () => recent.markAllRead(),
       resetPosition: placer ? () => placer.resetPosition() : undefined,
       resetPanels: desktop ? () => desktop.resetOffsets() : undefined,
       switchCharacter: switcher ? (id) => {

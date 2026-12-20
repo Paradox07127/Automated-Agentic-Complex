@@ -71,11 +71,11 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
     request: async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
       requests.push([op, params]);
       if (op === 'screens.list') return screens;
-      if (op === 'windows.list' && o.fail) return { ok: false, error: { code: o.fail } };
+      if (op === 'windows.list' && o.fail) return { ok: false, error: { code: o.fail, message: '' } };
       if (op === 'windows.list') return held ? new Promise<HelperAnswer>((r) => held!.push(r)) : windows(windowList);
       if (op === 'workspace.watch') return o.watch ?? ok({ watching: true });
       if (op === 'ax.hit_chain') return ok({ pid: 702, chain });
-      return { ok: false, error: { code: 'unsupported' } };
+      return { ok: false, error: { code: 'unsupported', message: '' } };
     },
   };
   const workspace = new WorkspaceWatch(helper);

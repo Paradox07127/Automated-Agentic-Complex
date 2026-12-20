@@ -9,7 +9,7 @@ import { TurnMarks } from '../src/common/turn-marks.ts';
 import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const err = (code: string): HelperAnswer => ({ ok: false, error: { code } });
+const err = (code: string): HelperAnswer => ({ ok: false, error: { code, message: '' } });
 
 /** A hint as a phase; a download has none. */
 function pushToTalkState(hint: VoiceHint | null): { phase: string; partial?: string; error?: string } | null {

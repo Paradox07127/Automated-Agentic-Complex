@@ -76,7 +76,7 @@ function guideSetup(o: { served?: boolean; ops?: boolean; activate?: boolean; co
     unregister: (id) => registered.delete(id),
     openMain: (route) => opened.push(route),
     activate: o.activate ?? false,
-    ...(o.guard && { guard: o.guard }),
+    guard: o.guard ?? { origin: ORIGIN, openExternal() {}, popUpMenu() {}, uiLog: join(dir, 'ui.log'), recordError() {} },
     log: () => {},
   });
   return { dir, guide, made, registered, opened, guides: () => guides };

@@ -23,7 +23,7 @@ function coveredPanel(covers: () => Rect[], cursor: { x: number; y: number }) {
     isFocused: () => false, showInactive() {}, hide() {}, setIgnoreMouseEvents(ignore: boolean) { ignored.push(ignore); }, focus() {}, destroy() {},
     setBounds(b: typeof bounds) { bounds = b; },
   });
-  const panel = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
+  const panel = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x',
     makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
     cursor: () => cursor, mouse: () => cursor, passAll: () => false, register() {}, unregister() {}, log() {}, covers });
   return { panel, css, ignored };

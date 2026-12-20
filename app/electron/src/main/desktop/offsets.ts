@@ -1,6 +1,6 @@
 // The desktop panels' user offsets across launches: each under `desktopPanelOffset.v3.<kind>` in one JSON file of the
 // support dir.
-import { mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { OffsetStore } from '../../common/desktop-follow.ts';
 import type { PanelKind, UserOffset } from '../../common/desktop-layout.ts';
@@ -14,8 +14,8 @@ const SIDES = new Set(['left', 'right', 'above', 'below']);
 export class OffsetFile implements OffsetStore {
   private readonly path: string;
   private readonly log: (line: string) => void;
+  /** The file as last read or written; this process is its only writer, so it is read once. */
   private cache: Record<string, unknown> | null = null;
-  private mtimeMs: number | null | undefined = undefined;
 
   constructor(path: string, log: (line: string) => void) {
     this.path = path;
@@ -42,32 +42,17 @@ export class OffsetFile implements OffsetStore {
     this.write(all);
   }
 
-  private diskMtime(): number | null {
-    try {
-      return statSync(this.path).mtimeMs;
-    } catch {
-      return null;
-    }
-  }
-
   private read(): Record<string, unknown> {
-    const mtime = this.diskMtime();
-    if (this.cache !== null && this.mtimeMs === mtime) return this.cache;
-    if (mtime === null) {
-      this.cache = {};
-      this.mtimeMs = null;
-      return this.cache;
-    }
+    if (this.cache !== null) return this.cache;
     let text: string | null = null, v: Record<string, unknown> | null = null;
     try {
       text = readFileSync(this.path, 'utf8');
       v = asObject(JSON.parse(text));
     } catch (e) {
       // Unread, it reads as empty; read but not JSON, it is moved aside below.
-      if (text === null) this.log(`DESKTOP offsets_unreadable not read ${this.path}:${errorText(e)}`);
+      if (text === null && (e as NodeJS.ErrnoException).code !== 'ENOENT') this.log(`DESKTOP offsets_unreadable not read ${this.path}:${errorText(e)}`);
     }
     this.cache = v ?? {};
-    this.mtimeMs = mtime;
     if (text !== null && v === null) this.setAside();
     return this.cache;
   }
@@ -76,7 +61,6 @@ export class OffsetFile implements OffsetStore {
   private setAside(): void {
     try {
       renameSync(this.path, `${this.path}.unreadable`);
-      this.mtimeMs = null;
       this.log(`DESKTOP offsets_unreadable moved ${this.path} to ${this.path}.unreadable`);
     } catch (e) {
       this.log(`DESKTOP offsets_unreadable not moved ${this.path}: ${errorText(e)}`);
@@ -89,9 +73,7 @@ export class OffsetFile implements OffsetStore {
     try {
       mkdirSync(dirname(this.path), { recursive: true });
       writeAtomic(this.path, JSON.stringify(value));
-      this.mtimeMs = this.diskMtime();
     } catch (e) {
-      this.mtimeMs = this.diskMtime();
       this.log(`DESKTOP offsets_write_failed ${errorText(e)}`);
     }
   }

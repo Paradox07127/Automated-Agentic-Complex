@@ -9,7 +9,7 @@ import type { SwitchOutcome } from '../src/common/switch.ts';
 import { iconBitmap } from '../src/main/menus/icon.ts';
 import type { MenuItem } from '../src/main/menus/items.ts';
 import { shellMenus, type ShellMenusOptions } from '../src/main/menus/shell.ts';
-import { trayMenu } from '../src/main/menus/tray.ts';
+import { trayContextMenu } from '../src/main/menus/tray.ts';
 import { settle } from './wait.ts';
 
 function find(menu: MenuItem[], label: string): MenuItem {
@@ -41,7 +41,7 @@ function setup(over: Partial<ShellMenusOptions> = {}) {
   const pushToTalk = { held: false };
   const desktop = { resetOffsets: () => calls.push('resetOffsets') };
   const options: ShellMenusOptions = {
-    characters: () => [{ id: 'aster', name: '示例甲' }, { id: 'birch', name: '示例乙' }], launched: 'aster',
+    characters: () => [{ id: 'aster', name: '示例甲' }, { id: 'birch', name: '示例乙' }], currentCharacter: () => link.currentCharacter,
     processes: () => ({ agentdConnected: true, childFailed: false, restarting: false }),
     link, switcher, observation, pushToTalk,
     desktop: () => desktop, placer: () => null,
@@ -49,6 +49,7 @@ function setup(over: Partial<ShellMenusOptions> = {}) {
     openMain: (route) => calls.push(`openMain ${route}`), quit: () => calls.push('quit'),
     notice: (id, title) => calls.push(`notice ${id} ${title}`),
     setIcon: (icon) => icons.push(icon),
+    recent: new RecentAnnouncements(),
     ...over,
   };
   const menus = shellMenus(options);
@@ -90,7 +91,7 @@ test('最近消息: the history\'s rows, newest first; one opened is read and se
   const s = h.menus.state();
   assert.deepEqual(s.recent, [{ id: 'announce-2', text: '第 2 条', time: '14:36', unread: true },
     { id: 'announce-1', text: '第 1 条', time: '14:35', unread: true }]);
-  const rows = sub(trayMenu(s, h.menus.ports()), '最近消息');
+  const rows = sub(trayContextMenu('mac', s, h.menus.ports()), '最近消息');
   assert.deepEqual(rows.map((i) => [i.label, i.sublabel]), [['● 第 2 条', '14:36'], ['● 第 1 条', '14:35'],
     [undefined, undefined], ['全部标为已读', undefined]]);
   click(find(rows, '● 第 1 条'));
@@ -99,10 +100,8 @@ test('最近消息: the history\'s rows, newest first; one opened is read and se
   assert.deepEqual(h.calls, ['openMain /overview?sel=own:a%26b&focus=task-own:a%26b']);
   assert.deepEqual(h.menus.state().recent.map((a) => a.unread), [false, false]);
   recent.receive(announce(3), Date.now());
-  click(find(sub(trayMenu(h.menus.state(), h.menus.ports()), '最近消息'), '全部标为已读'));
+  click(find(sub(trayContextMenu('mac', h.menus.state(), h.menus.ports()), '最近消息'), '全部标为已读'));
   assert.deepEqual(h.menus.state().recent.map((a) => a.unread), [false, false, false]);
-  assert.equal(find(sub(trayMenu(h.menus.state(), h.menus.ports()), '最近消息'), '全部标为已读').enabled, false);
-  const none = setup();
-  assert.deepEqual(none.menus.state().recent, []);
-  assert.equal(none.menus.ports().openAnnouncement, undefined);
+  assert.equal(find(sub(trayContextMenu('mac', h.menus.state(), h.menus.ports()), '最近消息'), '全部标为已读').enabled, false);
+  assert.deepEqual(setup().menus.state().recent, []);
 });

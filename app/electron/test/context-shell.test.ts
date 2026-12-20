@@ -15,7 +15,7 @@ import { shellContext } from '../src/main/context/shell.ts';
 import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const err = (code: string): HelperAnswer => ({ ok: false, error: { code } });
+const err = (code: string): HelperAnswer => ({ ok: false, error: { code, message: '' } });
 type Answer = HelperAnswer | ((params: Record<string, unknown>) => HelperAnswer | Promise<HelperAnswer>);
 
 /** TextEdit's window 640 in front. */

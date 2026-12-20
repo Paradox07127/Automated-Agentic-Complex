@@ -20,6 +20,7 @@ import { uiLanguage, type UiLanguage } from '../common/language.ts';
 import { type ActionPlayed, boxContains } from '../common/c3.ts';
 import { DesktopPlay, mainDesktopAction } from '../common/desktop-action.ts';
 import { avatarHovered } from '../common/desktop-hover.ts';
+import { sessionsRoute } from '../common/stack-cards.ts';
 import { AVATAR_STAGE_TITLES } from '../common/stack-source.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
 import type { Point, Rect } from '../common/placement.ts';
@@ -81,7 +82,7 @@ import { type GroupPorts, PanelGroup } from './desktop/group.ts';
 import { trayClick, trayClickOf } from './desktop/tray.ts';
 import { devReload } from './dev-reload.ts';
 import { devWebResponse } from './dev-web.ts';
-import { DropHandover, opsDance, opsMotionImport } from './handover/drop.ts';
+import { DropHandover, opsDance } from './handover/drop.ts';
 import { shellWindowHandover } from './handover/window.ts';
 import { HotkeyRecorder } from './hotkeys/record.ts';
 import { type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
@@ -93,19 +94,18 @@ import { SettingsChanges } from './menus/items.ts';
 import { type IconBitmap, iconBitmap, squareIcon } from './menus/icon.ts';
 import { openAnnouncement, shellMenus } from './menus/shell.ts';
 import { trayContextMenu } from './menus/tray.ts';
-import { notificationsGranted, SystemNotifier } from './notify/system.ts';
+import { SystemNotifier } from './notify/system.ts';
 import { greetOnDesktop, onboardingWindow, type OnboardingDestination, playToEnd } from './onboarding/window.ts';
 import { adoptPasted, adoptPaths, clearPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { bundleBuild } from './ops/app.ts';
 import { processUsageReader } from './ops/avatar.ts';
-import { catalogGender, characterArt, danceOn, dropMmdScans, mmdScanRoot, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
+import { catalogGender, characterArt, danceOn, dropMmdScans, importDroppedMotion, mmdScanRoot, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
 import { generatedClipDir } from './ops/preview.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
 import { markSeen, seenIn } from './ops/guide.ts';
 import { type OpsContext, registry } from './ops/index.ts';
 import { ObservationControl } from './ops/observation.ts';
-import { sessionsRoute } from './ops/open.ts';
 import { helperStatus, readGrant } from './ops/permissions.ts';
 import { saveSettings, settingsOps } from './ops/settings.ts';
 import { coalescedRestart, ProcessHistory, processState } from './ops/supervisor.ts';
@@ -120,7 +120,7 @@ import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/store.ts';
 import {
   c3Dip, c3Space, c3Transport, captureBounds, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
-  chromiumSwitches, cpuSecondsReader, fileFilter, filesOrFolderProperties, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
+  chromiumSwitches, fileFilter, filesOrFolderProperties, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
   pageWindowOptions, preparingWindowOptions, privacyListsTakeDrops, qualityGpus, helperSharesDisplays, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
   watchForeground,
 } from './platform/index.ts';
@@ -390,7 +390,7 @@ const reports = config && agentdClient !== null ? rendererReports({
 /** What is dropped on her or handed over from the clipboard, on its way to the cards. */
 const drops = config && new DropHandover({
   desktop: () => desktop && { addDrop: (items, truncated) => desktop!.source.addDrop(items, truncated), notice: (text) => desktop!.notice(text) },
-  importMotion: (files) => opsMotionImport(mainCtx!)(files),
+  importMotion: (files) => importDroppedMotion(mainCtx!, files),
   dance: (paths) => opsDance(mainCtx!, openMainAt)(paths),
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
 });
@@ -828,7 +828,7 @@ axWatch = helper && !process.argv.includes('--no-attention') ? new AxWatchMux(he
 workspaceWatch = helper && !process.argv.includes('--no-attention') ? new WorkspaceWatch(helper) : null;
 /** The status monitor's CPU and memory readings, shared across surfaces via `ac-helper` when running. */
 const processUsage = helper ? processUsageReader(helper) : null;
-const cpuSeconds = processUsage ? processUsage.cpuSeconds : cpuSecondsReader((line) => appendLog(supportDir, 'companion', line));
+const cpuSeconds = processUsage?.cpuSeconds ?? null;
 const processHistory = new ProcessHistory();
 
 /** A test run's switch: push-to-talk is left out, so the helper registers no key and opens no microphone. */
@@ -1149,7 +1149,7 @@ settingsChanges.subscribe(() => {
   desktop?.pushState();
 });
 /** 录热键 for the settings page, from the main window's key events. */
-const hotkeyRecorder = new HotkeyRecorder({ contents: () => mainWindow?.webContents ?? null, helper, platform: shellPlatform() });
+const hotkeyRecorder = new HotkeyRecorder({ helper, platform: shellPlatform() });
 /** Her visibility reason and the hide that expires after 30 minutes. */
 const visibility = new AvatarVisibility({
   after: (ms, fn) => {
@@ -1682,7 +1682,6 @@ recent.onChange = () => desktop?.recentChanged();
 const menus = shellMenus({
   recent,
   characters: () => config && config.characters.map((c) => ({ id: c.id, name: c.name })),
-  launched,
   currentCharacter: () => blockedStartup === null ? currentCharacterOf(switcher, hostLink, launched) : null,
   processes: () => processStatus(config === null, agentdState, rendererState, [rendererState, agentdState,
     ...[...services?.values() ?? []].flatMap((s) => (s.supervised ? [s.state.kind === 'external' ? { kind: 'running' } as const : s.state] : []))]),
@@ -1782,7 +1781,7 @@ function startDesktop(): void {
     notify: () => notifySettings(readObject(configPath), (observation?.quietUntil() ?? null) !== null),
     notifier: new SystemNotifier({ supported: () => Notification.isSupported(), create: (c) => new Notification(c),
       notificationPath: (id) => desktop?.source.notificationPath(id) ?? null, openMain: openMainAt, recent,
-      granted: () => notificationsGranted(() => helperStatus({ helper, log })) }),
+      granted: async () => (await helperStatus({ helper, log }))?.notifications === 'granted' }),
     sample: () => placer?.anchorSample() ?? { now: performance.now() / 1000, body: null, bodyAt: null, visual: null, placement: null, dragging: false },
     avatarHidden: () => hostLink?.hidden ?? false,
     frontFullscreen: () => watchers?.frontFullscreen ?? false,

@@ -12,7 +12,7 @@ import { current, settingValues } from '../common/settings.ts';
 import type { NotifyMode } from '../common/stack-source.ts';
 import { readWindows } from '../common/surfaces.ts';
 import { errorText } from '../common/error-text.ts';
-import type { HelperReply } from './helper/client.ts';
+import type { HelperAnswer } from '../common/push-to-talk.ts';
 import { shellPlatform } from './platform/index.ts';
 
 /** HostLink's `cursor`: the pointer, a DIP point from Electron, in C3 global points. */
@@ -31,7 +31,7 @@ function avatarPointRect(bounds: Box, mainHeight: number, frame: Box, y: HelperY
  *  `windows.list`, at null without the helper, that window or her frame; every nudge is logged. */
 export async function handleNudge(e: StreamEvent,
   link: { readonly avatarFrame: Box | null; sendPointAt(nudgeId: string, rect: Box | null): boolean } | null,
-  helper: { request(op: string): Promise<HelperReply> } | null, place: { helperY: HelperY; mainHeight(): number },
+  helper: { request(op: string): Promise<HelperAnswer> } | null, place: { helperY: HelperY; mainHeight(): number },
   log: (line: string) => void): Promise<void> {
   if (e.event !== 'nudge') return;
   let n: Record<string, unknown>;

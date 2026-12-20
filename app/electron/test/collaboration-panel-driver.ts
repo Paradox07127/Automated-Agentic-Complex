@@ -35,7 +35,7 @@ const client = { json: async (_method: string, path: string, body?: { phase?: st
 } };
 /** A microphone that never opens: each draft the bar begins ends in an error. */
 const DICTATION: DictationPorts = {
-  request: async () => ({ ok: false, error: { code: 'unsupported' } }), locale: async () => 'zh-CN', device: () => '', missing: () => {},
+  request: async () => ({ ok: false, error: { code: 'unsupported', message: '' } }), locale: async () => 'zh-CN', device: () => '', missing: () => {},
 };
 const services = { dictation: DICTATION as DictationPorts | undefined, restart: async () => { posts.push({ path: 'restart' }); },
   withdraw: (cause: string) => { posts.push({ path: 'withdraw:' + cause }); } };

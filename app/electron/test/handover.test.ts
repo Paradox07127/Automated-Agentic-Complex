@@ -9,8 +9,9 @@ import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json'
 import { appKitY, helperY } from '../src/common/attention.ts';
 import { silentSource } from '../src/common/feed.ts';
 import type { DropItem } from '../src/common/stack-cards.ts';
-import { DropHandover, opsDance, opsMotionImport } from '../src/main/handover/drop.ts';
+import { DropHandover, opsDance } from '../src/main/handover/drop.ts';
 import { dragRelease } from '../src/main/handover/window.ts';
+import { importDroppedMotion } from '../src/main/ops/character.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { settle } from './wait.ts';
 
@@ -99,10 +100,10 @@ function importContext(o: { linked: boolean }) {
   return { ctx, tools, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-test('opsMotionImport runs character.importMotion on the dropped files without a panel; without her link it says so', async () => {
+test('importDroppedMotion runs character.importMotion on the dropped files without a panel; without her link it says so', async () => {
   const linked = importContext({ linked: true });
   try {
-    const reply = await opsMotionImport(linked.ctx)({ source: '/m/walk.bvh', bgm: '/m/song.mp3' });
+    const reply = await importDroppedMotion(linked.ctx, { source: '/m/walk.bvh', bgm: '/m/song.mp3' });
     assert.equal(reply.ok, true);
     assert.equal((reply.action as { title: string }).title, 'dance');
     assert.deepEqual(linked.tools[0]!.slice(0, 9), ['motion_tool.py', 'import', '--library', join(linked.ctx.config.supportDir!, 'library'),
@@ -113,7 +114,7 @@ test('opsMotionImport runs character.importMotion on the dropped files without a
   }
   const alone = importContext({ linked: false });
   try {
-    assert.deepEqual(await opsMotionImport(alone.ctx)({ source: '/m/walk.bvh', bgm: null }),
+    assert.deepEqual(await importDroppedMotion(alone.ctx, { source: '/m/walk.bvh', bgm: null }),
       { ok: false, reason: 'internal', detail: '角色渲染进程未连接（配置异常）' });
     assert.deepEqual(alone.tools, []);
   } finally {

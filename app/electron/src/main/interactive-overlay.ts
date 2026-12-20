@@ -36,10 +36,13 @@ export const MAX_REGIONS = 32;
 /** The pointer poll. */
 const POLL_MS = 1000 / 30;
 
-const within = (r: Region, x: number, y: number) => x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height;
+/** `x, y` is in `r` grown by `slop` on each side. */
+export const within = (r: Region, x: number, y: number, slop = 0) =>
+  x >= r.x - slop && x < r.x + r.width + slop && y >= r.y - slop && y < r.y + r.height + slop;
 export const finite = (...v: unknown[]) => v.every((n) => typeof n === 'number' && Number.isFinite(n));
 
-function parseRegions(list: unknown): Region[] {
+/** `window.setInteractiveRegions`' rects; anything else throws `invalid_args`. */
+export function parseRegions(list: unknown): Region[] {
   const invalid = () => new BridgeFailure('invalid_args', `Region[] of up to ${MAX_REGIONS}`);
   if (!Array.isArray(list) || list.length > MAX_REGIONS) throw invalid();
   return list.map((r: Record<string, unknown>) => {

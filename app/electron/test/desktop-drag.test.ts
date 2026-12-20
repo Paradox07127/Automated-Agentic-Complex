@@ -2,7 +2,7 @@
 // 复位浮窗 and the panel window's drag.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -93,7 +93,7 @@ test('the panel window: while it glides, a hit test and a drag go by where it sh
   t.mock.method(performance, 'now', () => Date.now());
   const { win, contents, setBounds } = fakeWindow();
   let mouse = { x: 50, y: 50 };
-  const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
+  const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x',
     makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
     cursor: () => ({ x: 5000, y: 5000 }), mouse: () => mouse, passAll: () => false, register() {}, unregister() {}, log() {} });
   p.start();
@@ -119,7 +119,7 @@ test('the panel window: a mouse down in a drag region moves it with the pointer,
   let mouse = { x: 500, y: 500 };
   // DIPs on a 1000 pt high screen: y flips.
   const toDip = (f: Rect) => ({ x: f.x, y: 1000 - f.y - f.h, width: f.w, height: f.h });
-  const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
+  const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x',
     makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip, cursor: () => ({ x: 0, y: 0 }), mouse: () => mouse, passAll: () => false, register() {},
     unregister() {}, log() {} });
   const moved: Rect[] = [];
@@ -158,7 +158,7 @@ test('the panel window: a mouse down in a drag region moves it with the pointer,
 test('the panel window: a press in a drag region that travels 4 pt or less reaches the page as a click there; past that it drags', () => {
   const { win, contents, setBounds, sent } = fakeWindow();
   let mouse = { x: 500, y: 500 };
-  const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
+  const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x',
     makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
     cursor: () => ({ x: 0, y: 0 }), mouse: () => mouse, passAll: () => false, register() {}, unregister() {}, log() {} });
   const moved: Rect[] = [];
@@ -204,7 +204,7 @@ test('the panel window: while click-through-all is on the pointer over a region 
   const ignored: boolean[] = [];
   win.setIgnoreMouseEvents = (ignore: boolean) => { ignored.push(ignore); };
   let passAll = false;
-  const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x', aliveOn: 'window.onAnchor',
+  const p = new DesktopPanel({ kind: 'bubble', route: '/bubble', url: 'app://x',
     makeWindow: (take) => { take(win as unknown as BrowserWindow, false); return () => {}; }, toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }),
     cursor: () => ({ x: 150, y: 150 }), mouse: () => ({ x: 0, y: 0 }), passAll: () => passAll, register() {}, unregister() {}, log() {} });
   p.start();
@@ -236,11 +236,8 @@ test('OffsetFile moves a file that does not parse as an object to <name>.unreada
     assert.deepEqual(lines, [`DESKTOP offsets_unreadable moved ${file} to ${file}.unreadable`]);
     store.set('bubble', { side: 'right', gap: 12, along: -4 });
     assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { 'desktopPanelOffset.v3.bubble': { side: 'right', gap: 12, along: -4 } });
-    writeFileSync(file, '[]');
-    utimesSync(file, new Date(), new Date(Date.now() + 5000));
-    assert.equal(store.get('bubble'), null);
-    assert.equal(readFileSync(`${file}.unreadable`, 'utf8'), '[]');
-    assert.equal(lines.length, 2);
+    assert.deepEqual(store.get('bubble'), { side: 'right', gap: 12, along: -4 });
+    assert.equal(lines.length, 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

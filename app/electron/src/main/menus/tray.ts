@@ -3,23 +3,22 @@ import type { ShellPlatform } from '../../common/config.ts';
 import { i18n } from '../../common/i18n.ts';
 import { MENU_ROUTES, type MenuState } from '../../common/menus.ts';
 import { menuBarKeys } from '../platform/index.ts';
-import { characterEntries, item, label, type MenuItem, type MenuPorts, page, SEPARATOR, submenu } from './items.ts';
+import { item, type MenuItem, type MenuPorts, page, SEPARATOR, submenu } from './items.ts';
 
 /** `checkUpdates`: 检查更新; absent in a dev run, which greys it. */
 export type TrayPorts = MenuPorts & { checkUpdates?(): void };
 
-export function trayMenu(s: MenuState, ports: TrayPorts): MenuItem[] {
-  const quit = () => ports.quit();
+function trayMenu(s: MenuState, ports: TrayPorts): MenuItem[] {
   const home = item('home', i18n.t('menus:tray.home'), page(ports, MENU_ROUTES.home), { accelerator: 'Command+0' });
   const diag = item('diag', i18n.t('menus:tray.diag'), page(ports, MENU_ROUTES.diag));
-  const quitItem = item('quit', i18n.t('menus:tray.quit'), quit, { accelerator: 'Command+Q' });
+  const quitItem = item('quit', i18n.t('menus:tray.quit'), () => ports.quit(), { accelerator: 'Command+Q' });
   if (s.configError !== null) {
     return [
-      label('configError', i18n.t('menus:tray.configError', { error: s.configError })), SEPARATOR, home, SEPARATOR, diag,
+      { id: 'configError', label: i18n.t('menus:tray.configError', { error: s.configError }), enabled: false }, SEPARATOR, home, SEPARATOR, diag,
       item('restartChildren', i18n.t('menus:tray.restartChildren'), ports.restartChildren), quitItem,
     ];
   }
-  const unread = s.recent.filter((a) => a.unread).length, open = ports.openAnnouncement;
+  const unread = s.recent.filter((a) => a.unread).length, open = ports.openAnnouncement, pick = ports.switchCharacter;
   // A check would read as selected: the unread ones lead with a dot.
   const recent: MenuItem[] = [
     ...s.recent.map((a): MenuItem => ({ ...item(`announcement.${a.id}`, a.unread ? `● ${a.text}` : a.text, open && (() => open(a.id))),
@@ -31,7 +30,11 @@ export function trayMenu(s: MenuState, ports: TrayPorts): MenuItem[] {
     submenu('recent', i18n.t('menus:tray.recent'), recent), SEPARATOR,
   ];
   e.push(item('resetPosition', i18n.t('menus:tray.resetPosition'), ports.resetPosition), item('resetPanels', i18n.t('menus:tray.resetPanels'), ports.resetPanels), SEPARATOR,
-    submenu('characters', i18n.t('menus:tray.characters'), characterEntries(s, ports), { enabled: !s.characterSwitching }));
+    submenu('characters', i18n.t('menus:tray.characters'), [
+      ...s.characters.map((c) => item(`character.${c.id}`, c.name, pick && (() => pick(c.id)),
+        { checked: c.id === s.currentCharacter, enabled: !s.characterSwitching })),
+      SEPARATOR, item('characterCard', i18n.t('menus:items.characterPage'), page(ports, MENU_ROUTES.character)),
+    ], { enabled: !s.characterSwitching }));
   e.push(SEPARATOR, item('settings', i18n.t('menus:tray.settings'), page(ports, MENU_ROUTES.settings), { accelerator: 'Command+,' }),
     item('checkUpdates', i18n.t('menus:tray.checkUpdates'), ports.checkUpdates),
     ...(s.devMode ? [diag, item('turns', i18n.t('menus:tray.turns'), page(ports, MENU_ROUTES.turns))] : []),

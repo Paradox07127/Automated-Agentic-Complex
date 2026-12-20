@@ -527,7 +527,7 @@ test('an acting notice is not armed and drops the view under secure input, an un
     // The app and its focused element are two reads: both must be this app.
     [true, { 'ax.focused': () => barFocus(702, OWN) }],
     [true, { 'ax.focused': () => barFocus(OWN, 702) }],
-    [true, { 'ax.focused': () => ({ ok: false, error: { code: 'timeout' } }) }],
+    [true, { 'ax.focused': () => ({ ok: false, error: { code: 'timeout', message: '' } }) }],
     [true, { 'ax.focused': () => ({ ok: true, result: { focus: null, app_pid: OWN } }) }],
     [false, { 'ax.focused': () => barFocus(), 'attention.sample': signals({ focus_clear: false }) }],
   ];

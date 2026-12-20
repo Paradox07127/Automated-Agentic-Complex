@@ -84,6 +84,16 @@ export function interactionShell(o: InteractionOptions): Interaction {
 
   const changed = () => new Error(i18n.t('appMain:interaction.changed'));
 
+  /** Saves settings row `row` as `on` while config.json `key` is not `on` yet, else as `off`; `what` names it in the log. */
+  const toggle = async (key: string, row: string, on: string, off: string, what: string) => {
+    const r = await o.saveSettings({ [row]: o.settings()[key] !== on ? on : off });
+    if (r.error !== undefined) {
+      o.log(`${what} not saved: ${r.error}`);
+      throw new BridgeFailure('failed', r.error);
+    }
+    o.desktop()?.pushState();
+  };
+
   const rightClicked = (at: { x: number; y: number }, held: boolean) => {
     // Each right click on her is one `wheel`.
     void o.request('POST', '/interaction/record', { kind: 'wheel' }).then((r) => r.status, () => 0).then((status) => {
@@ -121,24 +131,8 @@ export function interactionShell(o: InteractionOptions): Interaction {
           if (status !== 202) o.log(`GIFT action_id=${gift.id} status=${status}`);
         });
       },
-      freeRoam: async () => {
-        const stay = o.settings().stay_mode !== 'stay';
-        const r = await o.saveSettings({ 'beh.stay': stay ? 'stay' : 'roam' });
-        if (r.error !== undefined) {
-          o.log(`free roam not saved: ${r.error}`);
-          throw new BridgeFailure('failed', r.error);
-        }
-        o.desktop()?.pushState();
-      },
-      framing: async () => {
-        const bust = o.settings().framing !== 'bust';
-        const r = await o.saveSettings({ 'beh.framing': bust ? 'bust' : 'full' });
-        if (r.error !== undefined) {
-          o.log(`framing not saved: ${r.error}`);
-          throw new BridgeFailure('failed', r.error);
-        }
-        o.desktop()?.pushState();
-      },
+      freeRoam: () => toggle('stay_mode', 'beh.stay', 'stay', 'roam', 'free roam'),
+      framing: () => toggle('framing', 'beh.framing', 'bust', 'full', 'framing'),
       clickThroughAll: () => {
         const link = o.link;
         if (!link) return o.log('CLICK_THROUGH source=desktop: no avatar link (config failed)');

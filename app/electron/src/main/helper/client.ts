@@ -2,12 +2,11 @@
 // and the helper's events, the per-op timeouts with `cancel`, and the checks that make the helper count as broken.
 import spec from '../../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import { isObject } from '../../common/json.ts';
+import type { HelperAnswer, HelperError } from '../../common/push-to-talk.ts';
 
 export const PROTOCOL = spec.protocol;
 export const MAX_LINE_BYTES = spec.max_line_bytes;
 
-export interface HelperError { code: string; message: string; retryable?: boolean }
-export type HelperReply = { ok: true; result: Record<string, unknown> } | { ok: false; error: HelperError };
 export interface HelperEvent { event: string; seq: number; data: Record<string, unknown> }
 
 const OPS = spec.ops as Record<string, { timeout_ms: number }>;
@@ -18,12 +17,12 @@ export function timeoutMs(op: string): number {
 }
 
 /** The main process's own errors, which never come from the helper. */
-export function localError(code: 'helper_exited' | 'helper_timeout' | 'protocol_error', message: string): HelperReply {
+export function localError(code: 'helper_exited' | 'helper_timeout' | 'protocol_error', message: string): HelperAnswer {
   return { ok: false, error: { code, message } };
 }
 
 /** The same op this many times in a row without an answer in time: the helper is stuck. */
-export const STUCK_TIMEOUTS = 3;
+const STUCK_TIMEOUTS = 3;
 
 export interface ConnectionOptions {
   write: (line: string) => void;
@@ -40,11 +39,13 @@ export class HelperConnection {
   private lastId = 0;
   /** The last event's seq; the helper counts from 1. */
   private lastSeq = 0;
-  private readonly pending = new Map<number, { op: string; resolve: (r: HelperReply) => void; timer: ReturnType<typeof setTimeout> }>();
+  private readonly pending = new Map<number, { op: string; resolve: (r: HelperAnswer) => void; timer: ReturnType<typeof setTimeout> }>();
   /** Requests that timed out or were given up; their late answers are dropped. */
   private readonly abandoned = new Set<number>();
   private readonly timeouts = new Map<string, number>();
-  private buffer: Buffer = Buffer.alloc(0);
+  /** The bytes of the line not yet ended, as they came, and their count. */
+  private parts: Buffer[] = [];
+  private partBytes = 0;
   private events: ReadonlySet<string> = new Set();
   private broken = false;
 
@@ -62,13 +63,13 @@ export class HelperConnection {
   }
 
   /** `signal`'s abort sends `cancel` for this request; the request still settles with the helper's own answer to it. */
-  request(op: string, params: Record<string, unknown> = {}, signal?: AbortSignal): Promise<HelperReply> {
+  request(op: string, params: Record<string, unknown> = {}, signal?: AbortSignal): Promise<HelperAnswer> {
     if (this.broken) return Promise.resolve(localError('helper_exited', 'the helper is not running'));
     const id = ++this.lastId;
     const line = `${JSON.stringify({ v: PROTOCOL, id, op, params })}\n`;
     // The helper ends itself on a longer line, so the request goes no further than here.
     if (Buffer.byteLength(line) > MAX_LINE_BYTES) {
-      return Promise.resolve<HelperReply>({ ok: false, error: { code: 'bad_request', message: 'the request is longer than max_line_bytes' } });
+      return Promise.resolve<HelperAnswer>({ ok: false, error: { code: 'bad_request', message: 'the request is longer than max_line_bytes' } });
     }
     return new Promise((resolve) => {
       const timer = setTimeout(() => this.timedOut(id), timeoutMs(op) * (op === 'hello' ? 1 : this.options.timeScale ?? 1));
@@ -82,21 +83,27 @@ export class HelperConnection {
     });
   }
 
-  /** stdout bytes as they come. */
+  /** stdout bytes as they come; each chunk is scanned once, and a line's parts are joined only once it ends. */
   feed(chunk: Buffer): void {
     if (this.broken) return;
-    this.buffer = this.buffer.length === 0 ? chunk : Buffer.concat([this.buffer, chunk]);
-    for (let newline = this.buffer.indexOf(0x0a); newline !== -1 && !this.broken; newline = this.buffer.indexOf(0x0a)) {
-      if (newline + 1 > MAX_LINE_BYTES) return this.fail('a line is longer than max_line_bytes');
-      const line = this.buffer.subarray(0, newline).toString('utf8');
-      this.buffer = this.buffer.subarray(newline + 1);
+    let start = 0;
+    for (let newline = chunk.indexOf(0x0a); newline !== -1 && !this.broken; newline = chunk.indexOf(0x0a, start)) {
+      if (this.partBytes + newline - start + 1 > MAX_LINE_BYTES) return this.fail('a line is longer than max_line_bytes');
+      const end = chunk.subarray(start, newline);
+      const line = (this.parts.length === 0 ? end : Buffer.concat([...this.parts, end])).toString('utf8');
+      this.parts = [];
+      this.partBytes = 0;
+      start = newline + 1;
       this.line(line);
     }
-    if (this.buffer.length >= MAX_LINE_BYTES) this.fail('a line is longer than max_line_bytes');
+    if (this.broken || start === chunk.length) return;
+    this.parts.push(chunk.subarray(start));
+    this.partBytes += chunk.length - start;
+    if (this.partBytes >= MAX_LINE_BYTES) this.fail('a line is longer than max_line_bytes');
   }
 
   /** Answers every request in flight with `reply` and takes no more: the helper is gone. */
-  close(reply: HelperReply): void {
+  close(reply: HelperAnswer): void {
     this.broken = true;
     for (const [id, p] of this.pending) {
       clearTimeout(p.timer);
@@ -134,7 +141,7 @@ export class HelperConnection {
       if (this.abandoned.delete(id)) return;
       return this.fail('an answer to no request in flight');
     }
-    let reply: HelperReply;
+    let reply: HelperAnswer;
     if (message.ok === true && isObject(message.result)) reply = { ok: true, result: message.result };
     else if (message.ok === false && isObject(message.error) && typeof message.error.code === 'string') {
       reply = { ok: false, error: message.error as unknown as HelperError };

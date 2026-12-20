@@ -55,25 +55,23 @@ export function readState(supportDir: string): Record<string, unknown> {
   return readJson(supportDir, 'state.json', asObject) ?? {};
 }
 
-/** state.json's per-character saves: `state[key][character] = value`. */
-function savePerCharacter(supportDir: string, key: string, character: string, value: unknown): void {
+/** state.json's per-character saves, read and written once: `state[key][character] = value` for each of `values`. */
+function savePerCharacter(supportDir: string, character: string, values: Record<string, unknown>): void {
   const state = readState(supportDir);
-  const per = state[key];
-  state[key] = { ...(isObject(per) ? per : {}), [character]: value };
+  for (const [key, value] of Object.entries(values)) {
+    const per = state[key];
+    state[key] = { ...(isObject(per) ? per : {}), [character]: value };
+  }
   writeJson(supportDir, 'state.json', state);
 }
 
-export const saveLastDisplay = (supportDir: string, character: string, display: number | string) =>
-  savePerCharacter(supportDir, 'last_display', character, display);
-const saveFullscreenScale = (supportDir: string, character: string, scale: number) =>
-  savePerCharacter(supportDir, 'fullscreen_scale', character, scale);
 export const saveLastAppearance = (supportDir: string, character: string, appearance: string) =>
-  savePerCharacter(supportDir, 'last_appearance', character, appearance);
+  savePerCharacter(supportDir, character, { last_appearance: appearance });
 export const saveHiddenLayers = (supportDir: string, character: string, hidden: string[]) =>
-  savePerCharacter(supportDir, 'hidden_layers', character, hidden);
+  savePerCharacter(supportDir, character, { hidden_layers: hidden });
 /** 调整大小's 地面高度: her standing line above the bottom of the visible frame, in placement points; below it under 0. */
 export const saveGround = (supportDir: string, character: string, ground: number) =>
-  savePerCharacter(supportDir, 'ground', character, ground);
+  savePerCharacter(supportDir, character, { ground });
 
 /** The saved 地面高度 of `character`; null when none is saved. */
 export function readGround(supportDir: string, character: string): number | null {
@@ -123,10 +121,7 @@ export class PlacementFiles {
 
   /** `display`: the key of `p`'s display, without which only the scale is kept. */
   recordReported(p: AvatarPlacement, character: string, display: number | string | null): void {
-    if (display !== null) {
-      this.recordPlacement(character, display, { x: p.x, y: p.y, scale: p.scale });
-      saveLastDisplay(this.supportDir, character, display);
-    }
-    saveFullscreenScale(this.supportDir, character, p.scale);
+    if (display !== null) this.recordPlacement(character, display, { x: p.x, y: p.y, scale: p.scale });
+    savePerCharacter(this.supportDir, character, { ...(display !== null && { last_display: display }), fullscreen_scale: p.scale });
   }
 }

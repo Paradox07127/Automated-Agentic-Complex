@@ -12,7 +12,6 @@ import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { type AvatarHost } from '../src/main/ops/avatar.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
-import { psCpuSeconds } from '../src/main/platform/index.ts';
 import { type AvatarLink, linkAvatarHost } from '../src/main/renderer/avatar-host.ts';
 import { type CommandResult, HostLink, type LinkEvent, type MotionOverrides } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';
@@ -118,13 +117,6 @@ test('avatar.onStats: cpuPercent is the renderer process\'s share of one core ×
     sampled.done();
     unsampled.done();
   }
-});
-
-test('psCpuSeconds reads a process\'s user + system CPU time asynchronously from ps; a gone process is null', { skip: process.platform === 'win32' ? 'ps is macOS\'s' : false }, async () => {
-  const t = await psCpuSeconds(process.pid, () => {});
-  assert.ok(t !== null && t > 0, `${t}`);
-  assert.equal(await psCpuSeconds(99_999_999, () => {}), null);
-  assert.equal(await psCpuSeconds(0, () => {}), null);
 });
 
 test('over C3: click-through all pins cursor.hit false', { skip: UNIX_LINK }, async () => {

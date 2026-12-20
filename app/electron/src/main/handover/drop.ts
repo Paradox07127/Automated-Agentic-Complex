@@ -4,19 +4,19 @@ import { randomUUID } from 'node:crypto';
 import { i18n } from '../../common/i18n.ts';
 import { DropBacklog, type DropSplit, dropEventItems, splitMotion } from '../../common/handover.ts';
 import { type DropItem, type HandedItem, mainRoute } from '../../common/stack-cards.ts';
-import { danceOn, handDroppedDance, importDroppedMotion } from '../ops/character.ts';
+import { danceOn, handDroppedDance } from '../ops/character.ts';
 import type { OpsContext } from '../ops/context.ts';
 import type { DropEvent } from '../renderer/link.ts';
 
 /** What a drop needs of the desktop layer: `source.addDrop` and `notice`. */
-export interface DropDesktop { addDrop(items: HandedItem[], truncated: boolean): void; notice(text: string): void }
+interface DropDesktop { addDrop(items: HandedItem[], truncated: boolean): void; notice(text: string): void }
 
-export type DroppedMotion = Pick<DropSplit, 'bgm'> & { source: string };
+type DroppedMotion = Pick<DropSplit, 'bgm'> & { source: string };
 
 export interface DropPorts {
   /** Null until the desktop layer is up. */
   desktop(): DropDesktop | null;
-  /** `character.importMotion`'s reply for these files (`opsMotionImport`). */
+  /** `character.importMotion`'s reply for these files (ops/character.ts importDroppedMotion). */
   importMotion(files: DroppedMotion): Promise<Record<string, unknown>>;
   /** Opens the dance page on a scan of these MMD files (`opsDance`); false, without opening it, while 舞蹈 is off. */
   dance(paths: string[]): boolean;
@@ -40,17 +40,16 @@ export class DropHandover {
     const split = splitMotion(dropEventItems(e.items));
     if (split.dance.length > 0 && !this.o.dance(split.dance)) this.o.desktop()?.notice(i18n.t('appMain:shared.danceOff'));
     if (split.source !== null) void this.importMotion({ source: split.source, bgm: split.bgm });
-    if (split.rest.length > 0) this.add(split.rest, e.truncated, this.o.log);
+    if (split.rest.length > 0) this.add(split.rest, e.truncated);
   }
 
-  /** A drop on her or the handed-over clipboard. */
-  add(items: DropItem[], truncated: boolean, log: (line: string) => void): void {
+  private add(items: DropItem[], truncated: boolean): void {
     const desktop = this.o.desktop();
     if (desktop) {
       desktop.addDrop(this.handed(items), truncated);
     } else {
       this.backlog.add(items, truncated);
-      log(`drop queued: desktop layer not ready count=${this.backlog.count}`);
+      this.o.log(`drop queued: desktop layer not ready count=${this.backlog.count}`);
     }
   }
 
@@ -86,9 +85,4 @@ export function opsDance(ctx: OpsContext, openMain: (route: string) => void): Dr
     openMain(mainRoute('/character', [['pane', 'mmd'], ['drop', handDroppedDance(ctx, paths)]]));
     return true;
   };
-}
-
-/** Imports a dropped motion file as the motion panel does. */
-export function opsMotionImport(ctx: OpsContext): DropPorts['importMotion'] {
-  return (files) => importDroppedMotion(ctx, files);
 }

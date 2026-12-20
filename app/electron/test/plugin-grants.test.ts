@@ -11,11 +11,11 @@ import { handle, type Reply } from '../src/common/bridge.ts';
 import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
-import type { HelperReply } from '../src/main/helper/client.ts';
+import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { askForPluginGrants } from '../src/main/ops/permissions.ts';
 
-const ok = (result: Record<string, unknown>): HelperReply => ({ ok: true, result });
+const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
 
 /** Reads `states` and answers each request with the kind's state there. */
 class FakeHelper {
@@ -24,7 +24,7 @@ class FakeHelper {
   constructor(states: Record<string, string>) {
     this.states = states;
   }
-  async request(op: string, params: Record<string, unknown> = {}): Promise<HelperReply> {
+  async request(op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> {
     this.requests.push([op, params]);
     if (op === 'permissions.status') return ok(this.states);
     if (op === 'permissions.request') return ok({ state: this.states[params.kind as string] });

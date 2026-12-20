@@ -11,7 +11,7 @@ import { defaultAnchor, type DisplayKey, launchDisplay, type Point, type Rect, t
 import { flushLogs } from '../src/main/log.ts';
 import { AvatarPlacer, type PlacementLink } from '../src/main/placement/controller.ts';
 import { nextTraceEpoch, PlacementFiles, readState, saveLastCharacter } from '../src/main/placement/store.ts';
-import type { HelperReply } from '../src/main/helper/client.ts';
+import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { DisplayKeys, placementSpace, type PlacementSpace } from '../src/main/platform/screens.ts';
 import type { CommandResult, LinkEvent } from '../src/main/renderer/link.ts';
 
@@ -122,8 +122,11 @@ const identity: Omit<PlacementSpace, 'screens'> = { fromDip: () => ({ x: 0, y: 0
 
 /** `unitAt`: the placement units per point at a placement space point; 1 (macOS) without it. */
 function placer(screens: ScreenInfo[] = [main, side],
-  extra: { mainWindow?: () => Rect | null; space?: PlacementSpace; keepClearSources?: () => KeepClearRect[]; unitAt?: (p: Point) => number } = {}) {
+  extra: { mainWindow?: () => Rect | null; space?: PlacementSpace; keepClearSources?: () => KeepClearRect[]; unitAt?: (p: Point) => number;
+    /** Writes the support dir's files before the placer reads them. */
+    seed?: (dir: string) => void } = {}) {
   const t = tempDir(), link = new FakeLink(), clock = { now: 0 }, logs: string[] = [];
+  extra.seed?.(t.dir);
   const space = extra.space ?? { ...identity, screens: () => screens };
   const p = new AvatarPlacer({ link, supportDir: t.dir, space, stayInPlace: () => false, keyIdle: () => 60, unitAt: extra.unitAt ?? (() => 1),
     mainWindow: extra.mainWindow ?? (() => null), log: (l) => logs.push(l), clock: () => clock.now,
@@ -351,12 +354,12 @@ test('Windows: DIPs go to physical pixels by dipToScreenRect, then y up; C3 (phy
 const PRIMARY_C3 = { x: 0, y: 0, width: 1920, height: 1080 }, SECOND_C3 = { x: 1920, y: 0, width: 2560, height: 1440 };
 const MONITOR_A = '\\\\?\\DISPLAY#DEL41B8#5&2a5d4b8&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}';
 const MONITOR_B = '\\\\?\\DISPLAY#GSM5B7F#5&2a5d4b8&0&UID4357#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}';
-const screensList = (keys: (string | undefined)[]) => (): Promise<HelperReply> => Promise.resolve({ ok: true, result: { screens:
+const screensList = (keys: (string | undefined)[]) => (): Promise<HelperAnswer> => Promise.resolve({ ok: true, result: { screens:
   [PRIMARY_C3, SECOND_C3].map((frame, i) => ({ display_id: 65537 + i, frame, visible: frame, scale: 1, primary: i === 0,
     ...(keys[i] !== undefined && { stable_key: keys[i] }) })) } });
 
 /** One Windows launch over `dir`: Electron's ids of the two displays this time, and the helper's keys as `request` answers. */
-async function windowsBoot(dir: string, ids: [number, number], request: () => Promise<HelperReply>) {
+async function windowsBoot(dir: string, ids: [number, number], request: () => Promise<HelperAnswer>) {
   const primary = display(ids[0], { x: 0, y: 0, width: 1920, height: 1080 }, { x: 0, y: 0, width: 1920, height: 1040 });
   const second = display(ids[1], { x: 1920, y: 0, width: 2560, height: 1440 }, { x: 1920, y: 0, width: 2560, height: 1400 });
   const logs: string[] = [], keys = new DisplayKeys(request, (line) => logs.push(line));
@@ -435,10 +438,11 @@ test('display keys that come after the 3 s wait place her once, at her next hell
   const keys = new DisplayKeys(() => new Promise((resolve) => { answer = () => void list().then(resolve); }), (l) => logs.push(l));
   const space = placementSpace({ getAllDisplays: () => [primary, second], getPrimaryDisplay: () => primary, dipToScreenRect: (_w, r) => r },
     'windows', keys);
-  const s = placer([], { space });
+  const s = placer([], { space, seed: (dir) => {
+    writeFileSync(join(dir, 'placements.json'), JSON.stringify({ aster: { [MONITOR_B]: { x: 2500, y: -1400, scale: 1.25 } } }));
+    writeFileSync(join(dir, 'state.json'), JSON.stringify({ last_display: { aster: MONITOR_B }, fullscreen_scale: { aster: 1.25 } }));
+  } });
   try {
-    writeFileSync(join(s.dir, 'placements.json'), JSON.stringify({ aster: { [MONITOR_B]: { x: 2500, y: -1400, scale: 1.25 } } }));
-    writeFileSync(join(s.dir, 'state.json'), JSON.stringify({ last_display: { aster: MONITOR_B }, fullscreen_scale: { aster: 1.25 } }));
     const read = keys.read();
     assert.equal(await keys.ready(10, () => s.p.placeAgain()), false);
     assert.notEqual(s.p.launchPlacement('aster'), '2500.0,1400.0,1.250', 'without the keys the launch takes the main screen');

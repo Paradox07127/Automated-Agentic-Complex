@@ -4,7 +4,7 @@
 import type { Input, WebContents } from 'electron';
 import type { ShellPlatform } from '../../common/config.ts';
 import { type KeyInput, recordedHotkey } from '../../common/desktop-hotkey.ts';
-import type { HelperReply } from '../helper/client.ts';
+import type { HelperPort } from '../../common/push-to-talk.ts';
 import { loneRightControl } from '../platform/index.ts';
 
 /** Chromium's codes of the keys macOS reports as flagsChanged, which the recorder leaves to the page. */
@@ -13,10 +13,8 @@ const MODIFIER_CODES = new Set(['ShiftLeft', 'ShiftRight', 'ControlLeft', 'Contr
 const TIMEOUT_MS = 15_000;
 
 export interface HotkeyRecorderOptions {
-  /** Fallback contents when `record` receives none; null while it is closed, which records nothing. */
-  contents?(): Pick<WebContents, 'on' | 'off' | 'isDestroyed'> | null;
   /** The C12 platform helper; null without one, which records no right Option. */
-  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperReply> } | null;
+  helper: HelperPort | null;
   clock?: { after(ms: number, fn: () => void): () => void };
   /** macOS's helper knows no right Ctrl alone. */
   platform: ShellPlatform;
@@ -34,10 +32,9 @@ export class HotkeyRecorder {
   }
 
   /** The config.json name of the next hot key; null on Esc, after 15 s, when another recording starts, when the page goes
-   *  (navigation, crash or close) and on `cancel`. */
-  record(rightOption: boolean, target?: Pick<WebContents, 'on' | 'off' | 'isDestroyed'> | null): Promise<string | null> {
+   *  (navigation, crash or close) and on `cancel`. A null `contents` records nothing. */
+  record(rightOption: boolean, contents: Pick<WebContents, 'on' | 'off' | 'isDestroyed'> | null): Promise<string | null> {
     this.cancel();
-    const contents = target !== undefined ? target : (this.o.contents?.() ?? null);
     if (!contents || contents.isDestroyed()) return Promise.resolve(null);
     this.lastId += 1;
     const id = this.lastId;

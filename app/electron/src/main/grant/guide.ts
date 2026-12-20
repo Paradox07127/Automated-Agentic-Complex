@@ -9,7 +9,7 @@ import type { Handler } from '../../common/bridge.ts';
 import { PageSession, pageSessionFor } from '../../common/page.ts';
 import type { Point } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
-import { finite, type Region } from '../interactive-overlay.ts';
+import { parseRegions, type Region, within } from '../interactive-overlay.ts';
 import { watch } from '../ops/events.ts';
 
 /** The grants whose System Settings list takes a dragged app. */
@@ -64,7 +64,6 @@ const LEAVE_MS = 560;
 /** The drag image's side. */
 const DRAG_ICON = 64;
 
-const within = (r: Region, x: number, y: number) => x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height;
 const inPage = (r: Rectangle, page: Rectangle): Region => ({ x: r.x - page.x, y: r.y - page.y, width: r.width, height: r.height });
 
 export class GrantGuide {
@@ -97,10 +96,10 @@ export class GrantGuide {
    * ends first.
    */
   async open(kind: string, from: Rectangle): Promise<string> {
-    this.end();
+    this.stop();
     const [owner, settings] = await Promise.all([this.o.owner(), this.waitForSettings()]);
     if (!owner || !settings) return this.o.state(kind);
-    this.end();
+    this.stop();
     this.dragPath = owner.path;
     this.dragIcon = owner.icon.resize({ width: DRAG_ICON, height: DRAG_ICON });
     const cover = this.cover = this.o.workArea(settings.bounds);
@@ -114,11 +113,6 @@ export class GrantGuide {
     this.timers = [setInterval(() => void this.follow(), FOLLOW_MS), setInterval(() => this.pointer(), POINTER_MS),
       setInterval(() => void this.check(), GRANT_MS)];
     return new Promise((resolve) => { this.finish = resolve; });
-  }
-
-  /** Ends the guide at once, resolving `open` with the grant's state. */
-  stop(): void {
-    this.end();
   }
 
   private async waitForSettings(): Promise<{ bounds: Rectangle; front: boolean } | null> {
@@ -147,7 +141,7 @@ export class GrantGuide {
     if (!this.state || this.state.phase !== 'wait') return;
     if (!s) {
       if (this.missingSince === 0) this.missingSince = Date.now();
-      else if (Date.now() - this.missingSince > GONE_MS) this.end();
+      else if (Date.now() - this.missingSince > GONE_MS) this.stop();
       return this.send({ shown: false });
     }
     this.missingSince = 0;
@@ -177,7 +171,7 @@ export class GrantGuide {
     this.send({ phase: 'leave' });
     this.regions = [];
     this.pointer();
-    setTimeout(() => this.end(result), LEAVE_MS);
+    setTimeout(() => this.stop(result), LEAVE_MS);
   }
 
   /** Flips click-through over the card. */
@@ -200,8 +194,8 @@ export class GrantGuide {
     win.setFocusable(false);
     contents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) page.end(); });
     // A page that is gone or hung could never take its card away.
-    contents.on('render-process-gone', () => this.end());
-    contents.on('unresponsive', () => this.end());
+    contents.on('render-process-gone', () => this.stop());
+    contents.on('unresponsive', () => this.stop());
     // Chromium starts a page's drag only in the key window; the overlay keys without activating the app.
     contents.on('before-mouse-event', (_e, mouse) => {
       if (mouse.type !== 'mouseDown' || !this.regions.some((r) => within(r, mouse.x, mouse.y))) return;
@@ -212,7 +206,7 @@ export class GrantGuide {
       page.end();
       this.o.unregister(id);
       this.win = null;
-      this.end();
+      this.stop();
     });
     void win.loadURL(this.o.url);
     return win;
@@ -231,15 +225,15 @@ export class GrantGuide {
         return null;
       },
       'window.setInteractiveRegions': ([list]) => {
-        const all = Array.isArray(list) ? list as Array<Record<string, unknown>> : [];
-        this.regions = all.filter((r) => finite(r?.x, r?.y, r?.width, r?.height)) as unknown as Region[];
+        this.regions = parseRegions(list);
         this.pointer();
         return null;
       },
     };
   }
 
-  private end(result?: string): void {
+  /** Ends the guide at once, resolving `open` with the grant's state. */
+  stop(result?: string): void {
     for (const t of this.timers) clearInterval(t);
     this.timers = [];
     const kind = this.state?.kind, finish = this.finish;

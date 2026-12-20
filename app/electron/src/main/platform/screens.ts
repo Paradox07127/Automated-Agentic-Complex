@@ -7,7 +7,7 @@ import type { Display, Rectangle } from 'electron';
 import { isObject } from '../../common/json.ts';
 import { boxContains } from '../../common/c3.ts';
 import type { Point, Rect, ScreenInfo } from '../../common/placement.ts';
-import type { HelperReply } from '../helper/client.ts';
+import type { HelperAnswer } from '../../common/push-to-talk.ts';
 
 /** What this needs of Electron's `screen`; `dipToScreenRect` exists on Windows only. */
 export interface ElectronScreen {
@@ -36,7 +36,7 @@ export interface PlacementSpace {
 
 /** Windows: the helper's `screens.list` `stable_key` of each display, its monitor's device path, by its frame in C3. */
 export class DisplayKeys {
-  private readonly request: (op: string) => Promise<HelperReply>;
+  private readonly request: (op: string) => Promise<HelperAnswer>;
   private readonly log: (line: string) => void;
   private keys: { frame: Rect; key: string }[] = [];
   private answered = false;
@@ -44,7 +44,7 @@ export class DisplayKeys {
   /** ready's `late` after its wait gave up, until a read answers. */
   private late: (() => void) | null = null;
 
-  constructor(request: (op: string) => Promise<HelperReply>, log: (line: string) => void) {
+  constructor(request: (op: string) => Promise<HelperAnswer>, log: (line: string) => void) {
     this.request = request;
     this.log = log;
   }

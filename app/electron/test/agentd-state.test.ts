@@ -4,7 +4,7 @@ import { agentdArguments, agentdEnv, Backoff, type ChildState, controlEndpoint, 
   preflightFailure, stateText } from '../src/common/agentd.ts';
 import { parseConfig } from '../src/common/config.ts';
 import { processState } from '../src/main/ops/supervisor.ts';
-import { lsofPids, netstatListeners, portOwnersCommand, pythonFlags } from '../src/main/platform/index.ts';
+import { netstatListeners, portOwnersCommand, pythonFlags } from '../src/main/platform/index.ts';
 
 const config = (o: Record<string, unknown> = {}) => parseConfig(JSON.stringify({
   agentd_dir: '/a/agentd', python: '/a/python', agentd_port: 48810, characters: [{ id: 'aster', name: '示例甲', avatar_app: '/A.app' }], support_dir: '/s',
@@ -118,9 +118,10 @@ test('a packaged Windows app runs its plain python.exe with -I -B before the lau
   assert.equal(agentdArguments(config(), ctx)[0], '/r/agentd_launcher.py');
 });
 
-test("the port's owners: lsof's p lines on macOS; on Windows netstat's TCP rows on that local port without a remote one", () => {
-  assert.deepEqual(lsofPids('p812\nf9\np913\nf4\n'), [812, 913]);
-  assert.deepEqual(lsofPids(''), []);
+test("the port's owners: lsof's listeners on macOS; on Windows netstat's TCP rows on that local port without a remote one", () => {
+  const lsof = portOwnersCommand(49133, 'darwin');
+  assert.deepEqual(lsof.pids('p812\ncpython3\nu501\nf9\np913\ncssh\nu501\nf4\n'), [812, 913]);
+  assert.deepEqual(lsof.pids(''), []);
   const netstat = [
     '', 'Active Connections', '',
     '  Proto  Local Address          Foreign Address        State           PID',
@@ -135,7 +136,7 @@ test("the port's owners: lsof's p lines on macOS; on Windows netstat's TCP rows 
   ].join('\r\n');
   assert.deepEqual(netstatListeners(netstat, 49133), [4120, 5230]);
   assert.deepEqual(netstatListeners(netstat, 49134), []);
-  assert.deepEqual(portOwnersCommand(49133, 'darwin').args, ['-nP', '-iTCP:49133', '-sTCP:LISTEN', '-Fp']);
+  assert.deepEqual(lsof.args, ['-nP', '-iTCP:49133', '-sTCP:LISTEN', '-Fpcu']);
   const windows = portOwnersCommand(49133, 'win32', { SystemRoot: 'C:\\Windows' });
   assert.deepEqual([windows.file, windows.args], ['C:\\Windows\\System32\\netstat.exe', ['-a', '-n', '-o']]);
   assert.deepEqual(windows.pids(netstat), [4120, 5230]);

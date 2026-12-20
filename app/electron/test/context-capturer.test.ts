@@ -15,7 +15,7 @@ import { settle } from './wait.ts';
 const NO_RULES = parseBlacklist({ mode: 'deny' });
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const err = (code: string): HelperAnswer => ({ ok: false, error: { code } });
+const err = (code: string): HelperAnswer => ({ ok: false, error: { code, message: '' } });
 type Answer = HelperAnswer | ((params: Record<string, unknown>) => HelperAnswer | Promise<HelperAnswer>);
 
 const win = (over: Partial<AttentionWindow> = {}): AttentionWindow => ({

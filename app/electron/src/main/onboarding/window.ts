@@ -19,7 +19,7 @@ import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
 export type OnboardingDestination = 'home' | 'talk';
 
 /** The main window's route each end opens; `talk` opens none: the desktop's 快速输入 opens beside her instead. */
-export const DESTINATIONS: Record<OnboardingDestination, string | null> = { home: '/home', talk: null };
+const DESTINATIONS: Record<OnboardingDestination, string | null> = { home: '/home', talk: null };
 
 /** The pools the renderer's own greeting plays, in order. */
 const GREETING_POOLS = ['user.greet', 'character.enter'];
@@ -97,7 +97,7 @@ const FRAME = 48;
 /** Resizable, closable and miniaturizable; 1080×760 or less, so the window with its frame fits `area` (a work area), and
  *  the page scrolls what does not fit. On macOS the page draws up to the top edge and its top bar holds the traffic lights,
  *  as in the main window; Windows keeps the system frame. */
-export function windowOptions(area: { width: number; height: number }, platform: ShellPlatform = shellPlatform()): BrowserWindowConstructorOptions {
+function windowOptions(area: { width: number; height: number }, platform: ShellPlatform): BrowserWindowConstructorOptions {
   const minWidth = 900, minHeight = 560;
   return {
     width: Math.max(minWidth, Math.min(1080, area.width - FRAME)), height: Math.max(minHeight, Math.min(760, area.height - FRAME)),
@@ -125,8 +125,8 @@ export interface OnboardingWindowOptions {
   openMain(route: string): void;
   /** false on a test instance, whose windows must not take the focus from the user's app. */
   activate: boolean;
-  /** The main window's page guards; absent leaves the page unguarded. */
-  guard?: WebGuardPorts;
+  /** The main window's page guards. */
+  guard: WebGuardPorts;
   log(line: string): void;
 }
 
@@ -159,7 +159,7 @@ export function onboardingWindow(o: OnboardingWindowOptions): OnboardingWindow {
       insertPageChrome(contents, platform);
       const page = pageSessionFor(contents);
       o.register(contents, page, ops);
-      if (o.guard) guardWebContents(contents, 'main', o.guard);
+      guardWebContents(contents, 'main', o.guard);
       // Subscriptions end with the document that made them.
       contents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) page.end(); });
       contents.on('render-process-gone', () => page.end());

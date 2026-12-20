@@ -12,7 +12,7 @@ import type { PageSession, StreamEvent } from '../common/page.ts';
 import { type Point, type Rect, type ScreenInfo, screenFor, screenUnderFoot } from '../common/placement.ts';
 import { PushSource } from '../common/push.ts';
 import { type RawWindow, readWindows } from '../common/surfaces.ts';
-import type { HelperReply } from './helper/client.ts';
+import type { HelperAnswer } from '../common/push-to-talk.ts';
 import { InteractiveOverlay, type OverlayOptions } from './interactive-overlay.ts';
 import { watch } from './ops/events.ts';
 import { handleAnnotations } from './wiring.ts';
@@ -29,7 +29,7 @@ export interface AnnotationOverlayOptions extends OverlayOptions {
   screens(): ScreenInfo[];
   /** Her figure in C3 global points; null while she has none. It picks the screen and starts a pointer without `from`. */
   figure(): Box | null;
-  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperReply> } | null;
+  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> } | null;
   helperY: HelperY;
   mainHeight(): number;
   /** An annotation the user closed, whose window went or whose page was lost, already off the list. */
@@ -180,7 +180,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     if (!helper || this.polling) return;
     this.polling = true;
     const generation = this.generation;
-    let reply: HelperReply;
+    let reply: HelperAnswer;
     try {
       reply = await helper.request('windows.list', { layer0_only: true, include_titles: false });
     } finally {

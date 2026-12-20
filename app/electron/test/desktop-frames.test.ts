@@ -18,7 +18,7 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
     displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
     screens: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
     front: { front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample,
-    browserTab: { ok: true, result: { url_host: 'example.com', incognito: false } } as { ok: true; result: Record<string, unknown> } | { ok: false; error: { code: string } } };
+    browserTab: { ok: true, result: { url_host: 'example.com', incognito: false } } as { ok: true; result: Record<string, unknown> } | { ok: false; error: { code: string; message: string } } };
   const hub = new FrameHub({
     reader: {
       async sources(ids, fps, owner) { tracks.push(ids); owners.push(owner); await open?.(fps); },

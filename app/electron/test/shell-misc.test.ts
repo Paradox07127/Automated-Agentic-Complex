@@ -2,11 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AvatarVisibility, HIDE_EXPIRY_MS } from '../src/common/visibility-reason.ts';
-import type { HelperReply } from '../src/main/helper/client.ts';
+import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { processUsageReader } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { ProcessHistory, supervisorOps } from '../src/main/ops/supervisor.ts';
-import { cpuSecondsReader } from '../src/main/platform/index.ts';
 
 /** `supervisor.state` over a running agentd and avatar with these pids and CPU seconds. */
 function state(ctx: Partial<OpsContext>) {
@@ -16,7 +15,7 @@ function state(ctx: Partial<OpsContext>) {
 }
 
 test('the helper CPU reader forgets a pid the helper no longer lists or fails for', async () => {
-  let reply: HelperReply = { ok: true, result: { usage: [{ pid: 7, cpu_time_ns: 2e9, resident_bytes: 1 }] } };
+  let reply: HelperAnswer = { ok: true, result: { usage: [{ pid: 7, cpu_time_ns: 2e9, resident_bytes: 1 }] } };
   const cpuSeconds = processUsageReader({ request: async () => reply }).cpuSeconds;
   cpuSeconds(7);
   await new Promise((r) => setImmediate(r));
@@ -91,29 +90,4 @@ test('a non-user/non-fullscreen hide expires after 30 minutes with hide_expired;
   assert.equal(timers.length, 2);
   v.set(true, 'user');
   assert.equal(timers[1]!.cancelled, true);
-});
-
-test('cpuSecondsReader refreshes asynchronously without blocking, deduplicates in-flight reads, and clears gone pids', async () => {
-  assert.equal(cpuSecondsReader(() => {}, 'windows'), null);
-  let calls = 0;
-  let resolveNext: ((v: number | null) => void) | null = null;
-  const reader = cpuSecondsReader(() => {}, 'mac', () => {
-    calls += 1;
-    return new Promise<number | null>((resolve) => { resolveNext = resolve; });
-  })!;
-  // First call returns null immediately and starts one async read; concurrent calls deduplicate.
-  assert.equal(reader(42), null);
-  assert.equal(reader(42), null);
-  assert.equal(calls, 1);
-  resolveNext!(12.5);
-  await new Promise((r) => setImmediate(r));
-  // Subsequent call returns cached value immediately and kicks off next refresh.
-  assert.equal(reader(42), 12.5);
-  assert.equal(calls, 2);
-  // Process gone clears cached value on completion.
-  resolveNext!(null);
-  await new Promise((r) => setImmediate(r));
-  assert.equal(reader(42), null);
-  assert.equal(calls, 3);
-  resolveNext!(null);
 });

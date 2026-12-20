@@ -13,7 +13,7 @@ import { parseJson, utf8Bytes } from './json.ts';
 import { agentdError } from './routes.ts';
 import {
   AGENT_NAMES, type CodingTask, codingCard, type Commitment, type Delivery, deliveryCard, deliveryTitle, dropItems,
-  type HandedItem, type Interaction, isDecidable, isDecided, isHidden, mainRoute, ms, questionCard, questionsOf, reviewCard, type TaskRow, VOICE_BASE_ID,
+  type HandedItem, type Interaction, isDecidable, isDecided, isHidden, ms, questionCard, questionsOf, reviewCard, sessionsRoute, type TaskRow, VOICE_BASE_ID,
   VOICE_HINT_ID, voiceBaseCard, voiceCard,
 } from './stack-cards.ts';
 import { errorText } from './error-text.ts';
@@ -561,7 +561,7 @@ export class StackSource implements EventSource {
         const taskId = d.canonical_task_id ?? row.canonical_task_id;
         const id = d.delivery_id;
         if (!this.entries.has(doneId)
-          && this.sendAway(doneId, 'done', title, mainRoute('/overview', [['sel', taskId], ['focus', `task-${taskId}`]]), null,
+          && this.sendAway(doneId, 'done', title, sessionsRoute(taskId), null,
             () => this.retired.add(id))) continue;
         fresh.push({ id: doneId, key, record: { kind: 'delivery', row, delivery: d }, card: deliveryCard(row, d), at: ms(d.produced_at ?? 0), title });
       }

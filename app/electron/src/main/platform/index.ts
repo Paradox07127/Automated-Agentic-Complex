@@ -12,7 +12,7 @@ import { IDS, type ShellPlatform } from '../../common/config.ts';
 import type { PanelKind } from '../../common/desktop-layout.ts';
 import { i18n } from '../../common/i18n.ts';
 import type { Rect } from '../../common/placement.ts';
-import type { HelperReply } from '../helper/client.ts';
+import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import type { PipeAddon } from '../preview/pipe.ts';
 import type { MacAddon } from '../preview/window.ts';
 import { dipRect, DisplayKeys, type ElectronScreen, type PlacementSpace, placementSpace } from './screens.ts';
@@ -53,11 +53,6 @@ export function defaultDirs(platform: NodeJS.Platform = process.platform, env: N
     agentdStateDir: win32.join(local, 'agentd'), webLogsDir: win32.join(local, 'Logs') };
 }
 
-/** The pids of lsof's `-Fp` output. */
-export function lsofPids(stdout: string): number[] {
-  return stdout.split('\n').filter((l) => l.startsWith('p')).map((l) => Number(l.slice(1))).filter(Number.isInteger);
-}
-
 /** The pids of `netstat -a -n -o`'s TCP rows on local `port` without a remote port, the listening ones in any language. */
 export function netstatListeners(stdout: string, port: number): number[] {
   const pids = stdout.split(/\r?\n/).map((l) => /^\s*TCP\s+\S+:(\d+)\s+\S+:(\d+)\s.*?(\d+)\s*$/i.exec(l))
@@ -68,7 +63,9 @@ export function netstatListeners(stdout: string, port: number): number[] {
 /** The command that lists who listens on a TCP port, and its output read as pids: lsof on macOS, netstat on Windows. */
 export function portOwnersCommand(port: number, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env):
   { file: string; args: string[]; pids(stdout: string): number[] } {
-  if (platform !== 'win32') return { file: '/usr/sbin/lsof', args: ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fp'], pids: lsofPids };
+  if (platform !== 'win32') {
+    return { file: '/usr/sbin/lsof', args: ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fpcu'], pids: (stdout) => lsofListeners(stdout).map((l) => l.pid) };
+  }
   return { file: win32.join(windowsFolders(env).systemRoot, 'System32', 'netstat.exe'), args: ['-a', '-n', '-o'],
     pids: (stdout) => netstatListeners(stdout, port) };
 }
@@ -109,13 +106,10 @@ const output = (file: string, args: string[]) => new Promise<string | null>((res
 /** The TCP listeners on `port`: lsof's on macOS; on Windows netstat's pids, each named by tasklist and with no uid.
  *  Empty when the command is missing or finds none. */
 export async function portListeners(port: number, platform: ShellPlatform = shellPlatform(), env: NodeJS.ProcessEnv = process.env): Promise<Listener[]> {
-  if (platform !== 'windows') {
-    const stdout = await output('/usr/sbin/lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fpcu']);
-    return stdout === null ? [] : lsofListeners(stdout);
-  }
-  const owners = portOwnersCommand(port, 'win32', env);
+  const owners = portOwnersCommand(port, platform === 'windows' ? 'win32' : 'darwin', env);
   const stdout = await output(owners.file, owners.args);
   if (stdout === null) return [];
+  if (platform !== 'windows') return lsofListeners(stdout);
   const tasklist = win32.join(windowsFolders(env).systemRoot, 'System32', 'tasklist.exe');
   // A pid tasklist cannot name stays in with no command, so the port is not taken as ours.
   return Promise.all(owners.pids(stdout).map(async (pid) => {
@@ -128,70 +122,6 @@ export async function portListeners(port: number, platform: ShellPlatform = shel
 export function ownSshListeners(listeners: Listener[], platform: ShellPlatform = shellPlatform(), uid = process.getuid?.()): boolean {
   const ours = (l: Listener) => (platform === 'windows' ? l.command.toLowerCase() === 'ssh.exe' : l.uid === uid && l.command === 'ssh');
   return listeners.length > 0 && listeners.every(ours);
-}
-
-/** Parses `ps -o time=` output (`[[dd-]hh:]mm:ss.cc`) into CPU seconds; null when empty or unreadable. */
-export function parsePsCpuTime(out: string): number | null {
-  const m = /^(?:(\d+)-)?([\d:.]+)$/.exec(out.trim());
-  if (m === null) return null;
-  const seconds = m[2]!.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
-  return Number.isFinite(seconds) ? Number(m[1] ?? 0) * 86400 + seconds : null;
-}
-
-/** CPU seconds (user + system) from async `ps -o time=`, `[[dd-]hh:]mm:ss.cc`; null when gone or unreadable. */
-export function psCpuSeconds(pid: number, log: (line: string) => void): Promise<number | null> {
-  if (!Number.isInteger(pid) || pid <= 0) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    try {
-      execFile('ps', ['-o', 'time=', '-p', String(pid)], { encoding: 'utf8', windowsHide: true, timeout: 5_000 }, (error, stdout) => {
-        if (error) {
-          log(`ps cpu time pid=${pid} not read: ${error.message}`);
-          resolve(null);
-          return;
-        }
-        resolve(parsePsCpuTime(stdout));
-      });
-    } catch (e) {
-      log(`ps cpu time pid=${pid} not read: ${errorText(e)}`);
-      resolve(null);
-    }
-  });
-}
-
-const MAX_CPU_CACHE_PIDS = 64;
-
-/** A process's CPU seconds without the helper: cached async `ps` on macOS (never blocks the main event loop); Windows has none. */
-export function cpuSecondsReader(
-  log: (line: string) => void,
-  platform: ShellPlatform = shellPlatform(),
-  read: (pid: number, log: (line: string) => void) => Promise<number | null> = psCpuSeconds,
-): ((pid: number) => number | null) | null {
-  if (platform !== 'mac') return null;
-  const last = new Map<number, number>();
-  const inFlight = new Set<number>();
-  const refresh = (pid: number) => {
-    if (inFlight.has(pid)) return;
-    inFlight.add(pid);
-    void read(pid, log).then((value) => {
-      if (value === null) {
-        last.delete(pid);
-        return;
-      }
-      last.set(pid, value);
-      if (last.size > MAX_CPU_CACHE_PIDS) {
-        const oldest = last.keys().next().value;
-        if (oldest !== undefined) last.delete(oldest);
-      }
-    }, () => {
-      last.delete(pid);
-    }).finally(() => {
-      inFlight.delete(pid);
-    });
-  };
-  return (pid) => {
-    refresh(pid);
-    return last.get(pid) ?? null;
-  };
 }
 
 /** No Dock icon on macOS. */
@@ -457,7 +387,7 @@ export function c3Space(screen: ElectronScreen, keys?: DisplayKeys): PlacementSp
 }
 
 /** Windows's display keys over the helper's `request`; null on macOS, whose display ids outlast a restart. */
-export function displayKeys(request: (op: string) => Promise<HelperReply>, log: (line: string) => void): DisplayKeys | null {
+export function displayKeys(request: (op: string) => Promise<HelperAnswer>, log: (line: string) => void): DisplayKeys | null {
   return shellPlatform() === 'windows' ? new DisplayKeys(request, log) : null;
 }
 

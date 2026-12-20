@@ -21,7 +21,7 @@ import {
 import type { Cancel, EventSource, StreamEvent } from '../../common/page.ts';
 import { PlaylistPlayer } from '../../common/playlist.ts';
 import { sleep } from '../../common/sleep.ts';
-import type { HelperReply } from '../helper/client.ts';
+import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import {
   ActionFailure, type ActionProgress, type CommandResult, LINK_TIMING, type LinkEvent, type MotionOverrides, type TransportOp,
 } from '../renderer/link.ts';
@@ -145,7 +145,7 @@ export class CpuSampler {
  * Each read returns the last answered value for `pid` and refreshes in the background, avoiding synchronous `ps` spawns.
  */
 export function processUsageReader(
-  helper: { request(op: string, params: Record<string, unknown>): Promise<HelperReply> },
+  helper: { request(op: string, params: Record<string, unknown>): Promise<HelperAnswer> },
 ): { cpuSeconds(pid: number): number | null; residentMB(pid: number): number | null } {
   const last = new Map<number, { cpuSeconds: number | null; residentMB: number | null }>();
   const inFlight = new Set<number>();

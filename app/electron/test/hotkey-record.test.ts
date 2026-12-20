@@ -13,7 +13,7 @@ import { type KeyInput } from '../src/common/desktop-hotkey.ts';
 import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
-import type { HelperReply } from '../src/main/helper/client.ts';
+import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { HotkeyRecorder } from '../src/main/hotkeys/record.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { settingsOps } from '../src/main/ops/settings.ts';
@@ -34,12 +34,11 @@ function window() {
   return { contents, press };
 }
 
-function setup(o: { modifiers?: HelperReply; noWindow?: boolean; platform?: 'mac' | 'windows' } = {}) {
+function setup(o: { modifiers?: HelperAnswer; noWindow?: boolean; platform?: 'mac' | 'windows' } = {}) {
   const w = window();
   const timers: { ms: number; fn: () => void; cancelled: boolean }[] = [];
   const asked: string[] = [];
   const recorder = new HotkeyRecorder({
-    contents: () => (o.noWindow ? null : w.contents as unknown as WebContents),
     helper: { request: async (op) => {
       asked.push(op);
       return o.modifiers ?? { ok: true, result: { alt: false, shift: false, control: false, meta: false } };
@@ -51,68 +50,69 @@ function setup(o: { modifiers?: HelperReply; noWindow?: boolean; platform?: 'mac
     } },
     platform: o.platform ?? 'mac',
   });
-  return { ...w, timers, asked, recorder };
+  const record = (rightOption: boolean) => recorder.record(rightOption, o.noWindow ? null : w.contents as unknown as WebContents);
+  return { ...w, timers, asked, recorder, record };
 }
 
 test('recording: null on Esc, after 15 s, when another recording starts, when the page goes, and with no main window', { timeout: 10_000 }, async () => {
   const esc = setup();
-  const byEsc = esc.recorder.record(false);
+  const byEsc = esc.record(false);
   assert.equal(esc.press(key('Escape')), true);
   assert.equal(await byEsc, null);
 
   const late = setup();
-  const byTimeout = late.recorder.record(false);
+  const byTimeout = late.record(false);
   late.timers[0]!.fn();
   assert.equal(await byTimeout, null);
   assert.equal(late.contents.listenerCount('before-input-event'), 0);
 
   const twice = setup();
-  const first = twice.recorder.record(false);
-  const second = twice.recorder.record(false);
+  const first = twice.record(false);
+  const second = twice.record(false);
   assert.equal(await first, null);
   twice.press(key('KeyQ', 'm'));
   assert.equal(await second, 'command+q');
   assert.equal(twice.contents.listenerCount('before-input-event'), 0);
 
   const away = setup();
-  const navigated = away.recorder.record(false);
+  const navigated = away.record(false);
   away.contents.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false });
   away.contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true });
   away.contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
   assert.equal(await navigated, null);
-  const gone = away.recorder.record(false);
+  const gone = away.record(false);
   away.contents.emit('render-process-gone');
   assert.equal(await gone, null);
-  const closed = away.recorder.record(false);
+  const closed = away.record(false);
   away.contents.destroyed = true;
   away.contents.emit('destroyed');
   assert.equal(await closed, null);
 
   const cancelled = setup();
-  const byCancel = cancelled.recorder.record(false);
+  const byCancel = cancelled.record(false);
   cancelled.recorder.cancel();
   assert.equal(await byCancel, null);
 
-  assert.equal(await setup({ noWindow: true }).recorder.record(false), null);
+  assert.equal(await setup({ noWindow: true }).record(false), null);
 });
 
 test('hot key name: on Windows right Ctrl pressed and released alone is right_control, right Alt still right_option; not on macOS', { timeout: 10_000 }, async () => {
   const s = setup({ platform: 'windows' });
-  const recorded = s.recorder.record(true);
+  const recorded = s.record(true);
   assert.equal(s.press(key('ControlRight', 'c')), false);
   assert.equal(s.press(key('ControlRight', '', 'keyUp')), false);
   assert.equal(await recorded, 'right_control');
   assert.deepEqual(s.asked, ['input.modifiers']);
 
   const alt = setup({ platform: 'windows' });
-  const byAlt = alt.recorder.record(true);
+  const byAlt = alt.record(true);
   alt.press(key('AltRight', 'a'));
   alt.press(key('AltRight', '', 'keyUp'));
   assert.equal(await byAlt, 'right_option');
 
   // Right Ctrl with C is Ctrl+C, not right Ctrl alone.
   const combo = setup({ platform: 'windows' });
-  const byCombo = combo.recorder.record(true);
+  const byCombo = combo.record(true);
   combo.press(key('ControlRight', 'c'));
   assert.equal(combo.press(key('KeyC', 'c')), true);
   combo.press(key('ControlRight', '', 'keyUp'));
@@ -122,7 +122,7 @@ test('hot key name: on Windows right Ctrl pressed and released alone is right_co
 
   for (const [platform, allowed] of [['windows', false], ['mac', true]] as const) {
     const no = setup({ platform });
-    const none = no.recorder.record(allowed);
+    const none = no.record(allowed);
     no.press(key('ControlRight', 'c'));
     no.press(key('ControlRight', '', 'keyUp'));
     await settle(10);

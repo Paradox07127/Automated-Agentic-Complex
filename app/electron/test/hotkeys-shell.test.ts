@@ -71,7 +71,7 @@ function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<strin
         window: { window_id: 640, pid: 702, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'notes.txt' } } });
       if (op === 'ax.selected_text') return ok({ text: o.selected === undefined ? 'selected words' : o.selected });
       if (op === 'clipboard.read') return ok({ items: [] });
-      return { ok: false, error: { code: 'unsupported' } };
+      return { ok: false, error: { code: 'unsupported', message: '' } };
     },
   };
   const context = shellContext({

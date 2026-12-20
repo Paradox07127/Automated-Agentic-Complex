@@ -36,7 +36,7 @@ function setup(o: { argv?: string[]; config?: string } = {}) {
           { pid: process.pid, name: 'Shell', app_id: 'com.example.shell', launched_at: 4000 }] });
         if (op === 'windows.list') return ok({ windows: [{ window_id: 77, pid: 800, bounds: { x: 0, y: 0, width: 9, height: 9 }, layer: 0, title: 'a' },
           { window_id: 10, pid: process.pid, bounds: { x: 0, y: 0, width: 9, height: 9 }, layer: 0, title: 'b' }] });
-        return { ok: false, error: { code: 'unsupported' } };
+        return { ok: false, error: { code: 'unsupported', message: '' } };
       },
     },
     supportDir: dir, configPath, blacklist: new BlacklistFile(join(dir, 'blacklist.json')),

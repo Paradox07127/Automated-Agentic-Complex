@@ -5,12 +5,12 @@ import { test } from 'node:test';
 import { appKitY, type AttentionSample, helperY, type ReflexState } from '../src/common/attention.ts';
 import type { KeepClearRect } from '../src/common/keepclear.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
-import { type GiveWayPorts, startGiveWay } from '../src/main/give-way/loop.ts';
+import { GiveWay, type GiveWayPorts } from '../src/main/give-way/loop.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const err = (code: string): HelperAnswer => ({ ok: false, error: { code } });
+const err = (code: string): HelperAnswer => ({ ok: false, error: { code, message: '' } });
 type Answer = HelperAnswer | ((params: Record<string, unknown>) => HelperAnswer | Promise<HelperAnswer>);
 const r = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
 
@@ -48,27 +48,28 @@ function setup(o: { helper?: Record<string, Answer> } = {}) {
     keepClear: (rects) => keepClear.push(rects),
     hideOnScreenCapture: () => true,
     avatarHidden: () => state.hidden,
+    systemPaused: () => false,
     setHidden: (hidden, reason) => { hides.push([hidden, reason]); state.hidden = hidden; },
     log: (line) => logs.push(line),
     helperY: appKitY,
     unitAt: () => 1,
   };
-  const giveWay = startGiveWay(ports);
+  const giveWay = new GiveWay(ports);
   return {
     giveWay, ports, helper, requests, keepClear, hides, logs, state, workspace,
     ops: () => requests.map(([op]) => op),
     /** An attention sample with a fresh workspace, which feeds. */
-    async feed() { giveWay.sampled(sample({})); await settle(20); },
+    async feed() { giveWay.sampled(sample({}), true); await settle(20); },
     async start() { giveWay.helper(true); await settle(20); },
   };
 }
 
 test('Windows: helper rects keep their y in C3 (physical pixels, y down)', async () => {
   const t = setup({ helper: { 'ax.dialog_buttons': ok({ buttons: [r(500, 400, 80, 24)] }) } });
-  const w = startGiveWay({ ...t.ports, helperY });
+  const w = new GiveWay({ ...t.ports, helperY });
   w.helper(true);
   await settle(20);
-  w.sampled(sample({}));
+  w.sampled(sample({}), true);
   await settle(20);
   assert.deepEqual(t.keepClear.at(-1)!.map((k) => k.frame), [{ x: 100, y: 100, w: 300, h: 24 }, { x: 500, y: 400, w: 80, h: 24 }]);
   w.stop();
@@ -119,7 +120,7 @@ test('capture and suspension clear targets without a fresh accessibility read', 
     await t.start();
     await t.feed();
     t.requests.length = 0;
-    t.giveWay.sampled(sample({ [reason]: true }));
+    t.giveWay.sampled(sample({ [reason]: true }), true);
     await settle(20);
     assert.deepEqual(t.ops(), [], reason);
     assert.deepEqual(t.keepClear.at(-1), [], reason);
@@ -150,13 +151,13 @@ function sample(over: Partial<AttentionSample>): AttentionSample {
 
 test('a fullscreen front app hides nothing; each attention sample may hide her for a screen capture and show her after it', async () => {
   const t = setup();
-  t.giveWay.sampled(sample({ fullscreen: true }));
+  t.giveWay.sampled(sample({ fullscreen: true }), true);
   assert.deepEqual(t.hides, []);
-  t.giveWay.sampled(sample({ fullscreen: true, screenCaptured: true }));
+  t.giveWay.sampled(sample({ fullscreen: true, screenCaptured: true }), true);
   assert.deepEqual(t.hides, [[true, 'fullscreen']]);
   assert.equal(t.giveWay.fullscreenHidden, true);
-  t.giveWay.sampled(sample({ screenCaptured: true }));
-  t.giveWay.sampled(sample({ screenCaptured: false }));
+  t.giveWay.sampled(sample({ screenCaptured: true }), true);
+  t.giveWay.sampled(sample({ screenCaptured: false }), true);
   assert.deepEqual(t.hides, [[true, 'fullscreen'], [false, 'fullscreen_exit']]);
   assert.deepEqual(t.logs, ['FULLSCREEN hide captured=true', 'FULLSCREEN show']);
 });

@@ -6,10 +6,11 @@ import { constants } from 'node:os';
 import { Backoff, type ChildState, crashState, failedState, launchFailure, restartDelay, sameState, stateText } from '../../common/agentd.ts';
 import { exitCause, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, prepareLogs, recordError } from '../log.ts';
-import { HelperConnection, type HelperEvent, type HelperReply, localError, PROTOCOL } from './client.ts';
+import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import { HelperConnection, type HelperEvent, localError, PROTOCOL } from './client.ts';
 
 /** Seconds. */
-export const HELPER_TIMING = {
+const HELPER_TIMING = {
   /** After the shutdown request, before the helper is ended. */
   shutdownGrace: 1,
   /** Between SIGTERM and SIGKILL; on Windows the first kill already ends the process (TerminateProcess). */
@@ -19,14 +20,14 @@ export const HELPER_TIMING = {
 const ON_OFF_WATCHES = new Set(['workspace.watch', 'presence.watch', 'input.watch', 'input.actions']);
 
 /** The watch a request starts or stops, one per op and `ax.watch` `watch_id`; null for other ops. */
-export function watchOf(op: string, params: Record<string, unknown>): { key: string; on: boolean } | null {
+function watchOf(op: string, params: Record<string, unknown>): { key: string; on: boolean } | null {
   if (ON_OFF_WATCHES.has(op)) return { key: op, on: params.enabled === true };
   if (op === 'ax.watch') return { key: `ax.watch#${typeof params.watch_id === 'string' ? params.watch_id : ''}`, on: params.pid != null };
   return null;
 }
 
 /** The system grant (ops/permissions.ts PERMISSION_KINDS) a `permission_denied` of an op lacks; the op's prefix decides. */
-export function grantOf(op: string): string {
+function grantOf(op: string): string {
   const prefix = op.slice(0, op.indexOf('.') + 1);
   return ({ 'ax.': 'accessibility', 'input.': 'accessibility', 'control.': 'accessibility', 'capture.': 'screenRecording',
     'ocr.': 'screenRecording', 'ptt.': 'inputMonitoring', 'mic.': 'microphone' } as Record<string, string>)[prefix] ?? 'unknown';
@@ -96,7 +97,7 @@ export class HelperSupervisor {
 
   /** A request to the running helper; `helper_exited` while none runs. `signal`'s abort cancels it (HelperConnection.request).
    *  `input.watch` is on while any `watcher` wants it: a stop is sent only for the last one; each enable carries `own_pids`. */
-  request(op: string, params: Record<string, unknown> = {}, signal?: AbortSignal, watcher = ''): Promise<HelperReply> {
+  request(op: string, params: Record<string, unknown> = {}, signal?: AbortSignal, watcher = ''): Promise<HelperAnswer> {
     if (op === 'input.watch') {
       if (params.enabled === true) this.inputWatchers.add(watcher);
       else this.inputWatchers.delete(watcher);

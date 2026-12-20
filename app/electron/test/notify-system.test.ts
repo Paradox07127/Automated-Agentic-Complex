@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RecentAnnouncements } from '../src/common/recent-announcements.ts';
 import { type SystemNote, StackSource } from '../src/common/stack-source.ts';
-import { type NoteContent, SystemNotifier } from '../src/main/notify/system.ts';
+import type { NoteContent } from '../src/common/notify.ts';
+import { SystemNotifier } from '../src/main/notify/system.ts';
 
 /** Records what is done to it; `emit` stands in for the system. */
 class FakeNote {

@@ -13,7 +13,7 @@ import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const err = (code: string): HelperAnswer => ({ ok: false, error: { code } });
+const err = (code: string): HelperAnswer => ({ ok: false, error: { code, message: '' } });
 
 const STATE_DIR = mkdtempSync(join(tmpdir(), 'ws-watch-'));
 writeFileSync(join(STATE_DIR, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));

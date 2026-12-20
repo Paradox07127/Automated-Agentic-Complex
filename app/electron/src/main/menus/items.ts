@@ -1,8 +1,6 @@
-// The commands every menu item calls and the items the tray menu and the character menu share. An action whose port is not given is greyed.
+// The commands every menu item calls and the item builders the menus share. An action whose port is not given is greyed.
 import type { MenuItemConstructorOptions } from 'electron';
-import { i18n } from '../../common/i18n.ts';
 import { idsOfKeys } from '../../common/settings.ts';
-import { MENU_ROUTES, type MenuState } from '../../common/menus.ts';
 import { PushSource } from '../../common/push.ts';
 
 export type MenuItem = MenuItemConstructorOptions;
@@ -42,22 +40,7 @@ export function submenu(id: string, label: string, entries: MenuItem[], o: { che
   return out;
 }
 
-/** A row that only shows text. */
-export function label(id: string, text: string): MenuItem {
-  return { id, label: text, enabled: false };
-}
-
 export const page = (ports: MenuPorts, route: string) => () => ports.openMain(route);
-
-/** The character list and 打开角色页…, under 切换角色. */
-export function characterEntries(s: MenuState, ports: MenuPorts): MenuItem[] {
-  const pick = ports.switchCharacter;
-  return [
-    ...s.characters.map((c) => item(`character.${c.id}`, c.name, pick && (() => pick(c.id)),
-      { checked: c.id === s.currentCharacter, enabled: !s.characterSwitching })),
-    SEPARATOR, item('characterCard', i18n.t('menus:items.characterPage'), page(ports, MENU_ROUTES.character)),
-  ];
-}
 
 /** The settings change source: event `change` with the settings page's ids of the keys that have one. */
 export class SettingsChanges extends PushSource {

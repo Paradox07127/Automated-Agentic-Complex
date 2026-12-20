@@ -1,19 +1,15 @@
 // Shared `workspace.watch` registration and `workspace.changed` fan-out across shell subscribers.
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 
-export interface WorkspaceHelper {
-  request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer>;
-}
-
-export type WorkspaceListener = (data: Record<string, unknown>) => void;
+type WorkspaceListener = (data: Record<string, unknown>) => void;
 
 export class WorkspaceWatch {
-  private readonly helperRef: WorkspaceHelper;
+  private readonly helperRef: HelperPort;
   private readonly listeners = new Set<WorkspaceListener>();
   private lastOk: HelperAnswer | null = null;
   private pending: Promise<HelperAnswer> | null = null;
 
-  constructor(helper: WorkspaceHelper) {
+  constructor(helper: HelperPort) {
     this.helperRef = helper;
   }
 

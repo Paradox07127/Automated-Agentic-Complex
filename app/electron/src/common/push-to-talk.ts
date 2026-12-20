@@ -12,8 +12,11 @@ import type { ShellPlatform } from './config.ts';
 import { canonicalHotkey } from './settings.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
 
+export interface HelperError { code: string; message: string; retryable?: boolean }
 /** A helper reply as `HelperSupervisor.request` gives it. */
-export type HelperAnswer = { ok: true; result: Record<string, unknown> } | { ok: false; error: { code: string } };
+export type HelperAnswer = { ok: true; result: Record<string, unknown> } | { ok: false; error: HelperError };
+/** The platform helper as its users ask it (`HelperSupervisor.request`). */
+export interface HelperPort { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> }
 
 /** `elapsed` in seconds, `levels` 0–1, newest last. `downloadAsk` is the recognition model's `speech.model` answer: its
  *  size in bytes (null when the system decides it) and where it comes from (a host, or `apple`). */

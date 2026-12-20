@@ -10,7 +10,7 @@ import {
 } from '../../common/placement.ts';
 import type { PlacementSpace } from '../platform/screens.ts';
 import type { CommandResult, LinkEvent } from '../renderer/link.ts';
-import { PlacementFiles, readGround, readPlacements, readState, saveGround } from './store.ts';
+import { PlacementFiles, readGround, readState, saveGround } from './store.ts';
 
 /** What the placement needs of the host link. */
 export interface PlacementLink {
@@ -130,7 +130,7 @@ export class AvatarPlacer {
     if (screens.length === 0) return null;
     const state = readState(this.o.supportDir);
     const display = launchDisplay(state, character, screens, this.key)!, name = this.key(display.id);
-    const p = name === null ? undefined : readPlacements(this.o.supportDir)[character]?.[String(name)];
+    const p = name === null ? undefined : this.files.placements[character]?.[String(name)];
     const scale = savedFullscreenScale(state, character) ?? p?.scale;
     if (scale === undefined) return null;
     const anchor = this.o.space.pointToC3(p ?? defaultAnchor(display.visibleFrame, this.unitOn(display)));

@@ -4,11 +4,11 @@ import { type AttentionSample, decodeRect, type HelperY, type ReflexState } from
 import { decodeFocus, decodeRects, feedRects, type Focus, fromHelper, FullscreenHider } from '../../common/give-way.ts';
 import type { KeepClearRect } from '../../common/keepclear.ts';
 import type { Point } from '../../common/placement.ts';
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 
 export interface GiveWayPorts {
-  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
+  helper: HelperPort;
   /** Shared `workspace.watch` broadcaster. */
   workspace: WorkspaceWatch;
   /** This shell's processes (main and helper): their focus never counts. */
@@ -22,7 +22,7 @@ export interface GiveWayPorts {
   /** She is hidden, for any reason. */
   avatarHidden(): boolean;
   /** Screen is locked or asleep. */
-  systemPaused?(): boolean;
+  systemPaused(): boolean;
   /** Hides or shows her for this rule; the caller does not call userSetHidden for these two reasons. */
   setHidden(hidden: boolean, reason: 'fullscreen' | 'fullscreen_exit'): void;
   log(line: string): void;
@@ -32,6 +32,7 @@ export interface GiveWayPorts {
   unitAt(p: Point): number;
 }
 
+/** The loop, idle until `helper(true)`. */
 export class GiveWay {
   private readonly ports: GiveWayPorts;
   private mainHeight: number | null = null;
@@ -86,7 +87,7 @@ export class GiveWay {
     if (data.reason === 'screens') {
       this.mainHeight = null;
       if (this.rects.length) this.handOn([]);
-      if (!this.ports.avatarHidden() && !this.ports.systemPaused?.()) void this.readScreens();
+      if (!this.ports.avatarHidden() && !this.ports.systemPaused()) void this.readScreens();
     } else if (data.reason === 'front_app' || data.reason === 'space') {
       const kept = this.rects.filter((rect) => rect.kind !== 'text_input' && rect.kind !== 'caret' && rect.kind !== 'dialog');
       if (kept.length !== this.rects.length) this.handOn(kept);
@@ -94,7 +95,7 @@ export class GiveWay {
   }
 
   /** After each attention sample. */
-  sampled(s: AttentionSample, freshWorkspace = true): void {
+  sampled(s: AttentionSample, freshWorkspace: boolean): void {
     const p = this.ports;
     const step = this.hider.sampled(s, p.avatarHidden(), { hideOnScreenCapture: () => p.hideOnScreenCapture() });
     if (step !== null) {
@@ -136,7 +137,7 @@ export class GiveWay {
   }
 
   private current(revision: number): boolean {
-    return this.running && revision === this.revision && !this.ports.systemPaused?.() && !this.ports.avatarHidden();
+    return this.running && revision === this.revision && !this.ports.systemPaused() && !this.ports.avatarHidden();
   }
 
   /** Logs a failed op once until it answers again; true when it answered. */
@@ -234,9 +235,4 @@ export class GiveWay {
     this.lastDialogButtons = buttons;
     return { focus, buttons };
   }
-}
-
-/** The loop, idle until `helper(true)`. */
-export function startGiveWay(ports: GiveWayPorts): GiveWay {
-  return new GiveWay(ports);
 }

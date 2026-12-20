@@ -36,7 +36,7 @@ const loaded: string[] = [];
 
 /** `shown` gets `show <route>` at each showInactive and `hide <route>` at each hide, `moved` each setBounds. */
 function fakeWindow(route: string, id: number, shown: (route: string) => void, moved: (route: string, b: Rectangle) => void) {
-  const contents = Object.assign(new EventEmitter(), { id, send() {}, isDestroyed: () => false });
+  const contents = Object.assign(new EventEmitter(), { id, send() {}, isDestroyed: () => false, setWindowOpenHandler() {} });
   let bounds = { x: 0, y: 0, width: 100, height: 100 };
   const events = new EventEmitter();
   return Object.assign(events, {
@@ -81,11 +81,14 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     toDip: o.toDip ?? ((f) => ({ x: f.x, y: 1000 - f.y - f.h, width: f.w, height: f.h })),
     screens: o.screens ?? (() => [{ id: 1, frame: { x: 0, y: 0, w: 1512, h: 982 }, visibleFrame: { x: 0, y: 0, w: 1512, h: 957 } }]),
     cursorDip: o.cursorDip ?? (() => ({ x: 0, y: 0 })), mouse: o.mouse ?? (() => ({ x: 0, y: 0 })), clickThroughAll: o.clickThroughAll ?? (() => false),
-    ...(o.systemPaused && { systemPaused: o.systemPaused }),
-    ...(o.mouseDowns && { mouseDowns: o.mouseDowns }),
-    ...(o.recent && { recent: o.recent }),
-    ...(o.dockChanged && { dockChanged: o.dockChanged }),
-    ...(o.ringOpened && { ringOpened: o.ringOpened }),
+    systemPaused: o.systemPaused ?? (() => false),
+    mouseDowns: o.mouseDowns ?? (() => () => {}),
+    recent: o.recent ?? { rows: () => [], open() {}, markAllRead() {} },
+    dockChanged: o.dockChanged ?? (() => {}),
+    ringOpened: o.ringOpened ?? (() => {}),
+    notifier: { post: async () => true, withdraw() {} },
+    covers: () => [], reserved: () => [], bust: () => null,
+    guard: { origin: 'app://x', openExternal() {}, popUpMenu() {}, uiLog: join(dir, 'ui.log'), recordError() {} },
     register: (contents, page, ops) => {
       pages.set(routes.get(contents.id)!, { page, ops });
     },
@@ -101,11 +104,11 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     state: o.state ?? (() => ({ n: ++state })),
     actions: { look() {}, setHidden() {}, pauseObservation: async () => {}, resumeObservation: async () => {}, resetPosition() {},
       quit() {}, ...(o.talk && { talk: o.talk }) },
-    ...(o.present === false ? {} : { present: (token: string, side: string, phase: string) => {
+    present: o.present === false ? () => false : (token, side, phase) => {
       presented.push(token);
       calls.push(`present ${token} ${side} ${phase}`);
       return true;
-    } }),
+    },
     playSound() {}, confirm: async () => true,
     openMain: (route) => calls.push(`openMain ${route}`),
     log: () => {},

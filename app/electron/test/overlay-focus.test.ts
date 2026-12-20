@@ -43,7 +43,7 @@ function fakeWindow(options: BrowserWindowConstructorOptions) {
 }
 
 function panel(route: string, win: BrowserWindow | (() => BrowserWindow), log: (line: string) => void = () => {}) {
-  return new DesktopPanel({ kind: route === '/cmd' ? 'cmd' : 'bubble', route, url: 'app://x', aliveOn: 'window.onAnchor',
+  return new DesktopPanel({ kind: route === '/cmd' ? 'cmd' : 'bubble', route, url: 'app://x',
     makeWindow: (take) => {
       take(typeof win === 'function' ? win() : win, false);
       return () => {};

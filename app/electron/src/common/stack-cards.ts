@@ -75,6 +75,11 @@ export function mainRoute(path: string, items: [string, string][]): string {
   return query.length === 0 ? path : `${path}?${query.join('&')}`;
 }
 
+/** The sessions page's route, on session `id` when given: a hash route without `#`. */
+export function sessionsRoute(id?: string): string {
+  return id === undefined ? '/overview?focus=running' : mainRoute('/overview', [['sel', id], ['focus', `task-${id}`]]);
+}
+
 export function questionCard(q: Interaction, now: number): Json {
   const questions = questionsOf(q).map((question) => ({ id: question.id, question: question.question,
     options: (question.options ?? []).map((o) => (o.description != null ? { label: o.label, description: o.description } : { label: o.label })) }));

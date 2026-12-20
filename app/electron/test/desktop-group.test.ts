@@ -116,7 +116,7 @@ test("a waiting request is dropped by its cancel; one whose window.open is out h
 function panels(h: ReturnType<typeof harness>, hidden: () => boolean = () => false) {
   const registered: number[] = [];
   const panel = (kind: 'bubble' | 'chip' | 'dock') => new DesktopPanel({
-    kind, route: `/${kind}`, url: url(`/${kind}`), aliveOn: 'window.onAnchor',
+    kind, route: `/${kind}`, url: url(`/${kind}`),
     makeWindow: (take) => h.group.request(kind, url(`/${kind}`), take), group: h.group, keep: () => !hidden(),
     toDip: (f) => ({ x: f.x, y: f.y, width: f.w, height: f.h }), cursor: () => ({ x: 0, y: 0 }), mouse: () => ({ x: 0, y: 0 }),
     passAll: () => false, register: (contents) => registered.push(contents.id), unregister() {}, log() {}, guard: guardPorts(),

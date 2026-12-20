@@ -9,7 +9,7 @@ import { type Cancel, PageSession, pageSessionFor } from '../../common/page.ts';
 import { boxContains, boxUnion } from '../../common/c3.ts';
 import type { Rect } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
-import { MAX_REGIONS } from '../interactive-overlay.ts';
+import { within } from '../interactive-overlay.ts';
 import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
 import type { PanelGroup, TakeWindow } from './group.ts';
 import { errorText } from '../../common/error-text.ts';
@@ -22,8 +22,6 @@ export interface PanelOptions {
   /** The page's hash route. */
   route: string;
   url: string;
-  /** The subscription that tells the page is alive. */
-  aliveOn: 'stack.onCards' | 'window.onAnchor';
   /** Asks for the panel's window: `take` gets it, now or later, `loading` when it already loads `url`; the returned
    *  function drops a request `take` has not answered. */
   makeWindow(take: TakeWindow): Cancel;
@@ -69,9 +67,6 @@ const CLOSED_SIZE = 100;
  *  process for its whole length), and its step. */
 const GLIDE_MS_PER_DIP = 0.9;
 const GLIDE_STEP_MS = 1000 / 60;
-
-const within = (r: { x: number; y: number; width: number; height: number }, x: number, y: number, slop = 0) =>
-  x >= r.x - slop && x < r.x + r.width + slop && y >= r.y - slop && y < r.y + r.height + slop;
 
 export class DesktopPanel implements FollowPanel {
   readonly pointer = new PushSource('pointer');
@@ -303,19 +298,16 @@ export class DesktopPanel implements FollowPanel {
     }, this.isCommand ? COMMAND_IDLE_WINDOW_MS : IDLE_WINDOW_MS);
   }
 
-  /** The page subscribed to `op`. */
+  /** The page subscribed to `op`; `window.onAnchor` tells it is alive. */
   markAlive(op: string): void {
-    if (op !== this.o.aliveOn || this.alive) return;
+    if (op !== 'window.onAnchor' || this.alive) return;
     this.alive = true;
     this.desk(`alive ${op}`);
   }
 
-  /** `window.setInteractiveRegions`: more than `MAX_REGIONS` rects or a non-finite one drops the call. */
+  /** `window.setInteractiveRegions`, whose bridge op has validated the regions. */
   setInteractiveRegions(regions: Region[], glass: Rect[]): void {
     if (this.isCommand && !this.commandRequested) return;
-    if (regions.length > MAX_REGIONS) return;
-    const finite = (v: number[]) => v.every(Number.isFinite);
-    if (!regions.every((r) => finite([r.x, r.y, r.width, r.height])) || !glass.every((g) => finite([g.x, g.y, g.w, g.h]))) return;
     this.regions = regions.filter((r) => r.width > 0 && r.height > 0);
     this.regionsKey = this.regions.map((r) => `${r.x},${r.y},${r.width},${r.height}`).join(';');
     this.glass = glass;

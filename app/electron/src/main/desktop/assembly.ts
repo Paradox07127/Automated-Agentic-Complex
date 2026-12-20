@@ -31,7 +31,7 @@ import { supportDirOf } from '../config.ts';
 import { subscriptionId } from '../ops/events.ts';
 import type { WebGuardPorts } from '../web-guard.ts';
 import { OffsetFile } from './offsets.ts';
-import { MAX_REGIONS } from '../interactive-overlay.ts';
+import { MAX_REGIONS, parseRegions } from '../interactive-overlay.ts';
 import { shellPlatform } from '../platform/index.ts';
 import { placementScale } from '../platform/screens.ts';
 import type { PanelGroup } from './group.ts';
@@ -64,11 +64,11 @@ export interface DesktopOptions {
   /** Gets the lines agentd took from `desktop.say`. */
   marks?: TurnMarks;
   /** The system notifications of the announcements. */
-  notifier?: StackSourceOptions['notifier'];
+  notifier: NonNullable<StackSourceOptions['notifier']>;
   /** agentd's `/feed`, for the `announce`s and her `line`s. */
   feed: EventSource | null;
   /** `listener` hears each mouse press of the user's, anywhere, until the returned function is called. */
-  mouseDowns?(listener: () => void): () => void;
+  mouseDowns(listener: () => void): () => void;
   notify(): Notify;
   /** Her body sample on the follower's clock (AvatarPlacer.anchorSample). */
   sample(): { now: number; body: Rect | null; bodyAt: number | null; visual: Rect | null; head?: Rect | null; placement: AvatarPlacement | null;
@@ -77,10 +77,10 @@ export interface DesktopOptions {
   /** The front app is fullscreen in the attention sampler's last sample. */
   frontFullscreen(): boolean;
   /** The windows she is drawn behind, in the placement space; the bubble and chip go behind them with her. */
-  covers?(): Rect[];
-  reserved?(): Rect[];
-  /** The bust framing her last pipeline report has in effect; null or left out, her full figure. */
-  bust?(): Bust | null;
+  covers(): Rect[];
+  reserved(): Rect[];
+  /** The bust framing her last pipeline report has in effect; null, her full figure. */
+  bust(): Bust | null;
   /** Her character and appearance. */
   figure(): string | null;
   /** The pointer on her now: `present`, she is linked, shows, has a body and does not click through; `hovered`,
@@ -91,21 +91,21 @@ export interface DesktopOptions {
   state(): Record<string, unknown>;
   /** The command layer's two, 复位浮窗, the sessions page, 去处理 and 未读 are the assembly's own. */
   actions: Omit<DesktopActionPorts, 'quickInput' | 'resetBoxes' | 'openStack' | 'openUnread'>;
-  /** HostLink.sendPresent; false when it did not go out. Absent, no panel waits for her. */
-  present?(token: string, side: string, phase: 'open' | 'close'): boolean;
+  /** HostLink.sendPresent; false when it did not go out. */
+  present(token: string, side: string, phase: 'open' | 'close'): boolean;
   playSound(): void;
   confirm(text: string): Promise<boolean>;
   openMain(route: string): void;
-  /** The pages' navigation, edit menu and error log guards; absent leaves them off. */
-  guard?: WebGuardPorts;
-  /** 最近消息 for the console: its rows, and `open` reads one and shows its session; absent, `desktop.onRecent` is empty. */
-  recent?: { rows(): MenuAnnouncement[]; open(id: string): void; markAllRead(): void };
+  /** The pages' navigation, edit menu and error log guards. */
+  guard: WebGuardPorts;
+  /** 最近消息 for the console: its rows, and `open` reads one and shows its session. */
+  recent: { rows(): MenuAnnouncement[]; open(id: string): void; markAllRead(): void };
   /** Her hover buttons or 快速输入 opened or closed (`holdsWalks`). */
-  dockChanged?(): void;
+  dockChanged(): void;
   /** Her wheel opens: what it shows of agentd's state is read again. */
-  ringOpened?(): void;
+  ringOpened(): void;
   /** System screen is locked or asleep. */
-  systemPaused?(): boolean;
+  systemPaused(): boolean;
   log(line: string): void;
 }
 
@@ -218,16 +218,16 @@ export class DesktopAssembly {
   constructor(options: DesktopOptions) {
     this.o = options;
     this.source = new StackSource({ request: options.request, notify: options.notify, avatarHidden: options.avatarHidden,
-      frontFullscreen: options.frontFullscreen, playSound: options.playSound, ...(options.notifier && { notifier: options.notifier }) });
+      frontFullscreen: options.frontFullscreen, playSound: options.playSound, notifier: options.notifier });
     const setSystemPaused = this.source.setSystemPaused.bind(this.source);
     this.source.setSystemPaused = (paused: boolean) => {
       setSystemPaused(paused);
       this.syncClock();
     };
-    const panel = (kind: PanelKind, route: string, aliveOn: 'stack.onCards' | 'window.onAnchor') => {
+    const panel = (kind: PanelKind, route: string) => {
       const url = options.url(route), shared = SHARED.has(kind);
       const p: DesktopPanel = new DesktopPanel({
-        kind, route, url, aliveOn, toDip: options.toDip,
+        kind, route, url, toDip: options.toDip,
         makeWindow: shared ? (take) => options.group.request(kind, url, take) : (take) => {
           take(options.makeWindow(kind), false);
           return () => {};
@@ -235,7 +235,7 @@ export class DesktopAssembly {
         ...(shared && { group: options.group, keep: () => !options.avatarHidden() }),
         cursor: options.cursorDip, mouse: options.mouse, register: (contents, page) => options.register(contents, page, this.ops(p)),
         unregister: options.unregister, guard: options.guard, log: options.log, passAll: options.clickThroughAll,
-        ...(options.covers && (kind === 'bubble' || kind === 'chip') && { covers: options.covers }),
+        ...((kind === 'bubble' || kind === 'chip') && { covers: options.covers }),
       });
       p.onVisibility = () => {
         this.kick();
@@ -248,9 +248,8 @@ export class DesktopAssembly {
       };
       return p;
     };
-    this.panels = { bubble: panel('bubble', '/bubble', 'window.onAnchor'), dock: panel('dock', '/dock', 'window.onAnchor'),
-      cmd: panel('cmd', '/cmd', 'window.onAnchor'), console: panel('console', '/console', 'window.onAnchor'),
-      chip: panel('chip', '/chip', 'window.onAnchor') };
+    this.panels = { bubble: panel('bubble', '/bubble'), dock: panel('dock', '/dock'), cmd: panel('cmd', '/cmd'),
+      console: panel('console', '/console'), chip: panel('chip', '/chip') };
     this.follow = new DesktopFollow(this.panels, options.log, (c) => this.command.send(c), (c) => this.consoleCommand.send(c), new OffsetFile(join(supportDirOf(options.configPath, dirname(options.configPath)), OFFSETS_FILE), options.log),
       (screen) => placementScale(screen.frame, options.toDip));
     // Without the helper's mouse presses (no 输入监控 grant, `--no-attention`) the wheel and the console still close when
@@ -273,7 +272,7 @@ export class DesktopAssembly {
     this.hotkeyOn = !options.argv.includes('--no-attention');
     const arg = options.argv.map((a) => TEST_COMMAND.exec(a)).find((m) => m !== null);
     this.testCommand = arg ? { mode: arg[1] as CmdMode | 'console', after: Number(arg[2] ?? 1) } : null;
-    this.follow.onPresent = (token, side, open) => options.present?.(token, side, open ? 'open' : 'close') ?? false;
+    this.follow.onPresent = (token, side, open) => options.present(token, side, open ? 'open' : 'close');
     this.source.onPush = (ids) => this.pushed(ids);
     // The pages that show the cards.
     this.source.shown = () => this.panels.bubble.isShown || this.panels.chip.isShown;
@@ -351,9 +350,8 @@ export class DesktopAssembly {
     this.pushState();
   }
 
-  /** `desktop.onState` goes out now, not at the next presence poll. */
-  pushState(): void {
-    const dock = this.dockView();
+  /** `desktop.onState` goes out now, not at the next presence poll; `dock` is the view already built for her body now. */
+  pushState(dock = this.dockView(this.o.sample().body)): void {
     this.dockSent = JSON.stringify(dock);
     const state = this.o.state(), presenceShown = state.showPresence !== false;
     this.hoverHints = state.showHoverHints !== false;
@@ -368,7 +366,7 @@ export class DesktopAssembly {
 
   /** `desktop.onRecent` goes out with 最近消息's rows now. */
   recentChanged(): void {
-    this.recent.send(this.o.recent?.rows() ?? []);
+    this.recent.send(this.o.recent.rows());
   }
 
   /** A short line in the bubble, such as why a click on her asked nothing. */
@@ -456,7 +454,7 @@ export class DesktopAssembly {
     // The wheel gets her screen first, which `desktop.onState` does not follow as she walks.
     if (mode === 'ring') {
       this.pushState();
-      this.o.ringOpened?.();
+      this.o.ringOpened();
     }
     this.follow.open(mode, prefill, mode === 'ring' ? { centre, screens: this.o.screens(), at } : undefined);
     this.hoverTick();
@@ -515,7 +513,7 @@ export class DesktopAssembly {
   private heardWalks(): void {
     if (this.holdsWalks === this.dockHeard) return;
     this.dockHeard = this.holdsWalks;
-    this.o.dockChanged?.();
+    this.o.dockChanged();
   }
 
   /** A press at the pointer closes the open console and the open wheel it is outside of.
@@ -569,14 +567,14 @@ export class DesktopAssembly {
   }
 
   private wantsHover(): boolean {
-    if (!this.started || this.o.systemPaused?.()) return false;
+    if (!this.started || this.o.systemPaused()) return false;
     if (dockOpen(this.dock)) return true;
     if (this.o.avatarHidden() || this.o.clickThroughAll() || this.moving || this.follow.cmdMode === 'ring' || !this.hoverHints) return false;
     return true;
   }
 
   private wantsFollow(): boolean {
-    return !this.o.systemPaused?.() && this.follow.wantsTicks;
+    return !this.o.systemPaused() && this.follow.wantsTicks;
   }
 
   /** One shared 30 Hz clock for both hover buttons and visible panels; stops when idle, hidden, or paused. */
@@ -592,7 +590,7 @@ export class DesktopAssembly {
   }
 
   private onTick(): void {
-    if (this.o.systemPaused?.()) {
+    if (this.o.systemPaused()) {
       this.syncClock();
       return;
     }
@@ -614,7 +612,7 @@ export class DesktopAssembly {
 
   /** One step of the hover buttons' dead zone at the pointer; `desktop.onState` goes out when `dock` changed. */
   private hoverTick(shared?: { sample(): ReturnType<DesktopOptions['sample']>; mouse(): { x: number; y: number } }): void {
-    if (this.o.systemPaused?.() || (this.o.avatarHidden() && !dockOpen(this.dock))) {
+    if (this.o.systemPaused() || (this.o.avatarHidden() && !dockOpen(this.dock))) {
       this.syncClock();
       return;
     }
@@ -626,14 +624,15 @@ export class DesktopAssembly {
     this.dock = dockStep(this.dock, { p, enter: within(ENTER_GROW), keep: within(KEEP_GROW), body: s.body,
       dock: placed?.card ?? null, blocked, held: this.talking, unit }, performance.now() / 1000);
     if (!was && dockOpen(this.dock)) this.panels.dock.start();
-    if (JSON.stringify(this.dockView()) !== this.dockSent) this.pushState();
+    const view = this.dockView(s.body);
+    if (JSON.stringify(view) !== this.dockSent) this.pushState(view);
     this.heardWalks();
     if (dockOpen(this.dock) !== was) this.kick(shared);
     else this.syncClock();
   }
 
-  private dockView(): DockView {
-    const side = this.follow.placedCard('dock')?.side, body = this.o.sample().body;
+  private dockView(body: Rect | null): DockView {
+    const side = this.follow.placedCard('dock')?.side;
     return { open: dockOpen(this.dock), ...(this.talking && { talking: true }), side: side === 'left' || side === 'above' || side === 'split' ? side : 'right',
       compact: !!body && body.h < COMPACT_HEIGHT * this.unitAt({ x: body.x + body.w / 2, y: body.y }) };
   }
@@ -705,7 +704,7 @@ export class DesktopAssembly {
     const want = this.presenceWanted && (!this.o.feed || this.failingSince !== null);
     if (want && !this.presenceTimer) {
       this.presenceTimer = setInterval(() => {
-        if (!this.o.systemPaused?.()) void this.pollPresence();
+        if (!this.o.systemPaused()) void this.pollPresence();
       }, PRESENCE_MS);
     } else if (!want && this.presenceTimer) {
       clearInterval(this.presenceTimer);
@@ -717,7 +716,7 @@ export class DesktopAssembly {
   private kick(shared?: { sample(): ReturnType<DesktopOptions['sample']>; mouse(): { x: number; y: number } }): void {
     this.followTick(shared);
     this.syncPresenceDemand();
-    if (this.started && this.follow.closesOnOutsideClick) this.stopOutsideClicks ??= this.o.mouseDowns?.(() => this.mouseDown()) ?? null;
+    if (this.started && this.follow.closesOnOutsideClick) this.stopOutsideClicks ??= this.o.mouseDowns(() => this.mouseDown());
     else if (this.stopOutsideClicks) {
       this.stopOutsideClicks();
       this.stopOutsideClicks = null;
@@ -730,8 +729,8 @@ export class DesktopAssembly {
     const panels = Object.values(this.panels);
     const cursor = panels.some((p) => p.isShown) ? this.o.cursorDip() : undefined;
     for (const p of panels) p.tick(cursor);
-    this.follow.bust = this.o.bust?.() ?? null;
-    if (this.o.reserved) this.follow.reserve(this.o.reserved());
+    this.follow.bust = this.o.bust();
+    this.follow.reserve(this.o.reserved());
     const s = shared ? shared.sample() : this.o.sample();
     this.follow.tick({
       body: s.body, bodyAt: s.bodyAt, hidden: this.o.avatarHidden(), frontFullscreen: this.o.frontFullscreen(), dragging: s.dragging, now: s.now,
@@ -755,10 +754,7 @@ export class DesktopAssembly {
     const action = desktopAction<PageSession>({
       ...this.o.actions,
       quickInput: (scope) => this.openQuickInput(scope ? { kind: 'scope', ...scope } : undefined),
-      resetBoxes: () => {
-        this.follow.resetOffsets();
-        this.kick();
-      },
+      resetBoxes: () => this.resetOffsets(),
       openStack: () => (this.stackCards === 0 ? this.notice(i18n.t('appMain:desktop.nothingPending')) : this.bringToFront()),
       openUnread: () => {
         const item = this.unread.open();
@@ -801,13 +797,10 @@ export class DesktopAssembly {
       ['desktop.onRecent', watch('desktop.onRecent', this.recent)],
       ...this.recentOps(),
       ['window.setInteractiveRegions', ([list, glass]) => {
-        if (!Array.isArray(list) || list.length > MAX_REGIONS) throw new BridgeFailure('invalid_args', `Region[] of up to ${MAX_REGIONS}`);
-        const regions: Region[] = list.map((r: Record<string, unknown>) => {
-          const x = finiteNumber(r?.x), y = finiteNumber(r?.y), width = finiteNumber(r?.width), height = finiteNumber(r?.height);
-          if (x === null || y === null || width === null || height === null || (r.drag != null && typeof r.drag !== 'boolean')) {
-            throw new BridgeFailure('invalid_args', `Region[] of up to ${MAX_REGIONS}`);
-          }
-          return { x, y, width, height, drag: r.drag === true };
+        const regions: Region[] = parseRegions(list).map((r, i) => {
+          const drag = (list as Array<Record<string, unknown>>)[i]!.drag;
+          if (drag != null && typeof drag !== 'boolean') throw new BridgeFailure('invalid_args', `Region[] of up to ${MAX_REGIONS}`);
+          return { ...r, drag: drag === true };
         });
         if (glass != null && !Array.isArray(glass)) throw new BridgeFailure('invalid_args', 'GlassRect[]');
         const rects: Rect[] = (glass ?? []).map((g: Record<string, unknown>) => {
@@ -896,10 +889,9 @@ export class DesktopAssembly {
     return new Map([...this.o.baseOps, ...own]);
   }
 
-  /** `desktop.openAnnouncement` and `desktop.markAllRead`, with 最近消息 only. */
+  /** `desktop.openAnnouncement` and `desktop.markAllRead`. */
   private recentOps(): [string, Handler<PageSession>][] {
     const recent = this.o.recent;
-    if (!recent) return [];
     return [
       ['desktop.openAnnouncement', ([id]) => {
         if (typeof id !== 'string' || id === '') throw new BridgeFailure('invalid_args', 'an announcement id');

@@ -6,7 +6,7 @@ import { accessSync, constants, readdirSync, readFileSync } from 'node:fs';
 import { extname, join, win32 } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import type { JumpPlan } from '../../common/session-jump.ts';
-import type { HelperError, HelperReply } from '../helper/client.ts';
+import type { HelperAnswer, HelperError } from '../../common/push-to-talk.ts';
 import { windowsFolders } from '../platform/index.ts';
 import { desktopSessionsDir, jumpActivation } from '../platform/jump.ts';
 import type { OpsContext } from './context.ts';
@@ -69,8 +69,8 @@ export function helperFailure(op: string, error: HelperError): Error {
 }
 
 /** The reply when it is a result or one of the `allowed` errors; any other error throws `helperFailure`. */
-async function helperReply(ctx: OpsContext, op: string, params: Record<string, unknown>, allowed: string[]): Promise<HelperReply> {
-  const reply: HelperReply = ctx.helper ? await ctx.helper.request(op, params) : { ok: false, error: { code: 'helper_exited', message: 'no helper' } };
+async function helperReply(ctx: OpsContext, op: string, params: Record<string, unknown>, allowed: string[]): Promise<HelperAnswer> {
+  const reply: HelperAnswer = ctx.helper ? await ctx.helper.request(op, params) : { ok: false, error: { code: 'helper_exited', message: 'no helper' } };
   if (reply.ok || allowed.includes(reply.error.code)) return reply;
   ctx.log(`helper ${op} failed code=${reply.error.code} message=${reply.error.message}`);
   throw helperFailure(op, reply.error);

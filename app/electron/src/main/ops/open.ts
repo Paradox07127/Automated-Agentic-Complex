@@ -5,6 +5,7 @@ import { basename, dirname, extname, join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { jumpPlan, parseSessions, type SessionInfo } from '../../common/session-jump.ts';
+import { sessionsRoute } from '../../common/stack-cards.ts';
 import { localPath, terminalLaunch } from '../platform/index.ts';
 import { appleScriptError, jumpKinds } from '../platform/jump.ts';
 import type { Ops, OpsContext } from './context.ts';
@@ -37,11 +38,6 @@ async function sessions(ctx: OpsContext): Promise<SessionInfo[]> {
   const reply = await ctx.agentd.json('GET', '/sessions');
   if (reply.status !== 200) throw new Error(`GET /sessions status=${reply.status}`);
   return parseSessions(reply.body);
-}
-
-/** The sessions page's route, on session `id` when given: a hash route without `#`. */
-export function sessionsRoute(id?: string): string {
-  return id === undefined ? '/overview?focus=running' : `/overview?sel=${encodeURIComponent(id)}&focus=task-${encodeURIComponent(id)}`;
 }
 
 export function openOps(ctx: OpsContext): Ops {

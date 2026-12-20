@@ -4,10 +4,10 @@ import type { HelperY } from '../../common/attention.ts';
 import { pointWindow, type WindowCommand, windowHandover } from '../../common/handover.ts';
 import type { Point } from '../../common/placement.ts';
 import { allowsRequest, contextPolicy } from '../../common/screen-context.ts';
-import type { HelperReply } from '../helper/client.ts';
+import type { HelperPort } from '../../common/push-to-talk.ts';
 
 export interface WindowPorts {
-  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperReply> };
+  helper: HelperPort;
   /** config.json as saved now. */
   settings(): Record<string, unknown>;
   /** C3's y of the helper's coordinates on this platform (`helperYFor`). */
