@@ -1,4 +1,4 @@
-// 动作编排 › 选中片段: its blend in and the chain's switch, triggers and note, and the reasons the avatar did not take a blend.
+// 动作编排 › 选中片段: its blend in and the chain's switch and triggers, and the reasons the avatar did not take a blend.
 import { act, cleanup, fireEvent, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -100,29 +100,25 @@ describe('动作编排 › 选中片段', () => {
     expect(within(inspector()).queryByRole('switch', { name: /^所有动作池触发/ })).toBeNull();
   });
 
-  it('keeps one note per chain and drops it when cleared', async () => {
+  it('has no note box, and a save keeps the notes saved before it', async () => {
+    await bridge.avatar.motionOverrides.set('si', { chains: {}, pools: {}, blend_in: {}, notes: { [THINK]: '旧备注' } });
     const set = vi.spyOn(bridge.avatar.motionOverrides, 'set');
     await mount(toast);
     await toView('思考');
-    await pick(node(THINK));
-    const box = within(inspector()).getByRole('textbox', { name: '备注' });
-    expect(box.getAttribute('maxlength')).toBe('500');
-    await act(async () => void fireEvent.change(box, { target: { value: '应该放在日常或者思考' } }));
+    await pick(node(PONDER));
+    expect(within(inspector()).queryByRole('textbox', { name: '备注' })).toBeNull();
+    await click(within(inspector()).getByRole('switch', { name: /^所有动作池触发/ }));
     await save();
-    expect(set).toHaveBeenLastCalledWith('si', { chains: {}, pools: {}, blend_in: {}, notes: { [THINK]: '应该放在日常或者思考' } });
-    await act(async () => void fireEvent.change(within(inspector()).getByRole('textbox', { name: '备注' }), { target: { value: '' } }));
-    await save();
-    expect(set).toHaveBeenLastCalledWith('si', { chains: {}, pools: {}, blend_in: {} });
+    expect(set).toHaveBeenLastCalledWith('si', { chains: { [PONDER]: false }, pools: {}, blend_in: {}, notes: { [THINK]: '旧备注' } });
   });
 
-  it('locks the blend, the hold, the switch and the note while the avatar is not running', async () => {
+  it('locks the blend, the hold and the switch while the avatar is not running', async () => {
     onTestFinished(ownPonder());
     await mount(toast, { offline: true });
     await toView('思考');
     await pick(node(PONDER_LOOP));
     expect(slider().disabled).toBe(true);
     expect((within(inspector()).getByRole('slider', { name: `「${PONDER_LOOP}」保持秒数` }) as HTMLInputElement).disabled).toBe(true);
-    expect((within(inspector()).getByRole('textbox', { name: '备注' }) as HTMLTextAreaElement).disabled).toBe(true);
     expect(within(inspector()).getByRole('switch', { name: /^所有动作池触发/ }).getAttribute('aria-disabled')).toBe('true');
   });
 });

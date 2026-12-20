@@ -4999,7 +4999,6 @@ export interface Resources {
       "noChain": "角色包中不存在该动作链",
       "noClip": "角色包中不存在该动作片段",
       "required": "基础动作，不可关闭",
-      "note": "备注",
       "sec": "{{n}} 秒",
       "min": "{{n}} 分钟"
     },
@@ -5047,8 +5046,7 @@ export interface Resources {
     },
     "chainDetail": {
       "whenDrawn": "所有动作池触发时",
-      "switchLabel": "所有动作池触发「{{name}}」时",
-      "notePlaceholder": "仅作本地记录，不会发送给角色"
+      "switchLabel": "所有动作池触发「{{name}}」时"
     },
     "editBar": {
       "noChanges": "当前无修改",

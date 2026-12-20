@@ -11,7 +11,6 @@
     "noChain": "This motion chain isn’t in the Operator pack",
     "noClip": "This motion clip isn’t in the Operator pack",
     "required": "Base motion, can’t be turned off",
-    "note": "Note",
     "sec": "{{n}} s",
     "min": "{{n}} min"
   },
@@ -61,8 +60,7 @@
   },
   "chainDetail": {
     "whenDrawn": "When Any Pool Draws It",
-    "switchLabel": "When any pool draws “{{name}}”",
-    "notePlaceholder": "Kept on this computer only; never sent to the Operator"
+    "switchLabel": "When any pool draws “{{name}}”"
   },
   "editBar": {
     "noChanges": "No changes",

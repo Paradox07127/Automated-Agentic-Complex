@@ -29,17 +29,13 @@ interface History {
   future: GraphDraft[];
 }
 
-/** The one blend or note key `next` changes from `now`, else null. */
+/** The one blend key `next` changes from `now`, else null. */
 function oneKey(now: GraphDraft, next: GraphDraft): string | null {
-  const a = now.over;
-  const b = next.over;
-  if (next.edits !== now.edits || a.chains !== b.chains || a.pools !== b.pools) return null;
-  const changed = (kind: 'blend' | 'notes') => [...new Set([...Object.keys(a[kind]), ...Object.keys(b[kind])])].filter((k) => a[kind][k] !== b[kind][k]);
-  const blend = changed('blend');
-  const notes = changed('notes');
-  if (blend.length === 1 && notes.length === 0) return `blend\n${blend[0]}`;
-  if (notes.length === 1 && blend.length === 0) return `notes\n${notes[0]}`;
-  return null;
+  const a = now.over.blend;
+  const b = next.over.blend;
+  if (next.edits !== now.edits || now.over.chains !== next.over.chains || now.over.pools !== next.over.pools) return null;
+  const blend = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
+  return blend.length === 1 ? `blend\n${blend[0]}` : null;
 }
 
 /** `list` with every draft on the saved override set, consecutive equal ones once and none equal to `now`. */

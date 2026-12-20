@@ -3,11 +3,11 @@ import { useTranslation } from 'react-i18next';
 import type { MotionOverrides, MotionPoolEntry } from '../../../bridge';
 import type { MotionGroups } from '../../../bridge/motionGroups';
 import { getBridge } from '../../../bridge';
-import { Btn, Fold, Icon, IconBtn, KV, Pill, SecHead, Select, Slider, Switch, TextArea } from '../../../ui';
+import { Btn, Fold, Icon, IconBtn, KV, Pill, SecHead, Select, Slider, Switch } from '../../../ui';
 import { GameSeg, MiniStep, ParamRow, Stepper } from '../../../ui/game';
 import { BLEND_MAX, candidates, fixBlend, holdOf, poseGap, proposedSegs } from './chainEdit';
 import { baseLabel, chainPath, gapBand, lengthText, type GraphIndex } from './chainPath';
-import { setBlend, setChain, setNote, setPool, withEdit, type GraphDraft } from './draft';
+import { setBlend, setChain, setPool, withEdit, type GraphDraft } from './draft';
 import { DEFAULT_CROSSFADE_S, shortName, type ChainRow, type MotionGraph } from './graph';
 import { endName } from './GraphNodes';
 import { ghosts, junctions, type Junction } from './joints';
@@ -18,7 +18,6 @@ import { rangeText, secText } from './timing';
 import styles from './MotionGraph.module.css';
 
 export const MAX_ENTRIES = 64;
-const NOTE_MAX = 500;
 /** 单独预览 and 从图里拿掉 split the 224 px under the inspector's padding. */
 const ACT_W = 108;
 
@@ -209,7 +208,6 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
   const drawers = c.pools.filter((p) => c.entriesOf(p).some((e) => e.clip === chain));
   const row = c.rows.find((r) => r.key === chain);
   const on = c.chainOn(chain);
-  const note = c.draft.over.notes[chain] ?? c.stored.notes?.[chain] ?? '';
   const origin = meta?.origin ?? 'game';
   const game = origin === 'game';
   const lock = <Icon name="lock" size={12} />;
@@ -418,17 +416,6 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
             />
           )}
         </div>
-        <TextArea
-          label={t('shared.note')}
-          value={note}
-          rows={2}
-          size="sm"
-          maxLength={NOTE_MAX}
-          placeholder={t('chainDetail.notePlaceholder')}
-          disabled={off}
-          {...(lockWhy ? { disabledReason: lockWhy } : {})}
-          onChange={(v) => c.change((d) => setNote(d, c.stored, chain, v))}
-        />
         <p className={styles.note}>
           <Icon name={game ? 'lock' : 'upload'} size={12} />
           <span>{t(game ? 'graph.gameNote' : 'graph.ownNote')}</span>

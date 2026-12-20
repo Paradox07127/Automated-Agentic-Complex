@@ -1,5 +1,5 @@
 // What the user changed since the last save, as one value that undo and redo step through: the override draft (pools,
-// blends, chain switches, notes) saved through avatar.motionOverrides, and the structure edits applied through avatar.motionChain.
+// blends, chain switches) saved through avatar.motionOverrides, and the structure edits applied through avatar.motionChain.
 import type { ChainEdit, MotionOverrides, MotionPoolEntry } from '../../../bridge';
 import { addEdit } from './chainEdit';
 import type { ChainRow } from './graph';
@@ -11,8 +11,6 @@ export interface MotionDraft {
   pools: Record<string, MotionPoolEntry[] | null>;
   /** Clip → seconds; null gives it back to the pack. */
   blend: Record<string, number | null>;
-  /** Chain key → note; '' removes it. */
-  notes: Record<string, string>;
 }
 
 export interface GraphDraft {
@@ -20,7 +18,7 @@ export interface GraphDraft {
   edits: ChainEdit[];
 }
 
-const EMPTY_OVER: MotionDraft = { chains: {}, pools: {}, blend: {}, notes: {} };
+const EMPTY_OVER: MotionDraft = { chains: {}, pools: {}, blend: {} };
 export const EMPTY_DRAFT: GraphDraft = { over: EMPTY_OVER, edits: [] };
 
 const samePool = (a: MotionPoolEntry[] | undefined, b: MotionPoolEntry[] | null) =>
@@ -45,12 +43,11 @@ function put<K extends keyof MotionDraft>(d: GraphDraft, kind: K, key: string, v
 
 export const setPool = (d: GraphDraft, stored: MotionOverrides, key: string, pool: MotionPoolEntry[] | null) => put(d, 'pools', key, pool, samePool(stored.pools[key], pool));
 export const setBlend = (d: GraphDraft, stored: MotionOverrides, clip: string, s: number | null) => put(d, 'blend', clip, s, (stored.blend_in[clip] ?? null) === s);
-export const setNote = (d: GraphDraft, stored: MotionOverrides, key: string, text: string) => put(d, 'notes', key, text, (stored.notes?.[key] ?? '') === text);
 /** `saved` is the switch's value without a draft. */
 export const setChain = (d: GraphDraft, key: string, on: boolean, saved: boolean) => put(d, 'chains', key, on, on === saved);
 export const withEdit = (d: GraphDraft, e: ChainEdit): GraphDraft => ({ ...d, edits: addEdit(d.edits, e) });
 
-/** Unsaved changes: one per pool, blend, switch and note, and one per structure edit. */
+/** Unsaved changes: one per pool, blend and switch, and one per structure edit. */
 export const unsaved = (d: GraphDraft) => Object.values(d.over).reduce((s, x) => s + Object.keys(x).length, 0) + d.edits.length;
 export const overCount = (d: GraphDraft) => unsaved(d) - d.edits.length;
 
@@ -63,7 +60,7 @@ export function nextOverrides(stored: MotionOverrides, d: GraphDraft, rows: Chai
   const value = chainOn(stored, d, rows);
   const chains = Object.fromEntries(rows.filter((r) => value(r.key) !== r.def).map((r) => [r.key, value(r.key)]));
   const out: MotionOverrides = { chains, pools: merge(stored.pools, d.over.pools), blend_in: merge(stored.blend_in, d.over.blend) };
-  const kept = merge(stored.notes ?? {}, d.over.notes, (t) => t.trim() !== '');
-  if (Object.keys(kept).length > 0) out.notes = kept;
+  // config.json's notes have no editor on this page; they pass through unchanged.
+  if (stored.notes && Object.keys(stored.notes).length > 0) out.notes = stored.notes;
   return out;
 }
