@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""How a runner's Endfield tools reach an agent CLI: a stdio MCP server the CLI launches calls back into the runner.
+"""How a runner's Agentic Complex tools reach an agent CLI: a stdio MCP server the CLI launches calls back into the runner.
 
 Runner side, BridgeServer: listens on infra.platform's private IPC endpoint (a unix socket, a named pipe on Windows).
 A connection's first line must carry the per-process token; a wrong one is answered {"ok": false} and closed, the
@@ -138,7 +138,7 @@ class Upstream:
         event, box = threading.Event(), []
         with self.lock:
             if self.closed:
-                return error_result("endfield_runner_unavailable")
+                return error_result("agentic_complex_runner_unavailable")
             self.next_id += 1
             call_id = self.next_id
             self.waiting[call_id] = (event, box)
@@ -151,7 +151,7 @@ class Upstream:
             with self.lock:
                 self.waiting.pop(call_id, None)
         result = box[0] if box else None
-        return result if isinstance(result, dict) else error_result("endfield_runner_unavailable")
+        return result if isinstance(result, dict) else error_result("agentic_complex_runner_unavailable")
 
 
 def error_result(text):

@@ -86,6 +86,36 @@ def history_prompt(prompt, history):
             f"{serialized}\n</product_history>\n\nCurrent user message:\n{prompt}")
 
 
+# The approval store refuses a card over 40000 characters; this leaves room for the rest of the card.
+PREVIEW_CHARS = 30000
+PREVIEW_KEYS = ("path", "file_path", "command", "cwd", "grantRoot")
+
+
+def _size(value):
+    return len(json.dumps(value, ensure_ascii=False))
+
+
+def _cut(text, room):
+    part = text[:max(room, 0)]
+    while part and _size(part) > room:
+        part = part[:max(len(part) * room // _size(part) - 1, 0)]
+    return part
+
+
+def preview_input(raw):
+    """A runner's tool input as the approval card shows it: over PREVIEW_CHARS, {"truncated": True} with the
+    PREVIEW_KEYS first and whole where they fit, the rest cut to what is left. The call itself still runs with raw."""
+    if not isinstance(raw, dict) or _size(raw) <= PREVIEW_CHARS:
+        return raw
+    out = {"truncated": True}
+    for key in sorted(raw, key=lambda key: key not in PREVIEW_KEYS):
+        room = PREVIEW_CHARS - _size(out) - _size(key) - 4
+        value = raw[key]
+        out[key] = value if _size(value) <= room else _cut(value if isinstance(value, str)
+                                                            else json.dumps(value, ensure_ascii=False), room)
+    return out
+
+
 def end_untracked(proc):
     """End a runner that started but whose process tree could not be tracked (a Windows job object)."""
     if proc is not None:
@@ -113,7 +143,7 @@ def without_own_env():
 
 
 def runner_environment(state_dir, *, auth_mode="api_key"):
-    """The user's environment (search path, proxies, provider settings) without Endfield's own variables."""
+    """The user's environment (search path, proxies, provider settings) without Agentic Complex's own variables."""
     root = Path(state_dir).resolve()
     for child in (root, root / "workspace", root / "tmp"):
         make_private_dir(child)
@@ -124,7 +154,7 @@ def runner_environment(state_dir, *, auth_mode="api_key"):
                HOME=str(Path.home()), LANG="en_US.UTF-8", PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1",
                DISABLE_TELEMETRY="1", DISABLE_ERROR_REPORTING="1", DISABLE_AUTOUPDATER="1")
     if auth_mode != "existing_login":
-        # An Endfield key runs in the profile its runner sets up, not in the user's native one.
+        # An Agentic Complex key runs in the profile its runner sets up, not in the user's native one.
         for key in NATIVE_HOME_VAR.values():
             env.pop(key, None)
     return env
@@ -297,13 +327,17 @@ class ManagedRunnerSession:
     IDLE_SECONDS = None
     # The code of a runner that cannot start or ends before its ready frame.
     UNAVAILABLE = "sdk_unavailable"
+    # Whether prewarm() sends the prewarm frame; without it the runner only starts and waits for its init.
+    PREWARM_FRAME = True
+    # The runner script this session starts.
+    RUNNER = None
 
-    def __init__(self, config, tool_definitions=None, tool_handler=None, permission_handler=None, *, runner_path):
+    def __init__(self, config, tool_definitions=None, tool_handler=None, permission_handler=None, *, runner_path=None):
         self.config = config
         self.tool_definitions = list(tool_definitions or [])
         self.tool_handler = tool_handler
         self.permission_handler = permission_handler
-        self.runner_path = Path(runner_path).resolve()
+        self.runner_path = Path(runner_path or self.RUNNER).resolve()
         self._proc = None
         self._runner_actor = None
         self._write_lock = threading.Lock()
@@ -323,11 +357,6 @@ class ManagedRunnerSession:
         self._steers = {}
         self.session_id = None
         self.capabilities = None
-
-    @property
-    def pid(self):
-        with self._state_lock:
-            return self._proc.pid if self._proc is not None else None
 
     def _write(self, message, proc=None):
         raw = json.dumps({"v": PROTOCOL_VERSION, **message}, ensure_ascii=False, allow_nan=False).encode() + b"\n"
@@ -497,6 +526,7 @@ class ManagedRunnerSession:
             return
         request = {key: message.get(key) for key in
                    ("run_id", "request_id", "title", "kind", "locations", "raw_input", "options")}
+        request["raw_input"] = preview_input(request["raw_input"])
         self._queue({"type": "permission_requested", **request}, events, proc)
         handler = active["permission_handler"]
         if handler is None:
@@ -635,8 +665,9 @@ class ManagedRunnerSession:
             raise
 
     def prewarm(self):
-        """Start the runner and have it start its CLI (C8 prewarm); the first query's init, which needs that query's
-        system prompt and tools, finishes the start. A runner already running, or a run, is warm already."""
+        """Start the runner and, with PREWARM_FRAME, have it start its CLI (C8 prewarm); the first query's init, which
+        needs that query's system prompt and tools, finishes the start. A runner already running, or a run, is warm
+        already."""
         if not self._stream_lock.acquire(blocking=False):
             return
         try:
@@ -646,6 +677,8 @@ class ManagedRunnerSession:
                     return
             self.close()
             proc = self._spawn(None)
+            if not self.PREWARM_FRAME:
+                return
             try:
                 self._write({"type": "prewarm", "config": self.config.wire()}, proc)
             except BaseException:
@@ -654,15 +687,6 @@ class ManagedRunnerSession:
             self._schedule_idle()
         finally:
             self._stream_lock.release()
-
-    def probe(self, system_prompt="You are a personal assistant."):
-        """Start and initialize the actual SDK; does not query a model."""
-        with self._stream_lock:
-            self._cancel_idle()
-            try:
-                return dict(self._ensure(system_prompt))
-            finally:
-                self._schedule_idle()
 
     def stream(self, prompt, *, system_prompt, history=None, cancelled=None, run_id=None, tool_handler=None, ask_user_result=None,
                permission_handler=None, timeout=None):
@@ -897,9 +921,3 @@ class ManagedRunnerSession:
                         _reaping[actor] = reaper
                     reaper.start()
                 self._send_control({"type": "close"}, proc)
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        self.close()

@@ -8,7 +8,7 @@ from sessions.events import normalize_codex
 
 # The clientInfo names this app's own app-server clients initialize with; Codex records them as the originator.
 OWN_ORIGINATORS = ("agentd",  # sessions/own.py CodexProcess
-                   "endfield_personal_agent")  # character_agent/harness/codex_runner.py
+                   "agentic_complex_personal_agent")  # character_agent/harness/codex_runner.py CLIENT_INFO
 
 # Codex adds these user-role messages itself; they are not what the user typed.
 _CONTEXT_PREFIXES = ("<environment_context>", "<user_instructions>", "# AGENTS.md instructions",

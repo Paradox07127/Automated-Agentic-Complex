@@ -1,5 +1,6 @@
 """Local ACP agents: the registry snapshot, what is installed here, an initialize-only probe and sign-in."""
 import asyncio
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -9,7 +10,7 @@ import tempfile
 
 from infra.platform import agent_cli_dirs
 from . import deepseek
-from .acp_runner import CLIENT_CAPABILITIES, AcpAgent, AcpError, RunnerFailure
+from .acp_runner import INITIALIZE, AcpAgent, AcpError, RunnerFailure
 from .transport import without_own_env
 
 REGISTRY = Path(__file__).resolve().with_name("acp_registry.json")
@@ -84,14 +85,14 @@ INSTALL_TIMEOUT = 300
 LOCKS = {
     # tools []: none of Claude Code's own tools; default mode runs its read-only ones without a permission request.
     "claude-acp": {"session_meta": {"claudeCode": {"options": {"settingSources": [], "tools": []}}}, "mode": "default"},
-    # OpenCode names MCP tools `<server>_<tool>`; acp_runner names Endfield's server `agentic_complex`.
+    # OpenCode names MCP tools `<server>_<tool>`; acp_runner names Agentic Complex's server `agentic_complex`.
     "opencode": {"env": {"OPENCODE_CONFIG_CONTENT": json.dumps({"permission": {"*": "deny", "agentic_complex_*": "allow"}})}},
 }
 
 
 def launch(agent, native_tools):
     """(command, env, session_meta, mode) of an agent row: with native_tools the agent's own tools and the user's own
-    configuration, else only Endfield's tools (ACP permission denial + disabled fs/terminal + isolated temp workspace,
+    configuration, else only Agentic Complex's tools (ACP permission denial + disabled fs/terminal + isolated temp workspace,
     plus vendor LOCKS hardening when present)."""
     env = {**(profile_env() if agent["id"] == "claude-acp" else {}), **agent.get("env", {})}
     if native_tools:
@@ -202,25 +203,32 @@ def install(agent_id, paths=None, timeout=INSTALL_TIMEOUT):
             "output_tail": output.decode("utf-8", "replace")[-4000:]}
 
 
-async def _probe(command, env, timeout):
+@contextlib.asynccontextmanager
+async def initialized_agent(command, env, timeout, prefix):
+    """(agent, its initialize reply): `command` started with acp_child_env(env) in a new temporary directory named with
+    prefix, which the block ends with the agent. The agent's own requests are refused."""
     async def no_requests(_method, _params):
         return None
 
-    with tempfile.TemporaryDirectory(prefix="efacp-probe-", ignore_cleanup_errors=True) as cwd:
+    with tempfile.TemporaryDirectory(prefix=prefix, ignore_cleanup_errors=True) as cwd:
         agent = AcpAgent(command, acp_child_env(env), cwd, no_requests, lambda *_: None, lambda _code: None)
         try:
             await agent.start()
-            init = await agent.request("initialize", {"protocolVersion": 1, "clientCapabilities": CLIENT_CAPABILITIES,
-                "clientInfo": {"name": "endfield_personal_agent", "version": "1"}}, timeout=timeout)
+            yield agent, await agent.request("initialize", INITIALIZE, timeout=timeout)
+        finally:
+            await agent.disconnect()
+
+
+async def _probe(command, env, timeout):
+    try:
+        async with initialized_agent(command, env, timeout, ".agentic-complex-acp-probe-") as (_, init):
             ok = init.get("protocolVersion") == 1
             return {"ok": ok, "agent_info": init.get("agentInfo"), "auth_methods": init.get("authMethods", []),
                     "capabilities": init.get("agentCapabilities"),
                     "error": None if ok else "acp_protocol_version_unsupported"}
-        except (RunnerFailure, AcpError) as error:
-            code = str(error) if isinstance(error, RunnerFailure) else "acp_request_rejected"
-            return {"ok": False, "agent_info": None, "auth_methods": [], "capabilities": None, "error": code}
-        finally:
-            await agent.disconnect()
+    except (RunnerFailure, AcpError) as error:
+        code = str(error) if isinstance(error, RunnerFailure) else "acp_request_rejected"
+        return {"ok": False, "agent_info": None, "auth_methods": [], "capabilities": None, "error": code}
 
 
 def probe(command, env=None, timeout=10):
@@ -231,15 +239,8 @@ def probe(command, env=None, timeout=10):
 async def _auth_call(command, env, method, params, timeout, cancel):
     """Initialize, then send `method` (authenticate or logout): None when done, else why not: the agent's own message,
     or "" when it cannot do it, gives no message or `cancel` is set first."""
-    async def no_requests(_method, _params):
-        return None
-
-    with tempfile.TemporaryDirectory(prefix="efacp-auth-", ignore_cleanup_errors=True) as cwd:
-        agent = AcpAgent(command, acp_child_env(env), cwd, no_requests, lambda *_: None, lambda _code: None)
-        try:
-            await agent.start()
-            init = await agent.request("initialize", {"protocolVersion": 1, "clientCapabilities": CLIENT_CAPABILITIES,
-                "clientInfo": {"name": "endfield_personal_agent", "version": "1"}}, timeout=10)
+    try:
+        async with initialized_agent(command, env, 10, ".agentic-complex-acp-auth-") as (agent, init):
             if method == "logout" and "logout" not in ((init.get("agentCapabilities") or {}).get("auth") or {}):
                 return ""
             call = asyncio.ensure_future(agent.request(method, params, timeout=timeout))
@@ -250,12 +251,10 @@ async def _auth_call(command, env, method, params, timeout, cancel):
                     return ""
             call.result()
             return None
-        except RunnerFailure:
-            return ""
-        except AcpError as error:
-            return str(error)
-        finally:
-            await agent.disconnect()
+    except RunnerFailure:
+        return ""
+    except AcpError as error:
+        return str(error)
 
 
 def authenticate(command, env, method_id, timeout, cancel):
@@ -271,4 +270,4 @@ def logout(command, env):
 
 def deepseek_signed_in(command, timeout=20):
     """Whether dsh `command` (DSH_ACCOUNT_PATCH applied) has a DeepSeek account signed in."""
-    return deepseek.signed_in(command, AcpAgent, acp_child_env(), timeout=timeout)
+    return deepseek.signed_in(command, timeout=timeout)

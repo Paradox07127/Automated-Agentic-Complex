@@ -227,7 +227,7 @@ class PiSDKTests(unittest.TestCase):
         def handler(*_):
             return {'content': [{'type': 'image', 'data': 'aW1hZ2UtZml4dHVyZQ==', 'mimeType': 'image/png'}]}
         session = self.session(model, definitions, handler, supports_images=True)
-        self.assertIn('image', session.probe()['modalities'])
+        self.assertIn('image', session._ensure('You are a personal assistant.')['modalities'])
         result = self.run_session(session)
         self.assertTrue(result[-1]['success'], result)
         self.assertIn('data:image/png;base64,aW1hZ2UtZml4dHVyZQ==', json.dumps(model.requests[1]))
@@ -320,7 +320,7 @@ class PiSDKTests(unittest.TestCase):
         model = self.model([{'name': 'write', 'args': {'path': 'plan.md', 'content': 'draft'}}, 'Not allowed.'])
         asked = []
         session, workspace = self.workspace_session(model, permission=lambda request: asked.append(request))
-        self.assertIs(session.probe()['tool_approval'], True)
+        self.assertIs(session._ensure('You are a personal assistant.')['tool_approval'], True)
         events = self.run_session(session)
         self.assertTrue(events[-1]['success'], events)
         self.assertFalse((workspace / 'plan.md').exists())
@@ -506,7 +506,7 @@ class PiSDKTests(unittest.TestCase):
             directory.mkdir(parents=True)
             (directory / 'auth.json').write_text(json.dumps({'anthropic': {'type': 'api_key', 'key': 'foreign-key'}}), encoding='utf-8')
         session = self.session(auth_source='existing_login', base_url=None, provider='anthropic', model='claude-haiku-5-5')
-        self.assertFalse(session.probe()['authenticated'])
+        self.assertFalse(session._ensure('You are a personal assistant.')['authenticated'])
         with self.assertRaisesRegex(ValueError, 'credentials_missing'): self.run_session(session)
 
     def test_each_query_uses_the_key_it_carries(self):

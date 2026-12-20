@@ -76,6 +76,7 @@ def _job_actor(path, runner):
 
 
 def runner_indexes(runner):
+    """The paths of the Codex thread indexes under runner."""
     runner = Path(runner).absolute()
     if runner.is_symlink() or not runner.is_dir(): return []
     # isolated-state-v1/sqlite is the runner's Codex sqlite_home (codex_runner.policy_settings).
@@ -101,8 +102,7 @@ def runner_indexes(runner):
                 try:
                     fields = {row[1] for row in db.execute('PRAGMA table_info(threads)')}
                     if not {'id', 'rollout_path', 'cwd', 'source'} <= fields: continue
-                    count = db.execute('SELECT COUNT(*) FROM threads').fetchone()[0]
-                    result.append({'path': str(path), 'thread_rows': count, 'bytes': path.stat().st_size})
+                    result.append(path)
                 # Not known to be Codex's index, so it stays; startup goes on without it.
                 except sqlite3.DatabaseError: continue
                 finally: db.close()
@@ -131,45 +131,25 @@ def purge_idle_runner_actors(runner, *, stopped=lambda: False):
             finally: release_runner_actor(lease)
 
 
-def purge_runner_indexes(runner, *, apply=False, remove_idle=True):
+def purge_runner_indexes(runner):
     runner = Path(runner).absolute()
     # Accept only the product's runner location, never an arbitrary native home.
     if runner.parts[-2:] != OWNED_RUNNER:
         raise ValueError('unowned_native_cache_root')
-    if apply and remove_idle: purge_idle_runner_actors(runner)
-    items = runner_indexes(runner)
-    if apply:
-        for item in items:
-            path = Path(item['path'])
-            lease = None
-            try:
-                actor = _job_actor(path, runner)
-                if actor is not None:
-                    try: lease = lock_runner_actor(actor)
-                    except (BlockingIOError, FileNotFoundError): continue
-                    if lease is None: continue
-                if not _inside(path, runner) or path.stat().st_nlink != 1: raise ValueError('native_cache_changed')
-                # Unlink the disposable vendor index, including WAL; no export.
-                for suffix in ('', '-wal', '-shm'):
-                    candidate = path.with_name(path.name + suffix)
-                    if candidate.is_symlink(): raise ValueError('native_cache_changed')
-                    if candidate.exists():
-                        if candidate.stat().st_nlink != 1: raise ValueError('native_cache_changed')
-                        candidate.unlink()
-            finally: release_runner_actor(lease)
-    return {'applied': apply, 'databases': len(items), 'thread_rows': sum(i['thread_rows'] for i in items), 'items': items}
-
-
-def main():
-    import argparse
-    import json
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--runner', type=Path, action='append', required=True,
-                        help='An owned character-agent/runner directory; stop its runtime before applying')
-    parser.add_argument('--apply', action='store_true', help='Delete disposable indexes; default is inventory only')
-    args = parser.parse_args()
-    print(json.dumps([purge_runner_indexes(root, apply=args.apply) for root in args.runner], indent=2))
-
-
-if __name__ == '__main__':
-    main()
+    for path in runner_indexes(runner):
+        lease = None
+        try:
+            actor = _job_actor(path, runner)
+            if actor is not None:
+                try: lease = lock_runner_actor(actor)
+                except (BlockingIOError, FileNotFoundError): continue
+                if lease is None: continue
+            if not _inside(path, runner) or path.stat().st_nlink != 1: raise ValueError('native_cache_changed')
+            # Unlink the disposable vendor index, including WAL; no export.
+            for suffix in ('', '-wal', '-shm'):
+                candidate = path.with_name(path.name + suffix)
+                if candidate.is_symlink(): raise ValueError('native_cache_changed')
+                if candidate.exists():
+                    if candidate.stat().st_nlink != 1: raise ValueError('native_cache_changed')
+                    candidate.unlink()
+        finally: release_runner_actor(lease)

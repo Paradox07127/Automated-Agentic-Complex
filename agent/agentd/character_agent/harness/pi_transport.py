@@ -1,4 +1,4 @@
-"""Pi's Node SDK behind Endfield's existing private stream/tool IPC contract."""
+"""Pi's Node SDK behind Agentic Complex's existing private stream/tool IPC contract."""
 import json
 from pathlib import Path
 import queue
@@ -70,11 +70,14 @@ def list_models(node, runtime_dir, state_dir, provider, timeout=30.0):
 class ManagedPiSession(ManagedRunnerSession):
     """Pi's Node runner over the shared runner IPC."""
     UNAVAILABLE = "pi_runtime_unavailable"
+    # It loads Pi's SDK meanwhile; the first query's init, which needs that query's system prompt and tools, only
+    # builds the session.
+    PREWARM_FRAME = False
+    RUNNER = RUNNER
 
     def __init__(self, config: PiConfig, tool_definitions=None, tool_handler=None, permission_handler=None, *,
                  runner_path=None, credential=None, on_ready=None, service_ready=None):
-        super().__init__(config, tool_definitions, tool_handler, permission_handler,
-                         runner_path=runner_path or RUNNER)
+        super().__init__(config, tool_definitions, tool_handler, permission_handler, runner_path=runner_path)
         # () -> the connection's current key, sent with every query.
         self.credential = credential
         # The key the last query carried: the provider may echo it in its error text.
@@ -84,21 +87,6 @@ class ManagedPiSession(ManagedRunnerSession):
         # (cancelled=, timeout=) -> whether the compatible API can take a query, asked before each one (it may start
         # the API).
         self.service_ready = service_ready
-
-    def prewarm(self):
-        """Start the runner without its init: it loads Pi's SDK meanwhile, and the first query's init (which needs that
-        query's system prompt and tools) only builds the session. A runner already running, or a run, is warm already."""
-        if not self._stream_lock.acquire(blocking=False):
-            return
-        try:
-            self.config.validate(require_key=False)
-            with self._state_lock:
-                if self._proc is not None and self._proc.poll() is None:
-                    return
-            self.close()
-            self._spawn(None)
-        finally:
-            self._stream_lock.release()
 
     def _queue(self, event, events, proc):
         # The provider's error text is classified here and goes on as the failure's detail, without credentials.

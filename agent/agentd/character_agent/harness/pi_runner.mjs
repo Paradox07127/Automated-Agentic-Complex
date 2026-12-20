@@ -1,4 +1,4 @@
-// Endfield private IPC adapter for a capability-checked Pi SDK. No second agent loop.
+// Agentic Complex private IPC adapter for a capability-checked Pi SDK. No second agent loop.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -84,8 +84,7 @@ function toolResult(message) {
 async function callTool(name, toolCallId, args, signal) {
   const run = active;
   if (!run || run.cancelled || run.limit || signal?.aborted) throw new Error("run_cancelled");
-  if (!acceptsImages && (name === "observation_image" || name === "screenshot" ||
-      (name === "desktop_observe" && args?.include_image))) {
+  if (!acceptsImages && (name === "observation_image" || (name === "desktop_observe" && args?.include_image))) {
     return { content: [{ type: "text", text: JSON.stringify({ error: { code: "model_images_unavailable",
       message: "This model accepts text only. Use the control tree without images if available." } }) }],
       isError: true };
@@ -104,26 +103,6 @@ async function callTool(name, toolCallId, args, signal) {
     signal?.addEventListener("abort", cancel, { once: true });
     emit("tool_request", { run_id: run.id, tool_call_id: toolCallId, name, args });
   });
-}
-// The approval store refuses a card over 40000 characters; this leaves room for the rest of the card.
-const PREVIEW_CHARS = 30000;
-const KEY_FIELDS = new Set(["path", "command"]);
-function cut(text, room) {
-  let part = text.slice(0, Math.max(room, 0));
-  while (part && JSON.stringify(part).length > room) part = part.slice(0, Math.floor(part.length * room / JSON.stringify(part).length) - 1);
-  return /[\ud800-\udbff]$/.test(part) ? part.slice(0, -1) : part;
-}
-// The tool input as the card shows it: paths and the command first and whole where they fit, the rest cut to what is left.
-function previewInput(input) {
-  if (JSON.stringify(input).length <= PREVIEW_CHARS) return input;
-  const out = { truncated: true };
-  const keys = Object.keys(input).sort((a, b) => KEY_FIELDS.has(b) - KEY_FIELDS.has(a));
-  for (const key of keys) {
-    const room = PREVIEW_CHARS - JSON.stringify(out).length - JSON.stringify(key).length - 2;
-    const value = input[key], json = JSON.stringify(value) ?? "null";
-    out[key] = json.length <= room ? value : cut(typeof value === "string" ? value : json, room);
-  }
-  return out;
 }
 function resolveToolPath(rawPath, cwd) {
   let target = typeof rawPath === "string" && rawPath.length > 0 ? rawPath : ".";
@@ -237,7 +216,7 @@ async function approve(event, cwd) {
   const frame = { run_id: run.id, request_id: requestId, title: (subject ? `${event.toolName}: ${subject}` : event.toolName).slice(0, 500),
     kind,
     // An MCP server's path argument is the server's own; only Pi's tools resolve it in the Workspace.
-    locations: !mcp && typeof input.path === "string" ? [resolveToolPath(input.path, cwd)] : null, raw_input: previewInput(input),
+    locations: !mcp && typeof input.path === "string" ? [resolveToolPath(input.path, cwd)] : null, raw_input: input,
     options: PERMISSION_OPTIONS };
   const option = await new Promise(resolve => {
     const timer = setTimeout(() => finish(null), config.permission_timeout * 1000);
@@ -300,11 +279,9 @@ async function builtinTools(sdk, packageDir) {
     try { shell.powershell = sdk.getPowerShellConfig().shell; } catch { unavailable.powershell = "powershell_not_found"; }
   }
   // With PI_OFFLINE Pi does not download rg and fd; grep and find fail without them.
-  let toolPath = () => null;
-  try { ({ getToolPath: toolPath } = await import(pathToFileURL(path.join(packageDir, "dist/tools-manager.js")).href)); } catch {}
-  const found = name => { try { return !!toolPath(name); } catch { return false; } };
-  if (!found("rg")) unavailable.grep = "rg_not_found";
-  if (!found("fd")) unavailable.find = "fd_not_found";
+  const { getToolPath } = await import(pathToFileURL(path.join(packageDir, "dist/tools-manager.js")).href);
+  if (!getToolPath("rg")) unavailable.grep = "rg_not_found";
+  if (!getToolPath("fd")) unavailable.find = "fd_not_found";
   const names = ["read", "bash", "powershell", "edit", "write", "grep", "find", "ls"]
     .filter(name => !(name in unavailable) && (name !== "powershell" || shell.powershell));
   return { names, shell, unavailable };
@@ -316,15 +293,9 @@ async function loadSdk(runtimeDir) {
   const packageDir = path.join(runtimeDir, "node_modules/@earendil-works/pi-coding-agent");
   const pkg = JSON.parse(fs.readFileSync(path.join(packageDir, "package.json"), "utf8"));
   const sdk = await import(pathToFileURL(path.join(packageDir, "dist/index.js")).href);
-  const required = [sdk.ModelRuntime?.create, sdk.SettingsManager?.inMemory,
-    sdk.SessionManager?.inMemory, sdk.createAgentSession, sdk.createExtensionRuntime];
-  if (required.some(value => typeof value !== "function")) throw new Error("sdk_policy_capability_missing");
   // The pinned SDK does not export AuthStorage from its root entry.
-  let AuthStorage;
-  try { ({ AuthStorage } = await import(pathToFileURL(path.join(packageDir, "dist/auth-storage.js")).href)); }
-  catch { throw new Error("sdk_policy_capability_missing"); }
-  if (typeof AuthStorage?.inMemory !== "function") throw new Error("sdk_policy_capability_missing");
-  // Only the key Endfield sends; never Pi's own login file.
+  const { AuthStorage } = await import(pathToFileURL(path.join(packageDir, "dist/auth-storage.js")).href);
+  // Only the key Agentic Complex sends; never Pi's own login file.
   const credentials = AuthStorage.inMemory();
   const runtime = await sdk.ModelRuntime.create({ credentials, modelsPath: null,
     allowModelNetwork: false, refreshOnCreate: false });
@@ -339,9 +310,8 @@ const PRUNED_APIS = new Set(["bedrock-converse-stream", "google-generative-ai", 
 async function listModels(message) {
   const { runtime, packageDir } = await loadSdk(message.runtime_dir);
   const ai = await import(pathToFileURL(path.join(packageDir, "dist/pi-ai.js")).href);
-  if (typeof ai.getSupportedThinkingLevels !== "function") throw new Error("sdk_policy_capability_missing");
   const runnable = id => runtime.getModels(id).filter(model => !PRUNED_APIS.has(model.api));
-  // An API key is the only credential Endfield keeps for a catalog provider.
+  // An API key is the only credential Agentic Complex keeps for a catalog provider.
   const providers = runtime.getProviders().filter(provider => provider.auth?.apiKey && runnable(provider.id).length)
     .map(provider => ({ id: provider.id, name: provider.name || provider.id }));
   const models = message.provider ? runnable(message.provider).map(model => ({ id: model.id, name: model.name || model.id,
@@ -356,7 +326,7 @@ async function init(message) {
   const { sdk, pkg, credentials, runtime, packageDir } =
     await (preload?.dir === config.runtime_dir ? preload.sdk : loadSdk(config.runtime_dir));
   modelRuntime = runtime;
-  const key = config.auth_source === "none" ? "endfield-loopback" : config.api_key;
+  const key = config.auth_source === "none" ? "agentic-complex-loopback" : config.api_key;
   const trim = url => String(url || "").replace(/\/+$/, "");
   // A model in Pi's catalog keeps its metadata; another address only reroutes it.
   const catalog = modelRuntime.getModels(config.provider).length > 0;
@@ -401,9 +371,9 @@ async function init(message) {
     sourceInfo: sdk.createSyntheticSourceInfo(`<inline:${name}>`, { source: "local" }),
     handlers: new Map(handlers), tools: new Map(), messageRenderers: new Map(),
     entryRenderers: new Map(), commands: new Map(), flags: new Map(), shortcuts: new Map() });
-  const own = [...(approval ? [inline("endfield-approval", [["tool_call", [event => approve(event, cwd)]]])] : []),
-    inline("endfield-request", [["context_with_system", [modelRequest]]]),
-    inline("endfield-grep-redact", [["tool_result", [event => redactGrepResult(event, cwd)]]])];
+  const own = [...(approval ? [inline("agentic-complex-approval", [["tool_call", [event => approve(event, cwd)]]])] : []),
+    inline("agentic-complex-request", [["context_with_system", [modelRequest]]]),
+    inline("agentic-complex-grep-redact", [["tool_result", [event => redactGrepResult(event, cwd)]]])];
   // With Pi's own tools, Pi's own MCP servers and Skills from the user's Pi configuration (agentd names the paths).
   const extensionRuntime = sdk.createExtensionRuntime();
   let skills = [];
@@ -617,20 +587,21 @@ async function command(message) {
     default: throw new Error("invalid_command");
   }
 }
-let buffer = Buffer.alloc(0), chain = Promise.resolve();
+// The chunks of the frame still incomplete; each chunk is searched for its line end once and joined once.
+let chunks = [], size = 0, chain = Promise.resolve();
 process.stdin.on("data", data => {
-  buffer = Buffer.concat([buffer, data]);
-  let boundary;
-  while ((boundary = buffer.indexOf(10)) !== -1) {
-    const raw = buffer.subarray(0, boundary); buffer = buffer.subarray(boundary + 1);
+  let start = 0, boundary;
+  while ((boundary = data.indexOf(10, start)) !== -1) {
+    const raw = Buffer.concat([...chunks, data.subarray(start, boundary)]);
+    chunks = []; size = 0; start = boundary + 1;
     if (raw.length > MAX_FRAME) return void shutdown(2);
     chain = chain.then(() => command(JSON.parse(raw.toString("utf8")))).catch(error => {
-      const safe = new Set(["pi_node_version_mismatch", "sdk_policy_capability_missing",
-        "pi_model_unavailable", "tool_inventory_mismatch", "invalid_tool_inventory"]);
+      const safe = new Set(["pi_node_version_mismatch", "pi_model_unavailable", "tool_inventory_mismatch", "invalid_tool_inventory"]);
       fail(safe.has(error.message) ? error.message : "pi_runner_error");
     });
   }
-  if (buffer.length > MAX_FRAME) void shutdown(2);
+  if (start < data.length) { chunks.push(data.subarray(start)); size += data.length - start; }
+  if (size > MAX_FRAME) void shutdown(2);
 });
 process.stdin.on("end", () => void shutdown());
 process.stdin.on("error", () => void shutdown(2));

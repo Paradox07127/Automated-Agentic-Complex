@@ -3,12 +3,13 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import queue
 import sys
 import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness.cli_transports import AcpConfig, CodexConfig, ManagedAcpSession
@@ -189,7 +190,7 @@ class ManagedTransportTests(unittest.TestCase):
         session = self.session()
         with self.assertRaisesRegex(HarnessError, "Invalid harness response"):
             list(session.stream("bad-frame", system_prompt="persona"))
-        self.assertIsNone(session.pid)
+        self.assertIsNone(session._proc)
 
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_stale_run_events_do_not_reach_current_user(self):
@@ -206,7 +207,7 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "stream_idle_timeout")
         self.assertEqual(caught.exception.failure["code"], "timeout")
         self.assertTrue(caught.exception.failure["retryable"])
-        self.assertIsNone(session.pid)
+        self.assertIsNone(session._proc)
 
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_silent_stream_watchdog_waits_while_tool_or_permission_is_blocked(self):
@@ -233,7 +234,7 @@ class ManagedTransportTests(unittest.TestCase):
                     raise OSError("job assignment refused")
                 with patch("character_agent.harness.transport.track_group", refuse), \
                         self.assertRaisesRegex(HarnessError, code):
-                    session.probe("persona")
+                    session._ensure("persona")
                 self.assertIsNotNone(spawned[0].poll())
                 self.assertTrue(spawned[0].stdin.closed and spawned[0].stdout.closed)
                 self.assertIsNone(session._proc)
@@ -295,7 +296,7 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertNotIn("fixture-key", text)
         received = [r["frame"] for r in records if r["dir"] == "in"]
         self.assertEqual([f["type"] for f in received], [e["type"] for e in events])
-        self.assertEqual({(r["backend"], r["pid"]) for r in records}, {("Runner", self.sessions[0].pid)})
+        self.assertEqual({(r["backend"], r["pid"]) for r in records}, {("Runner", self.sessions[0]._proc.pid)})
 
     @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_frame_log_keeps_agent_env_and_model_errors_out_and_survives_a_lone_surrogate(self):
@@ -352,7 +353,7 @@ class ManagedTransportTests(unittest.TestCase):
         session = Racing(cfg, [], runner_path=self.runner)
         self.sessions.append(session)
         before = set(threading.enumerate())
-        session.probe("persona")
+        session._ensure("persona")
         [session.old_reader] = [t for t in threading.enumerate() if t not in before and t.name == "character-runner-reader"]
         session.respawn = lambda: session._spawn("persona")
         session.close()
@@ -361,6 +362,22 @@ class ManagedTransportTests(unittest.TestCase):
             # The reader never looked at the session's queue.
             session.respawn()
         self.assertEqual(list(session._events.queue), [])
+
+
+class PermissionPreviewTest(unittest.TestCase):
+    def test_a_large_tool_input_reaches_the_card_cut_with_its_path_whole(self):
+        session = ManagedRunnerSession(None, runner_path=".")
+        session._active = {"id": "run-1", "cancelled": False, "cancel_signal": None, "permission_handler": None}
+        proc, events = Mock(), queue.Queue()
+        proc.poll.return_value = None
+        raw = {"content": "中" * 50000, "file_path": "/work/a.txt"}
+        session._dispatch_permission(proc, 0, events, {"type": "permission_request", "run_id": "run-1",
+                                                       "request_id": "request-1", "raw_input": raw})
+        preview = events.get_nowait()["raw_input"]
+        self.assertLessEqual(len(json.dumps(preview, ensure_ascii=False)), 30000)
+        self.assertEqual((preview["truncated"], preview["file_path"]), (True, "/work/a.txt"))
+        self.assertTrue(preview["content"].startswith("中"))
+        self.assertEqual(len(raw["content"]), 50000)
 
 
 if __name__ == "__main__":

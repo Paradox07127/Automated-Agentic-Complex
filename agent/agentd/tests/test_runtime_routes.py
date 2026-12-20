@@ -245,7 +245,8 @@ class RuntimeDiscoveryTests(unittest.TestCase):
         self.c.settings.save({'backend':'codex','runtime_source':'local','executable':str(cli)})
         for cold in (True, False):
             with self.subTest(cold=cold):
-                service = self.c.discovery = DiscoveryService(candidates=[('codex','local_cli',cli)])
+                service = self.c.discovery = DiscoveryService()
+                service._local_candidates = lambda: [('codex','local_cli',cli)]
                 if not cold:
                     service._cached = {'runtimes':[{**row,'path':str(self.root/'other')}], 'scanned_at':time.time()}
                     service._identities = [None]

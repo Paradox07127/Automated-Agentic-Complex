@@ -3,19 +3,18 @@ import asyncio
 import json
 from pathlib import Path
 import subprocess
-import tempfile
 import time
 
 from fsutil import atomic_write_json
 from infra.platform import launch_desktop_app
 
-from .acp_runner import CLIENT_CAPABILITIES, AcpError, RunnerFailure
+from .acp_runner import AcpError, RunnerFailure
 
 AGENT_ID = "deepseek-harness"
 # The dsh that the DeepSeek desktop client ships, for when the CLI is not installed.
 SEARCH_DIR = "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin"
 # Turns off DeepSeek Harness's session-log upload; the locked patch also turns off its own tools, so its model sees
-# only Endfield's MCP tools. JSON, which dsh reads as YAML, because the app bundle ships only .py/.json/... files from agentd.
+# only Agentic Complex's MCP tools. JSON, which dsh reads as YAML, because the app bundle ships only .py/.json/... files from agentd.
 DSH_PATCH = Path(__file__).resolve().with_name("dsh-acp.patch.json")
 DSH_LOCKED_PATCH = Path(__file__).resolve().with_name("dsh-acp-locked.patch.json")
 # Moves dsh's ACP model route to the DeepSeek account that the DeepSeek desktop client signs in (shared ~/.dsh).
@@ -75,47 +74,36 @@ def local_kernel_row(local_agents, *, signed_in_fn):
     return {"backend": "acp", "acp_agent": AGENT_ID, "name": "DeepSeek Harness", "version": None, "state": state}
 
 
-async def _account_models(command, timeout, agent_cls, env):
-    async def no_requests(_method, _params):
-        return None
-
-    with tempfile.TemporaryDirectory(prefix="efacp-probe-", ignore_cleanup_errors=True) as cwd:
-        agent = agent_cls(command, env, cwd, no_requests, lambda *_: None, lambda _code: None)
-        try:
-            await agent.start()
-            await agent.request("initialize", {"protocolVersion": 1, "clientCapabilities": CLIENT_CAPABILITIES,
-                "clientInfo": {"name": "endfield_personal_agent", "version": "1"}}, timeout=timeout)
-            session = await agent.request("session/new", {"cwd": cwd, "mcpServers": []}, timeout=timeout)
+async def _account_models(command, timeout):
+    # acp_agents imports this module.
+    from .acp_agents import initialized_agent
+    try:
+        async with initialized_agent(command, None, timeout, ".agentic-complex-acp-probe-") as (agent, _):
+            session = await agent.request("session/new", {"cwd": agent.cwd, "mcpServers": []}, timeout=timeout)
             return [option["value"] for config in session.get("configOptions") or []
                     if isinstance(config, dict) and config.get("id") == "model"
                     for group in config.get("options") or []
                     if isinstance(group, dict) and group.get("group") == "deepseek-account"
                     for option in group.get("options") or [] if isinstance(option, dict)]
-        except (RunnerFailure, AcpError):
-            return []
-        finally:
-            await agent.disconnect()
+    except (RunnerFailure, AcpError):
+        return []
 
 
-def signed_in(command, agent_cls, env, timeout=20):
-    """Whether dsh `command` (DSH_ACCOUNT_PATCH applied), started as agent_cls with env, has a DeepSeek account signed
-    in. Signed out, the account route lists only the model the patch selects; signed in, the account's own models too."""
+def signed_in(command, timeout=20):
+    """Whether dsh `command` (DSH_ACCOUNT_PATCH applied) has a DeepSeek account signed in. Signed out, the account route
+    lists only the model the patch selects; signed in, the account's own models too."""
     selected = json.dumps(["deepseek-account", json.loads(DSH_ACCOUNT_PATCH.read_text(encoding="utf-8"))[0]["config"]["model"]],
                           separators=(",", ":"))
-    return any(value != selected for value in asyncio.run(_account_models(list(command), timeout, agent_cls, env)))
-
-
-def open_desktop_client(login_failed_cls, *, run=subprocess.run):
-    """Launch the DeepSeek desktop client or raise login_failed_cls('deepseek_desktop_missing')."""
-    relpath = Path("Programs") / "DeepSeek Harness" / "DeepSeek Harness.exe"
-    if not launch_desktop_app("com.deepseek.dsh", relpath, run=run):
-        raise login_failed_cls("deepseek_desktop_missing")
+    return any(value != selected for value in asyncio.run(_account_models(list(command), timeout)))
 
 
 def wait_for_desktop_login(command, cancel, is_signed_in, login_failed_cls, *, poll_interval=DEEPSEEK_POLL, timeout=300,
                            run=subprocess.run):
-    """Open the DeepSeek desktop client and wait until `is_signed_in(command)` reports signed in."""
-    open_desktop_client(login_failed_cls, run=run)
+    """Open the DeepSeek desktop client, or raise login_failed_cls('deepseek_desktop_missing'), and wait until
+    `is_signed_in(command)` reports signed in."""
+    relpath = Path("Programs") / "DeepSeek Harness" / "DeepSeek Harness.exe"
+    if not launch_desktop_app("com.deepseek.dsh", relpath, run=run):
+        raise login_failed_cls("deepseek_desktop_missing")
     deadline = time.monotonic() + timeout
     while not is_signed_in(command):
         if cancel.wait(poll_interval) or time.monotonic() >= deadline:

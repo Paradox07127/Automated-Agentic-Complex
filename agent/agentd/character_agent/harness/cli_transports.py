@@ -42,17 +42,13 @@ class ClaudeConfig:
         return self
 
     def wire(self):
-        self.validate(require_key=False)
         return {"state_dir": str(Path(self.state_dir).resolve()), "model": self.model, "cli_path": self.cli_path,
                 "tool_timeout": self.tool_timeout, "effort": self.effort, "workspace_dir": self.workspace_dir,
                 "native_tools": self.native_tools, "web_access": self.web_access}
 
 
 class ManagedClaudeCodeSession(ManagedRunnerSession):
-    def __init__(self, config: ClaudeConfig, tool_definitions=None, tool_handler=None, permission_handler=None, *,
-                 runner_path=None):
-        super().__init__(config, tool_definitions, tool_handler, permission_handler,
-                         runner_path=runner_path or Path(__file__).with_name("claude_runner.py"))
+    RUNNER = Path(__file__).with_name("claude_runner.py")
 
 
 @dataclass(frozen=True)
@@ -93,7 +89,6 @@ class CodexConfig:
         return self
 
     def wire(self):
-        self.validate(require_key=False)
         return {"state_dir": str(Path(self.state_dir).resolve()), "model": self.model,
                 "api_key": self.api_key, "cli_path": self.cli_path, "tool_timeout": self.tool_timeout,
                 "base_url": self.base_url, "auth_mode": self.auth_mode,
@@ -104,11 +99,7 @@ class CodexConfig:
 class ManagedCodexSession(ManagedRunnerSession):
     # Native threads are ephemeral. Keep the runner warm across normal chat pauses; the next runner receives saved history.
     IDLE_SECONDS = 900
-
-    def __init__(self, config: CodexConfig, tool_definitions=None, tool_handler=None, permission_handler=None, *,
-                 runner_path=None):
-        super().__init__(config, tool_definitions, tool_handler, permission_handler,
-                         runner_path=runner_path or Path(__file__).with_name("codex_runner.py"))
+    RUNNER = Path(__file__).with_name("codex_runner.py")
 
 
 @dataclass(frozen=True)
@@ -143,7 +134,6 @@ class AcpConfig:
         return self
 
     def wire(self):
-        self.validate(require_key=False)
         # agentd's PATH plus the usual install directories; `#!/usr/bin/env node` agents need them.
         env = {"PATH": search_path(), **self.agent_env}
         return {"state_dir": str(Path(self.state_dir).resolve()), "agent_command": list(self.agent_command),
@@ -155,11 +145,11 @@ class AcpConfig:
 class ManagedAcpSession(ManagedRunnerSession):
     # The runner may spend 2 s on session/close and 1 s more waiting for the agent to exit.
     CLOSE_WAIT = 5
+    RUNNER = Path(__file__).with_name("acp_runner.py")
 
     def __init__(self, config: AcpConfig, tool_definitions=None, tool_handler=None, permission_handler=None, *,
                  runner_path=None, on_auth=None):
-        super().__init__(config, tool_definitions, tool_handler, permission_handler,
-                         runner_path=runner_path or Path(__file__).with_name("acp_runner.py"))
+        super().__init__(config, tool_definitions, tool_handler, permission_handler, runner_path=runner_path)
         # (bool) -> None: whether a session start got past the agent's authentication.
         self.on_auth = on_auth
 

@@ -19,7 +19,7 @@ LOG = logging.getLogger(__name__)
 
 def _probe(argv, backend, timeout, env=None):
     from character_agent.harness.transport import runner_environment
-    with tempfile.TemporaryDirectory(prefix='endfield-native-probe-', ignore_cleanup_errors=True) as directory:
+    with tempfile.TemporaryDirectory(prefix='.agentic-complex-native-probe-', ignore_cleanup_errors=True) as directory:
         root = Path(directory)
         protected_env = runner_environment(root, auth_mode='existing_login')
         if env:
@@ -97,14 +97,13 @@ def _parallel(fn, items, width):
 
 
 AUTH_KEYS = ("authenticated", "auth_mode", "auth_method", "auth_error")  # the fields native_status answers
+SCAN_SECONDS = 600  # how long a scan of unchanged executables holds
 
 
 class DiscoveryService:
-    """cache_seconds: how long a login state holds, since it can change outside; scan_seconds: how long a scan of
-    unchanged executables holds."""
-    def __init__(self, cache_seconds=30, *, scan_seconds=600, candidates=None, clock=time.time, path=None, on_change=None):
-        self.cache_seconds, self.scan_seconds, self.clock = cache_seconds, scan_seconds, clock
-        self.candidates = candidates
+    """cache_seconds: how long a login state holds, since it can change outside."""
+    def __init__(self, cache_seconds=30, *, path=None, on_change=None):
+        self.cache_seconds = cache_seconds
         self.path = path  # the last completed scan, kept across restarts
         self.on_change = on_change  # () after a probe run stored what it found
         self._lock = threading.Lock()  # guards the cache; held only for bookkeeping, never across probes
@@ -157,8 +156,6 @@ class DiscoveryService:
         return info
 
     def _local_candidates(self):
-        if self.candidates is not None:
-            return self.candidates
         home = Path.home()
         result = []
         native, managers = agent_cli_dirs()
@@ -204,10 +201,10 @@ class DiscoveryService:
 
     def _fresh(self, at, seconds):
         """Whether `at` is less than `seconds` ago; a wall clock set back before it expires it as well."""
-        return 0 <= self.clock() - at < seconds
+        return 0 <= time.time() - at < seconds
 
     def _stale(self):
-        return self._changed() or not self._fresh(self._cached["scanned_at"], self.scan_seconds)
+        return self._changed() or not self._fresh(self._cached["scanned_at"], SCAN_SECONDS)
 
     def _start_background(self, login=False):
         if self._background is None:
@@ -221,7 +218,7 @@ class DiscoveryService:
                 # A call that queued behind a scan finishing after it was made reuses that scan.
                 if self._cached is not None and (not refresh or self._scans != called and not self._changed()):
                     return copy.deepcopy(self._cached)
-            now = self.clock()
+            now = time.time()
             selected, seen = [], set()
             for backend, source, path in self._local_candidates():
                 path = Path(path)
@@ -265,7 +262,7 @@ class DiscoveryService:
                     if self._scans != called:
                         return
                     rows = self._cached["runtimes"]
-                now = self.clock()
+                now = time.time()
                 logins = _parallel(lambda row: native_status(row["path"], row["backend"]), rows, 4)
                 with self._lock:
                     if self._scans != called:
@@ -313,7 +310,7 @@ class DiscoveryService:
         found = self._inspect((backend, 'local_cli', candidate))
         with self._lock:
             if len(self._inspected) >= 32: self._inspected.clear()
-            self._inspected[key] = (identity,self.clock(),found)
+            self._inspected[key] = (identity,time.time(),found)
         self._changed_now()
         return copy.deepcopy(found)
 

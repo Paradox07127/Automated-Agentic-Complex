@@ -39,7 +39,7 @@ class PiConfig:
     api_key: str = field(default="", repr=False)
     node: str = field(default_factory=lambda: resolve_pi_runtime()[0])
     runtime_dir: str = field(default_factory=lambda: resolve_pi_runtime()[1])
-    # existing_login, like api_key: the key of the connection Endfield holds.
+    # existing_login, like api_key: the key of the connection Agentic Complex holds.
     auth_source: str = "api_key"
     base_url: str | None = None
     api: str | None = None
@@ -84,7 +84,6 @@ class PiConfig:
         return self
 
     def wire(self):
-        self.validate(require_key=False)
         return {"state_dir": str(Path(self.state_dir).resolve()), "runtime_dir": self.runtime_dir,
                 "provider": self.provider, "model": self.model, "api_key": self.api_key,
                 "auth_source": self.auth_source,

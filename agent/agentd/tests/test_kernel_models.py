@@ -74,7 +74,7 @@ class KernelCase(unittest.TestCase):
         state = self.root / "state"
         values = RuntimeSettings(state)
         values.save(settings)
-        return SimpleNamespace(state_dir=state, settings=values, server=SimpleNamespace(models=None),
+        return SimpleNamespace(state_dir=state, settings=values, server=SimpleNamespace(models=SimpleNamespace(snapshot=lambda: {"backends": {}})),
                                _selected_runtime=lambda config: {"entry_supported": True, "path": cli},
                                logins=SimpleNamespace(home=lambda backend: self.root / "login" / backend),
                                _credential=lambda config: "sk-fixture")
@@ -101,7 +101,7 @@ class CodexListingTest(KernelCase):
         server = self.logged()[-1]
         self.assertEqual((server["codex_home"], server["key"]),
                          (str((paths.runner(self.root / "state") / "codex" / "codex").resolve()), "sk-fixture"))
-        self.assertIn('model_provider="endfield_api"', server["argv"])
+        self.assertIn('model_provider="agentic_complex_api"', server["argv"])
 
 
 class KernelModelsRouteTest(unittest.TestCase):

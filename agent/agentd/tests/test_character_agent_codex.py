@@ -1,5 +1,6 @@
 """Real Codex CLI against synthetic local Responses; no account/model charges."""
 import asyncio
+from contextlib import closing
 import importlib.util
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -137,11 +138,11 @@ class CodexPolicyTests(unittest.TestCase):
         config.validate()
         policy = policy_settings(Path("/tmp/test-state"), Path("/tmp/catalog"), config.wire())
         self.assertNotIn("model_provider", policy)
-        self.assertNotIn("model_providers.endfield_api", policy)
+        self.assertNotIn("model_providers.agentic_complex_api", policy)
         self.assertFalse(policy["features"]["hooks"])
 
     def test_restricted_sessions_turn_off_each_user_mcp_server(self):
-        config = {"model": "m", "native_tools": False, "auth_mode": "existing_login"}
+        config = {"model": "m", "native_tools": False, "auth_mode": "existing_login", "web_access": "off"}
         self.assertEqual(policy_settings(Path("/tmp/s"), Path("/tmp/c"), config)["mcp_servers"], {})
         self.assertEqual(policy_settings(Path("/tmp/s"), Path("/tmp/c"), config, ["user.tools"])["mcp_servers"],
                          {"user.tools": {"enabled": False}})
@@ -191,7 +192,8 @@ class CodexNativeConfigTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(subject, "_command", command):
             await subject.initialize({"tools": [], "system_prompt": "Persona fixture.", "config": {
                 "state_dir": directory, "model": "gpt-6.1-sol", "cli_path": sys.executable,
-                "auth_mode": "existing_login", "workspace_dir": workspace, "native_tools": native_tools}})
+                "auth_mode": "existing_login", "workspace_dir": workspace, "native_tools": native_tools,
+                "web_access": "off"}})
         argv = server.call_args.args[0]
         keys = [argv[i + 1].split("=", 1)[0] for i, value in enumerate(argv) if value == "-c"]
         return keys, dict(requests)["thread/start"], ready[0], command.call_count
@@ -282,9 +284,9 @@ class CodexPrewarmTests(unittest.TestCase):
             child = session._proc
             self.assertIsNotNone(child)
             deadline = time.monotonic() + 5
-            while session.pid is not None and time.monotonic() < deadline:
+            while session._proc is not None and time.monotonic() < deadline:
                 time.sleep(.02)
-        self.assertIsNone(session.pid)
+        self.assertIsNone(session._proc)
         child.wait(timeout=5)
 
 
@@ -295,7 +297,8 @@ class CodexRunnerExitTests(unittest.TestCase):
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
             try:
                 proc.stdin.write((json.dumps({"v": 1, "type": "init", "system_prompt": "Fixture", "tools": [],
-                                              "config": {"state_dir": tmp, "model": "fixture"}}) + "\n").encode())
+                                              "config": {"state_dir": tmp, "model": "fixture",
+                                                         "auth_mode": "existing_login"}}) + "\n").encode())
                 proc.stdin.flush()
                 frame = json.loads(proc.stdout.readline())
                 code = proc.wait(10)
@@ -398,8 +401,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
                              runtime_source="local", base_url=fixture.url, effort='medium', **WORK)
         definitions = [{"name": "fixture_read", "description": "Read synthetic fixture",
                         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}}]
-        session = ManagedCodexSession(config, definitions, lambda *_: {"checked": True})
-        with session:
+        with closing(ManagedCodexSession(config, definitions, lambda *_: {"checked": True})) as session:
             events = list(session.stream("Use the fixture tool, then report its result.", system_prompt="Synthetic personal assistant."))
         return events
 
@@ -415,7 +417,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
                 def handler(name, args):
                     calls.append((name, args))
                     return {"checked": True}
-                with ManagedCodexSession(config, definitions, handler) as session:
+                with closing(ManagedCodexSession(config, definitions, handler)) as session:
                     frames = capture_frames(session)
                     events = list(session.stream("Use the fixture tool.", system_prompt="Synthetic personal assistant."))
                     capabilities = session.capabilities
@@ -466,8 +468,11 @@ class CodexLocalProtocolTests(unittest.TestCase):
                 with patch.dict(os.environ, {'CODEX_HOME': str(root / 'native-profile')}):
                     config = CodexConfig(root / 'state', 'default', cli_path=binary,
                                          runtime_source='local', auth_mode='existing_login', **WORK)
-                    with ManagedCodexSession(config) as session:
-                        ready = session.probe()
+                    session = ManagedCodexSession(config)
+                    try:
+                        ready = session._ensure("You are a personal assistant.")
+                    finally:
+                        session.close()
                 self.assertTrue(ready['model'])
                 self.assertFalse(marker.exists())
                 self.assertIn('POISON_NATIVE_INSTRUCTIONS', (root / 'native-profile/config.toml').read_text(encoding="utf-8"))
@@ -484,7 +489,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
                                      runtime_source='local', base_url=fixture.url, **WORK)
                 definitions = [{'name': 'fixture_read', 'description': 'Synthetic',
                                 'input_schema': {'type': 'object', 'properties': {}}}]
-                with ManagedCodexSession(config, definitions, handler) as session:
+                with closing(ManagedCodexSession(config, definitions, handler)) as session:
                     def consume():
                         try: events.extend(session.stream('Synthetic', system_prompt='Synthetic', cancelled=cancel))
                         except Exception as error: errors.append(error)
@@ -503,7 +508,7 @@ class CodexLocalProtocolTests(unittest.TestCase):
             with self.subTest(binary=binary), tempfile.TemporaryDirectory() as tmp:
                 session = ManagedCodexSession(CodexConfig(tmp, 'default', cli_path=binary, runtime_source='local', **WORK))
                 try:
-                    ready = session.probe()
+                    ready = session._ensure("You are a personal assistant.")
                     pid = ready['cli_pid']
                     session._proc.stdin.close()
                     session._proc.wait(timeout=4)

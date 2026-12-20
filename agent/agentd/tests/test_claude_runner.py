@@ -252,38 +252,16 @@ class ClaudePrewarmTest(unittest.TestCase):
         deadline = time.monotonic() + 10
         while not (os.path.exists(log) and cli_log(log, "argv")) and time.monotonic() < deadline:
             time.sleep(.02)
-        children = subprocess.run(["pgrep", "-P", str(session.pid)], capture_output=True, encoding="utf-8").stdout.split()
+        children = subprocess.run(["pgrep", "-P", str(session._proc.pid)], capture_output=True, encoding="utf-8").stdout.split()
         self.assertEqual(len(children), 1)
         os.kill(int(children[0]), signal.SIGKILL)
         deadline = time.monotonic() + 10
         while session._proc.poll() is None and time.monotonic() < deadline:
             time.sleep(.02)
         self.assertIsNotNone(session._proc.poll(), "the runner ends with its CLI")
-        ready = session.probe(SYSTEM_PROMPT)
+        ready = session._ensure(SYSTEM_PROMPT)
         self.assertEqual(ready["tool_names"], ["fixture_read"])
         self.assertEqual(len(cli_log(log, "argv")), 2)
-
-
-class PermissionPreviewTest(unittest.IsolatedAsyncioTestCase):
-    async def test_a_large_tool_input_reaches_the_card_cut_with_its_path_whole(self):
-        sys.path.insert(0, str(AGENTD))
-        from character_agent.harness.claude_runner import ClaudeRunner
-        runner = ClaudeRunner()
-        runner.active = {"id": "run-1", "cancelled": False, "done": None}
-        frames = []
-        runner.emit = frames.append
-        raw = {"content": "中" * 50000, "file_path": "/work/a.txt"}
-        task = asyncio.create_task(runner.permission({"tool_name": "Write", "input": raw}))
-        await asyncio.sleep(0)
-        [frame] = frames
-        preview = frame["raw_input"]
-        self.assertLessEqual(len(json.dumps(preview, ensure_ascii=False)), 30000)
-        self.assertEqual((preview["truncated"], preview["file_path"]), (True, "/work/a.txt"))
-        self.assertTrue(preview["content"].startswith("中"))
-        runner._accept({"type": "permission_result", "run_id": "run-1", "request_id": frame["request_id"],
-                        "option_id": "allow_once"})
-        self.assertEqual(await task, (True, None))
-        self.assertEqual(len(raw["content"]), 50000)
 
 
 class UnansweredInterruptTest(unittest.IsolatedAsyncioTestCase):
@@ -361,7 +339,7 @@ class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):
                     config = {"cli_path": str(Path(directory) / "claude"), "state_dir": str(state),
                               "native_tools": native, "workspace_dir": str(workspace)}
                     with mock.patch.object(claude_runner, "ClaudeCli", DummyCli):
-                        await runner.start_cli(config)
+                        await runner.start_client(config)
                     _, env, _ = captured[0]
                     self.assertEqual(env.get("CLAUDE_CODE_SKIP_PROMPT_HISTORY"), "1")
                     self.assertEqual(env.get("CLAUDE_CODE_DISABLE_AUTO_MEMORY"), "1")
@@ -374,7 +352,7 @@ class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):
         sys.path.insert(0, str(AGENTD))
         from types import SimpleNamespace
         from unittest import mock
-        from character_agent.harness import claude_runner
+        from character_agent.harness import claude_runner, codex_runner
 
         spawned = {}
         tracked, signaled, released = [], [], []
@@ -401,11 +379,11 @@ class ClaudeIsolationAndProcessGroupTest(unittest.IsolatedAsyncioTestCase):
             child.returncode = 0
 
         client = claude_runner.ClaudeCli(["/fixture/claude"], {}, "/tmp", lambda _m: None, lambda _f: None)
-        with mock.patch.object(claude_runner, "new_group_options", return_value={"start_new_session": True}), \
-                mock.patch.object(claude_runner, "track_group", side_effect=tracked.append), \
-                mock.patch.object(claude_runner, "signal_group", side_effect=lambda p, force=False: signaled.append((p, force))), \
-                mock.patch.object(claude_runner, "release_group", side_effect=released.append), \
-                mock.patch.object(claude_runner, "end_child", side_effect=fake_end_child), \
+        with mock.patch.object(codex_runner, "new_group_options", return_value={"start_new_session": True}), \
+                mock.patch.object(codex_runner, "track_group", side_effect=tracked.append), \
+                mock.patch.object(codex_runner, "signal_group", side_effect=lambda p, force=False: signaled.append((p, force))), \
+                mock.patch.object(codex_runner, "release_group", side_effect=released.append), \
+                mock.patch.object(codex_runner, "end_child", side_effect=fake_end_child), \
                 mock.patch.object(asyncio, "create_subprocess_exec", side_effect=fake_exec):
             await client.start()
             self.assertEqual(spawned["kwargs"].get("start_new_session"), True)

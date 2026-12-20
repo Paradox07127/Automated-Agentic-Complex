@@ -41,7 +41,6 @@ def prepared_fixture(directory, platform=HOST):
     (directory / 'node/LICENSE').write_text('synthetic node notice', encoding='utf-8')
     pi = directory / 'pi-runtime/node_modules/@earendil-works/pi-coding-agent'; pi.mkdir(parents=True)
     (pi / 'package.json').write_text(json.dumps({'name': '@earendil-works/pi-coding-agent', 'version': pi_version()}), encoding='utf-8')
-    (directory / 'pi-runtime/runtime-manifest.json').write_text('{}', encoding='utf-8')
     (directory / 'pi-runtime/THIRD-PARTY-LICENSES.txt').write_text('synthetic notices', encoding='utf-8')
     write_manifest(directory)
     return directory

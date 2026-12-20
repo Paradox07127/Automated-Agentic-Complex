@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
-from character_agent.harness.profile_cleanup import purge_runner_indexes, runner_indexes
+from character_agent.harness.profile_cleanup import purge_idle_runner_actors, purge_runner_indexes, runner_indexes
 from character_agent.harness.transport import join_reapers
 from character_agent.integration import CharacterAgentController
 from infra.platform import lock_file, open_private_file
@@ -43,23 +43,23 @@ class OwnedCleanupTests(unittest.TestCase):
         runner=self.root/'product/character-agent/runner'
         own=runner/'codex/isolated-state-v1/sqlite/state_5.sqlite';job=runner/'codex/jobs/embodied/isolated-state-v1/sqlite/state_5.sqlite'
         index(own,2);index(job,3);(job.parents[2]/'.session.lock').touch()
-        self.assertEqual(sorted(item['path'] for item in runner_indexes(runner)),sorted([str(own),str(job)]))
-        result=purge_runner_indexes(runner,apply=True);self.assertEqual((result['databases'],result['thread_rows']),(2,5))
+        self.assertEqual(sorted(runner_indexes(runner)),sorted([own,job]))
+        purge_runner_indexes(runner)
         self.assertFalse(own.exists());self.assertFalse(job.exists())
-        self.assertEqual(purge_runner_indexes(runner,apply=True)['databases'],0)
+        self.assertEqual(runner_indexes(runner),[])
     def test_native_root_arbitrary_files_and_links_cannot_be_cleanup_targets(self):
         original=self.root/'native/state_5.sqlite';index(original);before=sha(original)
-        with self.assertRaisesRegex(ValueError,'unowned'):purge_runner_indexes(original.parent,apply=True)
+        with self.assertRaisesRegex(ValueError,'unowned'):purge_runner_indexes(original.parent)
         runner=self.root/'product/character-agent/runner';directory=runner/'codex/isolated-state-v1/sqlite';directory.mkdir(parents=True)
         (directory/'state_5.sqlite').symlink_to(original)
-        self.assertEqual(purge_runner_indexes(runner,apply=True)['databases'],0)
+        self.assertEqual(runner_indexes(runner),[]);purge_runner_indexes(runner)
         (directory/'state_5.sqlite').unlink();os.link(original,directory/'state_5.sqlite')
-        with self.assertRaisesRegex(ValueError,'hardlink'):purge_runner_indexes(runner,apply=True)
+        with self.assertRaisesRegex(ValueError,'hardlink'):purge_runner_indexes(runner)
         self.assertEqual(sha(original),before)
     def test_wrong_schema_and_domain_databases_are_preserved(self):
         runner=self.root/'product/character-agent/runner';path=runner/'codex/isolated-state-v1/sqlite/state_9.sqlite';path.parent.mkdir(parents=True)
         db=sqlite3.connect(path);db.execute('CREATE TABLE facts(text TEXT)');db.close();before=sha(path)
-        self.assertEqual(purge_runner_indexes(runner,apply=True)['databases'],0);self.assertEqual(sha(path),before)
+        self.assertEqual(runner_indexes(runner),[]);purge_runner_indexes(runner);self.assertEqual(sha(path),before)
 
 
 class RunnerCleanupTests(unittest.TestCase):
@@ -104,7 +104,7 @@ class RunnerCleanupTests(unittest.TestCase):
         session = ManagedCodexSession(CodexConfig(actor, 'fixture-model', 'fixture-key', cli_path=str(self.root / 'codex'), **WORK),
                                       runner_path=self.script)
         self.sessions.append(session)
-        session.probe()
+        session._ensure('You are a personal assistant.')
         return session, actor
 
     def test_windows_job_actor_reaches_ready_without_inherited_descriptors(self):
@@ -135,7 +135,7 @@ class RunnerCleanupTests(unittest.TestCase):
                     stack.enter_context(patch(f'character_agent.harness.profile_cleanup.{name}', value))
             stack.enter_context(patch.object(subprocess, 'Popen', side_effect=launch))
             try:
-                self.assertEqual(session.probe()['type'], 'ready')
+                self.assertEqual(session._ensure('You are a personal assistant.')['type'], 'ready')
             finally:
                 session.close()
                 join_reapers()
@@ -161,8 +161,8 @@ class RunnerCleanupTests(unittest.TestCase):
                 self.stale(stale)
                 result = subprocess.run([sys.executable, '-B', '-I', '-c',
                     'import sys; sys.path.insert(0, sys.argv[1]); '
-                    'from character_agent.harness.profile_cleanup import purge_runner_indexes; '
-                    'purge_runner_indexes(sys.argv[2], apply=True)',
+                    'from character_agent.harness.profile_cleanup import purge_idle_runner_actors, purge_runner_indexes; '
+                    'purge_idle_runner_actors(sys.argv[2]); purge_runner_indexes(sys.argv[2])',
                     str(Path(__file__).resolve().parents[1]), str(self.runner)], capture_output=True, text=True, encoding='utf-8')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIsNone(active._proc.poll())
@@ -194,7 +194,8 @@ class RunnerCleanupTests(unittest.TestCase):
                         (actor / 'outside').unlink(missing_ok=True)
                         (actor / 'outside').symlink_to(outside, target_is_directory=True)
                         self.stale(actor)
-                        purge_runner_indexes(self.runner, apply=True)
+                        purge_idle_runner_actors(self.runner)
+                        purge_runner_indexes(self.runner)
                     self.assertEqual(canary.read_text(encoding='utf-8'), 'keep')
                     self.assertTrue(self.runner.is_dir())
                     self.assertFalse(actor.exists())
@@ -206,6 +207,7 @@ class RunnerCleanupTests(unittest.TestCase):
                         'jobs': actor.parent, 'actor': actor}[component]
                 link.parent.mkdir(parents=True, exist_ok=True)
                 link.symlink_to(outside, target_is_directory=True)
-                purge_runner_indexes(runner, apply=True)
+                purge_idle_runner_actors(runner)
+                purge_runner_indexes(runner)
                 self.assertTrue(link.is_symlink())
                 self.assertEqual(canary.read_text(encoding='utf-8'), 'keep')

@@ -10,6 +10,7 @@ import time
 import webbrowser
 
 from character_agent.harness import deepseek
+from character_agent.harness.codex_runner import CLIENT_INFO
 from character_agent.harness.discovery import _probe
 from character_agent.harness.transport import NATIVE_HOME_VAR, runner_environment
 from fsutil import atomic_write_json, read_json
@@ -165,7 +166,7 @@ class KernelLogin:
                 if "error" in message:
                     raise LoginFailed("login_rejected")
                 return message["result"]
-            call(1, "initialize", {"clientInfo": {"name": "endfield_personal_agent", "version": "1"}})
+            call(1, "initialize", {"clientInfo": CLIENT_INFO})
             proc.stdin.write(b'{"method": "initialized"}\n')
             started = call(2, "account/login/start", {"type": "chatgpt"})
             if not self.open_url(started["authUrl"]):

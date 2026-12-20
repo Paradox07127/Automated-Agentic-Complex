@@ -1,4 +1,4 @@
-"""Connect Endfield's personal services to interchangeable, private harness sessions."""
+"""Connect Agentic Complex's personal services to interchangeable, private harness sessions."""
 import copy
 from collections import deque
 from datetime import datetime
@@ -32,7 +32,7 @@ from character_agent import turn_context
 from character_agent.turn_context import STEER_NOTE, _egressed
 from character_agent.harness import deepseek
 from character_agent.harness.discovery import DiscoveryService
-from character_agent.harness.registry import DISCOVERED, HARNESSES, acp_agent, harness, native_web, pi_catalog
+from character_agent.harness.registry import DISCOVERED, HARNESSES, acp_agent, native_web, pi_catalog
 from character_agent.harness.transport import HarnessError
 from character_agent.services.workspace import READ_SUFFIXES, WorkspaceError, WorkspaceService, _is_env_file
 from infra import paths, plugins
@@ -115,7 +115,7 @@ class CharacterAgentController:
         # Remove vendor history indexes before any runtime can use them, but
         # do not let recursive disposal of idle actors block backend readiness.
         if plugins.on("harness_bridge"):
-            purge_runner_indexes(runner_root, apply=True, remove_idle=False)
+            purge_runner_indexes(runner_root)
             from character_agent.harness.codex_runner import discard_log_db
             discard_log_db(runner_root / 'codex')
         self.settings = RuntimeSettings(state_dir)
@@ -425,7 +425,7 @@ class CharacterAgentController:
                                            job['run_id'], cid, p['scope_id'], current, s.egress, job_id=job['job_id']),
                 on_first_token=lambda: s._step(trace, "model.first_token", span),
                 on_tool=lambda *event: s._trace_tool(trace, *event))
-            adapter = harness(runtime.backend)
+            adapter = HARNESSES.get(runtime.backend)
             s._step(trace, "model.finished", span, status="failed" if answer.error else "ok",
                     duration_ms=round((time.monotonic() - started) * 1000), attrs=finished_attrs(
                         answer, adapter.provider or config.get('provider') or 'unknown', runtime.backend + "_" + config["auth_source"]))
@@ -498,7 +498,7 @@ class CharacterAgentController:
         config = config or self.settings.snapshot()
         if self.credential_override:
             return self.credential_override()
-        h = harness(config["backend"])
+        h = HARNESSES.get(config["backend"])
         if h and h.provider is None and not config["provider"]:
             return self._pi_route(config)[1]
         provider = h.provider if h and h.provider else config["provider"]
@@ -602,7 +602,7 @@ class CharacterAgentController:
         config = self.settings.snapshot()
         available = self.available_backends(wait=wait)
         error, selected = self._readiness(config, available, pending, wait, self.settings.error)
-        h = harness(config["backend"])
+        h = HARNESSES.get(config["backend"])
         routes = {}
         for purpose in ROUTES:
             entry = config["routes"].get(purpose)
@@ -650,7 +650,7 @@ class CharacterAgentController:
         """(error, selected runtime) of a kernel config as /character/runtime reports them; error None is ready. A missing
         character is reported only once the kernel itself can run."""
         selected = None
-        h = harness(config["backend"])
+        h = HARNESSES.get(config["backend"])
         if h:
             entry = next(row for row in available if row["id"] == config["backend"])
             if not entry["available"]:
@@ -682,7 +682,7 @@ class CharacterAgentController:
                         self._pi_connection(config)
                     except ValueError as failure:
                         error = str(failure)
-                # pi's existing_login is the credential Endfield holds, not a native login. DeepSeek Harness's key: _acp_error.
+                # pi's existing_login is the credential Agentic Complex holds, not a native login. DeepSeek Harness's key: _acp_error.
                 if (config["auth_source"] == "api_key" and config["backend"] != "acp" or
                         h.provider is None and config["auth_source"] == "existing_login") and error is None:
                     try:
@@ -1245,7 +1245,7 @@ class CharacterAgentController:
                                        is_current=is_current)
 
     def _model(self, config):
-        h = harness(config["backend"])
+        h = HARNESSES.get(config["backend"])
         model = config["model"] or (h.default_model if h else "")
         if not model and h and h.provider is None and not config["provider"]:
             try:
@@ -1272,7 +1272,7 @@ class CharacterAgentController:
         if config["auth_source"] == "local_no_auth" and provider != "compatible":
             raise ValueError("local_no_auth_requires_compatible")
         if provider == "compatible":
-            # pi's existing_login is the credential Endfield holds.
+            # pi's existing_login is the credential Agentic Complex holds.
             auth = "api_key" if config["auth_source"] == "existing_login" else config["auth_source"]
             value = self._pi_connection({**config, "provider": "compatible", "auth_source": auth})
         elif provider in ("anthropic", "openai", "deepseek", "xai"):
@@ -1372,8 +1372,6 @@ class CharacterAgentController:
                 raise ValueError("shutting_down")
             runtime = self._ensure_runtime("chat")
             backend = self._runtime_config["backend"]
-        if not harness(backend).warm_start:
-            return
         # The tools a remembered typed turn on the main session runs with (_prepare's native).
         native = True
         self._turn.native_tools = native and own_tools_in_chat(backend)
@@ -1397,7 +1395,7 @@ class CharacterAgentController:
         start leaves the next side line to start its own."""
         config, character = RuntimeSettings.route(self.settings.snapshot(), 'chat'), self.server.character
         with self._lock:
-            if self._closing or self._side_spare is not None or not harness(config['backend']).warm_start:
+            if self._closing or self._side_spare is not None:
                 return
         runtime = self._line_runtime(config, 'side-' + uuid.uuid4().hex, {})
         # A side line runs without the harness's own tools (_prepare's native).
@@ -2102,7 +2100,7 @@ class CharacterAgentController:
             server._memory_changed(fact_id, deleted=deleted)
         for fact_id in memory_session.stored if memory_session else []:
             server.feed.publish('memory', {'action': 'added', 'fact_id': fact_id})
-        h = harness(runtime.backend)
+        h = HARNESSES.get(runtime.backend)
         provider = h.provider if h and h.provider else route_config.get('provider') or 'unknown'
         channel = runtime.backend + "_" + route_config["auth_source"]
         trace["model_route"] = {"provider": provider, "account_label": channel, "model": answer.model}

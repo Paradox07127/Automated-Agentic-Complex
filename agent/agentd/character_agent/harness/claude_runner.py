@@ -1,12 +1,12 @@
 """C8 runner for the local Claude Code CLI over its headless stream-json protocol.
 
-Endfield's tools reach `claude -p` through tool_bridge.py, a stdio MCP server the CLI
+Agentic Complex's tools reach `claude -p` through tool_bridge.py, a stdio MCP server the CLI
 launches itself, which calls back into this process over a private IPC endpoint guarded
 by a per-process token. With config native_tools the CLI keeps its own tools, the user's
 user-level settings and MCP servers, works in config workspace_dir, ignores project/local
 settings and auto-memory, keeps the character's system prompt authoritative, and asks the
 bridge's permission tool, which becomes a permission_request frame. Without it the CLI has
-no built-in tools, settings sources or MCP server but Endfield's, only the bridge's tools
+no built-in tools, settings sources or MCP server but Agentic Complex's, only the bridge's tools
 are allowed and nothing that would prompt for permission is asked.
 The CLI owns its login.
 """
@@ -17,21 +17,19 @@ import logging
 import os
 from pathlib import Path
 import secrets
-import shutil
 import sys
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from character_agent.harness.acp_runner import WEB_DISALLOWED, ask_user_prompt, mcp_result
-    from character_agent.harness.codex_runner import Runner, RunnerFailure, TOOL_NAME, end_child, preview_input
+    from character_agent.harness.acp_runner import WEB_DISALLOWED, BridgedRunner, ask_user_prompt, mcp_result
+    from character_agent.harness.codex_runner import RunnerFailure, StdioChild, run_main
     from character_agent.harness.tool_bridge import BridgeServer
-    from character_agent.harness.transport import MAX_FRAME, classify_failure, history_prompt
+    from character_agent.harness.transport import classify_failure, history_prompt
 else:
-    from .acp_runner import WEB_DISALLOWED, ask_user_prompt, mcp_result
-    from .codex_runner import Runner, RunnerFailure, TOOL_NAME, end_child, preview_input
+    from .acp_runner import WEB_DISALLOWED, BridgedRunner, ask_user_prompt, mcp_result
+    from .codex_runner import RunnerFailure, StdioChild, run_main
     from .tool_bridge import BridgeServer
-    from .transport import MAX_FRAME, classify_failure, history_prompt
-from infra.platform import new_group_options, release_group, signal_group, track_group
+    from .transport import classify_failure, history_prompt
 
 SERVER = "agentic_complex"
 TOOL_PREFIX = f"mcp__{SERVER}__"
@@ -39,7 +37,7 @@ MAX_SEEN_TOOL_IDS = 4096
 CLI_EXITED = "claude_cli_exited"
 CLI_ENV = {"CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
 ISOLATED_ENV = {"ENABLE_TOOL_SEARCH": "false"}
-PERMISSION_TOOL = "endfield_permission"
+PERMISSION_TOOL = "agentic_complex_permission"
 # --permission-prompt-tool is called with {tool_name, input, tool_use_id} and answers one text block of
 # {"behavior": "allow"} or {"behavior": "deny", "message": ...}.
 PERMISSION_SCHEMA = {"type": "object", "properties": {"tool_name": {"type": "string"}, "input": {"type": "object"},
@@ -50,7 +48,7 @@ USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache
 
 
 def cli_argv(cli, config):
-    """Without the system prompt and Endfield's MCP server: initialize and mcp_set_servers give those, so a CLI can
+    """Without the system prompt and Agentic Complex's MCP server: initialize and mcp_set_servers give those, so a CLI can
     start before its first init."""
     native = config.get("native_tools") is True
     argv = [cli, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
@@ -83,41 +81,13 @@ def tool_key(name, args):
     return name, json.dumps(args, sort_keys=True, ensure_ascii=False)
 
 
-class ClaudeCli:
+class ClaudeCli(StdioChild):
     """stream-json over the CLI's stdio, one JSON message per line each way; control requests carry a request_id."""
+    UNAVAILABLE, EXITED, INVALID, TOO_LARGE = "claude_cli_unavailable", CLI_EXITED, "claude_invalid_protocol", "claude_frame_too_large"
 
     def __init__(self, argv, env, cwd, on_message, on_exit):
-        self.argv, self.env, self.cwd = argv, env, cwd
-        self.on_message, self.on_exit = on_message, on_exit
-        self.proc = None
-        self.pending = {}
-        self.write_lock = asyncio.Lock()
-        self.next_id = 0
-        self.reader = None
-        self.closed = None
-
-    async def start(self):
-        try:
-            self.proc = await asyncio.create_subprocess_exec(*self.argv, cwd=self.cwd, env=self.env,
-                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-                limit=MAX_FRAME, **new_group_options())
-        except OSError:
-            raise RunnerFailure("claude_cli_unavailable") from None
-        track_group(self.proc)
-        self.reader = asyncio.create_task(self.read())
-
-    async def write(self, message):
-        if self.closed:
-            raise RunnerFailure(self.closed)
-        raw = json.dumps(message, ensure_ascii=False, allow_nan=False).encode() + b"\n"
-        if len(raw) > MAX_FRAME:
-            raise RunnerFailure("claude_frame_too_large")
-        async with self.write_lock:
-            try:
-                self.proc.stdin.write(raw)
-                await self.proc.stdin.drain()
-            except (BrokenPipeError, ConnectionResetError):
-                raise RunnerFailure(CLI_EXITED) from None
+        super().__init__(argv, env, cwd, on_exit)
+        self.on_message = on_message
 
     async def control(self, request, timeout=30):
         self.next_id += 1
@@ -132,39 +102,22 @@ class ClaudeCli:
         finally:
             self.pending.pop(request_id, None)
 
-    async def read(self):
-        failure = CLI_EXITED
-        try:
-            while True:
-                raw = await self.proc.stdout.readline()
-                if not raw:
-                    break
-                message = json.loads(raw)
-                if not isinstance(message, dict):
-                    raise ValueError("not an object")
-                kind = message.get("type")
-                if kind == "control_response":
-                    response = message.get("response") if isinstance(message.get("response"), dict) else {}
-                    future = self.pending.get(response.get("request_id"))
-                    if future is None or future.done():
-                        continue
-                    if response.get("subtype") == "success":
-                        future.set_result(response.get("response") if isinstance(response.get("response"), dict) else {})
-                    else:
-                        future.set_exception(RunnerFailure("claude_control_rejected"))
-                elif kind == "control_request":
-                    # Permission prompts are off and the runner registers no hook; anything the CLI asks is refused.
-                    asyncio.create_task(self.refuse(message.get("request_id")))
-                elif kind != "control_cancel_request":
-                    self.on_message(message)
-        except ValueError:
-            failure = "claude_invalid_protocol"
-        finally:
-            self.closed = failure
-            for future in self.pending.values():
-                if not future.done():
-                    future.set_exception(RunnerFailure(failure))
-            self.on_exit(failure)
+    def dispatch(self, message):
+        kind = message.get("type")
+        if kind == "control_response":
+            response = message.get("response") if isinstance(message.get("response"), dict) else {}
+            future = self.pending.get(response.get("request_id"))
+            if future is None or future.done():
+                return
+            if response.get("subtype") == "success":
+                future.set_result(response.get("response") if isinstance(response.get("response"), dict) else {})
+            else:
+                future.set_exception(RunnerFailure("claude_control_rejected"))
+        elif kind == "control_request":
+            # Permission prompts are off and the runner registers no hook; anything the CLI asks is refused.
+            asyncio.create_task(self.refuse(message.get("request_id")))
+        elif kind != "control_cancel_request":
+            self.on_message(message)
 
     async def refuse(self, request_id):
         try:
@@ -173,41 +126,19 @@ class ClaudeCli:
         except RunnerFailure:
             pass
 
-    def end_tree(self, force=False):
-        if not self.proc:
-            return
-        try:
-            signal_group(self.proc, force)
-        except (ProcessLookupError, PermissionError):
-            pass
-        if force:
-            release_group(self.proc)
 
-    async def disconnect(self):
-        if self.proc:
-            await end_child(self.proc, self.end_tree)
-            # What the CLI started, such as its MCP servers, may outlive it.
-            self.end_tree(force=True)
-        if self.reader and not self.reader.done():
-            self.reader.cancel()
-
-
-class ClaudeRunner(Runner):
+class ClaudeRunner(BridgedRunner):
     def __init__(self):
         super().__init__()
         self.session_id = None
         self.model = ""
-        self.tools = []
         self.inventory_verified = False
-        self.ready_sent = False
         # (tool name, canonical args) -> tool_use ids the CLI announced and has not yet called through the bridge.
         self.tool_ids = {}
         self.seen_tool_ids = OrderedDict()
         # Cancelled turns the CLI did not stop and has not yet sent the result of; their output belongs to no run.
         self.abandoned = 0
         self.total_cost_usd = 0.0
-        self.workspace = None
-        self.bridge = None
         self.native = False
 
     def capabilities(self):
@@ -215,22 +146,11 @@ class ClaudeRunner(Runner):
                 "system_prompt": "native", "usage": "usd", "event_scope": "session", "native_questions": False,
                 "steer": "native"}
 
-    async def prewarm(self, message):
+    async def start_client(self, config):
         """Start the CLI for this config; the init that follows gives it that init's system prompt and tools."""
-        if self.client is not None:
-            raise RunnerFailure("already_initialized")
-        await self.start_cli(message.get("config", {}))
-
-    async def start_cli(self, config):
         self.config = config
-        cli, state_dir = config.get("cli_path"), config.get("state_dir")
+        cli, state_dir = config["cli_path"], config["state_dir"]
         self.native = config.get("native_tools") is True
-        if not isinstance(cli, str) or not os.path.isabs(cli):
-            raise RunnerFailure("local_cli_path_required")
-        if not isinstance(state_dir, str) or not os.path.isabs(state_dir):
-            raise RunnerFailure("invalid_state_dir")
-        if self.native and (not isinstance(config.get("workspace_dir"), str) or not os.path.isabs(config["workspace_dir"])):
-            raise RunnerFailure("invalid_workspace_dir")
         if self.native:
             # The user's Workspace outlives this runner.
             cwd = Path(config["workspace_dir"]).resolve()
@@ -246,29 +166,17 @@ class ClaudeRunner(Runner):
         if self.bridge is not None:
             raise RunnerFailure("already_initialized")
         if self.client is None:
-            await self.start_cli(message.get("config", {}))
+            await self.start_client(message.get("config", {}))
         elif message.get("config", {}) != self.config:
             raise RunnerFailure("prewarm_config_mismatch")
         config = self.config
-        definitions = message.get("tools", [])
-        if not isinstance(definitions, list) or len(definitions) > 128:
-            raise RunnerFailure("invalid_tool_definitions")
-        for definition in definitions:
-            name = definition.get("name") if isinstance(definition, dict) else None
-            if not isinstance(name, str) or not TOOL_NAME.fullmatch(name) or name in self.allowed_names or \
-                    name == PERMISSION_TOOL:
-                raise RunnerFailure("invalid_tool_name")
-            schema = definition.get("input_schema", definition.get("inputSchema"))
-            if not isinstance(schema, dict) or schema.get("type") != "object":
-                raise RunnerFailure("invalid_tool_schema")
-            self.allowed_names.add(name)
-            self.tools.append({"name": name, "description": definition.get("description", name), "inputSchema": schema})
+        self.tools = self.parse_tools(message.get("tools", []), reserved=(PERMISSION_TOOL,))
         self.model = config.get("model") or ""
 
         bridged = self.tools + ([{"name": PERMISSION_TOOL, "description": "Ask the Agentic Complex user to approve a tool call",
                                   "inputSchema": PERMISSION_SCHEMA}] if self.native else [])
         self.bridge = BridgeServer(bridged, self.mcp_call)
-        await self.bridge.start("efclaude-")
+        await self.bridge.start(".agentic-complex-claude-")
         command, args = self.bridge.command()
         request = {"subtype": "initialize"}
         if message.get("system_prompt"):
@@ -319,7 +227,7 @@ class ClaudeRunner(Runner):
         option_id, reason = await self.permission_answer(run, {
             "title": (f"{tool}: {command}" if isinstance(command, str) else tool)[:500],  # the whole command is in raw_input
             "kind": None, "locations": [path] if isinstance(path, str) else None,
-            "raw_input": preview_input(raw) if isinstance(raw, dict) else None, "options": PERMISSION_OPTIONS})
+            "raw_input": raw if isinstance(raw, dict) else None, "options": PERMISSION_OPTIONS})
         return option_id == "allow_once" and not run["cancelled"] and self.active is run, \
             reason if isinstance(reason, str) else None
 
@@ -410,12 +318,6 @@ class ClaudeRunner(Runner):
             run["completed"].add(item_id)
             self.emit({"type": "item", "run_id": run["id"], "item_id": item_id, "kind": "assistant_text",
                        "phase": "final", "status": "completed"})
-
-    def _accept(self, message):
-        # The CLI heads its own tree, so a stop before ready ends it here; initialize() may be blocked on it.
-        if message.get("type") == "close" and not self.ready_sent and self.client and self.client.proc:
-            self.client.end_tree()
-        super()._accept(message)
 
     def cli_exited(self, code):
         if self.shutdown:
@@ -517,21 +419,6 @@ class ClaudeRunner(Runner):
             if task:
                 task.cancel()
 
-    async def main(self):
-        try:
-            await super().main()
-        finally:
-            if self.bridge:
-                self.bridge.close()
-            if self.workspace:
-                shutil.rmtree(self.workspace, ignore_errors=True)
-
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(ClaudeRunner().main())
-        sys.stdout.flush()
-    except (BrokenPipeError, KeyboardInterrupt):
-        pass
-    # The stdin reader thread may still block in readline; interpreter shutdown would abort on its lock.
-    os._exit(0)
+    run_main(ClaudeRunner())

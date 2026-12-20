@@ -13,11 +13,11 @@ RESET_CONFIRM = "delete all local data"  # POST /reset's body must be {"confirm"
 def _backends_read(agent, saved):
     """The 「AI 账号」 backends the character agent's kernels read: the saved provider, the main config's provider and
     the provider of each routed kernel; an ACP kernel may run dsh on the DeepSeek key."""
-    from character_agent.harness.registry import harness
+    from character_agent.harness.registry import HARNESSES
     config = agent.settings.snapshot()
     kernels = [config["backend"], *(entry["backend"] for entry in config["routes"].values() if entry)]
     return {saved["provider"], config["provider"]} | {
-        "deepseek" if h.provider == "acp" else h.provider for h in filter(None, map(harness, kernels))}
+        "deepseek" if h.provider == "acp" else h.provider for h in filter(None, map(HARNESSES.get, kernels))}
 
 
 class SettingsMixin:

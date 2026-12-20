@@ -111,7 +111,7 @@ class CodexLogTest(unittest.TestCase):
             self.assertLessEqual(set(body), A6)
 
     def test_own_runners(self):
-        for originator in ("agentd", "endfield_personal_agent"):
+        for originator in ("agentd", "agentic_complex_personal_agent"):
             with self.subTest(originator=originator):
                 log, _ = run([meta("paginated", originator=originator, source="vscode")])
                 self.assertTrue(log.own)

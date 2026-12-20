@@ -1,4 +1,4 @@
-"""Capability-checked Codex app-server adapter, with tools owned by Endfield.
+"""Capability-checked Codex app-server adapter, with tools owned by Agentic Complex.
 
 The stable Python SDK does not expose the dynamic-tool/async approval surface
 needed here. This small stdio adapter uses the official, experimental protocol.
@@ -19,13 +19,15 @@ if __package__ in (None, ""):
     # Insert the package parent, not this directory: personal HTTP helpers must
     # never shadow Python's standard-library http package.
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from character_agent.harness.transport import MAX_FRAME, PROTOCOL_VERSION, TOOL_TIMEOUT, classify_failure
+    from character_agent.harness.transport import MAX_FRAME, PROTOCOL_VERSION, classify_failure
 else:
-    from .transport import MAX_FRAME, PROTOCOL_VERSION, TOOL_TIMEOUT, classify_failure
-from infra.platform import on_stop_signals, stop_own_group
+    from .transport import MAX_FRAME, PROTOCOL_VERSION, classify_failure
+from infra.platform import new_group_options, on_stop_signals, release_group, signal_group, stop_own_group, track_group
 from tool_gateway.policy import POLICY
 
 TOOL_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
+# What every native client of this app initializes with; Codex records the name as a thread's originator.
+CLIENT_INFO = {"name": "agentic_complex_personal_agent", "version": "1"}
 
 
 class RunnerFailure(Exception):
@@ -42,43 +44,6 @@ def steer_refusal(error):
     if message.startswith(("no active turn", "expected active turn id")):
         return "no_active_run"
     return "steer_failed"
-
-
-def history_items(history):
-    """Earlier turns as Responses API messages, oldest first; the caller already applied its egress rules."""
-    return [{'type': 'message', 'role': message['role'], 'content': [
-                {'type': 'input_text' if message['role'] == 'user' else 'output_text', 'text': message['content']}]}
-            for turn in history or [] for message in turn]
-
-
-# The approval store refuses a card over 40000 characters; this leaves room for the rest of the card.
-PREVIEW_CHARS = 30000
-PREVIEW_KEYS = ("path", "file_path", "command", "cwd", "grantRoot")
-
-
-def _size(value):
-    return len(json.dumps(value, ensure_ascii=False))
-
-
-def _cut(text, room):
-    part = text[:max(room, 0)]
-    while part and _size(part) > room:
-        part = part[:max(len(part) * room // _size(part) - 1, 0)]
-    return part
-
-
-def preview_input(raw):
-    """A tool input as the approval card shows it: over PREVIEW_CHARS, {"truncated": True} with the PREVIEW_KEYS first and
-    whole where they fit, the rest cut to what is left. The call itself still runs with raw."""
-    if not isinstance(raw, dict) or _size(raw) <= PREVIEW_CHARS:
-        return raw
-    out = {"truncated": True}
-    for key in sorted(raw, key=lambda key: key not in PREVIEW_KEYS):
-        room = PREVIEW_CHARS - _size(out) - _size(key) - 4
-        value = raw[key]
-        out[key] = value if _size(value) <= room else _cut(value if isinstance(value, str)
-                                                            else json.dumps(value, ensure_ascii=False), room)
-    return out
 
 
 async def end_child(proc, stop):
@@ -98,6 +63,80 @@ async def end_child(proc, stop):
         while proc.returncode is None and loop.time() < deadline:
             await asyncio.sleep(.05)
     proc._transport.close()
+
+
+class StdioChild:
+    """A native client that heads its own process tree, one JSON message per line each way; the subclass names its
+    failure codes and dispatches each message it reads."""
+    UNAVAILABLE = EXITED = INVALID = TOO_LARGE = None
+
+    def __init__(self, argv, env, cwd, on_exit):
+        self.argv, self.env, self.cwd, self.on_exit = argv, env, cwd, on_exit
+        self.proc = None
+        self.pending = {}
+        self.write_lock = asyncio.Lock()
+        self.next_id = 0
+        self.reader = None
+        self.closed = None
+
+    async def start(self):
+        try:
+            self.proc = await asyncio.create_subprocess_exec(*self.argv, cwd=self.cwd, env=self.env,
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                limit=MAX_FRAME, **new_group_options())
+        except OSError:
+            raise RunnerFailure(self.UNAVAILABLE) from None
+        track_group(self.proc)
+        self.reader = asyncio.create_task(self.read())
+
+    async def write(self, message):
+        if self.closed:
+            raise RunnerFailure(self.closed)
+        raw = json.dumps(message, ensure_ascii=False, allow_nan=False).encode() + b"\n"
+        if len(raw) > MAX_FRAME:
+            raise RunnerFailure(self.TOO_LARGE)
+        async with self.write_lock:
+            try:
+                self.proc.stdin.write(raw)
+                await self.proc.stdin.drain()
+            except (BrokenPipeError, ConnectionResetError):
+                raise RunnerFailure(self.EXITED) from None
+
+    async def read(self):
+        failure = self.EXITED
+        try:
+            while True:
+                raw = await self.proc.stdout.readline()
+                if not raw:
+                    break
+                message = json.loads(raw)
+                if not isinstance(message, dict):
+                    raise ValueError("not an object")
+                self.dispatch(message)
+        except ValueError:
+            failure = self.INVALID
+        finally:
+            self.closed = failure
+            for future in self.pending.values():
+                if not future.done():
+                    future.set_exception(RunnerFailure(failure))
+            self.on_exit(failure)
+
+    def end_tree(self, force=False):
+        try:
+            signal_group(self.proc, force)
+        except (ProcessLookupError, PermissionError):
+            pass
+        if force:
+            release_group(self.proc)
+
+    async def disconnect(self):
+        if self.proc:
+            await end_child(self.proc, self.end_tree)
+            # What the child started, such as its MCP servers, may outlive it.
+            self.end_tree(force=True)
+        if self.reader and not self.reader.done():
+            self.reader.cancel()
 
 
 class Runner:
@@ -172,7 +211,7 @@ class Runner:
         try:
             self.emit({"type": "tool_request", "run_id": run["id"], "tool_call_id": call_id,
                        "name": name, "args": args, "item_id": item_id or call_id, "kind": kind, "status": "started"})
-            answer = await asyncio.wait_for(future, timeout=self.config.get("tool_timeout", TOOL_TIMEOUT))
+            answer = await asyncio.wait_for(future, timeout=self.config["tool_timeout"])
             if self.active is not run or run["cancelled"]:
                 return {"isError": True, "content": [{"type": "text", "text": "run_cancelled"}]}
             result = answer.get("result")
@@ -188,13 +227,10 @@ class Runner:
         finally:
             self.pending.pop(call_id, None)
 
-    async def ask_permission(self, run, card):
-        """Emit a permission_request frame of run with card's title, kind, locations, raw_input and options; the
-        option_id agentd answers, None on timeout or after release_permissions."""
-        return (await self.permission_answer(run, card))[0]
-
     async def permission_answer(self, run, card):
-        """ask_permission's (option_id, message): message is agentd's reason for a deny it decided without a card."""
+        """Emit a permission_request frame of run with card's title, kind, locations, raw_input and options; the
+        (option_id, message) agentd answers, (None, None) on timeout or after cancel_active. message is agentd's reason
+        for a deny it decided without a card."""
         request_id = secrets.token_hex(12)
         future = asyncio.get_running_loop().create_future()
         self.permissions[request_id] = (run["id"], future)
@@ -210,11 +246,6 @@ class Runner:
         finally:
             self.permissions.pop(request_id, None)
 
-    def release_permissions(self, run_id):
-        for pending_run, future in list(self.permissions.values()):
-            if pending_run == run_id and not future.done():
-                future.set_result((None, None))
-
     def cancel_active(self, run_id):
         """Marks run_id cancelled and ends its tool calls and permission cards; False when it is not the active run."""
         if not self.active or self.active["id"] != run_id:
@@ -223,7 +254,9 @@ class Runner:
         for pending_run, future in list(self.pending.values()):
             if pending_run == run_id and not future.done():
                 future.cancel()
-        self.release_permissions(run_id)
+        for pending_run, future in list(self.permissions.values()):
+            if pending_run == run_id and not future.done():
+                future.set_result((None, None))
         return True
 
     def steer_result(self, message, code=None):
@@ -231,9 +264,28 @@ class Runner:
         self.emit({"type": "steer_result", "run_id": message.get("run_id"), "steer_id": message.get("steer_id"),
                    "accepted": code is None, "code": code})
 
+    def parse_tools(self, definitions, reserved=()):
+        """init's tool definitions as {name, description, inputSchema}, their names added to allowed_names; none may
+        be named one of reserved."""
+        if not isinstance(definitions, list) or len(definitions) > 128:
+            raise RunnerFailure("invalid_tool_definitions")
+        tools = []
+        for definition in definitions:
+            name = definition.get("name") if isinstance(definition, dict) else None
+            if not isinstance(name, str) or not TOOL_NAME.fullmatch(name) or name in self.allowed_names or name in reserved:
+                raise RunnerFailure("invalid_tool_name")
+            schema = definition.get("input_schema", definition.get("inputSchema"))
+            if not isinstance(schema, dict) or schema.get("type") != "object":
+                raise RunnerFailure("invalid_tool_schema")
+            self.allowed_names.add(name)
+            tools.append({"name": name, "description": definition.get("description", name), "inputSchema": schema})
+        return tools
+
     async def prewarm(self, message):
-        """Start the native client ahead of the init; a runner that cannot refuses the frame."""
-        raise RunnerFailure("invalid_protocol")
+        """Start the native client for this config ahead of the init, which gives it that init's system prompt and tools."""
+        if self.client is not None:
+            raise RunnerFailure("already_initialized")
+        await self.start_client(message.get("config", {}))
 
     async def main(self):
         loop = asyncio.get_running_loop()
@@ -287,6 +339,17 @@ class Runner:
                 await self.client.disconnect()
 
 
+def run_main(runner):
+    """A runner script's entry: serve agentd until close, then exit at once."""
+    try:
+        asyncio.run(runner.main())
+        sys.stdout.flush()
+    except (BrokenPipeError, KeyboardInterrupt):
+        pass
+    # The stdin reader thread may still block in readline; interpreter shutdown would abort on its lock.
+    os._exit(0)
+
+
 DISABLED_FEATURES = ("shell_tool", "view_image", "apps", "plugins", "memories", "multi_agent",
                      "multi_agent_v2", "browser_use", "browser_use_external", "computer_use",
                      "request_permissions_tool", "code_mode", "code_mode_host", "shell_snapshot",
@@ -330,7 +393,7 @@ def policy_settings(root, catalog, config, mcp_names=()):
                     "analytics.enabled": False, "log_dir": str(root / "logs"),
                     "sqlite_home": str(root / "isolated-state-v1" / "sqlite"),
                     # web_access decides over the user's config; live searches the web now, not a cached index.
-                    "web_search": "disabled" if config.get("web_access", "off") == "off" else "live"}
+                    "web_search": "disabled" if config["web_access"] == "off" else "live"}
     else:
         settings = {
             "model": config["model"], "model_catalog_json": str(catalog), "web_search": "disabled",
@@ -343,15 +406,20 @@ def policy_settings(root, catalog, config, mcp_names=()):
             "features": {**{name: False for name in DISABLED_FEATURES}, "skip_host_skill_discovery": True},
             "mcp_servers": {name: {"enabled": False} for name in mcp_names},
         }
-    if config.get("auth_mode", "api_key") == "api_key":
-        settings.update({"model_provider": "endfield_api", "model_providers.endfield_api": {
-            "name": "Agentic Complex API", "base_url": config.get("base_url", "https://api.openai.com/v1"),
-            "wire_api": "responses", "env_key": "AAC_CODEX_API_KEY", "supports_websockets": False}})
+    if config["auth_mode"] == "api_key":
+        settings.update(api_provider_settings(config["base_url"]))
     if config["model"] == "default":
         settings.pop("model", None)
     if config.get('effort') is not None:
         settings['model_reasoning_effort'] = config['effort']
     return settings
+
+
+def api_provider_settings(base_url):
+    """The -c settings of the API-key provider at base_url, whose key app-server reads from AAC_CODEX_API_KEY."""
+    return {"model_provider": "agentic_complex_api", "model_providers.agentic_complex_api": {
+        "name": "Agentic Complex API", "base_url": base_url, "wire_api": "responses", "env_key": "AAC_CODEX_API_KEY",
+        "supports_websockets": False}}
 
 
 def discard_log_db(root):
@@ -403,8 +471,8 @@ async def preseed_backfill(cli, env, settings, home):
     try:
         await server.start()
         # app-server answers initialize only once its startup backfill has finished.
-        await server.request("initialize", {"clientInfo": {"name": "endfield_personal_agent", "version": "1"},
-                                            "capabilities": {"experimentalApi": True}}, timeout=PRESEED_TIMEOUT)
+        await server.request("initialize", {"clientInfo": CLIENT_INFO, "capabilities": {"experimentalApi": True}},
+                             timeout=PRESEED_TIMEOUT)
     except (OSError, RunnerFailure, asyncio.TimeoutError) as error:
         return str(error) or type(error).__name__
     finally:
@@ -536,7 +604,7 @@ class CodexRunner(Runner):
         self.turn_id = None
         self.model = None
         self.token_usage = {}
-        # What start_server found for self.config: the CLI's version (None when unknown), its -c settings and the
+        # What start_client found for self.config: the CLI's version (None when unknown), its -c settings and the
         # config app-server read back.
         self.cli_version, self.settings, self.effective = None, {}, {}
 
@@ -568,14 +636,8 @@ class CodexRunner(Runner):
             raise RunnerFailure("codex_runtime_unavailable")
         return out.decode()
 
-    async def prewarm(self, message):
-        """Start app-server for this config; the init that follows only starts the thread, with that init's system prompt
-        and tools."""
-        if self.client is not None:
-            raise RunnerFailure("already_initialized")
-        await self.start_server(message.get("config", {}))
-
-    async def start_server(self, config):
+    async def start_client(self, config):
+        """Start app-server for this config; the init that follows only starts the thread."""
         self.config = config
         root = Path(config["state_dir"]).resolve()
         for part in ("codex", "logs", "sqlite"):
@@ -583,9 +645,9 @@ class CodexRunner(Runner):
         discard_log_db(root)
         env = dict(os.environ)
         env.pop("CLAUDE_CONFIG_DIR", None)
-        if config.get("auth_mode", "api_key") == "api_key":
+        if config["auth_mode"] == "api_key":
             env["CODEX_HOME"] = str(root / "codex")
-            env["AAC_CODEX_API_KEY"] = config.get("api_key", "")
+            env["AAC_CODEX_API_KEY"] = config["api_key"]
         cli = config.get("cli_path")
         if not cli:
             raise RunnerFailure("local_cli_path_required")
@@ -636,7 +698,7 @@ class CodexRunner(Runner):
         version = version_match.group(1) if version_match else None
         settings = policy_settings(root, catalog, config, mcp_names)
         # The user's own CODEX_HOME would copy all of its sessions into a new state database first.
-        if config.get("auth_mode") == "existing_login" and not backfill_complete(settings["sqlite_home"]):
+        if config["auth_mode"] == "existing_login" and not backfill_complete(settings["sqlite_home"]):
             failure = await preseed_backfill(cli, env, settings, root / "codex-preseed-home")
             if failure:
                 print(f"codex runner could not preseed its state database: {failure}", file=sys.stderr)
@@ -647,8 +709,7 @@ class CodexRunner(Runner):
         argv += ["app-server", "--listen", "stdio://"]
         self.client = AppServer(argv, env, str(root / "workspace"), self.server_request)
         await self.client.start()
-        await self.client.request("initialize", {"clientInfo": {"name": "endfield_personal_agent", "version": "1"},
-                                                  "capabilities": {"experimentalApi": True}})
+        await self.client.request("initialize", {"clientInfo": CLIENT_INFO, "capabilities": {"experimentalApi": True}})
         await self.client.write({"method": "initialized"})
         effective = (await self.client.request("config/read", {"includeLayers": False})).get("config", {})
         servers = effective.get("mcp_servers") or {}
@@ -671,25 +732,12 @@ class CodexRunner(Runner):
         if self.thread_id is not None:
             raise RunnerFailure("already_initialized")
         if self.client is None:
-            await self.start_server(message.get("config", {}))
+            await self.start_client(message.get("config", {}))
         elif message.get("config", {}) != self.config:
             raise RunnerFailure("prewarm_config_mismatch")
         config, settings, effective, selected_model = self.config, self.settings, self.effective, self.model
         root, native = Path(config["state_dir"]).resolve(), bool(config.get("native_tools"))
-        definitions = message.get("tools", [])
-        if not isinstance(definitions, list) or len(definitions) > 128:
-            raise RunnerFailure("invalid_tool_definitions")
-        dynamic = []
-        for definition in definitions:
-            name = definition.get("name")
-            if not isinstance(name, str) or not TOOL_NAME.fullmatch(name) or name in self.allowed_names:
-                raise RunnerFailure("invalid_tool_name")
-            schema = definition.get("input_schema", definition.get("inputSchema"))
-            if not isinstance(schema, dict) or schema.get("type") != "object":
-                raise RunnerFailure("invalid_tool_schema")
-            self.allowed_names.add(name)
-            dynamic.append({"type": "function", "name": name, "description": definition.get("description", name),
-                            "inputSchema": schema})
+        dynamic = [{"type": "function", **tool} for tool in self.parse_tools(message.get("tools", []))]
         if native:
             # Sandbox, approvals and environments come from the user's config; Codex keeps its own base instructions.
             workspace = config["workspace_dir"]
@@ -744,9 +792,9 @@ class CodexRunner(Runner):
             else:
                 title, kind = params.get("reason") or "", "other"
             location = params.get("grantRoot") if kind == "edit" else params.get("cwd")
-            option_id = await self.ask_permission(run, {
+            option_id, _ = await self.permission_answer(run, {
                 "title": title[:500] if isinstance(title, str) else "", "kind": kind,
-                "locations": [location] if isinstance(location, str) else None, "raw_input": preview_input(params),
+                "locations": [location] if isinstance(location, str) else None, "raw_input": params,
                 "options": [{"option_id": "allow_once", "name": "Allow once", "kind": "allow_once"},
                             {"option_id": "reject_once", "name": "Reject", "kind": "reject_once"}]})
             allowed = option_id == "allow_once" and self.active is run and not run["cancelled"]
@@ -768,10 +816,10 @@ class CodexRunner(Runner):
             return {"action": "decline", "content": None}
         title = f"{params.get('serverName')}: {params.get('message') or ''}"
         # The message names only the tool; its arguments come in _meta alone.
-        option_id = await self.ask_permission(run, {
+        option_id, _ = await self.permission_answer(run, {
             "title": title[:500], "kind": "other", "locations": None,
-            "raw_input": preview_input({**{key: params[key] for key in ("serverName", "message") if key in params},
-                                        **{key: meta[key] for key in ("tool_name", "tool_params") if key in meta}}),
+            "raw_input": {**{key: params[key] for key in ("serverName", "message") if key in params},
+                          **{key: meta[key] for key in ("tool_name", "tool_params") if key in meta}},
             "options": [{"option_id": "allow_once", "name": "Allow once", "kind": "allow_once"},
                         {"option_id": "reject_once", "name": "Reject", "kind": "reject_once"}]})
         if option_id == "allow_once" and self.active is run and not run["cancelled"]:
@@ -823,7 +871,10 @@ class CodexRunner(Runner):
         items, streamed_items = {}, set()
         try:
             pending = message.get('ask_user_result')
-            injected = history_items(message.get('history'))
+            # Earlier turns as Responses API messages, oldest first; the caller already applied its egress rules.
+            injected = [{'type': 'message', 'role': item['role'], 'content': [
+                            {'type': 'input_text' if item['role'] == 'user' else 'output_text', 'text': item['content']}]}
+                        for turn in message.get('history') or [] for item in turn]
             if pending:
                 injected += [
                     {'type': 'message', 'role': 'user', 'content': [{'type': 'input_text', 'text': message['prompt']}]},
@@ -937,7 +988,7 @@ class CodexRunner(Runner):
                                "failure": None if success or run['cancelled'] else classify_failure(
                                    errors=[(turn.get('error') or {}).get('message', '')],
                                    codex_info=(turn.get('error') or {}).get('codexErrorInfo'),
-                                   auth_source=self.config.get("auth_mode", "api_key")),
+                                   auth_source=self.config["auth_mode"]),
                                "error": None if success else turn.get("status", "failed")})
                     break
         except asyncio.CancelledError:
@@ -978,10 +1029,4 @@ class CodexRunner(Runner):
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(CodexRunner().main())
-        sys.stdout.flush()
-    except (BrokenPipeError, KeyboardInterrupt):
-        pass
-    # The stdin reader thread may still block in readline; interpreter shutdown would abort on its lock.
-    os._exit(0)
+    run_main(CodexRunner())

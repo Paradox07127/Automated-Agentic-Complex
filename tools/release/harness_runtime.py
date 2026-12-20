@@ -130,7 +130,7 @@ def validate_runtime(directory, root=ROOT, *, execute=False, platform=HOST):
     if manifest.get('node_version') != lock['version']: raise ValueError('node_version_mismatch')
     package = json.loads((directory / 'pi-runtime/node_modules/@earendil-works/pi-coding-agent/package.json').read_text(encoding='utf-8'))
     if package.get('version') != pi_version(root): raise ValueError('pi_sdk_version_mismatch')
-    for relative in (LAYOUT[platform]['node'], 'node/LICENSE', 'pi-runtime/runtime-manifest.json', 'pi-runtime/THIRD-PARTY-LICENSES.txt'):
+    for relative in (LAYOUT[platform]['node'], 'node/LICENSE', 'pi-runtime/THIRD-PARTY-LICENSES.txt'):
         if not (directory / relative).is_file(): raise ValueError('harness_runtime_incomplete')
     if execute: verify_node(directory / LAYOUT[platform]['node'], lock['version'], platform)
     return manifest

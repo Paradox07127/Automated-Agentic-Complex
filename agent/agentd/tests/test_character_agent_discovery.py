@@ -34,7 +34,8 @@ class DiscoveryTests(unittest.TestCase):
     def test_concurrent_refreshes_share_one_inspection(self):
         with tempfile.TemporaryDirectory() as tmp:
             cli = codex_cli(tmp)
-            service = DiscoveryService(candidates=[("codex", "local_cli", cli)])
+            service = DiscoveryService()
+            service._local_candidates = lambda: [("codex", "local_cli", cli)]
             inspected, started = [], threading.Event()
             def slow(candidate):
                 inspected.append(candidate); started.set(); time.sleep(0.3)
@@ -54,7 +55,8 @@ class DiscoveryTests(unittest.TestCase):
     def test_missing_protocol_entry_is_discovered_but_not_enabled(self):
         with tempfile.TemporaryDirectory() as tmp:
             cli = codex_cli(tmp)
-            service = DiscoveryService(candidates=[("codex", "app_cli", cli)])
+            service = DiscoveryService()
+            service._local_candidates = lambda: [("codex", "app_cli", cli)]
             with patch("character_agent.harness.discovery.runtime_version", return_value="0.999.0-alpha.1"), \
                  patch("character_agent.harness.discovery.native_status", return_value={"authenticated": True, "auth_mode": "existing_login"}):
                 entry = service.scan()["runtimes"][0]

@@ -172,7 +172,7 @@ class AcpSessionTest(AcpHarnessCase):
             self.run_turn(session)
         self.assertEqual(raised.exception.code, "acp_auth_required")
         self.assertEqual(self.controller._acp_logins, {"claude-acp": False})
-        self.assertIsNone(session.pid)
+        self.assertIsNone(session._proc)
         self.assertEqual(classify_failure("acp_auth_required", ["Auth required"])["code"], "auth_expired")
 
 

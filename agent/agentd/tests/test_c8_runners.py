@@ -28,6 +28,10 @@ c8 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(c8)
 
 
+# What CodexConfig.wire sends beside the example's keys.
+WIRE = {"auth_mode": "api_key", "api_key": "", "base_url": "https://api.openai.com/v1", "tool_timeout": 210.0}
+
+
 def example(test, name):
     lines = (PROTOCOL / "examples" / name).read_text(encoding="utf-8").splitlines(keepends=True)
     # Subset matching alone cannot detect a required key removed from the example.
@@ -121,7 +125,7 @@ class PythonRunnerExamplesTests(unittest.IsolatedAsyncioTestCase):
                     json.dumps({"models": [{"slug": "gpt-6.1-sol"}]}), "[]"])):
             for _, frame in frames:
                 if frame["type"] in ("prewarm", "init"):
-                    frame["config"].update(state_dir=directory, cli_path=sys.executable)
+                    frame["config"].update(state_dir=directory, cli_path=sys.executable, **WIRE)
             try:
                 await self.replay(subject, name, frames)
                 await asyncio.wait_for(feed, 2)
@@ -157,7 +161,7 @@ class CodexLogDatabaseTests(unittest.IsolatedAsyncioTestCase):
                                          "thread/start": {"thread": {"id": "thread-1"}}}[method]))
             subject.read = lambda loop: None
             subject.queue.put_nowait({"type": "init", "tools": [], "config": {
-                "state_dir": directory, "model": "gpt-6.1-sol", "cli_path": sys.executable}})
+                "state_dir": directory, "model": "gpt-6.1-sol", "cli_path": sys.executable, **WIRE}})
             subject.queue.put_nowait({"type": "close"})
             stdout = SimpleNamespace(buffer=SimpleNamespace(write=lambda raw: None, flush=lambda: None))
             with patch.object(codex_runner.sys, "stdout", stdout), \
