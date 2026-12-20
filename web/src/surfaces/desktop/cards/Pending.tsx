@@ -3,7 +3,7 @@
 // (请选择1张牌放入牌库), a card change (卡牌变化（N选1）: its options down the left, the picked one's figure and words in the middle,
 // the deck cards it may change at the right over the deck's count by suit), a relic's suit, a look at 3 cards to draw 1 during
 // play (选择卡牌), and keep or discard a drawn rewind card (附术卡牌·回溯). Each answers with one `pick`.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import type { ChangeOption, Choice, Suit, WireCard, WirePending } from './api';
@@ -62,14 +62,29 @@ function Key({ k, busy }: { k: KeySpec; busy: boolean }) {
   );
 }
 
+/** A dialog's element: its first enabled control takes focus as it opens, and the control that had focus before gets it back
+ *  as it closes. */
+export function useDialogFocus<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    ref.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
+    return () => {
+      if (back?.isConnected) back.focus();
+    };
+  }, []);
+  return ref;
+}
+
 /** The frame every panel shares: the title card and its line, the seconds left, the body and the keys. */
 function Frame({ kind, title, line, left, busy, children, keys }: {
   kind: string; title: string; line: string; left: number | null; busy: boolean; children: ReactNode; keys: KeySpec[];
 }) {
   const { t } = useTranslation('play');
+  const ref = useDialogFocus<HTMLElement>();
   return (
     <div className={styles.scrim} data-region>
-      <section className={styles.pop} role="dialog" aria-modal="true" aria-label={title} data-kind={kind}>
+      <section ref={ref} className={styles.pop} role="dialog" aria-modal="true" aria-label={title} data-kind={kind}>
         <header className={styles.head}>
           <h2>{title}</h2>
           <p>{line}</p>
@@ -82,10 +97,18 @@ function Frame({ kind, title, line, left, busy, children, keys }: {
         )}
         <div className={styles.body}>{children}</div>
         <footer className={styles.keys}>
-          {keys.map((k) => (
+          {keys
+            .filter((k) => k.tone !== 'skip')
+            .map((k) => (
+              <Key key={k.label} k={k} busy={busy} />
+            ))}
+        </footer>
+        {/* Outside the keys' box, so the panel places it; after the choice in the tab order. */}
+        {keys
+          .filter((k) => k.tone === 'skip')
+          .map((k) => (
             <Key key={k.label} k={k} busy={busy} />
           ))}
-        </footer>
       </section>
     </div>
   );
@@ -153,7 +176,14 @@ function Change({ pending, deck, faces, left, busy, onPick }: PendingProps & { p
           return (
             c && (
               <li key={index} data-picked={card === index || undefined}>
-                <button type="button" aria-pressed={card === index} onClick={() => setCard(index)}>
+                <button
+                  type="button"
+                  aria-pressed={card === index}
+                  onClick={() => {
+                    setCard(index);
+                    if (option != null && !changes(pending.options[option]!, c)) setOption(null);
+                  }}
+                >
                   <TableCard card={c} faces={faces} />
                 </button>
               </li>

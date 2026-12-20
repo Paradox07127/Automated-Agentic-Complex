@@ -12,26 +12,29 @@ import { roundMarks } from './shop';
 import { Avatar } from './Avatar';
 import { Coin, entryOf, isExtra, ItemIcon, SuitFigure, TableCard } from './art';
 import { hud } from './gameUi';
+import { useDialogFocus } from './Pending';
 import styles from './Info.module.css';
 
-type Tab = 'relics' | 'hand' | 'deck';
+export type Tab = 'relics' | 'hand' | 'deck';
 const TABS: readonly Tab[] = ['relics', 'hand', 'deck'];
 const TAB_ICON: Readonly<Record<Tab, string>> = { relics: 'icon_info_10', hand: 'icon_info_24', deck: 'icon_settlement_1' };
 /** The deck tab's rows in the game's order. */
 const SUIT_ROWS: readonly Suit[] = ['spades', 'diamonds', 'clubs', 'hearts'];
 
-export function InfoPanel({ side, seat, maxHp, faces, onClose }: {
-  side: SideView; seat: Seat; maxHp: number; faces: CardFaces | null; onClose: () => void;
+export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onClose }: {
+  side: SideView; seat: Seat; maxHp: number; faces: CardFaces | null; initialTab?: Tab; onClose: () => void;
 }) {
   const { t } = useTranslation('play');
-  const [tab, setTab] = useState<Tab>('relics');
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const ref = useDialogFocus<HTMLElement>();
   const art = faces?.shop ?? null;
   const regular = side.relics.filter((id) => !isExtra(art, id));
   const extra = side.relics.length - regular.length;
   const ring = Math.max(0, Math.min(1, side.cap > 0 ? side.points / side.cap : 0));
   return (
-    <div className={styles.scrim} data-region onClick={onClose}>
-      <section className={styles.info} role="dialog" aria-modal="true" aria-label={t('info.label', { name: seat.name })} onClick={(e) => e.stopPropagation()}>
+    // The panel covers the scrim: a click on neither its controls nor its content closes it.
+    <div className={styles.scrim} data-region onClick={(e) => (e.target === e.currentTarget || e.target === ref.current) && onClose()}>
+      <section ref={ref} className={styles.info} role="dialog" aria-modal="true" aria-label={t('info.label', { name: seat.name })}>
         <p className={styles.heading}>{t('info.title')}</p>
         <span className={styles.close}>
           <button type="button" aria-label={t('info.close')} onClick={onClose}>
@@ -97,7 +100,7 @@ export function InfoPanel({ side, seat, maxHp, faces, onClose }: {
               </button>
             ))}
           </div>
-          <div className={styles.page} role="tabpanel">
+          <div key={tab} className={styles.page} role="tabpanel">
             {tab === 'relics' && (
               <>
                 <p className={styles.chips}>

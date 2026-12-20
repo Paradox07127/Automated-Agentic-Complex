@@ -12,7 +12,7 @@ import { ACTION_OF, tableView, type Key, type KeyView, type Mark, type SideView,
 import { tableOf } from './cards/table';
 import { stepFailure } from './cards/usePlayTable';
 import { EffectReport } from './cards/EffectReport';
-import { InfoPanel } from './cards/InfoPanel';
+import { InfoPanel, type Tab } from './cards/InfoPanel';
 import { Pending } from './cards/Pending';
 import { Settle, type Seat } from './cards/Settle';
 import { Avatar } from './cards/Avatar';
@@ -191,7 +191,7 @@ export function CardsRoot() {
   const left = useCountdown(game);
   const shopLeft = useCountdown(game, 'shop_left_s');
   const settleLeft = useCountdown(game, 'settle_left_s');
-  const [info, setInfo] = useState<Who | null>(null);
+  const [info, setInfo] = useState<{ who: Who; tab?: Tab | undefined } | null>(null);
   const v = tableView(game);
   // A new phase or choice runs its own countdown: the details must not cover it.
   useEffect(() => setInfo(null), [v.phase, v.pending != null]);
@@ -202,7 +202,9 @@ export function CardsRoot() {
   // agentd ends the last round's summary; then the game's result shows.
   const final = v.phase === 'over' && game?.settle_left_s == null;
   const count = game?.settle_count_s ?? null;
-  const infoSide = info && v.sides?.[info];
+  const infoSide = info && v.sides?.[info.who];
+  // Under an open dialog the table and the shop take no focus and no clicks.
+  const covered = (v.pending != null && user != null) || infoSide != null;
   const clock = v.phase === 'turn' || v.phase === 'shop' ? (v.phase === 'shop' ? shopLeft : left) : null;
   const main = v.keys.find((k) => k.key !== 'stand');
   const stand = useOut(v.keys.find((k) => k.key === 'stand'), OUT_MS);
@@ -222,7 +224,7 @@ export function CardsRoot() {
   return (
     <div ref={ref} className={styles.root} style={backdrops()} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status}>
       {!shopping && !final && (
-        <section className={styles.hud} aria-label={t('aria.table')} style={tableStyle(seat, page)}>
+        <section className={styles.hud} aria-label={t('aria.table')} style={tableStyle(seat, page)} inert={covered || undefined}>
           {read || !failure ? (
             // The main key first: it leads the tab order, as it did beside 停牌.
             <>
@@ -253,7 +255,7 @@ export function CardsRoot() {
               <span className={styles.row}>
                 <Dealer side={user} />
                 <span className={styles.emblem}>
-                  <button type="button" data-region aria-label={t('aria.plate', { name: t('side.user') })} onClick={() => setInfo('user')}>
+                  <button type="button" data-region aria-label={t('aria.plate', { name: t('side.user') })} onClick={() => setInfo({ who: 'user' })}>
                     <img src={hud('deco_card_game_hud_228')} alt="" draggable={false} />
                   </button>
                 </span>
@@ -264,7 +266,7 @@ export function CardsRoot() {
           {herSide && (
             <div className={styles.hers} role="group" aria-label={t('aria.side', { name, points: herSide.points })} data-who="character">
               <span className={styles.plate}>
-                <button type="button" data-region aria-label={t('aria.plate', { name })} onClick={() => setInfo('character')}>
+                <button type="button" data-region aria-label={t('aria.plate', { name })} onClick={() => setInfo({ who: 'character' })}>
                   <span className={styles.bar} aria-hidden="true" />
                   <span className={styles.plateName}>{name}</span>
                   <Avatar src={her.head} className={styles.head} />
@@ -289,7 +291,7 @@ export function CardsRoot() {
         <FinalSettle view={v} faces={faces} user={seats.user} winner={game?.winner ?? null} busy={busy != null} onLobby={leave} onAgain={() => press('again')} />
       )}
       {shopping && (
-        <ShopPanel game={game} view={v} faces={faces} seats={seats} left={shopLeft} busy={busy} onShop={shop} onLeave={leave} onInfo={setInfo} />
+        <ShopPanel game={game} view={v} faces={faces} seats={seats} left={shopLeft} busy={busy} onShop={shop} onLeave={leave} onInfo={(who, tab) => setInfo({ who, tab })} inert={covered} />
       )}
       <EffectReport game={game} art={faces?.shop ?? null} />
       {v.pending && user && (
@@ -303,7 +305,7 @@ export function CardsRoot() {
         />
       )}
       {infoSide && (
-        <InfoPanel side={infoSide} seat={seats[info]} maxHp={v.maxHp} faces={faces} onClose={() => setInfo(null)} />
+        <InfoPanel key={info.tab} side={infoSide} seat={seats[info.who]} maxHp={v.maxHp} faces={faces} initialTab={info.tab} onClose={() => setInfo(null)} />
       )}
       {failure && (shopping || final || v.pending) && (
         <p className={styles.shopFailure} role="status" data-tone="warn">

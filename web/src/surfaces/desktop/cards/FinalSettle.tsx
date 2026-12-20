@@ -7,6 +7,7 @@ import type { Seat } from './Settle';
 import { Avatar } from './Avatar';
 import { entryOf, isExtra, ItemIcon, TableCard } from './art';
 import { hud } from './gameUi';
+import { useDialogFocus } from './Pending';
 import styles from './FinalSettle.module.css';
 
 export function FinalSettle({ view, faces, user, winner, busy, onLobby, onAgain }: {
@@ -20,13 +21,15 @@ export function FinalSettle({ view, faces, user, winner, busy, onLobby, onAgain 
   onAgain: () => void;
 }) {
   const { t } = useTranslation('play');
+  const ref = useDialogFocus<HTMLDivElement>();
   const me = view.sides?.user;
   if (!me) return null;
   const art = faces?.shop ?? null;
   const place = winner === 'character' ? 'second' : 'first';
   return (
-    <div className={styles.scrim} data-region>
-      <section className={styles.final} role="dialog" aria-label={t('final.title')}>
+    // The whole screen is the dialog: its keys sit at the screen's lower right, outside the card column.
+    <div ref={ref} className={styles.scrim} role="dialog" aria-modal="true" aria-label={t('final.title')} data-region>
+      <section className={styles.final}>
         <header className={styles.title}>
           <img src={hud('deco_card_game_hud_115')} alt="" draggable={false} />
           <h2>

@@ -6,6 +6,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import type { ShopAction, WireGame, Who } from './api';
+import type { Tab } from './InfoPanel';
 import type { SideView, TableView } from './model';
 import type { Seat } from './Settle';
 import { shelfView, type SlotView } from './shop';
@@ -25,10 +26,12 @@ export interface ShopPanelProps {
   busy: string | null;
   onShop: (body: ShopAction, key: string) => void;
   onLeave: () => void;
-  onInfo: (who: Who) => void;
+  onInfo: (who: Who, tab?: Tab) => void;
+  /** Under a dialog: no focus and no clicks. */
+  inert: boolean;
 }
 
-export function ShopPanel({ game, view, faces, seats, left, busy, onShop, onLeave, onInfo }: ShopPanelProps) {
+export function ShopPanel({ game, view, faces, seats, left, busy, onShop, onLeave, onInfo, inert }: ShopPanelProps) {
   const { t } = useTranslation('play');
   const art = faces?.shop ?? null;
   const shelf = shelfView(game, (id) => isExtra(art, id));
@@ -41,7 +44,7 @@ export function ShopPanel({ game, view, faces, seats, left, busy, onShop, onLeav
   const waiting = busy != null;
   const refreshPoor = shelf.refreshCost > shelf.gold;
   return (
-    <div className={styles.shop} role="dialog" aria-label={t('shop.title')} data-region>
+    <div className={styles.shop} role="dialog" aria-label={t('shop.title')} data-region inert={inert || undefined}>
       <header className={styles.top}>
         <span className={styles.leave}>
           <GameKey label={t('key.leave')} busy={busy === 'leave'} off={waiting ? t('reason.busy') : null} onPress={onLeave}>
@@ -166,7 +169,7 @@ export function ShopPanel({ game, view, faces, seats, left, busy, onShop, onLeav
         </section>
         <section className={styles.block}>
           <h3>{t('shop.deck')}</h3>
-          <button type="button" aria-label={t('shop.deckOpen', { n: me.deckCount })} onClick={() => onInfo('user')}>
+          <button type="button" aria-label={t('shop.deckOpen', { n: me.deckCount })} onClick={() => onInfo('user', 'deck')}>
             <span className={styles.count}>
               <b>{me.deckCount}</b>
             </span>
