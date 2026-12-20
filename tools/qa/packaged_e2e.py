@@ -363,14 +363,14 @@ class Run:
 
     def prepare(self):
         args = self.args
+        self.out.mkdir(parents=True, exist_ok=True)
+        (self.out / 'shots').mkdir(exist_ok=True)
         self.voices_before = self.voice_manifests()
         for port in (args.port, args.cdp_port):
             if port == FORBIDDEN_PORT: raise Failure('port %d is the installed app\'s' % FORBIDDEN_PORT)
             busy = port_listening(port)
             if busy: raise Failure('port %d is in use:\n%s' % (port, busy))
         if not (self.app / 'Contents/Info.plist').is_file(): raise Failure('not an app bundle: %s' % self.app)
-        self.out.mkdir(parents=True, exist_ok=True)
-        (self.out / 'shots').mkdir(exist_ok=True)
         self.work = Path(os.path.realpath(tempfile.mkdtemp(prefix='ace2e-')))
         self.support = self.work / 'support'
         self.support.mkdir()

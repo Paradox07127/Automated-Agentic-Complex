@@ -147,6 +147,12 @@ class BuildComponentsTests(unittest.TestCase):
         return {path.relative_to(root).as_posix(): path.read_bytes()
                 for path in root.rglob('*') if path.is_file()}
 
+    def test_a_public_checkout_without_the_renderer_sources_stages_agentd_without_the_meshoptimizer_license(self):
+        with patch.object(build_components, 'RENDERER_SOURCES', self.root / 'no-private'):
+            self.stage_components()
+        self.assertFalse((self.stage / 'agentd/payload/licenses/meshoptimizer').exists())
+        self.assertTrue((self.stage / 'agentd/payload/licenses/ufbx').is_file())
+
     def test_windows_voice_gsv_takes_the_source_build_and_the_vc_runtime_beside_the_server(self):
         component = build_components.stage_gsv(self.stage / 'voice.gsv/payload', 'windows-x64', '3.12.10')
         self.assertEqual(component, dict(id='voice.gsv', version='0.1.3', provides={}, requires={'runtime.python': '3.12.10'},

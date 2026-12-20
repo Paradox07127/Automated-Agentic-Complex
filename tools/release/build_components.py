@@ -18,7 +18,8 @@ from source_fingerprint import BROWSER_HOST_FILES, CONTENT_PACKAGES, CONTENT_SOU
 
 UFBX_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/UFBX-LICENSE'
 LZFSE_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/lzfse/LICENSE'
-MESHOPTIMIZER_LICENSE = ROOT / 'private/renderer/common/third_party/meshoptimizer/LICENSE.md'
+RENDERER_SOURCES = ROOT / 'private/renderer'
+MESHOPTIMIZER_LICENSE = RENDERER_SOURCES / 'common/third_party/meshoptimizer/LICENSE.md'
 # The release's distribution id, agentd port and app version when the packager is given none.
 DEFAULT_ID = 'local.agenticcomplex.companion'
 DEFAULT_PORT = 48800
@@ -368,7 +369,7 @@ def stage_gsv(payload, platform, python_version):
 
 def stage_breeze(payload, platform, version):
     """voice.breeze in payload: breeze-server in bin/ (on Windows the exe built from source, with the VC++ runtime beside it)
-    and the licenses in LICENSES/, no model (agentd downloads it on first use); return its arguments for write_component.
+    and the licenses in LICENSES/, no model (the user downloads or imports one through agentd's model routes); return its arguments for write_component.
     version is the app's build version: voice/breeze pins source commits, not a release."""
     payload = Path(payload); binaries = payload / 'bin'; binaries.mkdir(parents=True)
     licenses = [path for path in sorted((BREEZE / 'LICENSES').iterdir()) if path.is_file()]
@@ -423,7 +424,8 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     stage_fbx_tool(fbx_tool, service, fbx_name)
     if music_name: stage_music_tool(music_tool, service, music_name)
     stage_lzfse_lib(lzfse_lib, service, lzfse_name)
-    shutil.copy2(MESHOPTIMIZER_LICENSE, service / 'licenses/meshoptimizer')
+    # A public checkout has no renderer sources, so no meshoptimizer to license.
+    if RENDERER_SOURCES.is_dir(): shutil.copy2(MESHOPTIMIZER_LICENSE, service / 'licenses/meshoptimizer')
     shutil.copy2(ROOT / 'app/Resources/agentd_launcher.py', service / 'agentd_launcher.py')
     components.append(dict(id='agentd', version=build_version,
         entrypoints={'launcher': 'agentd_launcher.py', 'hook_forwarder': 'agentd/codex_hook_forward.py',

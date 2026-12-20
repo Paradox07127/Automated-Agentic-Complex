@@ -72,6 +72,15 @@ class PackagedE2ETest(unittest.TestCase):
                 with self.assertRaises(P.Failure):
                     P.library_characters(library)
 
+    def test_a_busy_port_with_a_new_out_directory_is_written_to_the_report(self):
+        run = make_run(self.root)
+        with mock.patch.object(P, 'port_listening', return_value='python3 1234'), \
+                mock.patch.object(P, 'VOICE_BASE', self.root / 'no-voice-base'):
+            code = run.run()
+        self.assertEqual(code, 1)
+        result = json.loads((self.root / 'out/result.json').read_text(encoding='utf-8'))
+        self.assertIn('port 1 is in use', result['error'])
+
     def test_quit_fails_when_the_app_exits_with_a_nonzero_code(self):
         run = make_run(self.root)
         run.t0, run.support = time.time(), self.root / 'support'
