@@ -19,7 +19,6 @@ from contextlib import closing
 from datetime import datetime
 import functools
 import http.client
-import hashlib
 import http.server
 import json
 import ntpath
@@ -154,9 +153,9 @@ def dev_catalog(platform=sys.platform):
     release = Path(named) if named is not None else None
     if release is not None and not release.is_file():
         return None
-    pin = hashlib.sha256(release.read_bytes()).hexdigest() if release is not None else 'empty'
-    stamp = DEV_LIBRARY / '.release-sha256'
-    if not (stamp.is_file() and stamp.read_text(encoding='utf-8') == pin):
+    pin = release.read_bytes() if release is not None else b''
+    stamp = DEV_LIBRARY / '.release-current.json'
+    if not (stamp.is_file() and stamp.read_bytes() == pin):
         shutil.rmtree(DEV_LIBRARY, ignore_errors=True)
         if release is None:
             subprocess.run([agentd_python(platform), '-I', str(ROOT / 'agent/agentd/character_tool.py'), 'compose',
@@ -169,7 +168,7 @@ def dev_catalog(platform=sys.platform):
             # The release library keeps only package files; the voice engine opens its files by path.
             subprocess.run([agentd_python(platform), '-I', str(ROOT / 'agent/agentd/character_tool.py'), 'unpacked',
                             '--library', str(DEV_LIBRARY), 'on'], check=True, capture_output=True)
-        stamp.write_text(pin, encoding='utf-8')
+        stamp.write_bytes(pin)
     return str(DEV_LIBRARY / 'current.json')
 
 
@@ -870,7 +869,7 @@ def take(args, flag):
 
 
 def main(argv=None):
-    global RENDERER_BUILD, PYTHON, CATALOG, SUPPORT_DIR, STATE_DIR, CONFIG
+    global RENDERER_BUILD, PYTHON, CATALOG, SUPPORT_DIR, STATE_DIR, CONFIG, DEV_LIBRARY
     if sys.platform == 'win32':
         sys.stdout.reconfigure(encoding='utf-8')
         sys.stderr.reconfigure(encoding='utf-8')
@@ -886,7 +885,7 @@ def main(argv=None):
     if check:
         own.remove('--check')
         tmp = Path(tempfile.mkdtemp(prefix='dev-console-check-'))
-        SUPPORT_DIR, STATE_DIR = tmp / 'support', tmp / 'agentd-state'
+        SUPPORT_DIR, STATE_DIR, DEV_LIBRARY = tmp / 'support', tmp / 'agentd-state', tmp / 'dev-library'
         CONFIG = SUPPORT_DIR / 'config.json'
         for name, component in COMPONENTS.items():
             component.log = tmp / f'{name}.log'

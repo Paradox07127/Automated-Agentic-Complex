@@ -27,7 +27,7 @@ ROOT = package_app.ROOT
 BASE = ROOT / '.local/dev-runtime'
 RECEIPT = 'dev-receipt.json'
 SCHEMA = 'endfield-dev-runtime/v1'
-KEEP = 5
+KEEP = 1
 NAME = re.compile(r'\d{8}T\d{6}Z-[0-9a-f]+(-dirty)?')
 # Each half and the directories that hold it in a deployment.
 HALVES = {'web': ['ui', 'ui-bridge'], 'agentd': ['runtime']}

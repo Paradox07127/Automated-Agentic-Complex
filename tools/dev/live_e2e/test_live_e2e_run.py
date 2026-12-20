@@ -155,6 +155,15 @@ class MainTest(Case):
         self.assertNotIn('build', self.fake.calls)
         self.assertNotIn('prepare_settings', self.fake.calls)
 
+    def test_windows_refuses_the_installed_apps_support_directory(self):
+        roaming = 'C:\\Users\\u\\AppData\\Roaming'
+        with mock.patch.object(run.sys, 'platform', 'win32'), mock.patch.dict(os.environ, APPDATA=roaming), \
+                self.assertRaises(SystemExit) as raised:
+            run.main(['--scenario', 'ask', '--out', str(self.dir / 'out'), '--work', str(self.dir / 'work'),
+                      '--support', roaming + '\\Agentic Complex'])
+        self.assertIn('installed', str(raised.exception.code))
+        self.assertEqual(self.fake.calls, [])
+
     def test_sigterm_restores_the_settings_and_writes_the_report(self):
         def build():
             self.fake.calls.append('build')
@@ -185,6 +194,21 @@ class SettingsTest(Case):
         self.h.prepare_settings()
         self.h.restore_settings()
         self.assertEqual(self.h.blacklist_path.read_bytes(), original)
+
+    def test_a_backup_left_by_an_interrupted_run_is_never_restored(self):
+        self.h.config_path.parent.mkdir(parents=True)
+        self.h.config_path.write_bytes(b'{"newer": true}')
+        self.h.backup.mkdir(parents=True)
+        (self.h.backup / 'config.json').write_bytes(b'{"older": true}')
+        (self.h.backup / 'blacklist.json.absent').touch()
+        self.h.blacklist_path.parent.mkdir(parents=True)
+        self.h.blacklist_path.write_bytes(b'{"schema": 1}')
+        self.h.restore_settings()
+        with self.assertRaisesRegex(run.NotRun, str(self.h.backup)):
+            self.h.prepare_settings()
+        self.h.restore_settings()
+        self.assertEqual(self.h.config_path.read_bytes(), b'{"newer": true}')
+        self.assertEqual(self.h.blacklist_path.read_bytes(), b'{"schema": 1}')
 
 
 class MetricsTest(Case):

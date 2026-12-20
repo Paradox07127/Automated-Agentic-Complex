@@ -578,6 +578,23 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual([Path(c['argv'][-1]).name for c in self.calls()], [f'{sha[:12]}-commit', f'{sha[:12]}-commit-rerun'])
         self.assertEqual(self.built(), [])
 
+    def test_pack_prunes_only_beside_the_release_it_kept(self):
+        self.electron_pack()
+        self.write('app/' + 'build_app.sh', 'mkdir -p app/build/releases/old out/old "out/new/Agentic Complex.app"\n'
+                                            'echo "{\\"release_ready\\": true, \\"app\\": \\"$PWD/out/new/Agentic Complex.app\\"}"\n')
+        self.commit('Build into out')
+        self.assertEqual(gate_daemon.pack(self.daemon), 0)
+        self.assertEqual(sorted(p.name for p in (self.daemon.pk / 'out').iterdir()), ['new'])
+        self.assertTrue((self.daemon.pk / 'app/build/releases/old').is_dir())
+
+    def test_checkout_refuses_a_runner_path_that_is_not_its_worktree(self):
+        self.daemon.gr.mkdir(parents=True)
+        (self.daemon.gr / 'agent/.venv').mkdir(parents=True)
+        self.write('characters/library/current.json', '{"edited": true}')
+        with self.assertRaisesRegex(RuntimeError, 'not a worktree'):
+            self.daemon.checkout(self.daemon.gr, self.c0)
+        self.assertEqual((self.repo / 'characters/library/current.json').read_text(encoding='utf-8'), '{"edited": true}')
+
     def verdict(self, *mine):
         return gate_daemon.verdict(self.daemon, mine[-1], list(mine))
 

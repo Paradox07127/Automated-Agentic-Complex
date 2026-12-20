@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT / 'tools/platform'))
 sys.path.insert(0, str(ROOT / 'tools/dev'))
 import cdp  # noqa: E402
 from dev_console import AGENTD_PORT, CONFIG, PORT as CONSOLE_PORT, RUN, STATE_DIR as STATE, SUPPORT_DIR as SUPPORT  # noqa: E402
+from dev_console import Refused, check_isolated  # noqa: E402
 import evidence  # noqa: E402
 import fifo_lock  # noqa: E402
 import windows  # noqa: E402
@@ -147,6 +148,8 @@ class Harness:
         self.out, self.work = out, work
         self.build_dir = work / 'build'
         self.backup = work / 'backup'
+        # The settings files this run put in the backup; restore_settings brings back only these.
+        self.saved = []
         self.ledger_path = work / 'ledger.jsonl'
         self.console = self.fixture = self.bar = None
         self.pages = {}
@@ -195,14 +198,17 @@ class Harness:
         as they were go to the backup and come back in restore_settings."""
         if not self.config_path.exists():
             raise NotRun('先启动一次开发控制台，让它写出 support/config.json')
+        if self.backup.is_dir() and any(self.backup.iterdir()):
+            raise NotRun(f'上次运行被中断，{self.backup} 里还留着它备份的设置；先核对并恢复，再删掉这个目录')
         self.backup.mkdir(parents=True, exist_ok=True, mode=0o700)
         for source in (self.config_path, self.blacklist_path):
-            target, absent = self.backup / source.name, self.backup / (source.name + '.absent')
-            if source.exists() and not target.exists() and not absent.exists():
+            if source.exists():
+                target = self.backup / source.name
                 target.write_bytes(source.read_bytes())
                 target.chmod(0o600)
-            elif not source.exists() and not target.exists():
-                absent.touch(mode=0o600)
+            else:
+                (self.backup / (source.name + '.absent')).touch(mode=0o600)
+            self.saved.append(source)
         config = json.loads(self.config_path.read_text(encoding='utf-8'))
         # The run picks wheel items and reads the bar by their Chinese labels.
         config.update(live_provider=MODEL, live_scope='window', ui_language='zh-Hans')
@@ -223,7 +229,7 @@ class Harness:
         temporary.replace(path)
 
     def restore_settings(self):
-        for target in (self.config_path, self.blacklist_path):
+        for target in self.saved:
             saved = self.backup / target.name
             if saved.exists():
                 self._write(target, saved.read_bytes())
@@ -1215,6 +1221,11 @@ def main(argv=None):
         sys.exit('live e2e: macOS or Windows only')
     if sys.platform == 'win32' and args.support is None:
         sys.exit('live e2e: Windows needs --support')
+    if sys.platform == 'win32':
+        try:
+            check_isolated(args.support, args.support / 'agentd', [], platform=sys.platform)
+        except Refused as e:
+            sys.exit(f'live e2e: {e}')
     args.out.mkdir(parents=True, exist_ok=True)
     args.work.mkdir(parents=True, exist_ok=True)
     wanted = SCENARIOS if args.scenario == 'all' else [args.scenario]

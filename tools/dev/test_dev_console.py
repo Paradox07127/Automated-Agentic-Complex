@@ -222,6 +222,13 @@ class CheckTest(Paths):
         self.assertEqual(code, 1)
         self.assertIn('fail at builds (web failed(exit 1), shell failed(exit 1))', out[-1])
 
+    def test_leaves_the_consoles_library_alone(self):
+        shared = dc.DEV_LIBRARY
+        (shared / 'mmd-library').mkdir(parents=True)
+        self.run_check({'web_listening'}, phase='failed(exit 1)')
+        self.assertTrue((shared / 'mmd-library').is_dir())
+        self.assertTrue(Path(self.catalog).is_relative_to(self.check))
+
 
 class GateTest(unittest.TestCase):
     def setUp(self):

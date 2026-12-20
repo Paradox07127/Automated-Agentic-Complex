@@ -305,8 +305,22 @@ class Daemon:
             (checkout / 'agent').mkdir(parents=True, exist_ok=True)
             subprocess.run(['cp', '-c', '-R', str(self.root / 'agent/.venv'), str(checkout / 'agent/.venv')], check=True)
 
+    def owned(self, checkout):
+        """Raises RuntimeError unless checkout is a listed git worktree of this repository: in a plain directory there,
+        git would act on the main checkout."""
+        found = subprocess.run(['git', '-C', str(checkout), 'rev-parse', '--path-format=absolute', '--show-toplevel',
+                                '--git-common-dir'], capture_output=True, text=True, encoding='utf-8', errors='replace')
+        top, common = (found.stdout.split('\n') + ['', ''])[:2]
+        listed = {Path(line[len('worktree '):]).resolve() for line in
+                  git(self.root, 'worktree', 'list', '--porcelain').splitlines() if line.startswith('worktree ')}
+        if (found.returncode or checkout.is_symlink() or Path(top).resolve() != checkout.resolve()
+                or Path(common).resolve() != Path(git(self.root, 'rev-parse', '--path-format=absolute', '--git-common-dir')).resolve()
+                or checkout.resolve() not in listed):
+            raise RuntimeError(f'{checkout} is not a worktree of {self.root}; move it away')
+
     def checkout(self, checkout, sha):
         self.prepare(checkout)
+        self.owned(checkout)
         git(checkout, 'checkout', '-q', '--force', '--detach', sha)
         git(checkout, 'clean', '-fd')
         self.sync_venv(checkout)
@@ -1093,9 +1107,9 @@ def pack(daemon, profile=None, local=False, beta=False):
         # One-line receipts only: a failed smoke prints its JSON across lines, opening with a lone "{".
         receipts = [line for line in built.stdout.splitlines() if line.startswith('{') and line.endswith('}')]
         if built.returncode == 0 and receipts:
-            kept = Path(json.loads(receipts[-1])['app']).parent.name
-            for old in (daemon.pk / 'app/build/releases').glob('*'):
-                if old.is_dir() and old.name != kept:
+            kept = (daemon.pk / json.loads(receipts[-1])['app']).parent
+            for old in kept.parent.glob('*'):
+                if old.is_dir() and old != kept:
                     shutil.rmtree(old)
     daemon.state.mkdir(parents=True, exist_ok=True)
     (daemon.state / 'pack.log').write_text(built.stdout, encoding='utf-8')
