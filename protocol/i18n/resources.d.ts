@@ -8327,7 +8327,7 @@ export interface Resources {
         "records": "{{name}}的记录",
         "go": "在「功能」里设置",
         "desc": "{{name}}的这些设置在「功能」里它的详情中",
-        "excludeDesc": "设定角色不看或只看哪些应用和网站",
+        "excludeDesc": "设定{{ta}}不看或只看哪些应用和网站",
         "recordsDesc": "清除最近的观察记录，或清空全部活动记录"
       },
       "tagState": {
