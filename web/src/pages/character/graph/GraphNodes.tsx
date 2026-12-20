@@ -1,7 +1,7 @@
 // What each node of the motion graph shows inside the shared canvas plate.
 import i18next from '../../../i18n';
 import { labelTable } from '../../../features/labelTable';
-import { KitGlyph } from '../../../ui/game';
+import { GridHatch, KitGlyph } from '../../../ui/game';
 import type { CanvasGroupProps, CanvasNodeSpec, CanvasWire } from '../../../ui/canvas';
 import { baseLabel, lengthText } from './chainPath';
 import type { MotionGraph } from './graph';
@@ -114,6 +114,7 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
       label: i18next.t('motions:graph.segLabel', { name, role: r.role, length: len }),
       children: (
         <span className={styles.card} data-kind="seg" data-origin={origin} data-loop={r.seg.loop || undefined}>
+          {r.seg.loop && <GridHatch className={styles.loopHatch} />}
           <span className={styles.head}>
             <KitGlyph name={ORIGIN_ICON[origin]} size={13} />
             <b>{name}</b>

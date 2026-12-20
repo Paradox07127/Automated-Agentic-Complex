@@ -15,6 +15,7 @@ export * from './GameSeg';
 export * from './GameTable';
 export * from './GameTabs';
 export * from './GameWheel';
+export * from './GridHatch';
 export * from './HeadStrip';
 export * from './HudBrief';
 export * from './IndexCell';

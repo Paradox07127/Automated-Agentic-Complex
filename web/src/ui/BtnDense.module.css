@@ -1,4 +1,5 @@
-/* Dense small button: no side padding, for keys that share a narrow strip evenly. */
+/* Dense small button: no side padding and the words centred, for keys that share a narrow strip evenly. */
 .dense[data-size='sm'] {
+  justify-content: center;
   padding: 0;
 }

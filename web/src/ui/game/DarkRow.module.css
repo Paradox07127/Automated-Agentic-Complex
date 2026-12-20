@@ -389,6 +389,10 @@ button.hit:focus-visible {
   font-size: var(--ef-fs-13h);
 }
 
+.row[data-compact][data-selected] {
+  --dr-lead: var(--ef-accent);
+}
+
 .row[data-compact] .title {
   font-weight: var(--ef-fw-medium);
 }

@@ -336,14 +336,13 @@
 }
 
 /* A loop's bottom edge carries the hatch. */
-.card[data-loop]::after {
-  content: '';
+.loopHatch {
   position: absolute;
   left: var(--ef-sp-1);
   right: var(--ef-sp-1);
   bottom: var(--ef-sp-1);
   height: 5px;
-  background: repeating-linear-gradient(135deg, var(--ef-text-3) 0 1px, transparent 1px 4px);
+  color: var(--ef-k-w25);
 }
 
 .gapBody {
