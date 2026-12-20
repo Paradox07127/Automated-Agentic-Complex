@@ -107,6 +107,9 @@ class FifoLock(unittest.TestCase):
         ticket = dict(pid=os.getpid(), label=label, since='2026-12-07T00:00:00Z', first=False, exclusive=False,
                       by_load=name in fifo_lock.BY_LOAD)
         path.write_text(json.dumps(dict(ticket, **fields)), encoding='utf-8')
+        # As enter() keeps it: wait() marks the ticket acquired through it.
+        fifo_lock.OWN[path] = open(path, 'r+', encoding='utf-8')
+        self.addCleanup(lambda: fifo_lock.OWN.pop(path).close())
         return path
 
     def test_runs_still_holding_when_a_test_ends_are_stopped_with_their_commands(self):
@@ -220,6 +223,22 @@ class FifoLock(unittest.TestCase):
             fifo_lock.enter(self.dir / 'win-gate.queue', 'r1', False)
         self.assertEqual(self.labels('win-gate'), [('g0', True), ('g1', True), ('r1', False), ('s0', False),
                                                    ('install', False), ('s1', False)])
+
+    def test_a_ticket_that_acquired_holds_until_it_leaves_whatever_the_slot_rule_says_now(self):
+        folder = self.dir / 'win-gate.queue'
+        s0, s1 = (fifo_lock.enter(folder, label, False) for label in ('s0', 's1'))
+        self.addCleanup(lambda: [fifo_lock.leave(p) for p in (s0, s1)])
+        for path in (s0, s1):
+            self.assertIsNotNone(fifo_lock.wait('win-gate', self.dir, path, path.name, None, stop=lambda: True))
+        # A rule that changed since s1 acquired (an older or newer fifo_lock) gives win-gate one slot.
+        with mock.patch.dict(fifo_lock.SLOTS, {'win-gate': 1}):
+            self.assertEqual(self.labels('win-gate'), [('s0', True), ('s1', True)])
+            with mock.patch.dict(os.environ, {fifo_lock.FIRST_ENV: 'win-gate'}):
+                r1 = fifo_lock.enter(folder, 'r1', False)
+            self.addCleanup(fifo_lock.leave, r1)
+            self.assertEqual(self.labels('win-gate'), [('s0', True), ('s1', True), ('r1', False)])
+            fifo_lock.leave(s0)
+            self.assertEqual(self.labels('win-gate'), [('s1', True), ('r1', False)])
 
     def test_an_exclusive_run_waits_for_the_holders_runs_alone_and_then_lets_the_later_runs_in(self):
         hold = lambda mark: ['bash', '-c', f'echo {mark} >> "$0/order"; until [ -f "$0/release-{mark}" ]; do sleep 0.05; done',

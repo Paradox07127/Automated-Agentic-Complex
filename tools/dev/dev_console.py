@@ -605,8 +605,10 @@ def gate_suites(receipt, logs):
 
 
 def land_batch():
-    """The newest log of land.py as its gate runs; None without one. A run without a result is still running."""
-    logs = sorted(LAND_LOGS.glob('land-*.log'), key=lambda p: p.stat().st_mtime)
+    """The newest log of land.py with a batch run in it, as its gate runs; None without one. A run without a result is
+    still running."""
+    logs = [p for p in sorted(LAND_LOGS.glob('land-*.log'), key=lambda p: p.stat().st_mtime)
+            if any(LAND_RUN.fullmatch(line) for line in p.read_text(encoding='utf-8', errors='replace').splitlines())]
     if not logs:
         return None
     runs = []
@@ -638,7 +640,7 @@ def gate_state():
                                      text=True, encoding='utf-8').stdout.strip().partition(' ')
     daemon_runs = [{'key': key, 'sha': status[key]['sha'], 'result': status[key].get('result', 'FAIL'),
                     'suites': gate_suites(Path(status[key]['receipt']), Path(status[key]['receipt']).parent)}
-                   for key in ('last', 'last_red') if status.get(key, {}).get('receipt')]
+                   for key in ('last', 'last_red') if (status.get(key) or {}).get('receipt')]
     keys = ('current', 'current_mac', 'current_win', 'verified', 'mac_verified', 'win_verified', 'last', 'last_mac', 'last_win')
     return {'main': {'sha': sha, 'subject': subject}, 'daemon': {k: status[k] for k in keys if k in status},
             'flaky': status.get('flaky', [])[-5:], 'locks': locks, 'land': land_batch(), 'daemon_runs': daemon_runs}

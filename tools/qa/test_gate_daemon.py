@@ -27,8 +27,9 @@ FIFO = Path(__file__).resolve().parents[1] / 'platform/fifo_lock.py'
 # Fails every suite named in <checkout>/broken, <checkout>/broken-also or $GATE_STUB_CTL/red, those named in
 # <checkout>/broken-mac under --profile mac, and once the suite 'web' while $GATE_STUB_CTL/flaky exists. A *-unit suite logs
 # to a directory of module logs. With $GATE_STUB_CTL/empty the profile has no suite. With $GATE_STUB_CTL/hold-mac a mac run
-# writes mac-started and runs until release-mac exists there.
-STUB = '''import json, os, subprocess, sys, time
+# takes the main checkout's gate lock as gate.py does, writes mac-started and runs until release-mac exists there; SIGTERM
+# ends it with gate.py's 143.
+STUB = '''import json, os, signal, subprocess, sys, time
 from pathlib import Path
 a = sys.argv[1:]
 opt = lambda k: a[a.index(k) + 1] if k in a else None
@@ -39,9 +40,14 @@ with open(ctl / 'calls.jsonl', 'a') as f:
                             runner_held=os.environ.get('LOCK_HELD_runner'), first=os.environ.get('AAC_LOCK_FIRST'),
                             gate_held=os.environ.get('LOCK_HELD_gate'))) + '\\n')
 if opt('--profile') == 'mac' and (ctl / 'hold-mac').exists():
-    (ctl / 'mac-started').write_text(head)
-    while ctl.exists() and not (ctl / 'release-mac').exists():
-        time.sleep(0.05)
+    signal.signal(signal.SIGTERM, lambda *_: os._exit(143))
+    sys.path.insert(0, str(checkout / 'tools/platform'))
+    import fifo_lock
+    os.environ.pop('LOCK_HELD_gate', None)
+    with fifo_lock.held('gate', 'gate mac', checkout.parents[2] / '.local/cache', stop=lambda: not ctl.exists()):
+        (ctl / 'mac-started').write_text(head)
+        while ctl.exists() and not (ctl / 'release-mac').exists():
+            time.sleep(0.05)
 red = []
 if (ctl / 'flaky').exists():
     (ctl / 'flaky').unlink()
@@ -661,11 +667,11 @@ class GateDaemonTest(unittest.TestCase):
              'gate_daemon.notify = lambda title, text: None\n'
              'sys.exit(gate_daemon.serve(gate_daemon.Daemon(sys.argv[2])))\n')
 
-    def serve(self, idle, poll):
-        """serve of this checkout's gate_daemon.py on the test repo, with idle_seconds() idle and POLL_S poll."""
+    def serve(self, idle, poll, **env):
+        """serve of this checkout's gate_daemon.py on the test repo, with idle_seconds() idle, POLL_S poll and env."""
         with open(self.tmp / 'serve.log', 'w', encoding='utf-8') as out:
             proc = subprocess.Popen([sys.executable, '-I', '-c', self.SERVE, str(DAEMON.parent), str(self.repo), str(idle),
-                                     str(poll)], stdout=out, stderr=subprocess.STDOUT)
+                                     str(poll)], stdout=out, stderr=subprocess.STDOUT, env=dict(os.environ, **env))
         self.addCleanup(lambda: (proc.kill(), proc.wait()))
         return proc
 
@@ -683,9 +689,9 @@ class GateDaemonTest(unittest.TestCase):
         self.addCleanup((self.ctl / 'release-mac').touch)
         self.until(lambda: (self.ctl / 'mac-started').exists())
         self.assertEqual((self.ctl / 'mac-started').read_text(encoding='utf-8'), self.c0)
-        self.write('tools/qa/gate_daemon.py', 'import os, sys\n'
-                                              'open(os.path.join(os.environ["GATE_STUB_CTL"], "reloaded"), "w").write(sys.argv[1])\n')
-        c1 = self.commit('Change the runner')
+        # The mac run holds a gate slot: the reload lets it run on.
+        self.assertEqual([t['label'] for t in gate_daemon.fifo_lock.holders('gate', self.daemon.locks)], ['gate mac'])
+        c1 = self.reload_daemon()
         self.until(lambda: self.green() == c1)
         self.until(lambda: self.events('restart-wait'))
         [wait] = self.events('restart-wait')
@@ -704,7 +710,35 @@ class GateDaemonTest(unittest.TestCase):
         kinds = [json.loads(line)['event'] for line in lines]
         self.assertLess(kinds.index('green-mac'), kinds.index('restart'))
         self.assertEqual(self.git('rev-parse', 'refs/endfield/green-mac'), self.c0)
+        self.assertEqual(self.status()['mac_verified'], self.c0)
         self.assertIsNone(self.status()['current_mac'])
+
+    def reload_daemon(self):
+        """Commits a gate_daemon.py that writes its argv[1] to $GATE_STUB_CTL/reloaded; returns the commit."""
+        self.write('tools/qa/gate_daemon.py', 'import os, sys\n'
+                                              'open(os.path.join(os.environ["GATE_STUB_CTL"], "reloaded"), "w").write(sys.argv[1])\n')
+        return self.commit('Change the runner')
+
+    def test_a_reload_stops_a_mac_run_that_waits_for_a_gate_slot_and_records_no_mac_verdict(self):
+        fifo = gate_daemon.fifo_lock
+        # A session's gate run holds the only slot the mac run could get for an hour.
+        session = fifo.enter(self.daemon.locks / 'gate.queue', 'session', False)
+        self.addCleanup(fifo.leave, session)
+        self.assertIsNotNone(fifo.wait('gate', self.daemon.locks, session, 'session', None, stop=lambda: True))
+        (self.ctl / 'hold-mac').touch()
+        serve = self.serve(600, 0.2, AAC_LOCK_ADMIT_S='3600')
+        self.until(lambda: [(t['label'], t['holding']) for t in fifo.queue('gate', self.daemon.locks)]
+                   == [('session', True), ('gate mac', False)])
+        c1 = self.reload_daemon()
+        self.until(lambda: (self.ctl / 'reloaded').exists())
+        self.assertEqual(serve.wait(30), 0)
+        self.assertFalse((self.ctl / 'mac-started').exists())
+        [stopped] = self.events('mac-stopped')
+        self.assertEqual(stopped['sha'], self.c0)
+        self.assertEqual((self.events('red-mac'), self.events('green-mac'), self.events('rerun')), ([], [], []))
+        status = self.status()
+        self.assertEqual((status.get('mac_verified'), status.get('last_mac'), status['current_mac']), (None, None, None))
+        self.assertEqual(status['verified'], c1)
 
     def test_a_move_of_main_wakes_serve_before_its_poll(self):
         hook = self.repo / '.git/hooks/reference-transaction'
@@ -1105,7 +1139,8 @@ class GateDaemonTest(unittest.TestCase):
         for name in ['private', '.local/gate-receipts', '.local/output/rel-1', '.local/output/ui-art-1']:
             self.assertEqual((wt / name).resolve(), self.repo / name)
         # The voice engine caches a release build fills: shared with the main checkout, which has them before any build ran.
-        for name in ['.local/cache/gsv-server', '.local/cache/gsv-frontend', '.local/cache/breeze-server']:
+        for name in ['.local/cache/gsv-server', '.local/cache/gsv-frontend', '.local/cache/breeze-server',
+                     '.local/cache/voice-frontend-wheels']:
             self.assertEqual(os.readlink(wt / name), str(self.repo / name))
             self.assertTrue((wt / name).is_dir(), name)
         self.assertNotEqual(subprocess.run(daemon + [str(self.repo)], capture_output=True).returncode, 0)
@@ -1152,6 +1187,16 @@ class GateDaemonTest(unittest.TestCase):
         self.daemon.link(wt)
         self.assertEqual(os.readlink(wt / '.local/library'), str(self.repo / '.local/library'))
         self.assertTrue((wt / '.local/library/packages/si').is_dir())
+
+    def test_link_gives_the_props_directory_the_profile_names(self):
+        self.write('private/release/release.json', json.dumps(dict(
+            character_catalog='.local/library/current.json', ui_art=None, props='.local/props/cardtable.acchar')))
+        self.write('.local/props/cardtable.acchar', 'props')
+        wt = self.tmp / 'props-wt'
+        self.git('worktree', 'add', '-q', '--detach', str(wt), 'main')
+        self.daemon.link(wt)
+        self.assertEqual(os.readlink(wt / '.local/props'), str(self.repo / '.local/props'))
+        self.assertEqual((wt / '.local/props/cardtable.acchar').read_text(encoding='utf-8'), 'props')
 
     def test_link_without_a_local_profile_takes_only_what_the_public_profile_names(self):
         wt = self.tmp / 'public-wt'

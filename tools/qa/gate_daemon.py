@@ -32,8 +32,9 @@ serve   runs three tiers on three threads; each wakes every POLL_S s, and at onc
         only under `runner-win`;
         a commit-tier gate.py run queues for the `gate` lock, which admits runs by the machine's load, as a first ticket,
         ahead of the session runs waiting; a mac run queues behind them and runs to its end. Receipts go to the main
-        checkout's .local/gate-receipts. When gr's gate_daemon.py changes, serve starts no mac or win run, lets a running
-        one finish (a restart-wait event names it), then runs the new one.
+        checkout's .local/gate-receipts. When gr's gate_daemon.py changes, serve starts no mac run, stops a mac gate.py
+        that still waits for a gate slot (a mac-stopped event; the new serve runs it), lets a running one finish (a
+        restart-wait event names it), then runs the new one.
 pack    builds the gated release of main, as main is when pack starts, in <root>/.claude/worktrees/pk; release.py builds
         it only with a PASS commit or release receipt for that commit. The app ships no characters.
         --local signs without notarizing: an app for this Mac only.
@@ -105,10 +106,12 @@ WIN_BUSY_GPU = 20
 # Seconds before the win tier tries a green again whose sync failed.
 WIN_RETRY_S = 30 * 60
 # Caches a release build fills for every checkout (tools/release/build_components.py GSV_CACHE and BREEZE_CACHE,
-# voice/gsv/stage_frontend.py's); link makes them in the main checkout first.
-SHARED_CACHES = ['.local/cache/gsv-server', '.local/cache/gsv-frontend', '.local/cache/breeze-server']
-# Inputs a checkout takes from the main checkout; the release profile's catalog and ui_art add the directories they
-# name.
+# voice/gsv/stage_frontend.py's, the voice frontend wheels of tools/release/harness_runtime.py VOICE_WHEELS); link makes
+# them in the main checkout first.
+SHARED_CACHES = ['.local/cache/gsv-server', '.local/cache/gsv-frontend', '.local/cache/breeze-server',
+                 '.local/cache/voice-frontend-wheels']
+# Inputs a checkout takes from the main checkout; the release profile's catalog, ui_art and props add the directories
+# they name.
 LINKS = ['.local/inputs', '.local/cache/character-system',
          '.local/cache/personal-agent-runtime', '.local/gate-receipts', *SHARED_CACHES]
 # What a checkout's Pi runtime is built from; link points its .local/pi-runtime at the main checkout's install of them,
@@ -133,19 +136,20 @@ def parse_utc(text):
 
 
 def git(cwd, *args):
-    return subprocess.run(['git', '-C', str(cwd), *args], check=True, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(['git', '-C', str(cwd), *args], check=True, capture_output=True, text=True,
+                          encoding='utf-8', errors='replace').stdout.strip()
 
 
 def rev(cwd, ref):
     out = subprocess.run(['git', '-C', str(cwd), 'rev-parse', '--verify', '-q', f'{ref}^{{commit}}'],
-                         capture_output=True, text=True)
+                         capture_output=True, text=True, encoding='utf-8', errors='replace')
     return out.stdout.strip() if out.returncode == 0 else None
 
 
 def main_root():
     here = Path(__file__).resolve().parent
     common = subprocess.run(['git', '-C', str(here), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
-                            capture_output=True, text=True).stdout.strip()
+                            capture_output=True, text=True, encoding='utf-8', errors='replace').stdout.strip()
     return Path(common).parent if common else here.parents[1]
 
 
@@ -155,7 +159,8 @@ def sha256(path):
 
 def idle_seconds():
     """Seconds since this Mac's last keyboard or mouse input; None when ioreg does not say."""
-    out = subprocess.run(['ioreg', '-c', 'IOHIDSystem', '-d', '4'], capture_output=True, text=True).stdout
+    out = subprocess.run(['ioreg', '-c', 'IOHIDSystem', '-d', '4'], capture_output=True, text=True, encoding='utf-8',
+                         errors='replace').stdout
     found = re.search(r'"HIDIdleTime" = (\d+)', out)
     return int(found.group(1)) / 1e9 if found else None
 
@@ -204,6 +209,10 @@ def prune(logs, busy=()):
         shutil.rmtree(old, ignore_errors=True)
 
 
+class Stopped(Exception):
+    """A gate.py run stop_waiting_mac stopped."""
+
+
 class Daemon:
     def __init__(self, root):
         self.root = Path(root)
@@ -222,6 +231,9 @@ class Daemon:
         self.busy = set()
         # The pids of the gate.py and winhost.py runs going on now, each the leader of its own session.
         self.children = set()
+        # The pid of the mac tier's gate.py while it runs, and the gate.py runs stop_waiting_mac stopped.
+        self.mac_gate = None
+        self.stopped = set()
         # Whether the Windows host answered at the win tier's last look.
         self.win_online = True
         # time.monotonic() before which the win tier starts no run: a sync failed.
@@ -317,8 +329,8 @@ class Daemon:
             private.symlink_to(self.root / 'private')
         # Read after the link: the local profile is private/release/release.json.
         profile = json.loads(default_profile(checkout).read_text(encoding='utf-8'))
-        for path in [profile['character_catalog'], profile.get('ui_art')]:
-            # A build output's whole .local/output/<name>, else its top directory (.local/library).
+        for path in [profile['character_catalog'], profile.get('ui_art'), profile.get('props')]:
+            # A build output's whole .local/output/<name>, else its top directory (.local/library, .local/props).
             if path: names.append(str(Path(*Path(path).parts[:3 if Path(path).parts[1] == 'output' else 2])))
         for name in [RECEIPTS, *SHARED_CACHES]: (self.root / name).mkdir(parents=True, exist_ok=True)
         for name in names:
@@ -362,14 +374,23 @@ class Daemon:
         child = None
         try:
             child = subprocess.Popen(command, cwd=checkout, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                     env=env, start_new_session=True)
+                                     encoding='utf-8', errors='replace', env=env, start_new_session=True)
             self.children.add(child.pid)
+            if profile == 'mac':
+                self.mac_gate = child.pid
             output, _ = child.communicate()
         finally:
             self.busy.discard(logs_name)
             if child:
                 self.children.discard(child.pid)
+                if profile == 'mac':
+                    self.mac_gate = None
         print(output, end='', flush=True)
+        if child.pid in self.stopped:
+            self.stopped.discard(child.pid)
+            # gate.py's SIGTERM exit.
+            if child.returncode == 143:
+                raise Stopped(f'gate.py --profile {profile} stopped while it waited for a gate slot')
         lines = output.splitlines()
         receipt = next((line[len('receipt: '):] for line in reversed(lines) if line.startswith('receipt: ')), None)
         red = []
@@ -377,6 +398,14 @@ class Daemon:
             red = [s['id'] for s in json.loads(Path(receipt).read_text(encoding='utf-8')).get('suites', []) if s.get('status') == 'FAIL']
         prune(self.logs, set(self.busy))
         return child.returncode == 0 and lines[-1:] == ['GATE PASS'], red, receipt
+
+    def stop_waiting_mac(self):
+        """Stops the mac tier's gate.py while it waits for a `gate` slot; one that holds a slot runs on."""
+        pid = self.mac_gate
+        if pid and any(t['pid'] == pid and not t['holding'] for t in fifo_lock.queue('gate', self.locks)):
+            self.stopped.add(pid)
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(pid, signal.SIGTERM)
 
     def suspects(self, since, sha):
         """The commits after since up to sha, newest first, each with who moved main to it (landed.jsonl)."""
@@ -487,8 +516,13 @@ class Daemon:
         base = rev(self.root, GREEN_MAC)
         self.update(current_mac=dict(sha=sha, kind='mac', started_at=utc()))
         try:
-            passed, red, receipt, _ = self.judge(sha, 'mac', 'mac', ['--changed', base] if base else [],
-                                                 self.load().get('last_mac') or {})
+            try:
+                passed, red, receipt, _ = self.judge(sha, 'mac', 'mac', ['--changed', base] if base else [],
+                                                     self.load().get('last_mac') or {})
+            except Stopped:
+                # Not run: the next serve runs it on its own code.
+                self.event('mac-stopped', sha=sha)
+                return
             if not passed:
                 self.red('red-mac', sha, red, receipt, base)
             # Without private/suites.json the mac profile has no suite: it verified nothing a later run may diff from.
@@ -704,6 +738,9 @@ def serve(daemon):
                     running = {tier: status[f'current_{tier}'] for tier in ('mac', 'win') if status.get(f'current_{tier}')}
                     if running:
                         daemon.event('restart-wait', **running)
+                if reloading.is_set():
+                    # Its wait for a slot can take hours; the new serve runs it.
+                    daemon.stop_waiting_mac()
             except Exception:
                 traceback.print_exc()
                 daemon.event('error', error=traceback.format_exc().splitlines()[-1])
@@ -721,7 +758,8 @@ def serve(daemon):
 def stop_orphans(gr):
     """Stops the gate.py runs of gr that no serve owns: SIGTERM, then SIGKILL what is left after 30 s."""
     def running():
-        out = subprocess.run(['pgrep', '-f', re.escape(str(gr / 'tools/qa/gate.py'))], capture_output=True, text=True)
+        out = subprocess.run(['pgrep', '-f', re.escape(str(gr / 'tools/qa/gate.py'))], capture_output=True, text=True,
+                             encoding='utf-8', errors='replace')
         return [int(pid) for pid in out.stdout.split()]
     pids = running()
     if not pids:
@@ -943,7 +981,7 @@ def pack(daemon, profile=None, local=False, beta=False):
         for package in ('web', 'app/electron'):
             subprocess.run(['npm', '--prefix', package, 'ci', '--ignore-scripts', '--prefer-offline'], cwd=daemon.pk,
                            check=True, stdout=subprocess.DEVNULL)
-        built = subprocess.run(['bash', 'app/build_app.sh', *(['--skip-notarization'] if local else []), *(['--channel', 'beta'] if beta else [])], cwd=daemon.pk, stdout=subprocess.PIPE, text=True)
+        built = subprocess.run(['bash', 'app/build_app.sh', *(['--skip-notarization'] if local else []), *(['--channel', 'beta'] if beta else [])], cwd=daemon.pk, stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace')
         # One-line receipts only: a failed smoke prints its JSON across lines, opening with a lone "{".
         receipts = [line for line in built.stdout.splitlines() if line.startswith('{') and line.endswith('}')]
         if built.returncode == 0 and receipts:

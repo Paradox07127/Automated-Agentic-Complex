@@ -870,6 +870,19 @@ class GateTest(Paths):
         os.utime(older, (1, 1))
         self.assertEqual(dc.gate_state()['land']['log'], str(self.land_log))
 
+    def test_a_newer_land_log_without_a_run_leaves_the_batch_that_runs(self):
+        self.land()
+        os.utime(self.land_log, (1, 1))
+        # A concurrent request's own gate run before it joins the batch.
+        (dc.LAND_LOGS / 'land-b-2.log').write_text('receipt: x\nGATE PASS\n', encoding='utf-8')
+        land = dc.gate_state()['land']
+        self.assertEqual((land['log'], len(land['runs'])), (str(self.land_log), 3))
+
+    def test_a_null_verdict_in_the_daemon_status_is_no_run(self):
+        dc.GATE_STATUS.parent.mkdir(parents=True, exist_ok=True)
+        dc.GATE_STATUS.write_text(json.dumps({'verified': self.shas[2], 'last': None, 'last_red': None}), encoding='utf-8')
+        self.assertEqual(dc.gate_state()['daemon_runs'], [])
+
     def test_no_gate_records_is_an_empty_state_not_an_error(self):
         shutil.rmtree(dc.LAND_LOGS)
         state = dc.gate_state()

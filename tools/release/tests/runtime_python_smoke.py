@@ -12,7 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'tools/release'))
 import build_components
-from harness_runtime import lock_hashes, normalized, python_pins
+from harness_runtime import LOCKS, lock_hashes, normalized, python_pins
 
 PROBE = '''
 import importlib, json, socket, sys
@@ -50,6 +50,12 @@ class RuntimePythonSmokeTests(unittest.TestCase):
             self.skipTest('No .local release inputs in ' + str(main))
         key = hashlib.sha256(json.dumps(lock_hashes(), sort_keys=True).encode()).hexdigest()[:16]
         prepared = main / '.local/cache/personal-agent-runtime' / key
+        if not prepared.is_dir():
+            # The main checkout's runtimes are prepared from its own locks.
+            changed = [name for name in LOCKS
+                       if not (main / name).is_file() or (main / name).read_bytes() != (ROOT / name).read_bytes()]
+            if changed:
+                self.fail(f'lock input changed: {", ".join(changed)}; the release runtime for this key ({key}) is not built')
         for path in (python, prepared / 'manifest.json', prepared / 'python-site'):
             self.assertTrue(path.exists(), 'Missing release input: ' + str(path))
         runtime = Path(subprocess.check_output([str(python), '-I', '-B', '-c',

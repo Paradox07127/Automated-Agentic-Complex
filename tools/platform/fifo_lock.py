@@ -110,6 +110,8 @@ def queue(name, directory=None):
             continue
         found.append(dict(ticket, ticket=path.name))
     behind_exclusive = False
+    # A ticket that acquired the lock holds it until it leaves, under whatever rule the process reading it follows.
+    held = sum(1 for ticket in found if ticket.get('acquired'))
     for position, ticket in enumerate(found, 1):
         if name in BY_LOAD:
             if not ticket.get('by_load'):
@@ -123,8 +125,12 @@ def queue(name, directory=None):
                 ticket.update(position=position, holding=False)
             continue
         exclusive = ticket.get('exclusive', False)
-        free = position == 1 if exclusive else position <= SLOTS.get(name, 1)
-        ticket.update(position=position, holding=free and not behind_exclusive)
+        holding = ticket.get('acquired', False)
+        if not holding:
+            free = position == 1 and not held if exclusive else held < SLOTS.get(name, 1)
+            holding = free and not behind_exclusive
+            held += holding
+        ticket.update(position=position, holding=holding)
         behind_exclusive = behind_exclusive or exclusive
     return found
 
@@ -172,6 +178,8 @@ def enter(folder, label, yields, exclusive=False):
             # the first waiter keeps its place, or a stream of first tickets would starve it; one further back is passed.
             head = next((n for n, t in enumerate(tickets) if not t['holding']), None)
             wall = head if head is not None and tickets[head].get('exclusive') else -1
+            # Nor ahead of a ticket that acquired.
+            wall = max([wall] + [n for n, t in enumerate(tickets) if t.get('acquired')])
             behind = next((n for n, t in enumerate(tickets)
                            if n > wall and not t['holding'] and not t.get('first')), None)
             if behind is not None:
@@ -200,6 +208,17 @@ def leave(path):
         ticket.close()
 
 
+def acquire(path):
+    """Marks this process's ticket at path acquired, through the file that holds its flock."""
+    text = json.dumps(dict(json.loads(path.read_text(encoding='utf-8')), acquired=True))
+    ticket = OWN[path]
+    # Written before the truncate, which the longer text makes a no-op: no reader finds the file empty.
+    ticket.seek(0)
+    ticket.write(text)
+    ticket.truncate()
+    ticket.flush()
+
+
 def waiting(name, label, mine, tickets):
     ahead = ', '.join(f'{t["label"]} since {t["since"]}' for t in tickets if t['holding'])
     return f'lock {name}: {label} waits at position {mine["position"]} for {ahead}'
@@ -219,8 +238,10 @@ def wait(name, directory, path, label, on_wait, stop=None):
                 mine = next(t for t in tickets if t['ticket'] == path.name)
                 if name in BY_LOAD and not mine['holding'] and admits(tickets, mine):
                     marker(path).touch()
+                    acquire(path)
                     return time.monotonic() - start
                 if mine['holding']:
+                    acquire(path)
                     return time.monotonic() - start
             continue
         if on_wait and mine['position'] != told:
