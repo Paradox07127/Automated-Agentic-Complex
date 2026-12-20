@@ -136,7 +136,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
   return (
     <div className={styles.box} role="dialog" aria-label={t('shared.quickInput')} data-err={err ? err.reason : undefined} data-kind={p.kind} data-region="">
       {p.attachment}
-      {p.menu?.node}
+      {p.menu && <div className={styles.menu}>{p.menu.node}</div>}
       <div className={styles.row}>
         {p.unlinked ? (
           <PowerState hud mode="block" {...p.unlinked}>

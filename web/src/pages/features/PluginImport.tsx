@@ -79,7 +79,7 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
         open={p != null}
         title={p ? t('install.title', { name: localized(p.name) }) : ''}
         keepOnScrim
-        width={380}
+        width={400}
         onClose={() => void decide(false)}
         actions={
           <>
@@ -94,7 +94,7 @@ export function PluginImport({ on, onInstalled }: { on: (id: string) => boolean;
       >
         {p && (
           <KV
-            look="row"
+            look="pop"
             items={[
               { key: t('install.from'), value: [t('install.file'), p.author, p.version].filter(Boolean).join(' · ') },
               { key: t('install.needs'), value: p.requires.map((r) => { const id = r.split('|').find(on) ?? r.split('|')[0]!; return `${nameOf(id)} ${on(id) ? '✓' : '!'}`; }).join('　') },

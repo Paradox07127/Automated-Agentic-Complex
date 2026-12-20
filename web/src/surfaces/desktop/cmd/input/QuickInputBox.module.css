@@ -12,6 +12,11 @@
   animation: none;
 }
 
+/* The 「/」 list stands 24 px over the input, as the plug-in mockup draws it (8 px of the box's gap and 16 here). */
+.menu {
+  margin-bottom: var(--ef-sp-16);
+}
+
 /* The input, and 结束 beside it in the 通讯窗. */
 .row {
   display: flex;

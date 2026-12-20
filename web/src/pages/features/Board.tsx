@@ -93,7 +93,7 @@ export function FeatureBoard() {
   const [moved, setMoved] = useState<Record<string, CanvasPoint>>({});
 
   // A link to a plug-in or one of its rows picks its node; otherwise the first one.
-  const linked = item ? cardOf(item) : null;
+  const linked = item ? (byId.get(item)?.user ? item : cardOf(item)) : null;
   const [picked, setPicked] = useState<{ from: string | null; id: string | null } | null>(null);
   // A pick holds until the next link, to another row of the same card too.
   const sel = picked && picked.from === (item ?? null) ? picked.id : (linked ?? graph.nodes[0]?.id ?? null);

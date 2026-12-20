@@ -62,5 +62,9 @@
     "failed": "Not sent: {{reason}}",
     "none": "No plug-in action is on",
     "noMatch": "No plug-in action called “{{text}}”"
+  },
+  "palette": {
+    "detail": "Open {{name}} details",
+    "detailHint": "Features · Plug-in"
   }
 }

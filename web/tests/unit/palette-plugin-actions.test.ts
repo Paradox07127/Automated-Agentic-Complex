@@ -20,4 +20,13 @@ describe('⌘K 插件 group', () => {
     const row = paletteItems('翻译', [], undefined, {}, {}, undefined, {}, pluginActions(table(false))).find((i) => i.label === '翻译截图')!;
     expect(row.run).toEqual({ kind: 'off', reason: '「截图翻译」已关闭' });
   });
+
+  it('after the plug-in group, a 功能 row opens the plug-in\'s details on the features canvas', () => {
+    const items = paletteItems('翻译', [], undefined, {}, {}, undefined, {}, pluginActions(table(true)));
+    const groups = [...new Set(items.map((i) => i.group))];
+    expect(groups.indexOf('功能')).toBe(groups.indexOf('插件') + 1);
+    const row = items.find((i) => i.label === '打开「截图翻译」的详情')!;
+    expect(row.hint).toBe('功能 · 插件');
+    expect(row.run).toEqual({ kind: 'nav', target: { page: 'features', item: USER_PLUGIN.id } });
+  });
 });

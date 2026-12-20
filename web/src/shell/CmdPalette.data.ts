@@ -256,7 +256,15 @@ export function paletteItems(
       key: a.key, group: pluginGroup, label: a.label, pluginIcon: a.icon,
       ...(a.off ? closed(a.off) : { hint: a.hint, run: { kind: 'pluginAction' as const, plugin: a.plugin, action: a.action, name: a.label, inputs: a.inputs, text: query.trim() } }),
     }));
-  if (!q) return [...pages, ...actions, ...plugin];
+  // Each user plug-in's details on the features canvas, after its actions.
+  const detailGroup = t('common:nav.features');
+  const detail: PaletteItem[] = [...new Map(pluginActions.map((a) => [a.plugin, a])).values()]
+    .filter((a) => has(a.pluginName))
+    .map((a) => ({
+      key: `plugin-detail-${a.plugin}`, group: detailGroup, label: t('userPlugins:palette.detail', { name: a.pluginName }), pluginIcon: a.icon,
+      hint: t('userPlugins:palette.detailHint'), run: { kind: 'nav' as const, target: { page: 'features', item: a.plugin } as NavTarget },
+    }));
+  if (!q) return [...pages, ...actions, ...plugin, ...detail];
   const found: Omit<PaletteItem, 'group'>[] = index
     ? [
         ...index.tasks
@@ -290,7 +298,7 @@ export function paletteItems(
     { key: 'ask', group: directGroup, label: t('shell:palette.ask.label', { text: query.trim() }), icon: 'sns_emojichangeicon', shortcut: '⌘↩', ...gated('light_ai', plugins, () => ({ hint: t('shell:palette.ask.hint'), run: { kind: 'ask' as const, text: query.trim() } })) },
     { key: 'dispatch', group: directGroup, label: t('shell:palette.dispatch.label', { text: query.trim() }), icon: 'mission', ...gated('personal_agent', plugins, () => ({ hint: t('shell:palette.dispatch.hint'), run: { kind: 'dispatch' as const, text: query.trim() } })) },
   ];
-  return [...pages, ...hits, ...actions, ...direct, ...plugin];
+  return [...pages, ...hits, ...actions, ...direct, ...plugin, ...detail];
 }
 
 /** A task's state as the tasks page's board names it. */

@@ -23,7 +23,7 @@ export interface PopProps {
   /** 点窗外不关闭，只留 Esc 和关闭键 */
   keepOnScrim?: boolean;
   /** 宽，默认 380；窄窗口里不超过窗口 */
-  width?: 340 | 380 | 540;
+  width?: 340 | 380 | 400 | 540;
 }
 
 export function Pop(props: PopProps) {

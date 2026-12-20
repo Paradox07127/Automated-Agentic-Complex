@@ -62,5 +62,9 @@
     "failed": "没发出去：{{reason}}",
     "none": "没有开着的插件动作",
     "noMatch": "没有叫「{{text}}」的插件动作"
+  },
+  "palette": {
+    "detail": "打开「{{name}}」的详情",
+    "detailHint": "功能 · 插件"
   }
 }

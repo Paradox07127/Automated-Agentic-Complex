@@ -126,6 +126,42 @@
   white-space: nowrap;
 }
 
+/* Pop look (.g-kv inside a popup's light body): the row bar at 8 % black, keys and values in #333, 4 px apart, no shadow. */
+.kv[data-look='pop'] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ef-sp-4);
+}
+
+.kv[data-look='pop'] .row {
+  display: flex;
+  align-items: center;
+  min-height: var(--ef-sp-34);
+  padding: 0 var(--ef-sp-14);
+  background: var(--ef-k-b08);
+  color: var(--ef-k-pp-text);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.55 var(--ef-font-sans);
+}
+
+.kv[data-look='pop'] .key {
+  flex: none;
+  max-width: 45%;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.kv[data-look='pop'] .value {
+  min-width: 0;
+  margin-left: auto;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+}
+
 /* ··· 8 px after the value. */
 .more {
   display: flex;

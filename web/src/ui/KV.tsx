@@ -20,14 +20,14 @@ interface KVItem {
 export interface KVProps {
   /** 各行，按顺序显示 */
   items: KVItem[];
-  /** list：紧排的列表（默认）；row：每条一行深色条，值在胶囊里 */
-  look?: 'list' | 'row';
+  /** list：紧排的列表（默认）；row：每条一行深色条，值在胶囊里；pop：弹窗浅底上每条一行 8 % 黑条，值是纯文字 */
+  look?: 'list' | 'row' | 'pop';
   /** 2：条目按行从左到右排成两列，默认一列 */
   columns?: 1 | 2;
 }
 
 export function KV({ items, look = 'list', columns = 1 }: KVProps) {
-  const row = look === 'row';
+  const row = look !== 'list';
   return (
     <dl className={styles.kv} data-stub="KV" data-look={look} data-columns={columns === 2 ? '2' : undefined}>
       {items.map((it) => (
@@ -38,7 +38,7 @@ export function KV({ items, look = 'list', columns = 1 }: KVProps) {
               <Missing why="unsupported" />
             </dd>
           ) : (
-            <dd className={styles.value} data-mono={it.mono || undefined} data-pill={(row && (typeof it.value === 'string' || typeof it.value === 'number')) || undefined}>
+            <dd className={styles.value} data-mono={it.mono || undefined} data-pill={(look === 'row' && (typeof it.value === 'string' || typeof it.value === 'number')) || undefined}>
               {it.value}
             </dd>
           )}
