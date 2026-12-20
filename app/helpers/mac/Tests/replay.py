@@ -1486,14 +1486,23 @@ def own_input_checks(exe, checks, trusted):
             helper.events_named('input.activity', 0.1)  # the window server lists a window a moment after it shows
         return None
 
-    def own_of_click(window, at, own_pids):
+    def check_click(window, at, own_pids, expected, label):
         ask('input.watch', {'enabled': True, 'own_pids': own_pids})
         helper.events_named('input.activity', 0.2)
         window.stdin.write(f'click {at[0]} {at[1]}\n')
         window.stdin.flush()
-        downs = [e for e in helper.events_named('input.activity', 1.0) if e.get('kind') == 'mouse_down']
+        # The window acknowledges after posting the press and release. The watch is global, so a
+        # second click can arrive too. Require a press and reject any inconsistent attribution.
+        ready, _, _ = select.select([window.stdout], [], [], 1.0)
+        posted = bool(ready) and window.stdout.readline().strip() == 'done'
+        downs = []
+        deadline = time.monotonic() + 1.0
+        while posted and not downs and (left := deadline - time.monotonic()) > 0:
+            downs = [e.get('own') for e in helper.events_named('input.activity', min(0.1, left))
+                     if e.get('kind') == 'mouse_down']
         ask('input.watch', {'enabled': False})
-        return [e.get('own') for e in downs]
+        checks.expect(posted and bool(downs) and all(value is expected for value in downs), label,
+                      f'posted {posted}, mouse_down own {downs}')
 
     try:
         window, pid = start()
@@ -1502,19 +1511,14 @@ def own_input_checks(exe, checks, trusted):
             return
         # The panel's empty area between its text field and its title bar.
         at = (frame['x'] + 160, frame['y'] + frame['height'] - 84)
-        got = own_of_click(window, at, [os.getpid()])
-        checks.expect(got == [False], "a person's click on another process's window under none of own_pids' is not own",
-                      f'mouse_down own {got}')
+        check_click(window, at, [os.getpid()], False, "a click on another process's window is not own")
         _, covering = start('cover')
         over = bounds(covering) if covering else None
         if not checks.expect(over is not None and over['x'] <= at[0] < over['x'] + over['width'] and over['y'] <= at[1] < over['y'] + over['height'],
                              'the click-through window shows over the click', f'bounds {over}'):
             return
-        got = own_of_click(window, at, [covering])
-        checks.expect(got == [False], "a person's click through own_pids' transparent window that lets clicks through is not own",
-                      f'mouse_down own {got}')
-        got = own_of_click(window, at, [pid])
-        checks.expect(got == [True], "a person's click through that window on own_pids' window is own", f'mouse_down own {got}')
+        check_click(window, at, [covering], False, "a click through a transparent window in own_pids is not own")
+        check_click(window, at, [pid], True, "a click through that window to a window in own_pids is own")
     finally:
         status = helper.exit_code()
         for process in started:
