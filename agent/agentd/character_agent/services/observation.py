@@ -59,7 +59,7 @@ AGENT_KINDS = ('live_hook','agent','prompt')
 # A run waits until no captured (non-input) frame has been stored for this long.
 SETTLE = 15
 # Runs on captured frames start at least this far apart.
-MIN_GAP = 180
+MIN_GAP = 600
 # With no changed pending frame the queue is looked at again this often, without a model call.
 IDLE = 600
 # A pending text waits at most this long after it first arrived, so a window that never settles is still read.
@@ -1102,7 +1102,8 @@ class ObservationService:
                 with FAILURES('observation.loop'):
                     now=self.pace()
                     if now-last_prune>=60: self.prune();self.expire();self.reclaim();last_prune=now
-                    if self.server.screen_paused(): continue
+                    # Offstage (hidden, sharing or away) frames stay pending for the first run back on stage.
+                    if self.server.screen_paused() or self.server.user_now.snapshot()['stage']=='offstage': continue
                     scope=self.next_scope(cycle)
                     # interval() is never below MIN_GAP, so its queries wait until then.
                     if scope is None or now-scope.last_attempt<MIN_GAP or now-scope.last_attempt<scope.interval():

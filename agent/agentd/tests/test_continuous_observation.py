@@ -96,6 +96,19 @@ class ObservationTests(unittest.TestCase):
         self.server.set_avatar(True,'user')
         self.assertEqual(once(),1)
 
+    def test_offstage_the_loop_interprets_nothing_and_back_on_stage_it_reads_the_waiting_frame(self):
+        self.ready();self.reply=self.finding(self.source())
+        with patch('character_agent.services.observation.threading.Thread') as thread: self.o.start()
+        loop=thread.call_args.kwargs['target'];self.addCleanup(setattr,self.o,'worker',None)
+        def once():
+            with patch.object(self.o.stopped,'wait',side_effect=[False,True]),patch.object(self.o,'interval',return_value=0): loop()
+        self.server.user_now.set_overrides(hidden=True)
+        self.assertEqual(self.server.user_now.snapshot()['stage'],'offstage');self.assertFalse(self.server.screen_paused())
+        once();self.assertEqual(self.attempts(),0);self.assertEqual(self.o.backlog_count(),1)
+        self.server.user_now.set_overrides(hidden=False)
+        self.assertEqual(self.server.user_now.snapshot()['stage'],'normal')
+        once();self.assertEqual(self.attempts(),1);self.assertEqual(self.o.backlog_count(),0)
+
     def test_a_batch_under_way_when_she_is_hidden_is_not_kept(self):
         self.ready();self.reply=self.finding(self.source())
         self.during=lambda:self.server.set_avatar(False,'user')
