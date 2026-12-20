@@ -24,7 +24,7 @@ const SECRET_SEGMENTS = new Set([".ssh", ".gnupg", ".aws", ".kube", ".azure", ".
 const SECRET_BASENAMES = new Set([".env", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "authorized_keys",
   "known_hosts", "credentials", ".netrc", ".npmrc", ".pypirc", ".htpasswd", "ui-runtime.json", "hook.token",
   "events.token", "integration.token", "chatgpt-auth.json", "model-settings.json", "tts-token", "live-key",
-  "secrets.json", "credentials.json"]);
+  "secrets.json", "credentials.json", ".git-credentials", ".credentials.json", "auth.json"]);
 const SECRET_PREFIXES = [".env.", "id_rsa.", "id_ed25519.", "id_ecdsa.", "id_dsa."];
 const SECRET_EXTENSIONS = [".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx", ".ppk"];
 const HOME_ROOT_RE = /^(?:\/users\/[^/]+|\/home\/[^/]+|\/root|[a-z]:\/users\/[^/]+)\//;

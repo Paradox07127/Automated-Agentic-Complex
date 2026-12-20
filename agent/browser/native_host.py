@@ -36,29 +36,29 @@ class Blacklist:
         self.data = None
 
     def _load(self):
-        self.mode, self.allow_domains = "allow", []
+        self.mode, self.domains, self.allow_domains = "allow", [], []
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             self.titles = [re.compile(p) for p in data.get("title_patterns", [])]
-            allow_domains = list(data.get("allow", {}).get("domains", []))
+            domains = [d.casefold() for d in data.get("domains", [])]
+            allow_domains = [d.casefold() for d in data.get("allow", {}).get("domains", [])]
         except (OSError, ValueError, AttributeError, TypeError, re.error):
             self.data = None
             return
         self.data = data
         self.mode = "deny" if data.get("mode") == "deny" else "allow"
-        self.allow_domains = allow_domains
+        self.domains, self.allow_domains = domains, allow_domains
 
     def hides(self, window):
         host = (window.get("url_host") or "").casefold().removesuffix(".")  # agentd's normal_host
         # The deny entries win in both modes, as in agentd's Blacklist.
-        if host and any(host == d.casefold() or host.endswith("." + d.casefold())
-                        for d in self.data.get("domains", [])):
+        if host and any(host == d or host.endswith("." + d) for d in self.domains):
             return True
         title = window.get("title") or ""
         if any(p.search(title) for p in self.titles):
             return True
         # allow mode: only allowed hosts; a message without a host is hidden
-        return self.mode == "allow" and not (host and any(host == d.casefold() or host.endswith("." + d.casefold())
+        return self.mode == "allow" and not (host and any(host == d or host.endswith("." + d)
                                                           for d in self.allow_domains))
 
 

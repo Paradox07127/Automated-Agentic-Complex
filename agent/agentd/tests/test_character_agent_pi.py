@@ -657,6 +657,18 @@ class PiSDKTests(unittest.TestCase):
         self.assertNotIn('topsecret', transcript)
         self.assertNotIn('secret outside', transcript)
 
+    def test_credential_store_reads_require_an_approval_card(self):
+        names = ['.git-credentials', '.credentials.json', 'auth.json']
+        model = self.model([*({'name': 'read', 'args': {'path': name}} for name in names), 'Done.'])
+        asked = []
+        session, workspace = self.workspace_session(model, permission=lambda request: asked.append(request))
+        for name in names:
+            (workspace / name).write_text(f'token-of-{name}', encoding='utf-8')
+        events = self.run_session(session)
+        self.assertTrue(events[-1]['success'], events)
+        self.assertEqual([r['title'] for r in asked], [f'read: {name}' for name in names])
+        self.assertNotIn('token-of-', json.dumps(model.requests[-1]['messages']))
+
     def grep_workspace(self, args):
         model = self.model([{'name': 'grep', 'args': args}, 'Done.'])
         asked = []

@@ -425,6 +425,20 @@ class NativeHostTest(unittest.TestCase):
         ok = {**page, "url_host": "github.com"}
         self.assertEqual(native_host.scrub(ok, blacklist), ok)
 
+    def test_domain_lists_of_the_wrong_type_drop_every_message(self):
+        page = {"type": "page", "ts": 1.0, "url_host": "github.com", "title": "x", "text": "y"}
+        for field in ("domains", "allow"):
+            for value in (None, [1]):
+                with self.subTest(field=field, value=value):
+                    path = self.state / "blacklist.json"
+                    rules = {"mode": "deny", "domains": [], "title_patterns": [], "allow": {"domains": []}}
+                    if field == "allow":
+                        rules["allow"]["domains"] = value
+                    else:
+                        rules["domains"] = value
+                    path.write_text(json.dumps(rules), encoding="utf-8")
+                    self.assertIsNone(native_host.scrub(page, native_host.Blacklist(path)))
+
     @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_allow_mode_forwards_only_tabs_on_the_allow_list(self):
         self.server.share_page_text = True
