@@ -25,7 +25,7 @@
     "typeError": "フィールド {{path}} の型が正しくありません",
     "notHttp": "フィールド {{path}} が http(s) アドレスではありません",
     "notHttps": "フィールド {{path}} が https アドレスでも、このPCの http アドレスでもありません",
-    "voiceProvider": "フィールド {{path}} が gsv_cpp、breeze_cpp、gsv_api、openai_speech、gsv_remote のいずれでもありません",
+    "voiceProvider": "フィールド {{path}} が gsv_cpp、breeze_cpp、breeze_api、gsv_api、openai_speech、gsv_remote のいずれでもありません",
     "gsvVariant": "フィールド {{path}} が v5turbo、v5dev のいずれでもありません",
     "missingField": "フィールド {{key}} がありません",
     "badJson": "JSON が無効です",

@@ -41,7 +41,7 @@ const READS: Array<[string, string]> = [
 
 const motionOn = () => {
   const off: ServiceRecord = { mode: 'off', url: '', ssh_host: '', start_script: '', command: [], cwd: '' };
-  vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: off, tts_api: off, tts_openai: off, motion: { ...off, mode: 'url' }, mocap: off, llm: off });
+  vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: off, tts_api: off, tts_openai: off, tts_breeze: off, motion: { ...off, mode: 'url' }, mocap: off, llm: off });
 };
 function Try() {
   const [client] = useState(createQueryClient);

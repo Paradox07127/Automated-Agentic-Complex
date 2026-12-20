@@ -1,8 +1,8 @@
 // `services.*` types: the external services config.json's `services` connects (app/electron/src/common/config.ts
 // `ServiceRecord`), re-exported by protocol.ts.
 
-/** `tts` the 口型同步接口, `tts_api` the GPT-SoVITS 接口, `tts_openai` the OpenAI 兼容接口; each keeps its own address and token. */
-export type ServiceId = 'tts' | 'tts_api' | 'tts_openai' | 'motion' | 'mocap' | 'llm';
+/** `tts` the 口型同步接口, `tts_api` the GPT-SoVITS 接口, `tts_openai` the OpenAI 兼容接口, `tts_breeze` the Breeze 服务; each keeps its own address and token. */
+export type ServiceId = 'tts' | 'tts_api' | 'tts_openai' | 'tts_breeze' | 'motion' | 'mocap' | 'llm';
 /** `off` not used; `url` connected as it is; `ssh` through a tunnel to `ssh_host`; `local` a command the shell runs here. */
 export type ServiceMode = 'off' | 'url' | 'ssh' | 'local';
 

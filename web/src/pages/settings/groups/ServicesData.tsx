@@ -66,7 +66,7 @@ export function useServices() {
   return {
     records: { ...records, refetch: read },
     runtimes: {
-      tts: runtimes?.tts ?? null, tts_api: runtimes?.tts_api ?? null, tts_openai: runtimes?.tts_openai ?? null,
+      tts: runtimes?.tts ?? null, tts_api: runtimes?.tts_api ?? null, tts_openai: runtimes?.tts_openai ?? null, tts_breeze: runtimes?.tts_breeze ?? null,
       motion: runtimes?.motion ?? null, mocap: runtimes?.mocap ?? null, llm: runtimes?.llm ?? null,
     },
     busy,

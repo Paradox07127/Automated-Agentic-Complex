@@ -199,6 +199,7 @@
       "breezeModelAbsent": "Breeze 音声モデルが未インストールです。「機能 › ボイス」でダウンロードまたはインポートしてください",
       "gsvNoAddress": "GPT-SoVITS インターフェースのアドレスが未入力",
       "openaiNoAddress": "OpenAI 互換インターフェースのアドレスが未入力",
+      "breezeNoAddress": "Breeze サーバーのアドレスが未入力",
       "missingBase_other": "フォルダーにベースモデルファイルが {{count}} 個足りません",
       "httpStatus": "サービスがエラー {{status}} を返しました",
       "other": "その他の理由"

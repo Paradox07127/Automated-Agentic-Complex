@@ -772,7 +772,7 @@ describe('MMD page · 视频动捕', () => {
   it('keeps a capture that ends while 舞蹈库 is shown: back on 视频动捕 its clip is there', async () => {
     pluginsOn('motion_capture');
     const up = { mode: 'url' as const, url: 'http://127.0.0.1:48840', ssh_host: '', start_script: '', command: [], cwd: '' };
-    vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: up, tts_api: up, tts_openai: up, motion: up, mocap: up, llm: up });
+    vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: up, tts_api: up, tts_openai: up, tts_breeze: up, motion: up, mocap: up, llm: up });
     vi.spyOn(bridge.files, 'pickFile').mockResolvedValue({ handle: 'h-a', displayName: 'a.mp4' });
     let done: (r: Awaited<ReturnType<AgenticComplexBridge['mocap']['captureVideo']>>) => void = () => {};
     vi.spyOn(bridge.mocap, 'captureVideo').mockImplementation(() => new Promise((r) => (done = r)));

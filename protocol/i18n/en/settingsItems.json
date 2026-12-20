@@ -205,6 +205,7 @@
     "voice_provider": {
       "gsv_cpp": "GPT-SoVITS API │ Built-in",
       "breeze_cpp": "Breeze",
+      "breeze_api": "Breeze server",
       "gsv_api": "GPT-SoVITS API",
       "openai_speech": "OpenAI-Compatible API",
       "gsv_remote": "Lip Sync API"

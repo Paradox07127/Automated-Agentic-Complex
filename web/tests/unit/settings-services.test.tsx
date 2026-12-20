@@ -59,7 +59,7 @@ const MIXED: Record<ServiceId, ServiceRecord> = {
   mocap: OFF,
   llm: { ...OFF, mode: 'url', url: 'http://10.0.0.5:8000/v1' },
   tts_api: { ...OFF, url: 'http://127.0.0.1:9880' },
-  tts_openai: OFF,
+  tts_openai: OFF, tts_breeze: OFF,
 };
 const MIXED_RT: Record<ServiceId, RuntimeService | null> = {
   tts: { mode: 'ssh', state: { kind: 'running' }, pid: 4321, detail: null, reachable: null },
@@ -67,10 +67,10 @@ const MIXED_RT: Record<ServiceId, RuntimeService | null> = {
   mocap: null,
   llm: { mode: 'url', state: null, pid: null, detail: null, reachable: null },
   tts_api: null,
-  tts_openai: null,
+  tts_openai: null, tts_breeze: null,
 };
-const NONE: Record<ServiceId, RuntimeService | null> = { tts: null, tts_api: null, tts_openai: null, motion: null, mocap: null, llm: null };
-const ALL_OFF: Record<ServiceId, ServiceRecord> = { tts: OFF, tts_api: OFF, tts_openai: OFF, motion: OFF, mocap: OFF, llm: OFF };
+const NONE: Record<ServiceId, RuntimeService | null> = { tts: null, tts_api: null, tts_openai: null, tts_breeze: null, motion: null, mocap: null, llm: null };
+const ALL_OFF: Record<ServiceId, ServiceRecord> = { tts: OFF, tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, mocap: OFF, llm: OFF };
 const ALL = ['tts', 'motion', 'mocap', 'llm'] as const;
 
 /** Every service card under one read, as 功能 and AI 引擎 split them. */

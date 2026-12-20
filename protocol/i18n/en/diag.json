@@ -109,6 +109,10 @@
         "name": "OpenAI-Compatible Interface",
         "sub": "Connects to the OpenAI-compatible interface"
       },
+      "tts_breeze": {
+        "name": "Breeze server",
+        "sub": "Connects to your own Breeze server"
+      },
       "motion": {
         "name": "Motion Generation Service",
         "sub": "Connects to the motion generation service"

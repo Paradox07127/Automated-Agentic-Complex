@@ -29,7 +29,7 @@ const stateText = (state: VoiceState): string => i18next.t(TEXT[state]);
 type ResultKey = 'connectionLost' | 'timeout' | 'badStream' | 'emptyStream' | 'http401' | 'http503' | 'startFailed'
   | 'secretStoreUnavailable' | 'baseFailed' | 'noModel' | 'noVoice' | 'noApiVoice' | 'noOpenaiVoice' | 'noReference'
   | 'languageUnsupported' | 'pluginOff' | 'syncNoAddress' | 'gsvEngineMissing' | 'breezeEngineMissing' | 'breezeModelAbsent'
-  | 'gsvNoAddress' | 'openaiNoAddress';
+  | 'gsvNoAddress' | 'openaiNoAddress' | 'breezeNoAddress';
 
 const resultText = (key: ResultKey): string => i18next.t(`domain:voice.result.${key}`);
 
@@ -68,6 +68,7 @@ const NOT_CONFIGURED = {
   'not_configured:gsv_api': 'gsvNoAddress',
   'not_configured:openai_speech': 'openaiNoAddress',
   'not_configured:breeze_cpp': 'breezeEngineMissing',
+  'not_configured:breeze_api': 'breezeNoAddress',
 } as const satisfies Record<VoiceNotConfiguredCode, ResultKey>;
 
 /** Why agentd runs text only though the voice plug-in is on: said as 不支持：<why>. */

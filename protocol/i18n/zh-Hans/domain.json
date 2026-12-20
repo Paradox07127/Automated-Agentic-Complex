@@ -199,6 +199,7 @@
       "breezeModelAbsent": "尚未安装 Breeze 语音模型，请在「功能 › 语音」中下载或导入",
       "gsvNoAddress": "GPT-SoVITS 接口未填写地址",
       "openaiNoAddress": "OpenAI 兼容接口未填写地址",
+      "breezeNoAddress": "Breeze 服务未填写地址",
       "missingBase_other": "目录缺少 {{count}} 个底模文件",
       "httpStatus": "服务返回错误 {{status}}",
       "other": "其他原因"

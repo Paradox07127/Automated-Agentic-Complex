@@ -69,7 +69,7 @@ describe('角色页 · MMD', () => {
     cleanup();
     pluginsOn('motion_capture');
     const up = { mode: 'url' as const, url: 'http://127.0.0.1:48840', ssh_host: '', start_script: '', command: [], cwd: '' };
-    read.mockResolvedValue({ tts: up, tts_api: up, tts_openai: up, motion: up, mocap: up, llm: up });
+    read.mockResolvedValue({ tts: up, tts_api: up, tts_openai: up, tts_breeze: up, motion: up, mocap: up, llm: up });
     await mount('&pane=mmd');
     await click(tab('视频动捕'));
     expect(await within(panel()).findByRole('radiogroup', { name: '视频来源' })).toBeTruthy();

@@ -7,7 +7,7 @@ const PARTS = ['avatar', 'agentd', 'shell', 'voice', 'motion', 'mocap', 'llm'] a
 type Part = (typeof PARTS)[number];
 
 const PART_OF: Readonly<Record<UsagePartId, Part>> = {
-  shell: 'shell', agentd: 'agentd', avatar: 'avatar', voice: 'voice', voiceText: 'voice', tts: 'voice', tts_api: 'voice', tts_openai: 'voice',
+  shell: 'shell', agentd: 'agentd', avatar: 'avatar', voice: 'voice', voiceText: 'voice', tts: 'voice', tts_api: 'voice', tts_openai: 'voice', tts_breeze: 'voice',
   motion: 'motion', mocap: 'mocap', llm: 'llm',
 };
 

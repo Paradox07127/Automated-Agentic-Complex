@@ -60,8 +60,8 @@ const row = (id: string) => document.querySelector(`[data-row="${id}"]`) as HTML
 
 describe('服务 cards of a feature that is off or not in use', () => {
   const OFF: ServiceRecord = { mode: 'off', url: '', ssh_host: '', start_script: '', command: [], cwd: '' };
-  const RECORDS: Record<ServiceId, ServiceRecord> = { tts: OFF, tts_api: OFF, tts_openai: OFF, motion: OFF, mocap: OFF, llm: OFF };
-  const NONE: Record<ServiceId, RuntimeService | null> = { tts: null, tts_api: null, tts_openai: null, motion: null, mocap: null, llm: null };
+  const RECORDS: Record<ServiceId, ServiceRecord> = { tts: OFF, tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, mocap: OFF, llm: OFF };
+  const NONE: Record<ServiceId, RuntimeService | null> = { tts: null, tts_api: null, tts_openai: null, tts_breeze: null, motion: null, mocap: null, llm: null };
   const draw = (over: Over = {}, records = RECORDS) =>
     render(
       <Host {...over}>

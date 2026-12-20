@@ -18,7 +18,7 @@ export type ProcKey = SupervisorTarget | ServiceId | 'voice' | 'voiceText';
 type Supervised = Partial<Record<ProcKey, ProcessState>>;
 
 /** The services' rows, in order; each has a name and what the shell's process is for. */
-export const SERVICE_ROWS: readonly ServiceId[] = ['tts', 'tts_api', 'tts_openai', 'motion', 'mocap', 'llm'];
+export const SERVICE_ROWS: readonly ServiceId[] = ['tts', 'tts_api', 'tts_openai', 'tts_breeze', 'motion', 'mocap', 'llm'];
 
 /** agentd's local voice engine's rows: id and program. */
 const VOICE_ROWS: readonly ['voice' | 'voiceText', string][] = [
@@ -132,6 +132,7 @@ export const LIMITS: Readonly<Record<ProcKey, { cpu: [number, number]; mem: [num
   tts: { cpu: [20, 50], mem: [64, 128] },
   tts_api: { cpu: [20, 50], mem: [64, 128] },
   tts_openai: { cpu: [20, 50], mem: [64, 128] },
+  tts_breeze: { cpu: [20, 50], mem: [64, 128] },
   motion: { cpu: [20, 50], mem: [64, 128] },
   mocap: { cpu: [20, 50], mem: [64, 128] },
   llm: { cpu: [20, 50], mem: [64, 128] },

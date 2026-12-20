@@ -108,6 +108,10 @@
         "name": "OpenAI 互換インターフェース",
         "sub": "OpenAI 互換インターフェースに接続"
       },
+      "tts_breeze": {
+        "name": "Breeze サーバー",
+        "sub": "自分で動かす Breeze サーバーに接続"
+      },
       "motion": {
         "name": "モーション生成サービス",
         "sub": "モーション生成サービスに接続"

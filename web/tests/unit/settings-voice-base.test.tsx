@@ -21,8 +21,8 @@ import { SettingsHost } from './settingsHarness';
 configure({ asyncUtilTimeout: 3000 });
 
 const OFF: ServiceRecord = { mode: 'off', url: '', ssh_host: '', start_script: '', command: [], cwd: '' };
-const RECORDS: Record<ServiceId, ServiceRecord> = { tts: OFF, tts_api: OFF, tts_openai: OFF, motion: OFF, mocap: OFF, llm: OFF };
-const RUNTIMES = { tts: null, tts_api: null, tts_openai: null, motion: null, mocap: null, llm: null };
+const RECORDS: Record<ServiceId, ServiceRecord> = { tts: OFF, tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, mocap: OFF, llm: OFF };
+const RUNTIMES = { tts: null, tts_api: null, tts_openai: null, tts_breeze: null, motion: null, mocap: null, llm: null };
 const LIB: WireVoiceModels = {
   models: [{ id: 'q8_0', name: 'Q8_0', precision: 'q8_0', bytes: 3_568_844_480, estimate_gib: 3.8, default: true, installed: true, current: true, source: 'huggingface@e4fae64' }],
   job: null,

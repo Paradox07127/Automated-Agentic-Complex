@@ -17,7 +17,7 @@ export type RowAction = { kind: 'restart'; phase: 'busy' | 'done'; at: number; t
 const name = (k: 'agentd' | 'avatar'): string => (k === 'agentd' ? i18next.t('diag:shared.agentd') : i18next.t('common:nav.operator'));
 
 /** The 日志 tab's source of a process row; voice runs inside agentd, the services share one log. */
-const LOG_OF: Record<ProcessKey, string> = { agentd: 'agentd', avatar: 'avatar', voice: 'voice', voiceText: 'voiceText', tts: 'services', tts_api: 'services', tts_openai: 'services', motion: 'services', mocap: 'services', llm: 'services' };
+const LOG_OF: Record<ProcessKey, string> = { agentd: 'agentd', avatar: 'avatar', voice: 'voice', voiceText: 'voiceText', tts: 'services', tts_api: 'services', tts_openai: 'services', tts_breeze: 'services', motion: 'services', mocap: 'services', llm: 'services' };
 
 /** 查看日志 opens that process's log on the 日志 tab. */
 export const viewLogs = (key: ProcessKey) => navigate({ page: 'diag', tab: 'logs', src: LOG_OF[key] });

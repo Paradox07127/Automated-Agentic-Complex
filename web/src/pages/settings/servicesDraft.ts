@@ -51,6 +51,7 @@ export const SERVICE_NAME: Record<ServiceId, string> = {
   get tts() { return i18next.t('settingsItems:options.voice_provider.gsv_remote'); },
   get tts_api() { return i18next.t('settingsItems:options.voice_provider.gsv_api'); },
   get tts_openai() { return i18next.t('settingsItems:options.voice_provider.openai_speech'); },
+  get tts_breeze() { return i18next.t('settingsItems:options.voice_provider.breeze_api'); },
   get motion() { return i18next.t('settings:rows.svc_motion'); },
   get mocap() { return i18next.t('settings:rows.svc_mocap'); },
   get llm() { return i18next.t('settings:rows.svc_llm'); },

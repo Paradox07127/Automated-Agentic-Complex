@@ -199,6 +199,7 @@
       "breezeModelAbsent": "Breeze voice model not installed yet; download or import one in Features › Voice",
       "gsvNoAddress": "GPT-SoVITS interface has no address",
       "openaiNoAddress": "OpenAI-compatible interface has no address",
+      "breezeNoAddress": "Breeze server has no address",
       "missingBase_one": "{{count}} base model file missing from the folder",
       "missingBase_other": "{{count}} base model files missing from the folder",
       "httpStatus": "Service returned error {{status}}",

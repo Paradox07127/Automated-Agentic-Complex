@@ -135,7 +135,7 @@ const PLAY = '/motions/library/gm-00000000000000a6/play';
 function generate() {
   const { bridge } = install();
   pluginsOn('motion_generation');
-  vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: record('off'), tts_api: record('off'), tts_openai: record('off'), motion: record('url'), mocap: record('off'), llm: record('off') });
+  vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: record('off'), tts_api: record('off'), tts_openai: record('off'), tts_breeze: record('off'), motion: record('url'), mocap: record('off'), llm: record('off') });
   const real = bridge.agentd.request.bind(bridge.agentd);
   const request = vi.spyOn(bridge.agentd, 'request');
   const action = vi.spyOn(bridge.avatar, 'playAction');

@@ -27,7 +27,7 @@ export interface Resources {
       "typeError": "字段 {{path}} 类型错误",
       "notHttp": "字段 {{path}} 不是 http(s) 地址",
       "notHttps": "字段 {{path}} 须为 https 地址或本机 http 地址",
-      "voiceProvider": "字段 {{path}} 不是 gsv_cpp、breeze_cpp、gsv_api、openai_speech 或 gsv_remote",
+      "voiceProvider": "字段 {{path}} 不是 gsv_cpp、breeze_cpp、breeze_api、gsv_api、openai_speech 或 gsv_remote",
       "gsvVariant": "字段 {{path}} 不是 v5turbo 或 v5dev",
       "missingField": "缺少字段 {{key}}",
       "badJson": "JSON 无效",
@@ -2178,6 +2178,10 @@ export interface Resources {
           "name": "OpenAI 兼容接口",
           "sub": "连接 OpenAI 兼容接口"
         },
+        "tts_breeze": {
+          "name": "Breeze 服务",
+          "sub": "连接自己部署的 Breeze 服务"
+        },
         "motion": {
           "name": "动作生成服务",
           "sub": "连接动作生成服务"
@@ -2912,6 +2916,7 @@ export interface Resources {
         "breezeModelAbsent": "尚未安装 Breeze 语音模型，请在「功能 › 语音」中下载或导入",
         "gsvNoAddress": "GPT-SoVITS 接口未填写地址",
         "openaiNoAddress": "OpenAI 兼容接口未填写地址",
+        "breezeNoAddress": "Breeze 服务未填写地址",
         "missingBase_other": "目录缺少 {{count}} 个底模文件",
         "httpStatus": "服务返回错误 {{status}}",
         "other": "其他原因"
@@ -9565,6 +9570,7 @@ export interface Resources {
       "voice_provider": {
         "gsv_cpp": "GPT-SoVITS 接口 │ 应用内置",
         "breeze_cpp": "Breeze",
+        "breeze_api": "Breeze 服务",
         "gsv_api": "GPT-SoVITS 接口",
         "openai_speech": "OpenAI 兼容接口",
         "gsv_remote": "口型同步接口"
