@@ -198,6 +198,8 @@ describe('CardsRoot shop', () => {
     await settle();
     const pop = screen.getByRole('dialog', { name: '卡包' });
     const cards = pop.querySelectorAll('ol button');
+    expect(screen.getByRole('button', { name: '刷新 1' }).closest('[inert]')).not.toBeNull();
+    expect(document.activeElement).toBe(cards[0]);
     expect(cards).toHaveLength(3);
     expect(cards[2]!.querySelector('img')?.getAttribute('src')).toBe(png('gold_face'));
     fireEvent.click(cards[1]!);
@@ -216,13 +218,26 @@ describe('CardsRoot shop', () => {
     const request = window.agenticComplex!.agentd.request as unknown as { mock: { calls: unknown[][] } };
     await settle();
     const pop = screen.getByRole('dialog', { name: '卡牌变化（3选1）' });
-    fireEvent.click(pop.querySelectorAll('ol button')[0]!);
-    const options = screen.getAllByRole('radio');
-    expect(options.map((o) => o.textContent)).toEqual(['变为红桃', '附加「Gilded」', '删除这张牌']);
-    expect(isDisabled(options[0]!)).toBe(true);
-    fireEvent.click(options[1]!);
-    expect(pop.textContent).toContain('Pays when drawn');
-    fireEvent.click(screen.getByRole('button', { name: '确认选择' }));
+    const [hearts, clubs] = [...pop.querySelectorAll('ol button')];
+    const [toHearts, gild] = within(pop).getAllByRole('radio');
+    const confirm = within(pop).getByRole('button', { name: '确认选择' });
+    fireEvent.click(clubs!);
+    fireEvent.click(toHearts!);
+    expect(isDisabled(confirm)).toBe(false);
+    // Changing cards invalidates the suit choice. Switching back must not resurrect it.
+    fireEvent.click(hearts!);
+    expect(isDisabled(toHearts!)).toBe(true);
+    expect(within(pop).queryByRole('radio', { checked: true })).toBeNull();
+    expect(isDisabled(confirm)).toBe(true);
+    fireEvent.click(confirm);
+    fireEvent.click(clubs!);
+    expect(within(pop).queryByRole('radio', { checked: true })).toBeNull();
+    expect(isDisabled(confirm)).toBe(true);
+    fireEvent.click(confirm);
+    expect(request.mock.calls.filter((c) => c[0] === 'POST')).toHaveLength(0);
+    fireEvent.click(hearts!);
+    fireEvent.click(gild!);
+    fireEvent.click(confirm);
     await settle();
     expect(request.mock.calls.filter((c) => c[0] === 'POST').map((c) => c[2])).toEqual([{ action: 'pick', choice: { card: 1, option: 1 } }]);
   });
@@ -249,12 +264,15 @@ describe('CardsRoot panels as the game\'s', () => {
       feed('blackjack');
       await act(async () => vi.advanceTimersByTimeAsync(30));
       const final = screen.getByRole('dialog', { name: '终局结算' });
+      const leave = within(final).getByRole('button', { name: '前往大厅' });
+      expect(document.activeElement).toBe(leave);
+      expect(within(final).getByRole('button', { name: '再来一局' })).toBeTruthy();
       expect(final.textContent).toContain('巫数乱斗');
       expect(final.textContent).toContain('1st');
       expect(final.textContent).toContain('祝福一览');
       expect(final.textContent).toContain('卡牌一览');
       expect(screen.queryByRole('region', { name: '牌桌' })).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: '前往大厅' }));
+      fireEvent.click(leave);
       await act(async () => vi.advanceTimersByTimeAsync(30));
       expect(paths).toContain('POST /play/blackjack/leave');
     } finally {
@@ -303,88 +321,29 @@ describe('CardsRoot HUD', () => {
   });
 });
 
-describe('CardsRoot dialogs', () => {
-  it('closes 玩家信息 on a click beside the panel, not on a click inside it', async () => {
-    mount(game(), undefined, SEAT, FACES);
-    await settle();
-    fireEvent.click(screen.getByRole('button', { name: '你的玩家信息' }));
-    const info = screen.getByRole('dialog', { name: '你的玩家信息' });
-    fireEvent.click(screen.getByRole('tab', { name: '手牌' }));
-    expect(screen.getByRole('dialog', { name: '你的玩家信息' })).toBe(info);
-    fireEvent.click(info);
-    expect(screen.queryByRole('dialog', { name: '你的玩家信息' })).toBeNull();
-  });
-
-  it('opens 玩家信息 on the deck from the shop\'s deck, and on the blessings from its blessing bar', async () => {
-    mount(shopGame(), undefined, SEAT, FACES);
-    await settle();
-    fireEvent.click(screen.getByRole('button', { name: '牌库 2 张，打开玩家信息' }));
-    expect(screen.getByRole('tab', { name: '牌库' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('dialog', { name: '你的玩家信息' }).textContent).toContain('总计 2');
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
-    fireEvent.click(screen.getByRole('button', { name: '巫术祝福 1/4，打开玩家信息' }));
-    expect(screen.getByRole('tab', { name: '巫术祝福' }).getAttribute('aria-selected')).toBe('true');
-  });
-
-  it('opens each tab of 玩家信息 at its top', async () => {
-    mount(game(), undefined, SEAT, FACES);
-    await settle();
-    fireEvent.click(screen.getByRole('button', { name: '你的玩家信息' }));
-    screen.getByRole('tabpanel').scrollTop = 200;
-    fireEvent.click(screen.getByRole('tab', { name: '牌库' }));
-    expect(screen.getByRole('tabpanel').scrollTop).toBe(0);
-  });
-
-  it('keeps the keyboard in a choice over the shop: the shop cannot be reached and the first card has focus', async () => {
-    mount(shopGame({ pending: { kind: 'pack', offer: [card(2), card(7, 'hearts')] } }), undefined, SEAT, FACES);
-    await settle();
-    expect(screen.getByRole('button', { name: '刷新 1' }).closest('[inert]')).not.toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole('dialog', { name: '卡包' }).querySelector('ol button'));
-  });
-
-  it('keeps the keyboard in 玩家信息 and gives focus back to the key that opened it', async () => {
-    mount(shopGame(), undefined, SEAT, FACES);
-    await settle();
-    const deck = screen.getByRole('button', { name: '牌库 2 张，打开玩家信息' });
-    deck.focus();
-    fireEvent.click(deck);
-    expect(deck.closest('[inert]')).not.toBeNull();
-    expect(screen.getByRole('dialog', { name: '你的玩家信息' }).contains(document.activeElement)).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
-    await settle();
-    expect(deck.closest('[inert]')).toBeNull();
-    expect(document.activeElement).toBe(deck);
-  });
-
-  it('holds 前往大厅 and 再来一局 in the final results dialog, with focus on its first key', async () => {
-    mount(game({ phase: 'game_over', legal_actions: [], choice_left_s: null, winner: 'user', character: { hp: 0, hp_lost: 2 } }), undefined, SEAT, FACES);
-    await settle();
-    const final = screen.getByRole('dialog', { name: '终局结算' });
-    expect(within(final).getByRole('button', { name: '再来一局' })).toBeTruthy();
-    expect(document.activeElement).toBe(within(final).getByRole('button', { name: '前往大厅' }));
-  });
-
-  it('drops a change option once the picked card is one it cannot change, and confirms only after an option is picked again', async () => {
-    const deck = [card(1), card(5, 'hearts'), card(9, 'clubs')];
-    const g = shopGame({ pending: { kind: 'change', change: 'ChangeA', cards: [1, 2], options: [{ type: 'suit', value: 'hearts' }, { type: 'enh', value: 'gold' }, { type: 'delete' }] } });
-    g.sides.user.deck = deck;
-    mount(g, undefined, SEAT, FACES);
-    await settle();
-    const pop = screen.getByRole('dialog', { name: '卡牌变化（3选1）' });
-    const [hearts, clubs] = [...pop.querySelectorAll('ol button')];
-    const checked = () => screen.getAllByRole('radio').filter((o) => o.getAttribute('aria-checked') === 'true');
-    const confirm = () => screen.getByRole('button', { name: '确认选择' }).getAttribute('aria-disabled');
-    fireEvent.click(clubs!);
-    fireEvent.click(screen.getAllByRole('radio')[0]!);
-    expect(confirm()).toBeNull();
-    fireEvent.click(hearts!);
-    expect(checked()).toEqual([]);
-    expect(confirm()).toBe('true');
-    expect(screen.getByRole('button', { name: '确认选择' }).title).toBe('请选择 1 张卡牌与 1 种变化');
-    fireEvent.click(clubs!);
-    expect(checked()).toEqual([]);
-    expect(confirm()).toBe('true');
-  });
+it('opens the requested player tab, keeps focus inside and returns it on dismissal', async () => {
+  mount(shopGame(), undefined, SEAT, FACES);
+  await settle();
+  const deck = screen.getByRole('button', { name: /牌库 .*打开玩家信息/ });
+  deck.focus();
+  fireEvent.click(deck);
+  const info = screen.getByRole('dialog', { name: '你的玩家信息' });
+  expect(deck.closest('[inert]')).not.toBeNull();
+  expect(info.contains(document.activeElement)).toBe(true);
+  expect(within(info).getByRole('tab', { name: '牌库', selected: true })).toBeTruthy();
+  within(info).getByRole('tabpanel').scrollTop = 200;
+  fireEvent.click(within(info).getByRole('tab', { name: '手牌' }));
+  expect(screen.getByRole('tabpanel').scrollTop).toBe(0);
+  fireEvent.click(info);
+  expect(screen.queryByRole('dialog', { name: '你的玩家信息' })).toBeNull();
+  expect(deck.closest('[inert]')).toBeNull();
+  expect(document.activeElement).toBe(deck);
+  const blessings = screen.getByRole('button', { name: /巫术祝福 .*打开玩家信息/ });
+  blessings.focus();
+  fireEvent.click(blessings);
+  expect(screen.getByRole('tab', { name: '巫术祝福', selected: true })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+  expect(document.activeElement).toBe(blessings);
 });
 
 describe('tableOf', () => {

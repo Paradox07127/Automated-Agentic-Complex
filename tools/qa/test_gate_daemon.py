@@ -401,7 +401,7 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(gate_daemon.fifo_lock.queue('win-gate', self.daemon.locks), [])
 
     def test_a_busy_or_unreachable_host_gpu_after_the_sync_defers_the_win_test_without_a_verdict(self):
-        self.daemon.tick()
+        self.write('.local/gate-daemon/events.jsonl', '')
         for gpu in (gate_daemon.WIN_BUSY_GPU, None):
             with self.subTest(gpu=gpu):
                 self.daemon.win_retry_at = 0.0
@@ -412,7 +412,7 @@ class GateDaemonTest(unittest.TestCase):
                 self.assertEqual((status.get('win_verified'), status.get('last_win')), (None, None))
                 self.assertEqual((self.events('red-win'), self.events('green-win')), ([], []))
 
-    def test_a_reload_that_starts_while_the_host_gpu_is_probed_starts_no_win_run(self):
+    def test_a_reload_during_gpu_or_idle_checks_starts_no_device_run(self):
         self.write('private/remote/winhost.py', '')
         self.daemon.tick()
         reloading, calls = threading.Event(), []
@@ -423,8 +423,13 @@ class GateDaemonTest(unittest.TestCase):
         self.assertFalse(self.daemon.gw.exists())
         self.assertIsNone(self.status().get('win_verified'))
 
+        reloading = threading.Event()
+        with mock.patch.object(gate_daemon, 'idle_seconds', lambda: reloading.set() or 600):
+            self.daemon.mac_tick(reloading)
+        self.assertEqual([c['argv'][1] for c in self.calls()], ['commit'])
+        self.assertIsNone(self.status().get('mac_verified'))
+
     def test_a_reload_that_starts_while_a_win_run_waits_for_runner_win_checks_out_nothing(self):
-        self.daemon.tick()
         reloading, calls, done = threading.Event(), [], []
         with gate_daemon.fifo_lock.held('runner-win', 'another win run', self.daemon.locks):
             run = threading.Thread(target=lambda: done.append(self.win_run(tests=[[]], calls=calls, reloading=reloading)))
@@ -436,14 +441,6 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(done, [[]])
         self.assertFalse(self.daemon.gw.exists())
         self.assertIsNone(self.status().get('win_verified'))
-
-    def test_a_reload_that_starts_while_the_mac_s_idle_time_is_read_starts_no_mac_run(self):
-        self.daemon.tick()
-        reloading = threading.Event()
-        with mock.patch.object(gate_daemon, 'idle_seconds', lambda: reloading.set() or 600):
-            self.daemon.mac_tick(reloading)
-        self.assertEqual([c['argv'][1] for c in self.calls()], ['commit'])
-        self.assertIsNone(self.status().get('mac_verified'))
 
     SERVE = ('import sys\n'
              'sys.path.insert(0, sys.argv[1])\n'
@@ -649,9 +646,7 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(os.readlink(new / '.local/pi-runtime'), os.readlink(old / '.local/pi-runtime'))
         self.assertEqual(len(pi_log.read_text(encoding='utf-8').splitlines()), 2)
         # The installer installs from package.json and RUNTIME.md beside the lock too.
-        for name in ('package.json', 'RUNTIME.md'):
-            wt = self.tmp / f'{name}-wt'
-            self.git('worktree', 'add', '-q', '--detach', str(wt), 'main')
+        for wt, name in ((same, 'package.json'), (new, 'RUNTIME.md')):
             (wt / 'agent/agentd/character_agent/pi-runtime' / name).write_text('changed\n', encoding='utf-8')
             self.daemon.link(wt)
             self.assertNotEqual(os.readlink(wt / '.local/pi-runtime'), os.readlink(old / '.local/pi-runtime'), name)

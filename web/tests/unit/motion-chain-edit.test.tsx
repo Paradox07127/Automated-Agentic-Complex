@@ -73,7 +73,8 @@ describe('动作编排 › 改结构', () => {
     await pick(node(PONDER_LOOP));
     const hold = within(inspector()).getByRole('slider', { name: `「${PONDER_LOOP}」保持秒数` });
     expect(hold.getAttribute('aria-valuenow')).toBe('2');
-    expect((hold as HTMLInputElement).disabled).toBe(true);
+    expect(isDisabled(hold)).toBe(true);
+    expect(within(inspector()).queryByRole('slider', { name: '进入混合' })).toBeNull();
     await openFold('替换或前插');
     await click(within(cand(FIDGET)).getByRole('button', { name: '前插' }));
     expect(ponderNodes()).toEqual([PONDER, FIDGET, PONDER_LOOP, PONDER_END]);

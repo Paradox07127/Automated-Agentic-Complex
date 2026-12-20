@@ -1733,23 +1733,27 @@ def input_probe(exe, checks):
     helper.wait_event(lambda e: len([x for x in helper.events[seen:] if x['event'] == 'input.activity']) >= 8, 3)
     escapes = [e for e in helper.events[seen:] if e['event'] == 'input.activity' and 'key' in e['data']]
     checks.expect(escapes == [], 'input probe: after a stop an enable without escape reports no Escape', escapes)
-    # Enables that arrive together from idle, as the shell's watchers send them: one asks for Escape, the others say
-    # nothing of it; a later enable's probe still reports its Escape press.
+    # An enable from idle must keep the Escape request of another simultaneous enable.
+    def probe_escapes(start):
+        return [x['data'] for x in helper.events[start:] if x['event'] == 'input.activity' and 'key' in x['data']]
+
     lost = []
     for round in range(30):
         helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': False}})
         together = [next(ids) for _ in range(8)]
         lines = [json.dumps({'v': PROTOCOL, 'id': request, 'op': 'input.watch', 'params': params}, separators=(',', ':'))
                  + '\n' for request, params in zip(together, [{'enabled': True, 'escape': True}] + [{'enabled': True}] * 7)]
+        seen = len(helper.events)
         helper.transcript.extend(lines)
         helper.send(''.join(lines).encode('utf-8'))  # one write: the helper reads them back to back
         answered = helper.answers(together, 5)
-        helper.wait_event(lambda e: False, 0.5)  # their probes' input
+        # Each probe ends in at most one Escape. If all eight arrived, the burst has drained.
+        # Some may precede the Escape request, so keep the original grace period otherwise.
+        helper.wait_event(lambda e: e is helper.events[-1] and len(probe_escapes(seen)) >= len(together), 0.5)
         seen = len(helper.events)
         got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': True}}) or {}
-        helper.wait_event(lambda e: any(x['event'] == 'input.activity' and 'key' in x['data']
-                                        for x in helper.events[seen:]), 2)
-        escapes = [e['data'] for e in helper.events[seen:] if e['event'] == 'input.activity' and 'key' in e['data']]
+        helper.wait_event(lambda e: e is helper.events[-1] and probe_escapes(seen), 2)
+        escapes = probe_escapes(seen)
         if (len(escapes) != 1 or got.get('result') != {'watching': True}
                 or any(a.get('result') != {'watching': True} for a in answered.values()) or len(answered) != 8):
             lost.append((round, escapes, answered))

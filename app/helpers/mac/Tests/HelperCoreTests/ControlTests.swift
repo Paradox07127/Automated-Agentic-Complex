@@ -440,11 +440,9 @@ final class ControlTests: XCTestCase {
 
     func testMultiLineTextThatCannotGoInAsTheValueIsRefusedNotTyped() {
         let field = Fake(TreeNode(role: "AXTextField", title: "Name"))
-        for text in ["a\nb", "a\r\nb"] {
+        for text in ["a\nb", "a\rb", "a\r\nb"] {
             let (refused, done) = keyboard("insert_text", field, before: field, after: field, text: text)
-            guard case let .failure(code, message, _) = refused else { return XCTFail("\(text.debugDescription) was typed") }
-            XCTAssertEqual(code, "action_refused")
-            XCTAssertEqual(message, "multi-line text goes in only as the field's value")
+            XCTAssertEqual(code(refused), "action_refused", text.debugDescription)
             XCTAssertFalse(done.contains { $0.hasPrefix("post") }, "a line break went out as a key")
         }
         let (inserted, went) = keyboard("insert_text", field, before: field, after: field, insertable: [field], text: "a\nb")

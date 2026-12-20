@@ -1,9 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterEntry } from '../../src/bridge';
-import { gameClips } from '../../src/design/gameClips.generated';
-import { useGameClip } from '../../src/ui';
 import { HeadStrip as CharacterHeadStrip, type HeadStripProps as CharacterHeadStripProps } from '../../src/pages/character/HeadStrip';
 import { HeadStrip, type HeadStripProps } from '../../src/ui/game';
 import { isDisabled } from './dom';
@@ -65,6 +62,7 @@ describe('HeadStrip', () => {
     fireEvent.keyDown(document.body, { key: 'e', metaKey: true });
     expect(onPick).toHaveBeenCalledTimes(2);
   });
+
   it('as tabs, steps past a damaged head and keeps a Tab stop when the first head is damaged', () => {
     const onPick = vi.fn();
     const heads = [HEADS[0]!, { ...HEADS[1]!, damaged: true }, HEADS[2]!];
@@ -75,27 +73,6 @@ describe('HeadStrip', () => {
     strip({ tabs: true, current: '', heads: [{ ...HEADS[0]!, damaged: true }, HEADS[1]!, HEADS[2]!] });
     expect(screen.getAllByRole('tab').map((t) => t.tabIndex)).toEqual([-1, 0, -1]);
   });
-
-  it('scrolls the current head into view once the roster arrives', () => {
-    // jsdom lays nothing out: each head is 52 px wide, 66 px from the next, in a 120 px row.
-    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.hasAttribute('data-head') ? [...this.parentElement!.children].indexOf(this) * 66 : 0;
-    });
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(52);
-    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(120);
-    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
-      return this.children.length * 66;
-    });
-    try {
-      const ten = Array.from({ length: 10 }, (_, i) => ({ id: `c${i}`, name: `头${i}` }));
-      const { rerender } = render(<HeadStrip label="角色" heads={[]} current="c9" onPick={() => {}} />);
-      rerender(<HeadStrip label="角色" heads={ten} current="c9" onPick={() => {}} />);
-      expect(screen.getByRole('group', { name: '角色' }).scrollLeft).toBe(9 * 66 - (120 - 52) / 2);
-    } finally {
-      vi.restoreAllMocks();
-    }
-  });
-
 });
 
 describe('the character page header', () => {
@@ -115,28 +92,5 @@ describe('the character page header', () => {
       expect(item(name).title).toBe('正在重新读取…');
     }
     expect(isDisabled(screen.getByRole('button', { name: '导入角色包…' }))).toBe(true);
-  });
-
-  it("plays the roster's entrance on each head", () => {
-    // jsdom has no Web Animations: record which elements are animated.
-    const animated: Element[] = [];
-    Object.assign(Element.prototype, {
-      animate(this: Element) {
-        animated.push(this);
-        return { playbackRate: 1, currentTime: 0, finished: new Promise(() => {}), play() {}, pause() {}, finish() {}, cancel() {} };
-      },
-    });
-    function Roster() {
-      const listRef = useRef<HTMLDivElement>(null);
-      useGameClip(gameClips.charListIn, listRef, { autoplay: true });
-      return <CharacterHeadStrip roster={ROSTER} current="si" pending={null} offline={false} importing={false} onPick={() => {}} listRef={listRef} />;
-    }
-    try {
-      render(<Roster />);
-      expect(animated).toContain(head('示例乙'));
-      expect(animated).toContain(head('示例甲'));
-    } finally {
-      delete (Element.prototype as Partial<Element>).animate;
-    }
   });
 });

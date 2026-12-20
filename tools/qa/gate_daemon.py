@@ -207,7 +207,8 @@ def notify(title, text):
 
 def prune(logs, busy=()):
     """Keeps the newest KEEP_LOGS log directories besides the busy ones, which a run still writes."""
-    dirs = sorted((p for p in Path(logs).iterdir() if p.is_dir() and p.name not in busy), key=lambda p: p.stat().st_mtime)
+    # A reload can cancel the first device run before it creates a log directory.
+    dirs = sorted((p for p in Path(logs).glob('*/') if p.name not in busy), key=lambda p: p.stat().st_mtime)
     for old in dirs[:-KEEP_LOGS]:
         shutil.rmtree(old, ignore_errors=True)
 
@@ -1061,7 +1062,12 @@ def wait(daemon, commits):
         if found:
             print(found[1])
             if found[0] == 0:
-                print_test_review(test_review(daemon.root, tip))
+                # A later green can contain unrelated changes. Match the request's own batch.
+                batch = tip
+                with contextlib.suppress(OSError, ValueError, TypeError, AttributeError, KeyError):
+                    landed = read_jsonl(daemon.state / 'landed.jsonl')
+                    batch = next((item['tip'] for item in reversed(landed) if tip in item['commits']), tip)
+                print_test_review(test_review(daemon.root, batch))
             if note := mac_note(daemon):
                 print(note)
             return found[0]

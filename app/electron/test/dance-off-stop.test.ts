@@ -43,6 +43,12 @@ async function desk(run: (o: { a: FakeAvatar; call(op: string, ...args: unknown[
   const ops = registry(ctx), page = new PageSession(() => {});
   const call = async (op: string, ...args: unknown[]) => {
     const reply = await handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
+    if (op === 'settings.save') {
+      // A later message on the same stream reaches the avatar after any stop sent by the save.
+      const first = a.got.length;
+      assert.ok(link.send({ v: 1, type: 'get_actions' }));
+      assert.ok(await until(2, () => a.got.slice(first).some(m => m.type === 'get_actions')));
+    }
     return reply.ok ? reply.value : { error: reply.error };
   };
   try {
@@ -68,7 +74,6 @@ test('turning 舞蹈 off stops a dance the user played before any progress of it
     assert.deepEqual(await call('avatar.playAction', 'mmd_a', 1, { loop: true }), null);
     const playId = a.last('play_action')!.play_id;
     assert.equal(saved(await call('settings.save', { 'plugins.dance': false })), true);
-    assert.ok(await until(2, () => stops(a).length > 0), a.types().join(','));
     assert.deepEqual(stops(a), [playId]);
   });
 });
@@ -77,31 +82,20 @@ test('turning 舞蹈 off leaves a motion that is not a dance playing', async () 
   await desk(async ({ a, call }) => {
     assert.deepEqual(await call('avatar.playAction', 'wave', 1, { loop: true }), null);
     assert.equal(saved(await call('settings.save', { 'plugins.dance': false })), true);
-    await new Promise((r) => setTimeout(r, 100));
     assert.deepEqual(stops(a), []);
   });
 });
 
-test('turning 舞蹈 off stops the setlist: its own play is stopped and no next item follows', async () => {
+test('the setlist keeps playing through a save until 舞蹈 turns off', async () => {
   await desk(async ({ a, call }) => {
     assert.deepEqual(await call('avatar.playPlaylist'), { ok: true });
     assert.ok(await until(2, () => a.last('play_action') !== undefined));
     const playId = a.last('play_action')!.play_id;
-    assert.deepEqual(await call('avatar.playlistState'), { playing: true, index: 0, id: 'mmd_a' });
-    assert.equal(saved(await call('settings.save', { 'plugins.dance': false })), true);
-    assert.ok(await until(2, () => stops(a).length > 0), a.types().join(','));
-    assert.deepEqual(stops(a), [playId]);
-    assert.deepEqual(await call('avatar.playlistState'), { playing: false, index: null, id: null });
-  });
-});
-
-test('a save that leaves 舞蹈 on stops nothing', async () => {
-  await desk(async ({ a, call }) => {
-    assert.deepEqual(await call('avatar.playPlaylist'), { ok: true });
-    assert.ok(await until(2, () => a.last('play_action') !== undefined));
     assert.equal(saved(await call('settings.save', { 'plugins.dance': true, mute: true })), true);
-    await new Promise((r) => setTimeout(r, 100));
     assert.deepEqual(stops(a), []);
     assert.deepEqual(await call('avatar.playlistState'), { playing: true, index: 0, id: 'mmd_a' });
+    assert.equal(saved(await call('settings.save', { 'plugins.dance': false })), true);
+    assert.deepEqual(stops(a), [playId]);
+    assert.deepEqual(await call('avatar.playlistState'), { playing: false, index: null, id: null });
   });
 });

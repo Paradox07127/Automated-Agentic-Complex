@@ -116,15 +116,18 @@ class ChainProposalTest(unittest.TestCase):
     def test_inserting_a_clip_the_chain_already_plays_is_a_cycle(self):
         self.assertEqual(self.chain({"op": "insert", "chain": "a", "index": 3, "clip": "b"}), ["cycle:b"])
 
-    def test_a_clip_goes_on_the_end_of_a_chain_that_ends_on_a_plain_clip(self):
-        stage = self.chain({"op": "insert", "chain": "a", "index": 3, "clip": "game_loop"})
-        self.assertTrue((stage / "animation/intent-motion-map.json").is_file())
-
-    def test_nothing_goes_past_a_held_loop_the_chain_leaves_by_its_exit(self):
-        """The chain shown goes on from the held loop's exit, so a clip after the loop is not on the end of it."""
-        (self.root / "animation/intent-motion-map.json").write_text(json.dumps({"clips": {
+    def test_append_extends_a_plain_chain_but_cannot_bypass_a_held_loops_exit(self):
+        edit = {"op": "insert", "chain": "a", "index": 3, "clip": "game_loop"}
+        path = self.root / "animation/intent-motion-map.json"
+        plain = path.read_text(encoding="utf-8")
+        path.write_text(json.dumps({"clips": {
             "a": {"next": "b"}, "b": {"next": "own_loop"}, "own_loop": {"hold_policy": "while_requested", "exit": "c"}}}), encoding="utf-8")
-        self.assertEqual(self.chain({"op": "insert", "chain": "a", "index": 3, "clip": "game_loop"}), ["bad_index"])
+        self.assertEqual(self.chain(edit), ["bad_index"])
+
+        path.write_text(plain, encoding="utf-8")
+        stage = self.chain(edit)
+        result = json.loads((stage / "animation/intent-motion-map.json").read_text(encoding="utf-8"))
+        self.assertEqual(result["clips"]["c"]["next"], "game_loop")
 
 
 if __name__ == "__main__":

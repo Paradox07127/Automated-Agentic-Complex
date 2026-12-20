@@ -165,52 +165,53 @@ final class MediaTests: XCTestCase {
         XCTAssertTrue(received.names.allSatisfy { $0 == "16000:1600" }, "\(received.names)")
     }
 
-    /// When hot-swap finds no input device, mic.silence goes once (holding until mic.start answers if needed) and the
-    /// session remains stoppable.
+    /// A lost selected device must not submit the recording as ordinary silence.
     @available(macOS 26, *)
-    func testReconfigureFailureEndsSilenceWatchCleanly() throws {
-        let recording = try XCTUnwrap(Mic.reserve("v-lost-heard"))
+    private func checkLostInput(selected: Bool, beforeAnswer: Bool) throws {
+        let session = beforeAnswer ? "v-early" : "v-started"
+        let recording = try XCTUnwrap(Mic.reserve(session))
         defer { Mic.release(recording) }
         try Mic.open(recording) { (nil, nil) }
-        Mic.answered(["session": "v-lost-heard"])
-        let sent = expectation(description: "mic.silence after device loss")
+        if !beforeAnswer { Mic.answered(["session": session]) }
+
+        let event = selected ? "mic.lost" : "mic.silence"
+        let sent = expectation(description: "\(event) for \(session)")
         let got = Recorder()
         Events.connect { name, data, live in
-            guard name == "mic.silence", live() else { return }
-            got.add("\(data["session"]!) \(data["heard"]!)")
-            sent.fulfill()
+            guard name.hasPrefix("mic."), live() else { return }
+            let heard = data["heard"].map { " \($0)" } ?? ""
+            got.add("\(name) \(data["session"]!)\(heard)")
+            if name == event { sent.fulfill() }
         }
         defer { Events.connect { _, _, _ in } }
         let feed = Mic.feeder(recording, converter: nil, input: nil, levels: false,
                               watch: SilenceWatch(endSilence: 0.8, noSpeech: 8))
-        let loud = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: Tone.format, frameCapacity: 1600))
-        loud.frameLength = 1600
-        for k in 0..<1600 { loud.floatChannelData![0][k] = 0.25 }
-        for _ in 0..<4 { feed(loud) }
-        Mic.reconfigure(recording, delays: [0]) { nil }
-        wait(for: [sent], timeout: 1)
-        XCTAssertEqual(got.names, ["v-lost-heard true"])
-        XCTAssertTrue(recording.lock.withLock { recording.running }, "mic.stop still closes the session")
-        Mic.release(recording)
-
-        let early = try XCTUnwrap(Mic.reserve("v-lost-early"))
-        defer { Mic.release(early) }
-        try Mic.open(early) { (nil, nil) }
-        let sentEarly = expectation(description: "pending mic.silence flushed on answered")
-        let gotEarly = Recorder()
-        Events.connect { name, data, live in
-            guard name == "mic.silence", live() else { return }
-            gotEarly.add("\(data["session"]!) \(data["heard"]!)")
-            sentEarly.fulfill()
+        if !beforeAnswer {
+            let loud = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: Tone.format, frameCapacity: 1600))
+            loud.frameLength = 1600
+            for k in 0..<1600 { loud.floatChannelData![0][k] = 0.25 }
+            for _ in 0..<4 { feed(loud) }
         }
-        _ = Mic.feeder(early, converter: nil, input: nil, levels: false,
-                       watch: SilenceWatch(endSilence: 0.8, noSpeech: 8))
-        Mic.reconfigure(early, delays: [0]) { nil }
-        Thread.sleep(forTimeInterval: 0.1)
-        XCTAssertEqual(gotEarly.names, [], "nothing goes out before mic.start answers")
-        Mic.answered(["session": "v-lost-early"])
-        wait(for: [sentEarly], timeout: 1)
-        XCTAssertEqual(gotEarly.names, ["v-lost-early false"])
+        Mic.reconfigure(recording, delays: [0]) {
+            if selected { throw MicInputs.Gone() }
+            return nil
+        }
+        if beforeAnswer {
+            Thread.sleep(forTimeInterval: 0.1)
+            XCTAssertEqual(got.names, [], "nothing goes out before mic.start answers")
+            Mic.answered(["session": session])
+        }
+        wait(for: [sent], timeout: 1)
+        if selected { Thread.sleep(forTimeInterval: 0.1) }
+        let expected = selected ? "mic.lost \(session)" : "mic.silence \(session) \(!beforeAnswer)"
+        XCTAssertEqual(got.names, [expected])
+        XCTAssertTrue(recording.lock.withLock { recording.running }, "mic.stop still closes the session")
+    }
+
+    @available(macOS 26, *)
+    func testReconfigureFailureEndsSilenceWatchCleanly() throws {
+        try checkLostInput(selected: false, beforeAnswer: false)
+        try checkLostInput(selected: false, beforeAnswer: true)
     }
 
     /// A reopen takes the input mic.start was asked for and no other; without one asked it follows the default.
@@ -225,53 +226,10 @@ final class MediaTests: XCTestCase {
         }
     }
 
-    /// When the asked input is gone, mic.lost goes once in place of mic.silence (holding until mic.start answers if
-    /// needed) and the session remains stoppable.
     @available(macOS 26, *)
     func testReconfigureWithTheAskedInputGoneSendsMicLost() throws {
-        let recording = try XCTUnwrap(Mic.reserve("v-gone"))
-        defer { Mic.release(recording) }
-        try Mic.open(recording) { (nil, nil) }
-        Mic.answered(["session": "v-gone"])
-        let sent = expectation(description: "mic.lost")
-        let got = Recorder()
-        Events.connect { name, data, live in
-            guard name.hasPrefix("mic."), live() else { return }
-            got.add("\(name) \(data["session"]!)")
-            if name == "mic.lost" { sent.fulfill() }
-        }
-        defer { Events.connect { _, _, _ in } }
-        let feed = Mic.feeder(recording, converter: nil, input: nil, levels: false,
-                              watch: SilenceWatch(endSilence: 0.8, noSpeech: 8))
-        let loud = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: Tone.format, frameCapacity: 1600))
-        loud.frameLength = 1600
-        for k in 0..<1600 { loud.floatChannelData![0][k] = 0.25 }
-        for _ in 0..<4 { feed(loud) }
-        Mic.reconfigure(recording, delays: [0]) { throw MicInputs.Gone() }
-        wait(for: [sent], timeout: 1)
-        Thread.sleep(forTimeInterval: 0.1)
-        XCTAssertEqual(got.names, ["mic.lost v-gone"])
-        XCTAssertTrue(recording.lock.withLock { recording.running }, "mic.stop still closes the session")
-        Mic.release(recording)
-
-        let early = try XCTUnwrap(Mic.reserve("v-gone-early"))
-        defer { Mic.release(early) }
-        try Mic.open(early) { (nil, nil) }
-        let sentEarly = expectation(description: "pending mic.lost flushed on answered")
-        let gotEarly = Recorder()
-        Events.connect { name, data, live in
-            guard name.hasPrefix("mic."), live() else { return }
-            gotEarly.add("\(name) \(data["session"]!)")
-            if name == "mic.lost" { sentEarly.fulfill() }
-        }
-        _ = Mic.feeder(early, converter: nil, input: nil, levels: false, watch: SilenceWatch(endSilence: 0.8, noSpeech: 8))
-        Mic.reconfigure(early, delays: [0]) { throw MicInputs.Gone() }
-        Thread.sleep(forTimeInterval: 0.1)
-        XCTAssertEqual(gotEarly.names, [], "nothing goes out before mic.start answers")
-        Mic.answered(["session": "v-gone-early"])
-        wait(for: [sentEarly], timeout: 1)
-        Thread.sleep(forTimeInterval: 0.1)
-        XCTAssertEqual(gotEarly.names, ["mic.lost v-gone-early"])
+        try checkLostInput(selected: true, beforeAnswer: false)
+        try checkLostInput(selected: true, beforeAnswer: true)
     }
 
     /// Wall-clock stall ticks advance the silence watch when tap callbacks stop arriving.

@@ -35,9 +35,6 @@ let lib: WireVoiceModels;
 let native: Native;
 /** The base model agentd holds; each write below changes it as speech.py's routes do. */
 let base: WireVoiceBaseModel;
-type WireTts = typeof WIRE_TTS.ready;
-/** The voice block diag reports. */
-let tts: WireTts;
 let calls: Array<[string, string, unknown]>;
 
 function stubAgentd() {
@@ -56,7 +53,7 @@ function stubAgentd() {
   }) as AgenticComplexBridge['agentd']['request']);
 }
 
-function Harness({ children }: { children: ReactNode }) {
+function Harness({ children, tts }: { children: ReactNode; tts: typeof WIRE_TTS.ready }) {
   const diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts } } as WireDiagSlice;
   return (
     <SettingsHost native={native} agentdOff={false} item={null} diag={diagView(diag)} goPage={vi.fn()} recheckPerms={async () => 'denied'}>
@@ -65,10 +62,10 @@ function Harness({ children }: { children: ReactNode }) {
   );
 }
 
-async function draw(provider: string) {
+async function draw(provider: string, tts = WIRE_TTS.ready) {
   native = { ...native, saved: { ...native.saved, voiceProvider: provider } };
   render(
-    <Harness>
+    <Harness tts={tts}>
       <ServicesGroup ids={['tts']} records={RECORDS} runtimes={RUNTIMES} onStart={vi.fn()} onStop={vi.fn()} onRestart={vi.fn()} disabled={false} />
     </Harness>,
   );
@@ -95,7 +92,6 @@ beforeEach(async () => {
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
   native = await demoNative(null);
   base = READY;
-  tts = WIRE_TTS.ready;
   lib = LIB;
   calls = [];
   pluginsOn();
@@ -122,11 +118,6 @@ describe('管理模型 with the GPT-SoVITS base model', () => {
     await waitFor(() => expect(row('当前版本', panel()).textContent).toContain('未下载'));
     const actions = within(row('当前版本', panel())).getAllByRole('button').map((b) => b.textContent);
     expect(actions).toEqual(expect.arrayContaining(['下载', '从文件夹导入']));
-    await click(within(row('当前版本', panel())).getByRole('button', { name: '下载' }));
-    expect(sent('POST', '/voice/base/retry')).toEqual([undefined]);
-    await waitFor(() => expect(within(row('当前版本', panel())).getByRole('meter', { name: '底模下载进度' }).getAttribute('aria-valuenow')).toBe('42'));
-    await click(within(row('当前版本', panel())).getByRole('button', { name: '取消' }));
-    expect(sent('POST', '/voice/base/cancel')).toEqual([undefined]);
   });
 
   it('says in the delete dialog that replies become text only while the base model is in use', async () => {
@@ -190,27 +181,24 @@ describe('管理模型 with the GPT-SoVITS base model', () => {
     await waitFor(() => expect(row('当前版本', panel()).textContent).toContain('gsv-v5-9bee803'));
   });
 
-  it('holds one base model download, progress and import under the built-in engine, whatever diag says of it', async () => {
-    const cases: Array<[WireTts, WireVoiceBaseModel]> = [
-      [WIRE_TTS_LOCAL.base_absent, ABSENT],
-      [WIRE_TTS_LOCAL.base_downloading, { ...ABSENT, state: 'downloading', fraction: 0.42, bytes_done: 1_107_169_361 }],
-      [{ ...WIRE_TTS_LOCAL.base_absent, reason: 'base_failed:import_missing:3' }, { ...ABSENT, state: 'failed', reason: 'import_missing:3' }],
-    ];
-    for (const [voice, model] of cases) {
-      tts = voice;
-      base = model;
-      await draw('gsv_cpp');
-      await openPanel();
-      const count = (name: string) => within(card()).queryAllByRole('button', { name }).length;
-      if (model.state === 'downloading') {
-        expect(within(card()).getAllByRole('meter', { name: '底模下载进度' }), model.state).toHaveLength(1);
-        expect(count('取消'), model.state).toBe(1);
-      } else {
-        expect(count('下载'), model.state).toBe(1);
-        expect(count('从文件夹导入'), model.state).toBe(1);
-      }
-      cleanup();
-    }
+  it('retries a failed model download, cancels it and imports only a selected folder', async () => {
+    base = { ...ABSENT, state: 'failed', reason: 'import_missing:3' };
+    const folder = { handle: 'base-handle', displayName: 'GSV.CPP' };
+    const pick = vi.spyOn(window.agenticComplex!.files, 'pickFolder').mockResolvedValueOnce(null).mockResolvedValueOnce(folder);
+    await draw('gsv_cpp', { ...WIRE_TTS_LOCAL.base_absent, reason: 'base_failed:import_missing:3' });
+    await openPanel();
+    // The whole service card should offer just one control for each action.
+    const service = within(card());
+    await click(service.getByRole('button', { name: '下载' }));
+    expect(sent('POST', '/voice/base/retry')).toEqual([undefined]);
+    expect(service.getByRole('meter', { name: '底模下载进度' }).getAttribute('aria-valuenow')).toBe('42');
+    await click(service.getByRole('button', { name: '取消' }));
+    expect(sent('POST', '/voice/base/cancel')).toEqual([undefined]);
+    await click(service.getByRole('button', { name: '从文件夹导入' }));
+    expect(pick).toHaveBeenCalledWith({ purpose: 'voice_base' });
+    expect(sent('POST', '/voice/base/import')).toEqual([]);
+    await click(service.getByRole('button', { name: '从文件夹导入' }));
+    expect(sent('POST', '/voice/base/import')).toEqual([{ folder }]);
   });
 
   it('reads nothing and offers no fold while the voice feature is off', async () => {

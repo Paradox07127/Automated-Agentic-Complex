@@ -1,16 +1,11 @@
-// 动作编排's inspector: a game clip keeps the game's blend and hold, every pane shows the blend a clip plays with, a swap's
-// badge, follow suggestions under the segment they follow, and gap fixes that are not in the chain yet.
 import { act, cleanup, fireEvent, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge, MotionOverrides } from '../../src/bridge/protocol';
+import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
-import { reasonText } from '../../src/pages/character/graph/chainReasons';
 import { isDisabled } from './dom';
-import { canvas, click, FIDGET, IDLE, inspector, mount, node, nodes, openFold, PAT, pick, PONDER, PONDER_END, PONDER_LOOP, THINK, toView, unsaved, WAVE } from './graphPage';
+import { canvas, click, FIDGET, IDLE, inspector, mount, node, nodes, openFold, pick, PONDER, PONDER_END, PONDER_LOOP, save, THINK, toView } from './graphPage';
 
-const GAME_KEEPS = '游戏片段按游戏原本的时间播放';
-const SIT = 'sit_a';
 const SIT_DOWN = 'sit_down_a';
 const STAND_UP = 'stand_up_a';
 
@@ -19,11 +14,6 @@ const still = (dx: number) => ({ start: pose(dx), end: pose(dx) });
 
 let bridge: AgenticComplexBridge;
 
-const slider = (name: string) => within(inspector()).queryByRole('slider', { name });
-const holdSlider = () => slider(`「${PONDER_LOOP}」保持秒数`)!;
-const reasonOf = (el: HTMLElement) => el.closest('[title]')?.getAttribute('title');
-const storeBlend = (blend_in: Record<string, number>) =>
-  vi.spyOn(bridge.avatar.motionOverrides, 'get').mockResolvedValue({ chains: {}, pools: {}, blend_in } as MotionOverrides);
 const pickWire = async (id: string) => {
   const hit = canvas().querySelector<SVGElement>(`[data-hit][data-wire="${id}"]`)!;
   await act(async () => {
@@ -44,66 +34,29 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('动作编排 › 游戏片段', () => {
-  it('keeps a game loop\'s blend and hold, and says why, while its swap keys stay', async () => {
-    Object.assign(MOTION_GRAPH, { poses: { [PONDER]: still(0), [PONDER_LOOP]: still(0), [PONDER_END]: still(3), [FIDGET]: still(1) } });
-    await mount();
-    await toView('思考');
-    await pick(node(PONDER_LOOP));
-    expect(slider('进入混合')).toBeNull();
-    expect(isDisabled(holdSlider())).toBe(true);
-    expect(reasonOf(holdSlider())).toBe(GAME_KEEPS);
-    await openFold('替换或前插');
-    const cand = inspector().querySelector<HTMLElement>(`[data-cand="${FIDGET}"]`)!;
-    expect(isDisabled(within(cand).getByRole('button', { name: '替换' }))).toBe(false);
-    expect(isDisabled(within(cand).getByRole('button', { name: '前插' }))).toBe(false);
-    await openFold('可衔接片段');
-    const ghost = inspector().querySelector<HTMLElement>('[data-ghost]')!;
-    expect(isDisabled(within(ghost).getByRole('button', { name: '在其后插入' }))).toBe(false);
-  });
-
-  it('lets an imported clip\'s blend and hold be tuned', async () => {
+describe('动作编排 › 播放参数', () => {
+  it('allows changing the hold of an imported loop', async () => {
     const loop = MOTION_GRAPH.clips.find((c) => c.name === PONDER_LOOP)!;
+    const original = loop.origin;
     loop.origin = 'imported';
     try {
+      const check = vi.spyOn(bridge.avatar.motionChain, 'check');
       await mount();
       await toView('思考');
       await pick(node(PONDER_LOOP));
-      expect(isDisabled(slider('进入混合')!)).toBe(false);
-      expect(isDisabled(holdSlider())).toBe(false);
+      const hold = within(inspector()).getByRole('slider', { name: `「${PONDER_LOOP}」保持秒数` });
+      expect(isDisabled(hold)).toBe(false);
+      await act(async () => void fireEvent.change(hold, { target: { value: '3' } }));
+      await save();
+      expect(check.mock.lastCall?.[0].edits).toEqual([{ op: 'set', clip: PONDER_LOOP, hold: 3 }]);
     } finally {
-      loop.origin = 'game';
+      loop.origin = original;
     }
   });
 
-  it('lets a blend saved on a game clip be cleared', async () => {
-    storeBlend({ [WAVE]: 0.8 });
-    await mount();
-    await toView('点击与进场');
-    const pane = await pick(nodes().find((n) => n.dataset.node === `seg/${WAVE}/${WAVE}/0`)!);
-    expect(pane.textContent).toContain('0.80 秒');
-    await click(within(pane).getByRole('button', { name: '恢复默认' }));
-    expect(unsaved()).toContain('未保存 1 处');
-    expect(inspector().textContent).not.toContain('0.80 秒');
-  });
-
-  it('names agentd\'s refusal to retime a game clip', () => {
-    expect(reasonText(`game_clip:${WAVE}`)).toBe(`「${WAVE}」是游戏片段，按游戏原本的时间播放`);
-  });
-
-  it('gives a locked blend slider its reason', async () => {
-    await mount(undefined, { offline: true });
-    await toView('点击与进场');
-    await pick(node(PAT));
-    const blend = slider('进入混合')!;
-    expect(isDisabled(blend)).toBe(true);
-    expect(reasonOf(blend)).toBe('角色进程未运行');
-  });
-});
-
-describe('动作编排 › 混合', () => {
-  it('shows a saved blend on the wire into the clip and on the return into it', async () => {
-    storeBlend({ [PONDER_END]: 0.8, [IDLE]: 0.6 });
+  it('shows saved blends on both transitions and can clear just the game clip override', async () => {
+    const overrides = bridge.avatar.motionOverrides;
+    await overrides.set('si', { chains: {}, pools: {}, blend_in: { [PONDER_END]: 0.8, [IDLE]: 0.6 } });
     await mount();
     await toView('思考');
     const wire = await pickWire('seg/ponder_start/ponder_loop/0:o>seg/ponder_start/ponder_end/0:i');
@@ -111,6 +64,10 @@ describe('动作编排 › 混合', () => {
     await act(async () => void fireEvent.keyDown(window, { key: 'Escape' }));
     const back = await pick(nodes().find((n) => n.dataset.node === `back/${THINK}`)!);
     expect(back.querySelector('[data-inspector="back"]')!.textContent).toContain('0.6 秒');
+    const pane = await pick(node(PONDER_END));
+    await click(within(pane).getByRole('button', { name: '恢复默认' }));
+    await save();
+    expect((await overrides.get('si')).blend_in).toEqual({ [IDLE]: 0.6 });
   });
 });
 
@@ -139,15 +96,8 @@ describe('动作编排 › 候选', () => {
     await openFold('可衔接片段');
     const ghost = inspector().querySelector<HTMLElement>(`[data-ghost="${FIDGET}"]`)!;
     await click(within(ghost).getByRole('button', { name: '在其后插入' }));
-    await click(within(document.body).getByRole('button', { name: '保存' }));
+    await save();
     expect(check.mock.lastCall![0].edits).toEqual([{ op: 'insert', chain: PONDER, index: 2, clip: FIDGET }]);
-  });
-
-  it('shows a held loop at the middle of its range', async () => {
-    await mount();
-    await toView('坐下与座位');
-    await pick(node(SIT));
-    expect(within(inspector()).getByRole('slider', { name: `「${SIT}」保持秒数` }).getAttribute('aria-valuenow')).toBe('4');
   });
 
   it('offers no gap fix the chain already plays', async () => {

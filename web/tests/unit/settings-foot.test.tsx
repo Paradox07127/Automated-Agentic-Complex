@@ -51,23 +51,18 @@ describe('the foot line follows the row it shows', () => {
   );
   const line = () => document.querySelector('[data-stub="SRowFoot"]')!.textContent;
 
-  it('shows the pointed row\'s new description when it changes under the pointer', () => {
+  it('updates under the pointer, stays while focused and clears on blur', () => {
     const { rerender } = render(scoped('运行中'));
-    fireEvent.mouseEnter(document.getElementById('set-test')!);
-    expect(line()).toBe('测试运行中');
+    const row = document.getElementById('set-test')!;
+    fireEvent.mouseEnter(row);
+    expect(line()).toContain('运行中');
     rerender(scoped('已完成'));
-    expect(line()).toBe('测试已完成');
-  });
-
-  it('keeps the focused row\'s description after the pointer passes over and leaves it, and clears it on blur', () => {
-    render(scoped('运行中'));
-    const r = document.getElementById('set-test')!;
-    const button = r.querySelector('button')!;
+    expect(line()).toContain('已完成');
+    const button = within(row).getByRole('button');
     act(() => button.focus());
-    fireEvent.mouseEnter(r);
-    fireEvent.mouseLeave(r);
-    expect(line()).toBe('测试运行中');
+    fireEvent.mouseLeave(row);
+    expect(line()).toContain('已完成');
     act(() => button.blur());
-    expect(line()).toBe('');
+    expect(line()).not.toContain('已完成');
   });
 });

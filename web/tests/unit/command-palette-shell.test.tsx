@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createDispatcher } from '../../src/bridge/fake/agentd';
@@ -140,21 +140,16 @@ describe('⌘K plug-in switches save what the feature card saves', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-
-  it('a word for turning off finds the 关闭 switches and none of the 开启 ones, in Chinese and English', async () => {
-    const plugins = { ...getPlugins(), voice: false, dance: false };
-    const flips = (q: string) => paletteItems(q, visibleRoutes(true), undefined, {}, {}, plugins, { saved: plugins }).filter((i) => i.key.startsWith('flip-')).map((i) => i.label);
-    const zh = flips('关闭');
-    expect(zh.length).toBeGreaterThan(0);
-    expect(zh.filter((l) => !l.startsWith('关闭 '))).toEqual([]);
-    expect(flips('开启').filter((l) => !l.startsWith('开启 '))).toEqual([]);
-    await act(() => i18next.changeLanguage('en'));
+  it('offers plug-in switches only in the requested direction in Chinese and English', async () => {
+    const plugins = { ...getPlugins(), voice: false };
+    const directions = (q: string) => new Set(paletteItems(q, visibleRoutes(true), undefined, {}, {}, plugins)
+      .flatMap(({ run }) => run.kind === 'plugin' ? [run.on] : []));
     try {
-      const off = flips('disable');
-      expect(off.length).toBeGreaterThan(0);
-      expect(off.filter((l) => !l.startsWith('Turn Off '))).toEqual([]);
-      expect(flips('enable')).toEqual(expect.arrayContaining(['Turn On Voice']));
-      expect(flips('enable').filter((l) => !l.startsWith('Turn On '))).toEqual([]);
+      expect(directions('开启')).toEqual(new Set([true]));
+      expect(directions('关闭')).toEqual(new Set([false]));
+      await act(() => i18next.changeLanguage('en'));
+      expect(directions('enable')).toEqual(new Set([true]));
+      expect(directions('disable')).toEqual(new Set([false]));
     } finally {
       await act(() => i18next.changeLanguage('zh-Hans'));
     }
@@ -225,22 +220,8 @@ describe('⌘K index reads only what each page reads', () => {
       </QueryClientProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: '角色' }));
-    const item = (name: string) => within(screen.getByRole('menu')).getAllByRole('menuitem').find((i) => i.querySelector('span:not([aria-hidden])')?.textContent === name)!;
-    expect(item('舞蹈').getAttribute('aria-current')).toBe('true');
-    expect(item('角色').hasAttribute('aria-current')).toBe(false);
-  });
-
-  it('the top bar\'s search row names what ⌘K searches, and no settings', () => {
-    serve();
-    render(
-      <QueryClientProvider client={createQueryClient()}>
-        <CommandBar routes={visibleRoutes(false)} activeId="overview" title="每日简报" tabsRef={() => {}} rightRef={() => {}} actionRef={() => {}} onSearch={() => {}} />
-      </QueryClientProvider>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: '每日简报' }));
-    const row = within(screen.getByRole('menu')).getAllByRole('menuitem').find((i) => i.querySelector('span:not([aria-hidden])')?.textContent === '搜索全部')!;
-    expect(row.textContent).toMatch(/页面.*功能.*任务.*记忆.*操作/);
-    expect(row.textContent).not.toContain('设置');
+    expect(screen.getByRole('menuitem', { current: true }).textContent).toContain('舞蹈');
+    window.location.hash = '';
   });
 });
 

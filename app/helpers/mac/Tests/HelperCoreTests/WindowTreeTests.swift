@@ -34,44 +34,44 @@ final class WindowTreeTests: XCTestCase {
         XCTAssertEqual(cut.head + cut.tail, "check box Bo, Value: 1, Description: Ma (selected)")
     }
 
-    /// control.observe reads no value without text and of a text area only what is on screen; ax.window_tree reads values whole.
-    func testValuesAreReadAsAsked() throws {
+    /// An outline may fall back to the visible range, but it must not claim to contain the whole document.
+    func testRequestedTextAndVisibleRangeFallback() throws {
         var range = CFRange(location: 120, length: 5)
         let onScreen = try XCTUnwrap(AXValueCreate(.cfRange, &range))
-        var asked: [String] = []
-        var shown: CFTypeRef? = onScreen
-        func value(_ role: String, _ values: TreeValues) -> String? {
+        var shown: CFTypeRef? = onScreen, document: CFTypeRef? = "the whole document" as CFString
+        var asked: Set<String> = []
+        func value(_ role: String, _ values: TreeValues) -> (text: String?, partial: Bool) {
             asked = []
             return WindowTree.value(role: role, values: values, read: { name in
-                asked.append(name)
-                return name == kAXVisibleCharacterRangeAttribute ? shown : "the whole document" as CFString
+                asked.insert(name)
+                return name == kAXVisibleCharacterRangeAttribute ? shown : document
             }, ranged: { name, parameter in
-                asked.append(name)
+                asked.insert(name)
                 var r = CFRange()
                 guard AXValueGetValue(parameter as! AXValue, .cfRange, &r) else { return nil }
                 return "\(r.location)+\(r.length)" as CFString
-            }).text
+            })
         }
-        XCTAssertNil(value("AXTextArea", .unread))
-        XCTAssertNil(value("AXStaticText", .unread))
-        XCTAssertEqual(asked, [], "a value read without text")
-        XCTAssertEqual(value("AXTextArea", .visible), "120+5")
-        XCTAssertEqual(asked, [kAXVisibleCharacterRangeAttribute, kAXStringForRangeParameterizedAttribute], "a text area's whole value read")
-        XCTAssertEqual(value("AXTextField", .visible), "the whole document")
+        for role in ["AXTextArea", "AXStaticText"] {
+            XCTAssertNil(value(role, .unread).text)
+            XCTAssertTrue(asked.isEmpty)
+        }
+        XCTAssertEqual(value("AXTextArea", .visible).text, "120+5")
+        XCTAssertEqual(asked, [kAXVisibleCharacterRangeAttribute, kAXStringForRangeParameterizedAttribute])
+        XCTAssertEqual(value("AXTextField", .visible).text, "the whole document")
         shown = nil
-        XCTAssertNil(value("AXTextArea", .visible), "a text area without a visible range")
+        XCTAssertNil(value("AXTextArea", .visible).text)
         XCTAssertEqual(asked, [kAXVisibleCharacterRangeAttribute])
-        XCTAssertEqual(value("AXTextArea", .whole), "the whole document")
-    }
-
-    func testATreeWithATextAreaReadOnlyOnScreenIsTruncated() {
-        var partial = TreeNode(role: "AXTextArea", value: "on screen")
-        partial.partial = true
-        let whole = walk(window([FakeNode(TreeNode(role: "AXTextArea", value: "all"))]))
-        XCTAssertFalse(WindowTree.truncated(whole, skipped: false))
-        let walked = walk(window([FakeNode(partial)]))
-        XCTAssertFalse(walked.truncated)
-        XCTAssertTrue(WindowTree.truncated(walked, skipped: false), "the text area's text off screen was not read")
+        shown = onScreen
+        for partial in [false, true] {
+            if partial { document = nil }
+            var node = TreeNode(role: "AXTextArea")
+            (node.value, node.partial) = value(node.role, .whole)
+            XCTAssertEqual(node.value, partial ? "120+5" : "the whole document")
+            let outline = walk(window([FakeNode(node)]))
+            XCTAssertFalse(outline.truncated)
+            XCTAssertEqual(WindowTree.truncated(outline, skipped: false), partial)
+        }
     }
 
     func testPasswordControlsAreLeftOutWithWhatIsUnderThem() {
