@@ -5,6 +5,7 @@ import { bustBoxPayload } from '../../common/camera-model.ts';
 import { readObject } from '../ops/settings.ts';
 import type { HostLink, OfferedCapability } from '../renderer/link.ts';
 import { CameraCloseupDriver, type SessionsWindow, watchSessionsShown } from './closeup.ts';
+import { shellPlatform } from '../platform/index.ts';
 import { AvatarCamera, type CameraOverlay, type CameraPorts } from './gesture.ts';
 import type { CameraTarget } from './overlay.ts';
 import { type AvatarPoses, linkPoses, poseMenuActions } from './pose.ts';
@@ -57,7 +58,7 @@ export function shellCamera(o: ShellCameraOptions): ShellCamera {
   const closeup = new CameraCloseupDriver({ setting: () => settings().render_camera_auto_closeup, link: o.link, avatarPid: o.avatarPid });
   const unlink = o.link.on((e) => {
     if (e.kind === 'hello' || e.kind === 'lost') closeup.refresh();
-    if (e.kind === 'hello') o.link.sendSetRender(bustBoxPayload(settings()));
+    if (e.kind === 'hello') o.link.sendSetRender(bustBoxPayload(settings(), shellPlatform()));
   });
   const poses = linkPoses({ link: o.link, configPath: o.configPath, log: o.log });
   return {

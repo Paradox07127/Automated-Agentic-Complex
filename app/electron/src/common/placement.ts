@@ -19,9 +19,6 @@ export const sameRect = (a: Rect | null, b: Rect | null): boolean => a === b || 
 /** Half-open like `boxContains`. */
 export const contains = (r: Rect, x: number, y: number): boolean => x >= r.x && x < maxX(r) && y >= r.y && y < maxY(r);
 
-export const sameRect = (a: Rect | null, b: Rect | null): boolean =>
-  a === b || (a !== null && b !== null && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
-
 /** A C3 `placement`: the anchor, the scale and the display it is on. */
 export interface AvatarPlacement { x: number; y: number; scale: number; displayId: number }
 

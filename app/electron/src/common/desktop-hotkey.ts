@@ -1,16 +1,17 @@
 // The global hot keys: config.json's names as global shortcuts. A name that is no hot key, or one another program holds,
 // logs, and with a `notify` port (快速输入's) also posts a notification. A recorded key press as config.json names it.
 import { i18n } from './i18n.ts';
+import type { ShellPlatform } from './config.ts';
 import type { SelectionDecision } from './screen-context.ts';
 import { canonicalHotkey } from './settings.ts';
 
 const PARTS: Record<string, string> = { control: 'Control', option: 'Alt', shift: 'Shift', command: 'Command', space: 'Space' };
 
-/** The Electron accelerator for a config.json name; null for right option, which a global shortcut cannot hold, and for a
- *  name `canonicalHotkey` refuses. */
-export function accelerator(name: string): string | null {
-  const canonical = canonicalHotkey(name);
-  if (canonical === null || canonical === 'right_option') return null;
+/** The Electron accelerator for a config.json name; null for right option or right control, which a global shortcut cannot
+ *  hold, and for a name `canonicalHotkey` refuses. */
+export function accelerator(name: string, platform: ShellPlatform): string | null {
+  const canonical = canonicalHotkey(name, platform);
+  if (canonical === null || canonical === 'right_option' || canonical === 'right_control') return null;
   return canonical.split('+').map((p) => PARTS[p] ?? p.toUpperCase()).join('+');
 }
 
@@ -21,6 +22,7 @@ export interface HotkeyPorts {
   log(line: string): void;
   /** Posts a notification when a name is no hot key or another program holds it; absent posts none. */
   notify?(title: string, body: string): void;
+  platform: ShellPlatform;
 }
 
 /** The desktop commands' hot key ids, which their log lines carry. */
@@ -43,7 +45,7 @@ export class GlobalHotkeys {
     this.actions.set(id, action);
     this.failed.delete(id);
     if (name === '') return;
-    const accel = accelerator(name);
+    const accel = accelerator(name, this.ports.platform);
     if (accel === null) {
       this.failed.set(id, name);
       this.ports.log(`HOTKEY bad_hotkey ${name}`);

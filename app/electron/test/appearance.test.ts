@@ -14,11 +14,11 @@ import { ORIGIN } from '../src/common/ui.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 
 test('the appearance of the saved rows: no glass where the system allows none (降低透明度, old Windows)', () => {
-  const values = current({ app_theme: 'dark', window_glass_alpha: 35, reduce_motion: 'on', ui_zoom: 125 }, null).values;
+  const values = current({ app_theme: 'dark', window_glass_alpha: 35, reduce_motion: 'on', ui_zoom: 125 }, null, 'mac').values;
   assert.deepEqual(appearanceOf(values, true), { theme: 'dark', glass: true, glassAlpha: 35, reduceMotion: true, zoom: 1.25 });
   assert.equal(appearanceOf(values, false).glass, false);
-  assert.equal(appearanceOf(current({ window_background: 'opaque' }, null).values, true).glass, false);
-  assert.deepEqual(appearanceOf(current({}, null).values, true), { theme: 'system', glass: true, glassAlpha: 55, reduceMotion: false, zoom: 1 });
+  assert.equal(appearanceOf(current({ window_background: 'opaque' }, null, 'mac').values, true).glass, false);
+  assert.deepEqual(appearanceOf(current({}, null, 'mac').values, true), { theme: 'system', glass: true, glassAlpha: 55, reduceMotion: false, zoom: 1 });
 });
 
 test('the theme is set only when it changes (setting it fires nativeTheme updated, which applies again)', () => {

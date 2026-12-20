@@ -19,7 +19,7 @@ export const restWindowPose: WindowPose = { rects: [], peek: 0, push: 0, climb: 
 export type WindowChange = 'new' | 'raised' | 'moved';
 export type Her = 'free' | 'dragging' | 'dropped' | 'attached';
 
-export type SceneWindow = Pick<SurfaceWindow, 'window_id' | 'generation' | 'display_id' | 'order' | 'frame' | 'edges'>;
+type SceneWindow = Pick<SurfaceWindow, 'window_id' | 'generation' | 'display_id' | 'order' | 'frame' | 'edges'>;
 
 export interface WindowScene {
   display_id: number | null;
@@ -60,7 +60,7 @@ export const SCENE = { maxWindows: 16, maxPointed: 4, heartbeat: 2, gap: 0.1, wa
   keyGrid: 4 } as const;
 
 /** The exposed side alongside the upper body, in desktop coordinates on either platform. */
-export function sideContact(body: Box, window: SurfaceWindow) {
+function sideContact(body: Box, window: SurfaceWindow) {
   const cx = body.x + body.w / 2;
   const candidates = window.edges.flatMap(({ side, segments }) => {
     if (side !== 'left' && side !== 'right') return [];

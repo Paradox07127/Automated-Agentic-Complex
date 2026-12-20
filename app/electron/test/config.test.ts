@@ -20,7 +20,7 @@ const BASE = { agentd_dir: '/a/agentd', python: '/a/python', agentd_port: 48810 
 const ASTER = { ...BASE, characters: [{ id: 'aster', name: '示例甲', avatar_app: '/A.app' }] };
 
 function ctx(catalog: Catalog | null = null): ConfigContext {
-  return { supportDir: '/support', agentdStateDir: '/state', catalog: () => catalog };
+  return { supportDir: '/support', agentdStateDir: '/state', catalog: () => catalog, platform: 'mac' };
 }
 
 const parse = (o: unknown, c = ctx()) => parseConfig(JSON.stringify(o), c);

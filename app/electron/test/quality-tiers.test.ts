@@ -9,7 +9,7 @@ test('each preset round-trips on both hosts and restores earlier manual choices 
       const plan = planSave(mine, null, { render_quality: tier }, platform);
       assert.deepEqual(plan.effects, [{ kind: 'restartAvatar' }]);
       const picked = { ...mine, ...plan.write };
-      assert.equal(current(picked, null).values.render_quality, tier);
+      assert.equal(current(picked, null, platform).values.render_quality, tier);
       assert.equal(picked.render_sharpen, 0);
       assert.deepEqual({ ...picked, ...planSave(picked, null, mine, platform).write }, mine);
     }

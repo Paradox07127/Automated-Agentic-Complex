@@ -10,3 +10,15 @@ export const finiteNumber = (v: unknown): number | null => (typeof v === 'number
 const encoder = new TextEncoder();
 /** `s`'s length in UTF-8 bytes. */
 export const utf8Bytes = (s: string): number => encoder.encode(s).length;
+
+/** Narrows `code` to one of `list`. */
+export const oneOf = <T extends string>(list: readonly T[], code: string): code is T => (list as readonly string[]).includes(code);
+
+/** `text` parsed as JSON, or null when it is not JSON. */
+export function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}

@@ -33,6 +33,7 @@ function setup() {
   /** agentd's commit answers when `commit.open` is called; open until a test holds it. */
   const commit = { held: false, open: () => {}, };
   const ports: SwitchPorts = {
+    record: () => {},
     agentdRunning: () => true,
     prepare: async (id) => ({ kind: 'prepared', switchId: id }),
     commit: () => commit.held ? new Promise((r) => { commit.open = () => r({ kind: 'committed' }); }) : Promise.resolve({ kind: 'committed' }),

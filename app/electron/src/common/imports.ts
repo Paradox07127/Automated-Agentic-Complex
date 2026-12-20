@@ -10,8 +10,8 @@ export const MOTION_EXTENSIONS = ['bvh', 'glb', 'gltf', 'vrma', 'fbx'];
 /** motion/zip_import.py AUDIO. */
 export const BGM_EXTENSIONS = ['wav', 'mp3', 'm4a', 'aac', 'flac', 'aif', 'aiff'];
 
-/** The last path component, by either separator. */
-export const fileName = (path: string): string => path.split(/[\\/]/).at(-1) ?? path;
+/** The last non-empty path component, by either separator. */
+export const fileName = (path: string): string => path.split(/[\\/]/).filter((s) => s !== '').at(-1) ?? path;
 /** NSString `pathExtension`, lowercased: none for a name that only starts with a dot. */
 export const extensionOf = (path: string): string => {
   const name = fileName(path), dot = name.lastIndexOf('.');

@@ -9,7 +9,7 @@ import { current, parseChanges, planSave, schema, settingValues, withSettings } 
 const config = (o: Record<string, unknown> = {}) => parseConfig(JSON.stringify({
   agentd_dir: '/a/agentd', python: '/a/python', agentd_port: 48810, characters: [{ id: 'aster', name: '示例甲', avatar_app: '/A.app' }],
   support_dir: '/s', agentd_state_dir: '/st', ...o,
-}), { supportDir: '/support', agentdStateDir: '/state', catalog: () => null });
+}), { supportDir: '/support', agentdStateDir: '/state', catalog: () => null, platform: 'mac' });
 
 const ctx = { launcherScript: '/r/agentd_launcher.py', parentPid: 42, character: 'aster', platform: 'mac' as const, uid: 501 };
 
@@ -47,7 +47,7 @@ test('shellPlan: the surfaces and give-way always; screen awareness adds the rec
 });
 
 test('settings: plugins.<id> rows restart the backend; they read from and write into config.json\'s `plugins` object', () => {
-  const rows = schema().filter((r) => String(r.id).startsWith('plugins.'));
+  const rows = schema('mac').filter((r) => String(r.id).startsWith('plugins.'));
   assert.deepEqual(rows.map((r) => r.id), PLUGIN_IDS.map((id) => `plugins.${id}`));
   assert.ok(rows.every((r) => r.kind === 'toggle' && r.group === 'plugins'));
   assert.ok(rows.every((r) => r.restart === 'backend'), 'restart');
@@ -55,9 +55,9 @@ test('settings: plugins.<id> rows restart the backend; they read from and write 
     [['AI 对话', true], ['语音', true]]);
   const saved = settingValues({ mute: true, plugins: { screen_awareness: true }, characters: [] });
   assert.deepEqual(saved, { mute: true, 'plugins.screen_awareness': true });
-  assert.equal(current(saved, null).values['plugins.screen_awareness'], true);
-  assert.equal(current(saved, null).values['plugins.coding_sessions'], false);
-  const plan = planSave(saved, null, parseChanges({ 'plugins.coding_sessions': true }, () => {}));
+  assert.equal(current(saved, null, 'mac').values['plugins.screen_awareness'], true);
+  assert.equal(current(saved, null, 'mac').values['plugins.coding_sessions'], false);
+  const plan = planSave(saved, null, parseChanges({ 'plugins.coding_sessions': true }, () => {}, 'mac'), 'mac');
   assert.deepEqual([plan.write, plan.restart], [{ 'plugins.coding_sessions': true }, 'backend']);
   assert.deepEqual(withSettings({ mute: true, plugins: { screen_awareness: true } }, plan.write),
     { mute: true, plugins: { screen_awareness: true, coding_sessions: true } });

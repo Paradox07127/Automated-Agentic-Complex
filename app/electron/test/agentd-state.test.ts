@@ -9,7 +9,7 @@ import { lsofPids, netstatListeners, portOwnersCommand, pythonFlags } from '../s
 const config = (o: Record<string, unknown> = {}) => parseConfig(JSON.stringify({
   agentd_dir: '/a/agentd', python: '/a/python', agentd_port: 48810, characters: [{ id: 'aster', name: '示例甲', avatar_app: '/A.app' }], support_dir: '/s',
   agentd_state_dir: '/st', ...o,
-}), { supportDir: '/support', agentdStateDir: '/state', catalog: () => null });
+}), { supportDir: '/support', agentdStateDir: '/state', catalog: () => null, platform: 'mac' });
 
 test('backoff waits 1, 2, 4, 8 s and fails at the fifth crash within 300 s', () => {
   let now = 1000;

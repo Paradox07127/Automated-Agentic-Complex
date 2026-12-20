@@ -324,7 +324,7 @@ test('录屏时隐藏角色 is on by default on macOS and Windows, where saving 
 });
 
 test('更新渠道 never saved is the channel the build was packed with; a saved one wins, and saving the other one keeps it', async () => {
-  assert.equal(current({}, null).values.update_channel, 'stable');
+  assert.equal(current({}, null, 'mac').values.update_channel, 'stable');
   assert.equal(current({}, null, 'mac', {}, 'beta').values.update_channel, 'beta');
   assert.equal(current({ update_channel: 'stable' }, null, 'mac', {}, 'beta').values.update_channel, 'stable');
   assert.equal(current({ update_channel: 'beta' }, null, 'windows', {}, 'stable').values.update_channel, 'beta');

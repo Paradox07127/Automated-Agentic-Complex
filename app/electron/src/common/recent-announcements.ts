@@ -2,12 +2,12 @@
 // `terminal` takes back the entries its slot posted since the last one.
 import type { MenuAnnouncement } from './menus.ts';
 import type { StreamEvent } from './page.ts';
+import { announceSlot, decodeAnnounce } from './stack-source.ts';
 
 const RECENT_LIMIT = 20;
 
 interface Entry { id: string; text: string; at: number; sessionId: string | null; unread: boolean }
 
-const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export class RecentAnnouncements {
@@ -19,19 +19,10 @@ export class RecentAnnouncements {
 
   /** A `/feed` event, `at` epoch ms; only an `announce` that decodes counts. */
   receive(e: StreamEvent, at: number): void {
-    if (e.event !== 'announce') return;
-    let a: Record<string, unknown>;
-    try {
-      a = JSON.parse(e.data) as Record<string, unknown>;
-    } catch {
-      // feedAnnounce's `try?`: what does not decode is no announce.
-      return;
-    }
-    if (typeof a !== 'object' || a === null || !Number.isInteger(a.seq) || typeof a.level !== 'string' || typeof a.kind !== 'string'
-      || typeof a.headline !== 'string' || typeof a.speak !== 'boolean') return;
-    const id = `announce-${a.seq as number}`, sessionId = text(a.session_id);
-    // agentd's slot: the session, else the project, else the kind.
-    const slot = sessionId ?? text(a.project) ?? a.kind;
+    const a = e.event === 'announce' ? decodeAnnounce(e.data) : null;
+    if (!a) return;
+    const id = `announce-${a.seq}`, sessionId = a.session_id ?? null;
+    const slot = announceSlot(a);
     if (a.state === 'terminal') {
       const gone = this.progress.get(slot) ?? [];
       this.progress.delete(slot);

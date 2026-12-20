@@ -2,6 +2,7 @@
 import type { Box, C3Message } from '../../common/c3.ts';
 import { cameraKeys, type CameraValue, cameraSettings, committed, type Framing, gestured, savedCamera, savedFraming, ZOOM } from '../../common/camera-model.ts';
 import type { CameraGesture, CommandResult } from '../renderer/link.ts';
+import { shellPlatform } from '../platform/index.ts';
 import { sendLiveRender } from '../renderer/saved.ts';
 
 /** 调整镜头's window; it calls `live`, `cancelled` and `commit` of AvatarCamera. */
@@ -53,7 +54,7 @@ export class AvatarCamera {
     if (!link?.capabilities.includes('camera_free') || overlay === null || visual === null) return false;
     const zoom = ((link.lastPipeline?.render as { camera?: { closeup_zoom?: unknown } } | undefined)?.camera)?.closeup_zoom;
     const s = this.ports.settings();
-    overlay.begin(visual, savedCamera(s), typeof zoom === 'number' && zoom >= ZOOM[0] && zoom <= ZOOM[1] ? zoom : null, savedFraming(s));
+    overlay.begin(visual, savedCamera(s, shellPlatform()), typeof zoom === 'number' && zoom >= ZOOM[0] && zoom <= ZOOM[1] ? zoom : null, savedFraming(s, shellPlatform()));
     return true;
   }
 
@@ -67,7 +68,7 @@ export class AvatarCamera {
     let open = g.phase !== 'began' ? this.gestureValue : null;
     if (open === null) {
       const s = this.ports.settings();
-      open = { value: savedCamera(s), framing: savedFraming(s) };
+      open = { value: savedCamera(s, shellPlatform()), framing: savedFraming(s, shellPlatform()) };
     }
     const start = open.value, value = gestured(start, g.dx, g.dy, g.zoom, open.framing);
     if (g.phase === 'ended') {

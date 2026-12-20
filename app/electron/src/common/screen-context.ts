@@ -2,6 +2,7 @@
 // The privacy rules are attention.ts's and capture-rules.ts's; this file only applies them.
 import { type AttentionSample, type BlacklistRules, decodeRect, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
+import { SAY_MAX } from './desktop-say.ts';
 import { i18n } from './i18n.ts';
 import { asObject } from './json.ts';
 
@@ -33,18 +34,17 @@ export function contextPolicy(s: Record<string, unknown>): ContextPolicy {
 }
 
 export function allowsAutomaticText(p: ContextPolicy, axTrusted: boolean): boolean {
-  return p.allowText && p.level !== 'status' && axTrusted;
+  return allowsOCR(p) && axTrusted;
 }
 
-export function allowsOCR(p: ContextPolicy): boolean {
+export function allowsOCR(p: ContextPolicy): p is ContextPolicy & { level: 'focused' | 'window' } {
   return p.allowText && p.level !== 'status';
 }
 
 /** A feed request's `mode`: `text`, `ocr` or `image`; anything else is refused. */
 export function allowsRequest(p: ContextPolicy, mode: string): boolean {
   switch (mode) {
-    case 'text': return p.allowText && p.level !== 'status';
-    case 'ocr': return allowsOCR(p);
+    case 'text': case 'ocr': return allowsOCR(p);
     case 'image': return p.allowImages;
     default: return false;
   }
@@ -77,8 +77,7 @@ export class ContextConsent {
  *  `focused` or `window`. */
 export function revokedKinds(old: ContextPolicy, next: ContextPolicy): string[] {
   const out: string[] = [];
-  const text = (p: ContextPolicy) => p.allowText && p.level !== 'status';
-  if (text(old) && (!text(next) || (old.level === 'window' && next.level !== 'window'))) out.push('window_text');
+  if (allowsOCR(old) && (!allowsOCR(next) || (old.level === 'window' && next.level !== 'window'))) out.push('window_text');
   if (old.allowImages && !next.allowImages) out.push('screenshots');
   return out;
 }
@@ -220,7 +219,7 @@ export function captureFailure(code: string): CaptureFailure {
 export function windowReadPlan(windowFound: boolean, p: ContextPolicy, isFront: boolean, block: string | null,
   axTrusted: boolean): { level: 'focused' | 'window' } | CaptureFailure {
   if (!windowFound) return 'window_gone';
-  if (!p.allowText || p.level === 'status' || block !== null || (p.level === 'focused' && !isFront)) return 'permission_denied';
+  if (!allowsOCR(p) || block !== null || (p.level === 'focused' && !isFront)) return 'permission_denied';
   if (!axTrusted) return 'ax_unavailable';
   return { level: p.level };
 }
@@ -314,11 +313,13 @@ export function ocrObservation(result: Obj, snapshotId: string, redact: boolean)
   };
 }
 
+const PAGE_SCALARS = 64_000;
+
 /** Transport pages keep every Unicode scalar; an empty text is one empty page. */
-export function textPages(text: string, pageScalars = 64_000): string[] {
+function textPages(text: string): string[] {
   const all = [...text];
   const pages: string[] = [];
-  for (let i = 0; i < all.length; i += pageScalars) pages.push(all.slice(i, i + pageScalars).join(''));
+  for (let i = 0; i < all.length; i += PAGE_SCALARS) pages.push(all.slice(i, i + PAGE_SCALARS).join(''));
   return pages.length === 0 ? [''] : pages;
 }
 
@@ -438,10 +439,8 @@ export function lookTitle(sample: AttentionSample | null): string | null {
 
 // ---- Selection
 
-/** agentd's `POST /say` limit (`MAX_SAY`), counted in Unicode scalars. */
-const SAY_LIMIT = 2000;
-/** 100 scalars under `SAY_LIMIT` leave room for a quick input action's instruction or prefix. */
-export const SELECTION_LIMIT = SAY_LIMIT - 100;
+/** 100 scalars under `SAY_MAX` leave room for a quick input action's instruction or prefix. */
+export const SELECTION_LIMIT = SAY_MAX - 100;
 /** nspasteboard.org markers of a password or a one-off item. */
 const SKIPPED_TYPES = ['org.nspasteboard.ConcealedType', 'org.nspasteboard.TransientType'];
 

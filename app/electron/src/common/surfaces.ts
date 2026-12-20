@@ -35,10 +35,9 @@ export interface SurfaceInput {
 }
 
 /** `frame` in global points. */
-export interface UnderlayElement { role: string | null; subrole: string | null; frame: Box | null }
+interface UnderlayElement { role: string | null; subrole: string | null; frame: Box | null }
 
-// CGRect's semantics: `boxContains` is half-open, `intersects` needs overlap, a null rect is `null`.
-const intersects = (a: Box, b: Box) => a.x < maxX(b) && b.x < maxX(a) && a.y < maxY(b) && b.y < maxY(a);
+// CGRect's semantics: `boxContains` is half-open, `boxIntersection` needs overlap, a null rect is `null`.
 const sameRects = (a: readonly Box[] | null, b: readonly Box[] | null) => JSON.stringify(a) === JSON.stringify(b);
 /** CG global bounds → global points. */
 const flip = (b: Box, mainHeight: number, y: HelperY): Box => ({ x: b.x, y: y(b.y, b.h, mainHeight), w: b.w, h: b.h });
@@ -83,7 +82,7 @@ export function readHitChain(result: Record<string, unknown>, mainHeight: number
 }
 
 /** Window size limits in points. */
-export const SURFACE_LIMITS = { minSize: 80, minSegment: 40, maxWindows: 32, maxSegments: 8 } as const;
+const SURFACE_LIMITS = { minSize: 80, minSegment: 40, maxWindows: 32, maxSegments: 8 } as const;
 
 export type Presence = { kind: 'listed'; window: SurfaceWindow } | { kind: 'notListed' } | { kind: 'closed' };
 
@@ -112,7 +111,7 @@ function merge(ranges: Range[]): Range[] {
 const keepsDown = (y: HelperY) => y(1, 0, 0) > y(0, 0, 0);
 
 /** The uncovered parts of the top, left and right edges of `f`; `down`: global y points down, so the top line is `f.y`. */
-export function surfaceEdges(f: Box, covers: Box[], screens: Box[], down = false): SurfaceWindow['edges'] {
+function surfaceEdges(f: Box, covers: Box[], screens: Box[], down = false): SurfaceWindow['edges'] {
   const lines: [string, number, Range, boolean][] = [
     ['top', down ? f.y : maxY(f), [f.x, maxX(f)], true], ['left', f.x, [f.y, maxY(f)], false], ['right', maxX(f), [f.y, maxY(f)], false]];
   return lines.flatMap(([side, at, span, horizontal]) => {
@@ -131,7 +130,7 @@ export function surfaceEdges(f: Box, covers: Box[], screens: Box[], down = false
 }
 
 /** The strips of `frame` outside `visible` (menu bar and Dock). */
-export function outsideVisible(frame: Box, visible: Box): Box[] {
+function outsideVisible(frame: Box, visible: Box): Box[] {
   return [{ x: frame.x, y: maxY(visible), w: frame.w, h: maxY(frame) - maxY(visible) },
     { x: frame.x, y: frame.y, w: frame.w, h: visible.y - frame.y },
     { x: frame.x, y: frame.y, w: visible.x - frame.x, h: frame.h },
@@ -145,7 +144,7 @@ export const DOCK_WINDOW_ID = 2147483647;
 /** The band below `s`'s visible frame that its Dock or taskbar stands in, as wide as the Dock (a macOS Dock as its tiles, a
  *  taskbar mostly the display); null unless the Dock's middle is in that band: auto-hidden it keeps no band (or a sliver), on
  *  a side or at the top none at the bottom. `down`: global y points down. */
-export function dockSeat(s: SurfaceScreen, down: boolean): Box | null {
+function dockSeat(s: SurfaceScreen, down: boolean): Box | null {
   const d = s.dock;
   if (d === null) return null;
   const band = down ? { y: maxY(s.visible), h: maxY(s.frame) - maxY(s.visible) } : { y: s.frame.y, h: s.visible.y - s.frame.y };
@@ -182,7 +181,7 @@ export class DesktopSurfaces {
       if (w.layer !== 0 || !(w.alpha > 0) || input.excludedPids.has(w.pid)) continue;
       if (frame.w < SURFACE_LIMITS.minSize || frame.h < SURFACE_LIMITS.minSize) continue;
       const mid = { x: frame.x + frame.w / 2, y: frame.y + frame.h / 2 };
-      const screen = input.screens.find((s) => boxContains(s.frame, mid)) ?? input.screens.find((s) => intersects(s.frame, frame));
+      const screen = input.screens.find((s) => boxContains(s.frame, mid)) ?? input.screens.find((s) => boxIntersection(s.frame, frame) !== null);
       if (!screen) continue;
       kept.push({ raw: w, frame, display: screen.displayId });
     }
@@ -375,12 +374,12 @@ export class SurfaceTracking {
 /** The windows in front of `windowId` in the same read, layer 0, alpha > 0, not
  *  excluded, within `aboveMargin` of `body`, front to back; past `maxAbove`, the pair whose bounding box adds the least
  *  area becomes that box, at the front one's place. */
-export function aboveRects(input: SurfaceInput, windowId: number, body: Box | null): Box[] {
+function aboveRects(input: SurfaceInput, windowId: number, body: Box | null): Box[] {
   const at = input.windows.findIndex((w) => w.id === windowId);
   if (body === null || at < 0) return [];
   const reach = boxGrow(body, TRACKING.aboveMargin);
   const rects = input.windows.slice(0, at).filter((w) => w.layer === 0 && w.alpha > 0 && !input.excludedPids.has(w.pid))
-    .map((w) => flip(w.bounds, input.mainHeight, input.helperY)).filter((r) => r.w > 0 && r.h > 0 && intersects(r, reach));
+    .map((w) => flip(w.bounds, input.mainHeight, input.helperY)).filter((r) => r.w > 0 && r.h > 0 && boxIntersection(r, reach) !== null);
   return fitOccluders(rects);
 }
 
@@ -444,7 +443,7 @@ export class CoverState {
 
 /** The front app's frontmost layer 0 window; null when the front app is unknown, is
  *  excluded, or has none. */
-export function coveringWindow(input: SurfaceInput): Box | null {
+function coveringWindow(input: SurfaceInput): Box | null {
   const pid = input.frontPid;
   if (pid === null || input.excludedPids.has(pid)) return null;
   const w = input.windows.find((x) => x.pid === pid && x.layer === 0);
@@ -466,7 +465,7 @@ export function firstInteractive(chain: UnderlayElement[]): UnderlayElement | nu
 }
 
 /** Seconds. */
-export const PASS_THROUGH = { probeInterval: 0.05, refreshAfter: 0.5, maxAge: 2, maxEntries: 8 } as const;
+const PASS_THROUGH = { probeInterval: 0.05, refreshAfter: 0.5, maxAge: 2, maxEntries: 8 } as const;
 
 /** Cached frames of the user's controls under her body, each with the time it was last probed. */
 export class PassThroughCache {

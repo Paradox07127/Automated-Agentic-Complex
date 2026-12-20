@@ -186,10 +186,10 @@ const isHotkey = (row: Row) => row.item.control.kind === 'hotkey';
 /** Only push-to-talk may be right Option (or, on Windows, right Ctrl) alone. */
 export const allowsRightOption = (row: Row) => row.id === 'hk_ptt';
 
-export const DESTRUCTIVE_IDS: ReadonlySet<string> = new Set(['wintext', 'web', 'typing', 'agent_sessions']);
 /** agentd's `POST /context/privacy/sync` revoke kind of each destructive id. */
 export const REVOKE_KINDS: Readonly<Record<string, string>> = { wintext: 'window_text', web: 'page_text', typing: 'typed_text',
   agent_sessions: 'agent_sessions' };
+const DESTRUCTIVE_IDS: ReadonlySet<string> = new Set(Object.keys(REVOKE_KINDS));
 /** config.json keys that start the app's processes: only the file may change them. */
 const LAUNCH_KEYS: ReadonlySet<string> = new Set(['avatar_app', 'avatar_executable', 'python', 'agentd_dir', 'avatar_args', 'support_dir',
   'agentd_state_dir', 'character_catalog']);
@@ -203,7 +203,7 @@ const MODIFIER_CAPS: [string, string][] = [['⌃', 'control'], ['⌥', 'option']
 
 /** Lower case, full modifier names in a fixed order, each once; null for a name it refuses. `right_control` is Windows's
  *  only: the macOS helper does not know it. */
-export function canonicalHotkey(hotkey: string, platform: ShellPlatform = 'mac'): string | null {
+export function canonicalHotkey(hotkey: string, platform: ShellPlatform): string | null {
   const lower = hotkey.toLowerCase();
   if (lower === 'right_option' || (lower === 'right_control' && platform === 'windows')) return lower;
   const parts = lower.split('+');
@@ -219,7 +219,7 @@ export function canonicalHotkey(hotkey: string, platform: ShellPlatform = 'mac')
 }
 
 /** The page's key caps (`⌃⌥H`, `右⌥`, `右⌃`) for a config.json name; null when `canonicalHotkey` refuses it. */
-export function webHotkey(name: string, platform: ShellPlatform = 'mac'): string | null {
+export function webHotkey(name: string, platform: ShellPlatform): string | null {
   const canonical = canonicalHotkey(name, platform);
   if (canonical === null) return null;
   if (canonical === 'right_option') return '右⌥';
@@ -235,7 +235,7 @@ const WINDOWS_CAPS: Readonly<Record<string, string>> = { '⌃': 'Ctrl', '⌥': '
 const windowsCaps = (caps: string) => caps.replace(/[⌃⌥⇧⌘]/g, (cap, at: number) => WINDOWS_CAPS[cap] + (/^[^\s、，。）)]/.test(caps.slice(at + 1)) ? '+' : ''));
 
 /** `desktop.onState`'s `hotkeys`: these rows' key caps by web id, in words on Windows; a name that is no hot key is left out. */
-export function desktopHotkeys(saved: Record<string, unknown>, platform: ShellPlatform = 'mac'): Record<string, string> {
+export function desktopHotkeys(saved: Record<string, unknown>, platform: ShellPlatform): Record<string, string> {
   const caps: Record<string, string> = {};
   for (const id of ['hk_ptt', 'hk_quick', 'hk_look', 'hk_hide', 'hk_pass', 'hk_wheel']) {
     const item = rowById(id)!.item, stored = saved[item.key];
@@ -246,14 +246,14 @@ export function desktopHotkeys(saved: Record<string, unknown>, platform: ShellPl
 }
 
 /** `desktop.onState`'s 对话气泡 and 气泡透明度 (0.6–1) from config.json. */
-export function desktopBubble(saved: Record<string, unknown>): { showBubble: boolean; bubbleOpacity: number } {
+export function desktopBubble(saved: Record<string, unknown>, platform: ShellPlatform): { showBubble: boolean; bubbleOpacity: number } {
   return { showBubble: saved.desktop_bubble !== false,
-    bubbleOpacity: current(settingValues(saved), null).values.desktop_bubble_opacity as number };
+    bubbleOpacity: current(settingValues(saved), null, platform).values.desktop_bubble_opacity as number };
 }
 
 /** The config.json name for the page's `combo`: modifiers (each once) and Space, a letter, a digit or F1–F12, with ⌃, ⌥ or
  *  ⌘ unless the key is a function key; `右⌥` alone, and on Windows `右⌃`, only with `rightOption`. */
-export function hotkeyName(combo: string, rightOption: boolean, platform: ShellPlatform = 'mac'): string | null {
+function hotkeyName(combo: string, rightOption: boolean, platform: ShellPlatform): string | null {
   if (combo === '右⌥') return rightOption ? 'right_option' : null;
   if (combo === '右⌃') return rightOption && platform === 'windows' ? 'right_control' : null;
   const held = new Set<string>();
@@ -268,7 +268,7 @@ export function hotkeyName(combo: string, rightOption: boolean, platform: ShellP
   const single = rest.length === 1 && /^[a-z0-9]$/.test(key);
   if (key !== 'space' && !single && !fn) return null;
   if (!fn && !['control', 'option', 'command'].some((m) => held.has(m))) return null;
-  return canonicalHotkey([...MODIFIER_CAPS.map(([, n]) => n).filter((n) => held.has(n)), key].join('+'));
+  return canonicalHotkey([...MODIFIER_CAPS.map(([, n]) => n).filter((n) => held.has(n)), key].join('+'), platform);
 }
 
 const storedHotkey = (name: string, rightOption: boolean, platform: ShellPlatform) => {
@@ -293,7 +293,7 @@ const webValue = (row: Row, value: SettingValue, platform: ShellPlatform): Setti
 
 /** protocol.ts `SettingSchema[]`, plus `default` and `restart`; without `glass` (the system draws no window glass) 窗口背景
  *  defaults to 不透明. */
-export function schema(platform: ShellPlatform = 'mac', glass = true): Record<string, unknown>[] {
+export function schema(platform: ShellPlatform, glass = true): Record<string, unknown>[] {
   return ROWS.map((row) => {
     const c = row.item.control;
     const def = !glass && row.id === 'winBg' ? 'opaque' : defaultOf(row.item, platform);
@@ -324,7 +324,7 @@ export interface Current {
 /** Every row's value by config key: a stored value the row accepts, else its default; the login item's system state when
  *  there is one; 更新渠道 never saved, `packed`, the channel the build was packed with. An empty hot key is no hot key, and so
  *  is one in `refused` (the names that did not register, by config key), stored or the default. */
-export function current(saved: Record<string, SettingValue>, login: boolean | null, platform: ShellPlatform = 'mac',
+export function current(saved: Record<string, SettingValue>, login: boolean | null, platform: ShellPlatform,
   refused: Record<string, string> = {}, packed: 'stable' | 'beta' = 'stable'): Current {
   const values: Record<string, SettingValue> = {}, broken: Record<string, string> = {}, unregistered: Record<string, string> = {};
   for (const row of ROWS) {
@@ -354,11 +354,11 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
 
 /** protocol.ts `SettingsSnapshot`; without `glass` 窗口背景 reads 不透明 with the reason. */
 export function snapshot(saved: Record<string, SettingValue>, login: boolean | null, cameraBust: boolean,
-  platform: ShellPlatform = 'mac', refused: Record<string, string> = {}, glass = true, packed: 'stable' | 'beta' = 'stable'): Record<string, unknown> {
+  platform: ShellPlatform, refused: Record<string, string> = {}, glass = true, packed: 'stable' | 'beta' = 'stable'): Record<string, unknown> {
   const state = current(saved, login, platform, refused, packed);
   const statuses: Record<string, string> = {};
   for (const [id, raw] of Object.entries(state.broken)) statuses[id] = i18n.t('settingsItems:messages.brokenHotkey', { raw });
-  const caps = (name: string) => (platform === 'windows' ? windowsCaps(webHotkey(name, platform) ?? name) : webHotkey(name) ?? name);
+  const caps = (name: string) => (platform === 'windows' ? windowsCaps(webHotkey(name, platform) ?? name) : webHotkey(name, platform) ?? name);
   for (const [id, name] of Object.entries(state.unregistered)) statuses[id] = i18n.t('settingsItems:messages.unregisteredHotkey', { keys: caps(name) });
   if (!state.loginFromSystem) statuses.login = i18n.t('settingsItems:messages.loginDev');
   if (!cameraBust) statuses['beh.framing'] = i18n.t('settingsItems:messages.noBust');
@@ -385,7 +385,7 @@ export class Rejection extends Error {}
 /** `changes` by config key; refuses launch keys, ids outside the schema and values a row does not take. null is the row's
  *  default; "" clears a hot key. */
 export function parseChanges(changes: Record<string, unknown>, log: (line: string) => void,
-  platform: ShellPlatform = 'mac'): Record<string, SettingValue> {
+  platform: ShellPlatform): Record<string, SettingValue> {
   const ids = Object.keys(changes).sort();
   const launch = ids.find((id) => LAUNCH_KEYS.has(id));
   if (launch !== undefined) {
@@ -435,7 +435,7 @@ const PALETTE_HOTKEY: Readonly<Record<ShellPlatform, string>> = { mac: 'command+
 
 /** protocol.ts `HotkeyCheck` of `combo` for row `id` against the other hot keys in `saved` and the page's fixed ⌘K. */
 export function validateHotkey(id: string, combo: unknown, load: () => Record<string, SettingValue>, login: boolean | null,
-  platform: ShellPlatform = 'mac', refused: Record<string, string> = {}):
+  platform: ShellPlatform, refused: Record<string, string> = {}):
   { ok: true } | { ok: false; conflictWith: string } | { error: 'invalid_hotkey' } {
   const row = rowById(id)!;
   const name = typeof combo === 'string' ? hotkeyName(combo, allowsRightOption(row), platform) : null;
@@ -455,7 +455,7 @@ export const isHotkeyRow = (id: string) => {
 };
 
 /** What a save does beyond config.json that this shell runs. */
-export type SaveEffect =
+type SaveEffect =
   | { kind: 'revoke'; revoke: string; key: string }
   | { kind: 'loginItem'; on: boolean }
   /** `drag_inertia` or `look_at_cursor` changed; `id` is the action switch it sets. */
@@ -490,7 +490,7 @@ const LIVE_RENDER_KEYS = ['render_outline', 'render_light_yaw', 'render_light_pi
   'render_camera_zoom', 'render_camera_sway', 'render_camera_track', 'render_dof', 'bust_camera_yaw', 'bust_camera_pitch',
   'bust_camera_distance', 'bust_camera_fov', 'bust_head', 'bust_size', 'bust_rise', 'bust_cover_taskbar', 'bust_edge'];
 
-export interface SavePlan {
+interface SavePlan {
   /** Changed values to write, as config.json keeps them; empty when nothing changed. */
   write: Record<string, SettingValue>;
   effects: SaveEffect[];
@@ -502,7 +502,7 @@ export interface SavePlan {
 /** Merges `changes` into the current values of `saved`. A broken stored hot key stays the old value, so saving the default
  *  writes over it. */
 export function planSave(saved: Record<string, SettingValue>, login: boolean | null, changes: Record<string, SettingValue>,
-  platform: ShellPlatform = 'mac', refused: Record<string, string> = {}, packed: 'stable' | 'beta' = 'stable'): SavePlan {
+  platform: ShellPlatform, refused: Record<string, string> = {}, packed: 'stable' | 'beta' = 'stable'): SavePlan {
   const state = current(saved, login, platform, refused, packed);
   const old = { ...state.values };
   for (const row of ROWS) if (state.broken[row.id] !== undefined) old[row.item.key] = saved[row.item.key]!;
@@ -528,26 +528,24 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   const write: Record<string, SettingValue> = {};
   for (const key of changed) write[key] = next[key]!;
   const effects: SaveEffect[] = [];
-  for (const [key, revoke] of [['share_page_text', 'page_text'], ['share_typed_text', 'typed_text'], ['share_agent_sessions', 'agent_sessions']]) {
-    if (old[key!] === true && next[key!] === false) effects.push({ kind: 'revoke', revoke: revoke!, key: key! });
+  // revokedKinds takes window text.
+  for (const [id, revoke] of Object.entries(REVOKE_KINDS)) {
+    const key = rowById(id)!.item.key;
+    if (id !== 'wintext' && old[key] === true && next[key] === false) effects.push({ kind: 'revoke', revoke, key });
   }
   for (const revoke of revokedKinds(contextPolicy(old), contextPolicy(next))) {
     const key = revoke === 'screenshots' ? 'share_screenshots' : changed.includes('share_window_text') ? 'share_window_text' : 'screen_context_level';
     effects.push({ kind: 'revoke', revoke, key });
   }
-  if (typeof old.launch_at_login === 'boolean' && typeof next.launch_at_login === 'boolean' && old.launch_at_login !== next.launch_at_login) {
-    effects.push({ kind: 'loginItem', on: next.launch_at_login });
-  }
+  if (changed.includes('launch_at_login')) effects.push({ kind: 'loginItem', on: next.launch_at_login as boolean });
   for (const [key, id] of [['drag_inertia', 'drag_sway'], ['look_at_cursor', 'look_cursor']]) {
-    if (changed.includes(key!) && typeof next[key!] === 'boolean') effects.push({ kind: 'actionSwitch', id: id!, on: next[key!] as boolean });
+    if (changed.includes(key!)) effects.push({ kind: 'actionSwitch', id: id!, on: next[key!] as boolean });
   }
-  if (changed.includes('state_affects_behavior') && typeof next.state_affects_behavior === 'boolean') {
-    effects.push({ kind: 'stateAffectsBehavior', on: next.state_affects_behavior });
-  }
+  if (changed.includes('state_affects_behavior')) effects.push({ kind: 'stateAffectsBehavior', on: next.state_affects_behavior as boolean });
   const behavior = ['stay_mode', 'framing', 'sit_on_windows', 'lean_on_edges', 'allow_window_push', 'reduce_motion'].filter((k) => changed.includes(k));
   if (behavior.length > 0) effects.push({ kind: 'behaviorSwitches', keys: behavior });
   if (['render_fps', 'battery_low_fps'].some((k) => changed.includes(k))) effects.push({ kind: 'fps' });
-  const hotkeysChanged = hotkeys.map((r) => r.item.key).filter((k) => changed.includes(k) && typeof next[k] === 'string').sort();
+  const hotkeysChanged = hotkeys.map((r) => r.item.key).filter((k) => changed.includes(k)).sort();
   if (hotkeysChanged.length > 0) {
     const retries = hotkeysChanged.filter((k) => {
       const key = canonicalHotkey(next[k] as string, platform);
@@ -577,8 +575,8 @@ export const stayInPlace = (saved: Record<string, unknown>): boolean => saved.st
 
 /** `PUT /behavior/switches`'s body from config.json; dockOpen, her hover buttons are open: she starts no free walk;
  *  reducedMotion, the system asks for less motion. */
-export function behaviorSwitches(raw: Record<string, unknown>, dockOpen: boolean, reducedMotion = false): Record<string, boolean> {
-  const values = current(settingValues(raw), null).values, bust = values.framing === 'bust';
+export function behaviorSwitches(raw: Record<string, unknown>, platform: ShellPlatform, dockOpen: boolean, reducedMotion = false): Record<string, boolean> {
+  const values = current(settingValues(raw), null, platform).values, bust = values.framing === 'bust';
   const body: Record<string, boolean> = {
     stay_in_place: stayInPlace(values),
     sit_window_top: values.sit_on_windows as boolean,

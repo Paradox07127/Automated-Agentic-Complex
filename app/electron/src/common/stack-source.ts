@@ -9,7 +9,7 @@ import type { ComputerUseActivity, ComputerUsePhase } from './computer-control.t
 import { i18n } from './i18n.ts';
 import type { Cancel, EventSource, StreamEvent } from './page.ts';
 import type { VoiceHint } from './push-to-talk.ts';
-import { utf8Bytes } from './json.ts';
+import { parseJson, utf8Bytes } from './json.ts';
 import { agentdError } from './routes.ts';
 import {
   AGENT_NAMES, type CodingTask, codingCard, type Commitment, type Delivery, deliveryCard, deliveryTitle, dropItems,
@@ -59,9 +59,9 @@ function occurrences(value: unknown): Occurrences {
   return Object.fromEntries(Object.entries(value).filter(([, revision]) => Number.isSafeInteger(revision) && revision > 0));
 }
 
-interface Announce {
-  seq: number; level: string; headline: string; detail?: string | null; session_id?: string | null; trace_id?: string | null;
-  project?: string | null; kind?: string | null; state?: string | null;
+export interface Announce {
+  seq: number; level: string; kind: string; headline: string; speak: boolean; detail?: string | null; session_id?: string | null;
+  trace_id?: string | null; project?: string | null; state?: string | null;
   /** A reminder's commitment id; of any other kind, the ledger task of its dispatch. */
   origin?: string | null;
   /** Every commitment a `reminder_due` merges; set on every `reminder_due`. */
@@ -69,6 +69,16 @@ interface Announce {
   /** A reminder due during quiet: shown without sound. */
   silent?: boolean | null;
 }
+
+/** Feed `announce` data as agentd's announcer publishes it; null for anything else. */
+export function decodeAnnounce(data: string): Announce | null {
+  const a = parseJson(data) as Partial<Announce> | null;
+  return typeof a === 'object' && a !== null && Number.isInteger(a.seq) && typeof a.level === 'string' && typeof a.kind === 'string'
+    && typeof a.headline === 'string' && typeof a.speak === 'boolean' ? a as Announce : null;
+}
+
+/** agentd's slot of an announce: the session, else the project, else the kind. */
+export const announceSlot = (a: Announce): string => a.session_id ?? a.project ?? a.kind;
 
 /** What a card was built from. */
 type Record_ =
@@ -96,7 +106,7 @@ const isApproval = (r: Record_) => r.kind === 'approval' || (r.kind === 'questio
 const deliveryOf = (r: Record_ | undefined) => (r?.kind === 'review' || r?.kind === 'delivery' ? r.delivery : null);
 
 /** StackSource.AvatarLoading; `title` is the stage's, e.g. 正在加载角色; a failure's `code` and `detail` where known. */
-export type AvatarLoading =
+type AvatarLoading =
   | { kind: 'hidden' }
   | { kind: 'loading'; character: string; title: string }
   | { kind: 'recovering'; character: string; seconds: number }
@@ -139,7 +149,7 @@ const speechFailure = (reason: unknown) => i18n.t(typeof reason === 'string' && 
   ? `appCommon:stack.speech.${reason as typeof SPEECH_FAILURES[number]}` : 'appCommon:stack.speech.unreachable');
 /** Where a click on a reminder's system notification lands. */
 const REMINDERS_PATH = '/overview?focus=reminders';
-export const HIDDEN_POLL_MS = 5_000;
+const HIDDEN_POLL_MS = 5_000;
 /** With a feed, `/approvals` and `/tasks` are read this often, only while an approval or coding card is live or agentd has not
  *  answered since it went away. */
 const SAFETY_POLL_MS = 30_000;
@@ -186,7 +196,7 @@ function approvalSince(a: Approval, fetchedAt: number): number {
   return fetchedAt - ms(a.window_s - a.seconds_left);
 }
 
-export function approvalCard(a: Approval, fetchedAt: number): Json {
+function approvalCard(a: Approval, fetchedAt: number): Json {
   const agent = AGENT_NAMES[a.source ?? ''] ?? a.source ?? '';
   const dispatch = a.kind === 'dispatch';
   const item: Json = {
@@ -216,14 +226,6 @@ export function approvalCard(a: Approval, fetchedAt: number): Json {
 /** The chat window shows these, the stack page leaves them out. */
 function isChatCard(card: Json): boolean {
   return card.kind === 'notice' && card.variant !== 'computer';
-}
-
-function parse<T>(body: string): T | null {
-  try {
-    return JSON.parse(body) as T;
-  } catch {
-    return null;
-  }
 }
 
 export class StackSource implements EventSource {
@@ -404,7 +406,7 @@ export class StackSource implements EventSource {
   /** A reminder cancelled, snoozed or completed elsewhere: its due card leaves for history at once, before the `/commitments`
    *  read, whose `handled_at` tells a settled reminder from a delivered one, comes back. */
   private settleCommitment(data: string): void {
-    const c = parse<{ action?: string; commitment?: { id?: string } }>(data);
+    const c = parseJson(data) as { action?: string; commitment?: { id?: string } } | null;
     const id = c?.commitment?.id;
     if (typeof id !== 'string' || !['cancelled', 'snoozed', 'completed'].includes(c?.action ?? '')) return;
     const now = this.clock();
@@ -451,7 +453,7 @@ export class StackSource implements EventSource {
     } catch {
       return 'failed';
     }
-    const body = parse<Json>(reply.body);
+    const body = parseJson(reply.body) as Json | null;
     if (reply.status === 404
       || (reply.status === 409 && agentdError(reply.status, body).code === 'plugin_off')
       || (reply.status === 503
@@ -700,7 +702,7 @@ export class StackSource implements EventSource {
       } catch {
         return;
       }
-      const delivery = reply.status >= 200 && reply.status < 300 ? parse<{ delivery?: Delivery }>(reply.body)?.delivery : undefined;
+      const delivery = reply.status >= 200 && reply.status < 300 ? (parseJson(reply.body) as { delivery?: Delivery } | null)?.delivery : undefined;
       if (typeof delivery?.delivery_id !== 'string' || epoch !== this.epoch) return;
       this.presented.add(`${delivery.delivery_id}#${delivery.revision}`);
       this.replace({ ...row, delivery }, delivery);
@@ -724,8 +726,8 @@ export class StackSource implements EventSource {
    *  the P2 `usage_near_cap` a usage notice notified as a brief one, the rest brief notices. Returns true when a card or a
    *  system notification shows it, or its kind is set to 不提示; the same `seq` again returns the first answer. */
   announce(data: string): boolean {
-    const a = parse<Announce>(data);
-    if (!a || typeof a.seq !== 'number' || typeof a.level !== 'string' || typeof a.headline !== 'string') return false;
+    const a = decodeAnnounce(data);
+    if (!a) return false;
     const known = this.announced.get(a.seq);
     if (known !== undefined) return known;
     const handled = this.place(a);
@@ -737,9 +739,9 @@ export class StackSource implements EventSource {
 
   private place(a: Announce): boolean {
     const id = `announce-${a.seq}`, terminal = a.state === 'terminal';
-    const reminder = a.kind?.startsWith('reminder_') === true;
+    const reminder = a.kind.startsWith('reminder_');
     const kind: AnnounceKind = reminder ? 'reminder' : a.kind === 'focus_done' ? 'done' : a.level === 'P1' ? 'error' : terminal ? 'done' : 'brief';
-    const slot = a.session_id ?? a.project ?? a.kind ?? '';
+    const slot = announceSlot(a);
     if (terminal) {
       const gone = this.progress.get(slot) ?? [];
       for (const old of gone) {
@@ -846,7 +848,10 @@ export class StackSource implements EventSource {
   setComputerUse(state: ComputerUseActivity | null): void {
     const id = COMPUTER_USE_ID, title = state && COMPUTER_USE_TITLES[state.phase];
     if (!state || title === undefined) {
-      if (this.entries.has(id)) this.retire(id);
+      if (this.entries.has(id)) {
+        this.toHistory(id, this.clock());
+        this.publish();
+      }
       return;
     }
     // The host's state has no window title.
@@ -916,7 +921,7 @@ export class StackSource implements EventSource {
 
   /** Feed `speech_failed` data: a line she did not voice, shown once per reason in `SPEECH_FAILED_EVERY_MS`. */
   speechFailed(data: string): void {
-    const reason = parse<{ reason?: unknown } | null>(data)?.reason;
+    const reason = (parseJson(data) as { reason?: unknown } | null)?.reason;
     const why = speechFailure(reason);
     const now = this.clock(), last = this.speechFailures.get(why);
     if (last !== undefined && now - last < SPEECH_FAILED_EVERY_MS) return;
@@ -981,12 +986,6 @@ export class StackSource implements EventSource {
     return true;
   }
 
-  /** The card leaves for history now. */
-  retire(id: string): void {
-    this.toHistory(id, this.clock());
-    this.publish();
-  }
-
   /** `lapsed` says agentd reported the deadline passed, whatever the local clock says. */
   private vanish(id: string, now: number, forced: boolean, lapsed = false): void {
     const e = this.entries.get(id);
@@ -1043,11 +1042,14 @@ export class StackSource implements EventSource {
     let first = Infinity;
     for (const e of this.entries.values()) if (e.until !== null && e.until < first) first = e.until;
     if (this.sweepTimer !== null) clearTimeout(this.sweepTimer);
-    this.sweepTimer = first === Infinity ? null : setTimeout(() => {
+    this.sweepTimer = null;
+    if (first === Infinity) return;
+    const timer = setTimeout(() => {
       this.sweepTimer = null;
       this.sweep();
     }, Math.max(0, first - this.clock()));
-    this.sweepTimer?.unref?.();  // a card's time keeps no process alive
+    timer.unref();  // a card's time keeps no process alive
+    this.sweepTimer = timer;
   }
 
   snapshot(): { now: number; cards: Json[]; history: Json[] } {
@@ -1238,7 +1240,7 @@ export class StackDecisions {
     const receipt = !approval ? '已回答' : refused ? '已拒绝' : session ? '已允许（本对话）' : '已批准';
     this.source.settle(id, approval ? (refused ? 'denied' : 'approved') : null, receipt);
     this.source.requestRefresh();
-    if (parse<Json>(reply)?.resume_required === true) {
+    if ((parseJson(reply) as Json | null)?.resume_required === true) {
       const job = q.data?.job_id;
       this.source.addNotice(`resume-${q.request_id}`, 'resume', i18n.t('appCommon:stack.resumeNotice'), { task_id: job != null ? `job:${job}` : null }, 60_000);
     }
@@ -1276,7 +1278,7 @@ export class StackDecisions {
     } catch {
       throw new BridgeFailure('partial', 'offline');
     }
-    if (reply.status < 200 || reply.status >= 300) throw new BridgeFailure('partial', agentdError(reply.status, parse<unknown>(reply.body)).code);
+    if (reply.status < 200 || reply.status >= 300) throw new BridgeFailure('partial', agentdError(reply.status, parseJson(reply.body)).code);
   }
 
   /** An error, notice or delivery card moves to history; any other card folds, and a reminder stays due in agentd. */
@@ -1293,7 +1295,7 @@ export class StackDecisions {
       throw new BridgeFailure('offline', e instanceof Error ? e.message : String(e));
     }
     if (reply.status >= 200 && reply.status < 300) return reply.body;
-    const code = agentdError(reply.status, parse<unknown>(reply.body)).code;
+    const code = agentdError(reply.status, parseJson(reply.body)).code;
     if (reply.status === 404 || reply.status === 409) {
       this.source.markElsewhere(id);
       throw new BridgeFailure('stale', code);

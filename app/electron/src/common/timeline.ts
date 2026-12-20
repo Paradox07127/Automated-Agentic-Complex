@@ -7,7 +7,7 @@ import { asObject } from './json.ts';
 
 export type TimelineKind = 'window' | 'click' | 'context_menu' | 'shortcut' | 'submit' | 'text_input' | 'selection';
 
-export interface TimelineTarget {
+interface TimelineTarget {
   role: string | null;
   subrole: string | null;
   title: string | null;

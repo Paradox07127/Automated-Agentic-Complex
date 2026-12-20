@@ -3,7 +3,7 @@
 import { isObject } from './json.ts';
 
 /** Where an external session runs, as agentd saw it in the hook's environment (`SessionOrigin`). */
-export interface SessionOrigin {
+interface SessionOrigin {
   /** tmux / terminal / desktop / unknown. */
   kind: string;
   termProgram: string | null;

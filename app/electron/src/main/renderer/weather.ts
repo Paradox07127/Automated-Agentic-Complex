@@ -2,6 +2,7 @@
 // C3 `set_presentation.weather` on each hello, after each character switch and after each save, and again before
 // `valid_for_seconds` runs out (the renderer turns clear when it does).
 import { current, settingValues } from '../../common/settings.ts';
+import { shellPlatform } from '../platform/index.ts';
 import type { HostLink } from './link.ts';
 
 export const WEATHER_TIMING = {
@@ -59,7 +60,7 @@ export class WeatherDriver {
     this.stop();
     const link = this.ports.link, character = link.currentCharacter;
     if (!link.connected || character === null) return;
-    const values = current(settingValues(this.ports.settings()), null).values;
+    const values = current(settingValues(this.ports.settings()), null, shellPlatform()).values;
     const condition = values.render_weather as 'clear' | 'rain' | 'snow';
     if (condition === 'clear' && this.clear) return;
     const weather = { condition, intensity: condition === 'clear' ? 0 : values.render_weather_intensity as number };

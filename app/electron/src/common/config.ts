@@ -181,6 +181,7 @@ export interface ConfigContext {
   agentdStateDir: string;
   /** Reads the library at `path`; null when the file does not exist. Throws when it cannot be read. */
   catalog(path: string): Catalog | null;
+  platform: ShellPlatform;
 }
 
 export interface Config {
@@ -297,9 +298,6 @@ function avatarCharacter(v: unknown, path: string, warnings: string[]): AvatarCh
   };
 }
 
-/** settings.ts defaults by config key. */
-const DEFAULTS = current({}, null).values;
-
 /** Decodes config.json text; throws `ConfigError` only when it is no JSON object or lacks a key agentd cannot start without. */
 export function parseConfig(text: string, ctx: ConfigContext): Config {
   let o: unknown;
@@ -365,9 +363,10 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   const agentdPort = required(o, 'agentd_port', int);
   const supportDir = optional(o, 'support_dir', str, warnings) ?? ctx.supportDir;
   const pluginsOn = optional(o, 'plugins', plugins, warnings) ?? DEFAULT_PLUGINS;
-  const shareActions = optional(o, 'share_actions', bool, warnings) ?? DEFAULTS.share_actions as boolean;
-  const voiceProviderOn = optional(o, 'voice_provider', voiceProvider, warnings) ?? DEFAULTS.voice_provider as VoiceProvider;
-  const gsvVariantOn = optional(o, 'gsv_variant', gsvVariant, warnings) ?? DEFAULTS.gsv_variant as GsvVariant;
+  const defaults = current({}, null, ctx.platform).values;
+  const shareActions = optional(o, 'share_actions', bool, warnings) ?? defaults.share_actions as boolean;
+  const voiceProviderOn = optional(o, 'voice_provider', voiceProvider, warnings) ?? defaults.voice_provider as VoiceProvider;
+  const gsvVariantOn = optional(o, 'gsv_variant', gsvVariant, warnings) ?? defaults.gsv_variant as GsvVariant;
   const agentdStateDir = optional(o, 'agentd_state_dir', str, warnings) ?? ctx.agentdStateDir;
   const servicesOn = optional(o, 'services', services(warnings), warnings) ?? SERVICE_DEFAULTS;
   const devResources = optional(o, 'dev_resources', str, warnings) ?? null;

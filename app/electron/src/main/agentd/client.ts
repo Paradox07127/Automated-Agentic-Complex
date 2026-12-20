@@ -4,7 +4,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { Backoff, type Health, parseHealth } from '../../common/agentd.ts';
 import { type AgentdApi, type AgentdState, decodeRuntime, decodeState, feedStreamEdge, type Runtime, type SSEEvent, SSEParser } from '../../common/c6.ts';
-import { asObject } from '../../common/json.ts';
+import { asObject, parseJson } from '../../common/json.ts';
 import { sleep } from '../../common/sleep.ts';
 
 /** One `GET /health` probe: 1 s without a byte or 2 s in all is unreachable. */
@@ -130,12 +130,8 @@ function sendLines(url: URL, method: string, headers: Record<string, string>, id
 
 /** A reply body as `json` reads it: the JSON object, else null. */
 function objectOf(body: Buffer): Record<string, unknown> | null {
-  try {
-    // TextDecoder drops a leading BOM, which JSON.parse refuses.
-    return asObject(JSON.parse(new TextDecoder().decode(body)));
-  } catch {
-    return null;
-  }
+  // TextDecoder drops a leading BOM, which JSON.parse refuses.
+  return asObject(parseJson(new TextDecoder().decode(body)));
 }
 
 /** ui-runtime.json's `base_url` as the origin every request goes to: http on 127.0.0.1 or [::1] with a port, and nothing
@@ -209,12 +205,7 @@ export class AgentdClient implements AgentdApi {
 
   async json(method: string, path: string, json?: unknown, extra?: Record<string, string>): Promise<{ status: number; body: Record<string, unknown> | null }> {
     const reply = await this.request(method, path, json, extra);
-    let body: unknown = null;
-    try {
-      // TextDecoder drops a leading BOM, which JSON.parse refuses.
-      body = JSON.parse(new TextDecoder().decode(reply.body));
-    } catch { /* not JSON: null */ }
-    return { status: reply.status, body: asObject(body) };
+    return { status: reply.status, body: objectOf(reply.body) };
   }
 
   /** POSTs `json` and gives `onLine` each object line of a 200 `application/x-ndjson` reply as it comes (a line that is not JSON

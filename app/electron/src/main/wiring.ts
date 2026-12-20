@@ -14,6 +14,7 @@ import type { NotifyMode } from '../common/stack-source.ts';
 import { readWindows } from '../common/surfaces.ts';
 import type { GoneReason } from './annotation-overlay.ts';
 import type { HelperReply } from './helper/client.ts';
+import { shellPlatform } from './platform/index.ts';
 
 /** The Companion hello's `build`: `git` is the commit build.mjs put in, `unknown` without one. */
 export function helloBuild(version: string, git: string | undefined): Record<string, string> {
@@ -138,7 +139,7 @@ export function currentCharacterOf(switcher: { readonly current: string | null }
  *  sound only shows. */
 export function notifySettings(s: Record<string, unknown>, quiet: boolean): { modes: Record<'done' | 'waiting' | 'error' | 'brief' | 'reminder', NotifyMode>;
   systemNotifications: boolean; } {
-  const values = current(settingValues(s), null).values;
+  const values = current(settingValues(s), null, shellPlatform()).values;
   const mode = (key: string) => (quiet && values[key] === 'sound' ? 'card' : values[key] as NotifyMode);
   return { modes: { done: mode('notify_done'), waiting: mode('notify_approval'), error: mode('notify_error'),
     brief: mode('notify_brief'), reminder: mode('notify_reminder') }, systemNotifications: values.system_notifications as boolean };

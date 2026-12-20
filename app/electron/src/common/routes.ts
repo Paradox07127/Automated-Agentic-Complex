@@ -13,7 +13,7 @@ export const METHODS: ReadonlySet<string> = new Set(['GET', 'POST', 'PUT', 'PATC
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
 /** A route starts with `/`, has no `#` or control character, is at most 2048 UTF-8 bytes, and has no `//`, `..`, or `;` in its pathname. */
-export function isWellFormed(path: string): boolean {
+function isWellFormed(path: string): boolean {
   if (!path.startsWith('/') || new TextEncoder().encode(path).length > 2048 || path.includes('#') || CONTROL.test(path)) return false;
   const q = path.indexOf('?');
   const pathname = q < 0 ? path : path.slice(0, q);
@@ -39,28 +39,15 @@ export function isExportPath(path: string): boolean {
     && /^\/(trace\/turns\/[^/?]{1,64}(\?with_text=1)?|memory\/export\?owner=[^/?&]{1,192})$/u.test(path);
 }
 
-/** Absolute, at most 4096 UTF-8 bytes, without control characters or `..` components. */
-export function isLocalPath(path: string): boolean {
-  return path.startsWith('/') && !path.startsWith('//') && new TextEncoder().encode(path).length <= 4096 && !CONTROL.test(path)
-    && !path.split('/').includes('..');
-}
-
 /** Literal paths first, then the patterns in file order, matched against the whole path. */
 export class RouteTable {
   private readonly literal = new Map<string, Route>();
-  private readonly patterns: { route: Route; regex: RegExp | null }[] = [];
+  private readonly patterns: { route: Route; regex: RegExp }[] = [];
 
   constructor(routes: Route[]) {
     for (const route of routes) {
-      if (route.path.startsWith('^')) {
-        let regex: RegExp | null = null;
-        try {
-          regex = new RegExp(route.path, 'u');
-        } catch { /* never matches */ }
-        this.patterns.push({ route, regex });
-      } else if (!this.literal.has(`${route.method} ${route.path}`)) {
-        this.literal.set(`${route.method} ${route.path}`, route);
-      }
+      if (route.path.startsWith('^')) this.patterns.push({ route, regex: new RegExp(route.path, 'u') });
+      else this.literal.set(`${route.method} ${route.path}`, route);
     }
   }
 
@@ -68,7 +55,7 @@ export class RouteTable {
     const literal = this.literal.get(`${method} ${path}`);
     if (literal) return literal;
     return this.patterns.find(({ route, regex }) => {
-      if (route.method !== method || !regex) return false;
+      if (route.method !== method) return false;
       const found = regex.exec(path);
       return found !== null && found.index === 0 && found[0].length === path.length;
     })?.route;

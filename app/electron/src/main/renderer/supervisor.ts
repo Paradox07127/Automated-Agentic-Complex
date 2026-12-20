@@ -17,7 +17,7 @@ import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
 import { current, settingValues } from '../../common/settings.ts';
 import { errorLineFailure, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, recordError } from '../log.ts';
-import { bundledRenderer, rendererExcludesCapture } from '../platform/index.ts';
+import { bundledRenderer, rendererExcludesCapture, shellPlatform } from '../platform/index.ts';
 
 /** Seconds. */
 export const RENDERER_TIMING = { startup: 180, poll: 0.2, stop: 4 } as const;
@@ -55,7 +55,7 @@ export function readStartupStatus(path: string, pid: number): ({ character: stri
 
 /** config.json's settings as settings.ts `current` reads them: each value its row does not take is the row's default. */
 const settingReaders = (s: Record<string, unknown>) => {
-  const values = current(settingValues(s), null).values;
+  const values = current(settingValues(s), null, shellPlatform()).values;
   return { flag: (key: string) => values[key] as boolean, option: (key: string) => String(values[key]) };
 };
 

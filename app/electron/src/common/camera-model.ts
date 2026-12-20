@@ -1,6 +1,7 @@
 // The camera as config.json keeps it, as a gesture moves it and as 调整镜头's camera mode edits it, and the
 // `set_render` groups of the saved settings.
 
+import type { ShellPlatform } from './config.ts';
 import { current, ROWS, type SettingValue, settingValues } from './settings.ts';
 
 /** config.json `framing`: each has its own camera. */
@@ -199,10 +200,10 @@ export function cameraArea(visual: { x: number; y: number; w: number; h: number 
 }
 
 /** config.json's values as `current` resolves them, with yaw and pitch first taken to the nearest 0.5, ties up as renderArguments. */
-function resolved(s: Record<string, unknown>): Record<string, SettingValue> {
+function resolved(s: Record<string, unknown>, platform: ShellPlatform): Record<string, SettingValue> {
   const half = (x: unknown) => (typeof x === 'number' ? Math.round(x * 2) / 2 : x);
   const halves = Object.fromEntries(Object.values(KEYS).flatMap((k) => [k.yaw!, k.pitch!]).map((key) => [key, half(s[key])]));
-  return current(settingValues({ ...s, ...halves }), null).values;
+  return current(settingValues({ ...s, ...halves }), null, platform).values;
 }
 
 const framingIn = (v: Record<string, SettingValue>): Framing => (v.framing === 'bust' ? 'bust' : 'full');
@@ -211,24 +212,24 @@ const cameraOf = (v: Record<string, SettingValue>, framing: Framing): CameraValu
   Object.fromEntries(Object.entries(KEYS[framing]).map(([field, key]) => [field, v[key]])) as unknown as CameraValue;
 
 /** The framing config.json holds. */
-export const savedFraming = (s: Record<string, unknown>): Framing => framingIn(resolved(s));
+export const savedFraming = (s: Record<string, unknown>, platform: ShellPlatform): Framing => framingIn(resolved(s, platform));
 
 /** The camera config.json holds for its framing. */
-export function savedCamera(s: Record<string, unknown>): CameraValue {
-  const v = resolved(s);
+export function savedCamera(s: Record<string, unknown>, platform: ShellPlatform): CameraValue {
+  const v = resolved(s, platform);
   return cameraOf(v, framingIn(v));
 }
 
 /** 半身's box as config.json holds it, which no launch argument carries: sent at each hello. */
-export function bustBoxPayload(s: Record<string, unknown>): Record<string, unknown> {
-  const v = resolved(s);
+export function bustBoxPayload(s: Record<string, unknown>, platform: ShellPlatform): Record<string, unknown> {
+  const v = resolved(s, platform);
   return { camera: { head: v.bust_head, size: v.bust_size, rise: v.bust_rise, cover: v.bust_cover_taskbar, edge: v.bust_edge } };
 }
 
 /** The `set_render` groups with the values the renderer's launch arguments take from the same settings; HostLink.sendSetRender
  *  drops what the avatar does not list. */
-export function liveRenderPayload(s: Record<string, unknown>): Record<string, unknown> {
-  const v = resolved(s), framing = framingIn(v);
+export function liveRenderPayload(s: Record<string, unknown>, platform: ShellPlatform): Record<string, unknown> {
+  const v = resolved(s, platform), framing = framingIn(v);
   return {
     camera: { ...cameraOf(v, framing), sway: v.render_camera_sway, track: v.render_camera_track, framing, ...(framing === 'bust' && { edge: v.bust_edge }) },
     light: { yaw: Number(v.render_light_yaw), pitch: Number(v.render_light_pitch), strength: Number(v.render_light_strength) },

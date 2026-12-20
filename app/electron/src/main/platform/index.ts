@@ -12,7 +12,6 @@ import { IDS, type ShellPlatform } from '../../common/config.ts';
 import type { PanelKind } from '../../common/desktop-layout.ts';
 import { i18n } from '../../common/i18n.ts';
 import type { Rect } from '../../common/placement.ts';
-import { isLocalPath } from '../../common/routes.ts';
 import type { HelperReply } from '../helper/client.ts';
 import type { PipeAddon } from '../preview/pipe.ts';
 import type { MacAddon } from '../preview/window.ts';
@@ -412,17 +411,16 @@ export function fileFilter(name: string, extensions: string[]): { name: string; 
 }
 
 /**
- * A local absolute path as `open.*` takes it: `isLocalPath` on macOS; on Windows drive-absolute (`C:\…` or `C:/…`),
- * at most 4096 UTF-8 bytes, without control characters or `..` components. UNC (`\\server\share\…`) and device
+ * A local absolute path as `open.*` takes it: absolute (`/…` but not `//…` on macOS; drive-absolute `C:\…` or `C:/…` on
+ * Windows), at most 4096 UTF-8 bytes, without control characters or `..` components. UNC (`\\server\share\…`) and device
  * (`\\.\…`, `\\?\…`) paths are rejected to prevent outbound SMB authentication or remote file execution.
  */
 export function localPath(path: string, platform: NodeJS.Platform = process.platform): boolean {
-  if (platform !== 'win32') return isLocalPath(path);
+  const win = platform === 'win32';
+  const absolute = win ? /^[A-Za-z]:[\\/]/.test(path) : path.startsWith('/') && !path.startsWith('//');
   // eslint-disable-next-line no-control-regex
-  return /^[A-Za-z]:[\\/]/.test(path)
-    && new TextEncoder().encode(path).length <= 4096
-    && !/[\u0000-\u001f\u007f-\u009f]/.test(path)
-    && !path.split(/[\\/]/).includes('..');
+  return absolute && new TextEncoder().encode(path).length <= 4096 && !/[\u0000-\u001f\u007f-\u009f]/.test(path)
+    && !path.split(win ? /[\\/]/ : '/').includes('..');
 }
 
 /** Where `wt.exe`, Windows Terminal's App Execution Alias, may be: each `PATH` directory, then the aliases' own folder. */

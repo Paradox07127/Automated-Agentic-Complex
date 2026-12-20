@@ -32,6 +32,7 @@ import { subscriptionId } from '../ops/events.ts';
 import type { WebGuardPorts } from '../web-guard.ts';
 import { OffsetFile } from './offsets.ts';
 import { MAX_REGIONS } from '../interactive-overlay.ts';
+import { shellPlatform } from '../platform/index.ts';
 import { placementScale } from '../platform/screens.ts';
 import type { PanelGroup } from './group.ts';
 import { DesktopPanel, type Region } from './panel.ts';
@@ -266,6 +267,7 @@ export class DesktopAssembly {
       unregister: (accelerator) => globalShortcut.unregister(accelerator),
       log: options.log,
       notify: (title, body) => new Notification({ title, body }).show(),
+      platform: shellPlatform(),
     });
     this.hotkeyOn = !options.argv.includes('--no-attention');
     const arg = options.argv.map((a) => TEST_COMMAND.exec(a)).find((m) => m !== null);
@@ -913,7 +915,7 @@ export class DesktopAssembly {
 
 /** config.json's `hotkey_quick_input`, read once at start; the settings table's default without one. */
 function quickInputHotkey(configPath: string, log: (line: string) => void): string {
-  const fallback = current({}, null).values.hotkey_quick_input as string;
+  const fallback = current({}, null, shellPlatform()).values.hotkey_quick_input as string;
   try {
     const v = configStore.readStrict(configPath).hotkey_quick_input;
     return typeof v === 'string' ? v : fallback;

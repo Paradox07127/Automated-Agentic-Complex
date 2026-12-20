@@ -8,6 +8,7 @@ import { storedSwitches } from '../../common/looks.ts';
 import { loadOverrides, sentOverrides } from '../../common/motion-overrides.ts';
 import { behaviorSwitches } from '../../common/settings.ts';
 import { sleep } from '../../common/sleep.ts';
+import { shellPlatform } from '../platform/index.ts';
 import type { LinkEvent, LinkOptions } from './link.ts';
 
 export interface ReportPorts {
@@ -166,7 +167,7 @@ export function rendererReports(o: ReportPorts) {
   };
 
   const putSwitches = async (raw: Record<string, unknown>) => {
-    const behavior = await status('PUT', '/behavior/switches', behaviorSwitches(raw, o.dockOpen?.() ?? false, o.reducedMotion?.() ?? false));
+    const behavior = await status('PUT', '/behavior/switches', behaviorSwitches(raw, shellPlatform(), o.dockOpen?.() ?? false, o.reducedMotion?.() ?? false));
     if (behavior !== 200) o.log(`behavior switches put status=${behavior}`);
   };
 
@@ -183,7 +184,7 @@ export function rendererReports(o: ReportPorts) {
         });
       },
       onMotionStroke: (token: string) => o.stroke(token),
-      touchSettings: () => touchSettings(o.settings()),
+      touchSettings: () => touchSettings(o.settings(), shellPlatform()),
       onMotionSettings: (id: string) => {
         character = id;
         deliverMotion();

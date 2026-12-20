@@ -17,8 +17,9 @@ export type SayResult = { ok: true } | { ok: false; reason: 'agentd' } | { ok: f
 const SURFACES = new Set(['quick_input', 'bubble_reply', 'thought_offer']);
 const ARGS = '{text, attachWindow, noMemory?, scopeId?, surface?, quote?, replyTo?, lookWindow?, readUrl?}';
 
-/** agentd's `/say` takes 1–2000 characters once its surrounding whitespace is off (`say_text`). */
-const sayable = (t: unknown): t is string => typeof t === 'string' && t.trim() !== '' && [...t.trim()].length <= 2000;
+/** agentd's `POST /say` limit (`MAX_SAY`), counted in Unicode scalars once its surrounding whitespace is off (`say_text`). */
+export const SAY_MAX = 2000;
+const sayable = (t: unknown): t is string => typeof t === 'string' && t.trim() !== '' && [...t.trim()].length <= SAY_MAX;
 const whole = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max;
 
 export function parseSay(arg: unknown): SayRequest {

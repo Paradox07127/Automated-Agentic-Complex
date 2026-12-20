@@ -110,8 +110,8 @@ test('with StackSource: a hidden avatar\'s reminder goes to a notification, is s
     avatarHidden: () => true, frontFullscreen: () => false, playSound: () => {}, notifier: h.notifier,
   });
   h.path = (id) => source.notificationPath(id);
-  assert.equal(source.announce(JSON.stringify({ seq: 7, level: 'P2', kind: 'reminder_due', headline: '喝水', origin: 'c1', commitment_revisions: { c1: 2 }, silent: true })), true);
-  assert.equal(source.announce(JSON.stringify({ seq: 8, level: 'P1', kind: 'task', headline: '构建失败', session_id: 's-1', trace_id: 't-9' })), true);
+  assert.equal(source.announce(JSON.stringify({ seq: 7, speak: false, level: 'P2', kind: 'reminder_due', headline: '喝水', origin: 'c1', commitment_revisions: { c1: 2 }, silent: true })), true);
+  assert.equal(source.announce(JSON.stringify({ seq: 8, speak: false, level: 'P1', kind: 'task', headline: '构建失败', session_id: 's-1', trace_id: 't-9' })), true);
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(h.notes.map((n) => n.content), [
     { id: 'announce-7', title: '提醒', body: '喝水', groupId: 'notify_reminder', silent: true },
@@ -121,7 +121,7 @@ test('with StackSource: a hidden avatar\'s reminder goes to a notification, is s
   h.notes[0]!.emit('click', {});
   h.notes[1]!.emit('click', {});
   assert.deepEqual(h.opened, ['/overview?focus=reminders', '/diag?tab=turns&turn=t-9']);
-  assert.equal(source.announce(JSON.stringify({ seq: 9, level: 'P1', kind: 'task', headline: '又失败了' })), true);
+  assert.equal(source.announce(JSON.stringify({ seq: 9, speak: false, level: 'P1', kind: 'task', headline: '又失败了' })), true);
   await new Promise((r) => setImmediate(r));
   // agentd gone: the notifications still up are taken back.
   source.stop();
@@ -144,7 +144,7 @@ test('with StackSource: a hidden avatar\'s reminder the system would not show is
     notify: () => ({ modes: { reminder: 'card' }, systemNotifications: true }),
     avatarHidden: () => hidden, frontFullscreen: () => false, playSound: () => {}, notifier: h.notifier,
   });
-  assert.equal(source.announce(JSON.stringify({ seq: 7, level: 'P0', kind: 'reminder_due', headline: '提醒你：喝水', origin: 'c1', commitment_revisions: { c1: 2 } })), true);
+  assert.equal(source.announce(JSON.stringify({ seq: 7, speak: true, level: 'P0', kind: 'reminder_due', headline: '提醒你：喝水', origin: 'c1', commitment_revisions: { c1: 2 } })), true);
   // No poll runs while she is hidden; the refused post reads the list itself.
   for (let i = 0; i < 200 && source.entryOf('rem-c1') === undefined; i++) await new Promise((r) => setTimeout(r, 10));
   assert.ok(source.entryOf('rem-c1'), 'the listed reminder waits on the stack');

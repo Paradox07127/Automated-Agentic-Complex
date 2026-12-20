@@ -1,6 +1,7 @@
 // What a settings save sends the running renderer:
 // OpsContext.saved's `touch` and `renderLive`.
 import { liveRenderPayload } from '../../common/camera-model.ts';
+import { shellPlatform } from '../platform/index.ts';
 import type { CommandResult } from './link.ts';
 
 export interface LiveSavedPorts {
@@ -23,7 +24,7 @@ export function sendLiveRender(link: Pick<NonNullable<LiveSavedPorts['link']>, '
     log(`render live fallback keys=${keys.join(',')} why=${why}`);
     restartAvatar();
   };
-  const sent = link?.sendSetRender(liveRenderPayload(settings), (r) => { if (!r.ok) fallback(r.reason); }) ?? false;
+  const sent = link?.sendSetRender(liveRenderPayload(settings, shellPlatform()), (r) => { if (!r.ok) fallback(r.reason); }) ?? false;
   if (!sent) fallback('not_sent');
 }
 

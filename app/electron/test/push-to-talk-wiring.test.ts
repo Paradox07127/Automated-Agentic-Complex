@@ -101,6 +101,7 @@ test('ptt.down → barge-in, mic.start, the partial hint, ptt.up → mic.stop �
       return () => clearTimeout(t);
     },
     log: (line) => logs.push(line),
+    platform: 'mac',
   });
   try {
     ptt.agentd(true);

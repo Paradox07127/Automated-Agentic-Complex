@@ -39,7 +39,6 @@ import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { RecentAnnouncements } from '../common/recent-announcements.ts';
 import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../common/push-to-talk.ts';
 import { startupWindow } from '../common/startup.ts';
-import { trayTitle } from '../common/tray-title.ts';
 import { TurnMarks } from '../common/turn-marks.ts';
 import { agentdTts, diagTts, diagVoicePids, RuntimeCoordinator, runtimeJson, type VoicePids } from '../common/runtime.ts';
 import { current, desktopBubble, desktopHotkeys, firstQuality, gpuDevices, machineQuality, settingValues, stayInPlace } from '../common/settings.ts';
@@ -1620,7 +1619,7 @@ function desktopState(): Record<string, unknown> {
     framing: s.framing === 'bust' ? 'bust' : 'full',
     quietUntil: observation?.quietUntil() ?? null, meeting: observation?.meeting() ?? false, pausedUntil: observation?.pausedUntil() ?? null,
     hiddenUntil: hostLink?.hidden ? visibility.hiddenUntil : null,
-    showPresence: s.desktop_presence !== false, showHoverHints: s.desktop_hover_hints !== false, ...desktopBubble(s),
+    showPresence: s.desktop_presence !== false, showHoverHints: s.desktop_hover_hints !== false, ...desktopBubble(s, shellPlatform()),
     character: id && { id, name: name(id) }, characters: (config?.characters ?? []).map((c) => ({ id: c.id, name: c.name })),
     screens: screen.getAllDisplays().map((d) => ({ id: String(d.id), name: d.label, current: String(d.id) === (placer?.currentScreen() ?? null) })), hotkeys: desktopHotkeys(s, shellPlatform()),
     pips: { agentd: processState(agentdState, supervisor?.pid), avatar: processState(rendererState, renderer?.pid),
@@ -2296,7 +2295,8 @@ void app.whenReady().then(async () => {
   tray = new Tray(trayIcon(iconBitmap('normal')));
   tray.setToolTip(statusTitle(config?.supportDir ?? supportDir, DEFAULT_SUPPORT_DIR));
   // Windows has no title beside the icon; the tooltip (statusTitle) says 测试 there.
-  setTrayTitle(tray, () => trayTitle(config?.supportDir ?? null, DEFAULT_SUPPORT_DIR));
+  // A test instance (config.json loaded, on another support dir than the installed app's) shows 测试 beside the icon.
+  setTrayTitle(tray, () => (config && config.supportDir !== DEFAULT_SUPPORT_DIR ? i18n.t('appCommon:test') : ''));
   const space = c3Space(screen);
   // No context menu on Windows either: with one set Electron shows it itself on a right click.
   const click = (right: boolean, keys: { altKey?: boolean }, bounds: Rectangle) => {

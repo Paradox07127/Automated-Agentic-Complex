@@ -299,6 +299,7 @@ test('One switch at a time; choices made while one runs keep only the last; prep
   const sent: string[] = [], calls: string[] = [];
   let refuse = false;
   const ports: SwitchPorts = {
+    record: () => {},
     agentdRunning: () => true,
     prepare: async (id) => (calls.push(`prepare ${id}`), refuse ? { kind: 'rejected', status: 409, reason: 'busy' } : { kind: 'prepared', switchId: id }),
     commit: async (id) => (calls.push(`commit ${id}`), { kind: 'committed' }),
@@ -334,6 +335,7 @@ test('a switch to or from a text-only character restarts the renderer as the new
   // The fake supervisor restarts as the remembered last character, as index.ts's `renderer.restart()` does.
   let remembered = 'aster';
   const ports: SwitchPorts = {
+    record: () => {},
     agentdRunning: () => true,
     prepare: async (id) => (calls.push(`prepare ${id}`), { kind: 'prepared', switchId: id }),
     commit: async (id) => (calls.push(`commit ${id}`), commits === 'ok' ? { kind: 'committed' } : { kind: 'rejected', status: 409, reason: 'stale' }),

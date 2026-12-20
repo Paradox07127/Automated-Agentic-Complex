@@ -108,7 +108,7 @@ function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress
       },
     },
     ...(o.marks && { marks: o.marks }),
-    ...(o.platform && { platform: o.platform }),
+    platform: o.platform ?? 'mac',
     ...(o.micDevice && { micDevice: o.micDevice }),
     sharedVoice: o.sharedVoice, onDockEnd: o.onDockEnd,
     ...(o.frontWindow && { frontWindow: o.frontWindow }),

@@ -5,9 +5,9 @@
 import type { AttentionSample } from './attention.ts';
 import type { UiLanguage } from './language.ts';
 import type { AgentdApi } from './c6.ts';
-import { postSay } from './desktop-say.ts';
+import { postSay, SAY_MAX } from './desktop-say.ts';
 import { i18n } from './i18n.ts';
-import { asObject } from './json.ts';
+import { asObject, oneOf } from './json.ts';
 import type { ShellPlatform } from './config.ts';
 import { canonicalHotkey } from './settings.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
@@ -40,8 +40,6 @@ const HINT = {
   get notStarted() { return i18n.t('appCommon:pushToTalk.hint.notStarted'); },
   get micLost() { return i18n.t('appCommon:pushToTalk.hint.micLost'); },
 };
-
-const oneOf = <T extends string>(list: readonly T[], code: string): code is T => (list as readonly string[]).includes(code);
 
 /** C12 `mic.start` errors with words of their own; `permission_denied` shows the denied card instead. */
 const START_FAILED = ['mic_busy', 'no_audio_device', 'locale_unsupported', 'asr_unavailable'] as const;
@@ -105,8 +103,7 @@ interface PushToTalkPorts {
   /** Asked once at each press (voiceFrontWindow): the window in front then, which its `/say` names as `look_window`; null
    *  names none. */
   frontWindow?(): Promise<LookWindow | null>;
-  /** Absent is macOS. */
-  platform?: ShellPlatform;
+  platform: ShellPlatform;
 }
 
 /** A window `/say`'s `look_window` names. */
@@ -138,7 +135,7 @@ export function normalizeTranscript(s: string): string {
   }
   const out = collapsed.filter((c, i) => !(c === ' ' && i > 0 && i + 1 < collapsed.length
     && isChinese(collapsed[i - 1]!.codePointAt(0)!) && isChinese(collapsed[i + 1]!.codePointAt(0)!)));
-  return [...out.join('').trim()].slice(0, 2000).join('').trim();
+  return [...out.join('').trim()].slice(0, SAY_MAX).join('').trim();
 }
 
 const LOCALES = new Map([['zh-Hans', 'zh-CN'], ['en', 'en-US'], ['ja', 'ja-JP']]);

@@ -2,6 +2,7 @@
 // and sends, the Companion's hello and the heartbeat watchdog. Sockets and processes are src/main's.
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
 import { isObject } from './json.ts';
+import type { ShellPlatform } from './config.ts';
 import { current } from './settings.ts';
 
 /** The longest line in bytes, its `\n` included; a longer one closes the connection. */
@@ -165,8 +166,8 @@ export function fpsTier(o: { paused: boolean; userFps: number; batteryLow: boole
 }
 
 /** Touch switches in config.json; a missing key keeps its settings.ts default, and any value but a boolean is false. */
-export function touchSettings(saved: Record<string, unknown>): { regions: boolean; pat: boolean; pinch: boolean; greet: boolean } {
-  const defaults = current({}, null).values;
+export function touchSettings(saved: Record<string, unknown>, platform: ShellPlatform): { regions: boolean; pat: boolean; pinch: boolean; greet: boolean } {
+  const defaults = current({}, null, platform).values;
   const bool = (key: string) => (saved[key] === undefined ? defaults[key] as boolean : saved[key] === true);
   return { regions: bool('touch_regions'), pat: bool('head_pat'), pinch: bool('cheek_pinch'), greet: bool('greet_on_resume') };
 }

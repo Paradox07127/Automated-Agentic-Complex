@@ -1,6 +1,8 @@
 // The agentd rows behind the desktop stack's question, review, delivery, coding review and reminder cards, and those cards
 // as web `StackCard`s, with the voice hint and drop cards.
 import { i18n } from './i18n.ts';
+import { fileName } from './imports.ts';
+import { oneOf } from './json.ts';
 import type { VoiceHint } from './push-to-talk.ts';
 
 type Json = Record<string, unknown>;
@@ -99,7 +101,7 @@ export function questionCard(q: Interaction, now: number): Json {
 function artifactsJson(artifacts: Artifact[] | null | undefined): Json[] {
   return (artifacts ?? []).map((a) => {
     const path = a.path ?? '';
-    return { artifact_id: a.artifact_id ?? '', name: path.split('/').filter((s) => s !== '').at(-1) ?? path, path,
+    return { artifact_id: a.artifact_id ?? '', name: fileName(path), path,
       absolute_path: a.absolute_path ?? '', version: a.version ?? 1, sha256: a.sha256 ?? '', self_checked: a.self_checked ?? false };
   });
 }
@@ -136,7 +138,6 @@ export function deliveryCard(row: TaskRow, d: Delivery): Json {
 
 /** The reasons a `/tasks` result carries (agentd sessions/tasks.py and own.py) with an ErrorText.text of their own. */
 const CODING_REASONS = ['timeout', 'restart', 'cancelled', 'no_verify_cmd', 'not_started', 'invalid_verify_cmd'] as const;
-const oneOf = <T extends string>(list: readonly T[], code: string): code is T => (list as readonly string[]).includes(code);
 
 /** An unknown status is `unknown`'s. */
 const codingReason = (reason: string) => i18n.t(oneOf(CODING_REASONS, reason) ? `appCommon:cards.coding.${reason}` : 'appCommon:cards.coding.unknown');
@@ -215,7 +216,7 @@ export function voiceBaseCard(wire: unknown): Json | null {
 }
 
 export function dropItems(items: HandedItem[]): Record<string, string>[] {
-  return items.map((i): Record<string, string> => (i.kind === 'file' ? { kind: 'file', path: i.path, name: i.path.split(/[\\/]/).filter((s) => s !== '').at(-1) ?? i.path,
+  return items.map((i): Record<string, string> => (i.kind === 'file' ? { kind: 'file', path: i.path, name: fileName(i.path),
     handle: i.handle }
     : i.kind === 'url' ? { kind: 'url', url: i.url } : { kind: 'text', text: i.text }));
 }

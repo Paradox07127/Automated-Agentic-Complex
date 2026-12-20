@@ -7,14 +7,14 @@ import { isObject } from './json.ts';
 import type { Cancel } from './page.ts';
 import type { SwitchFailure } from './switch.ts';
 
-export type RuntimeChild = 'agentd' | 'avatar';
+type RuntimeChild = 'agentd' | 'avatar';
 
 /** A slot's state: a child's, or `external`, which only an ssh service reaches (its port already had this
  *  user's ssh listener). */
 export type SlotState = ChildState | { kind: 'external' };
 
 /** One process slot as the runtime spine sees it. */
-export interface ProcessStage {
+interface ProcessStage {
   state: SlotState;
   pid: number | null;
   /** agentd's /health stage; null when not reported for this run, and always for the avatar. */
@@ -32,12 +32,12 @@ export interface CharacterView {
   failure: SwitchFailure | null;
 }
 
-export interface VisibilityView { hidden: boolean; reason: string | null; fullscreenHidden: boolean; clickThroughAll: boolean }
+interface VisibilityView { hidden: boolean; reason: string | null; fullscreenHidden: boolean; clickThroughAll: boolean }
 
-export type TtsPhase = 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
+type TtsPhase = 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
 const TTS_PHASES: readonly string[] = ['unknown', 'probing', 'ready', 'cold', 'unreachable', 'off'];
 
-export interface TtsView {
+interface TtsView {
   /** "local-gsv", "local-breeze", "breeze-api", "gsv-api", "openai-speech", "remote-ws" or "none". */
   provider: string;
   phase: TtsPhase;
@@ -60,7 +60,7 @@ export interface ServiceView {
   reachable: boolean | null;
 }
 
-export interface DegradedReason {
+interface DegradedReason {
   /** agentd, config, service, voice or avatar; a service's `detail` is its id. */
   source: string;
   code: string;
@@ -81,7 +81,7 @@ export interface Runtime {
   agentdReady: boolean;
 }
 
-export type RuntimeEvent =
+type RuntimeEvent =
   | { kind: 'child'; name: RuntimeChild; state: SlotState; pid: number | null }
   | { kind: 'agentdHealth'; stage: string | null; degraded: string[] }
   | { kind: 'agentdReady' }
@@ -91,7 +91,7 @@ export type RuntimeEvent =
   | { kind: 'service'; id: ServiceId; view: ServiceView }
   | { kind: 'configError'; error: string | null };
 
-export type RuntimePhase = 'config_failed' | 'starting' | 'avatar_only' | 'agentd_only' | 'interactive' | 'degraded';
+type RuntimePhase = 'config_failed' | 'starting' | 'avatar_only' | 'agentd_only' | 'interactive' | 'degraded';
 
 function initialRuntime(since: number): Runtime {
   const stopped = (): ProcessStage => ({ state: { kind: 'stopped' }, pid: null, stage: null, since });
@@ -164,7 +164,7 @@ export function reduced(s: Runtime, e: RuntimeEvent, now: number): Runtime {
   return next;
 }
 
-export function runtimePhase(s: Runtime): RuntimePhase {
+function runtimePhase(s: Runtime): RuntimePhase {
   if (s.configError !== null) return 'config_failed';
   const agentd = s.processes.agentd.state.kind === 'running' && s.agentdReady;
   const avatar = s.processes.avatar.state.kind === 'running';
@@ -218,7 +218,7 @@ const WIRE_STATE: Record<SlotState['kind'], string> = {
 };
 
 /** A slot's state on the wire: `kind` snake_case, with `seconds` in backoff and `reason` when failed. */
-export function wireState(state: SlotState): { kind: string; seconds?: number; reason?: string } {
+function wireState(state: SlotState): { kind: string; seconds?: number; reason?: string } {
   return { kind: WIRE_STATE[state.kind], ...(state.kind === 'backoff' && { seconds: state.seconds }),
     ...(state.kind === 'failed' && { reason: state.reason }) };
 }

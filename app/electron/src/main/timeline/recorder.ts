@@ -74,6 +74,7 @@ function base(kind: TimelineKind, ts: number, w: AttentionWindow): TimelineRecor
 
 export class TimelineRecorder {
   private readonly ports: TimelinePorts;
+  /** Records waiting to be posted; past `CAPACITY` the oldest are dropped. */
   private readonly queue = new BoundedQueue<TimelineRecord>();
   private latestSample: AttentionSample | null = null;
   private cancelTick: (() => void) | null = null;

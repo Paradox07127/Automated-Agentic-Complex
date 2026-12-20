@@ -80,7 +80,7 @@ export function loadConfig(path: string, platform: ShellPlatform = shellPlatform
     throw new ConfigError(i18n.t('appMain:config.notFound', { path }));
   }
   const config = parseConfig(text, { supportDir: DEFAULT_SUPPORT_DIR, agentdStateDir: DEFAULT_AGENTD_STATE_DIR,
-    catalog: (p) => readCatalog(p, platform) });
+    catalog: (p) => readCatalog(p, platform), platform });
   for (const warning of config.warnings) appendLog(config.supportDir, 'companion', `WARN config ${warning}`);
   return config;
 }

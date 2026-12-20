@@ -17,9 +17,9 @@ export type CharacterEvent =
   | { kind: 'failed'; id: string; reason: string; detail?: string };
 
 type Refused = { kind: 'rejected'; status: number; reason: string; detail?: string } | { kind: 'failed'; reason: string };
-export type PrepareResult = { kind: 'prepared'; switchId: string } | Refused;
-export type CommitResult = { kind: 'committed' } | Refused;
-export type AbortResult = { kind: 'aborted' } | { kind: 'alreadyCommitted' } | Refused;
+type PrepareResult = { kind: 'prepared'; switchId: string } | Refused;
+type CommitResult = { kind: 'committed' } | Refused;
+type AbortResult = { kind: 'aborted' } | { kind: 'alreadyCommitted' } | Refused;
 export type SetResult = { kind: 'changed'; changed: boolean } | Refused;
 
 export interface SwitchPorts {
@@ -43,7 +43,7 @@ export interface SwitchPorts {
   known(id: string): boolean;
   log(line: string): void;
   /** Writes a `switch_failed` record to error.jsonl. */
-  record?(e: ErrorInput): void;
+  record(e: ErrorInput): void;
 }
 
 /** `reason` the failure's code (protocol/errors/errors.json), `detail` its original text. */
@@ -147,9 +147,12 @@ export class CharacterSwitch {
   }
 
   /** The character agentd and the shell agree on; null before the avatar's first hello. */
-  get current(): string | null { return this._current; }
-  get failure(): SwitchFailure | null { return this._failure; }
-  get busy(): boolean { return this._busy; }
+  get current(): string | null { return this.values.current; }
+  private set current(id: string | null) { this.change({ current: id }); }
+  get failure(): SwitchFailure | null { return this.values.failure; }
+  private set failure(failure: SwitchFailure | null) { this.change({ failure }); }
+  get busy(): boolean { return this.values.switching; }
+  private set busy(busy: boolean) { this.change({ switching: busy }); }
   /** The user's last choice made while busy. */
   get pending(): string | null { return this.values.pending; }
   private set pending(id: string | null) { this.change({ pending: id }); }
@@ -162,12 +165,6 @@ export class CharacterSwitch {
   }
   get view(): CharacterView { return { ...this.values }; }
 
-  private get _current(): string | null { return this.values.current; }
-  private set _current(id: string | null) { this.change({ current: id }); }
-  private get _failure(): SwitchFailure | null { return this.values.failure; }
-  private set _failure(failure: SwitchFailure | null) { this.change({ failure }); }
-  private get _busy(): boolean { return this.values.switching; }
-  private set _busy(busy: boolean) { this.change({ switching: busy }); }
   /** The character the avatar shows, from its last hello or reply. */
   private get shown(): string | null { return this.values.shown; }
   private set shown(id: string | null) { this.change({ shown: id }); }
@@ -199,7 +196,7 @@ export class CharacterSwitch {
 
   /** The user picked `id`. */
   select(id: string): void {
-    if (this._current === null) return this.ports.log(`character switch to ${id} ignored: no avatar hello yet`);
+    if (this.current === null) return this.ports.log(`character switch to ${id} ignored: no avatar hello yet`);
     if (this.held) return this.ports.log(`character switch to ${id} ignored: a motion import is running`);
     this.choose(id);
   }
@@ -211,17 +208,17 @@ export class CharacterSwitch {
 
   /** `character.switchTo`: waits for the transaction; what became of `id`. */
   async switchOutcome(id: string): Promise<SwitchOutcome> {
-    if (this._current === null) return { kind: 'noAvatar' };
+    if (this.current === null) return { kind: 'noAvatar' };
     if (this.held) return heldFailure();
     return this.chooseOutcome(id);
   }
 
   private async chooseOutcome(id: string): Promise<SwitchOutcome> {
-    if (this._current === null) return { kind: 'noAvatar' };
+    if (this.current === null) return { kind: 'noAvatar' };
     this.choose(id);
-    if (this._busy) await new Promise<void>((r) => this.idle.push(r));
-    if (this._current === id) return { kind: 'switched' };
-    const failure = this._failure?.target === id ? this._failure : null;
+    if (this.busy) await new Promise<void>((r) => this.idle.push(r));
+    if (this.current === id) return { kind: 'switched' };
+    const failure = this.failure?.target === id ? this.failure : null;
     return failure ? { kind: 'failed', stage: failure.stage, reason: failure.reason, ...(failure.detail !== undefined && { detail: failure.detail }) }
       : { kind: 'superseded' };
   }
@@ -239,7 +236,7 @@ export class CharacterSwitch {
   /** agentd speaks as `id` (null: unknown); a switch made while it was down only changed the picture. */
   agentdReported(id: string | null): void {
     this.agentd = id;
-    if (this._current === null && id !== null && !this.ports.renderable(id)) this._current = id;
+    if (this.current === null && id !== null && !this.ports.renderable(id)) this.current = id;
     this.next();
   }
 
@@ -249,11 +246,11 @@ export class CharacterSwitch {
       case 'current':
         // The avatar's hello is the current character.
         this.shown = event.id;
-        if (!this._busy) this._current = event.id;
-        if (!this._busy && this.helloWaiter === null && event.fallback !== undefined) {
+        if (!this.busy) this.current = event.id;
+        if (!this.busy && this.helloWaiter === null && event.fallback !== undefined) {
           const f = event.fallback;
           this.ports.log(`character ${f.requested} did not load at launch, ${event.id} shown instead: ${f.code}${f.detail !== undefined ? `: ${f.detail}` : ''}`);
-          this._failure = { target: f.requested, stage: 'avatar', reason: f.code, ...(f.detail !== undefined && { detail: f.detail }) };
+          this.failure = { target: f.requested, stage: 'avatar', reason: f.code, ...(f.detail !== undefined && { detail: f.detail }) };
         }
         this.heard({ id: event.id, ...(event.fallback !== undefined && { fallback: event.fallback }) });
         this.next();
@@ -278,8 +275,8 @@ export class CharacterSwitch {
 
   /** Starts the kept choice, or puts the picture back on `current` when the avatar shows another character. */
   private next(): void {
-    const current = this._current;
-    if (this._busy || current === null) return;
+    const current = this.current;
+    if (this.busy || current === null) return;
     if (this.pending !== null) {
       const target = this.pending;
       this.pending = null;
@@ -291,14 +288,14 @@ export class CharacterSwitch {
   }
 
   private begin(body: () => Promise<void>): void {
-    this._busy = true;
+    this.busy = true;
     void (async () => {
       try {
         await body();
       } finally {
-        this._busy = false;
+        this.busy = false;
         this.next();
-        if (!this._busy) for (const resolve of this.idle.splice(0)) resolve();
+        if (!this.busy) for (const resolve of this.idle.splice(0)) resolve();
       }
     })();
   }
@@ -306,7 +303,7 @@ export class CharacterSwitch {
   /** Prepare, avatar switch, commit; abort or restore on failure. */
   private async run(o: string, x: string): Promise<void> {
     let switchId: string | null = null;
-    this._failure = null;
+    this.failure = null;
     if (this.ports.agentdRunning()) {
       const prepared = await this.ports.prepare(x);
       if (prepared.kind === 'prepared') switchId = prepared.switchId;
@@ -340,7 +337,7 @@ export class CharacterSwitch {
       }
       this.agentd = x;
     }
-    this._current = x;
+    this.current = x;
     this.ports.persist(x);
   }
 
@@ -381,7 +378,7 @@ export class CharacterSwitch {
       }
       this.agentd = x;
     }
-    this._current = x;
+    this.current = x;
   }
 
   /** Restarts the renderer as `id` and waits for its hello; id null when none comes within `helloTimeout` or the renderer
@@ -404,8 +401,8 @@ export class CharacterSwitch {
 
   /** The switch from `o` to `x` failed at `stage`: kept for `switchOutcome` and recorded as `switch_failed`. */
   private failed(o: string, x: string, stage: SwitchFailure['stage'], failure: Failure): void {
-    this._failure = { target: x, stage, reason: failure.code, ...(failure.detail !== undefined && { detail: failure.detail }) };
-    this.ports.record?.({ component: 'shell', code: 'switch_failed', message: `${o} -> ${x} ${failure.code}`,
+    this.failure = { target: x, stage, reason: failure.code, ...(failure.detail !== undefined && { detail: failure.detail }) };
+    this.ports.record({ component: 'shell', code: 'switch_failed', message: `${o} -> ${x} ${failure.code}`,
       ...(failure.detail !== undefined && { detail: failure.detail }) });
   }
 

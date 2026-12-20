@@ -7,7 +7,7 @@ export type Push = (id: number, stream: string, kind: 'event' | 'reload', payloa
 interface Subscription { stream: string; onEvent: (e: { event: string; id: string | null; data: string }) => void; onReload: () => void }
 
 /** The preload's channels for dropped and pasted files (src/main/ops/adopt.ts). */
-export interface FileChannels { adopt(files: File[]): Promise<unknown>; paste(items: unknown[]): Promise<unknown>; release(handle: string): Promise<void> }
+interface FileChannels { adopt(files: File[]): Promise<unknown>; paste(items: unknown[]): Promise<unknown>; release(handle: string): Promise<void> }
 
 /**
  * Defines `window.agenticComplex` (web/src/bridge/protocol.ts). The preload runs this in the page's world from its

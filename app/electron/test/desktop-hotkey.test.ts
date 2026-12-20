@@ -18,6 +18,7 @@ function setup(refuse = new Set<string>()) {
     unregister: (accel) => calls.push(['unregister', accel]),
     log: (line) => calls.push(['log', line]),
     notify: (title, body) => calls.push(['notify', title, body]),
+    platform: 'mac',
   });
   return { calls, hotkey };
 }

@@ -45,7 +45,7 @@ const DEFAULTS = current({}, null, shellPlatform()).values;
 /** Registers the hot keys at once; null with `--no-attention`. */
 export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys | null {
   if (o.argv.includes('--no-attention')) return null;
-  const keys = new GlobalHotkeys({ ...o.shortcut, log: o.log });
+  const keys = new GlobalHotkeys({ ...o.shortcut, log: o.log, platform: shellPlatform() });
   const saved = o.settings();
   const ids = new Map<string, number>();
   const register = (key: string, id: number, action: () => void) => {

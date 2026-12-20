@@ -117,7 +117,7 @@ test('prepare writes missing_components and empty paths into config.json, and th
 
 const baseConfig = (extra: Record<string, unknown>) => parseConfig(JSON.stringify({
   agentd_dir: '/a', python: '/p', agentd_port: 48999, support_dir: '/s', characters: [{ id: 'aster', name: '示例甲', avatar_app: '/A.app' }], ...extra,
-}), { supportDir: '/s', agentdStateDir: '/st', catalog: () => null });
+}), { supportDir: '/s', agentdStateDir: '/st', catalog: () => null, platform: 'mac' });
 
 /** `portableApp` plus a `voice.gsv` component whose payload has the gsv.cpp server and the text sidecar. */
 function voiceApp(root: string, platform: 'mac' | 'windows') {

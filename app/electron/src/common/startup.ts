@@ -1,6 +1,6 @@
 // The window the app opens at launch: none on an ordinary launch, so starting at login shows nothing but her.
 
-export type StartupWindow = { open: 'main'; route: string } | { open: 'onboarding' } | { open: 'none' };
+type StartupWindow = { open: 'main'; route: string } | { open: 'onboarding' } | { open: 'none' };
 
 /** `characters`: how many the loaded config.json names; `onboardingDone`: its `"onboarding_done": true`. */
 export function startupWindow(s: { configError: boolean; characters: number; onboardingDone: boolean }): StartupWindow {
