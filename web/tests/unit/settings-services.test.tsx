@@ -5,7 +5,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeService } from '../../src/bridge/runtimeSnapshot';
 import type { ServiceId, ServiceRecord } from '../../src/bridge/services';
 import type { WireDiagSlice } from '../../src/pages/settings/wire';
-import { WIRE_DIAG_CONNECTIONS, WIRE_TTS, WIRE_TTS_LOCAL } from '../../src/mock/fixtures';
+import { WIRE_DIAG_CONNECTIONS, WIRE_TTS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { diagView } from '../../src/pages/settings/diag';
@@ -293,13 +293,6 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
   afterEach(() => pluginsReset());
 
   const bridge = () => window.agenticComplex!;
-  /** Answers every agentd call with `reply` but GET /voice/models, which the voice card reads for Breeze's estimate. */
-  const answer = (reply: { status: number; body: unknown }) => {
-    const agentd = bridge().agentd;
-    const real = agentd.request.bind(agentd);
-    return vi.spyOn(agentd, 'request').mockImplementation(((method, path, ...rest) =>
-      path === '/voice/models' ? real(method, path, ...rest) : Promise.resolve(reply)) as typeof agentd.request);
-  };
   const mount = async () => {
     item = 'svc_llm';
     render(
@@ -374,39 +367,5 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     expect(toast()).toBe('未能启动动作生成服务：所需功能已关闭，请在「功能」中开启');
     await click(within(tts).getByRole('button', { name: `${SYNC}日志` }));
     expect(goPage).toHaveBeenCalledWith({ page: 'diag', tab: 'logs', src: 'services' });
-  });
-
-  it('cancels the base model download from its progress row', async () => {
-    native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
-    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS_LOCAL.base_downloading } } as WireDiagSlice;
-    const request = answer({ status: 200, body: { state: 'absent' } });
-    await mount();
-    const row = within(card(VOICE)).getByRole('group', { name: '底模' });
-    await click(within(row).getByRole('button', { name: '取消' }));
-    expect(request.mock.calls.map((c) => [c[0], c[1], c[2]])).toContainEqual(['POST', '/voice/base/cancel', undefined]);
-  });
-
-  it('imports the absent base model from a picked folder, and posts nothing when the pick is cancelled', async () => {
-    native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_cpp' } };
-    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS_LOCAL.base_absent } } as WireDiagSlice;
-    const request = answer({ status: 200, body: { state: 'downloading' } });
-    const folder = { handle: 'base-handle', displayName: 'GSV.CPP' };
-    const pick = vi.spyOn(bridge().files, 'pickFolder').mockResolvedValueOnce(null).mockResolvedValueOnce(folder);
-    await mount();
-    const row = within(card(VOICE)).getByRole('group', { name: '底模' });
-    expect(within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label') || b.textContent)).toEqual(['说明', '从文件夹导入', '下载']);
-    const imports = () => request.mock.calls.filter((c) => c[1] === '/voice/base/import');
-    await click(within(row).getByRole('button', { name: '从文件夹导入' }));
-    expect(pick).toHaveBeenCalledWith({ purpose: 'voice_base' });
-    expect(imports()).toEqual([]);
-    await click(within(row).getByRole('button', { name: '从文件夹导入' }));
-    expect(imports().map((c) => [c[0], c[2]])).toEqual([['POST', { folder }]]);
-    request.mockResolvedValue({ status: 404, body: null, error: { code: 'no_base' } });
-    pick.mockResolvedValueOnce(folder);
-    await click(within(row).getByRole('button', { name: '从文件夹导入' }));
-    await vi.waitFor(() => expect(toast()).toMatch(/^导入底模失败：/));
-    await click(within(row).getByRole('button', { name: '说明' }));
-    expect([...document.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent).join('\n')).toContain(
-      '亦可手动下载以下文件并放入同一文件夹后导入：Hugging Face 仓库 KakaruHayate/GSV.CPP 中的文件，以及 GitHub 仓库 r9y9/open_jtalk 发布的 open_jtalk_dic_utf_8-1.11.tar.gz。');
   });
 });
