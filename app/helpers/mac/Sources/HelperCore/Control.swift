@@ -910,7 +910,7 @@ enum Control {
         // can return success without changing the document. Use the focused app's input events once.
         let app = NSRunningApplication(processIdentifier: target.pid)
         let projected = action == "insert_text" && AccessibilitySwitch.kind(bundleId: target.appId, bundleURL: app?.bundleURL) == .electron
-        return keyboard(action, element, KeyboardSteps(
+        return keyboard(action, text, element, KeyboardSteps(
             focus: { focus(target, reader) },
             insertable: { !(projected && reader.string($0, kAXRoleAttribute) == kAXTextAreaRole)
                 && settable($0, kAXSelectedTextAttribute) },
@@ -962,7 +962,8 @@ enum Control {
         let post: () -> Outcome?
     }
 
-    static func keyboard<Node: Hashable>(_ action: String, _ element: Node?, _ steps: KeyboardSteps<Node>, _ request: Request) -> Outcome {
+    static func keyboard<Node: Hashable>(_ action: String, _ text: String, _ element: Node?, _ steps: KeyboardSteps<Node>,
+                                         _ request: Request) -> Outcome {
         if action == "insert_text", let element, steps.insertable(element) { return steps.insert(element) }
         switch steps.focus() {
         case let .failure(failure):
@@ -980,6 +981,10 @@ enum Control {
                 guard let focus else { return fail("element_required", "insert_text needs an element_id or a focused control") }
                 if steps.insertable(focus) { return steps.insert(focus) }
             }
+        }
+        // A typed line break is a Return key, which can send a form or a message.
+        if action == "insert_text" && text.unicodeScalars.contains(where: { $0 == "\n" || $0 == "\r" }) {
+            return fail("action_refused", "multi-line text goes in only as the field's value")
         }
         return perform(request) {
             if let element {

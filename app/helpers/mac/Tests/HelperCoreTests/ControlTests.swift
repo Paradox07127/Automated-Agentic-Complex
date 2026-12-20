@@ -386,7 +386,7 @@ final class ControlTests: XCTestCase {
 
     /// `keyboard`'s steps over made-up elements: the focus `focus` gives before and after the raise, and what went.
     private func keyboard(_ action: String, _ element: Fake?, before: Fake?, after: Fake?, moved: Fake? = nil,
-                          insertable: Set<Fake> = []) -> (Outcome, [String]) {
+                          insertable: Set<Fake> = [], text: String = "") -> (Outcome, [String]) {
         var done: [String] = [], raised = false, focus = before
         func name(_ node: Fake?) -> String { node.map { $0.node.title ?? $0.node.role } ?? "nothing" }
         let steps = Control.KeyboardSteps<Fake>(
@@ -413,7 +413,7 @@ final class ControlTests: XCTestCase {
                 done.append("post into \(name(focus))")
                 return nil
             })
-        return (Control.keyboard(action, element, steps, liveRequest), done)
+        return (Control.keyboard(action, text, element, steps, liveRequest), done)
     }
 
     private func code(_ outcome: Outcome) -> String? {
@@ -438,6 +438,20 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(went, ["forward", "focus Form", "post into Name"])
     }
 
+    func testMultiLineTextThatCannotGoInAsTheValueIsRefusedNotTyped() {
+        let field = Fake(TreeNode(role: "AXTextField", title: "Name"))
+        for text in ["a\nb", "a\r\nb"] {
+            let (refused, done) = keyboard("insert_text", field, before: field, after: field, text: text)
+            guard case let .failure(code, message, _) = refused else { return XCTFail("\(text.debugDescription) was typed") }
+            XCTAssertEqual(code, "action_refused")
+            XCTAssertEqual(message, "multi-line text goes in only as the field's value")
+            XCTAssertFalse(done.contains { $0.hasPrefix("post") }, "a line break went out as a key")
+        }
+        let (inserted, went) = keyboard("insert_text", field, before: field, after: field, insertable: [field], text: "a\nb")
+        XCTAssertNil(code(inserted))
+        XCTAssertEqual(went, ["insert into Name"])
+    }
+
     func testKeysDoNotGoOnceSecureInputIsOnAfterTheFocusMoved() {
         let was = Control.secureInputOn
         defer { Control.secureInputOn = was }
@@ -452,7 +466,7 @@ final class ControlTests: XCTestCase {
                 done.append("post")
                 return nil
             })
-        XCTAssertEqual(code(Control.keyboard("key", field, steps, liveRequest)), "secure_input")
+        XCTAssertEqual(code(Control.keyboard("key", "", field, steps, liveRequest)), "secure_input")
         XCTAssertEqual(done, [], "keys went while secure input was on")
     }
 
