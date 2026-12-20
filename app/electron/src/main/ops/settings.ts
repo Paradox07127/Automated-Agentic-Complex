@@ -15,6 +15,8 @@ import { asObject } from '../../common/json.ts';
 import { loadConfig } from '../config.ts';
 import { configStore, configText } from '../config-store.ts';
 import { logPath, webLogs } from '../log.ts';
+import { stopDances } from './avatar.ts';
+import { danceOn } from './character.ts';
 import type { Ops, OpsContext, ToolResult } from './context.ts';
 import { watch } from './events.ts';
 import { clearPasted } from './adopt.ts';
@@ -184,6 +186,7 @@ export function settingsOps(ctx: OpsContext): Ops {
     const plan = planSave(saved, ctx.loginItem.enabled(), changes, platform, refused(), ctx.app.updateChannel);
     if (plan.error !== undefined) return { restart: 'none', notApplied: [], error: plan.error };
     if (Object.keys(plan.write).length === 0) return { restart: 'none', notApplied: [] };
+    const danced = danceOn(ctx);
     try {
       saveSettings(path, plan.write);
     } catch (e) {
@@ -192,6 +195,7 @@ export function settingsOps(ctx: OpsContext): Ops {
     // The save does not wait for the system's prompt.
     const turnedOn = Object.keys(plan.write).filter((k) => k.startsWith('plugins.') && plan.write[k] === true);
     if (turnedOn.length > 0) void askForPluginGrants(ctx, turnedOn.map((k) => k.slice('plugins.'.length)));
+    if (danced && plan.write['plugins.dance'] === false) stopDances(ctx);
     for (const effect of plan.effects) {
       if (effect.kind === 'restartAvatar') ctx.supervisor?.restartAvatar?.();
       else if (effect.kind === 'fps') ctx.saved?.fps();

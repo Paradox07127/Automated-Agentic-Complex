@@ -64,6 +64,8 @@ export interface AvatarHost {
   /** HostLink.controlAction and actionProgress. */
   controlAction(op: TransportOp, at?: number): Promise<void>;
   readonly actionProgress?: ActionProgress | null;
+  /** HostLink.playingAction: the action stopAction would stop, progress sample or not. */
+  readonly playingAction?: string | null;
 }
 
 /** Her appearance, layers, action switches and mod settings (src/main/renderer/looks.ts). */
@@ -279,6 +281,18 @@ function followCharacter(ctx: OpsContext, h: PlaylistHost): PlaylistHost {
     h.character = current;
   }
   return h;
+}
+
+/** 舞蹈 turned off: stops the setlist and a dance (an `mmd_` action) the user played; other motions keep playing. */
+export function stopDances(ctx: OpsContext): void {
+  playlistHosts.get(ctx)?.player.stop();
+  const link = ctx.avatar;
+  if (!link?.playingAction?.startsWith('mmd_')) return;
+  try {
+    link.stopAction();
+  } catch (e) {
+    ctx.log(`dance off: stop_action not sent: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 /** config.json `motion_playlist`, the one list of every character; an empty list when there is none. */

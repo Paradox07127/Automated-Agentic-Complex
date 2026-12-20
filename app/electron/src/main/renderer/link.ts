@@ -335,7 +335,7 @@ export class HostLink {
   private playWaiters = new Map<string, { resolve(): void; reject(e: Error): void }>();
   /** The `play_id` playAction sent last, until a final `action_played` of it, and its action. */
   private playing: string | null = null;
-  private playingAction: string | null = null;
+  private _playingAction: string | null = null;
   /** Her last `action_progress` of `playing`. */
   private progress: ActionProgress | null = null;
   /** playAction calls that have not settled. */
@@ -1471,7 +1471,7 @@ export class HostLink {
   private handleProgress(m: C3Message, c: Connection): boolean {
     if (!this.accepted(m, this.both(c, 'action_transport') ? lacking(m, 'play_id', 't_s', 'duration_s', 'paused') : 'capability')) return false;
     if (this.playing !== null && m.play_id === this.playing) {
-      this.setProgress({ playId: this.playing, id: this.playingAction!, t: m.t_s as number, duration: m.duration_s as number,
+      this.setProgress({ playId: this.playing, id: this._playingAction!, t: m.t_s as number, duration: m.duration_s as number,
         paused: m.paused as boolean });
     }
     return true;
@@ -1485,6 +1485,9 @@ export class HostLink {
 
   /** Her last progress of the play playAction sent last; null once it ended or before she reports one. */
   get actionProgress(): ActionProgress | null { return this.progress; }
+
+  /** The action of the play playAction sent last, from its sending to its final `action_played`; null otherwise. */
+  get playingAction(): string | null { return this.playing === null ? null : this._playingAction; }
 
   /** Pauses, resumes or seeks to `at` seconds the play playAction sent last; resolves on her `ack` ok. */
   controlAction(op: TransportOp, at?: number): Promise<void> {
@@ -1553,7 +1556,7 @@ export class HostLink {
     if (loop) m.loop = true;
     if (!this.send(m)) throw unsupported();
     this.playing = playId;
-    this.playingAction = id;
+    this._playingAction = id;
     this.setProgress(null);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
