@@ -1,10 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { SettingsPage } from '../../src/pages/settings/Page';
+import { SRow, SRowFoot, SRowFootScope } from '../../src/ui';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 async function mount(search: string) {
@@ -39,6 +40,8 @@ describe('设置: the foot\'s 恢复这一页的默认值', () => {
     fireEvent.click(within(card).getByRole('button', { name: '恢复默认' }));
     await waitFor(() => expect(screen.getByRole('switch', { name: '换角色时显示名字动画' }).getAttribute('aria-checked')).toBe('true'));
   });
+});
+
 describe('the foot line follows the row it shows', () => {
   const scoped = (desc: string) => (
     <SRowFootScope>
@@ -67,6 +70,4 @@ describe('the foot line follows the row it shows', () => {
     act(() => button.blur());
     expect(line()).toBe('');
   });
-});
-
 });
