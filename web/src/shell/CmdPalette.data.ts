@@ -11,6 +11,7 @@ import { RIGHT, rightBlock } from '../pages/home/rightKeys';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { pageTitle, type NavTarget, type PageId } from './nav';
 import { DEFAULT_PLUGINS, getPlugins, usePlugins, type PluginId, type PluginState } from './plugins';
+import type { ActionInput, PluginAction } from './pluginTable';
 import { kernelOff, offReason, PLUGIN_OPEN, pluginBlock, routeBlock, unmetRequires, type Blocked } from './switches';
 import type { IconName } from '../ui/Icon';
 import type { KitGlyphName } from '../ui/game/KitGlyph';
@@ -80,7 +81,9 @@ export type PaletteRun =
   /** The query as the user's line in her current topic. */
   | { kind: 'ask'; text: string }
   /** The query as a background task. */
-  | { kind: 'dispatch'; text: string };
+  | { kind: 'dispatch'; text: string }
+  /** A user plug-in's action, the query as its typed line. */
+  | { kind: 'pluginAction'; plugin: string; action: string; name: string; inputs: readonly ActionInput[]; text: string };
 
 export interface PaletteItem {
   key: string;
@@ -89,6 +92,8 @@ export interface PaletteItem {
   label: string;
   /** The icon before the label: a page's, or the kind of a search hit or 直接做 row. */
   icon?: IconName | KitGlyphName;
+  /** A user plug-in's action: its plug-in's own icon, or null for the magnifier; in place of `icon`. */
+  pluginIcon?: string | null;
   /** What the item is or does; empty for pages. */
   hint: string;
   /** Key chord shown as a key cap. */
@@ -165,6 +170,7 @@ export function paletteItems(
   keys: HotkeyLabels = {},
   plugins: PluginState = DEFAULT_PLUGINS,
   { dev = false, saved = plugins, pi = true }: { dev?: boolean; saved?: PluginState | null; pi?: boolean } = {},
+  pluginActions: readonly PluginAction[] = [],
 ): PaletteItem[] {
   const q = query.trim().toLowerCase();
   const has = (text: string) => !q || text.toLowerCase().includes(q);
@@ -242,7 +248,15 @@ export function paletteItems(
   ]
     .filter((a) => has(`${a.label} ${a.words}`))
     .map(({ words: _words, ...a }) => a);
-  if (!q) return [...pages, ...actions];
+  // The user plug-ins' actions, the same list as 快速输入's 「/」; one whose plug-in cannot run is greyed with why.
+  const pluginGroup = t('userPlugins:group');
+  const plugin: PaletteItem[] = pluginActions
+    .filter((a) => has(`${a.label} ${a.pluginName}`))
+    .map((a) => ({
+      key: a.key, group: pluginGroup, label: a.label, pluginIcon: a.icon,
+      ...(a.off ? closed(a.off) : { hint: a.hint, run: { kind: 'pluginAction' as const, plugin: a.plugin, action: a.action, name: a.label, inputs: a.inputs, text: query.trim() } }),
+    }));
+  if (!q) return [...pages, ...actions, ...plugin];
   const found: Omit<PaletteItem, 'group'>[] = index
     ? [
         ...index.tasks
@@ -276,7 +290,7 @@ export function paletteItems(
     { key: 'ask', group: directGroup, label: t('shell:palette.ask.label', { text: query.trim() }), icon: 'sns_emojichangeicon', shortcut: '⌘↩', ...gated('light_ai', plugins, () => ({ hint: t('shell:palette.ask.hint'), run: { kind: 'ask' as const, text: query.trim() } })) },
     { key: 'dispatch', group: directGroup, label: t('shell:palette.dispatch.label', { text: query.trim() }), icon: 'mission', ...gated('personal_agent', plugins, () => ({ hint: t('shell:palette.dispatch.hint'), run: { kind: 'dispatch' as const, text: query.trim() } })) },
   ];
-  return [...pages, ...hits, ...actions, ...direct];
+  return [...pages, ...hits, ...actions, ...direct, ...plugin];
 }
 
 /** A task's state as the tasks page's board names it. */

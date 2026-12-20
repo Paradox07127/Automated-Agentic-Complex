@@ -120,6 +120,12 @@ test('agentd.request refuses before sending', () => {
   assert.deepEqual(swapHandles('POST', refs, { path: { handle: 'h4' }, text: '你好', language: 'zh' }, files).body,
     { path: '/clips/a.wav', text: '你好', language: 'zh' });
   assert.throws(() => swapHandles('POST', refs, { path: '/clips/a.wav', text: '你好', language: 'zh' }, files), HandleRequired);
+  const packages = new Map([['h5', { purpose: 'plugin_package', path: '/downloads/a.acplugin' }], ['h6', { purpose: 'plugin_folder', path: '/src/plugin' }], ...files]);
+  assert.deepEqual(swapHandles('POST', '/plugins/install', { path: { handle: 'h5' } }, packages).body, { path: '/downloads/a.acplugin' });
+  assert.deepEqual(swapHandles('POST', '/plugins/install', { path: { handle: 'h6' } }, packages).body, { path: '/src/plugin' });
+  for (const path of ['/downloads/a.acplugin', { handle: 'h3' }]) {
+    assert.throws(() => swapHandles('POST', '/plugins/install', { path }, packages), HandleRequired);
+  }
 });
 
 test('agentd.request and an export check the path the client sends: one that URL parsing changes is refused', () => {

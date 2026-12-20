@@ -4,6 +4,13 @@
       "id": "light_ai",
       "icon": "g-chat",
       "section": "chat",
+      "entries": [
+        "chat.page",
+        "memory.profile",
+        "home.keys",
+        "ring.ring",
+        "palette.palette"
+      ],
       "default": true,
       "requires": [],
       "permissions": [],
@@ -26,6 +33,14 @@
       "id": "voice",
       "icon": "voice",
       "section": "chat",
+      "entries": [
+        "chat.mic",
+        "operator.pane",
+        "quick.quick",
+        "dock.dock",
+        "home.stop",
+        "hotkey.hotkey"
+      ],
       "default": true,
       "requires": [],
       "permissions": [
@@ -52,6 +67,11 @@
       "id": "daily_brief",
       "icon": "history",
       "section": "screen",
+      "entries": [
+        "dailyReport.page",
+        "home.keys",
+        "memory.projects"
+      ],
       "default": true,
       "requires": [
         "screen_awareness"
@@ -78,6 +98,10 @@
       "id": "computer_use",
       "icon": "hand",
       "section": "tasks",
+      "entries": [
+        "topbar.banner",
+        "elsewhere.none"
+      ],
       "default": true,
       "requires": [
         "light_ai|harness_bridge|screen_live"

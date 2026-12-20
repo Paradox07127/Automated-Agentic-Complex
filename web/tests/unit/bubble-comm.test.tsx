@@ -67,7 +67,8 @@ function mountBubble() {
     open: () => flush(async () => commands.forEach((cb) => cb({ kind: 'open', mode: 'input' }))),
     line: (id: string, text: string, final = false) =>
       event('line', { line_id: id, text_delta: text, final, cancelled: false, error: null, lane: 'character', reason: null }),
-    accepted: (id: string) => event('turn_accepted', { line_id: id, conversation_id: null, source: 'text', trace_id: `tr-${id}`, side: false }),
+    accepted: (id: string, extra: Record<string, unknown> = {}) =>
+      event('turn_accepted', { line_id: id, conversation_id: null, source: 'text', trace_id: `tr-${id}`, side: false, ...extra }),
   };
 }
 
@@ -113,5 +114,17 @@ describe('the 通讯窗', () => {
     fireEvent.change(within(comm()!).getByRole('textbox'), { target: { value: '等一下' } });
     await run(31_000);
     expect(comm()).not.toBeNull();
+  });
+
+  it('names the plug-in and what it read above her answer to one of its actions, and nothing above a plain line', async () => {
+    const b = mountBubble();
+    await b.open();
+    await b.accepted('l1', { plugin: 'alice.screenshot-translate.translate' });
+    await b.line('l1', '第 3 章 初始设置。', true);
+    await b.accepted('l2');
+    await b.line('l2', '好的。', true);
+    const mark = await within(comm()!).findByText('截图翻译 · 那一屏');
+    expect(mark.compareDocumentPosition(within(comm()!).getByText('第 3 章 初始设置。')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(comm()!).getAllByText(/那一屏/)).toHaveLength(1);
   });
 });

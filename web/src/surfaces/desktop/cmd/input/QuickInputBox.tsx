@@ -29,6 +29,10 @@ export interface QuickInputBoxProps {
   voice?: { live: boolean; onToggle: () => void } | undefined;
   /** What 快速输入 opened with, under the head. */
   attachment?: ReactNode;
+  /** The 「/」 list over the input, and its keys: `onKey` takes ↑ ↓ ⏎ esc while it shows and says whether it used the key. */
+  menu?: { node: ReactNode; onKey: (key: string) => boolean } | undefined;
+  /** What an action picked from the 「/」 list lacks, under the input. */
+  notice?: string | null;
   /** What ⏎ sends while nothing is typed; none sends nothing then. */
   blank?: string;
   attach: boolean;
@@ -80,6 +84,10 @@ export function QuickInputBox(p: QuickInputBoxProps) {
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229 || composing.current || e.timeStamp - endedAt.current < COMMIT_SLOP_MS) return;
+    if (p.menu && !e.shiftKey && p.menu.onKey(e.key)) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       send();
@@ -128,6 +136,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
   return (
     <div className={styles.box} role="dialog" aria-label={t('shared.quickInput')} data-err={err ? err.reason : undefined} data-kind={p.kind} data-region="">
       {p.attachment}
+      {p.menu?.node}
       <div className={styles.row}>
         {p.unlinked ? (
           <PowerState hud mode="block" {...p.unlinked}>
@@ -142,6 +151,11 @@ export function QuickInputBox(p: QuickInputBoxProps) {
           </Btn>
         )}
       </div>
+      {p.notice && !err && (
+        <div className={styles.err} data-theme="dark">
+          <ErrBar tone="warning" message={p.notice} />
+        </div>
+      )}
       {tooLong && !err && (
         <div className={styles.err} data-theme="dark">
           <ErrBar tone="warning" message={tooLongText} detail={t('quickInput.current', { count: [...p.text.trim()].length })} />

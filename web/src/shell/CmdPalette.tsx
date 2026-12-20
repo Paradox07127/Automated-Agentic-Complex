@@ -15,9 +15,10 @@ import { useHotkeyLabels, useSavedSettingsRead } from './hotkeys';
 import { notStopped, resumeOf, StopConfirm } from '../features/task';
 import { errText } from '../features/error';
 import { Empty, Icon, Kbd, pickTracks, Spinner, useExitFade, useGameClip } from '../ui';
-import { FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
+import { FeatureIcon, FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
 import { isStill } from '../ui/still';
-import { paletteItems, usePaletteIndex, type PaletteItem } from './CmdPalette.data';
+import { paletteItems, usePaletteIndex, type PaletteItem, type PaletteRun } from './CmdPalette.data';
+import { pluginActions, usePluginTable } from './pluginTable';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
 import { dailyOnAfter } from '../pages/settings/flip';
 import { labelOf } from '../pages/settings/registry';
@@ -150,6 +151,17 @@ async function dispatch(text: string) {
   }
 }
 
+/** A user plug-in's action from ⌘K: the query is its typed line; the main window holds no selection to hand it. */
+async function runPluginAction(r: Extract<PaletteRun, { kind: 'pluginAction' }>) {
+  if (r.inputs.includes('typed') && !r.text) return toast(i18next.t('userPlugins:quick.needTyped', { name: r.name }), { severity: 'warning' });
+  if (r.inputs.includes('selection')) return toast(i18next.t('userPlugins:quick.needSelection', { name: r.name }), { severity: 'warning' });
+  try {
+    await post(`/plugins/${seg(r.plugin)}/actions/${seg(r.action)}`, r.inputs.includes('typed') ? { typed: r.text } : {});
+  } catch (e) {
+    toast(i18next.t('userPlugins:quick.failed', { reason: errText(e) }), { severity: 'danger' });
+  }
+}
+
 /** The name of an index path that did not answer. */
 function missingLabel(path: string): string {
   if (path === '/agent/tasks') return i18next.t('shell:palette.missingSource.agentTasks');
@@ -196,7 +208,8 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
   const dev = useDevMode();
   const kernel = useRuntimePublic({ select: (r) => r.backend }).data;
   const qc = useQueryClient();
-  const hits = paletteItems(query, routes, data.data, off, keys, plugins, { dev, saved: saved ? pluginState(saved as Record<string, SettingValue | undefined>) : null, pi: (kernel ?? 'pi') === 'pi' });
+  const table = usePluginTable();
+  const hits = paletteItems(query, routes, data.data, off, keys, plugins, { dev, saved: saved ? pluginState(saved as Record<string, SettingValue | undefined>) : null, pi: (kernel ?? 'pi') === 'pi' }, pluginActions(table.data));
   // By key: rows the index read adds later do not move the selection off the row picked.
   const sel = Math.max(0, hits.findIndex((h) => h.key === selKey));
   const searching = query.trim() !== '';
@@ -216,6 +229,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
     else if (r.kind === 'plugin') void flipPlugin(qc, r.id, r.on, r.with, saved?.kernel as SettingValue | undefined);
     else if (r.kind === 'ask') void ask(r.text);
     else if (r.kind === 'dispatch') void dispatch(r.text);
+    else if (r.kind === 'pluginAction') void runPluginAction(r);
     else void recheck(qc);
   };
 
@@ -290,7 +304,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
               id={optionId(i)}
               selected={i === sel}
               disabled={h.run.kind === 'off'}
-              icon={h.icon && (isKitGlyph(h.icon) ? <KitGlyph name={h.icon} size={18} /> : <Icon name={h.icon} size={16} />)}
+              icon={h.pluginIcon !== undefined ? <FeatureIcon name="icon_magnifier" src={h.pluginIcon} size={18} state="off" /> : h.icon && (isKitGlyph(h.icon) ? <KitGlyph name={h.icon} size={18} /> : <Icon name={h.icon} size={16} />)}
               label={h.label}
               hint={h.hint}
               keys={h.shortcut ? <Kbd>{keyText(h.shortcut)}</Kbd> : i === sel && <Kbd>↩</Kbd>}

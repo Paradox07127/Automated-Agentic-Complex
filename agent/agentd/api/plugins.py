@@ -9,7 +9,7 @@ from models import plugin_state
 from plugins import actions
 from plugins.manifest import PluginError, text
 
-BUILTIN_FIELDS = ("id", "icon", "section", "default", "requires", "permissions", "outbound", "cost")
+BUILTIN_FIELDS = ("id", "icon", "section", "entries", "default", "requires", "permissions", "outbound", "cost")
 
 
 def table(server):

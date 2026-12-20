@@ -73,7 +73,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   // harness_bridge's switch is the kernel picked on AI 引擎.
   const kernel = id === 'harness_bridge';
   const open = isOn || kernel;
-  const entries = entriesOf(id);
+  const entries = entriesOf({ id, icon: p.icon, section: p.section, entries: p.entries, requires: reqs, user: null });
   const to = PLUGIN_OPEN[id];
   const openOff = !openable(id, running) ? offReason(id) : f.state === 'missing_prerequisite' ? f.why : null;
   const go = to && (
@@ -115,11 +115,11 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   else
     key = (
       <Btn variant="primary" size="lg" minWidth={180} disabled={blocked} disabledReason={t('bandRow.unread')} onClick={() => flip(id, true, withIds)}>
-        {withIds.length ? t('featureBoard.turnOnWith', { names: withIds.map(nameOf).join(t('listSep')) }) : t('featureBoard.turnOn')}
+        {withIds.length ? t('featureBoard.turnOnWith', { names: withIds.map((x) => nameOf(x)).join(t('listSep')) }) : t('featureBoard.turnOn')}
       </Btn>
     );
 
-  const [icon, size] = iconOf(id);
+  const [icon, size] = iconOf(p.icon);
   const need: Array<{ key: string; value: ReactNode }> = [];
   if (reqs.length)
     need.push({
@@ -170,7 +170,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
           </div>
         )}
         {need.length > 0 && <SideKV look="need" items={need} />}
-        {stops.length > 0 && <p className={styles.warn}>{t('featureBoard.stops', { names: stops.map(nameOf).join(t('listSep')) })}</p>}
+        {stops.length > 0 && <p className={styles.warn}>{t('featureBoard.stops', { names: stops.map((x) => nameOf(x)).join(t('listSep')) })}</p>}
 
         <h4 className={styles.sec}>
           {t('featureBoard.settings')}

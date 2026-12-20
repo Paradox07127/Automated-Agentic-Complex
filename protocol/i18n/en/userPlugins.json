@@ -1,0 +1,66 @@
+{
+  "listSep": ", ",
+  "group": "Plug-ins",
+  "hint": "{{name}} · {{reads}}",
+  "input": {
+    "screenshot": "the screen",
+    "selection": "selected text",
+    "typed": "what you type"
+  },
+  "why": {
+    "off": "“{{name}}” is off",
+    "account": "The AI engine is not ready yet",
+    "broken": "“{{name}}” cannot be read"
+  },
+  "import": {
+    "key": "Import plug-in…",
+    "folder": "Import plug-in folder…",
+    "failed": "Import failed: {{reason}}"
+  },
+  "install": {
+    "title": "Install plug-in “{{name}}”",
+    "from": "From",
+    "needs": "Needs on",
+    "perm": "Permissions",
+    "sends": "Sends out",
+    "cost": "Cost",
+    "where": "Shows up in",
+    "file": "Local file",
+    "permNone": "None",
+    "whereValue": "Quick input “/” · Command palette",
+    "confirm": "Install and turn on",
+    "confirmWith": "Install and turn on with {{names}}",
+    "done": "Installed “{{name}}”",
+    "failed": "Install failed: {{reason}}"
+  },
+  "outbound": {
+    "kernel": "Conversation",
+    "shot": "A screenshot of the screen when you press it",
+    "wintext": "Selected text"
+  },
+  "detail": {
+    "from": "From",
+    "computed": "Worked out from the inputs it uses",
+    "remove": "Remove plug-in…",
+    "removeTitle": "Remove “{{name}}”?",
+    "removeBody": "Its settings and saved keys are deleted. This cannot be undone.",
+    "removeConfirm": "Remove",
+    "removed": "Removed “{{name}}”",
+    "removeFailed": "Remove failed: {{reason}}",
+    "saveFailed": "Not saved: {{reason}}",
+    "broken": "The plug-in package cannot be read: {{reason}}",
+    "brokenTag": "Unreadable",
+    "quick": "Quick input",
+    "quickValue": "“{{names}}” in the “/” list",
+    "palette": "Command palette",
+    "paletteValue": "“{{names}}”",
+    "namesSep": "”, “"
+  },
+  "quick": {
+    "needTyped": "“{{name}}” needs a line typed after it",
+    "needSelection": "“{{name}}” needs selected text: select some, then open quick input",
+    "failed": "Not sent: {{reason}}",
+    "none": "No plug-in action is on",
+    "noMatch": "No plug-in action called “{{text}}”"
+  }
+}

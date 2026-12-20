@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SayReplyTo, type SayRequest, type SayResult, type SaySurface } from '../../../../bridge';
-import { get } from '../../../../bridge/agentd';
+import { get, post, seg } from '../../../../bridge/agentd';
 import type { WireRuntimePublic } from '../../../../domain';
 import { bridgeFailure, codeText, failureText } from '../../../../domain/errorText';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
+import { pluginActions, usePluginTableOnce, type PluginAction } from '../../../../shell/pluginTable';
+import { FeatureIcon, PalList, PalRow } from '../../../../ui/game';
 import { usePresence } from '../../hooks/usePresence';
 import { fakeDemo, readPresence } from '../../tags/presence';
 import { Attached } from './Attached';
@@ -54,6 +56,16 @@ function useNoModel() {
   return { why, recheck };
 }
 
+/** A 「/」 line's actions: those whose name it starts with, with the words after the name as the typed text; else those whose
+ *  name or plug-in holds what follows the 「/」. */
+function slashed(actions: readonly PluginAction[], text: string): Array<{ action: PluginAction; typed: string }> {
+  const body = text.slice(1);
+  const named = actions.filter((a) => body === a.label || body.startsWith(`${a.label} `) || body.startsWith(`${a.label}\n`));
+  if (named.length) return named.map((action) => ({ action, typed: body.slice(action.label.length).trim() }));
+  const q = body.trim().toLowerCase();
+  return actions.filter((a) => a.label.toLowerCase().includes(q) || a.pluginName.toLowerCase().includes(q)).map((action) => ({ action, typed: '' }));
+}
+
 export interface QuickInputProps {
   /** Character name. */
   role: string;
@@ -84,7 +96,7 @@ export interface QuickInputProps {
 /** 快速输入 through `desktop.say`: a sent line echoes in place for 2 s; a failed one stays with its reason and a fix. Without
  *  agentd or a model it opens as 未接入, before anything is sent. */
 export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initial, attachment, surface, replyTo, onDrop, onClose, onSent }: QuickInputProps) {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+  const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins']);
   const bridge = getBridge();
   const [text, setText] = useState(initial?.text ?? prefill ?? draft);
   const [attach, setAttach] = useState(false);
@@ -104,6 +116,15 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initia
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const offline = readPresence(usePresence()).offline;
+  // 「/」: the actions of the user's plug-ins that are on (shell/pluginTable.ts, the list ⌘K shows too).
+  const slash = text.startsWith('/');
+  const table = usePluginTableOnce(slash);
+  const [folded, setFolded] = useState(false);
+  const [pick, setPick] = useState(0);
+  const [missing, setMissing] = useState<string | null>(null);
+  const onActions = pluginActions(table).filter((a) => a.on);
+  const matches = slash && table && !folded ? slashed(onActions, text) : null;
+  const picked = matches ? Math.min(pick, matches.length - 1) : -1;
   const { why: noModel, recheck: recheckRuntime } = useNoModel();
 
   // Closed while it records: the recording ends and goes out as it would on the second click.
@@ -164,6 +185,71 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initia
     } else setError(res);
   };
 
+  /** A picked 「/」 action: POST /plugins/<id>/actions/<action> with what it reads, or what it lacks under the box. */
+  const runAction = async ({ action: a, typed: words }: { action: PluginAction; typed: string }) => {
+    if (inFlight.current) return;
+    const quote = attachment?.kind === 'selection' ? { text: attachment.text, app: attachment.app } : null;
+    if (a.off) return setMissing(a.off);
+    if (a.inputs.includes('typed') && !words) {
+      draft = `/${a.label} `;
+      setText(draft);
+      return setMissing(t('userPlugins:quick.needTyped', { name: a.label }));
+    }
+    if (a.inputs.includes('selection') && !quote) return setMissing(t('userPlugins:quick.needSelection', { name: a.label }));
+    const said = text.trim();
+    inFlight.current = true;
+    turn.current++;
+    setSending(true);
+    let failed: SayFailure | null = null;
+    try {
+      await post(`/plugins/${seg(a.plugin)}/actions/${seg(a.action)}`, {
+        ...(a.inputs.includes('typed') && { typed: words }),
+        ...(a.inputs.includes('selection') && quote && { quote }),
+      });
+    } catch (e) {
+      failed = { ok: false, reason: 'rejected', detail: failureText({ status: 0, ...bridgeFailure(e) }).text };
+    }
+    inFlight.current = false;
+    setSending(false);
+    if (failed) return setError(failed);
+    draft = '';
+    setError(null);
+    onDrop?.();
+    if (onSent) onSent(said);
+    else setEcho(said);
+  };
+
+  const menu = matches && {
+    node: (
+      <PalList label={t('userPlugins:group')} empty={matches.length ? undefined : onActions.length ? t('userPlugins:quick.noMatch', { text: text.slice(1).trim() }) : t('userPlugins:quick.none')}>
+        {matches.map((m, i) => (
+          <PalRow
+            key={m.action.key}
+            id={`ef-slash-${i}`}
+            selected={i === picked}
+            disabled={m.action.off != null}
+            icon={<FeatureIcon name="icon_magnifier" src={m.action.icon} size={18} state="off" />}
+            label={m.action.label}
+            hint={m.action.off ?? m.action.hint}
+            onHover={() => setPick(i)}
+            onPress={() => void runAction(m)}
+          />
+        ))}
+      </PalList>
+    ),
+    onKey: (key: string) => {
+      if (key === 'Escape') {
+        setFolded(true);
+        return true;
+      }
+      if (!matches.length) return false;
+      if (key === 'ArrowDown' || key === 'ArrowUp') setPick(Math.min(Math.max(picked + (key === 'ArrowDown' ? 1 : -1), 0), matches.length - 1));
+      else if (key === 'Enter') void runAction(matches[picked]!);
+      else return false;
+      return true;
+    },
+  };
+
   const restartBackend = () =>
     void bridge.supervisor.restart('agentd').then(
       () => setError(null),
@@ -198,7 +284,12 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initia
         turn.current++;
         setText(t);
         setError(null);
+        setMissing(null);
+        setFolded(false);
+        setPick(0);
       }}
+      menu={menu || undefined}
+      notice={missing}
       prefix={prefill}
       voice={voice ? { live: talking, onToggle: talk } : undefined}
       attachment={attachment && <Attached attachment={attachment} typed={text} sending={sending} onDrop={() => onDrop?.()} onSend={(r) => void send(r)} />}

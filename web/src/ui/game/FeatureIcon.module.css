@@ -56,6 +56,20 @@
   display: none;
 }
 
+/* A plug-in's own icon is no game sprite: a mask with or without the sprites. */
+.icon[data-src] {
+  background: currentColor;
+  -webkit-mask: var(--fi-img) center / contain no-repeat;
+  mask: var(--fi-img) center / contain no-repeat;
+}
+
+/* No square: the icon alone, in the row's colour. */
+.bare {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
 /* A missing prerequisite: an orange disc with a lock over the square's lower right. */
 .lock {
   position: absolute;

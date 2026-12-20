@@ -53,6 +53,8 @@ export interface Bar {
   /** The line's `speak` and the first `utterance_id` it carried; absent on a thinking bar. */
   speak?: boolean;
   utterance?: string | null;
+  /** `<id>.<action>` of the user plug-in action the line answers. */
+  plugin?: string;
 }
 
 export interface CommState {
@@ -67,7 +69,7 @@ export interface CommState {
 
 export type CommAction =
   | { type: 'line'; line: LineEvent }
-  | { type: 'accepted'; id: string; side: boolean }
+  | { type: 'accepted'; id: string; side: boolean; plugin?: string }
   | { type: 'tick'; dt: number }
   | { type: 'hold'; id: string; held: boolean }
   | { type: 'close'; id: string }
@@ -130,8 +132,8 @@ export function parseLine(data: string): LineEvent | null {
   };
 }
 
-/** The line id and side flag of a `turn_accepted` event; null when it is not one. */
-export function parseAccepted(data: string): { id: string; side: boolean } | null {
+/** The line id, side flag and plug-in action of a `turn_accepted` event; null when it is not one. */
+export function parseAccepted(data: string): { id: string; side: boolean; plugin?: string } | null {
   let d: Record<string, unknown> | null;
   try {
     d = obj(JSON.parse(data));
@@ -139,7 +141,7 @@ export function parseAccepted(data: string): { id: string; side: boolean } | nul
     return null;
   }
   if (!d || typeof d.line_id !== 'string' || !d.line_id || typeof d.side !== 'boolean') return null;
-  return { id: d.line_id, side: d.side };
+  return { id: d.line_id, side: d.side, ...(typeof d.plugin === 'string' && d.plugin ? { plugin: d.plugin } : {}) };
 }
 
 /** The phase a final event moves a streaming bar to; null when nothing is left to show. */
@@ -179,10 +181,10 @@ function onLine(s: CommState, e: LineEvent): CommState {
   return { ...s, ...add(s, s.bars, fresh), run };
 }
 
-function onAccepted(s: CommState, id: string, side: boolean): CommState {
+function onAccepted(s: CommState, id: string, side: boolean, plugin?: string): CommState {
   if (s.bars.some((b) => b.id === id)) return s;
   const kind = side ? 'side' : 'main';
-  const fresh: Bar = { id, kind, text: '', phase: 'thinking', reason: null, error: null, held: false, left: THINKING_MAX_MS, total: THINKING_MAX_MS };
+  const fresh: Bar = { id, kind, text: '', phase: 'thinking', reason: null, error: null, held: false, left: THINKING_MAX_MS, total: THINKING_MAX_MS, ...(plugin ? { plugin } : {}) };
   return { ...s, ...add(s, s.bars.filter((b) => b.phase !== 'thinking' || b.kind !== kind), fresh) };
 }
 
@@ -216,7 +218,7 @@ export function commReducer(s: CommState, a: CommAction): CommState {
     case 'line':
       return onLine(s, a.line);
     case 'accepted':
-      return onAccepted(s, a.id, a.side);
+      return onAccepted(s, a.id, a.side, a.plugin);
     case 'tick':
       return onTick(s, a.dt);
     case 'hold':

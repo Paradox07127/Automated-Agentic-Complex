@@ -7,8 +7,8 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { agentdError, isExportPath } from '../../common/routes.ts';
 import type { Ops, OpsContext } from './context.ts';
 
-const FILE_PURPOSES = ['runtime_executable', 'scope_file', 'mocap_video', 'voice_model', 'voice_reference'];
-const FOLDER_PURPOSES = ['scope_root', 'scope_output', 'session_cwd', 'voice_base'];
+const FILE_PURPOSES = ['runtime_executable', 'scope_file', 'mocap_video', 'voice_model', 'voice_reference', 'plugin_package'];
+const FOLDER_PURPOSES = ['scope_root', 'scope_output', 'session_cwd', 'voice_base', 'plugin_folder'];
 
 export function filesOps(ctx: OpsContext): Ops {
   const pick = (file: boolean): Ops[string] => async ([options], page) => {

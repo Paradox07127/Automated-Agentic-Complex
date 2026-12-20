@@ -1,27 +1,8 @@
-// 功能's canvas as data: each plug-in's section, its node state, the prerequisite wires and any-one joins of protocol/plugins/plugins.json,
-// and the default positions 整理 puts back.
+// 功能's canvas as data: each plug-in's section, its node state, the prerequisite wires and any-one joins of GET /plugins, and the
+// default positions 整理 puts back.
 import type { CanvasNodeState, CanvasPoint, CanvasTone } from '../../ui/canvas';
 
 export type SectionId = 'chat' | 'tasks' | 'create' | 'external' | 'screen' | 'custom';
-
-/** plugins.json has no category: the section of each built-in plug-in, by id. One left out (the user's own) goes into 'custom'. */
-export const SECTION_OF: Readonly<Record<string, Exclude<SectionId, 'custom'>>> = {
-  light_ai: 'chat',
-  voice: 'chat',
-  personal_agent: 'tasks',
-  computer_use: 'tasks',
-  motion_generation: 'create',
-  motion_capture: 'create',
-  dance: 'create',
-  card_game: 'create',
-  harness_bridge: 'external',
-  coding_sessions: 'external',
-  external_access: 'external',
-  screen_reading: 'screen',
-  screen_live: 'screen',
-  screen_awareness: 'screen',
-  daily_brief: 'screen',
-};
 
 /** Sections in placing order, each starting in grid column `col`: a later one goes under what the earlier ones fill in its columns. */
 export const SECTIONS: ReadonlyArray<{ id: SectionId; col: number; tone?: CanvasTone; dashed?: true }> = [
@@ -35,8 +16,10 @@ export const SECTIONS: ReadonlyArray<{ id: SectionId; col: number; tone?: Canvas
 
 export interface FeatureItem {
   id: string;
-  /** plugins.json `requires`: ids, `a|b` for any one of them. */
+  /** `requires`: ids, `a|b` for any one of them. */
   requires: readonly string[];
+  /** The table's `section`; one the canvas has no frame for goes into 'custom'. */
+  section?: string;
 }
 
 export interface FeatureGraph {
@@ -56,14 +39,12 @@ const ROW = NODE.h + 14;
 /** Under a frame's 14 below and above the next frame's 34 title, 4 between frames. */
 const SECTION_GAP = 14 + 4 + 34;
 
-export const sectionOf = (id: string): SectionId => SECTION_OF[id] ?? 'custom';
+export const sectionOf = (it: FeatureItem): SectionId => SECTIONS.find((s) => s.id === it.section)?.id ?? 'custom';
 
-/** Members of each section: built-ins in the table's order, then the rest in manifest order. */
+/** Members of each section in the table's order. */
 function grouped(items: readonly FeatureItem[]): Map<SectionId, FeatureItem[]> {
-  const order = Object.keys(SECTION_OF);
-  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
   const out = new Map<SectionId, FeatureItem[]>(SECTIONS.map((s) => [s.id, []]));
-  for (const it of [...items].sort((a, b) => rank(a.id) - rank(b.id))) out.get(sectionOf(it.id))!.push(it);
+  for (const it of items) out.get(sectionOf(it))!.push(it);
   return out;
 }
 

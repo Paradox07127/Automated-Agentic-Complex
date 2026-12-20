@@ -97,8 +97,8 @@ def plugin(server, entry):
 
 
 def collect(server):
-    """GET /plugins/state body: {"plugins": {id: {"running", "state", "requires_unmet", "account", "services"}},
-    "usage": today's usage with the kernel settings' daily caps, "at"}."""
+    """The built-ins' part of GET /plugins: {"plugins": {id: {"running", "state", "requires_unmet", "account",
+    "services"}}, "usage": today's usage with the kernel settings' daily caps, "at"}."""
     limits = server.usage.limits()
     usage = {**server.usage.today(), **{key: limits[key] for key in CAPS}}
     return {"plugins": {entry["id"]: plugin(server, entry) for entry in PLUGINS}, "usage": usage, "at": wall()}

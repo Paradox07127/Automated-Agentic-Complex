@@ -59,7 +59,7 @@ function useFacts(id: PluginId): FeatureFact[] {
     // Met: the alternatives that are on; unmet: every one that would do.
     const alts = r.split('|');
     const lit = alts.filter(on);
-    const label = t('featureBoard.needOn', { name: (lit.length ? lit : alts).map(nameOf).join(t('featureBoard.listOr')) });
+    const label = t('featureBoard.needOn', { name: (lit.length ? lit : alts).map((x) => nameOf(x)).join(t('featureBoard.listOr')) });
     facts.push(lit.length ? { label, tone: 'ok' } : { label, tone: 'need', onClick: () => goRow(pluginKey(alts[0] as PluginId)) });
   }
   const sends = sendsOf(id, model.value);

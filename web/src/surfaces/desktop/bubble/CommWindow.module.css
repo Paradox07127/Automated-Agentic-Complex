@@ -10,3 +10,10 @@
   display: block;
   width: fit-content;
 }
+
+/* The plug-in and what it read, in small grey over her answer, in line with her bubble past the head. */
+.plugin {
+  margin: 0 0 calc(var(--ef-sp-4) - var(--ef-sp-8)) calc(var(--ef-h-xl) - var(--ef-sp-2) + var(--ef-sp-12));
+  color: var(--ef-k-w55);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / var(--ef-lh-title-1) var(--ef-font-sans);
+}

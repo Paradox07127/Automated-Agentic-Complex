@@ -182,8 +182,11 @@ class TurnsMixin:
                     LOG.exception("active_conversation_read_failed")
                     trace["conversation_id"] = None  # a store error must not refuse the input
                 self._live_lines.add(cancel)
-                self.feed.publish("turn_accepted", {"line_id": line_id, "conversation_id": trace["conversation_id"],
-                                                    "source": source, "trace_id": trace["trace_id"], "side": side})
+                accepted = {"line_id": line_id, "conversation_id": trace["conversation_id"], "source": source,
+                            "trace_id": trace["trace_id"], "side": side}
+                if plugin:
+                    accepted["plugin"] = plugin  # the comm float names the plug-in above her answer
+                self.feed.publish("turn_accepted", accepted)
                 self.spatial.wake()  # its next poll sends the think of a speaking line now
                 if not self._text_only(source):
                     self.voice.wake()  # a stopped local engine starts and warms while the model writes the reply

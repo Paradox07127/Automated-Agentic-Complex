@@ -28,7 +28,7 @@ export type SettingsHostProps = Over & {
 export function SettingsHost({ init = {}, agentdStartedAt, children, ...over }: SettingsHostProps) {
   const model = useSettingsModel(init, { native: over.native ?? null, runtime: over.runtime?.wire ?? null, models: over.models ?? null, agentdStartedAt });
   const runtime = over.runtime ?? null;
-  // 功能's cards read GET /plugins/state through the query cache.
+  // 功能's cards read GET /plugins through the query cache.
   const [client] = useState(createQueryClient);
   const ctx: SettingsCtxValue = {
     model,

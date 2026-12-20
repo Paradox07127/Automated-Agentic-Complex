@@ -1,0 +1,66 @@
+{
+  "listSep": "、",
+  "group": "プラグイン",
+  "hint": "{{name}} · {{reads}}",
+  "input": {
+    "screenshot": "その画面",
+    "selection": "選択した文字",
+    "typed": "入力した文"
+  },
+  "why": {
+    "off": "「{{name}}」はオフです",
+    "account": "AI エンジンの準備ができていません",
+    "broken": "「{{name}}」を読み込めません"
+  },
+  "import": {
+    "key": "プラグインを読み込む…",
+    "folder": "プラグインフォルダを読み込む…",
+    "failed": "読み込めませんでした：{{reason}}"
+  },
+  "install": {
+    "title": "プラグイン「{{name}}」をインストール",
+    "from": "提供元",
+    "needs": "必要な機能",
+    "perm": "システム権限",
+    "sends": "外部に送るもの",
+    "cost": "費用",
+    "where": "表示場所",
+    "file": "ローカルファイル",
+    "permNone": "不要",
+    "whereValue": "クイック入力「/」 · コマンドパレット",
+    "confirm": "インストールしてオン",
+    "confirmWith": "{{names}}と一緒にインストールしてオン",
+    "done": "「{{name}}」をインストールしました",
+    "failed": "インストールできませんでした：{{reason}}"
+  },
+  "outbound": {
+    "kernel": "会話の内容",
+    "shot": "押したときの画面のスクリーンショット",
+    "wintext": "選択した文字"
+  },
+  "detail": {
+    "from": "提供元",
+    "computed": "使う入力から算出",
+    "remove": "プラグインを削除…",
+    "removeTitle": "「{{name}}」を削除しますか？",
+    "removeBody": "設定と保存した鍵も削除されます。元に戻せません。",
+    "removeConfirm": "削除",
+    "removed": "「{{name}}」を削除しました",
+    "removeFailed": "削除できませんでした：{{reason}}",
+    "saveFailed": "保存できませんでした：{{reason}}",
+    "broken": "プラグインパッケージを読み込めません：{{reason}}",
+    "brokenTag": "読込不可",
+    "quick": "クイック入力",
+    "quickValue": "「/」で出る「{{names}}」",
+    "palette": "コマンドパレット",
+    "paletteValue": "「{{names}}」",
+    "namesSep": "」「"
+  },
+  "quick": {
+    "needTyped": "「{{name}}」は後ろに一文入力してから送ってください",
+    "needSelection": "「{{name}}」は文字を選択してからクイック入力を開いてください",
+    "failed": "送れませんでした：{{reason}}",
+    "none": "オンのプラグイン動作はありません",
+    "noMatch": "「{{text}}」というプラグインの操作はありません"
+  }
+}

@@ -36,8 +36,7 @@ import { boardModRoutes } from '../../mock/modSettings';
 import { CAPABILITIES } from '../../mock/diag';
 import { lookDemoItems } from '../../mock/look';
 import { demoNative, demoPlugins } from '../../mock/settings';
-import { pluginsStateBody } from '../../mock/pluginsState';
-import { installBody, pluginsBody } from '../../mock/plugins';
+import { pluginsBody, userPluginStore } from '../../mock/plugins';
 import { stackPush } from '../../mock/stack';
 import { pluginState } from '../../shell/plugins';
 import { pinClock } from '../clock';
@@ -275,12 +274,24 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     } },
     { method: 'GET', path: '/live/state', handler: () => ({ status: 200, body: { on: false, receiving: false, ended: null } }) },
   ];
-  const pluginsState: MockRoute = { method: 'GET', path: '/plugins/state', handler: () => ({ status: 200, body: pluginsStateBody(pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }), hashQuery().get('feature'), liveKey) }) };
+  // `userPlugins=0` in the page address: none of the user's own installed yet.
+  const users = userPluginStore(hashQuery().get('userPlugins') === '0' ? [] : undefined);
   const pluginRoutes: MockRoute[] = [
-    { method: 'GET', path: '/plugins', handler: () => ({ status: 200, body: pluginsBody(pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }), hashQuery().get('feature'), liveKey) }) },
-    { method: 'POST', path: '/plugins/install', handler: () => ({ status: 200, body: installBody() }) },
+    { method: 'GET', path: '/plugins', handler: () => ({ status: 200, body: pluginsBody(pluginState({ ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...saved }), hashQuery().get('feature'), liveKey, users.list()) }) },
+    { method: 'POST', path: '/plugins/install', handler: () => ({ status: 200, body: users.stage() }) },
+    { method: 'POST', path: '/plugins/install/:token', handler: ({ params, body }) => {
+      const found = users.decide(params.token ?? '', (body as { confirm?: unknown })?.confirm === true);
+      return found == null ? { status: 404, body: { error: 'unknown_token' } } : { status: 200, body: found === 'cancelled' ? { cancelled: true } : { plugin: found } };
+    } },
+    { method: 'PUT', path: '/plugins/:id', handler: ({ params, body }) => {
+      const found = users.set(params.id ?? '', body as { on?: boolean; settings?: Record<string, unknown> });
+      return found ? { status: 200, body: found } : { status: 404, body: { error: 'unknown_plugin' } };
+    } },
+    { method: 'DELETE', path: '/plugins/:id', handler: ({ params }) =>
+      (users.remove(params.id ?? '') ? { status: 200, body: { removed: params.id } } : { status: 404, body: { error: 'unknown_plugin' } }) },
+    { method: 'POST', path: '/plugins/:id/actions/:action', handler: ({ params }) => ({ status: 202, body: { line_id: `plugin-${params.action}`, generation: 1, trace_id: 'demo-plugin' } }) },
   ];
-  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...(hashQuery().get('board') === '1' ? [...boardModRoutes, ...boardBriefRoutes] : []), ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, pluginsState, ...pluginRoutes, ...liveRoutes, ...(opts.routes ?? [])], () => character);
+  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...(hashQuery().get('board') === '1' ? [...boardModRoutes, ...boardBriefRoutes] : []), ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, ...pluginRoutes, ...liveRoutes, ...(opts.routes ?? [])], () => character);
   const avatar: AvatarState = {
     running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false,
     // `look=<appearance id>` in the page address: she opens wearing it.
@@ -580,7 +591,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     mmd: imports.mmd,
     files: {
       // A Breeze reference clip picks `clip=` of the page URL (mock/breezeVoice.ts refuses by its name), else take.wav.
-      pickFile: async (o) => (o.purpose === 'voice_reference' ? { handle: 'demo-clip', displayName: hashQuery().get('clip') ?? 'take.wav' } : null),
+      pickFile: async (o) => (o.purpose === 'voice_reference' ? { handle: 'demo-clip', displayName: hashQuery().get('clip') ?? 'take.wav' }
+        : o.purpose === 'plugin_package' ? { handle: 'demo-plugin', displayName: 'polite-rewrite.acplugin' } : null),
       pickFolder: async () => null,
       saveAgentdExport: async () => false,
     },

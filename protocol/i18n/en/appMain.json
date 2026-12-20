@@ -187,7 +187,8 @@
       "scope_root": "Choose a folder the Operator can read",
       "scope_output": "Choose a folder the Operator writes its output to",
       "session_cwd": "Choose the session’s working folder",
-      "voice_base": "Choose the folder that holds the base model files"
+      "voice_base": "Choose the folder that holds the base model files",
+      "plugin_folder": "Choose a plug-in folder"
     },
     "folder": "Choose a folder",
     "scopeFile": "Choose a file the Operator can read (text, Office documents, images)",
@@ -198,7 +199,9 @@
     "voiceModel": "Choose a Breeze model file (.gguf)",
     "voiceModelType": "Model files",
     "voiceReference": "Choose reference audio (WAV)",
-    "audio": "Audio"
+    "audio": "Audio",
+    "plugin": "Choose a plug-in package (.acplugin) or plug-in folder",
+    "pluginType": "Plug-in packages"
   },
   "capture": {
     "saved": "Screenshot Saved"

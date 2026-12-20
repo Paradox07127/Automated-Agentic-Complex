@@ -280,6 +280,13 @@ class TurnTest(test_server.FeedServerCase):
         self.assertTrue(self.server.live.state()["on"])
         self.assertEqual(len(accepted()), 3)
 
+    def test_a_plug_in_action_s_line_names_its_plug_in_when_accepted(self):
+        self.assertEqual(self.server.say("翻译", remember=False, plugin="alice.t.translate")[0], 202)
+        self.assertEqual(self.say("你好")[0], 202)
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        accepted = [i["data"] for i in self.server.feed.since(0) if i["event"] == "turn_accepted"]
+        self.assertEqual([a.get("plugin") for a in accepted], ["alice.t.translate", None])
+
     def test_deny_with_two_pending_approvals_asks_which_one(self):
         self.server.broker.pending = lambda: [{"request_id": "a", "generation": 1}, {"request_id": "b", "generation": 1}]
         self.assertEqual(self.say("拒绝"), (409, {"error": "ambiguous_approval"}))

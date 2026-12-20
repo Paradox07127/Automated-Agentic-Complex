@@ -123,7 +123,7 @@ import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/store.ts';
 import {
   c3Dip, c3Space, c3Transport, captureBounds, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
-  chromiumSwitches, cpuSecondsReader, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
+  chromiumSwitches, cpuSecondsReader, fileFilter, filesOrFolderProperties, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
   pageWindowOptions, preparingWindowOptions, privacyListsTakeDrops, qualityGpus, helperSharesDisplays, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
   watchForeground,
 } from './platform/index.ts';
@@ -1338,7 +1338,7 @@ async function confirm(text: string): Promise<boolean> {
 }
 
 /** workspace.py READ_SUFFIXES: agentd reads no other type. */
-const FOLDER_PURPOSES = ['scope_root', 'scope_output', 'session_cwd', 'voice_base'] as const;
+const FOLDER_PURPOSES = ['scope_root', 'scope_output', 'session_cwd', 'voice_base', 'plugin_folder'] as const;
 const folderPrompt = (purpose: string): string => ((FOLDER_PURPOSES as readonly string[]).includes(purpose)
   ? i18n.t(`appMain:picker.folders.${purpose as (typeof FOLDER_PURPOSES)[number]}`) : i18n.t('appMain:picker.folder'));
 
@@ -1477,7 +1477,11 @@ function opsContext(surface: Surface): OpsContext {
             ? pick(['openFile'], i18n.t('appMain:picker.voiceModel'), [{ name: i18n.t('appMain:picker.voiceModelType'), extensions: ['gguf'] }])
             : purpose === 'voice_reference'
               ? pick(['openFile'], i18n.t('appMain:picker.voiceReference'), [{ name: i18n.t('appMain:picker.audio'), extensions: ['wav'] }])
-              : pick(['openFile'], i18n.t('appMain:picker.runtime')),
+              : purpose === 'plugin_package'
+                // macOS's panel takes the package or its folder; Windows's takes files only, and plugin_folder asks for a folder.
+                ? pick(filesOrFolderProperties(false).filter((p) => p !== 'multiSelections'), i18n.t('appMain:picker.plugin'),
+                  [fileFilter(i18n.t('appMain:picker.pluginType'), ['acplugin', 'zip'])])
+                : pick(['openFile'], i18n.t('appMain:picker.runtime')),
       pickFolder: (purpose) => pick(['openDirectory'], folderPrompt(purpose)),
       saveFile: async (data, suggestedName) => {
         const options = { defaultPath: suggestedName };

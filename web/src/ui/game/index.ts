@@ -84,6 +84,7 @@ export * from './YouPlate';
 export * from './MailRow';
 export * from './MailNote';
 export * from './StatPanel';
+export * from './PalList';
 export * from './PalRow';
 export * from './CommFloat';
 export * from './InputCapsule';

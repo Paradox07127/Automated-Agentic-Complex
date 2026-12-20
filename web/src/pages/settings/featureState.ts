@@ -1,11 +1,11 @@
 import { createContext, useContext } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
-import { get } from '../../bridge/agentd';
 import type { RuntimeService } from '../../bridge/runtimeSnapshot';
 import type { ServiceId } from '../../bridge/services';
 import { codeText } from '../../domain/errorText';
 import i18next from '../../i18n';
+import { PLUGIN_TABLE_KEY, readPluginTable, type BuiltinPlugin } from '../../shell/pluginTable';
 import { pluginKey, usePlugins, type PluginState } from '../../shell/plugins';
 import { prerequisiteReason, unmetRequires } from '../../shell/switches';
 export { eitherText } from '../../shell/switches';
@@ -13,14 +13,8 @@ import { useSettings } from './ctx';
 import type { PermRow } from './perms';
 import { SERVICE_NAME } from './servicesDraft';
 
-/** One plug-in of `GET /plugins/state` (agent/agentd/models/plugin_state.py). */
-export interface AgentdPlugin {
-  running: boolean;
-  state: 'off' | 'missing_prerequisite' | 'missing_account' | 'missing_service' | 'usable';
-  /** The kernel's readiness, for a plug-in that spends model quota. */
-  account: { ready: boolean; error: string | null; source?: 'screen_live' | 'kernel' } | null;
-  services: Record<string, { state: string; reason: string | null }>;
-}
+/** agentd's reading of one built-in plug-in in `GET /plugins` (agent/agentd/models/plugin_state.py). */
+export type AgentdPlugin = Pick<BuiltinPlugin, 'running' | 'state' | 'account' | 'services'>;
 
 export type FeatureStateId = 'off' | 'restart' | 'missing_permission' | 'missing_prerequisite' | 'missing_account' | 'missing_service' | 'unknown' | 'usable';
 
@@ -36,7 +30,7 @@ export interface FeatureInput {
   saved: boolean;
   /** The running plug-ins. */
   plugins: PluginState;
-  /** This plug-in in `GET /plugins/state`; 'offline' when agentd did not answer, 'reading' before it has. */
+  /** This plug-in in `GET /plugins`; 'offline' when agentd did not answer, 'reading' before it has. */
   agentd: AgentdPlugin | 'offline' | 'reading';
   perms: readonly Pick<PermRow, 'kind' | 'state'>[];
   /** app.runtime's `services`: the shell's own reading of each service it runs or checks. */
@@ -98,15 +92,15 @@ export const FeatureServices = createContext<FeatureInput['runtimeServices'] | n
 /** On the 功能 page: each band is a card in its section's grid, its rows folded under 细项. */
 export const FeatureCards = createContext(false);
 
-/** `GET /plugins/state`, read again when a switch is saved, the backend restarts into new switches, and the window regains focus. */
+/** `GET /plugins`, read again when a switch is saved, the backend restarts into new switches, and the window regains focus. */
 export function usePluginsState() {
   const { model } = useSettings();
   const running = usePlugins();
   // Saved and running switches in the key: each change is a new read, shared by every card.
   const switches = PLUGINS.map((p) => `${String(model.vals[pluginKey(p.id)])}${running[p.id]}`).join();
   return useQuery({
-    queryKey: ['plugins', 'state', switches],
-    queryFn: () => get<{ plugins: Record<string, AgentdPlugin> }>('/plugins/state'),
+    queryKey: [...PLUGIN_TABLE_KEY, switches],
+    queryFn: readPluginTable,
     placeholderData: keepPreviousData,
   });
 }
@@ -117,7 +111,7 @@ export function useFeature(plugin: PluginId): Feature {
   const plugins = usePlugins();
   const runtimeServices = useContext(FeatureServices) ?? {};
   const q = usePluginsState();
-  const item = q.data?.plugins[plugin];
+  const item = q.data?.plugins.find((p): p is BuiltinPlugin => p.kind === 'builtin' && p.id === plugin);
   const agentd = agentdOff || q.isError ? 'offline' : item ?? 'reading';
   return featureState(plugin, { saved: model.vals[pluginKey(plugin)] === true, plugins, agentd, perms, runtimeServices });
 }

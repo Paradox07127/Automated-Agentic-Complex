@@ -7,12 +7,15 @@ import { FeatureIcon, TechTag } from '../../ui/game';
 import { boundsOf, Canvas, fitView, layout, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint, type CanvasView, type CanvasWire } from '../../ui/canvas';
 import { useDanceOffStops } from '../mmd/stopDesk';
 import { useSettings } from '../settings/ctx';
-import { FeatureServices } from '../settings/featureState';
+import { FeatureServices, usePluginsState } from '../settings/featureState';
 import { useComponents } from '../settings/groups/Components';
 import { useServices } from '../settings/groups/ServicesData';
 import { cardOf, useRowShown } from '../settings/registry';
 import { FeatureDetail } from './Detail';
-import { effectOf, iconOf, nameOf } from './entries';
+import { userPlugins } from '../../shell/pluginTable';
+import { effectOf, iconOf, nameOf, type FeatureEntry } from './entries';
+import { PluginDetail } from './PluginDetail';
+import { PluginImport } from './PluginImport';
 import { featureGraph, homeLayout, NODE, SECTIONS, type FeatureGraph } from './graph';
 import { ViewSeg } from './ViewSeg';
 import styles from './board.module.css';
@@ -35,21 +38,35 @@ const LEGEND_ROW = 24;
 /** The first view's margin round the frames. */
 const FIT_PAD = 16;
 
-function NodeBody({ id, state }: { id: string; state: FeatureGraph['nodes'][number]['state'] }) {
-  const { t } = useTranslation('settings');
-  const [icon, size] = iconOf(id);
+function NodeBody({ entry, state }: { entry: FeatureEntry; state: FeatureGraph['nodes'][number]['state'] }) {
+  const { t } = useTranslation(['settings', 'userPlugins']);
+  const [icon, size] = iconOf(entry.icon);
+  const broken = entry.user?.state === 'broken';
   return (
     <>
-      <FeatureIcon name={icon} size={size} tile="node" state={state} />
+      <FeatureIcon name={icon} src={entry.user?.icon} size={size} tile="node" state={state} />
       <span className={styles.tx}>
-        <b className={styles.name}>{nameOf(id)}</b>
-        <small className={styles.effect}>{effectOf(id)}</small>
+        <b className={styles.name}>{nameOf(entry.id, entry.user)}</b>
+        <small className={styles.effect}>{broken ? t('userPlugins:detail.broken', { reason: entry.user?.reason ?? '' }) : effectOf(entry)}</small>
       </span>
       <span className={styles.tag}>
-        <TechTag state={state}>{t(`featureBoard.state.${state}`)}</TechTag>
+        <TechTag state={state}>{broken ? t('userPlugins:detail.brokenTag') : t(`featureBoard.state.${state}`)}</TechTag>
       </span>
     </>
   );
+}
+
+/** The canvas's nodes: the built-ins GET /plugins lists (plugins.json's while agentd has not answered), then the user's own. */
+function useFeatureEntries(): FeatureEntry[] {
+  const shown = useRowShown();
+  const q = usePluginsState();
+  return useMemo(() => {
+    const listed = q.data?.plugins.filter((p) => p.kind === 'builtin');
+    const builtins = (listed ?? PLUGINS).filter((p) => shown(pluginKey(p.id as PluginId)))
+      .map((p): FeatureEntry => ({ id: p.id, icon: p.icon, section: p.section, entries: p.entries, requires: p.requires, user: null }));
+    const users = userPlugins(q.data).map((u): FeatureEntry => ({ id: u.id, icon: u.icon, section: u.section, entries: [], requires: u.requires, user: u }));
+    return [...builtins, ...users];
+  }, [q.data, shown]);
 }
 
 /** 功能 as a free canvas: a frame per section with how many are on, a node per plug-in, wires from each prerequisite to what it frees
@@ -57,14 +74,20 @@ function NodeBody({ id, state }: { id: string; state: FeatureGraph['nodes'][numb
 export function FeatureBoard() {
   const { t, i18n } = useTranslation(['settings', 'common']);
   const { item } = useSettings();
-  const shown = useRowShown();
-  const on = useSavedOn();
+  const saved = useSavedOn();
+  const entries = useFeatureEntries();
+  // A user plug-in's switch is agentd's own.
+  const on = useMemo(() => {
+    const users = new Map(entries.flatMap((e) => (e.user ? [[e.id, e.user.on && e.user.state !== 'broken'] as const] : [])));
+    return (id: string) => users.get(id) ?? saved(id);
+  }, [entries, saved]);
   useDanceOffStops(on('dance'));
   const services = useServices();
   // Only the voice card shows a component; a restart for one is 关于's.
   const components = useComponents({ enabled: on('voice') });
   // A developer plug-in shows only in 开发者模式.
-  const items = useMemo(() => PLUGINS.filter((p) => shown(pluginKey(p.id))).map((p) => ({ id: p.id as string, requires: p.requires as readonly string[] })), [shown]);
+  const items = useMemo(() => entries.map((e) => ({ id: e.id, requires: e.requires, section: e.section })), [entries]);
+  const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   const graph = useMemo(() => featureGraph(items, on), [items, on]);
   const home = useMemo(() => homeLayout(items), [items]);
   const [moved, setMoved] = useState<Record<string, CanvasPoint>>({});
@@ -85,14 +108,14 @@ export function FeatureBoard() {
         ...at(n.id),
         ...NODE,
         state: n.state,
-        label: t('featureBoard.nodeLabel', { name: nameOf(n.id), state: t(`featureBoard.state.${n.state}`) }),
+        label: t('featureBoard.nodeLabel', { name: nameOf(n.id, byId.get(n.id)?.user), state: t(`featureBoard.state.${n.state}`) }),
         ...(n.section === 'custom' ? { badge: t('featureBoard.plugin') } : {}),
-        children: <NodeBody id={n.id} state={n.state} />,
+        children: <NodeBody entry={byId.get(n.id)!} state={n.state} />,
       })),
     ];
     // `lang`: the text again in another display language.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graph, home, moved, lang]);
+  }, [graph, home, moved, lang, byId]);
   const groups = useMemo(
     (): CanvasGroupProps[] =>
       graph.sections.flatMap((s) => {
@@ -157,6 +180,7 @@ export function FeatureBoard() {
               <Trans t={t} i18nKey="featureBoard.count" values={{ on: lit, total: graph.nodes.length }} components={{ n: <b className={styles.num} /> }} />
             </span>
             <ViewSeg view="canvas" />
+            <PluginImport on={on} onInstalled={pick} />
           </span>
         }
       />
@@ -183,8 +207,12 @@ export function FeatureBoard() {
           </span>
         </div>
         {picks && (
-          <aside className={styles.side} aria-label={nameOf(picks)} data-guide="features-detail">
-            <FeatureDetail key={picks} id={picks as PluginId} graph={graph} items={items} on={on} services={services} components={components} onPick={pick} />
+          <aside className={styles.side} aria-label={nameOf(picks, byId.get(picks)?.user)} data-guide="features-detail">
+            {byId.get(picks)?.user ? (
+              <PluginDetail key={picks} entry={byId.get(picks) as FeatureEntry & { user: NonNullable<FeatureEntry['user']> }} graph={graph} items={items} on={on} onPick={pick} onRemoved={() => pick(null)} />
+            ) : (
+              <FeatureDetail key={picks} id={picks as PluginId} graph={graph} items={items} on={on} services={services} components={components} onPick={pick} />
+            )}
           </aside>
         )}
       </div>

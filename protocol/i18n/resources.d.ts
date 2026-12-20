@@ -442,7 +442,8 @@ export interface Resources {
         "scope_root": "选择{{ta}}可以读取的文件夹",
         "scope_output": "选择{{ta}}写入产物的文件夹",
         "session_cwd": "选择会话的工作目录",
-        "voice_base": "选择存放语音底模文件的文件夹"
+        "voice_base": "选择存放语音底模文件的文件夹",
+        "plugin_folder": "选择插件文件夹"
       },
       "folder": "选择文件夹",
       "scopeFile": "选择{{ta}}可以读取的文件（文本、Office 文档、图片）",
@@ -453,7 +454,9 @@ export interface Resources {
       "voiceModel": "选择 Breeze 模型文件（.gguf）",
       "voiceModelType": "模型文件",
       "voiceReference": "选择参考音频（WAV）",
-      "audio": "音频"
+      "audio": "音频",
+      "plugin": "选择插件包（.acplugin）或插件文件夹",
+      "pluginType": "插件包"
     },
     "capture": {
       "saved": "已保存截图"
@@ -11262,6 +11265,72 @@ export interface Resources {
       },
       "empty": "未填写",
       "pick": "选择{{label}}"
+    }
+  };
+  "userPlugins": {
+    "listSep": "、",
+    "group": "插件",
+    "hint": "{{name}} · {{reads}}",
+    "input": {
+      "screenshot": "那一屏",
+      "selection": "选中的文字",
+      "typed": "你打的字"
+    },
+    "why": {
+      "off": "「{{name}}」已关闭",
+      "account": "AI 引擎还没就绪",
+      "broken": "「{{name}}」读不了"
+    },
+    "import": {
+      "key": "导入插件…",
+      "folder": "导入插件文件夹…",
+      "failed": "导入失败：{{reason}}"
+    },
+    "install": {
+      "title": "安装插件「{{name}}」",
+      "from": "来自",
+      "needs": "要开着",
+      "perm": "系统权限",
+      "sends": "会往外送",
+      "cost": "花费",
+      "where": "出现在",
+      "file": "本地文件",
+      "permNone": "不需要",
+      "whereValue": "快速输入「/」 · 命令面板",
+      "confirm": "安装并开启",
+      "confirmWith": "连同{{names}}一起安装并开启",
+      "done": "已安装「{{name}}」",
+      "failed": "安装失败：{{reason}}"
+    },
+    "outbound": {
+      "kernel": "对话内容",
+      "shot": "你按下时那一屏的截图",
+      "wintext": "选中的文字"
+    },
+    "detail": {
+      "from": "来自",
+      "computed": "按它用到的输入算出",
+      "remove": "移除插件…",
+      "removeTitle": "移除「{{name}}」？",
+      "removeBody": "会删掉它的设置和存的密钥，不能撤销。",
+      "removeConfirm": "移除",
+      "removed": "已移除「{{name}}」",
+      "removeFailed": "移除失败：{{reason}}",
+      "saveFailed": "没存上：{{reason}}",
+      "broken": "插件包读不了：{{reason}}",
+      "brokenTag": "读不了",
+      "quick": "快速输入",
+      "quickValue": "打「/」列出的「{{names}}」",
+      "palette": "命令面板",
+      "paletteValue": "「{{names}}」",
+      "namesSep": "」「"
+    },
+    "quick": {
+      "needTyped": "「{{name}}」要你在后面打一句话再发",
+      "needSelection": "「{{name}}」要先选中一段文字，再打开快速输入",
+      "failed": "没发出去：{{reason}}",
+      "none": "没有开着的插件动作",
+      "noMatch": "没有叫「{{text}}」的插件动作"
     }
   };
 }

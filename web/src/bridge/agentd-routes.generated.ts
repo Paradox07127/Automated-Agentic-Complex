@@ -42,7 +42,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-groups$', templates: ['/characters/:character_id/motion-groups'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/mod-settings$', templates: ['/characters/:character_id/mod-settings'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/profile$', templates: ['/characters/:character_id/profile'], class: 'read', surfaces: ['main'] },
-  { method: 'GET', path: '/approvals', templates: ['/approvals'], class: 'read', surfaces: ['main'], plugins: ['coding_sessions', 'personal_agent', 'external_access'] },
+  { method: 'GET', path: '/approvals', templates: ['/approvals'], class: 'read', surfaces: ['main'], plugins: ['personal_agent', 'coding_sessions', 'external_access'] },
   { method: 'GET', path: '/feed', templates: ['/feed'], class: 'stream', surfaces: [] },
   { method: 'GET', path: '/agent/snapshot', templates: ['/agent/snapshot'], class: 'read', surfaces: ['main'], response: 'agent-snapshot.json' },
   { method: 'GET', path: '/attention/summary', templates: ['/attention/summary'], class: 'read', surfaces: ['main'], plugin: 'screen_awareness' },
@@ -72,13 +72,12 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$', templates: ['/mocap/clips/:clip_id/meta', '/mocap/clips/:clip_id/keys', '/mocap/clips/:clip_id/face'], class: 'host_only', surfaces: [], plugin: 'motion_capture' },
   { method: 'GET', path: '/tasks', templates: ['/tasks'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'tasks.json' },
   { method: 'GET', path: '/capabilities', templates: ['/capabilities'], class: 'read', surfaces: ['main', 'onboarding'], response: 'capabilities.json' },
-  { method: 'GET', path: '/plugins/state', templates: ['/plugins/state'], class: 'read', surfaces: ['main', 'onboarding'], response: 'plugins-state.json' },
-  { method: 'GET', path: '/plugins', templates: ['/plugins'], class: 'read', surfaces: ['main', 'onboarding'], response: 'plugins-table.json' },
+  { method: 'GET', path: '/plugins', templates: ['/plugins'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], response: 'plugins-table.json' },
   { method: 'POST', path: '/plugins/install', templates: ['/plugins/install'], class: 'write', surfaces: ['main'], response: 'plugins-install.json' },
   { method: 'POST', path: '^/plugins/install/([0-9a-f]{32})$', templates: ['/plugins/install/:token'], class: 'write', surfaces: ['main'] },
   { method: 'PUT', path: '^/plugins/([^/]{1,96})$', templates: ['/plugins/:plugin_id'], class: 'write', surfaces: ['main'] },
   { method: 'DELETE', path: '^/plugins/([^/]{1,96})$', templates: ['/plugins/:plugin_id'], class: 'write', surfaces: ['main'] },
-  { method: 'POST', path: '^/plugins/([^/]{1,96})/actions/([^/]{1,64})$', templates: ['/plugins/:plugin_id/actions/:action_id'], class: 'write', surfaces: ['main'] },
+  { method: 'POST', path: '^/plugins/([^/]{1,96})/actions/([^/]{1,64})$', templates: ['/plugins/:plugin_id/actions/:action_id'], class: 'write', surfaces: ['main', 'stack'] },
   { method: 'GET', path: '/day/segments', templates: ['/day/segments'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'day-segments.json' },
   { method: 'GET', path: '/episodes', templates: ['/episodes'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'episodes.json' },
   { method: 'GET', path: '/commitments', templates: ['/commitments'], class: 'read', surfaces: ['main'], response: 'commitments.json' },
@@ -135,7 +134,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '^/task-understanding/(?:seg-|hyp-)?[A-Za-z0-9_-]{1,128}/correct$', templates: ['/task-understanding/:item_id/correct'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness' },
   { method: 'GET', path: '^/agent/jobs/([a-f0-9]{32})$', templates: ['/agent/jobs/:job_id'], class: 'read', surfaces: ['main'], plugin: 'personal_agent' },
   { method: 'GET', path: '/agent/interactions', templates: ['/agent/interactions'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'agent-interactions.json' },
-  { method: 'POST', path: '/hook/claude', templates: ['/hook/claude'], class: 'hook_only', surfaces: [], plugins: ['coding_sessions', 'personal_agent'] },
+  { method: 'POST', path: '/hook/claude', templates: ['/hook/claude'], class: 'hook_only', surfaces: [], plugins: ['personal_agent', 'coding_sessions'] },
   { method: 'POST', path: '/context/browser', templates: ['/context/browser'], class: 'hook_only', surfaces: [], plugin: 'screen_awareness' },
   { method: 'POST', path: '/integration/notify', templates: ['/integration/notify'], class: 'integration_only', surfaces: [], plugin: 'external_access' },
   { method: 'POST', path: '/integration/say', templates: ['/integration/say'], class: 'integration_only', surfaces: [], plugin: 'external_access' },
@@ -194,8 +193,8 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/context/timeline', templates: ['/context/timeline'], class: 'host_only', surfaces: [], plugin: 'screen_awareness' },
   { method: 'GET', path: '/context/timeline/summaries', templates: ['/context/timeline/summaries'], class: 'read', surfaces: ['main'], plugin: 'screen_awareness' },
   { method: 'POST', path: '/sessions', templates: ['/sessions'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions' },
-  { method: 'POST', path: '/context/text', templates: ['/context/text'], class: 'host_only', surfaces: [], plugins: ['screen_awareness', 'screen_reading'] },
-  { method: 'POST', path: '/context/image', templates: ['/context/image'], class: 'host_only', surfaces: [], plugins: ['screen_awareness', 'screen_reading'] },
+  { method: 'POST', path: '/context/text', templates: ['/context/text'], class: 'host_only', surfaces: [], plugins: ['screen_reading', 'screen_awareness'] },
+  { method: 'POST', path: '/context/image', templates: ['/context/image'], class: 'host_only', surfaces: [], plugins: ['screen_reading', 'screen_awareness'] },
   { method: 'POST', path: '/look', templates: ['/look'], class: 'host_only', surfaces: [], plugin: 'screen_reading' },
   { method: 'POST', path: '/trace/events', templates: ['/trace/events'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/memory/facts', templates: ['/memory/facts'], class: 'write', surfaces: ['main'], plugin: 'light_ai' },
@@ -233,7 +232,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/character/prepare', templates: ['/character/prepare'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/character/commit', templates: ['/character/commit'], class: 'host_only', surfaces: [] },
   { method: 'POST', path: '/character/abort', templates: ['/character/abort'], class: 'host_only', surfaces: [] },
-  { method: 'POST', path: '^/approvals/([0-9a-f]{1,64})/decision$', templates: ['/approvals/:request_id/decision'], class: 'write', surfaces: ['main', 'stack'], plugins: ['coding_sessions', 'personal_agent', 'external_access'] },
+  { method: 'POST', path: '^/approvals/([0-9a-f]{1,64})/decision$', templates: ['/approvals/:request_id/decision'], class: 'write', surfaces: ['main', 'stack'], plugins: ['personal_agent', 'coding_sessions', 'external_access'] },
   { method: 'POST', path: '^/sessions/([^/]{1,200})/(messages|interrupt)$', templates: ['/sessions/:session_id/messages', '/sessions/:session_id/interrupt'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions', noBody: ['/sessions/:session_id/interrupt'] },
   { method: 'POST', path: '^/memory/facts/([^/]{1,64})/confirm$', templates: ['/memory/facts/:fact_id/confirm'], class: 'write', surfaces: ['main'], plugin: 'light_ai' },
   { method: 'POST', path: '^/memory/facts/([^/]{1,64})/reject$', templates: ['/memory/facts/:fact_id/reject'], class: 'write', surfaces: ['main'], plugin: 'light_ai' },
@@ -1136,156 +1135,13 @@ export interface CapabilitiesResponse {
   at: string;
 }
 
-/** protocol/C6-agentd-api/fixtures/plugins-state.json */
-export interface PluginsStateResponse {
-  plugins: {
-    light_ai: {
-      running: boolean;
-      state: string;
-      requires_unmet: unknown[];
-      account: { ready: boolean; error: unknown } | null;
-      services: {  };
-    };
-    voice: {
-      running: boolean;
-      state: string;
-      requires_unmet: unknown[];
-      account: unknown;
-      services: {
-        tts: { state: string; reason: unknown };
-        tts_api: { state: string; reason: unknown };
-        tts_openai: { state: string; reason: unknown };
-        tts_breeze: { state: string; reason: unknown };
-      };
-    };
-    screen_awareness: { running: boolean; state: string; requires_unmet: unknown[]; account: unknown; services: {  } };
-    screen_reading: {
-      running: boolean;
-      state: string;
-      requires_unmet: unknown[];
-      account: { ready: boolean; error: unknown } | null;
-      services: {  };
-    };
-    daily_brief: {
-      running: boolean;
-      state: string;
-      requires_unmet: string[];
-      account: { ready: boolean; error: unknown } | null;
-      services: {  };
-    };
-    coding_sessions: { running: boolean; state: string; requires_unmet: unknown[]; account: unknown; services: {  } };
-    personal_agent: {
-      running: boolean;
-      state: string;
-      requires_unmet: unknown[];
-      account: { ready: boolean; error: unknown } | null;
-      services: {  };
-    };
-    harness_bridge: {
-      running: boolean;
-      state: string;
-      requires_unmet: unknown[];
-      account: { ready: boolean; error: unknown } | null;
-      services: {  };
-    };
-    computer_use: {
-      running: boolean;
-      state: string;
-      requires_unmet: unknown[];
-      account: { ready: boolean; error: unknown; source: string } | null;
-      services: {  };
-    };
-    external_access: {
-      running: boolean;
-      state: string;
-      requires_unmet: unknown[];
-      account: { ready: boolean; error: unknown } | null;
-      services: {  };
-    };
-    motion_generation: {
-      running: boolean;
-      state: string;
-      requires_unmet: unknown[];
-      account: unknown;
-      services: { motion: { state: string; reason: string | null } };
-    };
-    motion_capture: {
-      running: boolean;
-      state: string;
-      requires_unmet: unknown[];
-      account: unknown;
-      services: { mocap: { state: string; reason: unknown } };
-    };
-    dance: { running: boolean; state: string; requires_unmet: unknown[]; account: unknown; services: {  } };
-    card_game: { running: boolean; state: string; requires_unmet: unknown[]; account: unknown; services: {  } };
-    screen_live: {
-      running: boolean;
-      state: string;
-      requires_unmet: unknown[];
-      account: { ready: boolean; error: unknown } | null;
-      services: {  };
-    };
-  };
-  usage: {
-    calls: number;
-    input_tokens: number;
-    cache_creation_input_tokens: number;
-    cache_read_input_tokens: number;
-    output_tokens: number;
-    cost_usd: number;
-    unpriced: number;
-    incomplete: number;
-    failed: number;
-    cancelled: number;
-    local: number;
-    usage_missing: number;
-    pricing_unverified: number;
-    estimated_usd: number;
-    by_call: Record<string, {
-      calls: number;
-      input_tokens: number;
-      cache_creation_input_tokens: number;
-      cache_read_input_tokens: number;
-      output_tokens: number;
-      cost_usd: number;
-      unpriced: number;
-      incomplete: number;
-      failed: number;
-      cancelled: number;
-      local: number;
-      usage_missing: number;
-      pricing_unverified: number;
-      estimated_usd: number;
-    }>;
-    by_channel: Record<string, {
-      calls: number;
-      input_tokens: number;
-      cache_creation_input_tokens: number;
-      cache_read_input_tokens: number;
-      output_tokens: number;
-      cost_usd: number;
-      unpriced: number;
-      incomplete: number;
-      failed: number;
-      cancelled: number;
-      local: number;
-      usage_missing: number;
-      pricing_unverified: number;
-      estimated_usd: number;
-    }>;
-    over_daily_cap: boolean;
-    daily_budget_usd: number | null;
-    daily_token_cap: number | null;
-  };
-  at: string;
-}
-
 /** protocol/C6-agentd-api/fixtures/plugins-table.json */
 export interface PluginsTableResponse {
   plugins: Array<{
     id: string;
     icon: string | null;
     section: string;
+    entries: string[];
     default: boolean;
     requires: unknown[];
     permissions: unknown[];
@@ -1302,6 +1158,7 @@ export interface PluginsTableResponse {
     id: string;
     icon: string | null;
     section: string;
+    entries: string[];
     default: boolean;
     requires: unknown[];
     permissions: string[];
@@ -1318,6 +1175,7 @@ export interface PluginsTableResponse {
     id: string;
     icon: string | null;
     section: string;
+    entries: string[];
     default: boolean;
     requires: string[];
     permissions: unknown[];
@@ -1334,6 +1192,7 @@ export interface PluginsTableResponse {
     id: string;
     icon: string | null;
     section: string;
+    entries: string[];
     default: boolean;
     requires: string[];
     permissions: string[];
@@ -2361,7 +2220,6 @@ export interface AgentdResponses {
   'GET /model/settings': ModelSettingsResponse;
   'GET /tasks': TasksResponse;
   'GET /capabilities': CapabilitiesResponse;
-  'GET /plugins/state': PluginsStateResponse;
   'GET /plugins': PluginsTableResponse;
   'POST /plugins/install': PluginsInstallResponse;
   'GET /day/segments': DaySegmentsResponse;

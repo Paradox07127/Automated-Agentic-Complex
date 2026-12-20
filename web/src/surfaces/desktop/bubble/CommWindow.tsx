@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../../design/gameClips.generated';
 import type { NavTarget } from '../../../shell/nav';
+import { actionHint, usePluginTableOnce } from '../../../shell/pluginTable';
 import { useGameClip } from '../../../ui/fx/useGameClip';
 import { CloseKey, CommFloat } from '../../../ui/game';
 import type { Bar } from '../comm/commReducer';
@@ -53,6 +54,7 @@ export function CommWindow({ name, log, error, go, onClose, children }: CommWind
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const talking = log.some((e) => e.kind === 'her' && live(e.bar));
+  const plugins = usePluginTableOnce(log.some((e) => e.kind === 'her' && e.bar.plugin));
   useEffect(() => {
     if (talking || hovered) return;
     const t = setTimeout(() => {
@@ -90,9 +92,17 @@ export function CommWindow({ name, log, error, go, onClose, children }: CommWind
               {e.text}
             </TalkLine>
           ) : (
-            <TalkLine key={`her:${e.bar.id}`} who="her" first={firstOf(who, i)} head={head} name={name} of={e.of} live>
-              <Her bar={e.bar} go={go} />
-            </TalkLine>
+            <Fragment key={`her:${e.bar.id}`}>
+              {/* Her answer to a plug-in action: which plug-in and what it read, above her words. */}
+              {e.bar.plugin && actionHint(plugins, e.bar.plugin) && (
+                <p className={styles.plugin} data-plugin={e.bar.plugin}>
+                  {actionHint(plugins, e.bar.plugin)}
+                </p>
+              )}
+              <TalkLine who="her" first={firstOf(who, i)} head={head} name={name} of={e.of} live>
+                <Her bar={e.bar} go={go} />
+              </TalkLine>
+            </Fragment>
           ),
         )}
       </div>

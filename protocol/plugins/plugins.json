@@ -4,6 +4,13 @@
     "default": true,
     "icon": "g-chat",
     "section": "chat",
+    "entries": [
+      "chat.page",
+      "memory.profile",
+      "home.keys",
+      "ring.ring",
+      "palette.palette"
+    ],
     "permissions": [],
     "asks_permissions": [],
     "required_services": [],
@@ -39,6 +46,14 @@
     "default": true,
     "icon": "voice",
     "section": "chat",
+    "entries": [
+      "chat.mic",
+      "operator.pane",
+      "quick.quick",
+      "dock.dock",
+      "home.stop",
+      "hotkey.hotkey"
+    ],
     "permissions": [
       "microphone"
     ],
@@ -80,10 +95,429 @@
     }
   },
   {
+    "id": "personal_agent",
+    "default": false,
+    "icon": "g-task",
+    "section": "tasks",
+    "entries": [
+      "tasks.tasks",
+      "chat.attach",
+      "home.home",
+      "palette.palette"
+    ],
+    "permissions": [],
+    "asks_permissions": [],
+    "required_services": [],
+    "requires": [
+      "light_ai|harness_bridge"
+    ],
+    "cost": "model",
+    "outbound": [
+      "kernel"
+    ],
+    "agentd": {
+      "routes": [
+        "/agent/scopes",
+        "/agent/jobs",
+        "/agent/tasks",
+        "/agent/deliveries",
+        "/agent/goals",
+        "/agent/runs",
+        "/agent/artifacts",
+        "/tasks",
+        "/schedules",
+        "/approvals",
+        "/hook",
+        "/agent/interactions"
+      ]
+    },
+    "shell": {
+      "subsystems": [
+        "approvals"
+      ]
+    },
+    "web": {
+      "pages": [
+        "tasks"
+      ],
+      "settings": [
+        "perm.scope",
+        "keys.hk_new"
+      ]
+    }
+  },
+  {
+    "id": "computer_use",
+    "default": false,
+    "icon": "hand",
+    "section": "tasks",
+    "entries": [
+      "topbar.banner",
+      "elsewhere.none"
+    ],
+    "permissions": [
+      "accessibility",
+      "screenRecording"
+    ],
+    "asks_permissions": [],
+    "required_services": [],
+    "requires": [
+      "light_ai|harness_bridge|screen_live"
+    ],
+    "cost": "model_high",
+    "outbound": [
+      "shot"
+    ],
+    "agentd": {
+      "routes": []
+    },
+    "shell": {
+      "subsystems": [
+        "control"
+      ]
+    },
+    "web": {
+      "pages": [],
+      "settings": []
+    }
+  },
+  {
+    "id": "motion_generation",
+    "default": false,
+    "icon": "star",
+    "section": "create",
+    "entries": [
+      "operator.tab",
+      "ring.ring",
+      "palette.palette"
+    ],
+    "permissions": [],
+    "asks_permissions": [],
+    "required_services": [
+      "motion"
+    ],
+    "requires": [],
+    "cost": "service",
+    "outbound": [
+      "motion"
+    ],
+    "agentd": {
+      "routes": [
+        "/motion",
+        "/motions"
+      ]
+    },
+    "shell": {
+      "subsystems": []
+    },
+    "web": {
+      "pages": [],
+      "settings": [
+        "perm.motionBackend",
+        "perm.motionAmbient",
+        "perm.motionToken"
+      ]
+    }
+  },
+  {
+    "id": "motion_capture",
+    "default": false,
+    "icon": "play",
+    "section": "create",
+    "entries": [
+      "dance.page",
+      "ring.ring",
+      "palette.palette"
+    ],
+    "permissions": [],
+    "asks_permissions": [],
+    "required_services": [
+      "mocap"
+    ],
+    "requires": [],
+    "cost": "service",
+    "outbound": [
+      "mocap"
+    ],
+    "agentd": {
+      "routes": [
+        "/mocap"
+      ]
+    },
+    "shell": {
+      "subsystems": []
+    },
+    "web": {
+      "pages": [],
+      "settings": [
+        "perm.mocapToken"
+      ]
+    }
+  },
+  {
+    "id": "dance",
+    "default": true,
+    "icon": "radio",
+    "section": "create",
+    "entries": [
+      "operator.rail",
+      "ring.ring",
+      "elsewhere.drop",
+      "palette.palette"
+    ],
+    "permissions": [],
+    "asks_permissions": [],
+    "required_services": [],
+    "requires": [],
+    "cost": "local",
+    "outbound": [],
+    "agentd": {
+      "routes": []
+    },
+    "shell": {
+      "subsystems": []
+    },
+    "web": {
+      "pages": [],
+      "settings": []
+    }
+  },
+  {
+    "id": "card_game",
+    "default": false,
+    "icon": "grid",
+    "section": "create",
+    "entries": [
+      "ring.ring"
+    ],
+    "permissions": [],
+    "asks_permissions": [],
+    "required_services": [],
+    "requires": [],
+    "cost": "local",
+    "outbound": [
+      "kernel"
+    ],
+    "agentd": {
+      "routes": [
+        "/play"
+      ]
+    },
+    "shell": {
+      "subsystems": []
+    },
+    "web": {
+      "pages": [],
+      "settings": []
+    }
+  },
+  {
+    "id": "harness_bridge",
+    "default": false,
+    "icon": "kernel",
+    "section": "external",
+    "entries": [
+      "settings.kernel",
+      "palette.palette"
+    ],
+    "permissions": [],
+    "asks_permissions": [
+      "automation"
+    ],
+    "required_services": [],
+    "requires": [],
+    "cost": "own_account",
+    "outbound": [
+      "kernel"
+    ],
+    "agentd": {
+      "routes": [
+        "/character/acp",
+        "/character/runtime",
+        "/character/models",
+        "/say",
+        "/conversations",
+        "/turn/cancel"
+      ]
+    },
+    "shell": {
+      "subsystems": []
+    },
+    "web": {
+      "pages": [],
+      "settings": [
+        "kernel"
+      ]
+    }
+  },
+  {
+    "id": "coding_sessions",
+    "default": false,
+    "icon": "file",
+    "section": "external",
+    "entries": [
+      "tasks.group",
+      "tasks.editor",
+      "dailyReport.brief"
+    ],
+    "permissions": [],
+    "asks_permissions": [
+      "automation"
+    ],
+    "required_services": [],
+    "requires": [],
+    "cost": "none",
+    "outbound": [
+      "agent_sessions"
+    ],
+    "agentd": {
+      "routes": [
+        "/sessions",
+        "/hook",
+        "/integrations/hooks",
+        "/desktop/sessions/seen",
+        "/approvals"
+      ]
+    },
+    "shell": {
+      "subsystems": [
+        "hooks",
+        "sessions",
+        "approvals"
+      ]
+    },
+    "web": {
+      "pages": [
+        "tasks"
+      ],
+      "settings": [
+        "perm.hooks",
+        "perm.agent_sessions"
+      ]
+    }
+  },
+  {
+    "id": "external_access",
+    "default": false,
+    "icon": "hub",
+    "section": "external",
+    "entries": [
+      "home.count",
+      "elsewhere.none"
+    ],
+    "permissions": [],
+    "asks_permissions": [],
+    "required_services": [],
+    "requires": [
+      "light_ai|harness_bridge"
+    ],
+    "cost": "model",
+    "outbound": [
+      "kernel"
+    ],
+    "agentd": {
+      "routes": [
+        "/integration",
+        "/approvals"
+      ]
+    },
+    "shell": {
+      "subsystems": [
+        "approvals"
+      ]
+    },
+    "web": {
+      "pages": [],
+      "settings": []
+    }
+  },
+  {
+    "id": "screen_reading",
+    "default": false,
+    "icon": "search",
+    "section": "screen",
+    "entries": [
+      "home.home",
+      "dock.dock",
+      "quick.quick",
+      "palette.palette",
+      "hotkey.hotkey"
+    ],
+    "permissions": [
+      "screenRecording"
+    ],
+    "asks_permissions": [],
+    "required_services": [],
+    "requires": [],
+    "cost": "model",
+    "outbound": [
+      "shot",
+      "wintext"
+    ],
+    "agentd": {
+      "routes": [
+        "/look",
+        "/context/text",
+        "/context/image"
+      ]
+    },
+    "shell": {
+      "subsystems": [
+        "context",
+        "reading"
+      ]
+    },
+    "web": {
+      "pages": [],
+      "settings": [
+        "keys.hk_look",
+        "keys.hk_sel",
+        "perm.shot"
+      ]
+    }
+  },
+  {
+    "id": "screen_live",
+    "default": false,
+    "icon": "eye",
+    "section": "screen",
+    "entries": [
+      "ring.ring"
+    ],
+    "permissions": [
+      "screenRecording"
+    ],
+    "asks_permissions": ["microphone"],
+    "required_services": [],
+    "requires": [],
+    "cost": "model_high",
+    "outbound": [
+      "collaboration"
+    ],
+    "agentd": {
+      "routes": [
+        "/live"
+      ]
+    },
+    "shell": {
+      "subsystems": []
+    },
+    "web": {
+      "pages": [],
+      "settings": []
+    }
+  },
+  {
     "id": "screen_awareness",
     "default": false,
     "icon": "look",
     "section": "screen",
+    "entries": [
+      "memory.tabs",
+      "home.key",
+      "ring.ring",
+      "dailyReport.brief"
+    ],
     "permissions": [
       "accessibility",
       "screenRecording",
@@ -139,48 +573,15 @@
     }
   },
   {
-    "id": "screen_reading",
-    "default": false,
-    "icon": "search",
-    "section": "screen",
-    "permissions": [
-      "screenRecording"
-    ],
-    "asks_permissions": [],
-    "required_services": [],
-    "requires": [],
-    "cost": "model",
-    "outbound": [
-      "shot",
-      "wintext"
-    ],
-    "agentd": {
-      "routes": [
-        "/look",
-        "/context/text",
-        "/context/image"
-      ]
-    },
-    "shell": {
-      "subsystems": [
-        "context",
-        "reading"
-      ]
-    },
-    "web": {
-      "pages": [],
-      "settings": [
-        "keys.hk_look",
-        "keys.hk_sel",
-        "perm.shot"
-      ]
-    }
-  },
-  {
     "id": "daily_brief",
     "default": false,
     "icon": "history",
     "section": "screen",
+    "entries": [
+      "dailyReport.page",
+      "home.keys",
+      "memory.projects"
+    ],
     "permissions": [],
     "asks_permissions": [],
     "required_services": [],
@@ -215,329 +616,6 @@
         "perm.briefHour",
         "keys.hk_page_overview"
       ]
-    }
-  },
-  {
-    "id": "coding_sessions",
-    "default": false,
-    "icon": "file",
-    "section": "external",
-    "permissions": [],
-    "asks_permissions": [
-      "automation"
-    ],
-    "required_services": [],
-    "requires": [],
-    "cost": "none",
-    "outbound": [
-      "agent_sessions"
-    ],
-    "agentd": {
-      "routes": [
-        "/sessions",
-        "/hook",
-        "/integrations/hooks",
-        "/desktop/sessions/seen",
-        "/approvals"
-      ]
-    },
-    "shell": {
-      "subsystems": [
-        "hooks",
-        "sessions",
-        "approvals"
-      ]
-    },
-    "web": {
-      "pages": [
-        "tasks"
-      ],
-      "settings": [
-        "perm.hooks",
-        "perm.agent_sessions"
-      ]
-    }
-  },
-  {
-    "id": "personal_agent",
-    "default": false,
-    "icon": "g-task",
-    "section": "tasks",
-    "permissions": [],
-    "asks_permissions": [],
-    "required_services": [],
-    "requires": [
-      "light_ai|harness_bridge"
-    ],
-    "cost": "model",
-    "outbound": [
-      "kernel"
-    ],
-    "agentd": {
-      "routes": [
-        "/agent/scopes",
-        "/agent/jobs",
-        "/agent/tasks",
-        "/agent/deliveries",
-        "/agent/goals",
-        "/agent/runs",
-        "/agent/artifacts",
-        "/tasks",
-        "/schedules",
-        "/approvals",
-        "/hook",
-        "/agent/interactions"
-      ]
-    },
-    "shell": {
-      "subsystems": [
-        "approvals"
-      ]
-    },
-    "web": {
-      "pages": [
-        "tasks"
-      ],
-      "settings": [
-        "perm.scope",
-        "keys.hk_new"
-      ]
-    }
-  },
-  {
-    "id": "harness_bridge",
-    "default": false,
-    "icon": "kernel",
-    "section": "external",
-    "permissions": [],
-    "asks_permissions": [
-      "automation"
-    ],
-    "required_services": [],
-    "requires": [],
-    "cost": "own_account",
-    "outbound": [
-      "kernel"
-    ],
-    "agentd": {
-      "routes": [
-        "/character/acp",
-        "/character/runtime",
-        "/character/models",
-        "/say",
-        "/conversations",
-        "/turn/cancel"
-      ]
-    },
-    "shell": {
-      "subsystems": []
-    },
-    "web": {
-      "pages": [],
-      "settings": [
-        "kernel"
-      ]
-    }
-  },
-  {
-    "id": "computer_use",
-    "default": false,
-    "icon": "hand",
-    "section": "tasks",
-    "permissions": [
-      "accessibility",
-      "screenRecording"
-    ],
-    "asks_permissions": [],
-    "required_services": [],
-    "requires": [
-      "light_ai|harness_bridge|screen_live"
-    ],
-    "cost": "model_high",
-    "outbound": [
-      "shot"
-    ],
-    "agentd": {
-      "routes": []
-    },
-    "shell": {
-      "subsystems": [
-        "control"
-      ]
-    },
-    "web": {
-      "pages": [],
-      "settings": []
-    }
-  },
-  {
-    "id": "external_access",
-    "default": false,
-    "icon": "hub",
-    "section": "external",
-    "permissions": [],
-    "asks_permissions": [],
-    "required_services": [],
-    "requires": [
-      "light_ai|harness_bridge"
-    ],
-    "cost": "model",
-    "outbound": [
-      "kernel"
-    ],
-    "agentd": {
-      "routes": [
-        "/integration",
-        "/approvals"
-      ]
-    },
-    "shell": {
-      "subsystems": [
-        "approvals"
-      ]
-    },
-    "web": {
-      "pages": [],
-      "settings": []
-    }
-  },
-  {
-    "id": "motion_generation",
-    "default": false,
-    "icon": "star",
-    "section": "create",
-    "permissions": [],
-    "asks_permissions": [],
-    "required_services": [
-      "motion"
-    ],
-    "requires": [],
-    "cost": "service",
-    "outbound": [
-      "motion"
-    ],
-    "agentd": {
-      "routes": [
-        "/motion",
-        "/motions"
-      ]
-    },
-    "shell": {
-      "subsystems": []
-    },
-    "web": {
-      "pages": [],
-      "settings": [
-        "perm.motionBackend",
-        "perm.motionAmbient",
-        "perm.motionToken"
-      ]
-    }
-  },
-  {
-    "id": "motion_capture",
-    "default": false,
-    "icon": "play",
-    "section": "create",
-    "permissions": [],
-    "asks_permissions": [],
-    "required_services": [
-      "mocap"
-    ],
-    "requires": [],
-    "cost": "service",
-    "outbound": [
-      "mocap"
-    ],
-    "agentd": {
-      "routes": [
-        "/mocap"
-      ]
-    },
-    "shell": {
-      "subsystems": []
-    },
-    "web": {
-      "pages": [],
-      "settings": [
-        "perm.mocapToken"
-      ]
-    }
-  },
-  {
-    "id": "dance",
-    "default": true,
-    "icon": "radio",
-    "section": "create",
-    "permissions": [],
-    "asks_permissions": [],
-    "required_services": [],
-    "requires": [],
-    "cost": "local",
-    "outbound": [],
-    "agentd": {
-      "routes": []
-    },
-    "shell": {
-      "subsystems": []
-    },
-    "web": {
-      "pages": [],
-      "settings": []
-    }
-  },
-  {
-    "id": "card_game",
-    "default": false,
-    "icon": "grid",
-    "section": "create",
-    "permissions": [],
-    "asks_permissions": [],
-    "required_services": [],
-    "requires": [],
-    "cost": "local",
-    "outbound": [
-      "kernel"
-    ],
-    "agentd": {
-      "routes": [
-        "/play"
-      ]
-    },
-    "shell": {
-      "subsystems": []
-    },
-    "web": {
-      "pages": [],
-      "settings": []
-    }
-  },
-  {
-    "id": "screen_live",
-    "default": false,
-    "icon": "eye",
-    "section": "screen",
-    "permissions": [
-      "screenRecording"
-    ],
-    "asks_permissions": ["microphone"],
-    "required_services": [],
-    "requires": [],
-    "cost": "model_high",
-    "outbound": [
-      "collaboration"
-    ],
-    "agentd": {
-      "routes": [
-        "/live"
-      ]
-    },
-    "shell": {
-      "subsystems": []
-    },
-    "web": {
-      "pages": [],
-      "settings": []
     }
   }
 ]

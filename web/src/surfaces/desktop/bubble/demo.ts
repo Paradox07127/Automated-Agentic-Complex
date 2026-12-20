@@ -1,5 +1,5 @@
 // Browser-preview data of `stack.html#/bubble` (`demo=speech|stack|talk|thought|offer|reminder|done|error|look|usage|confirm|confirm-danger|voice|mic|voice-base|voice-base-failed|loading|queue|hidden`,
-// `mode=input`, with `demo=comm` for a 通讯窗 two rounds in); native never reads it.
+// `mode=input`, with `demo=comm` for a 通讯窗 two rounds in, `demo=comm-plugin` for her answer to a plug-in action); native never reads it.
 import type { StackPayload } from '../../../bridge';
 import type { useComm } from '../comm/useComm';
 import { stackQuery } from '../../stack/stackQuery';
@@ -83,9 +83,14 @@ const COMM_LONG = [
   '然后我会切换深浅两种背景，确认文字都能看清，按钮也都能点到。',
 ].join('');
 
-/** `comm`'s log: two rounds, a long answer, and the last one still streaming. */
+/** `comm`'s log: two rounds, a long answer, and the last one still streaming; `comm-plugin`'s: 截图翻译's answer. */
 export function commLog(demo: string | null): CommEntry[] | undefined {
-  if (window.agenticComplex || demo !== 'comm') return undefined;
+  if (window.agenticComplex) return undefined;
+  if (demo === 'comm-plugin') {
+    const said = saidBar('d-comm-p1', '第 3 章 初始设置：用之前先接上附带的电源适配器。电源灯变绿后，按住设置键 3 秒。');
+    return [{ kind: 'her', of: 'line', bar: { ...said, plugin: 'alice.screenshot-translate.translate' } }];
+  }
+  if (demo !== 'comm') return undefined;
   // `board=1`: the design board's 通讯浮窗.
   if (stackQuery().get('board') === '1') {
     return [

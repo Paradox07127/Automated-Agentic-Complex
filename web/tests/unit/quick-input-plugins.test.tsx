@@ -1,0 +1,96 @@
+import { act as flush, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createFakeBridge } from '../../src/bridge/fake';
+import type { DesktopCommand } from '../../src/bridge/protocol';
+import { pluginsBody, STAGED_PLUGIN, USER_PLUGIN } from '../../src/mock/plugins';
+import type { MockRoute } from '../../src/mock/types';
+import type { UserPlugin } from '../../src/shell/pluginTable';
+import { QuickInput } from '../../src/surfaces/desktop/cmd/input/QuickInput';
+
+// 快速输入's 「/」: the actions of the user's plug-ins that are on, run through POST /plugins/<id>/actions/<action> with what
+// the action reads; one that lacks its input says so and sends nothing.
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  delete window.agenticComplex;
+});
+
+/** 改写: one action on typed text and the selection. */
+const BOTH: UserPlugin = {
+  ...STAGED_PLUGIN, id: 'carol.rewrite', name: '改写', on: true, state: 'usable',
+  actions: [{ id: 'redo', title: '改一下', inputs: ['typed', 'selection'] }],
+};
+
+const SELECTION: Extract<DesktopCommand, { kind: 'selection' }> = { kind: 'selection', text: '这个需求今天必须给我。', app: '备忘录', source: 'selection', truncated: false };
+
+function mount(users: readonly UserPlugin[], attachment?: DesktopCommand) {
+  const posted: Array<{ path: string; body: unknown }> = [];
+  const routes: MockRoute[] = [
+    { method: 'GET', path: '/plugins', handler: () => ({ status: 200, body: pluginsBody({ light_ai: true, screen_reading: true }, null, false, users) }) },
+    { method: 'POST', path: '/plugins/:id/actions/:action', handler: ({ path, body }) => {
+      posted.push({ path, body });
+      return { status: 202, body: { line_id: 'l1', generation: 1, trace_id: 't1' } };
+    } },
+  ];
+  window.agenticComplex = createFakeBridge({ surface: 'stack', still: true, routes });
+  const sent = vi.fn();
+  render(<QuickInput kind="capsule" role="她" autoFocus={false} look attachment={attachment as never} surface="quick_input" onClose={() => {}} onSent={sent} />);
+  const box = screen.getByRole('textbox');
+  const type = (text: string) => flush(async () => void fireEvent.change(box, { target: { value: text } }));
+  const key = (k: string) => flush(async () => void fireEvent.keyDown(box, { key: k }));
+  return { posted, sent, type, key };
+}
+
+const list = () => screen.findByRole('listbox', { name: '插件' });
+
+describe('快速输入 「/」', () => {
+  it('lists the actions of the plug-ins that are on, and none of one that is off', async () => {
+    const q = mount([USER_PLUGIN, { ...STAGED_PLUGIN, on: false, state: 'off' }]);
+    await q.type('/');
+    const rows = within(await list()).getAllByRole('option').map((o) => o.textContent);
+    expect(rows).toEqual([expect.stringContaining('翻译截图'), expect.stringContaining('日语翻译'), expect.stringContaining('翻一句话')]);
+    expect(rows.join()).not.toContain('改得客气些');
+  });
+
+  it('sends nothing for an action that reads typed text while none follows it, and says what is missing', async () => {
+    const q = mount([USER_PLUGIN]);
+    await q.type('/翻一句话');
+    await list();
+    await q.key('Enter');
+    expect(await screen.findByText('「翻一句话」要你在后面打一句话再发')).toBeTruthy();
+    expect(q.posted).toEqual([]);
+  });
+
+  it('sends nothing for an action that reads the selection while none is attached', async () => {
+    const q = mount([USER_PLUGIN]);
+    await q.type('/日语');
+    await list();
+    await q.key('Enter');
+    expect(await screen.findByText('「日语翻译」要先选中一段文字，再打开快速输入')).toBeTruthy();
+    expect(q.posted).toEqual([]);
+  });
+
+  it('runs the picked action with the words after its name as typed and the attached selection as quote', async () => {
+    const q = mount([USER_PLUGIN, BOTH], SELECTION);
+    await q.type('/改一下 客气点');
+    await list();
+    await q.key('Enter');
+    await waitFor(() => expect(q.posted).toHaveLength(1));
+    expect(q.posted[0]).toEqual({ path: '/plugins/carol.rewrite/actions/redo', body: { typed: '客气点', quote: { text: SELECTION.text, app: '备忘录' } } });
+    expect(q.sent).toHaveBeenCalledWith('/改一下 客气点');
+  });
+
+  it('↓ picks the next action and esc folds the list without closing the box', async () => {
+    const q = mount([USER_PLUGIN]);
+    await q.type('/');
+    const options = () => within(screen.getByRole('listbox', { name: '插件' })).getAllByRole('option');
+    await list();
+    expect(options()[0]!.getAttribute('aria-selected')).toBe('true');
+    await q.key('ArrowDown');
+    expect(options()[1]!.getAttribute('aria-selected')).toBe('true');
+    await q.key('Escape');
+    expect(screen.queryByRole('listbox', { name: '插件' })).toBeNull();
+    expect(screen.getByRole('textbox')).toBeTruthy();
+  });
+});
