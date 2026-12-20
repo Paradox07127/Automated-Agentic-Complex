@@ -615,12 +615,12 @@ class GuideTest(DirectedCase):
         self.assertEqual(len(self.sent), 2, "nothing goes out again while the pointed place stays")
         self.assertValid()
 
-    def test_a_place_on_another_screen_takes_her_eyes_only(self):
+    def test_a_place_on_another_screen_within_her_walk_takes_her_there(self):
         self.scene(510, displays={101: 2})
         self.point()
         self.step()
-        [look] = self.guided()
-        self.assertEqual((look["type"], look["target"]["display_id"]), ("observe", 2))
+        self.assertEqual([(m["type"], m["target"]["display_id"]) for m in self.guided()],
+                         [("observe", 2), ("short_walk", 2)])
 
     def test_once_the_pointing_clears_its_behaviors_end_and_the_level_before_it_holds_again(self):
         self.step(user_speaking=True)

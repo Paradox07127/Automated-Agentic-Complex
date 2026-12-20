@@ -1056,8 +1056,8 @@ class Director:
                         for r in self.port.active.values())
 
     def _guide_walk(self, s, now, scene, spot, window):
-        """Sends her walk to beside the pointed place's window, her body GUIDE_GAP outside its side, when it is on her
-        screen, in her reach (NEAR, FAR, STAY) and none of hers went for this place yet: the side she stands on, else, in
+        """Sends her walk to beside the pointed place's window, her body GUIDE_GAP outside its side, when it is within
+        her walk (body_state places, which spans the displays she walks across), in her reach (NEAR, FAR, STAY) and none of hers went for this place yet: the side she stands on, else, in
         front of the window, the side nearer the place, so that she crosses no side of it. Seated where she would walk,
         she first stands up from a seat she can leave (_leavable), once per pointing, and walks once the renderer's
         receipt ended that seat, which it sends once she stood, and her posture stands. Guide hears she set out as her
@@ -1079,7 +1079,7 @@ class Director:
             else left - clear if spot["x"] - left < right - spot["x"] else right + clear
         places = self.port.body_state.places
         span = places and places["walk"]["right_pt"] - places["walk"]["left_pt"]
-        mine = not guiding["walked"] and window["display_id"] == scene["display_id"]
+        mine = not guiding["walked"]
         # out of her reach from where she is: she would have to walk to point there
         away = abs(spot["x"] - here) > body["w"] * NEAR and abs(stand - here) > body["w"] * NEAR \
             or bool(span) and abs(spot["x"] - here) >= span * FAR
@@ -1092,7 +1092,7 @@ class Director:
             return None if set(kept) == {"hold_window_edge"} else False
         if not mine or scene["her"] not in ("free", "attached"):
             return stays
-        target = {"kind": "point", "x": stand, "y": spot["y"], "display_id": scene["display_id"]}
+        target = {"kind": "point", "x": stand, "y": spot["y"], "display_id": window["display_id"]}
         seat = self._leavable() if seated else None
         if not span or scene["her"] == "attached" or seated and seat is None \
                 or not self.port.capable("short_walk", target) or self.port.forbidden("short_walk", target, False):
