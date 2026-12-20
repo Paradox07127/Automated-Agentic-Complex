@@ -1,7 +1,6 @@
 // One page document's bridge state: its subscriptions, route callbacks and
 // picked file handles. Everything ends with the document; a push made for an ended one is dropped.
 import { BRIDGE_PUSH } from './channels.ts';
-import { unmaskedEvent } from './masks.ts';
 
 /** A stream event as the shim delivers it (protocol.ts `StreamEvent`). */
 export interface StreamEvent { event: string; id: string | null; data: string }
@@ -43,7 +42,7 @@ export class PageSession {
     const key = `${stream} ${id}`;
     this.subscriptions.get(key)?.();
     this.subscriptions.set(key, source.subscribe(
-      (e) => this.push(generation, id, stream, 'event', unmaskedEvent(e)),
+      (e) => this.push(generation, id, stream, 'event', e),
       () => this.push(generation, id, stream, 'reload', null)));
   }
 

@@ -64,8 +64,8 @@ const windowText = {
 
 test('axObservation: the text and node texts are redacted when redact_sensitive is on', () => {
   const on = axObservation(windowText, true).observation;
-  assert.equal(on.text, '标签: Mail\n可见文字: write to [邮箱已遮蔽]');
-  assert.equal(on.nodes[1]?.value, 'write to [邮箱已遮蔽]');
+  assert.equal(on.text, '标签: Mail\n可见文字: write to [已遮蔽:邮箱]');
+  assert.equal(on.nodes[1]?.value, 'write to [已遮蔽:邮箱]');
   const off = axObservation(windowText, false).observation;
   assert.equal(off.text, windowText.text);
   assert.equal(off.nodes[1]?.value, 'write to a@b.com');
@@ -80,9 +80,9 @@ test('axObservation: password nodes and what hangs under them are left out, whil
 test('ocrObservation: the text and each line redacted when redact_sensitive is on, chars counted after', () => {
   const result = { text: 'mail a@b.com', lines: [{ text: 'mail a@b.com', bounds: { x: 0, y: 0, width: 1, height: 0.5 } }] };
   const on = ocrObservation(result, 'ocr-1', true);
-  assert.equal(on.nodes[0]?.value, 'mail [邮箱已遮蔽]');
-  assert.equal(on.text, 'mail [邮箱已遮蔽]');
-  assert.equal(on.coverage.capturedChars, [...'mail [邮箱已遮蔽]'].length);
+  assert.equal(on.nodes[0]?.value, 'mail [已遮蔽:邮箱]');
+  assert.equal(on.text, 'mail [已遮蔽:邮箱]');
+  assert.equal(on.coverage.capturedChars, [...'mail [已遮蔽:邮箱]'].length);
   const built = contextTextBodies(cw(), on.text, 'ocr', 'r1', on, true, NO_RULES, []);
   assert.ok(built && !JSON.stringify(built.bodies).includes('a@b.com'));
   assert.equal(ocrObservation(result, 'ocr-1', false).nodes[0]?.value, 'mail a@b.com');

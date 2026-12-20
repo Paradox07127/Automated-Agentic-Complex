@@ -146,7 +146,7 @@ test('redact_sensitive is read from the saved settings at each beat, as the sens
     saved.redact_sensitive = true;
     const before = posts.length;
     assert.ok(await until(5, () => posts.length > before));
-    assert.equal(title(), 'From [邮箱已遮蔽]');
+    assert.equal(title(), 'From [已遮蔽:邮箱]');
   } finally {
     sampler!.agentd(false);
     rmSync(dir, { recursive: true, force: true });

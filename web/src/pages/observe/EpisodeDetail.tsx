@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { formatDuration, unhidden, type Episode, type Fact } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
+import { unmasked } from '../../i18n/unmask';
 import { Btn, Plate, Row } from '../../ui';
 import { catOf, colorOf, type AppRank } from './model';
 import s from './Timeline.module.css';
@@ -43,11 +44,11 @@ export function EpisodeDetail({ episode: e, apps, memories, rank, now, onMemory,
           </div>
           <div className={s.detMain}>
             <div className={s.detT} data-selectable="">
-              {unhidden(e.title)}
+              {unmasked(unhidden(e.title))}
             </div>
             {e.description && (
               <div className={s.detS} data-selectable="">
-                {unhidden(e.description)}
+                {unmasked(unhidden(e.description))}
               </div>
             )}
             <div className={s.detApps}>
@@ -66,7 +67,7 @@ export function EpisodeDetail({ episode: e, apps, memories, rank, now, onMemory,
             </div>
             {memories.length ? (
               memories.map((m) => (
-                <Row key={m.id} height="compact" title={m.text} tip={t('episode.viewMemory')} onClick={() => onMemory(m.id)} />
+                <Row key={m.id} height="compact" title={unmasked(m.text)} tip={t('episode.viewMemory')} onClick={() => onMemory(m.id)} />
               ))
             ) : (
               <span className={s.cap}>{t('episode.noMemories')}</span>

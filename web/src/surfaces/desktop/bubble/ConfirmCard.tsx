@@ -6,6 +6,7 @@ import { Btn } from '../../../ui/Btn';
 import { CloseKey, PopWin } from '../../../ui/game';
 import { useCountdown } from '../../../ui/useCountdown';
 import styles from './ConfirmCard.module.css';
+import { unmasked } from '../../../i18n/unmask';
 
 export interface ConfirmCardProps {
   card: ApprovalStackItem;
@@ -44,7 +45,7 @@ export function ConfirmCard({ card, more, tail = null, act, note = null }: Confi
       aria-label={t('confirm.label', { title: v.title })}
     >
       <PopWin
-        title={more > 0 ? `${v.title} │ ${t('confirm.more', { count: more })}` : v.title}
+        title={more > 0 ? `${unmasked(v.title)} │ ${t('confirm.more', { count: more })}` : unmasked(v.title)}
         aside={secondsLeft != null && <span role="timer" data-urgent={isUrgent(secondsLeft) || undefined}>{t('confirm.secondsLeft', { s: secondsLeft })}</span>}
         close={
           <span data-region="">

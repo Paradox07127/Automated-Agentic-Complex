@@ -7,6 +7,7 @@ import { DAY } from '../../domain/units';
 import { Btn, Fold, KV, Menu, Pill, TextArea, useGameClip } from '../../ui';
 import { useDevMode } from '../../shell/devMode';
 import { useEvidence, type Evidence } from './data';
+import { unmasked } from '../../i18n/unmask';
 import { byText, catName, catOf, CATS, factText, howText, isDormant, recentText, SRC, stamp, sum, useSpark, ymd } from './model';
 import { Block, DetailHead, Lnk, Quote, SrcMark } from './parts';
 import { useVersions } from './useFacts';
@@ -313,7 +314,7 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
                         )
                       }
                     >
-                      {v.text}
+                      {unmasked(v.text)}
                     </Line>
                   ))}
                 </Lines>

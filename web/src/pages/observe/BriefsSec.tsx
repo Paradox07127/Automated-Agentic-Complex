@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import i18next from '../../i18n';
+import { unmasked } from '../../i18n/unmask';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, Fold, Region, Row, Sheet, Skel, timeText } from '../../ui';
 import { briefError, useBrief, useBriefs, type Brief, type BriefStatus } from './useBriefs';
@@ -85,7 +86,7 @@ function BriefBody({ b }: { b: BriefStatus }) {
           {details.map((x, i) => (
             <li key={i} className={s.item}>
               <span className={s.text} data-selectable="">
-                {x.detail}
+                {unmasked(x.detail)}
               </span>
               <Evidence refs={x.evidence} />
             </li>
@@ -97,10 +98,10 @@ function BriefBody({ b }: { b: BriefStatus }) {
           {problems.map((x, i) => (
             <li key={i} className={s.item}>
               <span className={s.text} data-selectable="">
-                {x.problem}
+                {unmasked(x.problem)}
               </span>
               <span className={s.sub} data-selectable="">
-                {t('briefs.fix', { text: x.optimization })}
+                {t('briefs.fix', { text: unmasked(x.optimization) })}
               </span>
               <Evidence refs={x.evidence} />
             </li>
@@ -112,10 +113,10 @@ function BriefBody({ b }: { b: BriefStatus }) {
           {steps.map((x, i) => (
             <li key={i} className={s.item}>
               <span className={s.text} data-selectable="">
-                {x.action}
+                {unmasked(x.action)}
               </span>
               <span className={s.sub} data-selectable="">
-                {t('briefs.why', { text: x.reason })}
+                {t('briefs.why', { text: unmasked(x.reason) })}
               </span>
               <Evidence refs={x.evidence} />
             </li>
@@ -127,7 +128,7 @@ function BriefBody({ b }: { b: BriefStatus }) {
           {unknowns.map((x, i) => (
             <li key={i} className={s.item}>
               <span className={s.text} data-selectable="">
-                {x}
+                {unmasked(x)}
               </span>
             </li>
           ))}

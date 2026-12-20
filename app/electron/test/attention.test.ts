@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { test } from 'node:test';
 import { type AttentionSample, attentionPayload, type BlacklistRules, browserAsks, browserState, CaptureTracker,
   coarseBeat, composeSample, decodeAttention, EMPTY_BLACKLIST, isBrowser, hides, type InputActivity, parseBlacklist,
   redactText, Reflex, appKitY, helperY } from '../src/common/attention.ts';
 
 const OWN = [4000];
+/** The cases agentd's brain/egress.py redact runs too. */
+const REDACTION_CASES = resolve(import.meta.dirname, '../../../protocol/C10-shared-files/fixtures/redaction-cases.json');
 
 /** `attention.sample`'s result as examples/ok-attention.ndjson has it: Safari in front, TextEdit under the mouse. */
 function reply(over: Record<string, unknown> = {}): Record<string, unknown> {
@@ -62,7 +66,7 @@ test('privacy: the AX title goes through the same rules: incognito, title patter
   }
   assert.deepEqual(payload(sample(withAxTitle('Payroll 2026', 'notes.txt')), rules({ title_patterns: ['Payroll'] })).front, { app: '<hidden>' });
   const mail = sample(withAxTitle('From a.b@example.com', 'Inbox'));
-  assert.equal((payload(mail).front as Record<string, unknown>).title, 'From [邮箱已遮蔽]');
+  assert.equal((payload(mail).front as Record<string, unknown>).title, 'From [已遮蔽:邮箱]');
   assert.equal([...((payload(sample(withAxTitle('𝄞'.repeat(300)))).front as Record<string, unknown>).title as string)].length, 256);
   assert.equal('title' in (payload(sample({ ...withAxTitle('AX'), secure_input: true })).front as Record<string, unknown>), false);
 });
@@ -174,23 +178,25 @@ test('payload: secure input leaves the title key out', () => {
 
 test('payload: the title is redacted while redact_sensitive is on, and sent as read when off', () => {
   const s = sample(textEdit({ front: { pid: 702, name: 'Mail', app_id: 'com.apple.mail', window: { window_id: 5, pid: 702, bounds: { x: 0, y: 0, width: 1, height: 1 }, title: 'From a.b@example.com' } } }));
-  assert.equal((payload(s).front as Record<string, unknown>).title, 'From [邮箱已遮蔽]');
+  assert.equal((payload(s).front as Record<string, unknown>).title, 'From [已遮蔽:邮箱]');
   assert.equal((payload(s, rules({}), false).front as Record<string, unknown>).title, 'From a.b@example.com');
 });
 
 test('redactText: credentials, secret values, API keys, emails and phones; the same words in prose and dates stay', () => {
   for (const [given, sent] of [
-    ['header Bearer abc.def-123 sent', 'header [凭据已遮蔽] sent'], ['basic dXNlcjpwYXNz', '[凭据已遮蔽]'],
+    ['header Bearer abc.def-123 sent', 'header [已遮蔽:密钥] sent'], ['basic dXNlcjpwYXNz', '[已遮蔽:密钥]'],
     ['Explain basic arithmetic to me', 'Explain basic arithmetic to me'], ['Basic concepts first', 'Basic concepts first'],
     ['the bearer bonds were sold', 'the bearer bonds were sold'],
-    ['client_secret=s3cr3tvalue', 'client_secret=[已遮蔽]'], ['passwd=hunter2', 'passwd=[已遮蔽]'],
+    ['client_secret=s3cr3tvalue', 'client_secret=[已遮蔽:密钥]'], ['passwd=hunter2', 'passwd=[已遮蔽:密钥]'],
     // Quoted through the end of an unterminated quote.
-    ['{"api_key": "abc\\"def"}', '{"api_key": [已遮蔽]}'], ["password='open", 'password=[已遮蔽]'],
-    ['token=abc123, next', 'token=[已遮蔽], next'], ['SECRET: hunter2', 'SECRET: [已遮蔽]'],
-    ['use sk-abcdefgh1234 now', 'use [密钥已遮蔽] now'], ['ghp_ABCDEFGH12345678', '[密钥已遮蔽]'], ['xsk-abcdefgh1234', 'xsk-abcdefgh1234'],
-    ['mail me: x.y@mail.example.org', 'mail me: [邮箱已遮蔽]'], ['call +1 (415) 555-0100 today', 'call [电话已遮蔽] today'],
+    ['{"api_key": "abc\\"def"}', '{"api_key": [已遮蔽:密钥]}'], ["password='open", 'password=[已遮蔽:密钥]'],
+    ['token=abc123, next', 'token=[已遮蔽:密钥], next'], ['SECRET: hunter2', 'SECRET: [已遮蔽:密钥]'],
+    ['use sk-abcdefgh1234 now', 'use [已遮蔽:密钥] now'], ['ghp_ABCDEFGH12345678', '[已遮蔽:密钥]'], ['xsk-abcdefgh1234', 'xsk-abcdefgh1234'],
+    ['mail me: x.y@mail.example.org', 'mail me: [已遮蔽:邮箱]'], ['call +1 (415) 555-0100 today', 'call [已遮蔽:电话] today'],
     ['2026-11-20T10:00 report', '2026-11-20T10:00 report'], ['No secrets here', 'No secrets here'],
   ]) assert.equal(redactText(given!), sent, given);
+  for (const { name, text, redacted } of (JSON.parse(readFileSync(REDACTION_CASES, 'utf8')) as {
+    cases: { name: string; text: string; redacted: string }[] }).cases) assert.equal(redactText(text), redacted, `shared: ${name}`);
   // An Authorization header value whatever its shape.
   for (const [given, secret] of [['Authorization: Bearer abcdefgh', 'abcdefgh'], ['Authorization: Basic dXNlcjpwYXNz', 'dXNlcjpwYXNz'],
     ['Authorization: Basic concepts', 'concepts']]) assert.ok(!redactText(given!).includes(secret!), given);

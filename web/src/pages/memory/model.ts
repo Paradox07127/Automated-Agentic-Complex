@@ -2,6 +2,7 @@ import { localMidnight, type Fact, type FactKind, type MemorySource, type WireFa
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { DAY } from '../../domain/units';
 import i18next from '../../i18n';
+import { unmasked } from '../../i18n/unmask';
 import type { PluginState } from '../../shell/plugins';
 import { offReason, switchRoute, type Blocked } from '../../shell/switches';
 
@@ -58,8 +59,10 @@ export const ADD_CATS: Array<{ kind: FactKind; cat: Cat }> = [
 ];
 
 /** The line a fact shows: name and birthday carry their label, everything else is the text itself. */
-export const factText = (f: Pick<Fact, 'kind' | 'text'>) =>
-  f.kind === 'name' ? i18next.t('memory:fact.name', { text: f.text }) : f.kind === 'birthday' ? i18next.t('memory:fact.birthday', { text: f.text }) : f.text;
+export const factText = (f: Pick<Fact, 'kind' | 'text'>) => {
+  const text = unmasked(f.text);
+  return f.kind === 'name' ? i18next.t('memory:fact.name', { text }) : f.kind === 'birthday' ? i18next.t('memory:fact.birthday', { text }) : text;
+};
 
 export const isCandidate = (f: Fact) => f.state === 'candidate';
 

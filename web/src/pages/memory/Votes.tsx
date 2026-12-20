@@ -5,6 +5,7 @@ import { toast } from '../../shell/toast';
 import { Btn, pageKeysOff } from '../../ui';
 import { MailNote, MailRow } from '../../ui/game';
 import { useEvidence } from './data';
+import { unmasked } from '../../i18n/unmask';
 import { catLabel, catOf, stamp } from './model';
 import styles from './Votes.module.css';
 
@@ -224,7 +225,7 @@ function Ask({ fact: f, i, now, held, selected, onSelect }: AskProps) {
     <div className={styles.ask} data-ask={f.id} data-leaving={held?.phase === 'leave' || undefined} style={{ '--i': i } as CSSProperties}>
       <MailRow
         kind={t(`votes.kind.${catOf(f)}`)}
-        title={f.text}
+        title={unmasked(f.text)}
         sub={held ? t(`votes.result.${held.how}`) : from}
         isNew={isNew(f, now)}
         newLabel={t('tag.new')}
@@ -253,7 +254,7 @@ function AskMail({ fact: f, now, text, field, onText }: { fact: Fact; now: numbe
         : t('votes.saw', { title: ev.title ?? t('source.obsFallback'), when: ev.when });
   return (
     <MailNote
-      title={f.text}
+      title={unmasked(f.text)}
       kind={catLabel(f)}
       time={<span className="num">{stamp(f.recorded_at, now)}</span>}
       lead={t(`votes.lead.${catOf(f)}`)}

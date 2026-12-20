@@ -628,66 +628,43 @@ test('two requests at once with the same picked handle: only the first reaches a
   }
 });
 
-test('trusted main surface skips decisionGate for approvals and interactions; stack still gates against agentd', async () => {
+test('a decision agentd answers 428 confirm_required asks natively, then goes again confirmed; declined, nothing more goes out', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'decisions-'));
   try {
-    const id = 'ab12', job = 'c'.repeat(32), sent: string[] = [], asked: string[] = [];
-    let yes = false;
-    const approval = (o: Record<string, unknown>) => ({ request_id: id, generation: 4, tool_name: 'Bash', tool_summary: 'rm -rf build',
-      kind: 'tool', dangerous: false, options: ['allow', 'deny'], status: 'pending', ...o });
-    let approvals: unknown[] = [];
-    const interactions = [{ request_id: job, kind: 'approval', state: 'pending', revision: 2,
-      data: { questions: [{ id: 'decision', question: '是否允许这一次操作？', options: [{ label: '允许' }, { label: '拒绝' }] }],
-        preview_text: 'rm -rf out', dangerous: true } }];
-    const reply = (method: string, path: string) => {
-      sent.push(`${method} ${path}`);
-      return { status: 200, body: path === '/approvals' ? { approvals } : path === '/agent/interactions' ? { requests: interactions } : { ok: true } };
-    };
+    const id = 'ab12', sent: Record<string, string>[] = [], asked: string[] = [];
+    let yes = false, ask: Record<string, unknown> = { kind: 'dangerous', summary: 'rm -rf build' };
     const agentd = {
-      request: async (method: string, path: string) => {
-        const r = reply(method, path);
-        return { status: r.status, body: Buffer.from(JSON.stringify(r.body)) };
+      request: async (_method: string, _path: string, _body: unknown, extra: Record<string, string>) => {
+        sent.push(extra);
+        const gated = extra['X-Surface'] !== 'main' && extra['X-Native-Confirmed'] !== '1';
+        const body = gated ? { error: 'confirm_required', confirm: ask } : { ok: true };
+        return { status: gated ? 428 : 200, body: Buffer.from(JSON.stringify(body)) };
       },
-      json: async (method: string, path: string) => reply(method, path),
     } as unknown as OpsContext['agentd'];
-
-    const mainOps = registry({ ...context(dir), surface: 'main', agentd, confirm: async (text) => { asked.push(text); return yes; } });
-    const mainPost = async (path: string, body: unknown) =>
-      ((await handle('main', page0, { op: 'agentd.request', args: ['POST', path, body] }, mainOps, new PageSession(() => {}))) as
-        { ok: true; value: { status: number; error?: { code: string } } }).value;
-    approvals = [approval({ dangerous: true })];
-    assert.equal((await mainPost(`/approvals/${id}/decision`, { decision: 'allow', generation: 4 })).status, 200);
-    assert.equal((await mainPost(`/agent/interactions/${job}/answer`, { expected_version: 2, answers: { decision: ['允许'] } })).status, 200);
-    assert.deepEqual(asked, [], 'trusted main surface opens no blocking native modal');
-    assert.deepEqual(sent, [`POST /approvals/${id}/decision`, `POST /agent/interactions/${job}/answer`]);
+    const post = async (surface: 'main' | 'stack') => {
+      const ops = registry({ ...context(dir), surface, agentd, confirm: async (text) => { asked.push(text); return yes; } });
+      return ((await handle(surface, page0, { op: 'agentd.request', args: ['POST', `/approvals/${id}/decision`, { decision: 'allow', generation: 4 }] },
+        ops, new PageSession(() => {}))) as { ok: true; value: { status: number; error?: { code: string } } }).value;
+    };
+    assert.equal((await post('main')).status, 200);
+    assert.deepEqual([sent, asked], [[{ 'X-Surface': 'main' }], []], 'the main window asks nothing');
 
     sent.length = 0;
-    const stackAsked: string[] = [];
-    const stackOps = registry({ ...context(dir), surface: 'stack', agentd, confirm: async (text) => { stackAsked.push(text); return yes; } });
-    const post = async (path: string, body: unknown) =>
-      ((await handle('stack', page0, { op: 'agentd.request', args: ['POST', path, body] }, stackOps, new PageSession(() => {}))) as
-        { ok: true; value: { status: number; error?: { code: string } } }).value;
-    yes = false;
-    approvals = [approval({ dangerous: true })];
-    assert.equal((await post(`/approvals/${id}/decision`, { decision: 'allow', generation: 4 })).error?.code, 'declined', 'stack');
-    assert.ok(stackAsked[0]!.includes('rm -rf build'));
-    assert.deepEqual(sent, ['GET /approvals'], 'no decision reaches agentd');
-    assert.equal((await post(`/approvals/${id}/decision`, { decision: 'deny', generation: 4 })).status, 200, 'a deny needs no gesture');
-    assert.equal(stackAsked.length, 1);
-    approvals = [approval({ kind: 'dispatch', dispatch: { mode: 'read_only', prompt: '修好测试' } })];
-    assert.equal((await post(`/approvals/${id}/decision`, { decision: 'allow', generation: 4, mode: 'workspace_write' })).error?.code,
-      'declined', 'a dispatch let write its workspace');
-    assert.equal((await post(`/agent/interactions/${job}/answer`, { expected_version: 2, answers: { decision: ['允许'] } })).error?.code,
-      'declined', 'a dangerous exact-call approval');
-    assert.equal(stackAsked.length, 3);
-    assert.equal((await post(`/agent/interactions/${job}/answer`, { expected_version: 2, answers: { decision: ['拒绝'] } })).status, 200);
-    approvals = [];
-    assert.equal((await post(`/approvals/${id}/decision`, { decision: 'allow', generation: 4 })).error?.code, 'stale', 'no live approval');
+    assert.equal((await post('stack')).error?.code, 'declined');
+    assert.ok(asked[0]!.includes('rm -rf build'));
+    assert.deepEqual(sent, [{ 'X-Surface': 'stack' }], 'declined, the decision goes out once and agentd keeps it waiting');
+
+    sent.length = 0;
     yes = true;
-    approvals = [approval({ dangerous: true })];
-    assert.equal((await post(`/approvals/${id}/decision`, { decision: 'allow', generation: 4 })).status, 200);
-    assert.deepEqual(sent.filter((s) => s.startsWith('POST')), [`POST /approvals/${id}/decision`, `POST /agent/interactions/${job}/answer`,
-      `POST /approvals/${id}/decision`]);
+    ask = { kind: 'workspace_write', summary: '修好测试' };
+    assert.equal((await post('stack')).status, 200);
+    assert.ok(asked[1]!.includes('修好测试'));
+    assert.deepEqual(sent, [{ 'X-Surface': 'stack' }, { 'X-Surface': 'stack', 'X-Native-Confirmed': '1' }]);
+
+    sent.length = 0;
+    ask = { kind: 'unknown', summary: '' };
+    assert.equal((await post('stack')).status, 428, 'a confirmation the shell cannot word is no question');
+    assert.equal(asked.length, 2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

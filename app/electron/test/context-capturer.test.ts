@@ -341,9 +341,9 @@ test('ocr request: the helper recognizes the window and the text is posted redac
     lines: [{ text: 'mail a@b.com', bounds: { x: 0, y: 0, width: 1, height: 0.5 } }] }) } });
   await s.request('ocr');
   const [body] = textPosts(s.posts);
-  assert.equal(body?.text, 'mail [邮箱已遮蔽]');
+  assert.equal(body?.text, 'mail [已遮蔽:邮箱]');
   assert.equal(body?.snapshot_id, 'ocr-snap');
-  assert.deepEqual(body?.nodes, [{ id: 0, parent: -1, role: 'OCRText', value: 'mail [邮箱已遮蔽]', bounds: [0, 0.5, 1, 0.5] }]);
+  assert.deepEqual(body?.nodes, [{ id: 0, parent: -1, role: 'OCRText', value: 'mail [已遮蔽:邮箱]', bounds: [0, 0.5, 1, 0.5] }]);
   assert.ok(!JSON.stringify(textPosts(s.posts)).includes('a@b.com'));
 });
 

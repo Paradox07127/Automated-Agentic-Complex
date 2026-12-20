@@ -214,8 +214,8 @@ test('with computer use on, observe and act go through at once: no grant is aske
     const r = await h.ask('desktop_observe', { ...TARGET, include_text: true, include_image: true });
     assert.equal(r.result?.snapshot_id, 'o-t-1');
     assert.deepEqual(h.sent('control.observe')[0][1], { pid: 702, window_id: 640, lifetime_ms: 60_000, include_text: true, include_image: true });
-    assert.equal(r.result?.tree, 'e0 window notes.txt\n\te1 text field To = write to [邮箱已遮蔽]');
-    assert.equal(r.result?.selected_text, '[邮箱已遮蔽]');
+    assert.equal(r.result?.tree, 'e0 window notes.txt\n\te1 text field To = write to [已遮蔽:邮箱]');
+    assert.equal(r.result?.selected_text, '[已遮蔽:邮箱]');
     assert.deepEqual(r.result?.image, { mime_type: 'image/png', data: 'iVBORw0=' });
     assert.equal(r.result?.expires_in_s, 60);
     assert.deepEqual(r.result?.target, { bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, process_generation: 1000,

@@ -13,6 +13,7 @@ import threading
 import time
 from urllib.parse import parse_qs, urlparse
 
+from api import confirm_gate
 from api.character import CharacterMixin
 from api.context import IMAGE_FIELDS, ContextInputMixin
 from api.diag import DiagMixin
@@ -336,6 +337,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                 return
             if path not in ("/integrations/hooks/disconnect", "/context/privacy/sync"):
                 self.server.sync_privacy()
+            if confirm_gate.refused(self, path):
+                return
         if route.owner != SERVER and import_module(route.owner).route(self, self.command, path):
             return
         if route.owner != SERVER:  # the owner's route() declined a path the registry matched

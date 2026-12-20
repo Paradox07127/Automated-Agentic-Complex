@@ -148,7 +148,7 @@ export interface SystemUsage {
 
 /** `app.look()`: agentd took the 看一下 request; the screenshot follows natively. */
 interface LookReply {
-  requestId: string;
+  request_id: string;
 }
 
 /** What the user decided on a desktop stack card, with the concurrency fields the agentd request needs. */

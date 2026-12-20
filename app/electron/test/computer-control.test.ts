@@ -87,7 +87,7 @@ test('observedTree: the tree redacted but whole, selected text only when asked a
   const tree = Array.from({ length: 40 }, (_, i) => `\t${i + 1} row ${'x'.repeat(20)}`).join('\n') + '\n41 mail a@b.com';
   const r = { tree, mode: 'diff', lines: 41, truncated: true, focused: '41', selected_text: 'y'.repeat(600), pointer: '2' };
   const seen = observedTree(r, true);
-  assert.equal(seen.tree, tree.replace('a@b.com', '[邮箱已遮蔽]'));
+  assert.equal(seen.tree, tree.replace('a@b.com', '[已遮蔽:邮箱]'));
   assert.deepEqual({ ...seen, tree: null, selected_text: [...(seen.selected_text as string)].length },
     { tree: null, mode: 'diff', lines: 41, truncated: true, focused: '41', selected_text: 512, pointer: '2' });
   assert.equal(observedTree(r, false).selected_text, null);

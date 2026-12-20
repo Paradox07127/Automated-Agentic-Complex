@@ -6,8 +6,6 @@ import { failureReason } from '../src/common/agentd.ts';
 import enAppMain from '../../../protocol/i18n/en/appMain.json' with { type: 'json' };
 import { i18n, setCharacterGender, tKey } from '../src/common/i18n.ts';
 import type { MenuItem } from '../src/main/menus/items.ts';
-import { PageSession, type StreamEvent } from '../src/common/page.ts';
-import { unmaskedDeep } from '../src/common/masks.ts';
 import { systemLanguage, UI_LANGUAGES, uiLanguage } from '../../../protocol/i18n/language.mts';
 
 const deepTitles = (menu: MenuItem[]): string[] =>
@@ -58,21 +56,4 @@ test('a failure code reads in the display language, every code of the table in e
       }
     }
   }
-});
-
-test('redaction markers in agentd replies and pushed events read in the display language; zh-Hans keeps the data', async (t) => {
-  t.after(() => i18n.changeLanguage('zh-Hans'));
-  const body = { reply: '号码是 [已遮蔽:电话]，邮箱 [已遮蔽:邮箱]', rows: [{ text: 'token=[凭据已遮蔽]' }], n: 3 };
-  assert.deepEqual(unmaskedDeep(body), body);
-  const pushed: (StreamEvent | null)[] = [];
-  const page = new PageSession((_id, _stream, _kind, payload) => pushed.push(payload));
-  let emit: (e: StreamEvent) => void = () => {};
-  page.subscribe(0, 'feed', 1, { subscribe: (onEvent) => ((emit = onEvent), () => {}) });
-  await i18n.changeLanguage('en');
-  assert.deepEqual(unmaskedDeep(body), { reply: '号码是 [hidden: phone]，邮箱 [hidden: email]', rows: [{ text: 'token=[hidden: credential]' }], n: 3 });
-  // agentd's JSON escapes non-ASCII text; the event is read as JSON, not as its raw text.
-  emit({ event: 'line', id: '7', data: JSON.stringify({ text: '[已遮蔽:密钥]' }).replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`) });
-  assert.deepEqual(JSON.parse(pushed[0]!.data), { text: '[hidden: key]' });
-  await i18n.changeLanguage('ja');
-  assert.equal((unmaskedDeep('[已遮蔽:银行卡]') as string), '[非表示:カード番号]');
 });

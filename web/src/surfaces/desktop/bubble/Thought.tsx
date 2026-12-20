@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
+import { unmasked } from '../../../i18n/unmask';
 import { getBridge, type SayResult } from '../../../bridge';
 import { Btn } from '../../../ui/Btn';
 import type { PresenceThought } from '../tags/presence';
@@ -42,7 +43,7 @@ export function Thought({ thought: shown }: { thought: PresenceThought }) {
   return (
     <div className={styles.main} data-kind="thought">
       <div className={styles.row}>
-        <p className={styles.text}>{shown.text}</p>
+        <p className={styles.text}>{unmasked(shown.text)}</p>
       </div>
       {offered && (
         <div className={styles.btns}>

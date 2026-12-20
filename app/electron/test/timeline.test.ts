@@ -74,6 +74,6 @@ test('filter: redact masks the text, the value, the tree and the window title', 
     target: { ...record().target!, value: 'token=abc123' } });
   const out = filterRecord(r, open(), NO_RULES, [], { ...ALL, redact: true })!;
   assert.deepEqual([out.text, out.window_title, out.tree!.text, out.target!.value],
-    ['mail me at [邮箱已遮蔽]', 'Inbox mail me at [邮箱已遮蔽]', 'row "mail me at [邮箱已遮蔽]"', 'token=[已遮蔽]']);
+    ['mail me at [已遮蔽:邮箱]', 'Inbox mail me at [已遮蔽:邮箱]', 'row "mail me at [已遮蔽:邮箱]"', 'token=[已遮蔽:密钥]']);
   assert.deepEqual(filterRecord(r, open(), NO_RULES, [], ALL), r);
 });

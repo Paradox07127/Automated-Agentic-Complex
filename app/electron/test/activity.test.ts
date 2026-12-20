@@ -119,7 +119,7 @@ test('filter: sense_input_counts off drops the counts', () => {
 test('filter: redact_sensitive redacts the window, label and value', () => {
   const e = event({ window: 'mail a@b.com', label: 'token=abcdef', value: 'call 13800138000' });
   const out = filterEvent(e, open(e), NO_RULES, [], { ...ALL, redact: true })!;
-  assert.deepEqual([out.window, out.label, out.value], ['mail [邮箱已遮蔽]', 'token=[已遮蔽]', 'call [电话已遮蔽]']);
+  assert.deepEqual([out.window, out.label, out.value], ['mail [已遮蔽:邮箱]', 'token=[已遮蔽:密钥]', 'call [已遮蔽:电话]']);
   const kept = filterEvent(e, open(e), NO_RULES, [], ALL)!;
   assert.equal(kept.window, 'mail a@b.com');
 });

@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
+import { unmasked } from '../../i18n/unmask';
 import { MessageCode } from './MessageCode';
 import { LinkCard, MessageImage, MessageLink, webUrl } from './LinkConfirm';
 import styles from './Message.module.css';
@@ -239,14 +240,14 @@ function blocks(text: string, live: boolean, copy: boolean) {
 
 /** A reply's blocks; while it streams, one inline run, so an open fence stays text. Without `live` there are no copy buttons and links and images stay words. */
 export function messageBlocks(text: string, streaming?: boolean, live = true) {
-  text = text.replace(/\r\n?/g, '\n');
+  text = unmasked(text.replace(/\r\n?/g, '\n'));
   if (streaming) return streamed(text, live);
   return blocks(text, live, true);
 }
 
 /** Structured text and code; raw HTML stays text, and only http(s) addresses become links. */
 export function MessageText({ text, streaming }: { text: string; streaming?: boolean }) {
-  const norm = text.replace(/\r\n?/g, '\n');
+  const norm = unmasked(text.replace(/\r\n?/g, '\n'));
   // While it streams only the arriving part is drawn anew; the settled paragraphs keep their blocks until the cut moves.
   const cut = streaming ? settledAt(norm) : -1;
   const head = cut < 0 ? null : norm.slice(0, cut);

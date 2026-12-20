@@ -32,6 +32,13 @@ class RecordingClient:
 
 
 class RedactTest(unittest.TestCase):
+    def test_the_shared_redaction_cases_the_shells_redactText_runs_too(self):
+        from brain.egress import redact
+        fixture = Path(__file__).resolve().parents[3] / "protocol/C10-shared-files/fixtures/redaction-cases.json"
+        for case in json.loads(fixture.read_text(encoding="utf-8"))["cases"]:
+            with self.subTest(case["name"]):
+                self.assertEqual(redact(case["text"])[0], case["redacted"])
+
     def test_json_redaction_preserves_escapes_and_is_idempotent(self):
         from brain.egress import redact
         value = {'tool_response': 'before\nalice@example.com\tBearer secret-value\nEND',

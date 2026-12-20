@@ -214,9 +214,9 @@ function basicCredential(value: string): boolean {
 
 /** Outside an Authorization header a scheme word counts only before a credential-shaped value, so prose keeps it. */
 function credential(match: string, auth: string | undefined, scheme: string, value: string): string {
-  if (auth !== undefined) return `${auth}[凭据已遮蔽]`;
+  if (auth !== undefined) return `${auth}[已遮蔽:密钥]`;
   const shaped = scheme.toLowerCase() === 'basic' ? basicCredential(value) : BEARER_VALUE.test(value);
-  return shaped ? '[凭据已遮蔽]' : match;
+  return shaped ? '[已遮蔽:密钥]' : match;
 }
 
 const REDACTIONS: { markers: string[]; expression: RegExp; replacement: string | typeof credential }[] = [
@@ -224,13 +224,13 @@ const REDACTIONS: { markers: string[]; expression: RegExp; replacement: string |
     expression: new RegExp(String.raw`((?<!${W})["']?authorization["']?\s*[:=]\s*)?(?<!${W})(bearer|basic)\s+([^\s,;"'<>]+)`, 'giu'),
     replacement: credential },
   // A capture may end inside a quoted value or its final escape: redact through the end of the input then.
-  { markers: SECRET_MARKERS, expression: new RegExp(String.raw`${SECRET_KEY}(?:"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)|'(?:\\[\s\S]|[^'\\])*(?:'|\\?$))`, 'giu'), replacement: '$1[已遮蔽]' },
-  { markers: SECRET_MARKERS, expression: new RegExp(String.raw`${SECRET_KEY}[^\s,;"'}]+`, 'giu'), replacement: '$1[已遮蔽]' },
-  { markers: ['sk-', 'gh'], expression: new RegExp(String.raw`(?<!${W})(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9_]{8,})`, 'gu'), replacement: '[密钥已遮蔽]' },
-  { markers: ['@'], expression: /[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}/gu, replacement: '[邮箱已遮蔽]' },
+  { markers: SECRET_MARKERS, expression: new RegExp(String.raw`${SECRET_KEY}(?:"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)|'(?:\\[\s\S]|[^'\\])*(?:'|\\?$))`, 'giu'), replacement: '$1[已遮蔽:密钥]' },
+  { markers: SECRET_MARKERS, expression: new RegExp(String.raw`${SECRET_KEY}[^\s,;"'}]+`, 'giu'), replacement: '$1[已遮蔽:密钥]' },
+  { markers: ['sk-', 'gh'], expression: new RegExp(String.raw`(?<!${W})(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9_]{8,})`, 'gu'), replacement: '[已遮蔽:密钥]' },
+  { markers: ['@'], expression: /[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}/gu, replacement: '[已遮蔽:邮箱]' },
   { markers: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
     expression: new RegExp(String.raw`(?<!${W})(?!${D}{4}-${D}{2}-${D}{2}(?:(?!${W})|T))\+?(?:${D}[ ()-]*){9,14}${D}(?!${W})`, 'gu'),
-    replacement: '[电话已遮蔽]' },
+    replacement: '[已遮蔽:电话]' },
 ];
 
 /** A rule runs only when its literal marker is in the text. */

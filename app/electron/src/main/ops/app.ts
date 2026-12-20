@@ -59,7 +59,7 @@ export function appOps(ctx: OpsContext): Ops {
       if (!ctx.look) throw new BridgeFailure('offline', i18n.t('appMain:app.lookUnavailable'));
       const r = await ctx.look();
       switch (r.kind) {
-        case 'requested': return { requestId: r.requestId };
+        case 'requested': return { request_id: r.requestId };
         case 'blocked': throw new BridgeFailure('blocked', r.reason);
         case 'rejected': throw new BridgeFailure('failed', `POST /look status ${r.status} ${r.error}`);
         default: throw new BridgeFailure('offline', '');

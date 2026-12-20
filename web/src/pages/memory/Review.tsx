@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import i18next, { intlLocale } from '../../i18n';
+import { unmasked } from '../../i18n/unmask';
 import { keyText } from '../../bridge/platformText';
 import { get, seg } from '../../bridge/agentd';
 import { Btn, Empty, ErrBar, InfoTip, KV, Pill, SearchField, Skel, Spinner } from '../../ui';
@@ -324,7 +325,7 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
         image.data && <img className={detail.image} src={image.data} alt={t('review.imageAlt')} />
       ) : event ? (
         <>
-          {event.summary && <Text>{event.summary}</Text>}
+          {event.summary && <Text>{unmasked(event.summary)}</Text>}
           <Block title={t('review.evidence')}>
             {evidence.length === 0 && <Note>{t('review.noEvidence')}</Note>}
             {evidence.map((entry, index) => (

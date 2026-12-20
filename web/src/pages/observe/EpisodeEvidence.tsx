@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get, seg } from '../../bridge/agentd';
 import i18next from '../../i18n';
+import { unmasked } from '../../i18n/unmask';
 import { formatMs } from '../../domain';
 import { RawFold } from '../../features/trace';
 import { ErrBar, KV, Pill, Sheet, Skel } from '../../ui';
@@ -131,7 +132,7 @@ export function EpisodeEvidence({ id, onClose }: { id: string | null; onClose: (
                   <span className={`${s.cap} num`}>{l.n}</span>
                   <Pill tone="neutral">{Object.hasOwn(TAG, l.tag) ? t(TAG[l.tag as keyof typeof TAG]) : t('evidence.tagOther')}</Pill>
                   <span className={s.evText} data-selectable="">
-                    {l.shown.text}
+                    {unmasked(l.shown.text)}
                   </span>
                 </li>
               ))}
