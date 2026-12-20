@@ -16,10 +16,10 @@ from observation.spatial import Spatial  # noqa: E402
 class PresetTest(unittest.TestCase):
     def test_quiet_blocks_background_speech_but_not_p0_and_active_keeps_hard_gates(self):
         noon = datetime.datetime(2026, 10, 21, 14)
-        quiet = Gate(enabled=True, interaction_preset="quiet")
+        quiet = Gate(enabled=True, interaction=PRESETS["quiet"])
         self.assertEqual(quiet.admit("comment", "P2", noon), (False, "disabled"))
         self.assertEqual(quiet.admit("approval", "P0", noon), (True, None))
-        active = Gate(enabled=True, interaction_preset="active")
+        active = Gate(enabled=True, interaction=PRESETS["active"])
         active.set_companion(True)
         self.assertEqual(active.bar("comment"), .3)
         for flag, reason in (("meeting", "meeting"), ("user_speaking", "user_speaking"), ("fullscreen", "fullscreen")):
@@ -38,7 +38,7 @@ class PresetTest(unittest.TestCase):
                              "window_id": 1}
                 registry = Registry(epoch=7)
                 spatial = Spatial(lambda: dict(situation), registry.publish_event, lambda: 1, 7,
-                                  clock=lambda: now[0], interaction_preset=name, routine=Routine())
+                                  clock=lambda: now[0], interaction=PRESETS[name], routine=Routine())
                 spatial.begin()
                 spatial.poll()
                 self.assertEqual([b["type"] for b in spatial.running()], ["listen"])

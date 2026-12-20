@@ -248,7 +248,7 @@ class GsvApiRoutesTest(RouteCase):
         self.addCleanup(self.service.shutdown)
         self.server.speech = SpeechRelay(f"http://127.0.0.1:{self.service.server_port}", epoch=1, character="voice_b",
                                          language="zh", token="api-token",
-                                         engine=lambda relay: GsvApiEngine(relay, self.server.bindings.api_voice))
+                                         engine=lambda relay: GsvApiEngine(relay, lambda cid: self.server.bindings.interface(cid, "gsv_api")))
 
     def test_her_first_interface_voice_voices_the_on_screen_character_and_clearing_it_silences_her(self):
         self.server.rebuild_voice = lambda cid: None
@@ -257,7 +257,7 @@ class GsvApiRoutesTest(RouteCase):
         self.assertTrue(self.server.character_voice_enabled)
 
     def test_preview_speaks_her_saved_voice_under_the_tuning(self):
-        self.server.bindings.set_interface_voice("aster", gsv_api=api_helpers.VOICE)
+        self.server.bindings.set("aster", gsv_api=api_helpers.VOICE)
         status, reply = self.request("POST", "/voice/preview", {"character": "aster", "text": "早上好。",
                                                                 "tuning": {**EMPTY, "temperature": 0.7, "sample_steps": 16}})
         self.assertEqual(status, 200)
@@ -284,7 +284,7 @@ class OpenAiRoutesTest(RouteCase):
         self.addCleanup(self.service.shutdown)
         self.url = f"http://127.0.0.1:{self.service.server_port}"
         self.server.speech = SpeechRelay(self.url, epoch=1, character="voice_b", language="zh", token="openai-token",
-                                         engine=lambda relay: OpenAiSpeechEngine(relay, self.server.bindings.openai_voice))
+                                         engine=lambda relay: OpenAiSpeechEngine(relay, lambda cid: self.server.bindings.interface(cid, "openai_speech")))
 
     def test_a_voice_without_a_model_is_not_saved_and_says_why(self):
         for model in ("", "  "):

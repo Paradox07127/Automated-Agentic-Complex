@@ -100,13 +100,6 @@ def _clamp(value):
     return max(0.0, min(1.0, value))
 
 
-def energy_now(state, now):
-    """Her energy: her state's, else the one the clock pulls toward."""
-    if state is not None:
-        return state.snapshot()["energy"]
-    return energy_target(time.localtime(now).tm_hour)
-
-
 def sleep_cause(now, away_s, energy):
     """Why she sleeps now, absence or night, or None: the user away SLEEP_AFTER (SLEEP_AFTER_TIRED while energy is under
     TIRED), or a NIGHT_HOURS hour with the user away. away_s: seconds user_now has had the user away, None otherwise."""
@@ -161,10 +154,6 @@ class Routine:
                 needs["nod"] = _clamp(needs["nod"] + NOD_RATE * minutes) if typing else 0.0
                 self.share = self.share * keep + (1.0 - keep) * float(sitting)
             self._at = now if self._at is None else max(self._at, now)
-
-    def recent(self):
-        with self._lock:
-            return list(self._recent)
 
     def doing(self, now):
         """The name of the activity she does now, or None. Each call past its least time may end it (END_RATE); at its
@@ -345,7 +334,10 @@ class Routine:
             self.needs["social"] = _clamp(self.needs["social"] - SOCIAL.get(name, 0.0))
 
     def _energy(self, now):
-        return energy_now(self.state, now)
+        """Her energy: her state's, else the one the clock pulls toward."""
+        if self.state is not None:
+            return self.state.snapshot()["energy"]
+        return energy_target(time.localtime(now).tm_hour)
 
     def _value(self, now, need):
         """Under the lock, a need's value now: boredom, comfort, social, unrest, energy or tired."""

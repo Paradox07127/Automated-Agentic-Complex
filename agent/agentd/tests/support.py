@@ -9,12 +9,18 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character_library import SUFFIX, container  # noqa: E402
 
 UI = "ui-token"
+# A ProactiveLog that keeps nothing, for the thoughts, signals and proactive lines a test builds without a store.
+NO_LOG = SimpleNamespace(recent=lambda kind, count: [], thoughts_from=lambda prefix: [],
+                         said=lambda *_: None, ignore=lambda *_: None)
+NO_SESSIONS = lambda: {"sessions": [], "outcomes": []}  # noqa: E731  a Registry.snapshot() with nothing in it
+NO_SEMANTIC = SimpleNamespace(reply=lambda: None)  # a SemanticService whose reply language is the harness's
 # The development library: sources/<id>/ is each package's tree, packages/ the files built from them.
 DEV_LIBRARY = Path(__file__).resolve().parent / "fixtures" / "characters"
 

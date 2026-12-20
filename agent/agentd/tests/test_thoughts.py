@@ -9,7 +9,9 @@ from types import SimpleNamespace as NS
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from brain.egress import EgressPolicy  # noqa: E402
 from character.gate import Gate  # noqa: E402
+from support import NO_LOG  # noqa: E402
 from character.thoughts import DAILY_CAP, Thoughts  # noqa: E402
 
 LATER = 90.0  # seconds between the triggers of these tests
@@ -76,6 +78,7 @@ class ThoughtsTest(unittest.TestCase):
         self.t = Thoughts(self.gate, lambda event, data: self.published.append((event, data)), self.client,
                           scene=lambda: self.scene, context=self.context,
                           sessions=lambda: {"sessions": self.rows}, consent=lambda: self.allowed,
+                          egress=EgressPolicy(), log=NO_LOG,
                           clock=lambda: self.now, spawn=lambda f: f(), presence=lambda: self.presence)
 
     def context(self):
@@ -176,7 +179,7 @@ class ThoughtsTest(unittest.TestCase):
         self.t = Thoughts(self.gate, lambda event, data: self.published.append((event, data)), self.client,
                           scene=lambda: self.scene, context=self.context,
                           sessions=lambda: {"sessions": self.rows}, consent=lambda: self.allowed,
-                          clock=lambda: self.now, spawn=lambda f: f(), work=work)
+                          egress=EgressPolicy(), log=NO_LOG, clock=lambda: self.now, spawn=lambda f: f(), work=work)
 
     def test_consent_off_sends_no_work(self):
         asked = []

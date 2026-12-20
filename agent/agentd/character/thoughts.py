@@ -83,10 +83,6 @@ def transition(was, state):
     return ENDS.get(state)
 
 
-def _typing(gate):
-    return gate.typing
-
-
 def parse(value, language=None):
     """{"thought", "offer", "reply"} from the semantic run's JSON object, else None; language: the reply language code,
     which sets the characters each may have."""
@@ -146,15 +142,15 @@ def session_names(rows, titles=None):
 
 class Thoughts:
     def __init__(self, gate, publish, semantic, scene=lambda: None, context=lambda: "",
-                 sessions=lambda: {"sessions": []}, consent=lambda: False, egress=None,
-                 clock=time.time, spawn=_thread, work=None, log=None, user=lambda: PROMPT_USER,
+                 sessions=lambda: {"sessions": []}, consent=lambda: False, *, egress, log,
+                 clock=time.time, spawn=_thread, work=None, user=lambda: PROMPT_USER,
                  presence=lambda: "unknown"):
         """semantic: the SemanticService a thought runs on, as purpose "thought", in the character's persona; scene() ->
         activity()'s result or None; context() -> the observed summary (_attention_context); sessions() ->
         Registry.snapshot(); consent() -> titles and text may reach the model, else only the activity name and
-        session states do. egress: EgressPolicy or None. work(cwds) -> a short
+        session states do. egress: the EgressPolicy. work(cwds) -> a short
         work-memory text for the trigger session's cwds (none for other triggers), or "", or work None. log: the
-        ProactiveLog of shown thoughts, whose newest thoughts the repeat check starts from, or None.
+        ProactiveLog of shown thoughts, whose newest thoughts the repeat check starts from.
         user() -> the shown character's user_title, which the trigger reason names the user by. presence() ->
         user_now's presence; no thought while it is an absence's."""
         self.gate, self.publish, self.semantic, self.user = gate, publish, semantic, user
@@ -174,8 +170,7 @@ class Thoughts:
         self._generation = 0  # each reset() adds 1, so a thought asked for before it is dropped
         self._tasks = {}  # task_key -> state in the interpreter's last analysis
         self._studying = {}  # task_key -> (state, clock time it began, noticed) of a fresh STUDYING task
-        if log is not None:
-            self._recent.extend(text for _, text in reversed(log.recent("thought", RECENT)))
+        self._recent.extend(text for _, text in reversed(log.recent("thought", RECENT)))
 
     def observe(self, scene):
         """An assembled scene: a new activity with enough confidence is a trigger, but not the first one after away:
@@ -191,7 +186,7 @@ class Thoughts:
                 self.notice("activity", {"activity": scene["activity"], "confidence": scene["confidence"]})
         with self._lock:
             now = self.clock()
-            typing = _typing(self.gate)
+            typing = self.gate.typing
             if self._unsent is not None and (not typing or now - self._unsent[0] >= HOLD):
                 (at, data, subject, value, newest), self._unsent = self._unsent, None
                 # A thought shown in the wait is newer than this one, which is dropped.
@@ -270,13 +265,9 @@ class Thoughts:
 
     def reset(self):
         """POST /reset: the kept thoughts, a waiting trigger and what earlier thoughts and analyses left go."""
+        self.forget()
         with self._lock:
-            self._generation += 1
-            self._kept.clear()
-            self._recent.clear()
-            self._pending = self._deferred = self._unsent = None
             self._day, self._count = None, 0
-            self._tasks, self._studying = {}, {}
 
     def forget(self):
         """A consent revocation: what observation left goes, as reset() drops it; the daily cap stays.
@@ -332,7 +323,7 @@ class Thoughts:
                         or any(_similar(data["text"], text) for text in self._recent):
                     return
                 later = self.clock()
-                if _typing(self.gate):
+                if self.gate.typing:
                     self._unsent = (later, data, subject, value, newest)
                     return
                 if self._showable(later, subject, value):
@@ -400,8 +391,7 @@ class Thoughts:
         if recent:
             observed += "\nYour recent thoughts, newest first, already shown; say something new:" \
                 + "".join(f"\n- {text}" for text in recent)
-        if self.egress is not None:
-            observed = self.egress.observed(observed)
+        observed = self.egress.observed(observed)
         ask = f"{ASK}{WORK_ASK}" if work else ASK
         return f"<thought>\n{HEAD}{ask}\n</thought>".replace(USER_SLOT, self.user()), {"observed": observed, "reason": trigger}
 

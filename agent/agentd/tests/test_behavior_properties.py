@@ -76,7 +76,7 @@ class World(SpatialCase):
                       "presence": "active", "presence_s": 30.0, "focus": False, "own_job": False, "scene": None,
                       "meeting": False, "fullscreen": False, "typing": False}
         self.spatial.director.facts = lambda: dict(self.facts)
-        self.spatial.director.behavior = Behavior(self.registry.set_activity, clock=lambda: self.now)
+        self.spatial.director.behavior = Behavior(self.registry.set_activity, lambda *_: None, clock=lambda: self.now)
         self.covered = False
         self.spatial.window_scene.covering = lambda: self.covered
         self.spatial.window_scene.post(1, {

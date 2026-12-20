@@ -38,6 +38,7 @@ from daemon.main import parse_args  # noqa: E402
 from infra.tokens import read_token, write_secret  # noqa: E402
 from observation import spatial  # noqa: E402
 from infra.store import open_store  # noqa: E402
+from brain.egress import EgressPolicy  # noqa: E402
 
 HOOK, UI, EVENTS = "hook-token", "ui-token", "events-token"
 WINDOW = 0.3
@@ -235,7 +236,8 @@ class ServerTest(unittest.TestCase):
         jobs, published = [], []
         self.server.character = "aster"
         self.server.thoughts = Thoughts(Gate(enabled=True), lambda event, data: published.append(data), FakeSemantic(),
-                                        spawn=jobs.append, presence=lambda: "present")
+                                        egress=EgressPolicy(), log=support.NO_LOG, spawn=jobs.append,
+                                        presence=lambda: "present")
         self.server.thoughts.notice("started")
         self.assertTrue(self.server.set_character("birch"))
         jobs.pop()()  # the old character's thought
@@ -1889,7 +1891,7 @@ class SpeechStreamTest(FeedServerCase):
         from voice.speech import SpeechRelay
         old = self.server.speech = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_a", language="zh")
         new = SpeechRelay("http://127.0.0.1:9", epoch=1, character="voice_b", language="zh")
-        self.server.bindings = SimpleNamespace(provider=lambda cid: "gsv_cpp", voice=lambda cid: ("voice_b", "zh"))
+        self.server.bindings = SimpleNamespace(voice_provider="gsv_cpp", voice=lambda cid: ("voice_b", "zh"))
         self.server.voice_kind = "gsv_remote"
         self.server.voice = SimpleNamespace(close=lambda: None)
         self.server.rebuild_voice = lambda cid: setattr(self.server, "speech", new)
@@ -1912,7 +1914,7 @@ class SpeechStreamTest(FeedServerCase):
     def test_a_voice_that_comes_up_ends_the_events_stream_so_the_avatar_host_asks_for_speech_again(self):
         from voice.speech import SpeechRelay
         self.server.speech = None
-        self.server.bindings = SimpleNamespace(provider=lambda cid: "gsv_cpp", voice=lambda cid: ("voice_b", "zh"))
+        self.server.bindings = SimpleNamespace(voice_provider="gsv_cpp", voice=lambda cid: ("voice_b", "zh"))
         self.server.voice_kind = "gsv_remote"
         self.server.voice = SimpleNamespace(close=lambda: None)
         self.server.rebuild_voice = lambda cid: setattr(

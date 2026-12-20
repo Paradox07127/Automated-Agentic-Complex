@@ -145,51 +145,20 @@ class Bindings:
         voice = self.effective(cid)["voice"]
         return None if voice is None else voice.get("package")
 
-    def provider(self, cid):
-        """The TTS engine provider that speaks cid, the same for every character."""
-        return self.voice_provider
-
-    def set_voice(self, cid, voice_id, language):
-        """Bind cid to the user's voice voice_id in language and save it as the next revision."""
-        with self._lock:
-            characters = {**self._characters,
-                          cid: {**self._characters.get(cid, {}), "voice": {"voice_id": voice_id, "language": language}}}
-            atomic_write_json(self.path, {"revision": self.revision + 1, "characters": characters})
-            self.revision += 1
-            self._characters = characters
-
-    def api_voice(self, cid):
-        """cid's voice on the GPT-SoVITS interface, None when never set."""
-        return self._interface_voice(cid, "gsv_api")
-
-    def openai_voice(self, cid):
-        """cid's voice on the OpenAI-compatible interface, None when never set."""
-        return self._interface_voice(cid, "openai_speech")
-
-    def _interface_voice(self, cid, interface):
+    def interface(self, cid, name):
+        """cid's voice on the interface name (gsv_api, openai_speech), None when never set."""
         with self._lock:
             if not self.repository.available(cid):
                 raise ValueError("unknown_character")
-            voice = self._characters.get(cid, {}).get(interface)
+            voice = self._characters.get(cid, {}).get(name)
             return None if voice is None else dict(voice)
 
-    def set_overrides(self, cid, **records):
-        """Sets cid's overrides named (motion: {"driver"}, persona: {"overrides"}; None clears one) and saves them as
-        the next revision."""
+    def set(self, cid, **fields):
+        """Sets cid's fields named (voice: {"voice_id", "language"}, motion: {"driver"}, persona: {"overrides"},
+        gsv_api and openai_speech: an interface_voice record; None clears one) and saves them as the next revision."""
         with self._lock:
-            record = {key: value for key, value in {**self._characters.get(cid, {}), **records}.items()
-                      if key not in records or value is not None}
-            characters = {**self._characters, cid: record}
-            atomic_write_json(self.path, {"revision": self.revision + 1, "characters": characters})
-            self.revision += 1
-            self._characters = characters
-
-    def set_interface_voice(self, cid, **voices):
-        """Sets cid's voice on each interface named (gsv_api, openai_speech: an interface_voice record, None clears it)
-        and saves it as the next revision."""
-        with self._lock:
-            record = {key: value for key, value in {**self._characters.get(cid, {}), **voices}.items()
-                      if key not in voices or value is not None}
+            record = {key: value for key, value in {**self._characters.get(cid, {}), **fields}.items()
+                      if key not in fields or value is not None}
             characters = {**self._characters, cid: record}
             atomic_write_json(self.path, {"revision": self.revision + 1, "characters": characters})
             self.revision += 1

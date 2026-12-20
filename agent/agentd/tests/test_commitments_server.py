@@ -12,7 +12,8 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 import test_server  # noqa: E402
-from support import serve_in_thread, wait_for, HANG  # noqa: E402
+from support import serve_in_thread, wait_for, HANG, NO_SEMANTIC  # noqa: E402
+from brain.egress import EgressPolicy  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 
@@ -282,9 +283,10 @@ class SignalOfferServerTest(unittest.TestCase):
                                  last_at=self.now - 90000))
         self.server.proactive_log = ProactiveLog(worklog.db)
         gate = Gate(enabled=True)
-        thoughts = Thoughts(gate, self.server._proactive_publish, None, clock=lambda: self.now)
-        signals = Signals(gate, thoughts, self.server.registry, worklog=worklog,
-                          presence=lambda: 'present', clock=lambda: self.now)
+        thoughts = Thoughts(gate, self.server._proactive_publish, None, egress=EgressPolicy(),
+                            log=self.server.proactive_log, clock=lambda: self.now)
+        signals = Signals(gate, thoughts, self.server.registry, worklog=worklog, semantic=NO_SEMANTIC,
+                          egress=EgressPolicy(), presence=lambda: 'present', clock=lambda: self.now)
         signals.tick(self.now)
         self.now += 300
         signals.tick(self.now)

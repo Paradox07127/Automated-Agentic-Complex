@@ -12,6 +12,7 @@ import time
 import c1
 from fsutil import atomic_write_json, read_json
 from character.director import ONE_SHOT_WAIT, SEATED, Director, _asked, _key, _needs_user, _spec, _speech
+from character.interactions import PRESETS
 from character.routine import QUIET
 from infra import plugins
 from infra.loop_failures import LoopFailures
@@ -202,7 +203,7 @@ class Consumed:
 
 class Spatial:
     def __init__(self, observe, publish, generation, epoch, clock=time.time, rng=None, trace_id=new_trace_id,
-                 state=None, interaction_preset="balanced", trace_epoch=lambda: None, routine=None,
+                 state=None, interaction=PRESETS["balanced"], trace_epoch=lambda: None, routine=None,
                  stage=lambda: "normal", lane=None, monotonic=time.monotonic):
         """observe() -> {fullscreen, user_speaking, speaking, voicing, line_id, typing, absence, session, state,
         needs_user, related, window_id, activity, idle_s, face_user}: the gate flags, whether the mouth generates or
@@ -219,7 +220,7 @@ class Spatial:
         stage() -> user_now's stage: offstage, quiet, normal or engaged.
         lane: the MotionLane her proposals, the chooser's choices and the renderer's motion_state go to.
         monotonic: the clock of window_scene's timers.
-        The Director makes her body decisions from rng, routine, state and interaction_preset."""
+        The Director makes her body decisions from rng, routine, state and interaction, an InteractionPreset."""
         self.observe, self.publish, self.generation, self.epoch = observe, publish, generation, epoch
         self.lane = lane or MotionLane()
         self.stage = stage
@@ -230,7 +231,7 @@ class Spatial:
         # her own draws start from a seed spatial.began records, unless the caller gives the RNG
         self.seed = None if rng is not None else secrets.randbits(32)
         self.clock, self.trace_id = clock, trace_id
-        self.director = Director(self, rng or random.Random(self.seed), routine, state, interaction_preset)
+        self.director = Director(self, rng or random.Random(self.seed), routine, state, interaction)
         self.trace_epoch = trace_epoch
         self.switches = dict(DEFAULT_SWITCHES)
         self.active = OrderedDict()  # behavior_id -> record of a behavior that still runs, oldest first
@@ -576,11 +577,11 @@ class Spatial:
         return self.capabilities is not None and "perform/chain" in self.capabilities \
             and self.capabilities["perform/chain"] is None and not self._chains_off
 
-    def set_interaction(self, interaction_preset):
+    def set_interaction(self, interaction):
         """POST /settings/changed: the preset of the random tick, wandering and focus walks from now on."""
         with self._lock:
-            if self.director.set_interaction(interaction_preset):
-                self._trace_input("interaction.preset", {"preset": interaction_preset})
+            if self.director.set_interaction(interaction):
+                self._trace_input("interaction.preset", {"preset": interaction.name})
 
     def set_switches(self, switches):
         """PUT /behavior/switches (body checked by c1.check_switches): a running behavior they now forbid gets

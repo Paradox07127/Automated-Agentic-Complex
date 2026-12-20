@@ -13,13 +13,12 @@ When unsure it is the same work, or when there are fewer than three different da
 Return only JSON: {"found":true,"what":"...","kind":"schedule" or "skill","cadence":"daily" or "weekdays" or null,"evidence":["summary id"]}'''
 
 
-def find(summaries, semantic, *, egress=None, reply=None):
+def find(summaries, semantic, *, egress, reply=None):
     """One "repeat" semantic run over summaries: the checked finding, or None. reply: the reply language's code."""
     most = room(30, reply)
     material = json.dumps([{key: row[key] for key in ('id', 'day', 'title', 'body')} for row in summaries],
                           ensure_ascii=False)
-    if egress is not None:
-        material = egress.observed(material)
+    material = egress.observed(material)
     dates = {row['id']: datetime.date.fromisoformat(row['day']) for row in summaries}
 
     def checked(value):

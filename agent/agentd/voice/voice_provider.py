@@ -604,7 +604,7 @@ def unsupported(bindings, character):
     voice = bindings.voice(character)
     if voice is None:
         return UNSUPPORTED_NO_VOICE
-    provider = bindings.provider(character)
+    provider = bindings.voice_provider
     info = ENGINE_INFO[provider]
     if info.model == "gsv_base" and not bindings.repository.package(character).voice_model_usable:
         return UNSUPPORTED_NO_MODEL
@@ -614,9 +614,9 @@ def unsupported(bindings, character):
     if info.references and not References(bindings.repository, None).has_any(character, bindings.package(character),
                                                                              voice[1]):
         return UNSUPPORTED_NO_REFERENCE
-    if provider == "gsv_api" and not gsv_api.usable(bindings.api_voice(character)):
+    if provider == "gsv_api" and not gsv_api.usable(bindings.interface(character, "gsv_api")):
         return UNSUPPORTED_NO_API_VOICE
-    if provider == "openai_speech" and not openai_speech.usable(bindings.openai_voice(character)):
+    if provider == "openai_speech" and not openai_speech.usable(bindings.interface(character, "openai_speech")):
         return UNSUPPORTED_NO_OPENAI_VOICE
     return None
 
@@ -667,7 +667,7 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
     adopted by. A local engine's processes
     start here when its base model, if any, is ready, not muted, she is shown and no hold of handoff takes the card,
     else when unmuted, download or hold ends, or with the first voiced line."""
-    provider = bindings.provider(character)
+    provider = bindings.voice_provider
     if provider not in ENGINE_INFO:
         return NoVoice(f"unknown_provider:{provider}")
     if provider not in ENGINES:
@@ -713,9 +713,9 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
                                     state_dir=args.state_dir, env={k: plain_path(v) for k, v in env.items()})
         engine = lambda relay: GsvCppEngine(base, processes, repository, args.gsv_variant)  # noqa: E731
     elif provider == "gsv_api":
-        engine = lambda relay: GsvApiEngine(relay, bindings.api_voice)  # noqa: E731
+        engine = lambda relay: GsvApiEngine(relay, lambda cid: bindings.interface(cid, "gsv_api"))  # noqa: E731
     elif provider == "openai_speech":
-        engine = lambda relay: OpenAiSpeechEngine(relay, bindings.openai_voice)  # noqa: E731
+        engine = lambda relay: OpenAiSpeechEngine(relay, lambda cid: bindings.interface(cid, "openai_speech"))  # noqa: E731
     elif provider == "breeze_api":
         reference = References(bindings.repository, tuning).resolver()
         engine = lambda relay: BreezeApiEngine(relay, tuning, reference)  # noqa: E731

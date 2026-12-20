@@ -157,11 +157,12 @@ class GateDayStoreTest(unittest.TestCase):
         again.set_muted({"stuck"})
         self.assertEqual(self.gate().muted, {"stuck"})
 
-    def test_quiet_hours_are_stored_and_read_live(self):
-        g, other = self.gate(), self.gate()
+    def test_quiet_hours_are_stored_and_survive_a_restart(self):
+        g = self.gate()
         self.assertEqual(g.quiet_settings, (False, [[22 * 60, 8 * 60]]))
-        self.assertIsNone(other.check("comment", NOON.replace(hour=22)))
+        self.assertIsNone(g.check("comment", NOON.replace(hour=22)))
         g.set_quiet(True, [[23 * 60, 7 * 60], [12 * 60, 13 * 60]])
+        other = self.gate()
         self.assertEqual(other.quiet_settings, (True, [[23 * 60, 7 * 60], [12 * 60, 13 * 60]]))
         self.assertIsNone(other.check("comment", NOON.replace(hour=22)))
         self.assertEqual(other.check("comment", NOON.replace(hour=6)), "quiet_hours")

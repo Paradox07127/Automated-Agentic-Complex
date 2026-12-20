@@ -7,7 +7,7 @@ import json
 import secrets
 import threading
 
-from character.interactions import preset
+from character.interactions import PRESETS
 
 # The context event each refusal waits for; the gate wakes the candidate on it, never on a timer.
 WAITS_FOR = {"disabled": "proactive_on", "companion_off": "companion_on", "muted": "unmuted",
@@ -59,9 +59,10 @@ class Gate:
     stage = _Fact("stage_normal", lambda stage: stage in AVAILABLE_STAGES, "normal")  # user_now's stage
     focus = _Fact("focus_ends", _off)  # a focus session runs: only P0 and P1 pass
 
-    def __init__(self, enabled=False, state_scale=None, interaction_preset="balanced", db=None, db_lock=None,
+    def __init__(self, enabled=False, state_scale=None, interaction=PRESETS["balanced"], db=None, db_lock=None,
                  spawn=None):
         """state_scale: None, or a callable giving her state's divisor on a comment's value; below 1 counts as 1.
+        interaction: the InteractionPreset.
         db: a store connection the day's count and refusals (gate_day), the muted categories (gate_mute) and the
         raised bars (proactive_settings) are kept in; None keeps them in memory only. spawn(fn) runs a woken
         candidate's retry; None runs it on a thread of its own, as the setter that woke it may hold a lock it takes."""
@@ -69,7 +70,7 @@ class Gate:
         self._settings_lock = threading.Lock()  # one decision reads one setting and one set of subjects
         self.spawn = spawn or (lambda fn: threading.Thread(target=fn, daemon=True).start())
         self._speaking = False  # what the last refresh() was told
-        self.interaction = preset(interaction_preset)
+        self.interaction = interaction
         self.enabled = enabled and self.interaction.proactive_speech
         # (on, [[start, end], ...]): local minutes of the day 0-1439; a range may cross midnight
         self._quiet = (False, [[22 * 60, 8 * 60]])
@@ -81,7 +82,7 @@ class Gate:
         self._day, self._count = None, 0
         self._blocked = 0  # non-P0 lines refused on self._day
         self.state_scale = state_scale
-        self.on_decision = None  # callable(kind, attrs, key); whatever it raises is dropped
+        self.on_decision = None  # callable(kind, attrs, key)
         self.db = db
         self._companion = None  # None: on with proactive speech
         self._db_lock = threading.RLock() if db_lock is None else db_lock
@@ -92,19 +93,18 @@ class Gate:
                 if row is not None:
                     self._day, (self._count, self._blocked) = today, row
                 self.muted = frozenset(kind for (kind,) in db.execute("SELECT kind FROM gate_mute"))
-                self._raised = {key.removeprefix("bar."): float(value) for key, value in db.execute(
-                    "SELECT key, value FROM proactive_settings WHERE key LIKE 'bar.%'")}
+                stored = dict(db.execute("SELECT key, value FROM proactive_settings").fetchall())
+                self._raised = {key.removeprefix("bar."): float(value) for key, value in stored.items()
+                                if key.startswith("bar.")}
+            if "companion_mode" in stored:
+                self._companion = stored["companion_mode"] == "true"
+            if "quiet_minute_ranges" in stored:  # set_quiet writes both keys; a store without the ranges reads as unset
+                self._quiet = (stored["quiet_enabled"] == "true", json.loads(stored["quiet_minute_ranges"]))
 
     @property
     def companion(self):
         """The stored choice; without one, on with proactive speech."""
-        with self._db_lock:
-            if self.db is None:
-                stored = self._companion
-            else:
-                row = self.db.execute("SELECT value FROM proactive_settings WHERE key = 'companion_mode'").fetchone()
-                stored = None if row is None else row[0] == "true"
-        return self.enabled if stored is None else stored
+        return self.enabled if self._companion is None else self._companion
 
     def set_companion(self, on):
         with self._db_lock:
@@ -119,14 +119,7 @@ class Gate:
     @property
     def quiet_settings(self):
         """(quiet hours on, their ranges) as stored, else off with [[1320, 480]] (22:00-08:00)."""
-        with self._db_lock:
-            if self.db is None:
-                return self._quiet
-            rows = dict(self.db.execute("SELECT key, value FROM proactive_settings"
-                                        " WHERE key IN ('quiet_enabled', 'quiet_minute_ranges')").fetchall())
-        if "quiet_minute_ranges" not in rows:  # set_quiet writes both keys; a store without the ranges reads as unset
-            return self._quiet
-        return rows["quiet_enabled"] == "true", json.loads(rows["quiet_minute_ranges"])
+        return self._quiet
 
     @property
     def quiet(self):
@@ -144,9 +137,8 @@ class Gate:
             self._quiet = (on, ranges)
         self.refresh()
 
-    def set_interaction(self, enabled, interaction_preset):
+    def set_interaction(self, enabled, interaction):
         """Proactive speech and the interaction preset, as the constructor takes them."""
-        interaction = preset(interaction_preset)
         with self._settings_lock:
             self.interaction = interaction
         self.enabled = enabled and interaction.proactive_speech
@@ -209,10 +201,7 @@ class Gate:
             attrs = {"kind": category, "level": level, "speak": reason is None, "reason": reason}
             if reason in WAITS_FOR:
                 attrs["waits_for"] = WAITS_FOR[reason]
-            try:
-                self.on_decision("gate.decided", attrs, key or secrets.token_hex(8))
-            except Exception:  # a decision record never changes the decision
-                pass
+            self.on_decision("gate.decided", attrs, key or secrets.token_hex(8))
 
     def commit(self, now=None):
         """Add a voiced non-P0 line to the day's count."""

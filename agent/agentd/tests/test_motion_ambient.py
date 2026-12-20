@@ -125,7 +125,7 @@ class FidgetTest(unittest.TestCase):
                           rng=random.Random(3), routine=Restless("fidget"))
         self.sp.begin()
         from character.behavior import Behavior
-        self.sp.director.behavior = Behavior(self.registry.set_activity, clock=lambda: self.now)
+        self.sp.director.behavior = Behavior(self.registry.set_activity, lambda *_: None, clock=lambda: self.now)
         self.sp.director.facts = lambda: dict(self.facts)
         settings = MotionSettings(state, MemorySecrets())
         settings.update({"backend": "generated"})

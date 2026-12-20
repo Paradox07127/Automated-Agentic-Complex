@@ -6,11 +6,10 @@ import secrets
 import threading
 import time
 
-from brain.egress import EgressPolicy
 from brain.language import mismatch
 from character.reminder_offer import offer as reminder_offer
 from character.repeat_finder import find as find_repeat
-from character.thoughts import _thread, _typing, session_names
+from character.thoughts import _thread, session_names
 from character_agent.services.semantic import room
 from personal.rituals import REPORT_TIME
 from sessions.check_result import parse
@@ -103,7 +102,7 @@ STRUCTURED = re.compile(r'\{|\[\s*[\[{"\]\d-]')  # a JSON object or array; a mas
 class Signals:
     def __init__(self, gate, thoughts, registry, *, sessions=None, presence=lambda: "unknown",
                  allowed=lambda row: True, pending=lambda: [], clock=time.time, worklog=None,
-                 semantic=None, report_time=REPORT_TIME, egress=None, spawn=_thread,
+                 semantic, report_time=REPORT_TIME, egress, spawn=_thread,
                  work_allowed=lambda row: True, absent=lambda: False, look=lambda app: None):
         """presence() -> user_now's presence, whose present run a stalled task waits for; absent() -> user_now has an
         absence open; a signal that comes then waits for returned(). look(app): her glance at app, which a
@@ -118,7 +117,7 @@ class Signals:
         self._held_at = None  # clock time _held was held for typing; None when held for an absence
         self._day, self._count, self._tick_at = None, 0, None
         self.worklog, self.semantic, self.report_time = worklog, semantic, report_time
-        self.egress = egress if egress is not None else EgressPolicy()
+        self.egress = egress
         self.spawn, self.work_allowed = spawn, work_allowed
         self._task_at = self._present_since = self._repeat_day = None
         self._repeat_checked = None  # clock time of the last evidence count that found too few days
@@ -129,10 +128,7 @@ class Signals:
 
     def _seed(self):
         """The once-a-day categories come back from the signal thoughts proactive_log kept."""
-        log = self.thoughts.log
-        if log is None:
-            return
-        for trigger, _, _, at in log.thoughts_from('signal.'):
+        for trigger, _, _, at in self.thoughts.log.thoughts_from('signal.'):
             reason = trigger.removeprefix('signal.')
             self._category_days[CATEGORIES.get(reason, reason)] = datetime.date.fromtimestamp(at)
 
@@ -246,7 +242,7 @@ class Signals:
             pending = {r['request_id'] for r in self.pending()}
             if self._held_at is not None and now - self._held_at >= HOLD:
                 self._held = self._held_at = None
-            if self._held is not None and self._held_at is not None and not _typing(self.gate) and not self.absent():
+            if self._held is not None and self._held_at is not None and not self.gate.typing and not self.absent():
                 self._release(now, live, pending)
             held_key = None if self._held is None else (self._held[1]['source'], self._held[1]['session_id'])
             self._turns = {key: turn for key, turn in self._turns.items() if key in live or key == held_key}
@@ -281,7 +277,7 @@ class Signals:
             if self._held is None or self._held_at is not None:
                 return
             now = self.clock()
-            if _typing(self.gate):
+            if self.gate.typing:
                 self._held_at = now
                 return
             rows = self.registry.snapshot(now)['sessions']
@@ -326,7 +322,7 @@ class Signals:
                                    value=VALUES['own_approval'])[0]:
                 return
             self.gate.voiced(thought_id)
-            most = 60 if self.semantic is None else room(60, self.semantic.reply())
+            most = room(60, self.semantic.reply())
             lines = localized(LINES, self._language())
             text = lines['own_approval'].format(title=title if isinstance(title, str) and title else lines['task'])
             self.thoughts.post({'id': thought_id, 'text': _clip(text, most), 'reason': 'signal.own_approval'})
@@ -342,7 +338,7 @@ class Signals:
                                         minutes=max(1, int((now - row['since']) / 60)))
 
     def _language(self):
-        return None if self.semantic is None else self.semantic.reply()
+        return self.semantic.reply()
 
     def _version(self):
         return self.worklog.character(), self.worklog.generation
@@ -378,7 +374,7 @@ class Signals:
                        offer, reply, now=now)
 
     def _work_valid(self, row, now):
-        if self.worklog is None or row['version'] != self._version():
+        if row['version'] != self._version():
             return False
         if row['category'] == 'task':
             card = next((c for c in self.worklog.tasks(('active',)) if c['id'] == row['card']['id']), None)
@@ -387,7 +383,7 @@ class Signals:
 
     def _repeat(self, now):
         moment = datetime.datetime.fromtimestamp(now)
-        if self.semantic is None or self._repeat_running or self._repeat_day == moment.date() \
+        if self._repeat_running or self._repeat_day == moment.date() \
                 or (moment.hour, moment.minute) < self.report_time \
                 or self._repeat_checked is not None and now - self._repeat_checked < REPEAT_RECHECK:
             return
@@ -447,13 +443,13 @@ class Signals:
             return False
         key = (reason, subject) if subject is not None else None
         candidate = repr(key or (reason, row['display_session']))
-        most = 60 if self.semantic is None else room(60, self.semantic.reply())
+        most = room(60, self.semantic.reply())
         shown = _clip(text, most)
         if key in self._seen or self.gate.waiting(category, candidate):
             return False
         moment = datetime.datetime.fromtimestamp(now)
         away = self.absent()
-        typing = not away and _typing(self.gate)
+        typing = not away and self.gate.typing
         # An absence's offstage, or the user typing, holds the signal; its release rechecks.
         held = ('offstage',) if away else ('typing', 'quiet') if typing else ()
         refused = self.gate.check(category, moment, 'P2', subject=candidate, value=VALUES[reason]) \

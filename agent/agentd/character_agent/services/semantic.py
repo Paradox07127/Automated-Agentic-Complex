@@ -454,8 +454,7 @@ class SemanticService:
 class SemanticJudge:
     name = 'character_agent'
     def __init__(self, service, purpose): self.service, self.purpose = service, purpose
-    def answer_private(self, state, questions, valid=lambda:True):
-        from character.judge import validate_answers
+    def answer(self, state, questions, valid):
         result = self.service.run(self.purpose,
             '<judge>\nDecide whether the desktop character speaks up now. The user did not call the character, so speaking interrupts them. '
             'A wrong "speak" breaks their focus, and too many make them annoyed enough to turn the character off; a wrong "stay quiet" '
@@ -474,10 +473,8 @@ class SemanticJudge:
             'A window appearing, a long stay or typing only shows they are doing that thing, not that they finished, decided or need help.\n'
             'Return {"answers":[{"id":"question id","value":answer,"prob":0 to 1}]}, one item per question, in question order. '
             'value is true or false for yes_no, one of options for choice, a number within scale for score; prob is how sure you are.\n</judge>',
-            {'state':state,'questions':questions}, valid=valid,
-            validate_output=lambda value:validate_answers(questions,value.get('answers')))
+            {'state':state,'questions':questions}, valid=valid)
         return result['value'].get('answers')
-    def answer(self, state, questions): return self.answer_private(state, questions)
 
 
 class SemanticVision:

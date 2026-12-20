@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import deny_blacklist, HANG  # noqa: E402
+from support import deny_blacklist, HANG, NO_LOG, NO_SESSIONS  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from brain.persona import PROMPT_USER  # noqa: E402
 from character.gate import LESS_STEP, Gate  # noqa: E402
@@ -45,7 +45,7 @@ class WantBackend:
         self.values = {}  # question id -> its answer instead of want
         self.on_ask = None  # runs while the judge thinks
 
-    def answer(self, state, questions):
+    def answer(self, state, questions, valid):
         self.states.append(state)
         self.asked.append([q["id"] for q in questions])
         if self.on_ask is not None:
@@ -75,14 +75,17 @@ class ProactiveTest(unittest.TestCase):
         self.backend, self.published, self.lines, self.busy = WantBackend(), [], [], False
         self.materials = []
         self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)),
-                           self.start, lambda: self.busy,
+                           lambda: self.busy, claim=self.claim, activity=lambda: None, sessions=NO_SESSIONS, log=NO_LOG,
                            judge=Judge(self.backend), clock=self.clock, monotonic=self.clock, spawn=lambda f: f())
 
-    def start(self, line_id, text, reason=None, material=None):
-        """start_line, voiced at once; its material goes to self.materials."""
+    def claim(self, line_id, text, recheck, reason, material=None):
+        """claim_line: refused while self.busy, else voiced at once; its material goes to self.materials."""
+        if self.busy:
+            return False
         self.lines.append((line_id, text))
         self.materials.append(material)
         self.voice(line_id)
+        return True
 
     def voice(self, line_id):
         """What the server does when a proactive line's first clause is voiced."""
@@ -136,7 +139,8 @@ class ProactiveTest(unittest.TestCase):
         of each label)."""
         path = Path(self.tmp.name) / "proactive-judge.jsonl"
         self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)),
-                           self.start, lambda: self.busy, judge=Judge(self.backend, path, clock=lambda: self.now),
+                           lambda: self.busy, claim=self.claim, activity=lambda: None, sessions=NO_SESSIONS, log=NO_LOG,
+                           judge=Judge(self.backend, path, clock=lambda: self.now),
                            clock=self.clock, monotonic=self.clock, spawn=lambda f: f())
 
         def read():
@@ -159,7 +163,7 @@ class ProactiveTest(unittest.TestCase):
                       "can_interrupt": True, "now": None, **scene}
         self.presence = "present"
         self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)),
-                           self.start, lambda: self.busy,
+                           lambda: self.busy, claim=self.claim, sessions=NO_SESSIONS, log=NO_LOG,
                            judge=Judge(self.backend), clock=self.clock, monotonic=self.clock, spawn=lambda f: f(),
                            activity=lambda: dict(self.scene), presence=lambda: self.presence)
 
@@ -195,7 +199,7 @@ class ProactiveTest(unittest.TestCase):
     def test_the_recheck_fails_once_the_scene_may_not_be_interrupted(self):
         self.with_scene()
         claims = []
-        self.p.claim = lambda line_id, text, recheck, reason: claims.append(recheck) or True
+        self.p.claim = lambda line_id, text, recheck, reason, material=None: claims.append(recheck) or True
         self.run_for(DWELL + 1, CODE)
         [recheck] = claims
         self.assertTrue(recheck())
@@ -230,8 +234,9 @@ class ProactiveTest(unittest.TestCase):
     def backed(self):
         """Proactive over a registry on the test clock: (registry, proactive)."""
         registry = Registry(epoch=1, clock=lambda: self.now)
-        p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)), self.start,
-                      lambda: self.busy, clock=lambda: self.now, sessions=registry.snapshot)
+        p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)),
+                      lambda: self.busy, claim=self.claim, activity=lambda: None, log=NO_LOG, clock=lambda: self.now,
+                      sessions=registry.snapshot)
         return registry, p
 
     def test_a_back_line_refused_while_she_is_hidden_is_not_said_once_she_is_shown(self):
@@ -248,10 +253,11 @@ class ProactiveTest(unittest.TestCase):
     def breaking(self, **kwargs):
         """A proactive without a judge whose claims are kept in self.claims as (line_id, text, reason)."""
         self.claims = []
-        self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)), self.start,
-                           lambda: self.busy, clock=self.clock, monotonic=self.clock,
-                           claim=lambda line_id, text, recheck, reason: self.claims.append((line_id, text, reason)) or True,
-                           **kwargs)
+        self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)),
+                           lambda: self.busy, clock=self.clock, monotonic=self.clock, sessions=NO_SESSIONS, log=NO_LOG,
+                           claim=lambda line_id, text, recheck, reason, material=None:
+                           self.claims.append((line_id, text, reason)) or True,
+                           **{"activity": lambda: None, **kwargs})
 
     def desk(self, minutes, idle_s=4.0, keys=30, clicks=0):
         """A heartbeat every 30 s for `minutes` minutes."""
@@ -319,8 +325,8 @@ class StuckTest(unittest.TestCase):
         self.published, self.claims = [], []
         self.scene = {"activity": "editing_code", "subject": None, "focus_id": None, "can_interrupt": True,
                       "mode": "coding", "state": "stuck", "thread": "Endfield", "blocker": "error: line 42 failed"}
-        self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)), None,
-                           lambda: False, clock=self.clock, monotonic=self.clock,
+        self.p = Proactive(self.store, self.gate, lambda event, data: self.published.append((event, data)),
+                           lambda: False, clock=self.clock, monotonic=self.clock, sessions=NO_SESSIONS, log=NO_LOG,
                            activity=lambda: None if self.scene is None else dict(self.scene),
                            claim=lambda line_id, text, recheck, reason, material=None:
                            self.claims.append((line_id, text, reason)) or self.materials.append(material) or True)
@@ -396,7 +402,7 @@ class WorkStuckTest(unittest.TestCase):
 
 class WorkResultTest(unittest.TestCase):
     """A result ending a task the user waited on may start one comment, through the comment judge and gate."""
-    setUp, start, voice, nudges = ProactiveTest.setUp, ProactiveTest.start, ProactiveTest.voice, ProactiveTest.nudges
+    setUp, claim, voice, nudges = ProactiveTest.setUp, ProactiveTest.claim, ProactiveTest.voice, ProactiveTest.nudges
 
     def test_a_result_comment_held_before_a_reset_is_not_said_after_it(self):
         self.backend.on_ask = lambda: setattr(self.gate, "typing", True)
@@ -430,12 +436,15 @@ class ProactiveServerTest(test_server.FeedServerCase):
         self.server.gate = Gate(enabled=True)
         self.server.gate.set_companion(True)
         self.server.proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish,
-                                          self.server.start_line, self.server.busy, judge=Judge(WantBackend()))
+                                          self.server.busy, claim=self.server.claim_line, activity=lambda: None,
+                                          sessions=self.server.registry.snapshot, log=NO_LOG,
+                                          judge=Judge(WantBackend()))
 
     def test_the_judge_state_carries_no_raw_sensing_value(self):
         backend = WantBackend(want=False)
         self.server.proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish,
-                                          self.server.start_line, self.server.busy, judge=Judge(backend),
+                                          self.server.busy, claim=self.server.claim_line,
+                                          sessions=self.server.registry.snapshot, log=NO_LOG, judge=Judge(backend),
                                           spawn=lambda f: f(), activity=lambda: {**self.server.activity(), "can_interrupt": True})
         now = time.time()
         for i in range(DWELL + 2):
@@ -448,8 +457,9 @@ class ProactiveServerTest(test_server.FeedServerCase):
 
     def test_meeting_mode_silences_comments_until_it_is_off(self):
         self.server.proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish,
-                                          self.server.start_line, self.server.busy, judge=Judge(WantBackend()),
-                                          spawn=lambda f: f())
+                                          self.server.busy, claim=self.server.claim_line, activity=lambda: None,
+                                          sessions=self.server.registry.snapshot, log=NO_LOG,
+                                          judge=Judge(WantBackend()), spawn=lambda f: f())
         comments = lambda: [(i["data"]["speak"], i["data"]["gate"]) for i in self.server.feed.since(0)  # noqa: E731
                             if i["event"] == "nudge" and i["data"]["kind"] == "comment"]
         self.assertEqual(self.request("PUT", "/observation/meeting", {"on": True}), (200, {"meeting": True}))

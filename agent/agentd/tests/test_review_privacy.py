@@ -23,7 +23,8 @@ from observation.blacklist import Blacklist  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from personal.worklog import WorkLog  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
-from support import add_episode, deny_blacklist, enable_plugins  # noqa: E402
+from brain.egress import EgressPolicy  # noqa: E402
+from support import NO_LOG, add_episode, deny_blacklist, enable_plugins  # noqa: E402
 from test_thoughts import FakeSemantic, session  # noqa: E402
 
 
@@ -114,7 +115,7 @@ class ResetThoughtsTest(unittest.TestCase):
                                         lambda event, data: self.published.append((event, data)), semantic,
                                         scene=lambda: {"activity": "editing_code", "confidence": 0.8},
                                         sessions=lambda: {"sessions": [session("claude:A", "thinking")]},
-                                        spawn=lambda f: f())
+                                        egress=EgressPolicy(), log=NO_LOG, spawn=lambda f: f())
         return self.server.thoughts
 
     def test_a_thought_asked_for_before_the_reset_is_not_kept_or_published(self):

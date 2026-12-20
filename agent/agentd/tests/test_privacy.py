@@ -21,7 +21,8 @@ from infra.store import checkpoint, open_store
 from personal.episodes import Episodes
 from personal.memory import Memory
 from sessions.events import normalize_codex
-from support import serve_in_thread
+from support import NO_LOG, serve_in_thread
+from brain.egress import EgressPolicy
 from test_server import KernelLines, Script, ScriptedMouth
 from test_thoughts import T0, FakeSemantic, session
 from character.gate import Gate
@@ -152,7 +153,7 @@ class PrivacyRevocationTest(unittest.TestCase):
         thoughts=self.server.thoughts=Thoughts(gate,lambda event,data:None,semantic,
             scene=lambda:{"activity":"editing_code","confidence":0.8},context=lambda:"",
             sessions=lambda:{"sessions":[session("claude:A","thinking")]},consent=self.server.page_text_allowed,
-            clock=lambda:now[0],spawn=lambda f:f())
+            egress=EgressPolicy(),log=NO_LOG,clock=lambda:now[0],spawn=lambda f:f())
         thoughts.notice("started",{"session_id":"claude:A"})
         self.assertIsNotNone(thoughts.latest())
         now[0]+=91;gate.typing=True

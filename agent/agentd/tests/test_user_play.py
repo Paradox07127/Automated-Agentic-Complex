@@ -6,6 +6,7 @@ import unittest.mock
 import support
 
 from character import routine  # noqa: E402
+from character.interactions import PRESETS  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_server import EVENTS, HOOK, FakeMouth, FakeRelay, FeedServerCase  # noqa: E402
 from test_spatial import ServerCase, SpatialCase, local  # noqa: E402
@@ -113,7 +114,7 @@ class DanceLineTest(FeedServerCase):
         self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
 
     def test_announcements_wait_during_dance_and_live_and_tap_skips_during_live(self):
-        self.server.gate.set_interaction(True, "balanced")
+        self.server.gate.set_interaction(True, PRESETS["balanced"])
         self.server.voice = unittest.mock.Mock(voiced=lambda: True)
         start_play(self.server.spatial, DANCE)
         self.server.announce({"ts": 1.0, "level": "P1", "kind": "dispatch_done", "headline": "任务完成了",

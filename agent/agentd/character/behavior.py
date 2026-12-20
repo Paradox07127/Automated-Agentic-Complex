@@ -1,11 +1,9 @@
 """Behavior: her mood, the results she reacts to, and the label of what her body does, which her face, bubble and desktop
 presence show (C1 `activity`, `mood`, closed sets). The Director (character/director.py) decides the activity."""
-import logging
 import secrets
 import threading
 import time
 
-LOG = logging.getLogger(__name__)
 ACTIVITIES = ("idle", "relax", "fidget", "think", "wait", "react", "yawn", "sleep", "fly", "guard")
 # How a pack's clip name ends when it starts a chain that points with the arm held out forward at shoulder height; no
 # pack table marks a point. The Director's guide level plays the first such clip the loaded pack has, as its chain runs.
@@ -144,14 +142,13 @@ def overlay(window):
 
 
 class Behavior:
-    def __init__(self, emit, clock=time.time, state=None, routine=None):
-        """emit(activity, mood) publishes the label; state: her CharacterState, None leaves it out; routine: her Routine,
-        which a session's done offers a tea break."""
-        self.emit, self.clock, self.state, self.routine = emit, clock, state, routine
+    def __init__(self, emit, on_decision, clock=time.time, state=None, routine=None):
+        """emit(activity, mood) publishes the label; on_decision(kind, attrs, key) records behavior.ticked; state: her
+        CharacterState, None leaves it out; routine: her Routine, which a session's done offers a tea break."""
+        self.emit, self.on_decision, self.clock, self.state, self.routine = emit, on_decision, clock, state, routine
         self._events = []  # (kind, ts) of each result not yet reacted to, oldest first
         self._recorded, self._recorded_at = None, None  # the last behavior.ticked attrs on_decision took, and when
         self._lock = threading.Lock()
-        self.on_decision = None  # callable(kind, attrs, key); whatever it raises is dropped
 
     def event(self, kind):
         """A result: dispatch_done | dispatch_failed | session_failed from an announce, session_done | session_error
@@ -191,15 +188,10 @@ class Behavior:
                           "previous": previous})
 
     def _report(self, attrs):
-        if self.on_decision is None:
-            return
         if self.state is not None:
             attrs["state"] = self.state.labels()
         now = self.clock()
         if attrs == self._recorded and now - self._recorded_at < RECORD_AGAIN:
             return
-        try:
-            self.on_decision("behavior.ticked", attrs, secrets.token_hex(8))
-            self._recorded, self._recorded_at = attrs, now
-        except Exception:  # a decision record never changes the activity
-            LOG.warning("behavior.ticked not recorded", exc_info=True)
+        self.on_decision("behavior.ticked", attrs, secrets.token_hex(8))
+        self._recorded, self._recorded_at = attrs, now

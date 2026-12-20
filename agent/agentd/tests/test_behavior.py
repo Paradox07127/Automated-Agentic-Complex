@@ -19,7 +19,7 @@ class BehaviorTest(unittest.TestCase):
         self.now, self.emitted = T0, []
 
     def make(self):
-        return Behavior(lambda a, m: self.emitted.append((a, m)), clock=lambda: self.now)
+        return Behavior(lambda a, m: self.emitted.append((a, m)), lambda *_: None, clock=lambda: self.now)
 
     def test_each_session_end_reacts_once(self):
         b = self.make()
@@ -32,10 +32,16 @@ class BehaviorTest(unittest.TestCase):
         self.assertEqual((b.reaction(self.now), b.reaction(self.now + 1)), ("happy", "sad"))
         self.assertIsNone(b.reaction(self.now + 2))
 
-    def test_a_failing_decision_callback_changes_nothing(self):
-        b = self.make()
-        b.on_decision = lambda *_: 1 / 0
-        b.show("relax", "normal", "rules", "default", None)
+    def test_a_failing_decision_record_changes_nothing(self):
+        from collections import OrderedDict
+        import threading
+        from daemon.tracing import TracingMixin
+        tracing = TracingMixin()
+        tracing._decision_lock, tracing._decision_traces = threading.Lock(), OrderedDict()
+        tracing._trace = lambda *_, **__: 1 / 0
+        b = Behavior(lambda a, m: self.emitted.append((a, m)), tracing._decision, clock=lambda: self.now)
+        with self.assertLogs("daemon.tracing", "WARNING"):
+            b.show("relax", "normal", "rules", "default", None)
         self.assertEqual(self.emitted, [("relax", "normal")])
 
 
@@ -52,7 +58,7 @@ class StateTest(unittest.TestCase):
         self.addCleanup(db.close)
         state = CharacterState(db, {"aster": profile}.get, clock=lambda: self.now)
         state.use("aster")
-        return state, Behavior(lambda a, m: self.emitted.append((a, m)), clock=lambda: self.now, state=state)
+        return state, Behavior(lambda a, m: self.emitted.append((a, m)), lambda *_: None, clock=lambda: self.now, state=state)
 
     def test_state_affects_off_keeps_her_mood_normal(self):
         from types import SimpleNamespace

@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from brain.egress import EgressPolicy  # noqa: E402
 from character.proactive_log import ProactiveLog  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
@@ -14,6 +15,7 @@ from character.gate import Gate  # noqa: E402
 from character.thoughts import Thoughts  # noqa: E402
 from test_server import FakeMouth, FakeRelay, KernelLines  # noqa: E402
 from test_thoughts import FakeSemantic  # noqa: E402
+from support import NO_LOG  # noqa: E402
 
 
 class ProactiveLoggingTest(unittest.TestCase):
@@ -54,7 +56,7 @@ class ThoughtVoiceTest(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.server.speech = FakeRelay()
         self.thoughts = Thoughts(Gate(enabled=True), self.server._proactive_publish, FakeSemantic(),
-                                 spawn=lambda f: f())
+                                 egress=EgressPolicy(), log=NO_LOG, spawn=lambda f: f())
 
     def think(self):
         self.thoughts.notice("finished")

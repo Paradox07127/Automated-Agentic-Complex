@@ -245,7 +245,7 @@ class CharacterSwitchMixin:
                 self.character_voice_enabled = self.bindings.voice(self.character) is not None
             voice = self.voice
             held = voice.reason if isinstance(voice, NoVoice) and voice.reason.startswith("unsupported:") else None
-            if self.bindings.provider(self.character) == self.voice_kind \
+            if self.bindings.voice_provider == self.voice_kind \
                     and unsupported(self.bindings, self.character) == held:
                 return True
             self._rebuild_voice_locked()

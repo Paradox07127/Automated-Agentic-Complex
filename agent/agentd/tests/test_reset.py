@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import add_episode, deny_blacklist, HANG  # noqa: E402
+from support import add_episode, deny_blacklist, HANG, NO_LOG, NO_SEMANTIC, NO_SESSIONS  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
@@ -121,8 +121,10 @@ class ResetTest(unittest.TestCase):
         server.capture = CaptureManager(server.feed, server.attention.blacklist, server.attention.focus,
                                         state / "capture.jsonl", judge_log=state / "capture-judge.jsonl",
                                         budget_db=open_store(self.db))
-        server.proactive = Proactive(server.attention, server.gate, server.feed.publish, server.start_line,
-                                     server.busy, judge=Judge(RulesBackend(), state / "proactive-judge.jsonl"))
+        server.proactive = Proactive(server.attention, server.gate, server.feed.publish, server.busy,
+                                     claim=server.claim_line, activity=lambda: None,
+                                     sessions=server.registry.snapshot, log=NO_LOG,
+                                     judge=Judge(RulesBackend({}), state / "proactive-judge.jsonl"))
         server.egress = EgressPolicy()
         server.state = CharacterState(open_store(self.db), lambda cid: None)
         server.state.use("aster")
@@ -287,7 +289,8 @@ class ResetTest(unittest.TestCase):
         server.focus = Focus(paths.focus(self.state))
         server.focus_start(25)
         gate, registry, posts = Gate(enabled=True), Registry(coalesce=0), []
-        signals = server.signals = Signals(gate, NS(post=posts.append, log=None), registry)
+        signals = server.signals = Signals(gate, NS(post=posts.append, log=NO_LOG), registry, semantic=NO_SEMANTIC,
+                                           egress=EgressPolicy())
         gate.typing = True
         for name, body in (("UserPromptSubmit", {}), ("PostToolUseFailure", {"tool_name": "Bash",
                            "tool_input": {"command": "swift test"}, **SWIFT}), ("Stop", {})):
@@ -298,7 +301,7 @@ class ResetTest(unittest.TestCase):
             signals.on_transition(before and before.state, registry.sessions[event.key].to_dict(), event)
         jobs, published = [], []
         server.thoughts = Thoughts(Gate(enabled=True), lambda event, data: published.append(data), FakeSemantic(),
-                                   spawn=jobs.append, presence=lambda: "present")
+                                   egress=EgressPolicy(), log=NO_LOG, spawn=jobs.append, presence=lambda: "present")
         server.thoughts.notice("started")
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual(status, 200, body)
@@ -350,8 +353,9 @@ class ResetTest(unittest.TestCase):
         gate.set_companion(True)
         scene = {"activity": "editing_code", "subject": None, "focus_id": None, "can_interrupt": True}
         self.server.proactive = Proactive(
-            self.server.attention, gate, lambda event, data: None, None, lambda: False, clock=lambda: clock[0],
-            judge=Judge(RulesBackend(), self.state / "proactive-judge.jsonl"), activity=lambda: dict(scene),
+            self.server.attention, gate, lambda event, data: None, lambda: False, clock=lambda: clock[0],
+            sessions=NO_SESSIONS, log=NO_LOG,
+            judge=Judge(RulesBackend({}), self.state / "proactive-judge.jsonl"), activity=lambda: dict(scene),
             claim=lambda line_id, text, recheck, reason, material=None: claims.append(reason["code"]) or True)
         for _ in range(2):
             self.server.proactive.interpreted(analysis(clock[0], [work_event("render", "blocked")],

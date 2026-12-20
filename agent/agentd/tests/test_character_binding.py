@@ -152,7 +152,7 @@ class BindingsTest(BindingCase):
             loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
         self.assertEqual(aside.read_bytes(), damaged)
         self.assertFalse(self.path.exists())
-        loaded.set_voice("aster", "custom", "ja")
+        loaded.set("aster", voice={"voice_id": "custom", "language": "ja"})
         self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")),
                          {"revision": 1, "characters": {"aster": {"voice": {"voice_id": "custom", "language": "ja"}}}})
         self.assertEqual(aside.read_bytes(), damaged)
@@ -164,8 +164,8 @@ class BindingsTest(BindingCase):
         loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
         with self.assertRaises(ValueError):
             loaded.effective("ghost")
-        loaded.set_voice("aster", "custom", "ja")
-        loaded.set_interface_voice("birch", openai_speech={"model": "kokoro", "voice": "x"})
+        loaded.set("aster", voice={"voice_id": "custom", "language": "ja"})
+        loaded.set("birch", openai_speech={"model": "kokoro", "voice": "x"})
         self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["characters"]["ghost"], ghost)
 
     def test_a_character_without_a_package_voice_speaks_on_her_interface_voice(self):
@@ -178,7 +178,7 @@ class BindingsTest(BindingCase):
                 loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend,
                                   voice_provider=provider)
                 self.assertIsNone(loaded.voice("cedar"))
-                loaded.set_interface_voice("cedar", **voices)
+                loaded.set("cedar", **voices)
                 self.assertEqual(loaded.voice("cedar"), ("cedar", language))
                 self.assertIsNone(loaded.voice("dahlia"))
         on_cpp = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend, voice_provider="gsv_cpp")

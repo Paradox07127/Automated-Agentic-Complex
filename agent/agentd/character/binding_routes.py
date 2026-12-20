@@ -35,10 +35,7 @@ def route(h, method, path):
     match = CHARACTER_BINDING_PATH.fullmatch(path)
     if match is None:
         return False
-    cid, bindings = match[1], getattr(h.server, "bindings", None)
-    if bindings is None:  # agentd answers HTTP before main() builds the bindings
-        h.json(503, {"error": "no_bindings"})
-        return True
+    cid, bindings = match[1], h.server.bindings
     body = h.body_or_none() if method == "PUT" else None
     if method == "PUT" and not _overrides(body):
         h.json(400, {"error": "invalid_payload"})
@@ -49,7 +46,7 @@ def route(h, method, path):
         h.json(404, {"error": "unknown_character"})
         return True
     if method == "PUT":
-        bindings.set_overrides(cid, **body)
+        bindings.set(cid, **body)
     reply = bindings.effective(cid)
     card = localized(h.server.characters.load_card(cid), h.server.reply_language_now())
     reply["persona"]["defaults"] = {key: card[key] for key in EDITABLE if key in card}

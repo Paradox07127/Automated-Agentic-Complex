@@ -11,6 +11,7 @@ DEFAULT_PROFILE = {"mood_baseline": 0.2, "energy_offset": 0.0, "activity_weights
 ENERGY_HALF_LIFE = 45 * 60.0
 VALENCE_HALF_LIFE = 20 * 60.0
 WRITE_EVERY = 60.0  # least seconds between two writes of a changed state
+PURGE_EVERY = 3600.0  # least seconds between two retention purges of character_state_log
 CAUSES_KEPT = 8
 # a finished behavior of hers -> energy it costs
 EXERTION = {"short_walk": -0.05, "climb_window_top": -0.08}
@@ -64,6 +65,7 @@ class CharacterState:
         self._lock = db._idle_lock
         self.character = None
         self.retention = lambda: None  # -> seconds a character_state_log row is kept, None to keep every row
+        self._purged = None  # the state time of the last retention purge
 
     def use(self, character_id, *, store_write=None):
         """Save the outgoing state, with any store_write on the same transaction, before activating the new state."""
@@ -316,5 +318,6 @@ class CharacterState:
             self.db.execute("INSERT INTO character_state_log (character_id, at, energy, valence, cause)"
                             " VALUES (?, ?, ?, ?, ?)", (self.character, self._at, self.energy, self.valence, self._cause))
             keep = self.retention()
-            if keep is not None:
+            if keep is not None and (self._purged is None or self._at - self._purged >= PURGE_EVERY):
+                self._purged = self._at
                 self.db.execute("DELETE FROM character_state_log WHERE at < ?", (self._at - keep,))

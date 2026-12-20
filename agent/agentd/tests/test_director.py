@@ -15,6 +15,7 @@ import c1  # noqa: E402
 from character import director, routine  # noqa: E402
 from character.behavior import Behavior  # noqa: E402
 from character.guide import Guide  # noqa: E402
+from character.interactions import PRESETS  # noqa: E402
 from character.routine import Routine  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
@@ -38,7 +39,7 @@ class DirectedCase(SpatialCase):
                       "presence": "active", "presence_s": 30.0, "focus": False, "own_job": False, "scene": None,
                       "meeting": False, "fullscreen": False, "typing": False, **over}
         self.spatial.director.facts = lambda: dict(self.facts)
-        self.behavior = Behavior(self.registry.set_activity, clock=lambda: self.now)
+        self.behavior = Behavior(self.registry.set_activity, lambda *_: None, clock=lambda: self.now)
         self.spatial.director.behavior = self.behavior
 
     def enter(self, stage):
@@ -404,7 +405,7 @@ class EntranceWaitTest(unittest.TestCase):
     def test_her_routine_starts_nothing_until_her_entrance_has_played(self):
         port, now = Port(), T0
         port.one_shot = True  # her entrance plays
-        made = director.Director(port, random.Random(0), Routine(rng=random.Random(0)), None, "balanced")
+        made = director.Director(port, random.Random(0), Routine(rng=random.Random(0)), None, PRESETS["balanced"])
         for _ in range(30):
             now += 1
             made.poll(situation(), now)

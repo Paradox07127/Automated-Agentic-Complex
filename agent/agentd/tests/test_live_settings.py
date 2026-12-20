@@ -43,8 +43,9 @@ class LiveSettingsTest(unittest.TestCase):
         server.server_port = 48810
         self.addCleanup(server.server_close)
         self.addCleanup(server._stopped.set)
-        server.proactive = Proactive(None, server.gate, lambda *_: None, lambda *_, **__: None, lambda: False,
-                                     break_minutes=60, water_minutes=90)
+        server.proactive = Proactive(None, server.gate, lambda *_: None, lambda: False,
+                                     claim=lambda *_, **__: True, activity=lambda: None, sessions=support.NO_SESSIONS,
+                                     log=support.NO_LOG, break_minutes=60, water_minutes=90)
         server.egress = EgressPolicy()
         server.character_agent = SimpleNamespace(semantic=object(), cancel=lambda reason: None, close=lambda: None)
         server.capture = build_capture(server.feed, None, None, self.tmp, False, False)

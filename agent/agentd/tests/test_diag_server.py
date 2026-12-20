@@ -9,7 +9,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.blacklist import Blacklist  # noqa: E402
-from support import deny_blacklist  # noqa: E402
+from support import NO_LOG, deny_blacklist  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from character.judge import Judge  # noqa: E402
@@ -27,7 +27,7 @@ TITLE = "某个私密的页面标题"
 class HaikuWant:
     name = "haiku"
 
-    def answer(self, state, questions):
+    def answer(self, state, questions, valid):
         return [{"id": q["id"], "value": True, "prob": 0.9} for q in questions]
 
 
@@ -65,7 +65,10 @@ class DecisionTraceTest(DiagCase):
         judge = Judge(HaikuWant())
         self.server.gate.on_decision = judge.on_decision = self.server._decision
         proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish,
-                              self.server.start_line, self.server.busy, judge=judge, spawn=lambda f: f())
+                              self.server.busy, activity=lambda: None,
+                              claim=lambda line_id, text, recheck, reason, material=None:
+                              self.server.start_line(line_id, text, reason=reason, material=material) or True,
+                              sessions=self.server.registry.snapshot, log=NO_LOG, judge=judge, spawn=lambda f: f())
         now = time.time()
         for i in range(DWELL + 2):
             body = focus_beat(now - DWELL - 1 + i)

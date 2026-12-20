@@ -26,8 +26,8 @@ PRESETS = MappingProxyType({
 })
 
 
-def preset(name="balanced"):
+def preset(name):
     try:
         return PRESETS[name]
-    except (KeyError, TypeError):
+    except KeyError:
         raise ValueError(f"unknown interaction preset: {name!r}") from None

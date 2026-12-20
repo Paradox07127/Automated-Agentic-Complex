@@ -34,7 +34,7 @@ from models.model_backends import ModelSettings  # noqa: E402
 from models.usage import UsageMeter  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import add_episode, deny_blacklist  # noqa: E402
+from support import NO_LOG, NO_SESSIONS, add_episode, deny_blacklist  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from personal.rituals import Rituals  # noqa: E402
 from character.proactive import Proactive  # noqa: E402
@@ -413,8 +413,9 @@ class C6FixtureTest(unittest.TestCase):
             attention.ingest_browser({"type": kind, "ts": now, "url_host": "github.com", "title": "CI results",
                                       "text": "render_test passed"})
         server._browser_at = now
-        server.proactive = Proactive(attention, server.gate, server.feed.publish, lambda *a, **k: None,
-                                     lambda: False, judge=object())
+        server.proactive = Proactive(attention, server.gate, server.feed.publish, lambda: False,
+                                     claim=lambda *a, **k: True, activity=lambda: None, sessions=NO_SESSIONS,
+                                     log=NO_LOG, judge=object())
         server._last_judge = {"backend": "rules", "answers": [{"id": "want_comment", "value": False, "prob": 1.0}],
                               "at": datetime.datetime.fromtimestamp(now).astimezone().isoformat()}
         capture = server.capture = CaptureManager(server.feed, blacklist, lambda: front, None, share_text=True,

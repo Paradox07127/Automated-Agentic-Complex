@@ -47,8 +47,8 @@ class StepTest(unittest.TestCase):
 
 
 class Repository:
-    def __init__(self, voices, providers=None, api=None, openai=None):
-        self.voices, self.providers = voices, providers or {}
+    def __init__(self, voices, voice_provider="gsv_remote", api=None, openai=None):
+        self.voices, self.voice_provider = voices, voice_provider
         self.api, self.openai = api or {}, openai or {}
 
     def voice(self, character):
@@ -57,14 +57,8 @@ class Repository:
     def package(self, character):
         return character if character in self.voices else None
 
-    def provider(self, character):
-        return self.providers.get(character, "gsv_remote")
-
-    def api_voice(self, character):
-        return self.api.get(character)
-
-    def openai_voice(self, character):
-        return self.openai.get(character)
+    def interface(self, character, name):
+        return {"gsv_api": self.api, "openai_speech": self.openai}[name].get(character)
 
 
 def args(tts_url="http://127.0.0.1:9888", host=None, script=None, **interfaces):
@@ -123,7 +117,7 @@ class MakeProviderTest(unittest.TestCase):
         cases = (("breeze_cpp", "ja", "unsupported:language_unsupported"), ("gsv_remote", "en", None))
         for provider, language, reason in cases:
             with self.subTest(provider=provider, language=language):
-                self.assertEqual(unsupported(Repository({"aster": ("voice_a", language)}, {"aster": provider}), "aster"),
+                self.assertEqual(unsupported(Repository({"aster": ("voice_a", language)}, provider), "aster"),
                                  reason)
 
     def test_each_interface_speaks_at_its_own_url_with_its_own_ensurer(self):
@@ -137,7 +131,7 @@ class MakeProviderTest(unittest.TestCase):
                  ("gsv_remote", GsvRemoteEngine, 9888, "", ("tts", "tts-host", "tts.sh"), "remote-ws"))
         for provider, engine, port, base, ensure, wire in cases:
             with self.subTest(provider=provider):
-                voice = make_provider(given, Repository({"aster": ("voice_a", "zh")}, {"aster": provider},
+                voice = make_provider(given, Repository({"aster": ("voice_a", "zh")}, provider,
                                                         {"aster": API_VOICE}, {"aster": OPENAI_VOICE}), "aster", 7, "token")
                 relay = voice.relay()
                 self.assertIsInstance(relay.engine, engine)
@@ -222,7 +216,7 @@ class MakeLocalProviderTest(unittest.TestCase):
         args = Namespace(character="aster", tts_url=None, tts_ensure_host=None, tts_ensure_script=None,
                          gsv_server="/opt/gsv_server", gsv_sidecar_python="/opt/python3",
                          gsv_sidecar_script="/opt/text_sidecar.py", state_dir=str(tmp / "state"), gsv_variant="v5turbo")
-        bindings = Namespace(provider=lambda c: "gsv_cpp", voice=lambda c: voice, package=lambda c: c,
+        bindings = Namespace(voice_provider="gsv_cpp", voice=lambda c: voice, package=lambda c: c,
                              repository=model_repository(tmp / "library" / "current.json"))
         self.warm = self.enterContext(mock.patch.object(GsvCppEngine, "warm"))
         with mock.patch.object(voice_provider, "BaseModel", lambda root, manifest, hf_source: base), \

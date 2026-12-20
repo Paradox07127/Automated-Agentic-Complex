@@ -15,7 +15,7 @@ from typing import Protocol
 
 import c1
 from character.behavior import POINTS
-from character.interactions import preset
+from character.character_state import INTENSITY
 from character.routine import ACTS, Routine
 from observation.body_state import BodyState, settled
 from observation.session_focus import ACCOMPANY, ATTEND, NEEDS_USER
@@ -324,14 +324,14 @@ class BodyPort(Protocol):
 
 
 class Director:
-    def __init__(self, port, rng, routine, state, interaction_preset):
+    def __init__(self, port, rng, routine, state, interaction):
         """port: the BodyPort her behaviors go out through. rng: what her own draws come from, in Spatial's order.
         routine: her Routine, which picks the random tick's behavior and how long it lasts; None gives her one that
         draws from rng. state: her CharacterState, told what she does and weighing the random tick; None leaves it
         out."""
         self.port, self.rng = port, rng
         self.routine = routine if routine is not None else Routine(rng=self.rng)
-        self.interaction = preset(interaction_preset)
+        self.interaction = interaction
         self.state = state
         self.parked = lambda on: None  # told True when she becomes parked at an edge, False when that ends
         # told once per pointed place (guided's) when she stands looking at it, and with on_way as she sets out for it or
@@ -411,11 +411,11 @@ class Director:
         """Whether Guide has a place she points the user to, taken up by a poll or still waiting for one."""
         return self._asked is not None
 
-    def set_interaction(self, interaction_preset):
+    def set_interaction(self, interaction):
         """The preset of the random tick, wandering and focus walks from now on; False when it is already the one."""
-        if interaction_preset == self.interaction.name:
+        if interaction is self.interaction:
             return False
-        self.interaction = preset(interaction_preset)
+        self.interaction = interaction
         return True
 
     def window_climb(self, target, now):
@@ -1385,7 +1385,7 @@ class Director:
         channels, exits = TICKED[kind]
         if kind == "hold_window_edge":
             channels = ("full_body", f"{target['side']}_hand", "contact")
-        intensity = (0.4, 0.7) if self.state is None else self.state.intensity_range()
+        intensity = INTENSITY if self.state is None else self.state.intensity_range()
         if variant is not None and (not self.port.capable(kind, target, variant)
                                     or self.port.unsupported(kind, target, variant)):
             variant = None

@@ -337,7 +337,7 @@ def use_voice(server, args, cid):
     server.voice_kind = None
 
     def build():
-        kind = server.bindings.provider(cid)
+        kind = server.bindings.voice_provider
         service = SERVICES.get(kind)
         remote = service is not None and getattr(args, f"{service}_url")
         try:
@@ -589,10 +589,10 @@ def main(secret_store=None):
     step("open.attention")
     server = AgentdServer(("127.0.0.1", args.port), hook_token, ui_token,
                           broker=ApprovalBroker(args.hook_timeout, args.margin),
-                          gate=Gate(enabled=args.proactive, interaction_preset=interaction.name, state_scale=lambda: server.state_view.comment_scale(), db=store_db, db_lock=store_lock),
+                          gate=Gate(enabled=args.proactive, interaction=interaction, state_scale=lambda: server.state_view.comment_scale(), db=store_db, db_lock=store_lock),
                           mouth=mouth, events_token=events_token, integration_token=integration_token,
                           attention=attention, share_page_text=awareness and args.share_page_text,
-                          interaction_preset=interaction.name, repository=repository, character=args.character)
+                          interaction=interaction, repository=repository, character=args.character)
     # The socket is bound: /health answers from here while the rest starts; daemon, so a fatal init error still exits.
     server.state_dir = state_dir
     server.user_plugins = UserPlugins(state_dir / "plugins", lambda: plugin_state.account(server))
@@ -851,7 +851,7 @@ def main(secret_store=None):
                              arc=server.day_arc if plugins.on("daily_brief") else None, on_change=server.ritual_check,
                              greeted=server.returning.welcomed_on)
     if awareness and light:
-        server.proactive = Proactive(attention, server.gate, server.feed.publish, server.start_line,
+        server.proactive = Proactive(attention, server.gate, server.feed.publish,
                                      lambda: server.live.active() or server.busy(),
                                      judge=Judge(SemanticJudge(server.character_agent.semantic, "proactive_decide"),
                                                  paths.proactive_judge_log(state_dir)), activity=server.activity, claim=server.claim_line,
@@ -893,9 +893,8 @@ def main(secret_store=None):
                                  absent=lambda: server.user_now.snapshot()["absence"] is not None,
                                  look=lambda app: server.spatial.computer_use(
                                      app, server.attention.front_window(app) if server.attention else None))
-    server.behavior = Behavior(server.registry.set_activity, routine=server.spatial.director.routine,
+    server.behavior = Behavior(server.registry.set_activity, server._decision, routine=server.spatial.director.routine,
                                state=server.state_view)
-    server.behavior.on_decision = server._decision
     # the Director decides her body activity on the behavior snapshot and publishes it through her Behavior
     server.spatial.director.behavior, server.spatial.director.facts = server.behavior, server.situation
     if server.capture is not None:

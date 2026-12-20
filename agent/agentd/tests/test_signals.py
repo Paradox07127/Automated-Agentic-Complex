@@ -6,10 +6,12 @@ from types import SimpleNamespace as NS
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from brain.egress import EgressPolicy  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from character.signals import Signals  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
+from support import NO_LOG, NO_SEMANTIC  # noqa: E402
 from test_check_result import SWIFT  # noqa: E402
 
 T0 = datetime.datetime(2026, 11, 2, 12).timestamp()
@@ -23,8 +25,8 @@ class SignalsTest(unittest.TestCase):
         self.presence, self.allowed, self.pending = 'present', True, []
         self.own = NS(own_id=lambda sid: 'own:A' if sid == 'owned' else sid)
         self.away = False
-        self.signals = Signals(self.gate, NS(post=lambda data: self.posts.append(data), log=None), self.registry,
-                               sessions=self.own, presence=lambda: self.presence,
+        self.signals = Signals(self.gate, NS(post=lambda data: self.posts.append(data), log=NO_LOG), self.registry,
+                               semantic=NO_SEMANTIC, egress=EgressPolicy(), sessions=self.own, presence=lambda: self.presence,
                                allowed=lambda row: self.allowed, pending=lambda: self.pending,
                                clock=lambda: self.now, absent=lambda: self.away)
 
@@ -165,8 +167,8 @@ class WorkSignalsTest(unittest.TestCase):
         self.gate = Gate(enabled=True)
         self.client = FakeSemantic()
         self.away = False
-        self.signals = Signals(self.gate, NS(post=self.posts.append, log=None), NS(snapshot=lambda now: {'sessions': self.rows}),
-                               worklog=self.worklog, semantic=self.client, presence=lambda: self.presence,
+        self.signals = Signals(self.gate, NS(post=self.posts.append, log=NO_LOG), NS(snapshot=lambda now: {'sessions': self.rows}),
+                               worklog=self.worklog, semantic=self.client, egress=EgressPolicy(), presence=lambda: self.presence,
                                allowed=lambda row: self.allowed, clock=lambda: self.now, spawn=lambda fn: fn(),
                                absent=lambda: self.away)
 

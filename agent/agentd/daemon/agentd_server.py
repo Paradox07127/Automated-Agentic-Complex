@@ -28,7 +28,7 @@ from character.feed import Feed
 from character.focus import Focus
 from character.gate import Gate
 from character.guide import Guide
-from character.interactions import preset
+from character.interactions import PRESETS
 from character.proactive import WANT_COMMENT
 from character.returning import Return
 from character.routine import Routine
@@ -195,9 +195,9 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
     def __init__(self, address, hook_token, ui_token, registry=None, broker=None,
                  tick_interval=0.5, gate=None, mouth=None,
                  events_token=None, speech=None, attention=None, sessions=None, share_page_text=False,
-                 capture=None, interaction_preset="balanced", repository=None, integration_token=None, character=_DEFAULT_CHARACTER):
+                 capture=None, interaction=PRESETS["balanced"], repository=None, integration_token=None, character=_DEFAULT_CHARACTER):
         """repository: the character library (brain.characters.Repository); None reads the development sources."""
-        self.interaction = preset(interaction_preset)
+        self.interaction = interaction
         self.startup_stage = "ready"  # main() walks it through its init stages; before "publishing" only /health answers
         self.degraded = []  # names of optional subsystems that failed to start
         self.hook_token = hook_token
@@ -216,7 +216,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._ended = {}  # slot key -> clock time its terminal announcement was slotted or voiced
         self._announce_lock = threading.Lock()
         self._reported_tasks = _BoundedSet(_REPORTED_TASKS_CAP)
-        self.gate = gate or Gate(interaction_preset=self.interaction.name)
+        self.gate = gate or Gate(interaction=self.interaction)
         self.gate.enabled = self.gate.enabled and self.interaction.proactive_speech
         self.focus = Focus(clock=lambda: self.clock())  # main() gives it its state-dir file
         self.mouth = mouth
@@ -303,7 +303,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.turn_generation = 0
         # spatial behaviors on /events; main() starts its loop
         self.spatial = Spatial(self.spatial_situation, self.registry.publish_event, lambda: self.turn_generation,
-                               self.registry.epoch, interaction_preset=self.interaction.name,
+                               self.registry.epoch, interaction=self.interaction,
                                trace_epoch=self._trace_epoch, routine=Routine(state=self.state_view),
                                lane=self.motion_lane)
         self.body_state = self.spatial.body_state  # the renderer's latest body_state, which the Director reads

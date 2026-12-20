@@ -41,7 +41,7 @@ class CountingRules:
     def __init__(self, need_image=False):
         self.calls, self.need_image = [], need_image
 
-    def answer(self, state, questions):
+    def answer(self, state, questions, valid):
         self.calls.append(state)
         return [{"id": "need_image", "value": self.need_image, "prob": 0.9}]
 

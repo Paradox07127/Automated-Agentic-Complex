@@ -5,6 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from brain.egress import EgressPolicy  # noqa: E402
 from character.repeat_finder import find  # noqa: E402
 
 
@@ -40,7 +41,7 @@ class RepeatFinderTest(unittest.TestCase):
                           for ident, day in (('a', 1), ('b', 2), ('c', 3))]
 
     def test_three_days_accepted_in_one_repeat_semantic_run(self):
-        self.assertEqual(find(self.summaries, self.client), self.client.answer)
+        self.assertEqual(find(self.summaries, self.client, egress=EgressPolicy()), self.client.answer)
         [call] = self.client.calls
         self.assertEqual(call['purpose'], 'repeat')
         content = call['evidence']['material']
@@ -50,9 +51,9 @@ class RepeatFinderTest(unittest.TestCase):
 
     def test_two_days_or_duplicate_evidence_are_rejected(self):
         self.summaries[2]['day'] = self.summaries[1]['day']
-        self.assertIsNone(find(self.summaries, self.client))
+        self.assertIsNone(find(self.summaries, self.client, egress=EgressPolicy()))
         self.client.answer['evidence'] = ['a', 'a', 'b']
-        self.assertIsNone(find(self.summaries, self.client))
+        self.assertIsNone(find(self.summaries, self.client, egress=EgressPolicy()))
 
     def test_invalid_json_schema_and_unknown_evidence_are_rejected(self):
         for changes in ({'evidence': ['a', 'b', 'missing']}, {'evidence': 'abc'}, {'what': '长' * 31},
@@ -61,6 +62,6 @@ class RepeatFinderTest(unittest.TestCase):
                 self.client.answer = dict(found=True, what='整理日报', kind='skill', cadence=None,
                                           evidence=['a', 'b', 'c'])
                 self.client.answer.update(changes)
-                self.assertIsNone(find(self.summaries, self.client))
+                self.assertIsNone(find(self.summaries, self.client, egress=EgressPolicy()))
         self.client.answer = 'not JSON'
-        self.assertIsNone(find(self.summaries, self.client))
+        self.assertIsNone(find(self.summaries, self.client, egress=EgressPolicy()))

@@ -93,9 +93,9 @@ class SwitchesMixin:
         plug-in is off stays off, as at startup."""
         interaction = preset(settings["interaction_preset"])
         with self._live_lock:
-            self.gate.set_interaction(settings["proactive_speech"], interaction.name)
+            self.gate.set_interaction(settings["proactive_speech"], interaction)
             self.interaction = interaction
-            self.spatial.set_interaction(interaction.name)
+            self.spatial.set_interaction(interaction)
             self.muted = settings["mute"]
             self.voice.set_muted(self.muted)
             self.voice_volume = settings["voice_volume"]

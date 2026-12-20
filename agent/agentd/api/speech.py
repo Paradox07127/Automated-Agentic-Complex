@@ -386,7 +386,7 @@ class SpeechMixin:
         with the saved token that speaks for no one, so cid's voice can still be read and installed; None without that
         address or when the token cannot be read."""
         relay, url = self.server.speech, self.server.tts_urls.get("tts")
-        if relay is not None or url is None or bindings.provider(cid) != "gsv_remote":
+        if relay is not None or url is None or bindings.voice_provider != "gsv_remote":
             return relay
         try:
             token = self.server.tts_credentials["tts"].get()
@@ -400,7 +400,7 @@ class SpeechMixin:
             voice = bindings.voice(cid)
         except ValueError:
             return self.json(404, {"error": "unknown_character"})
-        provider = bindings.provider(cid)
+        provider = bindings.voice_provider
         if voice is None:
             found, reason = [], "no_voice"
         elif provider == "gsv_cpp":
@@ -413,8 +413,9 @@ class SpeechMixin:
         else:
             found, reason = started(relay, lambda: profiles(relay, *voice), lambda r: r[1] in ("unreachable", "timeout"))
         self.json(200, {"tuning": self.server.voice_tuning.get(cid), "language": None if voice is None else voice[1],
-                         "service": {"profiles": found, "reason": reason}, "gsv_api": bindings.api_voice(cid),
-                         "openai_speech": bindings.openai_voice(cid),
+                         "service": {"profiles": found, "reason": reason},
+                         "gsv_api": bindings.interface(cid, "gsv_api"),
+                         "openai_speech": bindings.interface(cid, "openai_speech"),
                          "openai_voices": self._openai_voices() if provider == "openai_speech" else []})
 
     def _character_voice_breeze_get(self, cid):
@@ -467,11 +468,11 @@ class SpeechMixin:
         given = {key: None if body[key] is None else interface_voice(key, body[key])
                  for key in INTERFACE_FIELDS if key in body}
         if given:
-            bindings.set_interface_voice(cid, **given)
+            bindings.set(cid, **given)
             if cid == self.server.character:
                 self.server._follow_voice()
-        self.json(200, {"tuning": self.server.voice_tuning.get(cid), "gsv_api": bindings.api_voice(cid),
-                         "openai_speech": bindings.openai_voice(cid)})
+        self.json(200, {"tuning": self.server.voice_tuning.get(cid), "gsv_api": bindings.interface(cid, "gsv_api"),
+                         "openai_speech": bindings.interface(cid, "openai_speech")})
 
     def _voice_preview(self, body):
         text = body.get("text") if isinstance(body, dict) else None
@@ -483,7 +484,7 @@ class SpeechMixin:
         if relay is None:
             return self.json(503, {"error": "no_tts"})
         try:
-            voice, provider = bindings.voice(cid), bindings.provider(cid)
+            voice, provider = bindings.voice(cid), bindings.voice_provider
         except ValueError:
             return self.json(404, {"error": "unknown_character"})
         if voice is None:
@@ -539,7 +540,7 @@ class SpeechMixin:
         if result is None:
             bound = {"voice_id": voice_id, "language": packs.language(languages, current and current[1])}
             with self.server._switch_lock:  # a switch reads the binding, then sets the relay's voice, under it
-                bindings.set_voice(cid, bound["voice_id"], bound["language"])
+                bindings.set(cid, voice=bound)
                 if cid == self.server.character:
                     relay.character, relay.language, relay.package = bound["voice_id"], bound["language"], None
                     self.server.character_voice_enabled = True
@@ -556,7 +557,7 @@ class SpeechMixin:
             return self.json(400, {"error": "invalid_payload"})
         bindings = self.server.bindings
         try:
-            voice, provider = bindings.voice(query["character"]), bindings.provider(query["character"])
+            voice, provider = bindings.voice(query["character"]), bindings.voice_provider
         except ValueError:
             return self.json(404, {"error": "unknown_character"})
         if voice is None:

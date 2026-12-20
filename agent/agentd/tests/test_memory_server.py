@@ -23,7 +23,7 @@ from character_library import Library  # noqa: E402
 from infra import platform  # noqa: E402
 from infra.platform import lock_file  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import HANG, add_episode, deny_blacklist, pack, wait_for  # noqa: E402
+from support import HANG, NO_LOG, add_episode, deny_blacklist, pack, wait_for  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from personal.episodes import Episodes  # noqa: E402
 from personal.history import PAGE_MAX, History  # noqa: E402
@@ -115,8 +115,9 @@ class LocalLogsTest(MemoryServerCase):
         self.server.capture = CaptureManager(self.server.feed, self.server.attention.blacklist, lambda: test_capture.CODE,
                                              root / "capture.jsonl", judge_log=root / "capture-judge.jsonl")
         self.server.proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish,
-                                          self.server.start_line, self.server.busy,
-                                          judge=Judge(RulesBackend(), root / "proactive-judge.jsonl"))
+                                          self.server.busy, claim=self.server.claim_line, activity=lambda: None,
+                                          sessions=self.server.registry.snapshot, log=NO_LOG,
+                                          judge=Judge(RulesBackend({}), root / "proactive-judge.jsonl"))
 
     def seed_logs(self):
         now = time.time()

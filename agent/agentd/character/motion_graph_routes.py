@@ -18,18 +18,24 @@ def route(h, method, path):
     except ValueError:
         h.json(404, {"error": "unknown_character"})
         return True
-    # A text-only package has no presentation document.
+    document = _graph(h, package)
+    if document is not None:
+        h.json(200, dict(document, package_key=package.key_text))
+    return True
+
+
+def _graph(h, package):
+    """package's motion graph document; None once the 404 (none, or a text-only package) or 409 (it cannot be read)
+    reply is written."""
     graph = package.root / "animation" / "motion-graph.json" if package.native_entry is not None else None
     if graph is None or not graph.is_file():
         h.json(404, {"error": "motion_graph_missing"})
-        return True
+        return None
     try:
-        document = read_json(graph)
+        return read_json(graph)
     except PackageError as error:  # an installed file cannot be read
         h.json(409, {"error": str(error)})
-        return True
-    h.json(200, dict(document, package_key=package.key_text))
-    return True
+        return None
 
 
 def _groups(h, cid):
@@ -48,16 +54,10 @@ def _groups(h, cid):
     except ValueError:
         h.json(404, {"error": "motion_graph_missing" if cid == h.server.character else "unknown_character"})
         return True
-    root = package.root
-    # A text-only package has no presentation document.
-    graph = root / "animation" / "motion-graph.json" if package.native_entry is not None else None
-    if graph is None or not graph.is_file() or not (root / "actor" / "manifest.json").is_file():
+    if not (package.root / "actor" / "manifest.json").is_file():
         h.json(404, {"error": "motion_graph_missing"})
         return True
-    try:
-        document = read_json(graph)
-    except PackageError as error:  # an installed file cannot be read
-        h.json(409, {"error": str(error)})
-        return True
-    h.json(200, propose(Pack(root), document))
+    document = _graph(h, package)
+    if document is not None:
+        h.json(200, propose(Pack(package.root), document))
     return True

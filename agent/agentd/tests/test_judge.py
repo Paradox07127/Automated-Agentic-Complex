@@ -22,7 +22,7 @@ class FakeBackend:
     def __init__(self, answers=None, error=None):
         self.answers, self.error, self.calls = answers, error, []
 
-    def answer(self, state, questions):
+    def answer(self, state, questions, valid):
         self.calls.append((state, questions))
         if self.error:
             raise self.error
@@ -41,12 +41,13 @@ class JudgeTest(unittest.TestCase):
         return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
 
     def test_forget_during_judgment_does_not_restore_deleted_material(self):
-        rules = RulesBackend()
+        rules = RulesBackend({"speak": lambda state, q: (False, 0.5), "next": lambda state, q: ("30s", 0.5),
+                              "salience": lambda state, q: (5, 0.5)})
         judge = Judge(rules, self.log)
         answer = rules.answer
-        def forget(state, questions):
+        def forget(state, questions, valid):
             judge.forget_since(0)
-            return answer(state, questions)
+            return answer(state, questions, valid)
         with patch.object(rules, "answer", side_effect=forget):
             judge.ask({"app": "Code"}, QUESTIONS)
         self.assertFalse(self.log.exists() and self.log.read_text(encoding="utf-8"))
