@@ -79,10 +79,14 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
     </Btn>
   );
 
-  const missing = (p.permissions as readonly string[]).flatMap((kind) => {
-    const row = perms.find((r) => r.kind === kind);
-    return row && row.state !== 'unsupported' ? [row] : [];
-  });
+  const rowsOf = (kinds: readonly string[]) =>
+    kinds.flatMap((kind) => {
+      const row = perms.find((r) => r.kind === kind);
+      return row && row.state !== 'unsupported' ? [row] : [];
+    });
+  const missing = rowsOf(p.permissions as readonly string[]);
+  // Asked for by part of the feature only; it runs without them.
+  const optional = rowsOf(p.asks_permissions as readonly string[]);
   const sends = sendsOf(id, model.value);
   const withIds = unmet.map((r) => r.split('|')[0] as PluginId);
   const blocked = !native || ([id, ...withIds].includes('light_ai') && !kernelKnown(model, runtime));
@@ -195,19 +199,23 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
           items={[
             {
               key: t('featureBoard.perm'),
-              value: missing.length
-                ? missing.map((row) =>
-                    row.state === 'granted' ? (
-                      <span key={row.kind}>{t('feature.pill.granted', { perm: row.label })}</span>
-                    ) : row.state === 'loading' || row.state === 'unread' ? (
-                      <span key={row.kind}>{row.label}</span>
-                    ) : (
-                      <button key={row.kind} type="button" className={styles.go} onClick={() => goRow(row.kind)}>
-                        {t('featureBoard.permMissing', { perm: row.label })}
-                      </button>
-                    ),
-                  )
-                : t('featureBoard.permNone'),
+              value:
+                missing.length || optional.length
+                  ? [
+                      ...missing.map((row) =>
+                        row.state === 'granted' ? (
+                          <span key={row.kind}>{t('feature.pill.granted', { perm: row.label })}</span>
+                        ) : row.state === 'loading' || row.state === 'unread' ? (
+                          <span key={row.kind}>{row.label}</span>
+                        ) : (
+                          <button key={row.kind} type="button" className={styles.go} onClick={() => goRow(row.kind)}>
+                            {t('featureBoard.permMissing', { perm: row.label })}
+                          </button>
+                        ),
+                      ),
+                      ...optional.map((row) => <span key={`optional-${row.kind}`}>{t('featureBoard.permOptional', { perm: row.label })}</span>),
+                    ]
+                  : t('featureBoard.permNone'),
             },
             {
               key: t('featureBoard.sends'),

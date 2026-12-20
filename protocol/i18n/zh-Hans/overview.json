@@ -490,7 +490,7 @@
       "noStates": "尚无角色桌面姿态记录。",
       "self": "主动发言",
       "reply": "对话回复",
-      "voice": "语音输出 {{time}}",
+      "spoken": "说出声的",
       "touch": "互动触碰",
       "giveWay": "自动避让",
       "giveWayNote": "前台窗口遮挡角色时自动避让",

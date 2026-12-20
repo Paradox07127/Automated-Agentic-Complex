@@ -98,12 +98,13 @@ describe('canvas geometry', () => {
     expect(layout(NODES, [], [], [{ id: 'g', members: ['ai', 'gone'] }]).frames.get('g')).toEqual({ x: 20, y: 76, w: 214, h: 110 });
   });
 
-  it('fits every node into the viewport, centred, within 50-200 %', () => {
+  it('fits every node into the viewport, centred, within 10-200 %', () => {
     const v = fitView([{ x: 100, y: 100, w: 400, h: 200 }], { w: 864, h: 664 }, 32);
     expect(v).toEqual({ x: 32 - 200, y: 132 - 200, zoom: 2 });
-    const small = fitView([{ x: 0, y: 0, w: 4000, h: 100 }], { w: 1000, h: 500 }, 0);
-    expect(small.zoom).toBe(0.5);
-    expect(small.x).toBe(-500);
+    expect(fitView([{ x: 0, y: 0, w: 4000, h: 100 }], { w: 1000, h: 500 }, 0).zoom).toBe(0.25);
+    const small = fitView([{ x: 0, y: 0, w: 40000, h: 100 }], { w: 1000, h: 500 }, 0);
+    expect(small.zoom).toBe(0.1);
+    expect(small.x).toBe(-1500);
   });
 
   it('zooms about the pointer: the world point under it stays put', () => {

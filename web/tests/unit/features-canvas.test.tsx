@@ -151,6 +151,19 @@ describe('功能 canvas', () => {
     fireEvent.click(open);
     expect(window.location.hash.replace(/\?$/, '')).toBe('#/chat');
   });
+  it('lists a permission a feature only asks for under 系统权限, marked optional', async () => {
+    pluginsOn();
+    await mount('&item=plugins.coding_sessions');
+    const panel = await screen.findByRole('complementary');
+    await waitFor(() => expect(panel.textContent).toContain('自动化（终端） · 可选'));
+    expect(panel.textContent).not.toContain('无需权限');
+    cleanup();
+    pluginsOn();
+    await mount('&item=plugins.voice');
+    const voice = await screen.findByRole('complementary');
+    await waitFor(() => expect(voice.textContent).toContain('输入监控 · 可选'));
+    expect(voice.textContent).not.toContain('麦克风 · 可选');
+  });
 });
 
 describe('设置 without the plug-ins\' own rows', () => {

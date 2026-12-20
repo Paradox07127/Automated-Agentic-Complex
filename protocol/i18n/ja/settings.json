@@ -1215,6 +1215,7 @@
     },
     "hint": "ノードをドラッグで移動 · 空白をドラッグで移動 · ホイールで拡大縮小",
     "permMissing": "{{perm}} · 未許可",
+    "permOptional": "{{perm}} · 任意",
     "listCount": "オン {{on}} 件、オフ {{off}} 件",
     "needOn": "必要：{{name}}",
     "listOr": " または ",

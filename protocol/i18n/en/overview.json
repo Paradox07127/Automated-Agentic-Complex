@@ -523,7 +523,7 @@
       "noStates": "No desktop stance records for the Operator yet.",
       "self": "Proactive Lines",
       "reply": "Replies",
-      "voice": "Voice {{time}}",
+      "spoken": "Spoken Aloud",
       "touch": "You touched the character",
       "giveWay": "Auto-Dodged",
       "giveWayNote": "When a foreground window covered the Operator",

@@ -65,7 +65,7 @@ export interface CanvasGroupMembers {
   members: string[];
 }
 
-export const ZOOM_MIN = 0.5;
+export const ZOOM_MIN = 0.1;
 export const ZOOM_MAX = 2;
 /** Half the diamond's box. */
 export const JOIN_HALF = 10;

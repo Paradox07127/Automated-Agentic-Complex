@@ -47,10 +47,17 @@ describe('每日简报 · 日 figures', () => {
     expect(block('已完成任务').textContent).toContain('较昨日');
   });
 
-  it('shows a voice total under a minute in seconds', async () => {
+  it('shows her spoken time on a row of its own, under a minute in seconds, and none on the reply row', async () => {
     const day = await read(today());
     draw({ ...day, items: { ...day.items, voice: { ...day.items.voice, enabled: true, today: 20 } } });
-    expect(screen.getByText('语音输出 20s')).toBeTruthy();
+    expect(screen.getByText('说出声的').parentElement!.textContent).toBe('说出声的20s');
+    expect(screen.getByText('对话回复').nextElementSibling!.textContent).toBe('');
+  });
+
+  it('has no spoken row while voice is off', async () => {
+    const day = await read(today());
+    draw({ ...day, items: { ...day.items, voice: { ...day.items.voice, enabled: false, today: 20 } } });
+    expect(screen.queryByText('说出声的')).toBeNull();
   });
 
   it('gives the full text as hover text on a row and a figure, above the clipped spans', async () => {
