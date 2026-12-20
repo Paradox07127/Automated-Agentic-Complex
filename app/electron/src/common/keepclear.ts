@@ -1,13 +1,14 @@
 // on the Companion side: when to ask the renderer to walk her
 // clear of the user's targets over her body. Rects are in the placement space of src/common/placement.ts.
 import { fnv1a64 } from './agentd.ts';
-import { boxContains, boxGrow, intersection, type Rect, union } from './placement.ts';
+import { boxContains, boxGrow, boxIntersection, boxUnion } from './c3.ts';
+import type { Rect } from './placement.ts';
 
 export type KeepClearKind = 'text_input' | 'caret' | 'control' | 'dialog' | 'banner' | 'ime' | 'near_clicks' | 'video' | 'game';
 const PRIORITY: KeepClearKind[] = ['dialog', 'banner', 'caret', 'text_input', 'ime', 'control', 'near_clicks', 'video', 'game'];
 
 export interface KeepClearRect { kind: KeepClearKind; frame: Rect }
-export type KeepClearOutput = { send: { id: string; kind: KeepClearKind; rects: Rect[] } } | 'drop';
+type KeepClearOutput = { send: { id: string; kind: KeepClearKind; rects: Rect[] } } | 'drop';
 
 /** Seconds and points (times `unit`, the placement units per point, where a call takes one). A pass-through rect becomes a `control` target on a press in it or a `controlHover` hover, and stays
  *  one `controlKeep`; a press off her within `near` of her body counts toward `near_clicks`. */
@@ -43,7 +44,7 @@ export class KeepClearState {
    *  seconds since the last key press; `unit` the placement units per point where she stands. */
   update(rects: KeepClearRect[], body: Rect | null, keyIdle: number, blocked: boolean, now: number, unit: number): KeepClearOutput | null {
     const valid = rects.filter((r) => r.frame.w > 0 && r.frame.h > 0);
-    const hits = blocked || body === null ? [] : valid.filter((r) => intersection(boxGrow(r.frame, KEEP_CLEAR.margin * unit), body) !== null);
+    const hits = blocked || body === null ? [] : valid.filter((r) => boxIntersection(boxGrow(r.frame, KEEP_CLEAR.margin * unit), body) !== null);
     if (hits.length === 0) {
       this.runSince = null;
       if (!this.outstanding) return null;
@@ -94,7 +95,7 @@ export class ControlTargets {
 }
 
 /** Seconds and points. */
-export const NEAR_CLICKS = { cell: 50, window: 600, minPresses: 3, maxCells: 64 } as const;
+const NEAR_CLICKS = { cell: 50, window: 600, minPresses: 3, maxCells: 64 } as const;
 
 /** The user's work area near her, 50 pt cells pressed at least 3 times in 600 s. */
 export class NearClickCells {
@@ -131,11 +132,6 @@ export class NearClickCount {
   }
 }
 
-/** The window's frame while it is on screen, else null. */
-export function shownFrame(frame: Rect, visible: boolean, minimized: boolean, occluded: boolean): Rect | null {
-  return visible && !minimized && !occluded ? frame : null;
-}
-
 /** The bounds of the well-formed capsules among C3 `hit_capsules` items; null when none is well formed. */
 export function capsuleBounds(capsules: unknown): Rect | null {
   if (!Array.isArray(capsules)) return null;
@@ -146,7 +142,7 @@ export function capsuleBounds(capsules: unknown): Rect | null {
       || ![...a, ...b].every((v) => typeof v === 'number')) continue;
     const [ax, ay] = a as number[], [bx, by] = b as number[];
     const one = { x: Math.min(ax!, bx!) - r, y: Math.min(ay!, by!) - r, w: Math.abs(bx! - ax!) + 2 * r, h: Math.abs(by! - ay!) + 2 * r };
-    box = box === null ? one : union(box, one);
+    box = box === null ? one : boxUnion(box, one);
   }
   return box;
 }

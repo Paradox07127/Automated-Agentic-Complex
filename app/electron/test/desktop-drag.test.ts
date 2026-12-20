@@ -47,7 +47,7 @@ function sample(b: Rect | null, now: number, screens: ScreenInfo[] = [main]) {
 
 function dragged() {
   const b = new Panel(), offsets = new Offsets();
-  const f = new DesktopFollow({ bubble: b }, () => {}, () => {}, () => {}, offsets);
+  const f = new DesktopFollow({ bubble: b }, () => {}, () => {}, () => {}, offsets, () => 1);
   f.tick(sample(body, 0), { x: 0, y: 0 });
   assert.deepEqual(b.moves.at(-1)?.frame, r(768, 300, 380, 200));
   return { b, f, offsets };

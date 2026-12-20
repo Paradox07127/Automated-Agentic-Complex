@@ -2,8 +2,9 @@
 // and a fake agentd. Nothing here reaches a microphone, a hot key or a permission prompt.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { END_SILENCE_MS, type HelperAnswer, HINT, NO_SPEECH_MS, PushToTalk, replyLocale, type VoiceHint,
+import { END_SILENCE_MS, type HelperAnswer, NO_SPEECH_MS, PushToTalk, replyLocale, type VoiceHint,
   type SharedVoicePress } from '../src/common/push-to-talk.ts';
+import { i18n } from '../src/common/i18n.ts';
 import { TurnMarks } from '../src/common/turn-marks.ts';
 import { settle } from './wait.ts';
 
@@ -36,7 +37,7 @@ function later<T>() {
 
 function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress | null; name?: string; helper?: Record<string, Answer>; ops?: string[]; agentd?: Record<string, AgentdAnswer>;
   marks?: TurnMarks; locale?: () => Promise<string>; platform?: 'mac' | 'windows'; micDevice?: () => string;
-  frontWindow?: () => Promise<{ windowId: number; pid: number } | null>; prewarm?: () => Promise<unknown> | void } = {}) {
+  frontWindow?: () => Promise<{ windowId: number; pid: number } | null> } = {}) {
   let clock = 1_800_000_000_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const requests: [string, Record<string, unknown>][] = [];
@@ -111,7 +112,6 @@ function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress
     ...(o.micDevice && { micDevice: o.micDevice }),
     sharedVoice: o.sharedVoice, onDockEnd: o.onDockEnd,
     ...(o.frontWindow && { frontWindow: o.frontWindow }),
-    ...(o.prewarm && { prewarm: o.prewarm }),
   });
   const s = {
     ptt, requests, signals, posts, headers, stops, hints, logs, settle, escape,
@@ -246,7 +246,7 @@ test('a release before the locale is read opens no microphone and shows 按住�
   await s.settle(20);
   assert.ok(!s.ops().includes('mic.start') && !s.ops().includes('mic.stop'));
   assert.ok(!s.posts.some(([p]) => p === 'POST /say'));
-  assert.deepEqual(s.last(), { phase: 'error', error: HINT.tooShort });
+  assert.deepEqual(s.last(), { phase: 'error', error: i18n.t('appCommon:pushToTalk.hint.tooShort') });
   await s.advance(1500);
   assert.deepEqual(s.last(), { phase: 'idle' });
 });
@@ -259,7 +259,7 @@ test('a release while speech.model is read opens no microphone and shows 按住�
   model.resolve(ok({ state: 'ready', bytes: null, source: 'apple' }));
   await s.settle(20);
   assert.ok(!s.ops().includes('mic.start') && !s.ops().includes('mic.stop'), s.ops().join(' '));
-  assert.deepEqual(s.last(), { phase: 'error', error: HINT.tooShort });
+  assert.deepEqual(s.last(), { phase: 'error', error: i18n.t('appCommon:pushToTalk.hint.tooShort') });
   await s.advance(1500);
   assert.deepEqual(s.last(), { phase: 'idle' });
 });
@@ -394,7 +394,7 @@ test('按一下说话: no speech by no_speech_ms (mic.silence unheard) drops the
   await s.event('mic.silence', { session: start[1].session, heard: false });
   assert.deepEqual(s.requests.find(([op]) => op === 'mic.stop')![1], { session: start[1].session, discard: true });
   assert.ok(!s.posts.some(([p]) => p === 'POST /say'));
-  assert.deepEqual(s.last(), { phase: 'error', error: HINT.nothingHeard });
+  assert.deepEqual(s.last(), { phase: 'error', error: i18n.t('appCommon:pushToTalk.hint.nothingHeard') });
   assert.deepEqual(s.escape.calls, ['hold', 'release']);
   assert.equal(s.ptt.held, false);
 });
@@ -410,7 +410,7 @@ test('mic.lost ends a hold or a 按一下说话 recording without sending it and
     await s.event('mic.lost', { session: 'other' });
     assert.ok(!s.ops().includes('mic.stop'));
     await s.event('mic.lost', { session });
-    assert.deepEqual(s.last(), { phase: 'error', error: HINT.micLost });
+    assert.deepEqual(s.last(), { phase: 'error', error: i18n.t('appCommon:pushToTalk.hint.micLost') });
     if (tap) assert.deepEqual(s.escape.calls, ['hold', 'release']);
     else await s.event('ptt.up');
     assert.deepEqual(s.requests.filter(([op]) => op === 'mic.stop').map(([, p]) => p), [{ session, discard: true }]);
@@ -466,7 +466,7 @@ test('a microphone that does not start says why for 1.5 s and sends nothing; per
 });
 
 test('an undecided microphone is asked for; granted tells to hold again, refused shows mic_denied; both go after 1.5 s', async () => {
-  for (const [state, shown] of [['granted', { phase: 'error', error: HINT.micAllowed }], ['denied', { phase: 'error', error: 'mic_denied' }]] as const) {
+  for (const [state, shown] of [['granted', { phase: 'error', error: i18n.t('appCommon:pushToTalk.hint.micAllowed') }], ['denied', { phase: 'error', error: 'mic_denied' }]] as const) {
     const s = setup({ helper: { 'permissions.status': ok({ microphone: 'notDetermined' }), 'permissions.request': ok({ state }) } });
     await s.up();
     await s.event('ptt.down');
@@ -675,40 +675,31 @@ test('voice off or agentd gone ends a 按一下说话 or 说话 recording and dr
   assert.ok(before.posts.some(([p]) => p === 'POST /say'));
 });
 
-test('custom prewarm port and failing prewarms never block recording or submit and swallow errors silently', async () => {
-  // Pending custom prewarm never blocks /say submit and bypasses POST /chat/prewarm.
-  let calls = 0;
-  const never = later<void>();
-  const custom = setup({ prewarm: () => { calls += 1; return never.promise; } });
-  await custom.up();
-  await custom.event('ptt.down');
-  const s1 = custom.requests.filter(([op]) => op === 'mic.start').at(-1)![1].session;
-  await custom.event('speech.partial', { session: s1, text: '开始说' });
-  await custom.event('speech.partial', { session: s1, text: '开始说了' });
-  assert.equal(calls, 1);
-  assert.equal(custom.posts.filter(([p]) => p === 'POST /chat/prewarm').length, 0);
-  await custom.advance(600);
-  await custom.event('ptt.up');
-  assert.equal(custom.posts.filter(([p]) => p === 'POST /say').length, 1, 'submit does not wait for prewarm');
-  assert.equal(custom.last()?.phase, 'sent');
+test('a pending or failing prewarm never blocks recording or submit', async () => {
+  // A pending prewarm goes out once per press and never holds up /say.
+  const never = later<{ status: number; body: unknown }>();
+  const pending = setup({ agentd: { 'POST /chat/prewarm': () => never.promise } });
+  await pending.up();
+  await pending.event('ptt.down');
+  const s1 = pending.requests.filter(([op]) => op === 'mic.start').at(-1)![1].session;
+  await pending.event('speech.partial', { session: s1, text: '开始说' });
+  await pending.event('speech.partial', { session: s1, text: '开始说了' });
+  assert.equal(pending.posts.filter(([p]) => p === 'POST /chat/prewarm').length, 1);
+  await pending.advance(600);
+  await pending.event('ptt.up');
+  assert.equal(pending.posts.filter(([p]) => p === 'POST /say').length, 1, 'submit does not wait for prewarm');
+  assert.equal(pending.last()?.phase, 'sent');
 
-  // Synchronous throw and async rejection are both swallowed silently.
-  for (const mode of ['sync', 'async', 'down'] as const) {
-    const s = setup(mode === 'down'
-      ? { agentd: { 'POST /chat/prewarm': 'down' } }
-      : { prewarm: () => {
-        if (mode === 'sync') throw new Error('boom');
-        return Promise.reject(new Error('async boom'));
-      } });
-    await s.up();
-    await s.event('ptt.down');
-    const sid = s.requests.filter(([op]) => op === 'mic.start').at(-1)![1].session;
-    await s.event('speech.partial', { session: sid, text: '测试' });
-    await s.advance(600);
-    await s.event('ptt.up');
-    assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1, mode);
-    assert.equal(s.last()?.phase, 'sent', mode);
-  }
+  // agentd refusing the prewarm is swallowed.
+  const down = setup({ agentd: { 'POST /chat/prewarm': 'down' } });
+  await down.up();
+  await down.event('ptt.down');
+  const s2 = down.requests.filter(([op]) => op === 'mic.start').at(-1)![1].session;
+  await down.event('speech.partial', { session: s2, text: '测试' });
+  await down.advance(600);
+  await down.event('ptt.up');
+  assert.equal(down.posts.filter(([p]) => p === 'POST /say').length, 1);
+  assert.equal(down.last()?.phase, 'sent');
 
   // Option-typing while held suppresses prewarm.
   const typed = setup({ name: 'right_option' });

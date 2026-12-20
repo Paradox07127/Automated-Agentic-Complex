@@ -1,5 +1,5 @@
 // The attention heartbeat's rules: the platform helper's `attention.sample` reading in, the bodies of agentd's `POST /context/attention` and `POST /user/coarse` and the derived scene state out.
-import { asObject } from './json.ts';
+import { asObject, finiteNumber } from './json.ts';
 import type { HelperAnswer } from './push-to-talk.ts';
 
 export interface Rect { x: number; y: number; width: number; height: number }
@@ -471,20 +471,19 @@ export interface RawAttention {
 
 type Obj = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const bool = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null);
 
 export function decodeRect(v: unknown): Rect | null {
   const o = asObject(v);
   if (!o) return null;
-  const [x, y, width, height] = [num(o.x), num(o.y), num(o.width), num(o.height)];
+  const [x, y, width, height] = [finiteNumber(o.x), finiteNumber(o.y), finiteNumber(o.width), finiteNumber(o.height)];
   return x === null || y === null || width === null || height === null ? null : { x, y, width, height };
 }
 
 function decodeWindow(v: unknown): RawWindow | null {
   const o = asObject(v);
   const bounds = o && decodeRect(o.bounds);
-  if (!o || !bounds || num(o.window_id) === null || num(o.pid) === null) return null;
+  if (!o || !bounds || finiteNumber(o.window_id) === null || finiteNumber(o.pid) === null) return null;
   return { windowId: o.window_id as number, pid: o.pid as number, bounds, title: str(o.title), appName: str(o.app_name), appId: str(o.app_id) };
 }
 
@@ -492,16 +491,16 @@ function decodeWindow(v: unknown): RawWindow | null {
 export function decodeAttention(r: Record<string, unknown>): RawAttention {
   const front = asObject(r.front);
   const counters = asObject(r.input_counters), idles = asObject(r.input_idles);
-  const c = counters && [num(counters.keys), num(counters.left_clicks), num(counters.right_clicks), num(counters.scrolls), num(counters.moves)];
-  const i = idles && [num(idles.key), num(idles.pointer), num(idles.scroll), num(idles.click)];
+  const c = counters && [finiteNumber(counters.keys), finiteNumber(counters.left_clicks), finiteNumber(counters.right_clicks), finiteNumber(counters.scrolls), finiteNumber(counters.moves)];
+  const i = idles && [finiteNumber(idles.key), finiteNumber(idles.pointer), finiteNumber(idles.scroll), finiteNumber(idles.click)];
   return {
-    ts: num(r.ts) ?? 0,
-    front: front && num(front.pid) !== null
+    ts: finiteNumber(r.ts) ?? 0,
+    front: front && finiteNumber(front.pid) !== null
       ? { pid: front.pid as number, name: str(front.name), appId: str(front.app_id), category: str(front.category), window: decodeWindow(front.window),
         focusedWindowTitle: str(front.focused_window_title) }
       : null,
     mouse: decodeWindow(r.mouse_window),
-    idleSeconds: num(r.idle_s),
+    idleSeconds: finiteNumber(r.idle_s),
     locked: r.locked === true,
     secureInput: r.secure_input === true,
     focusRole: str(r.focus_role),
@@ -510,7 +509,7 @@ export function decodeAttention(r: Record<string, unknown>): RawAttention {
     cameraActive: bool(r.camera_active),
     micActive: bool(r.mic_active),
     audioClients: Array.isArray(r.audio_clients)
-      ? r.audio_clients.map(asObject).filter((a): a is Obj => a !== null && num(a.pid) !== null).map((a) => ({
+      ? r.audio_clients.map(asObject).filter((a): a is Obj => a !== null && finiteNumber(a.pid) !== null).map((a) => ({
         pid: a.pid as number, bundleId: str(a.app_id), app: str(a.name), runningInput: a.running_input === true, runningOutput: bool(a.running_output),
       }))
       : null,
@@ -518,7 +517,7 @@ export function decodeAttention(r: Record<string, unknown>): RawAttention {
       ? { keys: c[0]!, leftClicks: c[1]!, rightClicks: c[2]!, scrolls: c[3]!, moves: c[4]! } : null,
     inputIdles: i && i.every((n) => n !== null) ? { key: i[0]!, pointer: i[1]!, scroll: i[2]!, click: i[3]! } : null,
     videoPids: Array.isArray(r.video_pids) ? r.video_pids.filter((p): p is number => typeof p === 'number') : null,
-    frontGpuBusy: num(r.front_gpu_busy),
+    frontGpuBusy: finiteNumber(r.front_gpu_busy),
     captureIndicator: bool(r.capture_indicator),
     screenMode: typeof r.screen_mode === 'string' && SCREEN_MODES.includes(r.screen_mode) ? r.screen_mode as ScreenMode : null,
   };

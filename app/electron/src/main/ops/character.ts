@@ -19,7 +19,7 @@ import { isObject } from '../../common/json.ts';
 import { MMD_SYNC_IDLE, MmdSync, mmdSyncArgs, mmdSyncResult } from '../../common/mmd-sync.ts';
 import { DEFAULT_PLUGINS } from '../../common/plugins.ts';
 import {
-  BGM_EXTENSIONS, importedMotion, importedOutfit, mediaChanged, MMD_SCAN_EXTENSIONS, mmdImportArgs, mmdMediaArgs,
+  BGM_EXTENSIONS, importedMotion, importedOutfit, MMD_SCAN_EXTENSIONS, mmdImportArgs, mmdMediaArgs,
   mmdPlanArg, type MmdScan, mmdScanArgs, MOTION_EXTENSIONS, motionFiles, motionImportArgs, motionImportTitle, outfitFailure,
   outfitImportArgs, outfitRemoveArgs, scannedMmd,
 } from '../../common/imports.ts';
@@ -1558,7 +1558,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
             const { last, status, stderr } = await ctx.library!.runTool('motion_tool.py',
               mmdMediaArgs(library, character, action, bgm, bgmStartS), progress, quitting.signal);
             if (status !== 0) throw new MotionFailureError(toolFailure(stderr));
-            return mediaChanged(last);
+            return importedMotion(last);
           }, () => reloadAvatar(ctx, link));
           return { ok: true, action: changed };
         });

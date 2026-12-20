@@ -17,13 +17,12 @@ import { boot, BridgeFailure, handle, type Handler, type Reply, type Surface } f
 import { BRIDGE_BOOT, BRIDGE_INVOKE, FILES_ADOPT, FILES_PASTE, FILES_RELEASE, LANGUAGE_CHANNEL } from '../common/channels.ts';
 import { i18n, setCharacterGender } from '../common/i18n.ts';
 import { uiLanguage, type UiLanguage } from '../common/language.ts';
-import type { ActionPlayed } from '../common/c3.ts';
+import { type ActionPlayed, boxContains } from '../common/c3.ts';
 import { DesktopPlay, mainDesktopAction } from '../common/desktop-action.ts';
 import { avatarHovered } from '../common/desktop-hover.ts';
 import { AVATAR_STAGE_TITLES } from '../common/stack-source.ts';
-import { shownFrame } from '../common/keepclear.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
-import { boxContains, type Point, type Rect } from '../common/placement.ts';
+import type { Point, Rect } from '../common/placement.ts';
 import { rendererPreflight } from '../common/components.ts';
 import {
   componentStoreDir, type Config, launchCharacter, SERVICE_IDS, type ServiceId, startupCharacter, statusTitle,
@@ -33,10 +32,9 @@ import { processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
 import { configStore } from './config-store.ts';
 import { PageSession, pageSessionFor } from '../common/page.ts';
-import { DEFAULT_PLUGINS, enabledPlugins, shellPlan, type Subsystem } from '../common/plugins.ts';
+import { DEFAULT_PLUGINS, PLUGIN_IDS, shellPlan, type Subsystem } from '../common/plugins.ts';
 import { PushSource } from '../common/push.ts';
 import { allowsOCR, contextPolicy } from '../common/screen-context.ts';
-import { desktopScreens } from '../common/desktop-screens.ts';
 import { DEV_WEB_FLAG, devWebServer } from '../common/dev-web.ts';
 import { RecentAnnouncements } from '../common/recent-announcements.ts';
 import { type LookWindow, PushToTalk, replyLocale, voiceFrontWindow } from '../common/push-to-talk.ts';
@@ -1624,12 +1622,12 @@ function desktopState(): Record<string, unknown> {
     hiddenUntil: hostLink?.hidden ? visibility.hiddenUntil : null,
     showPresence: s.desktop_presence !== false, showHoverHints: s.desktop_hover_hints !== false, ...desktopBubble(s),
     character: id && { id, name: name(id) }, characters: (config?.characters ?? []).map((c) => ({ id: c.id, name: c.name })),
-    screens: desktopScreens(placer?.currentScreen() ?? null, screen.getAllDisplays()), hotkeys: desktopHotkeys(s, shellPlatform()),
+    screens: screen.getAllDisplays().map((d) => ({ id: String(d.id), name: d.label, current: String(d.id) === (placer?.currentScreen() ?? null) })), hotkeys: desktopHotkeys(s, shellPlatform()),
     pips: { agentd: processState(agentdState, supervisor?.pid), avatar: processState(rendererState, renderer?.pid),
       voice: pushToTalk?.voice ?? 'off', helper: helper ? processState(helperState, helper.pid) : null },
     computerUseActive: control ? control.computerUse.active : false,
     ...(live && { live: { ...live.status(), voice: collaboration?.voiceSelected() === true } }),
-    plugins: enabledPlugins(supervisor?.plugins ?? DEFAULT_PLUGINS),
+    plugins: PLUGIN_IDS.filter((id) => (supervisor?.plugins ?? DEFAULT_PLUGINS)[id]),
     playing: play.id, poses: camera ? desktopPoses(camera.poses) : null, playback: reports?.playback() ?? {},
     capture: !!hostLink && hostLink.capabilities.includes('capture') && hostLink.companionCapabilities.includes('capture'),
   };
@@ -2065,8 +2063,8 @@ void app.whenReady().then(async () => {
       stayInPlace: () => stayInPlace(readObject(configPath)),
       keyIdle: readKeyIdle,
       // Electron has no occlusion state: a covered main window still counts as shown.
-      mainWindow: () => (mainWindow && !mainWindow.isDestroyed()
-        ? shownFrame(space.fromDip(mainWindow.getBounds()), mainWindow.isVisible(), mainWindow.isMinimized(), false) : null),
+      mainWindow: () => (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized()
+        ? space.fromDip(mainWindow.getBounds()) : null),
       keepClearSources: () => [...collaborationAreas(space), ...watchers?.keepClear((r) => space.rectFromC3(r)) ?? []],
       unitAt,
       log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),

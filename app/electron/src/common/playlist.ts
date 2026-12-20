@@ -4,7 +4,7 @@ import type { Playlist } from './character.ts';
 
 export type PlaylistState = { kind: 'idle' } | { kind: 'playing'; index: number; playId: string };
 
-export interface PlaylistPorts {
+interface PlaylistPorts {
   /** Sends `play_action`; the play id, or null when nothing was sent. */
   send(id: string, speed: number, loop: boolean): string | null;
   stop(playId: string): void;

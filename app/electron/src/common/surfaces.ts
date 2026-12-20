@@ -4,6 +4,7 @@
 import type { HelperY } from './attention.ts';
 import { type Box, boxContains, boxGrow, boxIntersection, boxUnion } from './c3.ts';
 import { isObject } from './json.ts';
+import { maxX, maxY } from './placement.ts';
 
 /** A 「桌面表面」 window item; `above` only on the attached track; `dock` only on the Dock or taskbar's. */
 export interface SurfaceWindow { window_id: number; generation: number; display_id: number; frame: Box; order: number;
@@ -37,8 +38,6 @@ export interface SurfaceInput {
 export interface UnderlayElement { role: string | null; subrole: string | null; frame: Box | null }
 
 // CGRect's semantics: `boxContains` is half-open, `intersects` needs overlap, a null rect is `null`.
-const maxX = (r: Box) => r.x + r.w;
-const maxY = (r: Box) => r.y + r.h;
 const intersects = (a: Box, b: Box) => a.x < maxX(b) && b.x < maxX(a) && a.y < maxY(b) && b.y < maxY(a);
 const sameRects = (a: readonly Box[] | null, b: readonly Box[] | null) => JSON.stringify(a) === JSON.stringify(b);
 /** CG global bounds → global points. */

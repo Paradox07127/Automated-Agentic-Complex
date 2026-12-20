@@ -8,11 +8,11 @@ import { type AnchorInput, type AnchorSnapshot, AnchorTracker, shift } from './d
 import type { SelectionCommand } from './desktop-hotkey.ts';
 import type { WindowCommand } from './handover.ts';
 import {
-  anchorPayload, type AnchorPayload, type Bust, cardIn, type CardInsets, type CmdMode, type DockReason, EDGE, fallbackInsets, type FollowState, GAP,
+  anchorPayload, type AnchorPayload, type Bust, cardIn, type CardInsets, type CmdMode, type DockReason, EDGE, facingInset, fallbackInsets, type FollowState, GAP,
   headTop, inset, keepOut, keepOutOf, type LayoutInput, type LayoutMemory, layoutScreen, overlaps, place, type PanelKind, type PanelPlacement, type PanelSide,
   type UserOffset, userOffset, WHEEL_PANEL, wheelFrame,
 } from './desktop-layout.ts';
-import { type Point, type Rect, sameRect, type ScreenInfo } from './placement.ts';
+import { contains, maxX, maxY, midX, midY, offset, type Point, type Rect, sameRect, type ScreenInfo } from './placement.ts';
 import type { UnreadItem } from './unread-lines.ts';
 
 /** One desktop panel as the follower drives it; frames are in the placement space. */
@@ -40,11 +40,6 @@ export interface OffsetStore {
   clear(kind: PanelKind): void;
 }
 
-/** An `OffsetStore` that keeps nothing across launches. */
-export function memoryOffsets(): OffsetStore {
-  const saved = new Map<PanelKind, UserOffset>();
-  return { get: (k) => saved.get(k) ?? null, set: (k, o) => { saved.set(k, o); }, clear: (k) => { saved.delete(k); } };
-}
 
 /** protocol.ts `DesktopCommand`, as far as the shell sends it. `at` is the wheel's centre in its page, CSS px from the top-left;
  *  `ringPointer` is the held right button that opened the wheel in the same px, `ms` since it went down. */
@@ -57,15 +52,15 @@ export type DesktopCommand = { kind: 'open'; mode: CmdMode; prefill?: string; at
 /** A presented panel waits this long for her stroke before it shows anyway, and on close this long before it goes
  *  anyway. */
 export const PRESENT_OPEN_WAIT = 3.5;
-export const PRESENT_CLOSE_WAIT = 1.5;
+const PRESENT_CLOSE_WAIT = 1.5;
 
 /** One present: its side and time once `open` went out, whether the panel may show, and since when it closes. */
 interface Present { token: string; side: 'left' | 'right' | null; openedAt: number | null; released: boolean; closingAt: number | null;
   closing: boolean }
 
-export const GLIDE = 0.35;
+const GLIDE = 0.35;
 /** The bubble and chip close on her head by this time constant, in seconds, a little each tick. */
-export const HEAD_EASE = 0.1;
+const HEAD_EASE = 0.1;
 /** A panel's `desk: … frame` line goes out at most this often, in seconds, with its latest frame. */
 const FRAME_LOG_EVERY = 60;
 const TOLERANCE = 0.5;
@@ -75,32 +70,26 @@ const COLLISION_HOLD = 0.3;
 const FACE_SLACK = 4;
 const ANCHOR_SETTLE = 0.15;
 /** The console waits this long for its page to report its own size. */
-export const CONSOLE_SIZE_WAIT = 0.3;
+const CONSOLE_SIZE_WAIT = 0.3;
 /** In points, as are the dead zones' floors and `FACE_SLACK`: a drop with its top-left this close to the panel's default slot's
  *  takes the slot. */
-export const SNAP_DISTANCE = 12;
+const SNAP_DISTANCE = 12;
 /** A drop further than this from her box pins the panel to the screen. */
-export const PIN_DISTANCE = 400;
+const PIN_DISTANCE = 400;
 /** A drop keeps at most this gap from her keep-out. */
-export const MAX_USER_GAP = 240;
+const MAX_USER_GAP = 240;
 const KINDS: PanelKind[] = ['bubble', 'chip', 'dock', 'cmd', 'console'];
 
-const maxX = (r: Rect) => r.x + r.w;
-const maxY = (r: Rect) => r.y + r.h;
-const midX = (r: Rect) => r.x + r.w / 2;
-const midY = (r: Rect) => r.y + r.h / 2;
-const offset = (r: Rect, dx: number, dy: number): Rect => ({ x: r.x + dx, y: r.y + dy, w: r.w, h: r.h });
-const contains = (r: Rect, x: number, y: number) => x >= r.x && x < maxX(r) && y >= r.y && y < maxY(r);
 const near = (a: Rect, b: Rect) => Math.abs(a.x - b.x) < TOLERANCE && Math.abs(a.y - b.y) < TOLERANCE && Math.abs(a.w - b.w) < TOLERANCE
   && Math.abs(a.h - b.h) < TOLERANCE;
 const sameAnchor = (a: AnchorPayload | undefined, b: AnchorPayload) => !!a && JSON.stringify(a) === JSON.stringify(b);
 
 /** The dead zone's radius for her box of `height`, on a display of `unit` placement units a point. */
-export function followRadius(height: number, unit = 1): number { return Math.max(48 * unit, 0.12 * height); }
+function followRadius(height: number, unit = 1): number { return Math.max(48 * unit, 0.12 * height); }
 
 /** The radius of the dead zone around her head capsule the bubble and chip follow, for her box of `height`, on a display of
  *  `unit` placement units a point. */
-export function headRadius(height: number, unit = 1): number { return Math.max(16 * unit, 0.04 * height); }
+function headRadius(height: number, unit = 1): number { return Math.max(16 * unit, 0.04 * height); }
 
 /** How far two rects overlap: the shorter side of their overlap; 0 without one. */
 function depth(a: Rect, b: Rect): number {
@@ -208,9 +197,9 @@ export class DesktopFollow {
 
   /** `command` sends to every page's `desktop.onCommand` but the console's, `consoleCommand` to the console's only;
    *  `pixelsPerDip` is a display's placement units per DIP. */
-  constructor(panels: Partial<Record<PanelKind, FollowPanel>>, log: (line: string) => void = () => {},
-    command: (c: DesktopCommand) => void = () => {}, consoleCommand: (c: DesktopCommand) => void = () => {},
-    offsets: OffsetStore = memoryOffsets(), pixelsPerDip: (screen: ScreenInfo) => number = () => 1) {
+  constructor(panels: Partial<Record<PanelKind, FollowPanel>>, log: (line: string) => void,
+    command: (c: DesktopCommand) => void, consoleCommand: (c: DesktopCommand) => void,
+    offsets: OffsetStore, pixelsPerDip: (screen: ScreenInfo) => number) {
     this.panels = panels;
     this.log = log;
     this.command = command;
@@ -465,7 +454,7 @@ export class DesktopFollow {
       reserved: this.reserved, body: this.followed, head: this.followed && this.head(this.followed), screen: snapshot.screen?.id ?? null,
       lastScreen: snapshot.lastScreen?.id ?? null, screens, docked, mouse, now, scale: this.scale, bust: this.bust, memory: this.memory,
       face: this.face, holdSides: this.face !== null && snapshot.phase === 'moving', pixelsPerDip: this.pixelsPerDip,
-      requests: shown.map((kind) => ({ kind, size: this.size(kind), cardInsets: this.insets(kind), visible: true,
+      requests: shown.map((kind) => ({ kind, size: this.size(kind), cardInsets: this.insets(kind),
         pixelsPerCss: this.ratios[kind] ?? 1,
         userOffset: this.offsets.get(kind), pin: kind === 'cmd' && this.wheel ? { x: this.wheel.x, y: maxY(this.wheel) } : this.pins[kind]?.topLeft ?? null,
         ...(kind === 'cmd' && this.cmdMode ? { mode: this.cmdMode } : {}), ...(kind === 'console' ? { statusItem: this.statusItem } : {}) })),
@@ -660,9 +649,7 @@ export class DesktopFollow {
           held.add(kind);
           continue;
         }
-        // For a panel above, below or elsewhere, the side of her its centre is on.
-        const side = placement.side === 'left' || placement.side === 'right' ? placement.side
-          : midX(placement.frame) < (this.followed ? midX(this.followed) : midX(placement.frame)) ? 'left' : 'right';
+        const side = this.screenSide(placement.frame, placement.side);
         if (!this.onPresent(p.token, side, true)) {
           delete this.presents[kind];
           continue;
@@ -685,8 +672,12 @@ export class DesktopFollow {
    *  not placed. */
   sideOf(kind: PanelKind): 'left' | 'right' | null {
     const f = this.applied[kind], side = this.sides[kind];
-    if (!f || !side) return null;
-    return side === 'left' || side === 'right' ? side : midX(f) < (this.followed ? midX(this.followed) : midX(f)) ? 'left' : 'right';
+    return f && side ? this.screenSide(f, side) : null;
+  }
+
+  /** `side`, or for a panel above, below or elsewhere the side of her its centre `frame` is on. */
+  private screenSide(frame: Rect, side: PanelSide): 'left' | 'right' {
+    return side === 'left' || side === 'right' ? side : midX(frame) < (this.followed ? midX(this.followed) : midX(frame)) ? 'left' : 'right';
   }
 
   /** `kind`'s frame with neither offset nor pin, for her box `body`, on the last tick's layout input; null when it was not
@@ -741,7 +732,7 @@ export class DesktopFollow {
       if (p.kind !== 'bubble' && p.kind !== 'cmd') continue;
       const k = keepOutOf(p.kind, box, head, this.scale, this.bust, null, u);
       const i = this.insets(p.kind);
-      const reachIn = GAP * u - (p.side === 'left' ? i.right : p.side === 'above' ? i.bottom : p.side === 'below' ? i.top : i.left);
+      const reachIn = GAP * u - facingInset(i, p.side);
       const w = reachIn + p.frame.w + (p.kind === 'cmd' ? 0 : GAP * u), h = reachIn + p.frame.h;
       if (p.side === 'right' && maxX(v) - maxX(k) < w) return true;
       if (p.side === 'left' && k.x - v.x < w) return true;

@@ -13,13 +13,15 @@ import { desktopAction, type DesktopActionPorts } from '../../common/desktop-act
 import { placementBox } from '../../common/desktop-anchor.ts';
 import { type DesktopCommand, DesktopFollow } from '../../common/desktop-follow.ts';
 import { DOCK_IDLE, dockOpen, type DockState, dockStep, ENTER_GROW, KEEP_GROW } from '../../common/desktop-hover.ts';
-import { QuickInputHotkey } from '../../common/desktop-hotkey.ts';
+import { GlobalHotkeys, HOTKEY_IDS } from '../../common/desktop-hotkey.ts';
 import { current } from '../../common/settings.ts';
 import { type Bust, CHEST, type CmdMode, type PanelKind } from '../../common/desktop-layout.ts';
 import { parseSay, say } from '../../common/desktop-say.ts';
 import type { MenuAnnouncement } from '../../common/menus.ts';
 import type { Cancel, EventSource, PageSession, StreamEvent } from '../../common/page.ts';
-import { type AvatarPlacement, boxContains, type Point, type Rect, type ScreenInfo } from '../../common/placement.ts';
+import { boxContains } from '../../common/c3.ts';
+import { finiteNumber } from '../../common/json.ts';
+import type { AvatarPlacement, Point, Rect, ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { type Notify, StackDecisions, StackSource, type StackSourceOptions } from '../../common/stack-source.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
@@ -193,7 +195,7 @@ export class DesktopAssembly {
   /** The held right press that opened the wheel, since when (ms); null when a click or the hot key opened it. */
   private ringPress: number | null = null;
   private failingSince: number | null = null;
-  private readonly hotkey: QuickInputHotkey;
+  private readonly hotkey: GlobalHotkeys;
   /** `--no-attention` (test and host runs) registers no hot key, so none is taken from the user. */
   private readonly hotkeyOn: boolean;
   /** The stack's cards at the last push. */
@@ -259,12 +261,12 @@ export class DesktopAssembly {
     this.panels.console.onBlur = () => {
       if (this.follow.cmdMode === null) this.closeConsole();
     };
-    this.hotkey = new QuickInputHotkey({
+    this.hotkey = new GlobalHotkeys({
       register: (accelerator, pressed) => globalShortcut.register(accelerator, pressed),
       unregister: (accelerator) => globalShortcut.unregister(accelerator),
       log: options.log,
       notify: (title, body) => new Notification({ title, body }).show(),
-    }, () => this.openQuickInput());
+    });
     this.hotkeyOn = !options.argv.includes('--no-attention');
     const arg = options.argv.map((a) => TEST_COMMAND.exec(a)).find((m) => m !== null);
     this.testCommand = arg ? { mode: arg[1] as CmdMode | 'console', after: Number(arg[2] ?? 1) } : null;
@@ -307,7 +309,7 @@ export class DesktopAssembly {
   get cmdMode(): CmdMode | null { return this.follow.cmdMode; }
 
   /** `hotkey_quick_input`'s name when it did not register; null otherwise. */
-  get quickInputFailed(): string | null { return this.hotkey.failed; }
+  get quickInputFailed(): string | null { return this.hotkey.failed.get(HOTKEY_IDS.quickInput) ?? null; }
 
   /** Panel windows start when their model has something to show. */
   start(): void {
@@ -322,7 +324,7 @@ export class DesktopAssembly {
       this.testCommand = null;
     }
     this.recentChanged();
-    if (this.hotkeyOn) this.hotkey.register(quickInputHotkey(this.o.configPath, this.o.log));
+    if (this.hotkeyOn) this.hotkey.register(quickInputHotkey(this.o.configPath, this.o.log), HOTKEY_IDS.quickInput, () => this.openQuickInput());
     this.started = true;
     this.syncPresenceDemand();
     this.syncClock();
@@ -342,7 +344,7 @@ export class DesktopAssembly {
   /** `hotkey_quick_input` registers its new name; the hot keys in
    *  `desktop.onState` go out again. */
   hotkeySaved(key: string, name: string): void {
-    if (key === 'hotkey_quick_input' && this.hotkeyOn) this.hotkey.update(name);
+    if (key === 'hotkey_quick_input' && this.hotkeyOn) this.hotkey.update(name, HOTKEY_IDS.quickInput);
     this.pushState();
   }
 
@@ -772,7 +774,6 @@ export class DesktopAssembly {
       if (typeof id !== 'string' || id === '' || new TextEncoder().encode(id).length > 256) throw new BridgeFailure('invalid_args', 'card id');
       return id;
     };
-    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
     const own: [string, Handler<PageSession>][] = [
       ...(this.o.feed && (kind === 'bubble' || kind === 'chip') ? [['feed.subscribe', ([id], page) => {
         const feed = this.o.feed!;
@@ -799,7 +800,7 @@ export class DesktopAssembly {
       ['window.setInteractiveRegions', ([list, glass]) => {
         if (!Array.isArray(list) || list.length > MAX_REGIONS) throw new BridgeFailure('invalid_args', `Region[] of up to ${MAX_REGIONS}`);
         const regions: Region[] = list.map((r: Record<string, unknown>) => {
-          const x = num(r?.x), y = num(r?.y), width = num(r?.width), height = num(r?.height);
+          const x = finiteNumber(r?.x), y = finiteNumber(r?.y), width = finiteNumber(r?.width), height = finiteNumber(r?.height);
           if (x === null || y === null || width === null || height === null || (r.drag != null && typeof r.drag !== 'boolean')) {
             throw new BridgeFailure('invalid_args', `Region[] of up to ${MAX_REGIONS}`);
           }
@@ -807,7 +808,7 @@ export class DesktopAssembly {
         });
         if (glass != null && !Array.isArray(glass)) throw new BridgeFailure('invalid_args', 'GlassRect[]');
         const rects: Rect[] = (glass ?? []).map((g: Record<string, unknown>) => {
-          const x = num(g?.x), y = num(g?.y), w = num(g?.w), h = num(g?.h);
+          const x = finiteNumber(g?.x), y = finiteNumber(g?.y), w = finiteNumber(g?.w), h = finiteNumber(g?.h);
           if (x === null || y === null || w === null || h === null) throw new BridgeFailure('invalid_args', 'GlassRect[]');
           return { x, y, w, h };
         });
@@ -817,7 +818,7 @@ export class DesktopAssembly {
       }],
       ['window.setContentSize', ([s]) => {
         const o = s as Record<string, unknown> | null;
-        const width = num(o?.width), height = num(o?.height);
+        const width = finiteNumber(o?.width), height = finiteNumber(o?.height);
         if (width === null || height === null || width <= 0 || height <= 0) {
           throw new BridgeFailure('invalid_args', '{width, height}, finite and positive');
         }

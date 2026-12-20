@@ -4,7 +4,7 @@ import spec from '../../../../protocol/C12-platform-helper/ops.json' with { type
 import { type Rect, redactText } from './attention.ts';
 import { readGate, type ReadState } from './capture-rules.ts';
 import { i18n, tKey } from './i18n.ts';
-import { asObject } from './json.ts';
+import { asObject, utf8Bytes } from './json.ts';
 import type { HelperAnswer } from './push-to-talk.ts';
 
 export type ControlPermission = 'observation' | 'text' | 'image' | 'control';
@@ -166,7 +166,7 @@ export function decodeRequest(raw: unknown): ControlRequest | null {
 
 /** A session id the host takes: non-empty, at most 128 UTF-8 bytes. */
 export function validSession(s: string | null): s is string {
-  return s !== null && s !== '' && new TextEncoder().encode(s).length <= 128;
+  return s !== null && s !== '' && utf8Bytes(s) <= 128;
 }
 
 export type ControlResponse = Record<string, unknown>;
@@ -252,7 +252,7 @@ export function actParams(snapshotId: string, params: Record<string, unknown>, f
       return { snapshot_id: snapshotId, action, element_id: element };
     case 'set_value': case 'type': {
       const text = params.text;
-      if (element === null || typeof text !== 'string' || new TextEncoder().encode(text).length > TEXT_BYTES) {
+      if (element === null || typeof text !== 'string' || utf8Bytes(text) > TEXT_BYTES) {
         throw new ControlError('invalid_text', 'textNeedsElement');
       }
       return { snapshot_id: snapshotId, action, element_id: element, text };
@@ -275,7 +275,7 @@ export function actParams(snapshotId: string, params: Record<string, unknown>, f
     }
     case 'insert_text': {
       const text = params.text;
-      if (typeof text !== 'string' || text === '' || new TextEncoder().encode(text).length > TEXT_BYTES) {
+      if (typeof text !== 'string' || text === '' || utf8Bytes(text) > TEXT_BYTES) {
         throw new ControlError('invalid_text', 'textInvalid');
       }
       return { snapshot_id: snapshotId, action, text, ...optionalElement() };
@@ -285,7 +285,7 @@ export function actParams(snapshotId: string, params: Record<string, unknown>, f
       const { text, start, length } = params;
       const count = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0;
       if (text !== undefined && start === undefined && length === undefined && typeof text === 'string' && text !== ''
-        && new TextEncoder().encode(text).length <= TEXT_BYTES) {
+        && utf8Bytes(text) <= TEXT_BYTES) {
         return { snapshot_id: snapshotId, action, element_id: element, text };
       }
       if (text === undefined && count(start) && count(length)) return { snapshot_id: snapshotId, action, element_id: element, start, length };

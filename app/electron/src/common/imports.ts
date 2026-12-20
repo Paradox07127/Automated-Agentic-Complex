@@ -1,6 +1,6 @@
 // The motion, MMD and outfit imports' rules: which files the panels offer, the tools' command lines after the script, their result and failure lines.
 import { BridgeFailure } from './bridge.ts';
-import { MotionFailureError, motionTitle, resultLine } from './character.ts';
+import { MotionFailureError, motionTitle, resultLine, toolFailure } from './character.ts';
 import { isObject } from './json.ts';
 
 type Json = Record<string, unknown>;
@@ -11,13 +11,14 @@ export const MOTION_EXTENSIONS = ['bvh', 'glb', 'gltf', 'vrma', 'fbx'];
 export const BGM_EXTENSIONS = ['wav', 'mp3', 'm4a', 'aac', 'flac', 'aif', 'aiff'];
 
 /** The last path component, by either separator. */
-const fileName = (path: string): string => path.split(/[\\/]/).at(-1) ?? path;
-const extensionOf = (path: string): string => {
+export const fileName = (path: string): string => path.split(/[\\/]/).at(-1) ?? path;
+/** NSString `pathExtension`, lowercased: none for a name that only starts with a dot. */
+export const extensionOf = (path: string): string => {
   const name = fileName(path), dot = name.lastIndexOf('.');
-  return dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 };
 
-export interface MotionFiles { source: string; extras: string[]; asksBgm: boolean }
+interface MotionFiles { source: string; extras: string[]; asksBgm: boolean }
 
 /** The panel's choice: the first file is the source. Only a single file asks for a BGM. A file of a type the panel did not offer
  *  is `unsupported_format`. */
@@ -42,18 +43,13 @@ export function motionImportArgs(library: string, character: string, source: str
 const noResult = (line: string, tool = 'motion_tool') =>
   new MotionFailureError({ reason: 'internal', detail: `${tool} printed no result: ${line}` });
 
-/** The action of a motion_tool import or mmd-media result line. */
-function actionOf(line: string): Json {
+/** The action of a motion_tool import or mmd-media result line, as `character.importMotion` and `mmd.importScan` send it. */
+export function importedMotion(line: string): Json {
   const o = resultLine(line);
   if (o.ok !== true) throw noResult(line);
   const action = o.action as Json;
   return { id: action.id, title: action.title, durationS: action.duration_s, hasBgm: action.has_bgm, format: o.format ?? 'vmd',
     warnings: o.warnings ?? [] };
-}
-
-/** motion_tool import's result line as `character.importMotion` and `mmd.importScan` send the action. */
-export function importedMotion(line: string): Json {
-  return actionOf(line);
 }
 
 /** MMD files the import panel offers: VMD, a ZIP of them, and the music. */
@@ -64,7 +60,7 @@ export function mmdScanArgs(paths: string[], unpackTo: string): string[] {
   return ['mmd-scan', '--source', paths[0]!, ...paths.slice(1).flatMap((p) => ['--extra', p]), '--unpack-to', unpackTo];
 }
 
-export interface MmdScanBody { path: string; name: string; label: string; model: string; durationS: number; placeFrame: number | null; hasMorph: boolean }
+interface MmdScanBody { path: string; name: string; label: string; model: string; durationS: number; placeFrame: number | null; hasMorph: boolean }
 export interface MmdScan {
   title: string; root: string;
   bodies: MmdScanBody[];
@@ -134,7 +130,7 @@ export function mmdPlanArg(value: unknown, scan: MmdScan): MmdImportPlan {
     audio: value.audio as number | null, bgmStartS: value.bgmStartS as number | null, project };
 }
 
-export interface MmdImportItem {
+interface MmdImportItem {
   source: string; morph: string | null; camera: string | null; bgm: string | null; bgmStartS: number | null;
   title: string; project: string; role: string;
 }
@@ -153,11 +149,6 @@ export function mmdMediaArgs(library: string, character: string, action: string,
     ...(bgm === null ? ['--no-bgm'] : ['--bgm', bgm, ...(bgmStartS === null ? [] : [`--bgm-start=${bgmStartS}`])])];
 }
 
-/** motion_tool mmd-media's result line: the entry's action, its id unchanged, with its new music. */
-export function mediaChanged(line: string): Json {
-  return actionOf(line);
-}
-
 export function outfitImportArgs(library: string, character: string, source: string): string[] {
   return ['import', '--library', library, '--character', character, '--source', source];
 }
@@ -166,7 +157,7 @@ export function outfitRemoveArgs(library: string, character: string, appearance:
   return ['remove', '--library', library, '--character', character, '--appearance', appearance];
 }
 
-export interface ImportedOutfit { id: string; name: string; warnings: string[] }
+interface ImportedOutfit { id: string; name: string; warnings: string[] }
 
 export function importedOutfit(line: string): ImportedOutfit {
   const o = resultLine(line, 'outfit_tool');
@@ -178,11 +169,6 @@ export function importedOutfit(line: string): ImportedOutfit {
 /** outfit_tool's last stderr line `{reason, detail}` with any reason, else `internal` with the stderr's end; an import's detail
  *  starts with the mod folder's name, which outfit_tool's does not say. */
 export function outfitFailure(stderr: string, folder: string | null): BridgeFailure {
-  const last = stderr.split(/\r?\n/).filter((l) => l !== '').at(-1) ?? '';
-  let failure = { reason: 'internal', detail: stderr.slice(-2000).trim() };
-  try {
-    const line: unknown = JSON.parse(last);
-    if (isObject(line) && typeof line.reason === 'string') failure = { reason: line.reason, detail: typeof line.detail === 'string' ? line.detail : '' };
-  } catch { /* not a failure line */ }
+  const failure = toolFailure(stderr, null);
   return new BridgeFailure(failure.reason, folder === null ? failure.detail : `${folder}: ${failure.detail}`);
 }

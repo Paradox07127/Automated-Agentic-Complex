@@ -42,7 +42,7 @@ export function mmdSyncResult(line: string): MmdSyncResult {
     failed: o.failed.map((f) => ({ id: f.id, reason: f.reason, detail: f.detail })) };
 }
 
-export interface MmdSyncPorts {
+interface MmdSyncPorts {
   /** `mmd-sync` for a character with its progress lines; null once `signal` stopped it. Throws the tool's failure. */
   run(character: string, progress: (p: ImportProgress) => void, signal: AbortSignal): Promise<MmdSyncResult | null>;
   /** Restarts the renderer and waits until it is back. */

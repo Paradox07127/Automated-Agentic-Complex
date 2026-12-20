@@ -3,7 +3,7 @@
 import { BridgeFailure } from './bridge.ts';
 import { isRelative } from './components.ts';
 import { characterDefinitionFromObject } from './config.ts';
-import { isObject } from './json.ts';
+import { isObject, utf8Bytes } from './json.ts';
 
 type Json = Record<string, unknown>;
 
@@ -47,7 +47,7 @@ export function importCounts(outfits: unknown, motions: unknown, mmd: unknown, b
 /** An action id of 1–64 UTF-8 bytes, else null. */
 export function motionID(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  const bytes = new TextEncoder().encode(value).length;
+  const bytes = utf8Bytes(value);
   return bytes >= 1 && bytes <= 64 ? value : null;
 }
 
@@ -65,12 +65,13 @@ const REASONS = new Set(['too_many_actions', 'too_many_media', 'bad_vmd', 'too_l
   'internal', 'unsupported_format', 'bad_source', 'no_animation', 'unmapped_skeleton', 'already_imported', 'unknown_action',
   'not_imported', 'bad_title', 'bad_zip', 'linked_motion', 'outside_package']);
 
-/** motion_tool's failure: its last stderr line `{reason, detail}` with a known reason, else `internal` with the stderr's end. */
-export function toolFailure(stderr: string): MotionFailure {
+/** A tool's failure: its last stderr line `{reason, detail}` with a reason of `reasons` (any reason for null; motion_tool's by
+ *  default), else `internal` with the stderr's end. */
+export function toolFailure(stderr: string, reasons: ReadonlySet<string> | null = REASONS): MotionFailure {
   const last = stderr.split(/\r?\n/).filter((l) => l !== '').at(-1) ?? '';
   try {
     const line: unknown = JSON.parse(last);
-    if (isObject(line) && typeof line.reason === 'string' && REASONS.has(line.reason)) {
+    if (isObject(line) && typeof line.reason === 'string' && (reasons === null || reasons.has(line.reason))) {
       return { reason: line.reason, detail: typeof line.detail === 'string' ? line.detail : '' };
     }
   } catch { /* not a failure line */ }

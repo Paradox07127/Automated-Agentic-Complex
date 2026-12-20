@@ -1,47 +1,48 @@
-// The 快速输入 hot key (src/common/desktop-hotkey.ts), registered and updated: the
-// config.json name as an Electron accelerator, an empty name registers nothing, a bad or refused one logs and notifies.
+// The global hot keys (src/common/desktop-hotkey.ts), registered and updated: the config.json name as an Electron
+// accelerator, an empty name registers nothing, a bad or refused one logs, notifies through `notify` and is remembered.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { QuickInputHotkey } from '../src/common/desktop-hotkey.ts';
+import { GlobalHotkeys, HOTKEY_IDS } from '../src/common/desktop-hotkey.ts';
+
+const ID = HOTKEY_IDS.quickInput;
 
 function setup(refuse = new Set<string>()) {
   const calls: unknown[][] = [];
-  const presses: string[] = [];
-  const hotkey = new QuickInputHotkey({
+  const hotkey = new GlobalHotkeys({
     register: (accel, fn) => {
       calls.push(['register', accel]);
       if (refuse.has(accel)) return false;
-      presses.push(accel);
       fn();
       return true;
     },
     unregister: (accel) => calls.push(['unregister', accel]),
     log: (line) => calls.push(['log', line]),
     notify: (title, body) => calls.push(['notify', title, body]),
-  }, () => calls.push(['show']));
-  return { calls, presses, hotkey };
+  });
+  return { calls, hotkey };
 }
 
-test('a bad name and one another program holds log and notify; the refused one is remembered', () => {
+test('a bad name and one another program holds log and notify; both are remembered', () => {
   let { calls, hotkey } = setup();
-  hotkey.register('right_option');
-  assert.deepEqual(calls, [['log', 'QUICKINPUT bad_hotkey right_option'],
+  hotkey.register('right_option', ID, () => calls.push(['show']));
+  assert.deepEqual(calls, [['log', 'HOTKEY bad_hotkey right_option'],
     ['notify', '快速输入快捷键注册失败', 'right_option 不是有效的快捷键格式，请前往「设置 › 快捷键」修改']]);
-  assert.equal(hotkey.failed, null);
+  assert.equal(hotkey.failed.get(ID), 'right_option');
   ({ calls, hotkey } = setup(new Set(['Control+Alt+Space'])));
-  hotkey.register('control+option+space');
-  assert.deepEqual(calls, [['register', 'Control+Alt+Space'], ['log', 'QUICKINPUT hotkey_failed control+option+space'],
+  hotkey.register('control+option+space', ID, () => calls.push(['show']));
+  assert.deepEqual(calls, [['register', 'Control+Alt+Space'], ['log', `HOTKEY hotkey_failed id=${ID} key=control+option+space`],
     ['notify', '快速输入快捷键注册失败', 'control+option+space 可能已被其他应用占用，请前往「设置 › 快捷键」更换']]);
-  assert.equal(hotkey.failed, 'control+option+space');
+  assert.equal(hotkey.failed.get(ID), 'control+option+space');
 });
 
 test('update unregisters the held key first, and stop leaves none registered', () => {
   const { calls, hotkey } = setup();
-  hotkey.register('control+option+space');
-  hotkey.update('control+option+f9');
+  hotkey.register('control+option+space', ID, () => calls.push(['show']));
+  hotkey.update('control+option+f9', ID);
   hotkey.stop();
   hotkey.stop();
-  assert.deepEqual(calls, [['register', 'Control+Alt+Space'], ['show'], ['log', 'QUICKINPUT registered control+option+space'],
-    ['unregister', 'Control+Alt+Space'], ['register', 'Control+Alt+F9'], ['show'], ['log', 'QUICKINPUT registered control+option+f9'],
+  assert.deepEqual(calls, [['register', 'Control+Alt+Space'], ['show'],
+    ['unregister', 'Control+Alt+Space'], ['register', 'Control+Alt+F9'], ['show'], ['log', `HOTKEY updated ${ID} control+option+f9`],
     ['unregister', 'Control+Alt+F9']]);
+  assert.equal(hotkey.failed.has(ID), false);
 });

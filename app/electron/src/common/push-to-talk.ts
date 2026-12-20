@@ -28,10 +28,10 @@ export type VoiceHint =
   | { kind: 'micDenied' };
 
 /** The guide's voice step's readout of the last try (`voice.onTrial`); `levels` are bar heights in pt, 0–20. */
-export interface VoiceTrial { levels: number[]; elapsed: string; transcript: string }
+interface VoiceTrial { levels: number[]; elapsed: string; transcript: string }
 
 /** The recording hint's reasons. */
-export const HINT = {
+const HINT = {
   get tooShort() { return i18n.t('appCommon:pushToTalk.hint.tooShort'); },
   get nothingHeard() { return i18n.t('appCommon:pushToTalk.hint.nothingHeard'); },
   get notSent() { return i18n.t('appCommon:pushToTalk.hint.notSent'); },
@@ -60,7 +60,7 @@ const MIN_HOLD_MS = 300;
 export const END_SILENCE_MS = 800;
 export const NO_SPEECH_MS = 8000;
 /** Minimum gap between mid-speech chat prewarm requests across utterances. */
-export const PREWARM_COOLDOWN_MS = 30_000;
+const PREWARM_COOLDOWN_MS = 30_000;
 /** The hint's bars. */
 const HINT_BARS = 12;
 /** The trial readout's bars and their height. */
@@ -73,7 +73,7 @@ const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'speech.model', 'speech.fe
 
 /** `tap` on start: 按一下说话's press, whose recording ends on the silence the helper hears. */
 export type SharedVoicePress = (action: 'start' | 'stop' | 'discard', cancelled?: () => void, options?: { tap: boolean }) => void;
-export interface PushToTalkPorts {
+interface PushToTalkPorts {
   /** A per-press destination captured before any typing delay, only after an explicit choice. */
   sharedVoice?(): SharedVoicePress | null;
   /** A panel refusal, loss of focus or recorder failure can end a hover recording before pointer up. */
@@ -91,7 +91,7 @@ export interface PushToTalkPorts {
   onHint(hint: VoiceHint | null): void;
   /** With every change of the hint, the try's readout for the guide's voice step. */
   onTrial?(trial: VoiceTrial): void;
-  /** Read on every press, before mic.start: a locale identifier such as zh-CN. */
+  /** Read on every press, before mic.start: a locale identifier such as zh-CN. Never rejects. */
   locale(): Promise<string>;
   /** Read on every press: config.json `mic_device`, a C12 `mic.devices` id; empty or absent records the system's default input. */
   micDevice?(): string;
@@ -105,8 +105,6 @@ export interface PushToTalkPorts {
   /** Asked once at each press (voiceFrontWindow): the window in front then, which its `/say` names as `look_window`; null
    *  names none. */
   frontWindow?(): Promise<LookWindow | null>;
-  /** Fire-and-forget prewarm triggered on the first non-empty partial transcript; absent posts `POST /chat/prewarm` to agentd. */
-  prewarm?(): Promise<unknown> | void;
   /** Absent is macOS. */
   platform?: ShellPlatform;
 }
@@ -146,7 +144,7 @@ export function normalizeTranscript(s: string): string {
 const LOCALES = new Map([['zh-Hans', 'zh-CN'], ['en', 'en-US'], ['ja', 'ja-JP']]);
 
 /** The locale of the reply language; without one (`auto`, `harness`) the display language's. */
-export function speechLocale(replyLanguage: string | null, uiLanguage: UiLanguage): string {
+function speechLocale(replyLanguage: string | null, uiLanguage: UiLanguage): string {
   return LOCALES.get(replyLanguage ?? uiLanguage) ?? LOCALES.get(uiLanguage)!;
 }
 
@@ -174,7 +172,7 @@ const REJECTED = ['no_reminder_time', 'no_commitments', 'switching', 'no_llm', '
   'no_task', 'ambiguous_task', 'shutting_down', 'resetting'] as const;
 
 /** What a `/say` refusal shows; `runtime` is the role runtime a 503 names. */
-export function rejectedHint(error: string, runtime: string | null): string {
+function rejectedHint(error: string, runtime: string | null): string {
   return shortRecovery(error, runtime) ?? (oneOf(REJECTED, error) ? i18n.t(`appCommon:pushToTalk.rejected.${error}`) : HINT.notSent);
 }
 
@@ -249,15 +247,6 @@ class HintTracker {
 
 /** `typing` is a hold that turned out to be Option typing. */
 type Phase = 'idle' | 'collaboration' | 'confirming' | 'typing' | 'starting' | 'recording' | 'stopping';
-
-const object = (text: string): Record<string, unknown> | null => {
-  try {
-    const v: unknown = JSON.parse(text);
-    return asObject(v);
-  } catch {
-    return null;
-  }
-};
 
 export class PushToTalk {
   /** The name the helper refused (another program holds it, or no grant for right Option); null otherwise. */
@@ -386,7 +375,7 @@ export class PushToTalk {
   refreshLocale(): void {
     this.invalidateLocale();
     if (!this.agentdRunning) return;
-    void this.resolveLocale().catch(() => {});
+    void this.resolveLocale();
   }
 
   /** Empty turns push-to-talk off; a name that is no hot key keeps the current one. */
@@ -419,12 +408,7 @@ export class PushToTalk {
     }
     this.dock = !this.tapping;
     this._held = true;
-    this.phase = 'confirming';
-    this.pressedAt = this.ports.now();
-    this.share = this.ports.sharedVoice?.() ?? null;
-    this.pressedOn = this.share ? Promise.resolve(null) : this.ports.frontWindow?.() ?? Promise.resolve(null);
-    this.releasedAt = null;
-    this.typedWhileHeld = false;
+    this.startPress();
     void this.begin();
   }
 
@@ -511,10 +495,7 @@ export class PushToTalk {
     if (this.prewarmedSession === this.session || now - this.lastPrewarmAt < PREWARM_COOLDOWN_MS) return;
     this.prewarmedSession = this.session;
     this.lastPrewarmAt = now;
-    try {
-      const pending = this.ports.prewarm ? this.ports.prewarm() : this.ports.agentd('POST', '/chat/prewarm', {});
-      void Promise.resolve(pending).catch(() => {});
-    } catch { /* fire-and-forget prewarm never blocks or disrupts recording */ }
+    void this.ports.agentd('POST', '/chat/prewarm', {}).catch(() => {});
   }
 
   private sync(): void {
@@ -557,13 +538,18 @@ export class PushToTalk {
       }
       return;
     }
+    this.startPress();
+    this.confirm();
+  }
+
+  /** A press from idle: confirming, with the shared voice and the window in front read now. */
+  private startPress(): void {
     this.phase = 'confirming';
     this.pressedAt = this.ports.now();
     this.share = this.ports.sharedVoice?.() ?? null;
     this.pressedOn = this.share ? Promise.resolve(null) : this.ports.frontWindow?.() ?? Promise.resolve(null);
     this.releasedAt = null;
     this.typedWhileHeld = false;
-    this.confirm();
   }
 
   /** A key typed while right Option or right Ctrl is held means Option typing or a Ctrl shortcut,
@@ -632,7 +618,7 @@ export class PushToTalk {
       try {
         const reply = await this.ports.agentd('POST', '/turn/cancel', { reason: 'barge_in' }, {});
         status = reply.status;
-        generation = object(reply.body)?.generation;
+        generation = asObject(JSON.parse(reply.body))?.generation;
       } catch { /* status 0 */ }
       if (status !== 202) this.ports.log(`VOICE barge_in status=${status}`);
       // The avatar also drops queued speech older than the new generation.
@@ -678,9 +664,6 @@ export class PushToTalk {
       if (this.agentdEpoch === epoch) this.cachedLocale = locale;
       if (this.localeRefresh?.promise === promise) this.localeRefresh = null;
       return locale;
-    }, (err) => {
-      if (this.localeRefresh?.promise === promise) this.localeRefresh = null;
-      throw err;
     });
     this.localeRefresh = { epoch, promise };
     return promise;

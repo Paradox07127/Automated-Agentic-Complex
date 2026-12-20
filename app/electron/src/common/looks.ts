@@ -1,6 +1,6 @@
 // Appearance, layers, mod settings and action switches from the renderer and saved config.
 import { MAX_LINE } from './c3.ts';
-import { isObject } from './json.ts';
+import { isObject, utf8Bytes } from './json.ts';
 
 export interface AppearanceOption { id: string; name: string; kind?: string; desc?: string }
 export interface LayerOption { id: string; name: string; appearances?: string[] }
@@ -16,7 +16,6 @@ const MAX_ID = 64;
 const MAX_MODS = 64;
 
 const ID = /^[a-z][a-z0-9_]{0,31}$/;
-const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 /** `{switch id: 0–255}`, at most 64 entries. Returns null for an invalid table. */
 export function modValues(v: unknown): ModValues | null {
@@ -28,7 +27,7 @@ export function modValues(v: unknown): ModValues | null {
 }
 
 /** 1–64 bytes. */
-export const modAppearance = (v: unknown): string | null => (typeof v === 'string' && bytes(v) >= 1 && bytes(v) <= MAX_ID ? v : null);
+export const modAppearance = (v: unknown): string | null => (typeof v === 'string' && utf8Bytes(v) >= 1 && utf8Bytes(v) <= MAX_ID ? v : null);
 
 const sorted = (o: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.keys(o).sort().map((k) => [k, isObject(o[k]) ? sorted(o[k] as Record<string, unknown>) : o[k]]));
@@ -37,7 +36,7 @@ const sorted = (o: Record<string, unknown>): Record<string, unknown> =>
 export function modArgument(all: Record<string, ModValues>): string | null {
   if (Object.keys(all).length === 0) return null;
   const text = JSON.stringify(sorted(all));
-  return bytes(text) <= MAX_LINE ? text : null;
+  return utf8Bytes(text) <= MAX_LINE ? text : null;
 }
 
 /** Skip appearances with invalid switch tables in config.json. */

@@ -1,6 +1,5 @@
-// The 快速输入 hot key: config.json's `hotkey_quick_input` as a global
-// shortcut that opens 快速输入; a name that is no hot key, or one another program holds, logs and posts a notification.
-// The desktop commands' hot keys only log. A recorded key press as config.json names it.
+// The global hot keys: config.json's names as global shortcuts. A name that is no hot key, or one another program holds,
+// logs, and with a `notify` port (快速输入's) also posts a notification. A recorded key press as config.json names it.
 import { i18n } from './i18n.ts';
 import type { SelectionDecision } from './screen-context.ts';
 import { canonicalHotkey } from './settings.ts';
@@ -20,64 +19,21 @@ export interface HotkeyPorts {
   register(accelerator: string, pressed: () => void): boolean;
   unregister(accelerator: string): void;
   log(line: string): void;
-  notify(title: string, body: string): void;
-}
-
-export class QuickInputHotkey {
-  /** The name the system refused (another program holds it); null once a name registers or is cleared. */
-  failed: string | null = null;
-  private held: string | null = null;
-  private readonly ports: HotkeyPorts;
-  private readonly show: () => void;
-
-  constructor(ports: HotkeyPorts, show: () => void) {
-    this.ports = ports;
-    this.show = show;
-  }
-
-  /** Registers `name`; empty registers nothing. */
-  register(name: string): void {
-    this.failed = null;
-    if (name === '') return;
-    const accel = accelerator(name);
-    if (accel === null) {
-      this.ports.log(`QUICKINPUT bad_hotkey ${name}`);
-      this.ports.notify(i18n.t('appCommon:hotkey.title'), i18n.t('appCommon:hotkey.invalid', { name }));
-      return;
-    }
-    if (!this.ports.register(accel, this.show)) {
-      this.failed = name;
-      this.ports.log(`QUICKINPUT hotkey_failed ${name}`);
-      this.ports.notify(i18n.t('appCommon:hotkey.title'), i18n.t('appCommon:hotkey.taken', { name }));
-      return;
-    }
-    this.held = accel;
-    this.ports.log(`QUICKINPUT registered ${name}`);
-  }
-
-  /** Registers `name` in place of the current hot key. */
-  update(name: string): void {
-    this.stop();
-    this.register(name);
-  }
-
-  stop(): void {
-    if (this.held !== null) this.ports.unregister(this.held);
-    this.held = null;
-  }
+  /** Posts a notification when a name is no hot key or another program holds it; absent posts none. */
+  notify?(title: string, body: string): void;
 }
 
 /** The desktop commands' hot key ids, which their log lines carry. */
-export const HOTKEY_IDS = { look: 3, toggleAvatar: 4, clickThrough: 5, radialMenu: 6, selection: 7, talk: 8 } as const;
+export const HOTKEY_IDS = { look: 3, toggleAvatar: 4, clickThrough: 5, radialMenu: 6, selection: 7, talk: 8, quickInput: 9 } as const;
 
 export class GlobalHotkeys {
   /** The names that did not register (no hot key, or another program holds it), by id. */
   readonly failed = new Map<number, string>();
   private readonly actions = new Map<number, () => void>();
   private readonly held = new Map<number, string>();
-  private readonly ports: Pick<HotkeyPorts, 'register' | 'unregister' | 'log'>;
+  private readonly ports: HotkeyPorts;
 
-  constructor(ports: Pick<HotkeyPorts, 'register' | 'unregister' | 'log'>) {
+  constructor(ports: HotkeyPorts) {
     this.ports = ports;
   }
 
@@ -91,11 +47,13 @@ export class GlobalHotkeys {
     if (accel === null) {
       this.failed.set(id, name);
       this.ports.log(`HOTKEY bad_hotkey ${name}`);
+      this.ports.notify?.(i18n.t('appCommon:hotkey.title'), i18n.t('appCommon:hotkey.invalid', { name }));
       return;
     }
     if (!this.ports.register(accel, () => this.actions.get(id)?.())) {
       this.failed.set(id, name);
       this.ports.log(`HOTKEY hotkey_failed id=${id} key=${name}`);
+      this.ports.notify?.(i18n.t('appCommon:hotkey.title'), i18n.t('appCommon:hotkey.taken', { name }));
       return;
     }
     this.held.set(id, accel);
@@ -107,11 +65,7 @@ export class GlobalHotkeys {
     const accel = this.held.get(id);
     if (accel !== undefined) this.ports.unregister(accel);
     this.held.delete(id);
-    const action = this.actions.get(id);
-    if (action === undefined) {
-      this.ports.log(`HOTKEY update_unknown ${id}`);
-      return;
-    }
+    const action = this.actions.get(id)!;
     this.register(name, id, action);
     if (this.held.has(id)) this.ports.log(`HOTKEY updated ${id} ${name}`);
   }

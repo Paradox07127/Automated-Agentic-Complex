@@ -1,16 +1,16 @@
 // `avatar.motionChain.*`: motion_tool `chain` (C9) on a structure proposal, and
 // `avatar.playChain`'s argument and failures.
 import { BridgeFailure } from './bridge.ts';
+import { toolFailure } from './character.ts';
 import { i18n } from './i18n.ts';
-import { isObject } from './json.ts';
+import { isObject, utf8Bytes } from './json.ts';
 
-const encoder = new TextEncoder();
 const bytesIn = (v: unknown, min: number, max: number): v is string =>
-  typeof v === 'string' && encoder.encode(v).length >= min && encoder.encode(v).length <= max;
+  typeof v === 'string' && utf8Bytes(v) >= min && utf8Bytes(v) <= max;
 const key = (v: unknown) => bytesIn(v, 1, 128);
 const sameKeys = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).sort().join(',') === [...keys].sort().join(',');
 
-export const CHAIN_SCHEMA = 'endfield-motion-chain-proposal/v1';
+const CHAIN_SCHEMA = 'endfield-motion-chain-proposal/v1';
 
 /** Exactly `{schema, character, package_key, edits}` (`package_key` 1–200 bytes, agentd's `<id>@<version>#<overlay revision>`),
  *  and each edit with exactly its op's keys and types (`index` ≥ 1, `hold` ≥ 0, `seconds` 0–2); null otherwise. Whether its clips and chains exist is the tool's. */
@@ -49,19 +49,12 @@ export function chainArgs(library: string, character: string, proposal: string, 
 }
 
 /** The failure reasons `chain` prints; any other failure is `internal`. */
-export const CHAIN_REASONS = ['stale', 'bad_proposal', 'chain_refused', 'validate_failed', 'busy', 'internal'];
+const CHAIN_REASONS = new Set(['stale', 'bad_proposal', 'chain_refused', 'validate_failed', 'busy', 'internal']);
 
 /** The tool's stderr, whose last line is the failure JSON except after a usage error or a crash. */
 export function chainFailure(stderr: string): BridgeFailure {
-  const last = stderr.split(/\r?\n/).filter((l) => l !== '').at(-1) ?? '';
-  try {
-    const line: unknown = JSON.parse(last);
-    if (isObject(line) && typeof line.reason === 'string' && CHAIN_REASONS.includes(line.reason)
-      && (line.detail === undefined || line.detail === null || typeof line.detail === 'string')) {
-      return new BridgeFailure(line.reason, typeof line.detail === 'string' ? line.detail : '');
-    }
-  } catch { /* plain text */ }
-  return new BridgeFailure('internal', stderr.slice(-2000).trim());
+  const failure = toolFailure(stderr, CHAIN_REASONS);
+  return new BridgeFailure(failure.reason, failure.detail);
 }
 
 /** The tool's reply: a check's `{ok, problems, graph_changes}`, an apply's `{ok: true, character, version}`. A BridgeFailure

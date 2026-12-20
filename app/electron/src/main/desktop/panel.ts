@@ -6,7 +6,8 @@ import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 import type { FollowPanel } from '../../common/desktop-follow.ts';
 import { type AnchorPayload, type CardInsets, insetsOf, type PanelKind } from '../../common/desktop-layout.ts';
 import { type Cancel, PageSession, pageSessionFor } from '../../common/page.ts';
-import { boxContains, type Rect, union } from '../../common/placement.ts';
+import { boxContains, boxUnion } from '../../common/c3.ts';
+import type { Rect } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
 import { MAX_REGIONS } from '../interactive-overlay.ts';
 import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
@@ -154,7 +155,7 @@ export class DesktopPanel implements FollowPanel {
   get cardInsets(): CardInsets | null {
     const size = this.preferredSize, first = this.glass[0];
     if (!size || !first) return null;
-    return insetsOf(this.glass.slice(1).reduce(union, first), size);
+    return insetsOf(this.glass.slice(1).reduce(boxUnion, first), size);
   }
 
   /** Loads the page hidden; it shows once it has something to show. */

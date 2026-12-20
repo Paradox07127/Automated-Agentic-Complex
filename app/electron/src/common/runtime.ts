@@ -93,7 +93,7 @@ export type RuntimeEvent =
 
 export type RuntimePhase = 'config_failed' | 'starting' | 'avatar_only' | 'agentd_only' | 'interactive' | 'degraded';
 
-export function initialRuntime(since: number): Runtime {
+function initialRuntime(since: number): Runtime {
   const stopped = (): ProcessStage => ({ state: { kind: 'stopped' }, pid: null, stage: null, since });
   return {
     revision: 0, configError: null, processes: { agentd: stopped(), avatar: stopped() },

@@ -2,19 +2,13 @@
 // is a motion to import, the drops waiting for the desktop layer, and what an Option-held drag release
 // over a window does.
 import { i18n } from './i18n.ts';
-import { BGM_EXTENSIONS } from './imports.ts';
+import { BGM_EXTENSIONS, extensionOf } from './imports.ts';
 import { isObject } from './json.ts';
 import type { DropItem } from './stack-cards.ts';
 
 type Json = Record<string, unknown>;
 
 const AUDIO_EXTENSIONS = new Set(BGM_EXTENSIONS);
-
-/** NSString `pathExtension`, lowercased: none for a name that only starts with a dot. */
-function extensionOf(path: string): string {
-  const name = path.split(/[\\/]/).at(-1) ?? path, dot = name.lastIndexOf('.');
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
-}
 
 /** `dance`: the files for the dance page's scan, VMDs first; `source` and `bgm`: the motion to import and its music. */
 export interface DropSplit { dance: string[]; source: string | null; bgm: string | null; rest: DropItem[] }
@@ -71,7 +65,7 @@ export class DropBacklog {
 /** The `window` desktop command the 快速输入 page attaches (web `bridge/desktop.ts`). */
 export type WindowCommand = { kind: 'window'; windowId: number; pid: number; app: string | null; title: string | null };
 
-export interface PointWindow { windowId: number; pid: number; title: string | null; app: string | null }
+interface PointWindow { windowId: number; pid: number; title: string | null; app: string | null }
 
 /** `windows.at_point`'s `window` asked with `include_titles`; null for none. */
 export function pointWindow(result: Json): PointWindow | null {

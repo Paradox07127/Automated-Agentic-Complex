@@ -39,7 +39,7 @@ export const MENU_ROUTES = {
 
 // MARK: menu bar icon
 
-export type MenuBarLevel = 'running' | 'recovering' | 'failed';
+type MenuBarLevel = 'running' | 'recovering' | 'failed';
 
 export function childLevel(s: ChildState): MenuBarLevel {
   switch (s.kind) {

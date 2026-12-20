@@ -58,7 +58,7 @@ export function parseSay(arg: unknown): SayRequest {
 }
 
 /** postSay's body. */
-export function sayBody(r: SayRequest): Record<string, unknown> {
+function sayBody(r: SayRequest): Record<string, unknown> {
   const body: Record<string, unknown> = { text: r.text, source: 'text' };
   if (r.noMemory) body.no_memory = true;
   if (r.lookWindow) body.look_window = { window_id: r.lookWindow.windowId, pid: r.lookWindow.pid };

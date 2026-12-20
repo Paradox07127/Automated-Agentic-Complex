@@ -1,7 +1,8 @@
 // Where the desktop panels go so none covers her, for the panels this shell has: the bubble beside
 // her head and the chip under it, her hover buttons (the dock) beside her chest, the command layer (the wheel) and the console
 // under the menu bar button. Rects are in the placement space of placement.ts (y up, `screens[0]` the main one).
-import { boxContains, type Point, type Rect, type ScreenInfo, union } from './placement.ts';
+import { boxContains, boxUnion } from './c3.ts';
+import { maxX, maxY, midX, midY, type Point, type Rect, type ScreenInfo } from './placement.ts';
 
 export type PanelKind = 'bubble' | 'chip' | 'dock' | 'cmd' | 'console';
 export type CmdMode = 'ring' | 'input';
@@ -33,7 +34,7 @@ export function cardIn(i: CardInsets, f: Rect): Rect {
 }
 
 /** The margin on the card's edge facing her while the panel is on her `side`. */
-function near(i: CardInsets, side: PanelSide): number {
+export function facingInset(i: CardInsets, side: PanelSide): number {
   return side === 'left' ? i.right : side === 'above' ? i.bottom : side === 'below' ? i.top : i.left;
 }
 
@@ -42,7 +43,7 @@ function near(i: CardInsets, side: PanelSide): number {
 export interface UserOffset { side: PanelSide; gap: number; along: number }
 
 /** The frame of `size` the offset `o` gives for the keep-out `k` and `head`. */
-export function offsetFrame(o: UserOffset, size: { w: number; h: number }, k: Rect, head: Rect): Rect {
+function offsetFrame(o: UserOffset, size: { w: number; h: number }, k: Rect, head: Rect): Rect {
   const { w, h } = size;
   switch (o.side) {
     case 'left': return { x: k.x - o.gap - w, y: maxY(head) + o.along, w, h };
@@ -63,13 +64,13 @@ export function userOffset(f: Rect, k: Rect, head: Rect): UserOffset {
  *  the panel at: it then neither follows her nor takes `userOffset`. `pixelsPerCss` is placement units per CSS px on the
  *  panel's display, 1 when left out. */
 export interface PanelRequest {
-  kind: PanelKind; size: { w: number; h: number }; cardInsets: CardInsets; visible: boolean; mode?: CmdMode; statusItem?: Rect | null;
+  kind: PanelKind; size: { w: number; h: number }; cardInsets: CardInsets; mode?: CmdMode; statusItem?: Rect | null;
   userOffset?: UserOffset | null; pin?: { x: number; y: number } | null; pixelsPerCss?: number;
 }
 
 /** The side shown, the side waiting to replace it since `since`; the bubble's entry is the companion column's. `mode` is the
  *  cmd mode the sides belong to: a new mode starts without memory. */
-export interface PanelMemory { side: PanelSide | null; candidate: PanelSide | null; since: number; hiddenAt: number | null; mode?: CmdMode }
+interface PanelMemory { side: PanelSide | null; candidate: PanelSide | null; since: number; hiddenAt: number | null; mode?: CmdMode }
 export type LayoutMemory = Partial<Record<PanelKind, PanelMemory>>;
 
 export interface LayoutInput {
@@ -109,13 +110,13 @@ export const EDGE = 8;
 export const GAP = 8;
 /** The row of buttons a hovered bubble shows under its card, or over it when the bubble is above her: 8 px off the card and
  *  a 24 px button (HeadBubble `.acts`, Bubble `.act`). The chip keeps out of it as out of the card. */
-export const ACTS_ROW = 32;
-export const HYSTERESIS = 40;
-export const FLIP_DELAY = 0.3;
-export const SIDE_DELAY = 0.5;
-export const SIDE_MEMORY = 600;
-export const FAR_DISTANCE = 240;
-export const KEEP_OUT_MARGIN = 8;
+const ACTS_ROW = 32;
+const HYSTERESIS = 40;
+const FLIP_DELAY = 0.3;
+const SIDE_DELAY = 0.5;
+const SIDE_MEMORY = 600;
+const FAR_DISTANCE = 240;
+const KEEP_OUT_MARGIN = 8;
 export const FACE_HALF_WIDTH = 60;
 /** Her chest, as a share of her box's height from its bottom. */
 export const CHEST = 0.57;
@@ -127,13 +128,9 @@ export const FACE = { from: 0.84, to: 1, half: 0.06 } as const;
 export const WHEEL_PANEL = 520;
 /** The console card's top below the menu bar, as macOS hangs its menu bar panels; its foot above a taskbar at the bottom,
  *  where Windows 11 stands its tray flyouts. */
-export const CONSOLE_DROP = 4;
-export const CONSOLE_LIFT = 12;
+const CONSOLE_DROP = 4;
+const CONSOLE_LIFT = 12;
 
-const maxX = (r: Rect) => r.x + r.w;
-const maxY = (r: Rect) => r.y + r.h;
-const midX = (r: Rect) => r.x + r.w / 2;
-const midY = (r: Rect) => r.y + r.h / 2;
 export const inset = (r: Rect, d: number): Rect => ({ x: r.x + d, y: r.y + d, w: r.w - 2 * d, h: r.h - 2 * d });
 
 /** Rule 1: the body grown by `KEEP_OUT_MARGIN`; `unit` is the placement units per point. */
@@ -160,7 +157,7 @@ export function keepOutOf(kind: PanelKind, body: Rect, head: Rect, scale: number
   const m = KEEP_OUT_MARGIN * unit;
   if (kind === 'dock') {
     const { torso: t, face: f } = torsoAndFace(body, head, bust);
-    return inset(union(t, f), -m);
+    return inset(boxUnion(t, f), -m);
   }
   const k = keepOut(body, unit);
   if (kind !== 'bubble' && kind !== 'chip') return k;
@@ -221,14 +218,14 @@ export function place(input: LayoutInput): { placements: Partial<Record<PanelKin
   const now = input.now ?? 0;
   const column = memory.bubble;
   if (column) {
-    if (!input.requests.some((r) => r.visible && (r.kind === 'bubble' || r.kind === 'chip'))) memory.bubble = { ...column, hiddenAt: column.hiddenAt ?? now };
+    if (!input.requests.some((r) => r.kind === 'bubble' || r.kind === 'chip')) memory.bubble = { ...column, hiddenAt: column.hiddenAt ?? now };
     else if (column.hiddenAt !== null && now - column.hiddenAt >= SIDE_MEMORY) delete memory.bubble;
     else memory.bubble = { ...column, hiddenAt: null };
   }
   const pass = new Pass(input, head, screen, memory);
   for (const kind of KINDS) {
     const request = input.requests.find((r) => r.kind === kind);
-    if (!request?.visible) {
+    if (!request) {
       if (kind !== 'bubble' && kind !== 'dock') delete pass.memory[kind];
       continue;
     }
@@ -359,9 +356,9 @@ class Pass {
    *  The bubble's side fits only with room for the chip under it too; while she walks the side it is on holds. */
   column(r: PanelRequest, k: Rect, frame: (s: PanelSide) => Rect | null): PanelPlacement {
     const now = this.input.now ?? 0, v = this.v, gap = GAP * this.u;
-    const reach = (s: PanelSide) => gap + r.size.w - near(r.cardInsets, s);
+    const reach = (s: PanelSide) => gap + r.size.w - facingInset(r.cardInsets, s);
     const room: Record<string, number> = { left: k.x - v.x, right: maxX(v) - maxX(k) };
-    const chip = r.kind === 'bubble' ? this.input.requests.find((x) => x.kind === 'chip' && x.visible && !x.pin && !x.userOffset) : undefined;
+    const chip = r.kind === 'bubble' ? this.input.requests.find((x) => x.kind === 'chip' && !x.pin && !x.userOffset) : undefined;
     const fits = (s: PanelSide) => room[s]! >= reach(s) + gap && (!chip || this.beside(s, chip.size, chip.cardInsets, k, v, 0, 0, 0) !== null);
     const roomier: PanelSide = room.right! >= room.left! ? 'right' : 'left';
     const other: PanelSide = roomier === 'left' ? 'right' : 'left';
@@ -534,7 +531,7 @@ class Pass {
   corner(size: { w: number; h: number }): Rect {
     const { w, h } = size, v = this.v;
     const tr = { x: maxX(v) - w, y: maxY(v) - h, w, h }, tl = { x: v.x, y: maxY(v) - h, w, h }, br = { x: maxX(v) - w, y: v.y, w, h };
-    const console = this.input.requests.find((x) => x.kind === 'console' && x.visible);
+    const console = this.input.requests.find((x) => x.kind === 'console');
     const avoid = [this.input.body && keepOut(this.input.body, this.u), this.out.bubble?.frame, this.out.dock?.frame, console && this.consoleFrame(console)]
       .filter((x): x is Rect => !!x);
     if (this.input.reserved?.length) {
@@ -605,7 +602,7 @@ export function placementToCss(r: Rect, pixelsPerDip: number): Rect {
 /** `toHead` runs from the panel's centre to her head in page pixels (CSS px), y down; `room` is the
  *  visible frame of the panel's screen less the layout's edge, in CSS px. */
 export function anchorPayload(kind: PanelKind, p: PanelPlacement, state: FollowState, head: Rect | null,
-  screens: ScreenInfo[], pixelsPerDip: (screen: ScreenInfo) => number = () => 1): AnchorPayload {
+  screens: ScreenInfo[], pixelsPerDip: (screen: ScreenInfo) => number): AnchorPayload {
   const f = p.frame;
   const screen = screens.find((s) => boxContains(s.frame, { x: midX(f), y: midY(f) })) ?? screens[0];
   const k = screen ? pixelsPerDip(screen) : 1;

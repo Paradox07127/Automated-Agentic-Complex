@@ -1,9 +1,9 @@
 // One character's whole motion override set as config.json `motion_overrides` keeps it
 // (`{character: {chains, pools, blend_in, notes?}}`) and `avatar.motionOverrides.*` carry it.
 import { MOTION_OVERRIDES } from './c3.ts';
-import { isObject } from './json.ts';
+import { isObject, utf8Bytes } from './json.ts';
 
-export interface PoolEntry { clip: string; weight: number }
+interface PoolEntry { clip: string; weight: number }
 
 export interface StoredOverrides {
   /** Chain key (its first clip) → on. */
@@ -18,15 +18,14 @@ export interface StoredOverrides {
 /** The notes' own limits: one per chain, 500 characters each. */
 const NOTES = { count: MOTION_OVERRIDES.chains, characters: 500 } as const;
 
-const encoder = new TextEncoder();
 const graphemes = new Intl.Segmenter();
-const key = (v: unknown): v is string => typeof v === 'string' && v !== '' && encoder.encode(v).length <= MOTION_OVERRIDES.keyBytes;
+const key = (v: unknown): v is string => typeof v === 'string' && v !== '' && utf8Bytes(v) <= MOTION_OVERRIDES.keyBytes;
 /** Grapheme clusters. */
 const characters = (s: string): number => [...graphemes.segment(s)].length;
 
 /** MotionOverrides.parse: a `{chains, pools, blend_in, notes?}` object. Returns null when any
  *  part breaks them. Other keys are ignored. */
-export function parseOverrides(value: unknown): StoredOverrides | null {
+function parseOverrides(value: unknown): StoredOverrides | null {
   if (!isObject(value)) return null;
   const { chains, pools, blend_in: blend, notes } = value;
   if (!isObject(chains) || Object.keys(chains).length > MOTION_OVERRIDES.chains || !isObject(pools)

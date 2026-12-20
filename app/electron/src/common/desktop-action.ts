@@ -4,7 +4,7 @@
 import { BridgeFailure, type Handler } from './bridge.ts';
 import type { ActionPlayed, ActionRow, C3Message } from './c3.ts';
 import { i18n } from './i18n.ts';
-import { asObject } from './json.ts';
+import { asObject, utf8Bytes } from './json.ts';
 
 const DESKTOP_ACTIONS = ['look', 'hide', 'show', 'clickThroughAll', 'pauseObservation', 'resumeObservation', 'gift', 'freeRoam', 'resetPosition',
   'resize', 'photo', 'quit', 'resetBoxes', 'openStack', 'claimRitual', 'quickInput', 'talk', 'stopPlay', 'pose', 'framing', 'adjustCamera', 'openUnread', 'collaborate'] as const;
@@ -101,7 +101,7 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
   return async ([name, arg]) => {
     const id = arg ?? null;
     if (typeof name !== 'string' || !(DESKTOP_ACTIONS as readonly string[]).includes(name)
-      || !(id === null || (typeof id === 'string' && id !== '' && new TextEncoder().encode(id).length <= MAX_ID_BYTES))) {
+      || !(id === null || (typeof id === 'string' && id !== '' && utf8Bytes(id) <= MAX_ID_BYTES))) {
       throw new BridgeFailure('invalid_args', 'a DesktopActionName and an optional id');
     }
     const action = name as DesktopActionName;
@@ -189,7 +189,7 @@ export const RITUAL = { runEnd: 0.8, maxCount: 20 } as const;
 
 /** What an ended run does: `ask` reports the run of `count` clicks to agentd, which decides what she says; `quiet` is a
  *  run that ends while a request is out. */
-export type Settled = { kind: 'ask'; count: number } | { kind: 'quiet' };
+type Settled = { kind: 'ask'; count: number } | { kind: 'quiet' };
 
 /** Groups single clicks on her into runs, each one tap fact for agentd (`POST /interaction/tap`). */
 export class RitualTap {
@@ -226,11 +226,13 @@ export class RitualTap {
   }
 }
 
-/** An ISO 8601 time with the current time zone's offset: `2026-11-20T09:05:00+08:00`. `offset` is Date.getTimezoneOffset's. */
-export function localIso(ms: number, offset: number): string {
-  const d = new Date(ms - offset * 60_000), p = (n: number) => String(n).padStart(2, '0');
-  const zone = offset === 0 ? 'Z' : `${offset > 0 ? '-' : '+'}${p(Math.floor(Math.abs(offset) / 60))}:${p(Math.abs(offset) % 60)}`;
-  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}${zone}`;
+/** An ISO 8601 time with the current time zone's offset: `2026-11-20T09:05:00+08:00`, with `millis` `09:05:00.123+08:00`.
+ *  `offset` is Date.getTimezoneOffset's. */
+export function localIso(ms: number, offset: number, millis = false): string {
+  const d = new Date(ms - offset * 60_000), p = (n: number, w = 2) => String(n).padStart(w, '0');
+  const zone = `${offset > 0 ? '-' : '+'}${p(Math.floor(Math.abs(offset) / 60))}:${p(Math.abs(offset) % 60)}`;
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`
+    + `${millis ? `.${p(d.getUTCMilliseconds(), 3)}` : ''}${zone}`;
 }
 
 /** The answer to `POST /interaction/tap`: null when nothing needs saying. `count` is null

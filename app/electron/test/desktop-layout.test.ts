@@ -2,15 +2,21 @@
 // follower (src/common/desktop-follow.ts) with those of DesktopCoordinatorTests and AvatarAnchorTrackerTests that cover them.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DesktopFollow, type FollowPanel } from '../src/common/desktop-follow.ts';
+import { DesktopFollow, type FollowPanel, type OffsetStore } from '../src/common/desktop-follow.ts';
 import { anchorPayload, cardIn, fallbackInsets, inside, inset, keepOut, keepOutOf, type LayoutMemory, overlaps,
-  type PanelRequest, place, placementToCss, torsoAndFace, ZERO_INSETS, type AnchorPayload } from '../src/common/desktop-layout.ts';
+  type PanelKind, type PanelRequest, place, placementToCss, torsoAndFace, type UserOffset, ZERO_INSETS, type AnchorPayload } from '../src/common/desktop-layout.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 
 /** A 1512 × 982 main display with a 25 pt menu bar, a 1920 × 1080 display to its right, and a portrait display. */
 const main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1512, h: 982 }, visibleFrame: { x: 0, y: 0, w: 1512, h: 957 } };
-const bubble: PanelRequest = { kind: 'bubble', size: { w: 380, h: 200 }, cardInsets: ZERO_INSETS, visible: true };
+const bubble: PanelRequest = { kind: 'bubble', size: { w: 380, h: 200 }, cardInsets: ZERO_INSETS };
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
+
+/** An offset store that keeps nothing across launches. */
+function memoryStore(): OffsetStore {
+  const saved = new Map<PanelKind, UserOffset>();
+  return { get: (k) => saved.get(k) ?? null, set: (k, o) => { saved.set(k, o); }, clear: (k) => { saved.delete(k); } };
+}
 
 function layout(body: Rect | null, o: { screens?: ScreenInfo[]; docked?: 'hidden' | 'fullscreen' | 'offscreen' | 'stale'; requests?: PanelRequest[];
   memory?: LayoutMemory; now?: number } = {}) {
@@ -49,7 +55,7 @@ test('a dragged bubble whose frame a reserved area covers goes elsewhere, and ba
   assert.deepEqual(place({ body, screens: [main], requests: [dragged], memory: away.memory, now: 0 }).placements.bubble!.frame, at);
 });
 
-const chip: PanelRequest = { kind: 'chip', size: { w: 708, h: 246 }, cardInsets: fallbackInsets('chip'), visible: true };
+const chip: PanelRequest = { kind: 'chip', size: { w: 708, h: 246 }, cardInsets: fallbackInsets('chip') };
 
 test('with no room for the chip opposite the bubble or above her, it stands under the bubble\'s card, both on screen', () => {
   const wide: ScreenInfo = { id: 4, frame: r(0, 0, 1440, 900), visibleFrame: r(0, 0, 1440, 900) };
@@ -86,7 +92,7 @@ function sample(body: Rect | null, now: number, o: { placement?: Rect | null; hi
 
 test('a renderer stall under ten seconds keeps every panel where it is; one of ten docks them', () => {
   const b = new Panel({ w: 380, h: 200 }), d = new Panel({ w: 212, h: 188 });
-  const f = new DesktopFollow({ bubble: b, dock: d });
+  const f = new DesktopFollow({ bubble: b, dock: d }, () => {}, () => {}, () => {}, memoryStore(), () => 1);
   f.tick(sample(r(600, 100, 200, 400), 0), { x: 0, y: 0 });
   for (const now of [3.1, 5, 9.9]) {
     f.tick(sample(null, now), { x: 0, y: 0 });
@@ -102,7 +108,7 @@ test('a renderer stall under ten seconds keeps every panel where it is; one of t
 
 test('hidden, the bubble is the subtitle bar under the menu bar; a bubble page with nothing to show learns of the dock', () => {
   const b = new Panel({ w: 380, h: 120 });
-  const f = new DesktopFollow({ bubble: b });
+  const f = new DesktopFollow({ bubble: b }, () => {}, () => {}, () => {}, memoryStore(), () => 1);
   f.tick(sample(r(600, 100, 200, 400), 0), { x: 0, y: 0 });
   f.tick(sample(null, 0.1, { hidden: true }), { x: 0, y: 0 });
   assert.deepEqual(b.moves.at(-1)?.frame, r(566, 829, 380, 120));
@@ -123,7 +129,7 @@ function commandFollower() {
   panels.bubble.isShown = false;
   panels.cmd.isShown = false;
   const commands: Record<string, unknown>[] = [];
-  const f = new DesktopFollow(panels, () => {}, (c) => commands.push(c));
+  const f = new DesktopFollow(panels, () => {}, (c) => commands.push(c), () => {}, memoryStore(), () => 1);
   return { f, ...panels, commands };
 }
 
@@ -171,7 +177,7 @@ test('a right click opens the wheel centred on the click, kept on screen, and te
 
 // DesktopLayoutTests' and DesktopCoordinatorTests' console cases: the console under the menu bar button, on its own channel.
 const consoleRequest = (w: number, h: number, statusItem: Rect | null): PanelRequest =>
-  ({ kind: 'console', size: { w, h }, cardInsets: ZERO_INSETS, visible: true, statusItem });
+  ({ kind: 'console', size: { w, h }, cardInsets: ZERO_INSETS, statusItem });
 
 test('the console card stands on a taskbar at the bottom, its right edge on the notification area icon\'s', () => {
   const display: ScreenInfo = { id: 4, frame: r(0, 0, 1920, 1080), visibleFrame: r(0, 48, 1920, 1032) };

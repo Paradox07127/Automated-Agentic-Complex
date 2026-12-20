@@ -8,7 +8,7 @@ const STEPS = [{ id: 1, number: '01', title: 'operator' }, { id: 2, number: '02'
 
 const LAST = STEPS.length;
 
-export type StepResult = 'done' | 'skipped' | 'todo';
+type StepResult = 'done' | 'skipped' | 'todo';
 
 /** The setting ids the guide's rows save through `settings.save`; it refuses the others. */
 export const GUIDE_SETTINGS: ReadonlySet<string> = new Set(['rnd.quality', 'plugins.light_ai', 'plugins.harness_bridge', 'mute', 'hk_ptt']);
@@ -19,7 +19,7 @@ const WINDOWS_HOOK = 'agentic-complex-hook.cmd';
  *  open.runInTerminal runs it with cmd.exe. The hooks post to this launch's agentd (its port and hook.token), which
  *  /diag/state counts as installed. */
 export function hookCommand(python: string, agentdDir: string, supportDir: string, agentd: { port: number; stateDir: string },
-  platform: ShellPlatform = 'mac', flags: string[] = []): string {
+  platform: ShellPlatform, flags: string[]): string {
   const url = `http://127.0.0.1:${agentd.port}`;
   if (platform === 'windows') {
     const quoted = (s: string) => `"${s}"`;
@@ -92,18 +92,17 @@ export class OnboardingModel {
 
   /** The step left counts as done, or as skipped (「稍后再连」「先不导入」). */
   advance(skip = false): void {
-    if (!this.canAdvance) return;
     this.results.set(this.step, skip ? 'skipped' : 'done');
     this.step += 1;
   }
 
   back(): void {
-    if (!this.completed && this.step > 1) this.step -= 1;
+    this.step -= 1;
   }
 
   /** A step cell: any step, forward too; the steps passed keep their results. */
   goto(step: number): void {
-    if (!this.completed && Number.isInteger(step) && step >= 1 && step <= LAST) this.step = step;
+    this.step = step;
   }
 
   /** 「完成」 or 「跳过引导」 with `onboarding_done` stored. */

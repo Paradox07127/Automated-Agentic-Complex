@@ -3,6 +3,7 @@ import { appendFileSync, chmodSync, lstatSync, mkdirSync, readdirSync, renameSyn
 import { copyFile, type FileHandle, lstat, open, readdir, truncate } from 'node:fs/promises';
 import { join } from 'node:path';
 import { webLogsDir } from '../common/config.ts';
+import { localIso } from '../common/desktop-action.ts';
 import { ERROR_LOG, type ErrorInput, ErrorLog } from '../common/error-record.ts';
 import { ERROR_FILES, LOG_SOURCES, type LogSourceId } from '../common/log-line.ts';
 import { DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR } from './config.ts';
@@ -229,19 +230,11 @@ export function prepareLogs(supportDir: string): void {
   rotationChecked.set(supportDir, Date.now());
 }
 
-/** `yyyy-MM-ddTHH:mm:ss.SSS±hh:mm` in local time. */
-function timestamp(d: Date): string {
-  const p = (n: number, w = 2) => String(n).padStart(w, '0');
-  const offset = -d.getTimezoneOffset(), sign = offset >= 0 ? '+' : '-', abs = Math.abs(offset);
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
-    + `.${p(d.getMilliseconds(), 3)}${sign}${p(Math.floor(abs / 60))}:${p(abs % 60)}`;
-}
-
 /** Appends timestamped lines to the log of `source`, which moves to `.1` once past LOG_ROTATE_BYTES; at most once a
  *  minute it looks at the other logs too (rotateLogs). */
 export function appendLog(supportDir: string, component: string, line: string, source: LogSourceId = 'companion'): void {
   prepareLogs(supportDir);
-  const prefix = `${timestamp(new Date())} pid=${process.pid} ${component}: `;
+  const now = Date.now(), prefix = `${localIso(now, new Date(now).getTimezoneOffset(), true)} pid=${process.pid} ${component}: `;
   const path = logPath(supportDir, source);
   const text = line.split(/\r?\n|\r/).filter((part) => part !== '').map((part) => prefix + part + '\n').join('');
   enqueue(path, text);

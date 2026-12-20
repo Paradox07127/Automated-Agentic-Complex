@@ -1,6 +1,6 @@
 // Where she is for the desktop panels: raw body samples from C3 `hit_capsules` and her `placement`
 // turned into the follow phases and the box the panels follow. Rects are in the placement space (y up); times in seconds.
-import type { Rect, ScreenInfo } from './placement.ts';
+import { contains, maxX, maxY, midX, midY, offset, type Rect, sameRect, type ScreenInfo } from './placement.ts';
 
 export interface AnchorInput {
   /** Her capsules' bounds; null without them. */
@@ -22,7 +22,7 @@ export interface AnchorInput {
 }
 
 export type DockPhase = 'hidden' | 'fullscreen' | 'offscreen' | 'stale';
-export type AnchorPhase = 'settled' | 'moving' | 'dragging' | { docked: DockPhase };
+type AnchorPhase = 'settled' | 'moving' | 'dragging' | { docked: DockPhase };
 
 export interface AnchorSnapshot {
   phase: AnchorPhase;
@@ -44,28 +44,21 @@ export interface AnchorSnapshot {
 interface Extents { lo: number; hi: number; top: number }
 type Posture = 'standing' | 'seated' | 'lying';
 
-export const SETTLE = 0.3;
+const SETTLE = 0.3;
 /** In points, as are `FOLLOW_STEP` and `walkStep`'s floor. */
-export const DEAD_ZONE = 1.5;
-export const SWAY_SETTLE = 1;
-export const FOLLOW_STEP = 24;
-export const FRESH = 0.5;
-export const STALE = 3;
-export const STALE_DOCK = 10;
-export const DRAG_GRACE = 0.15;
+const DEAD_ZONE = 1.5;
+const SWAY_SETTLE = 1;
+const FOLLOW_STEP = 24;
+const FRESH = 0.5;
+const STALE = 3;
+const STALE_DOCK = 10;
+const DRAG_GRACE = 0.15;
 const COLUMN_SAMPLES = 15;
 const HALF_WIDTH = { min: 60, max: 800 };
 const VISUAL_PADDING = 24;
 const LOW_TOP = 0.7;
 const POSTURE_HOLD = 0.5;
 
-const maxX = (r: Rect) => r.x + r.w;
-const maxY = (r: Rect) => r.y + r.h;
-const midX = (r: Rect) => r.x + r.w / 2;
-const midY = (r: Rect) => r.y + r.h / 2;
-const offset = (r: Rect, dx: number, dy: number): Rect => ({ x: r.x + dx, y: r.y + dy, w: r.w, h: r.h });
-const same = (a: Rect | null, b: Rect | null) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
-const contains = (r: Rect, x: number, y: number) => x >= r.x && x < maxX(r) && y >= r.y && y < maxY(r);
 
 /** C3 `placement`: the render's 540 × 780 pt at `scale` 1, bottom-centred on the anchor (her feet). */
 export function placementBox(x: number, y: number, scale: number): Rect {
@@ -131,7 +124,7 @@ export class AnchorTracker {
   private unit = 1;
 
   /** `pixelsPerDip` is a display's placement units per point. */
-  constructor(pixelsPerDip: (screen: ScreenInfo) => number = () => 1) {
+  constructor(pixelsPerDip: (screen: ScreenInfo) => number) {
     this.pixelsPerDip = pixelsPerDip;
   }
 
@@ -174,7 +167,7 @@ export class AnchorTracker {
     }
     if (sample) this.track(sample, now);
     const p = input.placement;
-    if (p && !same(p, this.placement)) {
+    if (p && !sameRect(p, this.placement)) {
       this.placement = p;
       this.wantsSample = true;
       refresh = true;

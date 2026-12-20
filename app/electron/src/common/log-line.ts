@@ -26,7 +26,7 @@ export const isLogSource = (v: unknown): v is LogSourceId => LOG_SOURCES.some((s
 export const ERROR_FILES = { shell: 'error.jsonl', agentd: 'agentd-error.jsonl' } as const;
 
 /** A traceback, JSON block or stack keeps at most this many continuation lines. */
-export const MAX_MORE = 200;
+const MAX_MORE = 200;
 
 export interface LogLine {
   source: LogSourceId;

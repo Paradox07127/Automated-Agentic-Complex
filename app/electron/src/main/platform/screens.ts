@@ -5,7 +5,8 @@
 // Both branches are pure over the `screen` passed in; platform/index.ts picks one by shellPlatform().
 import type { Display, Rectangle } from 'electron';
 import { isObject } from '../../common/json.ts';
-import { boxContains, type Point, type Rect, type ScreenInfo } from '../../common/placement.ts';
+import { boxContains } from '../../common/c3.ts';
+import type { Point, Rect, ScreenInfo } from '../../common/placement.ts';
 import type { HelperReply } from '../helper/client.ts';
 
 /** What this needs of Electron's `screen`; `dipToScreenRect` exists on Windows only. */

@@ -9,6 +9,7 @@ import type { ComputerUseActivity, ComputerUsePhase } from './computer-control.t
 import { i18n } from './i18n.ts';
 import type { Cancel, EventSource, StreamEvent } from './page.ts';
 import type { VoiceHint } from './push-to-talk.ts';
+import { utf8Bytes } from './json.ts';
 import { agentdError } from './routes.ts';
 import {
   AGENT_NAMES, type CodingTask, codingCard, type Commitment, type Delivery, deliveryCard, deliveryTitle, dropItems,
@@ -176,7 +177,7 @@ function verdictOf(q: Interaction, id: string, answer: unknown): string | null {
 /** A path segment, `:`, `/`, `?`, `%`, `=` and `+` escaped; null for a value no route can name. `:` matters for ids that
  *  carry one: /sessions matches `own:…` unescaped (web bridge/agentd.ts `seg` keeps it), so a session id cannot go here. */
 export function segment(value: string): string | null {
-  if (value === '' || new TextEncoder().encode(value).length > 2048) return null;
+  if (value === '' || utf8Bytes(value) > 2048) return null;
   return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 

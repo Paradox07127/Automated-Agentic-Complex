@@ -1,7 +1,7 @@
 // `<support>/logs/error.jsonl`: one JSON line per error the shell sees, with a stable `code` (docs/architecture/shell.md
 // 「错误记录」), and repeats within a minute folded into a count. No prompt text, tool input, op arguments or secrets.
 
-export type ErrorComponent = 'shell' | 'renderer-link' | 'bridge' | 'page' | 'agentd' | 'host' | 'helper' | 'tts';
+type ErrorComponent = 'shell' | 'renderer-link' | 'bridge' | 'page' | 'agentd' | 'host' | 'helper' | 'tts';
 
 /** Every `code` a record may carry, and what its `message` is; a writer uses only these. */
 export const ERROR_CODES = {
@@ -30,7 +30,7 @@ export interface ErrorInput {
 }
 
 /** One line of error.jsonl: `t` ISO time, `count` how many of these the line stands for. */
-export interface ErrorRecord extends ErrorInput {
+interface ErrorRecord extends ErrorInput {
   t: string;
   count: number;
 }

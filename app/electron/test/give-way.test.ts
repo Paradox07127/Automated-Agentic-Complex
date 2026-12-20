@@ -2,15 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type AttentionSample } from '../src/common/attention.ts';
-import { FullscreenHider, captureHides } from '../src/common/give-way.ts';
+import { FullscreenHider } from '../src/common/give-way.ts';
 
 // ---- Screen capture
-
-test('a screen capture counts only while hide_on_screen_capture is on', () => {
-  assert.equal(captureHides(true, () => true), true);
-  assert.equal(captureHides(true, () => false), false);
-  assert.equal(captureHides(null, () => { throw new Error('read'); }), false);
-});
 
 const sample = (over: Partial<AttentionSample> = {}): AttentionSample => ({
   ts: 0, front: { app: 'X', bundleId: 'x', pid: 702, windowId: 1, title: null, urlHost: null }, frontIncognito: false, mouse: null,
@@ -28,6 +22,16 @@ function hider() {
     run: (s: Partial<AttentionSample>, o: { hidden?: boolean } = {}) => h.sampled(sample(s), o.hidden ?? false, config),
   };
 }
+
+test('a screen capture counts only while hide_on_screen_capture is on', () => {
+  const off = hider();
+  off.hideOnCapture = false;
+  assert.equal(off.run({ screenCaptured: true }), null);
+  const none = hider();
+  assert.equal(none.run({ screenCaptured: false }), null);
+  assert.equal(none.reads, 0);
+  assert.deepEqual(hider().run({ screenCaptured: true }), { hide: true });
+});
 
 test('an unread capture keeps the last read one, so unmuting during a share does not show her', () => {
   const t = hider();

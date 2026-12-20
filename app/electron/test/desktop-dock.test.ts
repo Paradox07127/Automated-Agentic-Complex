@@ -8,7 +8,7 @@ import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 
 const main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1512, h: 982 }, visibleFrame: { x: 0, y: 0, w: 1512, h: 957 } };
 /** DockRoot's column, 180 × 156, in its 16 px padding. */
-const dock: PanelRequest = { kind: 'dock', size: { w: 212, h: 188 }, cardInsets: fallbackInsets('dock'), visible: true };
+const dock: PanelRequest = { kind: 'dock', size: { w: 212, h: 188 }, cardInsets: fallbackInsets('dock') };
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 const maxX = (a: Rect) => a.x + a.w;
 

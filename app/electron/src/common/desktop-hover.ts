@@ -1,11 +1,11 @@
 // The pointer on her, for `desktop.onState`'s `dock` (her hover buttons): the capsule hit's conditions and the dead zone
 // that opens the buttons after a rest and keeps them while the pointer heads for them. Rects are in the placement space.
-import type { Rect } from './placement.ts';
+import { maxX, maxY, type Rect } from './placement.ts';
 
 export interface Point { x: number; y: number }
 
 /** Capsules older than this (seconds) hit nothing. */
-export const CAPSULE_FRESH = 0.5;
+const CAPSULE_FRESH = 0.5;
 
 /** HostLink.avatarHovered: the pointer hits her fresh capsules while she shows, is not dragged, does not click through and
  *  her character is not switching; with a mouse button down only when the last C3 `cursor` sent was a hit. `age` is null
@@ -18,17 +18,17 @@ export function avatarHovered(s: { hit: boolean; age: number | null; hidden: boo
 
 /** Seconds of rest near her before the buttons open (crossing her at a normal pace takes less), and seconds off before they go. */
 export const HOVER_DWELL = 0.30;
-export const HOVER_GRACE = 0.60;
+const HOVER_GRACE = 0.60;
 /** Her capsules grown this far start the rest, and this far keep the buttons: the 12 pt between is the hysteresis. The
  *  distances here are points. */
 export const ENTER_GROW = 12;
 export const KEEP_GROW = 24;
 /** The buttons' card counts this far round, where each row's hit area reaches. */
-export const DOCK_PAD = 3;
+const DOCK_PAD = 3;
 /** The safe triangle's far corners reach this far past the card's near edge. */
-export const AIM_BUFFER = 4;
+const AIM_BUFFER = 4;
 /** A pointer still this long in the safe triangle no longer heads for the buttons (menu-aim's delay). */
-export const AIM_REST = 0.30;
+const AIM_REST = 0.30;
 /** The corridor starts this far inside her box. */
 const CORRIDOR_OVERLAP = 8;
 
@@ -50,7 +50,7 @@ export interface DockState {
 
 export const DOCK_IDLE: DockState = { phase: 'idle', since: 0, exit: null, last: null, movedAt: 0, aimEnded: false };
 
-export interface DockSample {
+interface DockSample {
   p: Point;
   /** The pointer within `ENTER_GROW`, and within `KEEP_GROW`, of her fresh capsules, under `avatarHovered`'s conditions. */
   enter: boolean;
@@ -69,8 +69,6 @@ export interface DockSample {
 
 export const dockOpen = (s: DockState): boolean => s.phase === 'open' || s.phase === 'leaving';
 
-const maxX = (r: Rect) => r.x + r.w;
-const maxY = (r: Rect) => r.y + r.h;
 const within = (p: Point, r: Rect, pad = 0) => p.x >= r.x - pad && p.x <= maxX(r) + pad && p.y >= r.y - pad && p.y <= maxY(r) + pad;
 
 /** Which side of her box the card is on; `unit` is the placement units per point. */
@@ -81,7 +79,7 @@ function sideOf(body: Rect, dock: Rect, unit: number): 'left' | 'right' | 'above
 }
 
 /** The rect from just inside her box to the card's near edge, as wide (or high) as the card. */
-export function dockCorridor(body: Rect, dock: Rect, unit = 1): Rect {
+function dockCorridor(body: Rect, dock: Rect, unit = 1): Rect {
   const o = CORRIDOR_OVERLAP * unit;
   switch (sideOf(body, dock, unit)) {
     case 'right': return { x: maxX(body) - o, y: dock.y, w: dock.x - maxX(body) + o, h: dock.h };
@@ -91,7 +89,7 @@ export function dockCorridor(body: Rect, dock: Rect, unit = 1): Rect {
 }
 
 /** The exit point and the card's near edge, `AIM_BUFFER` longer at each end. */
-export function aimTriangle(exit: Point, body: Rect, dock: Rect, unit = 1): [Point, Point, Point] {
+function aimTriangle(exit: Point, body: Rect, dock: Rect, unit = 1): [Point, Point, Point] {
   const b = AIM_BUFFER * unit;
   switch (sideOf(body, dock, unit)) {
     case 'right': return [exit, { x: dock.x, y: dock.y - b }, { x: dock.x, y: maxY(dock) + b }];
@@ -100,7 +98,7 @@ export function aimTriangle(exit: Point, body: Rect, dock: Rect, unit = 1): [Poi
   }
 }
 
-export function inTriangle(p: Point, [a, b, c]: [Point, Point, Point]): boolean {
+function inTriangle(p: Point, [a, b, c]: [Point, Point, Point]): boolean {
   const s = (p1: Point, p2: Point, p3: Point) => (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
   const d1 = s(p, a, b), d2 = s(p, b, c), d3 = s(p, c, a);
   return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));

@@ -1,7 +1,7 @@
 // Giving way over the platform helper: after each attention sample with a fresh workspace the screen targets
 // (`ax.focused`, `ax.dialog_buttons`, `ax.overlays`), and after each sample the screen-capture hiding. `screens.list` gives the main display height for the helper's rects.
 import { type AttentionSample, decodeRect, type HelperY, type ReflexState } from '../../common/attention.ts';
-import { decodeFocus, decodeRects, feedRects, type Focus, fromHelper, FullscreenHider, othersFocus } from '../../common/give-way.ts';
+import { decodeFocus, decodeRects, feedRects, type Focus, fromHelper, FullscreenHider } from '../../common/give-way.ts';
 import type { KeepClearRect } from '../../common/keepclear.ts';
 import type { Point } from '../../common/placement.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
@@ -211,7 +211,7 @@ export class GiveWay {
     }
     const own = this.ports.ownPids();
     const app = r.result.app_pid;
-    const focus = othersFocus(decodeFocus(r.result.focus), own);
+    const decoded = decodeFocus(r.result.focus), focus = decoded && !own.includes(decoded.pid) ? decoded : null;
     const pid = 'app_pid' in r.result ? (typeof app === 'number' && !own.includes(app) ? app : null) : focus?.pid ?? null;
     if (pid === null) {
       this.clearButtons();

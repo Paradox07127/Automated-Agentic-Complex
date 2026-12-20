@@ -1,8 +1,8 @@
 // On the Companion side: where the avatar's anchor goes, what is remembered per character and display, and
 // the shapes of placements.json and the placement keys of state.json. Every point and rect is in
 // one global space with y up and `screens[0]` the main display (src/main/platform/screens.ts maps each platform onto it).
-import { type Box, boxContains, boxGrow, boxIntersection, boxUnion } from './c3.ts';
-import { isObject } from './json.ts';
+import { type Box, boxContains, boxIntersection } from './c3.ts';
+import { finiteNumber, isObject } from './json.ts';
 
 export interface Point { x: number; y: number }
 /** `x`, `y` is the bottom-left corner. */
@@ -10,7 +10,14 @@ export type Rect = Box;
 /** A display; `id` is the one C3 `display_id` and the files use. */
 export interface ScreenInfo { id: number; frame: Rect; visibleFrame: Rect }
 
-export { boxContains, boxGrow, boxIntersection as intersection, boxUnion as union };
+export const maxX = (r: Rect): number => r.x + r.w;
+export const maxY = (r: Rect): number => r.y + r.h;
+export const midX = (r: Rect): number => r.x + r.w / 2;
+export const midY = (r: Rect): number => r.y + r.h / 2;
+export const offset = (r: Rect, dx: number, dy: number): Rect => ({ x: r.x + dx, y: r.y + dy, w: r.w, h: r.h });
+export const sameRect = (a: Rect | null, b: Rect | null): boolean => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
+/** Half-open like `boxContains`. */
+export const contains = (r: Rect, x: number, y: number): boolean => x >= r.x && x < maxX(r) && y >= r.y && y < maxY(r);
 
 export const sameRect = (a: Rect | null, b: Rect | null): boolean =>
   a === b || (a !== null && b !== null && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
@@ -18,11 +25,9 @@ export const sameRect = (a: Rect | null, b: Rect | null): boolean =>
 /** A C3 `placement`: the anchor, the scale and the display it is on. */
 export interface AvatarPlacement { x: number; y: number; scale: number; displayId: number }
 
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-
 /** The placement's fields; `rejected` is the `why` handlePlacement logs. */
 export function readPlacement(m: Record<string, unknown>): AvatarPlacement | { rejected: string } {
-  const x = num(m.x), y = num(m.y), scale = num(m.scale), display = num(m.display_id);
+  const x = finiteNumber(m.x), y = finiteNumber(m.y), scale = finiteNumber(m.scale), display = finiteNumber(m.display_id);
   if (x === null || y === null || scale === null || display === null) return { rejected: 'missing_field' };
   return { x, y, scale, displayId: display };
 }
@@ -60,21 +65,21 @@ export type DisplayKey = (id: number) => number | string | null;
 export type Placements = Record<string, Record<string, { x: number; y: number; scale: number }>>;
 
 /** All or nothing: one malformed entry and the whole file reads as empty. */
-function decode<T>(v: unknown, keys: string[]): Record<string, Record<string, T>> {
+export function decodePlacements(v: unknown): Placements {
   if (!isObject(v)) return {};
-  const out: Record<string, Record<string, T>> = {};
+  const out: Placements = {};
   for (const [character, displays] of Object.entries(v)) {
     if (!isObject(displays)) return {};
     out[character] = {};
     for (const [display, entry] of Object.entries(displays)) {
-      if (!isObject(entry) || !keys.every((k) => num(entry[k]) !== null)) return {};
-      out[character][display] = Object.fromEntries(keys.map((k) => [k, entry[k]])) as T;
+      if (!isObject(entry)) return {};
+      const x = finiteNumber(entry.x), y = finiteNumber(entry.y), scale = finiteNumber(entry.scale);
+      if (x === null || y === null || scale === null) return {};
+      out[character][display] = { x, y, scale };
     }
   }
   return out;
 }
-
-export const decodePlacements = (v: unknown): Placements => decode<{ x: number; y: number; scale: number }>(v, ['x', 'y', 'scale']);
 
 /** `state[key][character]` of state.json's per-character saves. */
 const perCharacter = (state: Record<string, unknown>, key: string, character: string): unknown => {
