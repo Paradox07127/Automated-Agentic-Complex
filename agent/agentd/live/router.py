@@ -76,10 +76,6 @@ def message(text, state):
     return f"State: {state}\nUser: {text}"
 
 
-def _send(ws, kind, **payload):
-    ws.send(json.dumps({"type": kind, **payload}, ensure_ascii=False, separators=(",", ":")))
-
-
 def _receive(ws, deadline):
     left = deadline - time.monotonic()
     if left <= 0:
@@ -117,10 +113,7 @@ class Router:
         ws = None
         try:
             ws = self._connect(self._key, self._model)
-            deadline = time.monotonic() + realtime.ACK_LIMIT
-            self._until(ws, "session.created", deadline)
-            _send(ws, "session.update", session=SESSION)
-            self._until(ws, "session.updated", deadline)
+            realtime.handshake(ws, SESSION)
         except Exception:
             if ws is not None:
                 ws.close()
@@ -133,15 +126,6 @@ class Router:
             self._state.notify_all()
         if stale is not None:
             stale.close()
-
-    @staticmethod
-    def _until(ws, kind, deadline):
-        while True:
-            event = _receive(ws, deadline)
-            if event["type"] == "error":
-                raise _Failed
-            if event["type"] == kind:
-                return
 
     def route(self, text, state, timeout=BUDGET):
         """{"route", "view"}, or None on timeout, a connection error or anything but exactly one valid call."""
@@ -173,7 +157,7 @@ class Router:
 
     def _ask(self, ws, text, state, deadline):
         self.last = None
-        _send(ws, "response.create", response={"conversation": "none", "output_modalities": ["text"], "input": [
+        realtime.send(ws, "response.create", response={"conversation": "none", "output_modalities": ["text"], "input": [
             {"type": "message", "role": "user", "content": [{"type": "input_text", "text": message(text, state)}]}]})
         self._count(router_requests=1)
         said = ""

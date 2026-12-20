@@ -14,7 +14,8 @@ from infra import plugins  # noqa: E402
 
 from character.guide import Guide  # noqa: E402
 from live import provider  # noqa: E402
-from live.provider import Ended, Mark, Say  # noqa: E402
+from live.commands import Lines  # noqa: E402
+from live.provider import Ended, Say  # noqa: E402
 from live.session import IDLE_SECONDS, LiveSessions  # noqa: E402
 
 BOUNDS = {"x": 10, "y": 20, "width": 1280, "height": 800}  # points; the frames are 640 by 400 pixels: 2 points a pixel
@@ -193,6 +194,17 @@ class LiveSessionTest(unittest.TestCase):
         """The annotations of the last `annotations` event."""
         return [data for event, data in self.events if event == "annotations"][-1]["annotations"]
 
+    def draw(self, session, text, lines, revision, size=(640, 400)):
+        """Ask text, then reply with the command lines and a said line, until the marks are up with its clause."""
+        self.ask(text)
+        before = len(self.relay.calls)
+        for item in Lines(1, revision, *size).feed(lines + '["say","看这里。"]\n'):
+            session.emit(item)
+        session.emit(Say("", True, 1, revision))
+        self.assertTrue(support.wait_for(lambda: any(c[0] == "clause" for c in self.relay.calls[before:])))
+        clause = next(i for i, c in enumerate(self.relay.calls) if i >= before and c[0] == "clause")
+        self.live.reached(f"s{clause + 1}")  # FakeRelay numbers a clause by its call
+
     def test_fatal_desktop_capture_releases_the_provider_but_a_new_front_window_recovers(self):
         self.frame(1)
         self.live.invalidate(error="capture_failed")
@@ -276,7 +288,6 @@ class LiveSessionTest(unittest.TestCase):
         self.assertIsNone(self.live.review_offer(text))
 
     def test_note_and_multistroke_sketch_follow_speech_and_expire_with_the_view(self):
-        from live.commands import Lines
         self.frame(1)
         self.ask("请留一张便签，再画一幅图")
         for item in Lines(1, 1, 640, 400).feed(
@@ -299,7 +310,7 @@ class LiveSessionTest(unittest.TestCase):
 
     def test_dismissing_a_note_during_dictation_does_not_leave_the_mic_stuck(self):
         self.frame(1)
-        self.session.emit(Mark("memo", "note", dict(x=100, y=50, width=40, height=20), 1, text="复核"))
+        self.draw(self.session, "留一张便签", '["note","memo",100,50,40,20,"复核"]\n', 1)
         req = dict(session_id=self.live.state()["session_id"], mode="auto", draft_id="take")
         self.assertEqual(self.live.input(dict(req, phase="draft_begin"), None)[0], 200)
         self.guide.gone(self.shown()[0]["id"], "user")
@@ -307,7 +318,7 @@ class LiveSessionTest(unittest.TestCase):
         self.assertEqual(self.live.input(dict(req, phase="draft_discard"), None)[0], 200)
         self.assertEqual(self.live.state()["phase"], "sharing")
         self.assertEqual(self.ask("新问题")[0], 200)
-        self.assertEqual(self.session.texts, ["新问题"])
+        self.assertEqual(self.session.texts, ["留一张便签", "新问题"])
 
     def test_input_is_pinned_and_late_replies_never_reach_a_new_window(self):
         with self.assertRaisesRegex(provider.ProviderError, "no_live_window"):
@@ -330,13 +341,13 @@ class LiveSessionTest(unittest.TestCase):
                         screens=[dict(x=-1280, y=100, width=1280, height=800), dict(x=0, y=0, width=1920, height=1080)],
                         views=[dict(x=0, y=50, width=640, height=400), dict(x=640, y=0, width=960, height=540)],
                         focus=dict(x=100, y=40, width=700, height=500))
-        screen.emit(Mark("target", "box", dict(x=700, y=50, width=20, height=10), 1))
+        size = (1600, 540)
+        self.draw(screen, "框出它", '["box","target",700,50,20,10]\n', 1, size)
         self.assertEqual(places[-1]["rect"], dict(x=20, y=60, width=40, height=20))
-        screen.emit(Mark("target", "box", dict(x=20, y=60, width=10, height=10), 1))
+        self.draw(screen, "框出那个和空隙", '["box","target",20,60,10,10]\n["box","gap",50,10,5,5]\n', 2, size)
+        self.assertEqual(len(self.shown()), 1)
         self.assertEqual(self.shown()[0]["rect"], dict(x=-1240, y=120, width=20, height=20))
         self.assertIsNone(self.shown()[0].get("window_id"))
-        screen.emit(Mark("gap", "box", dict(x=50, y=10, width=5, height=5), 1))
-        self.assertEqual(len(self.shown()), 1)
 
     @patch.dict(plugins.resolved, computer_use=True)
     @patch("live.turn.launch")
@@ -474,8 +485,9 @@ class LiveSessionTest(unittest.TestCase):
 
     def test_stop_cuts_her_utterance_and_takes_her_marks_down(self):
         self.frame(1)
-        self.session.emit(Mark("save", "ring", {"x": 100, "y": 50, "width": 40, "height": 20}, 1))
-        self.session.emit(Say("先点这里，然后", False, 1))
+        self.draw(self.session, "保存在哪", '["ring","save",100,50,40,20]\n', 1)
+        self.assertTrue(self.shown())
+        self.session.emit(Say("先点这里，然后", False, 1, 1))
         self.assertTrue(self.live.stop())
         self.assertIn(("cancel", "u1", True), self.relay.calls)
         self.assertEqual(self.shown(), [])

@@ -13,6 +13,7 @@ from infra import plugins
 from infra.secrets import ModelError
 from live.commands import Command
 from live.desktop import Refused
+from live.guidance import localized
 from live.intent import no_view, search_for
 from live.language import outside
 from live.provider import Say
@@ -44,7 +45,7 @@ def requested(text):
 
 def _backend(turn):
     c = turn.owner._controller()
-    if c and hasattr(c, "web_search") and c.settings.snapshot().get("web_access") in ("search", "search_and_fetch"):
+    if c and c.settings.snapshot().get("web_access") in ("search", "search_and_fetch"):
         try:
             return c.web_search.backend()
         except (ModelError, ValueError, OSError) as error:
@@ -53,9 +54,9 @@ def _backend(turn):
     return None
 
 
-def _sources(turn):
+def _sources(turn, backend):
     sources = []
-    if _backend(turn) is not None:
+    if backend is not None:
         sources.append("search")
     if plugins.on("computer_use") and not no_view(turn.goal):
         sources.extend(("browser", "app"))
@@ -94,10 +95,9 @@ def _notice(turn, code):
         turn.owner._notice(turn.live, code)
 
 
-def _search(turn):
+def _search(turn, backend):
     _notice(turn, "lookingUp")
-    backend = _backend(turn)
-    if not backend or not turn.current():
+    if not turn.current():
         return []
     try:
         results = search(backend, turn.goal, count=5)
@@ -125,10 +125,9 @@ def _open(turn, tool, name):
     browser = tool == "browser"
     if not browser and (not name.strip() or re.search(r"[/\\:\x00-\x1f\u202a-\u202e\u2066-\u2069]", name)):
         raise Refused("invalid")
-    label = {
-        "en": ("Search Google in the browser once and read the shared result?", "Open this app and read its shared view?"),
-        "ja": ("今回だけブラウザーで Google 検索して共有結果を読みますか？", "アプリを開いて共有画面を読みますか？")
-    }.get(turn.owner._language(), ("仅本次在浏览器用 Google 搜索并核对共享画面？", "打开应用并核对共享画面？"))
+    label = localized(turn.owner._language(), ("仅本次在浏览器用 Google 搜索并核对共享画面？", "打开应用并核对共享画面？"),
+                      ("Search Google in the browser once and read the shared result?", "Open this app and read its shared view?"),
+                      ("今回だけブラウザーで Google 検索して共有結果を読みますか？", "アプリを開いて共有画面を読みますか？"))
     turn.mode = "act"
     turn._approve(label[0 if browser else 1] + "\n" + (turn.goal if browser else name))
     if not turn.current():
@@ -146,7 +145,7 @@ def _open(turn, tool, name):
         with turn.owner._frames:
             if not turn.current():
                 raise Refused("interrupted")
-            hint = {"en": "Checking results…", "ja": "検索結果を確認中…"}.get(turn.owner._language(), "正在核对查询结果…")
+            hint = localized(turn.owner._language(), "正在核对查询结果…", "Checking results…", "検索結果を確認中…")
             if not turn.readback_source:
                 raise Refused("lookup_empty")
             turn.owner._acquire_view(turn.live, source=turn.readback_source)
@@ -250,7 +249,8 @@ def checked_answer(answer, evidence):
 def run(turn):
     tried = []
     for attempt in range(2):
-        available = [key for key in _sources(turn) if key not in tried]
+        backend = _backend(turn)
+        available = [key for key in _sources(turn, backend) if key not in tried]
         if not available:
             break
         _notice(turn, "retryTool" if attempt else "choosing")
@@ -266,7 +266,7 @@ def run(turn):
         tried.append(tool)
         turn.journal.step("tool", op=tool)
         if tool == "search":
-            rows = _search(turn)
+            rows = _search(turn, backend)
             turn.journal.step("search", count=len(rows), source="service")
             if not rows:
                 continue

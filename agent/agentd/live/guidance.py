@@ -2,7 +2,7 @@
 from live.desktop import FORMATS, desired_state, format_controls, formatting, same_selection, toggled
 
 
-def _localized(language, zh, en, ja):
+def localized(language, zh, en, ja):
     return {"en": en, "ja": ja}.get(language, zh)
 
 
@@ -17,7 +17,7 @@ _LABELS = {
 
 
 def _name(kind, language):
-    return _localized(language, *_LABELS[kind])
+    return localized(language, *_LABELS[kind])
 
 
 _KINDS = {"press": "press", "click": "press", "double_click": "double", "right_click": "right",
@@ -56,7 +56,7 @@ def narrated(action, title):
 
 def _line(table, step, language):
     kind, title = step
-    return _localized(language, *table[kind if title or kind == "drag" else None]).format(title)
+    return localized(language, *table[kind if title or kind == "drag" else None]).format(title)
 
 
 def announcement(step, language):
@@ -82,12 +82,12 @@ def takeover_reply(receipts, language):
     for step in verified:
         if step.get("format") in _LABELS:
             name = _name(step["format"], language)
-            parts.append(_localized(language, f"「{name}」已经核对。", f"I verified {name}. ", f"「{name}」を確認しました。"))
+            parts.append(localized(language, f"「{name}」已经核对。", f"I verified {name}. ", f"「{name}」を確認しました。"))
     if verified and not parts:
-        parts.append(_localized(language, "上一步已核对。", "I checked that step. ", "前の操作を確認しました。"))
+        parts.append(localized(language, "上一步已核对。", "I checked that step. ", "前の操作を確認しました。"))
     if pending:
-        parts.append(_localized(language, "有一步还没核实。", "One or more steps are unconfirmed. ", "未確認の操作があります。"))
-    parts.append(_localized(language, "接下来交给你。", "I'll leave the rest to you.", "続きはお任せします。"))
+        parts.append(localized(language, "有一步还没核实。", "One or more steps are unconfirmed. ", "未確認の操作があります。"))
+    parts.append(localized(language, "接下来交给你。", "I'll leave the rest to you.", "続きはお任せします。"))
     return "".join(parts)
 
 
@@ -120,11 +120,11 @@ class Practice:
         changed = [kind for kind, (rect, state) in self.before.items() if after.get(kind) == (rect, not state)]
         name = _name(self.kind, language)
         if self.kind in changed:
-            return True, _localized(language, f"对了，「{name}」的状态已经变了。", f"That's it, {name} changed.",
+            return True, localized(language, f"对了，「{name}」的状态已经变了。", f"That's it, {name} changed.",
                                     f"はい、「{name}」が切り替わりました。")
         if len(changed) == 1 and after.get(self.kind) == self.before[self.kind]:
             other = _name(changed[0], language)
-            return False, _localized(language, f"刚才变的是「{other}」。「{name}」还没变，我标给你看。",
+            return False, localized(language, f"刚才变的是「{other}」。「{name}」还没变，我标给你看。",
                                      f"{other} changed. {name} is still unchanged. I've marked it.",
                                      f"変わったのは「{other}」です。「{name}」はまだです。印を付けました。")
         return None

@@ -243,14 +243,31 @@ class Control:
     description: str = ""
 
 
+_PARSED = {}  # id(view) -> (view, its tree, its elements, its controls) of the views parsed last
+
+
 def controls(view):
     """Use only full, redacted native observations. Line numbers are scoped to their own snapshot."""
+    entry = _PARSED.get(id(view))
+    if entry and entry[0] is view and entry[1] is view["tree"] and entry[2] is view["elements"]:
+        return entry[3]
     lines = {m[1]: m[2] for line in view["tree"].split("\n") if (m := _LINE.match(line))}
+    parsed = []
     for e in view["elements"]:
         key = e["element_id"]
         label, description, value = fields(lines.get(key, ""), role_words(e["role"]))
-        yield Control(key, e["role"], e.get("bounds"), label, value,
-                      e.get("enabled", True), "AXPress" in e.get("actions", []), description)
+        parsed.append(Control(key, e["role"], e.get("bounds"), label, value,
+                              e.get("enabled", True), "AXPress" in e.get("actions", []), description))
+    parsed = tuple(parsed)
+    if len(_PARSED) >= 8:
+        _PARSED.clear()
+    _PARSED[id(view)] = (view, view["tree"], view["elements"], parsed)
+    return parsed
+
+
+def focused_field(view):
+    """The focused control when it is a text field, text area or combo box; None otherwise."""
+    return next((c for c in controls(view) if c.id == view.get("focused") and c.role in _FIELDS), None)
 
 
 def role_words(role):
@@ -451,10 +468,19 @@ def formatting(label):
     return next((kind for kind, names in FORMATS.items() if label.casefold() in names), None)
 
 
+def format_at(name, text):
+    """Where the FORMATS name is in text, counted in characters of canonical(text); None when it is not there.
+    An ASCII name matches only as whole words."""
+    if name.isascii():
+        at = re.search(r"\b" + re.escape(name) + r"\b", text, re.I)
+        return len(canonical(text[:at.start()])) if at else None
+    at = canonical(text).find(canonical(name))
+    return at if at >= 0 else None
+
+
 def format_requested(kind, goal):
     words = outside(goal)
-    return any((re.search(r"\b" + re.escape(name) + r"\b", words, re.I) if name.isascii()
-                else canonical(name) in canonical(words)) for name in FORMATS[kind])
+    return any(format_at(name, words) is not None for name in FORMATS[kind])
 
 
 def toggled(c):
@@ -473,15 +499,10 @@ def switch_verified(action, after):
 _OFF = re.compile(r"取消|关闭|关掉|去掉|停用|解除|移除|去除|オフ|\b(?:remove|unbold|turn off|uncheck|disable|switch off)\b", re.I)
 
 
-def wants_off(goal):
-    return bool(_OFF.search(outside(goal)))
-
-
 def desired_state(kind, goal):
     """On unless the clause naming the style asks it off; with no such clause, unless the request does."""
     clauses = re.split(r",|，|;|；|、|\band\b|并|然后", outside(goal), flags=re.I)
-    named = [s for s in clauses if any((re.search(r"\b" + re.escape(name) + r"\b", s, re.I) if name.isascii()
-                                        else canonical(name) in canonical(s)) for name in FORMATS.get(kind, ()))]
+    named = [s for s in clauses if any(format_at(name, s) is not None for name in FORMATS.get(kind, ()))]
     return not any(_OFF.search(s) for s in named or clauses)
 
 
@@ -602,9 +623,7 @@ def same_selection(before, now):
 
 def edit_anchor(view):
     """The editor and selection the user referred to. Keep unrelated timers and selection highlights out of the comparison."""
-    focused = view.get("focused")
-    field = next((c for c in controls(view) if c.id == focused and c.role in _FIELDS), None)
-    return (view["target"], window_title(view), focused, field, view.get("selected_text"),
+    return (view["target"], window_title(view), view.get("focused"), focused_field(view), view.get("selected_text"),
             view.get("selection_start"), view.get("selection_length"))
 
 
@@ -713,12 +732,16 @@ def same_document_after_edit(before, now):
     return fields[0] == fields[1]
 
 
+VSCODE_APPS = frozenset(("com.microsoft.vscode", "com.microsoft.vscodeinsiders", "code.exe", "code - insiders.exe",
+                         "com.vscodium", "vscodium.exe"))
+_CODE_EDITORS = VSCODE_APPS | {"com.todesktop.230313mzl4w4u92", "cursor.exe"}  # and Cursor
+
+
 def projected_editor(view, text):
     """Code editors can auto-pair delimiters and indent even a single multi-character keyboard event.
     Their projected accessibility text is not an editable representation of the document."""
     application = view["target"].get("bundle_id", "").casefold()
-    return application in ("com.microsoft.vscode", "com.microsoft.vscodeinsiders", "code.exe", "code - insiders.exe",
-                           "com.todesktop.230313mzl4w4u92", "cursor.exe", "com.vscodium", "vscodium.exe") and \
+    return application in _CODE_EDITORS and \
         any(c in text for c in "\n\r\t{}[]()\"'" + chr(96))
 
 
@@ -764,8 +787,8 @@ def resolve(command, frame, view, goal):
             return format_action(view, kind, desired_state(kind, goal), goal)
         return Action({"action": "key", "key": key, "modifiers": mods}, None, args[0], review=key_review(mods, key))
     if op == "insert":
-        focus = next((c for c in controls(view) if c.id == view.get("focused")), None)
-        if not focus or not focus.enabled or focus.role not in _FIELDS:
+        focus = focused_field(view)
+        if not focus or not focus.enabled:
             raise Refused("focus")
         if not view.get("selected_text") and re.search(r"选区|选中|选段|替换|选择的|selection|selected|replace|選択|置換",
                                                        outside(goal), re.I):
@@ -813,7 +836,7 @@ def resolve(command, frame, view, goal):
                 state = toggled(button)
                 if state is None:
                     raise Refused("ambiguous")
-                desired = not state if re.search(r"切换|\btoggle\b", outside(goal), re.I) else not wants_off(goal)
+                desired = not state if re.search(r"切换|\btoggle\b", outside(goal), re.I) else not _OFF.search(outside(goal))
             satisfied = desired is not None and toggled(button) == desired
             review = not light(view, tree, button, goal, (text,), press=op == "click" and button.pressable) or \
                 bool(loose) and button not in loose
@@ -853,9 +876,7 @@ def resolve(command, frame, view, goal):
 
 def insertion_verified(before, after, text):
     """An editor can rebuild its accessibility view, including the line IDs, during insertion."""
-    def focus(view):
-        return next((c for c in controls(view) if c.id == view.get("focused") and c.role in _FIELDS), None)
-    old, new = focus(before), focus(after)
+    old, new = focused_field(before), focused_field(after)
     selected = before.get("selected_text")
     if not old or not new or old.role != new.role or old.label != new.label or after.get("selected_text"):
         return False

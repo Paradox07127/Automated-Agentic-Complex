@@ -20,7 +20,7 @@ from live.language import forbids_action, forbids_live, outside
 from live.metrics import Timings
 from live.record import ACCEPTED, DISPATCHING, UNKNOWN, VERIFIED, ExecutionRecord
 from live.turn import Turn, message
-from live.provider import CLOUD, Config, Ended, Interrupted, ProviderError, Say, Transcript, Unmark, open_session
+from live.provider import CLOUD, Config, Ended, Interrupted, ProviderError, Say, Transcript, open_session
 from live.reactor import Reactor
 from live.router import BUDGET
 from observation.blacklist import HIDDEN
@@ -1387,10 +1387,7 @@ class LiveSessions:
             self._notice(live, error.code)
 
     def _react(self, live, event):
-        """Under _lock: a Say or Mark made on a frame of a window the user left since is dropped."""
-        if isinstance(event, Unmark):
-            live.reactor.unmark(event.id)
-            return
+        """Under _lock: a Say made on a frame of a window the user left since is dropped."""
         if self._paused() or not self.enabled() or event.revision != live.revision:
             return
         turn = live.turn
@@ -1461,14 +1458,10 @@ class LiveSessions:
             if turn:
                 turn.submit(event)
             return
-        frame = live.frames.get(event.seq)
-        if isinstance(event, Say):
-            if frame is not None:
-                live.reactor.say(event)
-                if event.final:
-                    self._publish("live.notice", {"session_id": live.session_id, "code": "ready"})
-        elif frame is not None and event.seq == live.last[0]:
-            live.reactor.mark(event, frame)
+        if live.frames.get(event.seq) is not None:
+            live.reactor.say(event)
+            if event.final:
+                self._publish("live.notice", {"session_id": live.session_id, "code": "ready"})
 
     def _watch(self, live):
         while True:

@@ -331,15 +331,15 @@ class LiveWireTest(unittest.TestCase):
     def test_discard_during_a_blocked_audio_send_retires_the_rest_of_the_batch(self):
         self.begin()
         audio, resume_audio = threading.Event(), threading.Event()
-        send = realtime.Realtime._send
+        send = realtime.send
 
-        def slow(peer, kind, **payload):
-            send(peer, kind, **payload)
+        def slow(ws, kind, **payload):
+            send(ws, kind, **payload)
             if kind == "input_audio_buffer.append":
                 audio.set()
                 resume_audio.wait(3)
 
-        with patch.object(realtime.Realtime, "_send", slow):
+        with patch.object(realtime, "send", slow):
             try:
                 self.frame(1)
 

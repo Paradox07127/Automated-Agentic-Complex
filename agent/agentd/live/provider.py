@@ -60,11 +60,6 @@ class Transcript:
 
 
 @dataclass(frozen=True)
-class Unmark:
-    id: str
-
-
-@dataclass(frozen=True)
 class Interrupted:
     """This request is no longer usable. The provider connection itself is still healthy."""
     reason: str
@@ -111,7 +106,7 @@ class Session(Protocol):
     def dismissed(self, mark_id: str) -> None:
         """The user closed the session's mark mark_id."""
 
-    def events(self) -> Iterator[Command | Say | Mark | Transcript | Unmark | Interrupted | Ended]:
+    def events(self) -> Iterator[Command | Say | Transcript | Interrupted | Ended]:
         """Blocks for the next event; Ended is the last one, and once close was called no more come."""
 
     def close(self) -> None:
@@ -123,12 +118,14 @@ MINI = "gpt-realtime-2.1-mini"
 CLOUD = (REALTIME, MINI)
 
 
-def _realtime(config, name):
-    from live.realtime import Realtime
-    return Realtime(config, model=name)
+def _realtime(model):
+    def factory(config):
+        from live.realtime import Realtime
+        return Realtime(config, model=model)
+    return factory
 
 
-PROVIDERS = {name: (lambda config, model=name: _realtime(config, model)) for name in CLOUD}
+PROVIDERS = {name: _realtime(name) for name in CLOUD}
 
 
 def open_session(name, config):

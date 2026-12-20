@@ -1,9 +1,7 @@
 """Constrain a model's streamed actions to the effects explicitly requested in this turn."""
-import re
-
 from infra.platform import SHORTCUT_MODIFIER
 from live.commands import Command
-from live.desktop import FORMATS, Refused, canonical, formatting, quoted_values
+from live.desktop import FORMATS, Refused, canonical, format_at, formatting, quoted_values
 from live.language import needs_edit, needs_save, outside
 
 
@@ -25,14 +23,9 @@ def _formats_after(command):
 def _formats(text):
     found = []
     for kind, names in FORMATS.items():
-        for name in names:
-            pattern = re.escape(name)
-            if name.isascii():
-                pattern = r"\b" + pattern + r"\b"
-            at = re.search(pattern, text, re.I)
-            if at:
-                found.append((at.start(), kind))
-                break
+        at = next((at for name in names if (at := format_at(name, text)) is not None), None)
+        if at is not None:
+            found.append((at, kind))
     return tuple(kind for _, kind in sorted(found))
 
 

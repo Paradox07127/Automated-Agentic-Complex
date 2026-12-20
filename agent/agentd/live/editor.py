@@ -9,7 +9,8 @@ import secrets
 
 from brain.egress import redact
 from infra.platform import make_private_dir, open_private_file, serve_ipc
-from live.desktop import Refused, permits, window_title
+from live.desktop import VSCODE_APPS, Refused, permits, window_title
+from live.guidance import localized
 from live.language import forbids_save, outside
 
 
@@ -30,10 +31,7 @@ def action_requested(text):
 
 
 def supported(view):
-    return (view["target"].get("bundle_id", "").casefold() in
-            ("com.microsoft.vscode", "com.microsoft.vscodeinsiders", "code.exe", "code - insiders.exe",
-             "com.vscodium", "vscodium.exe") and
-            "settings.json" in window_title(view).casefold())
+    return view["target"].get("bundle_id", "").casefold() in VSCODE_APPS and "settings.json" in window_title(view).casefold()
 
 
 def _terms(text):
@@ -188,7 +186,7 @@ class Settings:
         if not patch or not set(patch) <= self.names:
             raise Refused("editor_invalid")
         reply = request(self.pid, {"method": "preview", "id": self.id, "patch": patch}, self.current)
-        title = {"en": "Save these user settings?", "ja": "このユーザー設定を保存しますか？"}.get(language, "保存这些用户设置吗？")
+        title = localized(language, "保存这些用户设置吗？", "Save these user settings?", "このユーザー設定を保存しますか？")
         try:
             self.token = reply["token"]
             lines = [" › ".join(c["path"]) + "  " + (_json(c["old"]) if "old" in c else "∅") +

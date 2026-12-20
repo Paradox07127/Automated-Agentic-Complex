@@ -16,7 +16,7 @@ from infra.platform.launch import applications, launch
 from live import editor, lookup, sites, tables
 from live.commands import ACTIONS, Command, MAX_LINES
 from live.desktop import (Action, Desktop, Refused, FORMATS, background_request, canonical, check_intent, controls, copies_title, title_transfer, draft_field, explicit_result,
-                          edit_anchor, edit_changes, format_controls, format_requested, insertion_verified, mentioned, named, peak_target, resolve,
+                          edit_anchor, edit_changes, focused_field, format_controls, format_requested, insertion_verified, mentioned, named, peak_target, resolve,
                           same_document_after_edit, same_edit, same_review, same_selection, shows, switch_verified, toggle_verified, visible, window_title)
 from live.effects import Effects, save_key
 from live.geometry import projection, unchanged
@@ -1252,7 +1252,8 @@ class Turn:
         if self.desktop and not self.desktop.view.get("truncated"):
             view = self.desktop.view
             visible_controls = list(controls(view))
-            text = next((c.value for c in visible_controls if c.id == view.get("focused") and c.role == "AXTextArea"), "")
+            field = focused_field(view)
+            text = field.value if field and field.role == "AXTextArea" else ""
             checked = tables.corroborate(data, anchors, visible_controls, self.frame)
             if checked is None:
                 self.journal.step("crosscheck", "blocked", reason="table_uncertain")

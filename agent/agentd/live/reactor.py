@@ -8,6 +8,7 @@ import threading
 from brain.markers import Unsounded
 from live.commands import PAGE_LAYOUTS, SHAPES
 from live.geometry import contains, projection
+from live.guidance import localized
 from live.provider import Mark
 from voice.clauses import MIN_CLAUSE, ClauseSplitter
 from voice.speech import SpeechRelay
@@ -37,7 +38,6 @@ class Reactor:
         self._pending = {}  # pen marks awaiting their spoken clause: id -> (mark, frame, characters fed before it)
         self._cued = {}  # speech_id -> marks, released on the renderer's playback receipt
         self._listening = self._prepared = None
-        self._startless = False  # an arrow without its start was dropped and logged
 
     def bind(self, journal):
         self._journal, self._first_clause = journal, None
@@ -50,7 +50,7 @@ class Reactor:
         if not isinstance(relay, SpeechRelay) or not ENGINE_INFO[relay.engine.provider].prepare_local:
             return
         ticket = self._listening = object()
-        text = {"en": "I'm listening. ", "ja": "はい。"}.get(self._language, "嗯，我在。")
+        text = localized(self._language, "嗯，我在。", "I'm listening. ", "はい。")
 
         def valid():
             return self._listening is ticket and current() and self._voice() is relay
@@ -239,8 +239,8 @@ class Reactor:
             marks.pop(key, None)
 
     def mark(self, mark, frame, gesture=None, *, measure=False):
-        """A provider Mark made on frame {"window_id", "width", "height"} (its pixels) of a window of "bounds" (points):
-        up through the guide in window points, clipped to the window; False when it is malformed or falls outside."""
+        """A Mark made on frame {"window_id", "width", "height"} (its pixels) of a window of "bounds" (points):
+        up through the guide in window points, clipped to the window; False when it falls outside."""
         placed = self._place(mark, frame)
         if placed is None:
             return False
@@ -280,16 +280,7 @@ class Reactor:
 
     def _place(self, mark, frame):
         """(window_id, its bounds, mark's rect in their points, (origin x, y, scale x, y) of frame pixels in them), None when
-        mark is malformed or falls outside."""
-        if mark.shape == "arrow" and not _numbers(mark.start, ("x", "y")):
-            if not self._startless:  # the shell draws no arrow without its start; a model may keep sending them
-                LOG.info("live arrow dropped: no start")
-                self._startless = True
-            return None
-        if mark.shape not in SHAPES | {"pointer"} or not _numbers(mark.rect, ("x", "y", "width", "height")) \
-                or mark.shape in ("label", "note", "hand") and not mark.text:
-            LOG.info("live mark dropped: malformed %s", mark.shape)
-            return None
+        mark falls outside."""
         r = mark.rect
         transform = projection(frame, **r)
         if not transform or mark.shape == "arrow" and projection(frame, **mark.start) != transform:
@@ -377,8 +368,3 @@ def _around(frame, x, y, side):
     left = max(view["x"], min(x - side // 2, view["x"] + view["width"] - side))
     top = max(view["y"], min(y - side // 2, view["y"] + view["height"] - side))
     return {"x": left, "y": top, "width": side, "height": side}
-
-
-def _numbers(value, keys):
-    return isinstance(value, dict) and all(isinstance(value.get(k), (int, float)) and not isinstance(value[k], bool)
-                                           and math.isfinite(value[k]) for k in keys)
