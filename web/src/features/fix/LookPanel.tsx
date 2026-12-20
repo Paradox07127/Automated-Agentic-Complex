@@ -19,7 +19,7 @@ const HOUR_MS = 3_600_000;
 const RECORDS_MAX = 20;
 const ITEM_IDS = ['error', 'records', 'app', 'status', 'manual'] as const;
 
-export interface LookRecord {
+interface LookRecord {
   t: string;
   component: string;
   code: string;
@@ -28,7 +28,7 @@ export interface LookRecord {
 }
 
 /** What goes with `code`: records of the same code or of the component its newest record names, from the last hour, newest first, at most 20. */
-export function lookRecords(rows: readonly ErrorRecordRow[], code: string, now: number): LookRecord[] {
+function lookRecords(rows: readonly ErrorRecordRow[], code: string, now: number): LookRecord[] {
   const sorted = [...rows].sort((a, b) => b.at - a.at);
   const component = sorted.find((r) => r.code === code)?.component;
   return sorted
@@ -72,7 +72,7 @@ type Step =
 
 const isAction = (id: string): id is FailureActionId => id in (errors as FailureTable).actions;
 
-export interface LookPanelProps {
+interface LookPanelProps {
   code: string;
   detail?: string | undefined;
   /** The card's fix buttons, in the row the look button joins. */
@@ -88,7 +88,14 @@ export function LookPanel({ code, detail, actions }: LookPanelProps) {
   // Each start or 取消 moves this on; a reply for an earlier one is dropped.
   const run = useRef(0);
 
+  useEffect(
+    () => () => {
+      run.current++;
+    },
+    [],
+  );
   useEffect(() => {
+    if (!plugins.light_ai) return;
     let live = true;
     get<Caps>('/capabilities').then(
       (c) => live && setCap(capGate(c)),
@@ -96,9 +103,8 @@ export function LookPanel({ code, detail, actions }: LookPanelProps) {
     );
     return () => {
       live = false;
-      run.current++;
     };
-  }, []);
+  }, [plugins.light_ai]);
 
   const gate: Gate = !plugins.light_ai ? { kind: 'off' } : (cap ?? { kind: 'wait' });
 

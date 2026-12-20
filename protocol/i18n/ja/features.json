@@ -242,16 +242,6 @@
     "current": "現在：{{step}}"
   },
   "task": {
-    "source": {
-      "role": "オペレータータスク",
-      "code": "エージェントセッション",
-      "ext": "外部セッション"
-    },
-    "status": {
-      "canceledAt": "キャンセル済み │ {{time}}",
-      "awaitingApprovals_other": "承認待ち │ {{count}} 件",
-      "awaitingReview": "レビュー待ち"
-    },
     "decideFail": {
       "task_not_reviewable": "このタスクは今レビューできません",
       "delivery_superseded": "新しい版があります",
@@ -275,19 +265,6 @@
     },
     "sections": {
       "steps": "ステップ"
-    },
-    "drawer": {
-      "label": "タスク │ {{title}}",
-      "fromChat": "この会話から",
-      "status": "状態",
-      "version": "バージョン",
-      "stoppedNote": "書き出した成果物は残ります。この版はもう受け入れも差し戻しもできません。",
-      "collapse": "閉じる",
-      "reject": "差し戻し",
-      "versionAccepted": "✓ この版は受け入れ済み",
-      "versionRejected": "✓ この版は差し戻し済み",
-      "jobRunning": "バックグラウンドのタスクを実行中です。終わったら要望を追加できます。",
-      "openInTask": "タスクで開く"
     },
     "stop": {
       "action": "タスクを停止",

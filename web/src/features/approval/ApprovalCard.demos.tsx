@@ -1,11 +1,10 @@
-import { APPROVALS, NOW, pick } from '../../mock/fixtures';
+import { APPROVALS, pick } from '../../mock/fixtures';
 import { A1, A2, A3 } from '../../mock/fixtures/ids';
 import type { ApprovalCardProps } from './ApprovalCard';
 
 export const ApprovalCardDemos: Array<{ name: string; props: ApprovalCardProps }> = [
-  { name: 'normal', props: { approval: pick(APPROVALS, A2), position: { index: 2, total: 3 }, previewOpen: true } },
+  { name: 'normal', props: { approval: pick(APPROVALS, A2), position: { index: 2, total: 3 } } },
   { name: 'danger', props: { approval: pick(APPROVALS, A1), onOpenSession: () => {} } },
-  { name: 'approved', props: { approval: pick(APPROVALS, A3), outcome: { kind: 'approved', at: NOW } } },
   { name: 'urgent', props: { approval: { ...pick(APPROVALS, A3), seconds_left: 8 }, position: { index: 1, total: 3 } } },
   { name: 'expired', props: { approval: { ...pick(APPROVALS, A3), seconds_left: 0 } } },
   {
@@ -17,6 +16,4 @@ export const ApprovalCardDemos: Array<{ name: string; props: ApprovalCardProps }
       },
     },
   },
-  { name: 'elsewhere', props: { approval: pick(APPROVALS, A2), outcome: { kind: 'elsewhere', at: NOW - 40_000 } } },
-  { name: 'failed', props: { approval: pick(APPROVALS, A3), outcome: { kind: 'failed', at: NOW, text: '后台服务没有响应，决定没送到' } } },
 ];

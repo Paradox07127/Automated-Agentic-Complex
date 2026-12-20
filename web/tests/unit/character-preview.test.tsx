@@ -10,6 +10,7 @@ import { ModSettings } from '../../src/pages/character/ModSettings';
 import type { ModSettingRow } from '../../src/pages/character/modSettingsTable';
 import { useLivePreview } from '../../src/features/character/usePreview';
 import { MODAL_ROOT_ID } from '../../src/ui';
+import { WithQuery } from './withQuery';
 
 function Probe({ action, blocked = false, character = 'si', request }: { action?: string; blocked?: boolean; character?: string; request?: number }) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
@@ -58,7 +59,7 @@ describe('useLivePreview', () => {
     layer.getBoundingClientRect = () => ({ x: 0, y: 0, width: right, height: bottom, top: 0, left: 0, right, bottom, toJSON: () => ({}) }) as DOMRect;
     document.body.append(layer);
     try {
-      render(<Probe />);
+      render(<Probe />, { wrapper: WithQuery });
       await waitFor(() => expect(show).toHaveBeenCalledWith({ x: 0, y: 0, w: Math.round(right), h: Math.round(bottom) }));
     } finally {
       layer.remove();
@@ -73,7 +74,7 @@ describe('useLivePreview', () => {
     document.body.append(layer);
     try {
       fakeFrames();
-      render(<Probe />);
+      render(<Probe />, { wrapper: WithQuery });
       await frames(3);
       expect(show).not.toHaveBeenCalled();
     } finally {
@@ -87,7 +88,7 @@ describe('useLivePreview', () => {
     layer.getBoundingClientRect = () => ({ x: 0, y: 64, width: 1000, height: 700, top: 64, left: 0, right: 1000, bottom: 764, toJSON: () => ({}) }) as DOMRect;
     document.body.append(layer);
     fakeFrames();
-    render(<Probe />);
+    render(<Probe />, { wrapper: WithQuery });
     await frames(3);
     expect(show).toHaveBeenCalledTimes(1);
     const over = { x: 40, y: 120, width: 300, height: 200, top: 120, left: 40, right: 340, bottom: 320, toJSON: () => ({}) } as DOMRect;
@@ -113,7 +114,7 @@ describe('useLivePreview', () => {
   });
 
   it('hides while a dialog sits in the modal root and shows again once it closes', async () => {
-    const { getByTestId } = render(<Probe />);
+    const { getByTestId } = render(<Probe />, { wrapper: WithQuery });
     await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
     const dialog = document.createElement('div');
     act(() => document.getElementById(MODAL_ROOT_ID)?.append(dialog));
@@ -124,7 +125,7 @@ describe('useLivePreview', () => {
   });
 
   it('hides on unmount', async () => {
-    const { unmount } = render(<Probe />);
+    const { unmount } = render(<Probe />, { wrapper: WithQuery });
     await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
     unmount();
     expect(hide).toHaveBeenCalledTimes(1);
@@ -133,7 +134,7 @@ describe('useLivePreview', () => {
   it('hides when the shell cannot draw it and does not ask again for the same action', async () => {
     show.mockRejectedValue(Object.assign(new Error('failed'), { code: 'failed' }));
     fakeFrames();
-    const { getByTestId } = render(<Probe />);
+    const { getByTestId } = render(<Probe />, { wrapper: WithQuery });
     await frames(3);
     expect(hide).toHaveBeenCalledTimes(1);
     act(() => window.dispatchEvent(new Event('resize')));
@@ -147,7 +148,7 @@ describe('useLivePreview', () => {
     const bridge = window.agenticComplex!;
     window.agenticComplex = { ...bridge, avatar: { ...bridge.avatar, modSettings: { ...bridge.avatar.modSettings, set } } };
     const settings: ModSettingRow[] = [{ id: 'coat', name: '外套', category: 'clothing', default: 1, values: [{ value: 0, name: '隐藏' }, { value: 1, name: '显示' }] }];
-    const { findByRole } = render(<><Probe /><ModSettings character="si" appearance={{ id: 'summer', name: '夏装' }} settings={settings} ro={null} toast={() => {}} /></>);
+    const { findByRole } = render(<><Probe /><ModSettings character="si" appearance={{ id: 'summer', name: '夏装' }} settings={settings} ro={null} toast={() => {}} /></>, { wrapper: WithQuery });
     await waitFor(() => expect(show).toHaveBeenCalledTimes(1));
     const coat = await findByRole('switch', { name: '外套' });
     expect(coat.getAttribute('aria-checked')).toBe('true');

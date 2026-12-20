@@ -17,13 +17,13 @@ import { ManualBody } from './ManualBody';
 import { OPEN_HELP } from './open';
 import styles from './HelpPanel.module.css';
 
-export type HelpTab = 'page' | 'manual' | 'trouble';
+type HelpTab = 'page' | 'manual' | 'trouble';
 
 /** How many recent errors 排障 shows. */
 const RECENT = 5;
 
 /** The newest record of each code, newest first, at most five. */
-export function recentErrors(records: readonly ErrorRecordRow[]): ErrorRecordRow[] {
+function recentErrors(records: readonly ErrorRecordRow[]): ErrorRecordRow[] {
   const seen = new Set<string>();
   const out: ErrorRecordRow[] = [];
   for (const r of [...records].sort((a, b) => b.at - a.at)) {

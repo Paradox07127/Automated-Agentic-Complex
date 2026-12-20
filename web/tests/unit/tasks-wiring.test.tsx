@@ -6,8 +6,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse, StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { fromDelivery, type Delivery } from '../../src/domain';
-import { TaskDrawer } from '../../src/features/task';
-import { APPROVALS, atS, DELIVERIES, GOALS, NOW, pick, QUESTIONS, TASKS, WIRE_DELIVERIES, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
+import { APPROVALS, atS, GOALS, NOW, pick, QUESTIONS, TASKS, WIRE_DELIVERIES, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
 import { A1, A2, DLV_T1_V2, Q1, S_C07A, S_5E10, T1, T2, T3, T5, T6 } from '../../src/mock/fixtures/ids';
 import { resetSchedules } from '../../src/mock/schedules';
 import type { WireSchedule } from '../../src/domain/schedules';
@@ -24,7 +23,6 @@ import { useTaskDesk } from '../../src/pages/tasks/useTaskDesk';
 import { loadTaskExtras, useTasksFeed } from '../../src/pages/tasks/useTasksData';
 import { ToastHost } from '../../src/shell/toast';
 import { actionDeps, mountDetailIn } from './taskDetailMount';
-import { isDisabled } from './dom';
 
 type Call = { method: string; path: string; body: unknown };
 
@@ -392,22 +390,6 @@ describe('tasks: own coding session rename, archive, delete (⋯)', () => {
     await item('删除');
     fireEvent.click(within(screen.getByRole('dialog', { name: /删除会话/ })).getByRole('button', { name: '删除' }));
     expect(await screen.findByText('会话正在执行当前轮次，请先停止后再归档或删除')).toBeTruthy();
-  });
-});
-
-describe('chat TaskDrawer: what it offers', () => {
-  const t1 = pick(TASKS, T1);
-  const v2 = pick(DELIVERIES, DLV_T1_V2);
-
-  it('while a reject is being sent, 接受这一版 and the reject toggle are locked', () => {
-    const onAction = vi.fn();
-    render(<TaskDrawer task={t1} effective="waiting" now={NOW} delivery={v2} rejecting busy onAction={onAction} />);
-    const accept = screen.getByText('接受这一版').closest('button')!;
-    expect(isDisabled(accept)).toBe(true);
-    fireEvent.click(accept);
-    fireEvent.click(screen.getByText('收起').closest('button')!);
-    expect(onAction).not.toHaveBeenCalled();
-    expect(screen.getByText('驳回并继续')).toBeTruthy();
   });
 });
 

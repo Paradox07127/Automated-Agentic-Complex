@@ -16,10 +16,10 @@ export const loadGuideRun = () => import('./GuideRun');
 const GuideRun = lazy(() => loadGuideRun().then((m) => ({ default: m.GuideRun })));
 
 /** Window event the top bar's 「?」 sends: the open page's tour again. */
-export const REPLAY_GUIDE = 'endfield:guide-replay';
+export const REPLAY_GUIDE = 'guide:replay';
 
 /** Window event a manual entry's 教我用 sends; its detail is a strong tour's id. */
-export const START_GUIDE = 'endfield:guide-start';
+const START_GUIDE = 'guide:start';
 
 /** Goes to the strong tour's `start` and runs it there once its first target is on screen. */
 export const startTour = (id: string): void => void window.dispatchEvent(new CustomEvent(START_GUIDE, { detail: id }));
@@ -34,7 +34,7 @@ const START_TIMEOUT_MS = 5000;
 /** The tour's page, or one a step's `at` goes to. */
 const onTourPage = (t: GuideTour, page: string | undefined): boolean => t.page === page || t.steps.some((s) => s.at?.page === page);
 
-export interface GuideLayerProps {
+interface GuideLayerProps {
   /** The open route's id. */
   page: string | undefined;
   /** `still=1`: a tour opens by itself only when `demo=guide` names it. */

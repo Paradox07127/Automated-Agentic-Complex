@@ -30,6 +30,10 @@ export const BEHAVIOR: Record<string, string> = labelTable(
  *  renderer not finishing, with the code. */
 export const hostReason = (reason: string | undefined): string => failureLine(parseFailure(reason), 'renderer');
 
+/** A rejected host call in words: the host lacks the op, or the renderer did not answer. */
+export const hostText = (e: unknown): string =>
+  i18next.t((e as { code?: string } | null)?.code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse');
+
 /** motion_tool's reason codes for a VMD it did not import. */
 const MOTION_IMPORT_REASON: Record<string, string> = labelTable(
   [

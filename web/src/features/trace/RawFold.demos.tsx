@@ -1,6 +1,7 @@
 import type { RawFoldProps } from './RawFold';
 
-const LOG_LINES = [
+/** Ten agentd log lines; CodeBlock's demos show them too. */
+export const LOG_LINES = [
   '14:32:04.118 INFO  agentd.feed seq=18422 line final lane=side',
   '14:32:03.902 INFO  agentd.control_panel POST /conversations/c1/messages 200 12ms',
   '14:32:01.440 WARN  companion.permissions automation not granted; browser url and terminal jump disabled',

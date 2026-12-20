@@ -11,26 +11,16 @@ const UNDO_S = 5;
 
 type Answers = Record<string, string[]>;
 
-/** 提问卡：每道题一组选项行 + 自由文本，1–3 题；有期限时写「剩余 N 秒」。一道题的卡点选项就回答，文字用回车提交，多道题选完点「提交回答」；答案先留 5 秒可撤销再发出。紧凑版是一行小按钮。 */
+/** 提问卡：每道题一组选项行 + 自由文本，1–3 题；有期限时写「剩余 N 秒」。一道题的卡点选项就回答，文字用回车提交，多道题选完点「提交回答」；答案先留 5 秒可撤销再发出。 */
 export interface QuestionBoxProps {
   /** 提问数据 */
   question: Question;
   /** 当前时间，算已等待时长 */
   now: number;
-  /** 桌面紧凑版：放在白纸卡里，题目由外层卡片头显示 */
-  compact?: boolean;
-  /** 第一题已选选项 */
-  selected?: string | null;
-  /** 第一题自由文本 */
-  text?: string;
-  /** 第一题选择或输入 */
-  onChange?: (next: { selected: string | null; text: string }) => void;
   /** 提交：每个题目 id 对应 1–2 条回答（选项、文字）；`unmounted` 为真时卡片已不在屏上，只该把答案送出。返回 Promise 时卡片等它结束，期间不再收回答 */
   onAnswer?: (answers: Answers, unmounted: boolean) => void | Promise<unknown>;
   /** 取消请求 */
   onCancel?: () => void;
-  /** 同屏已有别的黄色主按钮（如对话页的发送）：提交回答降为 secondary */
-  secondaryEmphasis?: boolean;
 }
 
 type Draft = { selected: string | null; text: string };
@@ -50,16 +40,11 @@ function onOptionKey(e: KeyboardEvent<HTMLDivElement>) {
   opts[to]?.focus();
 }
 
-export function QuestionBox({ question, now, compact, selected = null, text = '', onChange, onAnswer, onCancel, secondaryEmphasis }: QuestionBoxProps) {
+export function QuestionBox({ question, now, onAnswer, onCancel }: QuestionBoxProps) {
   const { t } = useTranslation(['features', 'common']);
   const items = question.questions;
   const firstId = items[0]?.id ?? '';
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({ [firstId]: { selected, text } });
-  const [from, setFrom] = useState({ selected, text });
-  if (from.selected !== selected || from.text !== text) {
-    setFrom({ selected, text });
-    setDrafts((d) => ({ ...d, [firstId]: { selected, text } }));
-  }
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const left = useCountdown(question.seconds_left, !question.resolved);
   const canSubmit = items.every((q) => answerOf(drafts[q.id]).length > 0);
   const oneTap = items.length === 1;
@@ -123,10 +108,7 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
     setHeld(null);
   };
 
-  const update = (qid: string, next: Draft) => {
-    setDrafts((d) => ({ ...d, [qid]: next }));
-    if (qid === firstId) onChange?.(next);
-  };
+  const update = (qid: string, next: Draft) => setDrafts((d) => ({ ...d, [qid]: next }));
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     if (canSubmit && !held) answer(Object.fromEntries(items.map((q) => [q.id, answerOf(drafts[q.id])])), -1);
@@ -139,12 +121,12 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
   };
 
   return (
-    <form ref={root} data-stub="QuestionBox" className={styles.root} data-compact={compact || undefined} aria-label={question.title} onSubmit={submit}>
+    <form ref={root} data-stub="QuestionBox" className={styles.root} aria-label={question.title} onSubmit={submit}>
       <div className={styles.head}>
-        {!compact && <h3 className={styles.title}>{question.title}</h3>}
+        <h3 className={styles.title}>{question.title}</h3>
         <span className={styles.time}>
           {question.seconds_left != null && <TimeLeft secondsLeft={left} />}
-          <WaitMeter since={question.since} now={now} onPaper={compact} />
+          <WaitMeter since={question.since} now={now} />
         </span>
       </div>
       {question.resolved ? (
@@ -175,14 +157,14 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
                     <OptionRow
                       key={o.label}
                       label={o.description ? `${o.label} │ ${o.description}` : o.label}
-                      size={compact ? 'desk' : 'main'}
+                      size="main"
                       selected={o.label === d.selected}
                       onClick={() => (oneTap ? answer({ [q.id]: answerOf({ selected: o.label, text: d.text }) }, n) : update(q.id, { selected: o.label === d.selected ? null : o.label, text: d.text }))}
                     />
                   ))}
                 </div>
                 <TextArea
-                  rows={compact ? 1 : 2}
+                  rows={2}
                   label={items.length > 1 ? t('approval.question.writeAnswerFor', { question: q.question }) : t('approval.question.writeAnswer')}
                   placeholder={t('approval.question.placeholder')}
                   value={d.text}
@@ -192,37 +174,19 @@ export function QuestionBox({ question, now, compact, selected = null, text = ''
               </div>
             );
           })}
-          {compact ? (
-            // On the paper desk card the outer card already says what it waits for; keep one row of small buttons.
-            (onCancel || !oneTap || typed) && (
-              <div className={styles.foot}>
-                {(!oneTap || typed) && (
-                  <Btn variant="primary" size="sm" disabled={!canSubmit} disabledReason={t('approval.question.needAnswer')} onClick={() => submit()}>
-                    {t('approval.question.submit')}
-                  </Btn>
-                )}
-                {onCancel && (
-                  <Btn variant="text" size="sm" onClick={onCancel}>
-                    {t('approval.question.cancel')}
-                  </Btn>
-                )}
-              </div>
-            )
-          ) : (
-            (onCancel || !oneTap || typed) && (
-              <div className={styles.acts}>
-                {onCancel && (
-                  <Btn variant="secondary" onClick={onCancel}>
-                    {t('approval.question.cancel')}
-                  </Btn>
-                )}
-                {(!oneTap || typed) && (
-                  <Btn variant={secondaryEmphasis ? 'secondary' : 'primary'} disabled={!canSubmit} disabledReason={t('approval.question.needAnswer')} onClick={() => submit()}>
-                    {t('approval.question.submit')}
-                  </Btn>
-                )}
-              </div>
-            )
+          {(onCancel || !oneTap || typed) && (
+            <div className={styles.acts}>
+              {onCancel && (
+                <Btn variant="secondary" onClick={onCancel}>
+                  {t('approval.question.cancel')}
+                </Btn>
+              )}
+              {(!oneTap || typed) && (
+                <Btn variant="primary" disabled={!canSubmit} disabledReason={t('approval.question.needAnswer')} onClick={() => submit()}>
+                  {t('approval.question.submit')}
+                </Btn>
+              )}
+            </div>
           )}
         </>
       )}

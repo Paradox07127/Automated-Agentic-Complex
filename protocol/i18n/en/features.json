@@ -242,17 +242,6 @@
     "current": "Now: {{step}}"
   },
   "task": {
-    "source": {
-      "role": "Operator Task",
-      "code": "Agent Session",
-      "ext": "External Session"
-    },
-    "status": {
-      "canceledAt": "Canceled │ {{time}}",
-      "awaitingApprovals_one": "Awaiting Approval │ {{count}}",
-      "awaitingApprovals_other": "Awaiting Approval │ {{count}}",
-      "awaitingReview": "Awaiting Review"
-    },
     "decideFail": {
       "task_not_reviewable": "This task can’t be reviewed now",
       "delivery_superseded": "A newer version exists",
@@ -276,19 +265,6 @@
     },
     "sections": {
       "steps": "Steps"
-    },
-    "drawer": {
-      "label": "Task │ {{title}}",
-      "fromChat": "From this chat",
-      "status": "Status",
-      "version": "Version",
-      "stoppedNote": "Outputs written so far are kept. This version can no longer be accepted or rejected.",
-      "collapse": "Hide",
-      "reject": "Reject",
-      "versionAccepted": "✓ This version was accepted",
-      "versionRejected": "✓ This version was rejected",
-      "jobRunning": "A background task is running; you can add requests when it ends.",
-      "openInTask": "Open in Tasks"
     },
     "stop": {
       "action": "Stop Task",

@@ -9,7 +9,7 @@ import { HudBrief } from '../ui/game';
 import styles from './Guide.module.css';
 
 /** A strong step without a target takes a click anywhere only this long after it opens, so a click meant for the last step does not skip it. */
-export const ARM_MS = 600;
+const ARM_MS = 600;
 
 /** A strong step whose target is not on screen (a pane still opening after the click that moved on) waits this long before the tour ends. */
 export const WAIT_MS = 1500;
@@ -19,7 +19,7 @@ const PAD = 6;
 
 export type GuideEnd = 'done' | 'skip' | 'missing';
 
-export interface GuideRunProps {
+interface GuideRunProps {
   tour: GuideTour;
   /** settings.read's saved values, for `{key:…}` in the text. */
   saved: Readonly<Record<string, unknown>>;

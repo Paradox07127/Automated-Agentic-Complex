@@ -1,7 +1,7 @@
 // The shell draws the live preview into the page's preview layer, under the page's UI and over the room; without a layer, over
 // the stage on top of everything, so anything the page draws over the stage has to make it hide.
-import { QueryClientContext } from '@tanstack/react-query';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 import { getBridge, type BridgeError, type PreviewPlacement } from '../../bridge';
 import { failureLine, type Failure } from '../../domain/errorText';
 import { MODAL_ROOT_ID } from '../../ui';
@@ -23,7 +23,7 @@ export function previewLookChanged(): void {
 
 /** The character page's saved settings (settings.tsx useCharSettings), keyed by row id; the preview draws with the 画面 ones
  *  and her physics rows. */
-const SETTINGS_KEY = ['character', 'settings'];
+export const CHAR_SETTINGS_KEY = ['character', 'settings'];
 const renderSettings = (data: unknown) => {
   const saved = (data as { saved?: Record<string, unknown> } | undefined)?.saved ?? {};
   return JSON.stringify(Object.keys(saved).filter((k) => k.startsWith('rnd.') || k === 'beh.physics' || k === 'beh.importedPhysics' || k === 'beh.clothLightness').sort().map((k) => [k, saved[k]]));
@@ -124,16 +124,15 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
   latest.current = { ...want, loop, stage: asStage, off: covered || want.blocked };
   const schedule = useRef<() => void>(() => {});
   const retry = useRef<() => void>(() => {});
-  const qc = useContext(QueryClientContext);
+  const qc = useQueryClient();
   const render = useRef('');
 
   // A saved render setting shows again; the answer to that show, a failure included, is the stage's.
   useEffect(() => {
-    if (!qc) return;
-    const read = () => renderSettings(qc.getQueryData(SETTINGS_KEY));
+    const read = () => renderSettings(qc.getQueryData(CHAR_SETTINGS_KEY));
     render.current = read();
     return qc.getQueryCache().subscribe((e) => {
-      if (e.type !== 'updated' || e.query.queryHash !== JSON.stringify(SETTINGS_KEY)) return;
+      if (e.type !== 'updated' || e.query.queryHash !== JSON.stringify(CHAR_SETTINGS_KEY)) return;
       const next = read();
       if (next === render.current) return;
       render.current = next;
@@ -160,7 +159,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
       sent = '';
       if (owner !== self) return;
       owner = null;
-      void preview.hide().catch(() => {});
+      void preview.hide();
     };
     const report = () => {
       frame = 0;

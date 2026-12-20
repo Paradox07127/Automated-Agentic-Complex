@@ -44,23 +44,12 @@ export function useActionTransport(toast: Toast) {
   return { progress: progress && seek ? { ...progress, tS: Math.min(seek.at, progress.durationS) } : progress, control };
 }
 
-export interface PlayKeyProps {
-  paused: boolean;
-  onToggle: () => void;
-  /** Nothing plays: greyed, and `title` says why. */
-  disabled?: boolean;
-  /** The hover tip; absent, the key's own name. */
-  title?: string;
-  /** light: the MMD timeline's larger white key. */
-  tone?: 'light';
-}
-
-/** 暂停 / 继续圆键：桌面播放器和 MMD 时间线共用这一个。 */
-export function PlayKey({ paused, onToggle, disabled, title, tone }: PlayKeyProps) {
+/** 桌面播放器的暂停 / 继续圆键。 */
+function PlayKey({ paused, onToggle }: { paused: boolean; onToggle: () => void }) {
   const { t } = useTranslation(['features', 'common']);
   const name = t(paused ? 'common:actions.continue' : 'common:actions.pause');
   return (
-    <button type="button" className={styles.key} data-tone={tone} aria-label={name} title={title ?? name} disabled={disabled} onClick={onToggle}>
+    <button type="button" className={styles.key} aria-label={name} title={name} onClick={onToggle}>
       {paused ? <Icon name="play" size={14} /> : <i className={styles.pause} aria-hidden="true" />}
     </button>
   );

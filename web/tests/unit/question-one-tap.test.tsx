@@ -117,11 +117,11 @@ describe('a tap on an option answers', () => {
     }
   });
 
-  it('a compact card with two questions picks first; 提交回答 holds the answers 5 s with 撤销 as the full card does', () => {
+  it('a card with two questions picks first; 提交回答 holds the answers 5 s with 撤销', () => {
     vi.useFakeTimers();
     const onAnswer = vi.fn();
     const two = { ...q1, questions: [q1.questions[0]!, { ...q1.questions[0]!, id: 'q-two', question: '放在哪一节？' }] };
-    render(<QuestionBox question={two} now={NOW} compact onAnswer={onAnswer} />);
+    render(<QuestionBox question={two} now={NOW} onAnswer={onAnswer} />);
     const [first, second] = screen.getAllByRole('listbox');
     fireEvent.click(within(first!).getByRole('option', { name: '包含' }));
     expect(onAnswer).not.toHaveBeenCalled();

@@ -9,40 +9,65 @@ import styles from './ComponentsLoad.module.css';
 
 const POLL_MS = 2000;
 
+type LoadView = Load | null | undefined;
+
+/** Every mounted useLoad, fed by one poller: the settings page shows the same reading in its strip and its 组件 group. */
+const watchers = new Set<(view: LoadView) => void>();
+let current: LoadView;
+let stopPoll: (() => void) | null = null;
+
+const publish = (view: LoadView) => {
+  current = view;
+  for (const w of watchers) w(view);
+};
+
+function poll(): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let generation = 0;
+  const follow = () => {
+    const token = ++generation;
+    clearTimeout(timer);
+    if (document.visibilityState !== 'visible') return;
+    let last: SystemUsage | null = null;
+    const read = async () => {
+      try {
+        const now = await getBridge().supervisor.usage();
+        if (token !== generation) return;
+        publish(load(last, now));
+        last = now;
+      } catch {
+        if (token !== generation) return;
+        last = null;
+        publish(null);
+      }
+      timer = setTimeout(read, POLL_MS);
+    };
+    void read();
+  };
+  follow();
+  document.addEventListener('visibilitychange', follow);
+  return () => {
+    ++generation;
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', follow);
+  };
+}
+
 /** supervisor.usage every 2 s while the page is shown, the reading before kept for the next; a hidden page reads nothing
  *  and starts afresh when shown again. undefined until a reading arrives, null after a failed one. */
 export function useLoad(enabled = true) {
-  const [view, setView] = useState<Load | null | undefined>();
+  const [view, setView] = useState<LoadView>();
   useEffect(() => {
     if (!enabled) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let generation = 0;
-    const follow = () => {
-      const token = ++generation;
-      clearTimeout(timer);
-      if (document.visibilityState !== 'visible') return;
-      let last: SystemUsage | null = null;
-      const read = async () => {
-        try {
-          const now = await getBridge().supervisor.usage();
-          if (token !== generation) return;
-          setView(load(last, now));
-          last = now;
-        } catch {
-          if (token !== generation) return;
-          last = null;
-          setView(null);
-        }
-        timer = setTimeout(read, POLL_MS);
-      };
-      void read();
-    };
-    follow();
-    document.addEventListener('visibilitychange', follow);
+    watchers.add(setView);
+    setView(current);
+    if (!stopPoll) stopPoll = poll();
     return () => {
-      ++generation;
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', follow);
+      watchers.delete(setView);
+      if (watchers.size > 0) return;
+      stopPoll?.();
+      stopPoll = null;
+      current = undefined;
     };
   }, [enabled]);
   return view;

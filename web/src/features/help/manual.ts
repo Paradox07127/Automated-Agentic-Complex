@@ -5,14 +5,14 @@ import type { PluginId } from '../../shell/plugins';
 
 const KEYS = new Set(['id', 'group', 'title', 'order', 'plugin', 'target', 'tour', 'related']);
 
-export interface ManualSource {
+interface ManualSource {
   file: string;
   head: Record<string, string>;
   body: string;
 }
 
 /** The `key: value` lines between the opening `---` pair; throws on anything else. */
-export function parse(file: string, text: string): ManualSource {
+function parse(file: string, text: string): ManualSource {
   const lines = text.split('\n');
   if (lines[0] !== '---') throw new Error(`${file}: does not start with ---`);
   const end = lines.indexOf('---', 1);

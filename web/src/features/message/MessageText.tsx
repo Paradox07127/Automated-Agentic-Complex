@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { MessageCode } from './MessageCode';
 import { LinkCard, MessageImage, MessageLink, webUrl } from './LinkConfirm';
 import styles from './Message.module.css';
@@ -56,7 +56,7 @@ function lineUrl(line: string) {
   const found = BARE_AT.exec(text)?.[0];
   if (!found) return null;
   const url = trimUrl(found);
-  return SENTENCE_END.test(text.slice(url.length)) && webUrl(url) ? url : null;
+  return SENTENCE_END.test(text.slice(url.length)) ? webUrl(url) : null;
 }
 
 function words(text: string, key: string) {
@@ -74,13 +74,21 @@ function inline(text: string, live: boolean, key = 'i'): ReactNode[] {
     if (bare) whole = trimUrl(bare);
     out.push(...words(text.slice(at, m.index), `${k}w`));
     at = m.index + whole.length;
+    const url = (target: string) => (live ? webUrl(target) : null);
     if (code) out.push(<code className={styles.kw} key={k}>{code.slice(1, -1)}</code>);
-    else if (src != null) out.push(live && PICTURE.test(src) ? <MessageImage key={k} src={src} alt={alt ?? ''} /> : live && webUrl(src) ? <LinkCard key={k} href={src} /> : (alt ?? ''));
-    else if (label != null) out.push(live && webUrl(href!) ? <MessageLink key={k} href={href!}>{inline(label, false, k)}</MessageLink> : <span key={k}>{inline(label, live, k)}</span>);
-    else if (bold != null) out.push(<strong key={k}>{inline(bold, live, k)}</strong>);
+    else if (src != null) {
+      const u = url(src);
+      out.push(live && PICTURE.test(src) ? <MessageImage key={k} src={src} alt={alt ?? ''} /> : u ? <LinkCard key={k} url={u} /> : (alt ?? ''));
+    } else if (label != null) {
+      const u = url(href!);
+      out.push(u ? <MessageLink key={k} url={u}>{inline(label, false, k)}</MessageLink> : <span key={k}>{inline(label, live, k)}</span>);
+    } else if (bold != null) out.push(<strong key={k}>{inline(bold, live, k)}</strong>);
     else if (strike != null) out.push(<del key={k}>{inline(strike, live, k)}</del>);
     else if (star != null || under != null) out.push(<em key={k}>{inline((star ?? under)!, live, k)}</em>);
-    else out.push(live && webUrl(whole) ? <MessageLink key={k} href={whole}>{whole}</MessageLink> : whole);
+    else {
+      const u = url(whole);
+      out.push(u ? <MessageLink key={k} url={u}>{whole}</MessageLink> : whole);
+    }
   }
   out.push(...words(text.slice(at), `${key}-end`));
   return out;
@@ -98,11 +106,14 @@ function tableCells(line: string) {
   return line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'));
 }
 
+/** Whether a header row over a divider row opens a table: two or more cells, and a divider cell under each. */
+function isTableHead(header: string[], divider: string[]) {
+  return header.length >= 2 && divider.length === header.length && divider.every((cell) => /^:?-+:?$/.test(cell));
+}
+
+/** A table group as paragraph() cuts it: a table head, then rows as wide as it. */
 function markdownTable(lines: string[], key: string, live: boolean) {
-  if (lines.length < 2 || !lines[0]?.includes('|')) return null;
-  const [header, divider, ...rows] = lines.map(tableCells);
-  if (!header || !divider || header.length < 2 || divider.length !== header.length || !divider.every((cell) => /^:?-+:?$/.test(cell))) return null;
-  if (!rows.every((cells) => cells.length === header.length)) return null;
+  const [header = [], , ...rows] = lines.map(tableCells);
   return (
     <div className={styles.messageTable} key={key}>
       <table>
@@ -160,7 +171,7 @@ function lists(lines: string[], live: boolean, key: string): ReactNode[] {
 }
 
 /** Whether a table starts at line `i`: a row with a pipe over a divider row. */
-const tableAt = (lines: string[], i: number) => lines[i]!.includes('|') && markdownTable(lines.slice(i, i + 2), '', false) !== null;
+const tableAt = (lines: string[], i: number) => lines[i]!.includes('|') && i + 1 < lines.length && isTableHead(tableCells(lines[i]!), tableCells(lines[i + 1]!));
 
 function paragraph(text: string, key: string, live: boolean) {
   const lines = text.split('\n');
@@ -183,10 +194,10 @@ function paragraph(text: string, key: string, live: boolean) {
   return groups.map(({ kind, lines }, index) => {
     const id = `${key}-${index}`;
     const first = lines[0] ?? '';
-    if (kind === 'table') return markdownTable(lines, id, live) ?? <div key={id}>{inline(lines.join('\n'), live, id)}</div>;
+    if (kind === 'table') return markdownTable(lines, id, live);
     if (kind === 'heading') return <strong className={styles.messageHeading} key={id}>{inline(first.replace(HEADING, ''), live, id)}</strong>;
     if (kind === 'rule') return <hr className={styles.messageRule} key={id} />;
-    if (kind === 'url') return <LinkCard key={id} href={lineUrl(first)!} />;
+    if (kind === 'url') return <LinkCard key={id} url={lineUrl(first)!} />;
     if (kind === 'list') return lists(lines, live, id);
     if (kind === 'quote') return <blockquote key={id}>{inline(lines.map((l) => l.replace(QUOTE, '')).join('\n'), live, id)}</blockquote>;
     return <div key={id}>{inline(lines.join('\n'), live, id)}</div>;
@@ -207,11 +218,16 @@ function fenceOpen(text: string) {
   return open;
 }
 
-/** A reply still arriving: the paragraphs before its last blank line drawn as blocks (code without copy buttons), the rest
- *  as it arrives; all of it as it arrives while a fence before that line is still open. */
-function streamed(text: string, live: boolean) {
+/** Where a reply still arriving settles: its last blank line, or -1 when it has none or a fence before it is still open. */
+function settledAt(text: string) {
   const cut = text.lastIndexOf('\n\n');
-  if (cut < 0 || fenceOpen(text.slice(0, cut))) return arriving(text, live, 0);
+  return cut < 0 || fenceOpen(text.slice(0, cut)) ? -1 : cut;
+}
+
+/** A reply still arriving: the settled paragraphs drawn as blocks (code without copy buttons), the rest as it arrives. */
+function streamed(text: string, live: boolean) {
+  const cut = settledAt(text);
+  if (cut < 0) return arriving(text, live, 0);
   return [...blocks(text.slice(0, cut), live, false), ...arriving(text.slice(cut), live, cut)];
 }
 
@@ -230,9 +246,14 @@ export function messageBlocks(text: string, streaming?: boolean, live = true) {
 
 /** Structured text and code; raw HTML stays text, and only http(s) addresses become links. */
 export function MessageText({ text, streaming }: { text: string; streaming?: boolean }) {
+  const norm = text.replace(/\r\n?/g, '\n');
+  // While it streams only the arriving part is drawn anew; the settled paragraphs keep their blocks until the cut moves.
+  const cut = streaming ? settledAt(norm) : -1;
+  const head = cut < 0 ? null : norm.slice(0, cut);
+  const settled = useMemo(() => (head == null ? [] : blocks(head, true, false)), [head]);
   return (
     <div className={styles.text} aria-live={streaming ? 'polite' : undefined}>
-      {messageBlocks(text, streaming)}
+      {!streaming ? blocks(norm, true, true) : cut < 0 ? arriving(norm, true, 0) : [...settled, ...arriving(norm.slice(cut), true, cut)]}
       {streaming && <span className={styles.cursor} aria-hidden="true" />}
     </div>
   );

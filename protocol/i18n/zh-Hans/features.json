@@ -242,16 +242,6 @@
     "current": "当前：{{step}}"
   },
   "task": {
-    "source": {
-      "role": "角色任务",
-      "code": "智能体会话",
-      "ext": "外部会话"
-    },
-    "status": {
-      "canceledAt": "已取消 │ {{time}}",
-      "awaitingApprovals_other": "待批准 │ {{count}} 张",
-      "awaitingReview": "待复核"
-    },
     "decideFail": {
       "task_not_reviewable": "当前任务暂不支持复核",
       "delivery_superseded": "已存在更新版本",
@@ -275,19 +265,6 @@
     },
     "sections": {
       "steps": "步骤"
-    },
-    "drawer": {
-      "label": "任务 │ {{title}}",
-      "fromChat": "来自这段对话",
-      "status": "状态",
-      "version": "版本",
-      "stoppedNote": "已生成的产物将继续保留，此版本无法再接受或驳回。",
-      "collapse": "收起",
-      "reject": "驳回",
-      "versionAccepted": "✓ 当前版本已接受",
-      "versionRejected": "✓ 当前版本已驳回",
-      "jobRunning": "后台任务执行中，结束后可以补充要求。",
-      "openInTask": "在任务中打开"
     },
     "stop": {
       "action": "停止任务",

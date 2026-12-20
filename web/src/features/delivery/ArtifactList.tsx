@@ -10,8 +10,6 @@ import { ArtifactChecks } from './ArtifactChecks';
 export interface ArtifactListProps {
   /** 产物 */
   artifacts: Artifact[];
-  /** 交付框 / 抽屉，抽屉里行更紧，默认 chips */
-  layout?: 'chips' | 'rows';
   /** 桥有 revealInFinder 能力位时显示「在 Finder 中显示」 */
   canReveal?: boolean;
   /** 打开，传绝对路径（bridge.open.artifact 只认绝对路径） */
@@ -24,7 +22,7 @@ export interface ArtifactListProps {
 
 const isTable = (name: string) => /\.(csv|xlsx|numbers)$/i.test(name);
 
-export function ArtifactList({ artifacts, layout = 'chips', canReveal, onOpen, onReveal, onCopyPath }: ArtifactListProps) {
+export function ArtifactList({ artifacts, canReveal, onOpen, onReveal, onCopyPath }: ArtifactListProps) {
   const { t } = useTranslation(['features', 'common']);
   const opened = artifacts.filter((a) => a.opened).length;
   // ⏎ opens the focused row, ↑↓ move between rows; keys from the ⋯ menu stay with the menu.
@@ -49,7 +47,7 @@ export function ArtifactList({ artifacts, layout = 'chips', canReveal, onOpen, o
     { kind: 'item', label: t('delivery.list.copyPath'), onSelect: () => onCopyPath?.(a.absolute_path) },
   ];
   return (
-    <div data-stub="ArtifactList" data-layout={layout} className={styles.root}>
+    <div data-stub="ArtifactList" className={styles.root}>
       <p className={styles.count} data-unopened={opened < artifacts.length || undefined}>
         <Trans t={t} i18nKey="delivery.list.opened" components={{ frac: <Fraction value={opened} total={artifacts.length} /> }} />
       </p>

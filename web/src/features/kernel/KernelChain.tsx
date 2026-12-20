@@ -45,16 +45,21 @@ export function kernelNodes(r: RuntimeInfo): ChainNode[] {
   });
 }
 
-const REASON = ['notInstalled', 'noEntry'] as const;
+/** The fix for a broken chain: the login command when it stops at sign-in and agentd has one, else the reason key; null when ready. */
+export function kernelFix(r: RuntimeInfo): { cmd: string | null; reason: 'notInstalled' | 'noEntry' | 'noLoginCommand' } | null {
+  const bi = kernelBreak(r);
+  if (bi < 0) return null;
+  return { cmd: bi === 2 ? (r.login_command ?? null) : null, reason: bi === 2 ? 'noLoginCommand' : bi === 0 ? 'notInstalled' : 'noEntry' };
+}
 
 export function KernelChain({ runtime, alternative = null, onCopy, onRunInTerminal, onSwitch }: KernelChainProps) {
   const { t } = useTranslation(['features', 'common']);
-  const bi = kernelBreak(runtime);
-  const cmd = bi === 2 ? (runtime.login_command ?? null) : null;
+  const fix = kernelFix(runtime);
+  const cmd = fix?.cmd ?? null;
   return (
     <div data-stub="KernelChain" className={styles.root} aria-label={t('kernel.label', { name: runtime.name })}>
       <NodeChain nodes={kernelNodes(runtime)} label={t('kernel.label', { name: runtime.name })} />
-      {bi >= 0 && (
+      {fix && (
         <div className={styles.fix}>
           {cmd ? (
             <>
@@ -68,7 +73,7 @@ export function KernelChain({ runtime, alternative = null, onCopy, onRunInTermin
               </Btn>
             </>
           ) : (
-            <span className={styles.reason}>{t(`kernel.reason.${bi === 2 ? 'noLoginCommand' : REASON[bi]!}`)}</span>
+            <span className={styles.reason}>{t(`kernel.reason.${fix.reason}`)}</span>
           )}
           {alternative && (
             <Btn size="sm" variant="text" onClick={() => onSwitch?.(alternative.id)}>

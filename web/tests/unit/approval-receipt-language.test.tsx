@@ -17,7 +17,7 @@ describe('decision receipt words', () => {
     ['ja', '已回答：本对话都允许', 'approved', japanese.approval.receiptText.answeredAllowChat],
   ] as const)('in %s, the receipt preserves the scope of %s', async (lang, text, kind, shown) => {
     await act(() => i18n.changeLanguage(lang));
-    const { container } = render(<DecisionReceipt outcome={{ kind, at: 0, text }} origin="own" />);
+    const { container } = render(<DecisionReceipt outcome={{ kind, at: 0, text }} origin="own" note="" />);
     expect(container.textContent).toContain(shown);
     expect(container.textContent).not.toContain(text);
   });

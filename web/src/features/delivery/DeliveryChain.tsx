@@ -10,8 +10,6 @@ export interface DeliveryChainProps {
   delivery: Delivery;
   /** 当前时间，算「等待 N m」开放段 */
   now: number;
-  /** compact：段时长放第二行 */
-  size: 'compact';
 }
 
 // "查看" is the viewed receipt for the detail view, not for the artifacts.
@@ -44,7 +42,7 @@ function segmentsOf(d: Delivery, now: number): ChainSegment[] {
   });
 }
 
-export function DeliveryChain({ delivery, now, size }: DeliveryChainProps) {
+export function DeliveryChain({ delivery, now }: DeliveryChainProps) {
   const { t } = useTranslation(['features', 'common']);
   const arts = delivery.artifacts;
   const checked = arts.filter((a) => a.validation?.ok === true).length;
@@ -52,8 +50,8 @@ export function DeliveryChain({ delivery, now, size }: DeliveryChainProps) {
   const hasResults = arts.some((a) => a.validation != null);
   const auto = delivery.verification_source === 'auto';
   return (
-    <div data-stub="DeliveryChain" data-size={size} data-state={delivery.state} data-verify={delivery.verification_source} className={styles.root} aria-label={t('delivery.chain.label')}>
-      <NodeChain nodes={nodesOf(delivery)} segments={segmentsOf(delivery, now)} size={size} label={t('delivery.chain.label')} category="mission" />
+    <div data-stub="DeliveryChain" data-state={delivery.state} data-verify={delivery.verification_source} className={styles.root} aria-label={t('delivery.chain.label')}>
+      <NodeChain nodes={nodesOf(delivery)} segments={segmentsOf(delivery, now)} size="compact" label={t('delivery.chain.label')} category="mission" />
       <div className={styles.foot}>
         <span
           className={styles.verify}

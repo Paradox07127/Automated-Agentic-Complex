@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { effectiveState, fromDelivery, fromTaskRow } from '../../src/domain';
 import { ArtifactList } from '../../src/features/delivery';
-import { RejectBox, TaskDrawer } from '../../src/features/task';
+import { RejectBox } from '../../src/features/task';
 import { DELIVERIES, pick } from '../../src/mock/fixtures';
 import { DLV_T1_V2 } from '../../src/mock/fixtures/ids';
 import { WIRE_DELIVERIES, WIRE_TASK_ROWS } from '../../src/mock/fixtures/wire/work';
@@ -62,16 +62,13 @@ describe('a delivery whose checks failed', () => {
   };
   const delivery = fromDelivery(wire);
 
-  it('shows failed checks and repair, without creating a review or claiming the first delivery is v43', () => {
+  it('shows failed checks, without creating a review or claiming the first delivery is v43', () => {
     const task = fromTaskRow({ ...WIRE_TASK_ROWS[0]!, canonical_task_id: wire.canonical_task_id, state: 'failed', delivery: wire, run_id: wire.run_id });
     const view = deriveView({ tasks: [task], deliveries: [delivery], sessions: [], approvals: [], questions: [], goals: [], activeRuns: {}, roleMissing: false, offline: false }, emptyLocal());
     expect(view.pending).toEqual([]);
     expect(effectiveState(task, { pending: [{ task_id: task.id }] })).toBe('failed');
     expect(delivery.version).toBe(1);
-    render(<TaskDrawer task={task} effective="failed" now={Date.now()} delivery={delivery} />);
-    expect(screen.queryByRole('button', { name: '接受这一版' })).toBeNull();
+    render(<ArtifactList artifacts={delivery.artifacts} />);
     expect(screen.getByLabelText('产物检查失败').textContent).toContain('计算结果不符（net）');
-    expect(screen.queryByText('已在运行 · 还没有计划')).toBeNull();
-    expect(screen.queryByText('✓ 这一版已退回')).toBeNull();
   });
 });

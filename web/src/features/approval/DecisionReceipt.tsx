@@ -1,24 +1,22 @@
 import { useTranslation } from 'react-i18next';
 import { formatClock, type ApprovalOutcome } from '../../domain';
 import { Btn } from '../../ui';
-import { expiredNote, receiptText, type ApprovalOrigin } from './approvalView';
+import { receiptText, type ApprovalOrigin } from './approvalView';
 import styles from './DecisionReceipt.module.css';
 
 /** 决定回执：已批准 / 已拒绝 / 已超时写后果加「去终端」/ 没送达 / 被别处处理「已在终端批准 · hh:mm」。 */
 export interface DecisionReceiptProps {
   /** 回执 */
   outcome: ApprovalOutcome;
-  /** 发起方，例如「Codex」，用在超时后果里 */
-  agent?: string;
   /** 去终端；只有智能体工具的 hook 审批有 */
   onGoTerminal?: () => void;
   /** 卡从哪来：hook 超时后工具回到自己终端里的确认框；自有会话和派活卡没有终端可去 */
   origin: ApprovalOrigin;
-  /** 超时后果；给了就替代按 origin 和 agent 拼的那句 */
-  note?: string;
+  /** 超时后果，写在「后果：」后 */
+  note: string;
 }
 
-export function DecisionReceipt({ outcome, agent, onGoTerminal, origin, note }: DecisionReceiptProps) {
+export function DecisionReceipt({ outcome, onGoTerminal, origin, note }: DecisionReceiptProps) {
   const { t } = useTranslation('features');
   const { kind } = outcome;
   const hook = origin === 'hook';
@@ -39,7 +37,7 @@ export function DecisionReceipt({ outcome, agent, onGoTerminal, origin, note }: 
       </div>
       {kind === 'expired' && (
         <p className={styles.note}>
-          {t('approval.receipt.consequence', { note: note ?? expiredNote(origin, agent ?? t('approval.session')) })}
+          {t('approval.receipt.consequence', { note })}
           {hook && <> <span className={styles.unverified}>{t('shared.unverified')}</span></>}
         </p>
       )}

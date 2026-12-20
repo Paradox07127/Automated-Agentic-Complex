@@ -28,13 +28,6 @@
   min-width: 0;
 }
 
-.title {
-  min-width: 0;
-  overflow: hidden;
-  font: var(--ef-t-row);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 
 .meta {
   flex: none;

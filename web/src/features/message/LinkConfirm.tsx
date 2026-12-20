@@ -47,10 +47,9 @@ export function LinkConfirm({ url, onClose }: { url: URL; onClose: () => void })
   );
 }
 
-/** An address the confirm card guards; the caller has checked it with `webUrl`. */
-function useConfirm(href: string) {
+/** An address the confirm card guards, as `webUrl` parsed it. */
+function useConfirm(url: URL) {
   const [open, setOpen] = useState(false);
-  const url = webUrl(href);
   const onClick = (e: { preventDefault: () => void }) => {
     e.preventDefault();
     setOpen(true);
@@ -59,27 +58,26 @@ function useConfirm(href: string) {
   const onAuxClick = (e: { button: number; preventDefault: () => void }) => {
     if (e.button === 1) onClick(e);
   };
-  return { onClick, onAuxClick, card: open && url ? <LinkConfirm url={url} onClose={() => setOpen(false)} /> : null };
+  return { onClick, onAuxClick, card: open ? <LinkConfirm url={url} onClose={() => setOpen(false)} /> : null };
 }
 
 /** An inline link in a message. */
-export function MessageLink({ href, children }: { href: string; children: ReactNode }) {
-  const { onClick, onAuxClick, card } = useConfirm(href);
+export function MessageLink({ url, children }: { url: URL; children: ReactNode }) {
+  const { onClick, onAuxClick, card } = useConfirm(url);
   return (
     <>
-      <a href={href} className={styles.link} onClick={onClick} onAuxClick={onAuxClick}>{children}</a>
+      <a href={url.href} className={styles.link} onClick={onClick} onAuxClick={onAuxClick}>{children}</a>
       {card}
     </>
   );
 }
 
 /** A bare address on its own line: host and path only, no fetched title. */
-export function LinkCard({ href }: { href: string }) {
-  const { onClick, onAuxClick, card } = useConfirm(href);
-  const url = webUrl(href)!;
+export function LinkCard({ url }: { url: URL }) {
+  const { onClick, onAuxClick, card } = useConfirm(url);
   return (
     <>
-      <a href={href} className={styles.lnk} onClick={onClick} onAuxClick={onAuxClick}>
+      <a href={url.href} className={styles.lnk} onClick={onClick} onAuxClick={onAuxClick}>
         <span className={styles.fav} aria-hidden="true">{url.hostname.charAt(0).toUpperCase()}</span>
         <span className={styles.lnkText}>
           <b>{url.host}</b>

@@ -165,7 +165,7 @@ describe('switching', () => {
 
   it('calls character.switchTo after the confirm and stops at the stage the shell names', async () => {
     const to = vi.spyOn(bridge.character, 'switchTo');
-    render(<Harness />);
+    render(<Harness />, { wrapper: WithQuery });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'go' })));
     expect(to).toHaveBeenCalledWith('cedar');
     const alert = await screen.findByRole('alert');

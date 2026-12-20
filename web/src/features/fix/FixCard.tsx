@@ -9,8 +9,9 @@ import { failureEntry, failureWords } from '../../domain/errorText';
 import { failure, testModels } from '../../pages/settings/api';
 import { modelTestText } from '../../pages/settings/fields';
 import { navigate, type NavTarget } from '../../shell/nav';
-import { toast, type ToastOptions } from '../../shell/toast';
+import { toast } from '../../shell/toast';
 import { Btn, Fold } from '../../ui';
+import { APP_OPS, type Outcome } from './appOps';
 import styles from './FixCard.module.css';
 import { LookPanel } from './LookPanel';
 
@@ -19,20 +20,9 @@ const ACTIONS = (errors as FailureTable).actions;
 /** What a code the table lacks offers. */
 const UNKNOWN: readonly FailureActionId[] = ['copy_diagnostics'];
 
-type Outcome = ToastOptions & { message: string };
-
 /** Each `op` target of the table, run the way the page that owns it runs it; the outcome is the toast it shows. */
 export const OPS: Readonly<Record<string, () => Promise<Outcome>>> = {
-  'app.action copy_diagnostics': () =>
-    getBridge().app.action('copy_diagnostics').then(
-      () => ({ message: tKey('features:fix.copied') }),
-      () => ({ message: tKey('features:fix.copyUnsupported'), severity: 'warning' }),
-    ),
-  'app.action reveal_logs': () =>
-    getBridge().app.action('reveal_logs').then(
-      () => ({ message: tKey('features:fix.logsOpened') }),
-      () => ({ message: tKey('features:fix.logsUnsupported'), severity: 'warning' }),
-    ),
+  ...APP_OPS,
   'supervisor.restart agentd': () =>
     getBridge().supervisor.restart('agentd').then(
       () => ({ message: tKey('features:fix.restarting'), severity: 'success' }),
@@ -53,7 +43,7 @@ export const OPS: Readonly<Record<string, () => Promise<Outcome>>> = {
 /** What ErrorNotice already offers beside its reason: 打开日志 and, in its fold, 复制诊断信息. */
 export const NOTICE_OFFERS: readonly FailureActionId[] = ['reveal_logs', 'copy_diagnostics'];
 
-export interface FixActionsProps {
+interface FixActionsProps {
   /** 失败码；码表里没有时只给「复制诊断信息」 */
   code: string;
   /** 所在处已有同样作用的按钮时不再放的修法 */

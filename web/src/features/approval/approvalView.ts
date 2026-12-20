@@ -53,12 +53,10 @@ export function isApprovalCard(card: StackCard): card is ApprovalStackItem {
 }
 
 /** Receipts native and the stack write after a role approval; anything else is not an approval outcome. */
-const RECEIPT_OUTCOME: Record<string, ApprovalOutcome['kind']> = {
-  ...(PROTOCOL.receipts as Record<string, ApprovalOutcome['kind']>),
-};
+const RECEIPT_OUTCOME = PROTOCOL.receipts as Record<string, ApprovalOutcome['kind']>;
 
 /** The receipt words above by their key in `approval.receiptText`. */
-const RECEIPT_TEXT: Record<string, string> = { ...PROTOCOL.receiptText };
+const RECEIPT_TEXT: Record<string, string> = PROTOCOL.receiptText;
 
 /** A receipt in the display language; a reason agentd wrote in its own words stays as written. */
 export function receiptText(text: string): string {
@@ -77,6 +75,9 @@ export type ApprovalOrigin = 'hook' | 'own' | 'dispatch';
 
 export const approvalOrigin = (a: Pick<Approval, 'dispatch' | 'display_session'>): ApprovalOrigin =>
   a.dispatch ? 'dispatch' : a.display_session?.startsWith('own:') ? 'own' : 'hook';
+
+/** Who asked, as a broker card names it in its timeout note. */
+export const agentName = (agent: string): string => AGENT_NAME[agent] ?? (agent || i18next.t('features:approval.session'));
 
 /** What a broker card timing out means, after 「后果：」. */
 export function expiredNote(origin: ApprovalOrigin, agent: string): string {
@@ -110,39 +111,34 @@ function callArguments(raw: unknown): string | null {
   return Object.keys(raw).length > 0 ? JSON.stringify(raw, null, 2) : null;
 }
 
-/** integration.py _harness_permission preview: Claude Code, Codex, Pi or an ACP agent asking to run a tool; null for any other preview. */
-function harnessPreview(text: string | undefined): { agent: string; title: string | null; call: string | null } | null {
+/**
+ * A role approval's call preview: integration.py _harness_permission (Claude Code, Codex, Pi or an ACP agent asking to run a tool,
+ * with its agent) or services/interactions.py approved() (agentd asking once before its own tool); null for any other preview.
+ */
+function callPreview(text: string | undefined): { agent: string | null; title: string | null; call: string | null } | null {
   if (!text) return null;
+  let p: { source?: unknown; agent?: unknown; title?: unknown; kind?: unknown; locations?: unknown; raw_input?: unknown };
   try {
-    const p = JSON.parse(text) as { source?: unknown; agent?: unknown; title?: unknown; kind?: unknown; locations?: unknown; raw_input?: unknown };
-    if (!(p.source === 'claude' || p.source === 'codex' || p.source === 'pi' || p.source === 'acp_agent') || typeof p.agent !== 'string') return null;
-    const locations = Array.isArray(p.locations) ? p.locations.filter((l): l is string => typeof l === 'string') : [];
-    const kind = typeof p.kind === 'string' && p.kind ? i18next.t('features:approval.callKindLine', { kind: CALL_KIND[p.kind] ?? p.kind }) : null;
-    const lines = [kind, callArguments(p.raw_input), ...locations].filter((l): l is string => !!l);
-    return { agent: p.agent, title: typeof p.title === 'string' && p.title ? p.title : null, call: lines.join('\n') || null };
+    p = JSON.parse(text);
   } catch {
     return null;
   }
-}
-
-/** services/interactions.py approved(): agentd asking once before its own tool; null for any other preview. */
-function agentdPreview(text: string | undefined): { title: string | null; call: string | null } | null {
-  if (!text) return null;
-  try {
-    const p = JSON.parse(text) as { source?: unknown; title?: unknown; raw_input?: unknown };
-    if (p.source !== 'agentd') return null;
+  const title = typeof p.title === 'string' && p.title ? p.title : null;
+  if (p.source === 'agentd') {
     const args = p.raw_input != null && typeof p.raw_input === 'object' ? Object.entries(p.raw_input) : [];
     const lines = args.map(([k, v]) => i18next.t('features:approval.argLine', { key: k, value: typeof v === 'string' ? v : JSON.stringify(v) }));
-    return { title: typeof p.title === 'string' && p.title ? p.title : null, call: lines.join('\n') || null };
-  } catch {
-    return null;
+    return { agent: null, title, call: lines.join('\n') || null };
   }
+  if (!(p.source === 'claude' || p.source === 'codex' || p.source === 'pi' || p.source === 'acp_agent') || typeof p.agent !== 'string') return null;
+  const locations = Array.isArray(p.locations) ? p.locations.filter((l): l is string => typeof l === 'string') : [];
+  const kind = typeof p.kind === 'string' && p.kind ? i18next.t('features:approval.callKindLine', { kind: CALL_KIND[p.kind] ?? p.kind }) : null;
+  const lines = [kind, callArguments(p.raw_input), ...locations].filter((l): l is string => !!l);
+  return { agent: p.agent, title, call: lines.join('\n') || null };
 }
 
 export function approvalView(card: ApprovalStackItem): ApprovalView {
   if (card.kind === 'approval') {
     const { item } = card;
-    const agent = AGENT_NAME[item.agent] ?? (item.agent || i18next.t('features:approval.session'));
     return {
       id: item.id,
       source: 'broker',
@@ -164,7 +160,7 @@ export function approvalView(card: ApprovalStackItem): ApprovalView {
       secondsLeft: item.seconds_left,
       since: item.since,
       outcome: card.outcome ?? null,
-      expiredNote: expiredNote(approvalOrigin(item), agent),
+      expiredNote: expiredNote(approvalOrigin(item), agentName(item.agent)),
       links: true,
       extra: [],
       token: item.generation,
@@ -186,21 +182,20 @@ export function approvalView(card: ApprovalStackItem): ApprovalView {
     text: item.questions[0] ? label(item.questions[0], verdict) : '',
   });
   const cancel: CardAction = { type: 'cancel-question', id: card.id, expected_version: item.revision };
-  const harness = harnessPreview(item.preview_text);
-  const own = harness ? null : agentdPreview(item.preview_text);
+  const call = callPreview(item.preview_text);
   return {
     id: item.id,
     source: 'exact_call',
     tool: '',
-    origin: harness ? i18next.t('features:approval.harnessOrigin', { agent: harness.agent }) : item.source,
+    origin: call?.agent != null ? i18next.t('features:approval.harnessOrigin', { agent: call.agent }) : item.source,
     // The first question, as native and fromInteraction set it.
-    title: harness?.title || own?.title || item.title || i18next.t('features:approval.titleFallback'),
+    title: call?.title || item.title || i18next.t('features:approval.titleFallback'),
     cmd: null,
     truncated: false,
     origLen: null,
     diff: null,
     cwd: null,
-    previewText: harness ? harness.call : own ? own.call : (item.preview_text ?? null),
+    previewText: call ? call.call : (item.preview_text ?? null),
     // No verdict: not dangerous.
     dangerous: item.dangerous ?? false,
     dangerRule: item.danger_rule ?? null,
@@ -228,28 +223,6 @@ export type Fields = Pick<Approval, 'id' | 'title' | 'tool' | 'source' | 'cmd' |
   window_s: number | null;
   seconds_left: number | null;
 };
-
-export const fieldsOf = (v: ApprovalView): Fields => ({
-  id: v.id,
-  title: v.title,
-  tool: v.tool,
-  source: v.origin,
-  cmd: v.cmd ?? undefined,
-  content_preview: v.diff ?? undefined,
-  summary_truncated: v.truncated,
-  orig_len: v.origLen ?? undefined,
-  cwd: v.cwd,
-  dangerous: v.dangerous,
-  danger_rule: v.dangerRule ?? undefined,
-  dispatch: v.dispatch,
-  scope_ok: v.allowSession,
-  session_scope: v.sessionScope,
-  since: v.since,
-  agent: '',
-  display_session: null,
-  window_s: v.windowS,
-  seconds_left: v.secondsLeft,
-});
 
 /** Where a dispatch's directory came from (cwd_from), as the card states it. */
 export function cwdFrom(d: ApprovalDispatch): string | null {

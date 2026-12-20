@@ -9,8 +9,6 @@ export interface DiffPreviewProps {
   preview: string;
   /** 默认显示全部行 */
   defaultOpen?: boolean;
-  /** 只画全部差异行，开合由外层管（会话卡里的紧凑审批） */
-  bare?: boolean;
 }
 
 /** Lines shown before 全部 N 行. */
@@ -36,29 +34,27 @@ function diffCounts(preview: string): { added: number; removed: number } | null 
   return { added: lines.filter((l) => l.startsWith('+')).length, removed: lines.filter((l) => l.startsWith('-')).length };
 }
 
-export function DiffPreview({ preview, defaultOpen = false, bare }: DiffPreviewProps) {
+export function DiffPreview({ preview, defaultOpen = false }: DiffPreviewProps) {
   const { t } = useTranslation('features');
   const [open, setOpen] = useState(defaultOpen);
   const diffId = useId();
   const lines = linesOf(preview);
   const counts = diffCounts(preview);
-  const all = open || bare || lines.length <= PREVIEW;
+  const all = open || lines.length <= PREVIEW;
   return (
-    <div data-stub="DiffPreview" className={styles.root} data-bare={bare || undefined}>
-      {!bare && (
-        <span className={styles.head}>
-          {counts ? (
-            <>
-              {t('approval.diff.title')}{' '}
-              <span className="num">
-                <span className={styles.addN}>+{counts.added}</span> <span className={styles.delN}>−{counts.removed}</span>
-              </span>
-            </>
-          ) : (
-            t('approval.diff.content')
-          )}
-        </span>
-      )}
+    <div data-stub="DiffPreview" className={styles.root}>
+      <span className={styles.head}>
+        {counts ? (
+          <>
+            {t('approval.diff.title')}{' '}
+            <span className="num">
+              <span className={styles.addN}>+{counts.added}</span> <span className={styles.delN}>−{counts.removed}</span>
+            </span>
+          </>
+        ) : (
+          t('approval.diff.content')
+        )}
+      </span>
       <div className={styles.box}>
         <pre id={diffId} className={styles.diff} data-selectable="">
           {(all ? lines : lines.slice(0, PREVIEW)).map((l, i) => (
@@ -68,7 +64,7 @@ export function DiffPreview({ preview, defaultOpen = false, bare }: DiffPreviewP
             </span>
           ))}
         </pre>
-        {!bare && lines.length > PREVIEW && <MoreLines total={lines.length} open={open} controls={diffId} onToggle={() => setOpen((o) => !o)} />}
+        {lines.length > PREVIEW && <MoreLines total={lines.length} open={open} controls={diffId} onToggle={() => setOpen((o) => !o)} />}
       </div>
     </div>
   );

@@ -76,18 +76,7 @@
   color: var(--ef-text-2);
 }
 
-.foot {
-  display: flex;
-  align-items: center;
-  gap: var(--ef-sp-8);
-}
-
 .done {
   color: var(--ef-success-text);
   font-size: var(--ef-fs-caption);
-}
-
-.root[data-compact] .done {
-  color: inherit;
-  font-weight: var(--ef-fw-semibold);
 }

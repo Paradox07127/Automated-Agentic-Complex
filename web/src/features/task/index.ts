@@ -2,6 +2,4 @@
 export * from './RejectBox';
 export * from './StopConfirm';
 export * from './actions';
-export * from './TaskDrawer';
 export { DECIDE_FAIL, type DecideFailCode } from './decideFail';
-export { statusLabel } from './labels';

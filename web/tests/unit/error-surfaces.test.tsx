@@ -5,6 +5,7 @@ import type { PreviewPlacement } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { Stage, type StageProps } from '../../src/pages/character/Stage';
+import { WithQuery } from './withQuery';
 
 const ROW = Object.fromEntries(errors.errors.map((e) => [e.code, e]));
 const row = (code: string) => ROW[code]!;
@@ -32,7 +33,7 @@ describe('preview failure', () => {
   it('detail: one status line under the stage with the table reason, whose 重试预览 shows again', async () => {
     const show = vi.fn((_: PreviewPlacement) => Promise.reject({ code: 'preview_first_frame_timeout', detail: 'no frame in 8000 ms' }));
     window.agenticComplex = { ...bridge, avatar: { ...bridge.avatar, preview: { ...bridge.avatar.preview, show, hide: async () => {} } } };
-    render(<Stage {...base} mode="detail" characterId="si" />);
+    render(<Stage {...base} mode="detail" characterId="si" />, { wrapper: WithQuery });
     const line = await screen.findByText(new RegExp(row('preview_first_frame_timeout').user_reason));
     expect(line.closest('[role="status"]')).not.toBeNull();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '重试预览' })));

@@ -6,7 +6,7 @@ import { Btn, Dialog } from '../../ui';
 /** A stopped character ledger task continues from its checkpoint (http.py); a stopped job or run does not (jobs.py resume). */
 export const canContinue = (t: Task): boolean => t.job_id == null && t.target === 'character' && t.task_id != null;
 
-export type StopResume = 'all' | 'none' | 'some';
+type StopResume = 'all' | 'none' | 'some';
 
 /** Whether the tasks being stopped can 继续 afterwards. */
 export function resumeOf(tasks: readonly Task[]): StopResume {

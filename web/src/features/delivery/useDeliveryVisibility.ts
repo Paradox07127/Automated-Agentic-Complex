@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Delivery } from '../../domain';
 
-export type DeliveryReceiptKind = 'presented' | 'viewed';
+type DeliveryReceiptKind = 'presented' | 'viewed';
 export type OnDeliveryReceipt = (id: string, kind: DeliveryReceiptKind) => void;
 
 /** A mount alone is not presentation: require an intersecting element in a visible document. */

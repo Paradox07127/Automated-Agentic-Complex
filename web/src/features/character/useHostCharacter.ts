@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry, type MmdSyncState } from '../../bridge';
 import type { RuntimeProcess, RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 
-export interface HostCharacter {
+interface HostCharacter {
   /** The character the shell and agentd agree on; null until known. */
   current: string | null;
   /** The character the renderer has said hello with; null while it connects. */
@@ -21,30 +22,13 @@ const UNKNOWN: HostCharacter = { current: null, shown: null, known: false, switc
 
 /** The host's current character and avatar process from `app.runtime` and its pushes. `confirm` takes a switch the page saw succeed. */
 export function useHostCharacter(canAvatar: boolean): HostCharacter & { confirm: (id: string) => void } {
-  const [host, setHost] = useState<HostCharacter>(UNKNOWN);
-  // Set by a push or a confirmed switch: the first read may be older.
-  const fresh = useRef(false);
-  useEffect(() => {
-    if (!canAvatar) return;
-    let live = true;
-    const apply = (s: RuntimeSnapshot) => live && setHost({ current: s.character.current, shown: s.character.shown, known: true, switching: s.character.switching, avatar: s.processes.avatar });
-    getBridge()
-      .app.runtime()
-      .then((s) => !fresh.current && apply(s), () => {});
-    const off = getBridge().app.onRuntime((s) => {
-      fresh.current = true;
-      apply(s);
-    });
-    return () => {
-      live = false;
-      off();
-    };
-  }, [canAvatar]);
-  const confirm = (id: string) => {
-    fresh.current = true;
-    setHost((h) => ({ ...h, current: id, known: true }));
-  };
-  return { ...host, confirm };
+  const [snapshot] = useRuntimeSnapshot();
+  // A confirmed switch holds until a snapshot newer than the one it was made over.
+  const [confirmed, setConfirmed] = useState<{ id: string; over: RuntimeSnapshot | null } | null>(null);
+  const s = canAvatar ? snapshot : null;
+  const host: HostCharacter = s ? { current: s.character.current, shown: s.character.shown, known: true, switching: s.character.switching, avatar: s.processes.avatar } : UNKNOWN;
+  const confirm = (id: string) => setConfirmed({ id, over: snapshot });
+  return { ...host, ...(confirmed && confirmed.over === snapshot ? { current: confirmed.id, known: true } : {}), confirm };
 }
 
 /** The roster entry of `host`, else the one the roster calls active, else its first. */
@@ -70,7 +54,7 @@ export function useMmdSync(canAvatar: boolean): MmdSyncState {
     };
     getBridge()
       .mmd.syncState()
-      .then((s) => !pushed && apply(s), () => {});
+      .then((s) => !pushed && apply(s));
     return getBridge().mmd.onSync((s) => {
       pushed = true;
       apply(s);

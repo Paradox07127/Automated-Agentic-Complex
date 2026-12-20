@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AGENT_NAME, formatRemaining, isUrgent, type Approval, type ApprovalOutcome, type CardAction } from '../../domain';
+import { AGENT_NAME, formatRemaining, isUrgent, type Approval, type ApprovalOutcome } from '../../domain';
 import i18next from '../../i18n';
-import { Btn, Fraction, useCountdown, type MenuItem } from '../../ui';
+import { Btn, Fraction, useCountdown } from '../../ui';
 import { labelTable } from '../labelTable';
-import { approvalOrigin, cwdFrom, fieldsOf, scopeLine, type ApprovalView, type Fields } from './approvalView';
+import { agentName, approvalOrigin, cwdFrom, expiredNote, scopeLine, type ApprovalView, type Fields } from './approvalView';
 import { CmdBlock } from './CmdBlock';
 import { dangerRuleText } from './dangerRule';
 import { DecisionBar } from './DecisionBar';
@@ -13,7 +13,7 @@ import { DiffPreview } from './DiffPreview';
 import styles from './ApprovalCard.module.css';
 
 /** 「命中危险规则：强制推送 Git 分支」; an unknown rule keeps only the head, its code in the tooltip. */
-export function ruleLine(rule: string): string {
+function ruleLine(rule: string): string {
   const text = dangerRuleText(rule);
   return text === dangerRuleText('') ? text : i18next.t('features:approval.ruleLine', { rule: text });
 }
@@ -22,18 +22,10 @@ export function ruleLine(rule: string): string {
 export interface ApprovalCardProps {
   /** 审批数据；没有时从 view 读（桌面栈的角色审批） */
   approval?: Approval;
-  /** 桌面栈的审批视图：预览块、⋯ 菜单、超时后果；links 为假时不显示会话 / 时间线 / 去终端 */
+  /** 桌面栈的审批视图：预览块、超时后果；links 为假时不显示会话 / 时间线 / 去终端 */
   view?: ApprovalView;
-  /** ⋯ 菜单里一项的动作 */
-  onExtra?: (action: CardAction) => void;
   /** 叠放计数「1/3」 */
   position?: { index: number; total: number };
-  /** 差异预览默认展开 */
-  previewOpen?: boolean;
-  /** 已处理的回执；null 为待决定 */
-  outcome?: ApprovalOutcome | null;
-  /** 「时间线 ↗」不能跳时的原因；给了就禁用，没有 onOpenTimeline 时默认「这次审批没有记到对话轮次」 */
-  timelineReason?: string;
   /** 「会话 ↗」不能跳时的原因；给了就禁用，没有 onOpenSession 时默认「没有会话关联」 */
   sessionReason?: string;
   /** 决定；派活卡附带选中的模式；主窗口的工具卡拒绝时可附一句理由 */
@@ -52,13 +44,8 @@ export const CONFIRM_MS = 3500;
 /** 「（n 秒）」 after 确认批准: whole seconds left of CONFIRM_MS since it mounted; hidden from the button's name. */
 function ConfirmLeft() {
   const { t } = useTranslation(['features', 'common']);
-  const [end] = useState(() => Date.now() + CONFIRM_MS);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, []);
-  return <span aria-hidden="true">{t('approval.confirmLeft', { seconds: Math.max(1, Math.ceil((end - now) / 1000)) })}</span>;
+  const left = useCountdown(CONFIRM_MS / 1000);
+  return <span aria-hidden="true">{t('approval.confirmLeft', { seconds: Math.max(1, Math.ceil(left ?? 0)) })}</span>;
 }
 
 /** 批准 on every approval surface: a dangerous one first turns into 确认批准（n 秒）, and only a second press within CONFIRM_MS decides. */
@@ -90,10 +77,30 @@ export function TimeLeft({ secondsLeft }: { secondsLeft: number | null }) {
   );
 }
 
-export function ApprovalCard({ approval: given, view, onExtra, position, previewOpen, outcome = null, timelineReason, sessionReason, onDecide, onOpenSession, onOpenTimeline, busy = false }: ApprovalCardProps) {
+export function ApprovalCard({ approval: given, view, position, sessionReason, onDecide, onOpenSession, onOpenTimeline, busy = false }: ApprovalCardProps) {
   const { t } = useTranslation(['features', 'common']);
-  const approval: Fields = given ?? fieldsOf(view!);
-  const left = useCountdown(approval.seconds_left, outcome == null);
+  const approval: Fields = given ?? {
+    id: view!.id,
+    title: view!.title,
+    tool: view!.tool,
+    source: view!.origin,
+    cmd: view!.cmd ?? undefined,
+    content_preview: view!.diff ?? undefined,
+    summary_truncated: view!.truncated,
+    orig_len: view!.origLen ?? undefined,
+    cwd: view!.cwd,
+    dangerous: view!.dangerous,
+    danger_rule: view!.dangerRule ?? undefined,
+    dispatch: view!.dispatch,
+    scope_ok: view!.allowSession,
+    session_scope: view!.sessionScope,
+    since: view!.since,
+    agent: '',
+    display_session: null,
+    window_s: view!.windowS,
+    seconds_left: view!.secondsLeft,
+  };
+  const left = useCountdown(approval.seconds_left);
   const [scope, setScope] = useState(false);
   const [hint, setHint] = useState(false);
   const [open, setOpen] = useState(false);
@@ -104,13 +111,12 @@ export function ApprovalCard({ approval: given, view, onExtra, position, preview
   const danger = approval.dangerous;
   // The command box shows the command the title repeats: the tool name takes the title's place and leaves the meta line.
   const boxed = !!approval.cmd;
-  const expired = outcome == null && left != null && left <= 0;
-  const shown: ApprovalOutcome | null = outcome ?? (expired ? { kind: 'expired', at: approval.since + (approval.window_s ?? 0) * 1000 } : null);
+  const expired = left != null && left <= 0;
+  const shown: ApprovalOutcome | null = expired ? { kind: 'expired', at: approval.since + (approval.window_s ?? 0) * 1000 } : null;
   const live = shown == null;
-  const agent = AGENT_NAME[approval.agent] ?? (approval.agent || t('approval.session'));
   const sourceTip = [approval.source, approval.display_session].filter(Boolean).join(' │ ');
   const decide = (session: boolean) => {
-    if (!busy) onDecide?.(!danger && approval.scope_ok && session ? 'allow_session' : 'allow', dispatch ? mode : undefined);
+    onDecide?.(!danger && approval.scope_ok && session ? 'allow_session' : 'allow', dispatch ? mode : undefined);
   };
   const approve = useApprove(danger, () => decide(scope));
   const allow = () => {
@@ -124,7 +130,7 @@ export function ApprovalCard({ approval: given, view, onExtra, position, preview
   };
   const grants = !danger && approval.scope_ok ? scopeLine(approval.session_scope) : null;
   const covers = live && grants && <p className={styles.meta}>{grants}</p>;
-  const timelineOff = !onOpenTimeline || !!timelineReason;
+  const timelineOff = !onOpenTimeline;
   const sessionOff = !onOpenSession || !!sessionReason;
 
   // Esc denies from anywhere in the card; ⏎ approves only when the card itself has focus; DecisionBar guards its own buttons.
@@ -152,7 +158,7 @@ export function ApprovalCard({ approval: given, view, onExtra, position, preview
       <Btn variant="link" disabled={sessionOff} disabledReason={sessionReason ?? t('approval.noSession')} tip={t('approval.openSessionTip')} onClick={onOpenSession}>
         {t('approval.sessionLink')}
       </Btn>
-      <Btn variant="link" disabled={timelineOff} disabledReason={timelineReason ?? t('approval.noTurn')} tip={t('approval.openTurnTip')} onClick={onOpenTimeline}>
+      <Btn variant="link" disabled={timelineOff} disabledReason={t('approval.noTurn')} tip={t('approval.openTurnTip')} onClick={onOpenTimeline}>
         {t('approval.timelineLink')}
       </Btn>
     </p>
@@ -200,19 +206,19 @@ export function ApprovalCard({ approval: given, view, onExtra, position, preview
   const body = (
     <>
       {approval.cmd && <CmdBlock cmd={approval.cmd} truncated={approval.summary_truncated} origLen={approval.orig_len} />}
-      {approval.content_preview && <DiffPreview preview={approval.content_preview} defaultOpen={previewOpen} />}
+      {approval.content_preview && <DiffPreview preview={approval.content_preview} />}
       {dispatchMeta}
     </>
   );
   const preview = view?.previewText && <pre className={styles.preview}>{view.previewText}</pre>;
-  const more: MenuItem[] = (view?.extra ?? []).map((x) => ({ kind: 'item', label: x.label, onSelect: () => onExtra?.(x.action) }));
+  const note = view ? view.expiredNote : expiredNote(approvalOrigin(approval), agentName(approval.agent));
   // Without links the timeout says what happened to the call, with no 去终端.
   const receipt =
     shown &&
-    (view && !view.links && shown.kind === 'expired' ? (
-      <DecisionReceipt outcome={shown} origin="own" note={view.expiredNote} />
+    (view && !view.links ? (
+      <DecisionReceipt outcome={shown} origin="own" note={note} />
     ) : (
-      <DecisionReceipt outcome={shown} agent={agent} origin={approvalOrigin(approval)} onGoTerminal={onOpenSession} />
+      <DecisionReceipt outcome={shown} origin={approvalOrigin(approval)} note={note} onGoTerminal={onOpenSession} />
     ));
   const title = (
     <>
@@ -295,7 +301,6 @@ export function ApprovalCard({ approval: given, view, onExtra, position, preview
             primary={{ label: approve.name, tail: approve.tail, kbd: '⏎', loading: busy, onClick: allow }}
             // 本对话都允许 is the scope box above, ticked before 批准.
             secondary={[...(details ? [{ label: t('common:actions.details'), expanded: open, controls: detailsId, onClick: () => setOpen(!open) }] : []), { label: t('common:actions.deny'), kbd: 'esc', disabled: busy, onClick: deny }]}
-            more={more}
             onEscape={deny}
             hint={hint}
           />

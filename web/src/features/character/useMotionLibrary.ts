@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getBridge, type ImportedMotionEntry, type MotionEditFailure, type MotionRemoveResult, type MotionRenameResult } from '../../bridge';
 import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
-import { motionImportReason } from './labels';
+import { hostText, motionImportReason } from './labels';
 
 export interface MotionLibrary {
   /** The character it lists and edits. */
@@ -29,8 +29,6 @@ class ListFailure extends Error {
     this.failure = failure;
   }
 }
-
-const hostText = (e: unknown) => i18next.t((e as { code?: string } | null)?.code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse');
 
 /** `character.listImportedMotions` of `character` with rename and remove; `onChanged` runs once the avatar is back with the change. */
 export function useMotionLibrary({ character, onChanged }: { character: string; onChanged: () => void }): MotionLibrary {

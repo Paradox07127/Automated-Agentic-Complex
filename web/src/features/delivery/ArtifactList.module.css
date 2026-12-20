@@ -50,17 +50,13 @@
 }
 
 .table tbody tr {
-  height: var(--ef-h-md);
+  height: var(--ef-h-sm);
   border-top: var(--ef-lw-hair) solid var(--ef-line-subtle);
   cursor: pointer;
 }
 
 .table tbody tr:last-child {
   border-bottom: var(--ef-lw-hair) solid var(--ef-line-subtle);
-}
-
-.root[data-layout='rows'] .table tbody tr {
-  height: var(--ef-h-sm);
 }
 
 .table tbody tr:hover {

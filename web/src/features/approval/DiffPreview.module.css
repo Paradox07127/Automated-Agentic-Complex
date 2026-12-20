@@ -22,18 +22,10 @@
   color: var(--ef-danger-text);
 }
 
-.root[data-bare] {
-  margin: 0;
-}
-
 .box {
   margin: var(--ef-sp-8) 0 0;
   border: var(--ef-lw-hair) solid var(--ef-line-subtle);
   background: var(--ef-base);
-}
-
-.root[data-bare] .box {
-  margin: 0;
 }
 
 .diff {
