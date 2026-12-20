@@ -417,8 +417,13 @@ enum WindowTree {
                                   maxLines: C12Ops.Limits.axWindowTreeMaxLines, maxScalars: C12Ops.Limits.axWindowTreeMaxScalars,
                                   text: TreeText(), cancelled: cancelled)
         if walked.skipped && walked.tree.lines.isEmpty { return AX.timeout(AX.text) }
-        return .success(answer(lines: walked.tree.lines, truncated: walked.tree.truncated || walked.skipped, secure: walked.secure,
+        return .success(answer(lines: walked.tree.lines, truncated: truncated(walked.tree, skipped: walked.skipped), secure: walked.secure,
                                window: "\(pid):\(CFHash(window))", previous: params["previous"] as? String))
+    }
+
+    /// A walk is truncated when it was cut, a subtree timed out (`skipped`) or of a value only the text on screen was read.
+    static func truncated<Node>(_ tree: TreeWalk<Node>, skipped: Bool) -> Bool {
+        tree.truncated || skipped || tree.nodes.contains { $0.node.partial }
     }
 
     /// A node's value is longer than a line of `text` shows.
@@ -455,7 +460,7 @@ enum WindowTree {
                 }
             }
             if let text = valueText(read(kAXValueAttribute)) { return (text, false) }
-            return (read(kAXVisibleTextAttribute) as? String, true)
+            return (value(role: role, values: .visible, read: read, ranged: ranged).text, true)
         case .visible, .whole: return (valueText(read(kAXValueAttribute)), false)
         }
     }

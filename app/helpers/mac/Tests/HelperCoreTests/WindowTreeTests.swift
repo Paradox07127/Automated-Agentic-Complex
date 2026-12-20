@@ -64,6 +64,16 @@ final class WindowTreeTests: XCTestCase {
         XCTAssertEqual(value("AXTextArea", .whole), "the whole document")
     }
 
+    func testATreeWithATextAreaReadOnlyOnScreenIsTruncated() {
+        var partial = TreeNode(role: "AXTextArea", value: "on screen")
+        partial.partial = true
+        let whole = walk(window([FakeNode(TreeNode(role: "AXTextArea", value: "all"))]))
+        XCTAssertFalse(WindowTree.truncated(whole, skipped: false))
+        let walked = walk(window([FakeNode(partial)]))
+        XCTAssertFalse(walked.truncated)
+        XCTAssertTrue(WindowTree.truncated(walked, skipped: false), "the text area's text off screen was not read")
+    }
+
     func testPasswordControlsAreLeftOutWithWhatIsUnderThem() {
         let walked = walk(window([FakeNode(TreeNode(role: "AXTextField", subrole: "AXSecureTextField", value: "hunter2"),
                                            [FakeNode(TreeNode(role: "AXStaticText", value: "hunter2"))]),
