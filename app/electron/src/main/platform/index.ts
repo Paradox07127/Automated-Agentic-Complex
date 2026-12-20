@@ -482,6 +482,12 @@ export function overlayOptions(platform: ShellPlatform = shellPlatform()): Brows
   };
 }
 
+/** 正在准备角色资源's window: on Windows a tool window (`WS_EX_TOOLWINDOW`), out of the taskbar and Alt+Tab like the overlays,
+ *  as the app lives in the tray; on macOS unchanged. */
+export function preparingWindowOptions(platform: ShellPlatform = shellPlatform()): BrowserWindowConstructorOptions {
+  return platform === 'windows' ? { type: 'toolbar', skipTaskbar: true } : {};
+}
+
 /** A page window's frame (the main window, the guide): on macOS the page draws up to the top edge and its top bar holds
  *  the traffic lights; Windows keeps the system frame. */
 export function pageWindowOptions(platform: ShellPlatform = shellPlatform()): BrowserWindowConstructorOptions {

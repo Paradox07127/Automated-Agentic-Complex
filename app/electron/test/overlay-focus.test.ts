@@ -6,7 +6,7 @@ import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron';
 import { DesktopPanel } from '../src/main/desktop/panel.ts';
-import { makeOverlay, OVERLAY_LEVELS, overlayOptions, releaseKeyWindow, watchForeground } from '../src/main/platform/index.ts';
+import { makeOverlay, OVERLAY_LEVELS, overlayOptions, preparingWindowOptions, releaseKeyWindow, watchForeground } from '../src/main/platform/index.ts';
 
 test('overlay levels: 调整大小 and 调整镜头 over her hover buttons and the bubble, the command layer and the console over every other overlay', () => {
   const L = OVERLAY_LEVELS;
@@ -65,6 +65,13 @@ test('overlay: on Windows a panel window is made unfocusable and a tool window, 
   const mac = overlayOptions('mac');
   assert.equal(mac.type, 'panel');
   assert.equal(mac.focusable, undefined);
+});
+
+test('preparing window: on Windows a tool window out of the taskbar and Alt+Tab; on the Mac a plain window', () => {
+  const windows = preparingWindowOptions('windows');
+  assert.equal(windows.type, 'toolbar');
+  assert.equal(windows.skipTaskbar, true);
+  assert.deepEqual(preparingWindowOptions('mac'), {});
 });
 
 /** A window made with `options`, recording its focusable state and the calls that show or focus it. */
