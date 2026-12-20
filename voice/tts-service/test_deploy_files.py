@@ -25,9 +25,9 @@ class DeployFilesTest(unittest.TestCase):
             (voice/'zh').mkdir(parents=True)
             (voice/'zh/s1.ckpt').write_bytes(b'gpt')
             (voice/'zh/s2.pth').write_bytes(b'sovits')
-            files={'s1':{'file':'zh/s1.ckpt','sha256':'a'},'s2':{'file':'zh/s2.pth','sha256':'b'}}
-            reference={'id':'r','file':'zh/r.wav','sha256':'c','text':'参考'}
-            (voice/'voice.json').write_text(json.dumps({'voice_id':'plain','version':'1','base':{},'languages':{'zh':{**files,'references':[reference],'default_reference_id':'r'}}}))
+            files={'s1':{'file':'zh/s1.ckpt'},'s2':{'file':'zh/s2.pth'}}
+            reference={'id':'r','file':'zh/r.wav','text':'参考'}
+            (voice/'voice.json').write_text(json.dumps({'voice_id':'plain','version':'1','base':[],'languages':{'zh':{**files,'references':[reference],'default_reference_id':'r'}}}))
             modules={name:mock.MagicMock() for name in ('torch','numpy','soundfile','TTS_infer_pack.TTS','text','segment_meta','yaml')}
             modules['TTS_infer_pack.TTS'].TTS.return_value.configs.sampling_rate=48000
             modules['yaml'].safe_dump=json.dumps

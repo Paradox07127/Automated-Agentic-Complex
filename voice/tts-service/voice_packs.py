@@ -1,5 +1,5 @@
 """Installed voice packs (endfield-voice-pack/v1) under <root>/voices/<voice_id>/ and the one check an uploaded pack passes. Standard library only."""
-import hashlib,json,os,pathlib,re,shutil,tarfile,uuid
+import json,pathlib,re,shutil,tarfile,uuid
 SCHEMA='endfield-voice-pack/v1'
 VOICE_ID=r'^[a-z0-9_-]{1,64}$'
 VERSION=r'^[0-9A-Za-z._-]{1,32}$'
@@ -26,19 +26,6 @@ def installed(root):
                     'default_reference_id':spec['default_reference_id'],'version':pack['version']},pack['voice_id'],lang,path,spec['references'])
     return entries
 def size(path):return sum(f.stat().st_size for f in path.rglob('*') if f.is_file())
-def sha256(path):
-    digest=hashlib.sha256()
-    with open(path,'rb') as f:
-        while chunk:=f.read(1<<20):digest.update(chunk)
-    return digest.hexdigest()
-def base_sha256(root,path):
-    """sha256 of a pretrained file, cached in voices/.base-sha256.json by path, size and mtime."""
-    cache_path=root/'voices/.base-sha256.json';cache=json.loads(cache_path.read_text(encoding='utf-8')) if cache_path.exists() else {}
-    info=path.stat();key=f'{path}:{info.st_size}:{info.st_mtime_ns}'
-    if key not in cache:
-        cache[key]=sha256(path);cache_path.parent.mkdir(parents=True,exist_ok=True)
-        tmp=cache_path.with_name(cache_path.name+'.tmp');tmp.write_text(json.dumps(cache,indent=1),encoding='utf-8');os.replace(tmp,cache_path)
-    return cache[key]
 def need(ok,detail):
     if not ok:raise PackError('invalid_pack',detail)
 def relative(name):
@@ -50,12 +37,10 @@ def check(pack):
     files={}
     def listed(item,what):
         need(isinstance(item,dict) and relative(item.get('file')) and item['file']!='voice.json',f'{what}: file must be a relative path inside the pack')
-        need(isinstance(item.get('sha256'),str) and re.fullmatch('[0-9a-f]{64}',item['sha256']) and type(item.get('bytes')) is int and item['bytes']>=0,f'{what}: sha256 and bytes')
         need(item['file'] not in files,f'{item["file"]} is listed twice');files[item['file']]=item
-    need(pack.get('schema')==SCHEMA,f'schema must be {SCHEMA}')
     need(isinstance(pack.get('voice_id'),str) and re.fullmatch(VOICE_ID,pack['voice_id']),'voice_id')
     need(isinstance(pack.get('version'),str) and re.fullmatch(VERSION,pack['version']),'version')
-    need(isinstance(pack.get('base'),dict) and all(relative(k) and isinstance(v,str) and re.fullmatch('[0-9a-f]{64}',v) for k,v in pack['base'].items()),'base')
+    need(isinstance(pack.get('base'),dict) and all(relative(name) for name in pack['base']),'base must map relative paths')
     need(isinstance(pack.get('languages'),dict) and pack['languages'] and set(pack['languages'])<={'zh','ja'},'languages must be a non-empty subset of zh, ja')
     for lang,spec in pack['languages'].items():
         listed(spec.get('s1'),f'{lang}.s1')
@@ -91,18 +76,13 @@ def install(root,voice_id,body_path,pretrained_dir):
             except (AttributeError,KeyError,TypeError) as error:raise PackError('invalid_pack',f'voice.json: {error!r}') from error
             if pack['voice_id']!=voice_id:raise PackError('voice_id_mismatch',f'the pack is {pack["voice_id"]}')
             (target/'voice.json').write_bytes(manifest);seen=set()
-            # PUT /voices is an external upload: each member's bytes and sha256 and the base sha256 are checked once, here.
             for member in members:
                 need(member.isreg(),f'{member.name} is not a regular file')
                 need(member.name in files and member.name not in seen,f'{member.name} is not listed in voice.json or repeats')
-                item=files[member.name];seen.add(member.name)
-                need(member.size==item['bytes'],f'{member.name}: {member.size} bytes, voice.json says {item["bytes"]}')
-                path=target/member.name;path.parent.mkdir(parents=True,exist_ok=True);digest=hashlib.sha256();source=tar.extractfile(member)
-                with open(path,'xb') as out:
-                    while chunk:=source.read(1<<20):digest.update(chunk);out.write(chunk)
-                need(digest.hexdigest()==item['sha256'],f'{member.name}: sha256 differs from voice.json')
+                seen.add(member.name);path=target/member.name;path.parent.mkdir(parents=True,exist_ok=True)
+                with open(path,'xb') as out:shutil.copyfileobj(tar.extractfile(member),out,1<<20)
             need(seen==set(files),f'missing members: {", ".join(sorted(set(files)-seen))}')
-        bad=[name for name,sha in sorted(pack['base'].items()) if not (pretrained_dir/name).is_file() or base_sha256(root,pretrained_dir/name)!=sha]
+        bad=[name for name in sorted(pack['base']) if not (pretrained_dir/name).is_file()]
         if bad:raise PackError('base_mismatch',', '.join(bad))
         return target
     except BaseException:

@@ -6,20 +6,20 @@ SCHEMA_V2='endfield-speech-timeline-v2'
 CLAUSE_FIELDS=('utterance_id','clause_id','clause_index','spoken_text_revision','voice_profile_id','interrupt_policy','turn_generation')
 
 def clause_fields(body):
-    """body: request fields. Returns the seven clause fields when utterance_id is given, None when none of them is; ValueError otherwise."""
+    """body: request fields, their types already checked by serve_tts.SpeechRequest. Returns the seven clause fields when utterance_id is given, None when none of them is; ValueError otherwise."""
     given={k:body.get(k) for k in CLAUSE_FIELDS}
     if all(v is None for v in given.values()):return None
     for name in ('utterance_id','clause_id','voice_profile_id'):
         value=given[name]
-        if not isinstance(value,str) or not 1<=len(value.encode('utf-8'))<=64:raise ValueError(f'{name} must be a string of 1-64 UTF-8 bytes')
+        if value is None or not 1<=len(value.encode('utf-8'))<=64:raise ValueError(f'{name} must be a string of 1-64 UTF-8 bytes')
     for name,low in (('clause_index',0),('spoken_text_revision',1),('turn_generation',0)):
         value=given[name]
-        if type(value) is not int or value<low:raise ValueError(f'{name} must be an integer >= {low}')
+        if value is None or value<low:raise ValueError(f'{name} must be an integer >= {low}')
     if given['interrupt_policy'] not in ('immediate','clause_end'):raise ValueError('interrupt_policy must be "immediate" or "clause_end"')
     # trace_id is optional: agentd rewrites it in begin either way.
     trace=body.get('trace_id')
     if trace is not None:
-        if not isinstance(trace,str) or not 1<=len(trace.encode('utf-8'))<=64:raise ValueError('trace_id must be a string of 1-64 UTF-8 bytes')
+        if not 1<=len(trace.encode('utf-8'))<=64:raise ValueError('trace_id must be a string of 1-64 UTF-8 bytes')
         given['trace_id']=trace
     return given
 
@@ -38,13 +38,13 @@ def bind_accel_hook(engine,hook):
     _accel.bound=None if engine is None else (engine,hook)
 def wrap_infer_batch(cls):
     """Wraps cls.infer_batch once; the wrapper ensures the hook bound in the calling thread, then calls the original."""
-    if getattr(cls.infer_batch,'endfield_wrapped',False):return
+    if getattr(cls.infer_batch,'aac_wrapped',False):return
     original=cls.infer_batch
     def infer_batch(accel,*args,**kwargs):
         bound=getattr(_accel,'bound',None)
         if bound is not None and bound[0].t2s_accel is accel:bound[1].ensure()
         return original(accel,*args,**kwargs)
-    infer_batch.endfield_wrapped=True;cls.infer_batch=infer_batch
+    infer_batch.aac_wrapped=True;cls.infer_batch=infer_batch
 
 class SegmentRecorder:
     """Wraps one TTS engine instance; one entry in `ready` per fragment the vocoder will emit, in order."""

@@ -53,16 +53,19 @@ def msvc_env():
     return env
 
 
-def run(argv, env, **kwargs):
+def resolve(argv, env):
     # CreateProcess looks a bare program name up on this process's PATH, not on env's.
-    argv = [shutil.which(argv[0], path=env['PATH']) or argv[0], *map(str, argv[1:])]
-    return subprocess.run(argv, env=env, check=True, **kwargs)
+    return [shutil.which(argv[0], path=env['PATH']) or argv[0], *map(str, argv[1:])]
+
+
+def run(argv, env, **kwargs):
+    return subprocess.run(resolve(argv, env), env=env, check=True, **kwargs)
 
 
 def logged(argv, env, log):
     """run with its output in log; exits with the log's end printed when it fails."""
     with log.open('w', encoding='utf-8') as out:
-        argv = [shutil.which(argv[0], path=env['PATH']) or argv[0], *map(str, argv[1:])]
+        argv = resolve(argv, env)
         failed = subprocess.run(argv, env=env, stdout=out, stderr=subprocess.STDOUT).returncode
     if failed:
         print(*log.read_text(encoding='utf-8', errors='replace').splitlines()[-40:], sep='\n')

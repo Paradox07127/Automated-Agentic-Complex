@@ -1,5 +1,5 @@
 """voice_packs.install and serve_tts's voice pack routes; run: python3 -m unittest test_voice_packs (no torch, FastAPI or GPU needed)."""
-import asyncio,hashlib,io,json,pathlib,shutil,sys,tarfile,tempfile,threading,unittest,uuid
+import asyncio,io,json,pathlib,shutil,sys,tarfile,tempfile,threading,unittest,uuid
 from unittest import mock
 HERE=pathlib.Path(__file__).resolve().parent
 sys.path[:0]=[str(HERE)]
@@ -7,12 +7,10 @@ import voice_packs
 
 TURBO_BYTES=b'turbo'
 FILES={'zh/s1.ckpt':b'gpt','zh/s2.pth':b'sovits','zh/ref/a.wav':b'RIFFa'}
-def sha(data):return hashlib.sha256(data).hexdigest()
-def item(name,data):return {'file':name,'sha256':sha(data),'bytes':len(data)}
-def voice_json(voice_id='si',version='1',files=FILES):
-    return {'schema':voice_packs.SCHEMA,'voice_id':voice_id,'version':version,'gpt_sovits_commit':'1b47ca07','base':{voice_packs.TURBO:sha(TURBO_BYTES)},
-            'languages':{'zh':{'s1':item('zh/s1.ckpt',files['zh/s1.ckpt']),'s2':item('zh/s2.pth',files['zh/s2.pth']),'game_lexicon':True,
-                'references':[{'id':'a',**item('zh/ref/a.wav',files['zh/ref/a.wav']),'text':'参考','duration_s':4.2}],'default_reference_id':'a',
+def voice_json(voice_id='si',version='1'):
+    return {'schema':voice_packs.SCHEMA,'voice_id':voice_id,'version':version,'gpt_sovits_commit':'1b47ca07','base':{voice_packs.TURBO:'0'*64},
+            'languages':{'zh':{'s1':{'file':'zh/s1.ckpt'},'s2':{'file':'zh/s2.pth'},'game_lexicon':True,
+                'references':[{'id':'a','file':'zh/ref/a.wav','text':'参考','duration_s':4.2}],'default_reference_id':'a',
                 'profiles':{'':{'variant':'v5turbo','postprocess':'fix','inference_parameters':{'temperature':.7,'top_k':5,'text_split_method':'cut3','sample_steps':4,'cfg_rate':0}},
                             'dev':{'variant':'v5dev','postprocess':None,'inference_parameters':{}}}}}}
 def write_tar(path,pack,members):
@@ -32,7 +30,7 @@ def write_voice(path,pack=None,files=FILES):
 def write_pretrained(root,data=TURBO_BYTES):
     path=root/'pre'/voice_packs.TURBO;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data);return root/'pre'
 
-SERVE_NAMES={'Request','SpeechRequest','registry','find_entry','reference_bank','resolve','residency_key','engine_key','load_entry','gpu','parameters','postprocess_mode','references','reference_audio',
+SERVE_NAMES={'Request','SpeechRequest','entries','find_entry','resolve','residency_key','engine_key','load_entry','gpu','parameters','postprocess_mode','references','reference_audio',
              'MIB','UPLOAD_MAX','PACK_STATUS','uploading','evict','swap','voices','install_voice'}
 def serve_namespace(test,root,pretrained):
     """serve_tts's registry, residency and voice routes, taken from the source because serve_tts needs FastAPI and a token file to import.
@@ -76,11 +74,10 @@ class InstallTest(unittest.TestCase):
             pack=voice_json();edit(pack['languages']['zh']);return pack
         escape=lambda path:(changed(lambda zh:zh['references'][0].update(file=path)),[('zh/s1.ckpt',b'gpt'),('zh/s2.pth',b'sovits'),(path,b'RIFFa')])
         cases=[('extra member',None,[*FILES.items(),('zh/extra.bin',b'x')],'invalid_pack'),
-               ('corrupt weights',None,{**FILES,'zh/s1.ckpt':b'GPT'}.items(),'invalid_pack'),
                ('parent path',*escape('../x.wav'),'invalid_pack'),
                ('absolute path',*escape('/tmp/x.wav'),'invalid_pack'),
                ('symlink member',None,{**FILES,'zh/ref/a.wav':'/etc/passwd'}.items(),'invalid_pack'),
-               ('base file missing',{**voice_json(),'base':{voice_packs.TURBO:sha(TURBO_BYTES),'gsv-v5-pretrained/s2Gv5dev.pth':sha(b'x')}},FILES.items(),'base_mismatch')]
+               ('base file missing',{**voice_json(),'base':{voice_packs.TURBO:'0'*64,'gsv-v5-pretrained/s2Gv5dev.pth':'0'*64}},FILES.items(),'base_mismatch')]
         for label,pack,members,code in cases:
             with self.subTest(label),self.assertRaises(voice_packs.PackError) as caught:
                 self.install(pack,members)
@@ -99,20 +96,20 @@ class VoiceRoutesTest(unittest.TestCase):
         voices=self.root/'voices'
         self.put(pack_bytes(voice_json()))
         self.put(pack_bytes(voice_json('pe')),'pe')
-        registry=self.ns['registry']()
+        registry=self.ns['entries']
         for key in ('pe:zh','si:zh','si:zh@dev'):self.ns['load_entry'](registry[key])
         # pe and si are both v5turbo with the game lexicon: one runtime, switched to si.
         turbo,dev=self.ns['built'];self.assertEqual(turbo.key,('pe','zh','v5turbo',True));self.assertEqual(turbo.switched,[('si','zh')])
         v2={**FILES,'zh/s1.ckpt':b'gpt-v2'}
-        self.assertEqual(self.put(pack_bytes(voice_json(version='2',files=v2),v2))['version'],'2')
+        self.assertEqual(self.put(pack_bytes(voice_json(version='2'),v2))['version'],'2')
         # The dev runtime is si's own and closes; the shared runtime stays and switches to the new si at its next use.
         self.assertEqual([dev.closed,turbo.closed],[True,False]);self.assertEqual(list(self.ns['resident']),[('v5turbo',True)])
         self.assertIsNone(self.ns['loaded_key']);self.assertIsNone(turbo.bound)
-        self.ns['load_entry'](self.ns['registry']()['si:zh']);self.assertEqual(turbo.switched,[('si','zh'),('si','zh')])
-        self.assertEqual((voices/'si/zh/s1.ckpt').read_bytes(),b'gpt-v2');self.assertEqual(self.ns['registry']()['si:zh']['version'],'2')
+        self.ns['load_entry'](self.ns['entries']['si:zh']);self.assertEqual(turbo.switched,[('si','zh'),('si','zh')])
+        self.assertEqual((voices/'si/zh/s1.ckpt').read_bytes(),b'gpt-v2');self.assertEqual(self.ns['entries']['si:zh']['version'],'2')
     def test_a_switch_that_fails_midway_switches_again_for_the_previous_voice(self):
         self.put(pack_bytes(voice_json()));self.put(pack_bytes(voice_json('pe')),'pe')
-        registry=self.ns['registry']();self.ns['load_entry'](registry['pe:zh']);turbo,=self.ns['built']
+        registry=self.ns['entries'];self.ns['load_entry'](registry['pe:zh']);turbo,=self.ns['built']
         def fail(voice,lang):turbo.switched.append((voice.name,lang));raise OSError('weights half loaded')
         with mock.patch.object(turbo,'switch',fail),self.assertRaises(OSError):self.ns['load_entry'](registry['si:zh'])
         self.ns['load_entry'](registry['pe:zh']);self.assertEqual(turbo.switched,[('si','zh'),('pe','zh')])

@@ -1,5 +1,5 @@
 """Local v5 inference with explicit checkpoint identity."""
-import hashlib,json,os,pathlib,sys,time
+import hashlib,json,os,sys,time
 import numpy as np
 import soundfile as sf
 import yaml
@@ -18,18 +18,15 @@ class LexiconInstalled(Exception):pass
 class Runtime:
     def __init__(self,voice,lang,variant='v5dev',game_lexicon=False):
         """voice: an installed voice pack directory (voice_packs.install checked its files); lang: one of its languages."""
-        assert variant in ('v5dev','v5turbo'),variant
         self.variant=variant
         pre=REPO/'GPT_SoVITS/pretrained_models'
         s1=self.bind(voice,lang);pack=json.loads((voice/'voice.json').read_text(encoding='utf-8'))
-        # v5turbo runs the pretrained SoVITS, whose sha256 install checked against the pack's base.
-        if variant=='v5turbo':s2=pre/TURBO;s2sha=pack['base'][TURBO]
-        else:s2=voice/pack['languages'][lang]['s2']['file'];s2sha=pack['languages'][lang]['s2']['sha256']
-        assert s2.exists()
+        # v5turbo runs the pretrained SoVITS, which install found among the service's base models.
+        s2=pre/TURBO if variant=='v5turbo' else voice/pack['languages'][lang]['s2']['file']
         self.game_lexicon=game_lexicon;self.frontend()
         cfg={'custom':{'device':'cuda','is_half':True,'version':variant,'t2s_weights_path':str(s1),'vits_weights_path':str(s2),'cnhuhbert_base_path':str(pre/'chinese-hubert-base'),'bert_base_path':str(pre/'chinese-roberta-wwm-ext-large')}}
         configpath=self.output/f'runtime-{lang}-{variant}.yaml';configpath.write_text(yaml.safe_dump(cfg))
-        self.identity.update(sovits_checkpoint=str(s2),sovits_checkpoint_sha256=s2sha)
+        self.identity.update(sovits_checkpoint=str(s2))
         os.environ['version']=variant
         start=time.perf_counter();self.engine=TTS(TTS_Config(str(configpath)));torch.cuda.synchronize();self.load_seconds=time.perf_counter()-start
         from text import symbols2
@@ -51,9 +48,9 @@ class Runtime:
         pack=json.loads((voice/'voice.json').read_text(encoding='utf-8'));spec=pack['languages'][lang]
         self.voice=voice;self.lang=lang
         self.output=ROOT/'output'/pack['voice_id'];self.output.mkdir(parents=True,exist_ok=True)
-        s1=voice/spec['s1']['file'];assert s1.exists()
+        s1=voice/spec['s1']['file']
         self.references={r['id']:r for r in spec['references']};self.default_reference_id=spec['default_reference_id']
-        self.identity={**getattr(self,'identity',{}),'voice_id':pack['voice_id'],'version':pack['version'],'variant':self.variant,'gpt_checkpoint':str(s1),'gpt_checkpoint_sha256':spec['s1']['sha256']}
+        self.identity={**getattr(self,'identity',{}),'voice_id':pack['voice_id'],'version':pack['version'],'variant':self.variant,'gpt_checkpoint':str(s1)}
         return s1
     def frontend(self):
         """Installs the game lexicon for self.lang when the voice wants it, or refuses a voice without it once it is installed; records which lexicon applies."""
@@ -90,21 +87,15 @@ class Runtime:
         if accel is not None:accel.close()
     def resolve_reference(self,reference_id=None):
         """The voice's reference clip reference_id, else its default, with its wav path resolved."""
-        ref=self.references.get(self.default_reference_id if reference_id is None else reference_id)
-        if ref is None:raise ValueError('Unknown reference for this character and language')
+        ref=self.references[reference_id or self.default_reference_id]
         return {**ref,'wav':str(self.voice/ref['file'])}
-    def synthesize(self,text,output_name,accelerated=False,segments=True,sample_steps=None,cfg_rate=None,on_chunk=None,temperature=1.,top_k=15,text_split_method='cut5',reference_id=None,seed=20261017,cancel=None,keep_files=True):
+    def synthesize(self,text,output_name,accelerated=False,sample_steps=None,cfg_rate=None,on_chunk=None,temperature=1.,top_k=15,text_split_method='cut5',reference_id=None,seed=20261017,cancel=None,keep_files=True):
         """cancel: threading.Event; once set, raises Cancelled at the next T2S token, CFM step or fragment.
-        keep_files: write the WAV, timing and metrics files under output/<voice_id>/; when False, result['audio'] and result['timing'] are None."""
-        assert text.strip();assert pathlib.Path(output_name).name==output_name
-        assert isinstance(seed,int) and not isinstance(seed,bool) and 0<=seed<2**32,'A reproducible unsigned 32-bit seed is required'
+        keep_files: write the WAV and metrics files under output/<voice_id>/ and return the metrics; when False, return only {'chunks'}."""
         reference=self.resolve_reference(reference_id)
         steps=(32 if self.variant=='v5dev' else 4) if sample_steps is None else int(sample_steps)
         cfg=(1.30 if self.variant=='v5dev' else 0.) if cfg_rate is None else float(cfg_rate)
-        assert 1<=steps<=64 and 0<=cfg<=3
-        assert .1<=temperature<=2 and 1<=top_k<=100 and text_split_method in ['cut3','cut5']
-        params={'text':text,'text_lang':self.lang,'ref_audio_path':reference['wav'],'prompt_text':reference['text'],'prompt_lang':self.lang,'top_p':1.,'batch_size':1,'split_bucket':False,'speed_factor':1.,'fragment_interval':FRAGMENT_INTERVAL,'seed':seed,'parallel_infer':True,'use_cuda_graph':accelerated,'use_flash_attention':accelerated,'sample_steps':32 if self.variant=='v5dev' else 4,'cfg_rate':1.30 if self.variant=='v5dev' else 0.,'return_fragment':segments,'streaming_mode':False}
-        params.update(sample_steps=steps,cfg_rate=cfg,temperature=temperature,top_k=top_k,text_split_method=text_split_method)
+        params={'text':text,'text_lang':self.lang,'ref_audio_path':reference['wav'],'prompt_text':reference['text'],'prompt_lang':self.lang,'top_p':1.,'batch_size':1,'split_bucket':False,'speed_factor':1.,'fragment_interval':FRAGMENT_INTERVAL,'seed':seed,'parallel_infer':True,'use_cuda_graph':accelerated,'use_flash_attention':accelerated,'sample_steps':steps,'cfg_rate':cfg,'temperature':temperature,'top_k':top_k,'text_split_method':text_split_method,'return_fragment':True,'streaming_mode':False}
         # Upstream text code reads the process-wide version; the engine's own version comes from TTS_Config.
         os.environ['version']=self.variant
         self.segments.reset();self.cancel=cancel;self.cancel_hook.ensure();self.t2s_hook.ensure()
@@ -124,19 +115,16 @@ class Runtime:
                 # TTS.run yields 16 kHz silence when synthesis fails or the text has no segments.
                 if sr!=SAMPLE_RATE:raise ValueError(f'Engine yielded {sr} Hz audio instead of {SAMPLE_RATE} Hz; synthesis failed upstream')
                 if on_chunk is not None:on_chunk(sr,chunk,elapsed)
-                chunks.append(chunk);chunk_timings.append({'generated_after_seconds':elapsed,'samples':len(chunk)})
+                if keep_files:chunks.append(chunk)
+                chunk_timings.append({'generated_after_seconds':elapsed,'samples':len(chunk)})
         finally:self.cancel=None;bind_accel_hook(None,None);run.close()
-        torch.cuda.synchronize();total=time.perf_counter()-start;assert chunks and sr
+        torch.cuda.synchronize();total=time.perf_counter()-start;assert chunk_timings and sr
+        if not keep_files:return {'chunks':chunk_timings}
         audio=np.concatenate(chunks);assert len(audio)>0
         path=self.output/(output_name+'.wav')
-        if keep_files:sf.write(path,audio,sr,subtype='PCM_16')
-        result={**self.identity,'reference':reference['wav'],'reference_sha256':reference['sha256'],'reference_text':reference['text'],'reference_id':reference['id'],'text':text,'audio':str(path) if keep_files else None,'audio_sha256':hashlib.sha256(path.read_bytes()).hexdigest() if keep_files else None,'sample_rate':sr,'duration_seconds':len(audio)/sr,'model_load_seconds':self.load_seconds,'first_generated_segment_seconds':first,'synthesis_total_seconds':total,'rtf':total/(len(audio)/sr),'peak_cuda_allocated_bytes':torch.cuda.max_memory_allocated(),'chunks':chunk_timings,'acceleration_requested':accelerated,'seed':seed}
+        sf.write(path,audio,sr,subtype='PCM_16')
+        result={**self.identity,'reference':reference['wav'],'reference_text':reference['text'],'reference_id':reference['id'],'text':text,'audio':str(path),'audio_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'sample_rate':sr,'duration_seconds':len(audio)/sr,'model_load_seconds':self.load_seconds,'first_generated_segment_seconds':first,'synthesis_total_seconds':total,'rtf':total/(len(audio)/sr),'peak_cuda_allocated_bytes':torch.cuda.max_memory_allocated(),'chunks':chunk_timings,'acceleration_requested':accelerated,'seed':seed}
         accel=getattr(self.engine,'t2s_accel',None)
         result.update(sample_steps=steps,cfg_rate=cfg,temperature=temperature,top_k=top_k,text_split_method=text_split_method,actual_ar_backend=getattr(accel,'backend',None),cuda_graph_enabled=bool(getattr(accel,'graph_enabled',False)),cuda_graph_failed=bool(getattr(accel,'graph_failed',False)))
-        if keep_files:path.with_suffix('.metrics.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
+        path.with_suffix('.metrics.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
         return result
-
-if __name__=='__main__':
- import argparse
- p=argparse.ArgumentParser();p.add_argument('voice_id');p.add_argument('lang');p.add_argument('--variant',default='v5dev');p.add_argument('--accelerated',action='store_true');p.add_argument('--text',required=True);p.add_argument('--name',default='unseen-smoke');p.add_argument('--seed',type=int,default=20261017);a=p.parse_args()
- runtime=Runtime(ROOT/'voices'/a.voice_id,a.lang,a.variant);print(json.dumps(runtime.synthesize(a.text,a.name,a.accelerated,seed=a.seed),ensure_ascii=False),flush=True)

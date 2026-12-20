@@ -108,7 +108,7 @@ class T2SCancelTest(unittest.TestCase):
         """A Runtime on FakeTTS without __init__'s model loading; the accelerated decoder's hook is the one __init__ makes."""
         runtime=object.__new__(self.tts_runtime.Runtime)
         runtime.engine=FakeTTS();runtime.variant='v5turbo';runtime.lang='zh';runtime.voice=runtime.output=pathlib.Path('voice')
-        runtime.references={'a':{'id':'a','file':'zh/ref/a.wav','sha256':'x','text':'参考'}};runtime.default_reference_id='a'
+        runtime.references={'a':{'id':'a','file':'zh/ref/a.wav','text':'参考'}};runtime.default_reference_id='a'
         runtime.identity={};runtime.load_seconds=0;runtime.cancel=None
         runtime.segments=runtime.cancel_hook=runtime.t2s_hook=mock.Mock()
         runtime.t2s_accel_hook=ModuleHook(lambda:runtime.engine.t2s_accel.decoder.ar_predict_layer,runtime.check_cancel,pre=True)

@@ -31,7 +31,7 @@ VOWEL_MAP=load_vowel_map(HERE/'phone-vowel-map.json')
 # Streams already carry the PCM; per-request WAV/timing/metrics files under output/<voice_id>/ are written only with AAC_TTS_KEEP_FILES=1 (debugging).
 KEEP_FILES=os.environ.get('AAC_TTS_KEEP_FILES')=='1'
 MFA=MfaClient([os.environ['AAC_MFA_PYTHON'],str(HERE/'mfa_worker.py')]) if os.environ.get('AAC_MFA_PYTHON') else None
-app=FastAPI(title='Endfield local character TTS',version='0.2-pilot')
+app=FastAPI(title='Agentic Complex local character TTS',version='0.2-pilot')
 app.add_middleware(TokenAuth,token=load_token(TOKEN_FILE),remote_hosts=os.environ.get('AAC_TTS_REMOTE')=='1')
 lock=threading.Lock();loaded=None;loaded_key=None
 def free_gpu_bytes():
@@ -82,15 +82,15 @@ class SpeechRequest(Request):
     interrupt_policy:str|None=None
     turn_generation:int|None=None
     trace_id:str|None=None
-def registry():return voice_packs.installed(ROOT)
+# Rebuilt by swap(), the one place that changes voices/.
+entries=voice_packs.installed(ROOT)
 def find_entry(character,language,model_profile):
-    entry=registry().get(character+':'+language+('@'+model_profile if model_profile else ''))
+    entry=entries.get(character+':'+language+('@'+model_profile if model_profile else ''))
     if not entry:raise HTTPException(409,'No installed voice pack has this character, language and profile.')
     return entry
-def reference_bank(entry):return entry.references
 def resolve(request):
     entry=find_entry(request.character,request.language,request.model_profile)
-    if request.reference_id is not None and request.reference_id not in {r['id'] for r in reference_bank(entry)}:raise HTTPException(409,'Unknown reference for this character and language.')
+    if request.reference_id is not None and request.reference_id not in {r['id'] for r in entry.references}:raise HTTPException(409,'Unknown reference for this character and language.')
     return entry
 def residency_key(entry):return (entry.voice_id,entry['version'],entry.lang,entry['variant'],entry['game_lexicon'])
 # v5turbo voices with the same game_lexicon share one runtime, which Runtime.switch points at the requested voice.
@@ -105,14 +105,12 @@ def preload():
     if not LAST_LOADED.exists():return
     key=tuple(json.loads(LAST_LOADED.read_text(encoding='utf-8')))
     # Nothing when that voice pack has been replaced or removed since.
-    entry=next((e for e in registry().values() if residency_key(e)==key),None)
+    entry=next((e for e in entries.values() if residency_key(e)==key),None)
     if entry is None:return
-    try:
-        with gpu():
-            load_entry(entry)
-            # A runtime's first synthesis costs about a second more than later ones; pay it here.
-            loaded.synthesize({'zh':'你好。','ja':'こんにちは。'}[loaded.lang],'preload-warmup',True,keep_files=False)
-    except Exception:traceback.print_exc()
+    with gpu():
+        load_entry(entry)
+        # A runtime's first synthesis costs about a second more than later ones; pay it here.
+        loaded.synthesize({'zh':'你好。','ja':'こんにちは。'}[loaded.lang],'preload-warmup',True,keep_files=False)
 def load_entry(entry):
     global loaded,loaded_key
     key=residency_key(entry)
@@ -159,13 +157,10 @@ def ndjson(worker,messages,cancelled):
                 with anyio.CancelScope(shield=True):await anyio.to_thread.run_sync(thread.join)
     return Stream(events(),media_type='application/x-ndjson',headers={'Cache-Control':'no-store','X-Accel-Buffering':'no'})
 def parameters(entry,request):
-    values={**entry.get('inference_parameters',{}),**(request.inference_overrides or {})}
-    assert set(values)<=set(['temperature','top_k','text_split_method','cfg_rate','sample_steps'])
-    return values
+    return {**entry.get('inference_parameters',{}),**(request.inference_overrides or {})}
 def postprocess_mode(entry,request):
     """'fix' or None; the request's postprocess wins over the registry entry's."""
     mode=entry.get('postprocess') if request.postprocess is None else request.postprocess
-    assert mode in ('fix','none',None)
     return None if mode=='none' else mode
 def send_fragment(cues,runtime,post,sr,chunk,elapsed):
     """TTS.run yields each text segment whole, so fix runs on the whole segment before its audio and cues are sent; tail trim only on the request's last split text."""
@@ -173,14 +168,14 @@ def send_fragment(cues,runtime,post,sr,chunk,elapsed):
     if post=='fix':chunk=postprocess.segment(chunk,sr,cues.stream.segments+1==runtime.split_texts)
     cues.fragment(chunk.astype('<i2',copy=False).tobytes(),len(chunk),meta,max(0,len(chunk)-TOKEN_HOP_SAMPLES*meta['semantic_tokens']),elapsed)
 @app.get('/health')
-def health():return {'status':'running','gpt_sovits_commit':GPT_SOVITS_COMMIT,'registry':registry(),'loaded':loaded_key,'resident_models':list(resident)}
+def health():return {'status':'running','gpt_sovits_commit':GPT_SOVITS_COMMIT,'registry':entries,'loaded':loaded_key,'resident_models':list(resident)}
 @app.get('/references')
 def references(character:str,language:str,model_profile:str|None=None):
     entry=find_entry(character,language,model_profile)
-    return {'default_reference_id':entry['default_reference_id'],'references':[{'id':r['id'],'duration_s':r['duration_s'],'text':r['text']} for r in reference_bank(entry)]}
+    return {'default_reference_id':entry['default_reference_id'],'references':[{'id':r['id'],'duration_s':r['duration_s'],'text':r['text']} for r in entry.references]}
 @app.get('/reference_audio')
 def reference_audio(character:str,language:str,id:str,model_profile:str|None=None):
-    entry=find_entry(character,language,model_profile);match=next((r for r in reference_bank(entry) if r['id']==id),None)
+    entry=find_entry(character,language,model_profile);match=next((r for r in entry.references if r['id']==id),None)
     if match is None:raise HTTPException(404,'Unknown reference for this character and language.')
     return Response((entry.dir/match['file']).read_bytes(),media_type='audio/wav')
 MIB=1<<20
@@ -202,7 +197,8 @@ def evict(voice_id):
     for model in resident.values():
         if model.bound and model.bound[0]==voice_id:model.bound=None
 def swap(voice_id,incoming):
-    with gpu():evict(voice_id);voice_packs.replace(ROOT,voice_id,incoming)
+    global entries
+    with gpu():evict(voice_id);voice_packs.replace(ROOT,voice_id,incoming);entries=voice_packs.installed(ROOT)
 @app.get('/voices')
 def voices():return {'voices':[{'voice_id':path.name,'version':pack['version'],'languages':sorted(pack['languages']),'bytes':voice_packs.size(path)} for path,pack in voice_packs.packs(ROOT)]}
 @app.put('/voices/{voice_id}')

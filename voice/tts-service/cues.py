@@ -33,7 +33,7 @@ def mrte_spans(lang,phones,attn,start_sample,parts=None):
     for part in parts or []:langs[part['start']:part['end']]=[part['lang']]*(part['end']-part['start'])
     # English phones counted as silence would let the opening silence swallow the ja phones before them.
     cols=[i for i,p in enumerate(phones) if is_phone(langs[i],p)]
-    other=[i for i in range(attn.shape[2]) if i not in set(cols)]
+    keep=set(cols);other=[i for i in range(attn.shape[2]) if i not in keep]
     probs=attn.mean(0) if head=='mean' else attn[int(head[1:])]
     phone_logp=np.log(probs[:,cols]+1e-6)
     sil_logp=np.log(probs[:,other].sum(1)+1e-6) if other else np.full(probs.shape[0],np.log(1e-6))

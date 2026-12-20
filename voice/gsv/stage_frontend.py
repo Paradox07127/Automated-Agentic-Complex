@@ -121,14 +121,14 @@ def apply_patch(files, text, name):
         files[path] = ''.join(new + old[at:]).encode('utf-8')
 
 
-def stage(out_dir, patched=True):
-    """Write the sidecar tree into out_dir (absent or empty); patched=False leaves upstream's code as it is."""
+def stage(out_dir):
+    """Write the sidecar tree into out_dir (absent or empty)."""
     lock = json.loads(LOCK.read_text(encoding='utf-8'))
     out = Path(out_dir)
     if out.exists() and any(out.iterdir()):
         raise ValueError(f'{out} is not empty')
     files = upstream_files(lock)
-    for name, want in sorted(lock['patches'].items()) if patched else ():
+    for name, want in sorted(lock['patches'].items()):
         data = (PATCHES / name).read_bytes()
         if sha256(data) != want:
             raise ValueError(f'{name}: sha256 {sha256(data)}, the lock pins {want}')

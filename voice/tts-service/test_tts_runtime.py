@@ -28,7 +28,7 @@ class TtsRuntimeLoadTest(unittest.TestCase):
     def runtime_without_load(self,engine):
         runtime=object.__new__(self.runtime.Runtime)
         runtime.engine=engine;runtime.variant='v5dev';runtime.lang='zh';runtime.voice=self.repo/'voices/si'
-        runtime.references={'a':{'id':'a','file':'zh/ref/a.wav','sha256':'x','text':'参考'}};runtime.default_reference_id='a'
+        runtime.references={'a':{'id':'a','file':'zh/ref/a.wav','text':'参考'}};runtime.default_reference_id='a'
         runtime.segments=runtime.cancel_hook=runtime.t2s_hook=runtime.t2s_accel_hook=mock.Mock()
         return runtime
 
@@ -84,8 +84,8 @@ class ServeTtsTest(unittest.TestCase):
     def setUp(self):
         import pydantic
         root=pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()));self.root=root
-        self.ns=serve_namespace(self,root,write_pretrained(root));write_voice(root/'voices/si')
-        self.registry=self.ns['registry']();self.ValidationError=pydantic.ValidationError
+        write_voice(root/'voices/si');self.ns=serve_namespace(self,root,write_pretrained(root))
+        self.registry=self.ns['entries'];self.ValidationError=pydantic.ValidationError
     def request(self,**fields):return self.ns['Request'](character='si',language='zh',text='你好',**fields)
     def test_overrides_replace_the_entry_parameters_and_bad_ones_are_rejected(self):
         entry=self.registry['si:zh']

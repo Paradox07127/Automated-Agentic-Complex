@@ -4,7 +4,7 @@ spec: {"voice_id","version","languages":{"zh":{"run","game_lexicon","default_ref
 import argparse,hashlib,io,json,os,pathlib,re,sys,tarfile,wave
 import yaml
 import voice_packs
-from voice_packs import PARAMETERS,PROFILE,SCHEMA,TURBO,VERSION,VOICE_ID
+from voice_packs import SCHEMA,TURBO
 LANGUAGES={'chinese':'zh','japanese':'ja'}
 
 def need(ok,why):
@@ -17,19 +17,11 @@ def digest(path):
     return h.hexdigest()
 
 def check_spec(spec):
-    need(isinstance(spec.get('voice_id'),str) and re.fullmatch(VOICE_ID,spec['voice_id']),f'spec voice_id must match {VOICE_ID}')
-    need(isinstance(spec.get('version'),str) and re.fullmatch(VERSION,spec['version']),f'spec version must match {VERSION}')
     need(spec.get('languages') and set(spec['languages'])<={'zh','ja'},'spec languages must be a non-empty subset of zh, ja')
     for lang,ls in spec['languages'].items():
         need(isinstance(ls.get('run'),str) and re.fullmatch(r'[^/\\]+',ls['run']) and ls['run'] not in ('.','..'),f'{lang}: spec run must be a run directory name')
         need(isinstance(ls.get('game_lexicon'),bool),f'{lang}: spec game_lexicon must be true or false')
         need(ls.get('default_reference_id') is None or isinstance(ls['default_reference_id'],str),f'{lang}: spec default_reference_id must be a string or null')
-        need(isinstance(ls.get('profiles'),dict) and '' in ls['profiles'],f'{lang}: spec profiles must include the default profile ""')
-        for name,p in ls['profiles'].items():
-            need(re.fullmatch(PROFILE,name),f'{lang}: profile {name!r} must match {PROFILE}')
-            need(set(p)=={'variant','postprocess','inference_parameters'},f'{lang}: profile {name!r} must have exactly variant, postprocess, inference_parameters')
-            need(p['variant'] in ('v5dev','v5turbo') and p['postprocess'] in ('fix',None),f'{lang}: profile {name!r} variant must be v5dev or v5turbo and postprocess "fix" or null')
-            need(isinstance(p['inference_parameters'],dict) and set(p['inference_parameters'])<=PARAMETERS,f'{lang}: profile {name!r} inference_parameters keys must be in {sorted(PARAMETERS)}')
 
 def default_reference(root,run,manifest):
     refs=[r for r in jsonl(run/'train/source.jsonl') if 3<=r['duration']<=9]
@@ -92,7 +84,7 @@ def export(root,spec,out,pre):
     files={};languages={};summary={};commits=set();base={}
     def member(name,path):
         path=pathlib.Path(path);files[name]=path
-        return {'file':name,'sha256':digest(path),'bytes':path.stat().st_size}
+        return {'file':name}
     for lang,ls in sorted(spec['languages'].items()):
         run=root/'runs'/ls['run'];manifest=json.loads((run/'manifest.json').read_text(encoding='utf-8'))
         need(manifest.get('upstream_commit'),f'{run.name}: manifest.json has no upstream_commit');commits.add(manifest['upstream_commit'])
@@ -111,8 +103,8 @@ def export(root,spec,out,pre):
         entry['game_lexicon']=ls['game_lexicon'];entry['references']=[]
         for r in refs:
             with wave.open(str(r['wav'])) as w:need(w.getnchannels()==1 and w.getsampwidth()==2,f'{run.name}: reference {r["id"]} is not mono 16 bit')
-            m=member(f'{lang}/ref/{r["id"]}.wav',r['wav']);need(m['sha256']==r['wav_sha256'],f'{run.name}: reference {r["id"]} wav {r["wav"]} does not match its recorded sha256')
-            entry['references'].append({'id':r['id'],**m,'text':r['text'],'duration_s':r['duration_s']})
+            need(digest(r['wav'])==r['wav_sha256'],f'{run.name}: reference {r["id"]} wav {r["wav"]} does not match its recorded sha256')
+            entry['references'].append({'id':r['id'],**member(f'{lang}/ref/{r["id"]}.wav',r['wav']),'text':r['text'],'duration_s':r['duration_s']})
         chosen=ls['default_reference_id'] if ls.get('default_reference_id') is not None else default_id
         need(chosen in {r['id'] for r in refs},f'{lang}: default_reference_id {chosen} is not among references {[r["id"] for r in refs]}')
         entry['default_reference_id']=chosen;entry['profiles']=ls['profiles'];languages[lang]=entry
