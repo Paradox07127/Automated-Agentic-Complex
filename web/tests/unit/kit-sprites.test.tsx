@@ -1,8 +1,7 @@
-// The game's UI sprites under game-ui/kit/ of the page's origin: html[data-kit] once kit.json reads inside the app, none
+// The game's UI sprites under game-ui/kit/ of the page's origin: html[data-kit] once a sprite loads inside the app, none
 // otherwise; RoundKey, the first piece that lays one of them.
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createFakeBridge } from '../../src/bridge/fake';
 import { RoundKey } from '../../src/ui/game';
 import { kitUrl, loadKit } from '../../src/ui/kit/sprites';
 
@@ -13,38 +12,9 @@ afterEach(() => {
   delete document.documentElement.dataset.kit;
 });
 
-/** Inside the app, the origin answering game-ui/kit/kit.json with `answer`. */
-function serve(answer: () => Response) {
-  window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
-  const fetch = vi.fn(async (url: string) => (new URL(url).pathname === '/game-ui/kit/kit.json' ? answer() : new Response(null, { status: 404 })));
-  vi.stubGlobal('fetch', fetch);
-  return fetch;
-}
-
 describe('kit sprites', () => {
   it('builds a sprite URL under game-ui/kit/ of the page origin', () => {
     expect(kitUrl('btn_common_return_shadeless')).toBe('http://localhost:3000/game-ui/kit/btn_common_return_shadeless.png');
-  });
-
-  it('marks html[data-kit] once kit.json reads', async () => {
-    serve(() => Response.json({ btn_common_return_shadeless: { w: 80, h: 80 } }));
-    await loadKit();
-    expect(document.documentElement.dataset.kit).toBe('');
-  });
-
-  it('leaves html unmarked when kit.json is not there', async () => {
-    serve(() => new Response(null, { status: 404 }));
-    await loadKit();
-    expect(document.documentElement.dataset.kit).toBeUndefined();
-  });
-
-  it('leaves html unmarked when kit.json is not a JSON object', async () => {
-    serve(() => new Response('{ not json', { status: 200 }));
-    await loadKit();
-    expect(document.documentElement.dataset.kit).toBeUndefined();
-    serve(() => Response.json(['btn_common_return_shadeless']));
-    await loadKit();
-    expect(document.documentElement.dataset.kit).toBeUndefined();
   });
 
   it('asks nothing outside the app, where a missing file would log an error', async () => {
