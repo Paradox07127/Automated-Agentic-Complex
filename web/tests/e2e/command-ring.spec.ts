@@ -23,6 +23,40 @@ test('wheel: 6 opens the chat page; Esc closes it', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+/** The opening wheel with every animation held at `ms`; quickmenuIn keeps the content hidden for its first 250 ms. */
+async function openAt(page: Page, ms: number, kit = false) {
+  await page.goto('about:blank');
+  await page.goto('stack.html#/cmd?mode=ring');
+  await page.getByRole('menu', { name: '她的轮盘' }).waitFor();
+  await page.evaluate(
+    ([ms, kit]) => {
+      if (kit) document.documentElement.dataset.kit = '';
+      for (const a of document.getAnimations()) {
+        a.pause();
+        a.currentTime = ms;
+      }
+    },
+    [ms, kit] as const,
+  );
+}
+
+test('wheel: the first slot springs out as the wheel shows, not before', async ({ page }) => {
+  await openAt(page, 250);
+  const slot = page.getByRole('menuitem').first();
+  expect(Number(await slot.evaluate((e) => getComputedStyle(e).opacity))).toBeLessThan(0.5);
+});
+
+test('wheel: under the game sprites the rings light when the line ring would', async ({ page }) => {
+  await openAt(page, 400, true);
+  const shown = await page.evaluate(() => {
+    const ring = [...document.querySelectorAll('[data-stub="GameWheel"] i')].find((e) => getComputedStyle(e).backgroundImage.includes('cycle04'))!;
+    let o = 1;
+    for (let e: Element | null = ring; e && e.getAttribute('data-g') !== 'content'; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+    return o;
+  });
+  expect(shown).toBeLessThan(0.05);
+});
+
 test('快速输入: ⏎ while composing does not send; a sent line goes into the 通讯窗 log and the box starts afresh', async ({ page }) => {
   const errors = collectErrors(page);
   await openInput(page);

@@ -186,10 +186,20 @@
   }
 }
 
-/* While the panel lies over the stage as a drawer (OperatorPart1.css), the timeline stops at its left edge: the drawer's row
-   gaps would show the timeline's keys under it. */
+/* While the panel lies over the stage as a drawer (OperatorPart1.css), the timeline and the play bar stop at its left edge:
+   the drawer's row gaps would show their keys under it. */
 @container op (max-width: 1040px) {
-  .page:not([data-drawer='closed']) .tlAt {
+  .page:not([data-drawer='closed']) :is(.tlAt, .deskAt) {
     margin-right: var(--panel-w);
+  }
+
+  /* In the narrower bar the track switch takes a line under its caption, its options as tight as GameSeg's sm ones, rather
+     than losing its end. */
+  .page:not([data-drawer='closed']) .deskAt [data-stub='FootBar'] > :first-child {
+    flex-wrap: wrap;
+  }
+
+  .page:not([data-drawer='closed']) .deskAt [data-stub='GameSeg'] [role='radio'] {
+    padding: 0 var(--ef-sp-6);
   }
 }

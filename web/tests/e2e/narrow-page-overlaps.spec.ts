@@ -24,6 +24,18 @@ for (const lang of ['en', 'ja']) {
   });
 }
 
+test('dance desk foot bar stops at the library drawer and keeps its track switch whole', async ({ page }) => {
+  await open(page, 900, 600, 'main.html#/character?still=1&pane=mmd&board=1&lang=en');
+  const bar = page.locator('[data-page="mmd"] [data-stub="FootBar"]');
+  const drawer = page.locator('[data-g="detail"]');
+  await expect(bar).toBeVisible();
+  const a = (await bar.boundingBox())!;
+  const b = (await drawer.boundingBox())!;
+  expect(a.x + a.width).toBeLessThanOrEqual(b.x + 0.5);
+  const seg = await bar.locator('[data-stub="GameSeg"]').evaluate((s) => ({ seg: s.getBoundingClientRect().right, hint: s.parentElement!.getBoundingClientRect().right }));
+  expect(seg.seg).toBeLessThanOrEqual(seg.hint + 0.5);
+});
+
 test('chain page names a cut trigger in full on hover in ja', async ({ page }) => {
   await open(page, 900, 600, 'main.html#/character?still=1&pane=chain&lang=ja');
   const names = page.locator('[data-shape="trigger"] b');

@@ -314,8 +314,10 @@ export function GameWheel({ items, center, origin, bounds, press, label: given, 
             {sel === 'cancel' && <circle r={R.cancelRing} className={styles.cancelRing} />}
           </g>
         </svg>
-        <i className={styles.ringOut} aria-hidden="true" />
-        <i className={styles.ringIn} aria-hidden="true" />
+        <div className={styles.rings} data-g="mainCycle" aria-hidden="true">
+          <i className={styles.ringOut} />
+          <i className={styles.ringIn} />
+        </div>
         {typeof sel === 'number' && <i key={sel} className={`${styles.arrowKit} ${styles.selIn}`} style={{ '--a': `${sel * 45}deg` } as CSSProperties} aria-hidden="true" />}
         {leaving && (
           <div key={`out ${leaving.level ?? ''}`} className={styles.slots} data-turn="out" aria-hidden="true">

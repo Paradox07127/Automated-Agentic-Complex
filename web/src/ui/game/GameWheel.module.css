@@ -123,7 +123,16 @@
   }
 }
 
-/* With the game's sprites, its two quick-menu rings take the line ring's place: 216 and 184 across. */
+/* With the game's sprites, its two quick-menu rings take the line ring's place: 216 and 184 across. They light with it
+   (mainCycle on .rings, so their own opacities stay). */
+.rings {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
 .ringOut,
 .ringIn {
   position: absolute;
@@ -176,7 +185,8 @@
 
 .slots:not([data-turn]) .slot {
   animation: gw-pop 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
-  animation-delay: calc(var(--k) * 30ms);
+  /* quickmenuIn keeps the content hidden for its first 250 ms. */
+  animation-delay: calc(250ms + var(--k) * 30ms);
 }
 
 @keyframes gw-pop {
