@@ -443,6 +443,9 @@
   "src/shell/CommandBar.tsx": {
     "btn": 2
   },
+  "src/shell/Layout.module.css": {
+    "space": 1
+  },
   "src/shell/Toast.module.css": {
     "space": 2
   },
