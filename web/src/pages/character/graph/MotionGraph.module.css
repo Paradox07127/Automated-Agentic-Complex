@@ -817,8 +817,14 @@
   top: var(--ef-sp-3);
   left: calc(var(--lead) + var(--lane) * var(--f));
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--ef-sp-4);
+  gap: 0 var(--ef-sp-4);
+  /* Up to the next joint (--w); a value without room there wraps onto the clipped second line and shows in the title. */
+  max-width: calc(var(--lane) * var(--w) - var(--ef-sp-4));
+  height: 16px;
+  overflow: clip;
+  overflow-clip-margin: 2px;
   transform: translateX(-5px);
   color: color-mix(in srgb, var(--ink) 72%, transparent);
   font: var(--ef-fw-bold) var(--ef-fs-10h) / 1 var(--ef-font-num);
@@ -830,6 +836,8 @@
   content: '';
   width: 8px;
   height: 8px;
+  /* Its line is as tall as the label, so a wrapped value starts below the clip. */
+  margin-block: 4px;
   transform: rotate(45deg);
   background: var(--ef-mission-accent);
 }

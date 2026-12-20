@@ -95,10 +95,11 @@
   -webkit-line-clamp: 2;
 }
 
-/* A service's own error text, shown whole: line breaks kept, long tokens wrapped, scrolled past ten lines, selectable to copy. */
+/* A service's own error text, shown whole: line breaks kept, long tokens wrapped, scrolled past ten lines (fewer in a
+   short window, so three still stack inside it), selectable to copy. */
 .toast[data-cause] .msg {
   display: block;
-  max-height: 10lh;
+  max-height: min(10lh, calc(100vh / 3 - 40px));
   overflow-y: auto;
   white-space: pre-line;
   overflow-wrap: anywhere;

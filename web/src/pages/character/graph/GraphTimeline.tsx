@@ -109,6 +109,7 @@ export function GraphTimeline({ character, g, ix, edits, nodes, chain, picked, n
   const total = clock;
   if (rest) blocks.push({ id: 'out', at: clock, time: blendOf(exit?.blend), seg: null, role: null, blend: blendOf(exit?.blend), gap: exit?.gap ?? null, unknown: false });
   const totalText = blocks.some((b) => b.unknown) ? t('graph.unknownTime') : secText(total);
+  const joints = blocks.slice(1).filter((b) => b.gap != null);
   const span = Math.max(1, Math.ceil(total + (rest ? 0.1 : 0)));
   const ticks = Array.from({ length: span * 2 + 1 }, (_, i) => i / 2);
   const from = entry ? endName(entry.from, { ix, nameOf }) : null;
@@ -201,14 +202,13 @@ export function GraphTimeline({ character, g, ix, edits, nodes, chain, picked, n
         </div>
         <div className={styles.lane} data-lane="joints">
           <span className={styles.laneLabel}>{t('graph.tl.joints')}</span>
-          {blocks.slice(1).map((b) => {
+          {joints.map((b, i) => {
             const x = cm(b.gap);
+            const next = joints[i + 1];
             return (
-              x && (
-                <span key={b.id} className={styles.jt} style={at(b.at, span)}>
-                  {x}
-                </span>
-              )
+              <span key={b.id} className={styles.jt} style={{ ...at(b.at, span), ...(next ? wide(next.at - b.at, span) : null) }} title={x ?? undefined}>
+                {x}
+              </span>
             );
           })}
         </div>

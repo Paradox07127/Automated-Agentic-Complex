@@ -185,3 +185,11 @@
     margin-top: 0;
   }
 }
+
+/* While the panel lies over the stage as a drawer (OperatorPart1.css), the timeline stops at its left edge: the drawer's row
+   gaps would show the timeline's keys under it. */
+@container op (max-width: 1040px) {
+  .page:not([data-drawer='closed']) .tlAt {
+    margin-right: var(--panel-w);
+  }
+}

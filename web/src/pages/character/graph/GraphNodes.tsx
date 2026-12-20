@@ -59,7 +59,7 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
       shape: 'trigger',
       label: i18next.t('motions:graph.triggerLabel', { name }),
       children: (
-        <span className={styles.trig}>
+        <span className={styles.trig} title={[name, when].filter(Boolean).join('\n')}>
           <KitGlyph name="watch_electricity_icon" size={18} />
           <span className={styles.trigText}>
             <b>{name}</b>

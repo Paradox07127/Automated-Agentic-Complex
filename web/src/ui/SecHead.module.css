@@ -149,6 +149,16 @@
   padding-right: 0;
 }
 
+/* The micro label follows the actions; the room for the end ticks moves past it. */
+.head:has(> [data-stub='MicroLabel']) .right {
+  padding-right: 0;
+}
+
+.head:not([data-variant='panel'], [data-rule='off']) > [data-stub='MicroLabel'] {
+  flex: none;
+  margin-right: calc(var(--ef-sp-48) + var(--ef-sp-2));
+}
+
 .head[data-rule='off'] .right::before {
   content: none;
 }
