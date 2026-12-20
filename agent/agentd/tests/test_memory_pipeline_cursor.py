@@ -71,7 +71,7 @@ class MemoryCursorTests(unittest.TestCase):
         self.server.share_page_text=True
         self.c.observations=SimpleNamespace(task_understanding_context=lambda *_:{'available':True,'segments':[],
             'hypotheses':[{'id':'hyp-test','task':'EPHEMERAL_HYPOTHESIS_SECRET','created_at':time.time(),
-                           'source_refs':['attention:1']}]},events=lambda *a,**k:[],close=lambda:None)
+                           'source_refs':['attention:1']}]},events=lambda *a,**k:[],close=lambda:None,allowed=lambda:False)
         self.assertFalse(self.pipeline.sources());self.assertIsNone(self.pipeline.run_once())
         self.source();responses=[]
         def factory(definitions):
