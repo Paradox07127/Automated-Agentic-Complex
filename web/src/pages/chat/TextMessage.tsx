@@ -4,6 +4,7 @@ import { navigate, type NavTarget } from '../../shell/nav';
 import { Btn } from '../../ui';
 import { ChatLine } from '../../ui/game';
 import { MessageText } from '../../features/message';
+import { GuideActions, type GuideActionItem } from '../../features/message/GuideActions';
 import { useMessageMenu, type MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
 import { turnSource, turnState } from './stream';
@@ -36,6 +37,8 @@ export interface TextMessageProps extends MessageMenuProps {
   first?: boolean;
   /** Came in while the page was open: plays the cell entrance. */
   fresh?: boolean;
+  /** Interactive guide action cards emitted by the character (jump, start tour, open codex, follow-up). */
+  guideActions?: readonly GuideActionItem[];
   /** The turn's turn_id, for the right-click menu. */
   turnId?: string | undefined;
 }
@@ -50,7 +53,7 @@ export function Who({ name, at, via }: { name: string; at: number; via?: string 
 }
 
 /** User line (his bubble on the right) or her reply (her bubble beside her head on the left), with 「新增记忆 n 条」 below; the memories it used open from its menu. */
-export function TextMessage({ mine, at, text, roleName, latest, state, failure, source, streaming, selected, mems, learned = [], headUrl, first = true, fresh, turnId, ...menuProps }: TextMessageProps) {
+export function TextMessage({ mine, at, text, roleName, latest, state, failure, source, streaming, selected, mems, learned = [], guideActions = [], headUrl, first = true, fresh, turnId, ...menuProps }: TextMessageProps) {
   const { t } = useTranslation('chat');
   const via = source ? turnSource(source) : undefined;
   const ended = state ? turnState(state) : undefined;
@@ -61,6 +64,7 @@ export function TextMessage({ mine, at, text, roleName, latest, state, failure, 
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
       <ChatLine kind={mine ? 'me' : 'her'} head={mine ? undefined : headUrl} first={first} tabIndex={0} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
         {(text || streaming) && <MessageText text={text} streaming={streaming} />}
+        {!mine && !streaming && guideActions.length > 0 && <GuideActions actions={guideActions} />}
         {ended && (
           <p className={styles.ended}>
             ■ {failure?.reason ?? ended}

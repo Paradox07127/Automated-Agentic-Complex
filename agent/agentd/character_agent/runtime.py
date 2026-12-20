@@ -37,6 +37,7 @@ class AgentReply:
     final_item_id: str | None = None
     # Prompt tokens of the run's last model call; None when the harness did not report them.
     context_tokens: int | None = None
+    guide_actions: list = field(default_factory=list)
 
 
 TASK_TOOL = {"name": "task_plan", "description":
@@ -275,7 +276,7 @@ class PersonalAgentRuntime:
             self.event_sink({"run_id": run_id, "seq": seq, "phase": kind, **metadata, "at": time.time()})
 
     def run(self, *, run_id, text, system_prompt, history, character_id, generation,
-            scope_id=None, context="", directives="", unheard=None, before_input="", cancelled=None, is_current=lambda: True, expected_outputs=None, resume_run_id=None, allow_actions=True, knowledge_service=None, memory_session=None, orchestration_session=None, question_session=None, conversation_id=None, remember=True, mode=None,
+            scope_id=None, context="", directives="", unheard=None, before_input="", cancelled=None, is_current=lambda: True, expected_outputs=None, resume_run_id=None, allow_actions=True, knowledge_service=None, memory_session=None, orchestration_session=None, question_session=None, product_guide_session=None, conversation_id=None, remember=True, mode=None,
             setup_ms=None, on_first_token=None, on_tool=None, language=None, harness_tools=True, web_session=None):
         """before_input: lines the prompt carries after the context, right before the user's text.
         unheard: context lines on the turns this session has not seen; only a reused session gets them, a new one replays history.
@@ -426,6 +427,8 @@ class PersonalAgentRuntime:
                     save_checkpoint()
             if question_session is not None:
                 question_session.open(current)
+            if product_guide_session is not None:
+                product_guide_session.open(current)
             # embodied_only lets the role turn its body without file, desktop, memory or background-work mutations.
             mode = mode or ("actions" if allow_actions else "read_only")
             at = time.monotonic()
@@ -434,6 +437,7 @@ class PersonalAgentRuntime:
                 *(memory_session.tool_definitions() if memory_session is not None else []),
                 *(orchestration_session.tool_definitions() if orchestration_session is not None else []),
                 *(question_session.tool_definitions() if question_session is not None else []),
+                *(product_guide_session.tool_definitions() if product_guide_session is not None else []),
                 *(web_session.tool_definitions() if web_session is not None else [])])
             segments["tools_offer_ms"] = round((time.monotonic()-at)*1000)
             definitions = offer.definitions
@@ -537,6 +541,8 @@ class PersonalAgentRuntime:
                                 desktop_path = None
                 elif family == "web":
                     value = web_session.call(name, args, report=lambda verdict: self.tools.verdict(run_id, name, verdict))
+                elif family == "product_guide":
+                    value = product_guide_session.call(name, args, tool_call_id)
                 elif name == "artifact_read_previous":
                     if not previous:
                         return {"error": {"code": "checkpoint_artifact_unavailable"}}
@@ -812,6 +818,8 @@ class PersonalAgentRuntime:
                         facts[key].append(fact)
             if voice := out_of_voice(final_text):
                 logging.getLogger(__name__).info("reply_out_of_voice %s", ",".join(voice))
+            guide_actions = list(product_guide_session.guide_actions) if product_guide_session is not None else []
+            stored_result = {**(result or {}), "guide_actions": guide_actions} if guide_actions else result
             with self._lock:
                 if not current(): raise ValueError(active["reason"] or "cancelled")
                 self._previous_knowledge = knowledge
@@ -822,7 +830,7 @@ class PersonalAgentRuntime:
                 if (sdk_result.get("context_tokens") or 0) >= limit:
                     self._session_key = None
                 self.store.finish(run_id, "completed", task_id=task_id, sdk_session_id=sdk_result.get("session_id"),
-                                  dependencies=dependencies, result=result)
+                                  dependencies=dependencies, result=stored_result)
             save_checkpoint()
             # Ending the model turn is separate from verifying the user's task.
             reasoning = (sdk_result.get("usage") or {}).get("reasoning_output_tokens")
@@ -835,9 +843,10 @@ class PersonalAgentRuntime:
                 if item['kind'] == 'assistant_text' and item['phase'] != 'commentary' and
                 item['text'].decode('utf-8', errors='ignore') == final_text), None)
             reply = AgentReply(final_text, sdk_result.get("model") or actual_model,
-                               sdk_result.get("usage") or {}, task_id=task_id, result=result, facts=facts,
+                               sdk_result.get("usage") or {}, task_id=task_id, result=stored_result, facts=facts,
                                cost_usd=sdk_result.get("cost_usd"), model_usage=sdk_result.get("model_usage") or {},
-                               final_item_id=final_item_id, context_tokens=sdk_result.get("context_tokens"))
+                               final_item_id=final_item_id, context_tokens=sdk_result.get("context_tokens"),
+                               guide_actions=guide_actions)
             return reply
         except Exception as error:
             code = getattr(error, "code", None) or (str(error) if isinstance(error, ValueError) else type(error).__name__)

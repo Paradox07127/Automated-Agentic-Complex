@@ -1,0 +1,66 @@
+import { post } from '../../bridge/agentd';
+import { startTour } from '../../guide/GuideLayer';
+import { navigate, type NavTarget } from '../../shell/nav';
+import { toast } from '../../shell/toast';
+import { openHelp } from '../help/open';
+import type { CodexTab } from '../codex/types';
+import styles from './GuideActions.module.css';
+
+export interface GuideActionItem {
+  kind: 'open_page' | 'start_tour' | 'open_codex' | 'ask_followup';
+  label: string;
+  target?: NavTarget;
+  tour_id?: string;
+  doc_id?: string;
+  guide_id?: string;
+  tab?: CodexTab;
+  prompt?: string;
+}
+
+const KIND_TAG: Record<GuideActionItem['kind'], string> = {
+  open_page: 'GO',
+  start_tour: 'TOUR',
+  open_codex: 'CODEX',
+  ask_followup: 'NEXT',
+};
+
+export function GuideActions({ actions }: { actions: readonly GuideActionItem[] }) {
+  if (!actions.length) return null;
+
+  const run = (a: GuideActionItem) => {
+    if (a.kind === 'open_page' && a.target) {
+      navigate(a.target);
+    } else if (a.kind === 'start_tour' && a.tour_id) {
+      startTour(a.tour_id);
+    } else if (a.kind === 'open_codex') {
+      openHelp({
+        ...(a.tab ? { tab: a.tab } : {}),
+        ...(a.doc_id ? { entryId: a.doc_id } : {}),
+        ...(a.guide_id ? { guideId: a.guide_id } : {}),
+      });
+    } else if (a.kind === 'ask_followup' && a.prompt) {
+      void post('/say', { text: a.prompt }).catch(() => {
+        toast('发送失败，请重试', { severity: 'danger' });
+      });
+    }
+  };
+
+  return (
+    <div className={styles.wrap} role="group" aria-label="快捷操作" data-guide-actions="">
+      {actions.map((a, i) => (
+        <button
+          key={`${a.kind}-${a.label}-${i}`}
+          type="button"
+          className={styles.card}
+          data-primary={i === 0 ? 'true' : undefined}
+          onClick={() => run(a)}
+        >
+          <span className={styles.tag} aria-hidden="true">
+            {KIND_TAG[a.kind]}
+          </span>
+          <span>{a.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}

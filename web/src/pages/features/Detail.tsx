@@ -4,6 +4,9 @@ import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.gen
 import { navigate } from '../../shell/nav';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { kernelOff, offReason, openable, PLUGIN_OPEN, pluginSaveChanges, switchRoute } from '../../shell/switches';
+import { openHelp } from '../../features/help';
+import { CodexSchematic, SHOWCASE_ITEMS } from '../../features/codex';
+import { startTour } from '../../guide/GuideLayer';
 import { Btn, Pill, SRow, SRowCompactScope, StatusTag } from '../../ui';
 import { FeatureIcon, SideKV } from '../../ui/game';
 import { BAND, sendsOf, Why } from '../settings/Band';
@@ -50,7 +53,7 @@ function Chips({ ids, on, onPick }: { ids: readonly string[]; on: (id: string) =
  * its grant; then one yellow key that turns it on (with its missing prerequisites) or off.
  */
 export function FeatureDetail({ id, graph, items, on, services, components, onPick }: DetailProps) {
-  const { t } = useTranslation(['settings', 'common']);
+  const { t } = useTranslation(['settings', 'common', 'features']);
   const { model, perms, native, runtime, goRow } = useSettings();
   const running = usePlugins();
   const flip = usePluginFlip();
@@ -74,6 +77,8 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const open = isOn || kernel;
   const entries = entriesOf({ id, icon: p.icon, section: p.section, entries: p.entries, requires: reqs, user: null });
   const to = PLUGIN_OPEN[id];
+  const showcase = SHOWCASE_ITEMS.find((s) => s.id === id);
+  const tierLabel = showcase?.tier === 'ready' ? '开箱即用' : showcase?.tier === 'self_host' ? '需自建服务' : '需模型账号';
   const openOff = !openable(id, running) ? offReason(id) : f.state === 'missing_prerequisite' ? f.why : null;
   const go = to && (
     <Btn size="sm" go disabled={openOff != null} disabledReason={openOff ?? undefined} onClick={() => navigate(to)}>
@@ -149,6 +154,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
             <h3 className={styles.dname}>
               {nameOf(id)}
               <Pill tone={TAG_TONE[state]}>{t(`featureBoard.tagState.${state}`)}</Pill>
+              <Pill tone="neutral">{tierLabel}</Pill>
               {f.state !== 'usable' && f.state !== 'off' && (
                 <StatusTag
                   state={f.state === 'restart' ? 'waiting' : f.state === 'unknown' ? 'pending' : 'blocked'}
@@ -159,6 +165,28 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
             <p className={styles.what}>{BAND[id].desc}</p>
           </div>
         </header>
+        {showcase && (
+          <div className={styles.codexBox}>
+            <div className={styles.codexVisual}>
+              <CodexSchematic id={id} compact />
+            </div>
+            <div className={styles.codexActs}>
+              {showcase.tour && (
+                <Btn size="sm" variant="secondary" icon="play" onClick={() => startTour(showcase.tour!)}>
+                  {t('features:help.teach')}
+                </Btn>
+              )}
+              <Btn size="sm" variant="secondary" icon="help" onClick={() => openHelp({ tab: 'manual', entryId: showcase.docId })}>
+                {t('features:help.title')}
+              </Btn>
+              {showcase.guideId && (
+                <Btn size="sm" variant="secondary" onClick={() => openHelp({ tab: 'guides', guideId: showcase.guideId })}>
+                  部署指南
+                </Btn>
+              )}
+            </div>
+          </div>
+        )}
         {isOn && f.why && (
           <div className={styles.why}>
             <Why f={f} plugin={id} />

@@ -199,6 +199,69 @@
   outline-offset: 2px;
 }
 
+.codexBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-6);
+  margin: var(--ef-sp-8) 0;
+  padding: var(--ef-sp-8);
+  background: #1a1a1a;
+  border: 1px solid #353535;
+  border-left: 2px solid #fff100;
+}
+
+.codexVisual {
+  color: #ededed;
+}
+
+.codexActs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-6);
+}
+
+.nodeInner {
+  display: contents;
+}
+
+.nodeInner[data-dim] > * {
+  opacity: 0.28;
+  transition: opacity 150ms ease;
+}
+
+.goalBar {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.goalPill {
+  padding: 4px 11px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(25, 25, 25, 0.2);
+  color: #2b2b2b;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: all 130ms ease;
+}
+
+.goalPill:hover {
+  border-color: #191919;
+  color: #141414;
+}
+
+.goalPill[aria-pressed='true'] {
+  background: #fff100;
+  border-color: #191919;
+  color: #141414;
+}
+
 .warn {
   margin: var(--ef-sp-8) 0 0;
   padding: var(--ef-sp-6) var(--ef-sp-10);

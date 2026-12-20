@@ -433,6 +433,7 @@ class TurnsMixin:
             prepared, worker = self._prepare_streamed(prepare, line_id, text, cancel, source, trace, reason)
             try:
                 trace['final_item_id'] = prepared.final_item_id
+                trace['guide_actions'] = list(getattr(prepared, 'guide_actions', None) or ())
                 speech = self.speech
                 if side and speech is not None:
                     deadline = time.monotonic() + SIDE_SPEECH_WAIT
@@ -459,6 +460,7 @@ class TurnsMixin:
             code, trace["line_message"] = failure(error)
             trace["line_state"], trace["line_error"] = "failed", code
             trace['final_item_id'] = None
+            trace['guide_actions'] = []
             self._record(trace, source, text, "", "failed", time.time())
             self._line(trace, "", [], [], cancel, generation, source, final=True, error=code, privacy_failed=not privacy_ready)
         finally:
@@ -507,6 +509,7 @@ class TurnsMixin:
 
         def settled():
             trace['final_item_id'] = streamed.final_item_id
+            trace['guide_actions'] = list(getattr(streamed, 'guide_actions', None) or ())
             if not streamed.memory_changed:  # those changes take their lines back after this line, as before it
                 self._use_facts(trace, cancel, streamed, self._fact_query(text, source, reason), source)
         streamed.settled = settled
@@ -972,4 +975,5 @@ class TurnsMixin:
                                            **(trace.get("model_route", {}) if final else {}),
                                            "lane": "agent" if run_id else "side" if cancel in self._side_lines else "character",
                                            "conversation_id": trace["conversation_id"],
-                                           **({'final_item_id': trace['final_item_id']} if final and 'final_item_id' in trace else {})})
+                                           **({'final_item_id': trace['final_item_id']} if final and 'final_item_id' in trace else {}),
+                                           **({'guide_actions': trace['guide_actions']} if final and trace.get('guide_actions') else {})})

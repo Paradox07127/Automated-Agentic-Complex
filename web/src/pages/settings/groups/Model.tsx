@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { formatTokens } from '../../../domain';
 import i18next from '../../../i18n';
 import type { VisualStateKey } from '../../../domain/states';
+import { openHelp } from '../../../features/help';
 import { Btn, Fold, NumberField, StatusTag } from '../../../ui';
 import { failure, readCatalog, readServices } from '../api';
 import { useControls } from '../controls';
@@ -141,6 +142,13 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
   );
   const catalogOpts = svcOpts.filter((o) => o.value.startsWith(PI));
 
+  const applyLocalPreset = (name: string, url: string) => {
+    const preset = JSON.stringify({ mode: 'url', url, ssh_host: '', start_script: '', command: '', cwd: '' });
+    model.setDraft((d) => ({ ...d, svc: 'compatible', svc_llm: preset, acct: 'local_no_auth' }));
+    setLlmUrl(url);
+    model.notify({ message: `已填入 ${name} 本地地址（${url}），点击底部「应用」后刷新模型列表` });
+  };
+
   return (
     <>
       <StepFold step="account">
@@ -152,6 +160,26 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
             </Fold>
           )}
         </SetRow>
+        {svc === 'compatible' && (
+          <SetRow
+            id="svc_llm_presets"
+            title="本地模型一键预设"
+            desc="免手填地址与认证：选择本机运行中的 Ollama 或 LM Studio 即可自动填入"
+            control={
+              <>
+                <Btn size="sm" variant="secondary" disabled={off} onClick={() => applyLocalPreset('Ollama', 'http://127.0.0.1:11434/v1')}>
+                  填入 Ollama
+                </Btn>
+                <Btn size="sm" variant="secondary" disabled={off} onClick={() => applyLocalPreset('LM Studio', 'http://127.0.0.1:1234/v1')}>
+                  填入 LM Studio
+                </Btn>
+                <Btn size="sm" variant="text" onClick={() => openHelp({ tab: 'guides', guideId: 'local-models' })}>
+                  接入指南
+                </Btn>
+              </>
+            }
+          />
+        )}
         {llm}
         {svc !== 'chatgpt' && svc !== 'deepseek' && svc !== 'xai' && svc !== 'pi_catalog' && svc !== 'compatible' && <SetRow id="apiBase" title={labelOf('apiBase')} desc={i18next.t('settings:rowDesc.apiBase')} control={c.text('apiBase', labelOf('apiBase'), 'https://…')} />}
         {svc === 'compatible' ? (

@@ -5,6 +5,7 @@ title: 外部内核接入
 order: 4
 plugin: harness_bridge
 target: {"page":"settings","group":"kernel","item":"kernel"}
+tour: teach-kernel
 related: ai-chat, model-offline, coding-sessions
 ---
 

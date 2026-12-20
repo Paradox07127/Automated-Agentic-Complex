@@ -5,6 +5,7 @@ title: 舞蹈
 order: 4
 plugin: dance
 target: {"page":"character","pane":"mmd"}
+tour: teach-dance
 related: motion-capture, wheel, look-and-motion
 ---
 

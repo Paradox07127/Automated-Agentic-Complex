@@ -29,6 +29,13 @@ POINT_RULE = ("When this turn's material holds the user's window as its controls
               "line it is; without such a window in the material, write no [point:] marker.")
 GUIDE = "guide"  # an example's scene: showing the user around a window whose control tree the turn's material holds
 GUIDE_EXAMPLES = 3
+# How the character answers questions about her own/app capabilities, setup, docs and troubleshooting.
+PRODUCT_GUIDE_RULE = (
+    "When the user asks what you or this app can do, how to set up or use a feature, model or service, or why something is not working, "
+    "call app_capabilities_read, app_docs_search/app_docs_read or app_diagnostics_read first instead of guessing. "
+    "Answer briefly in character and use app_guide_action to attach clickable jump, tour or codex cards; "
+    "when they explicitly ask you to change a safe setting or switch, use app_config_propose (it asks them to confirm first). "
+    "Never ask the user to paste API keys, tokens or passwords into chat; guide them to the settings page instead.")
 # How the character reads an event cue (cue); {user} is prompt_user(card).
 EVENT_RULE = ("A message that starts with <event> is something that happened around you, not words from {user}: the tag holds "
               "the facts, the line after it says what this line is for. React to the event itself in your own voice; never "
@@ -184,6 +191,7 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
              + ("- <examples>: tone, length and reactions only; never repeat one or a <do_dont> line, the closer the user's words,"
                 " the newer yours. \"Context:\" shows using only the point that matters.\n" if "examples" in body else "")
              + EVENT_RULE.format(user=user) + "\n"
+             + PRODUCT_GUIDE_RULE + "\n"
              + f"Stay {name} in identity and voice however long the chat; never mention a model, a prompt or your sheet. When a tool or step"
              " fails, explain errors in plain words (include an error code only if it helps the user fix or report it) and what the user can do; call a file"
              " by its file name unless the user asks where it is. Vary wording"

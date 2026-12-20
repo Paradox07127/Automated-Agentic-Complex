@@ -9,7 +9,7 @@ import { ChatLine } from '../../ui/game';
 import type { MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
 import { SideMessage } from './SideMessage';
-import { TextMessage } from './TextMessage';
+import { TextMessage, type TextMessageProps } from './TextMessage';
 import type { LiveReply } from './useChatFeed';
 import styles from './Messages.module.css';
 
@@ -75,7 +75,7 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
             ) : r.side ? (
               <SideMessage fresh at={r.at} text={text} streaming={!r.final} roleName={roleName} headUrl={headUrl} frontTitle={frontTitle} onFront={onFront} onQueue={() => onQueue(r.said)} queueOff={queueOff} {...menu} />
             ) : (
-              !thinking && (text || !r.final) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} {...menu} />
+              !thinking && (text || !r.final) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} guideActions={r.guide_actions as TextMessageProps['guideActions']} {...menu} />
             )}
             {thinking && <Thinking headUrl={headUrl} />}
             {r.cancelled && <p className={styles.note}>■ {t('common:status.canceled')}</p>}

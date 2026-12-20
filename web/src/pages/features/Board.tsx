@@ -11,6 +11,7 @@ import { FeatureServices, usePluginsState } from '../settings/featureState';
 import { useComponents } from '../settings/groups/Components';
 import { useServices } from '../settings/groups/ServicesData';
 import { cardOf, useRowShown } from '../settings/registry';
+import { SHOWCASE_ITEMS, type CodexGoal } from '../../features/codex';
 import { FeatureDetail } from './Detail';
 import { userPlugins } from '../../shell/pluginTable';
 import { effectOf, iconOf, nameOf, type FeatureEntry } from './entries';
@@ -38,13 +39,13 @@ const LEGEND_ROW = 24;
 /** The first view's margin round the frames. */
 const FIT_PAD = 16;
 
-function NodeBody({ entry, state }: { entry: FeatureEntry; state: FeatureGraph['nodes'][number]['state'] }) {
+function NodeBody({ entry, state, dim }: { entry: FeatureEntry; state: FeatureGraph['nodes'][number]['state']; dim?: boolean }) {
   const { t } = useTranslation(['settings', 'userPlugins']);
   const [icon, size] = iconOf(entry.icon);
   const broken = entry.user?.state === 'broken';
   const name = nameOf(entry.id, entry.user);
   return (
-    <>
+    <span className={styles.nodeInner} data-dim={dim || undefined}>
       <FeatureIcon name={icon} src={entry.user?.icon} size={size} tile="node" state={state} />
       <span className={styles.tx}>
         <b className={styles.name} title={name}>{name}</b>
@@ -53,7 +54,7 @@ function NodeBody({ entry, state }: { entry: FeatureEntry; state: FeatureGraph['
       <span className={styles.tag}>
         <TechTag state={state}>{broken ? t('userPlugins:detail.brokenTag') : t(`featureBoard.state.${state}`)}</TechTag>
       </span>
-    </>
+    </span>
   );
 }
 
@@ -96,6 +97,11 @@ export function FeatureBoard() {
   const graph = useMemo(() => featureGraph(items, on), [items, on]);
   const home = useMemo(() => homeLayout(items), [items]);
   const [moved, setMoved] = useState<Record<string, CanvasPoint>>({});
+  const [goal, setGoal] = useState<CodexGoal>('all');
+  const goalSet = useMemo(() => {
+    if (goal === 'all') return null;
+    return new Set<string>(SHOWCASE_ITEMS.filter((s) => s.goal === goal).map((s) => s.id));
+  }, [goal]);
 
   // A link to a plug-in or one of its rows picks its node; otherwise the first one.
   const linked = item ? (byId.get(item)?.user ? item : cardOf(item)) : null;
@@ -115,12 +121,12 @@ export function FeatureBoard() {
         state: n.state,
         label: t('featureBoard.nodeLabel', { name: nameOf(n.id, byId.get(n.id)?.user), state: t(`featureBoard.state.${n.state}`) }),
         ...(n.section === 'custom' ? { badge: t('featureBoard.plugin') } : {}),
-        children: <NodeBody entry={byId.get(n.id)!} state={n.state} />,
+        children: <NodeBody entry={byId.get(n.id)!} state={n.state} dim={goalSet != null && !goalSet.has(n.id)} />,
       })),
     ];
     // `lang`: the text again in another display language.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graph, home, moved, lang, byId]);
+  }, [graph, home, moved, lang, byId, goalSet]);
   const groups = useMemo(
     (): CanvasGroupProps[] =>
       graph.sections.flatMap((s) => {
@@ -214,6 +220,27 @@ export function FeatureBoard() {
       />
       <div className={styles.board} data-picked={picks ?? undefined}>
         <div ref={box} className={styles.canvas} data-guide="features-canvas">
+          <div className={styles.goalBar} role="group" aria-label="按目标高亮">
+            {(
+              [
+                ['all', '全部'],
+                ['companion', '陪聊与语音'],
+                ['screen', '看屏幕一起做事'],
+                ['coding', '接编码工具'],
+                ['creative', '跳舞与打牌'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={styles.goalPill}
+                aria-pressed={goal === id}
+                onClick={() => setGoal(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <Canvas
             label={t('common:nav.features')}
             view={view}

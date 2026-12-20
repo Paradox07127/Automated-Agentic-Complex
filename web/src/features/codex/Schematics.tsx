@@ -1,0 +1,223 @@
+// Pure geometric Endfield-inspired industrial SVG schematics for each capability & guide.
+// Zero game textures: crisp 1px structural vectors, registration ticks, and #FFF100 highlights.
+import type { PluginId } from '../../shell/plugins';
+
+interface SchematicProps {
+  id: PluginId | string;
+  compact?: boolean;
+  className?: string;
+}
+
+function glyphFor(id: string) {
+  switch (id) {
+    case 'light_ai':
+      return (
+        <>
+          <rect x="28" y="20" width="84" height="36" fill="none" stroke="currentColor" strokeWidth="1.2" />
+          <path d="M28 56 L38 66 L48 56" fill="none" stroke="currentColor" strokeWidth="1.2" />
+          <line x1="40" y1="32" x2="96" y2="32" stroke="#FFF100" strokeWidth="2" />
+          <line x1="40" y1="42" x2="80" y2="42" stroke="currentColor" strokeOpacity="0.6" strokeWidth="1.2" />
+          <rect x="128" y="34" width="64" height="34" fill="rgba(255,241,0,0.08)" stroke="#FFF100" strokeWidth="1.2" />
+          <circle cx="144" cy="51" r="3" fill="#FFF100" />
+          <circle cx="160" cy="51" r="3" fill="currentColor" fillOpacity="0.55" />
+          <circle cx="176" cy="51" r="3" fill="currentColor" fillOpacity="0.3" />
+        </>
+      );
+    case 'voice':
+      return (
+        <>
+          <line x1="22" y1="46" x2="198" y2="46" stroke="currentColor" strokeOpacity="0.25" strokeDasharray="3 3" />
+          {[36, 48, 60, 72, 84, 96, 108, 120, 132, 144, 156, 168, 180].map((x, i) => {
+            const h = [8, 18, 12, 28, 38, 22, 44, 30, 16, 34, 20, 14, 10][i]!;
+            const hot = i === 4 || i === 6 || i === 9;
+            return (
+              <rect
+                key={x}
+                x={x - 3}
+                y={46 - h / 2}
+                width="6"
+                height={h}
+                fill={hot ? '#FFF100' : 'currentColor'}
+                fillOpacity={hot ? 0.95 : 0.4}
+              />
+            );
+          })}
+          <path d="M22 22 L30 22 M22 22 L22 30 M198 70 L190 70 M198 70 L198 62" stroke="#FFF100" strokeWidth="1.2" />
+        </>
+      );
+    case 'dance':
+      return (
+        <>
+          <ellipse cx="110" cy="68" rx="68" ry="12" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeDasharray="4 3" />
+          <ellipse cx="110" cy="68" rx="34" ry="6" fill="none" stroke="#FFF100" strokeWidth="1.2" />
+          <circle cx="110" cy="24" r="6" fill="none" stroke="#FFF100" strokeWidth="1.5" />
+          <path d="M110 30 L110 50 M90 36 L110 38 L132 30 M110 50 L98 66 M110 50 L124 64" stroke="currentColor" strokeWidth="1.6" fill="none" />
+          <path d="M50 28 Q64 20 74 34 M146 22 Q162 28 172 18" stroke="#FFF100" strokeOpacity="0.6" strokeWidth="1.2" fill="none" />
+        </>
+      );
+    case 'card_game':
+      return (
+        <>
+          <rect x="46" y="20" width="38" height="52" fill="#1E1E1E" stroke="currentColor" strokeWidth="1.2" transform="rotate(-7 65 46)" />
+          <rect x="86" y="16" width="40" height="54" fill="#242424" stroke="#FFF100" strokeWidth="1.5" />
+          <text x="106" y="48" textAnchor="middle" fill="#FFF100" fontSize="16" fontFamily="monospace" fontWeight="700">21</text>
+          <rect x="132" y="22" width="38" height="52" fill="#1E1E1E" stroke="currentColor" strokeOpacity="0.65" strokeWidth="1.2" transform="rotate(8 151 48)" />
+        </>
+      );
+    case 'screen_reading':
+      return (
+        <>
+          <rect x="30" y="16" width="160" height="60" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.2" />
+          <line x1="30" y1="26" x2="190" y2="26" stroke="currentColor" strokeOpacity="0.3" />
+          <rect x="44" y="34" width="54" height="30" fill="rgba(255,241,0,0.08)" stroke="#FFF100" strokeWidth="1.5" />
+          <path d="M40 30 L48 30 M40 30 L40 38 M102 68 L94 68 M102 68 L102 60" stroke="#FFF100" strokeWidth="1.5" />
+          <line x1="114" y1="40" x2="174" y2="40" stroke="currentColor" strokeOpacity="0.55" />
+          <line x1="114" y1="50" x2="158" y2="50" stroke="currentColor" strokeOpacity="0.35" />
+          <circle cx="71" cy="49" r="3.5" fill="#FFF100" />
+        </>
+      );
+    case 'screen_live':
+      return (
+        <>
+          <rect x="28" y="18" width="112" height="56" fill="none" stroke="currentColor" strokeWidth="1.2" />
+          <circle cx="42" cy="30" r="4" fill="#FFF100" />
+          <text x="52" y="33" fill="#FFF100" fontSize="9" fontFamily="monospace" fontWeight="700">LIVE</text>
+          <path d="M148 34 Q166 46 148 58 M160 26 Q186 46 160 66" fill="none" stroke="#FFF100" strokeWidth="1.5" />
+          <polyline points="40,62 62,50 84,56 106,38 128,46" fill="none" stroke="currentColor" strokeOpacity="0.7" strokeWidth="1.3" />
+        </>
+      );
+    case 'screen_awareness':
+      return (
+        <>
+          <circle cx="110" cy="46" r="28" fill="none" stroke="currentColor" strokeOpacity="0.35" strokeDasharray="4 3" />
+          <circle cx="110" cy="46" r="16" fill="none" stroke="#FFF100" strokeWidth="1.4" />
+          <circle cx="110" cy="46" r="4" fill="#FFF100" />
+          <line x1="56" y1="46" x2="88" y2="46" stroke="currentColor" strokeOpacity="0.6" />
+          <line x1="132" y1="46" x2="164" y2="46" stroke="currentColor" strokeOpacity="0.6" />
+          <line x1="110" y1="14" x2="110" y2="26" stroke="#FFF100" />
+          <line x1="110" y1="66" x2="110" y2="78" stroke="#FFF100" />
+        </>
+      );
+    case 'daily_brief':
+      return (
+        <>
+          <line x1="26" y1="64" x2="194" y2="64" stroke="currentColor" strokeOpacity="0.35" />
+          <rect x="34" y="42" width="28" height="22" fill="currentColor" fillOpacity="0.25" stroke="currentColor" />
+          <rect x="70" y="30" width="38" height="34" fill="rgba(255,241,0,0.14)" stroke="#FFF100" strokeWidth="1.4" />
+          <rect x="116" y="46" width="26" height="18" fill="currentColor" fillOpacity="0.25" stroke="currentColor" />
+          <rect x="150" y="24" width="34" height="40" fill="currentColor" fillOpacity="0.16" stroke="currentColor" />
+          <text x="89" y="23" textAnchor="middle" fill="#FFF100" fontSize="8" fontFamily="monospace">BRIEF</text>
+        </>
+      );
+    case 'personal_agent':
+      return (
+        <>
+          <rect x="30" y="22" width="44" height="20" fill="none" stroke="currentColor" strokeWidth="1.2" />
+          <rect x="88" y="36" width="44" height="20" fill="rgba(255,241,0,0.12)" stroke="#FFF100" strokeWidth="1.4" />
+          <rect x="146" y="50" width="44" height="20" fill="none" stroke="currentColor" strokeWidth="1.2" />
+          <path d="M74 32 L88 46 M132 46 L146 60" stroke="#FFF100" strokeWidth="1.3" fill="none" />
+          <circle cx="88" cy="46" r="2.5" fill="#FFF100" />
+          <circle cx="146" cy="60" r="2.5" fill="#FFF100" />
+        </>
+      );
+    case 'computer_use':
+      return (
+        <>
+          <rect x="34" y="18" width="152" height="56" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.2" />
+          <rect x="52" y="32" width="46" height="18" fill="rgba(255,241,0,0.12)" stroke="#FFF100" strokeWidth="1.3" />
+          <polygon points="94,44 114,54 103,57 100,68" fill="#FFF100" />
+          <line x1="116" y1="36" x2="170" y2="36" stroke="currentColor" strokeOpacity="0.45" />
+          <line x1="116" y1="46" x2="158" y2="46" stroke="currentColor" strokeOpacity="0.3" />
+        </>
+      );
+    case 'harness_bridge':
+    case 'local-models':
+      return (
+        <>
+          <rect x="26" y="28" width="48" height="36" fill="none" stroke="currentColor" strokeWidth="1.2" />
+          <text x="50" y="49" textAnchor="middle" fill="currentColor" fontSize="9" fontFamily="monospace">CORE</text>
+          <rect x="146" y="28" width="48" height="36" fill="rgba(255,241,0,0.1)" stroke="#FFF100" strokeWidth="1.4" />
+          <text x="170" y="49" textAnchor="middle" fill="#FFF100" fontSize="9" fontFamily="monospace">LLM</text>
+          <line x1="74" y1="42" x2="146" y2="42" stroke="#FFF100" strokeWidth="1.4" />
+          <line x1="74" y1="50" x2="146" y2="50" stroke="currentColor" strokeOpacity="0.45" strokeDasharray="3 3" />
+          <polygon points="110,36 118,46 110,56 102,46" fill="#191919" stroke="#FFF100" strokeWidth="1.2" />
+        </>
+      );
+    case 'coding_sessions':
+      return (
+        <>
+          <rect x="30" y="18" width="160" height="56" fill="none" stroke="currentColor" strokeWidth="1.2" />
+          <text x="44" y="40" fill="#FFF100" fontSize="11" fontFamily="monospace" fontWeight="700">&gt;_</text>
+          <line x1="66" y1="36" x2="146" y2="36" stroke="currentColor" strokeOpacity="0.7" strokeWidth="1.5" />
+          <line x1="44" y1="50" x2="122" y2="50" stroke="currentColor" strokeOpacity="0.4" />
+          <rect x="136" y="48" width="42" height="16" fill="#FFF100" />
+          <text x="157" y="59" textAnchor="middle" fill="#161616" fontSize="8" fontFamily="monospace" fontWeight="700">HOOK</text>
+        </>
+      );
+    case 'external_access':
+      return (
+        <>
+          <circle cx="110" cy="46" r="14" fill="rgba(255,241,0,0.12)" stroke="#FFF100" strokeWidth="1.5" />
+          {[
+            [44, 24],
+            [176, 24],
+            [44, 68],
+            [176, 68],
+          ].map(([x, y], i) => (
+            <g key={i}>
+              <line x1={x} y1={y} x2="110" y2="46" stroke="currentColor" strokeOpacity="0.45" strokeDasharray="3 3" />
+              <rect x={x! - 10} y={y! - 7} width="20" height="14" fill="#1D1D1D" stroke="currentColor" strokeWidth="1.2" />
+            </g>
+          ))}
+        </>
+      );
+    case 'motion_generation':
+      return (
+        <>
+          <rect x="24" y="34" width="60" height="24" fill="none" stroke="currentColor" strokeWidth="1.2" />
+          <text x="54" y="49" textAnchor="middle" fill="currentColor" fontSize="9" fontFamily="monospace">TXT</text>
+          <path d="M88 46 L120 46" stroke="#FFF100" strokeWidth="1.6" />
+          <polygon points="120,42 128,46 120,50" fill="#FFF100" />
+          <circle cx="158" cy="28" r="5" fill="none" stroke="#FFF100" strokeWidth="1.4" />
+          <path d="M158 33 L158 52 M144 40 L172 36 M158 52 L148 68 M158 52 L170 66" stroke="#FFF100" strokeWidth="1.5" fill="none" />
+        </>
+      );
+    case 'motion_capture':
+    default:
+      return (
+        <>
+          <rect x="28" y="24" width="64" height="44" fill="none" stroke="currentColor" strokeWidth="1.2" />
+          <polygon points="54,38 54,54 68,46" fill="#FFF100" />
+          <line x1="98" y1="46" x2="124" y2="46" stroke="#FFF100" strokeDasharray="3 2" strokeWidth="1.4" />
+          <circle cx="158" cy="28" r="5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          <path d="M158 33 L158 52 M144 40 L172 40 M158 52 L148 68 M158 52 L168 68" stroke="currentColor" strokeWidth="1.4" fill="none" />
+          <circle cx="144" cy="40" r="2.2" fill="#FFF100" />
+          <circle cx="172" cy="40" r="2.2" fill="#FFF100" />
+          <circle cx="158" cy="52" r="2.2" fill="#FFF100" />
+        </>
+      );
+  }
+}
+
+export function CodexSchematic({ id, compact = false, className }: SchematicProps) {
+  return (
+    <svg
+      viewBox="0 0 220 92"
+      className={className}
+      role="img"
+      aria-hidden="true"
+      style={compact ? { width: '100%', height: 68 } : { width: '100%', height: 92 }}
+    >
+      {/* Subtle tactical grid */}
+      <defs>
+        <pattern id={`grid-${id}`} width="16" height="16" patternUnits="userSpaceOnUse">
+          <path d="M 16 0 L 0 0 0 16" fill="none" stroke="currentColor" strokeOpacity="0.06" strokeWidth="0.8" />
+        </pattern>
+      </defs>
+      <rect width="220" height="92" fill={`url(#grid-${id})`} />
+      {/* Corner registration brackets */}
+      <path d="M4 12 L4 4 L12 4 M208 4 L216 4 L216 12 M4 80 L4 88 L12 88 M208 88 L216 88 L216 80" fill="none" stroke="currentColor" strokeOpacity="0.28" strokeWidth="1" />
+      {glyphFor(id)}
+    </svg>
+  );
+}

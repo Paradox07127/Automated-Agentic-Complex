@@ -28,7 +28,7 @@ def paged(records, args):
 @dataclass(frozen=True)
 class ToolSpec:
     name: str
-    family: str        # knowledge|workspace|task|memory|orchestration|interaction|desktop|embodied|web
+    family: str        # knowledge|workspace|task|memory|orchestration|interaction|desktop|embodied|web|product_guide
     grant: str         # none|run_actions|scope|card|native_panel
     callers: frozenset  # character|character_side|character_background|own_session
     modes: frozenset   # subset of MODES
@@ -86,6 +86,12 @@ BUILTIN = {
     # web_fetch asks once per host in a run (policy.web).
     **_family("web", ("actions", "read_only", "background"), _WORK, [
         ("web_search", "none", False), ("web_fetch", "card", False)]),
+    **_family("product_guide", ("actions", "read_only"), _FOREGROUND, [
+        ("app_capabilities_read", "none", False), ("app_docs_search", "none", False),
+        ("app_docs_read", "none", False), ("app_diagnostics_read", "none", False),
+        ("app_guide_action", "none", False)]),
+    **_family("product_guide", ("actions",), _FOREGROUND, [
+        ("app_config_propose", "card", False)]),
 }
 
 

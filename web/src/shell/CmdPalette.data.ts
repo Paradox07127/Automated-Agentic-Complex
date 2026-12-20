@@ -13,6 +13,8 @@ import { pageTitle, type NavTarget, type PageId } from './nav';
 import { getPlugins, usePlugins, type PluginState } from './plugins';
 import type { ActionInput, PluginAction } from './pluginTable';
 import { kernelOff, offReason, PLUGIN_OPEN, pluginBlock, routeBlock, unmetRequires, type Blocked } from './switches';
+import { searchCodex } from '../features/codex/data';
+import type { CodexOpenDetail } from '../features/codex/types';
 import type { IconName } from '../ui/Icon';
 import type { KitGlyphName } from '../ui/game/KitGlyph';
 import type { PageRoute } from './types';
@@ -83,6 +85,8 @@ export type PaletteRun =
   | { kind: 'ask'; text: string }
   /** The query as a background task. */
   | { kind: 'dispatch'; text: string }
+  /** Opens the embedded Endfield Codex & System Notice modal, optionally jumping to a specific tab/entry/guide. */
+  | { kind: 'codex'; detail?: CodexOpenDetail }
   /** A user plug-in's action, the query as its typed line. */
   | { kind: 'pluginAction'; plugin: string; action: string; name: string; inputs: readonly ActionInput[]; text: string };
 
@@ -228,6 +232,7 @@ export function paletteItems(
     { key: 'quiet', group: actionGroup, label: t('shell:palette.quiet.label'), hint: t('shell:palette.quiet.hint'), words: t('shell:palette.quiet.words'), run: { kind: 'quiet' as const } },
     { key: 'recheck', group: actionGroup, label: t('shell:palette.recheck.label'), words: t('shell:palette.recheck.words'), ...(engineOff ? closed(offReason(engineOff)) : { hint: settingPath('kernel'), run: { kind: 'recheck' as const } }) },
     { key: 'assign', group: actionGroup, label: t('common:actions.assignTask'), shortcut: '⌘N', words: t('shell:palette.assign.words'), ...blocked(pluginBlock('personal_agent', plugins), () => ({ hint: t('common:nav.tasks'), run: { kind: 'nav' as const, target: { page: 'tasks', create: 'role', focus: 'task-create' } as NavTarget } })) },
+    { key: 'codex-open', group: actionGroup, label: t('features:help.title'), hint: t('features:help.tabs.manual'), icon: 'help' as const, words: 'help guide manual docs codex 帮助 指南 公告 手册 教程 说明', run: { kind: 'codex' as const } },
     // Its row in 设置 › 关于 asks first: setup clears which page tours were seen.
     { key: 'onboarding', group: actionGroup, label: t('settings:rows.onb'), words: t('settings:keywords.onb'), hint: settingPath('about'), run: { kind: 'nav' as const, target: ONBOARDING_ROW } },
     ...(index?.tasks ?? []).filter(stoppable).map((task) => ({
@@ -294,7 +299,28 @@ export function paletteItems(
     { key: 'ask', group: directGroup, label: t('shell:palette.ask.label', { text: query.trim() }), icon: 'sns_emojichangeicon', shortcut: '⌘↩', ...blocked(pluginBlock('light_ai', plugins), () => ({ hint: t('shell:palette.ask.hint'), run: { kind: 'ask' as const, text: query.trim() } })) },
     { key: 'dispatch', group: directGroup, label: t('shell:palette.dispatch.label', { text: query.trim() }), icon: 'mission', ...blocked(pluginBlock('personal_agent', plugins), () => ({ hint: t('shell:palette.dispatch.hint'), run: { kind: 'dispatch' as const, text: query.trim() } })) },
   ];
-  return [...pages, ...hits, ...actions, ...direct, ...plugin, ...detail];
+  const codexMatches = q ? searchCodex(q) : null;
+  const codexHits: PaletteItem[] = codexMatches
+    ? [
+        ...codexMatches.guides.slice(0, 2).map((g) => ({
+          key: `codex-guide-${g.id}`,
+          group: t('features:help.title'),
+          label: g.title,
+          icon: 'help' as const,
+          hint: g.subtitle,
+          run: { kind: 'codex' as const, detail: { tab: 'guides' as const, guideId: g.id } },
+        })),
+        ...codexMatches.entries.slice(0, 4).map((e) => ({
+          key: `codex-entry-${e.id}`,
+          group: t('features:help.title'),
+          label: e.title,
+          icon: 'help' as const,
+          hint: t('features:help.tabs.manual'),
+          run: { kind: 'codex' as const, detail: { tab: 'manual' as const, entryId: e.id } },
+        })),
+      ]
+    : [];
+  return [...pages, ...hits, ...actions, ...codexHits, ...direct, ...plugin, ...detail];
 }
 
 /** A task's state as the tasks page's board names it. */

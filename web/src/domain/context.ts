@@ -1,4 +1,5 @@
 // Memory, observation and conversation entities. All times are epoch milliseconds.
+import type { WireGuideAction } from './wire/context';
 import type { CanonicalTaskId } from './ids';
 import type { FactKind, MemorySource, StageStatus, TurnResult } from './states';
 
@@ -100,7 +101,7 @@ export interface Conversation {
 export type Message =
   | { kind: 'me'; at: number; text: string }
   /** `turn_id`: the `/trace/turns` row of this reply; absent when trace cannot pair it. */
-  | { kind: 'ai'; at: number; text: string; ttft_ms?: number; turn_ms: number; turn_id?: string; state?: string; source?: string; character_id?: string }
+  | { kind: 'ai'; at: number; text: string; ttft_ms?: number; turn_ms: number; turn_id?: string; state?: string; source?: string; character_id?: string; guide_actions?: readonly WireGuideAction[] }
   | { kind: 'side'; at: number; text: string; streaming?: boolean }
   | { kind: 'tool'; label: string; ms: number; summary: string; code?: string; at?: number; sessionAllowed?: boolean }
   | { kind: 'task'; task_id: CanonicalTaskId }

@@ -262,6 +262,30 @@ class RunStore:
             self._retiring_conversations.discard(conversation_id)
             self._retiring_runs.difference_update(run_ids)
 
+    def guide_actions_for_runs(self, run_ids):
+        """run_id -> non-empty guide_actions list stored in character_runs.result; omits runs without any."""
+        ids = [ident for ident in dict.fromkeys(run_ids) if ident]
+        if not ids:
+            return {}
+        with self.lock:
+            if self._closed:
+                return {}
+            placeholders = ",".join("?" * len(ids))
+            rows = self.db.execute(
+                f"SELECT run_id, result FROM character_runs WHERE run_id IN ({placeholders}) AND result IS NOT NULL",
+                ids,
+            ).fetchall()
+        found = {}
+        for row in rows:
+            try:
+                parsed = json.loads(row["result"])
+            except (TypeError, ValueError):
+                continue
+            actions = parsed.get("guide_actions") if isinstance(parsed, dict) else None
+            if isinstance(actions, list) and actions:
+                found[row["run_id"]] = actions
+        return found
+
     def forget(self):
         with self.lock:
             self.db.execute("DELETE FROM character_run_items")

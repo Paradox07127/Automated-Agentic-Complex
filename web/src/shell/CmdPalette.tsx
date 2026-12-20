@@ -3,6 +3,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SettingValue } from '../bridge';
 import { saveRefused } from '../bridge/settings';
+import { openHelp } from '../features/help';
 import { get, post, put, seg } from '../bridge/agentd';
 import { appNow } from '../bridge/clock';
 import { keyText } from '../bridge/platformText';
@@ -234,6 +235,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
     else if (r.kind === 'plugin') void flipPlugin(qc, r.id, r.on, r.with, saved?.kernel as SettingValue | undefined);
     else if (r.kind === 'ask') void ask(r.text);
     else if (r.kind === 'dispatch') void dispatch(r.text);
+    else if (r.kind === 'codex') openHelp(r.detail);
     else if (r.kind === 'pluginAction') void runPluginAction(r);
     else void recheck(qc);
   };

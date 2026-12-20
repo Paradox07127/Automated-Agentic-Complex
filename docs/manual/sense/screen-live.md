@@ -5,6 +5,7 @@ title: 实时桌面协作
 order: 3
 plugin: screen_live
 target: {"page":"features","item":"plugins.screen_live"}
+tour: teach-live
 related: screen-reading
 ---
 

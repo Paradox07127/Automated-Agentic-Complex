@@ -54,7 +54,7 @@ test('跳过 keeps the tour shut on the next visit; 「?」 opens it again', asy
   await expect(page.locator('main[data-route-id="chat"]')).toBeVisible();
   await page.waitForTimeout(1500);
   await expect(card).toHaveCount(0);
-  await page.getByRole('button', { name: '帮助' }).click();
+  await page.evaluate(() => void window.dispatchEvent(new Event('agentic-complex:help-open')));
   await page.getByRole('dialog', { name: '帮助' }).getByRole('button', { name: '重看本页导览' }).click();
   await expect(card).toBeVisible();
   await page.keyboard.press('Escape');
@@ -62,25 +62,34 @@ test('跳过 keeps the tour shut on the next visit; 「?」 opens it again', asy
   await expect(page.locator('main[data-route-id="chat"]')).toBeVisible();
 });
 
-/** The manual entry whose 教我用 starts each strong tour. */
-const ENTRY: Record<string, string> = { 'teach-voice': 'voice', 'teach-reading': 'screen-reading', 'teach-import': 'import-pack', 'teach-model': 'ai-chat' };
+/** The manual entry whose 让她带我操作 starts each strong tour. */
+const ENTRY: Record<string, string> = {
+  'teach-voice': 'voice',
+  'teach-reading': 'screen-reading',
+  'teach-import': 'import-pack',
+  'teach-model': 'ai-chat',
+  'teach-kernel': 'other-kernels',
+  'teach-dance': 'mmd',
+  'teach-cardgame': 'card-game',
+  'teach-live': 'screen-live',
+};
 const STRONG = TOURS.filter((t) => t.kind === 'strong');
 /** Steps (from 0) whose feature the walk turns on when it is off, since its next row needs it on. */
-const TURN_ON: Record<string, number> = { 'teach-model': 0, 'teach-reading': 0 };
+const TURN_ON: Record<string, number> = { 'teach-model': 0, 'teach-reading': 0, 'teach-cardgame': 0, 'teach-live': 0 };
 
 /** A step's target, as the tour finds it: its `data-guide` (a feature card's head), else for `set-<row id>` the settings row. */
 const targetOf = (page: Page, id: string) =>
   page.locator(`[data-guide="${id}"]`).filter({ visible: true }).or(page.locator(`[data-nav-target="${id}"]:not(:has([data-guide="${id}"]))`).filter({ visible: true })).first();
 
-/** From 对话, the entry's 教我用 in the 「?」 panel. */
+/** From 主页, opens the unified Codex notice modal and launches the entry's strong tour. */
 async function teach(page: Page, tour: string) {
-  await open(page, 'chat', 'still=1');
-  await expect(page.locator('main[data-route-id="chat"]')).toBeVisible();
+  await open(page, 'home', 'still=1');
+  await expect(page.locator('main[data-route-id="home"]')).toBeVisible();
   await page.getByRole('button', { name: '帮助', exact: true }).click();
   const panel = page.getByRole('dialog', { name: '帮助' });
-  await panel.getByRole('tab', { name: '手册' }).click();
+  await panel.getByRole('tab', { name: /使用手册/ }).click();
   await panel.locator(`[data-entry="${ENTRY[tour]}"]`).click();
-  await panel.getByRole('button', { name: '教我用' }).click();
+  await panel.getByRole('button', { name: '让她带我操作' }).click();
   await expect(panel).toHaveCount(0);
 }
 

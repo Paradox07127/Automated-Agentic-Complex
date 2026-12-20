@@ -17,16 +17,16 @@ export default defineConfig(({ mode }) => ({
       configureVitest: ({ defineCacheKeyGenerator }) =>
         defineCacheKeyGenerator(({ id }) => {
           if (id.endsWith('/src/mock/index.ts')) return readdirSync(new URL('./src/mock', import.meta.url)).join();
-          if (id.endsWith('/src/features/help/manual.ts')) {
-            return readdirSync(new URL('../docs/manual', import.meta.url), { recursive: true, encoding: 'utf8' }).sort().join();
+          if (id.endsWith('/src/features/help/manual.ts') || id.endsWith('/src/features/codex/data.ts')) {
+            return readdirSync(new URL('../docs', import.meta.url), { recursive: true, encoding: 'utf8' }).sort().join();
           }
           return undefined;
         }),
     },
   ],
   server: {
-    // The help panel imports docs/manual's entries `?raw`, which the dev server serves only from allowed directories.
-    fs: { allow: [searchForWorkspaceRoot(process.cwd()), fileURLToPath(new URL('../docs/manual', import.meta.url))] },
+    // The codex & help panel import docs/ entries `?raw`, which the dev server serves only from allowed directories.
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), fileURLToPath(new URL('../docs', import.meta.url))] },
     // tools/dev/dev_console.py: the shell serves these pages on its own scheme, whose URLs carry no port, so the HMR client
     // dials the server's address itself.
     ...(process.env.EF_DEV_HMR_PORT ? { ws: { protocol: 'ws', host: '127.0.0.1', clientPort: Number(process.env.EF_DEV_HMR_PORT) } } : {}),

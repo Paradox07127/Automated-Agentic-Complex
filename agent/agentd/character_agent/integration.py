@@ -15,6 +15,7 @@ import uuid
 
 from brain.markers import MarkerStream, unsounded
 from brain.persona import called, localized, render_brief_persona
+from brain.product_guide import ProductGuideTurn
 from character.binding import bound, effective, motion_service_available
 from character_agent.services.knowledge import DERIVED, KnowledgeService
 from character_agent.services.interactions import InteractionService, QuestionTurn, approved
@@ -2083,11 +2084,14 @@ class CharacterAgentController:
             utterance=text, live_offer=live_offer) if main_session and trace.get('remember', True) else None
         question = QuestionTurn(self.interactions, snapshot['interactive_tools'], line_id, server.character,
             egress.user_text(text), scope_id) if main_session and trace.get("remember", True) else None
+        # Product guide tools are offered whenever light_ai or harness_bridge runs, even with personal_agent OFF.
+        product_guide = ProductGuideTurn(self, line_id, server.character, scope_id) if not trace.get("plugin") else None
         mode = turn_mode(trace, source, main_session, native)
         offered = {d['name'] for d in self.tools.registry.offer(mode, [*KnowledgeService.tool_definitions(), *runtime.native_tools,
             *runtime.task_tool_definitions(),
             *(orchestration.tool_definitions() if orchestration else []),
-            *(question.tool_definitions() if question else [])]).definitions}
+            *(question.tool_definitions() if question else []),
+            *(product_guide.tool_definitions() if product_guide else [])]).definitions}
         system, before_input, history, unheard, context, knowledge, directives = turn_context.build_turn_prompts(
             self, server, trace, text, wait, refused, turn_started, cancel, line_id,
             source, side, resume_run_id, scope_id, setting, card, motion, embodied, mouth,
@@ -2117,6 +2121,7 @@ class CharacterAgentController:
                     remember=trace.get("remember", True),
                     knowledge_service=knowledge, memory_session=memory_session, harness_tools=native,
                     orchestration_session=orchestration, question_session=question,
+                    product_guide_session=product_guide,
                     web_session=self._web_turn(snapshot['web_access'],
                                                native_web(route_config) if native else frozenset(), line_id,
                                                server.character, scope_id, current, egress, read_url=read_url)
@@ -2161,7 +2166,8 @@ class CharacterAgentController:
                                 provider=provider, channel=channel,
                                 cost_usd=answer.cost_usd, cost_source="sdk_estimate" if answer.cost_usd is not None else None)
         reply = PreparedReply(mouth, answer.text, answer.model, answer.usage, answer.facts, answer.error,
-                              failure=answer.failure, final_item_id=answer.final_item_id, remember=trace.get("remember", True))
+                              failure=answer.failure, final_item_id=answer.final_item_id, remember=trace.get("remember", True),
+                              guide_actions=answer.guide_actions)
         if main and self._main_line == line_id:
             self._main_seen[1].append(reply)
         if resident and self._embodied_line == line_id:

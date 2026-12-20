@@ -85,6 +85,7 @@ CHARACTER_PROFILE = "character.profile_routes"
 CHARACTER_LOOKS = "character.looks"
 INTEGRATION_HTTP = "api.integration"
 COMPONENTS = "api.components"
+CODEX = "api.codex"
 PLAY = "api.play"
 LIVE = "live.routes"
 
@@ -163,6 +164,8 @@ REGISTRY = (
           summary="The Breeze speech models: catalog and imported ones, estimated memory, the download and the current one"),
     Route("GET", "/components", UI, "read", ("main",),
           owner=COMPONENTS, summary="Installed components, the signed component index and install jobs"),
+    Route("GET", "/codex/updates", UI, "read", ("main",),
+          owner=CODEX, summary="Offline status and cached online bundle of the product codex"),
     Route("GET", "/play/blackjack", UI, "read", ("main", "stack"),
           owner=PLAY, summary="The game of twenty-one in progress with the character, or null"),
     Route("GET", CHARACTER_MOTION_GRAPH_PATH, UI, "read", ("main",), templates=("/characters/:character_id/motion-graph",),
@@ -457,6 +460,8 @@ REGISTRY = (
     Route("POST", "/components/refresh", UI, "write", ("main",),
           owner=COMPONENTS, summary="Fetch the component index again and check its signature",
           no_body=("/components/refresh",)),
+    Route("POST", "/codex/sync", UI, "write", ("main",),
+          owner=CODEX, summary="On-demand check and download of online codex updates"),
     Route("POST", "/components/install", UI, "write", ("main",),
           owner=COMPONENTS, summary="Download, check and install one component of the index"),
     Route("POST", "/components/remove", UI, "write", ("main",),

@@ -10,7 +10,7 @@ class PreparedReply:
     turn = None  # the turn stream() put in the mouth's history, once it did
 
     def __init__(self, mouth, text, model, usage=None, facts=None, error=None, *, failure=None, final_item_id=None,
-                 remember=True):
+                 remember=True, guide_actions=None):
         """remember False: the line is delivered but its turn stays out of the mouth's history. failure: the failed
         run's classify_failure result."""
         self.history = mouth.history
@@ -22,6 +22,7 @@ class PreparedReply:
         self.text, self.error, self.run_failure = text, error, failure
         self.final_item_id = final_item_id
         self.facts = facts or {"trusted": [], "low_trust": []}
+        self.guide_actions = list(guide_actions or ())
         self.dispatch_allowed = lambda: True
 
     def pick_facts(self, *_args, **_kwargs):
@@ -81,7 +82,8 @@ class StreamedReply(PreparedReply):
     def ended(self, reply, memory_changed):
         with self._cv:
             if reply is not None:
-                self._take(reply.text, reply.error, reply.failure, reply.usage, reply.facts, reply.final_item_id)
+                self._take(reply.text, reply.error, reply.failure, reply.usage, reply.facts, reply.final_item_id,
+                           getattr(reply, "guide_actions", None))
             self._ended, self.memory_changed = reply is not None, memory_changed
             self._cv.notify_all()
 
@@ -90,7 +92,7 @@ class StreamedReply(PreparedReply):
             if reply is not None and self._parts:  # with no delta yet, the line gets reply itself as before
                 if not self._ended:
                     self._take(reply.text, reply.error, reply.run_failure, vars(reply.result_usage), reply.facts,
-                               reply.final_item_id)
+                               reply.final_item_id, getattr(reply, "guide_actions", None))
                 self.model, self.remember = reply.model, reply.remember
             self.reply, self.failure, self._done = reply, failure, True
             self._cv.notify_all()
@@ -101,10 +103,11 @@ class StreamedReply(PreparedReply):
             self._cv.wait_for(lambda: self._parts or self._done)
             return bool(self._parts)
 
-    def _take(self, text, error, failure, usage, facts, final_item_id):
+    def _take(self, text, error, failure, usage, facts, final_item_id, guide_actions=None):
         self.text, self.error, self.run_failure, self.final_item_id = text, error, failure, final_item_id
         self.result_usage = SimpleNamespace(**(usage or {}))
         self.facts = facts or {"trusted": [], "low_trust": []}
+        self.guide_actions = list(guide_actions or ())
 
     def stream(self, text, _context):
         said, final_said, final_parts, taken, item = [], [], [], 0, None

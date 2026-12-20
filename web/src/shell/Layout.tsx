@@ -14,6 +14,7 @@ import { PageExit } from './pageExit';
 import { getBridge } from '../bridge';
 import type { CapabilitiesResponse } from '../bridge/agentd-routes.generated';
 import { OPEN_HELP } from '../features/help';
+import type { CodexOpenDetail } from '../features/codex/types';
 import { GuideLayer, loadGuideRun } from '../guide/GuideLayer';
 import { getPlugins, setRunningPlugins } from './plugins';
 import { pageLoads, prefetchable, prefetchIdle, prefetchPage } from './prefetch';
@@ -49,7 +50,7 @@ export function Layout() {
   const { theme, still, demo } = useDemo();
   const loaded = useRouterState({ select: (s) => s.status === 'idle' });
   const [palette, setPalette] = useState(false);
-  const [help, setHelp] = useState(false);
+  const [help, setHelp] = useState<CodexOpenDetail | null>(null);
   const [tabs, setTabs] = useState<HTMLDivElement | null>(null);
   const [right, setRight] = useState<HTMLDivElement | null>(null);
   const [action, setAction] = useState<HTMLDivElement | null>(null);
@@ -132,10 +133,10 @@ export function Layout() {
 
   useEffect(() => setPalette(demo === 'palette'), [demo]);
 
-  // The help panel listens itself once it is mounted.
+  // The help codex modal listens itself once it is mounted.
   useEffect(() => {
     if (help) return;
-    const onHelp = () => setHelp(true);
+    const onHelp = (ev: Event) => setHelp((ev as CustomEvent<CodexOpenDetail | undefined>).detail ?? {});
     window.addEventListener(OPEN_HELP, onHelp);
     return () => window.removeEventListener(OPEN_HELP, onHelp);
   }, [help]);
@@ -225,7 +226,7 @@ export function Layout() {
       {!guide && <GuideLayer page={route?.id} still={still} demo={demo} />}
       {help && (
         <Suspense fallback={null}>
-          <HelpPanel page={route?.id} startOpen />
+          <HelpPanel page={route?.id} startOpen initialDetail={help} />
         </Suspense>
       )}
       <div id={MODAL_ROOT_ID} className={styles.modalRoot} />

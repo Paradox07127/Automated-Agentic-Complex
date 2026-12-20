@@ -93,6 +93,7 @@ interface AiRowProps {
   source?: string | undefined;
   mems: TiMem[];
   learned: TiMem[];
+  guideActions?: TextMessageProps['guideActions'];
   turnId?: string | undefined;
   selected: boolean;
   onOpenTrace?: (turnId: string) => void;
@@ -115,11 +116,12 @@ function sameAiRowProps(a: AiRowProps, b: AiRowProps): boolean {
     a.onQuote === b.onQuote &&
     sameFailure(a.failure, b.failure) &&
     sameTiMems(a.mems, b.mems) &&
-    sameTiMems(a.learned, b.learned)
+    sameTiMems(a.learned, b.learned) &&
+    a.guideActions === b.guideActions
   );
 }
 
-const AiRow = memo(function AiRow({ at, text, roleName, headUrl, first, latest, state, failure, source, mems, learned, turnId, selected, onOpenTrace, onQuote }: AiRowProps) {
+const AiRow = memo(function AiRow({ at, text, roleName, headUrl, first, latest, state, failure, source, mems, learned, guideActions, turnId, selected, onOpenTrace, onQuote }: AiRowProps) {
   const quote = useMemo(
     () => (onQuote ? (t: string) => onQuote(t, { kind: 'ai', at, ...(turnId ? { turn_id: turnId } : {}) }) : undefined),
     [onQuote, at, turnId],
@@ -138,6 +140,7 @@ const AiRow = memo(function AiRow({ at, text, roleName, headUrl, first, latest, 
       source={source}
       mems={mems}
       learned={learned}
+      guideActions={guideActions}
       turnId={turnId}
       selected={selected}
       {...(onOpenTrace ? { onOpenTrace } : {})}
@@ -333,6 +336,7 @@ export function MessageList(p: MessageListProps) {
             source={m.source}
             mems={mems}
             learned={learned}
+            guideActions={m.guide_actions as TextMessageProps['guideActions']}
             turnId={m.turn_id}
             selected={m.turn_id != null && m.turn_id === p.selectedTurn}
             onOpenTrace={stableOpenTrace}

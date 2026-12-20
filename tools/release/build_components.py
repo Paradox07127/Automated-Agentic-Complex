@@ -103,6 +103,25 @@ def stage_agentd(service):
     return service
 
 
+def stage_docs(docs_target):
+    """Copy offline product docs (docs/manual/, docs/guides/, docs/product.md, docs/troubleshooting.md) into docs_target."""
+    docs_target.mkdir(parents=True, exist_ok=True)
+    for subdir in ('manual', 'guides'):
+        source = ROOT / 'docs' / subdir
+        if not source.is_dir():
+            continue
+        for path in sorted(source.rglob('*')):
+            if path.is_file() and path.suffix in ('.md', '.json'):
+                target = docs_target / subdir / path.relative_to(source)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, target)
+    for filename in ('product.md', 'product.en.md', 'troubleshooting.md', 'troubleshooting.en.md'):
+        source = ROOT / 'docs' / filename
+        if source.is_file():
+            shutil.copy2(source, docs_target / filename)
+    return docs_target
+
+
 def stage_content(content):
     """Copy the motion importers into content; its caller supplies the import roots."""
     content.mkdir(parents=True)
@@ -385,6 +404,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
                            provides={}, requires={}))
     service = stage / 'agentd/payload'
     stage_agentd(service / 'agentd')
+    stage_docs(service / 'agentd/docs')
     compile_tree(stage / 'runtime.python/payload' / component['entrypoints']['python'], service / 'agentd')
     (service / 'browser').mkdir()
     for relative in BROWSER_HOST_FILES: shutil.copy2(ROOT / relative, service / 'browser' / Path(relative).name)

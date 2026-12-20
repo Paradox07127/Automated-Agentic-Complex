@@ -102,6 +102,7 @@ export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
         text: t.reply,
         turn_ms: end == null ? 0 : end - start,
         ...(t.turn_id ? { turn_id: t.turn_id } : {}),
+        ...(t.guide_actions?.length ? { guide_actions: t.guide_actions } : {}),
         state: t.state,
         source: t.source,
         character_id: t.character_id,

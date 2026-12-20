@@ -18,6 +18,17 @@ export interface WireConversation {
   preview: string;
 }
 
+export interface WireGuideAction {
+  kind: 'open_page' | 'start_tour' | 'open_codex' | 'ask_followup';
+  label: string;
+  target?: Record<string, unknown>;
+  tour_id?: string;
+  doc_id?: string;
+  guide_id?: string;
+  tab?: 'showcase' | 'manual' | 'guides' | 'notice';
+  prompt?: string;
+}
+
 /** history.py:11-12 COLUMNS; conversation turns (history.py `Conversations.turns`) and /history rows. */
 export interface WireTurn {
   id: number;
@@ -33,6 +44,7 @@ export interface WireTurn {
   ended_at: number | null;
   raw_reply?: string | null;
   conversation_id?: string | null;
+  guide_actions?: readonly WireGuideAction[];
 }
 
 /** memory.py:16,418-427 fact plus its uses; GET /memory → {paused, facts, counts}. */

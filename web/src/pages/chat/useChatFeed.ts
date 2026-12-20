@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge, type StreamEvent } from '../../bridge';
 import type { Message } from '../../domain';
+import type { WireGuideAction } from '../../domain/wire/context';
 import type { SendOptions } from './Composer';
 
 /** A line sent from here, from its send until its turn shows up in `/turns`; until its 202 `line_id` is a local id. */
@@ -33,6 +34,8 @@ export interface LiveReply {
   provider?: string | null;
   account_label?: string | null;
   cancelled: boolean;
+  /** Interactive guide action cards emitted on the final line event. */
+  guide_actions?: readonly WireGuideAction[];
   /** A deterministic command's local confirmation in place of a reply; such an entry is final from the start. */
   note?: string;
 }
@@ -60,7 +63,7 @@ const EVENTS = new Set(['line', 'agent_item', 'agent_run', 'agent_interaction', 
 type Data = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
-type LineUpdate = Pick<LiveReply, 'text' | 'final' | 'error' | 'cancelled' | 'provider' | 'account_label'>;
+type LineUpdate = Pick<LiveReply, 'text' | 'final' | 'error' | 'cancelled' | 'provider' | 'account_label' | 'guide_actions'>;
 const EARLY_LINES = 12;
 
 /** `/feed` for one conversation: live replies, the latest run end, and whether live text has gaps. */
@@ -98,7 +101,8 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
         case 'line': {
           const id = str(d.line_id);
           const delta = str(d.text_delta) ?? '';
-          const finish = d.final === true ? { final: true, error: str(d.error), detail: str(d.detail), provider: str(d.provider), account_label: str(d.account_label), cancelled: d.cancelled === true } : {};
+          const actions = Array.isArray(d.guide_actions) ? (d.guide_actions as WireGuideAction[]) : undefined;
+          const finish = d.final === true ? { final: true, error: str(d.error), detail: str(d.detail), provider: str(d.provider), account_label: str(d.account_label), cancelled: d.cancelled === true, ...(actions?.length ? { guide_actions: actions } : {}) } : {};
           if (id) {
             if (pendingSends.current.size > 0) {
               const previous = early.current.get(id) ?? { text: '', final: false, error: null, cancelled: false };

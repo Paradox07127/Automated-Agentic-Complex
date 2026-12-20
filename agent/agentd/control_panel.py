@@ -58,7 +58,14 @@ def route(h, method, path):
                     limit = int(query.get('limit', ['100'])[0])
                 except ValueError:
                     raise ValueError('invalid_cursor') from None
-                return reply(200, store.turns(conversation[1], before, limit))
+                page = store.turns(conversation[1], before, limit)
+                agent = getattr(server, 'character_agent', None)
+                if agent is not None and page['turns']:
+                    actions_by_turn = agent.store.guide_actions_for_runs(t.get('turn_id') for t in page['turns'])
+                    for turn in page['turns']:
+                        if actions := actions_by_turn.get(turn.get('turn_id')):
+                            turn['guide_actions'] = actions
+                return reply(200, page)
         body = h.body()
         if not isinstance(body, dict): raise ValueError('invalid_payload')
         if conversation and conversation[2] == 'messages' and method == 'POST':

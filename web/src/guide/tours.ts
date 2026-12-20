@@ -148,6 +148,46 @@ export const TOURS: readonly GuideTour[] = [
       { speaker: 'her' },
     ],
   }),
+  tour({
+    id: 'teach-kernel',
+    page: 'settings',
+    kind: 'strong',
+    start: { page: 'settings', group: 'kernel', item: 'kcur' },
+    steps: [
+      { target: 'set-kcur', speaker: 'tip', next: true },
+      { speaker: 'her' },
+    ],
+  }),
+  tour({
+    id: 'teach-dance',
+    page: 'features',
+    kind: 'strong',
+    start: { page: 'features', item: 'plugins.dance' },
+    steps: [
+      { target: 'set-plugins.dance', speaker: 'tip', next: true },
+      { speaker: 'her' },
+    ],
+  }),
+  tour({
+    id: 'teach-cardgame',
+    page: 'features',
+    kind: 'strong',
+    start: { page: 'features', item: 'plugins.card_game' },
+    steps: [
+      { target: 'set-plugins.card_game', speaker: 'tip', next: true },
+      { speaker: 'her' },
+    ],
+  }),
+  tour({
+    id: 'teach-live',
+    page: 'features',
+    kind: 'strong',
+    start: { page: 'features', item: 'plugins.screen_live' },
+    steps: [
+      { target: 'set-plugins.screen_live', speaker: 'tip', next: true },
+      { speaker: 'her' },
+    ],
+  }),
 ];
 
 /** The tour that opens by itself on `page`, if it has one. */

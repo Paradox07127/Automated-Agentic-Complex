@@ -10,6 +10,7 @@
     "dev": "vite",
     "check": "node scripts/i18n.mjs && tsc --noEmit",
     "build": "vite build",
+    "build:docs": "node scripts/build-codex-site.mjs",
     "test": "vitest run",
     "e2e": "playwright test",
     "e2e:smoke": "playwright test tests/e2e/smoke.spec.ts",

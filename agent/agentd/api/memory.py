@@ -32,6 +32,12 @@ class MemoryMixin:
             turns, after = history.page(before, int(query.get("limit", ["50"])[0]))
         except ValueError:
             return self.json(400, {"error": "invalid_cursor"})
+        agent = getattr(self.server, "character_agent", None)
+        if agent is not None and turns:
+            actions_by_turn = agent.store.guide_actions_for_runs(t.get("turn_id") for t in turns)
+            for turn in turns:
+                if actions := actions_by_turn.get(turn.get("turn_id")):
+                    turn["guide_actions"] = actions
         self.json(200, {"turns": turns, "next": after})
 
     def _memory_read(self):

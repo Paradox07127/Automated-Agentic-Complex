@@ -2,8 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type Ref } from
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../design/gameClips.generated';
 import { keyText } from '../bridge/platformText';
-import { openHelp } from '../features/help';
-import { fxCalm, Icon, IconBtn, isTyping, Menu, pageKeysOff, useGameClip, type MenuItem } from '../ui';
+import { fxCalm, Icon, isTyping, Menu, pageKeysOff, useGameClip, type MenuItem } from '../ui';
 import { KitGlyph, RoundKey, type KitGlyphName } from '../ui/game';
 import { usePageTop } from './headerSlot';
 import { navigate, pageTitle, type PageId } from './nav';
@@ -58,8 +57,7 @@ export const topLook = (id: string | undefined): 'mark' | 'path' | 'stage' => LO
 /** The game's icon left of the title on the page's screen: 角色's dossier mark, 记忆's file mark and 每日简报's book on their paths. */
 const GLYPH: Partial<Record<string, KitGlyphName>> = { character: 'charinfo_icon', memory: 'narrate', overview: 'adventurebook_icon' };
 
-/** Pages whose screen has no 帮助 key at the top. */
-const NO_HELP = new Set(['settings', 'memory', 'overview', 'character', 'onboarding']);
+/** Pages use the unified Home notice / ⌘K / character-guided Codex instead of per-page `?` buttons. */
 
 /** The pages the page list says a line about, and its search row. */
 type UseId = 'search' | 'home' | 'overview' | 'character' | 'dance' | 'chat' | 'memory' | 'tasks' | 'features' | 'settings' | 'diag';
@@ -308,11 +306,6 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
       <div className={styles.right}>
         <div className={styles.slot} ref={rightRef} data-slot="status" />
         <div className={styles.slot} ref={actionRef} data-slot="action" />
-        {!NO_HELP.has(activeId ?? '') && (
-          <span className={styles.help}>
-            <IconBtn icon="help" shape="round" label={t('commandBar.help')} onClick={openHelp} />
-          </span>
-        )}
       </div>
     </nav>
   );

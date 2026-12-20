@@ -16,7 +16,8 @@
   },
   "urls": {
     "tts": "http://127.0.0.1:9888",
-    "update_repo": "https://github.com/Paradox07127/Automated-Agentic-Complex"
+    "update_repo": "https://github.com/Paradox07127/Automated-Agentic-Complex",
+    "docs_site": "https://paradox07127.github.io/Automated-Agentic-Complex"
   },
   "files": {"agentd_error_log": "agentd-error.jsonl"},
   "surfaces": {"dock_window_id": 2147483647},
