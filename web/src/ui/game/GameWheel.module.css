@@ -195,10 +195,10 @@
   filter: drop-shadow(0 2px 3px var(--ef-kit-wr-icon-shade));
 }
 
-/* A switch that is on keeps a yellow line under its name. */
+/* A switch that is on keeps a yellow line under its name. The name may run past its 96 px slot, short of the next slot's. */
 .name {
   position: relative;
-  max-width: 96px;
+  max-width: 124px;
   overflow: hidden;
   text-overflow: ellipsis;
   padding-bottom: var(--ef-sp-4);

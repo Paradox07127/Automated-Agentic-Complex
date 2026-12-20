@@ -42,11 +42,12 @@ function NodeBody({ entry, state }: { entry: FeatureEntry; state: FeatureGraph['
   const { t } = useTranslation(['settings', 'userPlugins']);
   const [icon, size] = iconOf(entry.icon);
   const broken = entry.user?.state === 'broken';
+  const name = nameOf(entry.id, entry.user);
   return (
     <>
       <FeatureIcon name={icon} src={entry.user?.icon} size={size} tile="node" state={state} />
       <span className={styles.tx}>
-        <b className={styles.name}>{nameOf(entry.id, entry.user)}</b>
+        <b className={styles.name} title={name}>{name}</b>
         <small className={styles.effect}>{broken ? t('userPlugins:detail.broken', { reason: entry.user?.reason ?? '' }) : effectOf(entry)}</small>
       </span>
       <span className={styles.tag}>
@@ -149,17 +150,30 @@ export function FeatureBoard() {
   // The first view: every frame with its title, above the legend along the bottom (the canvas's own fit would run under it).
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<CanvasView>();
-  const fitted = useRef(false);
-  useLayoutEffect(() => {
+  const fitted = useRef<{ w: number; h: number }>(null);
+  const fit = () => {
     const el = box.current;
-    if (fitted.current || !el || el.clientWidth === 0) return;
-    fitted.current = true;
+    if (!el || el.clientWidth === 0 || (fitted.current?.w === el.clientWidth && fitted.current.h === el.clientHeight)) return;
+    fitted.current = { w: el.clientWidth, h: el.clientHeight };
     const frames = [...layout(nodes, joins, wires, groups).frames.values()];
-    const fit = fitView(frames, { w: el.clientWidth, h: el.clientHeight - LEGEND_ROW }, FIT_PAD);
+    const whole = fitView(frames, { w: el.clientWidth, h: el.clientHeight - LEGEND_ROW }, FIT_PAD);
     // Room to spare: at 100 %, from the top left, as the game's tech tree opens.
     const b = boundsOf(frames);
-    setView(fit.zoom < 1 ? fit : { x: FIT_PAD + 4 - b.x, y: FIT_PAD - b.y, zoom: 1 });
+    setView(whole.zoom < 1 ? whole : { x: FIT_PAD + 4 - b.x, y: FIT_PAD - b.y, zoom: 1 });
+  };
+  const refit = useRef(fit);
+  useLayoutEffect(() => {
+    refit.current = fit;
+    fit();
   });
+  // A new window size fits the canvas again.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => refit.current());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   // The hint follows the legend capsule, whose length is its copy's, and shows only where it ends short of the zoom bar.
   const hint = useRef<HTMLSpanElement>(null);
   const [legendEnd, setLegendEnd] = useState<number>();

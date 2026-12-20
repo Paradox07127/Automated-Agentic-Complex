@@ -9,7 +9,7 @@ import { useSettings } from '../ctx';
 import { FeatureJumpRow } from '../FeatureJumpRow';
 import { Btn, Fold, StatusTag } from '../../../ui';
 import { OutboundPlate } from '../Outbound';
-import { PERM_TIP, permUsers, type PermRow } from '../perms';
+import { PERM_TIP, permUsers, unconfirmed, type PermRow } from '../perms';
 import { labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
@@ -163,7 +163,7 @@ function PermSection({ open: linked }: { open: boolean }) {
             const ok = p.state === 'granted';
             const isKnown = p.state !== 'loading' && p.state !== 'unread';
             const askable = p.state === 'notDetermined' && ASKABLE.has(p.kind) && (p.kind !== 'notifications' || asksForNotifications());
-            const [state, text] = (p.kind === 'automation' || p.kind === 'browserAutomation') && p.state === 'notDetermined' ? (['waiting', t('act.perm.notConfirmed')] as const) : [STATE[p.state], stateText(p.state)] as const;
+            const [state, text] = unconfirmed(p) ? (['waiting', t('act.perm.notConfirmed')] as const) : [STATE[p.state], stateText(p.state)] as const;
             const tone = ok || !isKnown || needed(p) ? state : 'idle';
             const by = users(p);
             return (

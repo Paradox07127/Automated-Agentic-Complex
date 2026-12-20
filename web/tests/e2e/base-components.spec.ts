@@ -17,3 +17,12 @@ test('Dialog: a long body scrolls while the footer stays on screen', async ({ pa
   const box = await dialog.boundingBox();
   expect(foot && box && foot.y + foot.height <= box.y + box.height + 0.5).toBe(true);
 });
+
+test('GameWheel: a two-word English slot name reads in full', async ({ page }) => {
+  await open(page, 'GameWheel', 'ring');
+  const name = page.locator('[role="menuitem"] > span:nth-child(2)').first();
+  await name.evaluate((el) => {
+    el.textContent = 'Stop collaborating';
+  });
+  expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+});

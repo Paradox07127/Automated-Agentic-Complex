@@ -1235,6 +1235,7 @@
     },
     "hint": "Drag a node to move it · drag empty space to pan · scroll to zoom",
     "permMissing": "{{perm}} · not granted",
+    "permNotConfirmed": "{{perm}} · not confirmed yet",
     "permOptional": "{{perm}} · optional",
     "listCount": "{{on}} on, {{off}} off",
     "needOn": "Needs: {{name}}",

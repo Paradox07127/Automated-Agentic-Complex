@@ -45,12 +45,11 @@
 }
 
 /* Desk play bar (.cr-desk): 46 high on #1c1c1c at 82 %, 12 in on the left and 6 on the right, the controls 10 apart in
-   one line and the buttons pushed to the right end. */
+   one line and the buttons pushed to the right end, on a line of their own where the controls leave them no room. */
 .bar[data-look='desk'] {
-  flex-wrap: nowrap;
-  gap: var(--ef-sp-10);
+  gap: var(--ef-sp-6) var(--ef-sp-10);
   min-height: 46px;
-  padding: 0 var(--ef-sp-6) 0 var(--ef-sp-12);
+  padding: var(--ef-sp-6) var(--ef-sp-6) var(--ef-sp-6) var(--ef-sp-12);
   background: var(--ef-k-desk);
 }
 

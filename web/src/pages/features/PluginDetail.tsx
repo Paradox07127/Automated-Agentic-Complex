@@ -8,6 +8,7 @@ import { toast } from '../../shell/toast';
 import { Btn, Dialog, Field, Pill, Select, Slider, SRow, Switch } from '../../ui';
 import { FeatureIcon, SideKV } from '../../ui/game';
 import { useSettings } from '../settings/ctx';
+import { permMissingText } from '../settings/perms';
 import { costText, entriesOf, iconOf, nameOf, type FeatureEntry } from './entries';
 import type { FeatureGraph, FeatureItem } from './graph';
 import styles from './board.module.css';
@@ -108,7 +109,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
     });
   const permRows = p.permissions.flatMap((kind) => {
     const row = perms.find((r) => r.kind === kind);
-    return row && row.state !== 'unsupported' ? [row.state === 'granted' ? t('settings:feature.pill.granted', { perm: row.label }) : t('settings:featureBoard.permMissing', { perm: row.label })] : [];
+    return row && row.state !== 'unsupported' ? [row.state === 'granted' ? t('settings:feature.pill.granted', { perm: row.label }) : permMissingText(row)] : [];
   });
   const [icon, size] = iconOf(entry.icon);
   const entries = entriesOf(entry);

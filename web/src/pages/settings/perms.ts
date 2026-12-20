@@ -51,7 +51,13 @@ export const PERM_TIP: Partial<Record<PermissionKind, string>> = {
   get notifications() { return i18next.t('settings:perms.notifications.tip'); },
 };
 
-type Reading = { kind: 'loading' } | { kind: 'unread' } | { kind: 'read'; states: Partial<Record<PermissionKind, PermissionState>> };
+/** Terminal and the browser are listed under the app only once asked: not asked yet is unconfirmed rather than refused. */
+export const unconfirmed = (row: PermRow) => (row.kind === 'automation' || row.kind === 'browserAutomation') && row.state === 'notDetermined';
+
+/** A permission a feature lacks, as the features page names it. */
+export const permMissingText = (row: PermRow) => i18next.t(unconfirmed(row) ? 'settings:featureBoard.permNotConfirmed' : 'settings:featureBoard.permMissing', { perm: row.label });
+
+type Reading ={ kind: 'loading' } | { kind: 'unread' } | { kind: 'read'; states: Partial<Record<PermissionKind, PermissionState>> };
 
 /** The permission rows with the states the shell reports; a kind it leaves out (Windows asks for the microphone and notifications only) reads `unsupported`. */
 export function usePerms(bridge: AgenticComplexBridge) {

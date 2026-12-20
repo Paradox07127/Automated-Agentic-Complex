@@ -1,6 +1,9 @@
-/* Key in a fixed grey column, value beside it; a hairline between rows (above each for need, under each otherwise). */
+/* Key in a grey column as wide as the longest key (capped), value beside it; a hairline between rows (above each for need,
+   under each otherwise). */
 .kv {
   display: grid;
+  grid-template-columns: fit-content(120px) minmax(0, 1fr);
+  column-gap: var(--ef-sp-8);
   margin: 0;
   color: var(--ef-text-1);
   font: var(--ef-fw-regular) var(--ef-fs-12h) / var(--ef-lh-caption) var(--ef-font-sans);
@@ -8,13 +11,15 @@
 
 .row {
   display: grid;
-  grid-template-columns: 60px minmax(0, 1fr);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: baseline;
   padding: var(--ef-sp-3) 0;
   border-bottom: var(--ef-lw-hair) solid var(--ef-plate-rim);
 }
 
 .key {
+  min-width: 52px;
   color: var(--ef-text-3);
   font-size: var(--ef-fs-caption);
 }
@@ -35,12 +40,8 @@
   border-bottom: 0;
 }
 
-.kv[data-look='place'] .row {
-  grid-template-columns: 76px minmax(0, 1fr);
-  column-gap: var(--ef-sp-8);
-}
-
 .kv[data-look='place'] .key {
+  min-width: 76px;
   color: var(--ef-text-2);
   font-size: var(--ef-fs-12h);
   font-weight: var(--ef-fw-medium);

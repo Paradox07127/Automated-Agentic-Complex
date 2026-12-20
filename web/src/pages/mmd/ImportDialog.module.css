@@ -149,6 +149,11 @@
   align-items: center;
 }
 
+/* Lip sync and camera fill their column, as the audio pick does. */
+.media > [data-stub='Select'] {
+  width: 100%;
+}
+
 .audio {
   display: flex;
   align-items: center;

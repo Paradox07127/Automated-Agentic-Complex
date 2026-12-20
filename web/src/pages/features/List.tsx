@@ -12,6 +12,7 @@ import { BAND, sendsOf } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
 import { kernelKnown, usePluginFlip } from '../settings/flip';
+import { permMissingText } from '../settings/perms';
 import { useVoiceBase } from '../settings/groups/BreezeModels';
 import { labelOf, REGISTRY, useRowShown } from '../settings/registry';
 import { useSavedOn } from './Board';
@@ -53,7 +54,7 @@ function useFacts(id: PluginId): FeatureFact[] {
     if (!row || row.state === 'unsupported') continue;
     if (row.state === 'granted') facts.push({ label: row.label, tone: 'ok' });
     else if (row.state === 'loading' || row.state === 'unread') facts.push({ label: row.label });
-    else facts.push({ label: t('featureBoard.permMissing', { perm: row.label }), tone: 'need', onClick: () => goRow(row.kind) });
+    else facts.push({ label: permMissingText(row), tone: 'need', onClick: () => goRow(row.kind) });
   }
   for (const r of p.requires as readonly string[]) {
     // Met: the alternatives that are on; unmet: every one that would do.

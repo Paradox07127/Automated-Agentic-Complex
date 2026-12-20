@@ -68,7 +68,7 @@ export function Setlist({ who, cards, list, blocked }: SetlistProps) {
       </div>
       <div className={styles.ctl}>
         <span className={styles.lab}>{t('setlist.loop')}</span>
-        <GameSeg size="sm" width={156} label={t('setlist.loop')} options={LOOPS.map((o) => ({ value: o.value, label: t(o.key), disabled: off != null, ...(off ? { title: off } : {}) }))} value={list.loop} onChange={(v) => list.setLoop(v as MotionPlaylist['loop'])} />
+        <GameSeg size="sm" width="auto" label={t('setlist.loop')} options={LOOPS.map((o) => ({ value: o.value, label: t(o.key), disabled: off != null, ...(off ? { title: off } : {}) }))} value={list.loop} onChange={(v) => list.setLoop(v as MotionPlaylist['loop'])} />
         <span className={styles.lab}>{t('setlist.speed')}</span>
         <GameSeg size="sm" width={132} label={t('setlist.speedLabel')} options={SPEEDS.map((o) => ({ ...o, disabled: off != null, ...(off ? { title: off } : {}) }))} value={String(list.speed)} onChange={(v) => list.setSpeed(Number(v) as MotionPlaylist['speed'])} />
         <span className={styles.key}>

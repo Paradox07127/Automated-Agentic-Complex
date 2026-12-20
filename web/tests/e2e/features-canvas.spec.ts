@@ -43,3 +43,55 @@ test('a switch the detail column stretches keeps its knob on the chosen half', a
     else expect(h.left).toBeGreaterThanOrEqual(h.mid - 1);
   }
 });
+
+test('a canvas opened wide and narrowed to the smallest window refits its nodes clear of the detail column', async ({ page }) => {
+  await page.goto('main.html#/features?plugins=all&still=1&lang=en');
+  await expect(page.locator('[data-node]').first()).toBeVisible();
+  await page.setViewportSize({ width: 900, height: 600 });
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const edge = document.querySelector('[data-guide="features-canvas"]')!.getBoundingClientRect().right;
+        return [...document.querySelectorAll('[data-node]')].filter((n) => n.getBoundingClientRect().right > edge + 0.5).map((n) => n.getAttribute('data-node'));
+      }),
+    )
+    .toEqual([]);
+});
+
+for (const lang of ['en', 'ja']) {
+  test(`a node name cut short carries its full name as a title in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 600 });
+    await page.goto(`main.html#/features?plugins=all&still=1&lang=${lang}`);
+    await expect(page.locator('[data-node]').first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const bare = await page.locator('[data-node] b').evaluateAll((els) =>
+      els.filter((b) => b.scrollWidth > b.clientWidth + 1 && b.closest('[title]')?.getAttribute('title') !== b.textContent).map((b) => b.textContent),
+    );
+    expect(bare.length).toBe(0);
+  });
+
+  test(`the detail column's keys stay on their own line clear of the values in ${lang}`, async ({ page }) => {
+    await page.goto(`main.html#/features?plugins=all&still=1&lang=${lang}`);
+    await page.locator('[data-node="screen_awareness"]').click();
+    const keys = page.locator('[data-guide="features-detail"] [data-stub="SideKV"] dt');
+    await expect(keys.first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const faults = await keys.evaluateAll((els) =>
+      els.flatMap((dt) => {
+        const r = dt.getBoundingClientRect();
+        const lines = Math.round(r.height / parseFloat(getComputedStyle(dt).lineHeight));
+        const fact = dt.closest('[data-look="facts"]') != null;
+        return dt.scrollWidth > dt.clientWidth + 1 || (fact && lines > 1) ? [`${dt.textContent} ${dt.scrollWidth}>${dt.clientWidth} lines=${lines}`] : [];
+      }),
+    );
+    expect(faults).toEqual([]);
+  });
+}
+
+test('a browser automation permission not yet asked reads as on the permissions page', async ({ page }) => {
+  await page.goto('main.html#/features?plugins=all&still=1&lang=ja');
+  await page.locator('[data-node="screen_awareness"]').click();
+  const facts = page.locator('[data-guide="features-detail"] [data-stub="SideKV"][data-look="facts"]');
+  await expect(facts).toContainText('未確認');
+  await expect(facts).not.toContainText('未許可');
+});

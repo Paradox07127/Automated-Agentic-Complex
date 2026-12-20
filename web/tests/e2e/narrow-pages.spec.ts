@@ -66,3 +66,33 @@ test('a delivered file cell keyboard focus ring is not clipped by the strip', as
   expect(clipped.bottom).toBeLessThanOrEqual(0);
   expect(clipped.left).toBeLessThanOrEqual(0);
 });
+
+for (const lang of ['en', 'ja']) {
+  test(`MMD page's desk and setlist switches keep each option's words inside it and in view in ${lang}`, async ({ page }) => {
+    for (const width of [900, 1280]) {
+      await open(page, `character?pane=mmd&board=1&plugins=all&lang=${lang}`);
+      await page.setViewportSize({ width, height: 800 });
+      const opts = page.locator('[data-stub="GameSeg"] [role="radio"]');
+      await expect(opts.first()).toBeVisible();
+      const cut = await opts.evaluateAll((els) =>
+        els.flatMap((o) => {
+          let clip: Element | null = o.parentElement;
+          while (clip && getComputedStyle(clip).overflowX === 'visible') clip = clip.parentElement;
+          const r = o.getBoundingClientRect();
+          const hidden = clip != null && r.right > clip.getBoundingClientRect().right + 1;
+          return o.scrollWidth > o.clientWidth + 1 || hidden ? [o.textContent] : [];
+        }),
+      );
+      expect(cut, `${width}`).toEqual([]);
+    }
+  });
+
+  test(`MMD import shows the lip-sync and camera picks in full in ${lang}`, async ({ page }) => {
+    await open(page, `character?pane=mmd&board=1&lang=${lang}`);
+    await page.getByRole('button', { name: /Import MMD|MMDをインポート/ }).first().click();
+    const values = page.getByRole('dialog').locator('[data-stub="Select"] [data-prefix] + span');
+    await expect(values.first()).toBeVisible();
+    const cut = await values.evaluateAll((els) => els.slice(0, 2).filter((v) => v.scrollWidth > v.clientWidth + 1).map((v) => v.textContent));
+    expect(cut).toEqual([]);
+  });
+}

@@ -39,8 +39,8 @@ function Her({ bar, go }: { bar: Bar; go: (to: NavTarget) => void }) {
 }
 
 /**
- * 通讯窗, the game's scene comm float (CommFloat): her lines and the user's, the input row under the white line; ✕ on the top right corner. Before anything is said it is the input capsule alone. The log keeps to its newest words unless scrolled up,
- * and its top fades once scrolled. It takes the talk float's place as the game switches a dialog (snsDialogChange).
+ * 通讯窗, a comm float over the scene: her lines and the user's, the input row under the white line; ✕ on the top right corner. Before anything is said it is the input capsule alone. The log keeps to its newest words unless scrolled up,
+ * and its top fades once scrolled. It takes the talk float's place when the talk turns into a dialog.
  */
 export function CommWindow({ name, log, error, go, onClose, children }: CommWindowProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);

@@ -10,6 +10,7 @@ import { BAND, sendsOf, Why } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
 import { usePluginFlip, kernelKnown } from '../settings/flip';
+import { permMissingText } from '../settings/perms';
 import type { Components } from '../settings/groups/Components';
 import { FeatureSettings, NO_ROWS } from '../settings/groups/FeatureRows';
 import type { Services } from '../settings/groups/ServicesData';
@@ -222,7 +223,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
                           <span key={row.kind}>{row.label}</span>
                         ) : (
                           <button key={row.kind} type="button" className={styles.go} onClick={() => goRow(row.kind)}>
-                            {t('featureBoard.permMissing', { perm: row.label })}
+                            {permMissingText(row)}
                           </button>
                         ),
                       ),

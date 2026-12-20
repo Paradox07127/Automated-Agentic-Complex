@@ -335,7 +335,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                       {track && (
                         <>
                           <span className={styles.cap}>{t('page.deskOn')}</span>
-                          <GameSeg width={160} label={t('page.danceTrack')} value={track.value} options={track.options} onChange={track.onChange} />
+                          <GameSeg width="auto" label={t('page.danceTrack')} value={track.value} options={track.options} onChange={track.onChange} />
                         </>
                       )}
                       {unsynced != null && (
