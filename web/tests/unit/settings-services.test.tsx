@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { act, cleanup, configure, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeService } from '../../src/bridge/runtimeSnapshot';
@@ -108,6 +108,10 @@ const SYNC = '口型同步接口';
 /** The voice card's 运行方式 of the interface picked. */
 const voiceSeg = (iface = SYNC) => within(card(VOICE)).getByRole('radiogroup', { name: `${iface} 运行方式` });
 const pickVoice = (mode: string, iface = SYNC) => click(within(voiceSeg(iface)).getByRole('radio', { name: mode }));
+const pickedVoice = (iface = SYNC) => within(voiceSeg(iface)).getAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true')?.textContent;
+/** The 语音模型 fold's closed line, which names Breeze's current model while Breeze runs built in. */
+const breezeModel = () => within(card(VOICE)).queryByRole('button', { name: /^语音模型/ })?.textContent ?? '';
+
 /** The demo settings with the 口型同步接口 picked, so the voice card shows its 接法. */
 const remoteNative = async (): Promise<Native> => {
   const n = await demoNative(null);
@@ -215,6 +219,55 @@ describe('settings › 服务 cards', () => {
     await pickVoice('应用内置', 'GPT-SoVITS 接口');
     expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'gsv_cpp' });
     expect(fields()).toEqual([]);
+  });
+
+  it('run Breeze built in by default, with the same 运行方式 as the GPT-SoVITS 接口', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'breeze_cpp' } };
+    draw(ALL_OFF, NONE);
+    expect(within(voiceSeg('Breeze')).getAllByRole('radio').map((r) => r.textContent)).toEqual(['应用内置', '地址', 'SSH', '本机命令']);
+    expect(pickedVoice('Breeze')).toBe('应用内置');
+    expect(fields()).toEqual([]);
+    await waitFor(() => expect(breezeModel()).toContain('标准 │ Q8_0'));
+    expect(within(card(VOICE)).getByRole('row', { name: /Breeze/ }).textContent).toContain('GB');
+  });
+
+  it('run Breeze on a Breeze 服务: 地址 picks breeze_api and drafts that mode, 应用内置 goes back to breeze_cpp and its model', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'breeze_cpp' } };
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    const services = vi.spyOn(window.agenticComplex!.services, 'save');
+    draw({ ...ALL_OFF, tts_breeze: { ...OFF, url: 'http://127.0.0.1:8090' } }, NONE);
+    await waitFor(() => expect(breezeModel()).toContain('标准 │ Q8_0'));
+    await pickVoice('地址', 'Breeze');
+    // The switch waits for its service's record: both go with 应用.
+    expect(save).not.toHaveBeenCalled();
+    expect(pickedVoice('Breeze')).toBe('地址');
+    expect(fields()).toEqual(['Breeze 服务 地址']);
+    expect((screen.getByRole('textbox', { name: 'Breeze 服务 地址' }) as HTMLInputElement).value).toBe('http://127.0.0.1:8090');
+    expect(within(card(VOICE)).getByLabelText('令牌', { selector: 'input' })).toBeTruthy();
+    expect(breezeModel()).not.toContain('Q8_0');
+    expect(within(card(VOICE)).getByRole('row', { name: /Breeze/ }).textContent).not.toContain('GB');
+    expect(within(card(VOICE)).getByRole('group', { name: '句中声音' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('未应用 2 项');
+    await apply();
+    expect(services).toHaveBeenCalledWith('tts_breeze', { ...OFF, mode: 'url', url: 'http://127.0.0.1:8090' });
+    expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'breeze_api' });
+    await pickVoice('应用内置', 'Breeze');
+    expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'breeze_cpp' });
+    expect(fields()).toEqual([]);
+    expect(within(card(VOICE)).queryByLabelText('令牌', { selector: 'input' })).toBeNull();
+    await waitFor(() => expect(breezeModel()).toContain('标准 │ Q8_0'));
+  });
+
+  it('saves the Breeze 服务\'s token for that service, and lights it as Breeze 服务未填写地址 when agentd says so', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'breeze_api' } };
+    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_TTS.off, provider: 'breeze-api', reason: 'not_configured:breeze_api' } } } as WireDiagSlice;
+    const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
+    draw({ ...ALL_OFF, tts_breeze: { ...OFF, mode: 'url', url: 'http://10.0.0.5:8090' } }, NONE);
+    expect(pickedVoice('Breeze')).toBe('地址');
+    expect(providerLamp('breeze')).toContain('Breeze 服务未填写地址');
+    fireEvent.change(within(card(VOICE)).getByLabelText('令牌', { selector: 'input' }), { target: { value: 'b-token' } });
+    await click(within(within(card(VOICE)).getByRole('group', { name: '令牌' })).getByRole('button', { name: '保存' }));
+    expect(request.mock.calls.filter((c) => c[1] === '/voice/token').map((c) => c[2])).toEqual([{ token: 'b-token', service: 'tts_breeze' }]);
   });
 
   it('applies 应用内置 → 地址 while the backend is down: both go through the shell', async () => {

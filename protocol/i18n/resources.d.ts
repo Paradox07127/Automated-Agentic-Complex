@@ -2932,7 +2932,9 @@ export interface Resources {
       },
       "source": {
         "gsvBuiltIn": "GPT-SoVITS 接口 │ 应用内置",
+        "breezeBuiltIn": "Breeze │ 应用内置",
         "breeze": "Breeze",
+        "breezeService": "Breeze 服务",
         "gsv": "GPT-SoVITS 接口",
         "openai": "OpenAI 兼容接口",
         "sync": "口型同步接口"
@@ -9148,7 +9150,7 @@ export interface Resources {
         "external": "沿用已有转发"
       },
       "interface": {
-        "breeze": "应用内置，支持带情绪表现的中文与英文语音；首次使用需下载模型",
+        "breeze": "支持带情绪表现的中文与英文语音；可用应用内置引擎（首次使用需下载模型），也可连接自己部署的 Breeze 服务",
         "gsv": "兼容原版 GPT-SoVITS 的 /tts 接口，同时适用于 gsv.cpp、MLX 及各加速版本",
         "openai": "标准 /v1/audio/speech 接口，使用服务端自带音色",
         "sync": "本应用专用语音服务，支持同步输出口型时间戳，需配备 NVIDIA 显卡"
@@ -9579,7 +9581,7 @@ export interface Resources {
       },
       "voice_provider": {
         "gsv_cpp": "GPT-SoVITS 接口 │ 应用内置",
-        "breeze_cpp": "Breeze",
+        "breeze_cpp": "Breeze │ 应用内置",
         "breeze_api": "Breeze 服务",
         "gsv_api": "GPT-SoVITS 接口",
         "openai_speech": "OpenAI 兼容接口",

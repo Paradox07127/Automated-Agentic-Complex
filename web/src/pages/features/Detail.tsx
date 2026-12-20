@@ -4,7 +4,7 @@ import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { navigate } from '../../shell/nav';
 import { pluginKey, usePlugins, type PluginId } from '../../shell/plugins';
 import { kernelOff, offReason, openable, PLUGIN_OPEN, pluginSaveChanges, switchRoute } from '../../shell/switches';
-import { Btn, Pill, SRow, StatusTag } from '../../ui';
+import { Btn, Pill, SRow, SRowCompactScope, StatusTag } from '../../ui';
 import { FeatureIcon, SideKV } from '../../ui/game';
 import { BAND, sendsOf, Why } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
@@ -179,14 +179,18 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
         </h4>
         {open && !NO_ROWS.has(id) ? (
           <div className={styles.rows}>
-            <FeatureSettings plugin={id} services={services} components={components} />
+            <SRowCompactScope>
+              <FeatureSettings plugin={id} services={services} components={components} />
+            </SRowCompactScope>
           </div>
         ) : !open && rows.length ? (
           // Off: the rows' names only; their controls read and write nothing until it is on.
           <div className={styles.rows} data-off="">
-            {rows.map((r) => (
-              <SRow key={r} id={r} title={labelOf(r)} control={null} disabled disabledReason={t('featureBoard.settingsOff')} data-row={r} />
-            ))}
+            <SRowCompactScope>
+              {rows.map((r) => (
+                <SRow key={r} id={r} title={labelOf(r)} control={null} disabled disabledReason={t('featureBoard.settingsOff')} data-row={r} />
+              ))}
+            </SRowCompactScope>
           </div>
         ) : (
           <p className={styles.none}>{t('featureBoard.noSettings')}</p>

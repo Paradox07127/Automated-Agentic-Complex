@@ -119,6 +119,26 @@ afterEach(() => {
 });
 
 describe('服务 › 语音合成 under Breeze', () => {
+  it('lists Breeze first with its memory, run 应用内置, and hides the GPT-SoVITS rows', async () => {
+    lib = installed('q4_k', 'q4_k');
+    draw();
+    await waitFor(() => expect(within(card()).getByRole('row', { name: /Breeze/ }).textContent).toContain('约 3.5 GB 内存'));
+    expect(within(card()).getByRole('row', { name: /GPT-SoVITS 接口/ }).textContent).not.toContain('GB');
+    const mode = within(row('运行方式')).getByRole('radiogroup', { name: 'Breeze 运行方式' });
+    expect(within(mode).getAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true')?.textContent).toBe('应用内置');
+    expect(within(card()).queryByRole('group', { name: '合成档位' })).toBeNull();
+    expect(within(card()).queryByRole('group', { name: '底模' })).toBeNull();
+    expect(modelFold().textContent).toContain('精简 │ Q4_K │ 约 3.5 GB 内存');
+  });
+
+  it('shows GPT-SoVITS at 2.7 GB of graphics memory on Windows and Breeze at the default model before any is current', async () => {
+    window.agenticComplex = { ...window.agenticComplex!, platform: 'windows' };
+    stubAgentd();
+    draw();
+    await waitFor(() => expect(within(card()).getByRole('row', { name: /Breeze/ }).textContent).toContain('约 4.7 GB 显存'));
+    expect(within(card()).getByRole('row', { name: /GPT-SoVITS 接口/ }).textContent).toContain('约 2.7 GB 显存');
+  });
+
   it('downloads the default model with progress and its source, polls while it runs, and cancels it', async () => {
     fakeTime();
     draw();

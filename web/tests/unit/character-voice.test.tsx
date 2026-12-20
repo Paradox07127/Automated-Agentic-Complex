@@ -364,6 +364,25 @@ describe('声线 tab on each voice interface', () => {
     }]);
   });
 
+  it('Breeze 服务: the same Breeze part as built in, her reference clips and her Breeze parameters', async () => {
+    const parts: Record<string, unknown> = {};
+    for (const [provider, name] of [['breeze_cpp', 'Breeze │ 应用内置'], ['breeze_api', 'Breeze 服务']] as const) {
+      const iface = await openCfg(provider, 'voice-breeze');
+      expect(iface.textContent, provider).toContain(name);
+      const part = await waitFor(() => {
+        const el = document.querySelector('[data-voice-engine] [data-breeze-voice]');
+        expect(el, provider).not.toBeNull();
+        return el as HTMLElement;
+      });
+      await within(part).findByRole('slider', { name: '情绪强度' });
+      await waitFor(() => expect(part.querySelectorAll('[data-clip]').length, provider).toBeGreaterThan(0));
+      await waitFor(() => expect(lamp(iface), provider).toBe('可用'));
+      parts[provider] = { clips: [...part.querySelectorAll('[data-clip]')].map((c) => c.getAttribute('data-clip')), rows: [...part.querySelectorAll('[role="group"][id^="set-"]')].map((r) => r.id) };
+      cleanup();
+    }
+    expect(parts.breeze_api).toEqual(parts.breeze_cpp);
+  });
+
   it('OpenAI 兼容接口 that lists no voices: 音色 is typed in, and 应用 saves it', async () => {
     const unlisted: MockRoute = {
       method: 'GET',

@@ -1,4 +1,5 @@
 import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
+import { useCompact } from '../compact';
 import { Icon, type IconName } from '../Icon';
 import { useToggleClip } from '../ToggleClip';
 import { useControlled } from '../useControlled';
@@ -13,9 +14,9 @@ export interface GameSegProps {
   value: string;
   /** 默认值：那段下面一个小点 */
   defaultValue?: string;
-  /** md 高 25（默认）；sm 高 24、12.5 px 字（面板里的控件行）；xs 高 22、12 px 字（表头和窄行） */
+  /** md 高 25（默认；SRowCompactScope 里默认 xs）；sm 高 24、12.5 px 字（面板里的控件行）；xs 高 22、12 px 字（表头和窄行） */
   size?: 'md' | 'sm' | 'xs';
-  /** 宽 px；默认两段 120、三段以上 220；auto 按字宽 */
+  /** 宽 px；默认两段 120、三段以上 220（SRowCompactScope 里默认 auto）；auto 按字宽 */
   width?: number | 'auto';
   /** paper：纸面和浅色板上的深色选中块；bar：页面顶栏上的槽（记忆页「自动记录」），28 % 黑 */
   tone?: 'paper' | 'bar';
@@ -33,7 +34,10 @@ export interface GameSegProps {
 
 const NEXT: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
-export function GameSeg({ options, value, defaultValue, size = 'md', width, tone, label, caption, micro, disabled, onChange, ...data }: GameSegProps) {
+export function GameSeg({ options, value, defaultValue, size: asked, width: askedWidth, tone, label, caption, micro, disabled, onChange, ...data }: GameSegProps) {
+  const compact = useCompact();
+  const size = asked ?? (compact ? 'xs' : 'md');
+  const width = askedWidth ?? (compact ? 'auto' : undefined);
   const [current, setCurrent] = useControlled(value, onChange);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const track = useRef<HTMLDivElement>(null);

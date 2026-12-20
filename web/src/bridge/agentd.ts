@@ -178,7 +178,7 @@ export const saveBreezeVoice = (character: string, tuning: WireBreezeTuning) =>
 export const testVoice = (body: { url?: string; token?: string }) => post<WireVoiceTest>('/voice/test', body);
 
 /** Stores a voice interface's token for the running agentd and later starts: the 口型同步接口's without `service` (main surface only). */
-export const saveVoiceToken = (token: string, service?: 'tts_api' | 'tts_openai') => post<{ ok: true }>('/voice/token', service ? { token, service } : { token });
+export const saveVoiceToken = (token: string, service?: 'tts_api' | 'tts_openai' | 'tts_breeze') => post<{ ok: true }>('/voice/token', service ? { token, service } : { token });
 
 /** The voice a character speaks with, from her effective binding; null when neither her package nor the user names one (main surface only). */
 export const readVoiceBinding = (character: string) =>

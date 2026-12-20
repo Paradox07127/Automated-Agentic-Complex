@@ -333,7 +333,7 @@ const ok = (body: unknown) => ({ status: 200, body });
 /** The voice demos: `voice-builtin` / `voice-builtin-base` speak through the built-in engine, ready or with its base model downloading;
  *  `voice-builtin-nomodel` has it picked but the current package carries no voice model; `voice-breeze` speaks through Breeze, `voice-breeze-none`, `-job` and
  *  `-failed` have it picked with no model yet (voiceModels.ts has the library); `voice-api`, `voice-openai` and
- *  `voice-sync` speak through that interface; `voice-api-empty` has the GPT-SoVITS 接口 with no voice named for the character. */
+ *  `voice-sync` speak through that interface, `voice-breeze-api` through a Breeze 服务; `voice-api-empty` has the GPT-SoVITS 接口 with no voice named for the character. */
 const localVoice = (): WireDiagState | null => {
   const ready = WIRE_TTS.ready;
   const tts = {
@@ -347,6 +347,7 @@ const localVoice = (): WireDiagState | null => {
     'voice-api': { ...ready, provider: 'gsv-api' as const },
     'voice-api-empty': { ...WIRE_TTS.off, provider: 'gsv-api' as const, reason: 'unsupported:no_api_voice' },
     'voice-openai': { ...ready, provider: 'openai-speech' as const },
+    'voice-breeze-api': { ...ready, provider: 'breeze-api' as const },
     'voice-sync': ready,
   }[hashParam('demo') ?? ''];
   return tts ? { ...DIAG_STATE, connections: { ...DIAG_STATE.connections, tts } } : null;

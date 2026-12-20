@@ -204,7 +204,7 @@
     },
     "voice_provider": {
       "gsv_cpp": "GPT-SoVITS API │ アプリ内蔵",
-      "breeze_cpp": "Breeze",
+      "breeze_cpp": "Breeze │ アプリ内蔵",
       "breeze_api": "Breeze サーバー",
       "gsv_api": "GPT-SoVITS API",
       "openai_speech": "OpenAI互換API",

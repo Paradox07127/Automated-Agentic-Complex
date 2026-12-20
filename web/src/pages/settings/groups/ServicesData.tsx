@@ -41,7 +41,7 @@ export function useServices() {
     [],
   );
   // The bottom bar's 应用 writes what it saved into the model: the record and its state are read again.
-  const applied = [model.vals.svc_tts, model.vals.svc_tts_api, model.vals.svc_tts_openai, model.vals.svc_motion, model.vals.svc_mocap, model.vals.svc_llm].join('\n');
+  const applied = [model.vals.svc_tts, model.vals.svc_tts_api, model.vals.svc_tts_openai, model.vals.svc_tts_breeze, model.vals.svc_motion, model.vals.svc_mocap, model.vals.svc_llm].join('\n');
   useEffect(() => {
     void read();
     rereadRuntimes();

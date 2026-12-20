@@ -1,7 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import { CompactCtx, useCompact } from './compact';
 import { EffectTag } from './EffectTag';
 import { InfoTip } from './InfoTip';
 import styles from './SRow.module.css';
+
+export { useCompact } from './compact';
 
 /** 设置行（设置页、首次设置、角色 › 设定共用）：底板随主题；标题、ⓘ、标记，一行说明，右列控件；能被设置搜索按 id 定位。其余 `data-*` 原样放到行上。
  *  在 SRowFootScope 里时说明不占行，指向、聚焦或选中这一行时由同一范围里的 SRowFoot 显示。 */
@@ -89,6 +92,16 @@ export function SRowFootScope({ children }: SRowFootScopeProps) {
   );
 }
 
+/** 窄栏里的设置行（功能详情栏 .fc-row）：29 高、白 7% 平底板、12.5 字、左 10 右 8 内边距、行距 3；没指定尺寸的控件取最小档。 */
+export interface SRowCompactScopeProps {
+  /** 设置行 */
+  children: ReactNode;
+}
+
+export function SRowCompactScope({ children }: SRowCompactScopeProps) {
+  return <CompactCtx.Provider value>{children}</CompactCtx.Provider>;
+}
+
 /** 页面底部的说明行：显示正被指向、聚焦或选中的设置行的标题和说明；没有时留空。读屏从行本身读说明，这里跳过。 */
 export function SRowFoot() {
   const note = useContext(NoteCtx);
@@ -106,6 +119,7 @@ export function SRowFoot() {
 
 export function SRow({ id, title, subtitle, subtitleTone, desc, descTone, tip, marks, control, effect = 'now', pending, indent, tall, wrap, tone, selected, disabled, disabledReason, className, children, ...data }: SRowProps) {
   const scope = useContext(ReportCtx);
+  const compact = useCompact();
   // A row marked data-keep-description keeps it in the row rather than in the foot line; a tone can come with a switch flip, so it does not.
   const report = data['data-keep-description'] ? null : scope;
   const descId = `set-${id}-desc`;
@@ -153,6 +167,7 @@ export function SRow({ id, title, subtitle, subtitleTone, desc, descTone, tip, m
       data-tall={tall || undefined}
       data-sel={selected || undefined}
       data-foot={scope ? '' : undefined}
+      data-compact={compact || undefined}
       data-theme={tone}
       onMouseEnter={enter}
       onMouseLeave={leave}

@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCompact } from './compact';
 import { InfoTip } from './InfoTip';
 import { useExitFade } from './overlay';
 import { SecHead, type SecHeadProps } from './SecHead';
@@ -6,7 +7,7 @@ import styles from './Fold.module.css';
 
 /**
  * 折叠段（.cr-fold）：34 高深色条，标签 + 计数 + 收起时的一行小字，右端 ▼；默认收起，里面有出错或等你处理的条目时自动打开。
- * 内容不超过 3 行时直接摊开、不给折叠键。Enter / 空格切换，→ 展开，← 收起；Esc 不管折叠。
+ * 内容不超过 3 行时直接摊开、不给折叠键。Enter / 空格切换，→ 展开，← 收起；Esc 不管折叠。SRowCompactScope 里是窄栏设置行的样子（29 高、白 7%、左 10）。
  */
 export interface FoldProps {
   /** 给了就按「页面 + id」把开合记在 sessionStorage（本次运行内有效）；受控时不记 */
@@ -67,6 +68,7 @@ function remember(id: string, open: boolean) {
 
 export function Fold({ id, label, count, info, open: given, onToggle, rule = true, summary, defaultOpen = false, autoOpen = false, rows, right, variant = 'row', head, children }: FoldProps) {
   const controlled = given !== undefined;
+  const compact = useCompact();
   const [own, setOpen] = useState(() => !controlled && (autoOpen || ((id ? recall(id) : undefined) ?? defaultOpen)));
   const open = controlled ? given : own;
   const [wasAuto, setWasAuto] = useState(autoOpen);
@@ -127,7 +129,7 @@ export function Fold({ id, label, count, info, open: given, onToggle, rule = tru
     </>
   );
   return (
-    <div className={styles.fold} data-stub="Fold" data-open={shown || undefined} data-right={right != null || undefined} data-info={info != null || undefined}>
+    <div className={styles.fold} data-stub="Fold" data-open={shown || undefined} data-right={right != null || undefined} data-info={info != null || undefined} data-compact={compact || undefined}>
       <div className={styles.line}>
         {toggle ? (
           <button type="button" className={styles.head} aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={toggle.onToggle} onKeyDown={onKeyDown}>

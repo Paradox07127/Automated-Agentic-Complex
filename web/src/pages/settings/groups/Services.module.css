@@ -69,6 +69,30 @@
   padding: 6px 0 0 var(--ef-sp-24);
 }
 
+/* In a narrow column: the picked voice interface's lamp, memory and run controls on a line under its dropdown, at the rows' title edge. */
+.state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-sp-4) var(--ef-sp-8);
+  margin: 0 0 var(--ef-sp-6);
+  padding-left: var(--ef-sp-10);
+  color: var(--ef-text-2);
+  font-size: var(--ef-fs-caption);
+}
+
+.state .est {
+  margin-left: 0;
+}
+
+.stateNote {
+  margin: calc(-1 * var(--ef-sp-2)) 0 var(--ef-sp-6);
+  padding-left: var(--ef-sp-10);
+  color: var(--ef-danger-text);
+  font-size: var(--ef-fs-caption);
+  line-height: 18px;
+}
+
 /* A voice engine's memory beside its name in the engine choice. */
 .est {
   margin-left: var(--ef-sp-8);

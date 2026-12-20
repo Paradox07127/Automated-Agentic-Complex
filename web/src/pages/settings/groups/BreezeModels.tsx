@@ -254,10 +254,11 @@ function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: Wire
   );
 }
 
-/** On the voice card under every engine: the 语音模型 fold (closed, Breeze's current model or 还没有语音模型 under Breeze; open, the
- *  Breeze models with their import and licence, the GPT-SoVITS base model, and the download source both use), Breeze's one job row,
- *  then 句中声音 under Breeze. voiceOn: the voice feature runs; while it is off nothing is read and there is no fold, only a row saying so. */
-export function BreezeRows({ b, v, breeze, voiceOn, gsvEstimate, disabled }: { b: BreezeModels; v: VoiceBase; breeze: boolean; voiceOn: boolean; gsvEstimate: string | null; disabled: boolean }) {
+/** On the voice card under every engine: the 语音模型 fold (closed, Breeze's current model or 还没有语音模型 under built-in Breeze; open,
+ *  the Breeze models with their import and licence, the GPT-SoVITS base model, and the download source both use), Breeze's one job row,
+ *  then 句中声音 under Breeze built in or on a Breeze 服务 (`sounds`). voiceOn: the voice feature runs; while it is off nothing is read and
+ *  there is no fold, only a row saying so. */
+export function BreezeRows({ b, v, breeze, sounds, voiceOn, gsvEstimate, disabled }: { b: BreezeModels; v: VoiceBase; breeze: boolean; sounds: boolean; voiceOn: boolean; gsvEstimate: string | null; disabled: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, sel } = useSettings();
   const c = useControls();
@@ -443,7 +444,7 @@ export function BreezeRows({ b, v, breeze, voiceOn, gsvEstimate, disabled }: { b
           }
         />
       )}
-      {breeze && <SetRow id="voiceInlineSounds" title={labelOf('voiceInlineSounds')} desc={t('breeze.soundsDesc')} info={t('breeze.soundsInfo')} control={c.toggle('voiceInlineSounds')} />}
+      {sounds && <SetRow id="voiceInlineSounds" title={labelOf('voiceInlineSounds')} desc={t('breeze.soundsDesc')} info={t('breeze.soundsInfo')} control={c.toggle('voiceInlineSounds')} />}
     </div>
   );
 }

@@ -51,7 +51,7 @@ export const DRAFT_SECTION: Record<string, string> = {
   ...Object.fromEntries(ROUTES.flatMap((p) => Object.values(routeIds(p)).map((id) => [id, 'kernel']))),
   maxCost: 'kernel', piApproval: 'kernel',
   svc: 'm_acct', piProvider: 'm_acct', apiBase: 'm_acct', chatModel: 'm_chat', ctxWindow: 'm_chat', maxOut: 'm_chat', images: 'm_chat', reasoning: 'm_chat', think: 'm_chat',
-  svc_tts: 'services', svc_tts_api: 'services', svc_tts_openai: 'services', svc_motion: 'services', svc_mocap: 'services', svc_llm: 'llm',
+  svc_tts: 'services', svc_tts_api: 'services', svc_tts_openai: 'services', svc_tts_breeze: 'services', svc_motion: 'services', svc_mocap: 'services', svc_llm: 'llm',
 };
 
 /** Which group a draft section belongs to (the tab's draft mark). */
@@ -376,7 +376,7 @@ export const rowOf = (id: string): string => WRITTEN_BY[id] ?? id;
 /** The rows each plug-in's card on 功能 holds under 细项 (its switch is the card itself). */
 const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   light_ai: ['speakWhen', 'quiet_hours'],
-  voice: ['mute', 'voice_volume', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'gsvVariant', 'voiceModelSource', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai'],
+  voice: ['mute', 'voice_volume', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'gsvVariant', 'voiceModelSource', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
   screen_awareness: ['wintext', 'web', 'typing', 'actions'],
   screen_reading: ['shot'],
   coding_sessions: ['hooks'],

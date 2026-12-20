@@ -1,5 +1,6 @@
 import { useId, useRef, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useCompact } from './compact';
 import { useToggleClip } from './ToggleClip';
 import { useControlled } from './useControlled';
 import styles from './Switch.module.css';
@@ -14,7 +15,7 @@ export interface SwitchProps {
   disabled?: boolean;
   /** 禁用原因，悬停和读屏都能看到 */
   disabledReason?: string;
-  /** 高：md 25（默认）/ sm 24 / xs 22，同 GameSeg */
+  /** 高：md 25（默认；SRowCompactScope 里默认 xs）/ sm 24 / xs 22，同 GameSeg */
   size?: 'md' | 'sm' | 'xs';
   /** 宽 px，默认 120 */
   width?: number;
@@ -22,8 +23,10 @@ export interface SwitchProps {
   onChange?: (checked: boolean) => void;
 }
 
-export function Switch({ checked, label, disabled, disabledReason, size = 'md', width, onChange }: SwitchProps) {
+export function Switch({ checked, label, disabled, disabledReason, size: asked, width, onChange }: SwitchProps) {
   const { t } = useTranslation('ui');
+  const compact = useCompact();
+  const size = asked ?? (compact ? 'xs' : 'md');
   const [on, setOn] = useControlled(checked, onChange);
   const reasonId = useId();
   const ref = useRef<HTMLButtonElement>(null);

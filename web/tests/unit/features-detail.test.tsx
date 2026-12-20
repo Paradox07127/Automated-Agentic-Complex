@@ -64,6 +64,16 @@ describe('a plug-in\'s details', () => {
     expect(window.location.hash).toMatch(/^#\/settings\?.*item=screenRecording/);
   });
 
+  it('picks the voice interface from one dropdown; Breeze on 地址 brings its address, token and test rows', async () => {
+    pluginsOn('voice');
+    await mount('&item=svc_tts', FeaturesPage, { voiceProvider: 'gsv_remote' });
+    const panel = await screen.findByRole('complementary');
+    await act(async () => void fireEvent.click(await within(panel).findByRole('button', { name: '语音合成接口' })));
+    await act(async () => void fireEvent.click(screen.getByRole('option', { name: 'Breeze' })));
+    await act(async () => void fireEvent.click(within(within(panel).getByRole('radiogroup', { name: 'Breeze 运行方式' })).getByRole('radio', { name: '地址' })));
+    for (const row of ['地址', '令牌', '测试连接']) expect(within(panel).getByRole('group', { name: row })).toBeTruthy();
+  });
+
   it('picks the linked card again for a link to another of its rows after a manual pick', async () => {
     pluginsOn();
     const router = await mount('&item=tts');

@@ -63,7 +63,7 @@ function VoiceTestRow({ token, pending = false, waiting = false }: { token: stri
  * A voice interface's token (the OpenAI one's API Key) and test: the token goes to agentd and is never read back; the test may
  * try the one on screen. Both act on the running address, so they wait while the card has a draft.
  */
-export function TtsSecretRows({ pending, waiting = false, service = 'tts' }: { pending: boolean; waiting?: boolean; service?: 'tts' | 'tts_api' | 'tts_openai' }) {
+export function TtsSecretRows({ pending, waiting = false, service = 'tts' }: { pending: boolean; waiting?: boolean; service?: 'tts' | 'tts_api' | 'tts_openai' | 'tts_breeze' }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff, diag, reload } = useSettings();
   const [token, setToken] = useState('');

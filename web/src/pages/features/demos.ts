@@ -20,6 +20,8 @@ export const demos: Demo[] = [
   { name: 'voice-openai-light', params: { demo: 'voice-openai', item: 'svc_tts', theme: 'light' } },
   { name: 'voice-sync', params: { demo: 'voice-sync', item: 'svc_tts' } }, // 口型同步接口已连接
   { name: 'voice-sync-light', params: { demo: 'voice-sync', item: 'svc_tts', theme: 'light' } },
+  { name: 'voice-breeze-api', params: { demo: 'voice-breeze-api', item: 'svc_tts' } }, // Breeze 服务，地址 http://127.0.0.1:8090 已连接
+  { name: 'voice-breeze-api-light', params: { demo: 'voice-breeze-api', item: 'svc_tts', theme: 'light' } },
   { name: 'off', params: {} }, // 默认功能：关着的卡只显示可设置项
   { name: 'confirm-danger', params: { plugins: 'all', demo: 'confirm-danger', item: 'wintext' } }, // 关闭并删除 214 条
   { name: 'hooks-off', params: { plugins: 'all', demo: 'hooks-off', item: 'hooks' } }, // 审批 hook 未安装：安装步骤

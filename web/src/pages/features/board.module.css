@@ -79,10 +79,10 @@
   display: flex;
 }
 
-/* Details column. */
+/* Details column: wide enough for a row's title and its control side by side. */
 .side {
   display: flex;
-  width: 380px;
+  width: clamp(460px, 36vw, 520px);
   min-height: 0;
   background: linear-gradient(90deg, color-mix(in srgb, var(--ef-band) 92%, transparent), color-mix(in srgb, var(--ef-surface-1) 96%, transparent));
   box-shadow: inset var(--ef-lw-hair) 0 0 var(--ef-slab);
@@ -229,28 +229,15 @@
   letter-spacing: 0;
 }
 
-/* A control takes the row's width, so a segmented one's longest label fits. */
+/* The rows sit flush: no indent for a child row; each row keeps its own 3 px below. */
 .rows {
-  --cw: 100%;
   --sub-indent: 0;
   display: grid;
-  gap: var(--ef-sp-4);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .rows[data-off] {
   opacity: 0.45;
-}
-
-/* The column is too narrow for a control beside its title: each control goes under its title, across the row. */
-.rows [data-stub='SRow'] {
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: var(--ef-sp-6);
-  padding-right: var(--ef-sp-16);
-  padding-left: var(--ef-sp-16);
-}
-
-.rows [data-stub='SRow'] > :nth-child(2) {
-  justify-content: flex-start;
 }
 
 .none {

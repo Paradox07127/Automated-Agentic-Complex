@@ -16,9 +16,9 @@ const DEFAULTS: Record<ServiceId, ServiceRecord> = {
 const copy = (r: Record<ServiceId, ServiceRecord>) =>
   Object.fromEntries(Object.entries(r).map(([id, x]) => [id, { ...x, command: [...x.command] }])) as Record<ServiceId, ServiceRecord>;
 
-/** `demo=voice-api` / `voice-api-empty`, `voice-openai`, `voice-sync`: that voice interface's service on 地址; `demo=motion` /
+/** `demo=voice-api` / `voice-api-empty`, `voice-openai`, `voice-sync`, `voice-breeze-api`: that voice interface's service on 地址; `demo=motion` /
  *  `motion-empty`: the motion model's. */
-const DEMO_ON: Readonly<Record<string, ServiceId>> = { 'voice-api': 'tts_api', 'voice-api-empty': 'tts_api', 'voice-openai': 'tts_openai', 'voice-sync': 'tts',
+const DEMO_ON: Readonly<Record<string, ServiceId>> = { 'voice-api': 'tts_api', 'voice-api-empty': 'tts_api', 'voice-openai': 'tts_openai', 'voice-sync': 'tts', 'voice-breeze-api': 'tts_breeze',
   motion: 'motion', 'motion-empty': 'motion' };
 
 export function fakeServices(demo: string | null = null): { ops: ServicesOps; runtime: () => RuntimeSnapshot['services'] } {

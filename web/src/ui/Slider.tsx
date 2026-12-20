@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useCompact } from './compact';
 import { TypeIn, type TypeInHandle } from './fieldParts';
 import { useControlled } from './useControlled';
 import styles from './Slider.module.css';
@@ -27,7 +28,7 @@ export interface SliderProps {
   disabled?: boolean;
   /** 禁用时说明原因 */
   disabledReason?: string;
-  /** 槽的宽度 px，默认 190 */
+  /** 槽的宽度 px，默认 190（SRowCompactScope 里 120） */
   width?: number;
   /** 变更 */
   onChange?: (value: number) => void;
@@ -38,8 +39,10 @@ const tidy = (v: number) => Number(v.toFixed(6));
 /** Keys that move the value, in steps; Shift multiplies them by ten. */
 const MOVE: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 };
 
-export function Slider({ value, min, max, label, step = 1, defaultValue, unit, digits, disabled, disabledReason, width, onChange }: SliderProps) {
+export function Slider({ value, min, max, label, step = 1, defaultValue, unit, digits, disabled, disabledReason, width: asked, onChange }: SliderProps) {
   const { t } = useTranslation('ui');
+  const compact = useCompact();
+  const width = asked ?? (compact ? 120 : undefined);
   const [current, setCurrent] = useControlled(value, onChange);
   const typeIn = useRef<TypeInHandle>(null);
   const range = useRef<HTMLInputElement>(null);

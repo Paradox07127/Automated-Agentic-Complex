@@ -1,4 +1,4 @@
-import { Field, NumberField, parseTime, PresetField, Select, Switch, TimeField, timeText, type TimePrecision } from '../../ui';
+import { Field, NumberField, parseTime, PresetField, Select, Switch, TimeField, timeText, useCompact, type TimePrecision } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
@@ -38,6 +38,8 @@ const UNIT: Record<string, string> = {
 export function useControls() {
   const { model, ro: groupRo, roReason, agentdOff, demo, item, native, schema } = useSettings();
   const plugins = usePlugins();
+  // The narrow column's segments and dropdowns are as wide as their words.
+  const compact = useCompact();
   const v = model.value;
   const unread = (id: string) => targetOf(id) != null && v(id) === undefined;
   const unreadWhy = (label: string) => (chatRuns(plugins) ? i18next.t('settings:controls.unreadTip', { label }) : pluginOffText('light_ai'));
@@ -61,12 +63,12 @@ export function useControls() {
     /** `width`: px in place of GameSeg's 120 for two segments and 220 for three or more; widened to fit the labels either way. */
     seg: (id: string, given?: Opt[], dis?: boolean, label = labelOf(id), width?: number) =>
       unread(id) ? unreadMark(label) : (
-        <GameSeg label={label} value={String(v(id) ?? '')} options={opts(id, given)} width={segWidth(opts(id, given), width)} disabled={lock(id) || dis} onChange={(x) => model.set(id, x)} />
+        <GameSeg label={label} value={String(v(id) ?? '')} options={opts(id, given)} width={compact ? undefined : segWidth(opts(id, given), width)} disabled={lock(id) || dis} onChange={(x) => model.set(id, x)} />
       ),
     select: (id: string, given?: Opt[], risky: string[] = [], dis?: boolean, label = labelOf(id)) => unread(id) ? unreadMark(label) : (
       <Select
         label={label}
-        width={DROP_W}
+        width={compact ? undefined : DROP_W}
         value={String(v(id) ?? '')}
         options={opts(id, given).map((o) => ({ value: o.value, label: o.label, risky: risky.includes(o.value) }))}
         open={demo === 'dropdown-open' && (item ?? 'replyLang') === id}

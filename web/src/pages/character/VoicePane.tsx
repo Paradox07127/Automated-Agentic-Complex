@@ -7,7 +7,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { getBridge, type ImportState } from '../../bridge';
 import { previewVoice, readBreezeReferences, readBreezeVoice, readCharacterVoice, readVoiceBinding, readVoiceReference, saveCharacterVoice } from '../../bridge/agentd';
 import { speechGain, toBuffer } from '../../domain/pcm';
-import { ttsText, voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
+import { ttsText, voiceInterface, voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
 import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireOpenaiVoice, WireVoiceProfile, WireVoiceTuning } from '../../domain/wire';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
@@ -279,7 +279,7 @@ export function VoicePane({ character, toast }: VoicePaneProps) {
 interface VoiceBodyProps {
   character: string;
   voice: WireCharacterVoice;
-  /** config.json's voiceProvider: gsv_cpp, gsv_api, openai_speech or gsv_remote. */
+  /** config.json's voiceProvider: gsv_cpp, breeze_cpp, breeze_api, gsv_api, openai_speech or gsv_remote. */
   provider: string;
   /** 设置 › 说话's 语音音量, 0 to 1. */
   volume: number;
@@ -300,11 +300,13 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const binding = useQuery({ queryKey: ['character', 'voice', character, 'binding'], queryFn: () => readVoiceBinding(character), enabled: provider === 'gsv_remote' });
   // Breeze reads her saved Breeze tuning and her reference clips on the server, so they name a clip and decide whether she can speak.
   const breezeLang = voice.language === 'zh' || voice.language === 'en' ? voice.language : null;
-  const breezeVoice = useQuery({ queryKey: voiceKey(character), queryFn: () => readBreezeVoice(character), enabled: provider === 'breeze_cpp' });
+  // Built in or on a Breeze 服务, Breeze speaks from the same clips and tuning.
+  const breeze = voiceInterface(provider) === 'breeze';
+  const breezeVoice = useQuery({ queryKey: voiceKey(character), queryFn: () => readBreezeVoice(character), enabled: breeze });
   const breezeRefs = useQuery({
     queryKey: refsKey(character, breezeLang ?? 'zh'),
     queryFn: () => readBreezeReferences(character, breezeLang ?? 'zh'),
-    enabled: provider === 'breeze_cpp' && breezeLang != null,
+    enabled: breeze && breezeLang != null,
   });
   const player = usePcmPlayer();
   const [draft, setDraft] = useState<WireVoiceTuning | null>(null);
@@ -628,7 +630,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const unsupported =
     provider === 'gsv_api' ? (savedApi.gpt_weights && savedApi.sovits_weights && savedApi.ref_audio_path ? null : 'unsupported:no_api_voice')
     : provider === 'openai_speech' ? (savedOpenai.voice ? null : 'unsupported:no_openai_voice')
-    : provider === 'breeze_cpp' ? (voice.language == null ? 'unsupported:no_voice' : !breezeLang ? 'unsupported:language_unsupported' : breezeRefs.data?.length === 0 ? 'unsupported:no_reference' : null)
+    : breeze ? (voice.language == null ? 'unsupported:no_voice' : !breezeLang ? 'unsupported:language_unsupported' : breezeRefs.data?.length === 0 ? 'unsupported:no_reference' : null)
     : profiles.length === 0 ? (provider === 'gsv_cpp' ? 'unsupported:no_model' : 'unsupported:no_voice')
     : null;
   const name = VOICE_PROVIDERS.find((p) => p.value === provider)?.label ?? '—';
@@ -684,8 +686,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
                 </Btn>
               </span>,
             )}
-            {provider === 'breeze_cpp' && (
-              <div className={styles.engine} data-voice-engine="breeze_cpp">
+            {breeze && (
+              <div className={styles.engine} data-voice-engine={provider}>
                 <BreezeVoice characterId={character} language={voice.language} toast={toast} />
               </div>
             )}

@@ -789,7 +789,7 @@
       "external": "Using existing forwarding"
     },
     "interface": {
-      "breeze": "Built into the app: expressive Chinese and English speech; downloads its model the first time",
+      "breeze": "Expressive Chinese and English speech, on the built-in engine (downloads its model the first time) or on a Breeze server you run",
       "gsv": "The original GPT-SoVITS /tts API, also used by gsv.cpp, MLX and the accelerated versions",
       "openai": "/v1/audio/speech, with the service’s own voices",
       "sync": "This app’s voice service, which also gives lip sync timing; needs an NVIDIA graphics card"

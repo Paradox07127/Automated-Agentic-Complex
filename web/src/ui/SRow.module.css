@@ -71,6 +71,35 @@
   pointer-events: none;
 }
 
+/* Narrow column (.fc-row): a flat plate of white 7 %, 29 high, 3 apart, 12.5 px titles, 10 in at the left and 8 at the right;
+   no rim or contour. In a light page the plate stays the theme's. */
+.row[data-compact] {
+  --sr-plate: var(--ef-k-w07);
+  --sr-rim: transparent;
+  column-gap: var(--ef-sp-8);
+  min-height: 29px;
+  margin-bottom: var(--ef-sp-3);
+  padding: 0 var(--ef-sp-8) 0 var(--ef-sp-10);
+  font-size: var(--ef-fs-12h);
+}
+
+:global(html[data-kit]) .row[data-compact]::before,
+:global(html[data-kit]) .row[data-compact]::after {
+  content: none;
+}
+
+.row[data-compact]:has(> .lab > .st) {
+  min-height: var(--ef-h-xl);
+}
+
+.row[data-compact] .ctl {
+  gap: var(--ef-sp-6);
+}
+
+.row[data-compact] .ctl > [data-stub='Select'] {
+  flex: none;
+}
+
 /* A page can set --sub-indent for its narrow layout. */
 .row[data-sub] {
   margin-left: var(--sub-indent, var(--ef-sp-24));

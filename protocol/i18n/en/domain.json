@@ -207,7 +207,9 @@
     },
     "source": {
       "gsvBuiltIn": "GPT-SoVITS Interface │ Built In",
+      "breezeBuiltIn": "Breeze │ Built-in",
       "breeze": "Breeze",
+      "breezeService": "Breeze server",
       "gsv": "GPT-SoVITS Interface",
       "openai": "OpenAI-Compatible Interface",
       "sync": "Lip Sync Interface"

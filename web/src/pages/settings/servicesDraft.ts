@@ -60,7 +60,7 @@ export const SERVICE_NAME: Record<ServiceId, string> = {
 /** The card's row id, which is also its draft key. */
 export const serviceRow = (id: ServiceId) => `svc_${id}`;
 const ROW_SERVICE: Readonly<Record<string, ServiceId>> = {
-  svc_tts: 'tts', svc_tts_api: 'tts_api', svc_tts_openai: 'tts_openai', svc_motion: 'motion', svc_mocap: 'mocap', svc_llm: 'llm',
+  svc_tts: 'tts', svc_tts_api: 'tts_api', svc_tts_openai: 'tts_openai', svc_tts_breeze: 'tts_breeze', svc_motion: 'motion', svc_mocap: 'mocap', svc_llm: 'llm',
 };
 export const serviceOf = (row: string): ServiceId | null => ROW_SERVICE[row] ?? null;
 

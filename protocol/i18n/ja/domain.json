@@ -206,7 +206,9 @@
     },
     "source": {
       "gsvBuiltIn": "GPT-SoVITS インターフェース │ アプリ内蔵",
+      "breezeBuiltIn": "Breeze │ アプリ内蔵",
       "breeze": "Breeze",
+      "breezeService": "Breeze サーバー",
       "gsv": "GPT-SoVITS インターフェース",
       "openai": "OpenAI 互換インターフェース",
       "sync": "リップシンクインターフェース"

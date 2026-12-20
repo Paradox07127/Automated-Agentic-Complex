@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type AriaAttributes, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import i18next from '../i18n';
+import { useCompact } from './compact';
 import { Icon, type IconName } from './Icon';
 import { Kbd } from './Kbd';
 import styles from './Btn.module.css';
@@ -18,7 +19,7 @@ export interface BtnProps {
    * dark：打开别处的次要入口（游戏档案页的深灰胶囊）：半透明深灰、细浅边、白字，icon 是探出胶囊左端的大图标，配 go。
    */
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'text' | 'link' | 'dark';
-  /** lg 高 38（主操作，最小宽 150）/ deck 34（面板里的操作台）/ md 32（页脚，默认）/ sm 27 / xs 24（窄行里）/ mini 22（只给 text：深色行行尾的小字键，如演出列表的「移出」；dense 时是 22 见方的 ◀ ▶） */
+  /** lg 高 38（主操作，最小宽 150）/ deck 34（面板里的操作台）/ md 32（页脚，默认；SRowCompactScope 里默认 xs）/ sm 27 / xs 24（窄行里）/ mini 22（只给 text：深色行行尾的小字键，如演出列表的「移出」；dense 时是 22 见方的 ◀ ▶） */
   size?: 'lg' | 'deck' | 'md' | 'sm' | 'xs' | 'mini';
   /** 最小宽 px：样机给一排操作定宽时用（如任务页的 200） */
   minWidth?: number;
@@ -69,10 +70,11 @@ const TAIL: Partial<Record<Variant, IconName | null>> = { primary: 'check', seco
 const LONG: ReadonlySet<Size> = new Set(['lg', 'deck', 'md']);
 const mouseOnlyHint = (): string => i18next.t('ui:btn.mouseOnly');
 
-export function Btn({ variant: v = 'ghost', size: asked = 'md', minWidth, dense, icon, tail, go, label, kbd, loading, pressed, disabled, disabledReason, tip, mouseOnly, tabIndex, onClick, children, ref, ...aria }: BtnProps) {
+export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, tail, go, label, kbd, loading, pressed, disabled, disabledReason, tip, mouseOnly, tabIndex, onClick, children, ref, ...aria }: BtnProps) {
   const [hint, setHint] = useState(false);
   const reasonId = useId();
-  const size = v === 'link' ? 'xs' : asked;
+  const compact = useCompact();
+  const size = v === 'link' ? 'xs' : (asked ?? (compact ? 'xs' : 'md'));
   const long = LONG.has(size);
   const inactive = !!disabled || !!loading;
   const slot = TAIL[v] === undefined || tail === false ? undefined : (tail ?? (long ? (go ? 'chev' : (TAIL[v] ?? undefined)) : undefined));

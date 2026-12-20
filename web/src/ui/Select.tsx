@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useCompact } from './compact';
 import { Icon } from './Icon';
 import { ExitFade } from './overlay';
 import { placePopup, usePopupLayer } from './popup';
@@ -28,12 +29,16 @@ export interface SelectProps {
   width?: number;
   /** light 浅色胶囊（默认）；dark 深色小胶囊（顶栏上的图名，.mg-gname）：28 高、#2c2c2c 底、浅灰细描边、14 px 白字、小三角 */
   look?: 'light' | 'dark';
+  /** md 27 高（默认）；xs 22 高、12 px 字、按字宽 96–150（窄行 .fc-dd；SRowCompactScope 里默认） */
+  size?: 'md' | 'xs';
   /** 选择 */
   onChange?: (value: string) => void;
 }
 
-export function Select({ value, options, label, prefix, open: forced, disabled, width, look = 'light', onChange }: SelectProps) {
+export function Select({ value, options, label, prefix, open: forced, disabled, width, look = 'light', size: asked, onChange }: SelectProps) {
   const { t } = useTranslation('ui');
+  const compact = useCompact();
+  const size = asked ?? (compact ? 'xs' : 'md');
   const [current, setCurrent] = useControlled(value, onChange);
   const [openState, setOpen] = useState(false);
   const open = !!forced || openState;
@@ -124,7 +129,7 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
   };
 
   return (
-    <div ref={root} className={styles.drop} data-stub="Select" data-look={look} data-open={open || undefined} data-up={up || undefined} style={width ? { width } : undefined}>
+    <div ref={root} className={styles.drop} data-stub="Select" data-look={look} data-size={size} data-open={open || undefined} data-up={up || undefined} style={width ? { width } : undefined}>
       <button
         ref={trigger}
         type="button"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { composeHealth } from '../../src/domain/adapt';
-import { voiceLamp, voiceShort, voiceState, voiceText } from '../../src/domain/voiceState';
+import { ttsText, voiceInterface, voiceLamp, voiceShort, voiceSource, voiceState, voiceText, VOICE_INTERFACES, VOICE_PROVIDERS } from '../../src/domain/voiceState';
 import type { WireDiagConnections, WireVoice } from '../../src/domain/wire';
 import { WIRE_TTS, WIRE_TTS_LOCAL } from '../../src/mock/fixtures';
 import { diagView } from '../../src/pages/settings/diag';
@@ -60,4 +60,36 @@ describe('voiceText', () => {
     expect(voiceShort('off', 'breeze_model_absent')).toBe('未下载模型');
     expect(voiceLamp({ ...absent, reason: 'not_configured:breeze_cpp' }, null)).toEqual(['broken', '不支持：Breeze 语音引擎未安装或文件不完整']);
   });
+});
+
+describe('voiceSource', () => {
+  it.each([
+    ['remote-ws', '口型同步接口'],
+    ['local-gsv', 'GPT-SoVITS 接口 │ 应用内置'],
+    ['gsv-api', 'GPT-SoVITS 接口'],
+    ['openai-speech', 'OpenAI 兼容接口'],
+    ['local-breeze', 'Breeze │ 应用内置'],
+    ['breeze-api', 'Breeze 服务'],
+    ['none', null],
+  ] as const)('%s -> %s', (provider, label) => {
+    expect(voiceSource(provider)).toBe(label);
+  });
+});
+
+describe('voiceInterface', () => {
+  it('reads Breeze built in and on a Breeze 服务 as the one Breeze interface, still named Breeze', () => {
+    expect(voiceInterface('breeze_cpp')).toBe('breeze');
+    expect(voiceInterface('breeze_api')).toBe('breeze');
+    expect(VOICE_INTERFACES.find((i) => i.value === 'breeze')?.label).toBe('Breeze');
+    expect(VOICE_PROVIDERS.filter((p) => p.value.startsWith('breeze')).map((p) => [p.value, p.label])).toEqual([['breeze_cpp', 'Breeze │ 应用内置'], ['breeze_api', 'Breeze 服务']]);
+  });
+});
+
+it('an absent base model waits for the user: 底模未下载, short 未下载底模', () => {
+  const absent = voiceState(WIRE_TTS_LOCAL.base_absent);
+  expect(voiceLamp(absent, null)).toEqual(['waiting', '底模未下载']);
+  expect(voiceText('cold', null, 'base_absent')).toBe('底模未下载');
+  expect(ttsText('base_absent')).toBe('底模未下载');
+  expect(ttsText('base_downloading')).toBe('底模下载中');
+  expect(voiceShort('cold', 'base_absent')).toBe('未下载底模');
 });

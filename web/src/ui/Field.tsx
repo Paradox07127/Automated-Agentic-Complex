@@ -1,4 +1,5 @@
 import type { InputHTMLAttributes, ReactNode, Ref } from 'react';
+import { useCompact } from './compact';
 import { Slot, useFieldNote } from './fieldParts';
 import { useControlled } from './useControlled';
 import styles from './Field.module.css';
@@ -11,7 +12,7 @@ export interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   value?: string;
   /** 文字变化 */
   onChange?: (value: string) => void;
-  /** 高 32 / 24，默认 md */
+  /** 高 32 / 24，默认 md（SRowCompactScope 里默认 sm） */
   size?: 'md' | 'sm';
   /** 禁用时框下写的原因 */
   disabledReason?: string;
@@ -31,7 +32,9 @@ export interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   inputRef?: Ref<HTMLInputElement>;
 }
 
-export function Field({ label, value, onChange, size = 'md', disabled, disabledReason, invalid, error, prefix, suffix, mono, look, inputRef, ...rest }: FieldProps) {
+export function Field({ label, value, onChange, size: asked, disabled, disabledReason, invalid, error, prefix, suffix, mono, look, inputRef, ...rest }: FieldProps) {
+  const compact = useCompact();
+  const size = asked ?? (compact ? 'sm' : 'md');
   const { aria, note } = useFieldNote({ disabled, disabledReason, invalid, error });
   const [text, setText] = useControlled(value ?? '', onChange);
   const capsule = look === 'capsule' || undefined;

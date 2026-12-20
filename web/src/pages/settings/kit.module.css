@@ -28,6 +28,16 @@
   white-space: nowrap;
 }
 
+/* In a narrow column's 29 px row: the small field's 24 px. */
+.fld[data-compact] {
+  height: var(--ef-h-sm);
+  padding: 0 6px 0 12px;
+}
+
+.fld[data-compact] .mask {
+  font-size: 12px;
+}
+
 /* DisabledBtn: a faint capsule, a red ban sign and the reason, in place of the control. */
 .dis {
   display: flex;
@@ -102,6 +112,13 @@
 .key[data-none] {
   color: var(--ef-text-3);
   font-size: 12px;
+}
+
+/* In a narrow column's 29 px row (.fc-key): 22 high, as wide as its keys from 96. */
+.key[data-compact] {
+  min-width: 96px;
+  height: 22px;
+  padding: 0 6px;
 }
 
 @keyframes breath {

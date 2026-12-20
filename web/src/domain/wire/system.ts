@@ -247,7 +247,7 @@ export type WireDiagHooks = { claude: { installed: boolean | null; last_at: stri
 
 /** voice_provider.py VoiceState.wire; POST /voice/reset answers `{tts: WireVoice}`. retry_after_s: seconds left of the TTS negative cache, null when none. */
 export interface WireVoice {
-  provider: 'remote-ws' | 'local-gsv' | 'local-breeze' | 'gsv-api' | 'openai-speech' | 'none';
+  provider: 'remote-ws' | 'local-gsv' | 'local-breeze' | 'breeze-api' | 'gsv-api' | 'openai-speech' | 'none';
   state: 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' | 'off';
   reason: string | null;
   retry_after_s: number | null;

@@ -92,14 +92,15 @@ export const ttsText = (code: string): string => {
   return /^http_\d+$/.test(c) ? i18next.t('domain:voice.result.httpStatus', { status: c.slice(5) }) : i18next.t('domain:voice.result.other');
 };
 
-type SourceKey = 'gsvBuiltIn' | 'breeze' | 'gsv' | 'openai' | 'sync';
+type SourceKey = 'gsvBuiltIn' | 'breezeBuiltIn' | 'breeze' | 'breezeService' | 'gsv' | 'openai' | 'sync';
 
 const SOURCE: Partial<Record<WireVoice['provider'], SourceKey>> = {
   'local-gsv': 'gsvBuiltIn',
   'gsv-api': 'gsv',
   'openai-speech': 'openai',
   'remote-ws': 'sync',
-  'local-breeze': 'breeze',
+  'local-breeze': 'breezeBuiltIn',
+  'breeze-api': 'breezeService',
 };
 
 const sourceText = (key: SourceKey): string => i18next.t(`domain:voice.source.${key}`);
@@ -113,7 +114,8 @@ export function voiceSource(provider: WireVoice['provider']): string | null {
 /** The `voice_provider` setting's values and their names, read in the display language. */
 export const VOICE_PROVIDERS: ReadonlyArray<{ readonly value: string; readonly label: string }> = [
   { value: 'gsv_cpp', get label() { return sourceText('gsvBuiltIn'); } },
-  { value: 'breeze_cpp', get label() { return sourceText('breeze'); } },
+  { value: 'breeze_cpp', get label() { return sourceText('breezeBuiltIn'); } },
+  { value: 'breeze_api', get label() { return sourceText('breezeService'); } },
   { value: 'gsv_api', get label() { return sourceText('gsv'); } },
   { value: 'openai_speech', get label() { return sourceText('openai'); } },
   { value: 'gsv_remote', get label() { return sourceText('sync'); } },
@@ -121,7 +123,8 @@ export const VOICE_PROVIDERS: ReadonlyArray<{ readonly value: string; readonly l
 
 export type VoiceInterface = 'breeze' | 'gsv' | 'openai' | 'sync';
 
-/** The engines the user picks between; Breeze runs built in only, the GPT-SoVITS one built in (gsv_cpp) or as a service (gsv_api). */
+/** The engines the user picks between; Breeze runs built in (breeze_cpp) or on a Breeze 服务 (breeze_api), the GPT-SoVITS one built in
+ *  (gsv_cpp) or as a service (gsv_api). */
 export const VOICE_INTERFACES: ReadonlyArray<{ readonly value: VoiceInterface; readonly label: string }> = [
   { value: 'breeze', get label() { return sourceText('breeze'); } },
   { value: 'gsv', get label() { return sourceText('gsv'); } },
@@ -131,7 +134,7 @@ export const VOICE_INTERFACES: ReadonlyArray<{ readonly value: VoiceInterface; r
 
 /** The interface a `voice_provider` value speaks through; null for an unknown value. */
 export function voiceInterface(provider: unknown): VoiceInterface | null {
-  if (provider === 'breeze_cpp') return 'breeze';
+  if (provider === 'breeze_cpp' || provider === 'breeze_api') return 'breeze';
   if (provider === 'gsv_cpp' || provider === 'gsv_api') return 'gsv';
   if (provider === 'openai_speech') return 'openai';
   if (provider === 'gsv_remote') return 'sync';

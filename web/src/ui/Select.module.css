@@ -238,6 +238,20 @@
 
 /* Dark small capsule (.mg-gname): as wide as its words, 28 high, 14 in on the left and 12 on the right, #2c2c2c in a 40 %
    light grey hairline, 14 px white words and an 8 × 5 light grey arrow 8 px after them. */
+/* xs (.fc-dd): 22 tall, 12 px, as wide as its value from 96 to 150. */
+.drop[data-size='xs'] {
+  width: auto;
+  min-width: 96px;
+  max-width: min(150px, 100%);
+}
+
+.drop[data-size='xs'] .head {
+  height: 22px;
+  margin: 0;
+  padding: 0 9px 0 var(--ef-sp-12);
+  font-size: var(--ef-fs-caption);
+}
+
 .drop[data-look='dark'] {
   width: auto;
   /* A long graph name ends in … instead of pushing the bar's keys off the top bar. */
