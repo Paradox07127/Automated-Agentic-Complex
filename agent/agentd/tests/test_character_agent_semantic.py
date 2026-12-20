@@ -107,6 +107,13 @@ class SemanticTests(unittest.TestCase):
                 self.c.semantic.run(purpose, '<vision>Return JSON.</vision>', {}, image=b'\x89PNG\r\n\x1a\nsynthetic-png')
                 self.assertEqual([tool['name'] for tool in self.definitions[-1]], ['observation_image'])
 
+    def test_a_text_only_models_read_is_not_written_in_the_reply_language(self):
+        self.c.settings.save({'backend':'codex','runtime_source':'local','reply_language':'zh-Hans'})
+        for purpose, localized in (('observation_summary', False), ('worklog_fast', True)):
+            with self.subTest(purpose=purpose):
+                self.c.semantic.run(purpose, '<task>Return JSON.</task>', {})
+                self.assertEqual('Write the free-text values' in self.sessions[-1].calls[0]['system_prompt'], localized)
+
     def test_only_memory_extract_gets_the_profile(self):
         for purpose, profile in (('memory_extract', True), ('observation_brief', False), ('thought', False)):
             with self.subTest(purpose=purpose):

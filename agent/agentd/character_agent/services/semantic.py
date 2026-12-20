@@ -40,9 +40,10 @@ ROUTE = {'proactive_decide': 'judge', 'facing_decide': 'judge', 'review': 'judge
 NO_TOOLS = frozenset(('proactive_decide', 'thought', 'look', 'repeat', 'worklog_fast', 'worklog_deep', 'observation_vision', 'user_vision', 'observation_summary'))
 # The context beside evidence a purpose reads; the others get evidence only.
 CONTEXT = {'memory_extract': ('profile',)}
-# Purposes whose free text a person reads (bubble, feed, web pages); it is written in the reply language.
+# Purposes whose free text a person reads (bubble, feed, web pages); it is written in the reply language. The others
+# write English, which takes about half the output tokens of Chinese: observation_summary is read only by models.
 SHOWN = frozenset(('thought', 'look', 'repeat', 'worklog_fast', 'worklog_deep', 'memory_extract',
-                   'observation_brief', 'observation_interpret', 'observation_vision', 'user_vision', 'observation_summary'))
+                   'observation_brief', 'observation_interpret', 'observation_vision', 'user_vision'))
 REPAIR = ('The previous output failed validation: code is the reason and path points at the error. Generate the whole '
           'object again under the full JSON Schema and keep the other items as they were: fix a wrong format; copy a '
           'verbatim quote that does not match its source again from the source, or drop the item when the source has '
