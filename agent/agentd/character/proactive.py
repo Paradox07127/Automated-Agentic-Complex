@@ -235,7 +235,7 @@ class Proactive:
 
     def back(self, away_s):
         """The user is back after away_s seconds: one line naming the sessions that ended, failed or began to
-        wait meanwhile, by name and state only, then the scene's before_away when it was in effect up to
+        wait meanwhile (after a short absence only failed or waiting ones), by name and state only, then the scene's before_away when it was in effect up to
         BEFORE_FRESH seconds before leaving; without such sessions, before_away alone after BEFORE_AWAY seconds away,
         else silent. The care clock starts over even when no beat saw the absence open."""
         with self._rest_lock:
@@ -261,6 +261,9 @@ class Proactive:
         if before is not None and before["ts"] < since - BEFORE_FRESH:
             before = None
         key = secrets.token_hex(6)
+        # After a short absence a session that only finished waits in the notification bar; errors and waits are said.
+        if away_s < BEFORE_AWAY and all(state == ENDED["done"] for state in news.values()):
+            news = {}
         if not news and (before is None or away_s < BEFORE_AWAY):
             self.gate.report("back", LEVEL, "short_away" if away_s < BEFORE_AWAY else "no_before_away", key)
             return

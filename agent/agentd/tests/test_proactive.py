@@ -250,6 +250,17 @@ class ProactiveTest(unittest.TestCase):
         self.assertEqual([n["gate"] for n in self.nudges("back")], ["offstage"])
         self.assertEqual(self.lines, [])
 
+    def test_after_a_short_absence_only_a_failed_or_waiting_session_is_said(self):
+        registry, self.p = self.backed()
+        registry.ingest(claude("Stop", self.now + 100))
+        self.now += 300
+        self.p.back(300.0)
+        self.assertEqual(self.lines, [])
+        registry.ingest(claude("Stop", self.now + 100))
+        self.now += 1200
+        self.p.back(1200.0)
+        self.assertEqual(len(self.lines), 1)
+
     def caring(self):
         """A proactive whose claims are kept in self.claims as (line_id, text, reason)."""
         self.claims = []
