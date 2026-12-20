@@ -236,3 +236,12 @@ test('the first head stays whole while the heads slide in', async ({ page }) => 
   });
   expect(cut).toEqual([]);
 });
+
+test("the inspector's joint rows carry their whole names when cut", async ({ page }) => {
+  await open(page, 'still=1&pane=chain', 'en');
+  // The clip after the stance: both joints name the stance.
+  await page.locator('[data-shape="card"]').nth(1).evaluate((e: HTMLElement) => e.click());
+  const joints = page.locator('[data-param^="joint"]');
+  await expect(joints.first()).toBeVisible();
+  expect(await cutUntitled(joints)).toEqual([]);
+});

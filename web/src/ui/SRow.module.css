@@ -79,7 +79,7 @@
   column-gap: var(--ef-sp-8);
   min-height: 29px;
   margin-bottom: var(--ef-sp-3);
-  padding: 0 var(--ef-sp-8) 0 var(--ef-sp-10);
+  padding: var(--ef-sp-2) var(--ef-sp-8) var(--ef-sp-2) var(--ef-sp-10);
   font-size: var(--ef-fs-12h);
 }
 
@@ -92,8 +92,24 @@
   min-height: var(--ef-h-xl);
 }
 
+/* The title keeps its whole width; a control too wide to sit beside it drops under it, at the right. */
+.row[data-compact] {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: var(--ef-sp-4);
+}
+
+.row[data-compact] > .lab {
+  flex: 1 1 auto;
+}
+
+.row[data-compact] > .extra {
+  flex-basis: 100%;
+}
+
 .row[data-compact] .ctl {
   gap: var(--ef-sp-6);
+  margin-left: auto;
 }
 
 .row[data-compact] .ctl > [data-stub='Select'] {

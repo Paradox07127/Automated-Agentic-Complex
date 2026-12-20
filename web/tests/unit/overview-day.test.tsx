@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { dayKey, type PendingItem } from '../../src/domain';
 import type { WireBriefError } from '../../src/domain/wire';
+import i18n from '../../src/i18n';
 import type { BriefDay } from '../../src/pages/overview/briefDay';
 import { DayView, type DayViewProps } from '../../src/pages/overview/DayView';
 import { ErrorSheet } from '../../src/pages/overview/ErrorSheet';
@@ -89,4 +90,16 @@ describe('这一天发生的事', () => {
     render(<ErrorSheet errors={[raw]} isToday go={() => {}} onClose={() => {}} />);
     expect(document.body.textContent).toContain('Traceback: KeyError boom');
   });
+});
+
+it('counts a single quiet spell or mask in the singular in English', async () => {
+  await i18n.changeLanguage('en');
+  try {
+    expect(i18n.t('overview:stats.quiet.sum.pause', { count: 1, time: '5m' })).toBe('Observing paused 1 time · 5m');
+    expect(i18n.t('overview:stats.quiet.sum.meeting', { count: 1, time: '5m' })).toBe('Meeting quiet 1 time · 5m');
+    expect(i18n.t('overview:stats.masked.total', { count: 1 })).toBe('Masked 1 time');
+    expect(i18n.t('overview:stats.quiet.sum.pause', { count: 2, time: '5m' })).toBe('Observing paused 2 times · 5m');
+  } finally {
+    await i18n.changeLanguage('zh-Hans');
+  }
 });

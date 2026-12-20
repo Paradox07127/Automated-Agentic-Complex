@@ -562,12 +562,15 @@
     "quiet": {
       "band": "Observation: paused and meeting do-not-disturb times",
       "sum": {
-        "pause": "Observing paused {{count}} times · {{time}}",
-        "meeting": "Meeting quiet {{count}} times · {{time}}"
+        "pause_one": "Observing paused {{count}} time · {{time}}",
+        "pause_other": "Observing paused {{count}} times · {{time}}",
+        "meeting_one": "Meeting quiet {{count}} time · {{time}}",
+        "meeting_other": "Meeting quiet {{count}} times · {{time}}"
       }
     },
     "masked": {
-      "total": "Masked {{count}} times",
+      "total_one": "Masked {{count}} time",
+      "total_other": "Masked {{count}} times",
       "kind": {
         "key": "Keys",
         "email": "Email",

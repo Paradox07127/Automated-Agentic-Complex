@@ -83,3 +83,36 @@ test('the features canvas legend keeps clear of the zoom bar', async ({ page }) 
   const apart = legend.x + legend.width <= bar.x || bar.y + bar.height <= legend.y || legend.y + legend.height <= bar.y;
   expect(apart).toBe(true);
 });
+
+for (const lang of ['en', 'ja']) {
+  for (const item of ['screen_awareness', 'light_ai']) {
+    test(`a feature's settings rows keep their titles readable beside a wide switch in ${lang} (${item})`, async ({ page }) => {
+      await open(page, 900, 600, `main.html#/features?plugins=all&item=plugins.${item}&lang=${lang}&still=1`);
+      const titles = page.locator('[data-stub="SRow"][data-compact] [id$="-title"]');
+      await expect(titles.first()).toBeAttached();
+      for (const t of await titles.all()) expect(await t.evaluate((e) => e.clientWidth > 0 && e.scrollWidth <= e.clientWidth + 1), await t.innerText()).toBe(true);
+    });
+  }
+}
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`the overview's day pager reads on the page head in ${theme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await open(page, 900, 600, 'main.html#/overview?plugins=all&lang=en&still=1');
+    expect(await contrast(page.locator('b[data-date]'))).toBeGreaterThanOrEqual(4.5);
+    expect(await contrast(page.locator('b[data-date] + [data-fold]'))).toBeGreaterThanOrEqual(4.5);
+  });
+}
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`the command palette's hints and key legend read on their rows in ${theme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await open(page, 900, 600, 'main.html#/overview?plugins=all&lang=en&still=1');
+    await page.keyboard.press('ControlOrMeta+k');
+    const hint = page.locator('#ef-cmd-list [role="option"]:not([aria-selected="true"]) [class*="hint"]').first();
+    await expect(hint).toBeVisible();
+    expect(await contrast(hint), await hint.innerText()).toBeGreaterThanOrEqual(4.5);
+    const legend = page.getByRole('dialog').locator('[data-stub="FootBar"] [class*="item"]').first();
+    expect(await contrast(legend), await legend.innerText()).toBeGreaterThanOrEqual(4.5);
+  });
+}

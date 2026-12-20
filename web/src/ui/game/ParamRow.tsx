@@ -16,7 +16,9 @@ export interface ParamRowProps {
 export function ParamRow({ name, value, end, edit, ...data }: ParamRowProps) {
   return (
     <div className={styles.row} data-edit={edit || undefined} data-stub="ParamRow" {...data}>
-      <span className={styles.name}>{name}</span>
+      <span className={styles.name} title={typeof name === 'string' ? name : undefined}>
+        {name}
+      </span>
       {value != null && <span className={styles.value}>{value}</span>}
       {end != null && <span className={styles.end}>{end}</span>}
     </div>

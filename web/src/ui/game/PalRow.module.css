@@ -86,15 +86,10 @@
   min-width: 0;
   margin-left: var(--ef-sp-6);
   overflow: hidden;
-  color: var(--ef-k-grey77);
   font: var(--ef-t-meta);
   font-weight: var(--ef-fw-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.row[aria-selected='true'] .hint {
-  color: var(--ef-k-w60);
 }
 
 .keys {

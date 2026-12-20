@@ -35,7 +35,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ef-sp-8);
-  color: var(--ef-k-ink-dark);
+  color: var(--ef-text-1);
   font: var(--ef-fw-regular) var(--ef-fs-body) / var(--ef-lh-num) var(--ef-font-ui);
   white-space: nowrap;
 }
