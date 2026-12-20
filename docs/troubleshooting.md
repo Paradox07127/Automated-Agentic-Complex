@@ -79,30 +79,30 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 ### 对话与模型
 
 - 一轮对话失败时，`agentd-error.jsonl` 里有一行 `<来源> turn failed: …`，码是模型服务报错的类别（`quota_exhausted` 余额或额度不足、`rate_limited` 限流、`provider_overloaded` 服务过载、`provider_error` 服务内部出错、`auth_expired`、`access_denied`、`context_too_long`、`model_unavailable`、`request_rejected`、`refusal`），或 `timeout`、`network`、`cli_exit_<n>`、`unknown` 等。各家服务把同一类错误放在不同的 HTTP 状态码下（例如余额不足：DeepSeek 是 402，OpenAI、Kimi、智谱是 429），所以按报错原文分类，原文认不出时才看状态码。
-- 先到 **设置 › 内核** 点「重新检测」，看停在哪一步；登录过期或没选模型都在这里改。Pi 内核在「模型」区有「测试连接」。
-- `network`：检查网络和系统的代理设置（App 自动使用系统的代理设置）。`rate_limited`、`provider_overloaded`、`provider_error`：等一会儿再试；`quota_exhausted`：到模型服务充值或检查账号额度；app 自己的每日上限在 **设置 › 内核 › 用量上限**。
+- 先到 **设置 › AI 引擎** 点「重新检测」，看停在哪一步；登录过期或没选模型都在这里改。Pi 内核在「模型」区有「测试连接」。
+- `network`：检查网络和系统的代理设置（App 自动使用系统的代理设置）。`rate_limited`、`provider_overloaded`、`provider_error`：等一会儿再试；`quota_exhausted`：到模型服务充值或检查账号额度；app 自己的每日上限在 **设置 › AI 引擎 › 用量上限**。
 - 后台服务没有响应（界面显示「后台服务未运行」）：看 `agentd.log` 的最后几行和 `error.jsonl` 里的 `agentd_exit`。开发者模式下 **设置 › 关于 › 后台服务** 有「重启后台服务」。
 - 想知道这一轮里角色看到了什么、调了哪些工具，按上面的方法查 `trace_events`。
 
 ### 声音
 
-- `speech_failed`：这一句没合成出声音。到 **设置 › 交流 › 语音合成** 点「测试」，看语音服务能否连上。
+- `speech_failed`：这一句没合成出声音。到 **设置 › 功能 › 语音** 点「测试」，看语音服务能否连上。
 - `tts_token_missing`：语音服务填了地址没填令牌，在同一处填好。
 - 本机语音引擎的输出在后台服务状态目录的 `breeze_cpp/logs/server.out`（Breeze，超过 1 MiB 时下次启动清空）和 `gsv_cpp/logs/`（内置的 GPT-SoVITS）；外置语音服务的连接（ssh 转发、本机命令）记在 `services.log`。部署外置语音服务见[部署语音服务](guides/tts-deploy.md)。
 - 用 Breeze 时，语音状态的原因码（`/diag/state` 的 `connections.tts.reason`，界面写成「不支持：…」或「启动失败：…」）和对应的办法：
   - `not_configured:breeze_cpp`（Breeze 语音引擎没装好）：这个 app 里没有 `voice.breeze` 组件。
   - `breeze_model_absent`（还没有 Breeze 语音模型）：到「功能 › 语音」下载或导入一个模型。模型不会自己下载。
-  - 模型下载失败：失败原因显示在服务页，也不是语音原因码。`download` 是没下完整，再点下载会从已下的部分接着下；`disk_space` 是磁盘剩余空间不够；`error:<异常类型>` 是其他错误，冒号后是异常的类型名。
+  - 模型下载失败：失败原因显示在「设置 › 功能 › 语音」，也不是语音原因码。`download` 是没下完整，再点下载会从已下的部分接着下；`disk_space` 是磁盘剩余空间不够；`error:<异常类型>` 是其他错误，冒号后是异常的类型名。
   - `sha_mismatch`：下载完成后算一次 sha256，和目录里的不符，文件已删除。重新下载；仍不符时在设置里把下载来源 `voice_model_source` 换成另一个。导入的 `.gguf` 不做这项检查。
-  - 内存不够：没有专门的原因码。模型装不进内存或显存时 `breeze-server` 退出，原因是 `engine_failed:server_exited: <退出码>`，连续崩 5 次后是 `engine_failed:crash_loop: …`（界面：语音引擎出错），详情看 `breeze_cpp/logs/server.out`。到服务页换更小的模型，每个模型旁有估计内存。Windows 上本机动作生成运行时，显存不超过 8.5 GiB 的卡会先卸下 Breeze 的模型，这段时间的句子要等到装回，等不到时是 `engine_not_ready`。
+  - 内存不够：没有专门的原因码。模型装不进内存或显存时 `breeze-server` 退出，原因是 `engine_failed:server_exited: <退出码>`，连续崩 5 次后是 `engine_failed:crash_loop: …`（界面：语音引擎出错），详情看 `breeze_cpp/logs/server.out`。到「设置 › 功能 › 语音」换更小的模型，每个模型旁有估计内存。Windows 上本机动作生成运行时，显存不超过 8.5 GiB 的卡会先卸下 Breeze 的模型，这段时间的句子要等到装回，等不到时是 `engine_not_ready`。
   - `unsupported:no_reference`（这个角色还没有参考音频）：角色包里没有这个声线语言的参考音频，用户也没传过。到角色页「语音 › 声线」里上传一段。
-  - `unsupported:language_unsupported`（Breeze 还不会说这种语言）：Breeze 只会说 `zh` 和 `en`，日语声线不行。到服务页换成 GPT-SoVITS。
+  - `unsupported:language_unsupported`（Breeze 还不会说这种语言）：Breeze 只会说 `zh` 和 `en`，日语声线不行。到「设置 › 功能 › 语音」换成 GPT-SoVITS。
 
 ### 系统权限
 
 - `permission_denied`：系统没有授予需要的权限，`message` 写着是哪一项。到 **设置 › 隐私与数据 › 系统权限** 看各项状态，并按提示去系统设置授权。
 - `helper_exit`、`helper_protocol_mismatch`：看 `helper.log`；后者说明系统助手与 app 版本不一致，重新安装 app。
-- 屏幕感知读不到窗口时，再看 `agentd-error.jsonl` 里有没有 `blacklist_unreadable`：排除名单读不出来时，所有窗口都会被挡住，到 **设置 › 隐私 › 排除名单与允许名单** 重新保存。
+- 屏幕感知读不到窗口时，再看 `agentd-error.jsonl` 里有没有 `blacklist_unreadable`：排除名单读不出来时，所有窗口都会被挡住，到 **设置 › 隐私与数据 › 排除名单与允许名单** 重新保存。
 
 ### 页面与外壳
 

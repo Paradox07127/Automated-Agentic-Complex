@@ -7,7 +7,7 @@ This directory holds public, current-state documentation organized into end-user
 ## Using the App
 
 - [User manual (Chinese)](manual/README.md): grouped by what you want to do; what each feature does, where it is, how to turn it on, what happens then, and the first steps for common problems.
-- [Product guide](product.en.md): control panel pages, all 12 modular plug-ins, desktop interaction, AI Engines, memory, voice, privacy, and troubleshooting.
+- [Product guide](product.en.md): control panel pages, all 15 modular plug-ins, desktop interaction, AI Engines, memory, voice, privacy, and troubleshooting.
 - [Components and installation](components.en.md): bundle components, installation and upgrades, missing-component behavior, and downloadable components.
 - [Importing external motion](guides/motion-import.en.md): VMD, BVH, glTF, GLB, VRMA, and FBX import and retargeting limits, MMD project import, and desktop window-edge interactions.
 - [Deploying the voice service](guides/tts-deploy.en.md): self-hosting the GPT-SoVITS lip-sync voice service, uploading voice packs, and URL/SSH/local connections.

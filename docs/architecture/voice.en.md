@@ -199,7 +199,7 @@ Each clause is one `POST /v1/audio/speech` whose form carries `text`, `instructi
 
 ### Languages
 
-Breeze speaks `zh` and `en` only. When the voice's language is another (such as `ja`), the reason is `unsupported:language_unsupported` and the character gives text only; the user can switch to GPT-SoVITS on the Services page.
+Breeze speaks `zh` and `en` only. When the voice's language is another (such as `ja`), the reason is `unsupported:language_unsupported` and the character gives text only; the user can switch to GPT-SoVITS in **Settings › Features › Voice**.
 
 ### Graphics memory hand-off to local motion generation
 
