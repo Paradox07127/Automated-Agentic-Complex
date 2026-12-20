@@ -114,12 +114,13 @@ describe('实时桌面协作', () => {
     expect(request.mock.calls.some(([, path]) => path === '/model/settings')).toBe(false);
   });
 
-  it('tests only on explicit request, then starts and stops sharing separately', async () => {
+  it('tests only on explicit request, then starts through the host and stops sharing separately', async () => {
     let on = false;
+    // The host's start runs its first-start notice and grant checks before agentd's /live/start.
+    const action = vi.spyOn(window.agenticComplex!.desktop, 'action').mockImplementation(async (name) => { if (name === 'collaborate') on = true; });
     request.mockImplementation(async (_, path) => {
       if (path === '/live/key') return { status: 200, body: { has_key: true } };
       if (path === '/live/test') return { status: 200, body: { ok: true } };
-      if (path === '/live/start') on = true;
       if (path === '/live/stop') on = false;
       return { status: 200, body: { on, receiving: false, ended: null } };
     });
@@ -141,7 +142,8 @@ describe('实时桌面协作', () => {
     await click(button('开始协作'));
     expect(on).toBe(true);
     expect(isDisabled(match)).toBe(true);
-    expect(sent('POST', '/live/start')).toEqual({ scope: 'window', fps: 30, video: true });
+    expect(action.mock.calls).toEqual([['collaborate', '{"fps":30,"video":true}']]);
+    expect(sent('POST', '/live/start')).toBeUndefined();
     expect(isDisabled(button('测试连接'))).toBe(true);
     await click(button('结束协作'));
     expect(on).toBe(false);

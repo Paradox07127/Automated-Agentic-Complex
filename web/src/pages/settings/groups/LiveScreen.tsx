@@ -6,7 +6,7 @@ import { AgentdCallError } from '../../../bridge/agentd';
 import { usePlugins } from '../../../shell/plugins';
 import { GameSeg } from '../../../ui/game';
 import { Btn, SRow } from '../../../ui';
-import { type LiveScope, type LiveState, failure, liveKey, liveStart, liveState, liveStop, saveLiveKey, testLiveConnection } from '../api';
+import { type LiveScope, type LiveState, failure, liveKey, liveState, liveStop, saveLiveKey, testLiveConnection } from '../api';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
 import { KeyEditor } from './ApiKey';
@@ -116,8 +116,10 @@ export function LiveScreen() {
         await liveStop();
         if (at === generation.current) setPhase('idle');
       } else {
-        const opened = await liveStart(scope, Number(fps), format === 'video');
-        if (at === generation.current) setPhase(opened.receiving ? 'watching' : 'waiting');
+        // The host's start, as her wheel's: its first-start notice and grant checks, on the saved scope; it tells why it did not start.
+        await getBridge().desktop.action('collaborate', JSON.stringify({ fps: Number(fps), video: format === 'video' }));
+        const s = await liveState();
+        if (at === generation.current) setPhase(s.phase === 'starting' ? 'starting' : s.on ? (s.receiving ? 'watching' : 'waiting') : 'idle');
       }
     } catch (e) {
       if (at !== generation.current) return;

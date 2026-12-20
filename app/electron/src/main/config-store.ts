@@ -4,28 +4,29 @@ import { basename } from 'node:path';
 import { writeAtomic } from './files.ts';
 
 export interface ConfigStoreFs {
-  statSync(path: string): { mtimeMs: number; size: number; ino: number };
+  statSync(path: string, options: { bigint: true }): { mtimeNs: bigint; size: bigint; ino: bigint };
   readFileSync(path: string, encoding: 'utf8'): string;
   writeAtomic(path: string, text: string, mode?: number): void;
 }
 
 const DEFAULT_FS: ConfigStoreFs = {
-  statSync: (path) => statSync(path),
+  statSync: (path, options) => statSync(path, options),
   readFileSync: (path, encoding) => readFileSync(path, encoding),
   writeAtomic,
 };
 
+/** BigInt: a Windows file id passes 2^53. */
 interface Stamp {
-  mtimeMs: number;
-  size: number;
-  ino: number;
+  mtimeNs: bigint;
+  size: bigint;
+  ino: bigint;
 }
 
 type CacheEntry =
   | { ok: true; stamp: Stamp; value: Record<string, unknown> }
   | { ok: false; stamp: Stamp; error: Error };
 
-const sameStamp = (a: Stamp, b: Stamp): boolean => a.mtimeMs === b.mtimeMs && a.size === b.size && a.ino === b.ino;
+const sameStamp = (a: Stamp, b: Stamp): boolean => a.mtimeNs === b.mtimeNs && a.size === b.size && a.ino === b.ino;
 
 const sortedKeys = (v: unknown): unknown => {
   if (Array.isArray(v)) return v.map(sortedKeys);
@@ -55,11 +56,11 @@ export class ConfigStore {
     return structuredClone(entry.value);
   }
 
-  /** Reads `path` as a JSON object; null when missing, unreadable or not a JSON object. For read-only callers. */
+  /** Reads `path` as a JSON object, a fresh clone; null when missing, unreadable or not a JSON object. */
   read(path: string): Record<string, unknown> | null {
     try {
       const entry = this.load(path);
-      return entry !== null && entry.ok ? entry.value : null;
+      return entry !== null && entry.ok ? structuredClone(entry.value) : null;
     } catch (e) {
       if (e instanceof SyntaxError || (e as NodeJS.ErrnoException).code !== undefined) return null;
       throw e;
@@ -77,10 +78,10 @@ export class ConfigStore {
     this.cache.delete(path);
     this.fs.writeAtomic(path, text, 0o600);
     try {
-      const st = this.fs.statSync(path);
+      const st = this.fs.statSync(path, { bigint: true });
       this.cache.set(path, {
         ok: true,
-        stamp: { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino },
+        stamp: { mtimeNs: st.mtimeNs, size: st.size, ino: st.ino },
         value: JSON.parse(text) as Record<string, unknown>,
       });
     } catch {
@@ -97,8 +98,8 @@ export class ConfigStore {
   private load(path: string): CacheEntry | null {
     let st: Stamp;
     try {
-      const raw = this.fs.statSync(path);
-      st = { mtimeMs: raw.mtimeMs, size: raw.size, ino: raw.ino };
+      const raw = this.fs.statSync(path, { bigint: true });
+      st = { mtimeNs: raw.mtimeNs, size: raw.size, ino: raw.ino };
     } catch (e) {
       this.cache.delete(path);
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;

@@ -248,6 +248,23 @@ test('an open while the empty frame is drawn shows the main window once its cont
   assert.deepEqual(win.calls, ['hide', DROP, 'frame hidden', RESTORE, 'opacity 0', 'show', 'four frames', 'frame']);
 });
 
+test('a main window shown clear is unthrottled until its page has drawn, then throttled as before', async (t) => {
+  const { o, win } = shown(t);
+  win.hide();
+  t.mock.timers.tick(10_000);
+  await settle();
+  win.frame!();
+  await settle();
+  const throttled: boolean[] = [];
+  Object.assign(win.webContents, { setBackgroundThrottling(allowed: boolean) { throttled.push(allowed); } });
+  o.open(false);
+  assert.deepEqual(throttled, [false], 'an inactive window under others draws its frames');
+  await settle();
+  win.frame!();
+  await settle();
+  assert.deepEqual(throttled, [false, true]);
+});
+
 test('a prepared or hidden main window enables background throttling and deduplicates repeated hides', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const throttled: boolean[] = [];

@@ -17,9 +17,11 @@ from live import provider  # noqa: E402
 from live.credential import LiveCredential  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from models.model_backends import ModelSettings  # noqa: E402
+from route_registry import REGISTRY, UI  # noqa: E402
 from test_live_session import ScriptedSession  # noqa: E402
 
 HOOK = "hook-token"
+ROUTE_CLASSES = Path(__file__).resolve().parents[3] / "protocol" / "ui-bridge" / "routes.json"
 
 
 def jpeg(width, height):
@@ -81,6 +83,13 @@ class LiveRoutesTest(unittest.TestCase):
         self.assertEqual(self.opened, [])
         self.assertFalse([t for t in set(threading.enumerate()) - before if t.name.startswith("live-")])
         self.assertFalse([d for e, d in [(i["event"], i["data"]) for i in self.server.feed.since(0)] if e == "live"])
+
+    def test_only_the_host_starts_a_session(self):
+        # A start passes the shell's first-start notice and permission checks; no page may send it itself.
+        [route] = [r for r in REGISTRY if r.method == "POST" and r.path == "/live/start"]
+        self.assertEqual((route.tokens, route.ui_class, route.surfaces), (UI, "host_only", ()))
+        listed = [e for e in json.loads(ROUTE_CLASSES.read_text(encoding="utf-8")) if e["path"] == "/live/start"]
+        self.assertEqual(listed, [{"method": "POST", "path": "/live/start", "class": "host_only", "surfaces": [], "plugin": "screen_live"}])
 
     def visual_request(self, sid, goal="帮我看这个页面"):
         status, _ = self.request("POST", "/live/input", dict(session_id=sid, phase="text", mode="auto", text=goal))

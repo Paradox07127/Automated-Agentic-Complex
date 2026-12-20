@@ -187,7 +187,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/live/key', templates: ['/live/key'], class: 'read', surfaces: ['main'], plugin: 'screen_live' },
   { method: 'POST', path: '/live/key', templates: ['/live/key'], class: 'write', surfaces: ['main'], plugin: 'screen_live' },
   { method: 'POST', path: '/live/test', templates: ['/live/test'], class: 'write', surfaces: ['main'], plugin: 'screen_live', noBody: ['/live/test'] },
-  { method: 'POST', path: '/live/start', templates: ['/live/start'], class: 'write', surfaces: ['main'], plugin: 'screen_live' },
+  { method: 'POST', path: '/live/start', templates: ['/live/start'], class: 'host_only', surfaces: [], plugin: 'screen_live' },
   { method: 'POST', path: '/live/input', templates: ['/live/input'], class: 'host_only', surfaces: [], plugin: 'screen_live' },
   { method: 'POST', path: '/live/stop', templates: ['/live/stop'], class: 'write', surfaces: ['main'], plugin: 'screen_live', noBody: ['/live/stop'] },
   { method: 'POST', path: '/live/invalidate', templates: ['/live/invalidate'], class: 'host_only', surfaces: [], plugin: 'screen_live' },

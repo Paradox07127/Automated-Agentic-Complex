@@ -513,7 +513,7 @@ REGISTRY = (
           owner=LIVE, summary="Save, replace or clear the desktop collaboration key"),
     Route("POST", "/live/test", UI, "write", ("main",),
           owner=LIVE, summary="Check the Realtime connection without sharing audio or images", no_body=("/live/test",)),
-    Route("POST", "/live/start", UI, "write", ("main",),
+    Route("POST", "/live/start", UI, "host_only", (),
           owner=LIVE, summary="Start explicit collaboration on the selected screen scope"),
     Route("POST", "/live/input", UI, "host_only", (),
           owner=LIVE, summary="A request or a microphone chunk from the collaboration panel"),

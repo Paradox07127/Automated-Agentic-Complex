@@ -164,7 +164,7 @@
   {"method": "GET", "path": "/live/key", "class": "read", "surfaces": ["main"], "plugin": "screen_live"},
   {"method": "POST", "path": "/live/key", "class": "write", "surfaces": ["main"], "plugin": "screen_live"},
   {"method": "POST", "path": "/live/test", "class": "write", "surfaces": ["main"], "plugin": "screen_live"},
-  {"method": "POST", "path": "/live/start", "class": "write", "surfaces": ["main"], "plugin": "screen_live"},
+  {"method": "POST", "path": "/live/start", "class": "host_only", "surfaces": [], "plugin": "screen_live"},
   {"method": "POST", "path": "/live/input", "class": "host_only", "surfaces": [], "plugin": "screen_live"},
   {"method": "POST", "path": "/live/stop", "class": "write", "surfaces": ["main"], "plugin": "screen_live"},
   {"method": "POST", "path": "/live/invalidate", "class": "host_only", "surfaces": [], "plugin": "screen_live"},

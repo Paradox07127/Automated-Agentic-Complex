@@ -2257,7 +2257,8 @@ void app.whenReady().then(async () => {
   syncHotkeys();
   mainCtx = opsContext('main');
   ops = new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState],
-    ['desktop.action', mainDesktopAction<PageSession>(pushToTalk ? (phase) => pushToTalk.talk(phase) : undefined)]]);
+    ['desktop.action', mainDesktopAction<PageSession>(pushToTalk ? (phase) => pushToTalk.talk(phase) : undefined,
+      collaborate ? (options) => collaborate('start', options) : undefined)]]);
   devReloader = devReload({
     devResources: config?.devResources ?? null,
     reloadWeb: () => {

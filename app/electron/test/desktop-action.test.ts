@@ -116,6 +116,18 @@ test("the main window's desktop.action runs only talk, start or stop, on the tal
   assert.deepEqual(calls, ['start', 'stop']);
 });
 
+test("the main window's collaborate starts with the page's rate and transfer, and takes nothing else", async () => {
+  const starts: unknown[] = [];
+  const run = mainDesktopAction(undefined, async (options) => { starts.push(options); });
+  assert.equal(await run(['collaborate', '{"fps":30,"video":false}'], null), null);
+  for (const arg of [undefined, 'start', 'stop', '{"fps":24,"video":false}', '{"fps":30,"video":"yes"}', '{"fps":30}']) {
+    assert.deepEqual(await failure(run(['collaborate', arg], null)), { code: 'invalid_args', detail: '{"fps": 30 | 60, "video": boolean}' }, String(arg));
+  }
+  assert.deepEqual(await failure(mainDesktopAction(undefined)(['collaborate', '{"fps":30,"video":false}'], null)),
+    { code: 'not_implemented', detail: 'desktop.action collaborate' });
+  assert.deepEqual(starts, [{ fps: 30, video: false }]);
+});
+
 test('a name outside the list, or an id that is not a 1–256 byte string, is invalid_args', async () => {
   const { run } = setup();
   for (const args of [[], ['fly'], [3], ['hide', ''], ['hide', 5], ['pose', 'x'.repeat(257)], ['pose', '佩'.repeat(86)]]) {

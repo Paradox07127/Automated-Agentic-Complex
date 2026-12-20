@@ -39,7 +39,8 @@ function problem(code: unknown): SharingIssue {
 export function collaborationEntry(p: Ports) {
   let request: object | null = null;
   const granted = (value: unknown) => value === 'granted' || value === 'notApplicable';
-  return async (op: CollaborationAction, resume?: { fps: 30 | 60; video: boolean; current(): boolean }): Promise<void> => {
+  /** `options`: the quality to start with; a panel's restart also gives `current`, false once that panel is gone. */
+  return async (op: CollaborationAction, options?: { fps: 30 | 60; video: boolean; current?(): boolean }): Promise<void> => {
     if (op === 'focus') {
       if (!p.focus()) p.inform('ended');
       return;
@@ -53,7 +54,7 @@ export function collaborationEntry(p: Ports) {
     if (request) return;
     const ticket = request = {};
     const check = () => {
-      if (ticket !== request || (resume && !resume.current())) return false;
+      if (ticket !== request || options?.current?.() === false) return false;
       if (!p.enabled()) { p.inform('disabled'); return false; }
       if (p.paused()) { p.inform('paused'); return false; }
       return true;
@@ -78,7 +79,7 @@ export function collaborationEntry(p: Ports) {
         p.consent();
         if (!await ready()) return;
       }
-      const result = await p.client.json('POST', '/live/start', { scope, fps: resume?.fps ?? 30, video: resume?.video ?? false });
+      const result = await p.client.json('POST', '/live/start', { scope, fps: options?.fps ?? 30, video: options?.video ?? false });
       if (request === ticket && result.status !== 200 && result.body?.error !== 'stopped') p.inform(problem(result.body?.error));
     } catch {
       if (request === ticket) p.inform('connection');

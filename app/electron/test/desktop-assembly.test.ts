@@ -5,7 +5,7 @@
 // outside closes the wheel and the console.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +14,7 @@ import type { BrowserWindow, Rectangle } from 'electron';
 import type { Handler } from '../src/common/bridge.ts';
 import type { AgentdApi } from '../src/common/c6.ts';
 import { PageSession } from '../src/common/page.ts';
+import { configStore } from '../src/main/config-store.ts';
 import type { EventSource, StreamEvent } from '../src/common/page.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 import { settle } from './wait.ts';
@@ -173,6 +174,22 @@ test('--no-attention registers no 快速输入 hot key, at start or when it is s
   assert.deepEqual(shortcuts, ['register Control+Alt+K', 'unregister Control+Alt+K', 'register Control+Alt+J']);
   live.done();
   assert.deepEqual(shortcuts.slice(3), ['unregister Control+Alt+J']);
+});
+
+test('the 快速输入 hot key at start is the one the shell\'s config cache holds', { skip: process.platform === 'win32' ? 'no file modes on Windows' : false }, () => {
+  const h = setup([]);
+  const path = join(h.dir, 'config.json');
+  configStore.write(path, { hotkey_quick_input: 'control+option+m' });
+  // Unreadable now, but unchanged since the write: only the cache can answer.
+  chmodSync(path, 0);
+  try {
+    h.desktop.start();
+    assert.deepEqual(shortcuts, ['register Control+Alt+M']);
+  } finally {
+    chmodSync(path, 0o600);
+    configStore.invalidate(path);
+    h.done();
+  }
 });
 
 test('the 快速输入 hot key and desktop-offsets.json follow the config.json the shell passes, not --config', () => {

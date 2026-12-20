@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync, wr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { ConfigStore, configStore } from '../src/main/config-store.ts';
+import { ConfigStore, configStore, type ConfigStoreFs } from '../src/main/config-store.ts';
 import { writeAtomic } from '../src/main/files.ts';
 import { readObject, saveSettings, writeObject } from '../src/main/ops/settings.ts';
 
@@ -24,7 +24,7 @@ test('ConfigStore caches parsed config.json with zero extra readFileSync calls w
     writeFileSync(path, JSON.stringify({ mute: false, stay_mode: 'roam', nested: { count: 1 } }));
     let reads = 0;
     const store = new ConfigStore({
-      statSync: (p) => statSync(p),
+      statSync: (p, o) => statSync(p, o),
       readFileSync: (p, enc) => {
         reads += 1;
         return readFileSync(p, enc);
@@ -57,7 +57,7 @@ test('ConfigStore updates cache on write and invalidates automatically on extern
     const path = join(dir, 'config.json');
     let reads = 0;
     const store = new ConfigStore({
-      statSync: (p) => statSync(p),
+      statSync: (p, o) => statSync(p, o),
       readFileSync: (p, enc) => {
         reads += 1;
         return readFileSync(p, enc);
@@ -104,7 +104,7 @@ test('ConfigStore refuses corrupt JSON and non-object JSON on readStrict while r
     const path = join(dir, 'config.json');
     let reads = 0;
     const store = new ConfigStore({
-      statSync: (p) => statSync(p),
+      statSync: (p, o) => statSync(p, o),
       readFileSync: (p, enc) => {
         reads += 1;
         return readFileSync(p, enc);
@@ -136,6 +136,43 @@ test('ConfigStore refuses corrupt JSON and non-object JSON on readStrict while r
     utimesSync(path, 4000, 4000);
     assert.deepEqual(store.readStrict(path), { mute: true });
     assert.equal(reads, 4);
+  });
+});
+
+test('ConfigStore read hands each caller its own copy', () => {
+  withTemp((dir) => {
+    const path = join(dir, 'config.json');
+    writeFileSync(path, JSON.stringify({ mute: false, nested: { count: 1 } }));
+    const store = new ConfigStore();
+    const first = store.read(path)!;
+    first.mute = true;
+    (first.nested as Record<string, unknown>).count = 2;
+    store.readOrEmpty(path).mute = true;
+    assert.deepEqual(store.read(path), { mute: false, nested: { count: 1 } });
+  });
+});
+
+test('ConfigStore tells a file replaced in place from the one it read by its full 64-bit file id', () => {
+  withTemp((dir) => {
+    const path = join(dir, 'config.json');
+    // Windows file ids pass 2^53; as a number, two of them can read as one.
+    let file = 0n;
+    const store = new ConfigStore({
+      statSync: ((p: string, options?: { bigint: true }) => {
+        const st = statSync(p, { bigint: true });
+        const ino = (1n << 53n) + file;
+        return options?.bigint ? Object.assign(st, { ino }) : { mtimeMs: Number(st.mtimeMs), size: Number(st.size), ino: Number(ino) };
+      }) as ConfigStoreFs['statSync'],
+      readFileSync: (p, enc) => readFileSync(p, enc),
+      writeAtomic,
+    });
+    writeFileSync(path, JSON.stringify({ a: 1 }));
+    utimesSync(path, 1000, 1000);
+    assert.deepEqual(store.read(path), { a: 1 });
+    writeFileSync(path, JSON.stringify({ a: 2 }));
+    utimesSync(path, 1000, 1000);
+    file = 1n;
+    assert.deepEqual(store.read(path), { a: 2 });
   });
 });
 

@@ -92,8 +92,14 @@ export function mainWindowOpener<W extends OpenedWindow>(current: () => W | null
       if (front) win.show();
       else win.showInactive();
       if (clear) {
+        // An inactive window under others is throttled and draws no frames: unthrottled until its content is back.
+        page.setBackgroundThrottling?.(false);
         const drawn = page.executeJavaScript(FOUR_FRAMES).then(() => page.capturePage(ONE_PIXEL, { stayHidden: false })).catch(() => {});
-        void Promise.race([drawn, new Promise((r) => setTimeout(r, DRAWN_WAIT_MS))]).then(() => { if (!win.isDestroyed()) win.setOpacity(1); });
+        void Promise.race([drawn, new Promise((r) => setTimeout(r, DRAWN_WAIT_MS))]).then(() => {
+          if (win.isDestroyed()) return;
+          win.setOpacity(1);
+          page.setBackgroundThrottling?.(true);
+        });
       }
     };
     const loaded = () => {

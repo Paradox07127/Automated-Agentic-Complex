@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
+import { mainDesktopAction } from '../src/common/desktop-action.ts';
+import { checkRequest, RouteTable } from '../src/common/routes.ts';
 import { collaborationEntry, panelLocation } from '../src/main/stream/entry.ts';
 import { settle } from './wait.ts';
 
@@ -88,6 +91,23 @@ test('the first start shows one notice for the saved scope; declining starts not
   await entry('start');
   assert.deepEqual(calls, ['notice:display', 'notice:desktop', 'consent', ['/live/start', { scope: 'desktop', fps: 30, video: false }],
     ['/live/start', { scope: 'desktop', fps: 30, video: false }]]);
+});
+
+test("the main window's start passes the same notice and grants as the wheel's, with the page's quality", async () => {
+  const { entry, calls, s } = setup({ consented: false });
+  const run = mainDesktopAction(undefined, options => entry('start', options));
+  s.grant = false;
+  assert.equal(await run(['collaborate', '{"fps":60,"video":true}'], null), null);
+  assert.deepEqual(calls, ['grants']);
+  s.grant = true;
+  calls.length = 0;
+  await run(['collaborate', '{"fps":60,"video":true}'], null);
+  assert.deepEqual(calls, ['notice:display', 'consent', ['/live/start', { scope: 'display', fps: 60, video: true }]]);
+});
+
+test('a page may not send the start itself: the route is the host\'s alone', () => {
+  const checked = checkRequest(new RouteTable(routes), 'main', 'POST', '/live/start', { scope: 'display', fps: 30, video: false });
+  assert.deepEqual(checked, { ok: false, reply: { status: 0, body: null, error: { code: 'route_class', detail: 'host_only' } } });
 });
 
 test('a restart from a timed-out panel keeps its quality and cannot revive a closed session', async () => {

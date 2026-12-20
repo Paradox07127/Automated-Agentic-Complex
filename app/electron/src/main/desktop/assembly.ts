@@ -4,7 +4,6 @@
 // dead zone, the mouse downs that close the wheel and the console (`syncClickMonitors`), and the follower that moves the
 // panels after her.
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type BrowserWindow, globalShortcut, Notification, type Rectangle, type WebContents } from 'electron';
 import { i18n } from '../../common/i18n.ts';
@@ -25,6 +24,7 @@ import { PushSource } from '../../common/push.ts';
 import { type Notify, StackDecisions, StackSource, type StackSourceOptions } from '../../common/stack-source.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
 import { parseUnread, UnreadLines } from '../../common/unread-lines.ts';
+import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
 import { subscriptionId } from '../ops/events.ts';
 import type { WebGuardPorts } from '../web-guard.ts';
@@ -914,7 +914,7 @@ export class DesktopAssembly {
 function quickInputHotkey(configPath: string, log: (line: string) => void): string {
   const fallback = current({}, null).values.hotkey_quick_input as string;
   try {
-    const v = (JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>).hotkey_quick_input;
+    const v = configStore.readStrict(configPath).hotkey_quick_input;
     return typeof v === 'string' ? v : fallback;
   } catch (e) {
     log(`desk: quick input hotkey not read from ${configPath}, default ${fallback}: ${e instanceof Error ? e.message : String(e)}`);
