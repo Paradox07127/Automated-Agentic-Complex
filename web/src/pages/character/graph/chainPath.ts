@@ -2,6 +2,7 @@
 import i18next from '../../../i18n';
 import { labelTable } from '../../../features/labelTable';
 import { shortName, type GraphClip, type GraphEdge, type GraphSeg, type MotionGraph } from './graph';
+import { secText } from './timing';
 
 /** 1 ≤8 cm, 2 ≤25, 3 ≤40, 4 over 40; 0 unmeasured. */
 export type GapBand = 0 | 1 | 2 | 3 | 4;
@@ -113,7 +114,5 @@ export function chainPath(ix: GraphIndex, key: string, all: GraphSeg[]): ChainPa
   };
 }
 
-const sec = (x: number) => i18next.t('motions:shared.sec', { n: x.toFixed(1) });
-
 export const lengthText = (seg: GraphSeg) =>
-  seg.length_s == null ? '—' : seg.loop ? i18next.t('motions:shared.loopTime', { time: sec(seg.length_s) }) : sec(seg.length_s);
+  seg.length_s == null ? '—' : seg.loop ? i18next.t('motions:shared.loopTime', { time: secText(seg.length_s) }) : secText(seg.length_s);

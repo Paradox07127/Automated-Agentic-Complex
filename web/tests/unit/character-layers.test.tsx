@@ -5,6 +5,7 @@ import type { CharacterEntry, AgenticComplexBridge } from '../../src/bridge/prot
 import { CHARACTER_LAYERS, CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
+import { pageProps } from './operatorPage';
 import { SizeRow } from '../../src/pages/settings/groups/Character';
 import { WithQuery } from './withQuery';
 
@@ -36,6 +37,7 @@ const si = (layers?: CharacterEntry['layers']): CharacterEntry => ({
 function Op(over: Partial<OperatorProps> = {}) {
   return (
     <Operator
+      {...pageProps}
       roster={[si(CHARACTER_LAYERS.map((l) => ({ ...l, visible: true })))]}
       current="si"
       sw={{ state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop }}

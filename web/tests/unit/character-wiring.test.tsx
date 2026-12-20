@@ -8,6 +8,7 @@ import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { failure, resetState } from '../../src/pages/character/api';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
+import { pageProps } from './operatorPage';
 import { Stage, type StageProps } from '../../src/pages/character/Stage';
 import { useSwitch } from '../../src/pages/character/useSwitch';
 import type { CharacterState } from '../../src/domain';
@@ -62,6 +63,7 @@ const characters = [
 function Op(over: Partial<OperatorProps> = {}) {
   return (
     <Operator
+      {...pageProps}
       roster={characters}
       current="si"
       sw={{ state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop }}
@@ -118,6 +120,7 @@ describe('motions (avatar.actions shape)', () => {
 });
 
 const stageProps: StageProps = {
+  mode: 'detail',
   name: '示例乙',
   activity: '坐着',
   offline: false,

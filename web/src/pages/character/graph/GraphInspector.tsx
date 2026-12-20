@@ -3,18 +3,20 @@ import { useTranslation } from 'react-i18next';
 import type { MotionOverrides, MotionPoolEntry } from '../../../bridge';
 import type { MotionGroups } from '../../../bridge/motionGroups';
 import { getBridge } from '../../../bridge';
+import type { Toast } from '../../../shell/feedback';
 import { Btn, Fold, Icon, IconBtn, KV, Pill, SecHead, Select, Slider, Switch } from '../../../ui';
 import { GameSeg, MiniStep, ParamRow, Stepper } from '../../../ui/game';
 import { BLEND_MAX, candidates, fixBlend, holdOf, poseGap, proposedSegs, worst } from './chainEdit';
 import { baseLabel, chainPath, gapBand, lengthText, type GraphIndex } from './chainPath';
 import { setBlend, setChain, setPool, withEdit, type GraphDraft } from './draft';
 import { DEFAULT_CROSSFADE_S, shortName, type ChainRow, type MotionGraph } from './graph';
-import { endName } from './GraphNodes';
+import { cm, endName } from './GraphNodes';
 import { ghosts, junctions, type Junction } from './joints';
 import { stanceWord, triggerName, triggerWhen, type GraphRef, type GraphWire } from './layout';
 import { isDance } from './library';
 import { asWeight, candidates as poolCandidates, packEntries, type Pool } from './pools';
 import { rangeText, secText } from './timing';
+import { failed } from '../operatorScene';
 import styles from './MotionGraph.module.css';
 
 export const MAX_ENTRIES = 64;
@@ -45,9 +47,9 @@ export interface GraphCtx {
   change: (f: (d: GraphDraft) => GraphDraft) => void;
   /** Inserts `clip` at `index` of `chain` and selects it. */
   insert: (chain: string, index: number, clip: string) => void;
+  toast: Toast;
 }
 
-const cm = (gap: number | null | undefined, unmeasured: string) => (gap == null ? unmeasured : `${Math.round(gap * 10) / 10} cm`);
 const BAND_TONE = { 0: 'neutral', 1: 'success', 2: 'neutral', 3: 'warn', 4: 'danger' } as const;
 
 /** The blend into `clip`: the draft's, else the saved one, else `pack`. */
@@ -65,10 +67,9 @@ function Head({ tags, title, sub }: { tags: ReactNode; title: string; sub?: stri
 }
 
 function Gap({ gap }: { gap: number | null | undefined }) {
-  const { t } = useTranslation('motions');
   return (
     <Pill tone={BAND_TONE[gapBand(gap)]} size="md">
-      {cm(gap, t('shared.unmeasured'))}
+      {cm(gap)}
     </Pill>
   );
 }
@@ -82,7 +83,7 @@ function TriggerPane({ c, pool }: { c: GraphCtx; pool: Pool }) {
   const off = c.lock != null || pool.locked != null;
   const lockWhy = c.lock ?? pool.locked ?? undefined;
   const put = (next: MotionPoolEntry[] | null) => c.change((d) => setPool(d, c.stored, pool.key, next));
-  const more = poolCandidates(c.g, pool.posture, entries);
+  const more = poolCandidates(c.g, c.ix, pool.posture, entries);
   const full = entries.length >= MAX_ENTRIES;
   const mg = c.mg?.pools[pool.key];
   const pending = (mg?.proposal ?? []).filter((x) => !c.dropped.has(`${pool.key}\n${x.clip}`) && !entries.some((e) => e.clip === x.clip));
@@ -344,8 +345,8 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
         )}
         <h3 className={styles.sec}>{t('graph.joints')}</h3>
         <div>
-          {into && inName && <ParamRow data-param="joint-in" name={inName} value={<b>{cm(into.gap, t('shared.unmeasured'))}</b>} end={<Band gap={into.gap} />} />}
-          {out && outName && <ParamRow data-param="joint-out" name={outName} value={<b>{cm(out.gap, t('shared.unmeasured'))}</b>} end={<Band gap={out.gap} />} />}
+          {into && inName && <ParamRow data-param="joint-in" name={inName} value={<b>{cm(into.gap)}</b>} end={<Band gap={into.gap} />} />}
+          {out && outName && <ParamRow data-param="joint-out" name={outName} value={<b>{cm(out.gap)}</b>} end={<Band gap={out.gap} />} />}
         </div>
         {options.length > 0 && (
           <Fold label={t('graph.swap')} count={options.length}>
@@ -427,7 +428,7 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
         </p>
       </div>
       <div className={styles.acts}>
-        <Btn variant="ghost" size="sm" dense minWidth={ACT_W} onClick={() => void getBridge().avatar.preview.sequence({ clips: [clip], blend_s: [] }).catch(() => {})}>
+        <Btn variant="ghost" size="sm" dense minWidth={ACT_W} onClick={() => void getBridge().avatar.preview.sequence({ clips: [clip], blend_s: [] }).catch(failed(t('graph.previewOne'), c.toast))}>
           {t('graph.previewOne')}
         </Btn>
         <Btn
@@ -472,7 +473,7 @@ function GapPane({ c, gap }: { c: GraphCtx; gap: Extract<GraphRef, { kind: 'gap'
               <div key={f.clip} className={styles.entry} data-fix={f.clip}>
                 <span className={styles.ename}>{c.nameOf(f.clip)}</span>
                 <span className={styles.share}>
-                  {cm(f.a, t('shared.unmeasured'))} / {cm(f.b, t('shared.unmeasured'))}
+                  {cm(f.a)} / {cm(f.b)}
                 </span>
                 <Btn size="sm" variant="ghost" disabled={off} {...(off ? { disabledReason: c.lock! } : {})} onClick={() => c.insert(gap.chain, gap.index, f.clip)}>
                   {t('graph.insert')}

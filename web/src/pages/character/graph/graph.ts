@@ -2,6 +2,7 @@
 import { AgentdCallError, get } from '../../../bridge/agentd';
 import { labelTable } from '../../../features/labelTable';
 import i18next from '../../../i18n';
+import type { GraphIndex } from './chainPath';
 
 export interface GraphUse {
   type: string;
@@ -104,19 +105,9 @@ const REQUIRED_USES = new Set(['base', 'bridge', 'binding']);
 export interface ChainRow {
   key: string;
   label: string;
-  /** The chain's clips without the character prefix. */
-  clips: string[];
-  group: string;
-  groupTitle: string;
   /** On in the pack: a clip of the chain has a live use other than another chain's. */
   def: boolean;
   required: boolean;
-}
-
-export interface ChainGroup {
-  id: string;
-  title: string;
-  rows: ChainRow[];
 }
 
 /** The groups motion_graph.py builds, by id. */
@@ -145,30 +136,15 @@ export const groupName = (g: MotionGraph, id: string) => GROUP[id] ?? g.groups.f
 
 export const shortName = (clip: string) => clip.replace(/^(SourceUI_)?A_(actor|monster|clip)_[a-z0-9]+_/, '');
 
-/** One section per graph group that starts a chain, in the graph's order; default-on rows first. */
-export function chainGroups(g: MotionGraph): ChainGroup[] {
-  const clips = new Map(g.clips.map((c) => [c.name, c]));
-  const title = new Map(g.groups.map((x) => [x.id, x.title]));
-  const rows: ChainRow[] = Object.entries(g.chains).map(([key, segs]) => {
-    const head = clips.get(key);
-    const members = segs.map((s) => clips.get(s.clip));
-    const group = head?.group ?? 'unwired';
+/** One row per chain the graph has. */
+export function chainRows(g: MotionGraph, ix: GraphIndex): ChainRow[] {
+  return Object.entries(g.chains).map(([key, segs]) => {
+    const head = ix.clips.get(key);
     return {
       key,
       label: head?.uses.find((u) => u.type === 'action' && u.name)?.name ?? shortName(key),
-      clips: segs.map((s) => shortName(s.clip)),
-      group,
-      groupTitle: title.get(group) ?? group,
-      def: members.some((c) => c?.uses.some((u) => u.active && !(u.type === 'chain' && u.key !== key))),
+      def: segs.some((s) => ix.clips.get(s.clip)?.uses.some((u) => u.active && !(u.type === 'chain' && u.key !== key))),
       required: !!head?.uses.some((u) => REQUIRED_USES.has(u.type)),
     };
   });
-  const order = [...g.groups.map((x) => x.id), ...rows.map((r) => r.group)].filter((id, i, all) => all.indexOf(id) === i);
-  return order
-    .map((id) => ({
-      id,
-      title: title.get(id) ?? id,
-      rows: rows.filter((r) => r.group === id).sort((a, b) => Number(b.def) - Number(a.def) || a.clips[0]!.localeCompare(b.clips[0]!)),
-    }))
-    .filter((x) => x.rows.length > 0);
 }

@@ -3,6 +3,7 @@ import type { MotionPoolEntry } from '../../../bridge';
 import type { MotionGroups } from '../../../bridge/motionGroups';
 import { labelTable } from '../../../features/labelTable';
 import i18next from '../../../i18n';
+import type { GraphIndex } from './chainPath';
 import type { MotionGraph } from './graph';
 import { danceChain } from './library';
 
@@ -59,7 +60,7 @@ export function poolsOf(g: MotionGraph, mg?: MotionGroups): Pool[] {
 }
 
 /** agentd's event pools no clip of the graph uses that it proposes or refuses clips for, each in the group of its relatives. */
-export function emptyPools(mg: MotionGroups, g: MotionGraph, have: Pool[] = poolsOf(g)): Pool[] {
+function emptyPools(mg: MotionGroups, g: MotionGraph, have: Pool[]): Pool[] {
   const out: Pool[] = [];
   for (const [key, x] of Object.entries(mg.pools)) {
     if (editable('tier', key) || have.some((p) => p.key === key) || x.pack.length > 0 || x.proposal.length + x.rejected.length === 0) continue;
@@ -75,7 +76,6 @@ export function emptyPools(mg: MotionGroups, g: MotionGraph, have: Pool[] = pool
 export const packEntries = (p: Pool): MotionPoolEntry[] => p.entries.map((e) => ({ clip: e.clip, weight: asWeight(e.weight) }));
 
 /** Chain starts in the pool's posture that it does not hold yet. */
-export function candidates(g: MotionGraph, posture: string, have: MotionPoolEntry[]): string[] {
-  const clips = new Map(g.clips.map((c) => [c.name, c]));
-  return Object.keys(g.chains).filter((k) => !danceChain(g, k) && (clips.get(k)?.stance?.start ?? 'stand') === posture && !have.some((e) => e.clip === k));
+export function candidates(g: MotionGraph, ix: GraphIndex, posture: string, have: MotionPoolEntry[]): string[] {
+  return Object.keys(g.chains).filter((k) => !danceChain(g, k) && (ix.clips.get(k)?.stance?.start ?? 'stand') === posture && !have.some((e) => e.clip === k));
 }

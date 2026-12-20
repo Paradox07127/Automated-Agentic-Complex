@@ -21,8 +21,10 @@ export function useLook() {
     };
     getBridge()
       .avatar.state()
-      .then((a) => !pushed && apply(a))
-      .catch(() => {});
+      .then(
+        (a) => !pushed && apply(a),
+        (e: unknown) => console.error('avatar state read failed', e),
+      );
     const off = getBridge().avatar.onState((a) => {
       pushed = true;
       apply(a);

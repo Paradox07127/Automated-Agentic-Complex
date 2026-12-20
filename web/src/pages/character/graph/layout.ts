@@ -5,11 +5,10 @@ import type { MotionPoolEntry } from '../../../bridge';
 import i18next from '../../../i18n';
 import { labelTable } from '../../../features/labelTable';
 import type { CanvasPort, CanvasTone, CanvasWireState } from '../../../ui/canvas';
-import { proposedSegs, withJoints } from './chainEdit';
 import type { ChainEdit } from '../../../bridge';
-import { chainPath, type Base, type ChainPath, type GraphIndex } from './chainPath';
+import type { Base, ChainPath, GraphIndex } from './chainPath';
 import { groupName, shortName, type GraphSeg, type MotionGraph } from './graph';
-import { backOf, junctions, postureBreaksText, type Junction } from './joints';
+import { chainJoints, postureBreaksText, type Junction } from './joints';
 import { danceChain } from './library';
 import type { Pool } from './pools';
 import { rangeText } from './timing';
@@ -77,7 +76,7 @@ const SIT = new Set(['sit']);
 const FLOOR = new Set(['floor', 'lie']);
 export const toneOf = (stance: string | undefined): CanvasTone | undefined =>
   stance == null ? undefined : SIT.has(stance) ? 'green' : FLOOR.has(stance) ? 'violet' : 'blue';
-export const STANCE: Record<string, string> = labelTable(['stand', 'sit', 'floor', 'lie', 'boss'] as const, (id) => i18next.t(`motions:loop.stance.${id}`));
+const STANCE: Record<string, string> = labelTable(['stand', 'sit', 'floor', 'lie', 'boss'] as const, (id) => i18next.t(`motions:loop.stance.${id}`));
 export const stanceWord = (s: string | undefined) => (s == null ? '—' : (STANCE[s] ?? s));
 
 const pose = (id: string, stance: string | undefined, y = POSE_Y): CanvasPort => {
@@ -149,21 +148,19 @@ export function triggerWhen(p: Pool): string | null {
 }
 
 /** The graph groups that hold a trigger or start a chain, in the graph's order. */
-export function viewsOf(g: MotionGraph, pools: Pool[]): Array<{ id: string; title: string }> {
-  const clips = new Map(g.clips.map((c) => [c.name, c]));
-  const used = new Set([...pools.map((p) => p.group), ...Object.keys(g.chains).flatMap((k) => (danceChain(g, k) ? [] : [clips.get(k)?.group ?? '']))]);
+export function viewsOf(g: MotionGraph, ix: GraphIndex, pools: Pool[]): Array<{ id: string; title: string }> {
+  const used = new Set([...pools.map((p) => p.group), ...Object.keys(g.chains).flatMap((k) => (danceChain(g, k) ? [] : [ix.clips.get(k)?.group ?? '']))]);
   return g.groups.filter((x) => used.has(x.id)).map((x) => ({ id: x.id, title: groupName(g, x.id) }));
 }
 
 /** The chains of a view: the triggers' entries, then the chains whose first clip is in the group. */
-export function chainsOf(g: MotionGraph, pools: Pool[], view: string, entriesOf: (p: Pool) => MotionPoolEntry[]): string[] {
+export function chainsOf(g: MotionGraph, ix: GraphIndex, pools: Pool[], view: string, entriesOf: (p: Pool) => MotionPoolEntry[]): string[] {
   const out: string[] = [];
   const add = (k: string) => {
     if (g.chains[k] && !danceChain(g, k) && !out.includes(k)) out.push(k);
   };
   for (const p of pools.filter((x) => x.group === view)) for (const e of entriesOf(p)) add(e.clip);
-  const clips = new Map(g.clips.map((c) => [c.name, c]));
-  for (const k of Object.keys(g.chains).sort()) if (clips.get(k)?.group === view) add(k);
+  for (const k of Object.keys(g.chains).sort()) if (ix.clips.get(k)?.group === view) add(k);
   return out;
 }
 
@@ -182,7 +179,7 @@ export function layoutView(
   entriesOf: (p: Pool) => MotionPoolEntry[],
 ): GraphLayout {
   const triggers = pools.filter((p) => p.group === view);
-  const chains = chainsOf(g, pools, view, entriesOf);
+  const chains = chainsOf(g, ix, pools, view, entriesOf);
   const nodes: GraphNode[] = [];
   const wires: GraphWire[] = [];
   const frames: GraphLayout['frames'] = [];
@@ -194,24 +191,22 @@ export function layoutView(
 
   chains.forEach((key, r) => {
     const y = TOP + r * ROW;
-    const segs = proposedSegs(g, ix, key, edits);
-    const path = chainPath(withJoints(g, ix, segs.map((s) => s.clip)), key, segs);
-    const js = junctions(g, ix, key, edits);
+    const { path, back, junctions: js } = chainJoints(g, ix, key, edits);
     const entry = js.find((j) => j.where === 'entry');
     const inner = js.filter((j) => j.where === 'inner');
     const exit = js.find((j) => j.where === 'exit');
     const broken = (j: Junction | undefined) => !!j && j.flags.includes(postureBreaksText());
     const hardAt = (j: Junction | undefined) => !!j && j.gap != null && j.flags.length > 0 && !broken(j);
     let x = X_CHAIN;
-    // The end the next wire leaves from, and the joint it carries.
+    // The end the next wire leaves from, and the pose it carries.
     let tail: string | null = null;
+    let tailTone: CanvasTone | undefined;
     // The tail leaves a gap: what comes next is missing a transition.
     let afterGap = false;
     const link = (to: string, j: Junction | undefined) => {
       if (!tail) return;
       const hard = hardAt(j);
-      const [id, port] = tail.split(':');
-      const tone = nodes.find((n) => n.id === id)?.ports.out.find((p) => p.id === port)?.tone;
+      const tone = tailTone;
       wires.push({ from: tail, to, state: hard ? 'hard' : 'lit', ...(!hard && tone ? { tone } : {}), gap: j?.gap ?? null, chain: key, ...(j ? { junction: j } : {}) });
     };
     const gap = (j: Junction, index: number) => {
@@ -219,6 +214,7 @@ export function layoutView(
       nodes.push({ id, x, y, ...SIZE.gap, ports: { in: [pose('i', stanceOf(j.from)?.end)], out: [pose('o', stanceOf(j.to)?.start)] }, ref: { kind: 'gap', chain: key, junction: j, index } });
       if (tail) wires.push({ from: tail, to: `${id}:i`, state: 'missing', chain: key });
       tail = `${id}:o`;
+      tailTone = toneOf(stanceOf(j.to)?.start);
       afterGap = true;
       x += COL;
     };
@@ -236,6 +232,7 @@ export function layoutView(
         nodes.push({ id, x: 0, y, ...SIZE.base, ports: { in: [pose('i', stanceOf(b.clip)?.start)], out: [pose('o', stanceOf(b.clip)?.end)] }, ref: { kind: 'base', base: b } });
       }
       tail = `${id}:o`;
+      tailTone = toneOf(stanceOf(b.clip)?.end);
     }
     const members: string[] = [];
     const seen = new Map<string, number>();
@@ -253,6 +250,7 @@ export function layoutView(
       if (afterGap) missing(`${id}:i`);
       else link(`${id}:i`, j);
       tail = `${id}:o`;
+      tailTone = toneOf(st?.end);
       afterGap = false;
       members.push(id);
       x += COL;
@@ -260,7 +258,6 @@ export function layoutView(
     });
     if (broken(exit)) gap(exit!, path.segs.length);
     const backId = `back/${key}`;
-    const back = backOf(ix, path, g.chains[key]!);
     if (tail && back && hardAt(exit)) x += HARD_ROOM;
     nodes.push({ id: backId, x, y: y + POSE_Y - SIZE.back.h / 2, ...SIZE.back, ports: { in: [pose('i', stanceOf(back?.base.clip ?? '')?.start, SIZE.back.h / 2)], out: [] }, ref: { kind: 'back', chain: key, back: back ?? null } });
     if (back) {
@@ -296,6 +293,6 @@ export function layoutView(
 }
 
 /** A clip's name for people: the manual action's name it plays as, else its name without the character prefix. */
-export function clipName(g: MotionGraph, clip: string): string {
-  return g.clips.find((c) => c.name === clip)?.uses.find((u) => u.type === 'action' && u.name)?.name ?? shortName(clip);
+export function clipName(ix: GraphIndex, clip: string): string {
+  return ix.clips.get(clip)?.uses.find((u) => u.type === 'action' && u.name)?.name ?? shortName(clip);
 }

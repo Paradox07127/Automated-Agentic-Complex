@@ -26,11 +26,12 @@ const SIT = new Set(['sit', 'floor', 'lie']);
 const posture = (s: string | undefined) => (s == null ? null : SIT.has(s) ? 'sit' : 'stand');
 
 /** Where the proposed chain `path` comes to rest: its own return, else the pack chain's when its new last clip has none. */
-export const backOf = (ix: GraphIndex, path: ChainPath, packSegs: GraphSeg[]): ChainPath['back'][number] | undefined =>
+const backOf = (ix: GraphIndex, path: ChainPath, packSegs: GraphSeg[]): ChainPath['back'][number] | undefined =>
   path.back[0] ?? chainPath(ix, path.key, packSegs).back[0];
 
-/** The joints of the chain under the proposal: in from the stance the chain is entered from, between segments, and out to where it rests. */
-export function junctions(g: MotionGraph, ix: GraphIndex, key: string, edits: ChainEdit[]): Junction[] {
+/** The chain under the proposal laid out, where it rests, and its joints: in from the stance the chain is entered from, between
+ *  segments, and out to where it rests. */
+export function chainJoints(g: MotionGraph, ix: GraphIndex, key: string, edits: ChainEdit[]): { path: ChainPath; back: ChainPath['back'][number] | undefined; junctions: Junction[] } {
   const segs = proposedSegs(g, ix, key, edits);
   const path = chainPath(withJoints(g, ix, segs.map((s) => s.clip)), key, segs);
   const own = chainPath(ix, key, g.chains[key]!);
@@ -51,7 +52,7 @@ export function junctions(g: MotionGraph, ix: GraphIndex, key: string, edits: Ch
     const kept = path.back[0] === back;
     pairs.push({ from: last, to, gap: kept ? back.joint.gap : poseGap(g, ix, last, to), blend: kept ? back.joint.blend : null, where: 'exit' });
   }
-  return pairs.map((j) => {
+  const joints = pairs.map((j) => {
     const flags: string[] = [];
     const a = posture(ix.clips.get(j.from)?.stance?.end);
     const b = posture(ix.clips.get(j.to)?.stance?.start);
@@ -59,7 +60,11 @@ export function junctions(g: MotionGraph, ix: GraphIndex, key: string, edits: Ch
     if (j.gap != null && j.gap > HARD_CM) flags.push(hardText());
     return { ...j, flags };
   });
+  return { path, back, junctions: joints };
 }
+
+/** The joints of the chain under the proposal (chainJoints). */
+export const junctions = (g: MotionGraph, ix: GraphIndex, key: string, edits: ChainEdit[]): Junction[] => chainJoints(g, ix, key, edits).junctions;
 
 export interface Ghost {
   clip: string;

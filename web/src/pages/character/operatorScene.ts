@@ -1,5 +1,6 @@
 import { useLayoutEffect, type RefObject } from 'react';
 import type { AvatarAction } from '../../bridge';
+import { bridgeFailure } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { useCompactScene } from './compact';
 import type { Toast } from '../../shell/feedback';
@@ -14,8 +15,7 @@ export interface SceneReport {
 export const firstPick = (actions: AvatarAction[]) => actions.find((a) => !a.requiredReason && a.playable !== false && !a.missing)?.id ?? actions[0]?.id ?? '';
 
 export const failed = (what: string, toast: Toast) => (e: unknown) => {
-  const code = (e as { code?: string } | null)?.code;
-  toast(i18next.t('character:scene.failed', { what, reason: i18next.t(code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse') }), { severity: 'danger' });
+  toast(i18next.t('character:scene.failed', { what, reason: i18next.t(bridgeFailure(e).code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse') }), { severity: 'danger' });
 };
 
 /** Tells `report` the drawn scene's deck and whether `scene` is compact, before paint so the room moves with the stage. */

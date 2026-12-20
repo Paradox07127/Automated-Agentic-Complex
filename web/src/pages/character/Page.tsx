@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
 import type { PackageCleanup } from '../../bridge/character';
 import { formatClock, type CharacterProfile } from '../../domain';
-import { CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, parseFailure } from '../../domain/errorText';
+import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, failureLine, parseFailure } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
@@ -36,11 +36,10 @@ import { useAgentdConnection } from '../../data/agentdConnection';
 type Roster = CharacterEntry[];
 
 const NO_ROSTER: Roster = [];
-const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 /** The shell's answer when the damaged or healthy package to uninstall is not what the page read. */
 const CATALOG_CHANGED = 'catalog_changed';
 /** A rejected bridge call in one line. */
-const opFailure = (e: unknown) => failureLine({ code: codeOf(e) ?? '', detail: (e as { detail?: string } | null)?.detail });
+const opFailure = (e: unknown) => failureLine({ code: bridgeFailure(e).code ?? '', detail: bridgeFailure(e).detail ?? undefined });
 
 function reportUninstallCleanup(cleanup: PackageCleanup, label: string, toast: Toast, removed = false) {
   const line = (status: string) => i18next.t(removed ? 'character:page.cleanup.removed' : 'character:page.cleanup.of', { label, status });
@@ -105,8 +104,9 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
   );
 }
 
-/** One line per character the batch did not remove cleanly. */
-type Outcome = { removed: boolean; line?: string; danger?: boolean; changed?: string };
+/** How one uninstall went: `reason` is a failure's words, `thrown` a rejected call, `sync` an unconfirmed catalog sync,
+ *  `changed` a catalog that is not what the page read, `unclean` memories left behind, `reported` a cleanup with its own toasts. */
+type Outcome = { removed: boolean; reason?: string; danger?: boolean; thrown?: boolean; sync?: boolean; changed?: boolean; unclean?: boolean; reported?: boolean };
 
 /** The `ok` demo opened on 动作 has two unsaved switches, as the prototype does; its 总览 has none. */
 const OK_SEED = { stretch: false, watch: true };
@@ -160,7 +160,7 @@ export function CharacterPage() {
     return () => { closed = true; };
   }, [canAvatar, conn.data, toast]);
   // No catalog when the shell has no avatar or does not implement the op.
-  const noCatalog = !canAvatar || codeOf(list.error) === 'not_implemented';
+  const noCatalog = !canAvatar || bridgeFailure(list.error).code === 'not_implemented';
   const roster = noCatalog ? NO_ROSTER : list.data;
   const inactive = host.known && host.current === null && host.avatar?.state === 'stopped' && !roster?.some((c) => c.active);
   const her = inactive ? undefined : currentOf(roster?.filter((c) => !c.damaged), host.current);
@@ -187,7 +187,7 @@ export function CharacterPage() {
     wasMotionRun.current = motionRun;
   });
   // importMotion resolves once the restarted avatar is back, so its list has the new action.
-  const motionImport = useMotionImport(() => getBridge().character.importMotion(), () => {
+  const motionImport = useMotionImport(() => {
     packRebuilt();
     library.refetch();
   });
@@ -231,7 +231,6 @@ export function CharacterPage() {
     void qc.invalidateQueries({ queryKey: ['character'] });
     if (ids.includes(cur)) setReplaced((n) => n + 1);
   });
-  const importPackage = () => packages.start(false);
   // Read again, not removed again: the user confirms on what the roster now says. No uninstall until it is read; a failed
   // read shows the list's own failure bar. Resolves to whether the read succeeded.
   const [rereading, setRereading] = useState(false);
@@ -246,28 +245,39 @@ export function CharacterPage() {
     setRereading(false);
     return read.isSuccess && read.dataUpdatedAt >= since;
   };
-  const removePackage = (c: CharacterProfile) => {
-    const remove = (forget?: boolean) => void (c.damaged ? getBridge().character.removePackage({ id: c.id, damaged: true })
-      : getBridge().character.removePackage(c.id, forget)).then(
-      (r) => {
+  /** Removes one character and says how it went; the follow-up cleanup toasts are hers. */
+  const removeOne = (c: CharacterProfile, forget: boolean): Promise<Outcome> =>
+    (c.damaged ? getBridge().character.removePackage({ id: c.id, damaged: true }) : getBridge().character.removePackage(c.id, forget)).then(
+      (r): Outcome => {
         if (!r.ok) {
-          if (r.reason === 'cancelled') return;
-          if (r.reason === CATALOG_SYNC_UNCONFIRMED) {
-            void qc.invalidateQueries({ queryKey: ['character'] });
-            return fb.toast(catalogSyncWarning(), { severity: 'warning', persistent: true });
-          }
-          if (r.reason === CATALOG_CHANGED) {
-            return void reread().then((ok) => ok && fb.toast(t('page.catalogChanged'), { severity: 'warning', persistent: true }));
-          }
-          return fb.toast(t('page.removeFailed', { reason: failureLine(parseFailure(r.reason)) }), { severity: 'danger', persistent: true });
+          if (r.reason === 'cancelled') return { removed: false };
+          if (r.reason === CATALOG_SYNC_UNCONFIRMED) return { removed: false, reason: catalogSyncWarning(), sync: true };
+          if (r.reason === CATALOG_CHANGED) return { removed: false, changed: true };
+          return { removed: false, reason: failureLine(parseFailure(r.reason)), danger: true };
         }
-        if (r.cleanup) reportUninstallCleanup(r.cleanup, c.name, fb.toast, true);
-        else if (r.forgetFailed) fb.toast(t('page.removedUnclean', { name: c.name }), { severity: 'danger', persistent: true });
-        else fb.toast(t('page.removed', { name: c.name }));
-        void qc.invalidateQueries({ queryKey: ['character'] });
+        if (r.cleanup) {
+          reportUninstallCleanup(r.cleanup, c.name, fb.toast, true);
+          return { removed: true, reported: true };
+        }
+        if (r.forgetFailed) return { removed: true, unclean: true, danger: true };
+        return { removed: true };
       },
-      (e: unknown) => fb.toast(t('page.removeFailed', { reason: opFailure(e) }), { severity: 'danger' }),
+      (e: unknown) => ({ removed: false, reason: opFailure(e), danger: true, thrown: true }),
     );
+  const removePackage = (c: CharacterProfile) => {
+    const remove = (forget = false) =>
+      void removeOne(c, forget).then((o) => {
+        if (o.changed) return void reread().then((ok) => ok && fb.toast(t('page.catalogChanged'), { severity: 'warning', persistent: true }));
+        if (o.sync) {
+          void qc.invalidateQueries({ queryKey: ['character'] });
+          return fb.toast(o.reason!, { severity: 'warning', persistent: true });
+        }
+        if (o.reason !== undefined) return fb.toast(t('page.removeFailed', { reason: o.reason }), o.thrown ? { severity: 'danger' } : { severity: 'danger', persistent: true });
+        if (!o.removed) return;
+        if (o.unclean) fb.toast(t('page.removedUnclean', { name: c.name }), { severity: 'danger', persistent: true });
+        else if (!o.reported) fb.toast(t('page.removed', { name: c.name }));
+        void qc.invalidateQueries({ queryKey: ['character'] });
+      });
     if (c.damaged) return remove(); // the shell asks for this exact damaged package
     const last = roster?.length === 1;
     let forget = false;
@@ -281,23 +291,6 @@ export function CharacterPage() {
       onConfirm: () => remove(forget),
     });
   };
-  /** Removes one character for a batch and says how it went (a changed catalog's line once the roster is read again); the
-   *  follow-up cleanup toasts are hers as for one. */
-  const removeOne = (c: CharacterProfile, forget: boolean): Promise<Outcome> =>
-    (c.damaged ? getBridge().character.removePackage({ id: c.id, damaged: true }) : getBridge().character.removePackage(c.id, forget)).then(
-      (r): Outcome => {
-        if (!r.ok) {
-          if (r.reason === 'cancelled') return { removed: false };
-          if (r.reason === CATALOG_SYNC_UNCONFIRMED) return { removed: false, line: t('page.batch.line', { name: c.name, reason: catalogSyncWarning() }) };
-          if (r.reason === CATALOG_CHANGED) return { removed: false, changed: c.name };
-          return { removed: false, line: t('page.batch.line', { name: c.name, reason: failureLine(parseFailure(r.reason)) }), danger: true };
-        }
-        if (r.cleanup) reportUninstallCleanup(r.cleanup, c.name, fb.toast, true);
-        else if (r.forgetFailed) return { removed: true, line: t('page.batch.unclean', { name: c.name }), danger: true };
-        return { removed: true };
-      },
-      (e: unknown) => ({ removed: false, line: t('page.batch.line', { name: c.name, reason: opFailure(e) }), danger: true }),
-    );
   const removePackages = (cs: CharacterProfile[]) => {
     if (cs.length === 0) return;
     if (cs.length === 1) return removePackage(cs[0]!);
@@ -311,10 +304,11 @@ export function CharacterPage() {
       const outcomes: Outcome[] = [];
       for (const c of order) outcomes.push(await removeOne(c, forget));
       void qc.invalidateQueries({ queryKey: ['character'] });
-      const read = outcomes.some((o) => o.changed !== undefined) && (await reread());
+      const read = outcomes.some((o) => o.changed) && (await reread());
       const changed = t(read ? 'page.catalogChanged' : 'page.catalogChangedUnread');
-      const lines = outcomes.flatMap((o) => {
-        const line = o.changed !== undefined ? t('page.batch.line', { name: o.changed, reason: changed }) : o.line;
+      const lines = outcomes.flatMap((o, i) => {
+        const name = order[i]!.name;
+        const line = o.changed ? t('page.batch.line', { name, reason: changed }) : o.unclean ? t('page.batch.unclean', { name }) : o.reason !== undefined ? t('page.batch.line', { name, reason: o.reason }) : undefined;
         return line ? [t('page.batch.sep', { line })] : [];
       });
       const sum = t('page.batch.sum', { done: outcomes.filter((o) => o.removed).length, count: order.length, lines: lines.join('') });
@@ -346,7 +340,7 @@ export function CharacterPage() {
         (e: unknown) => fb.toast(t('page.exportFailed', { reason: opFailure(e) }), { severity: 'danger' }),
       );
   // Her actions are read once she runs; a stopped renderer would leave the list loading.
-  const motionsError = motions.isError ? t(codeOf(motions.error) === 'not_implemented' ? 'packages.notSupported' : 'features:character.rendererNoResponse')
+  const motionsError = motions.isError ? t(bridgeFailure(motions.error).code === 'not_implemented' ? 'packages.notSupported' : 'features:character.rendererNoResponse')
     : offline && motions.data == null ? t('commit.offline') : null;
 
   let body;
@@ -361,7 +355,7 @@ export function CharacterPage() {
           title={t('page.empty')}
           action={
             <>
-              <Btn size="sm" variant="secondary" onClick={importPackage} data-guide="char-import">
+              <Btn size="sm" variant="secondary" onClick={() => packages.start()} data-guide="char-import">
                 {t('page.importOperator')}
               </Btn>
               {!bridge.capabilities.filesOrFolderPicker && (
@@ -427,6 +421,7 @@ export function CharacterPage() {
           {...(row && pane === 'motion' ? { motionRow: row } : {})}
           {...(pane === 'persona' ? { personaOpen: { edit: params.get('edit'), more: params.get('more') } } : {})}
           {...(pane === 'motion' && (view === 'generate' || view === 'switches') ? { motionView: view } : {})}
+          {...(pane === 'voice' && params.get('tab') === 'cfg' ? { voiceTab: 'cfg' as const } : {})}
           // agentd's state of the character before a switch is not hers.
           charState={none || cs.data?.character_id !== cur ? null : (cs.data ?? null)}
           {...(demo === 'ok' && pane === 'motion' ? { seed: OK_SEED } : {})}
@@ -442,7 +437,7 @@ export function CharacterPage() {
     : pane === 'voice' ? t('common:nav.voice') : pane === 'persona' ? t('persona.title') : pane === 'motion' || pane === 'import' ? t('common:nav.motions') : t('common:nav.overview');
   const inner = mmd || (isPane(pane) && pane !== 'overview');
   // Where the stage stands, for the room's floor and rings (Stage.module.css): 总览 is the room's default span; the deck is the one the stage stands on.
-  const stage = mmd || (isPane(pane) && pane !== 'overview') ? (scene.deck ? 'deck' : 'wide') : undefined;
+  const stage = inner ? (scene.deck ? 'deck' : 'wide') : undefined;
   return (
     <div className={styles.page} data-page="character" data-stage-span={stage} data-compact={scene.compact || undefined}>
       {/* The dance page stands on the flat light stage ground; the other sections in the training room. */}

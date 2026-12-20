@@ -9,6 +9,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator } from '../../src/pages/character/Operator';
+import { pageProps } from './operatorPage';
 import { Transport } from '../../src/features/character/Transport';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { WithQuery } from './withQuery';
@@ -121,6 +122,7 @@ describe('character page bottom bar', () => {
   function Op() {
     return (
       <Operator
+        {...pageProps}
         roster={[{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: CHARACTER_LOOKS.si ?? [] }]}
         current="si"
         sw={{ state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop }}

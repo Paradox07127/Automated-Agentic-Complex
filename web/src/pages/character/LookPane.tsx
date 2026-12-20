@@ -12,7 +12,7 @@ import { outfitImportWarning } from './labels';
 import { readModSettings, type ModSettingRow } from './modSettingsTable';
 import { ModSettings } from './ModSettings';
 import { importStageLabel } from '../../features/character/useImportState';
-import { monthDay } from './Manage';
+import { monthDay, pad } from './Manage';
 import type { OutfitImport } from './useOutfitImport';
 import imp from './LookImport.module.css';
 import styles from './LookPane.module.css';
@@ -20,7 +20,7 @@ import rowStyles from './SettingRows.module.css';
 
 export type LookTab = 'look' | 'show' | 'mod';
 
-export interface LookPaneProps {
+interface LookPaneProps {
   tab: LookTab;
   character: string;
   appearances: CharacterAppearance[];
@@ -91,14 +91,12 @@ export function useModTable(character: string, on: boolean): { looks: ModLooks; 
       },
       (e: unknown) => {
         if (n === last.current) missed(e);
-        throw e;
+        return NONE;
       },
     );
   };
   return { looks: have ? read.looks : NONE, unreadable: have && read.unreadable, failed: !have && failedOf === character, reload };
 }
-
-const pad = (n: number) => String(n).padStart(2, '0');
 
 /** The last import, right under the tabs: what it was, how many switches it has, and each warning in words until 收起提示. */
 function Landed({ outfit, switches }: { outfit: OutfitImport; switches: number | undefined }) {

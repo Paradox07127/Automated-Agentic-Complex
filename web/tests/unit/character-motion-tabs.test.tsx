@@ -8,6 +8,7 @@ import type { AgenticComplexBridge, ServiceRecord } from '../../src/bridge/proto
 import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator } from '../../src/pages/character/Operator';
+import { pageProps } from './operatorPage';
 import { setDevMode } from '../../src/shell/devMode';
 import { pluginsOn, pluginsReset } from './plugins';
 
@@ -26,6 +27,7 @@ function Op({ motionRow, motionView }: { motionRow?: string; motionView?: 'gener
   return (
     <QueryClientProvider client={client}>
       <Operator
+        {...pageProps}
         roster={[{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: CHARACTER_LOOKS.si ?? [] }]}
         current="si"
         sw={{ state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop }}

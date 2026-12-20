@@ -8,6 +8,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator } from '../../src/pages/character/Operator';
+import { pageProps } from './operatorPage';
 import { CmdPalette } from '../../src/shell/CmdPalette';
 import { resetDesktopOff } from '../../src/shell/desktopOps';
 import { Layout } from '../../src/shell/Layout';
@@ -45,6 +46,7 @@ describe('character look follows avatar.onState', () => {
   const profile = () =>
     render(
       <Operator
+        {...pageProps}
         roster={characters}
         current="si"
         sw={{ state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop }}

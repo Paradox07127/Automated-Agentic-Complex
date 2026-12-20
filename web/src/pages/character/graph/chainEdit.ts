@@ -11,7 +11,7 @@ const BLEND_STEP = 0.05;
 export const fixBlend = (s: number) => Math.round(Math.min(BLEND_MAX, Math.max(0, s)) / BLEND_STEP) / (1 / BLEND_STEP);
 
 /** pose_family.gap_cm over two aligned poses already in cm: the largest key-bone distance, to 0.1 cm. */
-export function keyBoneGap(a: number[][], b: number[][]): number {
+function keyBoneGap(a: number[][], b: number[][]): number {
   const far = a.reduce((m, p, i) => {
     const q = b[i]!;
     return Math.max(m, Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!));

@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { AgentdCallError, del, post, put, readBreezeReferences, readBreezeVoice, readVoiceReference, seg } from '../../bridge/agentd';
 import type { PickedHandle } from '../../bridge/protocol';
-import { toBuffer } from '../../domain/pcm';
+import { usePcmPlayer } from './usePcmPlayer';
 import { voiceUnsupported } from '../../domain/voiceState';
 import type { WireBreezeReference, WireBreezeTuning, WireBreezeVoice } from '../../domain/wire';
 import i18next from '../../i18n';
@@ -19,7 +19,7 @@ import { useAppTheme } from './useAppTheme';
 import rowStyles from './SettingRows.module.css';
 import styles from './BreezeVoice.module.css';
 
-export interface BreezeVoiceProps {
+interface BreezeVoiceProps {
   characterId: string;
   /** Her voice's language, null when she has no voice; Breeze speaks zh and en only. */
   language: string | null;
@@ -35,7 +35,8 @@ const SETTLE_MS = 400;
 export const refsKey = (character: string, lang: Lang) => ['character', 'voice', character, 'breeze', 'references', lang];
 export const voiceKey = (character: string) => ['character', 'voice', character, 'breeze', 'tuning'];
 
-const failText = (e: unknown) => {
+/** A failed voice read or write: agentd's own sentence when it sent one. */
+export const failText = (e: unknown) => {
   const f = failure(e);
   return f.detail ?? f.text;
 };
@@ -44,53 +45,6 @@ const failText = (e: unknown) => {
 function refusal(e: unknown): string | null {
   const code = REFUSALS.find((r) => e instanceof AgentdCallError && e.code === r);
   return code ? i18next.t(`character:breeze.refused.${code}`) : null;
-}
-
-/** One clip at a time through Web Audio; `playing` is its id. */
-function useClipPlayer() {
-  const ctx = useRef<AudioContext | null>(null);
-  const src = useRef<AudioBufferSourceNode | null>(null);
-  const closed = useRef(false);
-  const [playing, setPlaying] = useState<string | null>(null);
-  const stop = useCallback(() => {
-    const s = src.current;
-    src.current = null;
-    if (s) {
-      s.onended = null;
-      s.stop();
-    }
-    setPlaying(null);
-  }, []);
-  const play = useCallback(
-    (id: string, pcm: string, rate: number) => {
-      if (closed.current) return;
-      stop();
-      const audio = (ctx.current ??= new AudioContext());
-      if (audio.state === 'suspended') void audio.resume();
-      const s = audio.createBufferSource();
-      s.buffer = toBuffer(audio, pcm, rate);
-      s.connect(audio.destination);
-      s.onended = () => {
-        if (src.current !== s) return;
-        src.current = null;
-        setPlaying(null);
-      };
-      src.current = s;
-      s.start();
-      setPlaying(id);
-    },
-    [stop],
-  );
-  useEffect(() => {
-    closed.current = false;
-    return () => {
-      closed.current = true;
-      stop();
-      void ctx.current?.close();
-      ctx.current = null;
-    };
-  }, [stop]);
-  return { playing, play, stop };
 }
 
 export function BreezeVoice({ characterId, language, toast }: BreezeVoiceProps) {
@@ -120,7 +74,7 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
   const theme = useAppTheme() ?? 'dark';
   const refs = useQuery({ queryKey: refsKey(characterId, lang), queryFn: () => readBreezeReferences(characterId, lang) });
   const voice = useQuery({ queryKey: voiceKey(characterId), queryFn: () => readBreezeVoice(characterId) });
-  const player = useClipPlayer();
+  const player = usePcmPlayer();
   // Only the newest play plays.
   const asked = useRef(0);
   const [draft, setDraft] = useState<WireBreezeTuning | null>(null);
@@ -195,7 +149,7 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
 
   const play = (clip: WireBreezeReference) => {
     const n = ++asked.current;
-    if (player.playing === clip.id) {
+    if (player.at?.id === clip.id) {
       setLoadingClip(null);
       return player.stop();
     }
@@ -280,9 +234,9 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
         control={
           <span className={styles.ctl}>
             <IconBtn
-              icon={player.playing === c.id ? 'stop' : 'play'}
+              icon={player.at?.id === c.id ? 'stop' : 'play'}
               size="sm"
-              label={player.playing === c.id ? t('breeze.stop') : t('breeze.play')}
+              label={player.at?.id === c.id ? t('breeze.stop') : t('breeze.play')}
               disabled={isLoading || isDeleting}
               disabledReason={isDeleting ? t('breeze.deleting') : t('breeze.loading')}
               onClick={() => play(c)}

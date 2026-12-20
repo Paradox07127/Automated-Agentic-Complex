@@ -6,6 +6,7 @@ import type { CharacterEntry, AgenticComplexBridge } from '../../src/bridge/prot
 import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator } from '../../src/pages/character/Operator';
+import { pageProps } from './operatorPage';
 import { isDisabled } from './dom';
 import { WithQuery } from './withQuery';
 
@@ -29,6 +30,7 @@ const si: CharacterEntry = { id: 'si', name: '示例乙', en: 'SI', active: true
 function Op({ toast = noop }: { toast?: (m: string) => void }) {
   return (
     <Operator
+      {...pageProps}
       roster={[si]}
       current="si"
       sw={{ state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop }}

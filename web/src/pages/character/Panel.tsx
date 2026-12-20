@@ -6,7 +6,7 @@ import { CompactProvider, useCompactScene } from './compact';
 import styles from './Panel.module.css';
 
 /** Tabs over the rows, a section title where the pane is one page, or only a name where the pane draws its own head. */
-export type PanelProps = (
+type PanelProps = (
   | {
       tabs: GameTab[];
       value: string;

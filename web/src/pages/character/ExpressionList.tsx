@@ -11,7 +11,7 @@ import { DarkRow, FootBar } from '../../ui/game';
 import { failed } from './operatorScene';
 import styles from './ExpressionList.module.css';
 
-export interface ExpressionListProps {
+interface ExpressionListProps {
   /** The character the page shows; another one reads her list anew. */
   character: string;
   /** The expression on the preview, null for none. */
@@ -30,7 +30,7 @@ const isEmotion = (k: string): k is Emotion => (EMOTIONS as readonly string[]).i
 const emotion = (k: Emotion) => i18next.t(`character:expressions.emotion.${k}`);
 
 /** `happym` 开心·中, `surprisedlb` 惊讶·强 B, `seriousa` 严肃; a key outside the table stays as it is. */
-export function expressionLabel(key: string): string {
+function expressionLabel(key: string): string {
   const sized = /^(.+?)([sml])([ab])?$/.exec(key);
   if (sized && isEmotion(sized[1]!))
     return i18next.t('character:expressions.sized', { emotion: emotion(sized[1]), size: i18next.t(`character:expressions.size.${sized[2] as 's' | 'm' | 'l'}`), take: sized[3] === 'b' ? ' B' : '' });

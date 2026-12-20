@@ -7,6 +7,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator } from '../../src/pages/character/Operator';
+import { pageProps } from './operatorPage';
 import { WithQuery } from './withQuery';
 
 const noop = () => {};
@@ -29,6 +30,7 @@ function install(over: Partial<Parameters<typeof createFakeBridge>[0]> = {}) {
 function Op() {
   return (
     <Operator
+      {...pageProps}
       roster={[{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: CHARACTER_LOOKS.si ?? [] }]}
       current="si"
       sw={{ state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop }}

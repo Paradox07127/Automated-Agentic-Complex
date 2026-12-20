@@ -36,10 +36,8 @@ export interface StageProps {
   onPersona?: (() => void) | undefined;
   /** The ··· of 这个角色包 on 总览; absent draws none. */
   pack?: PackActions | undefined;
-  /** Where the stage stands: right of the name on 总览, left of the panel on a detail page, beside the 拍照 panel; absent is a detail page. */
-  mode?: StageMode;
-  /** Draws the 视角方块 at the top right, in 开发者模式 only. */
-  cube?: boolean;
+  /** Where the stage stands: right of the name on 总览, left of the panel on a detail page, beside the 拍照 panel. */
+  mode: StageMode;
   activity: string | null;
   offline: boolean;
   /** supervisor.state backoff seconds. */
@@ -103,7 +101,7 @@ export function Stage(p: StageProps) {
     if (p.bare) reset();
   }, [p.bare]);
   const load = useHeldLoad(preview.progress, preview.phase === 'failed');
-  const mode = p.mode ?? 'detail';
+  const mode = p.mode;
   const overview = mode === 'overview';
   const previewFailed = preview.phase === 'failed' && <ErrorNotice inline failure={preview.failure} component="preview" onRetry={preview.retry} />;
   const previewNote = previewFailed && (
@@ -153,7 +151,7 @@ export function Stage(p: StageProps) {
           </div>
         )}
         {!overview && p.sw.phase !== 'idle' && <SwitchOverlay sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
-        {p.cube && dev && p.characterId && !blocked && !p.bare && <ViewCube turn={inspect.turn} tilt={inspect.tilt} aim={inspect.aim} spin={inspect.spin} />}
+        {dev && p.characterId && !blocked && !p.bare && <ViewCube turn={inspect.turn} tilt={inspect.tilt} aim={inspect.aim} spin={inspect.spin} />}
         {p.characterId && inspect.moved && !p.bare && <ResetKey onClick={inspect.reset} />}
       </div>
       {mode === 'detail' ? (

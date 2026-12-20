@@ -2,17 +2,17 @@
 // edits checked and, once the user agrees to the rebuild, applied through avatar.motionChain.
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type ChainEdit, type ChainProblem, type ChainProposal, type MotionOverrideAdjusted, type MotionOverrides } from '../../../bridge';
+import { bridgeFailure } from '../../../domain/errorText';
 import i18next from '../../../i18n';
 import type { ConfirmSpec, Toast } from '../../../shell/feedback';
 import { labelTable } from '../../../features/labelTable';
 import { shellFailure } from '../labels';
 import { chainFailure } from './chainReasons';
-import { EMPTY_DRAFT, nextOverrides, overCount, unsaved, type GraphDraft } from './draft';
+import { EMPTY_DRAFT, nextOverrides, unsaved, type GraphDraft } from './draft';
 import type { ChainRow } from './graph';
 
 type Kind = MotionOverrideAdjusted['kind'];
 const HISTORY = 100;
-const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 const SAVE_FAILED: Record<string, string> = labelTable(['failed', 'not_stored', 'character_changed'] as const, (id) => i18next.t(`motions:settings.saveFailed.${id}`));
 const adjustedText = (a: MotionOverrideAdjusted) =>
   a.kind === 'blend_in'
@@ -44,7 +44,7 @@ const onSaved = (list: GraphDraft[], now: GraphDraft) =>
 
 export interface GraphEditDeps {
   character: string;
-  stored: MotionOverrides | undefined;
+  stored: MotionOverrides;
   /** The `package_key` of the pack the graph was read from. */
   packageKey: string | undefined;
   rows: ChainRow[];
@@ -176,8 +176,8 @@ export function useGraphEdit(d: GraphEditDeps) {
       d.toast(n > 0 ? i18next.t('motions:settings.savedSkipped', { count: n }) : i18next.t('common:status.saved'), n > 0 ? { severity: 'warning' } : undefined);
       return true;
     } catch (e) {
-      if (codeOf(e) !== 'stored_not_applied') {
-        d.toast(i18next.t('motions:settings.saveFailedToast', { reason: SAVE_FAILED[codeOf(e) ?? ''] ?? shellFailure(e) }), { severity: 'danger' });
+      if (bridgeFailure(e).code !== 'stored_not_applied') {
+        d.toast(i18next.t('motions:settings.saveFailedToast', { reason: SAVE_FAILED[bridgeFailure(e).code ?? ''] ?? shellFailure(e) }), { severity: 'danger' });
         return false;
       }
       landed([]);
@@ -211,9 +211,8 @@ export function useGraphEdit(d: GraphEditDeps) {
       setH({ past: [...h.past, now], now: h.future[0]!, future: h.future.slice(1) });
     },
     save: async () => {
-      if (!d.stored) return;
       const edits = now.edits;
-      if (overCount(now) > 0 && !(await saveOverrides(d.stored, now))) return;
+      if (Object.values(now.over).some((x) => Object.keys(x).length > 0) && !(await saveOverrides(d.stored, now))) return;
       if (edits.length === 0 || !alive.current) return;
       if (structureBlock) {
         d.toast(structureBlock, { severity: 'warning' });

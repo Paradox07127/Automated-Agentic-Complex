@@ -15,7 +15,7 @@ import { HerMotions } from './HerMotions';
 import { failed } from './operatorScene';
 import styles from './GenerateTry.module.css';
 
-export interface GenerateTryProps {
+interface GenerateTryProps {
   /** The character the page shows; a clip made for another one is dropped. */
   character: string;
   toast: Toast;
@@ -38,7 +38,7 @@ const SETUP = ['no_service', 'ensure_failed', 'unreachable', 'http_401', 'http_4
 const BUSY = ['timeout', 'provider_not_ready', 'busy', 'http_429', 'http_503'];
 
 /** What the user reads for `motion.tryGenerate`'s reason. */
-export function tryReason(reason: string): string {
+function tryReason(reason: string): string {
   const key = reason === 'invalid' || reason === 'offline' || reason === 'retarget_failed' ? reason
     : SETUP.includes(reason) ? 'setup'
     : BUSY.includes(reason) ? 'busy'
@@ -54,25 +54,20 @@ export function GenerateTry(p: GenerateTryProps) {
   const [run, setRun] = useState<{ character: string; run: Run }>({ character: p.character, run: { phase: 'idle' } });
   // Clips made so far: each one joins 角色的动作.
   const [made, setMade] = useState(0);
-  const live = useRef(true);
   // Only the newest request lands: one asked for the character shown before would take her slot.
   const asked = useRef(0);
   const shown = useRef(p.character);
   shown.current = p.character;
   const enabled = usePlugins().motion_generation;
   useEffect(() => {
-    live.current = true;
     // The plug-in off asks no service: the pane only says where to turn it on.
     if (enabled)
       getBridge()
         .services.read()
         .then(
-          (records) => live.current && setOff(records.motion.mode === 'off'),
-          () => live.current && setOff(false),
+          (records) => setOff(records.motion.mode === 'off'),
+          () => setOff(false),
         );
-    return () => {
-      live.current = false;
-    };
   }, [enabled]);
   const now = run.character === p.character ? run.run : ({ phase: 'idle' } as const);
 
@@ -80,7 +75,7 @@ export function GenerateTry(p: GenerateTryProps) {
     const prompt = text.trim();
     const character = p.character;
     const k = ++asked.current;
-    const mine = () => live.current && k === asked.current;
+    const mine = () => k === asked.current;
     setRun({ character, run: { phase: 'busy' } });
     getBridge()
       .motion.tryGenerate(prompt)

@@ -2,6 +2,7 @@
 // 松手即停。镜头跨分区保留，换人和离开角色页回正。
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type PreviewView } from '../../bridge';
+import { clampZoom } from '../../ui/canvas';
 import { PREVIEW_LAYER } from '../../features/character/usePreview';
 import { TILT_MAX } from '../../features/character/ViewCube';
 
@@ -12,8 +13,6 @@ const ZOOM_PER_PX = 0.0015;
 const PINCH_PER_PX = 0.01;
 /** Pixels a line of a line-mode wheel counts. */
 const LINE_PX = 33;
-const ZOOM_MIN = 0.1;
-const ZOOM_MAX = 2;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -26,7 +25,7 @@ interface Camera {
 
 const home = (): Camera => ({ turn: 0, tilt: 0, zoom: 1, pan: [0, 0] });
 const atHome = (c: Camera) => c.turn === 0 && c.tilt === 0 && c.zoom === 1 && c.pan[0] === 0 && c.pan[1] === 0;
-const send = (v: PreviewView) => void getBridge().avatar.preview.view(v).catch(() => {});
+const send = (v: PreviewView) => void getBridge().avatar.preview.view(v).catch((e: unknown) => console.error('preview view failed', e));
 /** A drag of (dx, dy) CSS px on her: dragging down raises the camera. */
 const spun = (c: Camera, dx: number, dy: number) => {
   c.turn += TURN_PER_PX * dx * devicePixelRatio;
@@ -138,7 +137,7 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
       e.preventDefault();
       const dy = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * LINE_PX : e.deltaY;
       const c = camera.current;
-      const zoom = clamp(c.zoom * Math.exp(dy * (e.ctrlKey ? PINCH_PER_PX : ZOOM_PER_PX)), ZOOM_MIN, ZOOM_MAX);
+      const zoom = clampZoom(c.zoom * Math.exp(dy * (e.ctrlKey ? PINCH_PER_PX : ZOOM_PER_PX)));
       const s = stage.getBoundingClientRect();
       if (s.width > 0 && s.height > 0) {
         const q = [(e.clientX - s.left) / s.width - 0.5, (e.clientY - s.top) / s.height - 0.5] as const;

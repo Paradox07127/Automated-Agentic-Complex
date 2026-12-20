@@ -34,7 +34,7 @@ const ident = (n: GraphNode) => {
 const ids = (l: GraphLayout, keep: (n: GraphNode) => boolean = () => true) => Object.fromEntries(l.nodes.filter(keep).map((n) => [n.id, ident(n)]));
 const frames = (l: GraphLayout) => Object.fromEntries(l.frames.map((f) => [f.id, f.chain]));
 
-const text = (g: MotionGraph) => ({ g, ix: indexGraph(g), labelOf: (k: string) => k, nameOf: (c: string) => clipName(g, c), groupTitle: (x: string) => x, chainOn: () => true });
+const text = (g: MotionGraph) => ({ g, ix: indexGraph(g), labelOf: (k: string) => k, nameOf: (c: string) => clipName(indexGraph(g), c), groupTitle: (x: string) => x, chainOn: () => true });
 const one = (ref: GraphNode['ref']) => canvasOf({ nodes: [{ id: 'n', x: 0, y: 0, w: 10, h: 10, ports: { in: [], out: [] }, ref }], wires: [], frames: [] }, text(G0), null).nodes[0]!;
 
 afterEach(async () => {
@@ -78,10 +78,10 @@ describe('画布节点', () => {
     };
     const ix = indexGraph(g);
     const pools = poolsOf(g);
-    expect(viewsOf(g, pools).map((v) => v.id)).not.toContain('mmd');
-    expect(chainsOf(g, pools, 'mmd', packEntries)).toEqual([]);
+    expect(viewsOf(g, ix, pools).map((v) => v.id)).not.toContain('mmd');
+    expect(chainsOf(g, ix, pools, 'mmd', packEntries)).toEqual([]);
     expect(checkGraph(g, ix, []).problems.map((p) => p.chain)).not.toContain(DANCE);
-    expect(candidates(g, 'sit', [])).not.toContain(DANCE);
+    expect(candidates(g, ix, 'sit', [])).not.toContain(DANCE);
   });
 
   it('does not ask for a transition before a chain’s first segment, where none can go', () => {

@@ -32,7 +32,7 @@ const noop = () => {};
 const qc = createQueryClient();
 const stage = (over: Partial<StageProps> = {}) => (
   <QueryClientProvider client={qc}>
-    <Stage name="" activity={null} offline={false} backoff={null} onRestart={noop} sw={{ phase: 'idle' }} currentName="示例乙" onRetry={noop} onDismiss={noop} characterId="si" {...over} />
+    <Stage mode="detail" name="" activity={null} offline={false} backoff={null} onRestart={noop} sw={{ phase: 'idle' }} currentName="示例乙" onRetry={noop} onDismiss={noop} characterId="si" {...over} />
   </QueryClientProvider>
 );
 

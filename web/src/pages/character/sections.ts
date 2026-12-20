@@ -9,7 +9,7 @@ type SectionId =
   | 'behavior/common' | 'behavior/window' | 'behavior/touch' | 'behavior/show' | 'behavior/overlay'
   | 'render/quality' | 'render/light' | 'render/ground' | 'render/camera' | 'render/weather';
 
-export interface CharSection {
+interface CharSection {
   tab: CharTab;
   id: SectionId;
   title: () => string;
@@ -55,7 +55,7 @@ export const CUSTOM_FOLD: { section: SectionId; tier: string; rows: Readonly<Rec
 /** Rows drawn as one direction ball (`yaw` across, `pitch` up), with the `sub` row's slider under it in the same row;
  *  `text` names its title and line under `character:rows`. 主光方向, and 镜头角度 for each framing. */
 export interface Pad { yaw: string; pitch: string; sub?: string; text: 'light' | 'camera' }
-export const LIGHT_PAD = { yaw: 'rnd.lightYaw', pitch: 'rnd.lightPitch', sub: 'rnd.lightStrength', text: 'light' } as const satisfies Pad;
+const LIGHT_PAD = { yaw: 'rnd.lightYaw', pitch: 'rnd.lightPitch', sub: 'rnd.lightStrength', text: 'light' } as const satisfies Pad;
 export const PADS: readonly Pad[] = [LIGHT_PAD, { yaw: 'rnd.yaw', pitch: 'rnd.pitch', text: 'camera' }, { yaw: 'rnd.bustYaw', pitch: 'rnd.bustPitch', text: 'camera' }];
 
 /** 触碰互动: one switch for these two rows, on while either is; each works without the other (a click's region, a rub on her head). */

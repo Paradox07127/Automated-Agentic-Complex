@@ -27,7 +27,6 @@ const OUTFIT_IMPORT_REASON: Record<string, string> = labelTable(
 );
 
 /** Said for an outfit_tool code this page has no words for. */
-const outfitImportUnknown = (): string => i18next.t('features:character.outfitImportUnknown');
 
 /** A rejected shell op in words: 当前版本暂不支持 for `not_implemented`, the shared table's reason for a code it has, the shell's own
  *  sentence (written in the UI's language) for `failed`; anything else reads as not finished and goes to the console as it came. */
@@ -66,7 +65,7 @@ export const outfitImportReason = (reason: string, detail: string | undefined): 
   if (named && name) return named(name);
   if (reason === 'unsupported_mod' && first === 'nothing_to_import') return OUTFIT_IMPORT_REASON.nothing_to_import!;
   const own = OUTFIT_IMPORT_REASON[reason] ?? (reason === 'internal' && detail ? detail : null);
-  return own ?? (failureEntry(reason) ? hostReason(reason) : outfitImportUnknown());
+  return own ?? (failureEntry(reason) ? hostReason(reason) : i18next.t('features:character.outfitImportUnknown'));
 };
 
 /** Names in the display language's quotes, one after another: 「a」「b」. */

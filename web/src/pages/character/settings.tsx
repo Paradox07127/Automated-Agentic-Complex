@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, type ReactNode } from 'react';
 import { getBridge, type SettingValue } from '../../bridge';
 import { saveRefused } from '../../bridge/settings';
+import { bridgeFailure } from '../../domain/errorText';
 import i18next from '../../i18n';
 import type { ToastOptions } from '../../shell/toast';
 import { Select, Switch } from '../../ui';
@@ -14,7 +15,7 @@ const KEY = ['character', 'settings'];
 
 /** Why settings.read failed, for the 读取设置失败 bars. */
 export const readFail = (e: unknown): string => {
-  const code = (e as { code?: string } | null)?.code;
+  const code = bridgeFailure(e).code;
   return i18next.t(code === 'config_unreadable' ? 'character:settings.configUnreadable' : code === 'not_implemented' ? 'features:character.notSupported' : 'character:settings.noResponse');
 };
 
@@ -27,10 +28,6 @@ export function useCharSettings(enabled = true) {
   const merge = (changes: Record<string, SettingValue>) => qc.setQueryData<Native>(KEY, (n) => n && { ...n, saved: { ...n.saved, ...changes } });
   return { q, merge };
 }
-
-const RESTART = ['none', 'avatar', 'backend'] as const;
-const restartText = (r: string) =>
-  i18next.t(`character:settings.restart.${(RESTART as readonly string[]).includes(r) ? (r as (typeof RESTART)[number]) : 'none'}`);
 
 /** settings.save and one toast from its receipt: `ok · what happened`, or `fail：the shell's reason`. */
 export async function saveSettings(
@@ -50,7 +47,7 @@ export async function saveSettings(
     toast(i18next.t('character:settings.failed', { fail: text.fail, reason: saveRefused(res.error) }), { severity: 'danger', persistent: true });
     return false;
   }
-  toast(i18next.t('character:settings.saved', { ok: text.ok, restart: restartText(res.restart) }));
+  toast(i18next.t('character:settings.saved', { ok: text.ok, restart: i18next.t(`character:settings.restart.${res.restart}`) }));
   if (res.notApplied.length) {
     const names = i18next.t('features:character.quoted', { names: res.notApplied.map((id) => rows[id]?.label ?? id).join(i18next.t('features:character.quoteJoin')) });
     toast(i18next.t('character:settings.notApplied', { names, count: res.notApplied.length }), { severity: 'warning', persistent: true });

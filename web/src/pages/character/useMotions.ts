@@ -3,7 +3,7 @@ import { QueryClientContext } from '@tanstack/react-query';
 import { getBridge, type ActionProgress, type ActionSpeed, type AvatarAction } from '../../bridge';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
-import { failureLine } from '../../domain/errorText';
+import { bridgeFailure, failureLine } from '../../domain/errorText';
 import { PLAY_REFUSED, playRefusedSeverity } from '../../features/character/labels';
 import { ADJUSTED, SECTIONS } from './labels';
 import type { MotionGroup } from './MotionTable';
@@ -14,7 +14,6 @@ const SAVE_REFUSED = ['wrong_character', 'switching', 'not_ready', 'character_ch
 const saveRefused = (code: string) =>
   code === 'not_implemented' ? i18next.t('features:character.notSupported')
     : (SAVE_REFUSED as readonly string[]).includes(code) ? i18next.t(`character:save.refused.${code as (typeof SAVE_REFUSED)[number]}`) : undefined;
-const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? '';
 /** How long the stage says 桌面播放中 for a motion without a duration. */
 const UNTIMED_MS = 3000;
 
@@ -170,7 +169,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
         },
         (e: unknown) => {
           if (once) settle();
-          o.toast(i18next.t('character:save.failed', { reason: saveRefused(codeOf(e)) ?? i18next.t('features:character.rendererNoResponse') }), { severity: 'danger' });
+          o.toast(i18next.t('character:save.failed', { reason: saveRefused(bridgeFailure(e).code ?? '') ?? i18next.t('features:character.rendererNoResponse') }), { severity: 'danger' });
         },
       )
       .finally(() => setSaving((x) => x - 1));
@@ -200,7 +199,8 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
       else await avatar.playAction(a.id, speed);
       setPlay({ id: a.id, t0: Date.now(), speed, loop });
     } catch (e) {
-      o.toast(PLAY_REFUSED[codeOf(e)] ?? i18next.t('character:preview.unconfirmed'), { severity: playRefusedSeverity(codeOf(e)) });
+      const code = bridgeFailure(e).code ?? '';
+      o.toast(PLAY_REFUSED[code] ?? i18next.t('character:preview.unconfirmed'), { severity: playRefusedSeverity(code) });
     } finally { setPreviewing(false); }
   };
 
@@ -211,7 +211,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
         () => setPlay(null),
         (e: unknown) =>
           o.toast(i18next.t('character:preview.stopFailed', {
-            reason: i18next.t(codeOf(e) === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse'),
+            reason: i18next.t(bridgeFailure(e).code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse'),
           }), { severity: 'danger' }),
       );
 

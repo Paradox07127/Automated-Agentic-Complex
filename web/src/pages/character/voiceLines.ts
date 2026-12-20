@@ -3,14 +3,14 @@ import type { VoiceLanguage } from '../../domain/pcm';
 import i18next from '../../i18n';
 import { LINES } from './voiceSamples';
 
-export interface VoiceLine {
+interface VoiceLine {
   id: string;
   /** The situation, in the UI's language. */
   label: string;
   text: string;
 }
 
-export interface VoiceLineGroup {
+interface VoiceLineGroup {
   key: string;
   name: string;
   lines: VoiceLine[];

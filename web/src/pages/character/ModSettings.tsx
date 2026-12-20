@@ -7,6 +7,7 @@ import { FootBar, Stepper } from '../../ui/game';
 import { useAppTheme } from './useAppTheme';
 import { useCompact } from './compact';
 import type { Toast } from '../../shell/feedback';
+import { bridgeFailure } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { SHOWN_NAMES, type ModSettingRow } from './modSettingsTable';
 import { previewLookChanged } from '../../features/character/usePreview';
@@ -14,7 +15,7 @@ import head from './ModCard.module.css';
 import rowStyles from './SettingRows.module.css';
 import styles from './ModSettings.module.css';
 
-export interface ModSettingsProps {
+interface ModSettingsProps {
   character: string;
   appearance: { id: string; name: string };
   /** The appearance's switches from the table. */
@@ -27,7 +28,7 @@ export interface ModSettingsProps {
 const adjusted = (r: ModSettingAdjusted['reason']) => i18next.t(`character:mods.adjusted.${r}`);
 
 const why = (e: unknown) => {
-  const code = (e as { code?: string } | null)?.code;
+  const code = bridgeFailure(e).code;
   return i18next.t(code === 'failed' ? 'character:mods.refused' : code === 'not_implemented' ? 'character:mods.notSupported' : 'features:character.rendererNoResponse');
 };
 
@@ -110,7 +111,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
         (e: unknown) => {
           if (!live) return;
           setStored((x) => (x?.character === character ? x : { character, values: {} }));
-          setUnread({ character, why: i18next.t((e as { code?: string } | null)?.code === 'not_implemented' ? 'character:mods.notSupported' : 'features:character.rendererNoResponse') });
+          setUnread({ character, why: i18next.t(bridgeFailure(e).code === 'not_implemented' ? 'character:mods.notSupported' : 'features:character.rendererNoResponse') });
         },
       );
     return () => {

@@ -8,7 +8,7 @@ import { MotionEditDialog, type MotionEdit } from '../../features/character/Moti
 import type { MotionLibrary } from '../../features/character/useMotionLibrary';
 import styles from './MotionTable.module.css';
 
-export interface MotionRow {
+interface MotionRow {
   a: AvatarAction;
   /** Its place in the host's list, from 01: the 动作库 lists in this order. */
   no: string;
@@ -20,7 +20,7 @@ export interface MotionGroup {
   rows: MotionRow[];
 }
 
-export interface MotionTableProps {
+interface MotionTableProps {
   groups: MotionGroup[];
   sel: string;
   /** Scrolled into view once the rows are there: the motion a link landed on. */
@@ -234,7 +234,7 @@ export function MotionTable(p: MotionTableProps) {
   );
 }
 
-export interface MotionSwitchesProps {
+interface MotionSwitchesProps {
   groups: MotionGroup[];
   value: (a: AvatarAction) => boolean;
   /** Ids with an unsaved switch. */

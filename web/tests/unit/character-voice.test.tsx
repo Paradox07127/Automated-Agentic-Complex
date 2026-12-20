@@ -9,11 +9,13 @@ import type { WireVoiceProfile, WireVoiceTuning } from '../../src/domain/wire';
 import { MOTIONS } from '../../src/mock/character';
 import type { MockRoute } from '../../src/mock/types';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
+import { pageProps } from './operatorPage';
 import { setPlugins } from '../../src/shell/plugins';
 
 const noop = () => {};
 
 const props: OperatorProps = {
+  ...pageProps,
   roster: [
     { id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] },
     { id: 'voice_a', name: '示例甲', en: 'VOICE_A', active: false, voice: false, appearances: [] },
@@ -289,11 +291,11 @@ describe('声线包', () => {
 describe('声线 tab on each voice interface', () => {
   /** The pane opened by URL on 声线 with `demo`, which picks the fake voice the GET returns. */
   const openCfg = async (provider: string, demo: string) => {
-    window.location.hash = `#/character?pane=voice&tab=cfg&demo=${demo}`;
+    window.location.hash = `#/character?pane=voice&demo=${demo}`;
     onTestFinished(() => {
       window.location.hash = '';
     });
-    await open({}, [], undefined, provider);
+    await open({ voiceTab: 'cfg' }, [], undefined, provider);
     return screen.findByRole('group', { name: '接口' });
   };
   const rowIds = () => [...document.querySelectorAll('[data-voice-cfg] [role="group"][id^="set-voice_"]')].map((r) => r.id.slice(4));
@@ -330,11 +332,7 @@ describe('声线 tab on each voice interface', () => {
         body: { tuning: { ...UNSET_TUNING, reference_id: 'ref-2' }, language: 'zh', service: { profiles: [{ ...PROFILE, default_reference_id: 'clip-b', references }], reason: null }, gsv_api: null, openai_speech: null },
       }),
     };
-    window.location.hash = '#/character?pane=voice&tab=cfg';
-    onTestFinished(() => {
-      window.location.hash = '';
-    });
-    await open({}, [elsewhere], undefined, 'gsv_cpp');
+    await open({ voiceTab: 'cfg' }, [elsewhere], undefined, 'gsv_cpp');
     await screen.findByRole('group', { name: '接口' });
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '参考音频' })));
     expect(within(screen.getByRole('listbox', { name: '参考音频' })).getAllByRole('option').map((o) => o.getAttribute('aria-selected'))).toEqual(['false', 'true']);
@@ -389,11 +387,7 @@ describe('声线 tab on each voice interface', () => {
       path: '/characters/:character_id/voice',
       handler: () => ({ status: 200, body: { tuning: UNSET_TUNING, language: 'zh', service: { profiles: [], reason: null }, gsv_api: null, openai_speech: { model: 'tts-1', voice: '' }, openai_voices: [] } }),
     };
-    window.location.hash = '#/character?pane=voice&tab=cfg';
-    onTestFinished(() => {
-      window.location.hash = '';
-    });
-    await open({}, [unlisted], undefined, 'openai_speech');
+    await open({ voiceTab: 'cfg' }, [unlisted], undefined, 'openai_speech');
     await screen.findByRole('group', { name: '接口' });
     expect(screen.queryByRole('button', { name: '音色' })).toBeNull();
     await act(async () => void fireEvent.change(box('音色'), { target: { value: 'alloy' } }));
@@ -424,11 +418,7 @@ describe('声线 tab on each voice interface', () => {
       path: '/characters/:character_id/voice',
       handler: ({ body }) => new Promise((ok) => (done = () => ((api = (body as { gsv_api: unknown }).gsv_api), ok({ status: 200, body: record() })))),
     };
-    window.location.hash = '#/character?pane=voice&tab=cfg';
-    onTestFinished(() => {
-      window.location.hash = '';
-    });
-    await open({}, [read, slow], undefined, 'gsv_api');
+    await open({ voiceTab: 'cfg' }, [read, slow], undefined, 'gsv_api');
     await screen.findByRole('group', { name: '接口' });
     await act(async () => void fireEvent.change(box('GPT 权重'), { target: { value: 'GPT_weights_v2/si-e20.ckpt' } }));
     await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));

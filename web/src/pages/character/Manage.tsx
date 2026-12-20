@@ -5,7 +5,7 @@ import type { CharacterProfile } from '../../domain';
 import { ImportRun } from '../../features/character/ImportRun';
 import { Btn, CharacterArt, Fraction, Pill } from '../../ui';
 import { FormationMark, PkgHead, PkgRow, RoundKey } from '../../ui/game';
-import { headState } from './HeadStrip';
+import { headState, packBusy } from './HeadStrip';
 import styles from './Manage.module.css';
 import { OfflineRow } from './NameBlock';
 
@@ -42,7 +42,7 @@ const MB = 1024 ** 2;
 /** A package's size: whole MB, GB with one decimal from 1 GB. */
 export const sizeText = (bytes: number) => (bytes >= 1024 * MB ? `${(bytes / 1024 / MB).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / MB))} MB`);
 
-const pad = (n: number) => String(n).padStart(2, '0');
+export const pad = (n: number) => String(n).padStart(2, '0');
 /** A day as `MM.DD` (样机「10.02 装上」). */
 export const monthDay = (ms: number) => {
   const d = new Date(ms);
@@ -84,7 +84,7 @@ export function Manage(p: ManageProps) {
     return () => document.removeEventListener('keydown', esc);
   }, [multi, p.onBack]);
 
-  const busy = p.pending != null ? t('heads.switching') : p.importing ? t('heads.importing') : p.rereading ? t('page.rereading') : null;
+  const busy = packBusy(p, t);
   const total = bytesOf(p.roster);
   const freed = bytesOf(chosen);
   const toggle = (id: string) =>

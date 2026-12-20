@@ -475,7 +475,7 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
   const FIELD = { ok: true as const, appearance: { id: 'imported_field', name: '野外装' }, warnings: [] };
 
   describe('外观 · 刚导入', () => {
-    const hook = () => renderHook(({ character }) => useOutfitImport(noop, character), { initialProps: { character: 'si' } });
+    const hook = () => renderHook(({ character }) => useOutfitImport(noop, character, noop), { initialProps: { character: 'si' } });
 
     it('does not land an import on the character switched to meanwhile', async () => {
       let done!: (r: typeof FIELD) => void;

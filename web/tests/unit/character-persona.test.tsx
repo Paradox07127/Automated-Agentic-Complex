@@ -6,10 +6,12 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { MOTIONS } from '../../src/mock/character';
 import type { MockRoute } from '../../src/mock/types';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
+import { pageProps } from './operatorPage';
 
 const noop = () => {};
 
 const props: OperatorProps = {
+  ...pageProps,
   roster: [{ id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] }],
   current: 'si',
   sw: { state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop },

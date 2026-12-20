@@ -237,10 +237,9 @@ describe('VoicePane mounting BreezeVoice', () => {
       const r = await read();
       return { ...r, saved: { ...r.saved, voiceProvider: provider } };
     });
-    window.location.hash = '#/character?tab=cfg';
     return render(
       <QueryClientProvider client={createQueryClient()}>
-        <VoicePane character="si" toast={() => {}} />
+        <VoicePane character="si" toast={() => {}} tab="cfg" />
       </QueryClientProvider>,
     );
   };

@@ -9,6 +9,7 @@ import { useRoster } from '../../src/data/roster';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { useModTable } from '../../src/pages/character/LookPane';
 import { Operator } from '../../src/pages/character/Operator';
+import { pageProps } from './operatorPage';
 import type { Toast } from '../../src/shell/feedback';
 import { outfitImportReason } from '../../src/pages/character/labels';
 
@@ -33,6 +34,7 @@ function Harness({ toast, pane, current }: { toast: Toast; pane: 'look' | 'motio
   const cur = current ?? list.data.find((c) => c.active)?.id ?? list.data[0]?.id ?? '';
   return (
     <Operator
+      {...pageProps}
       roster={list.data}
       current={cur}
       sw={{ state: { phase: 'idle' }, request: noop, retry: noop, dismiss: noop }}

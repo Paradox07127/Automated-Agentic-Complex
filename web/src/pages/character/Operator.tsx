@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ActionSpeed, type AvatarAction, type CharacterEntry } from '../../bridge';
+import { get, readVoiceBinding, seg } from '../../bridge/agentd';
+import type { PackageProfile } from './NameBlock';
+import { bridgeFailure } from '../../domain/errorText';
 import type { CharacterProfile, CharacterState } from '../../domain';
 import { useDevMode } from '../../shell/devMode';
 import { PageHeaderSlot } from '../../shell/headerSlot';
@@ -9,7 +12,7 @@ import { navigate, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
 import { ErrBar, Skel } from '../../ui';
-import { ChainKey, PowerState, type GameTab } from '../../ui/game';
+import { ChainKey, FilePlate, PowerState, type GameTab } from '../../ui/game';
 import { useCharEntrance, useDrawer, useSwitchFade } from './charMotion';
 import { Commit } from './Commit';
 import type { ConfirmSpec, Toast } from '../../shell/feedback';
@@ -21,8 +24,6 @@ import { GenerateTry } from './GenerateTry';
 import { LookPane, useModTable, type LookTab } from './LookPane';
 import { Manage } from './Manage';
 import { MotionSwitches, MotionTable } from './MotionTable';
-import { useCharacterProfile, useVoiceBinding } from './NameBlock';
-import { NamePlate } from './NamePlate';
 import { Panel } from './Panel';
 import { PersonaPane, type PersonaOpen } from './PersonaPane';
 import { Rail, type RailItem } from './Rail';
@@ -42,6 +43,7 @@ import { useOutfitImport } from './useOutfitImport';
 import { useSectionSwitch } from './useSectionSwitch';
 import type { SwitchState } from './useSwitch';
 import styles from './Operator.module.css';
+import plateStyles from './NamePlate.module.css';
 
 export interface OperatorProps {
   roster: CharacterEntry[];
@@ -60,17 +62,17 @@ export interface OperatorProps {
   motionsError: string | null;
   onRetryMotions: () => void;
   /** 「导入动作」 on the 导入 pane. */
-  motionImport?: MotionImport;
+  motionImport: MotionImport;
   /** Imported and generated motions: the format tag, 改名 and 删除 in the 动作库. */
-  library?: MotionLibrary;
+  library: MotionLibrary;
   /** `character.importPackage` from 角色管理; `folder` picks a folder where the picker cannot take both. */
-  onImportPackage?: (folder?: boolean) => void;
+  onImportPackage: (folder?: boolean) => void;
   /** `character.removePackage` from 角色管理, one or several after the page's one confirm. */
-  onRemovePackage?: (cs: CharacterProfile[]) => void;
+  onRemovePackage: (cs: CharacterProfile[]) => void;
   /** The roster is read again after an uninstall found it changed: no uninstall until it is read. */
   rereading?: boolean;
   /** `character.exportPackage` from 角色管理. */
-  onExportPackage?: (c: CharacterProfile) => void;
+  onExportPackage: (c: CharacterProfile) => void;
   /** 总览 or a detail pane; absent opens 动作. */
   pane?: Pane;
   /** A link's motion (`?row=`, an action id): selected and scrolled to when the page opens. */
@@ -79,16 +81,18 @@ export interface OperatorProps {
   personaOpen?: PersonaOpen;
   /** A link's motion tab (`?view=generate|switches`): opened when the page opens and when a new link lands; with `?row=`, 开关 selects that motion's row. */
   motionView?: 'generate' | 'switches';
+  /** A link's 语音 tab (`?tab=cfg`): 声线 when the pane opens. */
+  voiceTab?: 'cfg';
   charState: CharacterState | null;
   /** Unsaved switches a demo opens with. */
   seed?: Record<string, boolean>;
   /** Motion a demo shows as playing on the desktop. */
   playing?: string | null;
   toast: Toast;
-  /** The page's confirm: MMD, which unmounts this, asks before unsaved switches are dropped; absent, MMD goes at once. */
-  ask?: (spec: ConfirmSpec) => void;
-  /** A switch runs, the page's own or one from the tray or menu bar; absent, the page's own. */
-  switching?: boolean;
+  /** The page's confirm: MMD, which unmounts this, asks before unsaved switches are dropped. */
+  ask: (spec: ConfirmSpec) => void;
+  /** A switch runs, the page's own or one from the tray or menu bar. */
+  switching: boolean;
   /** Gets the drawn scene's deck and compact layout, for the room under it. */
   onScene?: (s: SceneReport) => void;
 }
@@ -103,7 +107,6 @@ const PANES: readonly Pane[] = ['overview', 'manage', 'motion', 'look', 'import'
 export const isPane = (v: string | null): v is Pane => PANES.some((x) => x === v);
 
 const NO_ACTIONS: AvatarAction[] = [];
-const NO_LOOKS: Readonly<Record<string, unknown>> = {};
 
 /** 角色页：训练场上的实机舞台，每页顶上一排头像、最右竖栏。总览是名字块和舞台；外观 / 动作 / 声线没有名字块，舞台在左，右边是按页取宽的面板。 */
 export function Operator(p: OperatorProps) {
@@ -190,7 +193,7 @@ export function Operator(p: OperatorProps) {
       );
   // A new appearance is put on at once; one with mod switches opens on them once she has it on.
   const outfit = useOutfitImport(p.toast, p.current, (a, owns) =>
-    Promise.all([wear(a, true), modTable.reload().catch(() => NO_LOOKS)]).then(([worn, looks]) => {
+    Promise.all([wear(a, true), modTable.reload()]).then(([worn, looks]) => {
       if (!worn || !Object.hasOwn(looks, a.id) || !owns() || importedFrom.current !== place.current) return;
       setLookTab('mod');
       go({ pane: 'look' });
@@ -208,12 +211,12 @@ export function Operator(p: OperatorProps) {
   const ch = p.roster.find((c) => c.id === p.current);
   const pick = rows.find((r) => r.a.id === sel) ?? rows.find((r) => r.a.id === firstPick(rows.map((x) => x.a)));
   const motion = pick?.a;
-  const switching = p.switching ?? p.sw.state.phase === 'running';
-  const importing = importState.running || p.motionImport?.running === true || outfit.state === 'busy';
+  const switching = p.switching;
+  const importing = importState.running || p.motionImport.running || outfit.state === 'busy';
   const why = blockedReason(motion, p.offline, switching);
   const blocked = why ?? (importing ? t('heads.importing') : m.previewing ? t('operator.requesting') : null);
   // A renderer that sends `media` retimes the BGM; without it BGM plays at 1× only.
-  const oneSpeed = motion != null && motion.media == null && (p.library?.byId[motion.id]?.hasBgm ?? false);
+  const oneSpeed = motion != null && motion.media == null && (p.library.byId[motion.id]?.hasBgm ?? false);
   const appearances = ch?.appearances ?? [];
   const lookRow = appearances.find((l) => l.id === look.id) ?? appearances[0];
   const lookId = lookRow?.id ?? '';
@@ -228,8 +231,10 @@ export function Operator(p: OperatorProps) {
   const panel = overview ? undefined : 'wide';
   // 设定 and 语音 are the game's file pages: her name plate stands at the lower left.
   const plate = pane === 'persona' || pane === 'voice';
-  const voice = useVoiceBinding(p.current, overview || plate);
-  const profile = useCharacterProfile(p.current, overview);
+  // Read while shown; null without one or while the read fails, which a read of her data or agentd's return reads again.
+  // The binding key is the 声线 pane's: its import and save read it again.
+  const voice = useQuery({ queryKey: ['character', 'voice', p.current, 'binding'], queryFn: () => readVoiceBinding(p.current), enabled: (overview || plate) && p.current !== '' }).data ?? null;
+  const profile = useQuery({ queryKey: ['character', 'profile', p.current], queryFn: () => get<PackageProfile>(`/characters/${seg(p.current)}/profile`), enabled: overview && p.current !== '' }).data ?? null;
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;
   // A failed read keeps 模组设置, which then says so.
   const modTab = mods != null || modTable.failed;
@@ -257,7 +262,7 @@ export function Operator(p: OperatorProps) {
   const saves = { offline: p.offline, lock: switching ? t('shared.switchLock') : null, changes: dev ? changes : [], saving: m.saving, onUndo: m.undo, onSave: m.save };
   const toMmd = (to: NavTarget) => {
     const leave = () => navigate(to);
-    if (changes.length === 0 || !p.ask) return leave();
+    if (changes.length === 0) return leave();
     p.ask({
       title: t('operator.leave.title'),
       note: t(to.page === 'features' ? 'operator.leave.toFeatures' : 'operator.leave.note', { count: changes.length }),
@@ -297,7 +302,7 @@ export function Operator(p: OperatorProps) {
   // 动作编排 opens over the whole page (Page.tsx) and needs the avatar host: unsaved switches would go with this one.
   const openChain = () => {
     const open = () => go({ pane: 'chain' });
-    if (changes.length === 0 || !p.ask) open();
+    if (changes.length === 0) open();
     else p.ask({ title: t('operator.leave.title'), note: t('operator.leave.toChain', { count: changes.length }), danger: true, confirmLabel: t('operator.leave.confirm'), onConfirm: open });
   };
   const chain = pane === 'motion';
@@ -314,24 +319,23 @@ export function Operator(p: OperatorProps) {
       for (const id of ids) {
         const r = await getBridge()
           .character.removeMotion(character, id)
-          .catch((e: unknown) => ({ ok: false as const, reason: (e as { code?: string } | null)?.code ?? '', detail: undefined }));
+          .catch((e: unknown) => ({ ok: false as const, reason: bridgeFailure(e).code ?? '', detail: undefined }));
         if (!r.ok) {
-          const title = p.library?.byId[id]?.title ?? id;
+          const title = p.library.byId[id]?.title ?? id;
           p.toast(t('motionTable.removeAsk.failed', { title, reason: motionImportReason(r.reason, r.detail) }), { severity: 'danger' });
           break;
         }
       }
       setRemoving(false);
-      p.library?.refetch();
+      p.library.refetch();
       p.onRetryMotions();
       void qc.invalidateQueries({ queryKey: ['character', 'motion-graph'] });
       void qc.invalidateQueries({ queryKey: ['character', 'motion-groups'] });
     };
     const start = () => void run();
-    if (!p.ask) return start();
     p.ask({ title: t('motionTable.removeAsk.title', { count: ids.length }), note: t('importPane.removeNote'), danger: true, confirmLabel: t('motionTable.removeAsk.confirm'), onConfirm: start });
   };
-  const library = p.library && removing ? { ...p.library, busy: true } : p.library;
+  const library = removing ? { ...p.library, busy: true } : p.library;
 
   // Without an avatar host 动作表, 编排 and 导入 stay under 未接入; 导入 also while she is not running.
   const noAvatar = canAvatar ? null : t(dev ? 'operator.noAvatar.dev' : 'operator.noAvatar.user');
@@ -362,7 +366,7 @@ export function Operator(p: OperatorProps) {
       }}
       offline={p.offline}
       lock={switching}
-      {...(library ? { library } : {})}
+      library={library}
       onImport={openImport}
       onRemove={removeMotions}
     />
@@ -384,7 +388,7 @@ export function Operator(p: OperatorProps) {
       deck,
       status: !deck ? null : onGenerate ? deckLine(herWhy, herBlocked, null, false) : deckLine(why, blocked, play, oneSpeed),
       right: overview ? null : pane === 'voice' ? (
-        <VoicePane character={p.current} toast={p.toast} />
+        <VoicePane character={p.current} toast={p.toast} {...(p.voiceTab ? { tab: p.voiceTab } : {})} />
       ) : pane === 'persona' ? (
         <PersonaPane character={p.current} toast={p.toast} {...(p.personaOpen ? { open: p.personaOpen } : {})} />
       ) : (
@@ -432,7 +436,7 @@ export function Operator(p: OperatorProps) {
               mods={mods}
               modsUnreadable={modTable.unreadable}
               modsFailed={modTable.failed}
-              onRetryMods={() => void modTable.reload().catch(() => {})}
+              onRetryMods={() => void modTable.reload()}
               ro={p.offline ? t('commit.offline') : switching ? t('operator.switching') : null}
               outfit={{
                 ...outfit,
@@ -448,7 +452,7 @@ export function Operator(p: OperatorProps) {
           ) : (
             unlinked(
               noAvatar ?? (p.offline ? t('operator.importPaused') : null),
-              <ImportPane importing={importState} {...(p.motionImport ? { motionImport: p.motionImport } : {})} />,
+              <ImportPane importing={importState} motionImport={p.motionImport} />,
             )
           )}
         </Panel>
@@ -533,7 +537,7 @@ export function Operator(p: OperatorProps) {
       style={{ '--chain-w': `${chainW}px` } as CSSProperties}
     >
       <PageHeaderSlot
-        tabs={<HeadStrip {...who} listRef={listRef} onImport={p.onImportPackage && (() => p.onImportPackage?.())} onExport={p.onExportPackage} onRemove={p.onRemovePackage} />}
+        tabs={<HeadStrip {...who} listRef={listRef} onImport={() => p.onImportPackage()} onExport={p.onExportPackage} onRemove={p.onRemovePackage} />}
       />
       {view.parts && s.mode === 'overview' && !manage && (
         <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} name={ch?.name} en={ch?.en} />
@@ -544,7 +548,6 @@ export function Operator(p: OperatorProps) {
       <div ref={midRef} className={styles.mid} data-character-preview="">
         <Stage
           mode={s.mode}
-          cube
           status={s.status}
           deck={s.deck}
           name={s.mode === 'overview' && view.parts && !manage ? (ch?.name ?? '') : ''}
@@ -554,8 +557,8 @@ export function Operator(p: OperatorProps) {
           facts={{ look: lookRow?.name, version: ch?.version, bytes: ch?.bytes, profile }}
           onPersona={() => go({ pane: 'persona' })}
           pack={{
-            onExport: ch && p.onExportPackage ? () => p.onExportPackage?.(ch) : undefined,
-            onRemove: ch && p.onRemovePackage ? () => p.onRemovePackage?.([ch]) : undefined,
+            onExport: ch ? () => p.onExportPackage(ch) : undefined,
+            onRemove: ch ? () => p.onRemovePackage([ch]) : undefined,
             onManage: () => go({ pane: 'manage' }),
             busy: packBusy(who, t),
           }}
@@ -578,7 +581,11 @@ export function Operator(p: OperatorProps) {
           bare={isBare}
         />
       </div>
-      {view.parts && plate && ch && <NamePlate name={ch.name} voice={voice?.voiceId ?? t('voice.defaultProfile')} />}
+      {view.parts && plate && ch && (
+        <div className={plateStyles.plate} data-nameplate-low="">
+          <FilePlate name={ch.name} line={t('name.plateVoice', { label: t('name.voice'), voice: voice?.voiceId ?? t('voice.defaultProfile') })} />
+        </div>
+      )}
       {view.parts && s.right}
       {view.parts && chain && (
         <div ref={chainRef} className={styles.chain}>

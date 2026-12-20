@@ -4,6 +4,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { MOTIONS } from '../../src/mock/character';
 import type { MockRoute } from '../../src/mock/types';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
+import { pageProps } from './operatorPage';
 import { WithQuery } from './withQuery';
 
 const noop = () => {};
@@ -21,6 +22,7 @@ const BINDING: MockRoute = {
 };
 
 const props: OperatorProps = {
+  ...pageProps,
   roster: [
     { id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] },
     { id: 'voice_a', name: '示例甲', en: 'VOICE_A', active: false, voice: true, appearances: [] },

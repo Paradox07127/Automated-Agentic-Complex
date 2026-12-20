@@ -13,7 +13,7 @@ export type SwitchState =
    *  `component` is the part a code the table lacks is put down to; both are absent in a state a demo opens. */
   | { phase: 'failed'; target: CharacterProfile; stage: number | null; reason: string; failure?: Failure; component?: FailureComponent };
 
-export interface SwitchOptions {
+interface SwitchOptions {
   initial: SwitchState;
   /** Non-external tasks still running: switching pauses input, so ask first. */
   runningTasks: () => Promise<ReadonlyArray<{ title: string }>>;
@@ -47,7 +47,7 @@ export function useSwitch(o: SwitchOptions) {
           return o.onDone(target);
         }
         const failure = { ...parseFailure(r.reason), ...(r.detail ? { detail: r.detail } : {}) };
-        const component = STAGE_PART[r.stage] ?? 'renderer';
+        const component = STAGE_PART[r.stage];
         setState({ phase: 'failed', target, stage: SWITCH_STAGES.indexOf(r.stage), reason: failureLine(failure, component), failure, component });
       })
       .catch((e: unknown) => {

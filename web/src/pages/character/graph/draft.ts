@@ -24,10 +24,10 @@ export const EMPTY_DRAFT: GraphDraft = { over: EMPTY_OVER, edits: [] };
 const samePool = (a: MotionPoolEntry[] | undefined, b: MotionPoolEntry[] | null) =>
   (a ?? null) === b || (!!a && !!b && a.length === b.length && a.every((e, i) => e.clip === b[i]!.clip && e.weight === b[i]!.weight));
 
-function merge<T>(stored: Record<string, T>, draft: Record<string, T | null>, keep: (v: T) => boolean = () => true): Record<string, T> {
+function merge<T>(stored: Record<string, T>, draft: Record<string, T | null>): Record<string, T> {
   const out = { ...stored };
   for (const [k, v] of Object.entries(draft)) {
-    if (v === null || !keep(v)) delete out[k];
+    if (v === null) delete out[k];
     else out[k] = v;
   }
   return out;
@@ -49,11 +49,12 @@ export const withEdit = (d: GraphDraft, e: ChainEdit): GraphDraft => ({ ...d, ed
 
 /** Unsaved changes: one per pool, blend and switch, and one per structure edit. */
 export const unsaved = (d: GraphDraft) => Object.values(d.over).reduce((s, x) => s + Object.keys(x).length, 0) + d.edits.length;
-export const overCount = (d: GraphDraft) => unsaved(d) - d.edits.length;
 
 /** A chain's switch as shown: the draft over the stored set over the pack's default. */
-export const chainOn = (stored: MotionOverrides, d: GraphDraft, rows: ChainRow[]) => (k: string) =>
-  d.over.chains[k] ?? stored.chains[k] ?? rows.find((r) => r.key === k)?.def ?? true;
+export const chainOn = (stored: MotionOverrides, d: GraphDraft, rows: ChainRow[]) => {
+  const def = new Map(rows.map((r) => [r.key, r.def]));
+  return (k: string) => d.over.chains[k] ?? stored.chains[k] ?? def.get(k) ?? true;
+};
 
 /** The whole override set to save: chains that differ from their default, the stored rest with the draft over it. */
 export function nextOverrides(stored: MotionOverrides, d: GraphDraft, rows: ChainRow[]): MotionOverrides {

@@ -7,6 +7,7 @@ import type { AgenticComplexBridge, PreviewView } from '../../src/bridge/protoco
 import { createQueryClient } from '../../src/data/queryClient';
 import { MOTIONS } from '../../src/mock/character';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
+import { pageProps } from './operatorPage';
 import { useInspect } from '../../src/pages/character/useInspect';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
 
@@ -146,6 +147,7 @@ describe('useInspect', () => {
 
 describe('inspection on the character page', () => {
   const props: OperatorProps = {
+    ...pageProps,
     roster: [
       { id: 'si', name: '示例乙', en: 'SI', active: true, voice: true, appearances: [] },
       { id: 'voice_a', name: '示例甲', en: 'VOICE_A', active: false, voice: true, appearances: [] },

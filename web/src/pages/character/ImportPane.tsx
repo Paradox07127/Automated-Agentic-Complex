@@ -9,7 +9,7 @@ import { importStageLabel } from '../../features/character/useImportState';
 import type { MotionImport } from './useMotionImport';
 import styles from './ImportPane.module.css';
 
-export interface ImportPaneProps {
+interface ImportPaneProps {
   /** Absent without an avatar. */
   motionImport?: MotionImport;
   importing: ImportState;

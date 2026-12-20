@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { RailCell, type KitGlyphName } from '../../ui/game';
-import { navigate, type NavTarget } from '../../shell/nav';
+import type { NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
 import styles from './Rail.module.css';
@@ -15,14 +15,14 @@ const ITEMS: ReadonlyArray<{ id: RailItem; icon: KitGlyphName }> = [
   { id: 'persona', icon: 'icon_profile_record_2' },
 ];
 
-export interface RailProps {
+interface RailProps {
   value: RailItem | 'mmd';
   /** The current item's 导入 page is open: its cell still goes back to the item's first page. */
   sub?: boolean;
   /** Motion switches wait to be saved: 动作 carries the orange diamond. */
   unsaved?: boolean;
   onGo: (item: RailItem) => void;
-  /** The 舞蹈 cell, which leaves this page for `to` (the dance page, or its switch on 功能 while 舞蹈 is off); absent, it goes at once. */
+  /** The 舞蹈 cell, which leaves this page for `to` (the dance page, or its switch on 功能 while 舞蹈 is off); the dance page itself passes none. */
   onMmd?: (to: NavTarget) => void;
   /** The lit cell pressed again: opens or closes the panel where it is a drawer. */
   onCurrent?: () => void;
@@ -59,7 +59,7 @@ export function Rail({ value, sub, unsaved, onGo, onMmd, onCurrent }: RailProps)
         icon="icon_jump_btn_character"
         dormant={dance ? undefined : offReason('dance')}
         current={value === 'mmd'}
-        onClick={() => (value === 'mmd' ? onCurrent?.() : onMmd ? onMmd(mmd) : navigate(mmd))}
+        onClick={() => (value === 'mmd' ? onCurrent?.() : onMmd?.(mmd))}
       />
     </nav>
   );

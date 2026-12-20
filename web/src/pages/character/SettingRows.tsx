@@ -17,7 +17,7 @@ import { gameControl, valueText } from './settings';
 import rowStyles from '../settings/rows.module.css';
 import styles from './SettingRows.module.css';
 
-export interface SettingRowsProps {
+interface SettingRowsProps {
   n: Native;
   tab: CharTab;
   /** Resolves false when the save failed. */
@@ -90,7 +90,6 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
     const save = (v: SettingValue) => set(id, sw ? (v === true ? sw.on : sw.off) : v);
     const by = OFF_WHEN[id]?.(n.saved) ?? false;
     const held = by !== false;
-    const off = held;
     const restarts = r.restart === 'avatar';
     const waits = restarts && pending.has(id);
     const tip = [rowTip(id), restarts ? i18next.t('ui:effectTag.character.title') : undefined].filter(Boolean).join(' │ ');
@@ -122,9 +121,9 @@ export function SettingRows({ n, tab, set, setMany, pending, offline, toast, lea
             <>
               {cost && <Pill title={t('renderLoad.impactTip', { what: cost })}>{cost}</Pill>}
               {DROPDOWN_ROWS.has(id) ? (
-                <Select label={r.label} value={String(value)} options={r.options ?? []} disabled={off} onChange={save} />
+                <Select label={r.label} value={String(value)} options={r.options ?? []} disabled={held} onChange={save} />
               ) : (
-                gameControl(r, value, off, save)
+                gameControl(r, value, held, save)
               )}
             </>
           }

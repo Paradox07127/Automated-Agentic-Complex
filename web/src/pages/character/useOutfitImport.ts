@@ -27,7 +27,7 @@ export interface OutfitImport {
 export function useOutfitImport(
   toast: Toast,
   character: string,
-  onImported?: (appearance: { id: string; name: string }, owns: () => boolean) => Promise<unknown> | void,
+  onImported: (appearance: { id: string; name: string }, owns: () => boolean) => Promise<unknown> | void,
 ): OutfitImport {
   // Read from the context, not useQueryClient: the operator view also renders without a query client.
   const qc = useContext(QueryClientContext);
@@ -69,7 +69,7 @@ export function useOutfitImport(
             toast(i18next.t('character:outfitImport.doneWarned', { name: r.appearance.name, count: r.warnings.length, words }), { severity: 'warning' });
           }
           void Promise.resolve(qc?.invalidateQueries({ queryKey: ROSTER_KEY }))
-            .then(() => (owns() ? now.current.onImported?.(r.appearance, owns) : undefined))
+            .then(() => (owns() ? now.current.onImported(r.appearance, owns) : undefined))
             .finally(() => setState('done'));
         },
         (e: unknown) => {

@@ -1,12 +1,13 @@
 // 角色页「语音」: 语音记录 plays fixed lines or the user's own in her voice, 声线 sets her voice on the interface in use (设置 ›
 // 服务 › 语音合成) and tunes it; the changes are a draft until 应用 in the foot bar. A voice pack, for the 口型同步接口, is
 // imported from 声线 or from the empty pane of a character the service has no voice for.
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge, type ImportState } from '../../bridge';
 import { previewVoice, put, readBreezeReferences, readBreezeVoice, readCharacterVoice, readVoiceBinding, readVoiceReference, seg } from '../../bridge/agentd';
-import { speechGain, toBuffer } from '../../domain/pcm';
+import { bridgeFailure } from '../../domain/errorText';
+import { speechGain } from '../../domain/pcm';
 import { ttsText, voiceInterface, voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
 import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireOpenaiVoice, WireVoiceProfile, WireVoiceTuning } from '../../domain/wire';
 import type { Toast } from '../../shell/feedback';
@@ -17,24 +18,26 @@ import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { Btn, Empty, ErrBar, Field, Fold, IconBtn, PresetField, SecHead, Select, Skel, Slider, SRow, SRowFoot, SRowFootScope } from '../../ui';
 import { DarkRow, FootBar, GameSeg, LoadBar, PowerState, StatusLamp } from '../../ui/game';
-import { BreezeVoice, refsKey, voiceKey } from './BreezeVoice';
+import { BreezeVoice, failText, refsKey, voiceKey } from './BreezeVoice';
 import { SaveNote } from './Commit';
 import { useAppTheme } from './useAppTheme';
-import { failure } from './api';
 import { Panel } from './Panel';
 import { readFail, useCharSettings } from './settings';
+import { usePcmPlayer } from './usePcmPlayer';
 import { voiceLanguage } from '../../domain/pcm';
 import { demo as slot } from './demoSlot';
 import { voiceLines } from './voiceLines';
 import rowStyles from './SettingRows.module.css';
 import styles from './VoicePane.module.css';
 
-export interface VoicePaneProps {
+type VoiceTab = 'log' | 'cfg';
+
+interface VoicePaneProps {
   character: string;
   toast: Toast;
+  /** The tab it opens on; absent opens 语音记录. */
+  tab?: VoiceTab;
 }
-
-type VoiceTab = 'log' | 'cfg';
 
 
 const UNSET: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
@@ -73,14 +76,6 @@ function voiceFailure(reason: string | null): string {
   return reason ? (voiceUnsupported(reason) ?? ttsText(reason)) : i18next.t('character:voice.failure.other');
 }
 
-const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? null;
-
-/** A failed voice read or write: agentd's own sentence when it sent one. */
-const failText = (e: unknown) => {
-  const f = failure(e);
-  return f.detail ?? f.text;
-};
-
 const PACK_FAILURES = ['invalid_pack', 'base_mismatch', 'voice_id_mismatch', 'disk_full', 'offline', 'internal_error'] as const;
 const packFailure = (reason: string) => {
   const code = PACK_FAILURES.find((k) => k === reason);
@@ -110,7 +105,7 @@ function usePackImport(character: string, toast: Toast) {
         },
         (e: unknown) => {
           setAsking(false);
-          fail(codeOf(e) ?? String(e));
+          fail(bridgeFailure(e).code ?? String(e));
         },
       );
   };
@@ -123,63 +118,6 @@ type PackImport = ReturnType<typeof usePackImport>;
 /** The upload's bar; `tone` for the dark or light rows of 声线, else it follows the app theme. */
 const packBar = (pack: PackImport, tone?: 'light' | 'dark') =>
   pack.progress && <LoadBar fraction={pack.progress.fraction} name={pack.progress.title ?? undefined} {...(tone ? { tone } : {})} />;
-
-/** One clip at a time through Web Audio, at `gain`; `at` is the playing clip's id and how far it is. */
-function usePcmPlayer() {
-  const ctx = useRef<AudioContext | null>(null);
-  const now = useRef<{ src: AudioBufferSourceNode; frame: number } | null>(null);
-  const [at, setAt] = useState<{ id: string; progress: number } | null>(null);
-  const stop = useCallback(() => {
-    const n = now.current;
-    if (!n) return;
-    now.current = null;
-    cancelAnimationFrame(n.frame);
-    n.src.onended = null;
-    n.src.stop();
-    setAt(null);
-  }, []);
-  const play = useCallback(
-    (id: string, pcm: string, rate: number, gain = 1) => {
-      stop();
-      const audio = (ctx.current ??= new AudioContext());
-      if (audio.state === 'suspended') void audio.resume();
-      const src = audio.createBufferSource();
-      const buf = toBuffer(audio, pcm, rate);
-      src.buffer = buf;
-      const amp = audio.createGain();
-      amp.gain.value = gain;
-      src.connect(amp);
-      amp.connect(audio.destination);
-      const mine = { src, frame: 0 };
-      const t0 = audio.currentTime;
-      const tick = () => {
-        if (now.current !== mine) return;
-        setAt({ id, progress: Math.min(1, (audio.currentTime - t0) / buf.duration) });
-        mine.frame = requestAnimationFrame(tick);
-      };
-      src.onended = () => {
-        if (now.current !== mine) return;
-        cancelAnimationFrame(mine.frame);
-        now.current = null;
-        setAt(null);
-      };
-      now.current = mine;
-      src.start();
-      setAt({ id, progress: 0 });
-      mine.frame = requestAnimationFrame(tick);
-    },
-    [stop],
-  );
-  useEffect(
-    () => () => {
-      stop();
-      void ctx.current?.close();
-      ctx.current = null;
-    },
-    [stop],
-  );
-  return { at, play, stop };
-}
 
 /** The fixed lines as rows that do nothing: what 语音记录 holds while the voice plug-in is off. */
 function IdleLines() {
@@ -201,11 +139,11 @@ function IdleLines() {
 }
 
 /** 语音 in the detail panel: its two tabs over her voice, read from agentd, on the interface config.json's voiceProvider picks.
- *  `tab=cfg` in the page URL opens on the 声线 tab. */
-export function VoicePane({ character, toast }: VoicePaneProps) {
+ *  `tab=cfg` in the page URL opens on the 声线 tab (Page passes it as `tab`). */
+export function VoicePane({ character, toast, tab: opensOn }: VoicePaneProps) {
   const { t } = useTranslation(['character', 'common', 'plugins']);
   const plugins = usePlugins();
-  const [tab, setTab] = useState<VoiceTab>(() => (new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab') === 'cfg' ? 'cfg' : 'log'));
+  const [tab, setTab] = useState<VoiceTab>(opensOn ?? 'log');
   const key = ['character', 'voice', character];
   const q = useQuery({ queryKey: key, queryFn: () => readCharacterVoice(character), enabled: character !== '' && plugins.voice });
   const settings = useCharSettings().q;
@@ -395,7 +333,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       (e: unknown) => {
         if (!mine()) return;
         setBusy(null);
-        fail(codeOf(e) ? voiceFailure(codeOf(e)) : String(e));
+        const code = bridgeFailure(e).code;
+        fail(code ? voiceFailure(code) : String(e));
       },
     );
   };

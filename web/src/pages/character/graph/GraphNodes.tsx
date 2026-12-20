@@ -19,7 +19,8 @@ export interface NodeText {
   chainOn: (chain: string) => boolean;
 }
 
-const cm = (gap: number | null | undefined) => (gap == null ? i18next.t('motions:shared.unmeasured') : `${Math.round(gap * 10) / 10} cm`);
+/** A joint's gap in cm to one decimal; unmeasured in words. */
+export const cm = (gap: number | null | undefined) => (gap == null ? i18next.t('motions:shared.unmeasured') : `${Math.round(gap * 10) / 10} cm`);
 
 /** The sprite a clip node's head carries: the dumbbell for a game clip, the eye for an import, the star for one she made. */
 const ORIGIN_ICON = { game: 'icon_profile_barbell', imported: 'icon_explore', generated: 'icon_mail_star' } as const;
@@ -42,7 +43,7 @@ export function Poses({ from, to, only }: { from: string | undefined; to?: strin
 }
 
 /** The word a stance's idle loop goes by on its base node: the hub's 主站姿, else how she waits in it. */
-export const restWord = (hub: boolean, stance: string | undefined) =>
+const restWord = (hub: boolean, stance: string | undefined) =>
   hub ? i18next.t('motions:graph.hub') : i18next.t(`motions:graph.restAs.${stance === 'sit' || stance === 'floor' ? stance : 'stand'}`);
 
 /** What a gap asks to be dragged in: a stand-up out of sitting, a sit-down into it, else a transition. */
@@ -73,7 +74,7 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
     const clip = x.ix.clips.get(r.base.clip);
     const name = baseLabel(r.base);
     const rest = restWord(r.base.hub, clip?.stance?.start);
-    const loop = clip?.length_s != null ? i18next.t('motions:shared.loopTime', { time: i18next.t('motions:shared.sec', { n: clip.length_s.toFixed(1) }) }) : null;
+    const loop = clip?.length_s != null ? i18next.t('motions:shared.loopTime', { time: secText(clip.length_s) }) : null;
     return {
       ...box,
       label: name,

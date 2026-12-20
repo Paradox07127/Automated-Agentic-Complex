@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQuery } from '@tanstack/react-query';
-import { get, readVoiceBinding, seg } from '../../bridge/agentd';
 import { ErrorNotice } from '../../features/error';
 import { Btn, type MenuItem } from '../../ui';
 import { FactCells, FactName, FactPairs, FactTags, MoreMenu, PanelHead } from '../../ui/game';
@@ -23,13 +21,6 @@ export interface VoiceBinding {
   language: string;
 }
 
-/** `character`'s voice from agentd's binding, read while `on`; null without one or while the read fails, which a read of her data or agentd's return reads again. */
-export function useVoiceBinding(character: string, on: boolean): VoiceBinding | null {
-  // The 声线 pane's key: its import and save read it again.
-  const q = useQuery({ queryKey: ['character', 'voice', character, 'binding'], queryFn: () => readVoiceBinding(character), enabled: on && character !== '' });
-  return q.data ?? null;
-}
-
 /** One item of her package's official profile, its value as the package has it; null where the package has none. */
 interface ProfileField {
   key: string;
@@ -41,12 +32,6 @@ interface ProfileField {
 export interface PackageProfile {
   fields: ProfileField[];
   records: string[];
-}
-
-/** `character`'s official profile from her package, read while `on`; null until it arrives or while the read fails, which a read of her data or agentd's return reads again. */
-export function useCharacterProfile(character: string, on: boolean): PackageProfile | null {
-  const q = useQuery({ queryKey: ['character', 'profile', character], queryFn: () => get<PackageProfile>(`/characters/${seg(character)}/profile`), enabled: on && character !== '' });
-  return q.data ?? null;
 }
 
 /** Objective facts of her package under the name; an absent one draws nothing. */
@@ -73,7 +58,7 @@ const cells = (name: string, fields: ProfileField[]) =>
     return f?.value && !(label === CODE_NAME && f.value === name) ? [{ label, value: f.value }] : [];
   });
 
-export interface NameBlockProps {
+interface NameBlockProps {
   name: string;
   en?: string | undefined;
   /** She is the one on the desktop. */
