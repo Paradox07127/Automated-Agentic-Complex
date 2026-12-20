@@ -19,7 +19,7 @@ LOG = logging.getLogger(__name__)
 
 def _probe(argv, backend, timeout, env=None):
     from character_agent.harness.transport import runner_environment
-    with tempfile.TemporaryDirectory(prefix='endfield-native-probe-') as directory:
+    with tempfile.TemporaryDirectory(prefix='endfield-native-probe-', ignore_cleanup_errors=True) as directory:
         root = Path(directory)
         protected_env = runner_environment(root, auth_mode='existing_login')
         if env:

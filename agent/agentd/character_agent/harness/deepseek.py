@@ -79,7 +79,7 @@ async def _account_models(command, timeout, agent_cls, env):
     async def no_requests(_method, _params):
         return None
 
-    with tempfile.TemporaryDirectory(prefix="efacp-probe-") as cwd:
+    with tempfile.TemporaryDirectory(prefix="efacp-probe-", ignore_cleanup_errors=True) as cwd:
         agent = agent_cls(command, env, cwd, no_requests, lambda *_: None, lambda _code: None)
         try:
             await agent.start()

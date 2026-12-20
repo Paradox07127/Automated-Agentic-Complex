@@ -62,7 +62,7 @@ def install_runtime(destination, npm, *, platform, source=None, node=None):
     env = {key: value for key, value in os.environ.items() if key.upper() in keep}
     env['npm_config_ignore_scripts'] = 'true'
     # --ignore-scripts also prevents a dependency from running postinstall code.
-    with tempfile.TemporaryDirectory(prefix='endfield-npm-config-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='endfield-npm-config-', ignore_cleanup_errors=True) as temporary:
         for kind in ('user', 'global'):
             config = Path(temporary) / (kind + '.npmrc'); config.write_text('', encoding='utf-8')
             env['npm_config_' + kind + 'config'] = str(config)

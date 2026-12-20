@@ -206,7 +206,7 @@ async def _probe(command, env, timeout):
     async def no_requests(_method, _params):
         return None
 
-    with tempfile.TemporaryDirectory(prefix="efacp-probe-") as cwd:
+    with tempfile.TemporaryDirectory(prefix="efacp-probe-", ignore_cleanup_errors=True) as cwd:
         agent = AcpAgent(command, acp_child_env(env), cwd, no_requests, lambda *_: None, lambda _code: None)
         try:
             await agent.start()
@@ -234,7 +234,7 @@ async def _auth_call(command, env, method, params, timeout, cancel):
     async def no_requests(_method, _params):
         return None
 
-    with tempfile.TemporaryDirectory(prefix="efacp-auth-") as cwd:
+    with tempfile.TemporaryDirectory(prefix="efacp-auth-", ignore_cleanup_errors=True) as cwd:
         agent = AcpAgent(command, acp_child_env(env), cwd, no_requests, lambda *_: None, lambda _code: None)
         try:
             await agent.start()

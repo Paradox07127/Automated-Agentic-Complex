@@ -124,7 +124,7 @@ def _current(options, category):
 def acp(command, env, session_meta):
     """The model option of a new session; every model offers the session's thought_level values."""
     async def listed():
-        with tempfile.TemporaryDirectory(prefix="efacp-models-") as cwd:
+        with tempfile.TemporaryDirectory(prefix="efacp-models-", ignore_cleanup_errors=True) as cwd:
             agent = AcpAgent(command, env, cwd, _no_requests, lambda *_: None, lambda _code: None)
             try:
                 await agent.start()
