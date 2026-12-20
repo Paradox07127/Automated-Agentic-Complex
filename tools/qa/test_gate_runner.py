@@ -297,7 +297,7 @@ class StubTree(unittest.TestCase):
 
 
 class CheckoutLock(unittest.TestCase):
-    """gate.py in a worktree takes one of the two gate slots of tools/platform/fifo_lock.py in the main checkout."""
+    """gate.py in a worktree is admitted to the `gate` lock of tools/platform/fifo_lock.py in the main checkout by load."""
     SUITES = {'schema': 'endfield-gate-suites/v1', 'full_on': [], 'no_suite': [],
               'suites': {'hold': dict(run=['bash', '-c', 'echo run >> "$1/runs"; until [ -f "$1/release" ]; do sleep 0.05; done',
                                            '_', '{repo}/../../..'],
@@ -325,13 +325,11 @@ class CheckoutLock(unittest.TestCase):
         self.queue = self.root / '.local/cache/gate.queue'
         self.runs = self.root / 'runs'
 
-    def start(self, profile='dev', logs=None, tree='x', first=False):
+    def start(self, profile='dev', logs=None, tree='x', load_max='1000'):
         # A command fifo_lock.py run starts has LOCK_HELD_<name>; these runs must queue. Under the gate runner or land
-        # they inherit AAC_LOCK_FIRST; a session's run has none.
+        # they inherit AAC_LOCK_FIRST; a session's run has none. load_max '0' admits the run only while nothing holds.
         env = {k: v for k, v in os.environ.items() if not k.startswith('LOCK_HELD_') and k != 'AAC_LOCK_FIRST'}
-        if first:
-            env['AAC_LOCK_FIRST'] = 'gate'
-        env.update(AGENTD_PYTHON=sys.executable)
+        env.update(AGENTD_PYTHON=sys.executable, AAC_LOCK_LOAD_MAX=load_max, AAC_LOCK_ADMIT_S='0')
         worktree = self.root / '.claude/worktrees' / tree
         run = subprocess.Popen([sys.executable, '-I', str(worktree / 'tools/qa/gate.py'), '--checkout',
                                 str(worktree), '--profile', profile, *(['--logs', str(logs)] if logs else [])],
@@ -363,13 +361,13 @@ class CheckoutLock(unittest.TestCase):
         self.start()
         self.until(lambda: self.count() == 1)
 
-    def test_two_runs_hold_the_gate_at_once_and_a_third_queues_with_one_line(self):
+    def test_two_runs_hold_the_gate_at_once_and_a_third_over_the_load_queues_with_one_line(self):
         first = self.start()
         self.until(lambda: self.count() == 1)
-        second = self.start(tree='y', first=True)
+        second = self.start(tree='y')
         self.until(lambda: self.count() == 2)
         logs = Path(self.tmp.name, 'third')
-        third = self.start(logs=logs, tree='z')
+        third = self.start(logs=logs, tree='z', load_max='0')
         self.assertTrue(select.select([third.stdout], [], [], 60)[0])
         self.assertEqual(third.stdout.readline(),
                          'GATE QUEUE: waiting for gate dev .claude/worktrees/x, gate dev .claude/worktrees/y\n')
@@ -389,9 +387,9 @@ class CheckoutLock(unittest.TestCase):
         self.assertEqual([p.name for p in self.queue.iterdir()], ['.lock'])
 
     def test_a_win_profile_run_takes_no_gate_slot(self):
-        runs = [self.start(), self.start(tree='y', first=True)]
+        runs = [self.start(), self.start(tree='y')]
         self.until(lambda: self.count() == 2)
-        out = self.start('win-ci', tree='z').communicate(timeout=120)[0]
+        out = self.start('win-ci', tree='z', load_max='0').communicate(timeout=120)[0]
         self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
         self.assertNotIn('GATE QUEUE', out)
         (self.root / 'release').touch()
@@ -399,7 +397,7 @@ class CheckoutLock(unittest.TestCase):
             out = run.communicate(timeout=120)[0]
             self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)
 
-    def test_a_second_run_of_one_checkout_waits_for_the_first_with_a_gate_slot_free(self):
+    def test_a_second_run_of_one_checkout_waits_for_the_first_though_the_load_admits_it(self):
         first = self.start()
         self.until(lambda: self.count() == 1)
         second = self.start()
@@ -415,7 +413,7 @@ class CheckoutLock(unittest.TestCase):
         self.assertEqual(self.count(), 2)
 
     def test_suites_under_private_of_two_runs_do_not_overlap(self):
-        runs = [self.start('build'), self.start('build', tree='y', first=True)]
+        runs = [self.start('build'), self.start('build', tree='y')]
         for run in runs:
             out = run.communicate(timeout=120)[0]
             self.assertEqual(out.splitlines()[-1], 'GATE PASS', out)

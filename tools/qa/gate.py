@@ -28,9 +28,8 @@ result of it (HOST_RUNNER test does, see cache_keys' host).
 A suite that runs longer than SUITE_TIMEOUT seconds (each module of a suite with modules) is killed with its process
 group and fails. A suite with modules starts them longest first by the seconds of its last run (see module_seconds).
 SIGTERM kills the process groups of the suites running and exits 143.
-Outside Windows a run holds one of the two `gate` slots of tools/platform/fifo_lock.py in the main checkout (a session's
-run only the one FIRST_SLOTS leaves it; a win-*
-profile one of the two `win-gate` slots: its suites run on the Windows host), and a suite
+Outside Windows a run holds the `gate` lock of tools/platform/fifo_lock.py in the main checkout, which admits runs by
+the machine's load (a win-* profile one of the two `win-gate` slots: its suites run on the Windows host), and a suite
 whose cwd is in the directory of private/suites.json (one directory for every worktree) or that needs a window or the gpu runs in its one-slot
 `private-build` lock. Locks are taken in the order gate, gpu, private-build: a suite holding private-build takes no gpu lock.
 """
@@ -756,7 +755,7 @@ def module_seconds(repo, sid):
 
 @contextlib.contextmanager
 def checkout_lock(repo, profile):
-    """Holds repo's own one-slot lock, then one of the gate slots of fifo_lock in repo's main checkout, and prints
+    """Holds repo's own one-slot lock, then the gate (or a win-gate slot) of fifo_lock in repo's main checkout, and prints
     GATE QUEUE once when it has to wait. Yields the seconds it queued."""
     if os.name == 'nt':
         # fifo_lock.alive's os.kill(pid, 0) would terminate the holder there.

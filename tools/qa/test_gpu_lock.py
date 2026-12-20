@@ -104,7 +104,8 @@ class FifoLock(unittest.TestCase):
         folder.mkdir(exist_ok=True)
         stamp = 1_000_000 + 10 * len([p for p in folder.iterdir() if fifo_lock.TICKET.fullmatch(p.name)])
         path = folder / f'{stamp:020d}-{os.getpid()}'
-        ticket = dict(pid=os.getpid(), label=label, since='2026-12-07T00:00:00Z', first=False, exclusive=False)
+        ticket = dict(pid=os.getpid(), label=label, since='2026-12-07T00:00:00Z', first=False, exclusive=False,
+                      by_load=name in fifo_lock.BY_LOAD)
         path.write_text(json.dumps(dict(ticket, **fields)), encoding='utf-8')
         return path
 
@@ -133,34 +134,33 @@ class FifoLock(unittest.TestCase):
         self.assertEqual(self.order(), ['holder', 'w1', 'w2', 'w3'])
         self.assertEqual(self.labels(), [])
 
-    def test_the_gate_lock_has_two_holders_and_a_third_waits(self):
-        runs = [self.start('gate', 'g0', *self.blocker('g0')),
-                self.start('gate', 'g1', *self.blocker('g1'), env=dict(self.env, AAC_LOCK_FIRST='gate'))]
+    def test_the_win_gate_lock_has_two_holders_and_a_third_waits(self):
+        runs = [self.start('win-gate', f'g{n}', *self.blocker(f'g{n}')) for n in range(2)]
         until(lambda: sorted(self.order()) == ['g0', 'g1'])
-        runs.append(self.start('gate', 'g2', *self.blocker('g2')))
-        until(lambda: len(self.labels('gate')) == 3)
-        self.assertEqual(sorted(h['label'] for h in fifo_lock.holders('gate', self.dir)), ['g0', 'g1'])
-        self.assertEqual(self.labels('gate')[2], ('g2', False))
+        runs.append(self.start('win-gate', 'g2', *self.blocker('g2')))
+        until(lambda: len(self.labels('win-gate')) == 3)
+        self.assertEqual(sorted(h['label'] for h in fifo_lock.holders('win-gate', self.dir)), ['g0', 'g1'])
+        self.assertEqual(self.labels('win-gate')[2], ('g2', False))
         self.assertEqual(sorted(self.order()), ['g0', 'g1'])
         (self.dir / 'release').touch()
         for proc in runs:
             self.assertEqual(proc.wait(60), 0)
         self.assertEqual(self.order()[2], 'g2')
 
-    def test_a_waiting_first_ticket_takes_the_next_free_gate_slot_ahead_of_earlier_waiters(self):
+    def test_a_waiting_first_ticket_takes_the_next_free_win_gate_slot_ahead_of_earlier_waiters(self):
         hold = lambda mark: ['bash', '-c', f'echo {mark} >> "$0/order"; until [ -f "$0/release-{mark}" ]; do sleep 0.05; done',
                              self.tmp.name]
-        runs = [self.start('gate', 'g0', *hold('g0')), self.start('gate', 'g1', *hold('g1'), env=dict(self.env, AAC_LOCK_FIRST='gate'))]
+        runs = [self.start('win-gate', f'g{n}', *hold(f'g{n}')) for n in range(2)]
         until(lambda: sorted(self.order()) == ['g0', 'g1'])
-        runs.append(self.start('gate', 's1', *hold('s1')))
-        until(lambda: len(self.labels('gate')) == 3)
-        first = dict(self.env, AAC_LOCK_FIRST='gate')
+        runs.append(self.start('win-gate', 's1', *hold('s1')))
+        until(lambda: len(self.labels('win-gate')) == 3)
+        first = dict(self.env, AAC_LOCK_FIRST='win-gate')
         for n, label in enumerate(['r1', 'r2'], 4):
-            runs.append(self.start('gate', label, *hold(label), env=first))
-            until(lambda: len(self.labels('gate')) == n)
-        runs.append(self.start('gate', 's2', *hold('s2')))
-        until(lambda: len(self.labels('gate')) == 6)
-        labels = self.labels('gate')
+            runs.append(self.start('win-gate', label, *hold(label), env=first))
+            until(lambda: len(self.labels('win-gate')) == n)
+        runs.append(self.start('win-gate', 's2', *hold('s2')))
+        until(lambda: len(self.labels('win-gate')) == 6)
+        labels = self.labels('win-gate')
         self.assertEqual(sorted(labels[:2]), [('g0', True), ('g1', True)])
         self.assertEqual(labels[2:], [('r1', False), ('r2', False), ('s1', False), ('s2', False)])
         done = subprocess.run([sys.executable, '-I', str(FIFO), 'status'], env=self.env, capture_output=True, text=True,
@@ -168,8 +168,7 @@ class FifoLock(unittest.TestCase):
         self.assertRegex(done.stdout, r'  waits at 3: r1 since \S+ \(pid \d+, first\)')
         self.assertRegex(done.stdout, r'  waits at 5: s1 since \S+ \(pid \d+\)\n')
         # Each release frees one slot: the next ticket in line starts.
-        # s2 waits for s1, not for r2: a session gate holds only the slot first tickets leave to them.
-        for mark, started in [('g0', 3), ('r1', 4), ('g1', 5), ('r2', 5), ('s1', 6), ('s2', 6)]:
+        for mark, started in [('g0', 3), ('r1', 4), ('g1', 5), ('r2', 6), ('s1', 6), ('s2', 6)]:
             (self.dir / f'release-{mark}').touch()
             until(lambda: len(self.order()) == started)
         for proc in runs:
@@ -178,88 +177,156 @@ class FifoLock(unittest.TestCase):
         self.assertEqual(sorted(self.order()[:2]), ['g0', 'g1'])
         self.assertEqual(self.order()[2:], ['r1', 'r2', 's1', 's2'])
 
-    def test_session_tickets_hold_one_gate_slot_and_leave_the_other_to_first_tickets(self):
-        self.ticket('s0')
-        self.ticket('s1')
-        self.assertEqual(self.labels('gate'), [('s0', True), ('s1', False)])
-        with mock.patch.dict(os.environ, {fifo_lock.FIRST_ENV: 'gate'}):
-            fifo_lock.enter(self.dir / 'gate.queue', 'r1', False)
-            fifo_lock.enter(self.dir / 'gate.queue', 'r2', False)
-        self.assertEqual(self.labels('gate'), [('s0', True), ('r1', True), ('r2', False), ('s1', False)])
-
-    def test_first_tickets_may_hold_both_gate_slots(self):
-        self.ticket('r1', first=True)
-        self.ticket('r2', first=True)
-        self.ticket('s0')
-        self.assertEqual(self.labels('gate'), [('r1', True), ('r2', True), ('s0', False)])
-
-    def test_an_exclusive_ticket_waits_while_two_tickets_hold_the_gate_slots(self):
-        self.ticket('g0')
-        self.ticket('g1', first=True)
-        self.ticket('install', exclusive=True)
-        self.assertEqual(self.labels('gate'), [('g0', True), ('g1', True), ('install', False)])
+    def test_an_exclusive_ticket_waits_while_two_tickets_hold_the_win_gate_slots(self):
+        self.ticket('g0', 'win-gate')
+        self.ticket('g1', 'win-gate')
+        self.ticket('install', 'win-gate', exclusive=True)
+        self.assertEqual(self.labels('win-gate'), [('g0', True), ('g1', True), ('install', False)])
 
     def test_an_exclusive_ticket_holds_alone_once_the_tickets_ahead_left(self):
-        g0 = self.ticket('g0')
-        self.ticket('install', exclusive=True)
-        self.ticket('g1')
-        self.assertEqual(self.labels('gate'), [('g0', True), ('install', False), ('g1', False)])
+        g0 = self.ticket('g0', 'win-gate')
+        self.ticket('install', 'win-gate', exclusive=True)
+        self.ticket('g1', 'win-gate')
+        self.assertEqual(self.labels('win-gate'), [('g0', True), ('install', False), ('g1', False)])
         g0.unlink()
-        self.assertEqual(self.labels('gate'), [('install', True), ('g1', False)])
+        self.assertEqual(self.labels('win-gate'), [('install', True), ('g1', False)])
 
     def test_the_tickets_behind_an_exclusive_ticket_hold_once_it_left(self):
-        install = self.ticket('install', exclusive=True)
-        self.ticket('g0')
-        self.ticket('g1', first=True)
-        self.ticket('g2')
-        self.assertEqual(self.labels('gate'), [('install', True), ('g0', False), ('g1', False), ('g2', False)])
+        install = self.ticket('install', 'win-gate', exclusive=True)
+        self.ticket('g0', 'win-gate')
+        self.ticket('g1', 'win-gate')
+        self.ticket('g2', 'win-gate')
+        self.assertEqual(self.labels('win-gate'), [('install', True), ('g0', False), ('g1', False), ('g2', False)])
         install.unlink()
-        self.assertEqual(self.labels('gate'), [('g0', True), ('g1', True), ('g2', False)])
+        self.assertEqual(self.labels('win-gate'), [('g0', True), ('g1', True), ('g2', False)])
 
     def test_a_first_ticket_queues_behind_a_waiting_exclusive_ticket(self):
-        self.ticket('g0')
-        self.ticket('g1', first=True)
-        self.ticket('install', exclusive=True)
-        self.ticket('s1')
-        with mock.patch.dict(os.environ, {fifo_lock.FIRST_ENV: 'gate'}):
-            fifo_lock.enter(self.dir / 'gate.queue', 'r1', False)
-        self.assertEqual(self.labels('gate'), [('g0', True), ('g1', True), ('install', False), ('r1', False),
-                                               ('s1', False)])
+        self.ticket('g0', 'win-gate')
+        self.ticket('g1', 'win-gate')
+        self.ticket('install', 'win-gate', exclusive=True)
+        self.ticket('s1', 'win-gate')
+        with mock.patch.dict(os.environ, {fifo_lock.FIRST_ENV: 'win-gate'}):
+            fifo_lock.enter(self.dir / 'win-gate.queue', 'r1', False)
+        self.assertEqual(self.labels('win-gate'), [('g0', True), ('g1', True), ('install', False), ('r1', False),
+                                                   ('s1', False)])
 
     def test_a_first_ticket_goes_ahead_of_an_exclusive_ticket_that_still_waits_behind_other_waiters(self):
-        self.ticket('g0')
-        self.ticket('g1', first=True)
-        self.ticket('s0')
-        self.ticket('install', exclusive=True)
-        self.ticket('s1')
-        with mock.patch.dict(os.environ, {fifo_lock.FIRST_ENV: 'gate'}):
-            fifo_lock.enter(self.dir / 'gate.queue', 'r1', False)
-        self.assertEqual(self.labels('gate'), [('g0', True), ('g1', True), ('r1', False), ('s0', False),
-                                               ('install', False), ('s1', False)])
+        self.ticket('g0', 'win-gate')
+        self.ticket('g1', 'win-gate')
+        self.ticket('s0', 'win-gate')
+        self.ticket('install', 'win-gate', exclusive=True)
+        self.ticket('s1', 'win-gate')
+        with mock.patch.dict(os.environ, {fifo_lock.FIRST_ENV: 'win-gate'}):
+            fifo_lock.enter(self.dir / 'win-gate.queue', 'r1', False)
+        self.assertEqual(self.labels('win-gate'), [('g0', True), ('g1', True), ('r1', False), ('s0', False),
+                                                   ('install', False), ('s1', False)])
 
     def test_an_exclusive_run_waits_for_the_holders_runs_alone_and_then_lets_the_later_runs_in(self):
         hold = lambda mark: ['bash', '-c', f'echo {mark} >> "$0/order"; until [ -f "$0/release-{mark}" ]; do sleep 0.05; done',
                              self.tmp.name]
-        runs = [self.start('gate', 'g0', *hold('g0')), self.start('gate', 'g1', *hold('g1'), env=dict(self.env, AAC_LOCK_FIRST='gate'))]
+        runs = [self.start('win-gate', f'g{n}', *hold(f'g{n}')) for n in range(2)]
         until(lambda: sorted(self.order()) == ['g0', 'g1'])
-        runs.append(self.start('--exclusive', 'gate', 'install', 'bash', '-c', 'echo install >> "$0/order"',
+        runs.append(self.start('--exclusive', 'win-gate', 'install', 'bash', '-c', 'echo install >> "$0/order"',
                                self.tmp.name))
-        until(lambda: len(self.labels('gate')) == 3)
-        runs.append(self.start('gate', 'g2', *hold('g2')))
-        until(lambda: len(self.labels('gate')) == 4)
-        self.assertEqual(self.labels('gate')[2:], [('install', False), ('g2', False)])
+        until(lambda: len(self.labels('win-gate')) == 3)
+        runs.append(self.start('win-gate', 'g2', *hold('g2')))
+        until(lambda: len(self.labels('win-gate')) == 4)
+        self.assertEqual(self.labels('win-gate')[2:], [('install', False), ('g2', False)])
         done = subprocess.run([sys.executable, '-I', str(FIFO), 'status'], env=self.env, capture_output=True, text=True,
                               timeout=30)
         self.assertRegex(done.stdout, r'  waits at 3: install since \S+ \(pid \d+, exclusive\)')
         (self.dir / 'release-g0').touch()
-        until(lambda: len(self.labels('gate')) == 3)
-        self.assertEqual(self.labels('gate'), [('g1', True), ('install', False), ('g2', False)])
+        until(lambda: len(self.labels('win-gate')) == 3)
+        self.assertEqual(self.labels('win-gate'), [('g1', True), ('install', False), ('g2', False)])
         (self.dir / 'release-g1').touch()
         until(lambda: len(self.order()) == 4)
         self.assertEqual(self.order()[2:], ['install', 'g2'])
         (self.dir / 'release-g2').touch()
         for proc in runs:
             self.assertEqual(proc.wait(60), 0)
+
+    def held(self, path, age=60):
+        """Marks the ticket at path admitted age seconds ago, as wait() does for a lock in BY_LOAD."""
+        marker = path.with_name(path.name + '.held')
+        marker.touch()
+        os.utime(marker, (time.time() - age,) * 2)
+        return marker
+
+    def admits(self, path, load):
+        """Whether one poll of wait() admits the gate ticket at path under that 1-min load, with LOAD_MAX 4."""
+        with mock.patch.object(fifo_lock.os, 'getloadavg', return_value=(load, load, load)), \
+                mock.patch.dict(os.environ, {'AAC_LOCK_LOAD_MAX': '4', 'AAC_LOCK_ADMIT_S': '30'}):
+            return fifo_lock.wait('gate', self.dir, path, path.name, None, stop=lambda: True) is not None
+
+    def test_the_head_gate_waiter_is_admitted_while_the_load_is_below_load_max(self):
+        self.held(self.ticket('g0'))
+        g1 = self.ticket('g1')
+        self.assertTrue(self.admits(g1, 3.9))
+        self.assertTrue(g1.with_name(g1.name + '.held').exists())
+        self.assertEqual(self.labels('gate'), [('g0', True), ('g1', True)])
+
+    def test_the_head_gate_waiter_waits_while_the_load_is_at_or_above_load_max(self):
+        self.held(self.ticket('g0'))
+        g1 = self.ticket('g1')
+        self.assertFalse(self.admits(g1, 4.0))
+        self.assertFalse(self.admits(g1, 9.0))
+        self.assertFalse(g1.with_name(g1.name + '.held').exists())
+        self.assertEqual(self.labels('gate'), [('g0', True), ('g1', False)])
+
+    def test_a_gate_waiter_is_admitted_whatever_the_load_while_nothing_holds(self):
+        g0 = self.ticket('g0')
+        self.assertTrue(self.admits(g0, 100.0))
+        self.assertEqual(self.labels('gate'), [('g0', True)])
+
+    def test_a_second_gate_admission_waits_admit_s_after_the_newest(self):
+        self.held(self.ticket('g0'), age=120)
+        g1 = self.held(self.ticket('g1'), age=1)
+        g2 = self.ticket('g2')
+        self.assertFalse(self.admits(g2, 0.0))
+        os.utime(g1, (time.time() - 31,) * 2)
+        self.assertTrue(self.admits(g2, 0.0))
+
+    def test_a_gate_waiter_behind_the_head_waiter_is_not_admitted(self):
+        self.held(self.ticket('g0'))
+        self.ticket('g1')
+        g2 = self.ticket('g2')
+        self.assertFalse(self.admits(g2, 0.0))
+        self.assertEqual(self.labels('gate'), [('g0', True), ('g1', False), ('g2', False)])
+
+    def test_an_exclusive_gate_ticket_is_admitted_alone(self):
+        g0 = self.ticket('g0')
+        g0_held = self.held(g0)
+        install = self.ticket('install', exclusive=True)
+        g1 = self.ticket('g1')
+        self.assertFalse(self.admits(install, 0.0))
+        g0.unlink()
+        g0_held.unlink()
+        self.assertTrue(self.admits(install, 100.0))
+        os.utime(install.with_name(install.name + '.held'), (time.time() - 60,) * 2)
+        self.assertFalse(self.admits(g1, 0.0))
+        self.assertEqual(self.labels('gate'), [('install', True), ('g1', False)])
+
+    def test_a_gate_ticket_of_an_older_fifo_lock_keeps_no_waiter_waiting(self):
+        self.ticket('old', by_load=False).write_text(json.dumps(dict(pid=os.getpid(), label='old', since='x')),
+                                                     encoding='utf-8')
+        g1 = self.ticket('g1')
+        self.assertEqual(self.labels('gate'), [('old', True), ('g1', False)])
+        self.assertTrue(self.admits(g1, 0.0))
+
+    def test_a_dead_gate_holder_s_marker_is_removed_with_its_ticket(self):
+        ticket = self.foreign_ticket('gone', flock=True)
+        marker = self.held(ticket)
+        self.assertEqual(self.labels('gate'), [])
+        self.assertFalse(ticket.exists())
+        self.assertFalse(marker.exists())
+
+    def test_a_gate_ticket_leaves_with_its_marker(self):
+        with mock.patch.dict(os.environ, {'AAC_LOCK_LOAD_MAX': '4', 'AAC_LOCK_ADMIT_S': '30'}):
+            # Under the gate this process is a holder's command, which held() lets through without a ticket.
+            os.environ.pop('LOCK_HELD_gate', None)
+            with fifo_lock.held('gate', 'g0', self.dir):
+                self.assertEqual(len(list((self.dir / 'gate.queue').glob('*.held'))), 1)
+        self.assertEqual([p.name for p in (self.dir / 'gate.queue').iterdir()], ['.lock'])
 
     def test_exclusive_and_yield_together_are_a_usage_error(self):
         done = subprocess.run([sys.executable, '-I', str(FIFO), 'run', '--exclusive', '--yield', 'gate', 'x', 'true'],
@@ -278,9 +345,9 @@ class FifoLock(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertFalse(ticket.exists())
 
-    def foreign_ticket(self, label, **fields):
-        """A gate ticket named by a live process that holds no lock on it."""
-        folder = self.dir / 'gate.queue'
+    def foreign_ticket(self, label, name='gate', **fields):
+        """A ticket of name's lock named by a live process that holds no lock on it."""
+        folder = self.dir / f'{name}.queue'
         folder.mkdir(exist_ok=True)
         path = folder / f'{time.time_ns():020d}-{os.getppid()}'
         path.write_text(json.dumps(dict(pid=os.getppid(), label=label, since='2026-12-07T00:00:00Z', **fields)), encoding='utf-8')
@@ -292,8 +359,8 @@ class FifoLock(unittest.TestCase):
         self.assertFalse(ticket.exists())
 
     def test_a_ticket_without_flock_of_a_live_pid_stays(self):
-        ticket = self.foreign_ticket('older')
-        self.assertEqual(self.labels('gate'), [('older', True)])
+        ticket = self.foreign_ticket('older', 'win-gate')
+        self.assertEqual(self.labels('win-gate'), [('older', True)])
         self.assertTrue(ticket.exists())
 
     def test_a_running_holder_s_flock_ticket_stays(self):
@@ -306,30 +373,30 @@ class FifoLock(unittest.TestCase):
         self.assertEqual(holder.wait(60), 0)
         self.assertEqual(self.labels('gate'), [])
 
-    def test_a_yielding_gate_holder_yields_to_a_waiter_but_not_to_a_holder_of_the_other_slot(self):
+    def test_a_yielding_win_gate_holder_yields_to_a_waiter_but_not_to_a_holder_of_the_other_slot(self):
         command = ['bash', '-c', 'echo y >> "$0/order"; [ "$(grep -c y "$0/order")" -ge 2 ] && exit 0; '
                                  'while :; do sleep 0.05; done', self.tmp.name]
         hold = lambda mark: ['bash', '-c', f'echo {mark} >> "$0/order"; until [ -f "$0/release-{mark}" ]; do sleep 0.05; done',
                              self.tmp.name]
         err = self.dir / 'yield.err'
-        yielder = self.start('--yield', 'gate', 'gate mac gm', *command, out=err)
+        yielder = self.start('--yield', 'win-gate', 'gate mac gm', *command, out=err)
         until(lambda: self.order() == ['y'])
-        g1 = self.start('gate', 'g1', *hold('g1'), env=dict(self.env, AAC_LOCK_FIRST='gate'))
+        g1 = self.start('win-gate', 'g1', *hold('g1'))
         until(lambda: self.order() == ['y', 'g1'])
         time.sleep(3 * fifo_lock.POLL_S)
         self.assertNotIn('yields', err.read_text(encoding='utf-8'))
-        self.assertEqual(self.labels('gate'), [('gate mac gm', True), ('g1', True)])
-        g2 = self.start('gate', 'g2', *hold('g2'))
-        until(lambda: 'lock gate: gate mac gm yields to g2' in err.read_text(encoding='utf-8'))
+        self.assertEqual(self.labels('win-gate'), [('gate mac gm', True), ('g1', True)])
+        g2 = self.start('win-gate', 'g2', *hold('g2'))
+        until(lambda: 'lock win-gate: gate mac gm yields to g2' in err.read_text(encoding='utf-8'))
         until(lambda: self.order() == ['y', 'g1', 'g2'])
-        until(lambda: self.labels('gate') == [('g1', True), ('g2', True), ('gate mac gm', False)])
-        (self.dir / 'release-g2').touch()
+        until(lambda: self.labels('win-gate') == [('g1', True), ('g2', True), ('gate mac gm', False)])
+        (self.dir / 'release-g1').touch()
         self.assertEqual(yielder.wait(60), 0)
         self.assertEqual(self.order(), ['y', 'g1', 'g2', 'y'])
-        self.assertIn('lock gate: gate mac gm resumes', err.read_text(encoding='utf-8'))
-        (self.dir / 'release-g1').touch()
+        self.assertIn('lock win-gate: gate mac gm resumes', err.read_text(encoding='utf-8'))
+        (self.dir / 'release-g2').touch()
         self.assertEqual((g1.wait(60), g2.wait(60)), (0, 0))
-        self.assertEqual(self.labels('gate'), [])
+        self.assertEqual(self.labels('win-gate'), [])
 
     def test_a_holder_of_the_lock_runs_without_queueing(self):
         self.start('gpu', 'holder', *self.blocker('holder'))

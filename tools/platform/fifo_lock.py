@@ -3,9 +3,12 @@
 
 Usage: fifo_lock.py run [--yield | --exclusive] <name> <label> <command...>
        fifo_lock.py status
-A lock is <lock dir>/<name>.queue/ with one ticket file per participant, named by its arrival time and pid; up to
-SLOTS[name] (default 1) live tickets hold the lock in arrival order, at most SLOTS - FIRST_SLOTS[name] of them not
-"first" (below). The lock dir is $AAC_LOCK_DIR, else <main checkout>/.local/cache.
+A lock is <lock dir>/<name>.queue/ with one ticket file per participant, named by its arrival time and pid; the first
+SLOTS[name] (default 1) live tickets hold the lock. The lock dir is $AAC_LOCK_DIR, else <main checkout>/.local/cache.
+A lock in BY_LOAD (`gate`) has no slot count: a ticket holds it from the moment it is admitted, marked by the file
+<ticket>.held. The first waiting ticket is admitted when nothing holds, or, unless it or a holder is exclusive, when the
+1-min load average is under LOAD_MAX ($AAC_LOCK_LOAD_MAX, default the CPU count) and the newest admission is ADMIT_S
+($AAC_LOCK_ADMIT_S, default 30) seconds old, so that the load average has seen it.
 A ticket's process holds a flock on the ticket file while it waits and holds: a ticket nobody locks is dead, whatever
 its pid. A ticket without "flock" in its JSON (written by an older fifo_lock.py) lives as long as its pid does.
 run holds the lock while <command> runs with LOCK_HELD_<name>=1 and exits with its code; with that variable already 1 it
@@ -28,9 +31,10 @@ import subprocess
 import sys
 import time
 
-SLOTS = {'gate': 2, 'win-gate': 2}
-# Of a lock's SLOTS, those only a first ticket holds: queued session gates never keep the gate runner and land waiting.
-FIRST_SLOTS = {'gate': 1}
+SLOTS = {'win-gate': 2}
+BY_LOAD = {'gate'}
+LOAD_MAX = os.cpu_count()
+ADMIT_S = 30
 POLL_S = 1
 STOP_S = 30
 TICKET = re.compile(r'\d{20}-\d+')
@@ -80,8 +84,14 @@ def locked(path):
     return False
 
 
+def marker(path):
+    """The file whose existence marks the ticket at path of a BY_LOAD lock admitted; its mtime is the admission's."""
+    return path.with_name(path.name + '.held')
+
+
 def queue(name, directory=None):
-    """The live tickets in arrival order, each with its file name (ticket), position (from 1) and holding."""
+    """The live tickets in arrival order, each with its file name (ticket), position (from 1) and holding; a BY_LOAD
+    lock's holders also with admitted (the time of their admission)."""
     folder = lock_dir(directory) / f'{name}.queue'
     found = []
     for path in sorted(folder.iterdir()) if folder.is_dir() else []:
@@ -96,18 +106,40 @@ def queue(name, directory=None):
             continue
         if not live:
             path.unlink(missing_ok=True)
+            marker(path).unlink(missing_ok=True)
             continue
         found.append(dict(ticket, ticket=path.name))
-    slots, held, shared, behind_exclusive = SLOTS.get(name, 1), 0, 0, False
+    behind_exclusive = False
     for position, ticket in enumerate(found, 1):
-        exclusive, first = ticket.get('exclusive', False), ticket.get('first', False)
-        free = position == 1 if exclusive else held < slots and (first or shared < slots - FIRST_SLOTS.get(name, 0))
-        holding = free and not behind_exclusive
-        ticket.update(position=position, holding=holding)
-        held += holding
-        shared += holding and not first
+        if name in BY_LOAD:
+            if not ticket.get('by_load'):
+                # An older fifo_lock.py's ticket holds by its own slot count and writes no marker: none waits for it.
+                ticket.update(position=position, holding=True, admitted=0)
+                continue
+            try:
+                ticket.update(position=position, holding=True,
+                              admitted=marker(folder / ticket['ticket']).stat().st_mtime)
+            except FileNotFoundError:
+                ticket.update(position=position, holding=False)
+            continue
+        exclusive = ticket.get('exclusive', False)
+        free = position == 1 if exclusive else position <= SLOTS.get(name, 1)
+        ticket.update(position=position, holding=free and not behind_exclusive)
         behind_exclusive = behind_exclusive or exclusive
     return found
+
+
+def admits(tickets, mine):
+    """Whether the waiting ticket mine of a BY_LOAD lock may be admitted now."""
+    holding = [t for t in tickets if t['holding']]
+    if next(t for t in tickets if not t['holding']) is not mine or any(t.get('exclusive') for t in holding):
+        return False
+    if not holding:
+        return True
+    load_max = float(os.environ.get('AAC_LOCK_LOAD_MAX', LOAD_MAX))
+    admit_s = float(os.environ.get('AAC_LOCK_ADMIT_S', ADMIT_S))
+    return (not mine.get('exclusive') and os.getloadavg()[0] < load_max
+            and time.time() - max(t['admitted'] for t in holding) >= admit_s)
 
 
 def holders(name, directory=None):
@@ -152,7 +184,7 @@ def enter(folder, label, yields, exclusive=False):
         # Taken before the ticket has its name, so that no reader finds it unlocked; the rename keeps the inode.
         fcntl.flock(ticket, fcntl.LOCK_EX)
         ticket.write(json.dumps({'pid': os.getpid(), 'label': label, 'since': utc(), 'yield': yields,
-                                 'first': first, 'exclusive': exclusive, 'flock': True}))
+                                 'first': first, 'exclusive': exclusive, 'flock': True, 'by_load': name in BY_LOAD}))
         ticket.flush()
         os.replace(partial, path)
         OWN[path] = ticket
@@ -160,7 +192,8 @@ def enter(folder, label, yields, exclusive=False):
 
 
 def leave(path):
-    """Removes this process's ticket at path, then lets its flock go."""
+    """Removes this process's ticket at path and its marker, then lets its flock go."""
+    marker(path).unlink(missing_ok=True)
     path.unlink(missing_ok=True)
     ticket = OWN.pop(path, None)
     if ticket is not None:
@@ -179,10 +212,15 @@ def wait(name, directory, path, label, on_wait, stop=None):
     while True:
         tickets = queue(name, directory)
         mine = next(t for t in tickets if t['ticket'] == path.name)
-        if mine['holding']:
+        if mine['holding'] or name in BY_LOAD and admits(tickets, mine):
             # Settled under the lock a first ticket enters by, so that none goes ahead of a ticket that holds.
             with entering(path.parent):
-                if next(t for t in queue(name, directory) if t['ticket'] == path.name)['holding']:
+                tickets = queue(name, directory)
+                mine = next(t for t in tickets if t['ticket'] == path.name)
+                if name in BY_LOAD and not mine['holding'] and admits(tickets, mine):
+                    marker(path).touch()
+                    return time.monotonic() - start
+                if mine['holding']:
                     return time.monotonic() - start
             continue
         if on_wait and mine['position'] != told:

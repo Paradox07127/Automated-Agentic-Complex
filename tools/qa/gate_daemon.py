@@ -30,9 +30,8 @@ serve   runs three tiers on three threads; each wakes every POLL_S s, and at onc
         sync leaves the green for a poll WIN_RETRY_S later.
         gr changes only under the one-slot `runner` lock of tools/platform/fifo_lock.py, gm only under `runner-mac`, gw
         only under `runner-win`;
-        a commit-tier gate.py run queues for a `gate` slot as a first ticket, ahead of the session runs waiting and
-        in the slot only first tickets hold; a mac run queues for the slot sessions share, behind them, and runs to its
-        end. Receipts go to the main
+        a commit-tier gate.py run queues for the `gate` lock, which admits runs by the machine's load, as a first ticket,
+        ahead of the session runs waiting; a mac run queues behind them and runs to its end. Receipts go to the main
         checkout's .local/gate-receipts. When gr's gate_daemon.py changes, serve starts no mac or win run, lets a running
         one finish (a restart-wait event names it), then runs the new one.
 pack    builds the gated release of main, as main is when pack starts, in <root>/.claude/worktrees/pk; release.py builds
@@ -355,7 +354,7 @@ class Daemon:
                    '--checkout', str(checkout), '--logs', str(self.logs / logs_name), *extra]
         env = dict(os.environ, **{fifo_lock.FIRST_ENV: 'gate'})
         if profile == 'mac':
-            # In the slot sessions share: a mac run of up to 15 min in the first slot would hold up commit runs and land.
+            # No first ticket: a mac run of up to 15 min queues behind the waiting sessions, and commit runs and land pass it.
             del env[fifo_lock.FIRST_ENV]
         print(' '.join(command), flush=True)
         self.logs.mkdir(parents=True, exist_ok=True)
