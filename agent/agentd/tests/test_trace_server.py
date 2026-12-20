@@ -9,7 +9,9 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from daemon.main import build_capture  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
+from observation.facing_decisions import GLANCE_LEASE, FacingDecisions  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import HANG, deny_blacklist, until  # noqa: E402
 from models.usage import UsageMeter  # noqa: E402
@@ -196,7 +198,7 @@ class HarnessTurnTest(test_character_agent_integration.IntegrationFixture):
         generation = self.server.turn_generation
         trace = self.server._open_trace("turn-face", generation, "text", "测试右转")
         self.server.spatial.set_capabilities(self.server.character, {"face": None})
-        facing = self.controller._native("avatar_face", {"yaw_degrees": 25, "reason": "测试", "hold_seconds": 20},
+        facing = self.controller._native("avatar_face", {"yaw_degrees": 25, "reason": "测试", "hold_seconds": 8},
                                          run_id="turn-face", is_current=lambda: True)
         self.assertTrue(facing["accepted"], facing)
         body = {"behavior_id": facing["behavior_id"], "reason": None, "at_ms": 1, "turn_generation": generation}
@@ -214,6 +216,7 @@ class HarnessTurnTest(test_character_agent_integration.IntegrationFixture):
         next_face = self.controller._native("avatar_face", {"yaw_degrees": 25, "reason": "测试"},
                                             run_id="turn-face", is_current=lambda: True)
         self.assertTrue(next_face["accepted"], next_face)
+        self.assertEqual(self.server.spatial.active[next_face["behavior_id"]]["spec"]["lifetime"], 10)
         with self.server._write_lock:
             self.server.trace_generation += 1
             self.server.trace.clear()
@@ -221,6 +224,95 @@ class HarnessTurnTest(test_character_agent_integration.IntegrationFixture):
         self.assertEqual(self.request("POST", "/behavior/receipts", {**body, "phase": "running"}),
                          (200, {"applied": True, "why": None}))
         self.assertEqual(self.server.trace.turn(trace["trace_id"])["events"], [])
+
+
+def silent_reply(session, prompt, options):
+    yield {"type": "ready", "model": "gpt-test", "effort": "low", "tool_names": []}
+    yield {"type": "result", "success": False, "final_text": "", "session_id": "thread-1"}
+
+
+class ProactiveGlanceTest(test_character_agent_integration.IntegrationFixture):
+    """A proactive line looks at the focus window first, eyes, head and body, and turns back to the user at its first
+    word; its glance is in its trace."""
+
+    def setUp(self):
+        super().setUp()
+        self.controller.configure({"provider": "deepseek", "model": "deepseek-chat"})
+        self.server.trace = TraceStore(open_store(self.root / "trace.sqlite"), producer_epoch=self.server.registry.epoch)
+        self.script = codex_reply
+        spatial = self.server.spatial
+        self.server.facing_decisions = FacingDecisions()
+        self.server.share_page_text = True  # automatic facing follows the consent its behavior source needs
+        self.look_at(101)
+        spatial.set_capabilities(self.server.character, {"face": None})
+        box = {"x": 380, "y": 600, "w": 60, "h": 160}  # her middle at 410; window 101's at 500, 1.5 of her widths
+        spatial.window_scene.post(1, {"display_id": 1, "y_down": True, "play": False, "body": box, "visual": dict(box),
+                                      "her": "free", "attached_visible": None, "window_drag": False, "front": None,
+                                      "pointed": [], "windows": [{"window_id": 101, "generation": 1, "display_id": 1,
+                                                                  "order": 0, "edges": [],
+                                                                  "frame": {"x": 350, "y": 0, "w": 300, "h": 400}}]},
+                                  "shell")
+        spatial.body_state.update({"rev": 1, "at_ms": 1, "holder": None, "blocks": [],
+                                   "places": {"floor_seat": True, "window_tops": [], "edges": [],
+                                              "walk": {"left_pt": 0, "right_pt": 1000, "free_left": 100,
+                                                       "free_right": 100}}})
+        spatial.director.level = "idle"
+
+    def look_at(self, window_id):
+        """The focus window is window_id."""
+        self.server.capture = build_capture(self.server.feed, None, self.tmp.name, False)
+        self.server.capture.focus = lambda: {"window_id": window_id}
+
+    def proactive(self):
+        """Its line's glance events, and the behaviors and cancels it sent, once it ended."""
+        self.server.start_line(f"proactive-{len(self.sessions)}", "轻声问候", source="proactive")
+        trace_id = self.server._turn_trace["trace_id"]
+        until(self, lambda: not self.server._live_lines, timeout=HANG)
+        events = self.server.trace.turn(trace_id)["events"]
+        self.assertEqual(validate_stream(events), [])
+        sent = [m for m in self.server.registry.intents_since(0) if m.get("event") in ("behavior", "behavior_cancel")]
+        return [e for e in events if e["kind"] in ("glance", "model.first_token")], sent
+
+    def test_its_eyes_and_body_turn_to_the_window_and_back_to_the_user_at_its_first_word(self):
+        events, sent = self.proactive()
+        self.assertEqual([(e["kind"], e["attrs"].get("phase"), e["attrs"].get("reason")) for e in events],
+                         [("glance", "start", "proactive"), ("model.first_token", None, None),
+                          ("glance", "over", "first_token")])
+        self.assertEqual((events[0]["attrs"]["window_id"], events[0]["attrs"]["yaw"]), (101, 22.5))
+        observe, face, cancel, back = sent
+        self.assertEqual((observe["type"], observe["target"]["window_id"], face["type"], face["facing_yaw"]),
+                         ("observe", 101, "face", 22.5))
+        for behavior in (observe, face):
+            self.assertEqual(self.server.spatial.records[behavior["behavior_id"]]["spec"]["lifetime"], GLANCE_LEASE)
+        self.assertEqual((cancel["event"], cancel["behavior_id"], back["type"], back["facing_yaw"]),
+                         ("behavior_cancel", observe["behavior_id"], "face", 0))
+
+    def test_a_line_that_ends_without_a_word_ends_its_glance(self):
+        self.script = silent_reply
+        events, sent = self.proactive()
+        self.assertEqual([(e["attrs"]["phase"], e["attrs"]["reason"]) for e in events],
+                         [("start", "proactive"), ("over", "line_ended")])
+        self.assertEqual([m.get("type") or m["event"] for m in sent], ["observe", "face", "behavior_cancel", "face"])
+
+    def test_no_focus_window_one_off_the_scene_or_no_body_state_skips_it(self):
+        def no_capture():
+            self.server.capture = None
+
+        def off_scene():
+            self.look_at(202)
+
+        def no_body_state():
+            self.server.spatial.body_state.lost()
+
+        for arrange, reason in ((no_capture, "no_window"), (off_scene, "not_in_scene"),
+                                (no_body_state, "no_body_state")):
+            with self.subTest(reason=reason):
+                arrange()
+                events, sent = self.proactive()
+                self.assertEqual([(e["attrs"]["phase"], e["attrs"]["reason"]) for e in events if e["kind"] == "glance"],
+                                 [("skipped", reason)])
+                self.assertEqual(sent, [])
+                self.look_at(101)
 
 
 if __name__ == "__main__":

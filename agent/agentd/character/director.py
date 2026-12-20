@@ -18,6 +18,7 @@ from character.behavior import POINTS
 from character.character_state import INTENSITY
 from character.routine import ACTS, Routine
 from observation.body_state import BodyState, settled
+from observation.facing_decisions import GLANCE_FACES, GLANCE_LEASE
 from observation.session_focus import ACCOMPANY, ATTEND, NEEDS_USER
 
 LOG = logging.getLogger(__name__)
@@ -29,6 +30,7 @@ LEVELS = ("held", "give_way", "offstage", "returned", "guide", "speech", "attend
 MOVES = ("attend", "quiet", "hard", "routine", "idle")  # levels at which her body may take up another activity
 SHOTS = ("quiet", "routine", "idle")  # levels at which a one-shot may show over her activity
 FACING = ("speech", "attend", "hard", "routine")  # levels at which a face toward the user that is due goes out
+GLANCE_LEVELS = FACING + ("idle",)  # levels at which a glance at the screen goes out
 HOLDING = ("wait", "guard", "fly", "sleep")  # hard activities that hold her routine back; think only names her pool
 RENEW = 30.0  # accompany and sit are renewed this many seconds before they expire
 LOOP_WAIT = 60.0  # seconds a routine activity's behavior outlives its most: room to end on its loop's boundary
@@ -384,6 +386,7 @@ class Director:
         self._ink = None  # the behavior id of her ink chain while it holds its loop
         self._stand_until = -math.inf  # clock time until which no seated behavior starts (GUIDE_STAND)
         self._computer_use = {}  # app, casefolded -> the window of her last glance for a computer-use call on it
+        self._glance = None  # the behavior id of her glance's observe, or None
 
     def guided(self, place):
         """Guide.on_change, from its thread: the place she points the user to, {window_id, rect (window-local),
@@ -1254,6 +1257,30 @@ class Director:
                                            ("focus_change", "target_gone"), 0.3, COMPUTER_USE_GLANCE), s, now)
         if admitted:
             self._computer_use[app.casefold()] = window_id
+
+    def glance(self, s, now, window_id):
+        """A line of her own starts: her eyes and head go to window window_id for GLANCE_LEASE, and observe()'s face of
+        her glance turns her body toward it. Only at GLANCE_LEVELS; whether it went out at that level."""
+        if self.level not in GLANCE_LEVELS:
+            return False
+        target = {"kind": "window", "window_id": window_id, "side": None}
+        _, _, self._glance = self._offer(_spec("observe", target, "speech", "glance", 1, EYES,
+                                               ("focus_change", "target_gone"), 0.3, GLANCE_LEASE), s, now)
+        self._glance_face(s)
+        return True
+
+    def glance_over(self, s):
+        """Her glance ends: its observe ends, and observe()'s face back toward the user goes out."""
+        record = self.port.active.get(self._glance)
+        if record is not None and not record.get("exiting"):
+            self.port.cancel(record, "expired", "glance_over")
+        self._glance = None
+        self._glance_face(s)
+
+    def _glance_face(self, s):
+        face = s.get("face_user")
+        if self.level in GLANCE_LEVELS and face is not None and face["reason"] in GLANCE_FACES:
+            self.port.face_user(s, face)
 
     def _typing_nod(self, s, now):
         """Her routine's level only: a nod over her upper body (the acknowledge intent's clip, BodyPort.gesture) each

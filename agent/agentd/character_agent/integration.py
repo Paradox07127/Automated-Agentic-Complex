@@ -1170,7 +1170,7 @@ class CharacterAgentController:
             from observation.facing_decisions import validate
             try:
                 if not isinstance(args,dict) or set(args)-{'yaw_degrees','reason','hold_seconds'}:raise ValueError()
-                value={'yaw_degrees':args.get('yaw_degrees'),'reason':args.get('reason'),'hold_seconds':args.get('hold_seconds',60)}
+                value={'yaw_degrees':args.get('yaw_degrees'),'reason':args.get('reason'),'hold_seconds':args.get('hold_seconds',10)}
                 validate(value)
                 if self.server.facing_decisions:self.server.facing_decisions.defer(value['hold_seconds'])
                 trace = run_trace(self.server, run_id)
@@ -2039,6 +2039,12 @@ class CharacterAgentController:
             allowed=source in ("text", "voice") and trace.get("remember", True)) if self.memory_journal and main_session else None
         span, started = new_span_id(), time.monotonic()
         server._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": runtime.backend})
+
+        def first_token():
+            server._step(trace, "model.first_token", span)
+            over = trace.pop("glance_over", None)  # a proactive line's glance at the screen (TurnsMixin._glance)
+            if over is not None:
+                over("first_token")
         # Only the user's own remembered turn gets the harness's own file and shell tools; no other turn reuses its session.
         self._turn.native_tools = native and own_tools_in_chat(runtime.backend)
         try:
@@ -2058,7 +2064,7 @@ class CharacterAgentController:
                         # A page handed over while the foreground is busy is read here, not by the foreground.
                         if trace.get("remember", True) and (main_session or read_url) else None,
                     conversation_id=trace.get("conversation_id") or (server.history.conversations.active if server.history else None),
-                    on_first_token=lambda: server._step(trace, "model.first_token", span),
+                    on_first_token=first_token,
                     on_tool=lambda *event: server._trace_tool(trace, *event),
                     setup_ms={"context_build_ms": round((time.monotonic() - building) * 1000),
                               "lock_wait_ms": lock_wait_ms, "look_wait_ms": look_wait_ms})

@@ -20,6 +20,7 @@ from character.routine import Routine  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from observation.body_state import BodyState  # noqa: E402
+from observation.facing_decisions import GLANCE_LEASE, FacingDecisions  # noqa: E402
 from test_guide import FakeClient, FakeTimer, observed  # noqa: E402
 from test_motion_chooser import transitions_pack  # noqa: E402
 from test_spatial import PACK, T0, Prefer, SpatialCase, local_pack, situation, traced  # noqa: E402
@@ -489,6 +490,43 @@ class ComputerUseGlanceTest(DirectedCase):
                 arrange()
                 self.spatial.computer_use("com.apple.Notes", window_id)
                 self.assertEqual(self.glances(), [])
+
+
+class ScreenGlanceTest(DirectedCase):
+    """A line of her own begins with a glance at the focus window: her eyes and head go to it and FacingDecisions' face
+    turns her body toward it, at her idle level too; its end calls her eyes back and turns her body to the user."""
+
+    def setUp(self):
+        super().setUp()
+        self.spatial.set_capabilities("aster", {"face": None})
+        self.facing = FacingDecisions(clock=lambda: self.now)
+
+    def glanced(self):
+        """s with the face FacingDecisions holds now."""
+        context = dict(fullscreen=False, state="idle", user_speaking=False, speaking=False, voicing=False,
+                       session=None, presence="active", doing=None, attending=False)
+        return {**self.s, "face_user": self.facing.apply(context, allowed=True, valid=lambda: True)}
+
+    def test_its_eyes_and_body_go_out_together_for_the_lease_and_its_end_turns_her_back(self):
+        self.step()
+        self.assertEqual(self.spatial.director.level, "idle")
+        self.facing.glance(22.5)
+        with self.spatial._lock:
+            self.assertTrue(self.spatial.director.glance(self.glanced(), self.now, 101))
+        self.flush()
+        observe, face = self.sent
+        self.assertEqual((observe["type"], observe["target"], observe["channels"]),
+                         ("observe", {"kind": "window", "window_id": 101, "side": None}, list(director.EYES)))
+        self.assertEqual((face["type"], face["facing_yaw"]), ("face", 22.5))
+        for behavior in (observe, face):
+            self.assertEqual(behavior["expires_at_ms"], int((self.now + GLANCE_LEASE) * 1000))
+        self.now += 1.0
+        self.facing.glance_over()
+        with self.spatial._lock:
+            self.spatial.director.glance_over(self.glanced())
+        self.flush()
+        self.assertIn(observe["behavior_id"], [m["behavior_id"] for m in self.log if m["event"] == "behavior_cancel"])
+        self.assertEqual((self.sent[-1]["type"], self.sent[-1]["facing_yaw"]), ("face", 0))
 
 
 # a control at window-local (20, 30), 40 x 20 points: its middle at (140, 140) on the screen in window 101's frame

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from character.routine import Routine
-from observation.facing_decisions import FacingDecisions
+from observation.facing_decisions import FACING_TOOL, GLANCE_LEASE, FacingDecisions, glance_yaw, validate
 from observation.spatial import Spatial
 from observation.user_now import UserNow
 import c1
@@ -79,3 +79,61 @@ class FacingExecutionRequestTests(unittest.TestCase):
         self.spatial.active['seat']={'behavior':{'type':'sit','channels':['full_body','contact']}}
         self.assertEqual(self.spatial.request_facing(30,'侧身')['reason'],'body_busy')
         self.assertEqual(self.events,[])
+
+
+WALK = {'left_pt': 0, 'right_pt': 1000}
+
+
+def her(middle):
+    return {'x': middle - 50, 'y': 0, 'w': 100, 'h': 300}
+
+
+def window(middle):
+    return {'x': middle - 150, 'y': 0, 'w': 300, 'h': 200}
+
+
+class GlanceYawTests(unittest.TestCase):
+    def test_she_turns_15_to_30_degrees_toward_the_window_and_toward_the_middle_when_it_is_behind_her(self):
+        for case, at, middle, yaw in (('far_right', 500, 800, 30.0), ('beyond_the_most', 500, 1500, 30.0),
+                                      ('near_left', 500, 350, -22.5), ('just_beside', 500, 550, 17.5),
+                                      ('behind_on_the_left_half', 200, 180, 16.0),
+                                      ('behind_on_the_right_half', 700, 720, -16.0)):
+            with self.subTest(case=case):
+                self.assertAlmostEqual(glance_yaw(her(at), window(middle), WALK), yaw)
+
+
+class GlanceFacingTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 100.0
+        self.facing = FacingDecisions(clock=lambda: self.now)
+
+    def apply(self, **over):
+        context = {**dict(fullscreen=False, state='idle', user_speaking=False, speaking=False, voicing=False,
+                          session=None, presence='active', doing=None, attending=False), **over}
+        return self.facing.apply(context, allowed=True, valid=lambda: True)
+
+    def test_a_glance_holds_its_lease_without_speech_turning_her_and_its_end_turns_her_to_the_user_once(self):
+        self.facing.glance(22.5)
+        face = self.apply()
+        self.assertEqual((face['yaw'], face['reason'], face['hold_seconds']), (22.5, 'glance', GLANCE_LEASE))
+        face['taken']()
+        self.assertIsNone(self.apply(speaking=True))
+        self.facing.glance_over()
+        face = self.apply(speaking=True)
+        self.assertEqual((face['yaw'], face['reason']), (0, 'glance_over'))
+        face['taken']()
+        self.assertIsNone(self.apply(speaking=True))
+
+    def test_once_the_lease_ran_out_speech_turns_her_as_before(self):
+        self.facing.glance(-20.0)
+        self.apply()['taken']()
+        self.now += GLANCE_LEASE
+        self.assertEqual(self.apply(speaking=True)['reason'], 'speech_or_attend')
+
+
+class FacingToolTests(unittest.TestCase):
+    def test_a_turn_the_model_asks_for_holds_ten_seconds_at_most(self):
+        self.assertEqual(FACING_TOOL['input_schema']['properties']['hold_seconds']['maximum'], 10)
+        validate({'yaw_degrees': 20, 'reason': '看文档', 'hold_seconds': 10})
+        with self.assertRaises(ValueError):
+            validate({'yaw_degrees': 20, 'reason': '看文档', 'hold_seconds': 11})

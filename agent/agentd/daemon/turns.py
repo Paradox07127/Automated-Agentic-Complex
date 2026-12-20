@@ -16,6 +16,7 @@ from brain.markers import MarkerStream, Unsounded, unsounded
 from character.binding import effective, motion_service_available
 from brain.parser import parse_command
 from daemon.constants import LINE_ENTRIES
+from observation.facing_decisions import glance_yaw
 from observation.privacy import saved_switch
 from personal.memory import mentions
 from voice.speech import PLAYING
@@ -315,9 +316,44 @@ class TurnsMixin:
         if source in ("ritual", "tap") and self.tts_ensurer is not None and not self._text_only(source) \
                 and self.voice.voiced():
             self.tts_ensurer.request()  # the character agent's turn runs before _run_line's own request
+        if source == "proactive":
+            self._glance(trace)
         threading.Thread(target=self._run_character_line,
             args=(line_id, text, cancel, generation, None, None, source, trace),
             kwargs={"recheck": recheck, "reason": reason, "on_voiced": on_voiced}, daemon=True).start()
+
+    def _glance(self, trace):
+        """A proactive line's glance at the focus window before she speaks: the Director's eyes and head, and
+        FacingDecisions' face of her body toward it, for GLANCE_LEASE. trace["glance_over"](reason) ends it; the line's
+        first token or its end calls it. None without a focus window in her window scene or without a body_state."""
+        spatial, span = self.spatial, new_span_id()
+        # capture is None without screen awareness and screen reading
+        window_id = ((self.capture.focus() if self.capture is not None else None) or {}).get("window_id")
+        scene, places = spatial.window_scene.last, spatial.body_state.places
+        window = next((w for w in scene["windows"] if w["window_id"] == window_id), None) if scene else None
+        reason = "no_window" if window_id is None else "not_in_scene" if window is None \
+            else "no_body_state" if places is None else None
+        yaw = None
+        if reason is None:
+            yaw = glance_yaw(scene["body"], window["frame"], places["walk"])
+            self.facing_decisions.glance(yaw)
+            s = spatial.observe()
+            with spatial._lock:
+                reason = "proactive" if spatial.director.glance(s, spatial.clock(), window_id) else "level"
+            if reason == "level":
+                self.facing_decisions.glance_over()
+        self._step(trace, "glance", span, attrs={"phase": "start" if reason == "proactive" else "skipped",
+                                                 "window_id": window_id, "yaw": yaw, "reason": reason})
+        if reason != "proactive":
+            return
+
+        def over(why):
+            self.facing_decisions.glance_over()
+            s = spatial.observe()
+            with spatial._lock:
+                spatial.director.glance_over(s)
+            self._step(trace, "glance", span, attrs={"phase": "over", "window_id": window_id, "yaw": 0, "reason": why})
+        trace["glance_over"] = over
 
     def claim_line(self, line_id, text, recheck=None, reason=None, material=None, conversation_id=None,
                    resume_run_id=None, on_voiced=None, scripted=None):
@@ -427,6 +463,9 @@ class TurnsMixin:
             self._line(trace, "", [], [], cancel, generation, source, final=True, error=code, privacy_failed=not privacy_ready)
         finally:
             try:
+                over = trace.pop("glance_over", None)
+                if over is not None:
+                    over("line_ended")
                 state = trace.get("line_state") or ("cancelled" if cancel.is_set() else "failed")
                 if state == "completed" and trace.get("waiting_user"):
                     state = "waiting_user"

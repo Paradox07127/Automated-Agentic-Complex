@@ -169,6 +169,9 @@ KINDS = {
     "stage.changed": {"from": _enum(*STAGES), "to": _enum(*STAGES), "revision": _int},
     # the Director's level (director.LEVELS) changed; from is null at the first poll
     "director.level": {"from": _opt_str, "to": _str, "reason": _str},
+    # a proactive line's glance at the focus window (daemon/turns.py _glance); yaw: her body's, null when not computed
+    "glance": {"phase": _enum("start", "over", "skipped"), "window_id": lambda v: v is None or _int(v),
+               "yaw": _opt_number, "reason": _str},
     # the user's observation pause set (until its end) or lifted (null), and the manual meeting switch
     "pause.changed": {"until": lambda v: v is None or valid_wall(v)},
     "meeting.changed": {"on": _bool},
