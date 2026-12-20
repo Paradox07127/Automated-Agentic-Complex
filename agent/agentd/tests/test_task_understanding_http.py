@@ -27,7 +27,7 @@ class TaskHTTPTests(test_server.FeedServerCase):
         super().setUp()
         self.root=Path(self.tmp.name)/'tasks';self.root.mkdir()
         self.db=open_store(self.root/'domain.sqlite');lock=threading.RLock()
-        self.server.memory=Memory(self.db,lock=lock);self.server.history=History(self.db,lock=lock)
+        self.server.memory=Memory(self.db,lock=lock);self.server.history=History(self.db,lock=lock, character_id="birch")
         self.server.egress=EgressPolicy();self.server.share_page_text=True;self.server.share_typed_text=True
         self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
         def factory(definitions):

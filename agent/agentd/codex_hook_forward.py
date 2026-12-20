@@ -12,7 +12,6 @@ import os
 import subprocess
 import sys
 import time
-import urllib.error
 import urllib.request
 
 
@@ -155,8 +154,6 @@ def main(argv=None, stdin=None, stdout=None):
             token = stream.read().strip()
         stdout.write(forward(with_origin(raw, started), args.url, token, args.timeout, args.endpoint))
         stdout.flush()
-    except urllib.error.HTTPError as error:
-        error.close()
     except Exception:  # any failure leaves the agent as without the hook
         pass
     return 0

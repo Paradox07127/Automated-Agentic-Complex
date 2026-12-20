@@ -77,13 +77,13 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         self.assertEqual(self.server.speech.character, "voice_a")
 
     def test_explicit_empty_start_keeps_a_healthy_default_inactive_and_no_topic_is_created(self):
-        repository = Repository(self.server.characters.catalog, isolate_damage=True)
+        repository = Repository(self.server.characters.catalog)
         path = Path(self.packages.name) / "empty.sqlite"
         with closing(open_store(path)) as db, AgentdServer(("127.0.0.1", 0), "hook", "ui", repository=repository,
                                                            character=repository.startup("")) as empty:
             self.assertIsNone(empty.character)
             self.assertTrue(empty.no_character)
-            empty.history = History(db, lock=db._idle_lock, character_id=empty.character, catalog=repository)
+            empty.history = History(db, lock=db._idle_lock, character_id=empty.character)
             self.assertIsNone(empty.history.conversations.active)
             self.assertEqual(db.execute("SELECT count(*) FROM conversations").fetchone()[0], 0)
 

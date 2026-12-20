@@ -46,7 +46,7 @@ class BriefDayTest(unittest.TestCase):
         self.switches.start()
         self.addCleanup(self.switches.stop)
         self.at = self.now
-        self.history = History(self.db, clock=lambda: self.at)
+        self.history = History(self.db, clock=lambda: self.at, character_id="birch")
         self.log = ProactiveLog(self.db)
         self.trace = TraceStore(self.db, 1, clock=lambda: self.at, retention=lambda: None)
         self.desk = self.server.desk = DeskLog(self.db, clock=lambda: self.at)

@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra.secrets import MemorySecrets
-from support import enable_plugins
+from support import enable_plugins, dev_character
 from brain.egress import EgressPolicy  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
@@ -168,11 +168,11 @@ class C6FixtureTest(unittest.TestCase):
         items are compared too."""
         self.db, lock = open_store(state / "agentd.sqlite"), threading.RLock()
         server = self.server
-        server.history = History(self.db, lock=lock)
+        server.history = History(self.db, lock=lock, character_id="birch")
         server.tasks = TaskLedger(self.db, lock=lock)
         server.memory = Memory(self.db, lock=lock)
         server.egress = EgressPolicy()
-        server.mouth = Mouth()
+        server.mouth = Mouth(**dev_character())
         server.state = CharacterState(self.db, lambda cid: None)
         server.state.use(server.character)
         server.state.on_event("dispatch_done")

@@ -1,7 +1,6 @@
 """One file downloaded over HTTP(S) into its <name>.partial: resumed with Range, retried with a growing wait, stopped at
 the next block by a stop Event with the partial kept, and reported block by block. The caller checks the free space
 before it starts and checks and renames the partial once it is whole."""
-import hashlib
 import http.client
 import os
 import re
@@ -21,14 +20,6 @@ CHUNK = 1 << 20
 
 class Cancelled(Exception):
     """The stop Event was set while a download or copy ran."""
-
-
-def sha256(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as stream:
-        while block := stream.read(CHUNK):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def size(path):

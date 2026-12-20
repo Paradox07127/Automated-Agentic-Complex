@@ -16,8 +16,9 @@ import urllib.request
 
 from fsutil import atomic_write_json
 from infra.platform import lock_file, open_private_file
+from resource_store import digest
 from voice import transfer
-from voice.transfer import BACKOFF_S, CHUNK, PARTIAL, SPACE_MARGIN, sha256 as _sha256  # noqa: F401
+from voice.transfer import BACKOFF_S, CHUNK, PARTIAL, SPACE_MARGIN  # noqa: F401
 
 # {"files": [{"name", "bytes", "sha256", "unpacked"?}, ...]} of the files whose sha256 was checked; "unpacked" names
 # the directory the file's archive was extracted to.
@@ -296,7 +297,7 @@ class BaseModel:
                                           functools.partial(self._progress, f), backoff_s=BACKOFF_S, chunk=CHUNK):
                         return State("failed", reason=f"download:{f.name}")
                     self._set(State("verifying"))
-                    if _sha256(partial) != f.sha256:
+                    if digest(partial) != f.sha256:
                         partial.unlink()
                         return State("failed", reason=f"sha256:{f.name}")
                 elif not self._copy(f, found.get(f, ())):
@@ -356,7 +357,7 @@ class BaseModel:
                     done += len(block)
                     self._progress(f, done)
             self._set(State("verifying"))
-            if _sha256(partial) == f.sha256:
+            if digest(partial) == f.sha256:
                 return True
             partial.unlink()
         return False

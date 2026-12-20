@@ -31,7 +31,7 @@ class Chain:
     def start_runtime(self):
         self.db = open_store(self.root / 'domain.sqlite')
         self.addCleanup(self.db.close)
-        memory, history = Memory(self.db), History(self.db)
+        memory, history = Memory(self.db), History(self.db, character_id="birch")
         self.workspace = WorkspaceService(self.root / 'workspace', egress=EgressPolicy())
         self.addCleanup(self.workspace.close)
         self.events = []

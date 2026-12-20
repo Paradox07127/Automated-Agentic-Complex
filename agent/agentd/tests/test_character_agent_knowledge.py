@@ -27,7 +27,7 @@ class KnowledgeTests(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.now = datetime.datetime(2026, 10, 25, 20, 0, tzinfo=datetime.timezone.utc).timestamp()
         self.memory = Memory(self.db, clock=lambda: self.now)
-        self.history = History(self.db, clock=lambda: self.now)
+        self.history = History(self.db, clock=lambda: self.now, character_id="birch")
         self.episodes = Episodes(self.db, clock=lambda: self.now)
         self.commitments = Commitments(self.db, clock=lambda: self.now)
         self.permissions = {s: True for s in ("memory", "history", "episodes", "commitments", "behavior")}

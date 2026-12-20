@@ -41,7 +41,7 @@ class AgentSnapshotTest(unittest.TestCase):
         self.db = open_store(Path(self.tmp.name) / "agentd.sqlite")
         self.addCleanup(self.db.close)
         lock = threading.RLock()
-        self.server.history = History(self.db, lock=lock, clock=lambda: 100)
+        self.server.history = History(self.db, lock=lock, clock=lambda: 100, character_id="birch")
         self.server.tasks = TaskLedger(self.db, lock=lock, clock=lambda: 100)
         self.server.tasks.create("a" * 32, "claude", self.tmp.name, "task", "read_only")
         self.server.commitments = Commitments(self.db, lock=lock, clock=lambda: 100)

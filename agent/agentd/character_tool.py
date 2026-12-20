@@ -9,11 +9,11 @@ import zipfile
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder off the path
-from character_library import Library, Package, PackageError, need, package_failure, package_sources, version_key
+from character_library import Library, Package, need, package_failure, package_sources, version_key
 
-# What a malformed package or archive raises: PackageError and ValueError for what the library checks, the rest for a
-# character.json or zip member the checks do not reach.
-BAD_PACKAGE = (PackageError, OSError, ValueError, zipfile.BadZipFile, zlib.error, KeyError, TypeError, AttributeError)
+# What a malformed package or archive raises: ValueError (PackageError among them) for what the library checks, the
+# rest for a character.json or zip member the checks do not reach.
+BAD_PACKAGE = (OSError, ValueError, zipfile.BadZipFile, zlib.error, KeyError, TypeError, AttributeError)
 
 
 def reason(error, where):
@@ -86,7 +86,7 @@ def main():
             result = {'status': Library.prune(args.catalog, lambda line: print(line, file=sys.stderr))}
         elif args.command == 'startup':
             from brain.characters import Repository
-            repository = Repository(args.catalog, isolate_damage=True)
+            repository = Repository(args.catalog)
             result = {'character': repository.startup(args.character)}
         elif args.command == "remove":
             doc = Library(args.library).remove(args.character, args.cleanup, damaged=args.damaged)

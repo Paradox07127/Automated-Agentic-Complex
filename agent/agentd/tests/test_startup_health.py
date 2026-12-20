@@ -25,14 +25,15 @@ import os, sys, time
 sys.path.insert(0, os.environ["TEST_AGENTD"])
 import server
 from character_agent.services.observation import ObservationService
+from daemon.agentd_server import AgentdServer
 release = os.environ.get("TEST_RELEASE")
 if release:
-    recover = server.AgentdServer.recover_tasks
+    recover = AgentdServer.recover_tasks
     def slow(self):
         while not os.path.exists(release):
             time.sleep(.02)
         return recover(self)
-    server.AgentdServer.recover_tasks = slow
+    AgentdServer.recover_tasks = slow
 if os.environ.get("TEST_BREAK_OBSERVATIONS"):
     def broken(self):
         raise RuntimeError("observation start fixture")

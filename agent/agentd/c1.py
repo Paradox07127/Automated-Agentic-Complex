@@ -148,12 +148,11 @@ def _target(message):
             if not isinstance(target.get("display_session"), str) or not (window_id is None or _int(window_id)):
                 problems.append("session target needs display_session and window_id (int or null)")
         elif kind == "point":
-            if not all(isinstance(target.get(k), (int, float)) and not isinstance(target.get(k), bool)
-                       and math.isfinite(target.get(k)) for k in ("x", "y")) or not _int(target.get("display_id")):
+            if not all(_number_in(target.get(k), (-math.inf, math.inf)) for k in ("x", "y")) \
+                    or not _int(target.get("display_id")):
                 problems.append("point target needs x, y and display_id")
         elif kind == "rect":
-            if not all(isinstance(target.get(k), (int, float)) and not isinstance(target.get(k), bool)
-                       and math.isfinite(target.get(k)) for k in ("x", "y", "w", "h")) \
+            if not all(_number_in(target.get(k), (-math.inf, math.inf)) for k in ("x", "y", "w", "h")) \
                     or not _int(target.get("display_id")) or target["w"] <= 0 or target["h"] <= 0:
                 problems.append("rect target needs x, y, w and h above 0, and display_id")
         elif kind == "object":
@@ -185,8 +184,7 @@ def _motion(motion):
             or len(motion["package"]) > MOTION_PACKAGE_MAX:
         problems.append(f"motion.package is <id>@<version> of [A-Za-z0-9._-], at most {MOTION_PACKAGE_MAX} bytes")
     length = motion.get("length_s")
-    if isinstance(length, bool) or not isinstance(length, (int, float)) or not math.isfinite(length) \
-            or not MOTION_LENGTH[0] <= length <= MOTION_LENGTH[1]:
+    if not _number_in(length, MOTION_LENGTH):
         problems.append(f"motion.length_s is a number in {MOTION_LENGTH[0]}-{MOTION_LENGTH[1]}")
     return problems
 
@@ -199,8 +197,7 @@ def _action(action):
     if not isinstance(action.get("id"), str) or not action["id"] or len(action["id"].encode()) > ACTION_ID_MAX:
         problems.append(f"action.id is a string of 1-{ACTION_ID_MAX} bytes")
     length = action.get("length_s")
-    if isinstance(length, bool) or not isinstance(length, (int, float)) or not math.isfinite(length) \
-            or not MOTION_LENGTH[0] <= length <= MOTION_LENGTH[1]:
+    if not _number_in(length, MOTION_LENGTH):
         problems.append(f"action.length_s is a number in {MOTION_LENGTH[0]}-{MOTION_LENGTH[1]}")
     return problems
 
@@ -222,7 +219,7 @@ def _clip(m):
         problems.append("clip.hold is its id or one of its chain")
     timed = clip.get("hold_s", {})
     if not isinstance(timed, dict) or not all(k in clips and k != clip.get("hold") and _number_in(v, (0, math.inf))
-                                              and math.isfinite(v) and v > 0 for k, v in timed.items()):
+                                              and v > 0 for k, v in timed.items()):
         problems.append("clip.hold_s maps its id and chain but the hold to finite seconds > 0")
     if clip.get("release", "cycle_end") not in RELEASES:
         problems.append(f"clip.release is one of {RELEASES}")
@@ -298,7 +295,7 @@ def _behavior(m):
         return [f"unknown type {m.get('type')!r}"]
     if m['type'] == 'face':
         yaw = m.get('facing_yaw')
-        if isinstance(yaw,bool) or not isinstance(yaw,(int,float)) or not math.isfinite(yaw) or not -180 <= yaw <= 180:
+        if not _number_in(yaw, (-180, 180)):
             problems.append('face needs finite facing_yaw in -180...180')
         if m.get('channels') != ['full_body']:
             problems.append('face uses full_body only')
@@ -338,7 +335,7 @@ def _behavior(m):
     if not _int(m.get("expires_at_ms")):
         problems.append("expires_at_ms")
     intensity = m.get("intensity")
-    if not isinstance(intensity, (int, float)) or isinstance(intensity, bool) or not 0.0 <= intensity <= 1.0:
+    if not _number_in(intensity, (0, 1)):
         problems.append("intensity is 0.0-1.0")
     channels = m.get("channels")
     if not isinstance(channels, list) or not channels or any(c not in CHANNELS for c in channels) \
@@ -353,8 +350,7 @@ def _behavior(m):
         problems.append("request_end is in the exit of a perform only")
     if not _str_or_none(m.get("replaces")) or not isinstance(m.get("trace_id"), str):
         problems.append("replaces is a behavior_id or null; trace_id is a string")
-    if (m.get("trigger") or {}).get("event") == "typing" and isinstance(intensity, (int, float)) \
-            and not isinstance(intensity, bool) and math.isfinite(intensity) \
+    if (m.get("trigger") or {}).get("event") == "typing" and _number_in(intensity, (-math.inf, math.inf)) \
             and (intensity > TYPING_MAX or m["type"] in MOVING):
         problems.append("while the user types: intensity <= 0.3 and no walking or climbing")
     return problems
@@ -524,7 +520,7 @@ def _entry(trigger, c):
         problems.append(f"reactions.{trigger}: hold is its clip or one of its chain, and only on {HOLD_TRIGGERS}")
     timed = c.get("hold_s", {})
     if "hold_s" in c and (not isinstance(timed, dict) or not all(
-            k in clips and k != c.get("hold") and _number_in(v, (0, math.inf)) and math.isfinite(v) and v > 0
+            k in clips and k != c.get("hold") and _number_in(v, (0, math.inf)) and v > 0
             for k, v in timed.items())):
         problems.append(f"reactions.{trigger}: hold_s maps its clip and chain but the hold to finite seconds > 0")
     stroke = c.get("stroke_s", {})

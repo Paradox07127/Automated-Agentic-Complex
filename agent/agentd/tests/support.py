@@ -48,6 +48,14 @@ def build_dev_library():
 build_dev_library()
 
 
+def dev_character(character=None):
+    """Mouth's persona= and lore= for character in the development library (None: its default character)."""
+    from brain.characters import Repository
+    repository = Repository()
+    character = repository.default() if character is None else character
+    return dict(persona=repository.card_file(character), lore=repository.lore_file(character))
+
+
 def enable_plugins(case, *ids):
     from unittest.mock import patch
     from infra import plugins

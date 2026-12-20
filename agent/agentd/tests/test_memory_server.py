@@ -78,7 +78,7 @@ class MemoryServerCase(test_server.FeedServerCase):
         return body["facts"]
 
     def row(self, line_id):
-        [row] = [r for r in history_rows(History(open_store(self.db))) if r["turn_id"] == line_id]
+        [row] = [r for r in history_rows(History(open_store(self.db), character_id="birch")) if r["turn_id"] == line_id]
         return row
 
     def spoken(self):

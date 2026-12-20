@@ -785,8 +785,8 @@ class ScriptedMouth(Mouth):
     memory: a memory.Memory whose facts the line picks (picked_facts), as the character agent's reply carries them."""
     model = "scripted-model"
 
-    def __init__(self, script, memory=None, **options):
-        super().__init__(**options)
+    def __init__(self, script, memory=None, character=None, **options):
+        super().__init__(**{**support.dev_character(character), **options})
         self.script, self.dispatch_allowed, self.usage = script, lambda: True, None
         if memory is not None:
             self.pick_facts = lambda query, derived=False, character_id=None: picked_facts(memory, query, derived, character_id)

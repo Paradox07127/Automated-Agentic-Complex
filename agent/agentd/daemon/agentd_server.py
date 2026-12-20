@@ -226,7 +226,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.runtime_notice = None  # RuntimeNotice of character_agent's runtime snapshot, once main() wires it
         self.facing_decisions = None  # quiet role decisions; no fixed focus-time orientation policy
         self.activity_decisions = None
-        self.characters = repository or characters.Repository(isolate_damage=True)
+        self.characters = repository or characters.Repository()
         self.character = self.characters.startup() if character is _DEFAULT_CHARACTER else character
         self.no_character = self.character is None
         self.character_voice_enabled = True

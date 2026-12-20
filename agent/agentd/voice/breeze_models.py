@@ -13,6 +13,7 @@ import urllib.request
 
 from fsutil import atomic_write_json
 from infra.platform import MODEL_MEMORY, clone_file
+from resource_store import digest
 from voice import transfer
 
 CATALOG = Path(__file__).with_name("breeze_models.json")
@@ -198,7 +199,7 @@ class BreezeModels:
                               lambda done: self._update(done=done), backoff_s=transfer.BACKOFF_S, chunk=transfer.CHUNK):
             return "download"
         self._update(state="verifying")
-        if transfer.sha256(partial) != entry["sha256"]:
+        if digest(partial) != entry["sha256"]:
             partial.unlink(missing_ok=True)
             (folder / MODEL_FILE).unlink(missing_ok=True)
             return "sha_mismatch"

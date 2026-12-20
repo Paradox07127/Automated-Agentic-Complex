@@ -7,7 +7,6 @@ A host's POST /motions/generate runs in a slot of its own and always answers wit
 from collections import OrderedDict
 from functools import cached_property
 import collections
-import importlib
 import json
 import logging
 import math
@@ -78,8 +77,8 @@ def request_trace(request_id):
 
 def live_retarget(package, cache_dir):
     """LiveRetarget from the app's runtime/content when it is there, else the dev checkout's agentic_complex_build."""
-    from motion_tool import importer
-    return importlib.import_module(importer() + ".live_motion").LiveRetarget(package, cache_dir)
+    from motion_tool import content_module
+    return content_module("live_motion").LiveRetarget(package, cache_dir)
 
 
 class Performer:
@@ -441,8 +440,8 @@ class Performer:
         clip = None if row is None else self.tried.get(found[1], motion_id)
         if clip is None:
             return None
-        from motion_tool import importer
-        pack = importlib.import_module(importer() + ".motion_import.generated").pack
+        from motion_tool import content_module
+        pack = content_module("motion_import.generated").pack
         with tempfile.TemporaryDirectory() as work:
             # motion_tool keeps a copy under this name: the same motion added again is refused as already_imported.
             source = Path(work) / (motion_id + ".efgen")

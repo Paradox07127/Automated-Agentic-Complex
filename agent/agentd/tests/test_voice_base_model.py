@@ -223,13 +223,13 @@ class BaseModelTest(unittest.TestCase):
         requests = len(self.server.requests)
 
         hashed = []
-        real = base_model._sha256
+        real = base_model.digest
 
         def counting(path):
             hashed.append(path)
             return real(path)
 
-        with mock.patch.object(base_model, "_sha256", counting):
+        with mock.patch.object(base_model, "digest", counting):
             again = self.model()
             self.assertEqual(again.state().name, "ready")
             again.start()

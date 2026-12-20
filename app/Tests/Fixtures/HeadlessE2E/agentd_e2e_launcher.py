@@ -45,13 +45,14 @@ def main():
     server.main = partial(server.main, secret_store=MemorySecrets())
     release = faults.get("recovery_wait_file")
     if release:
-        recover = server.AgentdServer.recover_tasks
+        from daemon.agentd_server import AgentdServer
+        recover = AgentdServer.recover_tasks
 
         def held(self):
             while not os.path.exists(release):
                 time.sleep(0.05)
             return recover(self)
-        server.AgentdServer.recover_tasks = held
+        AgentdServer.recover_tasks = held
     sys.argv = [str(LAUNCHER)] + sys.argv[1:] + ["--ledger-root", str(state / "ledger")]
     runpy.run_path(str(LAUNCHER), run_name="__main__")
 

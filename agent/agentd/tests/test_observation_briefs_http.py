@@ -29,7 +29,7 @@ class BriefHTTPFixture(test_server.FeedServerCase):
         self.port=self.server.server_port
         self.root=Path(self.tmp.name)/'briefs'; self.root.mkdir()
         self.db=open_store(self.root/'domain.sqlite'); lock=threading.RLock()
-        self.server.memory=Memory(self.db,lock=lock); self.server.history=History(self.db,lock=lock)
+        self.server.memory=Memory(self.db,lock=lock); self.server.history=History(self.db,lock=lock, character_id="birch")
         self.server.episodes=Episodes(self.db,lock=lock); self.server.egress=EgressPolicy()
         self.server.share_page_text=True; self.server.share_typed_text=True
         self.started=threading.Event(); self.release=threading.Event()

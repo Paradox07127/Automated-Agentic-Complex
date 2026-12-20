@@ -1,6 +1,6 @@
 """GET /characters/<id>/mod-settings: each appearance's settings from the installed pack's interaction/mod-settings.json."""
 from character import pack_rows
-from character_library import PackageError, pack_row, read_json
+from character_library import PackageError, read_json
 from route_registry import CHARACTER_MOD_SETTINGS_PATH
 
 SCHEMA = "endfield-mod-settings/v1"
@@ -15,7 +15,9 @@ def read(package):
     if package.native_entry is None:  # a text-only package has no presentation document
         return None, table
     pack = read_json(package.resolve(package.native_entry["presentation"]))
-    if pack_row(pack_rows.listed, pack, "interaction", "mod-settings.json"):
+    try: listed = pack_rows.listed(pack, "interaction", "mod-settings.json")
+    except ValueError as error: raise PackageError(str(error)) from None
+    if listed:
         data = read_json(package.named("interaction", "mod-settings.json"))
         data = data if isinstance(data, dict) else {}
         appearances = data.get("appearances", {})

@@ -89,7 +89,7 @@ class RuntimeTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.root = Path(self.tmp.name)
         self.db = open_store(self.root / 'domain.sqlite')
-        self.memory, self.history, self.tasks = Memory(self.db), History(self.db), TaskLedger(self.db)
+        self.memory, self.history, self.tasks = Memory(self.db), History(self.db, character_id="birch"), TaskLedger(self.db)
         self.inputs = self.root / 'inputs'; self.inputs.mkdir()
         (self.inputs / 'source.md').write_text('A quiet room for eight people. Price: 60 per hour.', encoding='utf-8')
         self.workspace = WorkspaceService(self.root / 'workspace', egress=EgressPolicy())

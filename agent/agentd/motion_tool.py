@@ -8,6 +8,7 @@ On success stdout ends with one JSON result line; import, mmd-media (which gives
 of it and mmd-scan sorts an MMD project's files. On failure the last stderr line is {"ok": false, "reason", "detail"}.
 """
 import argparse
+import contextlib
 import datetime
 import filecmp
 import functools
@@ -33,9 +34,9 @@ HOST_ROWS = 192
 HOST_TRACKS = 128
 # The importer's ValueError messages start with one of these reasons; any other message is a bad source.
 SOURCE_REASONS = ("unsupported_format", "bad_source", "bad_vmd", "no_animation", "unmapped_skeleton", "too_long")
-# Hashed in this order.
-FBX_SOURCES = ("build.sh", "fbx_motion.c", "ufbx.c", "ufbx.h")
-MUSIC_SOURCES = ("build_music.bat", "music_decode.cpp")
+# A dev checkout's native tool: its .build directory, executable and sources, hashed in this order. music-decode is Windows'.
+FBX_BUILD = ("fbx-motion", "fbx-motion", ("build.sh", "fbx_motion.c", "ufbx.c", "ufbx.h"))
+MUSIC_BUILD = ("music-decode", "music-decode.exe", ("build_music.bat", "music_decode.cpp"))
 # Each stage's share of the progress bar, in order: roughly its share of a timed dance import.
 VMD_STAGES = (("read", .05), ("sample", .05), ("retarget", .35), ("write", .3), ("publish", .25))
 TAKE_STAGES = (("read", .05), ("retarget", .45), ("write", .3), ("publish", .2))
@@ -67,19 +68,13 @@ class Progress:
         print(json.dumps(line), flush=True)
 
 
-def dev_fbx_tool(characters):
-    """The dev checkout's fbx-motion: .build/fbx-motion/<first 16 hex of the sha256 over FBX_SOURCES' bytes>/fbx-motion."""
+def dev_tool(characters, build):
+    """The dev checkout's tool of build (FBX_BUILD or MUSIC_BUILD): .build/<directory>/<first 16 hex of the sha256 over its
+    sources' bytes>/<executable>."""
+    directory, executable, sources = build
     sha = hashlib.sha256()
-    for name in FBX_SOURCES: sha.update((characters / "agentic_complex_build/motion_import/native" / name).read_bytes())
-    return characters / ".build/fbx-motion" / sha.hexdigest()[:16] / "fbx-motion"
-
-
-def dev_music_tool(characters):
-    """The dev checkout's music-decode for Windows: .build/music-decode/<first 16 hex of the sha256 over MUSIC_SOURCES' bytes>/
-    music-decode.exe, which build_music.bat builds."""
-    sha = hashlib.sha256()
-    for name in MUSIC_SOURCES: sha.update((characters / "agentic_complex_build/motion_import/native" / name).read_bytes())
-    return characters / ".build/music-decode" / sha.hexdigest()[:16] / "music-decode.exe"
+    for name in sources: sha.update((characters / "agentic_complex_build/motion_import/native" / name).read_bytes())
+    return characters / ".build" / directory / sha.hexdigest()[:16] / executable
 
 
 @functools.cache
@@ -96,16 +91,21 @@ def importer():
         sys.path[:0] = [str(AGENTD.parent), str(content)]
         return "content"
     characters = AGENTD.parents[1] / "characters"
-    os.environ.setdefault("AAC_FBX_TOOL", str(dev_fbx_tool(characters)))
-    if MUSIC_TOOL: os.environ.setdefault("AAC_MUSIC_TOOL", str(dev_music_tool(characters)))
+    os.environ.setdefault("AAC_FBX_TOOL", str(dev_tool(characters, FBX_BUILD)))
+    if MUSIC_TOOL: os.environ.setdefault("AAC_MUSIC_TOOL", str(dev_tool(characters, MUSIC_BUILD)))
     sys.path.insert(0, str(characters))
     return "agentic_complex_build"
 
 
-def motion_import(suffix): return importlib.import_module(importer() + ".motion_import" + suffix)
+def content_module(name):
+    """The module name (dotted) of the importer package."""
+    return importlib.import_module(importer() + "." + name)
 
 
-def package_copy(): return importlib.import_module(importer() + ".package_copy")
+def motion_import(suffix): return content_module("motion_import" + suffix)
+
+
+def package_copy(): return content_module("package_copy")
 
 
 def source_failure(error):
@@ -136,15 +136,13 @@ def precheck(package, source, fmt, take):
     media = pack / "animation/motion-media.json"
     tracks = len(read_json(media)["tracks"]) if media.exists() else 0
     if tracks >= HOST_TRACKS: fail("too_many_media", "%s already has %d motion media tracks; the host loads at most %d" % (package.id, tracks, HOST_TRACKS))
-    name = importer()
-    module = lambda suffix: importlib.import_module(name + suffix)
     if fmt == "auto":
         try: fmt = motion_import(".formats").detect(source)
         except ValueError as error: fail("unsupported_format", error)
     if fmt == "vmd":
-        try: motion = module(".import_vmd").checked_vmd(source)
+        try: motion = content_module("import_vmd").checked_vmd(source)
         except ValueError as error: fail("bad_vmd", error)
-        seconds = module(".mmd.io").last_frame(motion) / 30
+        seconds = content_module("mmd.io").last_frame(motion) / 30
         limit = motion_import(".take").MAX_SECONDS
         if seconds > limit: fail("too_long", "the motion lasts %.1f s; at most %d s" % (seconds, limit))
         if seconds <= 0: fail("bad_vmd", "the motion has a single frame")
@@ -153,12 +151,12 @@ def precheck(package, source, fmt, take):
         except ValueError as error: source_failure(error)
     if fmt == "generated": return fmt  # its keys already drive this rig
     rig = read_json(package.root / read_json(runtime / package.native_entry["actor_archive"]["file"])["rig"]["file"])
-    skeleton = module(".mmd.skeleton")
-    source = skeleton.MmdSkeleton(skeleton.add_semi_standard_bones(module(".mmd.reference").build_pmd()))
+    skeleton = content_module("mmd.skeleton")
+    source = skeleton.MmdSkeleton(skeleton.add_semi_standard_bones(content_module("mmd.reference").build_pmd()))
     try:
-        humanoid = module(".mmd.native_rig").package_humanoid(package)
-        module(".stance").Rig(rig, humanoid)
-        module(".mmd.retarget").VmdToNative(module(".mmd.native_rig").NativeRig(rig, humanoid), module(".mmd.rig_math").Retarget, source)
+        humanoid = content_module("mmd.native_rig").package_humanoid(package)
+        content_module("stance").Rig(rig, humanoid)
+        content_module("mmd.retarget").VmdToNative(content_module("mmd.native_rig").NativeRig(rig, humanoid), content_module("mmd.rig_math").Retarget, source)
     except (KeyError, ValueError) as error: fail("missing_bones", "%s's rig cannot take MMD motion: %r" % (package.id, error))
     return fmt
 
@@ -179,6 +177,16 @@ def keep(path, folder):
     return name
 
 
+@contextlib.contextmanager
+def import_lock(library):
+    """The motion import stages directory of library, while this process holds its lock; busy while another one does."""
+    stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
+    with (stages / ".lock").open("a", encoding="utf-8") as lock:
+        try: lock_file(lock, blocking=False)
+        except BlockingIOError: fail("busy", "another motion import is running in " + plain_path(library.root))
+        yield stages
+
+
 def on_stage(package, stage):
     """package read with the new directory stage, a copy of its overlay, as its overlay: what a writer puts there
     Library.publish_overlay publishes."""
@@ -192,7 +200,7 @@ def music(path):
     if path is None: return None
     if path.is_symlink() or not path.is_file(): fail("bad_source", "the music is no regular file: " + str(path))
     if path.suffix.lower() not in AUDIO: fail("bad_source", "the music is no audio file: " + str(path))
-    limit = importlib.import_module(importer() + ".import_vmd").MAX_MUSIC_BYTES
+    limit = content_module("import_vmd").MAX_MUSIC_BYTES
     if path.stat().st_size > limit: fail("bad_source", "the music is over %d MiB: %s" % (limit // 1024 ** 2, path))
     return path
 
@@ -204,8 +212,7 @@ def finite(seconds):
 
 def vmd_info(path):
     """zip_import.classify's reading of a VMD; ValueError when it does not parse."""
-    io = importlib.import_module(importer() + ".mmd.io")
-    import_vmd = importlib.import_module(importer() + ".import_vmd")
+    io, import_vmd = content_module("mmd.io"), content_module("import_vmd")
     try: motion = import_vmd._read_checked_vmd_raw(path)
     except (struct.error, IndexError, ValueError) as error: raise ValueError(error) from error
     frames = io.last_frame(motion) if motion.bones or motion.morphs else max((key[0] for key in motion.cameras), default=0)
@@ -243,17 +250,15 @@ def music_changed(report, entry):
     return baked != named
 
 
-def vmd_inputs(entry):
-    """What an MMD library entry was imported from: its kept files, music offset and foot lock."""
-    file = lambda key: entry[key] and entry[key]["file"]
-    return dict(source=file("source"), morph=file("morph"), camera=file("camera"),
-                bgm=(entry["bgm"]["file"], entry["bgm"]["offset_s"]) if entry["bgm"] else None, foot_lock=entry["foot_lock"])
+VMD_INPUTS = ("source", "morph", "camera")  # an MMD library entry's kept files
+TAKE_INPUTS = ("format", "source", "camera", "take")  # a motion import record's format, kept files and take
 
 
-def take_inputs(entry):
-    """What a motion import record was imported from: its format, kept files, take, music offset and foot lock."""
-    file = lambda key: entry[key] and entry[key]["file"]
-    return dict(format=entry["format"], source=file("source"), camera=file("camera"), take=entry["take"],
+def inputs_of(entry, keys):
+    """What an MMD library entry or motion import record was imported from: keys (VMD_INPUTS or TAKE_INPUTS), music offset
+    and foot lock; a kept file by its name."""
+    value = lambda key: (entry[key] and entry[key]["file"]) if key in ("source", "morph", "camera") else entry[key]
+    return dict({key: value(key) for key in keys},
                 bgm=(entry["bgm"]["file"], entry["bgm"]["offset_s"]) if entry["bgm"] else None, foot_lock=entry["foot_lock"])
 
 
@@ -284,10 +289,7 @@ def entry_paths(library, entry):
 
 def mmd_list(args):
     library = Library(args.library)
-    stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
-    with (stages / ".lock").open("a", encoding="utf-8") as lock:
-        try: lock_file(lock, blocking=False)
-        except BlockingIOError: fail("busy", "another motion import is running in " + plain_path(library.root))
+    with import_lock(library):
         doc = load_mmd(library)
         packages = [(package, mmd_rows(package), {report["action"]: report for report in vmd_reports(package)})
                     for package in library.packages() if package.render_enabled]
@@ -363,10 +365,7 @@ def mmd_detail(args):
 
 def mmd_sync(args):
     library = Library(args.library)
-    stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
-    with (stages / ".lock").open("a", encoding="utf-8") as lock:
-        try: lock_file(lock, blocking=False)
-        except BlockingIOError: fail("busy", "another motion import is running in " + plain_path(library.root))
+    with import_lock(library) as stages:
         package = find(library, args.character)
         # key_text reads the live overlay, so it is taken before anything is staged.
         built_from = package.key_text
@@ -459,10 +458,7 @@ def run(args):
         fmt = precheck(package, body, args.format, args.take)
     title = args.title or args.source.stem
     take = motion_import(".take")
-    stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
-    with (stages / ".lock").open("a", encoding="utf-8") as lock:
-        try: lock_file(lock, blocking=False)
-        except BlockingIOError: fail("busy", "another motion import is running in " + plain_path(library.root))
+    with import_lock(library) as stages:
         built_from = package.key_text
         stage = stages / package.id
         unpacked = stages / (package.id + "-inputs")
@@ -483,8 +479,7 @@ def run(args):
             shared = load_mmd(library) if fmt == "vmd" else None
             sources = library.root / "mmd-library/sources" if fmt == "vmd" else library.imports_dir(package.id) / "motion"
             sources.mkdir(parents=True, exist_ok=True)
-            index = sources / "imports.json"
-            imports = read_json(index) if fmt != "vmd" and index.exists() else dict(schema=take.INDEX_SCHEMA, imports=[])
+            imports = library.read_imports(package.id, "motion", take.INDEX_SCHEMA) if fmt != "vmd" else None
             name = lambda path: path and kept_name(path, sources)
             identity, music_source = None, bgm
             present = {row["id"] for section in ("animation", "interaction")
@@ -493,17 +488,17 @@ def run(args):
             if fmt == "vmd":
                 given = dict(source=name(body), morph=name(morph), camera=name(camera),
                              bgm=(name(bgm), bgm_start) if bgm else None, foot_lock=not args.no_foot_lock)
-                same = next((e for e in shared["entries"] if e["removed_at"] is None and vmd_inputs(e) == given), None)
+                same = next((e for e in shared["entries"] if e["removed_at"] is None and inputs_of(e, VMD_INPUTS) == given), None)
                 if same is not None and same["id"] in present: fail("already_imported", "%s already has %s" % (package.id, same["id"]))
                 copy = package_copy()
-                taken_names = importlib.import_module(importer() + ".import_vmd").taken_names
+                taken_names = content_module("import_vmd").taken_names
                 names = taken_names(package)
                 taken = {e["id"].casefold() for e in shared["entries"]} | names
                 # A character that has not synced the removal yet still has the removed id's row.
                 held = names.union(*(taken_names(p) for p in library.packages() if p.render_enabled))
                 free = lambda s: ("mmd_" + s).casefold() not in held and ("imported_vmd_" + s).casefold() not in held
                 # The same files imported again after their removal take the id back.
-                if same is None: same = next((e for e in shared["entries"] if e["removed_at"] is not None and vmd_inputs(e) == given
+                if same is None: same = next((e for e in shared["entries"] if e["removed_at"] is not None and inputs_of(e, VMD_INPUTS) == given
                                               and free(e["id"][len("mmd_"):])), None)
                 identity = same["id"][len("mmd_"):] if same is not None else copy.unique(copy.slug(body.stem, "vmd"),
                     lambda s: ("mmd_" + s).casefold() in taken or ("imported_vmd_" + s).casefold() in taken)
@@ -515,7 +510,7 @@ def run(args):
             else:
                 given = dict(format=fmt, source=name(body), camera=name(camera), take=args.take,
                              bgm=(name(bgm), bgm_start) if bgm else None, foot_lock=not args.no_foot_lock)
-                if any(e["removed_at"] is None and e["action"] in present and take_inputs(e) == given for e in imports["imports"]):
+                if any(e["removed_at"] is None and e["action"] in present and inputs_of(e, TAKE_INPUTS) == given for e in imports["imports"]):
                     fail("already_imported", "%s already has an import of %s" % (package.id, body.name))
             staged = on_stage(package, stage)
             try:
@@ -554,7 +549,7 @@ def run(args):
             else: entry["failures"].pop(package.id, None)
             save_mmd(library, shared)
         else:
-            imports["imports"].append(record); take.check_index(imports); write_json(index, imports)
+            imports["imports"].append(record); take.check_index(imports); write_json(sources / "imports.json", imports)
     progress("publish", 1)
     return take.build_result(character=package.id, version=package.version, created_at=created,
                              **dict(parts, warnings=parts["warnings"] + ignored))
@@ -582,10 +577,7 @@ def mmd_media(args):
     progress = Progress().span(MEDIA_STAGES); progress("read", 0)
     library = Library(args.library)
     package = find(library, args.character)
-    stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
-    with (stages / ".lock").open("a", encoding="utf-8") as lock:
-        try: lock_file(lock, blocking=False)
-        except BlockingIOError: fail("busy", "another motion import is running in " + plain_path(library.root))
+    with import_lock(library) as stages:
         shared = load_mmd(library)
         entry = next((e for e in shared["entries"] if e["id"] == args.action and e["removed_at"] is None), None)
         if entry is None: fail("unknown_action", args.action + " is not in the MMD library")
@@ -627,10 +619,7 @@ def edit(args, remove):
     """rename and remove: the package rebuilt without the motion or with its new title, published as import publishes."""
     library = Library(args.library)
     package = find(library, args.character)
-    stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
-    with (stages / ".lock").open("a", encoding="utf-8") as lock:
-        try: lock_file(lock, blocking=False)
-        except BlockingIOError: fail("busy", "another motion import is running in " + plain_path(library.root))
+    with import_lock(library) as stages:
         shared, entry = None, None
         if args.action.startswith("mmd_"):
             shared = load_mmd(library)
@@ -660,7 +649,7 @@ def edit(args, remove):
             if remove: entry["removed_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
             else: entry["title"] = report["title"]
             save_mmd(library, shared)
-        sources = library.imports_dir(package.id) / "motion"; index = sources / "imports.json"
+        sources = library.imports_dir(package.id) / "motion"; index = library.import_index(package.id, "motion")
         if index.exists():
             take = motion_import(".take")
             imports = read_json(index)
@@ -682,10 +671,7 @@ def chain(args):
     except PackageError as error: fail("bad_proposal", error)
     chain_edit = motion_import(".chain_edit")
     if args.check: return chain_edit.check(package, proposal)
-    stages = library.root / ".vmd-stage"; stages.mkdir(exist_ok=True)
-    with (stages / ".lock").open("a", encoding="utf-8") as lock:
-        try: lock_file(lock, blocking=False)
-        except BlockingIOError: fail("busy", "another motion import is running in " + plain_path(library.root))
+    with import_lock(library) as stages:
         stage = stages / package.id
         built_from = package.key_text
         try:
@@ -721,13 +707,11 @@ def list_motions(args):
         elif report.get("schema") == take.RESULT_SCHEMA:
             reports[report["action"]["id"]] = dict(clip=report["action"]["clip"], format=report["format"],
                                                    has_bgm=report["tracks"]["audio"] is not None, warnings=report["warnings"])
-    index = library.imports_dir(package.id) / "motion" / "imports.json"
-    imports = read_json(index) if index.exists() else dict(imports=[])
+    imports = library.read_imports(package.id, "motion")
     created = {}
     for entry in imports["imports"]:
         if entry["removed_at"] is None: created.setdefault(entry["action"], entry["created_at"])
-    shared = library.root / "mmd-library/index.json"
-    for entry in read_json(shared)["entries"] if shared.exists() else []:
+    for entry in load_mmd(library)["entries"]:
         if entry["removed_at"] is None: created.setdefault(entry["id"], entry["created_at"])
     rows = read_json(pack_folder(package)[1] / "animation/actions.json")["actions"]
     motions = [dict(id=row["id"], clip=reports[row["id"]]["clip"], title=row["name"], format=reports[row["id"]]["format"],

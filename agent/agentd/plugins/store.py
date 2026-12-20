@@ -67,7 +67,6 @@ def _loaded(folder):
 
 def _values(rows, saved):
     """Each row's saved value when it still fits the row, else its default."""
-    saved = saved if isinstance(saved, dict) else {}
     return {row["key"]: saved[row["key"]] if row["key"] in saved and valid(row, saved[row["key"]]) else row["default"]
             for row in rows}
 
@@ -112,8 +111,9 @@ class UserPlugins:
     @staticmethod
     def _record(found, saved):
         saved = saved if isinstance(saved, dict) else {}
+        settings = saved["settings"] if isinstance(saved.get("settings"), dict) else {}
         return {"on": saved["on"] if isinstance(saved.get("on"), bool) else True,
-                "settings": _values(found.manifest.settings if found.manifest else [], saved.get("settings")),
+                "settings": _values(found.manifest.settings if found.manifest else [], settings),
                 "installed_at": saved["installed_at"] if isinstance(saved.get("installed_at"), str) else None}
 
     def _write(self):
@@ -142,7 +142,7 @@ class UserPlugins:
         with self._lock:
             self._staged[token] = (folder, found)
             old = self._installed.get(manifest.id)
-            record = {"on": True, "settings": _values(manifest.settings, self._state.get(manifest.id, {}).get("settings")),
+            record = {"on": True, "settings": _values(manifest.settings, self._state.get(manifest.id, {}).get("settings", {})),
                       "installed_at": None}
         replaces = None
         if old is not None:
@@ -169,7 +169,7 @@ class UserPlugins:
             shutil.rmtree(aside, ignore_errors=True)
             self._installed[plugin_id] = found
             self._state[plugin_id] = {"on": True, "installed_at": wall(), "settings": _values(
-                found.manifest.settings, self._state.get(plugin_id, {}).get("settings"))}
+                found.manifest.settings, self._state.get(plugin_id, {}).get("settings", {}))}
             self._write()
         return plugin_id
 

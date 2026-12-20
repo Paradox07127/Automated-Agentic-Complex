@@ -65,7 +65,7 @@ class RunStoreTests(unittest.TestCase):
         from personal import conversation_deletion
         db = open_store(Path(self.tmp.name) / 'domain.sqlite')
         try:
-            history = History(db)
+            history = History(db, character_id="birch")
             conversations = history.conversations
             conversation = conversations.get(conversations.active)
             jobs = JobStore(Memory(db))

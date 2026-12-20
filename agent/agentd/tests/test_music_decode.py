@@ -34,7 +34,7 @@ AFCONVERT = {"tone-44k1-stereo.mp3": (48000, 5), "tone-44k1-stereo-nolame.mp3": 
 def music_tool():
     """motion_tool's dev music-decode.exe, built with build_music.bat when it is not there yet."""
     import motion_tool
-    tool = motion_tool.dev_music_tool(REPO / "characters")
+    tool = motion_tool.dev_tool(REPO / "characters", motion_tool.MUSIC_BUILD)
     if not tool.is_file():
         tool.parent.mkdir(parents=True, exist_ok=True)
         built = subprocess.run(["cmd", "/d", "/c", "call", str(NATIVE / "build_music.bat"), str(tool)],

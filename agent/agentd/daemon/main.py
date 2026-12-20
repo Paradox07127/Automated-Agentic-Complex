@@ -246,7 +246,7 @@ def parse_args(argv=None):
     if args.describe:
         print(json.dumps(DESCRIBE, sort_keys=True, separators=(",", ":")))
         sys.exit(0)
-    args.repository = characters.Repository(args.character_catalog, isolate_damage=True)
+    args.repository = characters.Repository(args.character_catalog)
     args.character = args.repository.startup(args.character)
     return args
 
@@ -574,7 +574,7 @@ def main(secret_store=None):
         except ValueError:
             return []
         return catalog.phrases(catalog.load(root))
-    factory = lambda cid: Mouth(character=cid, persona=repository.card_file(cid), lore=repository.lore_file(cid),
+    factory = lambda cid: Mouth(persona=repository.card_file(cid), lore=repository.lore_file(cid),
                                 motion_phrases=motion_phrases(cid))  # noqa: E731
     # No character: no mouth, and the routes in api.handler.CHARACTER_ROUTES answer 409 no_character.
     chat = light or plugins.on("harness_bridge")
@@ -622,7 +622,7 @@ def main(secret_store=None):
     server.voice_volume = args.voice_volume
     server.ui_language = args.ui_language
     if chat or plugins.on("personal_agent"):
-        server.history = History(store_db, lock=store_lock, character_id=server.character, catalog=repository)
+        server.history = History(store_db, lock=store_lock, character_id=server.character)
     step("storage.history")
     if light:
         server.proactive_log = ProactiveLog(store_db, lock=store_lock)

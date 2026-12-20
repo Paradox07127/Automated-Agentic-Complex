@@ -6,7 +6,6 @@ The mod's files are never kept: the library records only its folder name, name a
 """
 import argparse
 import datetime
-import functools
 import importlib
 import json
 from pathlib import Path
@@ -21,26 +20,11 @@ from character.outfit_reasons_generated import IMPORT_REASONS
 from character_library import Library, PackageError, read_json, relative, write_json
 from infra.platform import lock_file, plain_path
 from motion.zip_import import Failure, fail
-from motion_tool import Progress
+from motion_tool import Progress, content_module
 
-INDEX_SCHEMA = "endfield-outfit-imports/v1"
 # Each stage's share of the import's progress bar, in order: roughly its share of a timed outfit import.
 STAGES = (("read", .2), ("compose", .25), ("write", .25), ("publish", .3))
 # The importer's ValueError messages start with one of these reasons; any other message is a mod it cannot import.
-@functools.cache
-def importer():
-    """The importer package: the app's runtime/content when it is there, else the dev checkout's agentic_complex_build."""
-    content = AGENTD.parent / "content"
-    if (content / "import_outfit.py").is_file():
-        sys.path[:0] = [str(AGENTD.parent), str(content)]
-        return "content"
-    sys.path.insert(0, str(AGENTD.parents[1] / "characters"))
-    return "agentic_complex_build"
-
-
-def outfit_module(name): return importlib.import_module(importer() + "." + name)
-
-
 def find(library, character):
     package = library.package(character)
     if package is None: fail("internal", "unknown_character: " + character)
@@ -94,7 +78,7 @@ def extend_frame(d, package):
         table = (root / name).read_bytes()
         for appearance, removed, geometry in d.dropped: table = vulkan_outfit.drop(table, appearance, removed, geometry)
         table = vulkan_outfit.extend(table, d.source, d.graph, d.palette, d.pack, rig, lambda r: (root / r["file"]).read_bytes(),
-                                     outfit_module("package_copy").Entries(package).put)
+                                     content_module("package_copy").Entries(package).put)
         if d.dropped: table = vulkan_outfit.prune(table, d.source)
         inside(stage, name).parent.mkdir(parents=True, exist_ok=True); inside(stage, name).write_bytes(table)
         named = vulkan_outfit.blob_names(table) | {name}
@@ -113,7 +97,7 @@ def finish(d, package):
 def unimport(package, appearances):
     """Write into package's overlay stage its documents without the imported appearances, their draws and import reports, and
     delete there the entries only they used."""
-    compose = outfit_module("outfit_compose")
+    compose = content_module("outfit_compose")
     d, stage = documents(package), package.overlay
     before = named_files([d.source, d.graph])
     settings = d.settings
@@ -131,7 +115,7 @@ def unimport(package, appearances):
 def strip(package, output, appearances):
     """package read with the NEW directory output as its overlay: a copy of package's overlay without the imported appearances
     (unimport)."""
-    staged = outfit_module("package_copy").overlay_stage(package, output)
+    staged = content_module("package_copy").overlay_stage(package, output)
     unimport(staged, appearances)
     return staged
 
@@ -139,7 +123,7 @@ def strip(package, output, appearances):
 def graft(package, donor, overlay, appearances):
     """Write into overlay, the overlay stage package reads, the imported appearances of donor (a package of the same character
     built from another base), their draws, the entries they name that package lacks and their import reports."""
-    compose = outfit_module("outfit_compose")
+    compose = content_module("outfit_compose")
     d, old = documents(package), documents(donor)
     before = named_files([d.source, d.graph])
     settings = d.settings
@@ -169,7 +153,7 @@ def locked(library, package, build, progress=lambda stage, fraction: None, recor
         # key_text reads the live overlay, so it is taken before the build.
         built_from = package.key_text
         try:
-            build(outfit_module("package_copy").overlay_stage(package, stage))
+            build(content_module("package_copy").overlay_stage(package, stage))
             progress("publish", 0)
             published = library.publish_overlay(package.id, stage, built_from=built_from)
             record(published)
@@ -184,17 +168,16 @@ def run_import(args):
     package = find(library, args.character)
     report = {}
     def build(staged):
-        try: report.update(outfit_module("import_outfit").import_outfit(staged, args.source, name=args.name, mapping=args.map,
+        try: report.update(content_module("import_outfit").import_outfit(staged, args.source, name=args.name, mapping=args.map,
                                                                         progress=progress))
         except ValueError as error:
             reason = str(error).split(":")[0]
             fail(reason if reason in IMPORT_REASONS else "unsupported_mod", error)
     def record(published):
-        index = library.imports_dir(package.id) / "outfit" / "imports.json"
-        imports = read_json(index) if index.exists() else dict(schema=INDEX_SCHEMA, imports=[])
+        imports = library.read_imports(package.id, "outfit")
         imports["imports"].append(dict(appearance=report["appearance"]["id"], name=report["appearance"]["name"],
                                        folder=report["source"]["folder"], created_at=report["source"]["imported_at"], removed_at=None))
-        write_json(index, imports)
+        write_json(library.import_index(package.id, "outfit"), imports)
     published = locked(library, package, build, progress, record)
     progress("publish", 1)
     return dict(ok=True, character=package.id, version=published.version, appearance=report["appearance"],
@@ -206,7 +189,7 @@ def run_remove(args):
     package = find(library, args.character)
     if args.appearance not in imported(package): fail("not_imported", "%s has no imported appearance %s" % (package.id, args.appearance))
     def record(published):
-        index = library.imports_dir(package.id) / "outfit" / "imports.json"
+        index = library.import_index(package.id, "outfit")
         if index.exists():
             imports = read_json(index)
             now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")

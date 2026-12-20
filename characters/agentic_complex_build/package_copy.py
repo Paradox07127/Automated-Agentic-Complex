@@ -86,7 +86,7 @@ def publish_generation(source, root, overlays):
     # One snapshot for the packages and the default: source may change while the callers built their overlays.
     snapshot = source.snapshot()
     need(set(overlays) <= {e['id'] for e in snapshot['characters']}, 'replaced_character_not_in_library')
-    packages = sorted(map(source.load_entry, snapshot['characters']), key=lambda p: p.id != snapshot.get('default_character'))
+    packages = sorted((source.load_entry(entry, snapshot) for entry in snapshot['characters']), key=lambda p: p.id != snapshot.get('default_character'))
     # The first installed is the default the library keeps.
     for package in packages: library.install(package.path)
     for package in packages:

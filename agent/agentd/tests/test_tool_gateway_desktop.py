@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from support import until, HANG  # noqa: E402
+from support import until, HANG, dev_character  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
@@ -158,7 +158,7 @@ class CharacterDesktopTests(test_server.FeedServerCase):
         domain_lock = threading.RLock()
         s.history, s.memory, s.tasks = History(self.db, lock=domain_lock, character_id=s.character), Memory(self.db, lock=domain_lock), TaskLedger(self.db, lock=domain_lock)
         s.egress = EgressPolicy()
-        s.mouth = Mouth()
+        s.mouth = Mouth(**dev_character())
         self.script = chat; self.sessions = []
         self.controller = s.character_agent = CharacterAgentController(s, self.root, session_factory=self.factory)
         self.controller.discovery = SimpleNamespace(scan=lambda refresh=False: {'runtimes': [], 'scanned_at': 0})

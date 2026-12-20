@@ -198,10 +198,10 @@ class AcpSemanticTest(AcpHarnessCase):
             server = self.server = AgentdServer(("127.0.0.1", 48810), "hook", "ui")
         self.addCleanup(server.server_close)
         server.character = "aster"
-        server.memory, server.history = Memory(self.db, lock=lock), History(self.db, lock=lock)
+        server.memory, server.history = Memory(self.db, lock=lock), History(self.db, lock=lock, character_id="birch")
         server.tasks, server.episodes = TaskLedger(self.db, lock=lock), Episodes(self.db, lock=lock)
         server.egress = EgressPolicy()
-        server.mouth = Mouth()
+        server.mouth = Mouth(**support.dev_character())
         self.c = server.character_agent = CharacterAgentController(server, self.root / "state")
         self.addCleanup(lambda: (self.c.close(), self.c.store.close()))
         self.c.python = sys.executable

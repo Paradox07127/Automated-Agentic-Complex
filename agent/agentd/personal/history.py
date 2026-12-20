@@ -7,7 +7,6 @@ import threading
 import time
 import uuid
 
-from brain import characters
 from character_agent.services.deliveries import forget_index
 from personal import conversation_deletion
 from traces.trace_store import forget_text
@@ -49,14 +48,11 @@ def _body(user_text, reply):
     return " ".join(terms(f"{user_text} {reply}"))
 
 
-_DEFAULT_CHARACTER = object()
-
-
 class History:
-    def __init__(self, db, lock=None, clock=time.time, *, character_id=_DEFAULT_CHARACTER, catalog=characters):
+    def __init__(self, db, lock=None, clock=time.time, *, character_id):
         self.db, self.clock = db, clock
         self.lock = threading.Lock() if lock is None else lock
-        self.conversations = Conversations(self, catalog.default() if character_id is _DEFAULT_CHARACTER else character_id)
+        self.conversations = Conversations(self, character_id)
 
     def record(self, *, turn_id, source, character_id, persona_revision, user_text, reply, state, started_at,
                raw_reply=None, conversation_id=None, resume_run_id=None):

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from brain import characters  # noqa: E402
+from brain.characters import Repository  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.timeline import Timeline  # noqa: E402
 from personal.history import PAGE_MAX, History  # noqa: E402
@@ -27,7 +27,8 @@ from support import deny_blacklist, serve_in_thread  # noqa: E402
 
 REPLY = ["[intent:greet]你来了", "，管理员。"]
 SHOWN = "你来了，管理员。"
-NAMES = {cid: characters.load_card(cid)["name"] for cid in characters.ids()}
+DEV = Repository()
+NAMES = {cid: DEV.load_card(cid)["name"] for cid in DEV.ids()}
 
 
 def history_rows(history):
@@ -61,7 +62,7 @@ class HistoryServerCase(test_server.FeedServerCase):
         return self.fake.past(index)
 
     def rows(self):
-        return history_rows(History(open_store(self.db)))
+        return history_rows(History(open_store(self.db), character_id="birch"))
 
 
 class RestartTest(HistoryServerCase):
@@ -252,8 +253,8 @@ class CharacterSwitchTest(HistoryServerCase):
         self.assertEqual(self.past(), ["第二句"])
         rows = self.rows()
         self.assertEqual([(r["character_id"], r["persona_revision"]) for r in rows],
-                         [("aster", characters.revision("aster")), ("birch", characters.revision("birch"))])
-        window = History(open_store(self.db)).window("birch", 8, NAMES)
+                         [("aster", DEV.revision("aster")), ("birch", DEV.revision("birch"))])
+        window = History(open_store(self.db), character_id="birch").window("birch", 8, NAMES)
         self.assertEqual([turn[1]["content"] for turn in window], ["".join(REPLY)])
         self.assertEqual(rows[0]["reply"], SHOWN)
 

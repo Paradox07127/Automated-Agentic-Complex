@@ -52,7 +52,7 @@ class GiftTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             db = open_store(Path(tmp) / "agentd.sqlite")
             try:
-                history = self.server.history = History(db)
+                history = self.server.history = History(db, character_id="birch")
                 conversation = history.conversations.active
                 trace = self.server.trace = TraceStore(db, 1)
                 status, body = self.gift({"action_id": "receive_gift"})

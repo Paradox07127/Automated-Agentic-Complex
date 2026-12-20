@@ -80,8 +80,8 @@ class BoundPromptTest(BindingCase):
         super().setUp()
         from character.binding import Bindings, effective
         self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
-        self.server.mouth_factory = lambda cid: Mouth(character=cid)
-        self.server.mouth = Mouth(character="aster")
+        self.server.mouth_factory = lambda cid: Mouth(**support.dev_character(cid))
+        self.server.mouth = Mouth(**support.dev_character("aster"))
         self.server.mouth.refresh_system(effective(self.server))  # as main() does once the bindings exist
 
     def bind(self, cid, body):

@@ -27,7 +27,7 @@ import threading
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 
-from brain import characters  # noqa: E402
+from brain.characters import Repository  # noqa: E402
 from brain.language import SUPPORTED, SYSTEM_RULE  # noqa: E402
 from brain.markers import INTENTS  # noqa: E402
 from brain.persona import localized, render_persona  # noqa: E402
@@ -133,7 +133,7 @@ def machine_verdicts(reply, prompt, card, checks):
 
 def load_card(cid, cards=None):
     """The card cid in the reply language: from cards/<cid>/persona.json, else from the character library."""
-    card = json.loads((Path(cards) / cid / "persona.json").read_text(encoding="utf-8")) if cards else characters.load_card(cid)
+    card = json.loads((Path(cards) / cid / "persona.json").read_text(encoding="utf-8")) if cards else Repository().load_card(cid)
     return localized(card, LANGUAGE)
 
 
@@ -254,7 +254,7 @@ def main(argv):
     parser.add_argument("--out", help="where the per-prompt results go, as JSON")
     args = parser.parse_args(argv[1:])
     ids = args.characters or (sorted(p.parent.name for p in Path(args.cards).glob("*/persona.json")) if args.cards
-                              else characters.ids())
+                              else Repository().ids())
     if not args.dry and not args.characters:
         parser.error("a model run names its --characters")
     report = run(ids, args.cards, None if args.dry else args.model, args.cases)

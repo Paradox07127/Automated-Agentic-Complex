@@ -18,35 +18,6 @@ DEV_CATALOG = os.environ.get("AGENTD_DEV_CATALOG") or None
 LOG = logging.getLogger(__name__)
 
 
-def ids():
-    return _DEV.ids()
-
-
-def default():
-    return _DEV.default()
-
-
-def card_file(cid):
-    return _DEV.card_file(cid)
-
-
-def lore_file(cid):
-    return _DEV.lore_file(cid)
-
-
-def load_card(cid):
-    return _DEV.load_card(cid)
-
-
-def names():
-    return _DEV.names()
-
-
-def revision(cid):
-    """First 12 hex digits of the card file's sha256."""
-    return _DEV.revision(cid)
-
-
 def _stamps(paths):
     """File identity and timestamps of each path, None for a missing one."""
     result = []
@@ -61,16 +32,14 @@ def _stamps(paths):
 
 class Repository:
     """A server-scoped character library; without a catalog, DEV_CATALOG's, and without that none: no characters."""
-    def __init__(self, catalog=None, *, isolate_damage=False):
+    def __init__(self, catalog=None):
         # The one conversion: every library and package path below derives from it.
         catalog = catalog or DEV_CATALOG
         self.catalog = None if catalog is None else Path(long_path(Path(catalog).resolve()))
         self._refresh_lock = threading.Lock()
-        self._revision = None
         self._packages = {}
         self._unavailable = {}
         self._checks = {}
-        self._isolate_damage = isolate_damage
         self._verified = None  # (paths, stamps): the catalog, package files and overlays the last refresh read
         self._cards = {}  # (Package.key, card entry) -> (Package.key, parsed card, original bytes)
         self._default = None
@@ -91,7 +60,7 @@ class Repository:
                     self._cards = {key: cached for key in keys if (cached := self._cards.get(key)) is not None}
 
     def _reload(self):
-        from character_library import Library
+        from character_library import Library, PackageError, package_failure
         paths = [self.catalog]
         stamps = _stamps(paths)
         library = Library(self.catalog.parent, catalog_name=self.catalog.name)
@@ -100,22 +69,6 @@ class Repository:
         except ValueError as error:
             LOG.warning("character catalog unreadable, no characters until it changes: %s", error)
             snapshot = dict(revision="", characters=[])
-        if self._isolate_damage:
-            self._reload_runtime(library, snapshot, paths, stamps)
-            return
-        packages = self._packages
-        if snapshot["revision"] != self._revision:
-            packages = {entry["id"]: library.load_entry(entry) for entry in snapshot["characters"]}
-        for p in packages.values():
-            paths += [p.path, p.overlay]
-            stamps += _stamps(paths[-2:])
-        self._packages = packages
-        self._default = snapshot.get("default_character")
-        self._revision = snapshot["revision"]
-        self._verified = (paths, stamps)
-
-    def _reload_runtime(self, library, snapshot, paths, stamps):
-        from character_library import PackageError, package_failure
         checks, packages, unavailable = {}, {}, {}
         for entry in snapshot["characters"]:
             cid, ref = entry["id"], entry["package"]
@@ -126,7 +79,7 @@ class Repository:
                 package, error = previous[3:]
             else:
                 try:
-                    package, error = library.load_entry(entry), None
+                    package, error = library.load_entry(entry, snapshot), None
                     watch = [package.path, package.overlay]
                     seen = _stamps(watch)
                     self._read_package_card(package, preparing=True)
@@ -240,7 +193,7 @@ class Repository:
             try:
                 cards[cid] = self._read_card(cid)
             except (ValueError, FileNotFoundError, NotADirectoryError):
-                if not self._isolate_damage or cid not in self._unavailable:
+                if cid not in self._unavailable:
                     raise
         return cards
 
@@ -255,5 +208,3 @@ class Repository:
         voice = self.package(cid).components.get("voice")
         return (voice["character"], voice["language"]) if voice else None
 
-
-_DEV = Repository(DEV_CATALOG)

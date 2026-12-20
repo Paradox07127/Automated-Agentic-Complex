@@ -19,7 +19,7 @@ class HistorySearchTest(unittest.TestCase):
         self.path = Path(self.tmp.name) / "agentd.db"
         self.db = open_store(self.path)
         self.now = 1_760_000_000.0
-        self.history = History(self.db, clock=lambda: self.now)
+        self.history = History(self.db, clock=lambda: self.now, character_id="birch")
         self.n = 0
 
     def tearDown(self):

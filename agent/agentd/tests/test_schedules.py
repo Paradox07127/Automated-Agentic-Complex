@@ -232,7 +232,7 @@ class ScheduleTests(unittest.TestCase):
         self.controller.submit_job.assert_not_called()
 
     def test_run_uses_saved_scope_and_origin_after_defaults_change(self):
-        self.server.history = History(self.db, lock=self.memory.lock)
+        self.server.history = History(self.db, lock=self.memory.lock, character_id="birch")
         a = self.server.history.conversations.active
         defaults = {'scope_id': 'scope-a'}
         self.controller.settings = SimpleNamespace(snapshot=lambda: defaults)
@@ -269,7 +269,7 @@ class ScheduleTests(unittest.TestCase):
         self.assertIsNone(self.store().get(item['schedule_id'])['last_error'])
 
     def test_schedule_report_does_not_enter_a_different_active_conversation(self):
-        self.server.history = History(self.db, lock=self.memory.lock)
+        self.server.history = History(self.db, lock=self.memory.lock, character_id="birch")
         conversations = self.server.history.conversations
         origin = conversations.get(conversations.active)
         conversations.create('unrelated')

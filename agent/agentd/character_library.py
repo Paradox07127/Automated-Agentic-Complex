@@ -11,7 +11,7 @@ Library layout:
 Only data is installed. Native resource/ABI/GPU checks remain the renderer's job;
 an installed package is not a claim of visual or hardware acceptance.
 """
-from contextlib import ExitStack, contextmanager, suppress
+from contextlib import contextmanager, suppress
 import copy
 import datetime
 import errno
@@ -56,7 +56,7 @@ UNPACKED = ("voice/",)
 # Windows errors of a delete whose file another process holds open; prune tries again next time.
 IN_USE = (5, 32)
 EXECUTABLES = {".py", ".pyc", ".sh", ".command", ".dylib", ".so", ".exe", ".dll"}
-NATIVE_FIELDS = ("presentation", "actor_archive", "source", "library", "graph", "lighting", "library_ssaa1")
+NATIVE_FIELDS = ("presentation", "actor_archive", "source", "library", "graph", "lighting")
 # The largest character.json check reads; the release packages' are under 1 MiB.
 MAX_DEFINITION_BYTES = 16 * 1024 * 1024
 # A voice component's optional model: gsv.cpp's AR GGUF of one generation, whose shared base set is not in the package.
@@ -107,12 +107,6 @@ def package_failure(error):
     if code in ERRORS: detail = rest.strip() or None
     else: code, detail = "invalid_package", message if isinstance(error, PackageError) else f"{type(error).__name__}: {message}"
     return code, detail and detail[:DETAIL_MAX]
-
-
-def pack_row(read, *args):
-    """read(*args) of pack_rows, its ValueError a PackageError as every package check raises."""
-    try: return read(*args)
-    except ValueError as error: raise PackageError(str(error)) from None
 
 
 def version_key(version):
@@ -326,7 +320,7 @@ def _native_entry(native, cid):
 
 def _check_native_entry(entry):
     """The fields the Mac renderer decodes for every character of the published bundle, which one missing field fails whole."""
-    for field in (f for f in NATIVE_FIELDS if f != "library_ssaa1"):
+    for field in NATIVE_FIELDS:
         need(isinstance(entry.get(field), dict) and isinstance(entry[field].get("file"), str), "invalid_native_entry: " + field)
     for field in ("default_clip", "default_appearance"):
         need(isinstance(entry.get(field), str), "invalid_native_entry: " + field)
@@ -350,6 +344,16 @@ def _check_scene(old, package):
         need(theirs in (None, scene), "shared_scene_identity_mismatch")
 
 
+def _identity(d):
+    """(id, version, display name) of the character.json document d, checked; the name is the zh-Hans one, else the first."""
+    need(isinstance(d, dict) and isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
+    need(isinstance(d.get("version"), str) and VERSION.fullmatch(d["version"]), "invalid_character_version")
+    display = d.get("display")
+    names = display.get("name") if isinstance(display, dict) else None
+    need(isinstance(names, dict) and all(isinstance(v, str) and v.strip() for v in names.values()) and names, "missing_display_name")
+    return d["id"], d["version"], names.get("zh-Hans") or names[sorted(names)[0]]
+
+
 class Package:
     """One package file read in place, with the overlay directory whose files take the place of its entries of the same name.
     overlay and unpacked are directories that need not exist; a package outside a library has neither."""
@@ -364,13 +368,7 @@ class Package:
         need(archive.entries.get("character.json", (0, 0))[1] <= MAX_DEFINITION_BYTES, "character_definition_too_large")
         self.document = d = read_json(self.root / "character.json")
         self.render_enabled = isinstance(d, dict) and isinstance(d.get("components"), dict) and "render" in d["components"]
-        need(isinstance(d, dict) and isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
-        need(isinstance(d.get("version"), str) and VERSION.fullmatch(d["version"]), "invalid_character_version")
-        self.id, self.version = d["id"], d["version"]
-        display = d.get("display")
-        names = display.get("name") if isinstance(display, dict) else None
-        need(isinstance(names, dict) and all(isinstance(v, str) and v.strip() for v in names.values()) and names, "missing_display_name")
-        self.name = names.get("zh-Hans") or names[sorted(names)[0]]
+        self.id, self.version, self.name = _identity(d)
         self.aliases = _aliases(d, self.id)
         capabilities = d.get("capabilities")
         self.capabilities = [x for x in capabilities if isinstance(x, str)] if isinstance(capabilities, list) else []
@@ -506,19 +504,6 @@ def _plain_entry(path, kind):
     return kind(info.st_mode) and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
 
 
-@contextmanager
-def _file_lock(path, blocking=True, *, create=False):
-    flags = os.O_RDWR | (os.O_CREAT if create else 0)
-    with os.fdopen(open_private_file(path, flags), "r+b") as lock:
-        need(stat.S_ISREG(os.fstat(lock.fileno()).st_mode), "invalid_library_lock")
-        lock_file(lock, blocking=blocking)
-        yield
-
-
-def _same_bytes(a, b):
-    return filecmp.cmp(a, b, shallow=False)
-
-
 def _same_entry(path, entry):
     """Whether the file path reads as the PackagePath entry: the same bytes, or a JSON document the same once written as write_json does."""
     if not entry.is_file(): return False
@@ -540,7 +525,9 @@ class Library:
     def _locked(self, blocking=True):
         if self._held: yield; return
         self.root.mkdir(parents=True, exist_ok=True)
-        with _file_lock(self.root / ".lock", blocking, create=True):
+        with os.fdopen(open_private_file(self.root / ".lock", os.O_RDWR | os.O_CREAT), "r+b") as lock:
+            need(stat.S_ISREG(os.fstat(lock.fileno()).st_mode), "invalid_library_lock")
+            lock_file(lock, blocking=blocking)
             self._held = True
             try: yield
             finally: self._held = False
@@ -573,6 +560,15 @@ class Library:
     def imports_dir(self, character):
         """The user's import records and kept sources of character: <kind>/imports.json for kind outfit and motion."""
         return self.root / "user" / character / "imports"
+
+    def import_index(self, character, kind):
+        """The path of character's import records of kind, outfit or motion."""
+        return self.imports_dir(character) / kind / "imports.json"
+
+    def read_imports(self, character, kind, schema=None):
+        """character's import records of kind, outfit or motion; none read as a new index, of schema when given."""
+        path = self.import_index(character, kind)
+        return read_json(path) if path.exists() else dict(**({"schema": schema} if schema else {}), imports=[])
 
     @staticmethod
     def unpacked_dir(package_file):
@@ -653,17 +649,20 @@ class Library:
             path.unlink()
             sync_directory(path.parent)
 
-    def packages(self): return [self.load_entry(entry) for entry in self.snapshot()["characters"]]
+    def packages(self):
+        snapshot = self.snapshot()
+        return [self.load_entry(entry, snapshot) for entry in snapshot["characters"]]
 
     def package(self, character):
         """The installed package of character, or None; no other character's package is loaded."""
-        entry = next((e for e in self.snapshot()["characters"] if e["id"] == character), None)
-        return None if entry is None else self.load_entry(entry)
+        snapshot = self.snapshot()
+        entry = next((e for e in snapshot["characters"] if e["id"] == character), None)
+        return None if entry is None else self.load_entry(entry, snapshot)
 
-    def load_entry(self, entry):
-        """Open the package a catalog snapshot entry names, with its overlay."""
+    def load_entry(self, entry, snapshot):
+        """Open the package the entry of the catalog snapshot names, with its overlay."""
         path = self.root / entry["package"]
-        unpacked = self.unpacked_dir(path) if self.snapshot().get("unpacked", True) else None
+        unpacked = self.unpacked_dir(path) if snapshot.get("unpacked", True) else None
         package = Package(path, self.overlay_dir(entry["id"], entry["version"]), unpacked)
         need(package.id == entry["id"] and package.version == entry["version"],
              f"catalog_character_identity_mismatch: entry {entry['id']} {entry['version']} holds {package.id} {package.version}")
@@ -679,10 +678,10 @@ class Library:
             need(stat.S_ISDIR(mode) and not os.path.isjunction(path), 'runtime_symlink')
         return self.root / entry["package"]
 
-    def load_or_damage(self, entry):
+    def load_or_damage(self, entry, snapshot):
         """Return a usable package, or the package file that can be replaced or removed: usable when it opens as a package and
         its character.json parses and names the catalog's id and version."""
-        try: return self.load_entry(entry), None
+        try: return self.load_entry(entry, snapshot), None
         except (ValueError, FileNotFoundError, NotADirectoryError, KeyError, TypeError, AttributeError, IndexError) as error:
             if isinstance(error.__cause__, OSError) and not isinstance(error.__cause__, (FileNotFoundError, NotADirectoryError)):
                 raise  # denied or transient I/O is not evidence of damage
@@ -696,7 +695,7 @@ class Library:
             if entry is target:
                 continue
             try:
-                survivors.append(self.load_entry(entry))
+                survivors.append(self.load_entry(entry, before))
             except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError):
                 self.damaged_root(entry)
                 survivors.append(SimpleNamespace(id=entry["id"], aliases=[], render_enabled=False))
@@ -706,9 +705,10 @@ class Library:
     def damaged_entries(self):
         """The entries that the recovery UI can offer to replace or remove."""
         result = []
-        for entry in self.snapshot()['characters']:
+        snapshot = self.snapshot()
+        for entry in snapshot['characters']:
             try:
-                _, damaged = self.load_or_damage(entry)
+                _, damaged = self.load_or_damage(entry, snapshot)
                 if damaged is not None:
                     result.append({'id': entry['id'], 'package': entry['package']})
             except (PackageError, OSError): continue  # an unreadable or unowned path is not a recovery target
@@ -726,22 +726,18 @@ class Library:
         need(archive.entries["character.json"][1] <= MAX_DEFINITION_BYTES, "character_definition_too_large")
         try: d = json.loads(archive.read("character.json"), object_pairs_hook=unique_pairs, parse_constant=nonfinite)
         except (json.JSONDecodeError, UnicodeDecodeError): raise PackageError("invalid_json: character.json") from None
-        need(isinstance(d, dict) and isinstance(d.get("id"), str) and ID.fullmatch(d["id"]), "invalid_character_id")
-        need(isinstance(d.get("version"), str) and VERSION.fullmatch(d["version"]), "invalid_character_version")
-        display = d.get("display")
-        names = display.get("name") if isinstance(display, dict) else None
-        need(isinstance(names, dict) and all(isinstance(v, str) and v.strip() for v in names.values()) and names, "missing_display_name")
-        entry = next((e for e in self.snapshot()['characters'] if e['id'] == d['id']), None)
-        installed, damaged = self.load_or_damage(entry) if entry is not None else (None, None)
-        incoming = d["version"]
+        character, incoming, name = _identity(d)
+        snapshot = self.snapshot()
+        entry = next((e for e in snapshot['characters'] if e['id'] == character), None)
+        installed, damaged = self.load_or_damage(entry, snapshot) if entry is not None else (None, None)
         if damaged is not None: relation = "damaged"
         elif installed is None: relation = "new"
-        elif _same_bytes(source, installed.path): relation = "same"
+        elif filecmp.cmp(source, installed.path, shallow=False): relation = "same"
         elif installed.version == incoming: relation = "same_version_different_content"
         else: relation = "newer" if version_key(incoming) > version_key(installed.version) else "older"
         installed_version = entry["version"] if entry is not None else None
         outfits, motions = self.import_counts(installed) if installed is not None else (0, 0)
-        return dict(id=d["id"], name=names.get("zh-Hans") or names[sorted(names)[0]], incoming_version=incoming,
+        return dict(id=character, name=name, incoming_version=incoming,
                     installed_version=installed_version, relation=relation, installed_imports=dict(outfits=outfits, motions=motions))
 
     def import_counts(self, package):
@@ -750,8 +746,8 @@ class Library:
         def live(path, key):
             return [entry for entry in read_json(path).get(key, []) if isinstance(entry, dict) and entry.get("removed_at") is None] \
                 if path.exists() else []
-        outfits = live(self.imports_dir(package.id) / "outfit" / "imports.json", "imports")
-        takes = live(self.imports_dir(package.id) / "motion" / "imports.json", "imports")
+        outfit_index, motion_index = (self.import_index(package.id, kind) for kind in ("outfit", "motion"))
+        outfits, takes = live(outfit_index, "imports"), live(motion_index, "imports")
         baked = {read_json(path)["action"] for path in (package.root / "provenance").glob("vmd-*.json")}
         dances = [entry for entry in live(self.root / "mmd-library" / "index.json", "entries") if entry.get("id") in baked]
         return len(outfits), len(takes) + len(dances)
@@ -759,23 +755,18 @@ class Library:
     def _not_carried_over(self, character):
         """Mark each live outfit and motion take import record of character not carried over, as reapply marks one
         it cannot rebuild; returns them as its failures. MMD motions are left to mmd-sync."""
-        when = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
         reason = "damaged_package: the package these imports were made on cannot be read"
-        failures = []
-        outfits, motions = self.imports_dir(character) / "outfit" / "imports.json", self.imports_dir(character) / "motion" / "imports.json"
-        if outfits.exists():
-            index = read_json(outfits)
-            for entry in index.get("imports", []):
-                if isinstance(entry, dict) and "appearance" in entry and entry.get("removed_at") is None:
-                    entry.update(removed_at=when, migration_failure=reason); failures.append((("outfit", entry["appearance"]), reason))
-            write_json(outfits, index)
-        if motions.exists():
-            index = read_json(motions)
-            for entry in index.get("imports", []):
-                if isinstance(entry, dict) and entry.get("format") != "vmd" and entry.get("removed_at") is None and \
-                        entry.get("action") is not None:
-                    entry["removed_at"] = when; failures.append((("motion", entry), reason))
-            write_json(motions, index)
+        outfits, motions = self.import_index(character, "outfit"), self.import_index(character, "motion")
+        outfit_index = read_json(outfits) if outfits.exists() else None
+        motion_index = read_json(motions) if motions.exists() else None
+        failures = [(("outfit", entry["appearance"]), reason) for entry in (outfit_index or {}).get("imports", [])
+                    if isinstance(entry, dict) and "appearance" in entry and entry.get("removed_at") is None]
+        failures += [(("motion", entry), reason) for entry in (motion_index or {}).get("imports", [])
+                     if isinstance(entry, dict) and entry.get("format") != "vmd" and entry.get("removed_at") is None
+                     and entry.get("action") is not None]
+        _mark_not_carried(outfit_index, failures)
+        if outfit_index is not None: write_json(outfits, outfit_index)
+        if motion_index is not None: write_json(motions, motion_index)
         return failures
 
     def install(self, source, progress=None, replace=False, repair=False):
@@ -790,7 +781,7 @@ class Library:
         with self._locked():
             before = self.snapshot()
             target = next((entry for entry in before['characters'] if entry['id'] == package.id), None)
-            current, damaged = self.load_or_damage(target) if target is not None else (None, None)
+            current, damaged = self.load_or_damage(target, before) if target is not None else (None, None)
             if repair:
                 need(damaged is not None, 'invalid_package: the selected package is no longer damaged')
                 need(replace, 'character_installed_requires_replace')
@@ -798,12 +789,12 @@ class Library:
             _check_aliases(old + [package])
             _check_scene(old, package)
             if current is not None:
-                if not replace and _same_bytes(current.path, source): return before, []
+                if not replace and filecmp.cmp(current.path, source, shallow=False): return before, []
                 need(replace or current.version != package.version, "same_version_different_content")
                 need(replace, "character_installed_requires_replace")
             if damaged is not None:
                 need(replace, 'character_installed_requires_replace')
-            installed = self._place(package, progress)
+            installed = self._place(package, progress, before)
             # Another version's overlay is rebuilt from the package its imports were made on, which is damaged here.
             unbuilt = damaged is not None and target["version"] != installed.version
             progress("publish", 0.95)
@@ -825,11 +816,11 @@ class Library:
             elif unbuilt: failures = self._not_carried_over(package.id)
             # What a running process still holds open stays until the shell prunes the library at the next launch.
             self._prune_locked(lambda line: None)
-        index = self.imports_dir(package.id) / "outfit" / "imports.json"
+        index = self.import_index(package.id, "outfit")
         outfits = {entry["appearance"]: entry["name"] for entry in read_json(index)["imports"]} if failures and index.exists() else {}
         return snapshot, [outfits.get(record, record) if kind == "outfit" else record["title"] for (kind, record), _ in failures]
 
-    def _place(self, package, progress):
+    def _place(self, package, progress, snapshot):
         """Copy package's file to packages/<id>/<version>[-N].acchar beside its unpacked entries, under the held
         lock; returns it installed. -N: the first name no file or directory has, so nothing a reader may hold changes."""
         parent = self.root / "packages" / package.id
@@ -853,7 +844,7 @@ class Library:
             copied = Package(temporary)
             need((copied.id, copied.version) == (package.id, package.version), "invalid_package: the source changed while it was copied")
             # In a library that keeps them, a package file never stands without its unpacked entries.
-            if self.snapshot().get("unpacked", True): self._unpack(copied, self.unpacked_dir(destination))
+            if snapshot.get("unpacked", True): self._unpack(copied, self.unpacked_dir(destination))
             os.rename(temporary, destination)
             sync_directory(parent)
         finally:
@@ -900,10 +891,10 @@ class Library:
             need(target is not None, 'unknown_character: ' + character)
             if damaged:
                 need(cleanup is None, 'invalid_payload')
-                _, root = self.load_or_damage(target)
+                _, root = self.load_or_damage(target, before)
                 need(root is not None, 'invalid_package: the selected package is no longer damaged')
             else:
-                self.load_entry(target)
+                self.load_entry(target, before)
             remaining, retained = self._survivors(before, target)
             # Authorization must survive the catalog publication. A still-installed ID is never eligible for cleanup.
             # Every later removal replaces or discards this record before making the ID absent again.
@@ -932,7 +923,7 @@ class Library:
             before = self.snapshot()
             target = next((entry for entry in before["characters"] if entry["id"] == character), None)
             need(target is not None, "unknown_character")
-            current = self.load_entry(target)
+            current = self.load_entry(target, before)
             if built_from is not None: need(built_from == current.key_text, "upgrade_base_changed")
             for path in stage.rglob("*"):
                 name = path.relative_to(stage).as_posix()
@@ -969,7 +960,7 @@ class Library:
             # Each publication counts the catalog's revision up: readers that watch it see the overlay change.
             self.publish(old + [current], before=before, retained=retained)
             if not nested: self._prune_locked(lambda line: None)
-            return self.load_entry(target)
+            return self.load_entry(target, before)
 
     def publish(self, packages, default=None, *, before=None, retained=None, character=None):
         # before: the catalog this locked operation read; retained: the rows of carried-forward roles by ID; character: the ID
@@ -995,6 +986,18 @@ class Library:
         return snapshot
 
 
+def _mark_not_carried(outfit_index, failures):
+    """Mark the import record of each failure ((kind, record), reason) not carried over: a motion take's record itself, an
+    outfit's live records of its appearance in outfit_index, which keep the reason."""
+    when = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    for (kind, record), reason in failures:
+        if kind == "outfit":
+            for entry in (outfit_index or {}).get("imports", []):
+                if isinstance(entry, dict) and entry.get("appearance") == record and entry.get("removed_at") is None:
+                    entry.update(removed_at=when, migration_failure=reason)
+        else: record["removed_at"] = when
+
+
 def reapply(target, base, previous, work):
     """Publish the overlay of base, the package installed in target (the one Library.install replaced previous with),
     rebuilt from the live imports of previous, the user's package of its character; returns their failures as
@@ -1003,8 +1006,7 @@ def reapply(target, base, previous, work):
     cannot be rebuilt is left out and its record marked; an overlay that cannot be published marks every record. Only a
     verdict on the import's data (import_errors) marks a record: any other error (disk full) aborts the install. MMD motions
     are left to mmd-sync, which bakes them again later."""
-    records = target.imports_dir(base.id)
-    outfits, motions = records / "outfit" / "imports.json", records / "motion" / "imports.json"
+    outfits, motions = target.import_index(base.id, "outfit"), target.import_index(base.id, "motion")
     if not outfits.exists() and not motions.exists(): return []
     # Imported only here: a library without imports needs none of the importers.
     import motion_tool
@@ -1062,13 +1064,9 @@ def reapply(target, base, previous, work):
         try: target.publish_overlay(base.id, overlay, built_from=built_from)
         except ValueError as error:
             failures += [(record, "publish_failed: %s" % plain_text(str(error))) for record in applied]
-    when = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     for (kind, record), reason in failures:
         print("%s: %s import %s not carried over: %s" % (base.id, kind, record if kind == "outfit" else record["title"], reason), file=sys.stderr)
-        if kind == "outfit":
-            for entry in (outfit_index or {}).get("imports", []):
-                if entry["appearance"] == record and entry["removed_at"] is None: entry.update(removed_at=when, migration_failure=reason)
-        else: record["removed_at"] = when
+    _mark_not_carried(outfit_index, failures)
     if outfit_index is not None: write_json(outfits, outfit_index)
     if motion_index is not None: take.check_index(motion_index); write_json(motions, motion_index)
     return failures
@@ -1087,8 +1085,7 @@ def write_package(package, output, definition=None, names=None):
     """Write the merged entries names (default all) of package to the new file output, character.json as definition when
     given. The caller places output."""
     names = ["character.json", *(package.files() if names is None else names)]
-    with ExitStack() as stack:
-        entries = stack.enter_context(merged_entries(package, names))
+    with merged_entries(package, names) as entries:
         if definition is not None: entries["character.json"] = definition
         container.write(output, entries)
 

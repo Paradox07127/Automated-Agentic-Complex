@@ -27,7 +27,7 @@ import threading
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 
-from brain import characters  # noqa: E402
+from brain.characters import Repository  # noqa: E402
 from brain.language import SUPPORTED, SYSTEM_RULE  # noqa: E402
 from brain.persona import localized, render_persona  # noqa: E402
 from character_agent.runtime import _turn_prompt  # noqa: E402
@@ -122,7 +122,7 @@ class Claude:
 
 def run(cid, cards=None, model=None, cases_path=CASES, parallel=4):
     cases = load(cases_path)
-    card = json.loads((Path(cards) / cid / "persona.json").read_text(encoding="utf-8")) if cards else characters.load_card(cid)
+    card = json.loads((Path(cards) / cid / "persona.json").read_text(encoding="utf-8")) if cards else Repository().load_card(cid)
     card = localized(card, LANGUAGE)
     prompts = {c["id"]: build(card, cases["windows"][c["window"]], c["user"]) for c in cases["cases"]}
     if model is None:

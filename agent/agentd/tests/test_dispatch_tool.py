@@ -19,7 +19,7 @@ from character_agent.integration import CharacterAgentController
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
 from personal.history import History
-from support import enable_plugins, HANG
+from support import enable_plugins, HANG, dev_character
 from personal.memory import Memory
 from test_character_agent_runtime import FakeSession
 from test_character_agent_runtime import chat
@@ -37,9 +37,9 @@ class DispatchToolTests(unittest.TestCase):
         with patch('socketserver.TCPServer.server_bind'), patch('socketserver.TCPServer.server_activate'):
             self.server = AgentdServer(('127.0.0.1', 48810), 'hook', 'ui')
         self.addCleanup(self.server.server_close)
-        self.server.history, self.server.memory, self.server.tasks = History(self.db), Memory(self.db), TaskLedger(self.db)
+        self.server.history, self.server.memory, self.server.tasks = History(self.db, character_id="birch"), Memory(self.db), TaskLedger(self.db)
         self.server.egress = EgressPolicy()
-        self.server.mouth = Mouth()
+        self.server.mouth = Mouth(**dev_character())
         self.script = chat; self.sessions = []; self.definitions = []
         self.controller = self.server.character_agent = CharacterAgentController(self.server, self.root, session_factory=self.factory)
         self.addCleanup(self.controller.workspace.close)

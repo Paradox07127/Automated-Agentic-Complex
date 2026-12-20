@@ -17,16 +17,16 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from motion.performer import Performer, ServiceError  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 import support  # noqa: E402
-from support import wait_for  # noqa: E402
+from support import wait_for, dev_character  # noqa: E402
 import test_server  # noqa: E402
 
 
 def bound_prompt(server):
     """The persona prompt a turn renders for the current character under its effective binding."""
-    from brain.provider import chat_system
-    from character.binding import effective
+    from brain.persona import render_persona
+    from character.binding import bound, effective
     mouth = server.mouth
-    return chat_system(mouth.card, effective(server), mouth.motion_phrases)[0]
+    return render_persona(*bound(mouth.card, effective(server)), mouth.motion_phrases)
 
 
 UI, EVENTS = support.UI, "events-token"
@@ -401,7 +401,7 @@ class SettingsRouteTest(MotionCase):
     def mouth(self):
         from brain.provider import Mouth
         self.server.character = "aster"
-        self.server.mouth = Mouth(character="aster")
+        self.server.mouth = Mouth(**dev_character("aster"))
         return lambda: bound_prompt(self.server)
 
 

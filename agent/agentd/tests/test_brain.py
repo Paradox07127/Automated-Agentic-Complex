@@ -5,8 +5,15 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401  (builds the dev library's package files)
 
+from brain.characters import Repository  # noqa: E402
 from brain.markers import MarkerStream  # noqa: E402
-from brain.parser import parse_command  # noqa: E402
+from brain.parser import parse_command as parse  # noqa: E402
+
+NAMES = Repository().names()
+
+
+def parse_command(text):
+    return parse(text, NAMES)
 
 
 def run(chunks):

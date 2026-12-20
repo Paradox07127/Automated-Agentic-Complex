@@ -2,8 +2,6 @@
 import functools
 import re
 
-from brain import characters
-
 # English keys are matched lower-cased.
 _EXACT = {"停下": "stop", "停": "stop", "停一下": "stop", "别说了": "stop", "闭嘴": "stop",
           "拒绝": "deny", "不批准": "deny", "驳回": "deny",
@@ -16,10 +14,6 @@ _EXACT = {"停下": "stop", "停": "stop", "停一下": "stop", "别说了": "st
           **dict.fromkeys(("unmute", "ミュート解除", "ミュートを解除して"), "unmute")}
 
 
-def prefix_names():
-    return tuple(characters.names())  # any character's name may open a command, whoever is on screen
-
-
 @functools.lru_cache(maxsize=32)
 def _prefix(names):
     names = sorted(names, key=len, reverse=True)  # a longer name wins over a name it starts with
@@ -28,12 +22,22 @@ def _prefix(names):
     return re.compile(rf"^(?:{name}[，,\s]*)?(?:请|\bplease\b)?[，,\s]*", re.IGNORECASE)
 
 
-_TAIL = re.compile(r"[\s。！!？?，,~～.]*(?:吧|\bplease|ください)?[\s。！!？?，,~～.]*$", re.IGNORECASE)
+_ENDS = "。！!？?，,~～."
+_COURTESY = re.compile(r"(?:吧|\bplease|ください)$", re.IGNORECASE)
 
 
-def parse_command(text, names=None):
-    core = _prefix(prefix_names() if names is None else tuple(names)).sub("", text.strip(), count=1)
-    core = _TAIL.sub("", core, count=1)
+def _strip_end(text):
+    """text without its trailing whitespace and ending punctuation."""
+    end = len(text)
+    while end and (text[end - 1].isspace() or text[end - 1] in _ENDS):
+        end -= 1
+    return text[:end]
+
+
+def parse_command(text, names):
+    """names: the character names that may open a command, whoever is on screen."""
+    core = _prefix(tuple(names)).sub("", text.strip(), count=1)
+    core = _strip_end(_COURTESY.sub("", _strip_end(core), count=1))
     if core.lower() in _EXACT:
         return {"action": _EXACT[core.lower()]}
     return None

@@ -260,7 +260,7 @@ class CharacterLibraryTests(unittest.TestCase):
         library = Library(self.root / "library")
         library.install(published(self.root / "base"))
         library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
-        write_json(library.imports_dir("fixture") / "outfit/imports.json", {"schema": "endfield-outfit-imports/v1", "imports": [dict(
+        write_json(library.imports_dir("fixture") / "outfit/imports.json", {"imports": [dict(
             appearance="mod_a", name="雨衣", fingerprint="0" * 64, created_at="2026-12-01T00:00:00+00:00", removed_at=None)]})
         return library
 
