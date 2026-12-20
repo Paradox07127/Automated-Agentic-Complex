@@ -23,7 +23,7 @@ from voice.voice_provider import ENGINE_INFO
 from traces.trace_format import OBSERVATION_STATES
 from traces.trace_store import TURN_TRACE, new_span_id
 from infra.localtime import ms_since, wall
-from models.model_auth import ModelError
+from infra.secrets import ModelError
 
 LOG = logging.getLogger(__name__)
 LOOK_WAIT = 20.0  # seconds a 「看一下」 line waits for the image description before answering anyway

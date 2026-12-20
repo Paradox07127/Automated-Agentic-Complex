@@ -95,7 +95,7 @@ class CredentialStorageTest(unittest.TestCase):
 
     def test_provider_store_failure_reaches_settings(self):
         from api.settings import SettingsMixin
-        from models.model_auth import ModelError
+        from infra.secrets import ModelError
         handler = SettingsMixin()
         handler.json = Mock()
         models = ModelSettings(self.state, self.store)

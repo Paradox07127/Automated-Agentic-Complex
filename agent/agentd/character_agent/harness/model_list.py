@@ -154,7 +154,7 @@ def listing(integration, config):
     kernel = config["backend"]
     if kernel == "pi":
         from character_agent.harness.registry import pi_catalog
-        from models.model_auth import ModelError
+        from infra.secrets import ModelError
         try:
             catalog = integration.server.models.catalog(lambda provider: pi_catalog(integration, provider))
         except ModelError:

@@ -4,7 +4,7 @@ from infra import plugins
 from infra.localtime import wall
 
 
-def _item(state, reason=None):
+def item(state, reason=None):
     return {"state": state, "reason": reason}
 
 
@@ -18,36 +18,36 @@ def _chatgpt(auth):
 def generation(models):
     public = models.public()
     if public["error"]:
-        return _item("degraded", public["error"])
+        return item("degraded", public["error"])
     provider = public["provider"]
     if provider == "chatgpt":
         missing = _chatgpt(public["chatgpt"])
-        return _item("unavailable", missing) if missing else _item("configured")
+        return item("unavailable", missing) if missing else item("configured")
     if provider == "compatible" and models.llm_url is None:
-        return _item("unavailable", "llm_service_off")
+        return item("unavailable", "llm_service_off")
     if provider != "compatible" and not public["backends"][provider]["has_key"]:
-        return _item("unavailable", "missing_api_key")
-    return _item("configured")
+        return item("unavailable", "missing_api_key")
+    return item("configured")
 
 
 def voice(server):
     state = server.voice.state()
     reason = state.reason
     if server.speech is None:
-        return _item("unavailable", reason or "no_tts")  # NoVoice's reason: not configured, plug-in off, unsupported
+        return item("unavailable", reason or "no_tts")  # NoVoice's reason: not configured, plug-in off, unsupported
     if reason is not None and reason.startswith(("base_absent", "base_downloading", "base_failed:", "probe:base_not_ready")):
-        return _item("unavailable", reason)  # her engine's base model is not on disk yet
+        return item("unavailable", reason)  # her engine's base model is not on disk yet
     if server.muted:
-        return _item("configured", "muted")
+        return item("configured", "muted")
     if reason is not None and reason.startswith(("engine_failed:", "probe:engine_failed")):
-        return _item("degraded", reason)  # the local engine's processes failed; the next clause starts them again
+        return item("degraded", reason)  # the local engine's processes failed; the next clause starts them again
     failed, last = server._speech_failed, server._tts_last
     # _speech_failed stays set; only a failure that is still the latest speech outcome counts.
     if failed and failed["reason"] and last and last["at"] == failed["at"]:
-        return _item("degraded", failed["reason"])
+        return item("degraded", failed["reason"])
     if state.state == "unreachable":  # the service could not be started or reached; the next speech tries again
-        return _item("degraded", reason)
-    return _item("ready")
+        return item("degraded", reason)
+    return item("ready")
 
 
 def collect(server, list_devices=False):
@@ -56,8 +56,8 @@ def collect(server, list_devices=False):
     state; list_devices lets voice_slow list the devices once if no ask did yet."""
     models = server.models
     items = {
-        "generation": _item("unknown", "not_running") if models is None else generation(models),
-        "mouth": _item("unavailable", "no_llm") if server.mouth is None else _item("ready"),
+        "generation": item("unknown", "not_running") if models is None else generation(models),
+        "mouth": item("unavailable", "no_llm") if server.mouth is None else item("ready"),
         "voice": voice(server),
     }
     personal = server.character_agent
@@ -65,7 +65,7 @@ def collect(server, list_devices=False):
         items["personal_agent"] = personal.capability()
         items["generation"] = dict(items["personal_agent"])
     for kind, on in server.consent.snapshot()[0].items():
-        items["share_" + kind] = _item("configured") if on else _item("unavailable", "off")
+        items["share_" + kind] = item("configured") if on else item("unavailable", "off")
     speed = server.voice_speed
     voice_slow = None if speed is None else speed.slow(list_now=list_devices)
     at = wall()

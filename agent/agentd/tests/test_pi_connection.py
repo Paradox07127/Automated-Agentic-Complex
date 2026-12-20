@@ -9,13 +9,12 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from infra.secrets import MemorySecrets
+from infra.secrets import MemorySecrets, ModelError
 from character_agent.harness.pi_transport import list_models
 from character_agent.harness.registry import HARNESSES
 from character_agent.harness.transport import HarnessError, join_reapers
 from character_agent.integration import CharacterAgentController
 from character_agent.services.settings import DEFAULTS, RuntimeSettings
-from models.model_auth import ModelError
 from models.model_backends import ModelSettings
 
 # Fake runner: records every frame and its environment, answers ready and result.

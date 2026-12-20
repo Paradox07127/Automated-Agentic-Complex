@@ -22,7 +22,7 @@ def _backends_read(agent, saved):
 
 class SettingsMixin:
     def _models_post(self, body):
-        from models.model_auth import ModelError
+        from infra.secrets import ModelError
         from character_agent.harness.transport import failure_detail
         import httpx
         models = self.server.models
@@ -75,7 +75,7 @@ class SettingsMixin:
         from types import SimpleNamespace
         from character_agent.harness.transport import HarnessError, failure_detail
         from character_agent.services.semantic import failure_code
-        from models.model_auth import ModelError
+        from infra.secrets import ModelError
         from character_agent.services.settings import RuntimeSettings
         agent = self.server.character_agent
         prompt = '<ping>\nThis is a connection test. Reply with only {"ok":true}.\n</ping>'

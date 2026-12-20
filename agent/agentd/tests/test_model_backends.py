@@ -17,9 +17,9 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from infra.secrets import MemorySecrets
+from infra.secrets import MemorySecrets, ModelError
 from fsutil import atomic_write_json
-from models.model_auth import ChatGPTAuth, ModelError, ISSUER, read_json
+from models.model_auth import ChatGPTAuth, ISSUER, read_json
 from models.model_backends import ModelSettings
 from daemon.agentd_server import AgentdServer
 from support import serve_in_thread

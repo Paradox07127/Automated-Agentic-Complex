@@ -1,6 +1,5 @@
 """Client, bounded clip store, and capture orchestrator for external video mocap."""
 from collections import OrderedDict
-from functools import cached_property
 import http.client
 import importlib
 import json
@@ -48,11 +47,11 @@ def default_retarget(package, cache_dir):
 
 
 class MocapStore:
-    """The last `kept` clips as files root/<mc-<16 hex>>/{meta.json, keys.bin, face.json}, read back as (meta_bytes,
+    """The last KEPT clips as files root/<mc-<16 hex>>/{meta.json, keys.bin, face.json}, read back as (meta_bytes,
     keys_bytes, face_bytes|None, created); a clip runs to megabytes. A new store removes the clips of the last run."""
 
-    def __init__(self, root, kept=KEPT):
-        self.root, self.kept = Path(root), kept
+    def __init__(self, root):
+        self.root = Path(root)
         self._clips = OrderedDict()  # clip_id -> created, oldest first
         self._lock = threading.Lock()
         shutil.rmtree(self.root, ignore_errors=True)
@@ -66,7 +65,7 @@ class MocapStore:
             (clip / "keys.bin").write_bytes(keys_bytes)
             if face_bytes is not None: (clip / "face.json").write_bytes(face_bytes)
             self._clips[clip_id] = time.time()
-            while len(self._clips) > self.kept:
+            while len(self._clips) > KEPT:
                 shutil.rmtree(self.root / self._clips.popitem(last=False)[0], ignore_errors=True)
 
     def clear(self):
@@ -100,6 +99,15 @@ def _json_object(raw):
     return doc
 
 
+def _options_query(engine, include_hands, include_face, **more):
+    return urlencode({"engine": engine, "hands": "1" if include_hands else "0", "face": "1" if include_face else "0", **more})
+
+
+def _timing_ms(t0, analyze_ms, retarget_ms):
+    return {"analyze": round(analyze_ms, 2), "retarget": round(retarget_ms, 2),
+            "total": round((time.perf_counter() - t0) * 1000.0, 2)}
+
+
 def _origin(url):
     parts = urlsplit(url)
     port = parts.port if parts.port is not None else (443 if parts.scheme == "https" else 80)
@@ -123,50 +131,16 @@ class MocapClient:
         self._conn_key = None
         self._opener = urllib.request.build_opener(_MocapRedirect())
 
-    def health(self, url, token, timeout=HEALTH_TIMEOUT):
-        if urlsplit(url).scheme not in ("http", "https"):
+    def _open(self, req, token, limit, timeout):
+        """(body of at most limit bytes, lower-cased headers) of req sent with the Bearer token."""
+        if urlsplit(req.full_url).scheme not in ("http", "https"):
             raise ValueError("unsupported url scheme")
-        headers = {}
         if token:
-            headers["Authorization"] = f"Bearer {token}"
-        req = urllib.request.Request(url.rstrip("/") + "/v1/health", headers=headers, method="GET")
+            req.add_header("Authorization", f"Bearer {token}")
         try:
             with self._opener.open(req, timeout=timeout) as resp:
-                raw = resp.read(MAX_HEALTH_BYTES + 1)
-                if len(raw) > MAX_HEALTH_BYTES:
-                    raise ServiceError("mocap_response_too_large")
-        except urllib.error.HTTPError as err:
-            raise ServiceError(f"http_{err.code}") from err
-        except TimeoutError as err:
-            raise ServiceError("timeout") from err
-        except urllib.error.URLError as err:
-            raise ServiceError("timeout" if isinstance(err.reason, TimeoutError) else "unreachable") from err
-        return _json_object(raw)
-
-    def analyze(self, url, token, video_bytes, *, ext=".mp4", engine="auto", include_hands=True,
-                include_face=True, max_seconds=15.0, timeout=ANALYZE_TIMEOUT):
-        if urlsplit(url).scheme not in ("http", "https"):
-            raise ValueError("unsupported url scheme")
-        query = urlencode({
-            "engine": engine,
-            "hands": "1" if include_hands else "0",
-            "face": "1" if include_face else "0",
-            "max_seconds": f"{float(max_seconds):.2f}",
-            "ext": ext,
-        })
-        headers = {"Content-Type": "application/octet-stream"}
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-        req = urllib.request.Request(
-            f"{url.rstrip('/')}/v1/analyze?{query}",
-            data=video_bytes,
-            headers=headers,
-            method="POST",
-        )
-        try:
-            with self._opener.open(req, timeout=timeout) as resp:
-                raw = resp.read(MAX_CLIP_BYTES + 1)
-                if len(raw) > MAX_CLIP_BYTES:
+                raw = resp.read(limit + 1)
+                if len(raw) > limit:
                     raise ServiceError("mocap_response_too_large")
                 return raw, {k.lower(): v for k, v in resp.headers.items()}
         except urllib.error.HTTPError as err:
@@ -176,12 +150,22 @@ class MocapClient:
         except urllib.error.URLError as err:
             raise ServiceError("timeout" if isinstance(err.reason, TimeoutError) else "unreachable") from err
 
+    def health(self, url, token, timeout=HEALTH_TIMEOUT):
+        req = urllib.request.Request(url.rstrip("/") + "/v1/health", method="GET")
+        return _json_object(self._open(req, token, MAX_HEALTH_BYTES, timeout)[0])
+
+    def analyze(self, url, token, video_bytes, *, ext=".mp4", engine="auto", include_hands=True,
+                include_face=True, max_seconds=15.0, timeout=ANALYZE_TIMEOUT):
+        query = _options_query(engine, include_hands, include_face, max_seconds=f"{float(max_seconds):.2f}", ext=ext)
+        req = urllib.request.Request(f"{url.rstrip('/')}/v1/analyze?{query}", data=video_bytes,
+                                     headers={"Content-Type": "application/octet-stream"}, method="POST")
+        return self._open(req, token, MAX_CLIP_BYTES, timeout)
+
     def _post_keepalive(self, url, token, path_with_query, body_bytes, content_type, timeout=LIVE_TIMEOUT):
         parsed = urlsplit(url)
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             raise ValueError("unsupported url scheme")
-        port = parsed.port or (443 if parsed.scheme == "https" else 80)
-        key = (parsed.scheme, parsed.hostname, port)
+        key = _origin(url)
         prefix = parsed.path.rstrip("/")
         full_path = f"{prefix}{path_with_query}"
         headers = {"Content-Type": content_type, "Content-Length": str(len(body_bytes))}
@@ -192,12 +176,9 @@ class MocapClient:
             for attempt in range(2):
                 if self._conn is None or self._conn_key != key:
                     if self._conn is not None:
-                        try:
-                            self._conn.close()
-                        except Exception:
-                            pass
+                        self._conn.close()
                     cls = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
-                    self._conn = cls(parsed.hostname, port, timeout=timeout)
+                    self._conn = cls(parsed.hostname, key[2], timeout=timeout)
                     self._conn_key = key
                 else:
                     self._conn.timeout = timeout
@@ -206,10 +187,7 @@ class MocapClient:
                     resp = self._conn.getresponse()
                     raw = resp.read(MAX_FRAME_BYTES + 1)
                 except (ConnectionError, http.client.HTTPException, OSError) as err:
-                    try:
-                        self._conn.close()
-                    except Exception:
-                        pass
+                    self._conn.close()
                     self._conn = None
                     # a dropped keep-alive connection is sent again once; a timeout is not
                     if attempt == 0 and not isinstance(err, TimeoutError):
@@ -225,25 +203,26 @@ class MocapClient:
 
     def analyze_frame(self, url, token, jpeg_bytes, *, stream_id="default", engine="auto",
                       include_hands=True, include_face=True, dt=1.0 / 24.0, timeout=LIVE_TIMEOUT):
-        query = urlencode({
-            "engine": engine,
-            "hands": "1" if include_hands else "0",
-            "face": "1" if include_face else "0",
-            "stream": stream_id,
-            "dt": f"{float(dt):.4f}",
-        })
+        query = _options_query(engine, include_hands, include_face, stream=stream_id, dt=f"{float(dt):.4f}")
         return self._post_keepalive(url, token, f"/v1/frame?{query}", jpeg_bytes, "application/octet-stream", timeout=timeout)
 
     def reset_stream(self, url, token, stream_id="default", timeout=HEALTH_TIMEOUT):
         body = json.dumps({"stream_id": stream_id}).encode("utf-8")
-        try:
-            return self._post_keepalive(url, token, "/v1/stream/reset", body, "application/json", timeout=timeout)
-        except ServiceError:
-            return {"ok": False}
+        self._post_keepalive(url, token, "/v1/stream/reset", body, "application/json", timeout=timeout)
 
 
 def _is_finite_number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
+
+
+def check_options(body):
+    """Validate the engine and flags of a capture or live frame dict body; returns None if valid else an error string."""
+    if "engine" in body and body["engine"] not in ENGINES:
+        return "invalid_engine"
+    for flag in ("include_hands", "include_face", "anime_style"):
+        if flag in body and not isinstance(body[flag], bool):
+            return f"invalid_{flag}"
+    return None
 
 
 def check_capture_body(body):
@@ -252,11 +231,8 @@ def check_capture_body(body):
         return "invalid_mocap_request"
     if not isinstance(body.get("video_path"), str) or not body["video_path"].strip():
         return "invalid_mocap_request"
-    if "engine" in body and body["engine"] not in ENGINES:
-        return "invalid_engine"
-    for flag in ("include_hands", "include_face", "anime_style"):
-        if flag in body and not isinstance(body[flag], bool):
-            return f"invalid_{flag}"
+    if (error := check_options(body)) is not None:
+        return error
     if "max_seconds" in body:
         s = body["max_seconds"]
         if not _is_finite_number(s) or not MIN_SECONDS <= float(s) <= MAX_SECONDS:
@@ -265,27 +241,21 @@ def check_capture_body(body):
 
 
 class MocapService:
-    def __init__(self, settings, package, cache_dir, *, service_url=None, ensurer=None,
-                 client=None, store=None, retarget=default_retarget):
+    def __init__(self, settings, package, cache_dir, *, service_url=None, ensurer=None, retarget=default_retarget):
         """package() -> the current character's installed Package; retarget(package, cache_dir) -> a MocapRetarget."""
         self.settings = settings
         self.package = package
         self.cache_dir = Path(cache_dir)
         self.service_url = service_url
         self.ensurer = ensurer
-        if client is not None:
-            self.client = client
-        self.store = store or MocapStore(self.cache_dir / "clips")
+        self.client = MocapClient()
+        self.store = MocapStore(self.cache_dir / "clips")
         self._retarget_factory = retarget
         self._retargets = {}
         self._fit_lock = threading.Lock()
         self._live_lock = threading.Lock()
         self._live_states = {}
         self._live_pending = {}
-
-    @cached_property
-    def client(self):
-        return MocapClient()
 
     def _ensure(self, timeout=service_ensure.TIMEOUT):
         if self.ensurer is None:
@@ -301,6 +271,19 @@ class MocapService:
                 # Only the current package's: each switch or overlay change is a new key.
                 self._retargets = {key: self._retarget_factory(package, self.cache_dir)}
             return self._retargets[key]
+
+    def _start(self, engine, include_hands, include_face, anime_style):
+        """(engine, hands, face, anime, package): the options given over the saved ones, and the current character's
+        package once the service is up."""
+        s = self.settings
+        options = (s.engine if engine is None else engine, s.include_hands if include_hands is None else include_hands,
+                   s.include_face if include_face is None else include_face, s.anime_style if anime_style is None else anime_style)
+        try:  # the character the capture started on, also after a switch meanwhile
+            package = self.package()
+        except Exception as err:
+            raise ServiceError("retarget_failed") from err
+        self._ensure(service_ensure.TIMEOUT)
+        return (*options, package)
 
     def health(self):
         pub = self.settings.public()
@@ -340,18 +323,8 @@ class MocapService:
             raise ServiceError("no_service")
         video_bytes = path.read_bytes()
 
-        cfg = self.settings.public()
-        eff_engine = engine if engine in ENGINES else cfg["engine"]
-        eff_hands = cfg["include_hands"] if include_hands is None else bool(include_hands)
-        eff_face = cfg["include_face"] if include_face is None else bool(include_face)
-        eff_anime = cfg["anime_style"] if anime_style is None else bool(anime_style)
-
         t0 = time.perf_counter()
-        try:  # the character the capture started on, also after a switch meanwhile
-            package = self.package()
-        except Exception as err:
-            raise ServiceError("retarget_failed") from err
-        self._ensure(service_ensure.TIMEOUT)
+        eff_engine, eff_hands, eff_face, eff_anime, package = self._start(engine, include_hands, include_face, anime_style)
         t_analyze0 = time.perf_counter()
         npz_bytes, hdrs = self.client.analyze(
             self.service_url,
@@ -393,11 +366,7 @@ class MocapService:
             "has_face": face_doc is not None,
             "face_frames": int(face_doc.get("detected_frames", 0)) if face_doc is not None else 0,
             "quality": quality,
-            "timing_ms": {
-                "analyze": round(analyze_ms, 2),
-                "retarget": round(retarget_ms, 2),
-                "total": round((time.perf_counter() - t0) * 1000.0, 2),
-            },
+            "timing_ms": _timing_ms(t0, analyze_ms, retarget_ms),
         }
 
     def live_frame(self, jpeg_bytes, *, stream_id="default", engine=None, include_hands=None,
@@ -414,18 +383,8 @@ class MocapService:
                     del self._live_pending[stream_id]
 
     def _live_frame(self, ticket, jpeg_bytes, stream_id, engine, include_hands, include_face, anime_style, dt):
-        cfg = self.settings.public()
-        eff_engine = engine if engine in ENGINES else cfg["engine"]
-        eff_hands = cfg["include_hands"] if include_hands is None else bool(include_hands)
-        eff_face = cfg["include_face"] if include_face is None else bool(include_face)
-        eff_anime = cfg["anime_style"] if anime_style is None else bool(anime_style)
-
         t0 = time.perf_counter()
-        try:
-            package = self.package()
-        except Exception as err:
-            raise ServiceError("retarget_failed") from err
-        self._ensure(service_ensure.TIMEOUT)
+        eff_engine, eff_hands, eff_face, eff_anime, package = self._start(engine, include_hands, include_face, anime_style)
         t_analyze0 = time.perf_counter()
         frame_doc = self.client.analyze_frame(
             self.service_url,
@@ -444,9 +403,13 @@ class MocapService:
         states = self._live_states
         try:
             rt = self._retarget_for(package)
-            with self._live_lock:
-                if self._live_pending.get(stream_id) is not ticket or self.package().key != package.key:
-                    raise ServiceError("stream_ended")
+            current = self.package().key
+        except Exception as err:
+            raise ServiceError("retarget_failed") from err
+        with self._live_lock:
+            if self._live_pending.get(stream_id) is not ticket or current != package.key:
+                raise ServiceError("stream_ended")
+            try:
                 state = states.get(key)
                 if state is None:
                     while len(states) >= 4:
@@ -463,10 +426,8 @@ class MocapService:
                     include_face=eff_face,
                 )
                 has_hands = state.has_hands
-        except ServiceError:
-            raise
-        except Exception as err:
-            raise ServiceError("retarget_failed") from err
+            except Exception as err:
+                raise ServiceError("retarget_failed") from err
         retarget_ms = (time.perf_counter() - t_retarget0) * 1000.0
 
         return {
@@ -476,11 +437,7 @@ class MocapService:
             "detected_person": bool(frame_doc.get("detected_person", False)),
             "detected_face": bool(frame_doc.get("detected_face", False)),
             "engine": str(frame_doc.get("engine", eff_engine)),
-            "timing_ms": {
-                "analyze": round(analyze_ms, 2),
-                "retarget": round(retarget_ms, 2),
-                "total": round((time.perf_counter() - t0) * 1000.0, 2),
-            },
+            "timing_ms": _timing_ms(t0, analyze_ms, retarget_ms),
         }
 
     def stop_live(self, *, stream_id="default"):
@@ -489,5 +446,8 @@ class MocapService:
             for k in [k for k in self._live_states if k[1] == stream_id]:
                 self._live_states.pop(k, None)
         if self.service_url is not None:
-            self.client.reset_stream(self.service_url, self.settings.token(), stream_id=stream_id)
+            try:
+                self.client.reset_stream(self.service_url, self.settings.token(), stream_id=stream_id)
+            except ServiceError:
+                pass  # the local stream is gone either way
         return {"ok": True, "pose": {"active": False}}

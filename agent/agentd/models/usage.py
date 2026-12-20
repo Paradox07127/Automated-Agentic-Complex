@@ -37,12 +37,17 @@ UNPRICED_USD_PER_MTOK = {"input": 3.0, "output": 15.0}
 NO_LIMITS = {"daily_budget_usd": None, "daily_token_cap": None, "unpriced_usd_per_mtok": UNPRICED_USD_PER_MTOK}
 
 
-def _count(usage, name):
+def _raw(usage, name):
     value = usage.get(name) if isinstance(usage, dict) else getattr(usage, name, None)
     if name == "cache_creation_input_tokens" and value is None:
         value = getattr(usage, "cache_creation", None)
     if isinstance(value, dict) and name == "cache_creation_input_tokens":
         value = sum(value.values()) if all(type(v) is int and v >= 0 for v in value.values()) else None
+    return value
+
+
+def _count(usage, name):
+    value = _raw(usage, name)
     return value if type(value) is int and value >= 0 else 0
 
 
@@ -100,19 +105,14 @@ class UsageMeter:
         channel = channel or getattr(usage, "channel", None) or {"anthropic": "anthropic_api", "openai": "openai_api",
                               "chatgpt": "chatgpt_subscription",
                               "deepseek": "deepseek_api", "compatible": "compatible_api"}.get(provider, "unknown")
-        values = [getattr(usage, name, None) for name in TOKENS]
-        if values[1] is None:
-            values[1] = getattr(usage, "cache_creation", None)
-        if isinstance(values[1], dict):
-            values[1] = sum(values[1].values()) if all(type(v) is int and v >= 0 for v in values[1].values()) else None
+        values = [_raw(usage, name) for name in TOKENS]
         tokens = [_count(usage, name) for name in TOKENS]
         missing = any(type(value) is not int or value < 0 for value in values)
         # Anthropic cache writes are charged differently by TTL. A missing or inconsistent
         # breakdown cannot safely be assumed to be the cheaper 5-minute cache.
         if not missing and provider == "anthropic" and channel == "anthropic_api" and tokens[1] > 0:
             breakdown = getattr(usage, "cache_creation", None)
-            short = breakdown.get("ephemeral_5m_input_tokens") if isinstance(breakdown, dict) else getattr(breakdown, "ephemeral_5m_input_tokens", None)
-            long = breakdown.get("ephemeral_1h_input_tokens") if isinstance(breakdown, dict) else getattr(breakdown, "ephemeral_1h_input_tokens", None)
+            short, long = _raw(breakdown, "ephemeral_5m_input_tokens"), _raw(breakdown, "ephemeral_1h_input_tokens")
             missing = type(short) is not int or type(long) is not int or short < 0 or long < 0 or short + long != tokens[1]
         ended = [int(status == name) for name in UNFINISHED]
         direct_pricing = not local and provider == "anthropic" and channel == "anthropic_api" and model in PRICES
@@ -131,13 +131,16 @@ class UsageMeter:
         if cost_source == "sdk_estimate" and cost_usd is not None:
             price = cost_usd
         unpriced = int(not local and price is None)
-        rate = self.limits()["unpriced_usd_per_mtok"]
+        limits = self.limits()
+        rate = limits["unpriced_usd_per_mtok"]
+        # the day's totals only feed the near-cap headline
+        watch = self.on_near_cap is not None and (limits["daily_budget_usd"] is not None or limits["daily_token_cap"] is not None)
         estimate = (sum(tokens[:3]) * rate["input"] + tokens[3] * rate["output"]) / 1e6 if unpriced else 0.0
         day = self._day()
         with self.lock:
             self.db.execute("BEGIN IMMEDIATE")
             try:
-                before = self._total()[0]
+                before = self._total()[0] if watch else None
                 existing = self.db.execute("SELECT channel_json FROM model_usage WHERE day = ? AND model = ? AND call = ?",
                                            (day, model, call)).fetchone()
                 details = json.loads(existing[0]) if existing else {}
@@ -164,12 +167,12 @@ class UsageMeter:
                 if call in BACKGROUND and not local and attempt_id is None:
                     self.db.execute("INSERT INTO semantic_attempts(purpose,outcome,at,day,counted,conversation) VALUES(?,?,?,?,1,0)",
                                     (call, "succeeded" if status == "completed" else status, self.clock(), day))
-                after = self._total()[0]
+                after = self._total()[0] if watch else None
                 self.db.commit()
             except BaseException:
                 self.db.rollback()
                 raise
-        if self.on_near_cap is not None:
+        if watch:
             headline = self._near_cap(before, after)
             if headline is not None:
                 self.on_near_cap(headline)

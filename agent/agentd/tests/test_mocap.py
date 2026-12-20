@@ -233,9 +233,9 @@ class CaptureCharacterTests(unittest.TestCase):
                 return type("Fit", (), {"rig_package": package.id + "@1.0.0", "retarget_npz": staticmethod(fit)})()
             packages = {cid: SimpleNamespace(id=cid, key=(cid, "1.0.0", cid, None)) for cid in "ab"}
             service = MocapService(MocapSettings(root, MemorySecrets()), lambda: packages[current[0]], root / "cache",
-                                   service_url="http://127.0.0.1:1", retarget=retarget,
-                                   client=type("Client", (), {"analyze": staticmethod(analyze)})())
-            service.capture_video(root / "sample.mp4")
+                                   service_url="http://127.0.0.1:1", retarget=retarget)
+            with patch.object(service.client, "analyze", analyze):
+                service.capture_video(root / "sample.mp4")
             self.assertEqual(retargeted, ["a"])
 
 

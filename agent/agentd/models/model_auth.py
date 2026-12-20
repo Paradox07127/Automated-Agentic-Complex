@@ -289,11 +289,10 @@ class ChatGPTAuth:
                 try:
                     discovery = httpx.get(ISSUER + "/.well-known/openid-configuration", timeout=15).json()
                     url = discovery["revocation_endpoint"]
-                    if not url.startswith(ISSUER + "/"):
-                        raise ModelError("invalid_revocation_endpoint")
-                    revoked = httpx.post(url, data={"token": credentials["refresh_token"], "token_type_hint": "refresh_token",
-                                                    "client_id": profile["client_id"]}, timeout=15).status_code == 200
-                except Exception:
+                    revoked = url.startswith(ISSUER + "/") and httpx.post(
+                        url, data={"token": credentials["refresh_token"], "token_type_hint": "refresh_token",
+                                   "client_id": profile["client_id"]}, timeout=15).status_code == 200
+                except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
                     pass
             self.secrets.delete("chatgpt-" + profile_id)
             for name in ("expires_at", "scopes"):

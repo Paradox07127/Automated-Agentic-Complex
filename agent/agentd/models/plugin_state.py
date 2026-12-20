@@ -13,10 +13,6 @@ UNAVAILABLE = ("off", "unavailable")
 CAPS = ("daily_budget_usd", "daily_token_cap")
 
 
-def _item(state, reason=None):
-    return {"state": state, "reason": reason}
-
-
 def account(server):
     """The kernel's readiness as character_agent last reported it."""
     if server.character_agent is None:
@@ -35,8 +31,8 @@ def _live_account(server):
 
 def _voice(server, service):
     if server.voice_kind is None:  # no provider built: the plug-in is off, there is no character or the build failed
-        return _item("off", server.voice.state().reason)
-    return capabilities.voice(server) if SERVICES.get(server.voice_kind) == service else _item("unused")
+        return capabilities.item("off", server.voice.state().reason)
+    return capabilities.voice(server) if SERVICES.get(server.voice_kind) == service else capabilities.item("unused")
 
 
 def _engine_down(server):
@@ -46,17 +42,17 @@ def _engine_down(server):
 
 
 def _motion(server):
-    if server.motion is None or not plugins.on("motion_generation"):
-        return _item("off")
-    return _item("configured") if motion_service_available(server) else _item("unavailable", "no_service")
+    if not plugins.on("motion_generation"):
+        return capabilities.item("off")
+    return capabilities.item("configured") if motion_service_available(server) else capabilities.item("unavailable", "no_service")
 
 
 def _mocap(server):
     if server.mocap is None:
-        return _item("off")
+        return capabilities.item("off")
     if server.mocap.service_url is None:
-        return _item("unavailable", "no_service")
-    return _item("unknown")  # MocapService.health() would start and reach the service
+        return capabilities.item("unavailable", "no_service")
+    return capabilities.item("unknown")  # MocapService.health() would start and reach the service
 
 
 def service(server, name):

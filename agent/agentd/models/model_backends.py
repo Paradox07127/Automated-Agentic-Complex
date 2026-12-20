@@ -8,14 +8,14 @@ from urllib.parse import urlparse
 import httpx
 
 from fsutil import atomic_write_json
-from models.model_auth import ChatGPTAuth, ModelError, RESOURCE, read_json
+from models.model_auth import ChatGPTAuth, RESOURCE, read_json
 import re
 
 from character_agent.harness.pi_config import THINKING_LEVELS
 from character_agent.harness.transport import classify_failure, failure_detail
 from character_agent.services.providers import DEEPSEEK_BASE_URL, XAI_BASE_URL
 from infra import service_ensure
-from infra.secrets import setting_secret
+from infra.secrets import ModelError, setting_secret
 from infra.paths import model_settings
 from infra.tokens import ensure_state_dir
 from infra.urls import api_url_problem
@@ -282,7 +282,7 @@ class ModelSettings:
                             f"GET {url} -> HTTP {raw.status_code} response too large", (key,)))
                     chunks.append(chunk)
                 response = httpx.Response(raw.status_code, headers=raw.headers, content=b"".join(chunks),
-                                          request=getattr(raw, "_request", None))
+                                          request=raw.request)
         except httpx.HTTPError as error:
             raise ModelError("provider_unreachable", failure_detail(f"GET {url}: {type(error).__name__}: {error}", (key,))) from None
         check_response(response, key, provider == "chatgpt")

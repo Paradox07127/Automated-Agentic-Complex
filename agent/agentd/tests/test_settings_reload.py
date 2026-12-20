@@ -7,9 +7,8 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from infra.secrets import MemorySecrets
+from infra.secrets import MemorySecrets, ModelError
 from fsutil import atomic_write_json
-from models.model_auth import ModelError
 from models.model_backends import DEFAULTS, ModelSettings
 
 

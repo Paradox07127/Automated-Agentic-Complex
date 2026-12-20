@@ -1243,7 +1243,7 @@ class CharacterAgentController:
 
     def _pi_route(self, config):
         """(pi connection, key, model) of the provider saved in 「pi 账号与凭据」, for pi without a runtime provider."""
-        from models.model_auth import ModelError
+        from infra.secrets import ModelError
         models = self.server.models
         if models is None:
             raise ValueError("pi_connection_missing")

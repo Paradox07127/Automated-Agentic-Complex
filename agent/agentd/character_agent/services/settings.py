@@ -6,7 +6,8 @@ import threading
 
 from brain import language
 from fsutil import atomic_write_json
-from models.model_auth import read_json, ModelError
+from infra.secrets import ModelError
+from models.model_auth import read_json
 from models.usage import NO_LIMITS
 from infra.paths import character_runtime
 from infra.tokens import ensure_state_dir
