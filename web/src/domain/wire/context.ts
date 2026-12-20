@@ -78,7 +78,7 @@ export interface WireFactVersion {
 }
 
 /** `_episode_json` fills missing thread fields for every stored episode version. */
-export interface WireEpisodeThread {
+interface WireEpisodeThread {
   session: string | null;
   status: string | null;
   progress: string | null;

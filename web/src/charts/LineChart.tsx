@@ -1,10 +1,10 @@
-import { useState, type MouseEvent } from 'react';
+import { useMemo, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../i18n';
-import { ChartBox, Hatch, SvgRuler, useChart, useSvgId, zh, type ChartCommonProps } from './ChartBox';
-import { clamp, linePath } from './scale';
+import { ChartBox, Hatch, useChart, useSvgId, zh, type ChartCommonProps } from './ChartBox';
+import { clamp, linePath, niceTicks } from './scale';
 import { formatClock } from '../domain';
-import { cx, fmtN, seriesColors, ticks } from './v3';
+import { cx, fmtN, rulerTicks, seriesColors } from './v3';
 import s from './ChartBox.module.css';
 
 export type Pt = [number, number | null];
@@ -14,7 +14,6 @@ export interface LineSeries {
   label: string;
   /** [时间, 值]；值为 null 时断线，断开处画斜纹 */
   pts: Pt[];
-  color?: string;
 }
 
 /** 一条参考线：label 缺省为「name v」 */
@@ -27,7 +26,7 @@ export interface LineLimit {
   tone?: 'warning' | 'danger';
 }
 
-/** 多序列时间折线：墨色阶，emph 那条用 trace；只标端点和极值；limit 画上限虚线并直接标注。 */
+/** 多序列时间折线：墨色阶；只标端点和极值；limit 画上限虚线并直接标注。 */
 export interface LineChartProps extends ChartCommonProps {
   series: LineSeries[];
   t0?: number;
@@ -38,57 +37,112 @@ export interface LineChartProps extends ChartCommonProps {
   h?: number;
   /** 宽；不给就随父容器 */
   w?: number;
-  /** 竖细线加标签 */
-  marks?: Array<{ t: number; label: string }>;
   fmtY?: (v: number | null) => string;
   fmtT?: (t: number) => string;
-  /** 给强调序列（或第一条）铺底 */
+  /** 给第一条序列铺底 */
   area?: boolean;
-  now?: number;
-  /** 要强调的序列 id */
-  emph?: string;
   /** 参考线（上限、注意线），一条或多条 */
   limit?: LineLimit | readonly LineLimit[];
-  /** 不写 y 轴刻度、端点和极值数值，数值只在图例里 */
-  bare?: boolean;
 }
 
-export function LineChart({ series, t0, t1, yMin, yMax, h = 120, w, marks = [], fmtY = fmtN, fmtT, area, now, label: given, st = 'ok', empty, stoppedAt, onRetry, emph, limit, bare }: LineChartProps) {
+export function LineChart({ series, t0, t1, yMin, yMax, h = 120, w, fmtY = fmtN, fmtT, area, label: given, st = 'ok', empty, stoppedAt, onRetry, limit }: LineChartProps) {
   const { t } = useTranslation('charts');
   const label = given ?? t('line.label');
-  const limits: readonly LineLimit[] = limit == null ? [] : 'v' in limit ? [limit] : limit;
   const c = useChart(w);
   const uid = useSvgId();
   const [hv, setHv] = useState<number | null>(null);
-  const all = series.flatMap((x) => x.pts.filter((p): p is [number, number] => p[1] != null));
-  if (!all.length) {
-    if (st === 'ok') st = 'empty';
-    all.push([t0 ?? 0, 0], [t1 ?? 1, 1]);
-  }
-  const a = t0 ?? Math.min(...all.map((p) => p[0]));
-  const b = t1 ?? Math.max(...all.map((p) => p[0]));
-  const lo = yMin ?? Math.min(...all.map((p) => p[1]), ...limits.map((l) => l.v));
-  const hi = yMax ?? Math.max(...all.map((p) => p[1]), ...limits.map((l) => l.v));
   const W = c.W;
-  const narrow = bare || W < 260;
-  const L = narrow ? 6 : 34;
-  const R = narrow ? 6 : 36;
-  const T = marks.length ? 18 : 8;
-  const B = 20;
-  const PW = Math.max(10, W - L - R);
-  const PH = Math.max(10, h - T - B);
-  const X = (t: number) => L + ((t - a) / (b - a || 1)) * PW;
-  const Y = (v: number) => T + (1 - (v - lo) / (hi - lo || 1)) * PH;
-  const cols = seriesColors(series, emph);
-  const key = series.findIndex((x) => x.id === emph);
-  const k0 = key >= 0 ? key : 0;
-  const pathOf = (pts: Pt[]) => linePath(pts.map((p) => p[1]), (i) => X(pts[i]![0]), Y);
-  const lastP = (x: LineSeries) => [...x.pts].reverse().find((p): p is [number, number] => p[1] != null);
-  const fT = fmtT ?? (b - a <= 15 * 60e3 ? (t: number) => formatClock(t, { seconds: true }) : formatClock);
-  const byT = series.map((x) => new Map(x.pts.map((p) => [p[0], p[1]])));
-  const valAt = (i: number, t: number) => byT[i]?.get(t) ?? null;
-  // Hover snaps to the nearest time where any series has a value; every series is read at that one time.
-  const hoverTs = [...new Set(series.flatMap((x) => x.pts.filter((p) => p[1] != null).map((p) => p[0])))];
+  // Hovering re-renders on every pointer move; everything drawn from the data is kept until the data or the size changes.
+  const d = useMemo(() => {
+    const limits: readonly LineLimit[] = limit == null ? [] : 'v' in limit ? [limit] : limit;
+    const all = series.flatMap((x) => x.pts.filter((p): p is [number, number] => p[1] != null));
+    const none = !all.length;
+    if (none) all.push([t0 ?? 0, 0], [t1 ?? 1, 1]);
+    const a = t0 ?? Math.min(...all.map((p) => p[0]));
+    const b = t1 ?? Math.max(...all.map((p) => p[0]));
+    const lo = yMin ?? Math.min(...all.map((p) => p[1]), ...limits.map((l) => l.v));
+    const hi = yMax ?? Math.max(...all.map((p) => p[1]), ...limits.map((l) => l.v));
+    const narrow = W < 260;
+    const L = narrow ? 6 : 34;
+    const R = narrow ? 6 : 36;
+    const T = 8;
+    const B = 20;
+    const PW = Math.max(10, W - L - R);
+    const PH = Math.max(10, h - T - B);
+    const X = (t: number) => L + ((t - a) / (b - a || 1)) * PW;
+    const Y = (v: number) => T + (1 - (v - lo) / (hi - lo || 1)) * PH;
+    const cols = seriesColors(series);
+    const pathOf = (pts: Pt[]) => linePath(pts.map((p) => p[1]), (i) => X(pts[i]![0]), Y);
+    const lastP = (x: LineSeries) => [...x.pts].reverse().find((p): p is [number, number] => p[1] != null);
+    const fT = fmtT ?? (b - a <= 15 * 60e3 ? (t: number) => formatClock(t, { seconds: true }) : formatClock);
+    const byT = series.map((x) => new Map(x.pts.map((p) => [p[0], p[1]])));
+    const valAt = (i: number, t: number) => byT[i]?.get(t) ?? null;
+    // Hover snaps to the nearest time where any series has a value; every series is read at that one time.
+    const hoverTs = [...new Set(series.flatMap((x) => x.pts.filter((p) => p[1] != null).map((p) => p[0])))];
+    const aria = t('line.aria', {
+      label,
+      series: `${series
+        .map((x) => {
+          const vs = x.pts.map((p) => p[1]).filter((v): v is number => v != null);
+          return t('line.stats', { label: x.label, last: fmtY(lastP(x)?.[1] ?? null), max: fmtY(vs.length ? Math.max(...vs) : null), min: fmtY(vs.length ? Math.min(...vs) : null) });
+        })
+        .join(t('sep.group'))}${limits.map((l) => `${t('sep.group')}${l.name ?? t('line.limit')} ${fmtY(l.v)}`).join('')}`,
+    });
+    const base = Y(clamp(0, lo, hi));
+    const gaps: Array<[number, number]> = [];
+    for (const x of series) {
+      let prev: Pt | null = null;
+      let open = false;
+      for (const p of x.pts) {
+        if (p[1] == null) {
+          if (prev) open = true;
+        } else {
+          if (open && prev) gaps.push([prev[0], p[0]]);
+          open = false;
+          prev = p;
+        }
+      }
+    }
+    const ends = series
+      .slice(0, 3)
+      .flatMap((x, i) => {
+        const p = lastP(x);
+        return p ? [{ i, x: X(p[0]), y: Y(p[1]), v: p[1], s: x, ly: 0 }] : [];
+      })
+      .sort((p, q) => p.y - q.y);
+    ends.forEach((e, j) => (e.ly = j ? Math.max(e.y, ends[j - 1]!.ly + 11) : e.y));
+    const ks = series[0];
+    const kv = ks ? ks.pts.filter((p): p is [number, number] => p[1] != null) : [];
+    const peak = kv.length > 2 ? kv.reduce((m, p) => (p[1] > m[1] ? p : m), kv[0]!) : null;
+    const kl = ks && lastP(ks);
+    const showPeak = peak && kl && peak[0] !== kl[0] && Math.abs(X(peak[0]) - X(kl[0])) > 24 && X(peak[0]) > L + 24 ? peak : null;
+    const yt = niceTicks(lo, hi, Math.max(2, Math.min(4, Math.floor(PH / 26))) + 1);
+    const foot = series.length > 1 && (
+      <div className={s.lg}>
+        {series.map((x, i) => (
+          <span key={x.id}>
+            <i className={s.ln} style={{ background: cols[i] }} />
+            {x.label} <span className={s.num}>{fmtY(lastP(x)?.[1] ?? null)}</span>
+          </span>
+        ))}
+      </div>
+    );
+    const allTs = [...new Set(series.flatMap((x) => x.pts.map((p) => p[0])))].sort((p, q) => p - q);
+    const table = { cols: [t('table.time'), ...series.map((x) => x.label)], rows: allTs.map((t) => [fT(t), ...series.map((_, i) => { const v = valAt(i, t); return v != null ? fmtY(v) : '—'; })]) };
+    const runs: Array<Array<[number, number]>> = [[]];
+    for (const p of ks?.pts ?? []) {
+      if (p[1] == null) runs.push([]);
+      else runs[runs.length - 1]!.push([p[0], p[1]]);
+    }
+    const areaD = runs
+      .filter((r) => r.length > 1)
+      .map((r) => `${pathOf(r)}L${X(r.at(-1)![0]).toFixed(1)} ${base}L${X(r[0]![0]).toFixed(1)} ${base}Z`)
+      .join('');
+    const paths = series.map((x) => pathOf(x.pts));
+    return { limits, none, a, b, narrow, L, T, PW, PH, X, Y, cols, fT, valAt, hoverTs, aria, gaps, ends, showPeak, yt, foot, table, areaD, paths };
+  }, [series, limit, t0, t1, yMin, yMax, W, h, fmtY, fmtT, label, t]);
+  const { limits, a, b, narrow, L, T, PW, PH, X, Y, cols, fT, valAt, hoverTs, showPeak } = d;
+  if (d.none && st === 'ok') st = 'empty';
   const move = (e: MouseEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const t = a + (clamp(((e.clientX - r.left) * W) / (r.width || W) - L, 0, PW) / PW) * (b - a);
@@ -96,75 +150,16 @@ export function LineChart({ series, t0, t1, yMin, yMax, h = 120, w, marks = [], 
     setHv(tt);
     c.show(e, [fT(tt), ...series.slice(0, 3).map((x, i) => `${x.label}  ${fmtY(valAt(i, tt))}`)].join('\n'));
   };
-  const aria = t('line.aria', {
-    label,
-    series: `${series
-      .map((x) => {
-        const vs = x.pts.map((p) => p[1]).filter((v): v is number => v != null);
-        return t('line.stats', { label: x.label, last: fmtY(lastP(x)?.[1] ?? null), max: fmtY(vs.length ? Math.max(...vs) : null), min: fmtY(vs.length ? Math.min(...vs) : null) });
-      })
-      .join(t('sep.group'))}${limits.map((l) => `${t('sep.group')}${l.name ?? t('line.limit')} ${fmtY(l.v)}`).join('')}`,
-  });
-  const base = Y(clamp(0, lo, hi));
-  const gaps: Array<[number, number]> = [];
-  for (const x of series) {
-    let prev: Pt | null = null;
-    let open = false;
-    for (const p of x.pts) {
-      if (p[1] == null) {
-        if (prev) open = true;
-      } else {
-        if (open && prev) gaps.push([prev[0], p[0]]);
-        open = false;
-        prev = p;
-      }
-    }
-  }
-  const ends = series
-    .slice(0, 3)
-    .flatMap((x, i) => {
-      const p = lastP(x);
-      return p ? [{ i, x: X(p[0]), y: Y(p[1]), v: p[1], s: x, ly: 0 }] : [];
-    })
-    .sort((p, q) => p.y - q.y);
-  ends.forEach((e, j) => (e.ly = j ? Math.max(e.y, ends[j - 1]!.ly + 11) : e.y));
-  const ks = series[k0];
-  const kv = ks ? ks.pts.filter((p): p is [number, number] => p[1] != null) : [];
-  const peak = kv.length > 2 ? kv.reduce((m, p) => (p[1] > m[1] ? p : m), kv[0]!) : null;
-  const kl = ks && lastP(ks);
-  const showPeak = !bare && peak && kl && peak[0] !== kl[0] && Math.abs(X(peak[0]) - X(kl[0])) > 24 && X(peak[0]) > L + 24;
-  const yt = ticks(lo, hi, Math.max(2, Math.min(4, Math.floor(PH / 26))));
-  const foot = series.length > 1 && (
-    <div className={s.lg}>
-      {series.map((x, i) => (
-        <span key={x.id} className={x.id === emph ? s.em : undefined}>
-          <i className={s.ln} style={{ background: cols[i] }} />
-          {x.label} <span className={s.num}>{fmtY(lastP(x)?.[1] ?? null)}</span>
-        </span>
-      ))}
-    </div>
-  );
-  const allTs = [...new Set(series.flatMap((x) => x.pts.map((p) => p[0])))].sort((p, q) => p - q);
-  const table = { cols: [t('table.time'), ...series.map((x) => x.label)], rows: allTs.map((t) => [fT(t), ...series.map((_, i) => { const v = valAt(i, t); return v != null ? fmtY(v) : '—'; })]) };
-  const runs: Array<Array<[number, number]>> = [[]];
-  for (const p of ks?.pts ?? []) {
-    if (p[1] == null) runs.push([]);
-    else runs[runs.length - 1]!.push([p[0], p[1]]);
-  }
-  const areaD = runs
-    .filter((r) => r.length > 1)
-    .map((r) => `${pathOf(r)}L${X(r.at(-1)![0]).toFixed(1)} ${base}L${X(r[0]![0]).toFixed(1)} ${base}Z`)
-    .join('');
   const clip = `${uid}c`;
   return (
-    <ChartBox name="LineChart" c={c} w={w} h={h} st={st} empty={empty} stoppedAt={stoppedAt} onRetry={onRetry} label={label} foot={foot} table={table}>
-      <svg width={W} height={h} viewBox={`0 0 ${W} ${h}`} role="img" aria-label={aria} onMouseMove={move} onMouseLeave={() => setHv(null)}>
+    <ChartBox name="LineChart" c={c} w={w} h={h} st={st} empty={empty} stoppedAt={stoppedAt} onRetry={onRetry} label={label} foot={d.foot} table={d.table}>
+      <svg width={W} height={h} viewBox={`0 0 ${W} ${h}`} role="img" aria-label={d.aria} onMouseMove={move} onMouseLeave={() => setHv(null)}>
         <Hatch id={uid} />
         {/* Values outside yMin..yMax stop at the plot edge; the margin keeps in-range strokes and dots whole. */}
         <clipPath id={clip}>
           <rect x={L - 5} y={T - 5} width={PW + 10} height={PH + 10} />
         </clipPath>
-        {yt.map((v) => (
+        {d.yt.map((v) => (
           <g key={`y${v}`}>
             <line x1={L} x2={L + PW} y1={Y(v)} y2={Y(v)} className={s.grid} />
             {!narrow && (
@@ -174,27 +169,11 @@ export function LineChart({ series, t0, t1, yMin, yMax, h = 120, w, marks = [], 
             )}
           </g>
         ))}
-        {gaps.map((g, i) => (
+        {d.gaps.map((g, i) => (
           <rect key={`g${i}`} x={X(g[0])} width={Math.max(1, X(g[1]) - X(g[0]))} y={T} height={PH} fill={`url(#${uid})`} />
         ))}
         <line x1={L} x2={L + PW} y1={T + PH} y2={T + PH} className={s.ax} />
         <SvgRuler t0={a} t1={b} X={X} y={T + PH} PW={PW} fmtT={fmtT} />
-        {marks
-          .filter((m) => m.t >= a && m.t <= b)
-          .map((m) => {
-            // A label that would run past the plot's right end reads leftward from its line; 12 px is one CJK glyph.
-            const inward = X(m.t) + 3 + m.label.length * 12 > L + PW;
-            return (
-              <g key={`m${m.t}`}>
-                <line x1={X(m.t)} x2={X(m.t)} y1={T - 2} y2={T + PH} className={s.mark} />
-                {!narrow && (
-                  <text x={inward ? X(m.t) - 3 : X(m.t) + 3} y={T - 6} textAnchor={inward ? 'end' : undefined} className={cx(s.zh, s.markT)}>
-                    {m.label}
-                  </text>
-                )}
-              </g>
-            );
-          })}
         {limits.map((l, i) => {
           const limT = l.label ?? `${l.name ?? t('line.limit')} ${fmtY(l.v)}`;
           return (
@@ -207,30 +186,29 @@ export function LineChart({ series, t0, t1, yMin, yMax, h = 120, w, marks = [], 
           );
         })}
         <g clipPath={`url(#${clip})`}>
-          {area && areaD && <path d={areaD} fill={cols[k0]} opacity=".1" />}
+          {area && d.areaD && <path d={d.areaD} fill={cols[0]} opacity=".1" />}
           {series.map((x, i) => (
-            <path key={x.id} d={pathOf(x.pts)} fill="none" stroke={cols[i]} strokeWidth={i === k0 ? 2 : 1.5} strokeLinejoin="miter" strokeLinecap="square" data-series={x.id} />
+            <path key={x.id} d={d.paths[i]} fill="none" stroke={cols[i]} strokeWidth={i === 0 ? 2 : 1.5} strokeLinejoin="miter" strokeLinecap="square" data-series={x.id} />
           ))}
         </g>
-        {ends.map((e) => (
+        {d.ends.map((e) => (
           <g key={`d${e.s.id}`}>
-            <circle cx={e.x} cy={e.y} r={e.i === k0 ? 3 : 2.25} fill={cols[e.i]} clipPath={`url(#${clip})`} />
+            <circle cx={e.x} cy={e.y} r={e.i === 0 ? 3 : 2.25} fill={cols[e.i]} clipPath={`url(#${clip})`} />
             {!narrow && (
-              <text x={e.x + 6} y={e.ly + 4} className={cx(s.end, e.i === k0 && s.key)}>
+              <text x={e.x + 6} y={e.ly + 4} className={cx(s.end, e.i === 0 && s.key)}>
                 {fmtY(e.v)}
               </text>
             )}
           </g>
         ))}
-        {showPeak && ks && (
+        {showPeak && (
           <g>
-            <circle cx={X(peak[0])} cy={Y(peak[1])} r="2.25" fill="none" stroke={cols[k0]} strokeWidth="1.25" clipPath={`url(#${clip})`} />
-            <text x={X(peak[0])} y={Y(peak[1]) - 6} textAnchor="middle" className={s.ext}>
-              {fmtY(peak[1])}
+            <circle cx={X(showPeak[0])} cy={Y(showPeak[1])} r="2.25" fill="none" stroke={cols[0]} strokeWidth="1.25" clipPath={`url(#${clip})`} />
+            <text x={X(showPeak[0])} y={Y(showPeak[1]) - 6} textAnchor="middle" className={s.ext}>
+              {fmtY(showPeak[1])}
             </text>
           </g>
         )}
-        {now != null && now >= a && now <= b && <line x1={X(now)} x2={X(now)} y1={T} y2={T + PH} className={s.now} />}
         {hv != null && (
           <g>
             <line x1={X(hv)} x2={X(hv)} y1={T} y2={T + PH} className={s.hair} />
@@ -242,5 +220,28 @@ export function LineChart({ series, t0, t1, yMin, yMax, h = 120, w, marks = [], 
         )}
       </svg>
     </ChartBox>
+  );
+}
+
+/** Time ruler along the bottom of an SVG plot. */
+function SvgRuler({ t0, t1, X, y, PW, fmtT }: { t0: number; t1: number; X: (t: number) => number; y: number; PW: number; fmtT?: (t: number) => string }) {
+  const r = rulerTicks(t0, t1, PW);
+  const f = fmtT ?? r.fmt;
+  return (
+    <g>
+      {r.shorts.map((t) => (
+        <line key={`s${t}`} x1={X(t)} x2={X(t)} y1={y} y2={y + 3} className={s.ax} />
+      ))}
+      {r.longs.map((t) => (
+        <g key={`l${t}`}>
+          <line x1={X(t)} x2={X(t)} y1={y} y2={y + 6} className={s.ax} />
+          {r.lab(t) && (
+            <text x={X(t) + 3} y={y + 15} className={zh(f(t))}>
+              {f(t)}
+            </text>
+          )}
+        </g>
+      ))}
+    </g>
   );
 }

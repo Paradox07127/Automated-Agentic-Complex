@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { getBridge } from '../bridge';
 import { get } from '../bridge/agentd';
 import type { WireRuntimePublic } from '../domain';
@@ -13,6 +13,12 @@ const fakeDemo = (demo: string | null | undefined) => (!window.agenticComplex &&
 export const runtimeKey = (demo?: string | null) => {
   const d = fakeDemo(demo);
   return d ? [...RUNTIME_KEY, d] : RUNTIME_KEY;
+};
+
+/** The shared read of the entry, for useQuery and fetchQuery alike. */
+export const runtimeQuery = (demo?: string | null) => {
+  const d = fakeDemo(demo);
+  return queryOptions({ queryKey: runtimeKey(demo), queryFn: () => get<WireRuntimePublic>(`/character/runtime${d ? `?demo=${d}` : ''}`), staleTime: 30_000 });
 };
 
 /** Per client: its one `/feed` follower, how many readers hold it, and the newest notice revision it acted on. */
@@ -59,16 +65,7 @@ function followRuntime(qc: QueryClient): () => void {
 export function useRuntimePublic<T = WireRuntimePublic>({ demo, select, enabled = true }: { demo?: string | null; select?: (r: WireRuntimePublic) => T; enabled?: boolean } = {}) {
   const qc = useQueryClient();
   useEffect(() => (enabled ? followRuntime(qc) : undefined), [qc, enabled]);
-  return useQuery({
-    queryKey: runtimeKey(demo),
-    queryFn: () => {
-      const d = fakeDemo(demo);
-      return get<WireRuntimePublic>(`/character/runtime${d ? `?demo=${d}` : ''}`);
-    },
-    select,
-    enabled,
-    staleTime: 30_000,
-  });
+  return useQuery({ ...runtimeQuery(demo), select, enabled });
 }
 
 /** 重新检测: agentd rescans the installed runtimes (`refresh=1`); the reply replaces the shared entry. */

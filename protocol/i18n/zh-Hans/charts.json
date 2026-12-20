@@ -25,20 +25,6 @@
     "high": "偏高",
     "ok": "正常"
   },
-  "countdown": {
-    "urgent": "即将超时",
-    "window": "窗口 {{seconds}} 秒",
-    "tip": "窗口 {{seconds}} s │ {{left}}\n悬停不会暂停倒计时"
-  },
-  "hourArea": {
-    "label": "每小时",
-    "total": "{{label}}：共 {{total}}",
-    "peak": "峰值时段 {{hour}}:00",
-    "pauses_other": "暂停 {{count}} 段",
-    "reminders_other": "提醒 {{count}} 个",
-    "paused": "暂停",
-    "reminder": "提醒"
-  },
   "line": {
     "label": "折线",
     "aria": "{{label}}：{{series}}",
@@ -49,18 +35,6 @@
     "unreachable": "不可达",
     "text": "{{label}}：{{state}}",
     "textSub": "{{label}}：{{state}}，{{sub}}"
-  },
-  "runRing": {
-    "glyph": {
-      "prepare": "准",
-      "tool": "工",
-      "verify": "验",
-      "awaiting": "待"
-    },
-    "phase": {
-      "prepare": "准备",
-      "verify": "验证"
-    }
   },
   "seg": {
     "label": "步骤",

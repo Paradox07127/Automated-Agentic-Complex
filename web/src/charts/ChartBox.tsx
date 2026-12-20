@@ -5,7 +5,7 @@ import { ChartState, type ChartStatus } from './ChartState';
 import { DataTable, TableToggle } from './ChartTable';
 import { useWidth } from './useWidth';
 import { clamp } from './scale';
-import { cx, isZh, rulerTicks } from './v3';
+import { cx, isZh } from './v3';
 import palette from './palette.module.css';
 import s from './ChartBox.module.css';
 
@@ -24,7 +24,7 @@ export interface ChartCommonProps {
 }
 
 /** 「以表格查看」的表：第一列是名称，其余右对齐。 */
-export interface TableSpec {
+interface TableSpec {
   cols: string[];
   rows: ReactNode[][];
 }
@@ -83,7 +83,6 @@ export function ChartBox({ name, c, w, h, st = 'ok', empty, stoppedAt, onRetry, 
     <div ref={c.ref} data-stub={name} data-empty={st === 'empty' || undefined} data-table={tbl || undefined} className={cx(palette.palette, s.box, className)} style={{ width: w ?? '100%', ...style }} onMouseLeave={c.hide}>
       {table && drawn && (
         <TableToggle
-          icon
           on={tb}
           onToggle={(on) => {
             setTb(on);
@@ -112,28 +111,5 @@ export function Hatch({ id }: { id: string }) {
         <rect width="1.5" height="6.5" className={s.hatchP} />
       </pattern>
     </defs>
-  );
-}
-
-/** Time ruler along the bottom of an SVG plot. */
-export function SvgRuler({ t0, t1, X, y, PW, fmtT }: { t0: number; t1: number; X: (t: number) => number; y: number; PW: number; fmtT?: (t: number) => string }) {
-  const r = rulerTicks(t0, t1, PW);
-  const f = fmtT ?? r.fmt;
-  return (
-    <g>
-      {r.shorts.map((t) => (
-        <line key={`s${t}`} x1={X(t)} x2={X(t)} y1={y} y2={y + 3} className={s.ax} />
-      ))}
-      {r.longs.map((t) => (
-        <g key={`l${t}`}>
-          <line x1={X(t)} x2={X(t)} y1={y} y2={y + 6} className={s.ax} />
-          {r.lab(t) && (
-            <text x={X(t) + 3} y={y + 15} className={zh(f(t))}>
-              {f(t)}
-            </text>
-          )}
-        </g>
-      ))}
-    </g>
   );
 }

@@ -26,7 +26,7 @@ export interface WireStatePoint {
 }
 
 /** discovery.py:164-168 installed runtime. */
-export interface WireInstalledRuntime {
+interface WireInstalledRuntime {
   backend: 'codex' | 'claude';
   runtime_source: 'local' | 'local_cli' | 'app_cli' | 'bundled';
   path: string;
@@ -36,11 +36,12 @@ export interface WireInstalledRuntime {
   reason: string | null;
   authenticated: boolean;
   auth_method?: string | null;
+  login_command: string | null;
   [k: string]: unknown;
 }
 
 /** integration.py:313-324 available_backends row. */
-export interface WireBackend {
+interface WireBackend {
   id: 'codex' | 'pi' | 'acp' | 'claude';
   title: string;
   available: boolean;
@@ -54,7 +55,7 @@ export type WireRoutePurpose = 'chat' | 'background' | 'judge' | 'understand' | 
 export type WireEffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 /** A saved effort: null is the product default, 'inherit' the harness's own configuration. */
-export type WireEffort = 'inherit' | WireEffortLevel;
+type WireEffort = 'inherit' | WireEffortLevel;
 
 /** One `routes` entry. null model: the main model on the main kernel, else the kernel's own; null effort: the product default, 'inherit' the harness's own. */
 export interface WireRoute {
@@ -82,7 +83,7 @@ export interface WireKernelModels {
 }
 
 /** integration.py public() `routes` row; a row that follows the main kernel carries its backend and readiness. */
-export interface WireRouteStatus extends WireRoute {
+interface WireRouteStatus extends WireRoute {
   follows_main: boolean;
   ready: boolean;
   error: string | null;
@@ -124,7 +125,7 @@ export interface WireRuntimeSettings {
 }
 
 /** integration.py _pi_ready: the last Pi session with Pi's own tools, from its runner's ready frame. */
-export interface WirePiSession {
+interface WirePiSession {
   sdk_version: string;
   /** Pi's own tools this machine runs. */
   builtin_tools: string[];
@@ -446,7 +447,7 @@ export interface WireObservation {
 }
 
 /** server.py:2799-2808 /diag/state observation block. */
-export interface WireDiagObservation extends WireObservation {
+interface WireDiagObservation extends WireObservation {
   policy_epoch: unknown;
   pending: Array<{
     request_id: string;
@@ -490,7 +491,7 @@ type Stamped<T> = T & { updated_at: string };
 type Conn = 'connected' | 'not_connected';
 
 /** server.py `_diag_context`: what the last turn was given and what she sees now; text values are {len, head}. */
-export interface WireContextBlock {
+interface WireContextBlock {
   items: Array<{ type: string; observation_id: string | null; at: string; reason?: string; expires_at: string | null; expired: boolean }>;
   window: { app: string | null; title: { len: number; head: string } | null } | null;
   activity: { activity: string; confidence: number; corrected: boolean; until: string | null; mode: string; state: string } | null;
@@ -509,7 +510,7 @@ export interface WireDiagVoice {
 }
 
 /** server.py `_diag_proactive`. */
-export interface WireDiagProactive {
+interface WireDiagProactive {
   focus: { category: string; dwell_s: number } | null;
   next_judge_at: string | null;
   held: 'companion_off' | null;
@@ -519,19 +520,19 @@ export interface WireDiagProactive {
 }
 
 /** server.py `_diag_rituals`. */
-export interface WireDiagRituals {
+interface WireDiagRituals {
   pending: string[];
   today: Array<{ at: string; [k: string]: unknown }>;
 }
 
 /** stage_times.py `diag()`: each main-line node's median time over the last `window_s` seconds; a node without samples is absent. */
-export interface WireDiagStages {
+interface WireDiagStages {
   window_s: number;
   nodes: Record<string, { p50_ms: number; n: number }>;
 }
 
 /** spatial.py `diag()`; `running[].since` is ISO here. */
-export interface WireDiagBehavior {
+interface WireDiagBehavior {
   running: Array<{ behavior_id: string; type: string; target: unknown; since: string }>;
   switches: { stay_in_place: boolean; sit_window_top: boolean; hold_window_edge: boolean; bust_framing?: boolean; hold_free_walks?: boolean };
   last_receipt: { behavior_id: string; phase: string; reason: string | null; detail: string | null; at: string } | null;

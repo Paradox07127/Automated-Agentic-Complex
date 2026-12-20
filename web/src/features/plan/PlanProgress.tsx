@@ -41,7 +41,6 @@ export function PlanProgress({ plan, source = 'live', completed, ended, hasRun =
           steps={plan.steps}
           snapshot={snapshot ? (completed ? 'complete' : 'unknown') : undefined}
           label={t('plan.stepsLabel')}
-          hideFraction
         />
         <Fraction value={done} total={plan.steps.length} label={t('plan.steps')} />
       </span>

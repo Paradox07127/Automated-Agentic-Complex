@@ -80,7 +80,7 @@ export function fromRuntimePublic(w: WireRuntimePublic): {
         : (found?.authenticated ?? false),
       ...(found ? { runtime_source: found.runtime_source === 'bundled' ? 'bundled' : 'local' } : {}),
       ...(found && found.auth_method !== undefined ? { auth_method: found.auth_method } : {}),
-      login_command: typeof found?.login_command === 'string' ? found.login_command : null,
+      login_command: found?.login_command ?? null,
       available: b.available,
       reason: b.reason,
     };

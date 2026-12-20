@@ -25,20 +25,6 @@
     "high": "高め",
     "ok": "正常"
   },
-  "countdown": {
-    "urgent": "まもなくタイムアウト",
-    "window": "ウィンドウ {{seconds}} 秒",
-    "tip": "ウィンドウ {{seconds}} s │ {{left}}\nホバーしてもカウントダウンは止まりません"
-  },
-  "hourArea": {
-    "label": "1時間ごと",
-    "total": "{{label}}：合計 {{total}}",
-    "peak": "ピーク {{hour}}:00",
-    "pauses_other": "一時停止 {{count}} 回",
-    "reminders_other": "リマインダー {{count}} 件",
-    "paused": "一時停止",
-    "reminder": "リマインダー"
-  },
   "line": {
     "label": "折れ線グラフ",
     "aria": "{{label}}：{{series}}",
@@ -49,18 +35,6 @@
     "unreachable": "到達不可",
     "text": "{{label}}：{{state}}",
     "textSub": "{{label}}：{{state}}、{{sub}}"
-  },
-  "runRing": {
-    "glyph": {
-      "prepare": "準",
-      "tool": "実",
-      "verify": "検",
-      "awaiting": "待"
-    },
-    "phase": {
-      "prepare": "準備",
-      "verify": "検証"
-    }
   },
   "seg": {
     "label": "ステップ",

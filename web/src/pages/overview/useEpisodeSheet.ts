@@ -49,7 +49,7 @@ export function useEpisodeSheet(flags: DemoFlags, day: string): EpisodeSheetData
   const eps = useEpisodes(day);
   const att = useQuery({
     queryKey: ['observe', 'attention', 'app'],
-    queryFn: async () => fromAttention(await get<WireAttention>('/attention/summary?by=app')).apps,
+    queryFn: async () => fromAttention(await get<WireAttention>('/attention/summary?by=app')),
     enabled: plugins.screen_awareness,
   });
   // A disabled read still returns what it cached while 记忆 was on.

@@ -6,7 +6,7 @@ import type { VerificationSource } from './states';
 import type { Approval, Delivery, Question, Review } from './work';
 
 /** A coding task waiting for review (`GET /tasks` needs_review, target ≠ character). It has no delivery: native settles it at `/tasks/:id/accept|reject`. */
-export interface CodingReview {
+interface CodingReview {
   id: string;
   kind: 'review';
   task_id: CanonicalTaskId;
@@ -86,7 +86,7 @@ export interface StackPayload {
 }
 
 /** The delivery a review card decides on, as the accept / reject request names it. */
-export interface DeliveryRef {
+interface DeliveryRef {
   task_id: string;
   delivery_id: string;
   expected_revision: number;

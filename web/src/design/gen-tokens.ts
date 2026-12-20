@@ -22,7 +22,7 @@ export interface Tokens {
   compactHeight: Vars;
 }
 
-export const HEADER = '/* 生成文件，勿手改。来源 src/design/tokens.json，运行 npm run gen:tokens 重新生成。 */';
+const HEADER = '/* 生成文件，勿手改。来源 src/design/tokens.json，运行 npm run gen:tokens 重新生成。 */';
 
 function block(selector: string, vars: Vars, extra: string[] = []): string {
   const lines = [...extra, ...Object.entries(vars).map(([k, v]) => `--ef-${k}: ${v};`)];
@@ -43,7 +43,7 @@ function assertUnique(groups: Vars[]): void {
   }
 }
 
-export function renderTokensCss(t: Tokens): string {
+function renderTokensCss(t: Tokens): string {
   const shared: Vars[] = [
     t.hud.base, t.type.family, t.type.size, t.type.weight, t.type.lineHeight, t.type.role,
     t.space, t.size, t.radius, t.line, t.shadow, t.z, t.motion.base,
@@ -68,11 +68,7 @@ export function renderTokensCss(t: Tokens): string {
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 
-export function generate(): string {
-  const tokens = JSON.parse(readFileSync(`${here}tokens.json`, 'utf8')) as Tokens;
-  return renderTokensCss(tokens);
-}
-
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  writeFileSync(`${here}tokens.css`, generate());
+  const tokens = JSON.parse(readFileSync(`${here}tokens.json`, 'utf8')) as Tokens;
+  writeFileSync(`${here}tokens.css`, renderTokensCss(tokens));
 }

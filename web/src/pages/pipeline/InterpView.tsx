@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { ACTIVITY_LABEL, formatClock, formatMs } from '../../domain';
+import { activityLabel, CORRECTABLE_ACTIVITIES, formatClock, formatMs } from '../../domain';
 import { Btn, Menu, Pill } from '../../ui';
 import { DarkRow, GameTable, StatusLamp, type GameTableRow } from '../../ui/game';
 import type { NowData, TaskGuess } from '../observe/data';
@@ -8,8 +8,8 @@ import { None, Panel, Reads } from './Detail';
 import { median } from './model';
 import styles from './Views.module.css';
 
-/** Codes a correction may pick: everything but `unknown`. */
-const choices = () => Object.entries(ACTIVITY_LABEL).filter(([k]) => k !== 'unknown');
+/** Codes a correction may pick, with their names. */
+const choices = () => CORRECTABLE_ACTIVITIES.map((k) => [k, activityLabel(k)] as const);
 
 export interface NowActs {
   onCorrect: (code: string | null, label: string) => void;

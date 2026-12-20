@@ -1,8 +1,7 @@
-import type { ReactNode } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../i18n';
 import { stateVisual, type NodeState } from '../domain';
-import { useChartLabel } from './ChartLabel';
 import common from './chart.module.css';
 import styles from './NodeChain.module.css';
 
@@ -22,7 +21,7 @@ export interface ChainSegment {
   open?: boolean;
 }
 
-/** 节点链：已到达实心、当前画墨框、等你叠加黄块 ◆、断点黄块 ✕ 写恢复动作，下游虚线「不可达」；可按真实时长画比例段。 */
+/** 节点链：已到达实心、当前画墨框、等你叠加黄块 ◆、断点黄块 ✕，下游虚线「不可达」；可按真实时长画比例段。 */
 export interface NodeChainProps {
   /** 节点 */
   nodes: ChainNode[];
@@ -30,12 +29,10 @@ export interface NodeChainProps {
   label: string;
   /** 节点之间的比例段（长度 = nodes.length − 1） */
   segments?: ChainSegment[];
-  /** 节点 8 / 8 / 6 px；compact 和 desk 把段时长放第二行，默认 main */
-  size?: 'main' | 'compact' | 'desk';
+  /** compact 把段时长放第二行，默认 main */
+  size?: 'main' | 'compact';
   /** 类别，只写进 data-category；当前节点用进行中蓝 */
   category?: 'mission' | 'neutral';
-  /** 断点处的恢复动作 */
-  recovery?: ReactNode;
 }
 
 /** Effective node states: everything after the first break is unreachable. */
@@ -53,7 +50,7 @@ function nodeText(n: ChainNode, st: NodeState): string {
   return sub ? i18next.t('charts:node.textSub', { label: n.label, state, sub }) : i18next.t('charts:node.text', { label: n.label, state });
 }
 
-export function NodeChain({ nodes, label, segments, size = 'main', category, recovery }: NodeChainProps) {
+export function NodeChain({ nodes, label, segments, size = 'main', category }: NodeChainProps) {
   const { t } = useTranslation(['charts', 'common']);
   const states = chainStates(nodes);
   const broken = states.indexOf('broken');
@@ -61,21 +58,27 @@ export function NodeChain({ nodes, label, segments, size = 'main', category, rec
   const segBelow = size !== 'main';
   const segLabels = (segments ?? []).map((s) => s.label).filter((l): l is string => !!l);
   // Main-size span labels sit inside the aria-hidden links, so the description carries them between the nodes.
-  const lbl = useChartLabel(
-    label,
-    nodes
-      .flatMap((n, i) => {
-        const span = segBelow ? undefined : segments?.[i - 1]?.label;
-        return span ? [span, nodeText(n, states[i] ?? n.state)] : [nodeText(n, states[i] ?? n.state)];
-      })
-      .join(t('sep.group')),
-  );
-  // Nodes with a tip are focusable: role=img would hide them from assistive tech.
-  const named = nodes.some((n) => n.tip) ? { 'aria-labelledby': lbl.img['aria-labelledby'], 'aria-describedby': lbl.img['aria-describedby'] } : lbl.img;
+  const desc = nodes
+    .flatMap((n, i) => {
+      const span = segBelow ? undefined : segments?.[i - 1]?.label;
+      return span ? [span, nodeText(n, states[i] ?? n.state)] : [nodeText(n, states[i] ?? n.state)];
+    })
+    .join(t('sep.group'));
+  // Hidden HTML instead of SVG `<title>`, which browsers would show as a second tooltip.
+  const id = useId();
+  const named = { 'aria-labelledby': `${id}title`, 'aria-describedby': `${id}desc` };
   return (
     <div data-stub="NodeChain" data-size={size} data-category={category} className={styles.root}>
-      {lbl.text}
-      <ol className={styles.chain} {...named}>
+      <span hidden>
+        <span id={named['aria-labelledby']} data-chart-title="">
+          {label}
+        </span>
+        <span id={named['aria-describedby']} data-chart-desc="">
+          {desc}
+        </span>
+      </span>
+      {/* Nodes with a tip are focusable: role=img would hide them from assistive tech. */}
+      <ol className={styles.chain} role={nodes.some((n) => n.tip) ? undefined : 'img'} {...named}>
         {nodes.map((n, i) => {
           const st = states[i] ?? n.state;
           const wait = n.waiting || st === 'waiting';
@@ -108,14 +111,6 @@ export function NodeChain({ nodes, label, segments, size = 'main', category, rec
         })}
       </ol>
       {segBelow && segLabels.length > 0 && <p className={styles.segLine}>{segLabels.join(' │ ')}</p>}
-      {recovery && broken >= 0 && (
-        <p className={styles.recovery}>
-          <span className={styles.recoveryMark} aria-hidden="true">
-            ✕
-          </span>
-          {recovery}
-        </p>
-      )}
     </div>
   );
 }

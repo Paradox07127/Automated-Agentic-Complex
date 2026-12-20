@@ -48,14 +48,14 @@ export function fromSchedule(w: WireSchedule): Schedule {
     title: w.title,
     instruction: w.instruction,
     trigger: w.trigger,
-    enabled: Boolean(w.enabled),
+    enabled: w.enabled,
     created_from: w.created_from === 'agent_proposal' ? 'agent_proposal' : 'user',
     accepted_at: secToMsOrNull(w.accepted_at),
     next_run_at: secToMsOrNull(w.next_run_at),
     last_run_at: secToMsOrNull(w.last_run_at),
-    last_job_id: w.last_job_id ?? null,
+    last_job_id: w.last_job_id,
     scope_id: w.scope_id ?? null,
-    conversation_id: w.conversation_id ?? null,
+    conversation_id: w.conversation_id,
     last_error: w.last_error ?? null,
   };
 }

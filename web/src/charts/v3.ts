@@ -1,24 +1,11 @@
 // Shared helpers of the charts and time tracks: colours, number and time formats, ticks.
 import { formatClock } from '../domain';
-import { niceTicks } from './scale';
 
-export const INK = ['var(--v3-ink-1)', 'var(--v3-ink-2)', 'var(--v3-ink-3)'] as const;
-export const EMPH = 'var(--v3-emph)';
+const INK = ['var(--v3-ink-1)', 'var(--v3-ink-2)', 'var(--v3-ink-3)'] as const;
 
-/** Maps the documented colour tokens (`var(--ef-cat-1)`, `var(--ef-ink-s2)`, `var(--ef-emph)`) onto the palette; a failure never paints red. */
-export function paint(c: string): string;
-export function paint(c: string | undefined): string | undefined;
-export function paint(c: string | undefined) {
-  return c?.replace(/var\(--ef-(?:ink-s(\d)|cat-(\d|other)|emph)\)/g, (_m, ink?: string, cat?: string) => (ink ? `var(--v3-ink-${ink})` : cat ? `var(--v3-cat-${cat})` : EMPH)).replace('var(--ef-danger)', 'var(--ef-state-failed)');
-}
-
-/**
- * Series without a colour take the ink ramp in order; the `emph` one takes the emphasis colour.
- * The emphasis is ink on paper, so while something is emphasised (`lighter`) the ramp starts one step lighter.
- */
-export function seriesColors(list: ReadonlyArray<{ id?: string | number; color?: string }>, emph?: string | number | null, lighter = list.some((s) => s.id != null && s.id === emph)): string[] {
-  let k = lighter ? 1 : 0;
-  return list.map((s) => (s.id != null && s.id === emph ? EMPH : paint(s.color) ?? INK[Math.min(k++, INK.length - 1)]!));
+/** Series take the ink ramp in order. */
+export function seriesColors(list: ReadonlyArray<unknown>): string[] {
+  return list.map((_, k) => INK[Math.min(k, INK.length - 1)]!);
 }
 
 export const cx = (...a: Array<string | false | null | undefined>) => a.filter(Boolean).join(' ');
@@ -26,20 +13,17 @@ export const fmtN = (v: number | null | undefined) => (v == null ? '—' : Math.
 /** Chinese SVG text is set at 12 px, numbers at 11 px. */
 export const isZh = (s: unknown) => /[^\x00-\x7F]/.test(String(s));
 
-/** Ticks with at most `max` intervals (1/2/5 × 10^k). */
-export const ticks = (lo: number, hi: number, max = 4) => niceTicks(lo, hi, max + 1);
-
 const tzo = (t: number) => new Date(t).getTimezoneOffset() * 60e3;
 
 /** Times in `[t0, t1]` on multiples of `step`, aligned to local time. */
-export function align(t0: number, t1: number, step: number): number[] {
+function align(t0: number, t1: number, step: number): number[] {
   const z = tzo(t0);
   const out: number[] = [];
   for (let t = Math.ceil((t0 - z) / step) * step + z; t <= t1; t += step) out.push(t);
   return out;
 }
 
-export interface Ruler {
+interface Ruler {
   longs: number[];
   shorts: number[];
   /** Long ticks that get a label: only those far enough apart. */

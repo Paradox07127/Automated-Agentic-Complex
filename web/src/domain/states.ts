@@ -18,7 +18,7 @@ export type RunState =
   | 'waiting_user'
   | 'completed';
 
-/** Presence `role.phase` (RunRing glyph). */
+/** Presence `role.phase`. */
 export type RunPhase = 'prepare' | 'tool' | 'verify' | 'awaiting';
 
 /** `/agent/tasks/{id}/steps` phase (run waterfall lanes). */

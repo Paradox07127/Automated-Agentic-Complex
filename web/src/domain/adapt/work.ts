@@ -287,10 +287,22 @@ function sessionTask(s: Session): Task {
  * One task list: `/agent/tasks` rows first; a ledger row already listed there as `task:<id>` is dropped (tk:11);
  * every external session adds an `ext:` row, and every own session no dispatch card names a row of its own.
  */
-export function mergeTasks(agentTasks: readonly Task[], ledger: readonly Task[], sessions: readonly Session[] = []): Task[] {
+export function mergeTasks(agentTasks: readonly Task[], ledger: readonly Task[], sessions: readonly Session[]): Task[] {
   // A job row carries its run's ledger id (`character-<run_id>`) as task_id; that ledger row is the same task.
   const seen = new Set<string>(agentTasks.flatMap((t) => (t.task_id ? [t.id, `task:${t.task_id}`] : [t.id])));
   return [...agentTasks, ...ledger.filter((t) => !seen.has(t.id)), ...sessions.filter((s) => !s.own || s.task_id === s.id).map(sessionTask)];
+}
+
+/** mergeTasks over the wire replies: each `/agent/tasks` row joined to its `/tasks` ledger row and its run. */
+export function taskList(rows: readonly WireTaskRow[], ledger: readonly WireLedgerTask[], runs: readonly WireRun[], sessions: readonly Session[]): Task[] {
+  // Reversed so the first row of an id wins, as a find would.
+  const ledgerOf = new Map([...ledger].reverse().map((l) => [l.task_id, l]));
+  const runOf = new Map([...runs].reverse().map((r) => [r.run_id, r]));
+  return mergeTasks(
+    rows.map((r) => fromTaskRow(r, r.task_id == null ? undefined : ledgerOf.get(r.task_id), r.run_id == null ? undefined : runOf.get(r.run_id))),
+    ledger.map(fromLedgerTask),
+    sessions,
+  );
 }
 
 const SESSION_STATES: ReadonlySet<string> = new Set(['running', 'awaiting_approval', 'awaiting_input', 'error', 'idle', 'accepted', 'thinking', 'running_tool']);

@@ -23,21 +23,13 @@ const awaitingSession = (state: SessionState | undefined) => state === 'awaiting
 
 /**
  * Task group: proposed / waiting_user / needs_review, an awaiting run, an external session
- * awaiting approval or input, or any unresolved pending item make the task "等你"; otherwise the status decides.
+ * awaiting approval or input, or any unresolved pending item (`open`) make the task "等你"; otherwise the status decides.
  */
-export function effectiveState(task: Pick<Task, 'id' | 'status'>, ctx: EffectiveContext = {}): EffectiveState {
+function stateOf(task: Pick<Task, 'status'>, open: boolean, session: { state: SessionState } | undefined, run: RunState | undefined): EffectiveState {
   if (['failed', 'rejected', 'denied'].includes(task.status)) return 'failed';
   if (['interrupted', 'cancelled', 'expired'].includes(task.status)) return 'stopped';
-  if (['succeeded', 'accepted'].includes(task.status) && !ctx.pending?.some((p) => p.task_id === task.id && !p.resolved)) return 'done';
-  const session = ctx.sessions?.find((s) => s.task_id === task.id);
-  if (
-    task.status === 'needs_review' ||
-    task.status === 'proposed' ||
-    task.status === 'waiting_user' ||
-    awaitingRun(ctx.activeRuns?.[task.id]?.state) ||
-    awaitingSession(session?.state) ||
-    ctx.pending?.some((p) => p.task_id === task.id && !p.resolved)
-  ) {
+  if (['succeeded', 'accepted'].includes(task.status) && !open) return 'done';
+  if (task.status === 'needs_review' || task.status === 'proposed' || task.status === 'waiting_user' || awaitingRun(run) || awaitingSession(session?.state) || open) {
     return 'waiting';
   }
   if (session?.state === 'idle') return 'idle';
@@ -45,14 +37,24 @@ export function effectiveState(task: Pick<Task, 'id' | 'status'>, ctx: Effective
   return 'running';
 }
 
+/** The task's group (stateOf) under the three sources. */
+export function effectiveState(task: Pick<Task, 'id' | 'status'>, ctx: EffectiveContext = {}): EffectiveState {
+  const open = !!ctx.pending?.some((p) => p.task_id === task.id && !p.resolved);
+  return stateOf(task, open, ctx.sessions?.find((s) => s.task_id === task.id), ctx.activeRuns?.[task.id]?.state);
+}
+
 /** The single "等你" count: waiting tasks and unresolved items. Sidebar, overview, tasks and desktop all use it. */
 export function countWaiting(
   tasks: ReadonlyArray<Pick<Task, 'id' | 'status'>>,
   ctx: EffectiveContext = {},
 ): { tasks: number; items: number } {
+  const unresolved = (ctx.pending ?? []).filter((p) => !p.resolved);
+  const open = new Set(unresolved.map((p) => p.task_id));
+  // Reversed so a task's first session wins, as a find would.
+  const sessions = new Map([...(ctx.sessions ?? [])].reverse().map((x) => [x.task_id, x]));
   return {
-    tasks: tasks.filter((t) => effectiveState(t, ctx) === 'waiting').length,
-    items: (ctx.pending ?? []).filter((p) => !p.resolved).length,
+    tasks: tasks.filter((t) => stateOf(t, open.has(t.id), sessions.get(t.id), ctx.activeRuns?.[t.id]?.state) === 'waiting').length,
+    items: unresolved.length,
   };
 }
 
@@ -70,7 +72,7 @@ export function stoppable(t: Task, view: { sessions: Session[] }): boolean {
   return ['running', 'queued', 'waiting_user', 'returned', 'verifying', 'needs_review'].includes(t.status);
 }
 
-export interface StateVisual {
+interface StateVisual {
   tone: VisualTone;
   shape: VisualShape;
   /** Text channel, always shown or read out. */

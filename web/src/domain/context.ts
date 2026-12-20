@@ -70,19 +70,6 @@ export interface Episode {
   edited?: boolean;
 }
 
-export interface PresenceSpan {
-  start: number;
-  end: number | null;
-  kind: 'active' | 'away' | 'unknown';
-}
-
-/** `/attention/summary` totals in seconds. */
-export interface AttentionSummary {
-  active_s: number;
-  afk_s: number;
-  unknown_s: number;
-}
-
 /** Foreground time per app (attention summary by=app); sums to ≤ active_s. */
 export interface AppTime {
   app: string;

@@ -1656,20 +1656,6 @@ export interface Resources {
       "high": "偏高",
       "ok": "正常"
     },
-    "countdown": {
-      "urgent": "即将超时",
-      "window": "窗口 {{seconds}} 秒",
-      "tip": "窗口 {{seconds}} s │ {{left}}\n悬停不会暂停倒计时"
-    },
-    "hourArea": {
-      "label": "每小时",
-      "total": "{{label}}：共 {{total}}",
-      "peak": "峰值时段 {{hour}}:00",
-      "pauses_other": "暂停 {{count}} 段",
-      "reminders_other": "提醒 {{count}} 个",
-      "paused": "暂停",
-      "reminder": "提醒"
-    },
     "line": {
       "label": "折线",
       "aria": "{{label}}：{{series}}",
@@ -1680,18 +1666,6 @@ export interface Resources {
       "unreachable": "不可达",
       "text": "{{label}}：{{state}}",
       "textSub": "{{label}}：{{state}}，{{sub}}"
-    },
-    "runRing": {
-      "glyph": {
-        "prepare": "准",
-        "tool": "工",
-        "verify": "验",
-        "awaiting": "待"
-      },
-      "phase": {
-        "prepare": "准备",
-        "verify": "验证"
-      }
     },
     "seg": {
       "label": "步骤",
@@ -2822,7 +2796,10 @@ export interface Resources {
         "ambiguous_approval": "存在多项待批准请求，请在「任务」页或桌面确认卡片中分别处理",
         "no_task": "当前没有运行中的任务，无需停止",
         "ambiguous_task": "存在多个运行中的任务，请前往「每日简报」或「任务」页面停止",
-        "op_not_allowed": "当前平台暂不支持此操作"
+        "op_not_allowed": "当前平台暂不支持此操作",
+        "scope_revoked": "资料访问授权已撤销",
+        "interrupted": "任务已中断",
+        "cancelled": "已取消"
       },
       "byStatus": {
         "notSent": "应用未能完成该请求",
@@ -3042,12 +3019,6 @@ export interface Resources {
       "excludedApp": "已排除的应用"
     },
     "run": {
-      "error": {
-        "scope_revoked": "资料访问授权已撤销",
-        "timeout": "运行超时",
-        "interrupted": "任务已中断",
-        "character_busy": "{{ta}}正在执行其他任务"
-      },
       "restoreAccess": "前往设置恢复授权",
       "failed": "运行失败"
     },

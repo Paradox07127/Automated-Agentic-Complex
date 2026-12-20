@@ -14,22 +14,6 @@
   white-space: nowrap;
 }
 
-.tableToggle {
-  flex: none;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ef-text-2);
-  font: var(--ef-t-meta);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-.tableToggle:hover {
-  color: var(--ef-text-1);
-}
-
 /* A small round icon button in the chart's top-right corner. */
 .tableIcon {
   position: absolute;
@@ -93,22 +77,8 @@
   white-space: nowrap;
 }
 
-.table tr[aria-selected='true'] td {
-  background: var(--ef-row-sel-bg);
-  color: var(--ef-row-sel-fg);
-}
-
 .table .right {
   text-align: right;
-}
-
-.clickRow {
-  cursor: pointer;
-}
-
-/* A pressable row: pointing drops a trace bar down its left edge. */
-.clickRow:hover td:first-child {
-  box-shadow: inset var(--ef-lw-category) 0 0 var(--ef-trace);
 }
 
 /* CSS tooltip for HTML marks: `data-tip` text, shown on hover and keyboard focus; the host must be positioned. */

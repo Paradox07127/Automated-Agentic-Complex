@@ -1,8 +1,6 @@
 // Pure scale, tick and threshold helpers shared by the charts.
 import i18next from '../i18n';
 
-const MAX_TICKS = 6;
-
 export function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
@@ -13,7 +11,7 @@ export function fraction(value: number, max: number): number {
 }
 
 /** Smallest 1/2/5 × 10^k step that puts at most `maxTicks` ticks on a span. */
-function niceStep(span: number, maxTicks = MAX_TICKS): number {
+function niceStep(span: number, maxTicks: number): number {
   if (!(span > 0) || !Number.isFinite(span)) return 1;
   let k = Math.floor(Math.log10(span / maxTicks)) - 1;
   for (;;) {
@@ -31,7 +29,7 @@ function roundTo(v: number, step: number): number {
 }
 
 /** Ticks at multiples of a nice step inside `[min, max]` (at most `maxTicks`). */
-export function niceTicks(min: number, max: number, maxTicks = MAX_TICKS): number[] {
+export function niceTicks(min: number, max: number, maxTicks: number): number[] {
   if (!(max > min)) return [min];
   const step = niceStep(max - min, maxTicks);
   const out: number[] = [];
@@ -54,8 +52,8 @@ export function usageText(value: number, max: number): string {
   return i18next.t(level === 'high' ? 'charts:usage.high' : 'charts:usage.ok');
 }
 
-/** SVG path through the points; null values break the line, and a value alone between breaks is a zero-length dot (needs a round or square linecap). `step` holds each value until the next point. */
-export function linePath(values: ReadonlyArray<number | null>, x: (i: number) => number, y: (v: number) => number, step = false): string {
+/** SVG path through the points; null values break the line, and a value alone between breaks is a zero-length dot (needs a round or square linecap). */
+export function linePath(values: ReadonlyArray<number | null>, x: (i: number) => number, y: (v: number) => number): string {
   let d = '';
   let pen = false;
   values.forEach((v, i) => {
@@ -63,8 +61,7 @@ export function linePath(values: ReadonlyArray<number | null>, x: (i: number) =>
       pen = false;
       return;
     }
-    if (pen && step) d += `H${x(i).toFixed(1)}V${y(v).toFixed(1)}`;
-    else d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`;
+    d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`;
     if (!pen && values[i + 1] == null) d += 'h0';
     pen = true;
   });

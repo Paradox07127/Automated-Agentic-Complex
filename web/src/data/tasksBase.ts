@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { getBridge, type AgentdConnection, type AgentdResponse, type BridgeError } from '../bridge';
+import { getBridge, type AgentdConnection, type AgentdResponse } from '../bridge';
 import { request } from '../bridge/agentd';
 import { appNow } from '../bridge/clock';
 import {
@@ -7,11 +7,9 @@ import {
   fromDelivery,
   fromGoal,
   fromInteraction,
-  fromLedgerTask,
   fromSession,
-  fromTaskRow,
   indexActiveRuns,
-  mergeTasks,
+  taskList,
   type ActiveRun,
   type Approval,
   type Delivery,
@@ -50,9 +48,9 @@ export interface TasksBase {
 export type LoadFail = 'not_found' | 'disconnected' | 'other';
 
 /** Why a read failed: code `offline` or an offline agentd = disconnected; 404 = endpoint missing; else other (bridge refusals included). */
-export function classify(res: { status: number; error?: BridgeError }, conn: AgentdConnection): LoadFail | null {
+export function classify(res: { status: number; code?: string | null }, conn: AgentdConnection): LoadFail | null {
   if (res.status === 200) return null;
-  if (conn === 'offline' || res.error?.code === 'offline') return 'disconnected';
+  if (conn === 'offline' || res.code === 'offline') return 'disconnected';
   return res.status === 404 ? 'not_found' : 'other';
 }
 
@@ -70,12 +68,7 @@ export class TasksLoadError extends Error {
   }
 }
 
-/** Why a read failed, as a sentence; never the raw code. */
-export function failText(res: AgentdResponse<unknown>): string {
-  return failureText({ status: res.status, code: res.error?.code, detail: res.error?.detail }).text;
-}
-
-export async function get<T>(path: string): Promise<AgentdResponse<T>> {
+async function get<T>(path: string): Promise<AgentdResponse<T>> {
   const res = await request<T>('GET', path);
   return { status: res.status, body: res.status === 200 ? res.body : null, ...(res.error ? { error: res.error } : {}) };
 }
@@ -97,16 +90,20 @@ async function pages<K extends string, T>(
   }
 }
 
-/** Kinds of each reply; throws on a disconnect, or on any failure other than 404 (`what` names the read). */
-function check(all: Array<AgentdResponse<unknown>>, conn: AgentdConnection, what: 'tasks' | 'pending'): Array<LoadFail | null> {
-  const kinds = all.map((r) => classify(r, conn));
-  if (kinds.includes('disconnected')) throw new TasksLoadError('disconnected', i18next.t('shell:agentdOffline'));
-  const bad = all.find((_, i) => kinds[i] === 'other');
-  if (bad) {
-    const f = failureText({ status: bad.status, code: bad.error?.code, detail: bad.error?.detail });
-    throw new TasksLoadError('other', i18next.t(`shell:readFailed.${what}`, { reason: f.text }), f.code, f.text);
-  }
-  return kinds;
+/** A reply's failure (`what` names the read); null when it answered or the endpoint is missing (404). */
+function loadFail(res: AgentdResponse<unknown>, conn: AgentdConnection, what: 'tasks' | 'pending'): TasksLoadError | null {
+  const kind = classify({ status: res.status, code: res.error?.code }, conn);
+  if (kind === 'disconnected') return new TasksLoadError('disconnected', i18next.t('shell:agentdOffline'));
+  if (kind !== 'other') return null;
+  const f = failureText({ status: res.status, code: res.error?.code, detail: res.error?.detail });
+  return new TasksLoadError('other', i18next.t(`shell:readFailed.${what}`, { reason: f.text }), f.code, f.text);
+}
+
+/** Throws a disconnect first, else the first other failure among the replies. */
+function check(all: Array<AgentdResponse<unknown>>, conn: AgentdConnection): void {
+  const fails = all.map((r) => loadFail(r, conn, 'tasks'));
+  const fatal = fails.find((f) => f?.kind === 'disconnected') ?? fails.find(Boolean);
+  if (fatal) throw fatal;
 }
 
 /** 待处理 as read: approvals and questions; reviews come with the task list. */
@@ -130,27 +127,18 @@ export interface PendingReads {
   interactions: boolean;
 }
 
-const emptyPart = <R,>(): Promise<{ res: AgentdResponse<unknown>; rows: R[] }> => Promise.resolve({ res: { status: 200, body: {} }, rows: [] });
-
 /** `/approvals` and `/agent/interactions` only, gated by owning plug-ins, so the time-critical items never wait for the task list. */
-export async function loadPending(on: PendingReads = { approvals: true, interactions: true }): Promise<PendingBase> {
+export async function loadPending(on: PendingReads): Promise<PendingBase> {
   const [conn, approvals, questions] = await Promise.all([
     getBridge().agentd.connection(),
-    on.approvals ? part<{ approvals: WireApproval[] }, Approval>('/approvals', (b, now) => b.approvals.map((a) => fromApproval(a, now))) : emptyPart<Approval>(),
-    on.interactions ? part<{ requests: WireInteraction[] }, Question>('/agent/interactions', (b, now) => b.requests.map((q) => fromInteraction(q, now))) : emptyPart<Question>(),
+    on.approvals ? part<{ approvals: WireApproval[] }, Approval>('/approvals', (b, now) => b.approvals.map((a) => fromApproval(a, now))) : null,
+    on.interactions ? part<{ requests: WireInteraction[] }, Question>('/agent/interactions', (b, now) => b.requests.map((q) => fromInteraction(q, now))) : null,
   ]);
-  const fails = [on.approvals && approvals, on.interactions && questions].filter((p) => p !== false).map(({ res }) => {
-    try {
-      check([res], conn, 'pending');
-      return null;
-    } catch (e) {
-      return e as TasksLoadError;
-    }
-  });
+  const fails = [approvals, questions].flatMap((p) => (p ? [loadFail(p.res, conn, 'pending')] : []));
   const fatal = fails.find((f) => f?.kind === 'disconnected') ?? (fails.every(Boolean) ? fails[0] : undefined);
   if (fatal) throw fatal;
   const failed = fails.find(Boolean);
-  return { approvals: approvals.rows, questions: questions.rows, offline: conn === 'offline', ...(failed ? { failed } : {}) };
+  return { approvals: approvals?.rows ?? [], questions: questions?.rows ?? [], offline: conn === 'offline', ...(failed ? { failed } : {}) };
 }
 
 /** The one cache entry for the pending approvals and questions; the task page and the shell read it. */
@@ -189,15 +177,12 @@ export interface TasksListPage extends TasksList {
 }
 
 function buildList(wire: ListWire, roleMissing: boolean, offline: boolean, next: TasksListPage['next']): TasksListPage {
-  const { rows, ledger, runs } = wire;
+  const { rows, runs } = wire;
   const sessions = wire.sessions.map(fromSession);
-  const tasks = mergeTasks(
-    rows.map((r) => fromTaskRow(r, ledger.find((l) => l.task_id === r.task_id), runs.find((x) => x.run_id === r.run_id))),
-    ledger.map(fromLedgerTask),
-    sessions,
-  );
+  const tasks = taskList(rows, wire.ledger, runs, sessions);
   const current = rows.flatMap((r) => (r.delivery ? [fromDelivery(r.delivery)] : []));
-  const earlier = wire.versions.filter((d) => !current.some((c) => c.id === d.delivery_id)).map(fromDelivery);
+  const shown = new Set<string>(current.map((c) => c.id));
+  const earlier = wire.versions.filter((d) => !shown.has(d.delivery_id)).map(fromDelivery);
   return {
     tasks,
     deliveries: [...current, ...earlier],
@@ -237,7 +222,7 @@ export async function loadTasksList(roleFail: boolean, on: ListReads, demo: stri
     on.agent ? get<{ goals: WireGoal[] }>('/agent/goals') : off({ goals: [] }),
     on.agent ? get<{ runs: WireRun[] }>('/agent/runs') : off({ runs: [] }),
   ]);
-  const kinds = check([role, versions, ledger, sessions, goals, runs], conn, 'tasks');
+  check([role, versions, ledger, sessions, goals, runs], conn);
   const wire: ListWire = {
     rows: role.body?.tasks ?? [],
     versions: versions.body?.deliveries ?? [],
@@ -246,18 +231,17 @@ export async function loadTasksList(roleFail: boolean, on: ListReads, demo: stri
     goals: goals.body?.goals ?? [],
     runs: runs.body?.runs ?? [],
   };
-  return buildList(wire, kinds[0] === 'not_found', conn === 'offline', { tasks: role.next, deliveries: versions.next });
+  return buildList(wire, classify({ status: role.status, code: role.error?.code }, conn) === 'not_found', conn === 'offline', { tasks: role.next, deliveries: versions.next });
 }
 
 /** The `/agent/tasks` and `/agent/deliveries` pages `first` left unread, joined to it. */
 export async function loadRestOfList(first: TasksListPage, roleFail: boolean, demo: string | null = null): Promise<TasksListPage> {
-  const none = { status: 200, body: null, next: null };
   const [conn, role, versions] = await Promise.all([
     getBridge().agentd.connection(),
-    first.next.tasks ? pages('tasks', readRoles(roleFail, demo), true, first.next.tasks) : none,
-    first.next.deliveries ? pages('deliveries', readVersions, true, first.next.deliveries) : none,
+    first.next.tasks ? pages('tasks', readRoles(roleFail, demo), true, first.next.tasks) : off<{ tasks: WireTaskRow[] }>({ tasks: [] }),
+    first.next.deliveries ? pages('deliveries', readVersions, true, first.next.deliveries) : off<{ deliveries: WireDelivery[] }>({ deliveries: [] }),
   ]);
-  check([role, versions], conn, 'tasks');
+  check([role, versions], conn);
   const w = first.wire;
   const wire = { ...w, rows: [...w.rows, ...(role.body?.tasks ?? [])], versions: [...w.versions, ...(versions.body?.deliveries ?? [])] };
   return buildList(wire, first.roleMissing, conn === 'offline', { tasks: null, deliveries: null });

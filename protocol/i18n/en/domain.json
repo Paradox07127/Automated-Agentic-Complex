@@ -95,7 +95,10 @@
       "ambiguous_approval": "Several requests are awaiting approval; handle each one on the Tasks page or desktop confirmation card",
       "no_task": "No task is running, so there’s nothing to stop",
       "ambiguous_task": "Several tasks are running; stop one on the Daily Report or Tasks page",
-      "op_not_allowed": "This platform doesn’t support this action yet"
+      "op_not_allowed": "This platform doesn’t support this action yet",
+      "scope_revoked": "Data access permission was revoked",
+      "interrupted": "Task interrupted",
+      "cancelled": "Canceled"
     },
     "byStatus": {
       "notSent": "The app couldn’t complete this request",
@@ -319,12 +322,6 @@
     "excludedApp": "Excluded app"
   },
   "run": {
-    "error": {
-      "scope_revoked": "Data access permission was revoked",
-      "timeout": "Run timed out",
-      "interrupted": "Task interrupted",
-      "character_busy": "The Operator is running another task"
-    },
     "restoreAccess": "Go to Settings to restore access",
     "failed": "Run failed"
   },

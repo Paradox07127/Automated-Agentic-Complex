@@ -1,10 +1,8 @@
 // The fps readout keeps no decimals, so its text width stays put between updates.
 
-const missing = (v: number | null | undefined): v is null | undefined => v == null || Number.isNaN(v);
-
 /** `60`; `—` without a value. */
 export function fpsReadout(v: number | null | undefined): string {
-  return missing(v) ? '—' : String(Math.round(v));
+  return v == null || Number.isNaN(v) ? '—' : String(Math.round(v));
 }
 
 /** Token counts as `12k` or `1.5M`. */

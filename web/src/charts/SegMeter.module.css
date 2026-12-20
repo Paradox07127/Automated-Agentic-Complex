@@ -7,11 +7,6 @@
   vertical-align: middle;
 }
 
-.root[data-size='mini'] {
-  --cell: 4px;
-  gap: var(--ef-sp-6);
-}
-
 .cells {
   display: inline-flex;
   align-items: center;
@@ -82,25 +77,6 @@
   bottom: 0;
   width: 1px;
   background: var(--ef-base);
-}
-
-.frac {
-  min-width: 58px;
-  color: var(--ef-chart-value);
-  font: var(--ef-fw-medium) var(--ef-fs-title-2) / 1 var(--ef-font-ui);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.frac small {
-  color: var(--ef-text-3);
-  font-size: max(0.8em, var(--ef-fs-body));
-}
-
-.root[data-size='mini'] .frac,
-.root[data-size='desk'] .frac {
-  min-width: 0;
-  font-size: var(--ef-fs-body);
 }
 
 .waitText,

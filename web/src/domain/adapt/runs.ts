@@ -18,39 +18,25 @@ export function fromRun(w: WireRun): Run {
   };
 }
 
-/** Error codes a run ends with (runtime.py) that the user can act on, in words. */
-function runError(code: string): { reason: string; fix?: string } | null {
-  switch (code) {
-    case 'scope_revoked':
-      return { reason: i18next.t('domain:run.error.scope_revoked'), fix: i18next.t('domain:run.restoreAccess') };
-    case 'timeout':
-    case 'interrupted':
-    case 'character_busy':
-      return { reason: i18next.t(`domain:run.error.${code}`) };
-    case 'cancelled':
-      return { reason: i18next.t('common:status.canceled') };
-    default:
-      return null;
-  }
+/** Why a run or a reply failed: the sentence of its failure's code or of its error code, else agentd's public message, else `fallback`. */
+export function failureReason(failure: { code?: unknown; public_message?: unknown } | null | undefined, error: string | null | undefined, fallback: string): { reason: string; code: string | null } {
+  const code = [failure?.code, error].find((c): c is string => typeof c === 'string' && !!codeText(c)) ?? null;
+  const message = failure?.public_message;
+  return { reason: codeText(code) ?? (typeof message === 'string' ? message : fallback), code };
 }
 
 const record = (v: unknown): Record<string, unknown> | null => (v != null && typeof v === 'object' ? (v as Record<string, unknown>) : null);
 
-/** Why a failed run failed: a known code in words, else the backend's public message, with the model service's own
+/** Why a failed run failed (failureReason; a code without words reads as itself), with the model service's own
  *  text for it when agentd kept one; null unless the run failed. */
 export function runFailure(w: WireRun | undefined): { reason: string; fix?: string; detail?: string } | null {
   const result = record(w?.result);
   if (!w || w.state !== 'failed' || !result) return null;
   const code = typeof result.error === 'string' ? result.error : '';
   const failure = record(result.failure);
-  const message = failure?.public_message;
   const detail = typeof failure?.detail === 'string' && failure.detail ? { detail: failure.detail } : {};
-  const known = runError(code);
-  if (known) return { ...known, ...detail };
-  const classified = codeText(typeof failure?.code === 'string' ? failure.code : null);
-  if (classified) return { reason: classified, ...detail };
-  if (code === 'api_error') return { reason: codeText(code)!, ...detail };
-  return { reason: typeof message === 'string' ? message : code || i18next.t('domain:run.failed'), ...detail };
+  const { reason } = failureReason(failure, code, code || i18next.t('domain:run.failed'));
+  return { reason, ...(code === 'scope_revoked' ? { fix: i18next.t('domain:run.restoreAccess') } : {}), ...detail };
 }
 
 const RUN_PHASE: Readonly<Record<string, RunPhase>> = {

@@ -12,21 +12,11 @@ import { createQueryClient } from './data/queryClient';
 import { readRoster, ROSTER_KEY } from './data/roster';
 import { trackKeyboardFocus } from './design/keyboardFocus';
 import { resetOnAccessChange } from './data/accessReset';
-import { pageRoutes } from './shell/registry';
 import { RootErrorBoundary } from './shell/ErrorPage';
 import { LanguageRoot } from './shell/LanguageRoot';
 import { createAppRouter } from './shell/router';
 import { applyInitialTheme } from './shell/useSystemTheme';
 import { loadKit } from './ui/kit/sprites';
-
-declare global {
-  interface Window {
-    /** Read-only route manifest for the screenshot smoke test. */
-    __EF_ROUTES__?: ReadonlyArray<{ id: string; path: string; demos: ReadonlyArray<{ name: string; params: Record<string, string> }> }>;
-  }
-}
-
-window.__EF_ROUTES__ = Object.freeze(pageRoutes.map(({ id, path, demos }) => ({ id, path, demos })));
 
 await loadFakeBridge();
 const router = createAppRouter();

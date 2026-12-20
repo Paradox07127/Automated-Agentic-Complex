@@ -1,14 +1,12 @@
 // agentd step, conversation and memory rows → domain objects.
 // Pure functions: anything clock-dependent takes the clock as an argument.
 import i18next from '../../i18n';
-import type { AppTime, AttentionSummary, Conversation, Episode, Fact, FactUse, Message } from '../context';
+import type { AppTime, Conversation, Episode, Fact, FactUse, Message } from '../context';
 import type { FactKind, ItemStatus, StepPhase } from '../states';
 import { localMidnight } from '../time';
 import { DAY, isoToMs, secToMs, secToMsOrNull } from '../units';
 import type {
   WireAttention,
-  WireBrowser,
-  WireBrowserMedia,
   WireConversation,
   WireEpisode,
   WireFact,
@@ -174,53 +172,9 @@ export function fromEpisode(w: WireEpisode): Episode {
   };
 }
 
-/** `/attention/summary?by=app` and `?by=domain` → totals plus per-app and per-host time. */
-export function fromAttention(app: WireAttention, domain?: WireAttention): { summary: AttentionSummary; apps: AppTime[]; hosts: AppTime[] } {
-  const rows = (w: WireAttention | undefined): AppTime[] => (w?.items ?? []).map((i) => ({ app: i.key, seconds: i.seconds }));
-  return {
-    summary: {
-      active_s: app.active_s,
-      afk_s: app.afk_s,
-      unknown_s: app.unknown_s,
-    },
-    apps: rows(app),
-    hosts: rows(domain),
-  };
-}
-
-/** `/attention/browser` without the site list (the by=domain summary already carries it). */
-export interface BrowserNow {
-  connected: boolean;
-  focused: boolean;
-  /** Null while paused, unfocused or older than 15 s. */
-  current: {
-    at: number;
-    host: string;
-    /** Percent now and the deepest this page went; null when the page does not scroll. */
-    scroll: { now: number; deepest: number } | null;
-    tabs: number;
-    audibleTabs: number;
-    media: WireBrowserMedia | null;
-  } | null;
-  pageSwitches: number;
-}
-
-export function fromBrowser(w: WireBrowser): BrowserNow {
-  const c = w.current;
-  const pct = c?.scroll_percent;
-  return {
-    connected: w.connected,
-    focused: w.focused,
-    current: c && {
-      at: secToMs(c.at),
-      host: c.url_host,
-      scroll: pct == null ? null : { now: pct, deepest: Math.max(c.max_scroll_percent ?? pct, pct) },
-      tabs: c.tab_count,
-      audibleTabs: c.audible_tab_count,
-      media: c.media,
-    },
-    pageSwitches: w.page_switches,
-  };
+/** `/attention/summary?by=app` → per-app time. */
+export function fromAttention(w: WireAttention): AppTime[] {
+  return w.items.map((i) => ({ app: i.key, seconds: i.seconds }));
 }
 
 /** `/diag/observations/<id>` with epoch-ms times. */

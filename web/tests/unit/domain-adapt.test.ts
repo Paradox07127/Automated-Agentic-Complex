@@ -45,7 +45,7 @@ describe('tasks and pending', () => {
   it('mergeTasks: a job row whose task_id is a ledger row (its run) hides that ledger row', () => {
     const job = { ...row(T1), task_id: 'character-run-8d03' };
     const ledger = { ...one(WIRE_LEDGER, (l) => `task:${l.task_id}` === T7), task_id: 'character-run-8d03', target: 'character' };
-    const merged = mergeTasks([fromTaskRow(job, ledger)], [fromLedgerTask(ledger)]);
+    const merged = mergeTasks([fromTaskRow(job, ledger)], [fromLedgerTask(ledger)], []);
     expect(merged.map((t) => t.id)).toEqual([T1]);
   });
 

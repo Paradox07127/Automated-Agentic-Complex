@@ -41,7 +41,7 @@ export type CwdFrom =
   | { source: 'agent'; project: string | null; matched: 'cwd' | 'project' | 'focus' | 'workspace' };
 
 /** sessions/dispatch.py:27-35; `title` and `requested_by` only on a dispatch she proposed. */
-export interface WireDispatch {
+interface WireDispatch {
   target: string;
   cwd: string;
   prompt: string;
@@ -56,7 +56,7 @@ export interface WireDispatch {
 }
 
 /** interactions.py:12-20 ask_user question. */
-export interface WireQuestion {
+interface WireQuestion {
   id: string;
   question: string;
   options?: Array<{ label: string; description?: string }>;
@@ -90,7 +90,7 @@ export interface WireInteraction {
 }
 
 /** deliveries.py:18-21 ARTIFACT_FIELDS. */
-export interface WireArtifact {
+interface WireArtifact {
   artifact_id: string;
   path: string;
   absolute_path: string;
@@ -161,7 +161,7 @@ export interface WireTaskRow {
 }
 
 /** tasks.py verify result; interrupted (own.py) and stopped (server.py stop_task) rows carry only `reason`. */
-export interface WireLedgerResult {
+interface WireLedgerResult {
   exit_code?: number | null;
   output_tail?: string | null;
   reason?: string | null;

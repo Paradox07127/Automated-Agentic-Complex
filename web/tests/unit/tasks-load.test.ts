@@ -53,7 +53,7 @@ describe('task page reads split', () => {
 
   it('a failed /agent/interactions keeps the approvals and carries its error', async () => {
     install('connected', (path) => (path === '/agent/interactions' ? { status: 500, body: null, error: { code: 'internal' } } : null));
-    const p = await loadPending();
+    const p = await loadPending({ approvals: true, interactions: true });
     expect(p.approvals.length).toBeGreaterThan(0);
     expect(p.questions).toEqual([]);
     expect(p.failed?.message).toBe('读取待处理失败：后台服务处理出错');
@@ -70,7 +70,7 @@ describe('task page reads split', () => {
     vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => (path === '/agent/interactions' ? await slow : await real(method, path, body)) as never);
     window.agenticComplex = bridge;
     const wire = (await real('GET', '/approvals')).body as { approvals: Array<{ request_id: string; window_s: number; seconds_left: number }> };
-    const read = loadPending();
+    const read = loadPending({ approvals: true, interactions: true });
     await new Promise((r) => setTimeout(r, 0));
     clock += 3000;
     answer({ status: 200, body: { requests: [] } });
@@ -87,7 +87,7 @@ describe('task page reads split', () => {
       return null;
     });
     const extras = await loadTaskExtras({ id: T6 }, false);
-    expect(extras.failure).toEqual({ reason: '运行超时' });
+    expect(extras.failure).toEqual({ reason: '请求响应超时，请稍后重试；若反复出现，请在「设置 › AI 引擎」测试模型连接' });
     expect(extras.runs.map((r) => r.run_id)).toEqual(['run-0f11']);
   });
 });

@@ -34,19 +34,13 @@ export interface BracketMeterProps {
 
 const WIDTH = { mini: 48, sm: 80, md: 120, lg: 300 } as const;
 
-/** Meter level: usage thresholds, `level` for state quantities, `negative` below zero (s2 grey). */
-function meterLevel(value: number, max: number, tone: 'usage' | 'level'): 'ok' | 'high' | 'over' | 'level' | 'negative' {
-  if (value < 0) return 'negative';
-  return tone === 'level' ? 'level' : usageLevel(value, max);
-}
-
 export function BracketMeter({ value, max, label, reserved = 0, size = 'md', width, tone = 'usage', marks = [], readout, disabled, disabledReason, center }: BracketMeterProps) {
   const { t } = useTranslation(['charts', 'common']);
   const div = center != null;
   const lo = div ? center - max : 0;
   const hi = div ? center + max : max;
   const pos = (v: number) => (div ? clamp((v - lo) / (hi - lo), 0, 1) : fraction(v, max));
-  const level = div ? (value < center ? 'negative' : 'level') : meterLevel(value, max, tone);
+  const level = div ? (value < center ? 'negative' : 'level') : value < 0 ? 'negative' : tone === 'level' ? 'level' : usageLevel(value, max);
   const fill = div ? 0 : fraction(value, max);
   const mid = div ? pos(center) : 0;
   const at = div ? pos(value) : 0;

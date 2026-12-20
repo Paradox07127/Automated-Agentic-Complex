@@ -25,22 +25,6 @@
     "high": "High",
     "ok": "Normal"
   },
-  "countdown": {
-    "urgent": "Timing out",
-    "window": "{{seconds}} s window",
-    "tip": "{{seconds}} s window │ {{left}}\nHovering doesn’t pause the countdown"
-  },
-  "hourArea": {
-    "label": "Hourly",
-    "total": "{{label}}: {{total}} in total",
-    "peak": "peak at {{hour}}:00",
-    "pauses_one": "{{count}} pause",
-    "pauses_other": "{{count}} pauses",
-    "reminders_one": "{{count}} reminder",
-    "reminders_other": "{{count}} reminders",
-    "paused": "Paused",
-    "reminder": "Reminder"
-  },
   "line": {
     "label": "Line chart",
     "aria": "{{label}}: {{series}}",
@@ -51,18 +35,6 @@
     "unreachable": "Unreachable",
     "text": "{{label}}: {{state}}",
     "textSub": "{{label}}: {{state}}, {{sub}}"
-  },
-  "runRing": {
-    "glyph": {
-      "prepare": "P",
-      "tool": "T",
-      "verify": "V",
-      "awaiting": "W"
-    },
-    "phase": {
-      "prepare": "Preparing",
-      "verify": "Verifying"
-    }
   },
   "seg": {
     "label": "Steps",

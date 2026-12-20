@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import type { AvatarStats } from '../../../bridge/avatar';
-import type { RuntimeSnapshot } from '../../../bridge/runtimeSnapshot';
+import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
 import { RUNTIME_DOWN } from '../../../features/character/useHostCharacter';
 import { SRow } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
@@ -14,23 +14,8 @@ const ms = (v: number) => (Math.round(v * 10) / 10).toString();
  *  overloaded, from avatar.onStats; while she is hidden, down or `reloading` (a saved row waits for her restart), why there is no reading. */
 export function RenderLoad({ cap, reloading }: { cap: number; reloading: boolean }) {
   const { t } = useTranslation(['character', 'surfaces']);
-  const [rt, setRt] = useState<RuntimeSnapshot | null>(null);
+  const [rt] = useRuntimeSnapshot();
   const [stats, setStats] = useState<AvatarStats | null>(null);
-  useEffect(() => {
-    let live = true;
-    let pushed = false;
-    getBridge()
-      .app.runtime()
-      .then((s) => live && !pushed && setRt(s), (e) => console.error('reading runtime failed', e));
-    const off = getBridge().app.onRuntime((s) => {
-      pushed = true;
-      setRt(s);
-    });
-    return () => {
-      live = false;
-      off();
-    };
-  }, []);
   useEffect(() => getBridge().avatar.onStats(setStats), []);
 
   const state = rt?.processes.avatar.state;
