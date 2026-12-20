@@ -103,6 +103,8 @@ class ModRefusal extends ActionFailure {
  *  the load and the first frame, a close after her leave chain. */
 export const LINK_TIMING = { tick: 0.1, ack: 2, reply: 2, playStart: 35, relink: 20, reconnect: 0.5, floodLines: 2000, character: 20,
   appearance: 10, capture: 10, looks: 60, cameraLive: 1 / 30, playBusy: 10, playRetry: 0.25, room: 15 } as const;
+/** A gap between ticks over this, in seconds, is the main process stalled, not the renderer; well above timer jitter under load. */
+const TICK_STALL = 1;
 
 /** HostLink's onLeftClick, onDoubleClick and onRightClick: `at` in global points. */
 export type ClickEvent = { kind: 'left'; at: { x: number; y: number }; region: string | null } | { kind: 'double' }
@@ -290,6 +292,8 @@ export class HostLink {
   private conn: Connection | null = null;
   private candidate: Connection | null = null;
   private tickTimer: ReturnType<typeof setInterval> | null = null;
+  /** `now()` at the last tick; null until the first tick of the running timer or connection. */
+  private lastTickAt: number | null = null;
   private cursorTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
@@ -843,6 +847,7 @@ export class HostLink {
     }
     c.hello = hello;
     c.watchdog = new Watchdog(now(), this.rendererStartedAt);
+    this.lastTickAt = null;
     const fallback = typeof this.options.defaultCharacter === 'function' ? this.options.defaultCharacter() : (this.options.defaultCharacter ?? null);
     this.character = typeof hello.character === 'string' && hello.character !== '' ? hello.character : (fallback || null);
     const character = this.character;
@@ -1115,8 +1120,16 @@ export class HostLink {
   }
 
   private tick(): void {
+    const at = now(), gap = this.lastTickAt === null ? 0 : at - this.lastTickAt;
+    this.lastTickAt = at;
     const c = this.conn;
     if (this.suspended || !c?.watchdog || c.watchdogFired) return;
+    if (gap > TICK_STALL) {
+      c.watchdog.reset(at);
+      c.staleLogged = false;
+      this.options.log(`watchdog clock reset after a main-loop stall of ${gap.toFixed(1)} s`);
+      return;
+    }
     const verdict = c.watchdog.check(now(), this._hidden);
     if (verdict === null) return;
     if ('log' in verdict) {
@@ -1275,8 +1288,10 @@ export class HostLink {
   private syncLinkTimers(): void {
     const connected = !this.stopped && this.conn?.hello != null;
     const watching = connected && !this.suspended;
-    if (watching && this.tickTimer === null) this.tickTimer = setInterval(() => this.tick(), LINK_TIMING.tick * 1000);
-    else if (!watching && this.tickTimer !== null) {
+    if (watching && this.tickTimer === null) {
+      this.lastTickAt = null;
+      this.tickTimer = setInterval(() => this.tick(), LINK_TIMING.tick * 1000);
+    } else if (!watching && this.tickTimer !== null) {
       clearInterval(this.tickTimer);
       this.tickTimer = null;
     }

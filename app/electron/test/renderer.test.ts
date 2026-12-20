@@ -563,6 +563,43 @@ test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout
   }
 });
 
+test('host link: a main-loop stall that delays the watchdog tick resets its clocks instead of killing a live renderer', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'l-'));
+  const lines: string[] = [], events: LinkEvent[] = [];
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
+    fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l) });
+  link.on((e) => events.push(e));
+  await link.start();
+  link.rendererStarted();
+  const clock = performance.now.bind(performance);
+  let skew = (WATCHDOG.startupGrace + 1) * 1000;
+  const later = mock.method(performance, 'now', () => clock() + skew);
+  let avatar: FakeAvatar | undefined;
+  const beat = () => avatar!.send({ type: 'heartbeat', seq: 1, click_through: false });
+  let heartbeats: ReturnType<typeof setInterval> | undefined;
+  try {
+    avatar = new FakeAvatar(link, { replies: true });
+    avatar.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['heartbeat'] });
+    assert.ok(await until(2, () => link.connected), lines.join('\n'));
+    heartbeats = setInterval(beat, 100);
+    assert.ok(!(await until(0.5, () => events.some((e) => e.kind === 'watchdog'))), lines.join('\n'));
+    // No tick and no heartbeat read for 17 s; the first tick after it runs before the backed-up heartbeats are read.
+    clearInterval(heartbeats);
+    await sleep(50);
+    skew += 17_000;
+    assert.ok(await until(2, () => lines.some((l) => l.includes('main-loop stall'))), lines.join('\n'));
+    assert.ok(!events.some((e) => e.kind === 'watchdog'), lines.join('\n'));
+    heartbeats = setInterval(beat, 100);
+    assert.ok(!(await until(1, () => events.some((e) => e.kind === 'watchdog'))), lines.join('\n'));
+  } finally {
+    clearInterval(heartbeats);
+    later.mock.restore();
+    avatar?.close();
+    link.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('host link: a new connection numbers its req from 1 again and does not inherit the last connection\'s placement', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'l-'));
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
