@@ -149,7 +149,7 @@
   margin: 0;
   overflow: hidden;
   background: var(--ef-danger-vivid);
-  color: var(--ef-hud-ink);
+  color: var(--ef-on-danger-vivid);
   font: var(--ef-fw-medium) var(--ef-fs-body) / var(--ef-h-sm) var(--ef-font-sans);
   text-align: center;
   text-overflow: ellipsis;

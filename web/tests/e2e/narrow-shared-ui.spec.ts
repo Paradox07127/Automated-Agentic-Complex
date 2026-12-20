@@ -76,6 +76,24 @@ test('a think bubble reads on its ground in the light theme', async ({ page }) =
   expect(await contrast(text)).toBeGreaterThanOrEqual(4.5);
 });
 
+test('a dialog’s alarm line reads on its red band', async ({ page }) => {
+  await open(page, 900, 600, 'tests/fixtures/catalog/index.html#?c=Dialog&d=alarm&still=1');
+  const alarm = page.locator('[data-part="alarm"]');
+  await expect(alarm).toBeVisible();
+  expect(await contrast(alarm)).toBeGreaterThanOrEqual(4.5);
+});
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`a dark row’s line, label and section read on its plate, picked or not, in ${theme}`, async ({ page }) => {
+    for (const d of ['kit', 'selected', 'voice', 'voice-on', 'motion-on']) {
+      await open(page, 900, 600, `tests/fixtures/catalog/index.html#?c=DarkRow&d=${d}&still=1&theme=${theme}`);
+      const parts = page.locator('[data-stub="DarkRow"] :is([class*="_sub_"], [class*="_label_"], [class*="_meta_"])');
+      await expect(parts.first()).toBeVisible();
+      for (const p of await parts.all()) expect(await contrast(p), `${d}: ${await p.innerText()}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}
+
 test('the features canvas legend keeps clear of the zoom bar', async ({ page }) => {
   await open(page, 900, 600, 'main.html#/features?plugins=all&lang=en&still=1');
   const legend = (await page.locator('[data-stub="Canvas"] [data-legend]').boundingBox())!;

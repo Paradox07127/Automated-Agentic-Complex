@@ -160,7 +160,7 @@ button.hit:focus-visible {
 
 .sub {
   min-width: 0;
-  color: var(--ef-k-w60);
+  color: var(--ef-k-w80);
   font-size: var(--ef-fs-caption);
 }
 
@@ -198,7 +198,7 @@ button.hit:focus-visible {
 
 .label {
   flex: none;
-  color: var(--ef-k-w50);
+  color: var(--ef-k-w80);
   font-size: var(--ef-fs-caption);
 }
 
@@ -325,8 +325,13 @@ button.hit:focus-visible {
 
 .row[data-kind='motion'] .meta {
   width: 72px;
-  color: var(--ef-k-w62);
+  color: var(--ef-k-w80);
   font-size: var(--ef-fs-12h);
+}
+
+/* The lighter selected plate takes the full ink. */
+.row[data-selected]:not([data-mark='missing']) :is(.sub, .label, .meta) {
+  color: var(--dr-ink);
 }
 
 .row[data-kind='motion'] .chips {
