@@ -1,10 +1,10 @@
 """Split a Metal frame graph into the neutral scene, the Metal product data and the build record, and emit it back.
 
-  scene   (neutral/scene.json, endfield-neutral-scene/v1): the original passes, their targets, textures and samplers, the
-          visible draws, per-frame overrides and the state overrides as built today. uber-post writes post-gamma at render size.
-  metal   (metal/product.json): the product pipeline (smaa-* and other product passes, their targets, textures and samplers,
-          spatial_antialiasing, aa_product_profile, output, output_semantic) and which fused adapter rewrites uber-post.
-  record  (neutral/build-record.json): build record, product_look, and the key order and positions the byte-identical emit needs.
+  scene   the original passes, their targets, textures and samplers, the visible draws, per-frame overrides and the state
+          overrides as built today. uber-post writes post-gamma at render size.
+  metal   the product pipeline (smaa-* and other product passes, their targets, textures and samplers, spatial_antialiasing,
+          aa_product_profile, output, output_semantic) and which fused adapter rewrites uber-post.
+  record  build record, product_look, and the key order and positions the byte-identical emit needs.
 emit_metal applies the Mac boundary rules: fullscreen vertex adapters, source_coordinate_policy and the fused uber-post rewrite.
 Fullscreen stage 0 resources are absent from today's graph (frame_build.py skips them); the scene does not invent them.
 The scene still refers to source/manifest.json by draw index, bound by manifest_sha256.
@@ -13,9 +13,6 @@ import copy
 import json
 
 FRAME_SCHEMA = 'metal-frame-graph-v1'
-SCENE_SCHEMA = 'endfield-neutral-scene/v1'
-PRODUCT_SCHEMA = 'endfield-metal-product/v1'
-RECORD_SCHEMA = 'endfield-neutral-build-record/v1'
 COORDINATES = 'unity-reversed-z-msl-boundary'
 HELPER_VS = 'unity-fullscreen-metal'
 PRODUCT_VS = 'source-output-y-complement'
@@ -47,7 +44,6 @@ def known(d, keys, where):
 
 def dumps(graph):return json.dumps(graph, indent=2)+'\n'
 def attachment(target, load):return dict(target=target, load=load, store='store', clear=[0, 0, 0, 0])
-def product_pass(p):return p['phase'].startswith('smaa-') or p['kind'] in PRODUCT_KINDS
 
 
 def vertex_adapter(p, product):
@@ -82,7 +78,7 @@ def split(graph):
     product = {k: g[k] for k in METAL_TOP if k in g}
     fused = None; scene_passes = []; product_passes = []; pass_positions = []
     for i, p in enumerate(g['passes']):
-        is_product = product_pass(p)
+        is_product = p['phase'].startswith('smaa-') or p['kind'] in PRODUCT_KINDS
         for f in p.get('fullscreen') or []:
             order = list(f)
             need(order == [k for k in order if k not in ADAPTER_KEYS]+[k for k in ADAPTER_KEYS if k in f], 'pass %s: adapters are not the last fullscreen keys' % p['id'])
@@ -114,16 +110,14 @@ def split(graph):
     samplers = g['sampler_overrides']
     product_sampler = lambda k:k.split(':')[0]+':'+k.split(':')[1] in programs
     fi = g['frame_inputs']
-    scene = dict(schema=SCENE_SCHEMA)
-    for k in SCENE_TOP:
-        if k in g:scene[k] = g[k]
+    scene = {k: g[k] for k in SCENE_TOP if k in g}
     scene.update(targets=targets, textures=[t for t in g['textures'] if t['id'] not in product_textures], passes=scene_passes,
                  sampler_overrides={k: v for k, v in samplers.items() if not product_sampler(k)}, frame_inputs={k: fi[k] for k in fi if k in SCENE_FRAME})
-    metal = dict(schema=PRODUCT_SCHEMA, **product, targets=[t for t in g['targets'] if t['id'] in product_targets],
+    metal = dict(product, targets=[t for t in g['targets'] if t['id'] in product_targets],
                  textures=[t for t in g['textures'] if t['id'] in product_textures], passes=product_passes,
                  sampler_overrides={k: v for k, v in samplers.items() if product_sampler(k)})
     if fused:metal['fused_post'] = fused
-    record = dict(schema=RECORD_SCHEMA, **{k: g[k] for k in RECORD_TOP if k in g}, frame_inputs={k: fi[k] for k in fi if k in RECORD_FRAME},
+    record = dict({k: g[k] for k in RECORD_TOP if k in g}, frame_inputs={k: fi[k] for k in fi if k in RECORD_FRAME},
                   key_order=dict(graph=list(g), frame_inputs=list(fi)),
                   positions=dict(targets=[i for i, t in enumerate(g['targets']) if t['id'] in product_targets],
                                  textures=[i for i, t in enumerate(g['textures']) if t['id'] in product_textures], passes=pass_positions,
@@ -148,7 +142,6 @@ def unfuse(g, uber, post):
 
 
 def emit_metal(scene, metal, record):
-    need(scene['schema'] == SCENE_SCHEMA and metal['schema'] == PRODUCT_SCHEMA and record['schema'] == RECORD_SCHEMA, 'schema mismatch')
     s, m, r = copy.deepcopy(scene), copy.deepcopy(metal), copy.deepcopy(record); positions = r['positions']
     for p, is_product in [(p, False) for p in s['passes']]+[(p, True) for p in m['passes']]:
         adapter = vertex_adapter(p, is_product)

@@ -16,7 +16,7 @@ def frame(blob, data):
     strings = b'\0t\x001.0.0\0'+blob.encode()+b'\0'
     tables = {t: [] for t in pf.TABLES}
     tables.update(strings=strings, blobs=[dict(size=len(data), file=9)])
-    return pf.write_table(dict(pf.STRUCTS['Header'].defaults(), character=1, package_version=3), tables)
+    return pf.write_table(dict(character=1, package_version=3), tables)
 
 
 def package(root):

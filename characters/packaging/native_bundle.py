@@ -50,7 +50,7 @@ def references(doc,kind):
     Other absolute paths are provenance, not silently treated as runtime inputs.
     """
     if kind=='source':
-        require(doc.get('schema') in ['endfield-whole-source-sampler-v4','endfield-native-character-manifest-v1'],'unknown source schema')
+        require(doc.get('schema')=='endfield-native-character-manifest-v1','unknown source schema')
         for i,draw in enumerate(doc['draws']):
             yield ('draws',i,'indices'),draw['indices'],'blob'
             for j,r in enumerate(draw['attributes']):yield ('draws',i,'attributes',j),r,'blob'
@@ -266,27 +266,6 @@ def motion_media_faces(root,entry):
     require(all(isinstance(f,dict) and isinstance(f.get('facial_animation'),str) and f['facial_animation'] in ids for f in faces),'motion media face names an absent facial animation')
 
 def emitted(scene,record,metal):return neutral_package.dumps(neutral_package.emit_metal(scene,metal,record)).encode()
-def require_emitted(raw):
-    """The frame graph bytes raw must be in emit_metal's form: the Windows packager splits them into the neutral package."""
-    scene,metal,record=neutral_package.split(json.loads(raw))
-    require(emitted(scene,record,metal)==raw,'neutral package does not emit the frame graph byte for byte')
-def neutral_path(entry,path):return str(pathlib.PurePosixPath(entry['graph']['file']).parent.parent/path)
-def vulkan_blobs(data):
-    """(name, size) of each blob record of the frame table bytes data."""
-    try:_,t=package_format.read_table(data)
-    except ValueError as e:raise BundleError('vulkan '+str(e)) from None
-    for b in t['blobs']:
-        end=t['strings'].find(b'\0',b['file'])
-        require(end>=0,'vulkan blob name is not NUL-terminated');name=t['strings'][b['file']:end].decode(errors='replace')
-        require(package_format.blob_name_ok(name),'vulkan blob name leaves the character directory: '+name)
-        yield name,b['size']
-def write_neutral(root,entry,graph):
-    """For tools that change a frame graph: writes graph as entry's frame graph, in emit_metal's form.
-    root is the bundle directory; the caller lists the file in bundle.json."""
-    # The Vulkan frame table was built from the old graph.
-    entry.pop(VULKAN[0],None)
-    scene,metal,record=neutral_package.split(graph)
-    (pathlib.Path(root)/entry['graph']['file']).write_bytes(emitted(scene,record,metal))
 
 def build(recipe_path,output):
     recipe_path=pathlib.Path(recipe_path).resolve();recipe=load(recipe_path);require(recipe.get('schema')=='metal-native-bundle-recipe/v1','unknown recipe')
@@ -304,7 +283,9 @@ def build(recipe_path,output):
                 if field=='source':pool=(path.resolve().parent/'Files',pathlib.PurePosixPath(dest).parent/'Files')
                 e[field]=b.component(path,dest,kind,item.get('sha256'),item.get('byte_count'),pool=pool if kind=='graph' else None).ref()
             require(load(staging/e['presentation']['file'])['id']==name,'presentation document/native character identity mismatch')
-            require_emitted((staging/e['graph']['file']).read_bytes())
+            # The Windows packager splits the frame graph into the neutral package: it must be in emit_metal's form.
+            raw=(staging/e['graph']['file']).read_bytes();scene,metal,record=neutral_package.split(json.loads(raw))
+            require(emitted(scene,record,metal)==raw,'neutral package does not emit the frame graph byte for byte')
             if 'library_ssaa1' in c:
                 # Fixed name beside manifest.json, whose artifacts it shares.
                 item=c['library_ssaa1'];path=pathlib.Path(item['file']);path=path if path.is_absolute() else recipe_path.parent/path
@@ -351,7 +332,7 @@ def package_reached(root,manifest,indexed):
                     required=[doc.get('keys')]+([doc['base'].get('keys'),doc['base'].get('bones')] if 'base' in doc else [])
                     require(all(isinstance(r,dict) and isinstance(r.get('file'),str) for r in required),'actor clip names no keys or base keys/bones: '+name)
             elif name in frames:
-                for blob,_ in vulkan_blobs((root/name).read_bytes()):add(blob,'vulkan blob')
+                for blob in package_format.blob_names((root/name).read_bytes()):add(blob,'vulkan blob')
     reports={n for n in indexed if n.startswith('provenance/') and n.endswith('.json') and isinstance(d:=load(root/n),dict) and d.get('schema') in REPORTS}
     return runtime|reports
 
@@ -374,9 +355,10 @@ def bundle_reached(root,manifest,indexed):
         for field,kind in [('presentation','presentation'),('actor_archive','archive'),('source','source'),('library','library'),('graph','graph'),('lighting','lighting')]:visit(e[field],kind)
         if 'library_ssaa1' in e:visit(e['library_ssaa1'],'library')
         if VULKAN[0] in e:
-            require(e[VULKAN[0]]['file']==neutral_path(e,VULKAN[1]),'vulkan_frame must be '+neutral_path(e,VULKAN[1]))
+            frame=str(pathlib.PurePosixPath(e['graph']['file']).parent.parent/VULKAN[1])
+            require(e[VULKAN[0]]['file']==frame,'vulkan_frame must be '+frame)
             visit(e[VULKAN[0]],'opaque');folder=pathlib.PurePosixPath(e[VULKAN[0]]['file']).parent.parent
-            for name,_ in vulkan_blobs((root/e[VULKAN[0]]['file']).read_bytes()):
+            for name in package_format.blob_names((root/e[VULKAN[0]]['file']).read_bytes()):
                 path=str(folder/name);require(path in indexed,'vulkan blob is not in the bundle: '+path);runtime.add(path)
     if 'scene' in manifest:visit(manifest['scene']['objects'],'scene_objects')
     # The readers of the documents references() leaves opaque open the files they name by a "file" key, relative to the

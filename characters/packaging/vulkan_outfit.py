@@ -68,12 +68,14 @@ class Table:
     def __init__(self, data, read, put):
         """read(ref) returns the bytes of the entry a reference {file} names; put(raw, name) stores bytes no entry holds and
         returns their reference."""
-        self.header, self.t = read_table(data); self.read, self.put = read, put
+        self.header, self.t = fmt.read_table(data); self.read, self.put = read, put
         self.string_index = {}; at = 0; s = self.t['strings']
         while at < len(s):
             end = s.index(b'\0', at); self.string_index.setdefault(s[at:end].decode(), at); at = end+1
         self.blob_index = {}
         for i, b in enumerate(self.t['blobs']):self.blob_index.setdefault(self.text(b['file']), i)
+        self.texture_index = {}
+        for i, x in enumerate(self.t['textures']):self.texture_index.setdefault((x['blob'], x['format'], x['width'], x['height'], x['mip_count']), i)
 
     def text(self, offset):return text(self.t['strings'], offset)
 
@@ -82,7 +84,7 @@ class Table:
         if value not in self.string_index:self.string_index[value] = len(self.t['strings']); self.t['strings'] += value.encode()+b'\0'
         return self.string_index[value]
 
-    def add(self, table, record):fmt.table_struct(table).pack(record); self.t[table].append(record); return len(self.t[table])-1
+    def add(self, table, record):self.t[table].append(record); return len(self.t[table])-1
 
     def blob(self, data, name):
         """The blob record of the entry `name`, which holds `data`."""
@@ -99,18 +101,14 @@ class Table:
         """A Texture row for a source image resource, shared with a row of the same blob and format."""
         spec, data = resource['texture'], self.read(resource)
         dxgi, subresources = texture_rows(spec, data); blob = self.blob(data, resource['file'])
-        for i, x in enumerate(self.t['textures']):
-            if x['blob'] == blob and x['format'] == dxgi and (x['width'], x['height'], x['mip_count']) == (spec['width'], spec['height'], spec['mip_count']):return i
-        first = len(self.t['subresources'])
-        for s in subresources:self.add('subresources', s)
-        return self.add('textures', dict(name=self.string(spec.get('name')), dimension=E['TextureDimension']['2D'], width=spec['width'], height=spec['height'],
-                                         depth=1, mip_count=spec['mip_count'], array_size=1, format=dxgi, misc_flags=0, blob=blob,
-                                         first_subresource=first, subresource_count=len(subresources)))
-
-
-def draw_addresses(t, draw):
-    return [b['index'] for b in t.t['bindings'][draw['first_binding']:draw['first_binding']+draw['binding_count']]
-            if b['source'] == E['BindingSource']['dynamic']]
+        key = (blob, dxgi, spec['width'], spec['height'], spec['mip_count'])
+        if key not in self.texture_index:
+            first = len(self.t['subresources'])
+            for s in subresources:self.add('subresources', s)
+            self.texture_index[key] = self.add('textures', dict(name=self.string(spec.get('name')), dimension=E['TextureDimension']['2D'], width=spec['width'],
+                                                                height=spec['height'], depth=1, mip_count=spec['mip_count'], array_size=1, format=dxgi,
+                                                                misc_flags=0, blob=blob, first_subresource=first, subresource_count=len(subresources)))
+        return self.texture_index[key]
 
 
 def clone_draw(t, draw, index, old, new, overrides, mesh):
@@ -171,7 +169,8 @@ def extend(data, manifest, graph, palette, pack, rig, read, put):
     for pi, p in enumerate(passes):
         rows = draws[p['first_draw']:p['first_draw']+p['draw_count']]
         source = {d['source_draw']: d for d in rows if d['kind'] == K['source']}
-        aux = {t.t['dynamic_addresses'][draw_addresses(t, d)[0]]['draw_index']: d for d in rows if d['kind'] == K['auxiliary']}
+        aux = {t.t['dynamic_addresses'][next(b['index'] for b in t.t['bindings'][d['first_binding']:d['first_binding']+d['binding_count']]
+                                             if b['source'] == E['BindingSource']['dynamic'])]['draw_index']: d for d in rows if d['kind'] == K['auxiliary']}
         by_pass.append((source, aux, [d for d in rows if d['kind'] not in (K['source'], K['auxiliary'])]))
     known = {t.text(d['mesh']) for d in draws if d['kind'] == K['source']}
     added = [i for i, d in enumerate(manifest['draws']) if d['mesh'].startswith('outfit:') and d['mesh'] not in known]
@@ -216,12 +215,11 @@ def drop(data, appearance, removed, geometry):
     frame graph: its `outfit:<appearance>/` draws with their vertex buffers, bindings and dynamic addresses, its appearance record
     and its meshes' mesh and bone records. removed: the manifest draw indices remove_appearance removed; geometry: each pass id's
     geometry meshes before it. extend then gates the meshes again and prune drops the textures and blobs left unused."""
-    header, t = read_table(data); K, A, B = E['DrawKind'], E['ActorKind'], E['BindingSource']; s = t['strings']
-    def text(o):return None if o == NONE else s[o:s.index(b'\0', o)].decode()
-    def mine(o):return o != NONE and text(o).startswith('outfit:'+appearance+'/')
+    header, t = fmt.read_table(data); K, A, B = E['DrawKind'], E['ActorKind'], E['BindingSource']; s = t['strings']
+    def mine(o):return o != NONE and text(s, o).startswith('outfit:'+appearance+'/')
     def after(i, gone):return i-sum(g < i for g in gone)
     gone = {p: [j for j, m in enumerate(meshes) if m.startswith('outfit:'+appearance+'/')] for p, meshes in geometry.items()}
-    names = [text(p['name']) for p in t['passes']]
+    names = [text(s, p['name']) for p in t['passes']]
     # draw_index is the manifest draw of a source draw's address and the pass's geometry entry of an auxiliary one's.
     renumber = {K['source']: lambda a: after(a['draw_index'], removed), K['auxiliary']: lambda a: after(a['draw_index'], gone.get(names[a['pass']], ()))}
     moved, addresses = {}, []
@@ -244,7 +242,7 @@ def drop(data, appearance, removed, geometry):
     meshes = sorted(r['index'] for r in t['actors'] if r['kind'] == A['mesh'] and mine(r['name']))
     position, records = {}, []
     for i, r in enumerate(t['actors']):
-        if (r['kind'] == A['appearance'] and text(r['name']) == appearance or r['kind'] == A['mesh'] and r['index'] in meshes
+        if (r['kind'] == A['appearance'] and text(s, r['name']) == appearance or r['kind'] == A['mesh'] and r['index'] in meshes
                 or r['kind'] == A['bone'] and r['parent'] in meshes):continue
         position[i] = len(records); records.append(dict(r))
     looks = 0
@@ -261,7 +259,7 @@ def drop(data, appearance, removed, geometry):
 def prune(data, manifest):
     """The bytes of frame table `data` without the texture rows and blobs nothing uses. A texture row is used when a draw binds it,
     a pass reads it or a texture variant or cutout of `manifest` names its blob's file (the renderer finds those by it)."""
-    header, t = read_table(data); B, R = E['BindingSource'], E['ReadSource']
+    header, t = fmt.read_table(data); B, R = E['BindingSource'], E['ReadSource']
     named = {v['file'] for v in manifest.get('texture_variants') or []} | {d['cutout']['file'] for d in manifest['draws'] if 'cutout' in d}
     rows = sorted({b['index'] for b in t['bindings'] if b['source'] == B['texture']} | {r['index'] for r in t['pass_reads'] if r['source'] == R['texture']}
                   | {i for i, x in enumerate(t['textures']) if text(t['strings'], t['blobs'][x['blob']]['file']) in named})
@@ -271,12 +269,11 @@ def prune(data, manifest):
         subresources += t['subresources'][x['first_subresource']:x['first_subresource']+x['subresource_count']]
     for r in [b for b in t['bindings'] if b['source'] == B['texture']]+[r for r in t['pass_reads'] if r['source'] == R['texture']]:r['index'] = row[r['index']]
     t.update(textures=textures, subresources=subresources)
-    fields = [(table, f) for table in fmt.TABLES if table != 'strings' for f, _, _ in fmt.table_struct(table).fields if f.endswith('blob')]
     static = [b for b in t['bindings'] if b['source'] == B['static_blob']]
-    used = sorted({r[f] for table, f in fields for r in t[table] if r[f] != NONE} | {b['index'] for b in static})
+    used = sorted({r[f] for table, f in fmt.BLOB_FIELDS for r in t[table] if r[f] != NONE} | {b['index'] for b in static})
     blob = {old: new for new, old in enumerate(used)}
     t['blobs'] = [t['blobs'][i] for i in used]
-    for table, f in fields:
+    for table, f in fmt.BLOB_FIELDS:
         for r in t[table]:
             if r[f] != NONE:r[f] = blob[r[f]]
     for b in static:b['index'] = blob[b['index']]

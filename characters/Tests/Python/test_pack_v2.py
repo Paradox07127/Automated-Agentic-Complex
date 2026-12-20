@@ -11,7 +11,6 @@ import zipfile
 PACKAGING = Path(__file__).resolve().parents[2]/'packaging'
 sys.path[:0] = [str(PACKAGING)]
 import container  # noqa: E402
-import native_bundle  # noqa: E402
 import pack_v2  # noqa: E402
 import package_format as pf  # noqa: E402
 
@@ -31,7 +30,7 @@ def frame(blobs):
     for name, data in blobs:
         records.append(dict(size=len(data), file=len(strings))); strings += name.encode()+b'\0'
     tables = {t: [] for t in pf.TABLES}; tables.update(strings=strings, blobs=records, targets=[dict(name=3)])
-    return pf.write_table(dict(pf.STRUCTS['Header'].defaults(), character=1, package_version=16), tables)
+    return pf.write_table(dict(character=1, package_version=16), tables)
 
 
 def presentation(rows, records=()):
@@ -138,8 +137,8 @@ class ConvertTest(unittest.TestCase):
                 self.package.read(name)
 
     def test_frame_blobs_resolve_to_the_original_mesh_and_animation_data(self):
-        blobs = native_bundle.vulkan_blobs(self.package.read('vulkan/frame.bin'))
-        self.assertCountEqual([self.package.read(name) for name, _ in blobs],
+        blobs = pf.blob_names(self.package.read('vulkan/frame.bin'))
+        self.assertCountEqual([self.package.read(name) for name in blobs],
                               [b'\1\0\2\0\3\0', b'EFKEY002'+b'\5'*8])
 
 

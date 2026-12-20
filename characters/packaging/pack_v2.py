@@ -96,16 +96,10 @@ def json_format(raw, doc):
 STRING_FIELDS = ('name', 'phase', 'mesh', 'semantic_name', 'entry')
 
 
-def frame_tables(data):
-    """(header, {table: records, `strings` its bytes}) of a vulkan/frame.bin."""
-    try:return pf.read_table(data)
-    except ValueError as e:raise ConvertError('vulkan/frame.bin: %s' % e) from None
-
-
 def frame_v6(data, names, version):
     """The frame.bin of data with blob records whose file is names[old file], the header's package_version the string
     `version`, and a strings table holding each string a field names once. Returns (bytes, old strings bytes, new strings bytes)."""
-    h, rows = frame_tables(data)
+    h, rows = pf.read_table(data)
     old, strings, at = rows['strings'], bytearray(b'\0'), {'': 0}
 
     def put(s):
@@ -402,14 +396,21 @@ class Conversion:
     def read_frame(self):
         self.frame = None
         if 'vulkan/frame.bin' not in self.data: return
-        h, t = frame_tables(self.data['vulkan/frame.bin'])
+        h, t = pf.read_table(self.data['vulkan/frame.bin'])
         self.frame = (h, t, t['strings'])
         # A blob record names its entry alone.
-        self.blob_sha = [self.entry_sha(text(t['strings'], b['file'])) for b in t['blobs']]
-
-    def entry_sha(self, name):
-        require(name in self.data, '%s: vulkan/frame.bin blob %s names no entry' % (self.path.name, name))
-        return self.content[name]
+        self.blob_sha = []
+        for b in t['blobs']:
+            name = text(t['strings'], b['file'])
+            require(name in self.data, '%s: vulkan/frame.bin blob %s names no entry' % (self.path.name, name))
+            self.blob_sha.append(self.content[name])
+        # Each draw's pass and, for an auxiliary draw, how many auxiliary draws of its pass come before it.
+        self.draw_pass, self.aux_ordinal = {}, {}
+        for p in t['passes']:
+            nth = 0
+            for k in range(p['first_draw'], p['first_draw']+p['draw_count']):
+                self.draw_pass.setdefault(k, p)
+                if t['draws'][k]['kind'] == DRAW['auxiliary']: self.aux_ordinal.setdefault(k, nth); nth += 1
 
     def frame_material(self, k):
         """The material qualifier of frame.bin draw k: its source draw's material, an auxiliary draw's graph geometry row,
@@ -417,11 +418,11 @@ class Conversion:
         h, t, strings = self.frame
         source = self.docs.get('source/manifest.json') or {'draws': []}
         d = t['draws'][k]
-        passes = [p for p in t['passes'] if p['first_draw'] <= k < p['first_draw']+p['draw_count']]
-        pas = text(strings, passes[0]['name']) if passes else None
+        p = self.draw_pass.get(k)
+        pas = text(strings, p['name']) if p else None
         if 0 <= d['source_draw'] < len(source['draws']): return segment(source['draws'][d['source_draw']].get('material')), True
         if d['kind'] == DRAW['auxiliary'] and pas is not None:
-            p = passes[0]; nth = sum(1 for j in range(p['first_draw'], k) if t['draws'][j]['kind'] == DRAW['auxiliary'])
+            nth = self.aux_ordinal[k]
             graph = self.docs.get('graph/frame-graph.json') or {}
             rows = next((q.get('geometry') or [] for q in graph.get('passes') or [] if q.get('id') == pas), [])
             mesh = text(strings, d['mesh'])

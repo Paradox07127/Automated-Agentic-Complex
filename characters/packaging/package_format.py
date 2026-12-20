@@ -38,9 +38,6 @@ class Struct:
         self.format = '<'+''.join((str(c) if c > 1 else '')+TYPES[k][0] for _, k, c in self.fields)
         self.size = struct.calcsize(self.format)
 
-    def defaults(self):
-        return {f: (bytes(c) if k == 'u8' else [0]*c) if c > 1 else 0 for f, k, c in self.fields}
-
     def pack(self, record):
         unknown = set(record)-{f for f, _, _ in self.fields}
         if unknown:raise KeyError('%s has no field %s' % (self.name, ', '.join(sorted(unknown))))
@@ -179,42 +176,37 @@ ENUMS = {
 def table_struct(name):return STRUCTS[TABLE_STRUCTS[name]]
 
 
-# Version -> the Header and Blob of a frame table of that version; the other tables are the same in each.
-LAYOUTS = {VERSION: dict(Header=STRUCTS['Header'], Blob=STRUCTS['Blob'])}
-
-
-def record_struct(layout, table):return layout['Blob'] if table == 'blobs' else table_struct(table)
+# Each (table, field) of a record field that indexes `blobs`.
+BLOB_FIELDS = [(t, f) for t in TABLES[1:] for f, _, _ in table_struct(t).fields if f.endswith('blob')]
 
 
 def read_table(data):
-    """(header, {table: records, `strings` its bytes}) of frame table `data` of a version in LAYOUTS; ValueError names
-    what is not one or a table that lies outside the file."""
-    if data[:8] != MAGIC or len(data) < 12:raise ValueError('frame table is not %s' % MAGIC.decode())
-    version = struct.unpack_from('<I', data, 8)[0]
-    if version not in LAYOUTS:raise ValueError('frame table is version %d, not one of %s' % (version, sorted(LAYOUTS)))
-    head = LAYOUTS[version]['Header']
+    """(header, {table: records, `strings` its bytes}) of frame table `data`; ValueError names what is not one or a table
+    that lies outside the file."""
+    if data[:8] != MAGIC:raise ValueError('frame table is not %s' % MAGIC.decode())
+    head = STRUCTS['Header']
     if len(data) < head.size:raise ValueError('frame table is shorter than its header')
     h = head.unpack(data)
     if h['header_bytes'] != head.size or h['file_bytes'] != len(data):
         raise ValueError('frame table is %d bytes with a header of %d, its header says %d and %d' % (len(data), head.size, h['file_bytes'], h['header_bytes']))
     tables = {}
     for t in TABLES:
-        size = 1 if t == 'strings' else record_struct(LAYOUTS[version], t).size
+        size = 1 if t == 'strings' else table_struct(t).size
         offset, end = h[t+'_offset'], h[t+'_offset']+h[t+'_count']*size
         if offset < head.size or end > len(data):raise ValueError('frame table %s lies outside the file' % t)
         body = data[offset:end]
-        tables[t] = bytearray(body) if t == 'strings' else [record_struct(LAYOUTS[version], t).unpack(body, i*size) for i in range(h[t+'_count'])]
+        tables[t] = bytearray(body) if t == 'strings' else [table_struct(t).unpack(body, i*size) for i in range(h[t+'_count'])]
     return h, tables
 
 
-def write_table(header, tables, version=VERSION):
-    """Frame table bytes of version `version` of `header` and `tables` (read_table's): each table 16-byte aligned after the
-    Header, as the Windows package writer lays them out."""
-    head = LAYOUTS[version]['Header']; layout = []; offset = head.size
+def write_table(header, tables):
+    """Frame table bytes of `header` and `tables` (read_table's): each table 16-byte aligned after the Header, as the Windows
+    package writer lays them out."""
+    head = STRUCTS['Header']; layout = []; offset = head.size
     for t in TABLES:
-        body = bytes(tables[t]) if t == 'strings' else b''.join(record_struct(LAYOUTS[version], t).pack(r) for r in tables[t])
+        body = bytes(tables[t]) if t == 'strings' else b''.join(table_struct(t).pack(r) for r in tables[t])
         offset = (offset+15) & ~15; layout.append((t, offset, body)); offset += len(body)
-    values = dict(header, magic=MAGIC, version=version, header_bytes=head.size, file_bytes=offset)
+    values = dict(header, magic=MAGIC, version=VERSION, header_bytes=head.size, file_bytes=offset)
     for t, o, body in layout:values[t+'_offset'] = o; values[t+'_count'] = len(body) if t == 'strings' else len(tables[t])
     out = bytearray(offset); out[:head.size] = head.pack(values)
     for _, o, body in layout:out[o:o+len(body)] = body
@@ -232,6 +224,14 @@ SEGMENT = re.compile(r'[A-Za-z0-9._-]+')
 def blob_name_ok(name):
     """A relative path that stays in the character directory: '/'-separated segments of [A-Za-z0-9._-], none '.' or '..'."""
     return all(SEGMENT.fullmatch(s) and s not in ('.', '..') for s in name.split('/'))
+
+
+def blob_names(data):
+    """The entry name of each blob record of frame table `data`; ValueError when one leaves the character directory."""
+    _, t = read_table(data); names = {text(t['strings'], b['file']) for b in t['blobs']}
+    bad = sorted(n for n in names if not blob_name_ok(n))
+    if bad:raise ValueError('frame table blob names leave the character directory: %s' % ', '.join(bad))
+    return names
 
 
 def enumerator(name):return 'k'+''.join(p[:1].upper()+p[1:] for p in name.split('_'))
