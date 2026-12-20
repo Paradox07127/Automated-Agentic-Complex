@@ -61,29 +61,13 @@
 }
 
 .main[data-under-top] > .content > :not([data-page-exit]) {
-  padding-top: var(--shell-top-h);
+  /* --under-top-pad: the page's own room above its content, on top of the top's height. */
+  padding-top: calc(var(--shell-top-h) + var(--under-top-pad, 0px));
 }
 
 /* Over the window's glass the ground covers only --ef-glass-alpha of it; panels and rows keep their own. */
 :global(html[data-window-glass]) .main {
   background: color-mix(in srgb, var(--ef-base) var(--ef-glass-alpha), transparent);
-}
-
-/* The page ground: the whole of <main>, its top padding too, under the content. */
-.main[data-ground] {
-  isolation: isolate;
-  background: none;
-}
-
-.ground {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-}
-
-:global(html[data-window-glass]) .ground {
-  opacity: var(--ef-glass-alpha);
 }
 
 /* Container `page` for the pages' @container queries; the whole window wide, never scrolling sideways. */

@@ -59,6 +59,11 @@
   display: none;
 }
 
+/* 功能's canvas is opaque over the glass too; its strip under the top stays canvas, or the top would show as a band of glass. */
+:global(html[data-window-glass]) .page:has([data-stub='Canvas']) .frost {
+  display: block;
+}
+
 .page::before {
   content: '';
   position: absolute;

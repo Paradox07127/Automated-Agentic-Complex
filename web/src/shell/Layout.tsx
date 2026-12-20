@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Outlet, useRouterState } from '@tanstack/react-router';
 import { MODAL_ROOT_ID, overlayOpen } from '../ui';
-import { DecoLayer, Ground } from '../ui/game';
+import { DecoLayer } from '../ui/game';
 import { CmdPalette } from './CmdPalette';
 import { CommandBar, topLook } from './CommandBar';
 import { COMPUTER_USE_DEMO, ComputerUseBanner } from './ComputerUseBanner';
@@ -29,8 +29,9 @@ export const OPEN_PALETTE = 'endfield:open-palette';
 const loadHelp = () => import('../features/help/HelpPanel');
 const HelpPanel = lazy(() => loadHelp().then((m) => ({ default: m.HelpPanel })));
 
-/** Pages whose own ground (设置's frost, 功能's canvas) starts at the window's top edge, under the top, as 角色's stage does. */
-const UNDER_TOP = new Set(['settings', 'features']);
+/** Pages whose own ground (设置's frost, 功能's canvas, 记忆's paper, 任务's and 简报's sheets) starts at the window's top edge,
+ *  under the top, as 角色's stage does: the top has no band of its own. */
+const UNDER_TOP = new Set(['settings', 'features', 'memory', 'tasks', 'overview']);
 
 /** Set once 主页 has started loading the rest of the code ahead. */
 let prefetched = false;
@@ -199,8 +200,6 @@ export function Layout() {
   const stage = route?.id === 'character';
   const deco = home ? null : <DecoLayer tone={!fullWindow && !guide && (themeNow === 'light' || stage) ? 'paper' : 'dark'} panel={stage} />;
   const underTop = !bare && (topLook(route?.id) === 'stage' || UNDER_TOP.has(route?.id ?? ''));
-  // One ground under every page from the window's top, the top laid over it with no band; 角色 has its stage, 首次设置 its own dark.
-  const ground = !bare && !guide && !stage;
 
   return (
     <HeaderSlotContext.Provider value={slot}>
@@ -208,12 +207,7 @@ export function Layout() {
       <div className={styles.window} data-bare={bare || undefined} data-guide={guide || undefined} data-theme={guide ? 'dark' : undefined}>
         {route?.id === 'home' && <div className={styles.drag} aria-hidden="true" />}
         <div className={styles.shell}>
-          <main className={styles.main} data-route-id={route?.id ?? 'not-found'} data-under-top={underTop || undefined} data-ground={ground || undefined}>
-            {ground && (
-              <span className={styles.ground}>
-                <Ground tone={themeNow === 'light' ? 'paper' : 'dark'} />
-              </span>
-            )}
+          <main className={styles.main} data-route-id={route?.id ?? 'not-found'} data-under-top={underTop || undefined}>
             {!guide && <ComputerUseBanner {...(demo === 'computer-use' ? { demo: COMPUTER_USE_DEMO } : {})} />}
             <div ref={content} className={styles.content} data-shell="content">
               <PageExit host={content} id={route?.id ?? 'not-found'}>
