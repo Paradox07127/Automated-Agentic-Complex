@@ -24,10 +24,12 @@ serve   runs three tiers on three threads; each wakes every POLL_S s, and at onc
         The win tier, beside both and in the way of neither, when private/remote/winhost.py exists: while the Windows
         host's GPU is under WIN_BUSY_GPU percent busy (nvidia-smi over winhost's ssh: a game there keeps it above), a
         green not yet run on it checks out in <root>/.claude/worktrees/gw, runs `winhost.py sync` and then `winhost.py test` with every
-        suite of the win-ci profile, as task runner-win; a FAIL reruns the test once (a second PASS is recorded as flaky),
+        suite of the win-ci profile, as task runner-win, each test in one of the `win-gate` slots a session's win gate
+        takes and with the GPU looked at again; a FAIL reruns the test once (a second PASS is recorded as flaky),
         PASS moves refs/endfield/green-win, a red-win event names the red suites, and `winhost.py fetch` brings the host's
         logs into the run's log directory. An unreachable host is a win-offline event when it stops answering; a failed
-        sync leaves the green for a poll WIN_RETRY_S later.
+        sync, a busy GPU at the test, or a test that judged nothing (no host, a timeout, no receipt: an error event)
+        leaves the green for a poll WIN_RETRY_S later.
         gr changes only under the one-slot `runner` lock of tools/platform/fifo_lock.py, gm only under `runner-mac`, gw
         only under `runner-win`;
         a commit-tier gate.py run queues for the `gate` lock, which admits runs by the machine's load, as a first ticket,
@@ -116,7 +118,8 @@ LINKS = ['.local/inputs', '.local/cache/character-system',
          '.local/cache/personal-agent-runtime', '.local/gate-receipts', *SHARED_CACHES]
 # What a checkout's Pi runtime is built from; link points its .local/pi-runtime at the main checkout's install of them,
 # PI_STORE/<sha256 prefix>.
-PI_LOCKS = ['agent/agentd/character_agent/pi-runtime/package-lock.json', 'agent/agentd/character_agent/harness/pi_install_runtime.py']
+PI_LOCKS = ['agent/agentd/character_agent/pi-runtime/package-lock.json', 'agent/agentd/character_agent/harness/pi_install_runtime.py',
+            'agent/agentd/character_agent/pi-runtime/package.json', 'agent/agentd/character_agent/pi-runtime/RUNTIME.md']
 PI_STORE = '.local/pi-runtimes'  # Its installs are read-only: chmod -R u+w one before deleting it.
 # release.py in any checkout looks for receipts here; the runner's receipts must land in the main checkout's store.
 RECEIPTS = '.local/gate-receipts'
@@ -343,16 +346,19 @@ class Daemon:
         if not store.is_dir():
             store.parent.mkdir(parents=True, exist_ok=True)
             staging = Path(tempfile.mkdtemp(prefix=key + '.', dir=store.parent))
-            subprocess.run([sys.executable, '-I', str(checkout / PI_LOCKS[1]), '--destination', str(staging),
-                            '--npm', shutil.which('npm') or 'npm', '--platform', 'darwin-arm64'], check=True)
-            # Read-only: pi_install_runtime.py run into a worktree's .local/pi-runtime would change it for every
-            # checkout on that lock.
-            subprocess.run(['chmod', '-R', 'a-w', str(staging)], check=True)
             try:
+                subprocess.run([sys.executable, '-I', str(checkout / PI_LOCKS[1]), '--destination', str(staging),
+                                '--npm', shutil.which('npm') or 'npm', '--platform', 'darwin-arm64'], check=True)
+                # Read-only: pi_install_runtime.py run into a worktree's .local/pi-runtime would change it for every
+                # checkout on that lock.
+                subprocess.run(['chmod', '-R', 'a-w', str(staging)], check=True)
                 staging.rename(store)
-            except OSError:
-                # Another link installed the same lock first.
+            except Exception:
+                subprocess.run(['chmod', '-R', 'u+w', str(staging)], check=True)
                 shutil.rmtree(staging)
+                # Another link installed the same lock first.
+                if not store.is_dir():
+                    raise
         link = checkout / '.local/pi-runtime'
         # A checkout's own installed directory is kept; a link from before its lock changed is replaced.
         if link.is_symlink():
@@ -569,8 +575,9 @@ class Daemon:
                 self.full_run(green)
         return False
 
-    def mac_tick(self):
-        """One poll of the mac tier: runs or skips the mac profile on a green it has not judged, once the Mac is idle."""
+    def mac_tick(self, reloading):
+        """One poll of the mac tier: runs or skips the mac profile on a green it has not judged, once the Mac is idle;
+        runs none once reloading is set."""
         green = rev(self.root, GREEN)
         if not green or green == rev(self.root, GREEN_MAC) or self.load().get('mac_verified') == green:
             return
@@ -581,6 +588,8 @@ class Daemon:
         if reason:
             self.event('mac-skip', sha=green, reason=reason)
             self.update(mac_verified=green)
+            return
+        if reloading.is_set():
             return
         self.mac_run(green)
 
@@ -604,7 +613,7 @@ class Daemon:
                 self.children.discard(child.pid)
 
     def win_test(self, log, suites):
-        """winhost.py test of suites in gw; returns (passed, red suite ids, receipt path)."""
+        """winhost.py test of suites in gw; returns (passed, red suite ids, receipt path, exit code)."""
         store = self.gw / RECEIPTS / 'win'
         pattern = f'*-{WIN_TASK}-*.json'
         before = set(store.glob(pattern))
@@ -615,17 +624,33 @@ class Daemon:
         receipt = str(new[-1]) if new else None
         red = [s['id'] for s in json.loads(Path(receipt).read_text(encoding='utf-8')).get('suites', [])
                if s.get('status') == 'FAIL'] if receipt else []
-        return code == 0, red, receipt
+        return code == 0, red, receipt, code
 
-    def win_run(self, sha):
+    def win_judge(self, sha, log, suites):
+        """win_test of sha in one of the win-gate slots a session's win gate takes, while the host's GPU is not busy;
+        returns (passed, red, receipt), or None when it judged nothing: then the win tier leaves sha for WIN_RETRY_S."""
+        with fifo_lock.held('win-gate', f'gate-daemon win {sha[:12]}', self.locks):
+            busy = win_gpu_busy(self.root)
+            if busy is not None and busy < WIN_BUSY_GPU:
+                passed, red, receipt, code = self.win_test(log, suites)
+                # 69: the host is unreachable; 124: ssh or the test timed out; no receipt: a failed scp.
+                if code not in (69, 124) and receipt:
+                    return passed, red, receipt
+                self.event('error', tier='win', sha=sha, error=f'winhost.py test exited {code}', log=str(log))
+        self.win_retry_at = time.monotonic() + WIN_RETRY_S
+        return None
+
+    def win_run(self, sha, reloading):
         """Runs every suite of the win-ci profile on green sha on the Windows host: winhost.py sync, then test, rerun once
-        on a FAIL."""
+        on a FAIL. Once reloading is set before it holds runner-win, it runs nothing."""
         name = f'{sha[:12]}-win'
         logs = self.logs / name
         self.update(current_win=dict(sha=sha, kind='win', started_at=utc()))
         self.busy.add(name)
         try:
             with fifo_lock.held('runner-win', f'gate-daemon win {sha[:12]}', self.locks):
+                if reloading.is_set():
+                    return
                 self.checkout(self.gw, sha)
                 logs.mkdir(parents=True, exist_ok=True)
                 code = self.winhost(logs / 'sync.log', SYNC_S, 'sync', '--checkout', str(self.gw), '--task', WIN_TASK)
@@ -639,11 +664,15 @@ class Daemon:
                 suites = [sid for phase in doc['profiles']['win-ci']['phases'] for lane in phase['lanes'] for item in lane
                           for sid in (item['suites'] if isinstance(item, dict) else [item])]
                 log = logs / 'test.log'
-                passed, red, receipt = self.win_test(log, suites)
+                if not (done := self.win_judge(sha, log, suites)):
+                    return
+                passed, red, receipt = done
                 if not passed:
                     self.event('rerun', sha=sha, suites=red, profile='win-ci')
                     first, log = red, logs / 'test-rerun.log'
-                    passed, red, receipt = self.win_test(log, suites)
+                    if not (done := self.win_judge(sha, log, suites)):
+                        return
+                    passed, red, receipt = done
                     if passed:
                         with self.mutex:
                             self.update(flaky=self.load().get('flaky', [])[-19:] + [dict(sha=sha, suites=first, at=utc())])
@@ -662,9 +691,9 @@ class Daemon:
             self.update(current_win=None)
             prune(self.logs, set(self.busy))
 
-    def win_tick(self):
+    def win_tick(self, reloading):
         """One poll of the win tier: runs win-ci on the Windows host on a green it has not judged, while the host's GPU
-        is not busy."""
+        is not busy and no reload is pending."""
         green = rev(self.root, GREEN)
         if (not green or self.load().get('win_verified') == green or not (self.root / WINHOST).is_file()
                 or time.monotonic() < self.win_retry_at):
@@ -673,16 +702,16 @@ class Daemon:
         if busy is None and self.win_online:
             self.event('win-offline', sha=green)
         self.win_online = busy is not None
-        if busy is None or busy >= WIN_BUSY_GPU:
+        if busy is None or busy >= WIN_BUSY_GPU or reloading.is_set():
             return
-        self.win_run(green)
+        self.win_run(green, reloading)
 
 def mac_serve(daemon, reloading):
     """The mac tier's loop; once a reload is pending it starts no run and ends."""
     while not reloading.is_set():
         seen = daemon.moved()
         try:
-            daemon.mac_tick()
+            daemon.mac_tick(reloading)
         except Exception:
             traceback.print_exc()
             daemon.event('error', tier='mac', error=traceback.format_exc().splitlines()[-1])
@@ -694,7 +723,7 @@ def win_serve(daemon, reloading):
     while not reloading.is_set():
         seen = daemon.moved()
         try:
-            daemon.win_tick()
+            daemon.win_tick(reloading)
         except Exception:
             traceback.print_exc()
             daemon.event('error', tier='win', error=traceback.format_exc().splitlines()[-1])

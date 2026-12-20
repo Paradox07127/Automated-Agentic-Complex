@@ -117,6 +117,8 @@ class GateDaemonTest(unittest.TestCase):
         for name in ('agent/agentd/requirements-character-agent.lock', 'app/packaging/requirements-content.lock'):
             self.write(name, 'pkg==1 --hash=sha256:' + '0' * 64 + '\n')
         self.write('agent/agentd/character_agent/pi-runtime/package-lock.json', '{"pi": 1}\n')
+        self.write('agent/agentd/character_agent/pi-runtime/package.json', '{"name": "pi"}\n')
+        self.write('agent/agentd/character_agent/pi-runtime/RUNTIME.md', 'Pi\n')
         # An installer that logs its arguments and leaves an installed tree: link installs the Pi runtime a lock pins.
         self.write('agent/agentd/character_agent/harness/pi_install_runtime.py',
                    'import os, sys\nfrom pathlib import Path\n'
@@ -241,7 +243,7 @@ class GateDaemonTest(unittest.TestCase):
             with self.subTest(idle=idle), mock.patch.object(gate_daemon, 'idle_seconds', lambda: idle):
                 self.commit_file('one', str(idle), f'idle {idle}')
                 self.daemon.tick()
-                self.daemon.mac_tick()
+                self.daemon.mac_tick(threading.Event())
                 self.assertNotIn('mac', [c['argv'][1] for c in self.calls()])
                 self.assertIsNone(self.daemon.load().get('mac_verified'))
 
@@ -249,18 +251,19 @@ class GateDaemonTest(unittest.TestCase):
         """win_tick with win_gpu_busy() returning busy; the shas win_run was called with."""
         runs = []
         with mock.patch.object(gate_daemon, 'win_gpu_busy', lambda root: busy), \
-                mock.patch.object(self.daemon, 'win_run', runs.append):
-            self.daemon.win_tick()
+                mock.patch.object(self.daemon, 'win_run', lambda sha, reloading: runs.append(sha)):
+            self.daemon.win_tick(threading.Event())
         return runs
 
     WIN_DOC = {'suites': {}, 'profiles': {'win-ci': {'phases': [
         {'lanes': [['win-sync', 'protocol-win'], ['helper-win']]}, {'lanes': [[{'suites': ['electron-e2e-win']}]]}]}}}
 
-    def win_run(self, sync=0, tests=()):
-        """win_run on c0 with Daemon.winhost replaced: sync exits sync, each test exits 1 with a receipt whose red suites
-        are the next of tests, or 0 when none; returns the calls as (args, timeout, log)."""
+    def win_run(self, sync=0, tests=(), gpu=0, calls=None, reloading=None):
+        """win_run on c0 with Daemon.winhost replaced and the host's GPU gpu percent busy: sync exits sync, each test
+        exits 1 with a receipt whose red suites are the next of tests, or 0 when none, or exits the next of tests without
+        a receipt when that is a code; returns the calls (into calls when given) as (args, timeout, log)."""
         import gate
-        calls, tests = [], list(tests)
+        calls, tests = [] if calls is None else calls, list(tests)
         store = self.daemon.gw / '.local/gate-receipts/win'
 
         def winhost(log, timeout, *args):
@@ -270,6 +273,8 @@ class GateDaemonTest(unittest.TestCase):
             if args[0] != 'test':
                 return 0
             red = tests.pop(0)
+            if isinstance(red, int):
+                return red
             store.mkdir(parents=True, exist_ok=True)
             (store / f'20261218T0000{len(calls):02d}Z-runner-win-win-ci.json').write_text(json.dumps(dict(
                 result='FAIL' if red else 'PASS',
@@ -280,8 +285,9 @@ class GateDaemonTest(unittest.TestCase):
         (self.repo / '.local/gate-receipts/win/20200101T000000Z-runner-win-win-ci.json').write_text(json.dumps(dict(
             result='FAIL', suites=[dict(id='stale', status='FAIL')])), encoding='utf-8')
         with mock.patch.object(self.daemon, 'winhost', winhost), \
+                mock.patch.object(gate_daemon, 'win_gpu_busy', lambda root: gpu), \
                 mock.patch.object(gate, 'load_suites', return_value=self.WIN_DOC) as load:
-            self.daemon.win_run(self.c0)
+            self.daemon.win_run(self.c0, reloading or threading.Event())
         if calls[1:]:
             load.assert_called_once_with(self.daemon.gw / 'tools/qa/suites.json', self.daemon.gw / 'private/suites.json')
         self.assertIsNone(self.status()['current_win'])
@@ -351,6 +357,92 @@ class GateDaemonTest(unittest.TestCase):
         self.assertEqual(self.win_tick(0), [])
         self.daemon.win_retry_at = 0.0
         self.assertEqual(self.win_tick(0), [self.c0])
+
+    def test_a_win_test_that_reaches_no_host_or_leaves_no_receipt_is_an_error_and_judges_nothing(self):
+        # winhost.py test: 69 the host is unreachable, 124 ssh timed out, 1 without a receipt a failed scp.
+        for n, code in enumerate((69, 124, 1), 1):
+            with self.subTest(code=code):
+                self.daemon.win_retry_at = 0.0
+                calls = self.win_run(tests=[code])
+                self.assertEqual([args[0] for args, _, _ in calls], ['sync', 'test'])
+                errors = self.events('error')
+                self.assertEqual(len(errors), n)
+                self.assertEqual((errors[-1]['tier'], errors[-1]['sha']), ('win', self.c0))
+                self.assertGreater(self.daemon.win_retry_at, time.monotonic())
+                status = self.status()
+                self.assertEqual((status.get('win_verified'), status.get('last_win'), status.get('flaky')), (None, None, None))
+                self.assertEqual((self.events('red-win'), self.events('rerun')), ([], []))
+                self.assertIsNone(self.win_green())
+                self.assertEqual(self.notes, [])
+
+    def queued(self, name, count):
+        """Waits until the lock name has count tickets in the test repo's lock directory."""
+        deadline = time.monotonic() + 10
+        while len(gate_daemon.fifo_lock.queue(name, self.daemon.locks)) < count:
+            if time.monotonic() > deadline:
+                self.fail(f'{name} never had {count} tickets')
+            time.sleep(0.05)
+
+    def test_a_win_test_waits_for_one_of_the_two_win_gate_slots_the_session_win_gates_hold(self):
+        calls, done = [], []
+        with contextlib.ExitStack() as sessions:
+            for n in range(2):
+                sessions.enter_context(gate_daemon.fifo_lock.held('win-gate', f'gate win-ci wt{n}', self.daemon.locks))
+            run = threading.Thread(target=lambda: done.append(self.win_run(tests=[[]], calls=calls)))
+            run.start()
+            self.addCleanup(run.join, 30)
+            self.queued('win-gate', 3)
+            self.assertEqual([args[0] for args, _, _ in calls], ['sync'])
+        run.join(30)
+        self.assertEqual([args[0] for args, _, _ in calls], ['sync', 'test'])
+        self.assertEqual(len(done), 1)
+        self.assertEqual(self.win_green(), self.c0)
+        self.assertEqual(gate_daemon.fifo_lock.queue('win-gate', self.daemon.locks), [])
+
+    def test_a_busy_or_unreachable_host_gpu_after_the_sync_defers_the_win_test_without_a_verdict(self):
+        self.daemon.tick()
+        for gpu in (gate_daemon.WIN_BUSY_GPU, None):
+            with self.subTest(gpu=gpu):
+                self.daemon.win_retry_at = 0.0
+                calls = self.win_run(tests=[[]], gpu=gpu)
+                self.assertEqual([args[0] for args, _, _ in calls], ['sync'])
+                self.assertGreater(self.daemon.win_retry_at, time.monotonic())
+                status = self.status()
+                self.assertEqual((status.get('win_verified'), status.get('last_win')), (None, None))
+                self.assertEqual((self.events('red-win'), self.events('green-win')), ([], []))
+
+    def test_a_reload_that_starts_while_the_host_gpu_is_probed_starts_no_win_run(self):
+        self.write('private/remote/winhost.py', '')
+        self.daemon.tick()
+        reloading, calls = threading.Event(), []
+        with mock.patch.object(gate_daemon, 'win_gpu_busy', lambda root: reloading.set() or 0), \
+                mock.patch.object(self.daemon, 'winhost', lambda log, timeout, *args: calls.append(args) or 0):
+            self.daemon.win_tick(reloading)
+        self.assertEqual(calls, [])
+        self.assertFalse(self.daemon.gw.exists())
+        self.assertIsNone(self.status().get('win_verified'))
+
+    def test_a_reload_that_starts_while_a_win_run_waits_for_runner_win_checks_out_nothing(self):
+        self.daemon.tick()
+        reloading, calls, done = threading.Event(), [], []
+        with gate_daemon.fifo_lock.held('runner-win', 'another win run', self.daemon.locks):
+            run = threading.Thread(target=lambda: done.append(self.win_run(tests=[[]], calls=calls, reloading=reloading)))
+            run.start()
+            self.addCleanup(run.join, 30)
+            self.queued('runner-win', 2)
+            reloading.set()
+        run.join(30)
+        self.assertEqual(done, [[]])
+        self.assertFalse(self.daemon.gw.exists())
+        self.assertIsNone(self.status().get('win_verified'))
+
+    def test_a_reload_that_starts_while_the_mac_s_idle_time_is_read_starts_no_mac_run(self):
+        self.daemon.tick()
+        reloading = threading.Event()
+        with mock.patch.object(gate_daemon, 'idle_seconds', lambda: reloading.set() or 600):
+            self.daemon.mac_tick(reloading)
+        self.assertEqual([c['argv'][1] for c in self.calls()], ['commit'])
+        self.assertIsNone(self.status().get('mac_verified'))
 
     SERVE = ('import sys\n'
              'sys.path.insert(0, sys.argv[1])\n'
@@ -555,6 +647,38 @@ class GateDaemonTest(unittest.TestCase):
         self.daemon.link(new)
         self.assertEqual(os.readlink(new / '.local/pi-runtime'), os.readlink(old / '.local/pi-runtime'))
         self.assertEqual(len(pi_log.read_text(encoding='utf-8').splitlines()), 2)
+        # The installer installs from package.json and RUNTIME.md beside the lock too.
+        for name in ('package.json', 'RUNTIME.md'):
+            wt = self.tmp / f'{name}-wt'
+            self.git('worktree', 'add', '-q', '--detach', str(wt), 'main')
+            (wt / 'agent/agentd/character_agent/pi-runtime' / name).write_text('changed\n', encoding='utf-8')
+            self.daemon.link(wt)
+            self.assertNotEqual(os.readlink(wt / '.local/pi-runtime'), os.readlink(old / '.local/pi-runtime'), name)
+
+    def test_link_that_loses_the_pi_install_to_another_link_takes_its_store_and_leaves_no_staging(self):
+        wt = self.tmp / 'race-wt'
+        self.git('worktree', 'add', '-q', '--detach', str(wt), 'main')
+        # Another link renames its install of the same lock into the store while this one installs.
+        (wt / gate_daemon.PI_LOCKS[1]).write_text(
+            'import sys\nfrom pathlib import Path\n'
+            'staging = Path(sys.argv[sys.argv.index("--destination") + 1])\n'
+            '(staging / "node_modules").mkdir()\n'
+            '(staging.parent / staging.name.split(".")[0] / "node_modules").mkdir(parents=True)\n', encoding='utf-8')
+        self.daemon.link(wt)
+        [store] = (self.repo / gate_daemon.PI_STORE).iterdir()
+        self.assertEqual(os.readlink(wt / '.local/pi-runtime'), str(store))
+
+    def test_a_failed_pi_install_leaves_no_staging(self):
+        wt = self.tmp / 'failed-wt'
+        self.git('worktree', 'add', '-q', '--detach', str(wt), 'main')
+        (wt / gate_daemon.PI_LOCKS[1]).write_text(
+            'import sys\nfrom pathlib import Path\n'
+            'Path(sys.argv[sys.argv.index("--destination") + 1], "node_modules").mkdir()\n'
+            'sys.exit(1)\n', encoding='utf-8')
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.daemon.link(wt)
+        self.assertEqual(list((self.repo / gate_daemon.PI_STORE).iterdir()), [])
+        self.assertFalse(os.path.lexists(wt / '.local/pi-runtime'))
 
     def test_link_keeps_a_worktree_s_own_private_copy_and_links_the_rest(self):
         wt = self.tmp / 'own-private-wt'
