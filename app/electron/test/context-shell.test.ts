@@ -94,7 +94,7 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
     /** The helper's hello (true) or exit (false), to the mux and the capturer as index.ts sends it. */
     helper: (running: boolean) => { axWatch.helper(running); context?.helper(running); },
     ops: () => requests.map(([op]) => op),
-    beat: async () => { context?.sampled(sample()); await settle(30); },
+    beat: async () => { context?.update(sample()); await settle(30); },
     advance: async (ms: number) => {
       clock += ms;
       for (const t of timers.filter((x) => x.live && x.at <= clock)) {
@@ -225,11 +225,11 @@ test('a text read queued behind a slow POST is not sent once the screen locks wh
     assert.deepEqual(texts(), [null], 'the automatic read\'s POST hangs');
     await s.request('text', 'r2');
     await s.beat();
-    s.context!.sampled({ ...sample(), locked: true });
+    s.context!.update({ ...sample(), locked: true });
     await settle(30);
     release();
     await settle(30);
-    s.context!.sampled({ ...sample(), locked: true });
+    s.context!.update({ ...sample(), locked: true });
     await settle(30);
     assert.deepEqual(texts(), [null]);
   } finally {

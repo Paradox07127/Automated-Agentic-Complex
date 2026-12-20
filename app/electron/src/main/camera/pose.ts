@@ -4,6 +4,7 @@
 import { i18n } from '../../common/i18n.ts';
 import type { ActionRow } from '../../common/c3.ts';
 import { isObject } from '../../common/json.ts';
+import { afterSeconds } from '../../common/sleep.ts';
 import type { CommandResult, LinkEvent, PoseState } from '../renderer/link.ts';
 import { readObject, writeObject } from '../ops/settings.ts';
 import { errorText } from '../../common/error-text.ts';
@@ -53,11 +54,6 @@ class PoseFailure extends Error {
   }
 }
 
-const timer = (seconds: number, fire: () => void) => {
-  const t = setTimeout(fire, seconds * 1000);
-  return () => clearTimeout(t);
-};
-
 export class AvatarPoses {
   private readonly ports: PosePorts;
   /** The character of the last list; `set` sends for it and writes its lock. */
@@ -101,7 +97,7 @@ export class AvatarPoses {
         else reject(new PoseFailure(r.reason));
       };
       if (!this.ports.setPose(id, lock, answer)) return answer({ ok: false, reason: 'unsupported' });
-      if (open) cancel = (this.ports.schedule ?? timer)(REPLY_TIMEOUT, () => answer({ ok: false, reason: 'timeout' }));
+      if (open) cancel = (this.ports.schedule ?? afterSeconds)(REPLY_TIMEOUT, () => answer({ ok: false, reason: 'timeout' }));
     });
     this.ports.setLock(character, lock ? id : null);
   }
@@ -114,33 +110,16 @@ export class AvatarPoses {
   }
 }
 
-/** The menu's pose items; null when no slot has a row, as the avatar then did not list `poses`. */
-export function poseMenu(poses: AvatarPoses): { options: (PoseSlot & { title: string })[]; current: string | null; locked: boolean } | null {
-  if (!poses.slots.some((s) => s.id !== null)) return null;
-  return { options: poses.slots.map((s) => ({ ...s, title: poseTitle(s.slot) })), current: poses.current, locked: poses.locked };
-}
-
-/** `desktop.onState` `poses` for the desktop wheel: the menu's slots by title, id and reason, and the held id; null as the menu. */
+/** `desktop.onState` `poses` for the desktop wheel: the slots by title, id and reason, and the held id; null when no slot
+ *  has a row, as the avatar then did not list `poses`. */
 export function desktopPoses(poses: AvatarPoses): { slots: { title: string; id: string | null; reason: string | null }[]; current: string | null } | null {
-  const menu = poseMenu(poses);
-  return menu && { slots: menu.options.map(({ title, id, reason }) => ({ title, id, reason })), current: menu.current };
+  if (!poses.slots.some((s) => s.id !== null)) return null;
+  return { slots: poses.slots.map((s) => ({ title: poseTitle(s.slot), id: s.id, reason: s.reason })), current: poses.current };
 }
 
-/** The desktop wheel's pose, as the menu's `setPose`; it rejects with why she did not take it. */
+/** The desktop wheel's pose; it rejects with why she did not take it. A held lock carries over to the next slot; 自动 releases it. */
 export function wheelPose(poses: AvatarPoses, id: string | null): Promise<void> {
   return poses.set(id, id !== null && poses.locked);
-}
-
-/** The menu's pose actions; a failure is logged. */
-export function poseMenuActions(poses: AvatarPoses, log: (line: string) => void): { setPose(id: string | null): void; togglePoseLock(): void } {
-  const run = (id: string | null, lock: boolean) => {
-    poses.set(id, lock).catch((e: unknown) => log(`set_pose id=${id ?? 'null'} lock=${lock} failed: ${errorText(e)}`));
-  };
-  return {
-    // A held lock carries over to the next slot; 自动 releases it.
-    setPose: (id) => run(id, id !== null && poses.locked),
-    togglePoseLock: () => run(poses.current, !poses.locked),
-  };
 }
 
 /** The poses over the host link with `pose_lock` in config.json;

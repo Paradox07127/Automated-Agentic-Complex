@@ -21,7 +21,7 @@ export interface AvatarShell {
 }
 
 /** The link as the ops see it, with `avatar.setVisible` through `setHidden`. */
-export function linkAvatarHost(link: AvatarLink, setHidden: (hidden: boolean) => boolean, shell: AvatarShell = {}): AvatarHost {
+export function linkAvatarHost(link: AvatarLink, setHidden: (hidden: boolean) => boolean, shell: AvatarShell = {}): AvatarHost & { on: NonNullable<AvatarHost['on']> } {
   const captureDir = shell.captureDir;
   return {
     get hello() { return link.hello; }, get companionCapabilities() { return link.companionCapabilities; },

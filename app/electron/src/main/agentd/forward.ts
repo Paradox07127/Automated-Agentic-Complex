@@ -6,8 +6,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { BodyAction, BodyState, ReactionTrigger } from '../../common/c3.ts';
 import { sleep } from '../../common/sleep.ts';
-import type { Mark } from '../../common/turn-marks.ts';
-import { errorText } from '../../common/error-text.ts';
+import { markNow, type Mark } from '../../common/turn-marks.ts';
 
 /** `flushAfter` in seconds. */
 export const TRACE_FORWARD = { batchSize: 200, flushAfter: 0.5, maxBuffered: 2000 } as const;
@@ -15,7 +14,7 @@ export const TRACE_FORWARD = { batchSize: 200, flushAfter: 0.5, maxBuffered: 200
 type Event = Record<string, unknown>;
 
 /** Batches T1 events, holding them while agentd is unreachable. */
-export class TraceForwarder {
+class TraceForwarder {
   private readonly epoch: number;
   private readonly send: (events: Event[]) => Promise<number>;
   private readonly clock: () => number;
@@ -99,7 +98,7 @@ export class TraceForwarder {
     const batch = [...(report ? [this.droppedEvent(report.count, report.since)] : []), ...taken];
     this.firstAt = this.buffer.length === 0 ? null : this.clock();
     this.sending = true;
-    void this.send(batch).catch(() => 0).then((status) => this.finished(status, taken, report));
+    void this.send(batch).then((status) => this.finished(status, taken, report));
   }
 
   private finished(status: number, taken: Event[], report: { count: number; since: string } | null): void {
@@ -124,7 +123,7 @@ export class TraceForwarder {
 
   /** Its own T1 `trace.dropped` event. */
   private droppedEvent(count: number, since: string): Event {
-    return this.event('trace.dropped', randomUUID(), null, null, { wall: this.clock(), monoMs: Math.floor(performance.now()) }, { count, since });
+    return this.event('trace.dropped', randomUUID(), null, null, { ...markNow(), wall: this.clock() }, { count, since });
   }
 
   private event(kind: string, traceId: string, turnId: string | null, generation: number | null, at: Mark, attrs: Event): Event {
@@ -136,7 +135,7 @@ export class TraceForwarder {
   }
 }
 
-export interface ForwardPorts {
+interface ForwardPorts {
   /** The TraceForwarder's `producer_epoch`: the app's launch in Unix ms. */
   epoch: number;
   /** A C6 POST; status 0 when it could not be made. */
@@ -145,12 +144,12 @@ export interface ForwardPorts {
   log(line: string): void;
   /** The pause before a refused body_state is posted again; tests skip it. */
   wait?(ms: number): Promise<void>;
-  /** agentd is running; absent is true. */
-  agentdRunning?(): boolean;
+  /** agentd is running. */
+  agentdRunning(): boolean;
 }
 
 /** ms between posts of a body_state agentd refused. */
-export const BODY_STATE_RETRY_MS = 1000;
+const BODY_STATE_RETRY_MS = 1000;
 
 /** Maximum queued forwarding posts; when saturated, the oldest non-critical state update is dropped. */
 export const MAX_FORWARD_QUEUE = 512;
@@ -173,7 +172,7 @@ export function agentdForwarding(o: ForwardPorts) {
       lastStatus = status;
     }
     return status;
-  }, undefined, () => o.agentdRunning?.() ?? true);
+  }, undefined, () => o.agentdRunning());
   const queue: { critical: boolean; run: () => Promise<void> }[] = [];
   let scheduled = false;
   let draining = false;
@@ -184,12 +183,7 @@ export function agentdForwarding(o: ForwardPorts) {
     draining = true;
     try {
       while (!stopped && queue.length > 0) {
-        const next = queue.shift()!;
-        try {
-          await next.run();
-        } catch (e) {
-          o.log(`forward error: ${errorText(e)}`);
-        }
+        await queue.shift()!.run();
       }
     } finally {
       draining = false;
@@ -222,7 +216,7 @@ export function agentdForwarding(o: ForwardPorts) {
     const sentLink = link;
     enqueue(false, async () => {
       // Before agentd runs her latest waits for bodyStateAgain, which follows her capabilities in its run.
-      if (stopped || sentLink !== link || !(o.agentdRunning?.() ?? true)) return;
+      if (stopped || sentLink !== link || !o.agentdRunning()) return;
       const { status } = await o.post('/behavior/body_state', state);
       if (status === 204) return;
       o.log(`body_state forward rev=${state.rev} status=${status}`);

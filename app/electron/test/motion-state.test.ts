@@ -19,7 +19,7 @@ const strip = ({ v: _v, type: _type, ...body }: Record<string, unknown>) => body
 async function linked(capabilities: string[], run: (a: FakeAvatar, posted: [string, unknown][], log: string[]) => Promise<void>,
   extra: Partial<LinkOptions> = {}) {
   const posted: [string, unknown][] = [], log: string[] = [];
-  const forwarding = agentdForwarding({ epoch: 1, log: (l) => log.push(l), post: async (path, body) => {
+  const forwarding = agentdForwarding({ epoch: 1, agentdRunning: () => true, log: (l) => log.push(l), post: async (path, body) => {
     posted.push([path, body]);
     return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
   } });
@@ -80,7 +80,7 @@ test('over the per-second limit shared with receipts the extra motion_state is d
 
 test('her latest body_state goes to agentd again once her capabilities arrive there, until the renderer link is lost', async () => {
   const posts: unknown[] = [];
-  const fw = agentdForwarding({ epoch: 1, log: () => {}, post: async (path, body) => {
+  const fw = agentdForwarding({ epoch: 1, agentdRunning: () => true, log: () => {}, post: async (path, body) => {
     if (path === '/behavior/body_state') posts.push(body);
     return { status: 204, body: null };
   } });
@@ -104,7 +104,7 @@ test('her latest body_state goes to agentd again once her capabilities arrive th
 test('a body_state still waiting in the queue when the renderer link is lost is not posted', async () => {
   const posts: string[] = [];
   let release: (() => void) | null = null;
-  const fw = agentdForwarding({ epoch: 1, log: () => {}, post: async (path) => {
+  const fw = agentdForwarding({ epoch: 1, agentdRunning: () => true, log: () => {}, post: async (path) => {
     posts.push(path);
     if (path === '/behavior/receipts') await new Promise<void>((r) => { release = r; });
     return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
@@ -126,7 +126,7 @@ test('a body_state still waiting in the queue when the renderer link is lost is 
 test('a body_action still waiting in the queue when the renderer link is lost is not posted', async () => {
   const posts: string[] = [];
   let release: (() => void) | null = null;
-  const fw = agentdForwarding({ epoch: 1, log: () => {}, post: async (path) => {
+  const fw = agentdForwarding({ epoch: 1, agentdRunning: () => true, log: () => {}, post: async (path) => {
     posts.push(path);
     if (path === '/behavior/receipts') await new Promise<void>((r) => { release = r; });
     return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
@@ -147,7 +147,7 @@ test('a body_action still waiting in the queue when the renderer link is lost is
 test('forwarding caps its pending queue, dropping oldest non-critical state updates before receipts, and stop clears queued work', async () => {
   const posted: { path: string; body: unknown }[] = [];
   let releaseFirst: (() => void) | null = null;
-  const fw = agentdForwarding({ epoch: 1, log: () => {}, post: async (path, body) => {
+  const fw = agentdForwarding({ epoch: 1, agentdRunning: () => true, log: () => {}, post: async (path, body) => {
     posted.push({ path, body });
     if (posted.length === 1) await new Promise<void>((r) => { releaseFirst = r; });
     return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
@@ -176,7 +176,7 @@ test('forwarding caps its pending queue, dropping oldest non-critical state upda
   // stop() drops queued items and prevents subsequent posts.
   const afterStop: string[] = [];
   let releaseStop: (() => void) | null = null;
-  const fw2 = agentdForwarding({ epoch: 1, log: () => {}, post: async (path) => {
+  const fw2 = agentdForwarding({ epoch: 1, agentdRunning: () => true, log: () => {}, post: async (path) => {
     afterStop.push(path);
     if (afterStop.length === 1) await new Promise<void>((r) => { releaseStop = r; });
     return { status: 200, body: null };

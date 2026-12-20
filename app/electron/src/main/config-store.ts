@@ -1,6 +1,7 @@
 // In-memory cache for JSON object files (config.json, state.json), invalidated on writes and when stat metadata changes.
 import { readFileSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
+import { isObject } from '../common/json.ts';
 import { writeAtomic } from './files.ts';
 
 export interface ConfigStoreFs {
@@ -112,7 +113,7 @@ export class ConfigStore {
       this.cache.set(path, entry);
       return entry;
     }
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    if (!isObject(parsed)) {
       const entry: CacheEntry = { ok: false, stamp: st, error: new Error(`${basename(path)} is not an object`) };
       this.cache.set(path, entry);
       return entry;

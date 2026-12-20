@@ -53,20 +53,11 @@ export class BlacklistFile {
       this.dirty = false;
       return this.current;
     }
-    let json: unknown;
     try {
-      json = JSON.parse(readFileSync(this.path, 'utf8'));
+      this.current = parseBlacklist(JSON.parse(readFileSync(this.path, 'utf8')));
     } catch {
-      this.stamp = null;
       this.current = EMPTY_BLACKLIST;
-      return this.current;
     }
-    if (typeof json !== 'object' || json === null || Array.isArray(json)) {
-      this.stamp = null;
-      this.current = EMPTY_BLACKLIST;
-      return this.current;
-    }
-    this.current = parseBlacklist(json);
     this.stamp = stamp;
     this.dirty = false;
     return this.current;

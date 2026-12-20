@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import type { ActivityPolicy } from '../src/common/activity.ts';
 import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
-import { type ActivityPorts, startActivity } from '../src/main/activity/recorder.ts';
+import { ActivityRecorder, type ActivityPorts } from '../src/main/activity/recorder.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { settle } from './wait.ts';
@@ -80,7 +80,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     every: (_ms, fn) => { fire = fn; return () => { fire = null; }; },
     log: (line) => logs.push(line),
   };
-  const recorder = startActivity(ports);
+  const recorder = new ActivityRecorder(ports);
   return {
     recorder, helper, requests, posts, logs, workspace,
     get running() { return fire !== null; },

@@ -2,9 +2,10 @@
 import type { AttentionSample, HelperY } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import type { Subsystem } from '../../common/plugins.ts';
+import { every } from '../../common/sleep.ts';
 import { agentdPost } from '../context/shell.ts';
 import type { BlacklistFile } from './blacklist.ts';
-import { type AttentionPorts, type AttentionSampler, startAttention } from './sampler.ts';
+import { type AttentionPorts, AttentionSampler } from './sampler.ts';
 
 interface ShellAttentionOptions {
   /** The shell's arguments: `--no-attention` (test and host runs) starts no sampler, so no window title is read. */
@@ -39,7 +40,7 @@ interface ShellAttentionOptions {
 export function shellAttention(o: ShellAttentionOptions): AttentionSampler | null {
   if (o.argv.includes('--no-attention')) return null;
   const post = agentdPost(o.agentd);
-  return startAttention({
+  return new AttentionSampler({
     helper: o.helper,
     workspace: o.workspace,
     axWatch: o.axWatch,
@@ -56,10 +57,7 @@ export function shellAttention(o: ShellAttentionOptions): AttentionSampler | nul
     ownPids: o.ownPids,
     userSpeaking: o.userSpeaking,
     now: Date.now,
-    every: (ms, fn) => {
-      const timer = setInterval(fn, ms);
-      return () => clearInterval(timer);
-    },
+    every,
     after: (ms, fn) => {
       const timer = setTimeout(fn, ms);
       return () => clearTimeout(timer);

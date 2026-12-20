@@ -308,8 +308,3 @@ export class ActivityRecorder {
     if (!reply.ok) this.ports.log(`ACTIVITY ax.watch failed pid=${front.pid} code=${reply.error.code}`);
   }
 }
-
-/** The recorder, idle until `start()`. */
-export function startActivity(ports: ActivityPorts): ActivityRecorder {
-  return new ActivityRecorder(ports);
-}

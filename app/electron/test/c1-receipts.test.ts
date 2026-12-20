@@ -35,7 +35,7 @@ test('every receipt in the C1 fixtures reaches agentd unchanged; the link drop m
     const lost = last?.phase === 'cancelled' && last.reason === 'connection_lost' ? last : null;
     const sent = lost ? receipts.slice(0, -1) : receipts;
     const posted: unknown[] = [];
-    const forwarding = agentdForwarding({ epoch: 1, log: () => {}, post: async (path, body) => {
+    const forwarding = agentdForwarding({ epoch: 1, agentdRunning: () => true, log: () => {}, post: async (path, body) => {
       if (path === '/behavior/receipts') posted.push(body);
       return { status: 200, body: null };
     } });

@@ -49,7 +49,7 @@ test('without dispatch_unit or behavior_receipt in her hello a unit_state goes n
 
 test('agentd gets each unit_state at POST /behavior/unit_states, after the receipts sent before it', async () => {
   const posted: [string, unknown][] = [], log: string[] = [];
-  const forwarding = agentdForwarding({ epoch: 1, log: (l) => log.push(l), post: async (path, body) => {
+  const forwarding = agentdForwarding({ epoch: 1, agentdRunning: () => true, log: (l) => log.push(l), post: async (path, body) => {
     posted.push([path, body]);
     return { status: 200, body: null };
   } });

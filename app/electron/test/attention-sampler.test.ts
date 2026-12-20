@@ -9,7 +9,7 @@ import { appKitY, type AttentionSample, type BlacklistRules, EMPTY_BLACKLIST, pa
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
-import { type AttentionPorts, NO_ANSWER, startAttention } from '../src/main/attention/sampler.ts';
+import { AttentionSampler, type AttentionPorts, NO_ANSWER } from '../src/main/attention/sampler.ts';
 import { settle } from './wait.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 
@@ -93,7 +93,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     onSample: (s) => samples.push(s),
     onSystemPaused: (p) => pauses.push(p),
   };
-  const sampler = startAttention(ports);
+  const sampler = new AttentionSampler(ports);
   return {
     sampler, helper, requests, posts, coarse, logs, samples, pauses, axWatch: ports.axWatch,
     get interval() { return interval; },

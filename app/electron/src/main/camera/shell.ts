@@ -8,7 +8,7 @@ import { CameraCloseupDriver, type SessionsWindow, watchSessionsShown } from './
 import { shellPlatform } from '../platform/index.ts';
 import { AvatarCamera, type CameraOverlay, type CameraPorts } from './gesture.ts';
 import type { CameraTarget } from './overlay.ts';
-import { type AvatarPoses, linkPoses, poseMenuActions } from './pose.ts';
+import { type AvatarPoses, linkPoses } from './pose.ts';
 import { errorText } from '../../common/error-text.ts';
 
 /** This shell sends `zoom`, `live`, `closeup`, the dance `track`, `framing`, 半身's `distance` and `fov`, and its box's `head`, `size`,
@@ -36,8 +36,6 @@ export interface ShellCamera {
   closeup: CameraCloseupDriver;
   /** Give its `state` the link's onPoseState. */
   poses: AvatarPoses;
-  /** The menu's 姿态 items and 锁定当前姿态. */
-  poseActions: ReturnType<typeof poseMenuActions>;
   /** Each main window: its sessions page drives the close-up. */
   mainWindow(win: SessionsWindow): void;
   stop(): void;
@@ -63,7 +61,7 @@ export function shellCamera(o: ShellCameraOptions): ShellCamera {
   });
   const poses = linkPoses({ link: o.link, configPath: o.configPath, log: o.log });
   return {
-    camera, closeup, poses, poseActions: poseMenuActions(poses, o.log),
+    camera, closeup, poses,
     mainWindow: (win) => watchSessionsShown(win, (shown) => closeup.panel(shown)),
     stop: () => { unlink(); closeup.stop(); },
   };

@@ -40,6 +40,17 @@ export interface ContextPorts {
   /** Runs `fn` once after `ms` unless the returned function is called first. */
   after(ms: number, fn: () => void): () => void;
   log(line: string): void;
+  /** Screen awareness is on: while agentd runs the capturer reads automatically, else only on request. */
+  aware(): boolean;
+  /** Each 屏幕识读 that ended, with the front window's title when it was asked (null when unknown). */
+  onLook?(title: string | null, result: LookResult): void;
+}
+
+/** agentd's `POST /look`; `log` gets its result's text. */
+export async function postLook(post: ContextPorts['post'], log: (result: string) => void): Promise<LookResult> {
+  const result = lookResult(await post('/look', {}));
+  log(resultText(result));
+  return result;
 }
 
 /** How long a read waits for the attention beat that says which window is in front after it. */
@@ -64,7 +75,7 @@ type ObservationNode = Observation['nodes'][number];
 /** The share (0–1) of `window` covered by nodes with a non-empty label or value and no child among `nodes`, counted
  *  over a grid of cells whose centre a node's box holds; null when no node has bounds. A node with children is a
  *  container, whose label names it rather than shows on screen. */
-export function textAreaRatio(nodes: readonly ObservationNode[], window: Rect): number | null {
+function textAreaRatio(nodes: readonly ObservationNode[], window: Rect): number | null {
   if (!nodes.some((n) => n.bounds !== null) || window.width <= 0 || window.height <= 0) return null;
   const parents = new Set(nodes.map((n) => n.parent));
   const cols = Math.ceil(window.width / TEXT_AREA_CELL), rows = Math.ceil(window.height / TEXT_AREA_CELL);
@@ -171,6 +182,12 @@ export class ContextCapturer {
   }
 
   /** Reads in flight are dropped and the watch stops. */
+  /** On while agentd runs: automatic while `aware`, else manual. */
+  agentd(running: boolean): void {
+    if (running) this.start(this.ports.aware() ? 'automatic' : 'manual');
+    else this.stop();
+  }
+
   stop(): void {
     this.mode = 'off';
     this.consent.invalidate();
@@ -219,12 +236,12 @@ export class ContextCapturer {
     return this.own.recent(this.ports.now());
   }
 
-  /** Asks agentd to look at the front window; the front window's title when it was asked. */
-  async look(): Promise<{ title: string | null; result: LookResult }> {
+  /** Asks agentd to look at the front window; `onLook` gets the front window's title when it was asked. */
+  async look(): Promise<LookResult> {
     const title = lookTitle(this.sample);
-    const result = lookResult(await this.ports.post('/look', {}));
-    this.ports.log(`LOOK result=${resultText(result)}`);
-    return { title, result };
+    const result = await postLook(this.ports.post, (text) => this.ports.log(`LOOK result=${text}`));
+    this.ports.onLook?.(title, result);
+    return result;
   }
 
   /** For `hotkey_selection`: the front app's selected text, else the clipboard's, after the secure
@@ -445,28 +462,17 @@ export class ContextCapturer {
       shareWindowText: p.allowText, paused: this.ports.user().paused, screenOff: s !== null && (s.locked || s.asleep), redact: p.redact });
   }
 
-  /** `target`'s app's focused window at `level` in one read, with its text area in `window`; null for a read readGate
-   *  refuses, a refused read or no focused window. */
-  private async axText(target: CaptureWindow, level: string, window: Rect | null): Promise<{ observation: Observation; area: Record<string, number> } | null> {
+  /** `target`'s app's focused window, or with `windowBounds` its window of those CG bounds, at `level` in one read, with its
+   *  text area in `window`; null for a read readGate refuses, a refused read or no single such window. */
+  private async axText(target: CaptureWindow, level: string, window: Rect | null, windowBounds?: Rect):
+    Promise<{ observation: Observation; area: Record<string, number> } | null> {
     const gate = this.readGate(target);
     if (gate.refusal !== null) return null;
-    const r = await this.ports.helper.request('ax.window_text', { pid: target.window.pid, level });
+    const r = await this.ports.helper.request('ax.window_text', { pid: target.window.pid, level, ...(windowBounds && { window_bounds: windowBounds }) });
     if (!r.ok) return null;
     const read = axObservation(r.result, gate.redact);
     if (!read.matched) return null;
     return { observation: read.observation, area: textArea(read.observation.nodes, level, window) };
-  }
-
-  /** `target`, whose CG bounds are `bounds`, at `level`; `matched` is false when readGate refuses it or the helper found no
-   *  single such window. */
-  private async axWindowText(target: CaptureWindow, bounds: Rect, level: string): Promise<{ matched: boolean; observation: Observation | null; area: Record<string, number> }> {
-    const gate = this.readGate(target);
-    if (gate.refusal !== null) return { matched: false, observation: null, area: {} };
-    const r = await this.ports.helper.request('ax.window_text', { pid: target.window.pid, level, window_bounds: bounds });
-    if (!r.ok) return { matched: false, observation: null, area: {} };
-    const read = axObservation(r.result, gate.redact);
-    if (!read.matched) return { matched: false, observation: null, area: {} };
-    return { ...read, area: textArea(read.observation.nodes, level, bounds) };
   }
 
   /** A capture of ours (screenshot or OCR) lights the capture indicator, which the attention sampler must not count. */
@@ -670,20 +676,20 @@ export class ContextCapturer {
       return this.reportFailure(request, window, failure);
     }
     if (generation !== this.consent.generation) return;
-    const read = await this.axWindowText(found.window, found.bounds, plan.level);
+    const read = await this.axText(found.window, plan.level, found.bounds, found.bounds);
     if (this.pausedSince(request, window)) return;
     let refusal: CaptureFailure | null;
-    if (!read.matched) refusal = 'ax_unavailable';
-    else if (read.observation === null || read.observation.text.trim() === '') refusal = 'ax_empty';
+    if (read === null) refusal = 'ax_unavailable';
+    else if (read.observation.text.trim() === '') refusal = 'ax_empty';
     else if (generation !== this.consent.generation || !allowsRequest(this.policy, 'text')) refusal = 'permission_denied';
     else refusal = captureTargetChange(window, (await this.windowNow(request.windowId))?.window ?? null, this.ports.blacklist(), this.ports.ownPids());
     if (this.pausedSince(request, window)) return;
-    const observation = read.observation;
-    if (observation === null || refusal !== null) {
-      const failure = refusal ?? 'ax_empty';
+    if (read === null || refusal !== null) {
+      const failure = refusal ?? 'ax_unavailable';
       this.ports.log(`CAPTURE request_blocked id=${id} reason=${failure}`);
       return this.reportFailure(request, window, failure);
     }
+    const { observation, area } = read;
     this.serially(async () => {
       const change = allowsRequest(this.policy, 'text')
         ? captureTargetChange(window, (await this.windowNow(request.windowId))?.window ?? null, this.ports.blacklist(), this.ports.ownPids())
@@ -693,7 +699,7 @@ export class ContextCapturer {
         this.ports.log(`CAPTURE request_blocked id=${id} reason=${change}`);
         return this.reportFailure(request, window, change);
       }
-      this.logRequest(request, await this.sendText(window, observation.text, 'ax', id, observation, read.area));
+      this.logRequest(request, await this.sendText(window, observation.text, 'ax', id, observation, area));
     });
   }
 
@@ -746,9 +752,4 @@ export class ContextCapturer {
   private logRequest(request: FeedRequest, result: ContextResult | null): void {
     this.ports.log(`CAPTURE request id=${request.requestId} mode=${request.mode} result=${resultText(result)}`);
   }
-}
-
-/** The capturer, idle until `start()`. */
-export function startContext(ports: ContextPorts): ContextCapturer {
-  return new ContextCapturer(ports);
 }

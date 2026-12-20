@@ -11,10 +11,9 @@ import { PushSource } from '../../common/push.ts';
 import { InteractiveOverlay, type OverlayOptions, type Region } from '../interactive-overlay.ts';
 import type { AvatarHost } from '../ops/avatar.ts';
 import { watch } from '../ops/events.ts';
-import { errorText } from '../../common/error-text.ts';
 
 /** Where the shutter goes. */
-export type PhotoTarget = Pick<AvatarHost, 'hello' | 'companionCapabilities' | 'capture' | 'on'>;
+export type PhotoTarget = Pick<AvatarHost, 'hello' | 'companionCapabilities' | 'capture'> & { on: NonNullable<AvatarHost['on']> };
 
 export interface PhotoOverlayOptions extends OverlayOptions {
   /** `stack.html#/photo`. */
@@ -61,7 +60,7 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
       capture: listed.includes('capture') && this.o.link.companionCapabilities.includes('capture') };
     this.shot = null;
     this.states.send(this.state);
-    this.unlink = this.o.link.on?.((e) => { if (e.kind === 'lost') this.end(); }) ?? null;
+    this.unlink = this.o.link.on((e) => { if (e.kind === 'lost') this.end(); });
     this.show(win, v);
     return true;
   }
@@ -81,13 +80,9 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
         opened();
         const link = this.o.link;
         if (!link.capture) throw new BridgeFailure('not_implemented', 'photo.capture');
-        try {
-          const { file } = await link.capture('transparent');
-          if (this.state) this.shot = file;
-          return { file };
-        } catch (e) {
-          throw new BridgeFailure('failed', errorText(e));
-        }
+        const { file } = await link.capture('transparent');
+        if (this.state) this.shot = file;
+        return { file };
       },
       'photo.copy': async () => {
         if (!await this.o.copyCapture(shot())) throw new BridgeFailure('failed', i18n.t('appMain:photo.readFailed'));

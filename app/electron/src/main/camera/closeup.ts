@@ -1,6 +1,7 @@
 // The conversation close-up's loop: the session panel's visibility and
 // `render_camera_auto_closeup` go to CameraCloseupPolicy, its `closeup` out over the host link.
 import { CameraCloseupPolicy, sessionsShown } from '../../common/camera-closeup.ts';
+import { afterSeconds } from '../../common/sleep.ts';
 
 export interface CloseupPorts {
   /** config.json `render_camera_auto_closeup`, read at each step. */
@@ -8,17 +9,7 @@ export interface CloseupPorts {
   link: { readonly connected: boolean; readonly capabilities: string[]; sendCloseup(on: boolean): boolean } | null;
   /** Tells one avatar process's connections from the next's. */
   avatarPid(): number | null | undefined;
-  /** Seconds on a monotonic clock. */
-  now?(): number;
-  /** Runs `fire` after `seconds`; returns its cancel. */
-  schedule?(seconds: number, fire: () => void): () => void;
 }
-
-const monotonic = () => performance.now() / 1000;
-const timer = (seconds: number, fire: () => void) => {
-  const t = setTimeout(fire, seconds * 1000);
-  return () => clearTimeout(t);
-};
 
 export class CameraCloseupDriver {
   private readonly policy = new CameraCloseupPolicy();
@@ -32,12 +23,7 @@ export class CameraCloseupDriver {
 
   panel(visible: boolean): void {
     this.visible = visible;
-    this.step();
-  }
-
-  /** After a link hello or loss, or a change of the setting: with the setting off nothing polls them. */
-  refresh(): void {
-    this.step();
+    this.refresh();
   }
 
   stop(): void {
@@ -45,16 +31,17 @@ export class CameraCloseupDriver {
     this.cancel = null;
   }
 
-  private step(): void {
+  /** After a link hello or loss, or a change of the setting: with the setting off nothing polls them. */
+  refresh(): void {
     this.stop();
-    const now = (this.ports.now ?? monotonic)(), link = this.ports.link;
+    const now = performance.now() / 1000, link = this.ports.link;
     const id = link?.connected ? (this.ports.avatarPid() ?? 0) : null;
     const capable = link?.capabilities.includes('camera_free') ?? false;
     const on = this.policy.update(this.ports.setting(), this.visible, id, capable, now);
     if (on !== null && id !== null && link!.sendCloseup(on)) this.policy.sent(on, id);
     const next = this.policy.nextCheck(now);
     if (next === null) return;
-    this.cancel = (this.ports.schedule ?? timer)(Math.max(0, next - now), () => this.step());
+    this.cancel = afterSeconds(Math.max(0, next - now), () => this.refresh());
   }
 }
 
@@ -72,12 +59,7 @@ export function watchSessionsShown(win: SessionsWindow, shown: (visible: boolean
   let last = false;
   const report = (closed: boolean) => {
     const raw = closed || !win.isVisible() || win.isMinimized() ? '' : win.webContents.getURL();
-    let hash = '';
-    if (raw !== '') {
-      try {
-        hash = new URL(raw).hash;
-      } catch { /* ignore invalid or empty URL */ }
-    }
+    const hash = raw === '' ? '' : new URL(raw).hash;
     const now = sessionsShown(hash === '' ? null : hash.slice(1));
     if (now === last) return;
     last = now;

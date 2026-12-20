@@ -17,7 +17,7 @@ import { until } from './wait.ts';
 async function linked(answer: (m: C3Message, n: number) => Record<string, unknown>[],
   run: (link: HostLink, a: FakeAvatar, posted: [string, unknown][]) => Promise<void>, waitsOut?: string) {
   const posted: [string, unknown][] = [], log: string[] = [];
-  const forwarding = agentdForwarding({ epoch: 1, log: (l) => log.push(l), post: async (path, body) => {
+  const forwarding = agentdForwarding({ epoch: 1, agentdRunning: () => true, log: (l) => log.push(l), post: async (path, body) => {
     posted.push([path, body]);
     return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
   } });

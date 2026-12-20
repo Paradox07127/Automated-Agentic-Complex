@@ -3,6 +3,7 @@
 // `valid_for_seconds` runs out (the renderer turns clear when it does).
 import { current, settingValues } from '../../common/settings.ts';
 import { shellPlatform } from '../platform/index.ts';
+import { afterSeconds } from '../../common/sleep.ts';
 import type { HostLink } from './link.ts';
 
 export const WEATHER_TIMING = {
@@ -20,11 +21,6 @@ export interface WeatherPorts {
   /** Runs `fire` after `seconds`; returns its cancel. */
   schedule?(seconds: number, fire: () => void): () => void;
 }
-
-const timer = (seconds: number, fire: () => void) => {
-  const t = setTimeout(fire, seconds * 1000);
-  return () => clearTimeout(t);
-};
 
 export class WeatherDriver {
   private readonly ports: WeatherPorts;
@@ -67,6 +63,6 @@ export class WeatherDriver {
     if (!link.sendSetPresentation(this.req, character, { weather, valid_for_seconds: WEATHER_TIMING.hold })) return;
     this.req += 1;
     this.clear = condition === 'clear';
-    if (!this.clear) this.cancel = (this.ports.schedule ?? timer)(WEATHER_TIMING.renew, () => this.send());
+    if (!this.clear) this.cancel = (this.ports.schedule ?? afterSeconds)(WEATHER_TIMING.renew, () => this.send());
   }
 }

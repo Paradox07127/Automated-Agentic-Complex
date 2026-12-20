@@ -5,7 +5,7 @@ import { current } from '../../common/settings.ts';
 import { shellPlatform } from '../platform/index.ts';
 import { GlobalHotkeys, HOTKEY_IDS, type HotkeyPorts, type SelectionCommand, selectionCommand } from '../../common/desktop-hotkey.ts';
 import type { CmdMode } from '../../common/desktop-layout.ts';
-import type { ShellContext } from '../context/shell.ts';
+import type { ContextCapturer } from '../context/capturer.ts';
 
 export interface ShellHotkeysOptions {
   /** The shell's arguments: `--no-attention` (test and host runs) registers no hot key, so none is taken from the user. */
@@ -15,7 +15,7 @@ export interface ShellHotkeysOptions {
   /** config.json as saved now; `{}` when it cannot be read. */
   settings(): Record<string, unknown>;
   /** The screen context capturer; without one neither 屏幕识读 nor 读取选中文字 registers, as both read the user's windows. */
-  context: Pick<ShellContext, 'look' | 'readSelection'> | null;
+  context: Pick<ContextCapturer, 'look' | 'readSelection'> | null;
   avatarHidden(): boolean;
   setHidden(hidden: boolean, reason: string): void;
   /** The desktop panels' 快速输入 open, with what it opens with; null without the panels. */

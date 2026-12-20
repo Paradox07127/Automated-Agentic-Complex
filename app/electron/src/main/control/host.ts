@@ -196,7 +196,7 @@ export class ControlHost {
   /** The user's own key, click or scroll: any act after needs a fresh observation and `USER_QUIET_MS` without input. While a
    *  session acts, the act at hand also stops and the observations end, and every other acting session's next act is
    *  `user_paused`. */
-  userIntervened(kind: keyof typeof USER_QUIET_MS = 'click', slight = false): Promise<void> {
+  private userIntervened(kind: keyof typeof USER_QUIET_MS, slight: boolean): Promise<void> {
     const now = this.ports.now();
     const nudge = kind === 'move' && slight && !this.acting;
     this.inputRevision += 1;
@@ -238,14 +238,14 @@ export class ControlHost {
 
   handle(request: ControlRequest): Promise<ControlResponse> {
     const { id, sessionId: session } = request;
+    if (!validSession(session)) return Promise.resolve(errorResponse(id, 'invalid_request', '请求缺少会话或方法', false));
     // Frequent tool discovery needs only two local switches. It must not start a
     // control session, inspect permissions or wait behind an ongoing action.
-    if (request.method === 'desktop_status' && request.params.switches_only === true && validSession(session)) {
+    if (request.method === 'desktop_status' && request.params.switches_only === true) {
       const on = this.ports.enabled();
       return Promise.resolve(okResponse(id, { enabled: on.act, reading: on.read }));
     }
     if (request.method === 'desktop_cancel') {
-      if (!validSession(session)) return Promise.resolve(errorResponse(id, 'invalid_request', '请求缺少会话或方法', false));
       const known = this.sessions.has(session);
       this.cancel(session, new ControlError('stopped', 'actionStopped'));
       // The interruption is at once; the cleanup waits for the request in flight.
@@ -258,7 +258,6 @@ export class ControlHost {
       return Promise.resolve(okResponse(id, { cancelled: known, cleanup_pending: known }));
     }
     if (request.method === 'desktop_release') {
-      if (!validSession(session)) return Promise.resolve(errorResponse(id, 'invalid_request', '请求缺少会话或方法', false));
       this.cancel(session, new ControlError('stopped', 'actionStopped'));
       return this.enqueue(async () => {
         const known = this.sessions.delete(session);
@@ -274,13 +273,13 @@ export class ControlHost {
         return okResponse(id, { released: true });
       });
     }
-    const cancelEntry = validSession(session) ? this.acquireCancel(session) : undefined;
-    const signal = cancelEntry?.controller.signal;
+    const cancelEntry = this.acquireCancel(session);
+    const signal = cancelEntry.controller.signal;
     return this.enqueue(async () => {
       this.actSent = false;
       try {
         const method = request.method;
-        if (!validSession(session) || method === null || signal === undefined) throw new ControlError('invalid_request', 'invalidRequest');
+        if (method === null) throw new ControlError('invalid_request', 'invalidRequest');
         const params = request.params;
         if (method === 'desktop_status') return okResponse(id, await this.status(session, params));
         if (!['desktop_observe', 'desktop_act', 'desktop_verify'].includes(method)) throw new ControlError('unknown_method', 'unknownMethod');
@@ -302,7 +301,7 @@ export class ControlHost {
         this.publish('failed', i18n.t('appMain:control.failed'));
         return errorResponse(id, 'native_error', '桌面工具未能完成', false);
       } finally {
-        if (cancelEntry !== undefined && session !== null) this.releaseCancel(session, cancelEntry);
+        this.releaseCancel(session, cancelEntry);
       }
     });
   }
@@ -325,21 +324,31 @@ export class ControlHost {
 
   /** One app's windows the rules let through, ids and geometry only, at most 32. */
   private async statusTargets(raw: Record<string, unknown>): Promise<Record<string, unknown>[]> {
-    const pid = requestedInteger(raw, 'pid', PID_MAX), bundle = typeof raw.bundle_id === 'string' ? raw.bundle_id : null;
-    if (pid === null && bundle === null) throw new ControlError('target_required', 'targetRequired');
-    let app;
+    if (requestedInteger(raw, 'pid', PID_MAX) === null && typeof raw.bundle_id !== 'string') throw new ControlError('target_required', 'targetRequired');
+    let found;
     try {
-      app = chooseApp(decodeApps(await this.call('apps.running', pid === null ? {} : { pid })), pid, bundle, this.ports.ownPids());
+      found = await this.appWindows(raw);
     } catch (e) {
       if (e instanceof ControlError && e.code === 'target_ambiguous') throw new ControlError('target_ambiguous', 'targetAmbiguous');
       throw e;
     }
-    const { secureInput, state } = await this.readState();
+    const { app, windows, secureInput, state } = found;
+    return windows.filter((w) => controlRefusal(app, w.title, secureInput, state) === null).slice(0, 32)
+      .map((w) => ({ window_id: w.windowId, pid: app.pid, bundle_id: app.appId, bounds: w.bounds }));
+  }
+
+  /** The one running app `raw` names and its layer-0 windows, with what controlRefusal judges besides the window; throws
+   *  the app's refusal. */
+  private async appWindows(raw: Record<string, unknown>, signal?: AbortSignal) {
+    const pid = requestedInteger(raw, 'pid', PID_MAX), bundle = typeof raw.bundle_id === 'string' ? raw.bundle_id : null;
+    const app = chooseApp(decodeApps(await this.call('apps.running', pid === null ? {} : { pid }, signal)), pid, bundle, this.ports.ownPids());
+    const { secureInput, state } = await this.readState(signal);
     const refusal = controlRefusal(app, undefined, secureInput, state);
     if (refusal) throw refusal;
-    const windows = decodeWindows(await this.call('windows.list', { pid: app.pid, layer0_only: true, include_titles: true }));
-    return windows.filter((w) => w.pid === app.pid && controlRefusal(app, w.title, secureInput, state) === null).slice(0, 32)
-      .map((w) => ({ window_id: w.windowId, pid: app.pid, bundle_id: app.appId, bounds: w.bounds }));
+    // Layer 0 only: system permission, login and password dialogs sit above it and are never a target.
+    const windows = decodeWindows(await this.call('windows.list', { pid: app.pid, layer0_only: true, include_titles: true }, signal))
+      .filter((w) => w.pid === app.pid);
+    return { app, windows, secureInput, state };
   }
 
   /** What controlRefusal judges besides the window, now. */
@@ -354,14 +363,7 @@ export class ControlHost {
   /** The one running app and its one visible window the request names, or why not. Every
    *  observe, act and verify passes controlRefusal here. */
   private async resolve(raw: Record<string, unknown>, signal: AbortSignal): Promise<{ target: ControlTarget }> {
-    const pid = requestedInteger(raw, 'pid', PID_MAX), bundle = typeof raw.bundle_id === 'string' ? raw.bundle_id : null;
-    const app = chooseApp(decodeApps(await this.call('apps.running', pid === null ? {} : { pid }, signal)), pid, bundle, this.ports.ownPids());
-    const { secureInput, state } = await this.readState(signal);
-    const refusal = controlRefusal(app, undefined, secureInput, state);
-    if (refusal) throw refusal;
-    // Layer 0 only: system permission, login and password dialogs sit above it and are never a target.
-    const windows = decodeWindows(await this.call('windows.list', { pid: app.pid, layer0_only: true, include_titles: true }, signal))
-      .filter((w) => w.pid === app.pid);
+    const { app, windows, secureInput, state } = await this.appWindows(raw, signal);
     const requested = requestedInteger(raw, 'window_id', WINDOW_ID_MAX);
     const candidates = windows.filter((w) => requested === null || w.windowId === requested);
     if (candidates.length !== 1) throw new ControlError('target_ambiguous', 'windowAmbiguous');
@@ -556,11 +558,7 @@ export class ControlHost {
     if (streaming) {
       // Held keys can turn a plain click or Save into another operation. Inspect them only at
       // the native input boundary. No key state is retained or attached to the shared picture.
-      const keys = await this.call('input.modifiers', {}, signal);
-      if (['shift', 'control', 'meta', 'alt'].some(k => keys[k] !== false)) {
-        throw new ControlError('user_paused', 'userTookInput');
-      }
-      throwIfAborted(signal);
+      if (await this.modifiersHeld(signal)) throw new ControlError('user_paused', 'userTookInput');
     }
     if (this.inputRevision !== input || this.ports.now() < this.quietUntil) {
       if (streaming && this.inputRevision !== input && this.takeoverRevision === takeover) {
@@ -650,8 +648,7 @@ export class ControlHost {
     for (;;) {
       if (!this.ports.panelFocused() && this.ports.now() >= this.ownKeyQuietUntil) {
         if (!streaming) return;
-        const keys = await this.call('input.modifiers', {}, signal);
-        if (!['shift', 'control', 'meta', 'alt'].some(k => keys[k] !== false)) return;
+        if (!await this.modifiersHeld(signal)) return;
       }
       const left = deadline - this.ports.now();
       if (left <= 0) throw new ControlError('user_typing', 'userTookInput');
@@ -812,6 +809,12 @@ export class ControlHost {
     return run;
   }
 
+  /** A modifier key is held, or the helper does not say it is not. */
+  private async modifiersHeld(signal: AbortSignal): Promise<boolean> {
+    const keys = await this.call('input.modifiers', {}, signal);
+    return ['shift', 'control', 'meta', 'alt'].some(k => keys[k] !== false);
+  }
+
   private async call(op: string, params: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
     throwIfAborted(signal);
     const r = await this.ports.helper.request(op, params, signal);
@@ -862,8 +865,8 @@ export class ControlHost {
     this.wroteToken = false;
     try {
       rmSync(this.tokenPath(), { force: true });
-    } catch {
-      // Best-effort cleanup on exit or helper restart.
+    } catch (e) {
+      this.ports.log(`computer control: token file not removed: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 

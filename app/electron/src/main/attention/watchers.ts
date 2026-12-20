@@ -10,8 +10,9 @@ import { ControlTargets, gap, KEEP_CLEAR, type KeepClearRect, NearClickCells, Ne
 import type { Rect } from '../../common/placement.ts';
 import type { Subsystem } from '../../common/plugins.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import { every } from '../../common/sleep.ts';
 import { DEFAULT_TIMELINE_POLICY, type TimelinePolicy } from '../../common/timeline.ts';
-import { startActivity } from '../activity/recorder.ts';
+import { ActivityRecorder } from '../activity/recorder.ts';
 import type { AxWatchMux } from './ax-watch.ts';
 import { startGiveWay } from '../give-way/loop.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
@@ -92,11 +93,6 @@ interface ShellWatchers {
   stop(): void;
 }
 
-const every = (ms: number, fn: () => void) => {
-  const timer = setInterval(fn, ms);
-  return () => clearInterval(timer);
-};
-
 /** The surfaces and give-way, idle until the helper says hello; null with `--no-attention`. */
 export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
   if (o.argv.includes('--no-attention')) return null;
@@ -132,22 +128,18 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
       syncClock();
     };
   };
-  const surfaceLink: SurfaceLink = {
-    get hello() { return link.hello; },
-    get capabilities() { return link.capabilities; },
-    get hidden() { return link.hidden; },
-    on: (listener) => link.on(listener),
-    sendSurfaces: (seq, windows) => link.sendSurfaces(seq, windows),
-    sendSurface: (s) => link.sendSurface(s),
-    sendCovered: (w) => link.sendCovered(w),
-    sendPassThrough: (rects) => link.sendPassThrough(rects),
-    sendWindowPlay: (pose) => link.sendWindowPlay?.(pose) ?? false,
-    setHitExclusions: (rects) => {
-      passThrough = rects.passThrough;
-      return link.setHitExclusions(rects);
-    },
-    cursorMoved: () => link.cursorMoved(),
+  // The link itself, except that its hit exclusions also keep `passThrough`.
+  const setHitExclusions: SurfaceLink['setHitExclusions'] = (rects) => {
+    passThrough = rects.passThrough;
+    return link.setHitExclusions(rects);
   };
+  const surfaceLink = new Proxy<SurfaceLink>(link, {
+    get: (target, key) => {
+      if (key === 'setHitExclusions') return setHitExclusions;
+      const value: unknown = Reflect.get(target, key);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
   const surfaces = startSurfaces({
     helper: o.helper, workspace: o.workspace, link: surfaceLink, cursor: readCursor, ownPids: o.ownPids,
     systemPaused: () => o.attention()?.systemPaused ?? false, helperY: y,
@@ -375,15 +367,17 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders | null {
   const clock = o.clock ?? { every };
   // Until agentd answers, its intake may be paused: the recorders wait.
   const intakePaused = () => !(o.attention()?.reading ?? false);
+  // The status, 0 when agentd could not be reached.
+  const postStatus = (path: string) => async (body: unknown) => {
+    try {
+      return (await o.agentd.request('POST', path, body)).status;
+    } catch {
+      return 0;
+    }
+  };
   const timeline = new TimelineRecorder({
     helper: o.helper,
-    post: async (body) => {
-      try {
-        return (await o.agentd.request('POST', '/context/timeline', body)).status;
-      } catch {
-        return 0;
-      }
-    },
+    post: postStatus('/context/timeline'),
     blacklist: () => o.blacklist.rules(),
     policy: (): TimelinePolicy => {
       const s = o.saved();
@@ -393,17 +387,11 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders | null {
     },
     intakePaused, ownPids: o.ownPids, now: Date.now, every: clock.every, log: o.log,
   });
-  const activity = startActivity({
+  const activity = new ActivityRecorder({
     helper: o.helper,
     axWatch: o.axWatch,
     workspace: o.workspace,
-    post: async (body) => {
-      try {
-        return (await o.agentd.request('POST', '/context/events', body)).status;
-      } catch {
-        return 0;
-      }
-    },
+    post: postStatus('/context/events'),
     blacklist: () => o.blacklist.rules(),
     // The default policy without saved settings.
     policy: (): ActivityPolicy => {

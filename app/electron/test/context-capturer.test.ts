@@ -8,7 +8,7 @@ import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { type AgentdReply, type ContextPolicy, contextPolicy } from '../src/common/screen-context.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
-import { type ContextPorts, startContext } from '../src/main/context/capturer.ts';
+import { ContextCapturer, type ContextPorts } from '../src/main/context/capturer.ts';
 import { settle } from './wait.ts';
 
 // Deny mode with no rules: every window but our own is read.
@@ -103,8 +103,9 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
       return () => { t.live = false; };
     },
     log: (line) => logs.push(line),
+    aware: () => true,
   };
-  const c = startContext(ports);
+  const c = new ContextCapturer(ports);
   return {
     c, requests, posts, logs, helper, state,
     ops: () => requests.map(([op]) => op),

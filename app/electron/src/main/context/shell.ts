@@ -1,16 +1,13 @@
 // The screen context capturer as index.ts starts it: its ports over agentd's client, the blacklist file and config.json.
 import { randomUUID } from 'node:crypto';
 import { i18n } from '../../common/i18n.ts';
-import type { AttentionSample } from '../../common/attention.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import type { Subsystem } from '../../common/plugins.ts';
-import {
-  contextPolicy, type LookResult, lookResult, resultText, type SelectionDecision,
-} from '../../common/screen-context.ts';
+import { contextPolicy, type LookResult } from '../../common/screen-context.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
 import type { BlacklistFile } from '../attention/blacklist.ts';
 import { NO_ANSWER, type UserAnswer } from '../attention/sampler.ts';
-import { type ContextPorts, startContext } from './capturer.ts';
+import { ContextCapturer, type ContextPorts, postLook } from './capturer.ts';
 
 export interface ShellContextOptions {
   /** The shell's arguments: `--no-attention` (test and host runs) starts no capturer, so no window is read. */
@@ -38,22 +35,6 @@ export interface ShellContextOptions {
   onLook?(title: string | null, result: LookResult): void;
 }
 
-export interface ShellContext {
-  /** On while agentd runs. */
-  agentd(running: boolean): void;
-  helper(running: boolean): void;
-  /** Each attention sample (`onSample`). */
-  sampled(s: AttentionSample, freshWorkspace?: boolean): void;
-  /** Every `/feed` event. */
-  feed(e: { event: string; data: string }): void;
-  /** ContextCapturer.look's answer. */
-  look(): Promise<LookResult>;
-  /** The selected text for `hotkey_selection`. */
-  readSelection(): Promise<{ decision: SelectionDecision; app: string | null }>;
-  ownCaptureRecent(): boolean;
-  stop(): void;
-}
-
 /** A POST to agentd; status 0 when agentd could not be reached, a null body when it is not a JSON object. */
 export function agentdPost(agentd: Pick<AgentdApi, 'json'>): ContextPorts['post'] {
   return async (path, body) => {
@@ -68,11 +49,7 @@ export function agentdPost(agentd: Pick<AgentdApi, 'json'>): ContextPorts['post'
 /** The main window's `app.look`: agentd's `POST /look` without the capturer. */
 export function agentdLook(agentd: Pick<AgentdApi, 'json'>, log: (line: string) => void): () => Promise<LookResult> {
   const post = agentdPost(agentd);
-  return async () => {
-    const result = lookResult(await post('/look', {}));
-    log(`web-main look: ${resultText(result)}`);
-    return result;
-  };
+  return () => postLook(post, (text) => log(`web-main look: ${text}`));
 }
 
 /** A look agentd took puts 已识读 on the desktop stack, when there is one. */
@@ -83,7 +60,7 @@ export function lookReceipt(stack: () => { addLookReceipt(title: string): void }
 }
 
 /** Idle until agentd runs; null with `--no-attention`. */
-export function shellContext(o: ShellContextOptions): ShellContext | null {
+export function shellContext(o: ShellContextOptions): ContextCapturer | null {
   if (o.argv.includes('--no-attention')) return null;
   const clock = o.clock ?? {
     now: Date.now,
@@ -92,7 +69,7 @@ export function shellContext(o: ShellContextOptions): ShellContext | null {
       return () => clearTimeout(timer);
     },
   };
-  const capturer = startContext({
+  return new ContextCapturer({
     helper: o.helper, axWatch: o.axWatch, post: agentdPost(o.agentd), blacklist: () => o.blacklist.rules(),
     // No saved settings is the default policy, `contextPolicy({})`.
     policy: () => contextPolicy(o.settings()),
@@ -102,22 +79,6 @@ export function shellContext(o: ShellContextOptions): ShellContext | null {
     },
     refreshAttention: o.refreshAttention,
     ownPids: o.ownPids, newId: () => randomUUID().toUpperCase(), now: clock.now, after: clock.after, log: o.log,
+    aware: () => o.plan().has('attention'), ...(o.onLook && { onLook: o.onLook }),
   });
-  return {
-    agentd: (running) => {
-      if (running) capturer.start(o.plan().has('attention') ? 'automatic' : 'manual');
-      else capturer.stop();
-    },
-    helper: (running) => capturer.helper(running),
-    sampled: (s, freshWorkspace) => capturer.update(s, freshWorkspace),
-    feed: (e) => capturer.feed(e),
-    look: async () => {
-      const { title, result } = await capturer.look();
-      o.onLook?.(title, result);
-      return result;
-    },
-    readSelection: () => capturer.readSelection(),
-    ownCaptureRecent: () => capturer.ownCaptureRecent(),
-    stop: () => capturer.stop(),
-  };
 }

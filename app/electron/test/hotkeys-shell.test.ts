@@ -90,7 +90,7 @@ function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<strin
     refreshAttention: () => {},
     clock: { now: () => 1_000, after: () => () => {} },
   });
-  context?.sampled(sample());
+  context?.update(sample());
   const hotkeys = shellHotkeys({
     argv: o.argv ?? ['electron', '.'], shortcut, settings: () => o.settings ?? {}, context: o.capturer === false ? null : context,
     avatarHidden: () => state.hidden,

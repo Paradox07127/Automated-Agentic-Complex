@@ -59,64 +59,65 @@ export class FeedStatusError extends Error {
  *  error of `request` leaves open whether agentd took it. */
 export class NotSentError extends Error {}
 
-function send(url: URL, method: string, headers: Record<string, string>, idleTimeout: number, body?: Buffer): Promise<Reply> {
-  return new Promise((resolve, reject) => {
-    let opened = false;
-    const req = httpRequest(url, { method, headers, timeout: idleTimeout * 1000 }, (res) => {
-      const chunks: Buffer[] = [];
-      res.on('data', (c: Buffer) => chunks.push(c));
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) }));
-      res.on('error', reject);
-    });
-    req.on('socket', (socket) => {
-      if (socket.connecting) socket.once('connect', () => { opened = true; });
-      else opened = true;
-    });
-    req.on('timeout', () => req.destroy(new Error(`agentd ${method} ${url.pathname}: timed out after ${idleTimeout} s without a byte`)));
-    req.on('error', (e) => reject(opened ? e : new NotSentError(e.message, { cause: e })));
-    req.end(body);
-  });
+/** Splits a byte stream at `\n` and gives `onLine` each line without its trailing `\r`; `end` gives the last line that had
+ *  no `\n`. A throw of `onLine` leaves `feed` or `end` with it. */
+function lineSplitter(onLine: (line: Buffer) => void): { feed(chunk: Buffer): void; end(): void } {
+  let pending: Buffer[] = [];
+  const emit = () => {
+    const line = Buffer.concat(pending);
+    pending = [];
+    onLine(line.at(-1) === 0x0d ? line.subarray(0, -1) : line);
+  };
+  return {
+    feed(chunk) {
+      let start = 0;
+      for (let i = chunk.indexOf(0x0a); i >= 0; i = chunk.indexOf(0x0a, start)) {
+        pending.push(chunk.subarray(start, i));
+        start = i + 1;
+        emit();
+      }
+      if (start < chunk.length) pending.push(chunk.subarray(start));
+    },
+    end() {
+      if (pending.length > 0) emit();
+    },
+  };
 }
 
-/** `send`, except that a 200 reply's body goes to `onLine` line by line as it comes and is not returned. A throw of `onLine`
- *  ends the request with that error. */
-function sendLines(url: URL, method: string, headers: Record<string, string>, idleTimeout: number, body: Buffer | undefined,
-  onLine: (line: string) => void): Promise<Reply> {
+/** With `onLine`, a 200 reply's body goes to `onLine` line by line as it comes and is not returned; a throw of `onLine` ends
+ *  the request with that error. */
+function send(url: URL, method: string, headers: Record<string, string>, idleTimeout: number, body?: Buffer,
+  onLine?: (line: string) => void): Promise<Reply> {
   return new Promise((resolve, reject) => {
     let opened = false;
     const req = httpRequest(url, { method, headers, timeout: idleTimeout * 1000 }, (res) => {
-      const chunks: Buffer[] = [];
-      const streamed = res.statusCode === 200;
-      const emit = (line: Buffer): boolean => {
-        try {
-          // TextDecoder drops a leading BOM, which JSON.parse refuses.
-          onLine(new TextDecoder().decode(line.at(-1) === 0x0d ? line.subarray(0, -1) : line));
-          return true;
-        } catch (e) {
+      if (onLine === undefined || res.statusCode !== 200) {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) }));
+      } else {
+        // TextDecoder drops a leading BOM, which JSON.parse refuses.
+        const lines = lineSplitter((line) => onLine(new TextDecoder().decode(line)));
+        const fail = (e: unknown) => {
           reject(e);
           req.destroy();
-          return false;
-        }
-      };
-      res.on('data', (chunk: Buffer) => {
-        if (!streamed) {
-          chunks.push(chunk);
-          return;
-        }
-        let start = 0;
-        for (let i = chunk.indexOf(0x0a); i >= 0; i = chunk.indexOf(0x0a, start)) {
-          chunks.push(chunk.subarray(start, i));
-          const line = Buffer.concat(chunks);
-          chunks.length = 0;
-          start = i + 1;
-          if (!emit(line)) return;
-        }
-        if (start < chunk.length) chunks.push(chunk.subarray(start));
-      });
-      res.on('end', () => {
-        if (!streamed) resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) });
-        else if (chunks.length === 0 || emit(Buffer.concat(chunks))) resolve({ status: 200, body: Buffer.alloc(0) });
-      });
+        };
+        res.on('data', (chunk: Buffer) => {
+          try {
+            lines.feed(chunk);
+          } catch (e) {
+            fail(e);
+          }
+        });
+        res.on('end', () => {
+          try {
+            lines.end();
+            resolve({ status: 200, body: Buffer.alloc(0) });
+          } catch (e) {
+            fail(e);
+          }
+        });
+      }
       res.on('error', reject);
     });
     req.on('socket', (socket) => {
@@ -223,10 +224,10 @@ export class AgentdClient implements AgentdApi {
       if (parsed !== null) onLine(parsed);
     };
     const first = this.target(path, false);
-    let reply = await sendLines(first.url, 'POST', headers(first.auth), idleTimeout, body, line);
+    let reply = await send(first.url, 'POST', headers(first.auth), idleTimeout, body, line);
     if (reply.status === 401) {
       const retry = this.target(path, true);
-      reply = await sendLines(retry.url, 'POST', headers(retry.auth), idleTimeout, body, line);
+      reply = await send(retry.url, 'POST', headers(retry.auth), idleTimeout, body, line);
     }
     return { status: reply.status, body: reply.status === 200 ? null : objectOf(reply.body) };
   }
@@ -254,26 +255,18 @@ export class AgentdClient implements AgentdApi {
         }
         onOpen();
         const parser = new SSEParser();
-        let pending: Buffer[] = [];
+        const lines = lineSplitter((line) => {
+          const event = parser.feed(line.toString('utf8'));
+          if (event) onEvent(event);
+        });
         res.on('data', (chunk: Buffer) => {
-          let start = 0;
-          for (let i = chunk.indexOf(0x0a); i >= 0; i = chunk.indexOf(0x0a, start)) {
-            pending.push(chunk.subarray(start, i));
-            let line = Buffer.concat(pending);
-            pending = [];
-            if (line.at(-1) === 0x0d) line = line.subarray(0, -1);
-            start = i + 1;
-            const event = parser.feed(line.toString('utf8'));
-            try {
-              if (event) onEvent(event);
-            } catch (e) {
-              // Inside the socket's listener a throw would be uncaught: it ends this stream instead.
-              reject(e);
-              req.destroy();
-              return;
-            }
+          try {
+            lines.feed(chunk);
+          } catch (e) {
+            // Inside the socket's listener a throw would be uncaught: it ends this stream instead.
+            reject(e);
+            req.destroy();
           }
-          if (start < chunk.length) pending.push(chunk.subarray(start));
         });
         res.on('end', () => resolve());
         res.on('error', reject);
@@ -287,22 +280,29 @@ export class AgentdClient implements AgentdApi {
 }
 
 /** Follows an agentd event stream (`GET /feed` by default) and reconnects after each end or failure, waiting
- *  `Backoff.delay` seconds of the consecutive failures (a connection that opened counts from zero again). */
+ *  `retryDelay(n)` ms after the n-th failure in a row (a connection that opened counts from zero again). */
 export class FeedClient {
   private readonly client: AgentdClient;
   private readonly path: string;
   private readonly log: (line: string) => void;
+  private readonly retryDelay: (failures: number) => number;
   private abort: AbortController | undefined;
 
   /** `log` gets why a stream ended (a failure or `onEvent`'s throw), each reason once until a connection opens again. */
-  constructor(runtimePath: string, path = '/feed', log: (line: string) => void = (line) => console.error(line)) {
+  constructor(runtimePath: string, path = '/feed', log: (line: string) => void = (line) => console.error(line),
+    retryDelay = (n: number) => Backoff.delay(n) * 1000) {
     this.client = new AgentdClient(runtimePath);
     this.path = path;
     this.log = log;
+    this.retryDelay = retryDelay;
   }
 
-  /** Each (re)connect sends `lastEventID()` as `Last-Event-ID`, or the last id this client saw when it gives undefined. */
-  start(onEvent: (e: SSEEvent) => void, lastEventID: () => string | undefined | Promise<string | undefined> = () => undefined): void {
+  /** Each (re)connect sends `lastEventID()` as `Last-Event-ID`, or the last id this client saw when it gives undefined;
+   *  `onEvent` also gets the id to resume after. `onOpen` runs as a connection opens; `onEnd` as one ends or fails (with
+   *  the error, else undefined) while still started, and false from it stops following. */
+  start(onEvent: (e: SSEEvent, cursor: string | undefined) => void,
+    lastEventID: () => string | undefined | Promise<string | undefined> = () => undefined,
+    { onOpen = () => {}, onEnd = () => true }: { onOpen?: () => void; onEnd?: (error: unknown) => boolean } = {}): void {
     this.stop();
     const abort = new AbortController();
     this.abort = abort;
@@ -311,23 +311,26 @@ export class FeedClient {
       let failures = 0;
       let logged: string | undefined;
       while (!abort.signal.aborted) {
+        let error: unknown;
         try {
           const resume = (await lastEventID()) ?? lastId;
+          lastId = resume;
           await this.client.stream(this.path, resume, abort.signal, (event) => {
             if (event.id !== undefined) lastId = event.id;
             const edge = feedStreamEdge(event, resume !== undefined);
             if (edge !== undefined) lastId = edge;
-            onEvent(event);
-          }, () => { failures = 0; logged = undefined; });
+            onEvent(event, lastId);
+          }, () => { failures = 0; logged = undefined; onOpen(); });
         } catch (e) {
           // Reconnects below.
+          error = e;
           const reason = errorText(e);
           if (!abort.signal.aborted && reason !== logged) this.log(`feed ${this.path}: ${reason}`);
           logged = reason;
         }
-        if (abort.signal.aborted) break;
+        if (abort.signal.aborted || !onEnd(error)) break;
         failures += 1;
-        await sleep(Backoff.delay(failures) * 1000, abort.signal);
+        await sleep(this.retryDelay(failures), abort.signal);
       }
     })();
   }

@@ -17,11 +17,11 @@ import { errorText } from '../../common/error-text.ts';
 export const ROOM_SEAT = 'room_seat';
 
 /** The one room agentd opens; the renderer hosts open her table for a C3 `room` dir whose last part is this. */
-export const TABLE_ROOM = 'cardtable';
+const TABLE_ROOM = 'cardtable';
 
 /** The app's component holding the props package every character's table draws (build_components.py `stage_props`), and
  *  its file. */
-export const PROPS_COMPONENT = 'props.cardtable', PROPS_FILE = 'cardtable.acchar';
+const PROPS_COMPONENT = 'props.cardtable', PROPS_FILE = 'cardtable.acchar';
 
 /** The props package file: in a packaged app (`contents` not null) PROPS_COMPONENT's under `resources`; in a repo launch
  *  `env.AAC_PROPS`, else `<repo>/.local/props/cardtable.acchar`. Null when no file is there. */
@@ -46,7 +46,7 @@ const OPEN_KEYS = ['seq', 'request_id', 'open', 'station', 'stage'], CLOSE_KEYS 
 
 
 /** Null for another event or one that does not decode. */
-export function feedRoom(e: { event: string; data: string }): FeedRoom | null {
+function feedRoom(e: { event: string; data: string }): FeedRoom | null {
   if (e.event !== 'room') return null;
   let v: unknown;
   try {
@@ -76,19 +76,19 @@ const region = (v: unknown): Region | null => (isObject(v) && finite(v.x, v.y, v
   && (v.height as number) >= 0 ? { x: v.x as number, y: v.y as number, width: v.width as number, height: v.height as number } : null);
 
 /** `head` and `hand` of an open's ack or a ROOM_SEAT event; null without both. */
-export function roomSeat(m: C3Message | null): RoomSeat | null {
+function roomSeat(m: C3Message | null): RoomSeat | null {
   const head = region(m?.head), hand = region(m?.hand);
   return head && hand ? { head, hand } : null;
 }
 
 /** `r`, in points from the top-left of her window, in the placement space (y up), where her window's frame is `frame`. */
-export function windowToPlacement(r: Region, frame: Rect): Rect {
+function windowToPlacement(r: Region, frame: Rect): Rect {
   return { x: frame.x + r.x, y: frame.y + frame.h - (r.y + r.height), w: r.width, h: r.height };
 }
 
-export type TableOverlay = Pick<CardsOverlayWindow, 'open' | 'start' | 'close' | 'place' | 'toPage' | 'seat'>;
+type TableOverlay = Pick<CardsOverlayWindow, 'open' | 'start' | 'close' | 'place' | 'toPage' | 'seat'>;
 
-export interface CardTableOptions {
+interface CardTableOptions {
   link: Pick<HostLink, 'sendRoom' | 'avatarFrame' | 'on'>;
   overlay(): TableOverlay | null;
   /** Her character's id; null when she has none. */

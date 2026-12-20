@@ -40,6 +40,7 @@ test('trace, behavior receipts in their order and motion requests reach agentd o
   let release: (() => void) | null = null;
   const fw = agentdForwarding({
     epoch: 1,
+    agentdRunning: () => true,
     post: async (path, body) => {
       posts.push([path, body]);
       if (path === '/behavior/receipts' && (body as { behavior_id: string }).behavior_id === 'b1') await new Promise<void>((r) => { release = r; });

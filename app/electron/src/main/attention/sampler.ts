@@ -552,8 +552,3 @@ export class AttentionSampler {
     return { sample, raw, coarse, sensing, mainHeight, videoRect: this.videoRect, full };
   }
 }
-
-/** The sampler, idle until `helper(true)` and `agentd(true)`. */
-export function startAttention(ports: AttentionPorts): AttentionSampler {
-  return new AttentionSampler(ports);
-}

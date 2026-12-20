@@ -892,7 +892,7 @@ const attention = config && helper && agentdClient !== null && workspaceWatch &&
   onSample: (s, freshWorkspace) => {
     watchers?.sampled(s, freshWorkspace);
     recorders?.sampled(s);
-    context?.sampled(s, freshWorkspace);
+    context?.update(s, freshWorkspace);
     live?.sampled(s);
   },
   helperY: helperYFor(),

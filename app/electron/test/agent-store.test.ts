@@ -22,7 +22,7 @@ test('reconnect waits that run out leave no listener behind on the store\'s abor
     store.start();
     assert.ok(await until(10, () => failures >= 15), `${failures}`);
     // Node's AbortSignal does not warn past the listener limit, so the test counts them.
-    const { signal } = (store as unknown as { abort: AbortController }).abort;
+    const { signal } = (store as unknown as { feed: { abort: AbortController } }).feed.abort;
     assert.ok(getEventListeners(signal, 'abort').length <= 1, `${getEventListeners(signal, 'abort').length}`);
   } finally {
     store.stop();
