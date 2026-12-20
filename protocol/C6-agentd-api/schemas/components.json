@@ -1,0 +1,300 @@
+{
+  "type": "object",
+  "properties": {
+    "store": {
+      "type": "object",
+      "properties": {
+        "installed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "files": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "platform": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "broken": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "bytes",
+              "files",
+              "platform",
+              "broken"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "installed"
+      ],
+      "additionalProperties": false
+    },
+    "index": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url_set": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "state",
+        "reason",
+        "at",
+        "url_set"
+      ],
+      "additionalProperties": false
+    },
+    "available": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "requires": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "revoked": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "installable": {
+            "type": "boolean"
+          },
+          "installed_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "platform",
+          "kind",
+          "title",
+          "description",
+          "bytes",
+          "url",
+          "sha256",
+          "requires",
+          "publisher",
+          "revoked",
+          "installable",
+          "installed_version"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "jobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "op": {
+            "const": "install"
+          },
+          "state": {
+            "type": "string"
+          },
+          "fraction": {
+            "type": "number"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "op",
+          "state",
+          "fraction",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "store",
+    "index",
+    "available",
+    "jobs"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "store": {
+        "installed": [
+          {
+            "id": "engine.gsv",
+            "version": "1.0.0",
+            "bytes": 4115,
+            "files": 2,
+            "platform": "macos-arm64",
+            "broken": null
+          }
+        ]
+      },
+      "index": {
+        "state": "ready",
+        "reason": null,
+        "at": "2026-12-20T21:55:53Z",
+        "url_set": true
+      },
+      "available": [
+        {
+          "id": "engine.gsv",
+          "version": "1.0.0",
+          "platform": "macos-arm64",
+          "kind": "engine",
+          "title": "GSV",
+          "description": "speech engine",
+          "bytes": 4781,
+          "url": "https://components.example/engine.gsv-1.0.0.tar.gz",
+          "sha256": "72ab1b95202ef573df5d2ab5bfe9e740cc21cad878812ac96761ba0a8e88a88d",
+          "requires": {
+            "runtime.python": "3.13.9"
+          },
+          "publisher": "test",
+          "revoked": null,
+          "installable": true,
+          "installed_version": "1.0.0"
+        },
+        {
+          "id": "engine.old",
+          "version": "1.0.0",
+          "platform": "macos-arm64",
+          "kind": "engine",
+          "title": "GSV",
+          "description": "speech engine",
+          "bytes": 10,
+          "url": "https://components.example/engine.old-1.0.0.tar.gz",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "requires": {
+            "runtime.python": "3.13.9"
+          },
+          "publisher": "test",
+          "revoked": "unsafe",
+          "installable": false,
+          "installed_version": null
+        },
+        {
+          "id": "runtime.win",
+          "version": "1.0.0",
+          "platform": "windows-x64",
+          "kind": "engine",
+          "title": "GSV",
+          "description": "speech engine",
+          "bytes": 10,
+          "url": "https://components.example/runtime.win-1.0.0.tar.gz",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "requires": {
+            "runtime.python": "3.13.9"
+          },
+          "publisher": "test",
+          "revoked": null,
+          "installable": false,
+          "installed_version": null
+        }
+      ],
+      "jobs": [
+        {
+          "id": "engine.gsv",
+          "version": "1.0.0",
+          "op": "install",
+          "state": "done",
+          "fraction": 1.0,
+          "reason": null
+        }
+      ]
+    }
+  ]
+}

@@ -81,9 +81,13 @@ class PluginRoutesTest(unittest.TestCase):
                   "motion_capture": (("GET", "/mocap/settings"), ("GET", "/mocap/health"), ("POST", "/mocap/capture"),
                                      ("GET", "/mocap/clips/mc-0123456789abcdef/keys"))}
         unbuilt = {"motion_generation": {"error": "no_motion"}, "motion_capture": {"error": "no_mocap"}}
+        bodies = {"/motion/settings": {"backend": "game"}, "/motions/try": {"prompt": "wave"},
+                  "/motions/generate": {"request_id": "mr-0123456789abcdef", "behavior_id": "b-turn-1", "kind": "turn",
+                                        "seconds": 2, "geometry": {"yaw": 10}},
+                  "/motions/library/gm-0123456789abcdef": {"kept": True}, "/mocap/capture": {"video_path": "/v.mp4"}}
         for plugin, calls in routes.items():
             for method, path in calls:
-                body = None if method == "GET" else {}
+                body = None if method == "GET" else bodies.get(path, {})  # one its route's schema takes
                 with self.subTest(path=path, method=method):
                     with patch.dict(plugins.resolved, {plugin: False}):
                         self.assertEqual(request(server, method, path, body), (409, {"error": "plugin_off", "plugin": plugin}))

@@ -1,0 +1,364 @@
+{
+  "type": "object",
+  "properties": {
+    "session": {
+      "type": "string"
+    },
+    "seq": {
+      "type": "integer"
+    },
+    "scene": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "display_id": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "y_down": {
+              "type": "boolean"
+            },
+            "play": {
+              "type": "boolean"
+            },
+            "body": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "w": {
+                  "type": "number"
+                },
+                "h": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "w",
+                "h"
+              ],
+              "additionalProperties": false
+            },
+            "visual": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "w": {
+                  "type": "number"
+                },
+                "h": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "w",
+                "h"
+              ],
+              "additionalProperties": false
+            },
+            "her": {
+              "enum": [
+                "free",
+                "dragging",
+                "dropped",
+                "attached"
+              ]
+            },
+            "attached_visible": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "window_drag": {
+              "type": "boolean"
+            },
+            "front": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "window_id": {
+                      "type": "integer"
+                    },
+                    "generation": {
+                      "type": "integer"
+                    },
+                    "fraction": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "window_id",
+                    "generation",
+                    "fraction"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "windows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "window_id": {
+                    "type": "integer"
+                  },
+                  "generation": {
+                    "type": "integer"
+                  },
+                  "display_id": {
+                    "type": "integer"
+                  },
+                  "order": {
+                    "type": "integer"
+                  },
+                  "frame": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      },
+                      "w": {
+                        "type": "number"
+                      },
+                      "h": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "w",
+                      "h"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "edges": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "side": {
+                          "enum": [
+                            "top",
+                            "left",
+                            "right"
+                          ]
+                        },
+                        "segments": {
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            }
+                          }
+                        }
+                      },
+                      "required": [
+                        "side",
+                        "segments"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "window_id",
+                  "generation",
+                  "display_id",
+                  "order",
+                  "frame",
+                  "edges"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "pointed": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "window_id": {
+                    "type": "integer"
+                  },
+                  "generation": {
+                    "type": "integer"
+                  },
+                  "display_id": {
+                    "type": "integer"
+                  },
+                  "order": {
+                    "type": "integer"
+                  },
+                  "frame": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      },
+                      "w": {
+                        "type": "number"
+                      },
+                      "h": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "w",
+                      "h"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "edges": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "side": {
+                          "enum": [
+                            "top",
+                            "left",
+                            "right"
+                          ]
+                        },
+                        "segments": {
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            }
+                          }
+                        }
+                      },
+                      "required": [
+                        "side",
+                        "segments"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "window_id",
+                  "generation",
+                  "display_id",
+                  "order",
+                  "frame",
+                  "edges"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "display_id",
+            "y_down",
+            "play",
+            "body",
+            "visual",
+            "her",
+            "attached_visible",
+            "window_drag",
+            "front",
+            "windows",
+            "pointed"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "session",
+    "seq",
+    "scene"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "session": "companion-1",
+      "seq": 1,
+      "scene": {
+        "display_id": 1,
+        "y_down": false,
+        "play": true,
+        "body": {
+          "x": 150,
+          "y": 350,
+          "w": 100,
+          "h": 300
+        },
+        "visual": {
+          "x": 150,
+          "y": 350,
+          "w": 100,
+          "h": 300
+        },
+        "her": "free",
+        "attached_visible": null,
+        "window_drag": false,
+        "front": null,
+        "pointed": [],
+        "windows": [
+          {
+            "window_id": 640,
+            "generation": 1,
+            "display_id": 1,
+            "order": 0,
+            "frame": {
+              "x": 100,
+              "y": 0,
+              "w": 200,
+              "h": 800
+            },
+            "edges": [
+              {
+                "side": "top",
+                "segments": [
+                  [
+                    100,
+                    300
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -559,7 +559,7 @@ class Spatial:
                 self._trace_input("interaction.preset", {"preset": interaction.name})
 
     def set_switches(self, switches):
-        """PUT /behavior/switches (body checked by c1.check_switches): a running behavior they now forbid gets
+        """PUT /behavior/switches (body checked by the route's schema): a running behavior they now forbid gets
         `behavior_cancel` / `switch_off`, but an expired sit the renderer stands her up from; `hold_free_walks` only
         stops new ones (Director._free). Returns the stored values."""
         with self._lock:

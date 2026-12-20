@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "properties": {
+    "behavior_id": {
+      "type": "string"
+    },
+    "phase": {
+      "enum": [
+        "arrived",
+        "acted"
+      ]
+    },
+    "at_ms": {
+      "type": "integer"
+    },
+    "point": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    }
+  },
+  "required": [
+    "behavior_id",
+    "phase",
+    "at_ms",
+    "point"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "behavior_id": "b-unit-1",
+      "phase": "arrived",
+      "at_ms": 1763700000000,
+      "point": [
+        640,
+        412.5
+      ]
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "type": "object",
+  "properties": {
+    "behavior_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "origin": {
+      "enum": [
+        "agent",
+        "local",
+        "user"
+      ]
+    },
+    "phase": {
+      "enum": [
+        "started",
+        "cycle_end",
+        "ended",
+        "expired",
+        "rejected"
+      ]
+    },
+    "resting": {
+      "type": "boolean"
+    },
+    "busy": {
+      "type": "boolean"
+    },
+    "clip": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "behavior_id",
+    "origin",
+    "phase",
+    "resting",
+    "busy",
+    "clip"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "behavior_id": null,
+      "origin": "local",
+      "phase": "started",
+      "resting": false,
+      "busy": true,
+      "clip": "wave"
+    }
+  ]
+}

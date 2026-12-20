@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "properties": {
+    "token": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "token": "draft"
+    }
+  ]
+}

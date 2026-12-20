@@ -219,7 +219,8 @@ class RoutesTest(Scratch):
         self.assertEqual((status, body["on"], body["settings"][0]["value"]), (200, False, "en"))
         self.assertEqual(request(self.server, "PUT", f"/plugins/{ID}", {"settings": {"target": "fr"}}),
                          (400, {"error": "invalid_setting: target"}))
-        self.assertEqual(request(self.server, "PUT", f"/plugins/{ID}", {"on": "no"}), (400, {"error": "invalid_payload"}))
+        self.assertEqual(request(self.server, "PUT", f"/plugins/{ID}", {"on": "no"}),
+                         (400, {"error": "invalid_payload", "path": "on"}))
 
     def test_an_action_of_a_plug_in_that_is_off(self):
         self.install()

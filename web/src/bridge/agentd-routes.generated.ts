@@ -38,9 +38,9 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/voice/reference', templates: ['/voice/reference'], class: 'read', surfaces: ['main'], plugin: 'voice' },
   { method: 'GET', path: '/voice/base', templates: ['/voice/base'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
   { method: 'GET', path: '/voice/models', templates: ['/voice/models'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
-  { method: 'GET', path: '/components', templates: ['/components'], class: 'read', surfaces: ['main'] },
+  { method: 'GET', path: '/components', templates: ['/components'], class: 'read', surfaces: ['main'], response: 'components.json' },
   { method: 'GET', path: '/codex/updates', templates: ['/codex/updates'], class: 'read', surfaces: ['main'], response: 'codex-updates.json' },
-  { method: 'GET', path: '/play/blackjack', templates: ['/play/blackjack'], class: 'read', surfaces: ['main', 'stack'], plugin: 'card_game' },
+  { method: 'GET', path: '/play/blackjack', templates: ['/play/blackjack'], class: 'read', surfaces: ['main', 'stack'], plugin: 'card_game', response: 'play-blackjack.json' },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-graph$', templates: ['/characters/:character_id/motion-graph'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-groups$', templates: ['/characters/:character_id/motion-groups'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/mod-settings$', templates: ['/characters/:character_id/mod-settings'], class: 'read', surfaces: ['main'] },
@@ -66,20 +66,20 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/desktop/presence', templates: ['/desktop/presence'], class: 'host_only', surfaces: [], response: 'desktop-presence.json' },
   { method: 'POST', path: '/desktop/sessions/seen', templates: ['/desktop/sessions/seen'], class: 'write', surfaces: ['main', 'stack'], plugin: 'coding_sessions', request: 'desktop-sessions-seen-request.json', response: 'desktop-sessions-seen.json' },
   { method: 'GET', path: '/model/settings', templates: ['/model/settings'], class: 'read', surfaces: ['main', 'onboarding'], plugin: 'light_ai', response: 'model-settings.json' },
-  { method: 'GET', path: '/motion/settings', templates: ['/motion/settings'], class: 'read', surfaces: ['main'], plugin: 'motion_generation' },
+  { method: 'GET', path: '/motion/settings', templates: ['/motion/settings'], class: 'read', surfaces: ['main'], plugin: 'motion_generation', response: 'motion-settings.json' },
   { method: 'GET', path: '^/motions/(gm-[0-9a-f]{16})/(meta|keys)$', templates: ['/motions/:motion_id/meta', '/motions/:motion_id/keys'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
   { method: 'GET', path: '^/motions/(gm-[0-9a-f]{16})/tracks$', templates: ['/motions/:motion_id/tracks'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
-  { method: 'GET', path: '/motions/library', templates: ['/motions/library'], class: 'read', surfaces: ['main'], plugin: 'motion_generation' },
-  { method: 'GET', path: '/mocap/settings', templates: ['/mocap/settings'], class: 'read', surfaces: ['main'], plugin: 'motion_capture' },
-  { method: 'GET', path: '/mocap/health', templates: ['/mocap/health'], class: 'read', surfaces: ['main'], plugin: 'motion_capture' },
+  { method: 'GET', path: '/motions/library', templates: ['/motions/library'], class: 'read', surfaces: ['main'], plugin: 'motion_generation', response: 'motions-library.json' },
+  { method: 'GET', path: '/mocap/settings', templates: ['/mocap/settings'], class: 'read', surfaces: ['main'], plugin: 'motion_capture', response: 'mocap-settings.json' },
+  { method: 'GET', path: '/mocap/health', templates: ['/mocap/health'], class: 'read', surfaces: ['main'], plugin: 'motion_capture', response: 'mocap-health.json' },
   { method: 'GET', path: '^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$', templates: ['/mocap/clips/:clip_id/meta', '/mocap/clips/:clip_id/keys', '/mocap/clips/:clip_id/face'], class: 'host_only', surfaces: [], plugin: 'motion_capture' },
   { method: 'GET', path: '/tasks', templates: ['/tasks'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'tasks.json' },
   { method: 'GET', path: '/capabilities', templates: ['/capabilities'], class: 'read', surfaces: ['main', 'onboarding'], response: 'capabilities.json' },
   { method: 'GET', path: '/plugins', templates: ['/plugins'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], response: 'plugins-table.json' },
-  { method: 'POST', path: '/plugins/install', templates: ['/plugins/install'], class: 'write', surfaces: ['main'], response: 'plugins-install.json' },
-  { method: 'POST', path: '^/plugins/install/([0-9a-f]{32})$', templates: ['/plugins/install/:token'], class: 'write', surfaces: ['main'], request: 'plugins-install-decision.json' },
-  { method: 'PUT', path: '^/plugins/([^/]{1,96})$', templates: ['/plugins/:plugin_id'], class: 'write', surfaces: ['main'] },
-  { method: 'DELETE', path: '^/plugins/([^/]{1,96})$', templates: ['/plugins/:plugin_id'], class: 'write', surfaces: ['main'] },
+  { method: 'POST', path: '/plugins/install', templates: ['/plugins/install'], class: 'write', surfaces: ['main'], request: 'plugins-install-request.json', response: 'plugins-install.json' },
+  { method: 'POST', path: '^/plugins/install/([0-9a-f]{32})$', templates: ['/plugins/install/:token'], class: 'write', surfaces: ['main'], request: 'plugins-install-decision.json', response: 'plugins-install-done.json' },
+  { method: 'PUT', path: '^/plugins/([^/]{1,96})$', templates: ['/plugins/:plugin_id'], class: 'write', surfaces: ['main'], request: 'plugin-put-request.json', response: 'plugin-user.json' },
+  { method: 'DELETE', path: '^/plugins/([^/]{1,96})$', templates: ['/plugins/:plugin_id'], class: 'write', surfaces: ['main'], response: 'plugins-removed.json' },
   { method: 'POST', path: '^/plugins/([^/]{1,96})/actions/([^/]{1,64})$', templates: ['/plugins/:plugin_id/actions/:action_id'], class: 'write', surfaces: ['main', 'stack'], request: 'plugin-action.json' },
   { method: 'GET', path: '/day/segments', templates: ['/day/segments'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'day-segments.json' },
   { method: 'GET', path: '/episodes', templates: ['/episodes'], class: 'read', surfaces: ['main'], plugin: 'daily_brief', response: 'episodes.json' },
@@ -164,14 +164,14 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/voice/models/cancel', templates: ['/voice/models/cancel'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', noBody: ['/voice/models/cancel'] },
   { method: 'POST', path: '/voice/models/import', templates: ['/voice/models/import'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
   { method: 'POST', path: '/voice/models/activate', templates: ['/voice/models/activate'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice' },
-  { method: 'POST', path: '/components/refresh', templates: ['/components/refresh'], class: 'write', surfaces: ['main'], noBody: ['/components/refresh'] },
+  { method: 'POST', path: '/components/refresh', templates: ['/components/refresh'], class: 'write', surfaces: ['main'], response: 'components.json', noBody: ['/components/refresh'] },
   { method: 'POST', path: '/codex/sync', templates: ['/codex/sync'], class: 'write', surfaces: ['main'], response: 'codex-sync.json' },
-  { method: 'POST', path: '/components/install', templates: ['/components/install'], class: 'write', surfaces: ['main'] },
-  { method: 'POST', path: '/components/remove', templates: ['/components/remove'], class: 'write', surfaces: ['main'] },
-  { method: 'POST', path: '/play/blackjack/start', templates: ['/play/blackjack/start'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game', noBody: ['/play/blackjack/start'] },
-  { method: 'POST', path: '/play/blackjack/act', templates: ['/play/blackjack/act'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game' },
-  { method: 'POST', path: '/play/blackjack/shop', templates: ['/play/blackjack/shop'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game' },
-  { method: 'POST', path: '/play/blackjack/leave', templates: ['/play/blackjack/leave'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game', noBody: ['/play/blackjack/leave'] },
+  { method: 'POST', path: '/components/install', templates: ['/components/install'], class: 'write', surfaces: ['main'], request: 'components-install-request.json', response: 'components.json' },
+  { method: 'POST', path: '/components/remove', templates: ['/components/remove'], class: 'write', surfaces: ['main'], request: 'components-remove-request.json', response: 'components.json' },
+  { method: 'POST', path: '/play/blackjack/start', templates: ['/play/blackjack/start'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game', response: 'play-blackjack.json', noBody: ['/play/blackjack/start'] },
+  { method: 'POST', path: '/play/blackjack/act', templates: ['/play/blackjack/act'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game', request: 'play-blackjack-act-request.json', response: 'play-blackjack.json' },
+  { method: 'POST', path: '/play/blackjack/shop', templates: ['/play/blackjack/shop'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game', request: 'play-blackjack-shop-request.json', response: 'play-blackjack.json' },
+  { method: 'POST', path: '/play/blackjack/leave', templates: ['/play/blackjack/leave'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game', response: 'play-blackjack.json', noBody: ['/play/blackjack/leave'] },
   { method: 'POST', path: '/voice/test', templates: ['/voice/test'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'voice', request: 'voice-test.json' },
   { method: 'POST', path: '/voice/preview', templates: ['/voice/preview'], class: 'write', surfaces: ['main'], plugin: 'voice' },
   { method: 'POST', path: '/voice/packs', templates: ['/voice/packs'], class: 'write', surfaces: ['main'], plugin: 'voice' },
@@ -185,15 +185,15 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/context/panel', templates: ['/context/panel'], class: 'host_only', surfaces: [], request: 'context-panel-request.json' },
   { method: 'POST', path: '/annotations/gone', templates: ['/annotations/gone'], class: 'host_only', surfaces: [], request: 'annotation-gone-request.json', response: 'annotation-gone.json' },
   { method: 'POST', path: '/annotations/pressed', templates: ['/annotations/pressed'], class: 'host_only', surfaces: [], request: 'annotation-pressed-request.json', response: 'annotation-pressed.json' },
-  { method: 'GET', path: '/live/key', templates: ['/live/key'], class: 'read', surfaces: ['main'], plugin: 'screen_live' },
-  { method: 'POST', path: '/live/key', templates: ['/live/key'], class: 'write', surfaces: ['main'], plugin: 'screen_live' },
-  { method: 'POST', path: '/live/test', templates: ['/live/test'], class: 'write', surfaces: ['main'], plugin: 'screen_live', noBody: ['/live/test'] },
-  { method: 'POST', path: '/live/start', templates: ['/live/start'], class: 'host_only', surfaces: [], plugin: 'screen_live' },
-  { method: 'POST', path: '/live/input', templates: ['/live/input'], class: 'host_only', surfaces: [], plugin: 'screen_live' },
-  { method: 'POST', path: '/live/stop', templates: ['/live/stop'], class: 'write', surfaces: ['main'], plugin: 'screen_live', noBody: ['/live/stop'] },
-  { method: 'POST', path: '/live/invalidate', templates: ['/live/invalidate'], class: 'host_only', surfaces: [], plugin: 'screen_live' },
-  { method: 'POST', path: '/live/frame', templates: ['/live/frame'], class: 'host_only', surfaces: [], plugin: 'screen_live' },
-  { method: 'GET', path: '/live/state', templates: ['/live/state'], class: 'read', surfaces: ['main'], plugin: 'screen_live' },
+  { method: 'GET', path: '/live/key', templates: ['/live/key'], class: 'read', surfaces: ['main'], plugin: 'screen_live', response: 'live-key.json' },
+  { method: 'POST', path: '/live/key', templates: ['/live/key'], class: 'write', surfaces: ['main'], plugin: 'screen_live', request: 'live-key-request.json', response: 'live-key.json' },
+  { method: 'POST', path: '/live/test', templates: ['/live/test'], class: 'write', surfaces: ['main'], plugin: 'screen_live', response: 'live-test.json', noBody: ['/live/test'] },
+  { method: 'POST', path: '/live/start', templates: ['/live/start'], class: 'host_only', surfaces: [], plugin: 'screen_live', request: 'live-start-request.json', response: 'live-state.json' },
+  { method: 'POST', path: '/live/input', templates: ['/live/input'], class: 'host_only', surfaces: [], plugin: 'screen_live', request: 'live-input-request.json' },
+  { method: 'POST', path: '/live/stop', templates: ['/live/stop'], class: 'write', surfaces: ['main'], plugin: 'screen_live', response: 'live-stop.json', noBody: ['/live/stop'] },
+  { method: 'POST', path: '/live/invalidate', templates: ['/live/invalidate'], class: 'host_only', surfaces: [], plugin: 'screen_live', request: 'live-invalidate-request.json', response: 'live-invalidate.json' },
+  { method: 'POST', path: '/live/frame', templates: ['/live/frame'], class: 'host_only', surfaces: [], plugin: 'screen_live', request: 'live-frame-request.json', response: 'live-frame.json' },
+  { method: 'GET', path: '/live/state', templates: ['/live/state'], class: 'read', surfaces: ['main'], plugin: 'screen_live', response: 'live-state.json' },
   { method: 'POST', path: '/context/timeline', templates: ['/context/timeline'], class: 'host_only', surfaces: [], plugin: 'screen_awareness', request: 'context-timeline-request.json', response: 'context-batch.json' },
   { method: 'GET', path: '/context/timeline/summaries', templates: ['/context/timeline/summaries'], class: 'read', surfaces: ['main'], plugin: 'screen_awareness', response: 'timeline-summaries.json' },
   { method: 'POST', path: '/sessions', templates: ['/sessions'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions', request: 'session-start-request.json', response: 'session-started.json' },
@@ -207,19 +207,19 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/blacklist/defaults', templates: ['/blacklist/defaults'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness', response: 'blacklist-defaults.json', noBody: ['/blacklist/defaults'] },
   { method: 'POST', path: '/blacklist/mode', templates: ['/blacklist/mode'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness', request: 'blacklist-mode.json', response: 'blacklist-mode.json' },
   { method: 'POST', path: '/reset', templates: ['/reset'], class: 'confirm_native', surfaces: ['main'], request: 'reset-request.json', response: 'reset.json' },
-  { method: 'POST', path: '/behavior/receipts', templates: ['/behavior/receipts'], class: 'host_only', surfaces: [] },
-  { method: 'POST', path: '/behavior/unit_states', templates: ['/behavior/unit_states'], class: 'host_only', surfaces: [] },
-  { method: 'POST', path: '/behavior/motion_state', templates: ['/behavior/motion_state'], class: 'host_only', surfaces: [] },
-  { method: 'POST', path: '/behavior/body_state', templates: ['/behavior/body_state'], class: 'host_only', surfaces: [] },
-  { method: 'POST', path: '/behavior/body_action', templates: ['/behavior/body_action'], class: 'host_only', surfaces: [] },
-  { method: 'POST', path: '/behavior/window_scene', templates: ['/behavior/window_scene'], class: 'host_only', surfaces: [] },
+  { method: 'POST', path: '/behavior/receipts', templates: ['/behavior/receipts'], class: 'host_only', surfaces: [], request: 'behavior-receipts-request.json', response: 'behavior-applied.json' },
+  { method: 'POST', path: '/behavior/unit_states', templates: ['/behavior/unit_states'], class: 'host_only', surfaces: [], request: 'behavior-unit-states-request.json', response: 'behavior-applied.json' },
+  { method: 'POST', path: '/behavior/motion_state', templates: ['/behavior/motion_state'], class: 'host_only', surfaces: [], request: 'behavior-motion-state-request.json' },
+  { method: 'POST', path: '/behavior/body_state', templates: ['/behavior/body_state'], class: 'host_only', surfaces: [], request: 'behavior-body-state-request.json' },
+  { method: 'POST', path: '/behavior/body_action', templates: ['/behavior/body_action'], class: 'host_only', surfaces: [], request: 'behavior-body-action-request.json' },
+  { method: 'POST', path: '/behavior/window_scene', templates: ['/behavior/window_scene'], class: 'host_only', surfaces: [], request: 'behavior-window-scene-request.json', response: 'behavior-window-scene.json' },
   { method: 'POST', path: '/behavior/user_play', templates: ['/behavior/user_play'], class: 'host_only', surfaces: [], request: 'behavior-user-play.json' },
   { method: 'POST', path: '/avatar/looks/receipts', templates: ['/avatar/looks/receipts'], class: 'host_only', surfaces: [] },
-  { method: 'POST', path: '/play/blackjack/receipts', templates: ['/play/blackjack/receipts'], class: 'host_only', surfaces: [], plugin: 'card_game' },
-  { method: 'POST', path: '/motions/generate', templates: ['/motions/generate'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
-  { method: 'POST', path: '/motions/try', templates: ['/motions/try'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
-  { method: 'POST', path: '/motion/test', templates: ['/motion/test'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
-  { method: 'POST', path: '^/motions/library/(gm-[0-9a-f]{16})/play$', templates: ['/motions/library/:motion_id/play'], class: 'write', surfaces: ['main'], plugin: 'motion_generation', noBody: ['/motions/library/:motion_id/play'] },
+  { method: 'POST', path: '/play/blackjack/receipts', templates: ['/play/blackjack/receipts'], class: 'host_only', surfaces: [], plugin: 'card_game', request: 'play-blackjack-receipts-request.json', response: 'play-blackjack-receipts.json' },
+  { method: 'POST', path: '/motions/generate', templates: ['/motions/generate'], class: 'host_only', surfaces: [], plugin: 'motion_generation', request: 'motions-generate-request.json', response: 'motions-generate.json' },
+  { method: 'POST', path: '/motions/try', templates: ['/motions/try'], class: 'write', surfaces: ['main'], plugin: 'motion_generation', request: 'motions-try-request.json', response: 'motions-try.json' },
+  { method: 'POST', path: '/motion/test', templates: ['/motion/test'], class: 'write', surfaces: ['main'], plugin: 'motion_generation', request: 'motion-test-request.json', response: 'motion-test.json' },
+  { method: 'POST', path: '^/motions/library/(gm-[0-9a-f]{16})/play$', templates: ['/motions/library/:motion_id/play'], class: 'write', surfaces: ['main'], plugin: 'motion_generation', response: 'motions-library-play.json', noBody: ['/motions/library/:motion_id/play'] },
   { method: 'POST', path: '^/motions/library/(gm-[0-9a-f]{16})/table$', templates: ['/motions/library/:motion_id/table'], class: 'host_only', surfaces: [], plugin: 'motion_generation', noBody: ['/motions/library/:motion_id/table'] },
   { method: 'POST', path: '/focus', templates: ['/focus'], class: 'write', surfaces: ['main', 'stack'], request: 'focus-request.json', response: 'focus.json' },
   { method: 'POST', path: '/interaction/tap', templates: ['/interaction/tap'], class: 'host_only', surfaces: [], request: 'tap-request.json', response: 'tap.json' },
@@ -259,20 +259,20 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '^/agent/goals/([a-f0-9]{32})$', templates: ['/agent/goals/:goal_id'], class: 'write', surfaces: ['main'], plugin: 'personal_agent', request: 'agent-goal-update-request.json', response: 'agent-goal.json' },
   { method: 'POST', path: '/agent/jobs', templates: ['/agent/jobs'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent', request: 'agent-job-request.json', response: 'agent-job.json' },
   { method: 'POST', path: '^/agent/jobs/([a-f0-9]{32})/(cancel|resume)$', templates: ['/agent/jobs/:job_id/cancel', '/agent/jobs/:job_id/resume'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent', request: 'agent-job-action-request.json', response: 'agent-job-action.json' },
-  { method: 'POST', path: '/mocap/capture', templates: ['/mocap/capture'], class: 'write', surfaces: ['main'], plugin: 'motion_capture' },
-  { method: 'POST', path: '/mocap/live/frame', templates: ['/mocap/live/frame'], class: 'write', surfaces: ['main'], plugin: 'motion_capture' },
-  { method: 'POST', path: '/mocap/live/stop', templates: ['/mocap/live/stop'], class: 'write', surfaces: ['main'], plugin: 'motion_capture' },
+  { method: 'POST', path: '/mocap/capture', templates: ['/mocap/capture'], class: 'write', surfaces: ['main'], plugin: 'motion_capture', request: 'mocap-capture-request.json' },
+  { method: 'POST', path: '/mocap/live/frame', templates: ['/mocap/live/frame'], class: 'write', surfaces: ['main'], plugin: 'motion_capture', request: 'mocap-live-frame-request.json' },
+  { method: 'POST', path: '/mocap/live/stop', templates: ['/mocap/live/stop'], class: 'write', surfaces: ['main'], plugin: 'motion_capture', request: 'mocap-live-stop-request.json', response: 'mocap-live-stop.json' },
   { method: 'PUT', path: '/observation/paused', templates: ['/observation/paused'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness', request: 'observation-paused-request.json', response: 'observation-paused.json' },
   { method: 'PUT', path: '/observation/meeting', templates: ['/observation/meeting'], class: 'write', surfaces: ['main', 'stack'], request: 'observation-meeting.json', response: 'observation-meeting-state.json' },
   { method: 'PUT', path: '/observation/quiet', templates: ['/observation/quiet'], class: 'write', surfaces: ['main', 'stack'], request: 'observation-quiet-request.json', response: 'observation-quiet.json' },
   { method: 'PUT', path: '/proactive/settings', templates: ['/proactive/settings'], class: 'write', surfaces: ['main', 'onboarding'], plugin: 'light_ai', request: 'proactive-settings-request.json', response: 'proactive-settings.json' },
-  { method: 'PUT', path: '/motion/settings', templates: ['/motion/settings'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
-  { method: 'PUT', path: '^/motions/library/(gm-[0-9a-f]{16})$', templates: ['/motions/library/:motion_id'], class: 'write', surfaces: ['main'], plugin: 'motion_generation' },
-  { method: 'PUT', path: '/mocap/settings', templates: ['/mocap/settings'], class: 'write', surfaces: ['main'], plugin: 'motion_capture' },
+  { method: 'PUT', path: '/motion/settings', templates: ['/motion/settings'], class: 'write', surfaces: ['main'], plugin: 'motion_generation', request: 'motion-settings-request.json', response: 'motion-settings.json' },
+  { method: 'PUT', path: '^/motions/library/(gm-[0-9a-f]{16})$', templates: ['/motions/library/:motion_id'], class: 'write', surfaces: ['main'], plugin: 'motion_generation', request: 'motions-library-item-request.json', response: 'motions-library-item.json' },
+  { method: 'PUT', path: '/mocap/settings', templates: ['/mocap/settings'], class: 'write', surfaces: ['main'], plugin: 'motion_capture', request: 'mocap-settings-request.json', response: 'mocap-settings.json' },
   { method: 'PUT', path: '/context/activity', templates: ['/context/activity'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness', request: 'context-activity-request.json', response: 'context-activity.json' },
-  { method: 'PUT', path: '/behavior/capabilities', templates: ['/behavior/capabilities'], class: 'host_only', surfaces: [] },
-  { method: 'PUT', path: '/behavior/motion_prefs', templates: ['/behavior/motion_prefs'], class: 'host_only', surfaces: [] },
-  { method: 'PUT', path: '/behavior/switches', templates: ['/behavior/switches'], class: 'native_only', surfaces: [] },
+  { method: 'PUT', path: '/behavior/capabilities', templates: ['/behavior/capabilities'], class: 'host_only', surfaces: [], request: 'behavior-capabilities-request.json', response: 'behavior-capabilities.json' },
+  { method: 'PUT', path: '/behavior/motion_prefs', templates: ['/behavior/motion_prefs'], class: 'host_only', surfaces: [], request: 'behavior-motion-prefs-request.json', response: 'behavior-motion-prefs.json' },
+  { method: 'PUT', path: '/behavior/switches', templates: ['/behavior/switches'], class: 'native_only', surfaces: [], request: 'behavior-switches.json', response: 'behavior-switches.json' },
   { method: 'POST', path: '/settings/changed', templates: ['/settings/changed'], class: 'native_only', surfaces: [], request: 'settings-changed-request.json', response: 'settings-changed.json' },
   { method: 'PUT', path: '/avatar/visibility', templates: ['/avatar/visibility'], class: 'host_only', surfaces: [] },
   { method: 'PUT', path: '/character/state/switch', templates: ['/character/state/switch'], class: 'native_only', surfaces: [], request: 'character-state-switch.json' },
@@ -381,6 +381,38 @@ export interface CharacterStateResponse {
   affects_behavior: boolean;
 }
 
+/** protocol/C6-agentd-api/schemas/components.json */
+export interface ComponentsResponse {
+  store: {
+    installed: Array<{
+      id: string;
+      version: string;
+      bytes: number | null;
+      files: number | null;
+      platform: string | null;
+      broken: string | null;
+    }>;
+  };
+  index: { state: string; reason: string | null; at: string | null; url_set: boolean };
+  available: Array<{
+    id: string;
+    version: string;
+    platform: string;
+    kind: string;
+    title: string;
+    description: string;
+    bytes: number;
+    url: string;
+    sha256: string;
+    requires: Record<string, string>;
+    publisher: string;
+    revoked: string | null;
+    installable: boolean;
+    installed_version: string | null;
+  }>;
+  jobs: Array<{ id: string; version: string; op: 'install'; state: string; fraction: number; reason: string | null }>;
+}
+
 /** protocol/C6-agentd-api/schemas/codex-updates.json */
 export interface CodexUpdatesResponse {
   cached_version: string | null;
@@ -394,6 +426,89 @@ export interface CodexUpdatesResponse {
     notices: Array<{ id: string; title: string; body: string }>;
     entries: Array<{ id: string; title: string; category: string }>;
     guides: Array<{ id: string; title: string; category: string }>;
+  };
+}
+
+/** protocol/C6-agentd-api/schemas/play-blackjack.json */
+export interface PlayBlackjackResponse {
+  game: null | {
+    round: number;
+    turn: number;
+    phase: string;
+    dealer: string;
+    to_move: string | null;
+    legal_actions: Array<'hit' | 'stand' | 'advance'>;
+    choice_s: number;
+    turn_limit: number;
+    shop_s: number;
+    settle_count_s: number;
+    max_hp: number;
+    hp_at_stake: number;
+    sides: {
+      user: {
+        hand: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
+        points: number;
+        score_cap: number;
+        base_cap: number;
+        extra_points: number;
+        base_extra: number;
+        busted: boolean;
+        stood: boolean;
+        timed_out: boolean;
+        hp: number;
+        hp_lost: number;
+        deck_count: number;
+        deck_backs: Array<string | null>;
+        deck_uids: number[];
+        discards: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
+        deck: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
+        bust_pct: number;
+        pick_tip: 'no_cards' | 'full' | 'bust';
+        remaining: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
+        gold: number;
+        relics: string[];
+        relics_used: number;
+        relic_suits: Record<string, string>;
+        relic_slots: number;
+        ready: boolean;
+      };
+      character: {
+        hand: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
+        points: number;
+        score_cap: number;
+        base_cap: number;
+        extra_points: number;
+        base_extra: number;
+        busted: boolean;
+        stood: boolean;
+        timed_out: boolean;
+        hp: number;
+        hp_lost: number;
+        deck_count: number;
+        deck_backs: Array<string | null>;
+        deck_uids: number[];
+        discards: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
+        deck: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
+        bust_pct: number;
+        pick_tip: 'no_cards' | 'full' | 'bust';
+        remaining: Array<{ rank: number; suit: string; face_up: boolean; enh: string | null; temp: boolean; uid: number }>;
+        gold: number;
+        relics: string[];
+        relics_used: number;
+        relic_suits: Record<string, string>;
+        relic_slots: number;
+        ready: boolean;
+      };
+    };
+    shop: null | { slots: Array<Record<string, unknown>>; refresh_cost: number; pending: null | { kind: string } };
+    pending: null | { kind: string };
+    round_winner: string | null;
+    winner: string | null;
+    winners: string[];
+    events: Array<{ type: string }>;
+    choice_left_s: number | null;
+    settle_left_s: number | null;
+    shop_left_s: number | null;
   };
 }
 
@@ -1251,6 +1366,51 @@ export interface ModelSettingsResponse {
   mouth_ready: boolean;
 }
 
+/** protocol/C6-agentd-api/schemas/motion-settings.json */
+export interface MotionSettingsResponse { backend: 'game' | 'generated'; token_set: boolean; ambient: boolean }
+
+/** protocol/C6-agentd-api/schemas/motions-library.json */
+export interface MotionsLibraryResponse {
+  motions: Array<{
+    id: string;
+    prompt: string;
+    source: 'try' | 'chat' | 'ambient';
+    length_s: number;
+    created: number;
+    plays: number;
+    kept: boolean;
+  }>;
+  recent_limit: number;
+}
+
+/** protocol/C6-agentd-api/schemas/mocap-settings.json */
+export interface MocapSettingsResponse {
+  engine: 'auto' | 'instant' | 'gemx_fah';
+  anime_style: boolean;
+  include_hands: boolean;
+  include_face: boolean;
+  token_set: boolean;
+}
+
+/** protocol/C6-agentd-api/schemas/mocap-health.json */
+export interface MocapHealthResponse {
+  ok: boolean;
+  configured: boolean;
+  reason?: string;
+  service_backend?: unknown;
+  available_backends?: unknown;
+  device?: unknown;
+  weights_ready?: boolean;
+  face_ready?: boolean;
+  hands_ready?: boolean;
+  busy?: boolean;
+  engine: 'auto' | 'instant' | 'gemx_fah';
+  anime_style: boolean;
+  include_hands: boolean;
+  include_face: boolean;
+  token_set: boolean;
+}
+
 /** protocol/C6-agentd-api/schemas/tasks.json */
 export interface TasksResponse {
   tasks: Array<{
@@ -1561,6 +1721,165 @@ export interface PluginsInstallResponse {
     replaces: { version: string | null; added: { requires: string[]; outbound: string[]; permissions: string[] } } | null;
   };
 }
+
+/** protocol/C6-agentd-api/schemas/plugins-install-done.json */
+export type PluginsInstallDoneResponse = { cancelled: true } | {
+  plugin: {
+    id: string;
+    kind: 'user';
+    icon: string | null;
+    section: string;
+    default: boolean;
+    requires: string[];
+    permissions: string[];
+    outbound: string[];
+    cost: string;
+    on: boolean;
+    name: Record<string, string>;
+    description: Record<string, string> | null;
+    author: string | null;
+    version: string | null;
+    source: string;
+    settings: Array<{
+      key: string;
+      kind: 'select';
+      title: Record<string, string>;
+      description: Record<string, string> | null;
+      options: Array<{ value: string; label: Record<string, string> } | { value: string; label: string }>;
+      default: string;
+      value: string;
+    } | {
+      key: string;
+      kind: 'switch';
+      title: Record<string, string>;
+      description: unknown;
+      default: boolean;
+      value: boolean;
+    } | {
+      key: string;
+      kind: 'slider';
+      title: Record<string, string>;
+      description: unknown;
+      min: number;
+      max: number;
+      step: number;
+      default: number;
+      value: number;
+    } | {
+      key: string;
+      kind: 'text';
+      title: Record<string, string>;
+      description: unknown;
+      default: string;
+      value: string;
+    }>;
+    actions: Array<{ id: string; title: Record<string, string>; inputs: string[] }>;
+    state: string;
+    reason: unknown;
+    requires_unmet: string[];
+  } | {
+    id: string;
+    kind: 'user';
+    icon: unknown;
+    section: string;
+    default: boolean;
+    requires: unknown[];
+    permissions: unknown[];
+    outbound: unknown[];
+    cost: string;
+    on: boolean;
+    name: string;
+    description: unknown;
+    author: unknown;
+    version: unknown;
+    source: string;
+    settings: unknown[];
+    actions: unknown[];
+    state: string;
+    reason: string | null;
+    requires_unmet: unknown[];
+  };
+};
+
+/** protocol/C6-agentd-api/schemas/plugin-user.json */
+export type PluginUserResponse = {
+  id: string;
+  kind: 'user';
+  icon: string | null;
+  section: string;
+  default: boolean;
+  requires: string[];
+  permissions: string[];
+  outbound: string[];
+  cost: string;
+  on: boolean;
+  name: Record<string, string>;
+  description: Record<string, string> | null;
+  author: string | null;
+  version: string | null;
+  source: string;
+  settings: Array<{
+    key: string;
+    kind: 'select';
+    title: Record<string, string>;
+    description: Record<string, string> | null;
+    options: Array<{ value: string; label: Record<string, string> } | { value: string; label: string }>;
+    default: string;
+    value: string;
+  } | {
+    key: string;
+    kind: 'switch';
+    title: Record<string, string>;
+    description: unknown;
+    default: boolean;
+    value: boolean;
+  } | {
+    key: string;
+    kind: 'slider';
+    title: Record<string, string>;
+    description: unknown;
+    min: number;
+    max: number;
+    step: number;
+    default: number;
+    value: number;
+  } | {
+    key: string;
+    kind: 'text';
+    title: Record<string, string>;
+    description: unknown;
+    default: string;
+    value: string;
+  }>;
+  actions: Array<{ id: string; title: Record<string, string>; inputs: string[] }>;
+  state: string;
+  reason: unknown;
+  requires_unmet: string[];
+} | {
+  id: string;
+  kind: 'user';
+  icon: unknown;
+  section: string;
+  default: boolean;
+  requires: unknown[];
+  permissions: unknown[];
+  outbound: unknown[];
+  cost: string;
+  on: boolean;
+  name: string;
+  description: unknown;
+  author: unknown;
+  version: unknown;
+  source: string;
+  settings: unknown[];
+  actions: unknown[];
+  state: string;
+  reason: string | null;
+  requires_unmet: unknown[];
+};
+
+/** protocol/C6-agentd-api/schemas/plugins-removed.json */
+export interface PluginsRemovedResponse { removed: string }
 
 /** protocol/C6-agentd-api/schemas/day-segments.json */
 export interface DaySegmentsResponse {
@@ -3116,6 +3435,46 @@ export interface AnnotationGoneResponse { removed: boolean }
 /** protocol/C6-agentd-api/schemas/annotation-pressed.json */
 export interface AnnotationPressedResponse { waited: boolean }
 
+/** protocol/C6-agentd-api/schemas/live-key.json */
+export interface LiveKeyResponse { has_key: boolean }
+
+/** protocol/C6-agentd-api/schemas/live-test.json */
+export interface LiveTestResponse { ok: true }
+
+/** protocol/C6-agentd-api/schemas/live-state.json */
+export interface LiveStateResponse {
+  on: boolean;
+  wanted: boolean;
+  reason: 'no_session' | 'paused' | null;
+  ended: string | null;
+  frame_side: number;
+  receiving: boolean;
+  phase: string;
+  pending: number;
+  scope?: 'display' | 'desktop' | 'window';
+  fps?: number;
+  video?: boolean;
+  session_id?: string;
+  dormant?: true;
+  capture_id?: string;
+  capture_source?: string;
+  capture_error?: string;
+  watch_input?: true;
+  page_text?: true;
+  panel_pending?: true;
+  panel_answer?: true;
+  usage?: Record<string, unknown>;
+}
+
+/** protocol/C6-agentd-api/schemas/live-stop.json */
+export interface LiveStopResponse { stopped: boolean }
+
+/** protocol/C6-agentd-api/schemas/live-invalidate.json */
+export interface LiveInvalidateResponse { ok: boolean }
+
+/** protocol/C6-agentd-api/schemas/live-frame.json */
+export interface LiveFrameResponse { taken: boolean; reason: string | null }
+
 /** protocol/C6-agentd-api/schemas/timeline-summaries.json */
 export interface TimelineSummariesResponse { summaries: Array<{ segment: number; text: string }> }
 
@@ -3148,6 +3507,36 @@ export interface BlacklistModeResponse { mode: 'allow' | 'deny' }
 
 /** protocol/C6-agentd-api/schemas/reset.json */
 export interface ResetResponse { deleted: Record<string, number>; rows: Record<string, number>; logs: string[] }
+
+/** protocol/C6-agentd-api/schemas/behavior-applied.json */
+export interface BehaviorAppliedResponse { applied: boolean; why: string | null }
+
+/** protocol/C6-agentd-api/schemas/behavior-window-scene.json */
+export interface BehaviorWindowSceneResponse {
+  seq: number;
+  mask: number[];
+  pose: { peek: number; push: number; rim?: { x: number; y: number } };
+  drag_gesture: boolean;
+  covered: null | { window_id: number; generation: number; frame: { x: number; y: number; w: number; h: number } };
+  push: null | { window_id: number; generation: number; direction: number; hand_y: number };
+  recheck_s: number | null;
+  why: string;
+}
+
+/** protocol/C6-agentd-api/schemas/play-blackjack-receipts.json */
+export interface PlayBlackjackReceiptsResponse { applied: boolean }
+
+/** protocol/C6-agentd-api/schemas/motions-generate.json */
+export interface MotionsGenerateResponse { request_id: string }
+
+/** protocol/C6-agentd-api/schemas/motions-try.json */
+export interface MotionsTryResponse { motion: { id: string; package: string; length_s: number } }
+
+/** protocol/C6-agentd-api/schemas/motion-test.json */
+export type MotionTestResponse = { ok: true; total_ms: number; model?: unknown; device?: unknown } | { ok: false; reason: string };
+
+/** protocol/C6-agentd-api/schemas/motions-library-play.json */
+export interface MotionsLibraryPlayResponse { accepted: boolean; reason?: string }
 
 /** protocol/C6-agentd-api/schemas/tap.json */
 export type TapResponse = { kind: null } | { line_id: string; kind: string };
@@ -3560,6 +3949,9 @@ export type AgentJobActionResponse = { job_id: string; cancelled: boolean } | {
   generation: number;
 };
 
+/** protocol/C6-agentd-api/schemas/mocap-live-stop.json */
+export interface MocapLiveStopResponse { ok: true; pose: { active: false } }
+
 /** protocol/C6-agentd-api/schemas/observation-paused.json */
 export interface ObservationPausedResponse { paused_until: string | null }
 
@@ -3569,8 +3961,70 @@ export interface ObservationMeetingStateResponse { meeting: boolean }
 /** protocol/C6-agentd-api/schemas/observation-quiet.json */
 export interface ObservationQuietResponse { quiet_until: string | null }
 
+/** protocol/C6-agentd-api/schemas/motions-library-item.json */
+export interface MotionsLibraryItemResponse {
+  id: string;
+  prompt: string;
+  source: 'try' | 'chat' | 'ambient';
+  length_s: number;
+  created: number;
+  plays: number;
+  kept: boolean;
+}
+
 /** protocol/C6-agentd-api/schemas/context-activity.json */
 export interface ContextActivityResponse { activity: string | null; until: string | null; focus_id: string | null; cancelled_line: boolean }
+
+/** protocol/C6-agentd-api/schemas/behavior-capabilities.json */
+export interface BehaviorCapabilitiesResponse {
+  character_id: string;
+  capabilities: {
+    idle?: string | null;
+    observe?: string | null;
+    short_walk?: string | null;
+    sit?: string | null;
+    hold_window_edge?: string | null;
+    climb_window_top?: string | null;
+    attend_session?: string | null;
+    accompany?: string | null;
+    listen?: string | null;
+    think?: string | null;
+    face?: string | null;
+    perform?: string | null;
+    dispatch_unit?: string | null;
+    'sit@window'?: string | null;
+    'attend_session@user'?: string | null;
+    auto_facing?: string | null;
+    fullscreen_give_way?: string | null;
+    'sit/still'?: string | null;
+    'sit/read'?: string | null;
+    'sit/tea'?: string | null;
+    'sit/ground'?: string | null;
+    'sit/rest'?: string | null;
+    'perform/chain'?: string | null;
+  };
+}
+
+/** protocol/C6-agentd-api/schemas/behavior-motion-prefs.json */
+export interface BehaviorMotionPrefsResponse {
+  character_id: string;
+  action_switches: { switches: Record<string, boolean>; adjusted: Array<{ id: string; reason: string }> };
+  motion_overrides: {
+    applied: { chains: number; pools: number; blend_in: number };
+    adjusted: Array<{ kind: 'chain' | 'pool' | 'blend_in'; key: string; reason: string }>;
+  };
+}
+
+/** protocol/C6-agentd-api/schemas/behavior-switches.json */
+export interface BehaviorSwitchesResponse {
+  stay_in_place: boolean;
+  sit_window_top: boolean;
+  hold_window_edge: boolean;
+  bust_framing?: boolean;
+  hold_free_walks?: boolean;
+  reduce_motion?: boolean;
+  window_push?: boolean;
+}
 
 /** protocol/C6-agentd-api/schemas/settings-changed.json */
 export interface SettingsChangedResponse { ok: true }
@@ -3626,7 +4080,9 @@ export interface AgentdResponses {
   'GET /context/browser/policy': ContextBrowserPolicyResponse;
   'GET /state': StateResponse;
   'GET /character/state': CharacterStateResponse;
+  'GET /components': ComponentsResponse;
   'GET /codex/updates': CodexUpdatesResponse;
+  'GET /play/blackjack': PlayBlackjackResponse;
   'GET /approvals': ApprovalsResponse;
   'GET /agent/snapshot': AgentSnapshotResponse;
   'GET /attention/summary': AttentionSummaryResponse;
@@ -3646,10 +4102,17 @@ export interface AgentdResponses {
   'GET /desktop/presence': DesktopPresenceResponse;
   'POST /desktop/sessions/seen': DesktopSessionsSeenResponse;
   'GET /model/settings': ModelSettingsResponse;
+  'GET /motion/settings': MotionSettingsResponse;
+  'GET /motions/library': MotionsLibraryResponse;
+  'GET /mocap/settings': MocapSettingsResponse;
+  'GET /mocap/health': MocapHealthResponse;
   'GET /tasks': TasksResponse;
   'GET /capabilities': CapabilitiesResponse;
   'GET /plugins': PluginsTableResponse;
   'POST /plugins/install': PluginsInstallResponse;
+  'POST /plugins/install/:token': PluginsInstallDoneResponse;
+  'PUT /plugins/:plugin_id': PluginUserResponse;
+  'DELETE /plugins/:plugin_id': PluginsRemovedResponse;
   'GET /day/segments': DaySegmentsResponse;
   'GET /episodes': EpisodesResponse;
   'GET /commitments': CommitmentsResponse;
@@ -3720,13 +4183,28 @@ export interface AgentdResponses {
   'POST /say': SayResponse;
   'POST /say/look/preview': LookPreviewResponse;
   'POST /say/look': LookResponse;
+  'POST /components/refresh': ComponentsResponse;
   'POST /codex/sync': CodexSyncResponse;
+  'POST /components/install': ComponentsResponse;
+  'POST /components/remove': ComponentsResponse;
+  'POST /play/blackjack/start': PlayBlackjackResponse;
+  'POST /play/blackjack/act': PlayBlackjackResponse;
+  'POST /play/blackjack/shop': PlayBlackjackResponse;
+  'POST /play/blackjack/leave': PlayBlackjackResponse;
   'POST /turn/cancel': TurnCancelResponse;
   'POST /user/coarse': UserCoarseResponse;
   'POST /context/attention': ContextAttentionResponse;
   'POST /context/events': ContextBatchResponse;
   'POST /annotations/gone': AnnotationGoneResponse;
   'POST /annotations/pressed': AnnotationPressedResponse;
+  'GET /live/key': LiveKeyResponse;
+  'POST /live/key': LiveKeyResponse;
+  'POST /live/test': LiveTestResponse;
+  'POST /live/start': LiveStateResponse;
+  'POST /live/stop': LiveStopResponse;
+  'POST /live/invalidate': LiveInvalidateResponse;
+  'POST /live/frame': LiveFrameResponse;
+  'GET /live/state': LiveStateResponse;
   'POST /context/timeline': ContextBatchResponse;
   'GET /context/timeline/summaries': TimelineSummariesResponse;
   'POST /sessions': SessionStartedResponse;
@@ -3739,6 +4217,14 @@ export interface AgentdResponses {
   'POST /blacklist/defaults': BlacklistDefaultsResponse;
   'POST /blacklist/mode': BlacklistModeResponse;
   'POST /reset': ResetResponse;
+  'POST /behavior/receipts': BehaviorAppliedResponse;
+  'POST /behavior/unit_states': BehaviorAppliedResponse;
+  'POST /behavior/window_scene': BehaviorWindowSceneResponse;
+  'POST /play/blackjack/receipts': PlayBlackjackReceiptsResponse;
+  'POST /motions/generate': MotionsGenerateResponse;
+  'POST /motions/try': MotionsTryResponse;
+  'POST /motion/test': MotionTestResponse;
+  'POST /motions/library/:motion_id/play': MotionsLibraryPlayResponse;
   'POST /focus': FocusResponse;
   'POST /interaction/tap': TapResponse;
   'POST /interaction/gift': GiftResponse;
@@ -3777,11 +4263,18 @@ export interface AgentdResponses {
   'POST /agent/jobs': AgentJobResponse;
   'POST /agent/jobs/:job_id/cancel': AgentJobActionResponse;
   'POST /agent/jobs/:job_id/resume': AgentJobActionResponse;
+  'POST /mocap/live/stop': MocapLiveStopResponse;
   'PUT /observation/paused': ObservationPausedResponse;
   'PUT /observation/meeting': ObservationMeetingStateResponse;
   'PUT /observation/quiet': ObservationQuietResponse;
   'PUT /proactive/settings': ProactiveSettingsResponse;
+  'PUT /motion/settings': MotionSettingsResponse;
+  'PUT /motions/library/:motion_id': MotionsLibraryItemResponse;
+  'PUT /mocap/settings': MocapSettingsResponse;
   'PUT /context/activity': ContextActivityResponse;
+  'PUT /behavior/capabilities': BehaviorCapabilitiesResponse;
+  'PUT /behavior/motion_prefs': BehaviorMotionPrefsResponse;
+  'PUT /behavior/switches': BehaviorSwitchesResponse;
   'POST /settings/changed': SettingsChangedResponse;
   'PUT /memory/paused': MemoryPausedResponse;
   'PUT /memory/facts/:fact_id/locked': MemoryFactMarkResponse;
@@ -3813,8 +4306,14 @@ export interface MemoryTaskRequestRequest {
 /** protocol/C6-agentd-api/schemas/desktop-sessions-seen-request.json */
 export interface DesktopSessionsSeenRequestRequest { session_id: string; updated_at?: number | null }
 
+/** protocol/C6-agentd-api/schemas/plugins-install-request.json */
+export interface PluginsInstallRequestRequest { path: string }
+
 /** protocol/C6-agentd-api/schemas/plugins-install-decision.json */
 export interface PluginsInstallDecisionRequest { confirm: boolean }
+
+/** protocol/C6-agentd-api/schemas/plugin-put-request.json */
+export interface PluginPutRequestRequest { on?: boolean; settings?: Record<string, unknown> }
 
 /** protocol/C6-agentd-api/schemas/plugin-action.json */
 export interface PluginActionRequest { typed?: unknown; quote?: unknown }
@@ -3911,6 +4410,18 @@ export interface LookPreviewRequestRequest {
 /** protocol/C6-agentd-api/schemas/look-request.json */
 export interface LookRequestRequest { code: string; items: Array<{ id: 'error' | 'records' | 'app' | 'status' | 'manual'; text: string }> }
 
+/** protocol/C6-agentd-api/schemas/components-install-request.json */
+export interface ComponentsInstallRequestRequest { id: string; version: string }
+
+/** protocol/C6-agentd-api/schemas/components-remove-request.json */
+export interface ComponentsRemoveRequestRequest { id: string }
+
+/** protocol/C6-agentd-api/schemas/play-blackjack-act-request.json */
+export interface PlayBlackjackActRequestRequest { action: 'hit' | 'stand' | 'advance' }
+
+/** protocol/C6-agentd-api/schemas/play-blackjack-shop-request.json */
+export type PlayBlackjackShopRequestRequest = { action: 'buy' | 'lock'; slot: number } | { action: 'refresh' | 'finish' } | { action: 'pick'; choice: unknown };
+
 /** protocol/C6-agentd-api/schemas/voice-test.json */
 export interface VoiceTestRequest { url?: string; token?: string }
 
@@ -3986,6 +4497,68 @@ export interface AnnotationGoneRequestRequest { id: string; reason: 'user' | 'wi
 /** protocol/C6-agentd-api/schemas/annotation-pressed-request.json */
 export interface AnnotationPressedRequestRequest { id: string }
 
+/** protocol/C6-agentd-api/schemas/live-key-request.json */
+export type LiveKeyRequestRequest = { api_key: string } | { clear_key: true };
+
+/** protocol/C6-agentd-api/schemas/live-start-request.json */
+export interface LiveStartRequestRequest { scope: 'display' | 'desktop' | 'window'; fps: 30 | 60; video: boolean }
+
+/** protocol/C6-agentd-api/schemas/live-input-request.json */
+export interface LiveInputRequestRequest {
+  session_id: string;
+  mode: 'auto' | 'ask' | 'guide' | 'act';
+  phase: string;
+  token?: string;
+  seq?: number;
+  bars?: Array<{ x: number; y: number; width: number; height: number }>;
+  lines?: unknown;
+  text?: unknown;
+  input?: unknown;
+  draft_id?: string;
+  unbound?: true;
+  target?: {
+    pid: number;
+    window_id: number;
+    bounds: { x: number; y: number; width: number; height: number };
+    focus_id?: string;
+    caret_offset?: number;
+  };
+  request_id?: string;
+  pcm?: string;
+}
+
+/** protocol/C6-agentd-api/schemas/live-invalidate-request.json */
+export interface LiveInvalidateRequestRequest {
+  session_id: string;
+  capture_id: string;
+  seq: number;
+  error?: 'permission_denied' | 'capture_failed' | 'blocked' | null;
+  moving?: true;
+}
+
+/** protocol/C6-agentd-api/schemas/live-frame-request.json */
+export interface LiveFrameRequestRequest {
+  session_id: string;
+  capture_id: string;
+  pid: number;
+  seq: number;
+  jpeg_base64: string;
+  width: number;
+  height: number;
+  window_id: number;
+  window: { x: number; y: number; width: number; height: number };
+  captured_at: number;
+  change_ratio: number;
+  moved_from?: number;
+  regions?: { base_seq: number; changed: string };
+  gap?: true;
+  capture_ms?: number;
+  screens?: Array<{ x: number; y: number; width: number; height: number }>;
+  focus?: null | { x: number; y: number; width: number; height: number };
+  views?: Array<{ x: number; y: number; width: number; height: number }>;
+  left?: null | { pid: number; window_id: number; bounds: { x: number; y: number; width: number; height: number } };
+}
+
 /** protocol/C6-agentd-api/schemas/context-timeline-request.json */
 export interface ContextTimelineRequestRequest { records: unknown[] }
 
@@ -4043,8 +4616,109 @@ export interface BlacklistModeRequest { mode: 'allow' | 'deny' }
 /** protocol/C6-agentd-api/schemas/reset-request.json */
 export interface ResetRequestRequest { confirm: 'delete all local data' }
 
+/** protocol/C6-agentd-api/schemas/behavior-receipts-request.json */
+export interface BehaviorReceiptsRequestRequest {
+  behavior_id: string;
+  phase: 'prepared' | 'rejected' | 'running' | 'completed' | 'blocked' | 'cancelled' | 'expired';
+  reason?: string | null;
+  detail?: string;
+  at_ms: number;
+  turn_generation: number;
+}
+
+/** protocol/C6-agentd-api/schemas/behavior-unit-states-request.json */
+export interface BehaviorUnitStatesRequestRequest { behavior_id: string; phase: 'arrived' | 'acted'; at_ms: number; point: number[] }
+
+/** protocol/C6-agentd-api/schemas/behavior-motion-state-request.json */
+export interface BehaviorMotionStateRequestRequest {
+  behavior_id: string | null;
+  origin: 'agent' | 'local' | 'user';
+  phase: 'started' | 'cycle_end' | 'ended' | 'expired' | 'rejected';
+  resting: boolean;
+  busy: boolean;
+  clip: string;
+}
+
+/** protocol/C6-agentd-api/schemas/behavior-body-state-request.json */
+export interface BehaviorBodyStateRequestRequest {
+  rev: number;
+  at_ms: number;
+  holder: 'agent' | 'local' | 'user' | 'drag' | 'pose' | 'give_way' | 'seat' | 'window_seat' | 'edge' | 'walk' | 'turn' | null;
+  blocks: Array<'local_holds' | 'body_locked:pose' | 'body_locked:give_way' | 'user_plays' | 'framing_fixed' | 'framing_locked' | 'dragging'>;
+  places: {
+    floor_seat: boolean;
+    window_tops: Array<{ window_id: number; generation: number; why: string | null; sit: boolean; climb: boolean }>;
+    edges: Array<{ window_id: number; generation: number; why: string | null; side: 'left' | 'right'; reach: boolean }>;
+    walk: { left_pt: number; right_pt: number; free_left: number; free_right: number };
+  };
+  facing_yaw?: number;
+}
+
+/** protocol/C6-agentd-api/schemas/behavior-body-action-request.json */
+export interface BehaviorBodyActionRequestRequest {
+  at_ms: number;
+  kind: 'seat' | 'window_seat' | 'climb' | 'edge_hold' | 'walk' | 'walk_back' | 'give_way' | 'give_way_stand' | 'peek' | 'turn' | 'auto_facing';
+  phase: 'started' | 'ended' | 'refused';
+  behavior_id: string | null;
+  window_id: number | null;
+  reason: string | null;
+  from_x: number | null;
+  to_x: number | null;
+}
+
+/** protocol/C6-agentd-api/schemas/behavior-window-scene-request.json */
+export interface BehaviorWindowSceneRequestRequest {
+  session: string;
+  seq: number;
+  scene: null | {
+    display_id: number | null;
+    y_down: boolean;
+    play: boolean;
+    body: { x: number; y: number; w: number; h: number };
+    visual: { x: number; y: number; w: number; h: number };
+    her: 'free' | 'dragging' | 'dropped' | 'attached';
+    attached_visible: number | null;
+    window_drag: boolean;
+    front: null | { window_id: number; generation: number; fraction: number };
+    windows: Array<{
+      window_id: number;
+      generation: number;
+      display_id: number;
+      order: number;
+      frame: { x: number; y: number; w: number; h: number };
+      edges: Array<{ side: 'top' | 'left' | 'right'; segments: Array<number[]> }>;
+    }>;
+    pointed: Array<{
+      window_id: number;
+      generation: number;
+      display_id: number;
+      order: number;
+      frame: { x: number; y: number; w: number; h: number };
+      edges: Array<{ side: 'top' | 'left' | 'right'; segments: Array<number[]> }>;
+    }>;
+  };
+}
+
 /** protocol/C6-agentd-api/schemas/behavior-user-play.json */
 export interface BehaviorUserPlayRequest { playing: boolean }
+
+/** protocol/C6-agentd-api/schemas/play-blackjack-receipts-request.json */
+export interface PlayBlackjackReceiptsRequestRequest { request_id: string; seq: number; ok: boolean; reason?: string | null }
+
+/** protocol/C6-agentd-api/schemas/motions-generate-request.json */
+export interface MotionsGenerateRequestRequest {
+  request_id: string;
+  behavior_id: string;
+  kind: 'turn' | 'walk' | 'window_loop' | 'sit_enter' | 'sit_loop' | 'sit_exit' | 'lean';
+  seconds: number;
+  geometry: Record<string, unknown>;
+}
+
+/** protocol/C6-agentd-api/schemas/motions-try-request.json */
+export interface MotionsTryRequestRequest { prompt: string; seconds?: number }
+
+/** protocol/C6-agentd-api/schemas/motion-test-request.json */
+export interface MotionTestRequestRequest { token?: string }
 
 /** protocol/C6-agentd-api/schemas/focus-request.json */
 export interface FocusRequestRequest { minutes: number }
@@ -4130,6 +4804,30 @@ export interface AgentJobRequestRequest {
 /** protocol/C6-agentd-api/schemas/agent-job-action-request.json */
 export interface AgentJobActionRequestRequest { text?: string; use_current_backend?: boolean }
 
+/** protocol/C6-agentd-api/schemas/mocap-capture-request.json */
+export interface MocapCaptureRequestRequest {
+  video_path: string;
+  engine?: 'auto' | 'instant' | 'gemx_fah';
+  include_hands?: boolean;
+  include_face?: boolean;
+  anime_style?: boolean;
+  max_seconds?: number;
+}
+
+/** protocol/C6-agentd-api/schemas/mocap-live-frame-request.json */
+export interface MocapLiveFrameRequestRequest {
+  jpeg_b64: string;
+  stream_id?: string;
+  engine?: 'auto' | 'instant' | 'gemx_fah';
+  include_hands?: boolean;
+  include_face?: boolean;
+  anime_style?: boolean;
+  dt?: unknown;
+}
+
+/** protocol/C6-agentd-api/schemas/mocap-live-stop-request.json */
+export interface MocapLiveStopRequestRequest { stream_id?: string }
+
 /** protocol/C6-agentd-api/schemas/observation-paused-request.json */
 export interface ObservationPausedRequestRequest { minutes: number }
 
@@ -4142,11 +4840,78 @@ export interface ObservationQuietRequestRequest { until: number | null }
 /** protocol/C6-agentd-api/schemas/proactive-settings-request.json */
 export interface ProactiveSettingsRequestRequest { companion_mode?: boolean; quiet_enabled?: boolean; quiet_ranges?: Array<number[]> }
 
+/** protocol/C6-agentd-api/schemas/motion-settings-request.json */
+export interface MotionSettingsRequestRequest { backend: 'game' | 'generated'; token?: string; ambient?: boolean }
+
+/** protocol/C6-agentd-api/schemas/motions-library-item-request.json */
+export interface MotionsLibraryItemRequestRequest { kept: boolean }
+
+/** protocol/C6-agentd-api/schemas/mocap-settings-request.json */
+export interface MocapSettingsRequestRequest {
+  engine?: 'auto' | 'instant' | 'gemx_fah';
+  anime_style?: boolean;
+  include_hands?: boolean;
+  include_face?: boolean;
+  token?: string;
+}
+
 /** protocol/C6-agentd-api/schemas/context-activity-request.json */
 export type ContextActivityRequestRequest = { activity: null } | {
   activity: 'editing_code' | 'terminal' | 'using_assistant' | 'writing' | 'chatting' | 'browsing' | 'reading' | 'designing' | 'spreadsheet' | 'managing_files' | 'build_failed' | 'comparing_sources' | 'watching_video' | 'waiting_approval' | 'typing' | 'away' | 'with_character' | 'unreadable' | 'meeting' | 'gaming' | 'switching';
   minutes: number;
 };
+
+/** protocol/C6-agentd-api/schemas/behavior-capabilities-request.json */
+export interface BehaviorCapabilitiesRequestRequest {
+  character_id: string;
+  capabilities: {
+    idle?: string | null;
+    observe?: string | null;
+    short_walk?: string | null;
+    sit?: string | null;
+    hold_window_edge?: string | null;
+    climb_window_top?: string | null;
+    attend_session?: string | null;
+    accompany?: string | null;
+    listen?: string | null;
+    think?: string | null;
+    face?: string | null;
+    perform?: string | null;
+    dispatch_unit?: string | null;
+    'sit@window'?: string | null;
+    'attend_session@user'?: string | null;
+    auto_facing?: string | null;
+    fullscreen_give_way?: string | null;
+    'sit/still'?: string | null;
+    'sit/read'?: string | null;
+    'sit/tea'?: string | null;
+    'sit/ground'?: string | null;
+    'sit/rest'?: string | null;
+    'perform/chain'?: string | null;
+  };
+}
+
+/** protocol/C6-agentd-api/schemas/behavior-motion-prefs-request.json */
+export interface BehaviorMotionPrefsRequestRequest {
+  character_id: string;
+  action_switches: Record<string, boolean>;
+  motion_overrides: {
+    chains: Record<string, boolean>;
+    pools: Record<string, Array<{ clip: string; weight: number }>>;
+    blend_in: Record<string, number>;
+  };
+}
+
+/** protocol/C6-agentd-api/schemas/behavior-switches.json */
+export interface BehaviorSwitchesRequest {
+  stay_in_place: boolean;
+  sit_window_top: boolean;
+  hold_window_edge: boolean;
+  bust_framing?: boolean;
+  hold_free_walks?: boolean;
+  reduce_motion?: boolean;
+  window_push?: boolean;
+}
 
 /** protocol/C6-agentd-api/schemas/settings-changed-request.json */
 export interface SettingsChangedRequestRequest { ui_language: 'zh-Hans' | 'en' | 'ja' }
@@ -4176,7 +4941,9 @@ export interface MemoryFactPatchRequestRequest { text: string; expected_version:
 export interface AgentdRequests {
   'PATCH /memory/tasks/:task_id': MemoryTaskRequestRequest;
   'POST /desktop/sessions/seen': DesktopSessionsSeenRequestRequest;
+  'POST /plugins/install': PluginsInstallRequestRequest;
   'POST /plugins/install/:token': PluginsInstallDecisionRequest;
+  'PUT /plugins/:plugin_id': PluginPutRequestRequest;
   'POST /plugins/:plugin_id/actions/:action_id': PluginActionRequest;
   'POST /schedules': SchedulesRequestRequest;
   'PUT /schedules/:schedule_id': ScheduleRequestRequest;
@@ -4199,6 +4966,10 @@ export interface AgentdRequests {
   'POST /say': SayRequestRequest;
   'POST /say/look/preview': LookPreviewRequestRequest;
   'POST /say/look': LookRequestRequest;
+  'POST /components/install': ComponentsInstallRequestRequest;
+  'POST /components/remove': ComponentsRemoveRequestRequest;
+  'POST /play/blackjack/act': PlayBlackjackActRequestRequest;
+  'POST /play/blackjack/shop': PlayBlackjackShopRequestRequest;
   'POST /voice/test': VoiceTestRequest;
   'POST /turn/cancel': TurnCancelRequestRequest;
   'POST /user/coarse': UserCoarseRequestRequest;
@@ -4207,6 +4978,11 @@ export interface AgentdRequests {
   'POST /context/panel': ContextPanelRequestRequest;
   'POST /annotations/gone': AnnotationGoneRequestRequest;
   'POST /annotations/pressed': AnnotationPressedRequestRequest;
+  'POST /live/key': LiveKeyRequestRequest;
+  'POST /live/start': LiveStartRequestRequest;
+  'POST /live/input': LiveInputRequestRequest;
+  'POST /live/invalidate': LiveInvalidateRequestRequest;
+  'POST /live/frame': LiveFrameRequestRequest;
   'POST /context/timeline': ContextTimelineRequestRequest;
   'POST /sessions': SessionStartRequestRequest;
   'POST /context/text': ContextTextRequestRequest;
@@ -4217,7 +4993,17 @@ export interface AgentdRequests {
   'POST /blacklist': BlacklistRequestRequest;
   'POST /blacklist/mode': BlacklistModeRequest;
   'POST /reset': ResetRequestRequest;
+  'POST /behavior/receipts': BehaviorReceiptsRequestRequest;
+  'POST /behavior/unit_states': BehaviorUnitStatesRequestRequest;
+  'POST /behavior/motion_state': BehaviorMotionStateRequestRequest;
+  'POST /behavior/body_state': BehaviorBodyStateRequestRequest;
+  'POST /behavior/body_action': BehaviorBodyActionRequestRequest;
+  'POST /behavior/window_scene': BehaviorWindowSceneRequestRequest;
   'POST /behavior/user_play': BehaviorUserPlayRequest;
+  'POST /play/blackjack/receipts': PlayBlackjackReceiptsRequestRequest;
+  'POST /motions/generate': MotionsGenerateRequestRequest;
+  'POST /motions/try': MotionsTryRequestRequest;
+  'POST /motion/test': MotionTestRequestRequest;
   'POST /focus': FocusRequestRequest;
   'POST /interaction/tap': TapRequestRequest;
   'POST /interaction/gift': GiftRequestRequest;
@@ -4251,11 +5037,20 @@ export interface AgentdRequests {
   'POST /agent/jobs': AgentJobRequestRequest;
   'POST /agent/jobs/:job_id/cancel': AgentJobActionRequestRequest;
   'POST /agent/jobs/:job_id/resume': AgentJobActionRequestRequest;
+  'POST /mocap/capture': MocapCaptureRequestRequest;
+  'POST /mocap/live/frame': MocapLiveFrameRequestRequest;
+  'POST /mocap/live/stop': MocapLiveStopRequestRequest;
   'PUT /observation/paused': ObservationPausedRequestRequest;
   'PUT /observation/meeting': ObservationMeetingRequest;
   'PUT /observation/quiet': ObservationQuietRequestRequest;
   'PUT /proactive/settings': ProactiveSettingsRequestRequest;
+  'PUT /motion/settings': MotionSettingsRequestRequest;
+  'PUT /motions/library/:motion_id': MotionsLibraryItemRequestRequest;
+  'PUT /mocap/settings': MocapSettingsRequestRequest;
   'PUT /context/activity': ContextActivityRequestRequest;
+  'PUT /behavior/capabilities': BehaviorCapabilitiesRequestRequest;
+  'PUT /behavior/motion_prefs': BehaviorMotionPrefsRequestRequest;
+  'PUT /behavior/switches': BehaviorSwitchesRequest;
   'POST /settings/changed': SettingsChangedRequestRequest;
   'PUT /character/state/switch': CharacterStateSwitchRequest;
   'PUT /memory/paused': MemoryPausedRequest;

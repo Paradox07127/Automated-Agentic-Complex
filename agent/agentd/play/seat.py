@@ -17,11 +17,10 @@ REQUEST_ID = re.compile(r"^[0-9a-f]{16}$")
 
 
 def valid_receipt(body):
-    """{"request_id", "seq" of its feed event, "ok", "reason"?}"""
-    return isinstance(body, dict) and isinstance(body.get("request_id"), str) \
-        and REQUEST_ID.fullmatch(body["request_id"]) is not None and type(body.get("seq")) is int \
-        and body["seq"] >= 1 and isinstance(body.get("ok"), bool) \
-        and (body.get("reason") is None or isinstance(body["reason"], str) and len(body["reason"]) <= 200)
+    """{"request_id", "seq" of its feed event, "ok", "reason"?} as the route's schema has it: the id's form and the
+    bounds the schema cannot say."""
+    return REQUEST_ID.fullmatch(body["request_id"]) is not None and body["seq"] >= 1 \
+        and len(body.get("reason") or "") <= 200
 
 
 class Seat:

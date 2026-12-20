@@ -22,12 +22,8 @@ def route(h, method, path):
         server.component_index.refresh()
         h.json(200, body(server))
         return True
-    payload = h.body_or_none()
+    payload = h.body()
     if path == "/components/install":
-        if not isinstance(payload, dict) or set(payload) != {"id", "version"} \
-                or not all(isinstance(payload[key], str) for key in payload):
-            h.json(400, {"error": "invalid_payload"})
-            return True
         entry = server.component_index.entry(payload["id"], payload["version"])
         if entry is None:
             h.json(404, {"error": "unknown_component"})
@@ -38,9 +34,7 @@ def route(h, method, path):
         else:
             h.json(202, body(server))
         return True
-    if not isinstance(payload, dict) or set(payload) != {"id"} or not isinstance(payload["id"], str):
-        h.json(400, {"error": "invalid_payload"})
-    elif not server.component_store.remove(payload["id"]):
+    if not server.component_store.remove(payload["id"]):
         h.json(404, {"error": "not_installed"})
     else:
         h.json(200, body(server))

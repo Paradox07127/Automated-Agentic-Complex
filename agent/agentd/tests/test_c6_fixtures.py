@@ -158,7 +158,47 @@ BAD_BODIES = {
     "proactive-settings-request.json": ({"quiet_ranges": [[1320, "7:00"]]}, "quiet_ranges[0][1]"),
     "context-activity-request.json": ({"activity": "unknown", "minutes": 30}, "activity"),
     "settings-changed-request.json": ({"ui_language": "fr"}, "ui_language"),
+    "behavior-receipts-request.json": ({"behavior_id": "b", "phase": "done", "at_ms": 1, "turn_generation": 0}, "phase"),
+    "behavior-unit-states-request.json": ({"behavior_id": "b", "phase": "arrived", "at_ms": 1, "point": ["x", 0]},
+                                          "point[0]"),
+    "behavior-motion-state-request.json": ({"behavior_id": None, "origin": "robot", "phase": "started", "resting": False,
+                                            "busy": True, "clip": "wave"}, "origin"),
+    "behavior-body-state-request.json": ({"rev": 1, "at_ms": 1, "holder": None, "blocks": ["asleep"], "places": {}},
+                                         "blocks[0]"),
+    "behavior-body-action-request.json": ({"at_ms": 1, "kind": "fly", "phase": "started", "behavior_id": None,
+                                           "window_id": None, "reason": None, "from_x": None, "to_x": None}, "kind"),
+    "behavior-window-scene-request.json": ({"session": "s", "seq": 1.5, "scene": None}, "seq"),
+    "behavior-capabilities-request.json": ({"character_id": "birch", "capabilities": {"fly": None}}, "capabilities.fly"),
+    "behavior-motion-prefs-request.json": ({"character_id": "birch", "action_switches": {"touch_tap": "off"},
+                                            "motion_overrides": {"chains": {}, "pools": {}, "blend_in": {}}},
+                                           "action_switches.touch_tap"),
+    "behavior-switches.json": ({"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True, "fly": True},
+                               "fly"),
+    "components-install-request.json": ({"id": "engine.gsv", "version": 1}, "version"),
+    "components-remove-request.json": ({"id": 7}, "id"),
+    "live-key-request.json": ({"clear_key": False}, "clear_key"),
+    "live-start-request.json": ({"scope": "window", "fps": 24, "video": False}, "fps"),
+    "live-input-request.json": ({"session_id": "s", "mode": "chat", "phase": "text"}, "mode"),
+    "live-invalidate-request.json": ({"session_id": "s", "capture_id": "c", "seq": 1, "moving": False}, "moving"),
+    "live-frame-request.json": ({"gap": True}, "$"),
+    "mocap-settings-request.json": ({"engine": "fast"}, "engine"),
+    "mocap-live-stop-request.json": ({"stream_id": 3}, "stream_id"),
+    "mocap-capture-request.json": ({"video_path": "/v.mp4", "include_face": "yes"}, "include_face"),
+    "mocap-live-frame-request.json": ({"jpeg_b64": 1}, "jpeg_b64"),
+    "motion-settings-request.json": ({"backend": "kimodo"}, "backend"),
+    "motion-test-request.json": ({"token": 1}, "token"),
+    "motions-generate-request.json": ({"request_id": "mr-0123456789abcdef", "behavior_id": "b", "kind": "fly", "seconds": 3,
+                                       "geometry": {}}, "kind"),
+    "motions-try-request.json": ({"prompt": "wave", "loop": True}, "loop"),
+    "motions-library-item-request.json": ({"kept": "yes"}, "kept"),
+    "play-blackjack-act-request.json": ({"action": "fold"}, "action"),
+    "play-blackjack-shop-request.json": ({"action": "buy", "slot": "0"}, "slot"),
+    "play-blackjack-receipts-request.json": ({"request_id": "r", "seq": 1, "ok": "yes"}, "ok"),
+    "plugins-install-request.json": ({"path": 1}, "path"),
+    "plugin-put-request.json": ({"on": "no"}, "on"),
 }
+# GET routes whose bodies test_c6_schemas_ip1e checks on servers seeded for them.
+SEEDED_ELSEWHERE = {"/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health"}
 
 
 class C6SchemaTest(unittest.TestCase):
@@ -611,7 +651,7 @@ class C6SchemaTest(unittest.TestCase):
         self.assertEqual(request(self.server, "POST", "/user/coarse", unread)[0], 200)  # the helper read no input time
 
     def test_get_bodies_match_schemas(self):
-        backed = [r for r in REGISTRY if r.method == "GET" and r.response is not None]
+        backed = [r for r in REGISTRY if r.method == "GET" and r.response is not None and r.path not in SEEDED_ELSEWHERE]
         self.assertTrue(backed)
         self.seed_reads()
         for route in backed:

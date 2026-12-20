@@ -36,11 +36,7 @@ def _try(h, motion):
 
 
 def _test(h, motion):
-    body = h.body_or_none()
-    if not isinstance(body, dict) or set(body) - {"token"} or not isinstance(body.get("token", ""), str):
-        h.json(400, {"error": "invalid_payload"})
-        return
-    h.json(200, motion.test_service(body.get("token")))
+    h.json(200, motion.test_service(h.body().get("token")))
 
 
 def _library_item(h, motion, method, motion_id):
@@ -50,11 +46,7 @@ def _library_item(h, motion, method, motion_id):
         else:
             h.json(404, {"error": "unknown_motion"})
         return
-    body = h.body_or_none()
-    if not isinstance(body, dict) or set(body) != {"kept"} or not isinstance(body["kept"], bool):
-        h.json(400, {"error": "invalid_payload"})
-        return
-    row, problem = motion.keep(motion_id, body["kept"])
+    row, problem = motion.keep(motion_id, h.body()["kept"])
     if row is None:
         h.json(404 if problem == "unknown_motion" else 409, {"error": problem})
     else:

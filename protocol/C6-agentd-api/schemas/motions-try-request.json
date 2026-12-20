@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "prompt": {
+      "type": "string"
+    },
+    "seconds": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "prompt": "a person waves",
+      "seconds": 3
+    }
+  ]
+}

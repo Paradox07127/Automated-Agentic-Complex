@@ -221,7 +221,7 @@ class GenerateRouteTest(base.MotionCase):
         self.performer()
         self.assertEqual(self.request("POST", "/motions/generate", request(), token=base.EVENTS)[0], 401)
         self.assertEqual(self.request("POST", "/motions/generate", {**request(), "kind": "fly"}),
-                         (400, {"error": "invalid_motion_request"}))
+                         (400, {"error": "invalid_payload", "path": "kind"}))
         self.assertEqual(self.client.calls, [])
         self.assertEqual(self.motions(), [])
 

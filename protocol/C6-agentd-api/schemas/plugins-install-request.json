@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "examples": [
+    {
+      "path": "/Users/demo/Downloads/translate.acplugin"
+    }
+  ]
+}

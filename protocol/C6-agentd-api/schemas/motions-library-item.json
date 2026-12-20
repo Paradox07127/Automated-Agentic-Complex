@@ -1,0 +1,51 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "prompt": {
+      "type": "string"
+    },
+    "source": {
+      "enum": [
+        "try",
+        "chat",
+        "ambient"
+      ]
+    },
+    "length_s": {
+      "type": "number"
+    },
+    "created": {
+      "type": "number"
+    },
+    "plays": {
+      "type": "integer"
+    },
+    "kept": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "id",
+    "prompt",
+    "source",
+    "length_s",
+    "created",
+    "plays",
+    "kept"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "id": "gm-8498040df18e1a5d",
+      "prompt": "a person waves",
+      "source": "try",
+      "length_s": 3.0,
+      "created": 1797803754.169773,
+      "plays": 0,
+      "kept": true
+    }
+  ]
+}

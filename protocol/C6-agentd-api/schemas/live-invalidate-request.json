@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "properties": {
+    "session_id": {
+      "type": "string"
+    },
+    "capture_id": {
+      "type": "string"
+    },
+    "seq": {
+      "type": "integer"
+    },
+    "error": {
+      "enum": [
+        "permission_denied",
+        "capture_failed",
+        "blocked",
+        null
+      ]
+    },
+    "moving": {
+      "const": true
+    }
+  },
+  "required": [
+    "session_id",
+    "capture_id",
+    "seq"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "session_id": "b02882780445dcf3b6593e27",
+      "capture_id": "6f1d0c2a9b8e7d6c5b4a3f2e",
+      "seq": 3,
+      "error": "blocked"
+    }
+  ]
+}

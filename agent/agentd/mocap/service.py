@@ -14,7 +14,6 @@ from urllib.parse import urlencode, urlsplit
 import urllib.request
 
 from infra import service_ensure
-from mocap.settings import ENGINES
 
 KEPT = 8
 HEALTH_TIMEOUT = 3.0
@@ -215,24 +214,11 @@ def _is_finite_number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
 
 
-def check_options(body):
-    """Validate the engine and flags of a capture or live frame dict body; returns None if valid else an error string."""
-    if "engine" in body and body["engine"] not in ENGINES:
-        return "invalid_engine"
-    for flag in ("include_hands", "include_face", "anime_style"):
-        if flag in body and not isinstance(body[flag], bool):
-            return f"invalid_{flag}"
-    return None
-
-
 def check_capture_body(body):
-    """Validate POST /mocap/capture JSON payload; returns None if valid else an error string."""
-    if not isinstance(body, dict):
+    """What the POST /mocap/capture schema cannot say: a blank video_path or max_seconds out of range; None if valid
+    else an error string."""
+    if not body["video_path"].strip():
         return "invalid_mocap_request"
-    if not isinstance(body.get("video_path"), str) or not body["video_path"].strip():
-        return "invalid_mocap_request"
-    if (error := check_options(body)) is not None:
-        return error
     if "max_seconds" in body:
         s = body["max_seconds"]
         if not _is_finite_number(s) or not MIN_SECONDS <= float(s) <= MAX_SECONDS:

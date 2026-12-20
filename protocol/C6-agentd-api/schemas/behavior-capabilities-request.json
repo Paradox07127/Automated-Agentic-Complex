@@ -1,0 +1,165 @@
+{
+  "type": "object",
+  "properties": {
+    "character_id": {
+      "type": "string"
+    },
+    "capabilities": {
+      "type": "object",
+      "properties": {
+        "idle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "observe": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "short_walk": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hold_window_edge": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "climb_window_top": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attend_session": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "accompany": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "listen": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "think": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "face": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "perform": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dispatch_unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sit@window": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attend_session@user": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "auto_facing": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fullscreen_give_way": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sit/still": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sit/read": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sit/tea": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sit/ground": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sit/rest": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "perform/chain": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "character_id",
+    "capabilities"
+  ],
+  "examples": [
+    {
+      "character_id": "birch",
+      "capabilities": {
+        "sit": null,
+        "climb_window_top": "motion_missing"
+      }
+    }
+  ]
+}

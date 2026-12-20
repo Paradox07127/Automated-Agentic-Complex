@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "video_path": {
+      "type": "string"
+    },
+    "engine": {
+      "enum": [
+        "auto",
+        "instant",
+        "gemx_fah"
+      ]
+    },
+    "include_hands": {
+      "type": "boolean"
+    },
+    "include_face": {
+      "type": "boolean"
+    },
+    "anime_style": {
+      "type": "boolean"
+    },
+    "max_seconds": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "video_path"
+  ],
+  "examples": [
+    {
+      "video_path": "/Users/demo/Movies/dance.mp4",
+      "engine": "instant",
+      "max_seconds": 10
+    }
+  ]
+}

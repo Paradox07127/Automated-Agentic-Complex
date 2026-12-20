@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "properties": {
+    "backend": {
+      "enum": [
+        "game",
+        "generated"
+      ]
+    },
+    "token_set": {
+      "type": "boolean"
+    },
+    "ambient": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "backend",
+    "token_set",
+    "ambient"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "backend": "generated",
+      "token_set": true,
+      "ambient": true
+    },
+    {
+      "backend": "generated",
+      "token_set": true,
+      "ambient": false
+    }
+  ]
+}

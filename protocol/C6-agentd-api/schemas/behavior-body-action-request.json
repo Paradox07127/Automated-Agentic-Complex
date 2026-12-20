@@ -1,0 +1,83 @@
+{
+  "type": "object",
+  "properties": {
+    "at_ms": {
+      "type": "integer"
+    },
+    "kind": {
+      "enum": [
+        "seat",
+        "window_seat",
+        "climb",
+        "edge_hold",
+        "walk",
+        "walk_back",
+        "give_way",
+        "give_way_stand",
+        "peek",
+        "turn",
+        "auto_facing"
+      ]
+    },
+    "phase": {
+      "enum": [
+        "started",
+        "ended",
+        "refused"
+      ]
+    },
+    "behavior_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "window_id": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "from_x": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "to_x": {
+      "type": [
+        "number",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "at_ms",
+    "kind",
+    "phase",
+    "behavior_id",
+    "window_id",
+    "reason",
+    "from_x",
+    "to_x"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "at_ms": 1763700000010,
+      "kind": "walk",
+      "phase": "started",
+      "behavior_id": null,
+      "window_id": null,
+      "reason": null,
+      "from_x": 600,
+      "to_x": 420.5
+    }
+  ]
+}

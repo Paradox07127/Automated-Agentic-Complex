@@ -1,0 +1,95 @@
+{
+  "type": "object",
+  "properties": {
+    "character_id": {
+      "type": "string"
+    },
+    "action_switches": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "boolean"
+      }
+    },
+    "motion_overrides": {
+      "type": "object",
+      "properties": {
+        "chains": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        },
+        "pools": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "clip": {
+                  "type": "string"
+                },
+                "weight": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "clip",
+                "weight"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "blend_in": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "chains",
+        "pools",
+        "blend_in"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "character_id",
+    "action_switches",
+    "motion_overrides"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "character_id": "aster",
+      "action_switches": {
+        "touch_tap": false,
+        "react_wave": false,
+        "react_cheer": false
+      },
+      "motion_overrides": {
+        "chains": {
+          "shrug": false
+        },
+        "pools": {
+          "idle.t1": [
+            {
+              "clip": "stretch",
+              "weight": 2
+            },
+            {
+              "clip": "nod",
+              "weight": 1
+            }
+          ]
+        },
+        "blend_in": {
+          "wave": 1.5
+        }
+      }
+    }
+  ]
+}

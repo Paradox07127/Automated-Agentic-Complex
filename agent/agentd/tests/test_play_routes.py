@@ -111,14 +111,14 @@ class PlayRoutesTest(unittest.TestCase):
         _, started = start(self.server)
         for body, answer in (({"action": "finish"}, (409, {"error": "illegal_action"})),
                              ({"action": "pick", "choice": 0}, (409, {"error": "illegal_action"})),
-                             ({"action": "buy"}, (400, {"error": "invalid_payload"})),
-                             ({"action": "buy", "slot": "0"}, (400, {"error": "invalid_payload"})),
-                             ({"action": "refresh", "slot": 1}, (400, {"error": "invalid_payload"})),
-                             ({"action": "pick"}, (400, {"error": "invalid_payload"})),
-                             ({"action": "sell", "slot": 1}, (400, {"error": "invalid_payload"})),
-                             ({"action": []}, (400, {"error": "invalid_payload"})),
-                             ({"action": {}}, (400, {"error": "invalid_payload"})),
-                             (None, (400, {"error": "invalid_payload"}))):
+                             ({"action": "buy"}, (400, {"error": "invalid_payload", "path": "$"})),
+                             ({"action": "buy", "slot": "0"}, (400, {"error": "invalid_payload", "path": "slot"})),
+                             ({"action": "refresh", "slot": 1}, (400, {"error": "invalid_payload", "path": "action"})),
+                             ({"action": "pick"}, (400, {"error": "invalid_payload", "path": "action"})),
+                             ({"action": "sell", "slot": 1}, (400, {"error": "invalid_payload", "path": "action"})),
+                             ({"action": []}, (400, {"error": "invalid_payload", "path": "action"})),
+                             ({"action": {}}, (400, {"error": "invalid_payload", "path": "action"})),
+                             (None, (400, {"error": "invalid_body_size"}))):
             with self.subTest(body=body):
                 self.assertEqual(self.call("POST", "/play/blackjack/shop", body), answer)
                 self.assertEqual(self.call("GET", "/play/blackjack"), (200, started))

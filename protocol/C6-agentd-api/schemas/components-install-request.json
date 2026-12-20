@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "version"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "id": "engine.gsv",
+      "version": "1.0.0"
+    }
+  ]
+}

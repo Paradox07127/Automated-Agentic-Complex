@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "enum": [
+        "hit",
+        "stand",
+        "advance"
+      ]
+    }
+  },
+  "required": [
+    "action"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "action": "hit"
+    }
+  ]
+}

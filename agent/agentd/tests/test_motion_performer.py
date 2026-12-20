@@ -360,7 +360,7 @@ class SettingsRouteTest(MotionCase):
         self.assertNotIn("service-secret", json.dumps(self.request("GET", "/motion/settings")))
         # the URL is agentd's --motion-url
         self.assertEqual(self.request("PUT", "/motion/settings", {**SERVICE, "service_url": SERVICE_URL}),
-                         (400, {"error": "invalid_payload"}))
+                         (400, {"error": "invalid_payload", "path": "service_url"}))
         self.assertEqual(self.request("PUT", "/motion/settings", {**SERVICE, "backend": "kimodo"})[0], 400)
         self.assertEqual(self.request("PUT", "/motion/settings", {"token": "x"})[0], 400)
         self.assertEqual(self.request("PUT", "/motion/settings", SERVICE, token=EVENTS)[0], 401)

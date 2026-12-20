@@ -21,9 +21,6 @@ PHASES = ("prepared", "rejected", "running", "completed", "blocked", "cancelled"
 ENDED = ("rejected", "completed", "blocked", "cancelled", "expired")  # phases after which a behavior no longer runs
 PHASE_REASONS = {"rejected": ("stale", "busy", "unsupported", "switch_off", "target_gone"),
                  "blocked": ("target_gone", "no_room", "path_blocked", "no_unit", "other_screen", "occluded")}
-SWITCHES = ("stay_in_place", "sit_window_top", "hold_window_edge")  # PUT /behavior/switches
-# PUT /behavior/switches may add these; absent is false
-OPTIONAL_SWITCHES = ("bust_framing", "hold_free_walks", "reduce_motion", "window_push")
 TYPING_MAX = 0.3  # intensity cap while the user types
 # type -> target kinds it accepts; None in the tuple means no target
 TARGETS = {"idle": (None,), "observe": ("window", "point", None), "short_walk": ("window", "point", "edge", "step"),
@@ -551,14 +548,6 @@ def _snapshot(m):
         problems.append(f"consumed is a list of at most {CONSUMED_MAX} occurrence ids, "
                         f"each a string of 1-{OCCURRENCE_ID_MAX} bytes")
     return problems
-
-
-def check_switches(body):
-    """Problems with a PUT /behavior/switches body: every switch and any optional one, each a boolean, nothing else."""
-    if not isinstance(body, dict) or not set(SWITCHES) <= set(body) <= set(SWITCHES + OPTIONAL_SWITCHES) \
-            or any(not isinstance(v, bool) for v in body.values()):
-        return [f"switches are exactly {SWITCHES}, optionally {OPTIONAL_SWITCHES}, each true or false"]
-    return []
 
 
 CHECKS = {"snapshot": _snapshot, "behavior": _behavior, "behavior_cancel": _cancel, "clause_intent": _clause_intent,

@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "removed": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "removed"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "removed": "alice.screenshot-translate"
+    }
+  ]
+}

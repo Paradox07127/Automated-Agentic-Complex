@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "accepted": {
+      "type": "boolean"
+    },
+    "reason": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "accepted"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "accepted": false,
+      "reason": "busy"
+    }
+  ]
+}

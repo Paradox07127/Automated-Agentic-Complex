@@ -1,0 +1,163 @@
+{
+  "type": "object",
+  "properties": {
+    "seq": {
+      "type": "integer"
+    },
+    "mask": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "pose": {
+      "type": "object",
+      "properties": {
+        "peek": {
+          "type": "number"
+        },
+        "push": {
+          "type": "number"
+        },
+        "rim": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "peek",
+        "push"
+      ],
+      "additionalProperties": false
+    },
+    "drag_gesture": {
+      "type": "boolean"
+    },
+    "covered": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "window_id": {
+              "type": "integer"
+            },
+            "generation": {
+              "type": "integer"
+            },
+            "frame": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "w": {
+                  "type": "number"
+                },
+                "h": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "w",
+                "h"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "window_id",
+            "generation",
+            "frame"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "push": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "window_id": {
+              "type": "integer"
+            },
+            "generation": {
+              "type": "integer"
+            },
+            "direction": {
+              "type": "integer"
+            },
+            "hand_y": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "window_id",
+            "generation",
+            "direction",
+            "hand_y"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "recheck_s": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "why": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "seq",
+    "mask",
+    "pose",
+    "drag_gesture",
+    "covered",
+    "push",
+    "recheck_s",
+    "why"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "seq": 1,
+      "mask": [],
+      "pose": {
+        "peek": 0,
+        "push": 0
+      },
+      "drag_gesture": false,
+      "covered": null,
+      "push": null,
+      "recheck_s": null,
+      "why": "rest"
+    }
+  ]
+}

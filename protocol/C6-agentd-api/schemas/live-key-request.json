@@ -1,0 +1,36 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "api_key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "api_key"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "clear_key": {
+          "const": true
+        }
+      },
+      "required": [
+        "clear_key"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "examples": [
+    {
+      "api_key": "sk-proj-0123456789"
+    },
+    {
+      "clear_key": true
+    }
+  ]
+}

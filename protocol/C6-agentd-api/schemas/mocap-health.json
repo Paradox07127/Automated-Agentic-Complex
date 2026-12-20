@@ -1,0 +1,70 @@
+{
+  "type": "object",
+  "properties": {
+    "ok": {
+      "type": "boolean"
+    },
+    "configured": {
+      "type": "boolean"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "service_backend": {},
+    "available_backends": {},
+    "device": {},
+    "weights_ready": {
+      "type": "boolean"
+    },
+    "face_ready": {
+      "type": "boolean"
+    },
+    "hands_ready": {
+      "type": "boolean"
+    },
+    "busy": {
+      "type": "boolean"
+    },
+    "engine": {
+      "enum": [
+        "auto",
+        "instant",
+        "gemx_fah"
+      ]
+    },
+    "anime_style": {
+      "type": "boolean"
+    },
+    "include_hands": {
+      "type": "boolean"
+    },
+    "include_face": {
+      "type": "boolean"
+    },
+    "token_set": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "ok",
+    "configured",
+    "engine",
+    "anime_style",
+    "include_hands",
+    "include_face",
+    "token_set"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "ok": false,
+      "configured": false,
+      "reason": "no_service",
+      "engine": "instant",
+      "anime_style": true,
+      "include_hands": true,
+      "include_face": false,
+      "token_set": true
+    }
+  ]
+}

@@ -194,7 +194,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                                                for name in self.route.tokens):
                 code, error = 401, "unauthorized"
             else:
-                return self.route.request is None or self._check_body()
+                # A route of a plug-in that is off answers plugin_off in _dispatch whatever its body.
+                return self.route.request is None or _plugin_off(self.route) is not None or self._check_body()
         self.close_connection = True
         self.json(code, {"error": error})
         return False

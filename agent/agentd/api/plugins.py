@@ -27,8 +27,8 @@ class PluginsMixin:
         return self.json(200, table(self.server))
 
     def _plugins_install(self, body):
-        path = body.get("path") if isinstance(body, dict) else None
-        if not isinstance(path, str) or not os.path.isabs(path):
+        path = body["path"]
+        if not os.path.isabs(path):
             return self.json(400, {"error": "invalid_payload"})
         if not os.path.exists(path):
             return self.json(404, {"error": "not_found"})
@@ -50,9 +50,8 @@ class PluginsMixin:
         store = self.server.user_plugins
         if store.installed(plugin_id) is None:
             return self.json(404, {"error": "unknown_plugin"})
-        body = self.body_or_none()
-        if not isinstance(body, dict) or not body or not set(body) <= {"on", "settings"} \
-                or not isinstance(body.get("on", False), bool) or not isinstance(body.get("settings", {}), dict):
+        body = self.body()
+        if not body:  # the schema names both keys optional; one of them must come
             return self.json(400, {"error": "invalid_payload"})
         try:
             return self.json(200, store.set(plugin_id, on=body.get("on"), settings=body.get("settings")))

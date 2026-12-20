@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "engine": {
+      "enum": [
+        "auto",
+        "instant",
+        "gemx_fah"
+      ]
+    },
+    "anime_style": {
+      "type": "boolean"
+    },
+    "include_hands": {
+      "type": "boolean"
+    },
+    "include_face": {
+      "type": "boolean"
+    },
+    "token": {
+      "type": "string"
+    }
+  },
+  "examples": [
+    {
+      "engine": "instant",
+      "include_face": false,
+      "token": "service-secret"
+    }
+  ]
+}

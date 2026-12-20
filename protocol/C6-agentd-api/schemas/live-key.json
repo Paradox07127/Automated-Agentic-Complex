@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "has_key": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "has_key"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "has_key": false
+    }
+  ]
+}

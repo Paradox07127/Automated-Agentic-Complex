@@ -1,0 +1,81 @@
+{
+  "type": "object",
+  "properties": {
+    "motions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "try",
+              "chat",
+              "ambient"
+            ]
+          },
+          "length_s": {
+            "type": "number"
+          },
+          "created": {
+            "type": "number"
+          },
+          "plays": {
+            "type": "integer"
+          },
+          "kept": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "prompt",
+          "source",
+          "length_s",
+          "created",
+          "plays",
+          "kept"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "recent_limit": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "motions",
+    "recent_limit"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "motions": [
+        {
+          "id": "gm-e9ae20ee3b627a0b",
+          "prompt": "a person bows",
+          "source": "chat",
+          "length_s": 2.5,
+          "created": 1797803754.171277,
+          "plays": 0,
+          "kept": false
+        },
+        {
+          "id": "gm-8498040df18e1a5d",
+          "prompt": "a person waves",
+          "source": "try",
+          "length_s": 3.0,
+          "created": 1797803754.169773,
+          "plays": 0,
+          "kept": false
+        }
+      ],
+      "recent_limit": 10
+    }
+  ]
+}

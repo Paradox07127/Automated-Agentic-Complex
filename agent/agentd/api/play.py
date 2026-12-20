@@ -10,7 +10,7 @@ import threading
 
 from brain.persona import cue
 from play import relics, shop
-from play.blackjack import ADVANCE, BUY, FINISH, HIT, LOCK, PICK, REFRESH, STAND, IllegalAction
+from play.blackjack import IllegalAction
 from play.director import ACTIONS, Director
 from play.seat import Seat, valid_receipt
 from play.table import NoGame
@@ -33,16 +33,13 @@ def route(h, method, path):
     elif path == "/play/blackjack/leave":
         h.json(200, leave_table(h.server, "leave"))
     elif path == "/play/blackjack/receipts":
-        payload = h.body_or_none()
+        payload = h.body()
         if not valid_receipt(payload):
             h.json(400, {"error": "invalid_receipt"})
         else:
             h.json(200, {"applied": seat(h.server).receipt(payload)})
     elif path == "/play/blackjack/shop":
-        payload = h.body_or_none()
-        if not _shop_step(payload):
-            h.json(400, {"error": "invalid_payload"})
-            return True
+        payload = h.body()
         try:
             body, rev = table.shop(payload["action"], payload.get("slot"), payload.get("choice"))
             h.json(200, body)
@@ -52,12 +49,8 @@ def route(h, method, path):
         except IllegalAction:
             h.json(409, {"error": "illegal_action"})
     else:
-        payload = h.body_or_none()
-        if not isinstance(payload, dict) or set(payload) != {"action"} or payload["action"] not in (HIT, STAND, ADVANCE):
-            h.json(400, {"error": "invalid_payload"})
-            return True
         try:
-            body, rev = table.act(payload["action"])
+            body, rev = table.act(h.body()["action"])
             h.json(200, body)
             _stepped(h.server, body, "act", rev)
         except NoGame:
@@ -65,15 +58,6 @@ def route(h, method, path):
         except IllegalAction:
             h.json(409, {"error": "illegal_action"})
     return True
-
-
-def _shop_step(payload):
-    """{"action": buy|lock, "slot": n}, {"action": refresh|finish} or {"action": pick, "choice": any}."""
-    if not isinstance(payload, dict) or not isinstance(payload.get("action"), str):
-        return False
-    keys = {BUY: {"action", "slot"}, LOCK: {"action", "slot"}, REFRESH: {"action"}, FINISH: {"action"},
-            PICK: {"action", "choice"}}.get(payload.get("action"))
-    return keys is not None and set(payload) == keys and ("slot" not in keys or type(payload["slot"]) is int)
 
 
 def director(server, timer=threading.Timer):

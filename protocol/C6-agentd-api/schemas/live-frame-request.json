@@ -1,0 +1,251 @@
+{
+  "type": "object",
+  "properties": {
+    "session_id": {
+      "type": "string"
+    },
+    "capture_id": {
+      "type": "string"
+    },
+    "pid": {
+      "type": "integer"
+    },
+    "seq": {
+      "type": "integer"
+    },
+    "jpeg_base64": {
+      "type": "string"
+    },
+    "width": {
+      "type": "integer"
+    },
+    "height": {
+      "type": "integer"
+    },
+    "window_id": {
+      "type": "integer"
+    },
+    "window": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "additionalProperties": false
+    },
+    "captured_at": {
+      "type": "number"
+    },
+    "change_ratio": {
+      "type": "number"
+    },
+    "moved_from": {
+      "type": "integer"
+    },
+    "regions": {
+      "type": "object",
+      "properties": {
+        "base_seq": {
+          "type": "integer"
+        },
+        "changed": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "base_seq",
+        "changed"
+      ],
+      "additionalProperties": false
+    },
+    "gap": {
+      "const": true
+    },
+    "capture_ms": {
+      "type": "number"
+    },
+    "screens": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "focus": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "width": {
+              "type": "number"
+            },
+            "height": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "width",
+            "height"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "views": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "left": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "pid": {
+              "type": "integer"
+            },
+            "window_id": {
+              "type": "integer"
+            },
+            "bounds": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "width",
+                "height"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "pid",
+            "window_id",
+            "bounds"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "session_id",
+    "capture_id",
+    "pid",
+    "seq",
+    "jpeg_base64",
+    "width",
+    "height",
+    "window_id",
+    "window",
+    "captured_at",
+    "change_ratio"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "session_id": "b02882780445dcf3b6593e27",
+      "capture_id": "6f1d0c2a9b8e7d6c5b4a3f2e",
+      "pid": 22,
+      "seq": 1,
+      "jpeg_base64": "/9j/wAARCAGQAoADAAAAAAAAAAAA/9k=",
+      "width": 640,
+      "height": 400,
+      "window_id": 7,
+      "window": {
+        "x": 0,
+        "y": 25,
+        "width": 1280,
+        "height": 800
+      },
+      "captured_at": 1765800000.5,
+      "change_ratio": 0.4
+    }
+  ]
+}

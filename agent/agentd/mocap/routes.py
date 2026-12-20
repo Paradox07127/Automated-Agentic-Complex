@@ -3,12 +3,12 @@ POST /mocap/live/frame, POST /mocap/live/stop, and GET /mocap/clips/<id>/(meta|k
 import base64
 import binascii
 
-from mocap.service import MAX_LIVE_IMAGE_BYTES, ServiceError, check_capture_body, check_options
+from mocap.service import MAX_LIVE_IMAGE_BYTES, ServiceError, check_capture_body
 from route_registry import MOCAP_CLIP_PATH
 
 
 def _capture(h, svc):
-    body = h.body_or_none()
+    body = h.body()
     err = check_capture_body(body)
     if err is not None:
         h.json(400, {"error": err})
@@ -35,14 +35,9 @@ def _capture(h, svc):
 
 
 def _live_frame(h, svc):
-    body = h.body_or_none()
-    if not isinstance(body, dict) or not isinstance(body.get("jpeg_b64"), str) or not body["jpeg_b64"].strip() \
-            or not isinstance(body.get("stream_id", "default"), str):
+    body = h.body()
+    if not body["jpeg_b64"].strip():
         h.json(400, {"error": "invalid_mocap_request"})
-        return
-    err = check_options(body)
-    if err is not None:
-        h.json(400, {"error": err})
         return
     try:
         jpeg_bytes = base64.b64decode(body["jpeg_b64"], validate=True)
@@ -75,9 +70,7 @@ def _live_frame(h, svc):
 
 
 def _live_stop(h, svc):
-    body = h.body_or_none()
-    stream_id = body["stream_id"][:64] if isinstance(body, dict) and isinstance(body.get("stream_id"), str) else "default"
-    h.json(200, svc.stop_live(stream_id=stream_id))
+    h.json(200, svc.stop_live(stream_id=h.body().get("stream_id", "default")[:64]))
 
 
 def route(h, method, path):

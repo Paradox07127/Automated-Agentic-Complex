@@ -10,68 +10,38 @@ def _id64(value):
 
 
 def _motion_state_ok(body):
-    """A C3 motion_state without v and type."""
-    return isinstance(body, dict) and set(body) == c1.MOTION_STATE_KEYS | {"clip"} and body["origin"] in c1.ORIGINS \
-        and (_id64(body["behavior_id"]) and body["origin"] != "user"
-             or body["behavior_id"] is None and body["origin"] != "agent") \
+    """What the C3 motion_state schema cannot say: an agent clip names its behavior and a user clip none, a user's
+    phases, and ids of 1-64 bytes."""
+    return (_id64(body["behavior_id"]) and body["origin"] != "user"
+            or body["behavior_id"] is None and body["origin"] != "agent") \
         and body["phase"] in (c1.USER_PHASES if body["origin"] == "user" else c1.MOTION_STATE_PHASES) \
-        and isinstance(body["resting"], bool) \
-        and isinstance(body["busy"], bool) and _id64(body["clip"])
-
-
-def _int(value):
-    return isinstance(value, int) and not isinstance(value, bool)
+        and _id64(body["clip"])
 
 
 def _word_or_none(value):
     return value is None or isinstance(value, str) and value != ""
 
 
-def _place_ok(place, flags, sided):
-    """One of a body_state's window_tops (flags sit and climb) or edges (flag reach, sided)."""
-    keys = {"window_id", "generation", "why", *flags} | ({"side"} if sided else set())
-    return isinstance(place, dict) and set(place) == keys \
-        and _int(place["window_id"]) and _int(place["generation"]) and _word_or_none(place["why"]) \
-        and all(isinstance(place[k], bool) for k in flags) and (not sided or place["side"] in ("left", "right"))
-
-
 def _body_state_ok(body):
-    """A C3 body_state without v and type; facing_yaw only from a renderer that reports her facing."""
-    if not (isinstance(body, dict) and set(body) - {"facing_yaw"} == {"rev", "at_ms", "holder", "blocks", "places"}
-            and ("facing_yaw" not in body or finite_number(body["facing_yaw"]))
-            and _int(body["rev"]) and body["rev"] >= 0 and _int(body["at_ms"]) and body["at_ms"] >= 0
-            and (body["holder"] is None or body["holder"] in c1.BODY_HOLDERS)
-            and isinstance(body["blocks"], list) and all(b in c1.BODY_BLOCKS for b in body["blocks"])):
-        return False
+    """What the C3 body_state schema cannot say: rev and at_ms not negative, finite numbers (facing_yaw only from a
+    renderer that reports her facing) and a why that is not empty."""
     places = body["places"]
-    walk = isinstance(places, dict) and places.get("walk")
-    return isinstance(places, dict) and set(places) == {"floor_seat", "window_tops", "edges", "walk"} \
-        and isinstance(places["floor_seat"], bool) \
-        and isinstance(places["window_tops"], list) and all(_place_ok(p, ("sit", "climb"), False) for p in places["window_tops"]) \
-        and isinstance(places["edges"], list) and all(_place_ok(p, ("reach",), True) for p in places["edges"]) \
-        and isinstance(walk, dict) and set(walk) == {"left_pt", "right_pt", "free_left", "free_right"} \
-        and all(map(finite_number, walk.values()))
+    return body["rev"] >= 0 and body["at_ms"] >= 0 and ("facing_yaw" not in body or finite_number(body["facing_yaw"])) \
+        and all(_word_or_none(p["why"]) for p in places["window_tops"] + places["edges"]) \
+        and all(map(finite_number, places["walk"].values()))
 
 
 def _body_action_ok(body):
-    """A C3 body_action without v and type."""
-    return isinstance(body, dict) \
-        and set(body) == {"at_ms", "kind", "phase", "behavior_id", "window_id", "reason", "from_x", "to_x"} \
-        and _int(body["at_ms"]) and body["at_ms"] >= 0 and body["kind"] in c1.BODY_ACTION_KINDS \
-        and body["phase"] in c1.BODY_ACTION_PHASES \
-        and (body["behavior_id"] is None or _id64(body["behavior_id"])) \
-        and (body["window_id"] is None or _int(body["window_id"])) and _word_or_none(body["reason"]) \
-        and all(body[k] is None or finite_number(body[k]) for k in ("from_x", "to_x"))
-
-
-UNIT_PHASES = ("arrived", "acted")  # C3 unit_state's phase
+    """What the C3 body_action schema cannot say: at_ms not negative, an id of 1-64 bytes, a reason that is not empty
+    and finite numbers."""
+    return body["at_ms"] >= 0 and (body["behavior_id"] is None or _id64(body["behavior_id"])) \
+        and _word_or_none(body["reason"]) and all(body[k] is None or finite_number(body[k]) for k in ("from_x", "to_x"))
 
 
 def _unit_state_ok(body):
-    """A C3 unit_state without v and type."""
-    return isinstance(body, dict) and set(body) == {"behavior_id", "phase", "at_ms", "point"} \
-        and _id64(body["behavior_id"]) and body["phase"] in UNIT_PHASES and _int(body["at_ms"]) and body["at_ms"] >= 0 \
-        and isinstance(body["point"], list) and len(body["point"]) == 2 and all(finite_number(v, MAX_COORDINATE) for v in body["point"])
+    """What the C3 unit_state schema cannot say: an id of 1-64 bytes, at_ms not negative and one point in bounds."""
+    return _id64(body["behavior_id"]) and body["at_ms"] >= 0 and len(body["point"]) == 2 \
+        and all(finite_number(v, MAX_COORDINATE) for v in body["point"])
 
 
 def _key(value):
@@ -301,9 +271,7 @@ class CharacterMixin:
         """POST /behavior/window_scene {session, seq, scene}: the Companion's observation of the windows around her,
         answered with what she does among them (observation/window_scene.py). seq increases within one session, the
         Companion process that sends it."""
-        if not isinstance(body, dict) or set(body) != {"session", "seq", "scene"} or type(body["seq"]) is not int \
-                or not 0 <= body["seq"] < 2**53 or not isinstance(body["session"], str) \
-                or not 0 < len(body["session"]) <= 64 or not _scene_ok(body["scene"]):
+        if not 0 <= body["seq"] < 2**53 or not 0 < len(body["session"]) <= 64 or not _scene_ok(body["scene"]):
             return self.json(400, {"error": "invalid_scene"})
         reply = self.server.spatial.window_scene.post(body["seq"], body["scene"], body["session"])
         if reply is None:

@@ -1,0 +1,128 @@
+{
+  "type": "object",
+  "properties": {
+    "session_id": {
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "auto",
+        "ask",
+        "guide",
+        "act"
+      ]
+    },
+    "phase": {
+      "type": "string"
+    },
+    "token": {
+      "type": "string"
+    },
+    "seq": {
+      "type": "integer"
+    },
+    "bars": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "lines": {},
+    "text": {},
+    "input": {},
+    "draft_id": {
+      "type": "string"
+    },
+    "unbound": {
+      "const": true
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "pid": {
+          "type": "integer"
+        },
+        "window_id": {
+          "type": "integer"
+        },
+        "bounds": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "width": {
+              "type": "number"
+            },
+            "height": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "width",
+            "height"
+          ],
+          "additionalProperties": false
+        },
+        "focus_id": {
+          "type": "string"
+        },
+        "caret_offset": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pid",
+        "window_id",
+        "bounds"
+      ],
+      "additionalProperties": false
+    },
+    "request_id": {
+      "type": "string"
+    },
+    "pcm": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id",
+    "mode",
+    "phase"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "session_id": "b02882780445dcf3b6593e27",
+      "phase": "text",
+      "mode": "auto",
+      "text": "帮我看这个页面"
+    }
+  ]
+}

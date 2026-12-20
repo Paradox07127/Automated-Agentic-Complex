@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "type": "string"
+    },
+    "seq": {
+      "type": "integer"
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "request_id",
+    "seq",
+    "ok"
+  ],
+  "examples": [
+    {
+      "request_id": "room-0123456789abcdef",
+      "seq": 4,
+      "ok": true
+    }
+  ]
+}

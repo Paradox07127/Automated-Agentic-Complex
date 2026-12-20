@@ -2,7 +2,6 @@
 from datetime import date
 from urllib.parse import parse_qs, urlparse
 
-import c1
 from api.views import _query_date
 from personal.brief_day import RANGE_DAYS, brief_day, brief_range
 
@@ -111,13 +110,9 @@ class SettingsMixin:
                 "tokens": result.get("usage"), "cost_usd": result.get("cost_usd")}
 
     def _capabilities_put(self):
-        body = self.body_or_none()
-        known = set(c1.TYPES) | {"sit@window", "attend_session@user", "auto_facing", "fullscreen_give_way"} \
-            | {f"sit/{v}" for v in c1.VARIANTS} | {"perform/chain"}
-        caps = body.get("capabilities") if isinstance(body, dict) else None
-        character = body.get("character_id") if isinstance(body, dict) else None
-        if not isinstance(character, str) or not character or not isinstance(caps, dict) or not set(caps) <= known \
-                or any(v is not None and (not isinstance(v, str) or not v or len(v.encode()) > 512) for v in caps.values()):
+        body = self.body()
+        character, caps = body["character_id"], body["capabilities"]
+        if not character or any(v is not None and (not v or len(v.encode()) > 512) for v in caps.values()):
             return self.json(400, {"error": "invalid_capabilities"})
         with self.server._switch_lock:  # a commit clears the capabilities under it
             if character != self.server.character:
@@ -127,11 +122,8 @@ class SettingsMixin:
 
     def _switches_put(self):
         """PUT /behavior/switches:the whole switch object each time; kept in memory only."""
-        body = self.body_or_none()
-        if c1.check_switches(body):
-            return self.json(400, {"error": "invalid_switches"})
         with self.server._switch_lock:  # a switch prepares and installs her reactions for one framing
-            switches = self.server.spatial.set_switches(body)
+            switches = self.server.spatial.set_switches(self.body())
         self.json(200, switches)
 
     def _settings_changed_post(self, body):

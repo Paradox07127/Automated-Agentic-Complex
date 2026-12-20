@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "backend": {
+      "enum": [
+        "game",
+        "generated"
+      ]
+    },
+    "token": {
+      "type": "string"
+    },
+    "ambient": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "backend"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "backend": "generated",
+      "token": "service-secret",
+      "ambient": false
+    }
+  ]
+}

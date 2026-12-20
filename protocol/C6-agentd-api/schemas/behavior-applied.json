@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "applied": {
+      "type": "boolean"
+    },
+    "why": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "applied",
+    "why"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "applied": false,
+      "why": "unknown_behavior"
+    }
+  ]
+}

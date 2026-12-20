@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "properties": {
+    "stay_in_place": {
+      "type": "boolean"
+    },
+    "sit_window_top": {
+      "type": "boolean"
+    },
+    "hold_window_edge": {
+      "type": "boolean"
+    },
+    "bust_framing": {
+      "type": "boolean"
+    },
+    "hold_free_walks": {
+      "type": "boolean"
+    },
+    "reduce_motion": {
+      "type": "boolean"
+    },
+    "window_push": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "stay_in_place",
+    "sit_window_top",
+    "hold_window_edge"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "stay_in_place": false,
+      "sit_window_top": true,
+      "hold_window_edge": true,
+      "reduce_motion": false
+    }
+  ]
+}

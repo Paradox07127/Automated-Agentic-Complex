@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "properties": {
+    "stream_id": {
+      "type": "string"
+    }
+  },
+  "examples": [
+    {
+      "stream_id": "cam"
+    }
+  ]
+}

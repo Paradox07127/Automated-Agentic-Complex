@@ -79,15 +79,17 @@ class BodyStateServerTest(ServerCase):
                       dict(STATE, facing_yaw="90"), dict(STATE, facing_yaw=True), dict(STATE, facing_yaw=None)]
         for body in bad_states:
             with self.subTest(body=body):
-                self.assertEqual(self.request("POST", "/behavior/body_state", body),
-                                 (400, {"error": "invalid_body_state"}))
+                status, reply = self.request("POST", "/behavior/body_state", body)
+                # the route's schema refuses a wrong shape, the route the bounds it cannot say
+                self.assertEqual((status, reply["error"] in ("invalid_payload", "invalid_body_state")), (400, True), reply)
         bad_actions = [{}, dict(ACTION, kind="fly"), dict(ACTION, phase="running"), dict(ACTION, behavior_id=""),
                        dict(ACTION, window_id="7"), dict(ACTION, from_x="1"), dict(ACTION, extra=1),
                        {k: v for k, v in ACTION.items() if k != "to_x"}]
         for body in bad_actions:
             with self.subTest(body=body):
-                self.assertEqual(self.request("POST", "/behavior/body_action", body),
-                                 (400, {"error": "invalid_body_action"}))
+                status, reply = self.request("POST", "/behavior/body_action", body)
+                # the route's schema refuses a wrong shape, the route the bounds it cannot say
+                self.assertEqual((status, reply["error"] in ("invalid_payload", "invalid_body_action")), (400, True), reply)
         for token in (None, HOOK, EVENTS):
             self.assertEqual(self.request("POST", "/behavior/body_state", STATE, token=token)[0], 401)
             self.assertEqual(self.request("POST", "/behavior/body_action", ACTION, token=token)[0], 401)

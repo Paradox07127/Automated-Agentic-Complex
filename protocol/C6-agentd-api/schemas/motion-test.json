@@ -1,0 +1,44 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "total_ms": {
+          "type": "integer"
+        },
+        "model": {},
+        "device": {}
+      },
+      "required": [
+        "ok",
+        "total_ms"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ok",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "examples": [
+    {
+      "ok": false,
+      "reason": "no_service"
+    }
+  ]
+}

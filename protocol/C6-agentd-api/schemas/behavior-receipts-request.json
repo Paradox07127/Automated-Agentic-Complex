@@ -1,0 +1,49 @@
+{
+  "type": "object",
+  "properties": {
+    "behavior_id": {
+      "type": "string"
+    },
+    "phase": {
+      "enum": [
+        "prepared",
+        "rejected",
+        "running",
+        "completed",
+        "blocked",
+        "cancelled",
+        "expired"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "detail": {
+      "type": "string"
+    },
+    "at_ms": {
+      "type": "integer"
+    },
+    "turn_generation": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "behavior_id",
+    "phase",
+    "at_ms",
+    "turn_generation"
+  ],
+  "examples": [
+    {
+      "behavior_id": "b-sit-1",
+      "phase": "running",
+      "reason": null,
+      "at_ms": 1763700000000,
+      "turn_generation": 3
+    }
+  ]
+}

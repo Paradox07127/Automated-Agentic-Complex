@@ -1,0 +1,131 @@
+{
+  "type": "object",
+  "properties": {
+    "character_id": {
+      "type": "string"
+    },
+    "action_switches": {
+      "type": "object",
+      "properties": {
+        "switches": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        },
+        "adjusted": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "switches",
+        "adjusted"
+      ],
+      "additionalProperties": false
+    },
+    "motion_overrides": {
+      "type": "object",
+      "properties": {
+        "applied": {
+          "type": "object",
+          "properties": {
+            "chains": {
+              "type": "integer"
+            },
+            "pools": {
+              "type": "integer"
+            },
+            "blend_in": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "chains",
+            "pools",
+            "blend_in"
+          ],
+          "additionalProperties": false
+        },
+        "adjusted": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "chain",
+                  "pool",
+                  "blend_in"
+                ]
+              },
+              "key": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "key",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "applied",
+        "adjusted"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "character_id",
+    "action_switches",
+    "motion_overrides"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "character_id": "birch",
+      "action_switches": {
+        "switches": {
+          "touch_tap": false,
+          "react_wave": true
+        },
+        "adjusted": [
+          {
+            "id": "react_wave",
+            "reason": "last_in_section"
+          }
+        ]
+      },
+      "motion_overrides": {
+        "applied": {
+          "chains": 1,
+          "pools": 1,
+          "blend_in": 1
+        },
+        "adjusted": []
+      }
+    }
+  ]
+}

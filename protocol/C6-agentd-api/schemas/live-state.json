@@ -1,0 +1,135 @@
+{
+  "type": "object",
+  "properties": {
+    "on": {
+      "type": "boolean"
+    },
+    "wanted": {
+      "type": "boolean"
+    },
+    "reason": {
+      "enum": [
+        "no_session",
+        "paused",
+        null
+      ]
+    },
+    "ended": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "frame_side": {
+      "type": "integer"
+    },
+    "receiving": {
+      "type": "boolean"
+    },
+    "phase": {
+      "type": "string"
+    },
+    "pending": {
+      "type": "integer"
+    },
+    "scope": {
+      "enum": [
+        "display",
+        "desktop",
+        "window"
+      ]
+    },
+    "fps": {
+      "type": "integer"
+    },
+    "video": {
+      "type": "boolean"
+    },
+    "session_id": {
+      "type": "string"
+    },
+    "dormant": {
+      "const": true
+    },
+    "capture_id": {
+      "type": "string"
+    },
+    "capture_source": {
+      "type": "string"
+    },
+    "capture_error": {
+      "type": "string"
+    },
+    "watch_input": {
+      "const": true
+    },
+    "page_text": {
+      "const": true
+    },
+    "panel_pending": {
+      "const": true
+    },
+    "panel_answer": {
+      "const": true
+    },
+    "usage": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "on",
+    "wanted",
+    "reason",
+    "ended",
+    "frame_side",
+    "receiving",
+    "phase",
+    "pending"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "on": false,
+      "wanted": false,
+      "reason": "no_session",
+      "ended": "stopped",
+      "frame_side": 1280,
+      "receiving": false,
+      "phase": "stopped",
+      "pending": 0,
+      "usage": {
+        "model": "scripted",
+        "launches": 0,
+        "frames_received": 1,
+        "images_sent": 0,
+        "image_pixels": 0,
+        "audio_samples": 0,
+        "requests": 0,
+        "responses": 0,
+        "missing_usage": 0,
+        "input_tokens": 0,
+        "image_tokens": 0,
+        "audio_tokens": 0,
+        "output_tokens": 0,
+        "cached_tokens": 0,
+        "transcriptions": 0,
+        "transcription_tokens": 0,
+        "transcription_seconds": 0
+      }
+    },
+    {
+      "on": true,
+      "wanted": true,
+      "reason": null,
+      "ended": null,
+      "receiving": false,
+      "phase": "waiting",
+      "pending": 0,
+      "frame_side": 1280,
+      "scope": "window",
+      "fps": 30,
+      "video": false,
+      "session_id": "b02882780445dcf3b6593e27"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "type": "string"
+    },
+    "behavior_id": {
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "turn",
+        "walk",
+        "window_loop",
+        "sit_enter",
+        "sit_loop",
+        "sit_exit",
+        "lean"
+      ]
+    },
+    "seconds": {
+      "type": "number"
+    },
+    "geometry": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "request_id",
+    "behavior_id",
+    "kind",
+    "seconds",
+    "geometry"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "request_id": "mr-0123456789abcdef",
+      "behavior_id": "b-walk-1",
+      "kind": "walk",
+      "seconds": 3.0,
+      "geometry": {
+        "to": [
+          -1.2,
+          0.0
+        ],
+        "end_yaw": 0
+      }
+    }
+  ]
+}

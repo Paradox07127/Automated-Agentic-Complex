@@ -1,0 +1,65 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "enum": [
+            "buy",
+            "lock"
+          ]
+        },
+        "slot": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action",
+        "slot"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "enum": [
+            "refresh",
+            "finish"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
+          "const": "pick"
+        },
+        "choice": {}
+      },
+      "required": [
+        "action",
+        "choice"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "examples": [
+    {
+      "action": "buy",
+      "slot": 0
+    },
+    {
+      "action": "finish"
+    },
+    {
+      "action": "pick",
+      "choice": null
+    }
+  ]
+}

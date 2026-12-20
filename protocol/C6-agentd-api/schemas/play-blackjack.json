@@ -1,0 +1,1220 @@
+{
+  "type": "object",
+  "properties": {
+    "game": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "round": {
+              "type": "integer"
+            },
+            "turn": {
+              "type": "integer"
+            },
+            "phase": {
+              "type": "string"
+            },
+            "dealer": {
+              "type": "string"
+            },
+            "to_move": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "legal_actions": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "hit",
+                  "stand",
+                  "advance"
+                ]
+              }
+            },
+            "choice_s": {
+              "type": "number"
+            },
+            "turn_limit": {
+              "type": "integer"
+            },
+            "shop_s": {
+              "type": "number"
+            },
+            "settle_count_s": {
+              "type": "number"
+            },
+            "max_hp": {
+              "type": "integer"
+            },
+            "hp_at_stake": {
+              "type": "integer"
+            },
+            "sides": {
+              "type": "object",
+              "properties": {
+                "user": {
+                  "type": "object",
+                  "properties": {
+                    "hand": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rank": {
+                            "type": "integer"
+                          },
+                          "suit": {
+                            "type": "string"
+                          },
+                          "face_up": {
+                            "type": "boolean"
+                          },
+                          "enh": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "temp": {
+                            "type": "boolean"
+                          },
+                          "uid": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "rank",
+                          "suit",
+                          "face_up",
+                          "enh",
+                          "temp",
+                          "uid"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "points": {
+                      "type": "integer"
+                    },
+                    "score_cap": {
+                      "type": "integer"
+                    },
+                    "base_cap": {
+                      "type": "integer"
+                    },
+                    "extra_points": {
+                      "type": "integer"
+                    },
+                    "base_extra": {
+                      "type": "integer"
+                    },
+                    "busted": {
+                      "type": "boolean"
+                    },
+                    "stood": {
+                      "type": "boolean"
+                    },
+                    "timed_out": {
+                      "type": "boolean"
+                    },
+                    "hp": {
+                      "type": "integer"
+                    },
+                    "hp_lost": {
+                      "type": "integer"
+                    },
+                    "deck_count": {
+                      "type": "integer"
+                    },
+                    "deck_backs": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "deck_uids": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      }
+                    },
+                    "discards": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rank": {
+                            "type": "integer"
+                          },
+                          "suit": {
+                            "type": "string"
+                          },
+                          "face_up": {
+                            "type": "boolean"
+                          },
+                          "enh": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "temp": {
+                            "type": "boolean"
+                          },
+                          "uid": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "rank",
+                          "suit",
+                          "face_up",
+                          "enh",
+                          "temp",
+                          "uid"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "deck": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rank": {
+                            "type": "integer"
+                          },
+                          "suit": {
+                            "type": "string"
+                          },
+                          "face_up": {
+                            "type": "boolean"
+                          },
+                          "enh": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "temp": {
+                            "type": "boolean"
+                          },
+                          "uid": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "rank",
+                          "suit",
+                          "face_up",
+                          "enh",
+                          "temp",
+                          "uid"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "bust_pct": {
+                      "type": "integer"
+                    },
+                    "pick_tip": {
+                      "enum": [
+                        "no_cards",
+                        "full",
+                        "bust"
+                      ]
+                    },
+                    "remaining": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rank": {
+                            "type": "integer"
+                          },
+                          "suit": {
+                            "type": "string"
+                          },
+                          "face_up": {
+                            "type": "boolean"
+                          },
+                          "enh": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "temp": {
+                            "type": "boolean"
+                          },
+                          "uid": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "rank",
+                          "suit",
+                          "face_up",
+                          "enh",
+                          "temp",
+                          "uid"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "gold": {
+                      "type": "integer"
+                    },
+                    "relics": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "relics_used": {
+                      "type": "integer"
+                    },
+                    "relic_suits": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "relic_slots": {
+                      "type": "integer"
+                    },
+                    "ready": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "hand",
+                    "points",
+                    "score_cap",
+                    "base_cap",
+                    "extra_points",
+                    "base_extra",
+                    "busted",
+                    "stood",
+                    "timed_out",
+                    "hp",
+                    "hp_lost",
+                    "deck_count",
+                    "deck_backs",
+                    "deck_uids",
+                    "discards",
+                    "deck",
+                    "bust_pct",
+                    "pick_tip",
+                    "remaining",
+                    "gold",
+                    "relics",
+                    "relics_used",
+                    "relic_suits",
+                    "relic_slots",
+                    "ready"
+                  ],
+                  "additionalProperties": false
+                },
+                "character": {
+                  "type": "object",
+                  "properties": {
+                    "hand": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rank": {
+                            "type": "integer"
+                          },
+                          "suit": {
+                            "type": "string"
+                          },
+                          "face_up": {
+                            "type": "boolean"
+                          },
+                          "enh": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "temp": {
+                            "type": "boolean"
+                          },
+                          "uid": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "rank",
+                          "suit",
+                          "face_up",
+                          "enh",
+                          "temp",
+                          "uid"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "points": {
+                      "type": "integer"
+                    },
+                    "score_cap": {
+                      "type": "integer"
+                    },
+                    "base_cap": {
+                      "type": "integer"
+                    },
+                    "extra_points": {
+                      "type": "integer"
+                    },
+                    "base_extra": {
+                      "type": "integer"
+                    },
+                    "busted": {
+                      "type": "boolean"
+                    },
+                    "stood": {
+                      "type": "boolean"
+                    },
+                    "timed_out": {
+                      "type": "boolean"
+                    },
+                    "hp": {
+                      "type": "integer"
+                    },
+                    "hp_lost": {
+                      "type": "integer"
+                    },
+                    "deck_count": {
+                      "type": "integer"
+                    },
+                    "deck_backs": {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "deck_uids": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      }
+                    },
+                    "discards": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rank": {
+                            "type": "integer"
+                          },
+                          "suit": {
+                            "type": "string"
+                          },
+                          "face_up": {
+                            "type": "boolean"
+                          },
+                          "enh": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "temp": {
+                            "type": "boolean"
+                          },
+                          "uid": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "rank",
+                          "suit",
+                          "face_up",
+                          "enh",
+                          "temp",
+                          "uid"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "deck": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rank": {
+                            "type": "integer"
+                          },
+                          "suit": {
+                            "type": "string"
+                          },
+                          "face_up": {
+                            "type": "boolean"
+                          },
+                          "enh": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "temp": {
+                            "type": "boolean"
+                          },
+                          "uid": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "rank",
+                          "suit",
+                          "face_up",
+                          "enh",
+                          "temp",
+                          "uid"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "bust_pct": {
+                      "type": "integer"
+                    },
+                    "pick_tip": {
+                      "enum": [
+                        "no_cards",
+                        "full",
+                        "bust"
+                      ]
+                    },
+                    "remaining": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rank": {
+                            "type": "integer"
+                          },
+                          "suit": {
+                            "type": "string"
+                          },
+                          "face_up": {
+                            "type": "boolean"
+                          },
+                          "enh": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "temp": {
+                            "type": "boolean"
+                          },
+                          "uid": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "rank",
+                          "suit",
+                          "face_up",
+                          "enh",
+                          "temp",
+                          "uid"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "gold": {
+                      "type": "integer"
+                    },
+                    "relics": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "relics_used": {
+                      "type": "integer"
+                    },
+                    "relic_suits": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "relic_slots": {
+                      "type": "integer"
+                    },
+                    "ready": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "hand",
+                    "points",
+                    "score_cap",
+                    "base_cap",
+                    "extra_points",
+                    "base_extra",
+                    "busted",
+                    "stood",
+                    "timed_out",
+                    "hp",
+                    "hp_lost",
+                    "deck_count",
+                    "deck_backs",
+                    "deck_uids",
+                    "discards",
+                    "deck",
+                    "bust_pct",
+                    "pick_tip",
+                    "remaining",
+                    "gold",
+                    "relics",
+                    "relics_used",
+                    "relic_suits",
+                    "relic_slots",
+                    "ready"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "user",
+                "character"
+              ],
+              "additionalProperties": false
+            },
+            "shop": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "slots": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "refresh_cost": {
+                      "type": "integer"
+                    },
+                    "pending": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "slots",
+                    "refresh_cost",
+                    "pending"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "pending": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                }
+              ]
+            },
+            "round_winner": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "winner": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "winners": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            },
+            "choice_left_s": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "settle_left_s": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "shop_left_s": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "round",
+            "turn",
+            "phase",
+            "dealer",
+            "to_move",
+            "legal_actions",
+            "choice_s",
+            "turn_limit",
+            "shop_s",
+            "settle_count_s",
+            "max_hp",
+            "hp_at_stake",
+            "sides",
+            "shop",
+            "pending",
+            "round_winner",
+            "winner",
+            "winners",
+            "events",
+            "choice_left_s",
+            "settle_left_s",
+            "shop_left_s"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "game"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "game": {
+        "round": 1,
+        "turn": 2,
+        "phase": "play",
+        "dealer": "character",
+        "to_move": "character",
+        "legal_actions": [
+          "advance"
+        ],
+        "choice_s": 20,
+        "turn_limit": 15,
+        "shop_s": 90,
+        "settle_count_s": 3.9,
+        "max_hp": 10,
+        "hp_at_stake": 1,
+        "sides": {
+          "user": {
+            "hand": [
+              {
+                "rank": 13,
+                "suit": "clubs",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 51
+              }
+            ],
+            "points": 10,
+            "score_cap": 21,
+            "base_cap": 21,
+            "extra_points": 0,
+            "base_extra": 0,
+            "busted": false,
+            "stood": true,
+            "timed_out": false,
+            "hp": 10,
+            "hp_lost": 0,
+            "deck_count": 9,
+            "deck_backs": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "deck_uids": [
+              19,
+              11,
+              14,
+              16,
+              44,
+              40,
+              39,
+              17,
+              10
+            ],
+            "discards": [],
+            "deck": [
+              {
+                "rank": 11,
+                "suit": "spades",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 10
+              },
+              {
+                "rank": 12,
+                "suit": "spades",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 11
+              },
+              {
+                "rank": 2,
+                "suit": "hearts",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 14
+              },
+              {
+                "rank": 4,
+                "suit": "hearts",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 16
+              },
+              {
+                "rank": 5,
+                "suit": "hearts",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 17
+              },
+              {
+                "rank": 7,
+                "suit": "hearts",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 19
+              },
+              {
+                "rank": 1,
+                "suit": "clubs",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 39
+              },
+              {
+                "rank": 2,
+                "suit": "clubs",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 40
+              },
+              {
+                "rank": 6,
+                "suit": "clubs",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 44
+              },
+              {
+                "rank": 13,
+                "suit": "clubs",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 51
+              }
+            ],
+            "bust_pct": 0,
+            "pick_tip": "bust",
+            "remaining": [
+              {
+                "rank": 11,
+                "suit": "spades",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 10
+              },
+              {
+                "rank": 12,
+                "suit": "spades",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 11
+              },
+              {
+                "rank": 2,
+                "suit": "hearts",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 14
+              },
+              {
+                "rank": 4,
+                "suit": "hearts",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 16
+              },
+              {
+                "rank": 5,
+                "suit": "hearts",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 17
+              },
+              {
+                "rank": 7,
+                "suit": "hearts",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 19
+              },
+              {
+                "rank": 1,
+                "suit": "clubs",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 39
+              },
+              {
+                "rank": 2,
+                "suit": "clubs",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 40
+              },
+              {
+                "rank": 6,
+                "suit": "clubs",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 44
+              }
+            ],
+            "gold": 0,
+            "relics": [],
+            "relics_used": 0,
+            "relic_suits": {},
+            "relic_slots": 4,
+            "ready": false
+          },
+          "character": {
+            "hand": [
+              {
+                "rank": 9,
+                "suit": "spades",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 8
+              },
+              {
+                "rank": 1,
+                "suit": "spades",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 0
+              }
+            ],
+            "points": 20,
+            "score_cap": 21,
+            "base_cap": 21,
+            "extra_points": 0,
+            "base_extra": 0,
+            "busted": false,
+            "stood": false,
+            "timed_out": false,
+            "hp": 10,
+            "hp_lost": 0,
+            "deck_count": 8,
+            "deck_backs": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "deck_uids": [
+              49,
+              45,
+              46,
+              33,
+              28,
+              35,
+              50,
+              21
+            ],
+            "discards": [],
+            "deck": [
+              {
+                "rank": 1,
+                "suit": "spades",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 0
+              },
+              {
+                "rank": 9,
+                "suit": "spades",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 8
+              },
+              {
+                "rank": 9,
+                "suit": "hearts",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 21
+              },
+              {
+                "rank": 3,
+                "suit": "diamonds",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 28
+              },
+              {
+                "rank": 8,
+                "suit": "diamonds",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 33
+              },
+              {
+                "rank": 10,
+                "suit": "diamonds",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 35
+              },
+              {
+                "rank": 7,
+                "suit": "clubs",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 45
+              },
+              {
+                "rank": 8,
+                "suit": "clubs",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 46
+              },
+              {
+                "rank": 11,
+                "suit": "clubs",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 49
+              },
+              {
+                "rank": 12,
+                "suit": "clubs",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 50
+              }
+            ],
+            "bust_pct": 100,
+            "pick_tip": "bust",
+            "remaining": [
+              {
+                "rank": 9,
+                "suit": "hearts",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 21
+              },
+              {
+                "rank": 3,
+                "suit": "diamonds",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 28
+              },
+              {
+                "rank": 8,
+                "suit": "diamonds",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 33
+              },
+              {
+                "rank": 10,
+                "suit": "diamonds",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 35
+              },
+              {
+                "rank": 7,
+                "suit": "clubs",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 45
+              },
+              {
+                "rank": 8,
+                "suit": "clubs",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 46
+              },
+              {
+                "rank": 11,
+                "suit": "clubs",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 49
+              },
+              {
+                "rank": 12,
+                "suit": "clubs",
+                "face_up": true,
+                "enh": null,
+                "temp": false,
+                "uid": 50
+              }
+            ],
+            "gold": 0,
+            "relics": [],
+            "relics_used": 0,
+            "relic_suits": {},
+            "relic_slots": 4,
+            "ready": false
+          }
+        },
+        "shop": null,
+        "pending": null,
+        "round_winner": null,
+        "winner": null,
+        "winners": [],
+        "events": [
+          {
+            "type": "draw",
+            "side": "character",
+            "card": {
+              "rank": 1,
+              "suit": "spades",
+              "face_up": true,
+              "enh": null,
+              "temp": false,
+              "uid": 0
+            },
+            "forced": false
+          },
+          {
+            "type": "stand",
+            "side": "user",
+            "timeout": false
+          }
+        ],
+        "choice_left_s": null,
+        "settle_left_s": null,
+        "shop_left_s": null
+      }
+    },
+    {
+      "game": null
+    }
+  ]
+}
