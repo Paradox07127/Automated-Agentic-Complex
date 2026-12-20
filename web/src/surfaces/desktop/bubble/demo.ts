@@ -75,12 +75,12 @@ export function bubbleCards(demo: string | null): StackPayload | null {
 
 /** `comm`'s first answer, over eight lines of the 通讯窗. */
 const COMM_LONG = [
-  '构建停在 tokens.css 第 41 行：那一行的声明少了结尾的分号，',
+  '构建时发现 tokens.css 第 41 行的声明少了结尾的分号。',
   'CSS 把下一条声明当成了同一条的值，整段吞掉，所以从 --ef-hud-band 往后的变量全都没有生效。',
   '浏览器不会为这种错误报错，只会静默丢弃，看起来就像变量没定义。',
   '我对比了上一次通过的提交，这一行是昨天整理颜色时改的，其余地方没有变化。',
-  '另外 check:ui 的基线也跟着这次改动多记了两处颜色字面量，补完分号后可以一起重写基线。',
-  '最后，截图测试里有三张用到了这些变量，修好之后需要重新生成。',
+  '通讯窗和设置页都用到了这些颜色。我会把窗口缩到最窄，检查长标题会不会把右边的按钮挤出去。',
+  '然后我会切换深浅两种背景，确认文字都能看清，按钮也都能点到。',
 ].join('');
 
 /** `comm`'s log: two rounds, a long answer, and the last one still streaming. */
@@ -98,7 +98,7 @@ export function commLog(demo: string | null): CommEntry[] | undefined {
     { kind: 'you', id: 1, text: '构建为什么失败了？' },
     { kind: 'her', of: 'line', bar: saidBar('d-comm-1', COMM_LONG) },
     { kind: 'you', id: 2, text: '补上分号就够了吗？' },
-    { kind: 'her', of: 'line', bar: { ...saidBar('d-comm-2', '够了。补上之后先跑 npm run check:ui，'), phase: 'streaming' } },
+    { kind: 'her', of: 'line', bar: { ...saidBar('d-comm-2', '够了。补上之后我会先打开通讯窗，'), phase: 'streaming' } },
   ];
 }
 
