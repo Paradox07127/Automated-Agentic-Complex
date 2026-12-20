@@ -320,8 +320,7 @@ class CharacterMixin:
     def _context_panel(self, body):
         """POST /context/panel {panel, open, side}: a panel of the shell's opened, closed or settled on the screen side
         `side` of her; Spatial decides whether she looks toward it."""
-        if not (isinstance(body, dict) and set(body) == {"panel", "open", "side"} and _key(body["panel"])
-                and isinstance(body["open"], bool) and body["side"] in ("left", "right")):
+        if not _key(body["panel"]):
             return self.json(400, {"error": "invalid_panel"})
         self.server.spatial.panel(body["panel"], body["open"], body["side"])
         self._no_content()

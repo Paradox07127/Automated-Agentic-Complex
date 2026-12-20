@@ -62,12 +62,8 @@ def route(handler, method, path):
                 return reply(200, {'task': _task(task), 'sessions': sessions(work.sessions_for_task(task['id']))})
             if method != 'PATCH': return reply(405, {'error': 'method_not_allowed'})
             body = handler.body()
-            if not isinstance(body, dict) or set(body) - {'expected_revision', 'status', 'title', 'goal'} \
-                    or type(body.get('expected_revision')) is not int or body['expected_revision'] < 0 \
-                    or not set(body).intersection(('status', 'title', 'goal')):
-                raise ValueError('invalid_payload')
-            if 'status' in body and body['status'] not in STATUSES: raise ValueError('invalid_status')
-            if any(not isinstance(body[key], str) or not body[key].strip() for key in ('title', 'goal') if key in body):
+            if body['expected_revision'] < 0 or not set(body).intersection(('status', 'title', 'goal')) \
+                    or any(not body[key].strip() for key in ('title', 'goal') if key in body):
                 raise ValueError('invalid_payload')
             result, card = work.edit_task(task['id'], **body)
             if result == 'missing' or not allowed(card): return reply(404, {'error': 'task_not_found'})

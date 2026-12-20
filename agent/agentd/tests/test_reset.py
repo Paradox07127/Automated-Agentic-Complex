@@ -584,10 +584,11 @@ class ResetTest(unittest.TestCase):
 
     def test_reset_needs_the_exact_confirmation_and_the_ui_token(self):
         self.turn("留着")
-        refused = (400, {"error": "confirmation_required"})
-        self.assertEqual(self.request("POST", "/reset", {"confirm": "yes"}), refused)
-        self.assertEqual(self.request("POST", "/reset", {**CONFIRM, "also": 1}), refused)
-        self.assertEqual(self.request("POST", "/reset"), refused)
+        self.assertEqual(self.request("POST", "/reset", {"confirm": "yes"}),
+                         (400, {"error": "invalid_payload", "path": "confirm"}))
+        self.assertEqual(self.request("POST", "/reset", {**CONFIRM, "also": 1}),
+                         (400, {"error": "invalid_payload", "path": "also"}))
+        self.assertEqual(self.request("POST", "/reset"), (400, {"error": "invalid_body_size"}))
         self.assertEqual(self.request("POST", "/reset", CONFIRM, token=None)[0], 401)
         self.assertEqual(self.request("POST", "/reset", CONFIRM, token=HOOK)[0], 401)
         self.assertEqual(self.count("agentd.sqlite", "history_turns"), 1)

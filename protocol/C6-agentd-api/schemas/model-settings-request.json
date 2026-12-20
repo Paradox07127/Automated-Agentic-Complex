@@ -1,0 +1,49 @@
+{
+  "type": "object",
+  "properties": {
+    "provider": {
+      "enum": [
+        "anthropic",
+        "deepseek",
+        "xai",
+        "openai",
+        "compatible",
+        "pi_catalog",
+        "chatgpt"
+      ]
+    },
+    "model": {
+      "type": "string"
+    },
+    "base_url": {
+      "type": "string"
+    },
+    "api_key": {
+      "type": "string"
+    },
+    "max_output_tokens": {
+      "type": "integer"
+    },
+    "reasoning_effort": {
+      "enum": [
+        "",
+        "off",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    }
+  },
+  "required": [
+    "provider"
+  ],
+  "examples": [
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5"
+    }
+  ]
+}

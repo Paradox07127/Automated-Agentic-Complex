@@ -1,0 +1,23 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "paused": {
+          "const": true
+        }
+      },
+      "required": [
+        "paused"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "examples": [
+    {}
+  ]
+}

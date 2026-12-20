@@ -166,9 +166,6 @@ class SessionsMixin:
         store = self.server.schedules_store()
         if store is None:
             return 503, {'error': 'no_schedules'}
-        if not isinstance(body, dict) or set(body) - {'title', 'instruction', 'trigger', 'enabled', 'conversation_id', 'scope_id'} \
-                or not {'title', 'instruction', 'trigger'} <= set(body):
-            return 400, {'error': 'invalid_schedule'}
         try:
             if 'conversation_id' not in body:
                 history = self.server.history

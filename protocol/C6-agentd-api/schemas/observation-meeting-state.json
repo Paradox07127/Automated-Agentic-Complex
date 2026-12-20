@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "meeting": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "meeting"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "meeting": true
+    }
+  ]
+}

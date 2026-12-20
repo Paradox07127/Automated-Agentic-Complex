@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "until": {
+      "type": [
+        "number",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "until"
+  ],
+  "examples": [
+    {
+      "until": null
+    }
+  ]
+}

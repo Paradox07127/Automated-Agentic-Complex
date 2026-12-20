@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "properties": {
+    "companion_mode": {
+      "type": "boolean"
+    },
+    "quiet_enabled": {
+      "type": "boolean"
+    },
+    "quiet_ranges": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      }
+    }
+  },
+  "required": [],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "quiet_enabled": true,
+      "quiet_ranges": [
+        [
+          1320,
+          420
+        ]
+      ]
+    }
+  ]
+}

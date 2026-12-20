@@ -865,7 +865,8 @@ class CaptureServerTest(unittest.TestCase):
         self.assertEqual(self.post("/context/image", image(png_base64=encode(jpeg()))), invalid)
         self.assertEqual(self.post("/context/image", image(jpeg_base64=encode(b"\xff\xd8\xff\xda" + b"0" * 30))), invalid)
         self.assertEqual(self.post("/context/image", image(jpeg_base64=encode(jpeg()[:-30]))), invalid)
-        self.assertEqual(self.post("/context/image", image(jpeg_base64=5)), invalid)
+        self.assertEqual(self.post("/context/image", image(jpeg_base64=5)),
+                         (400, {"error": "invalid_payload", "path": "jpeg_base64"}))
         self.assertEqual(self.post("/context/image", image(jpeg_base64=encode(jpeg(width=16385)))), (413, {"error": "too_large"}))
         self.assertEqual(self.post("/context/image", image(jpeg_base64=encode(jpeg(9000, 8000, marker=0xC2)))),
                          (413, {"error": "too_large"}))

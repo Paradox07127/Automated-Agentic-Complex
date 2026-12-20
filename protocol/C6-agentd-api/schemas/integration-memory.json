@@ -1,0 +1,56 @@
+{
+  "type": "object",
+  "properties": {
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recorded_at": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "text",
+          "kind",
+          "source",
+          "owner",
+          "recorded_at"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "facts"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "facts": [
+        {
+          "text": "周报按项目分组",
+          "kind": "fact",
+          "source": "asserted_by_user",
+          "owner": null,
+          "recorded_at": 1797803392.5
+        }
+      ]
+    }
+  ]
+}

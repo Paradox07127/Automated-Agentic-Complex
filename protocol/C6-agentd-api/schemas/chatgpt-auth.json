@@ -1,0 +1,64 @@
+{
+  "type": "object",
+  "properties": {
+    "active": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "pending": {
+      "type": "boolean"
+    },
+    "error": {},
+    "profiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "sharing": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "connected",
+          "sharing"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "active",
+    "pending",
+    "error",
+    "profiles"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "active": "00000000-0000-4000-8000-000000000001",
+      "pending": false,
+      "error": null,
+      "profiles": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "email": "user@example.com",
+          "connected": true,
+          "sharing": true
+        }
+      ]
+    }
+  ]
+}

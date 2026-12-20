@@ -147,8 +147,8 @@ class ProactiveRoutesTest(unittest.TestCase):
                              {"quiet_ranges": [[True, 9]]}, {"quiet_ranges": [[7, 9, 10]]}, {"quiet_ranges": [7, 9]},
                              {"quiet_ranges": None}):
                     with self.subTest(body=body):
-                        self.assertEqual(self.request("PUT", "/proactive/settings", body),
-                                         (400, {"error": "invalid_payload"}))
+                        status, reply = self.request("PUT", "/proactive/settings", body)
+                        self.assertEqual((status, reply["error"]), (400, "invalid_payload"))
                         self.assertEqual(self.request("GET", "/proactive/settings"), (200, stored))
                 self.assertEqual(Gate(db=db).quiet_settings, (True, ranges))
                 self.assertEqual(self.request("PUT", "/proactive/settings", {"quiet_ranges": []}),

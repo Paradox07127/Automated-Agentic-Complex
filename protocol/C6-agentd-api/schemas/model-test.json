@@ -1,0 +1,62 @@
+{
+  "type": "object",
+  "properties": {
+    "ok": {
+      "const": true
+    },
+    "kernel": {
+      "type": "string"
+    },
+    "provider": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "elapsed_ms": {
+      "type": "integer"
+    },
+    "tokens": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "cost_usd": {
+      "type": [
+        "number",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "ok",
+    "kernel",
+    "provider",
+    "model",
+    "elapsed_ms",
+    "tokens",
+    "cost_usd"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "ok": true,
+      "kernel": "pi",
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "elapsed_ms": 1840,
+      "tokens": {
+        "input_tokens": 120,
+        "output_tokens": 8
+      },
+      "cost_usd": null
+    }
+  ]
+}

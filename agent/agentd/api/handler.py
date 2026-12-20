@@ -354,8 +354,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         if path == "/reset":
             return getattr(self, action)()
         try:
-            body = None if action == "_schedule_run" and not self._unread_body \
-                or reads_no_body(self.route, path) else self.body()
+            body = None if reads_no_body(self.route, path) else self.body()
         except ValueError as e:
             if path == "/interaction/gift":
                 return self.json(400, {"error": "invalid_payload"})
@@ -478,8 +477,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, snapshot(self.server))
 
     def _desktop_session_seen(self, body):
-        if not isinstance(body, dict) or set(body) - {'session_id', 'updated_at'} or \
-                not isinstance(body.get('session_id'), str) or not 1 <= len(body['session_id']) <= 200:
+        if not 1 <= len(body['session_id']) <= 200:
             return self.json(400, {'error': 'invalid_session'})
         updated = body.get('updated_at')
         if updated is not None and not finite_number(updated):
@@ -554,13 +552,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     # POST actions; all but the two below get the body _post read
 
     def _hooks_disconnect(self):
-        try:
-            body = self.body()
-        except ValueError:
-            return self.json(400, {"error": "invalid_payload"})
-        if not isinstance(body, dict) or set(body) != {"target"} or body.get("target") != "claude":
-            return self.json(400, {"error": "invalid_target"})
-        target = body["target"]
+        target = self.body()["target"]
         hook_file = self.server.hook_files.get(target)
         if hook_file is None:
             return self.json(503, {"error": "hook_file_unavailable", "detail": self._hook_detail("hook_file_unavailable")})
@@ -653,8 +645,6 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         text = _fact_text(body)
         if text is None:
             return self.json(400, {"error": "invalid_text"})
-        if not isinstance(body, dict) or type(body.get('expected_version')) is not int:
-            return self.json(400, {'error':'expected_version_required'})
         from personal.memory import VersionConflict
         try:
             version = memory.correct(fact_id, text, expected_version=body['expected_version'])

@@ -1,0 +1,63 @@
+{
+  "type": "object",
+  "properties": {
+    "since": {
+      "type": "number"
+    },
+    "until": {
+      "type": "number"
+    },
+    "active_s": {
+      "type": "number"
+    },
+    "afk_s": {
+      "type": "number"
+    },
+    "unknown_s": {
+      "type": "number"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "seconds"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "since",
+    "until",
+    "active_s",
+    "afk_s",
+    "unknown_s",
+    "items"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "since": 1797742800.0,
+      "until": 1797780000.0,
+      "active_s": 240.0,
+      "afk_s": 0.0,
+      "unknown_s": 36960.0,
+      "items": [
+        {
+          "key": "Code",
+          "seconds": 240.0
+        }
+      ]
+    }
+  ]
+}

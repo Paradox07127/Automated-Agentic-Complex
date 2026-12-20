@@ -1,0 +1,66 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "list": {
+          "const": "allow"
+        },
+        "field": {
+          "enum": [
+            "bundle_ids",
+            "app_names",
+            "domains"
+          ]
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "list",
+        "field",
+        "value"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "list": {
+          "const": "deny"
+        },
+        "field": {
+          "enum": [
+            "bundle_ids",
+            "app_names",
+            "domains",
+            "title_patterns"
+          ]
+        },
+        "value": {
+          "type": "string"
+        },
+        "delete_existing": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "field",
+        "value",
+        "delete_existing"
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "field": "app_names",
+      "value": "Slack",
+      "delete_existing": true
+    },
+    {
+      "list": "allow",
+      "field": "domains",
+      "value": "x.com"
+    }
+  ]
+}

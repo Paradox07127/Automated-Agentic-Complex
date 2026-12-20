@@ -1,0 +1,93 @@
+{
+  "type": "object",
+  "properties": {
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "backend": {
+            "type": "string"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "character_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "type": "number"
+          },
+          "finished_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "prompt_version": {
+            "type": "string"
+          },
+          "redacted_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "run_id",
+          "backend",
+          "model",
+          "character_id",
+          "started_at",
+          "finished_at",
+          "state",
+          "prompt_version",
+          "redacted_reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "paused": {
+      "enum": [
+        "usage_cap",
+        null
+      ]
+    }
+  },
+  "required": [
+    "runs",
+    "paused"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "runs": [
+        {
+          "run_id": "native-extract",
+          "backend": "codex",
+          "model": "native",
+          "character_id": "birch",
+          "started_at": 1797803392.5,
+          "finished_at": 1797803392.6,
+          "state": "committed",
+          "prompt_version": "memory_extract-v2",
+          "redacted_reason": null
+        }
+      ],
+      "paused": null
+    }
+  ]
+}

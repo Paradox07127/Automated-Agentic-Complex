@@ -102,7 +102,7 @@ def _ts_schemas(part, suffix, comment):
             schema = _schema(name)
             body = _ts_type(schema, "")
             out += ["", f"/** protocol/C6-agentd-api/schemas/{name} */",
-                    f"export interface {names[name]} {body}" if body.startswith("{") and "anyOf" not in schema else
+                    f"export interface {names[name]} {body}" if body.startswith("{") and "anyOf" not in _schema(name) else
                     f"export type {names[name]} = {body};"]
         for t in r.templates or (r.path,):
             entries.append(f"  {_ts_str(f'{r.method} {t}')}: {names[name]};")

@@ -33,7 +33,6 @@ TIMELINE_DEFAULT = 3600
 TITLES = 3  # distinct window titles and hosts per app per segment
 TITLE_MAX = 120
 MEMORY_LIMIT = 10
-PROPOSAL_KINDS = ("fact", "preference", "experience")  # name, birthday and agreement are the user's own word only
 _lock = threading.Lock()
 
 
@@ -53,12 +52,9 @@ def route(h, method, path):
     return True
 
 
-def _fields(body, required, optional=("source",)):
-    """body when it is an object with every required key and no others outside optional, else None."""
-    if not isinstance(body, dict) or not set(required) <= set(body) or set(body) - set(required) - set(optional):
-        return None
-    source = body.get("source", "external")
-    return body if isinstance(source, str) and SOURCE.fullmatch(source) else None
+def _source(body):
+    """Whether body's source, if any, is a name SOURCE allows; its route's schema checks the other keys."""
+    return SOURCE.fullmatch(body.get("source", "external")) is not None
 
 
 def _text(value, limit):
@@ -94,9 +90,8 @@ def _card(h, kind, source, text, reason):
 
 
 def _notify(h, body):
-    body = _fields(body, ("text",))
-    text = body and _text(body["text"], NOTICE_MAX)
-    if text is None:
+    text = _text(body["text"], NOTICE_MAX)
+    if text is None or not _source(body):
         return h.json(400, {"error": "invalid_payload"})
     server, source = h.server, body.get("source", "external")
     speak, reason = _speakable(server, KIND)
@@ -118,9 +113,8 @@ def _notify(h, body):
 
 
 def _say(h, body):
-    body = _fields(body, ("text",))
-    text = body and _text(body["text"], SAY_MAX)
-    if text is None:
+    text = _text(body["text"], SAY_MAX)
+    if text is None or not _source(body):
         return h.json(400, {"error": "invalid_payload"})
     server, source = h.server, body.get("source", "external")
     speak, reason = _speakable(server, SAY_KIND)
@@ -136,9 +130,8 @@ def _say(h, body):
 
 
 def _motion(h, body):
-    body = _fields(body, ("phrase",), ("seconds",))
-    phrase, seconds = body and _text(body["phrase"], PHRASE_MAX), body and body.get("seconds", GESTURE_SECONDS)
-    if phrase is None or type(seconds) not in (int, float) or not MOTION_SECONDS[0] <= seconds <= MOTION_SECONDS[1]:
+    phrase, seconds = _text(body["phrase"], PHRASE_MAX), body.get("seconds", GESTURE_SECONDS)
+    if phrase is None or not MOTION_SECONDS[0] <= seconds <= MOTION_SECONDS[1]:
         return h.json(400, {"error": "invalid_payload"})
     server = h.server
     motion = getattr(server, "motion", None)
@@ -162,10 +155,8 @@ def _motions(h, query):
 
 
 def _propose_reminder(h, body):
-    body = _fields(body, ("text", "due_at"))
-    text, due_at, now = body and _text(body["text"], REMINDER_MAX), body and body["due_at"], time.time()
-    if text is None or type(due_at) not in (int, float) or not math.isfinite(due_at) \
-            or not now < due_at <= now + REMINDER_AHEAD:
+    text, due_at, now = _text(body["text"], REMINDER_MAX), body["due_at"], time.time()
+    if text is None or not _source(body) or not math.isfinite(due_at) or not now < due_at <= now + REMINDER_AHEAD:
         return h.json(400, {"error": "invalid_payload"})
     server = h.server
     if server.commitments is None:
@@ -221,9 +212,8 @@ def _memory_search(h, query):
 
 
 def _propose_fact(h, body):
-    body = _fields(body, ("text",), ("source", "kind"))
-    text, kind = body and _text(body["text"], MAX_FACT), body and body.get("kind", "fact")
-    if text is None or kind not in PROPOSAL_KINDS:
+    text, kind = _text(body["text"], MAX_FACT), body.get("kind", "fact")
+    if text is None or not _source(body):
         return h.json(400, {"error": "invalid_payload"})
     memory = h.server.memory
     if memory is None:

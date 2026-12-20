@@ -1,0 +1,38 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "fact_id": {
+          "type": "string"
+        },
+        "state": {
+          "const": "candidate"
+        }
+      },
+      "required": [
+        "fact_id",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "paused": {
+          "const": true
+        }
+      },
+      "required": [
+        "paused"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "examples": [
+    {
+      "fact_id": "570f7809-aa81-4309-8a01-7083b5b0935b",
+      "state": "candidate"
+    }
+  ]
+}

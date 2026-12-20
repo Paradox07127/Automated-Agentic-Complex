@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "state": {
+      "const": "dismissed"
+    }
+  },
+  "required": [
+    "id",
+    "state"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "id": "brief-95cad03f5806f28b0096502577c60243",
+      "state": "dismissed"
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "dry_run": {
+          "const": true
+        },
+        "counts": {
+          "type": "object",
+          "properties": {
+            "task_understanding": {
+              "type": "integer"
+            },
+            "browser_text": {
+              "type": "integer"
+            },
+            "typed_values": {
+              "type": "integer"
+            },
+            "episodes": {
+              "type": "integer"
+            },
+            "facts": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "task_understanding",
+            "browser_text",
+            "typed_values",
+            "episodes",
+            "facts"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "dry_run",
+        "counts"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "permissions": {
+          "type": "object",
+          "properties": {
+            "window_text": {
+              "type": "boolean"
+            },
+            "page_text": {
+              "type": "boolean"
+            },
+            "screenshots": {
+              "type": "boolean"
+            },
+            "typed_text": {
+              "type": "boolean"
+            },
+            "agent_sessions": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "window_text",
+            "page_text",
+            "screenshots",
+            "typed_text",
+            "agent_sessions"
+          ],
+          "additionalProperties": false
+        },
+        "consent_epoch": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "permissions",
+        "consent_epoch"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "examples": [
+    {
+      "dry_run": true,
+      "counts": {
+        "task_understanding": 0,
+        "browser_text": 0,
+        "typed_values": 0,
+        "episodes": 1,
+        "facts": 0
+      }
+    }
+  ]
+}

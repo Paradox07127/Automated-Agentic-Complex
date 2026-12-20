@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "period": {
+      "type": "string"
+    },
+    "date": {
+      "type": "string"
+    },
+    "retry": {
+      "type": "boolean"
+    }
+  },
+  "required": [],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "period": "daily",
+      "date": "2026-12-19"
+    }
+  ]
+}

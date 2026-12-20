@@ -5,9 +5,6 @@ from urllib.parse import parse_qs, urlparse
 import c1
 from api.views import _query_date
 from personal.brief_day import RANGE_DAYS, brief_day, brief_range
-from brain.language import SUPPORTED
-
-RESET_CONFIRM = "delete all local data"  # POST /reset's body must be {"confirm": RESET_CONFIRM}
 
 
 def _backends_read(agent, saved):
@@ -28,8 +25,6 @@ class SettingsMixin:
         models = self.server.models
         if models is None:
             return self.json(503, {"error": "models_unavailable"})
-        if not isinstance(body, dict):
-            return self.json(400, {"error": "invalid_payload"})
         path = urlparse(self.path).path
         try:
             if path == "/model/settings":
@@ -142,8 +137,6 @@ class SettingsMixin:
     def _settings_changed_post(self, body):
         """POST /settings/changed {"ui_language"}: the shell saved config.json; what agentd takes from it is in effect
         when it answers 200. ui_language is the display language the shell resolved its saved value to."""
-        if not isinstance(body, dict) or set(body) != {"ui_language"} or body["ui_language"] not in SUPPORTED:
-            return self.json(400, {"error": "invalid_settings"})
         try:
             self.server.apply_saved_settings(body["ui_language"])
         except (OSError, ValueError):
@@ -157,14 +150,11 @@ class SettingsMixin:
     def _proactive_settings_put(self):
         """Any non-empty part of {companion_mode, quiet_enabled, quiet_ranges}; quiet_ranges is 0 to 8 [start, end]
         pairs of local minutes of the day 0-1439, start != end."""
-        body = self.body_or_none()
-        minute = lambda v: type(v) is int and 0 <= v <= 1439  # noqa: E731
-        if not isinstance(body, dict) or not body or not set(body) <= {"companion_mode", "quiet_enabled", "quiet_ranges"} \
-                or not all(isinstance(body[k], bool) for k in ("companion_mode", "quiet_enabled") if k in body) \
-                or "quiet_ranges" in body and not (
-                    isinstance(body["quiet_ranges"], list) and len(body["quiet_ranges"]) <= 8
-                    and all(isinstance(r, list) and len(r) == 2 and minute(r[0]) and minute(r[1]) and r[0] != r[1]
-                            for r in body["quiet_ranges"])):
+        body = self.body()
+        minute = lambda v: 0 <= v <= 1439  # noqa: E731
+        if not body or "quiet_ranges" in body and not (
+                len(body["quiet_ranges"]) <= 8
+                and all(len(r) == 2 and minute(r[0]) and minute(r[1]) and r[0] != r[1] for r in body["quiet_ranges"])):
             return self.json(400, {"error": "invalid_payload"})
         gate = self.server.gate
         if "companion_mode" in body:
@@ -212,8 +202,5 @@ class SettingsMixin:
         return self.json(200, brief_range(self.server, first, last, now))
 
     def _reset(self):
-        """POST /reset: only the exact confirmation the user typed starts it."""
-        body = self.body_or_none()
-        if body != {"confirm": RESET_CONFIRM}:
-            return self.json(400, {"error": "confirmation_required"})
+        """POST /reset: only the exact confirmation the user typed (reset-request.json) starts it."""
         self.json(*self.server.reset())

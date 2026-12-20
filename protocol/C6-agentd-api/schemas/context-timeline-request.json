@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "records": {
+      "type": "array"
+    }
+  },
+  "required": [
+    "records"
+  ],
+  "examples": [
+    {
+      "records": [
+        {
+          "ts": 1797780000.0,
+          "kind": "window",
+          "app": "Code",
+          "window_title": "diagnostics.ts"
+        }
+      ]
+    }
+  ]
+}

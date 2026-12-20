@@ -13,7 +13,7 @@ from observation.attention import BUCKETS, valid_metrics
 from observation.blacklist import HIDDEN, bare_host
 from observation.capture import TEXT_FAILURES, image_size
 from observation.privacy import saved_switch
-from observation.user_now import ABSENT, CONTENT_KINDS, SCREEN_MODES
+from observation.user_now import ABSENT, CONTENT_KINDS
 from daemon.constants import RAW_KINDS, RAW_PAST, RAW_TEXT
 from infra.localtime import midnight
 from infra.numbers import finite_number
@@ -24,7 +24,6 @@ LOG = logging.getLogger(__name__)
 MAX_WINDOW_TEXT = 2_000_000
 MAX_IMAGE_EDGE = 16384
 IMAGE_FIELDS = ("png_base64", "jpeg_base64")  # POST /context/image: a body with none reports a failed capture
-GATE_FLAGS = ("fullscreen", "camera_active", "mic_active", "user_speaking")  # optional heartbeat bools
 # POST /context/events: batch size, the kinds the Companion sends, string caps, counts, accepted ts window
 EVENTS_MAX = 200
 RECORDS_MAX = 200  # POST /context/timeline batch size
@@ -34,12 +33,6 @@ TIMELINE_KINDS = ("window", "click", "context_menu", "shortcut", "submit", "text
 TIMELINE_TEXT = {"app": None, "bundle_id": None, "window_title": 500, "keys": 64, "text": 2000}
 TARGET_TEXT = {"role": 200, "subrole": 200, "title": 200, "description": 200, "identifier": 200, "value": 2000}
 TREE_MAX = 32000
-
-# POST /user/coarse: the whole allowlist; any other key, at either level, is a 400.
-COARSE_BOOLS = {"locked", "asleep", "fullscreen"}
-COARSE_NULLABLE = {"front_video", "front_audio_out", "camera_active", "mic_active", "screen_captured", "user_speaking"}
-COARSE_KEYS = COARSE_BOOLS | COARSE_NULLABLE | {"ts", "idle_s", "edge", "front_gpu", "screen_mode", "input"}
-COARSE_COUNTS = {"key_idle_s", "pointer_idle_s", "keys_10s", "keys_60s", "switches_60s"}
 
 
 def idle(body):
@@ -126,15 +119,9 @@ def _without_input(server, body):
 
 class ContextInputMixin:
     def _user_coarse(self, body):
-        if not (isinstance(body, dict) and body.keys() <= COARSE_KEYS
-                and finite_number(body.get("ts")) and idle(body)
-                and all(type(body[k]) is bool for k in COARSE_BOOLS & body.keys())
-                and all(body[k] is None or type(body[k]) is bool for k in COARSE_NULLABLE & body.keys())
-                and body.get("edge") in (None, "lock", "unlock", "sleep", "wake")
+        if not (finite_number(body["ts"]) and idle(body)
                 and (body.get("front_gpu") is None or finite_number(body["front_gpu"]) and 0 <= body["front_gpu"] <= 1)
-                and body.get("screen_mode") in (None, *SCREEN_MODES)
-                and ("input" not in body or isinstance(body["input"], dict) and body["input"].keys() <= COARSE_COUNTS
-                     and all(finite_number(v) and v >= 0 for v in body["input"].values()))):
+                and all(finite_number(v) and v >= 0 for v in body.get("input", {}).values())):
             return self.json(400, {"error": "invalid_coarse"})
         body = _without_input(self.server, body)
         user_now = self.server.user_now
@@ -155,24 +142,10 @@ class ContextInputMixin:
         store = self.server.attention
         if store is None:
             return self.json(503, {"error": "no_attention"})
-        # C6 `input` carries only counts and idle seconds of these kinds, never a key or a position.
-        input_keys = {"key_idle_s", "pointer_idle_s", "scroll_idle_s", "click_idle_s", "keys_10s", "keys_60s",
-                      "clicks_10s", "scrolls_30s", "moves_10s", "switches_60s", "near_clicks_10s"}
-        counts = lambda v: isinstance(v, dict) and all(k in input_keys and finite_number(n) and n >= 0 for k, n in v.items())
-        if not (isinstance(body, dict) and finite_number(body.get("ts")) and idle(body)
-                and isinstance(body.get("front"), dict) and _url_host(body["front"].get("url_host"))
-                and (body.get("mouse") is None or isinstance(body["mouse"], dict) and _url_host(body["mouse"].get("url_host")))
-                and (body.get("focus_window") is None or isinstance(body["focus_window"], dict)
-                     and all(isinstance(body["focus_window"].get(k), (str, type(None))) for k in ("role", "subrole")))
-                and all(isinstance(body.get(k, False), bool) for k in GATE_FLAGS)
-                and isinstance(body["front"].get("category"), (str, type(None)))
-                and ("input" not in body or counts(body["input"]))
-                and isinstance(body.get("front_audio_out"), (bool, type(None)))
-                and isinstance(body.get("front_video"), (bool, type(None)))
-                and (body.get("front_gpu") is None or finite_number(body["front_gpu"]) and 0 <= body["front_gpu"] <= 1)
-                and isinstance(body.get("screen_captured"), (bool, type(None)))
-                and body.get("screen_mode") in (None, *SCREEN_MODES)
-                and body.get("edge") in (None, "lock", "unlock", "sleep", "wake")):
+        if not (finite_number(body["ts"]) and idle(body) and _url_host(body["front"].get("url_host"))
+                and (body.get("mouse") is None or _url_host(body["mouse"].get("url_host")))
+                and all(finite_number(n) and n >= 0 for n in body.get("input", {}).values())
+                and (body.get("front_gpu") is None or finite_number(body["front_gpu"]) and 0 <= body["front_gpu"] <= 1)):
             return self.json(400, {"error": "invalid_attention"})
         body = _without_input(self.server, body)
         if not store.ingest(body, absent=self.server.user_now.snapshot()["presence"] in ABSENT):
@@ -192,7 +165,7 @@ class ContextInputMixin:
         store = self.server.attention
         if store is None:
             return self.json(503, {"error": "no_attention"})
-        if not isinstance(body, dict) or not isinstance(body.get("events"), list) or not body["events"]:
+        if not body["events"]:
             return self.json(400, {"error": "invalid_events"})
         if len(body["events"]) > EVENTS_MAX:
             return self.json(400, {"error": "too_many_events"})
@@ -217,7 +190,7 @@ class ContextInputMixin:
         config = self.server.privacy_config  # None: no saved settings, the startup flags alone decide
         if self.server.observation_paused() or (config is not None and not saved_switch(config, "share_actions")):
             return self.json(200, {"paused": True})
-        if not isinstance(body, dict) or not isinstance(body.get("records"), list) or not body["records"]:
+        if not body["records"]:
             return self.json(400, {"error": "invalid_records"})
         if len(body["records"]) > RECORDS_MAX:
             return self.json(400, {"error": "too_many_records"})
@@ -271,13 +244,7 @@ class ContextInputMixin:
         self.json(200, {"summaries": items})
 
     def _context_text(self, body):
-        optional_str = lambda v: v is None or isinstance(v, str)
-        if not (isinstance(body, dict) and _window_id(body.get("window_id")) and isinstance(body.get("app"), str)
-                and optional_str(body.get("bundle_id")) and optional_str(body.get("title"))
-                and isinstance(body.get("text"), str) and len(body["text"]) <= MAX_WINDOW_TEXT
-                and body.get("source") in ("ax", "ocr") and isinstance(body.get("secure_input", False), bool)
-                and isinstance(body.get("incognito", False), bool)
-                and optional_str(body.get("request_id")) and _url_host(body.get("url_host"))):
+        if not (len(body["text"]) <= MAX_WINDOW_TEXT and _url_host(body.get("url_host"))):
             return self.json(400, {"error": "invalid_payload"})
         # The share of the window's area its text nodes cover, sent with the window's area, or neither.
         if ("text_area_ratio" in body) != ("window_area" in body) or "text_area_ratio" in body and not (
@@ -285,7 +252,7 @@ class ContextInputMixin:
                 and finite_number(body["window_area"]) and body["window_area"] > 0):
             return self.json(400, {"error": "invalid_payload"})
         count,page=body.get('snapshot_pages',1),body.get('snapshot_page',0)
-        if type(count) is not int or type(page) is not int or not 1<=count<=10000 or not 0<=page<count or count>1 and not isinstance(body.get('snapshot_id'),str):
+        if not 1<=count<=10000 or not 0<=page<count or count>1 and not isinstance(body.get('snapshot_id'),str):
             return self.json(400,{'error':'invalid_observation_pages'})
         result = self.server.capture.text(body, one_shot=not plugins.on("screen_awareness"))
         agent = self.server.character_agent
@@ -294,8 +261,7 @@ class ContextInputMixin:
         self.json(202,result)
 
     def _context_image(self, body):
-        if not (isinstance(body, dict) and isinstance(body.get("request_id"), str)
-                and _window_id(body.get("window_id")) and _url_host(body.get("url_host"))):
+        if not _url_host(body.get("url_host")):
             return self.json(400, {"error": "invalid_payload"})
         fields = [field for field in IMAGE_FIELDS if field in body]
         if not fields:  # the Companion could not take the image
@@ -307,7 +273,7 @@ class ContextInputMixin:
                     else ("screen_recording", "window capture")
                 self.server.errors.record("permission_denied", f"{grant} denied: {what}")
             return self.json(*self.server.capture.failure(body["request_id"], body["window_id"], body["error"]))
-        if len(fields) > 1 or not isinstance(body[fields[0]], str):
+        if len(fields) > 1:
             return self.json(400, {"error": "invalid_payload"})
         try:
             image = base64.b64decode(body[fields[0]], validate=True)

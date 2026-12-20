@@ -1,0 +1,78 @@
+{
+  "type": "object",
+  "properties": {
+    "window_id": {
+      "type": "integer"
+    },
+    "app": {
+      "type": "string"
+    },
+    "bundle_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "text": {
+      "type": "string"
+    },
+    "source": {
+      "enum": [
+        "ax",
+        "ocr"
+      ]
+    },
+    "secure_input": {
+      "type": "boolean"
+    },
+    "incognito": {
+      "type": "boolean"
+    },
+    "request_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "url_host": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "text_area_ratio": {
+      "type": "number"
+    },
+    "window_area": {
+      "type": "number"
+    },
+    "snapshot_pages": {
+      "type": "integer"
+    },
+    "snapshot_page": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "window_id",
+    "app",
+    "text",
+    "source"
+  ],
+  "examples": [
+    {
+      "window_id": 101,
+      "app": "Code",
+      "bundle_id": "com.microsoft.VSCode",
+      "title": "diagnostics.ts",
+      "text": "export function diagnostics() {}",
+      "source": "ax"
+    }
+  ]
+}

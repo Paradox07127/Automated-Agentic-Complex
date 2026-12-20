@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "deleted": {
+      "type": "integer"
+    },
+    "trace_deleted": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "deleted",
+    "trace_deleted"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "deleted": 12,
+      "trace_deleted": 1
+    }
+  ]
+}

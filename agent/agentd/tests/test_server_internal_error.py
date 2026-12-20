@@ -28,7 +28,7 @@ class InternalErrorTest(unittest.TestCase):
         cases = (("GET", "/state?x=1", None, "/state"),
                  ("POST", "/say", {"text": "hi"}, "/say"),
                  ("PUT", "/observation/paused", {"minutes": 5}, "/observation/paused"),
-                 ("PATCH", "/memory/facts/f1", {"text": "x"}, "/memory/facts/f1"),
+                 ("PATCH", "/memory/facts/f1", {"text": "x", "expected_version": 1}, "/memory/facts/f1"),
                  ("DELETE", "/attention", None, "/attention"))
         for method, path, body, bare in cases:
             with self.subTest(method=method), \

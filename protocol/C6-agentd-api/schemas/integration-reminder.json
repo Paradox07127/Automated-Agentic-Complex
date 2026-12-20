@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "properties": {
+    "request_id": {
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "pending",
+        "accepted",
+        "declined",
+        "expired"
+      ]
+    },
+    "commitment_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "request_id",
+    "state",
+    "commitment_id"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "request_id": "9a1b2c3d4e5f",
+      "state": "accepted",
+      "commitment_id": "0a1b2c3d4e5f"
+    }
+  ]
+}

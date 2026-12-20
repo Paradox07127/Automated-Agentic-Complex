@@ -1,0 +1,115 @@
+{
+  "type": "object",
+  "properties": {
+    "run_id": {
+      "type": "string"
+    },
+    "backend": {
+      "type": "string"
+    },
+    "model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "character_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "started_at": {
+      "type": "number"
+    },
+    "finished_at": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "state": {
+      "type": "string"
+    },
+    "prompt_version": {
+      "type": "string"
+    },
+    "input_sha256": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "detail": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "redacted_reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "number"
+          },
+          "event": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "at",
+          "event"
+        ]
+      }
+    }
+  },
+  "required": [
+    "run_id",
+    "backend",
+    "model",
+    "character_id",
+    "started_at",
+    "finished_at",
+    "state",
+    "prompt_version",
+    "input_sha256",
+    "detail",
+    "redacted_reason",
+    "events"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "run_id": "native-extract",
+      "backend": "codex",
+      "model": "native",
+      "character_id": "birch",
+      "started_at": 1797803392.5,
+      "finished_at": 1797803392.6,
+      "state": "committed",
+      "prompt_version": "memory_extract-v2",
+      "input_sha256": "",
+      "detail": null,
+      "redacted_reason": null,
+      "events": [
+        {
+          "seq": 1,
+          "at": 1797803392.5,
+          "event": "opened"
+        }
+      ]
+    }
+  ]
+}

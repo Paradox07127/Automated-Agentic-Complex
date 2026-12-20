@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string"
+    },
+    "due_at": {
+      "type": "number"
+    },
+    "source": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "text",
+    "due_at"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "text": "交周报",
+      "due_at": 1797800000.0
+    }
+  ]
+}

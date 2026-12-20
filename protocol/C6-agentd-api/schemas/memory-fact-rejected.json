@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "rejected": {
+      "const": true
+    }
+  },
+  "required": [
+    "rejected"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "rejected": true
+    }
+  ]
+}

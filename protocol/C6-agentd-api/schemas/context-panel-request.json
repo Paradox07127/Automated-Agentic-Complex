@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "panel": {
+      "type": "string"
+    },
+    "open": {
+      "type": "boolean"
+    },
+    "side": {
+      "enum": [
+        "left",
+        "right"
+      ]
+    }
+  },
+  "required": [
+    "panel",
+    "open",
+    "side"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "panel": "comms",
+      "open": true,
+      "side": "left"
+    }
+  ]
+}

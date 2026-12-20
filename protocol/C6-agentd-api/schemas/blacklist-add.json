@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "properties": {
+    "added": {
+      "type": "boolean"
+    },
+    "deleted": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "integer"
+        },
+        "context": {
+          "type": "integer"
+        },
+        "observations": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "events",
+        "context",
+        "observations"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "added",
+    "deleted"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "added": true,
+      "deleted": {
+        "events": 4,
+        "context": 1,
+        "observations": 0
+      }
+    }
+  ]
+}

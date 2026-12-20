@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "properties": {
+    "deleted": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer"
+      }
+    },
+    "rows": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer"
+      }
+    },
+    "logs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "deleted",
+    "rows",
+    "logs"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "deleted": {
+        "history_turns": 3,
+        "facts": 2
+      },
+      "rows": {
+        "history_turns": 0,
+        "facts": 0
+      },
+      "logs": [
+        "capture.log"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,361 @@
+{
+  "type": "object",
+  "properties": {
+    "provider": {
+      "type": "string"
+    },
+    "backends": {
+      "type": "object",
+      "properties": {
+        "anthropic": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "base_url": {
+              "type": "string"
+            },
+            "max_output_tokens": {
+              "type": "number"
+            },
+            "reasoning_effort": {
+              "type": "string"
+            },
+            "has_key": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "model",
+            "base_url",
+            "max_output_tokens",
+            "reasoning_effort",
+            "has_key"
+          ],
+          "additionalProperties": false
+        },
+        "deepseek": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "base_url": {
+              "type": "string"
+            },
+            "max_output_tokens": {
+              "type": "number"
+            },
+            "reasoning_effort": {
+              "type": "string"
+            },
+            "has_key": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "model",
+            "base_url",
+            "max_output_tokens",
+            "reasoning_effort",
+            "has_key"
+          ],
+          "additionalProperties": false
+        },
+        "xai": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "base_url": {
+              "type": "string"
+            },
+            "max_output_tokens": {
+              "type": "number"
+            },
+            "reasoning_effort": {
+              "type": "string"
+            },
+            "has_key": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "model",
+            "base_url",
+            "max_output_tokens",
+            "reasoning_effort",
+            "has_key"
+          ],
+          "additionalProperties": false
+        },
+        "openai": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "base_url": {
+              "type": "string"
+            },
+            "max_output_tokens": {
+              "type": "number"
+            },
+            "reasoning_effort": {
+              "type": "string"
+            },
+            "has_key": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "model",
+            "base_url",
+            "max_output_tokens",
+            "reasoning_effort",
+            "has_key"
+          ],
+          "additionalProperties": false
+        },
+        "compatible": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "max_output_tokens": {
+              "type": "number"
+            },
+            "reasoning_effort": {
+              "type": "string"
+            },
+            "supports_images": {
+              "type": "boolean"
+            },
+            "context_window": {
+              "type": "number"
+            },
+            "reasoning": {
+              "type": "boolean"
+            },
+            "has_key": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "model",
+            "max_output_tokens",
+            "reasoning_effort",
+            "supports_images",
+            "context_window",
+            "reasoning",
+            "has_key"
+          ],
+          "additionalProperties": false
+        },
+        "pi_catalog": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "base_url": {
+              "type": "string"
+            },
+            "pi_provider": {
+              "type": "string"
+            },
+            "max_output_tokens": {
+              "type": "number"
+            },
+            "reasoning_effort": {
+              "type": "string"
+            },
+            "has_key": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "model",
+            "base_url",
+            "pi_provider",
+            "max_output_tokens",
+            "reasoning_effort",
+            "has_key"
+          ],
+          "additionalProperties": false
+        },
+        "chatgpt": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "base_url": {
+              "type": "string"
+            },
+            "max_output_tokens": {
+              "type": "number"
+            },
+            "reasoning_effort": {
+              "type": "string"
+            },
+            "has_key": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "model",
+            "base_url",
+            "max_output_tokens",
+            "reasoning_effort",
+            "has_key"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "anthropic",
+        "deepseek",
+        "xai",
+        "openai",
+        "compatible",
+        "pi_catalog",
+        "chatgpt"
+      ],
+      "additionalProperties": false
+    },
+    "chatgpt": {
+      "type": "object",
+      "properties": {
+        "active": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pending": {
+          "type": "boolean"
+        },
+        "error": {},
+        "profiles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "connected": {
+                "type": "boolean"
+              },
+              "sharing": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "email",
+              "connected",
+              "sharing"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "active",
+        "pending",
+        "error",
+        "profiles"
+      ],
+      "additionalProperties": false
+    },
+    "error": {}
+  },
+  "required": [
+    "provider",
+    "backends",
+    "chatgpt",
+    "error"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "provider": "anthropic",
+      "backends": {
+        "anthropic": {
+          "model": "claude-haiku-5-5",
+          "base_url": "https://api.anthropic.com",
+          "max_output_tokens": 4096,
+          "reasoning_effort": "",
+          "has_key": true
+        },
+        "deepseek": {
+          "model": "deepseek-flash",
+          "base_url": "https://api.deepseek.com",
+          "max_output_tokens": 4096,
+          "reasoning_effort": "",
+          "has_key": false
+        },
+        "xai": {
+          "model": "",
+          "base_url": "https://api.x.ai/v1",
+          "max_output_tokens": 4096,
+          "reasoning_effort": "",
+          "has_key": false
+        },
+        "openai": {
+          "model": "",
+          "base_url": "https://api.openai.com/v1",
+          "max_output_tokens": 4096,
+          "reasoning_effort": "",
+          "has_key": false
+        },
+        "compatible": {
+          "model": "",
+          "max_output_tokens": 4096,
+          "reasoning_effort": "",
+          "supports_images": false,
+          "context_window": 128000,
+          "reasoning": false,
+          "has_key": false
+        },
+        "pi_catalog": {
+          "model": "",
+          "base_url": "",
+          "pi_provider": "",
+          "max_output_tokens": 4096,
+          "reasoning_effort": "",
+          "has_key": false
+        },
+        "chatgpt": {
+          "model": "",
+          "base_url": "https://api.openai.com/v1",
+          "max_output_tokens": 4096,
+          "reasoning_effort": "",
+          "has_key": false
+        }
+      },
+      "chatgpt": {
+        "active": "00000000-0000-4000-8000-000000000001",
+        "pending": false,
+        "error": null,
+        "profiles": [
+          {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "email": "user@example.com",
+            "connected": true,
+            "sharing": true
+          }
+        ]
+      },
+      "error": null
+    }
+  ]
+}

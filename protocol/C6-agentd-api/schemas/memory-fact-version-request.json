@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "expected_version": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "expected_version"
+  ],
+  "examples": [
+    {
+      "expected_version": 1
+    }
+  ]
+}

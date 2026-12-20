@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "confirm": {
+      "const": "delete all local data"
+    }
+  },
+  "required": [
+    "confirm"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "confirm": "delete all local data"
+    }
+  ]
+}

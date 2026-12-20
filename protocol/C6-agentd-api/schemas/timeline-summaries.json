@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "summaries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "segment": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "segment",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "summaries"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "summaries": [
+        {
+          "segment": 1797778800,
+          "text": "在 Code 里改 diagnostics.ts"
+        }
+      ]
+    }
+  ]
+}

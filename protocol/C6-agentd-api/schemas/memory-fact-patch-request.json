@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string"
+    },
+    "expected_version": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "text",
+    "expected_version"
+  ],
+  "examples": [
+    {
+      "text": "回答先给结论再展开",
+      "expected_version": 1
+    }
+  ]
+}

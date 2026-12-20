@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "text"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "text": "部署好了",
+      "source": "codex"
+    }
+  ]
+}

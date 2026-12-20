@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "fact_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "fact_ids"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "fact_ids": []
+    }
+  ]
+}

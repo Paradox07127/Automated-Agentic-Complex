@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "profile_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [],
+  "examples": [
+    {
+      "profile_id": "00000000-0000-4000-8000-000000000001"
+    }
+  ]
+}

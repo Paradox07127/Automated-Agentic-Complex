@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "target": {
+      "const": "claude"
+    },
+    "installed": {
+      "const": false
+    }
+  },
+  "required": [
+    "target",
+    "installed"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "target": "claude",
+      "installed": false
+    }
+  ]
+}

@@ -12,6 +12,7 @@ import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -45,6 +46,8 @@ from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 from test_character_agent_runtime import FakeSession  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
+from observation.timeline import Timeline  # noqa: E402
+from test_integration_routes import IntegrationRoutesTest
 from test_plugin_routes import request
 from test_route_registry import concretise
 from test_user_plugins import EXAMPLE as PLUGIN_EXAMPLE, package
@@ -56,8 +59,8 @@ from api.handler import Handler  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parents[3] / "protocol" / "C6-agentd-api" / "fixtures"
 SCHEMAS = FIXTURES.parent / "schemas"
-HOOK, UI, EVENTS = "hook-token", "ui-token", "events-token"
-TOKENS = {"hook_token": HOOK, "ui_token": UI, "events_token": EVENTS}
+HOOK, UI, EVENTS, INTEGRATION = "hook-token", "ui-token", "events-token", "integration-token"
+TOKENS = {"hook_token": HOOK, "ui_token": UI, "events_token": EVENTS, "integration_token": INTEGRATION}
 PROFILE = "00000000-0000-4000-8000-000000000001"
 
 
@@ -122,6 +125,39 @@ BAD_BODIES = {
     "task-understanding-correction-request.json": ({"revision": 1, "action": "reject", "text": "x"}, "action"),
     "trace-events-request.json": ({"events": {}}, "events"),
     "turn-cancel-request.json": ({"reason": "stop"}, "reason"),
+    "desktop-sessions-seen-request.json": ({"session_id": 7}, "session_id"),
+    "schedules-request.json": ({"title": "日报", "instruction": "总结"}, "$"),
+    "schedule-request.json": ({"pause": True}, "pause"),
+    "integration-line-request.json": ({"text": 1}, "text"),
+    "integration-motion-request.json": ({"phrase": "nods her head", "source": "codex"}, "source"),
+    "integration-reminders-request.json": ({"text": "交周报", "due_at": "tomorrow"}, "due_at"),
+    "integration-memory-request.json": ({"text": "生日是五月", "kind": "birthday"}, "kind"),
+    "hooks-disconnect-request.json": ({"target": "codex"}, "target"),
+    "memory-task-request.json": ({"expected_revision": 1, "status": "closed"}, "status"),
+    "observation-briefs-request.json": ({"retry": "yes"}, "retry"),
+    "observation-briefs-settings-request.json": ({"minute": "9:00"}, "minute"),
+    "context-browser-request.json": ({"type": "visit"}, "type"),
+    "user-coarse-request.json": ({"ts": 1, "idle_s": 0, "front": {}}, "front"),
+    "context-attention-request.json": ({"ts": 1, "idle_s": 0}, "$"),
+    "context-events-request.json": ({"events": {}}, "events"),
+    "context-panel-request.json": ({"panel": "comms", "open": True, "side": "top"}, "side"),
+    "context-timeline-request.json": ({"records": None}, "records"),
+    "context-text-request.json": ({"window_id": "101", "app": "Code", "text": "", "source": "ax"}, "window_id"),
+    "context-image-request.json": ({"request_id": 1, "window_id": 101}, "request_id"),
+    "memory-facts-request.json": ({"text": "喜欢咖啡", "kind": "secret"}, "kind"),
+    "blacklist-request.json": ({"field": "apps", "value": "Slack", "delete_existing": True}, "field"),
+    "reset-request.json": ({"confirm": "yes"}, "confirm"),
+    "model-settings-request.json": ({"provider": "gemini"}, "provider"),
+    "model-request.json": ([], "$"),
+    "model-chatgpt-request.json": ({"profile_id": 1}, "profile_id"),
+    "memory-fact-version-request.json": ({"expected_version": "1"}, "expected_version"),
+    "memory-fact-patch-request.json": ({"text": "回答先给结论"}, "$"),
+    "memory-fact-mark-request.json": ({"locked": "yes"}, "locked"),
+    "observation-paused-request.json": ({"minutes": 1.5}, "minutes"),
+    "observation-quiet-request.json": ({}, "$"),
+    "proactive-settings-request.json": ({"quiet_ranges": [[1320, "7:00"]]}, "quiet_ranges[0][1]"),
+    "context-activity-request.json": ({"activity": "unknown", "minutes": 30}, "activity"),
+    "settings-changed-request.json": ({"ui_language": "fr"}, "ui_language"),
 }
 
 
@@ -132,16 +168,22 @@ class C6SchemaTest(unittest.TestCase):
         "agent-interactions.json": ("requests",),
         "agent-jobs.json": ("jobs",),
         "agent-tasks.json": ("tasks",),
+        "attention-summary.json": ("items",),
         "commitments.json": ("commitments",),
         "conversations.json": ("conversations",),
         "conversations-turns.json": ("turns",),
         "desktop-presence.json": ("sessions",),
         "episodes.json": ("episodes", "episodes[].threads"),
         "history.json": ("turns",),
+        "integration-memory.json": ("facts",),
+        "integration-motions.json": ("phrases",),
+        "integration-timeline.json": ("segments", "segments[].apps"),
         "memory.json": ("facts",),
         "memory-task.json": ("sessions",),
         "memory-tasks.json": ("tasks",),
         "memory-versions.json": ("versions",),
+        "memory-export.json": ("facts",),
+        "memory-runs.json": ("runs",),
         "model-settings.json": ("chatgpt.profiles",),
         "observation-briefs.json": ("reports", "attempts"),
         "observation-sources.json": ("items",),
@@ -151,6 +193,7 @@ class C6SchemaTest(unittest.TestCase):
         "state.json": ("sessions",),
         "task-understanding.json": ("hypotheses",),
         "tasks.json": ("tasks",),
+        "timeline-summaries.json": ("summaries",),
         "trace-events.json": ("events",),
         "trace-turns.json": ("turns",),
     }
@@ -164,7 +207,8 @@ class C6SchemaTest(unittest.TestCase):
             PROFILE: {"email": "user@example.com", "expires_at": 9999999999,
                       "scopes": ["chatgpt.tokens.use.direct"]}}})
         with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
-            self.server = AgentdServer(("127.0.0.1", 48810), HOOK, UI, events_token=EVENTS)
+            self.server = AgentdServer(("127.0.0.1", 48810), HOOK, UI, events_token=EVENTS,
+                                       integration_token=INTEGRATION)
         self.server._stopped.set()
         self.server._ticker.join(2)
         self.server.server_port = 48810
@@ -349,7 +393,8 @@ class C6SchemaTest(unittest.TestCase):
             body, path = BAD_BODIES[route.request]
             with self.subTest(route=f"{route.method} {route.templates or route.path}"):
                 self.assertEqual(list(problems(schema(route.request), body))[0][0] or "$", path)
-                self.assertEqual(request(self.server, route.method, concretise((route.templates or (route.path,))[0]), body),
+                self.assertEqual(self.send(route.method, concretise((route.templates or (route.path,))[0]),
+                                           TOKENS[route.tokens[0]], body),
                                  (400, {"error": "invalid_payload", "path": path}))
 
     def test_seeded_memory_validates_later_rows_and_requires_facts(self):
@@ -430,8 +475,13 @@ class C6SchemaTest(unittest.TestCase):
         self.assert_schema("day-segments.json", real)
 
     def get(self, path, token):
+        return self.send("GET", path, token)
+
+    def send(self, method, path, token, body=None):
         auth = "" if token is None else f"Authorization: Bearer {token}\r\n"
-        raw = f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:48810\r\n{auth}\r\n".encode()
+        payload = b"" if body is None else json.dumps(body).encode()
+        length = f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n" if payload else ""
+        raw = f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:48810\r\n{auth}{length}\r\n".encode() + payload
         handler = Handler.__new__(Handler)
         handler.server = self.server
         handler.rfile, handler.wfile = io.BytesIO(raw), io.BytesIO()
@@ -510,6 +560,38 @@ class C6SchemaTest(unittest.TestCase):
                             "rituals.today") if populated else ()
                 self.assert_schema("diag-state.json", real, nonempty=nonempty)
 
+    def seed_reads(self):
+        """Attention, a capture request, a timeline summary, a gesture table and a reminder proposal for the GET routes
+        that read them; paths: the path each such template is read at."""
+        server, now = self.server, time.time()
+        self.params.update(run_id="native-extract", brief_id=server.character_agent.observation_briefs.list()[0]["id"])
+        self.dir = Path(self.tmp.name)
+        blacklist = Blacklist(deny_blacklist(self.dir / "blacklist.json"))
+        attention = server.attention = AttentionStore(self.dir / "attention.sqlite", blacklist)
+        self.addCleanup(attention.close)
+        front = {"window_id": 101, "app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "diagnostics.ts"}
+        for offset in range(-240, 1, 5):
+            attention.ingest({"ts": now + offset, "front": front, "mouse": None, "idle_s": 0.0, "locked": False,
+                              "asleep": False, "focus_role": None, "secure_input": False})
+        attention.ingest_browser({"type": "heartbeat", "ts": now, "url_host": "github.com", "title": "CI results"})
+        # Without window text: sharing it would start a new consent epoch, which retires the seeded observation tasks.
+        server.capture = CaptureManager(server.feed, blacklist, lambda: front, None, share_text=False, budget_db=self.db)
+        request_id = server.capture._request(101, "text", "look")
+        IntegrationRoutesTest.performer(self)
+        timeline = server.timeline = Timeline(self.dir / "timeline.sqlite", blacklist)
+        self.addCleanup(timeline.close)
+        record = {"ts": now - 300, "kind": "window", "pid": 42, "window_id": 101, "app": "Code",
+                  "bundle_id": "com.microsoft.VSCode", "window_title": "diagnostics.ts", "keys": None, "text": None,
+                  "url_host": None, "target": None, "tree": None}
+        self.assertEqual(timeline.ingest([record]), 1)
+        self.assertTrue(timeline.add_summary(int(record["ts"] // 600) * 600, "在 Code 里改 diagnostics.ts",
+                                             timeline.revision))
+        status, proposal = self.send("POST", "/integration/reminders", INTEGRATION, {"text": "交周报", "due_at": now + 3600})
+        self.assertEqual(status, 202)
+        self.paths = {"/diag/observations/:request_id": f"/diag/observations/{request_id}",
+                      "/integration/reminders/:request_id": f"/integration/reminders/{proposal['request_id']}",
+                      "/integration/memory": "/integration/memory?q=" + quote("回答先给结论")}
+
     def test_user_coarse_fixtures(self):
         policy = Path(self.tmp.name) / "privacy.json"
         policy.write_text('{"sense_input_counts": true}', encoding="utf-8")
@@ -521,7 +603,7 @@ class C6SchemaTest(unittest.TestCase):
         minimal = {"presence": "present", "stage": "normal", "doing": "idle", "absence": None, "revision": 1, "typing": False,
                    "paused": False}
         for name, expected in (("minimal", (200, minimal)), ("full", (200, full)),
-                               ("invalid", (400, {"error": "invalid_coarse"}))):
+                               ("invalid", (400, {"error": "invalid_payload", "path": "front"}))):
             with self.subTest(name=name):
                 beat = json.loads((FIXTURES / f"user-coarse-{name}.json").read_text(encoding="utf-8"))
                 self.assertEqual(request(self.server, "POST", "/user/coarse", beat), expected)
@@ -531,10 +613,11 @@ class C6SchemaTest(unittest.TestCase):
     def test_get_bodies_match_schemas(self):
         backed = [r for r in REGISTRY if r.method == "GET" and r.response is not None]
         self.assertTrue(backed)
+        self.seed_reads()
         for route in backed:
             template = (route.templates or (route.path,))[0]
             values = {**self.params, **self.route_params.get(template, {})}
-            path = re.sub(r":(\w+)", lambda m: values[m[1]], template)
+            path = self.paths.get(template) or re.sub(r":(\w+)", lambda m: values[m[1]], template)
             name = route.response
             with self.subTest(method=route.method, path=path):
                 self.assertEqual(route.method, "GET")

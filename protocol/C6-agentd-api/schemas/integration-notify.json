@@ -1,0 +1,38 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "delivered": {
+          "const": "voice"
+        }
+      },
+      "required": [
+        "delivered"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "delivered": {
+          "const": "card"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "delivered",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "examples": [
+    {
+      "delivered": "card",
+      "reason": "hidden"
+    }
+  ]
+}

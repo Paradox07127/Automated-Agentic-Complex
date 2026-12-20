@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "added": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "added"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "added": 2
+    }
+  ]
+}

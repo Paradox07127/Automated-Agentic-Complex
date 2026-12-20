@@ -1,0 +1,61 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "activity": {
+          "type": "null"
+        }
+      },
+      "required": [
+        "activity"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "activity": {
+          "enum": [
+            "editing_code",
+            "terminal",
+            "using_assistant",
+            "writing",
+            "chatting",
+            "browsing",
+            "reading",
+            "designing",
+            "spreadsheet",
+            "managing_files",
+            "build_failed",
+            "comparing_sources",
+            "watching_video",
+            "waiting_approval",
+            "typing",
+            "away",
+            "with_character",
+            "unreadable",
+            "meeting",
+            "gaming",
+            "switching"
+          ]
+        },
+        "minutes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "activity",
+        "minutes"
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "activity": "editing_code",
+      "minutes": 30
+    },
+    {
+      "activity": null
+    }
+  ]
+}

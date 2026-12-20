@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "job_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "job_id"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "job_id": "8d0c5b8e2f3a4b6c9d1e0f2a3b4c5d6e"
+    }
+  ]
+}

@@ -22,9 +22,7 @@ def route(handler, method, path):
             return reply(200,{'id':match[1],'state':'dismissed'})
         if method!='POST' or match: return reply(405,{'error':'method_not_allowed'})
         body = handler.body()
-        if not isinstance(body,dict): raise ValueError('invalid_payload')
         if path=='/observation/briefs/settings': return reply(200,service.configure(body))
-        if set(body)-{'period','date','retry'} or not isinstance(body.get('period','daily'),str) or 'date' in body and not isinstance(body['date'],str) or type(body.get('retry',False)) is not bool: raise ValueError('invalid_payload')
         return reply(202,service.request(body.get('period','daily'),body.get('date'),retry=body.get('retry',False)))
     except ValueError as error:
         return reply(409 if str(error)=='brief_busy' else 400,{'error':str(error)})

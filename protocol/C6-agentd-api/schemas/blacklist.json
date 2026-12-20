@@ -1,0 +1,90 @@
+{
+  "type": "object",
+  "properties": {
+    "bundle_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "app_names": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "domains": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "title_patterns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "incognito": {
+      "type": "boolean"
+    },
+    "mode": {
+      "enum": [
+        "allow",
+        "deny"
+      ]
+    },
+    "allow": {
+      "type": "object",
+      "properties": {
+        "bundle_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "app_names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "bundle_ids",
+        "app_names",
+        "domains"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "mode",
+    "allow"
+  ],
+  "examples": [
+    {
+      "bundle_ids": [
+        "com.1password.1password"
+      ],
+      "app_names": [],
+      "domains": [
+        "paypal.com"
+      ],
+      "title_patterns": [],
+      "incognito": true,
+      "mode": "deny",
+      "allow": {
+        "bundle_ids": [],
+        "app_names": [],
+        "domains": []
+      }
+    }
+  ]
+}

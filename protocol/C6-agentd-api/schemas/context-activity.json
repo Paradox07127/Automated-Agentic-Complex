@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "properties": {
+    "activity": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "until": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "focus_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cancelled_line": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "activity",
+    "until",
+    "focus_id",
+    "cancelled_line"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "activity": "editing_code",
+      "until": "2026-12-20T17:20:00.000-05:00",
+      "focus_id": null,
+      "cancelled_line": false
+    }
+  ]
+}

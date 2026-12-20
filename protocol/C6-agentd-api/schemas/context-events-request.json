@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "events": {
+      "type": "array"
+    }
+  },
+  "required": [
+    "events"
+  ],
+  "examples": [
+    {
+      "events": [
+        {
+          "ts": 1797780000.0,
+          "kind": "focus",
+          "app": "Code",
+          "role": "AXTextArea"
+        }
+      ]
+    }
+  ]
+}

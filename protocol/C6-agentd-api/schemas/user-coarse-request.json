@@ -1,0 +1,135 @@
+{
+  "type": "object",
+  "properties": {
+    "ts": {
+      "type": "number"
+    },
+    "idle_s": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "locked": {
+      "type": "boolean"
+    },
+    "asleep": {
+      "type": "boolean"
+    },
+    "fullscreen": {
+      "type": "boolean"
+    },
+    "front_video": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "front_audio_out": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "camera_active": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "mic_active": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "screen_captured": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "user_speaking": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "edge": {
+      "enum": [
+        "lock",
+        "unlock",
+        "sleep",
+        "wake",
+        null
+      ]
+    },
+    "front_gpu": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "screen_mode": {
+      "enum": [
+        "windowed",
+        "fullscreen",
+        "exclusive",
+        "presentation",
+        null
+      ]
+    },
+    "input": {
+      "type": "object",
+      "properties": {
+        "key_idle_s": {
+          "type": "number"
+        },
+        "pointer_idle_s": {
+          "type": "number"
+        },
+        "keys_10s": {
+          "type": "number"
+        },
+        "keys_60s": {
+          "type": "number"
+        },
+        "switches_60s": {
+          "type": "number"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "ts",
+    "idle_s"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "ts": 1795280402,
+      "idle_s": 2,
+      "locked": true,
+      "asleep": false,
+      "edge": "lock",
+      "fullscreen": true,
+      "front_video": false,
+      "front_audio_out": null,
+      "front_gpu": 0.75,
+      "camera_active": false,
+      "mic_active": true,
+      "screen_captured": true,
+      "screen_mode": "presentation",
+      "user_speaking": false,
+      "input": {
+        "key_idle_s": 1,
+        "pointer_idle_s": 7,
+        "keys_10s": 12,
+        "keys_60s": 50,
+        "switches_60s": 1
+      }
+    }
+  ]
+}

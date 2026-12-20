@@ -4,7 +4,6 @@ from urllib.parse import parse_qs, urlparse
 
 import idna
 
-from observation import activity
 from observation.blacklist import ALLOW_FIELDS, FIELDS, bare_host, entry_hides, normal_host
 from observation.privacy import PAUSE_MAX
 from daemon.constants import CLEARABLE, SEEN
@@ -38,17 +37,11 @@ class ObservationMixin:
     def _observation_put(self):
         """PUT /observation/paused {minutes}, /observation/meeting {on}, /observation/quiet {until}."""
         path = urlparse(self.path).path
-        try:
-            body = self.body()
-        except ValueError as e:
-            return self.json(400, {"error": str(e)})
+        body = self.body()
         if path == "/observation/quiet":
-            if not isinstance(body, dict) or "until" not in body:
-                return self.json(400, {"error": "invalid_payload"})
             until = body["until"]
             now = self.server.clock()
-            if until is not None and not (isinstance(until, (int, float)) and not isinstance(until, bool)
-                                          and now < until <= now + PAUSE_MAX * 60):
+            if until is not None and not now < until <= now + PAUSE_MAX * 60:
                 return self.json(400, {"error": "invalid_payload"})
             self.server.set_quiet_until(until)
             return self.json(200, {"quiet_until": self.server.observation_state()["quiet_until"]})
@@ -56,26 +49,22 @@ class ObservationMixin:
             on = body["on"]
             self.server.set_meeting(on)
             return self.json(200, {"meeting": on})
-        minutes = body.get("minutes") if isinstance(body, dict) else None
-        if not (isinstance(minutes, int) and not isinstance(minutes, bool) and 0 <= minutes <= PAUSE_MAX):
+        minutes = body["minutes"]
+        if not 0 <= minutes <= PAUSE_MAX:
             return self.json(400, {"error": "invalid_payload"})
         self.server.set_paused_until(self.server.clock() + minutes * 60 if minutes else None)
         self.json(200, {"paused_until": self.server.observation_state()["paused_until"]})
 
     def _activity_put(self):
         """PUT /context/activity:the user's correction of the activity, or {"activity": null} to remove it."""
-        try:
-            body = self.body()
-        except ValueError as e:
-            return self.json(400, {"error": str(e)})
+        body = self.body()
         server = self.server
-        if isinstance(body, dict) and "activity" in body and body["activity"] is None:
+        if body["activity"] is None:
             server.correction = None
             return self.json(200, {"activity": None, "until": None, "focus_id": None,
                                     "cancelled_line": server._context_changed("activity")})
-        chosen, minutes = (body.get("activity"), body.get("minutes")) if isinstance(body, dict) else (None, None)
-        if not (chosen in activity.ACTIVITIES and chosen != "unknown" and isinstance(minutes, int)
-                and not isinstance(minutes, bool) and 1 <= minutes <= CORRECTION_MAX):
+        chosen, minutes = body["activity"], body["minutes"]
+        if not 1 <= minutes <= CORRECTION_MAX:
             return self.json(400, {"error": "invalid_payload"})
         scene = server.activity()
         until, focus_id = server.clock() + minutes * 60, scene and scene["focus_id"]
@@ -169,17 +158,12 @@ class ObservationMixin:
         attention = self.server.attention
         if attention is None:
             return self.json(503, {"error": "no_attention"})
-        field, value = (body.get("field"), body.get("value")) if isinstance(body, dict) else (None, None)
-        if isinstance(body, dict) and body.get("list") == "allow":
-            if not (field in ALLOW_FIELDS and isinstance(value, str) and 0 < len(value) <= BLACKLIST_VALUE_MAX
-                    and (value := _entry(field, value)) is not None):
-                return self.json(400, {"error": "invalid_payload"})
+        field, value = body["field"], body["value"]
+        if not (0 < len(value) <= BLACKLIST_VALUE_MAX and (value := _entry(field, value)) is not None):
+            return self.json(400, {"error": "invalid_payload"})
+        if body.get("list") == "allow":
             return self.json(200, {"added": attention.blacklist.add(field, value, allow=True),
                                     "deleted": {"events": 0, "context": 0, "observations": 0}})
-        if not (field in FIELDS and isinstance(value, str) and 0 < len(value) <= BLACKLIST_VALUE_MAX
-                and body.get("list", "deny") == "deny" and isinstance(body.get("delete_existing"), bool)
-                and (value := _entry(field, value)) is not None):
-            return self.json(400, {"error": "invalid_payload"})
         if field == "title_patterns":
             try:
                 re.compile(value)

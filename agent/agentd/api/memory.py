@@ -9,7 +9,7 @@ from character_library import CURRENT_CATALOG, ID, UNINSTALL_INTENT, Library, re
 from daemon.constants import NO_HISTORY
 from infra import platform
 from infra.platform import lock_file
-from personal.memory import CHARACTER_OWNER_PREFIX, KINDS, SOURCES
+from personal.memory import CHARACTER_OWNER_PREFIX, SOURCES
 from infra.store import checkpoint
 from motion.performer import TRIED_DIR
 from api.views import _fact_text
@@ -65,8 +65,6 @@ class MemoryMixin:
         if memory is None:
             return self.json(503, NO_MEMORY)
         if confirm_match:
-            if not isinstance(body, dict) or type(body.get('expected_version')) is not int:
-                return self.json(400, {'error':'expected_version_required'})
             from personal.memory import VersionConflict
             try:
                 if urlparse(self.path).path.endswith('/reject'):
@@ -84,8 +82,6 @@ class MemoryMixin:
         if text is None:
             return self.json(400, {"error": "invalid_text"})
         kind = body.get("kind", "fact")
-        if kind not in KINDS:
-            return self.json(400, {"error": "invalid_kind"})
         source = "confirmed_by_user" if kind in ("name", "birthday") else "asserted_by_user"
         if body.get('expected_absent') is True:
             if kind not in ('name', 'birthday'): return self.json(400, {'error':'invalid_kind'})
@@ -122,8 +118,8 @@ class MemoryMixin:
         if found is None:
             return
         memory, body = found
-        on = body.get(mark) if isinstance(body, dict) else None
-        if not isinstance(on, bool):
+        on = body.get(mark)
+        if not isinstance(on, bool):  # the route's own mark: the schema takes either
             return self.json(400, {"error": "invalid_payload"})
         try:
             memory.set_mark(fact_id, mark, on)
@@ -136,12 +132,8 @@ class MemoryMixin:
         """(memory, body) for a PUT or PATCH; None once an error is answered."""
         if self.server.memory is None:
             self.json(503, NO_MEMORY)
-        else:
-            try:
-                return self.server.memory, self.body()
-            except ValueError:
-                self.json(400, {"error": "invalid_payload"})
-        return None
+            return None
+        return self.server.memory, self.body()
 
     def _memory_delete(self, _fact_id=None):
         fact_match = self.route_match

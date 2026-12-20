@@ -79,9 +79,9 @@ class UserRoutesTest(unittest.TestCase):
                                  ("url_host", "example.com"), ("text", "hi")):
                 with self.subTest(field=field):
                     self.assertEqual(self.request("POST", "/user/coarse", {**beat, field: value}),
-                                     (400, {"error": "invalid_coarse"}))
+                                     (400, {"error": "invalid_payload", "path": field}))
             self.assertEqual(self.request("POST", "/user/coarse", {**beat, "input": {"keys_10s": 3, "app": "Code"}}),
-                             (400, {"error": "invalid_coarse"}))
+                             (400, {"error": "invalid_payload", "path": "input.app"}))
             self.assertEqual(self.server.user_now.snapshot()["revision"], 0)
 
 
@@ -2519,7 +2519,8 @@ class ObservationControlTest(FeedServerCase):
                             ("DELETE", {"list": "allow", "field": "title_patterns", "value": "x"}),
                             ("DELETE", {"list": 1, "field": "domains", "value": "x.com"})):
             with self.subTest(bad=bad):
-                self.assertEqual(self.request(method, "/blacklist", bad), (400, {"error": "invalid_payload"}))
+                status, reply = self.request(method, "/blacklist", bad)
+                self.assertEqual((status, reply["error"]), (400, "invalid_payload"))
         for bad, path in (({"mode": "block"}, "mode"), ({}, "$"), ({"mode": None}, "mode"), ([], "$")):
             with self.subTest(bad=bad):
                 self.assertEqual(self.request("POST", "/blacklist/mode", bad), (400, {"error": "invalid_payload", "path": path}))

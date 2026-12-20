@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "enabled": {
+      "type": "boolean"
+    },
+    "text_enabled": {
+      "type": "boolean"
+    },
+    "live": {
+      "const": true
+    }
+  },
+  "required": [
+    "enabled",
+    "text_enabled"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "enabled": true,
+      "text_enabled": false
+    }
+  ]
+}

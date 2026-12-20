@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "ui_language": {
+      "enum": [
+        "zh-Hans",
+        "en",
+        "ja"
+      ]
+    }
+  },
+  "required": [
+    "ui_language"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "ui_language": "zh-Hans"
+    }
+  ]
+}

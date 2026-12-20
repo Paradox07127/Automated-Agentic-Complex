@@ -1,0 +1,110 @@
+{
+  "type": "object",
+  "properties": {
+    "since": {
+      "type": "number"
+    },
+    "until": {
+      "type": "number"
+    },
+    "active_s": {
+      "type": "number"
+    },
+    "afk_s": {
+      "type": "number"
+    },
+    "unknown_s": {
+      "type": "number"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "seconds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "connected": {
+      "type": "boolean"
+    },
+    "focused": {
+      "type": "boolean"
+    },
+    "current": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "at": {
+              "type": "number"
+            },
+            "url_host": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "at",
+            "url_host"
+          ]
+        }
+      ]
+    },
+    "page_switches": {
+      "type": "integer"
+    },
+    "samples_received": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "since",
+    "until",
+    "active_s",
+    "afk_s",
+    "unknown_s",
+    "items",
+    "connected",
+    "focused",
+    "current",
+    "page_switches",
+    "samples_received"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "since": 1797742800.0,
+      "until": 1797780000.0,
+      "active_s": 240.0,
+      "afk_s": 0.0,
+      "unknown_s": 36960.0,
+      "items": [
+        {
+          "key": "github.com",
+          "seconds": 60.0
+        }
+      ],
+      "connected": true,
+      "focused": true,
+      "current": null,
+      "page_switches": 0,
+      "samples_received": 3
+    }
+  ]
+}

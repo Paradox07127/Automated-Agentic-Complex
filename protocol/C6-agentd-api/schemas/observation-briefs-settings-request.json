@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "enabled": {
+      "type": "boolean"
+    },
+    "daily": {
+      "type": "boolean"
+    },
+    "weekly": {
+      "type": "boolean"
+    },
+    "minute": {
+      "type": "integer"
+    },
+    "timezone": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "minute": 600
+    }
+  ]
+}

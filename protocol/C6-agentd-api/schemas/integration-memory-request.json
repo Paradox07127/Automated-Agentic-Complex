@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "fact",
+        "preference",
+        "experience"
+      ]
+    }
+  },
+  "required": [
+    "text"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "text": "用户偏好深色主题",
+      "source": "codex",
+      "kind": "preference"
+    }
+  ]
+}

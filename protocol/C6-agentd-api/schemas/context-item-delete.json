@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "type": {
+      "enum": [
+        "view",
+        "window_text",
+        "page",
+        "selection"
+      ]
+    },
+    "cleared": {
+      "type": "boolean"
+    },
+    "cancelled_line": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "type",
+    "cleared",
+    "cancelled_line"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "type": "view",
+      "cleared": false,
+      "cancelled_line": false
+    }
+  ]
+}

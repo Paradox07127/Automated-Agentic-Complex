@@ -1,0 +1,110 @@
+{
+  "type": "object",
+  "properties": {
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fact_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "occurred_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "recorded_at": {
+            "type": "number"
+          },
+          "last_used_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "quiet": {
+            "type": "boolean"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "score": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fact_id",
+          "version",
+          "kind",
+          "text",
+          "source",
+          "evidence",
+          "occurred_at",
+          "recorded_at",
+          "last_used_at",
+          "owner",
+          "locked",
+          "quiet",
+          "stale",
+          "score"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "facts"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "facts": [
+        {
+          "fact_id": "a967062d-3ba9-4521-9283-650f7bd5016a",
+          "version": 1,
+          "kind": "fact",
+          "text": "回答先给结论",
+          "source": "asserted_by_user",
+          "evidence": [],
+          "occurred_at": null,
+          "recorded_at": 1797803392.5,
+          "last_used_at": null,
+          "owner": null,
+          "locked": false,
+          "quiet": false,
+          "stale": false,
+          "score": 0.0
+        }
+      ]
+    }
+  ]
+}

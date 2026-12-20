@@ -1,0 +1,31 @@
+{
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "locked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "locked"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "quiet": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "quiet"
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "locked": true
+    }
+  ]
+}
