@@ -30,6 +30,11 @@
   width: 320px;
 }
 
+/* It sits where 全部角色 opens: hidden while that is open. */
+.keys > [role='dialog'] ~ .run {
+  visibility: hidden;
+}
+
 /* Only she is shown: the whole scene, clicks through to her camera but for the back key top left and her name bottom left. */
 .keys[data-bare] {
   inset: 0;

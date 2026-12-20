@@ -1,0 +1,141 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// The character page at the smallest window (900 × 600): what the user reads and clicks stays inside its box and in reach.
+
+async function open(page: Page, query: string, lang?: 'en' | 'ja') {
+  await page.goto('about:blank');
+  await page.goto(`main.html#/character?${query}${lang ? `&lang=${lang}` : ''}`);
+  await expect(page.locator('[data-page="character"]')).toBeVisible();
+}
+
+/** A panel tab, from the bar or from its overflow menu. */
+async function tab(page: Page, name: string) {
+  const t = page.getByRole('tab', { name, exact: true });
+  if (await t.isVisible()) return t.click();
+  await page.locator('[data-g="detail"] button[aria-haspopup="menu"]').first().click();
+  await page.getByRole('menuitem', { name, exact: true }).click();
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+});
+
+test('a section chip on 开关 brings its section to the top of the list', async ({ page }) => {
+  await open(page, 'still=1&pane=motion', 'en');
+  await tab(page, 'On / Off');
+  const chips = page.getByRole('group', { name: 'Jump to section' }).getByRole('button');
+  await chips.nth(1).click();
+  const at = await page.evaluate(() => {
+    const sec = document.querySelectorAll('[data-motion-switches] [data-group]')[1]!;
+    const list = sec.parentElement!;
+    return { top: sec.getBoundingClientRect().top - list.getBoundingClientRect().top, room: list.scrollHeight - list.clientHeight - list.scrollTop };
+  });
+  expect(at.room).toBeGreaterThan(0);
+  expect(Math.abs(at.top)).toBeLessThanOrEqual(1);
+});
+
+test('a running package import leaves the 全部角色 heads clickable', async ({ page }) => {
+  // Not still: the fake import holds its progress on screen for a while.
+  await open(page, 'pane=overview');
+  await page.locator('[data-stub="HeadStrip"] button:not([data-head])').last().click();
+  await page.getByRole('dialog').getByRole('button', { name: '导入 2 个' }).click();
+  const keys = page.locator('[data-char-keys]');
+  await expect(keys.getByRole('status')).toBeVisible();
+  await keys.getByRole('button', { name: '全部角色' }).click();
+  const heads = keys.getByRole('dialog').locator('nav button');
+  await expect(heads.first()).toBeVisible();
+  const hit = await heads.evaluateAll((all) =>
+    all.map((b) => {
+      const r = b.getBoundingClientRect();
+      return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }),
+  );
+  expect(hit).not.toContain(false);
+});
+
+test('全部角色 at its tallest stays inside the scene', async ({ page }) => {
+  await open(page, 'still=1&pane=overview');
+  const keys = page.locator('[data-char-keys]');
+  await keys.getByRole('button', { name: '全部角色' }).click();
+  const at = await keys.getByRole('dialog').evaluate((pop) => {
+    let scene = pop.parentElement;
+    while (scene && !getComputedStyle(scene).containerName.split(' ').includes('op')) scene = scene.parentElement;
+    const r = pop.getBoundingClientRect();
+    return { tallestTop: r.bottom - parseFloat(getComputedStyle(pop).maxHeight), sceneTop: scene!.getBoundingClientRect().top };
+  });
+  expect(at.tallestTop).toBeGreaterThanOrEqual(at.sceneTop);
+});
+
+for (const [lang, w, h] of [['en', 1280, 800], ['ja', 1280, 800], ['ja', 1600, 900]] as const) {
+  test(`the mod switches' preview status reads in full in ${lang} at ${w}×${h}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await open(page, 'still=1&pane=look', lang);
+    await page.locator('[data-imported] button').first().click();
+    await tab(page, lang === 'en' ? 'Mod Switches' : 'MODスイッチ');
+    const sync = page.locator('[data-sync]');
+    await expect(sync).toBeVisible();
+    const fit = await sync.evaluate((e) => ({ need: e.scrollWidth, have: e.clientWidth }));
+    expect(fit.need).toBeLessThanOrEqual(fit.have);
+  });
+}
+
+test('swap candidates in the inspector keep their names readable', async ({ page }) => {
+  await open(page, 'still=1&pane=chain', 'en');
+  await page.getByRole('button', { name: /^Check/ }).click();
+  await page.locator('[data-problem="gap"]').first().click();
+  // The clip sits under the inspector at this width: the canvas takes the click as a keyboard user's would.
+  await page.locator('[data-shape="card"]').filter({ hasText: 'heart_a' }).first().evaluate((e: HTMLElement) => e.click());
+  await page.getByText('Swap or insert before', { exact: true }).click();
+  const ins = page.getByRole('complementary', { name: 'Inspector' });
+  await expect(ins.locator('[data-cand]').first()).toBeVisible();
+  const rows = await ins.evaluate((box) => {
+    const edge = box.getBoundingClientRect().right;
+    return [...box.querySelectorAll('[data-cand]')].map((row) => ({
+      name: row.firstElementChild!.textContent,
+      width: row.firstElementChild!.getBoundingClientRect().width,
+      out: row.getBoundingClientRect().right > edge + 1,
+    }));
+  });
+  for (const r of rows) {
+    expect(r.out, r.name ?? '').toBe(false);
+    expect(r.width, r.name ?? '').toBeGreaterThanOrEqual(80);
+  }
+});
+
+test("her shadow's span on the room follows the stage in every language", async ({ page }) => {
+  const offset = async (lang?: 'en') => {
+    await open(page, 'still=1&pane=look', lang);
+    // A character whose package has no stage of its own stands on the room's shadow.
+    await page.locator('[data-head]').nth(1).click();
+    await page.getByRole('dialog').getByRole('button').last().click();
+    const shadow = page.locator('[data-room-shadow]');
+    await expect(shadow).toHaveCount(1);
+    return shadow.evaluate((d) => d.parentElement!.getBoundingClientRect().right - document.querySelector('[data-preview-stage]')!.getBoundingClientRect().right);
+  };
+  expect(await offset('en')).toBe(await offset());
+});
+
+test('the first head stays whole while the heads slide in', async ({ page }) => {
+  await open(page, 'pane=overview');
+  const first = page.locator('[data-head]').first();
+  await expect(first).toBeVisible();
+  // Partway through the entrance, while the heads still sit left of their places.
+  const cut = await first.evaluate(async (head) => {
+    for (const a of document.getAnimations()) {
+      const t = a.effect instanceof KeyframeEffect ? a.effect.target : null;
+      if (t && head.parentElement!.contains(t)) {
+        a.pause();
+        a.currentTime = 110;
+      }
+    }
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    // Any box above it that cuts what leaves its left edge.
+    const left = head.getBoundingClientRect().left;
+    const cutBy: string[] = [];
+    for (let a = head.parentElement; a; a = a.parentElement) {
+      if (getComputedStyle(a).overflowX !== 'visible' && left < a.getBoundingClientRect().left + a.clientLeft) cutBy.push(a.className);
+    }
+    return cutBy;
+  });
+  expect(cut).toEqual([]);
+});

@@ -531,8 +531,10 @@
   gap: var(--ef-sp-4);
 }
 
+/* A row's keys go under its name when the inspector is too narrow for both. */
 .entry {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--ef-sp-6);
   min-height: var(--ef-h-md);
@@ -541,7 +543,7 @@
 }
 
 .ename {
-  flex: 1;
+  flex: 1 1 8em;
   min-width: 0;
   font: var(--ef-t-meta);
   overflow-wrap: anywhere;

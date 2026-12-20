@@ -159,7 +159,8 @@
 @container op (max-width: 1100px) {
   .pop {
     width: 262px;
-    max-height: min(400px, calc(100cqh - 66px));
+    /* Here it starts 76 px above the scene's bottom and keeps 24 px from its top. */
+    max-height: min(400px, calc(100cqh - 100px));
     padding: var(--ef-sp-8);
   }
 
@@ -180,7 +181,7 @@
 @container op (max-height: 560px) {
   .pop {
     width: 262px;
-    max-height: calc(100cqh - 66px);
+    max-height: calc(100cqh - 100px);
     padding: var(--ef-sp-8);
   }
 

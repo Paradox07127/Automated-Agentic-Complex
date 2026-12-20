@@ -1,22 +1,27 @@
 /* 角色页「模组开关」 foot bar hint: the keys, then how the preview stands at the end. */
+/* One line, laid out from the right: the status first, the keys left of it; keys with no room left wrap to a second line that is cut. */
 .foot {
   display: flex;
+  flex-flow: row-reverse wrap;
   align-items: center;
-  gap: var(--ef-sp-16);
+  gap: 0 var(--ef-sp-16);
   min-width: 0;
+  height: 20px;
+  overflow: hidden;
 }
 
 .keys {
   flex: none;
+  margin-right: auto;
 }
 
 /* Green: the preview shows what she wears; yellow: a change is on its way; red: the last one went back. */
 .sync {
+  order: -1;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  margin-left: auto;
   overflow: hidden;
   text-overflow: ellipsis;
 }

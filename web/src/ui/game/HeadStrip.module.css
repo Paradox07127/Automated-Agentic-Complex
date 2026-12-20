@@ -14,6 +14,11 @@
   -webkit-app-region: no-drag;
 }
 
+/* Every head fits: nothing to scroll, so the heads sliding in from the left are not cut at the row's edge. */
+.heads:not([data-fade]) {
+  overflow: visible clip;
+}
+
 .heads[data-fade='start'] {
   -webkit-mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px);
   mask: linear-gradient(90deg, transparent, var(--ef-hud-shade) 24px);

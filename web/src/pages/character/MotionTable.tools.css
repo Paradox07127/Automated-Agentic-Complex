@@ -30,7 +30,9 @@
   flex: none;
 }
 
+/* Positioned: a section's offsetTop, which the chips jump to, counts from here. */
 .rules {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;

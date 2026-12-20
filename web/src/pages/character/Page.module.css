@@ -51,6 +51,11 @@
   --room-slot: 22px;
 }
 
+/* The rail stays wider outside Chinese (OperatorPart1.css). */
+.page[data-compact][data-stage-span]:not(:lang(zh)) > [data-training-room] {
+  --room-rail: 92px;
+}
+
 .page[data-compact][data-stage-span='deck'] > [data-training-room] {
   --room-deck: 48px;
 }
