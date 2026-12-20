@@ -9,6 +9,7 @@ import { DRAG_GRANTS } from '../grant/guide.ts';
 import { finite } from '../interactive-overlay.ts';
 import { grantPrompts } from '../platform/index.ts';
 import type { Ops, OpsContext } from './context.ts';
+import { errorText } from '../../common/error-text.ts';
 
 export const PERMISSION_KINDS = ['accessibility', 'screenRecording', 'microphone', 'automation', 'browserAutomation', 'inputMonitoring', 'notifications'];
 
@@ -92,7 +93,7 @@ export async function openSettings(ctx: OpsContext, pane: string, ask = true): P
     if (url === undefined) throw new Error(`no page for ${pane}`);
     await ctx.shell.openExternal(url);
   } catch (e) {
-    ctx.log(`open settings ${pane} failed: ${e instanceof Error ? e.message : String(e)}`);
+    ctx.log(`open settings ${pane} failed: ${errorText(e)}`);
     throw new BridgeFailure('failed', i18n.t('appMain:permissions.openFailed'));
   }
 }

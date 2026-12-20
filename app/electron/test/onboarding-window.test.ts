@@ -98,7 +98,8 @@ test('the guide\'s page has the main window\'s guards: links to the system brows
   const opened: string[] = [], menus: unknown[] = [];
   const s0 = guideSetup();
   const uiLog = join(s0.dir, 'web-logs', 'ui.log');
-  const s = guideSetup({ guard: { origin: ORIGIN, openExternal: (u) => opened.push(u), popUpMenu: (_c, items) => menus.push(items), uiLog } });
+  const s = guideSetup({ guard: { origin: ORIGIN, openExternal: (u) => opened.push(u), popUpMenu: (_c, items) => menus.push(items), uiLog,
+    recordError: () => {} } });
   try {
     s.guide.begin();
     const contents = s.made[0]!.fake.win.webContents;

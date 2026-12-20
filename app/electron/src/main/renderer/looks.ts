@@ -11,6 +11,7 @@ import { recordError } from '../log.ts';
 import { readObject, writeObject } from '../ops/settings.ts';
 import { readState, saveHiddenLayers, saveLastAppearance, saveLastCharacter } from '../placement/store.ts';
 import { ActionFailure, type HostLink, type LinkEvent, type Remembered } from './link.ts';
+import { errorText } from '../../common/error-text.ts';
 
 type LooksLink = Pick<HostLink, 'on' | 'currentCharacter' | 'currentAppearance' | 'appearances' | 'layers' | 'hiddenLayers'
   | 'appearanceSwitching' | 'layersSwitching' | 'sendSetAppearance' | 'sendSetLayers' | 'saveSwitches' | 'setModSettings'>;
@@ -202,7 +203,7 @@ export class AvatarLooks {
     try {
       write();
     } catch (e) {
-      this.o.log(`AVATAR mod settings of ${character} not stored: ${e instanceof Error ? e.message : String(e)}`);
+      this.o.log(`AVATAR mod settings of ${character} not stored: ${errorText(e)}`);
     }
   }
 }

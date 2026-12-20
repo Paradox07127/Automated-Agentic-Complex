@@ -29,6 +29,7 @@ import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { holdingMotions, listed, reloadAvatar } from './holding.ts';
 import { readObject, writeObject } from './settings.ts';
+import { errorText } from '../../common/error-text.ts';
 
 /** What the ops need of the host link. */
 export interface AvatarHost {
@@ -236,7 +237,7 @@ export function resendOverrides(link: Pick<AvatarHost, 'setMotionOverrides'>, co
   link.setMotionOverrides(character, sentOverrides(stored)).then(
     (r) => log(`motion_overrides ${character} applied chains=${r.applied.chains} pools=${r.applied.pools} `
       + `blend_in=${r.applied.blend_in} adjusted=${r.adjusted.length}`),
-    (err: unknown) => log(`motion_overrides ${character} failed: ${err instanceof Error ? err.message : String(err)}`));
+    (err: unknown) => log(`motion_overrides ${character} failed: ${errorText(err)}`));
 }
 
 /** One per ops context so the menus play the list its pages see: made on first
@@ -291,7 +292,7 @@ export function stopDances(ctx: OpsContext): void {
   try {
     link.stopAction();
   } catch (e) {
-    ctx.log(`dance off: stop_action not sent: ${e instanceof Error ? e.message : String(e)}`);
+    ctx.log(`dance off: stop_action not sent: ${errorText(e)}`);
   }
 }
 
@@ -416,7 +417,7 @@ export function avatarOps(ctx: OpsContext): Ops {
       });
     } catch (e) {
       if (e instanceof BridgeFailure) throw e;
-      throw new BridgeFailure('failed', e instanceof Error ? e.message : String(e));
+      throw new BridgeFailure('failed', errorText(e));
     }
   };
 
@@ -531,7 +532,7 @@ export function avatarOps(ctx: OpsContext): Ops {
           return value;
         } catch (e) {
           if (e instanceof BridgeFailure) throw e;
-          throw new BridgeFailure('failed', e instanceof Error ? e.message : String(e));
+          throw new BridgeFailure('failed', errorText(e));
         }
       });
       switchSaving = task.catch(() => {});
@@ -576,8 +577,8 @@ export function avatarOps(ctx: OpsContext): Ops {
       try {
         writeObject(ctx.config.path, storeOverrides(readObject(ctx.config.path), character, overrides));
       } catch (e) {
-        ctx.log(`motion_overrides ${character} not stored: ${e instanceof Error ? e.message : String(e)}`);
-        throw new BridgeFailure('not_stored', i18n.t('appMain:avatar.overridesNotStored', { error: e instanceof Error ? e.message : String(e) }));
+        ctx.log(`motion_overrides ${character} not stored: ${errorText(e)}`);
+        throw new BridgeFailure('not_stored', i18n.t('appMain:avatar.overridesNotStored', { error: errorText(e) }));
       }
       if (link.hello === null || !listing(link, 'motion_overrides', 'actions', 'ack')) throw new BridgeFailure('stored_not_applied', UNLISTED());
       return bridged(async () => {

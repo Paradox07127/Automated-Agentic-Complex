@@ -6,8 +6,9 @@ import { velopackStartup } from '../src/main/velopack.ts';
 test('the startup handling returns the failure of a missing package or native module instead of throwing', async () => {
   const missing = "Cannot find module './native/velopack_nodeffi_osx.node'";
   assert.equal(await velopackStartup(async () => { throw new Error(missing); }), missing);
-  assert.equal(await velopackStartup(async () => ({ VelopackApp: { build: () => ({ run: () => { throw new Error(missing); } }) } })), missing);
-  assert.equal(await velopackStartup(async () => ({ VelopackApp: { build: () => ({ run: () => {} }) } })), null);
+  const builder = (run: () => void) => ({ VelopackApp: { build: () => ({ run, setAutoApplyOnStartup() {}, onBeforeUninstallFastCallback() {} }) } });
+  assert.equal(await velopackStartup(async () => builder(() => { throw new Error(missing); })), missing);
+  assert.equal(await velopackStartup(async () => builder(() => {})), null);
 });
 
 test('velopackStartup disables auto-apply by default and enables it only when explicitly requested after instance locking', async () => {

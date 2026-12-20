@@ -22,6 +22,7 @@ import { watch } from './events.ts';
 import { clearPasted } from './adopt.ts';
 import { listed } from './holding.ts';
 import { askForPluginGrants } from './permissions.ts';
+import { errorText } from '../../common/error-text.ts';
 
 export { configText };
 
@@ -82,7 +83,7 @@ export function settingsOps(ctx: OpsContext): Ops {
     try {
       files = wipeLocalFiles(ctx.config.supportDir);
     } catch (e) {
-      throw new BridgeFailure('failed', e instanceof Error ? e.message : String(e));
+      throw new BridgeFailure('failed', errorText(e));
     }
     ctx.log(`settings wipe local data: ${agentdLine} local files=${files}`);
   };
@@ -150,7 +151,7 @@ export function settingsOps(ctx: OpsContext): Ops {
       characters = loadConfig(path, platform).characters.map((c) => c.id);
       doc = readObject(path);
     } catch (e) {
-      ctx.log(`${id} save: ${e instanceof Error ? e.message : String(e)}`);
+      ctx.log(`${id} save: ${errorText(e)}`);
       return;
     }
     const current = ctx.avatar?.currentCharacter ?? null;
@@ -171,7 +172,7 @@ export function settingsOps(ctx: OpsContext): Ops {
     if (currentSave && ctx.looks) {
       const failed = (why: string) => ctx.log(`${id} save ${currentSave.character} failed: ${why}`);
       ctx.looks.saveSwitches(currentSave.character, currentSave.table).then((r) => { if (r.error !== undefined) failed(r.error); },
-        (e: unknown) => failed(e instanceof Error ? e.message : String(e)));
+        (e: unknown) => failed(errorText(e)));
     }
   };
   let saving: Promise<unknown> = Promise.resolve();
@@ -190,7 +191,7 @@ export function settingsOps(ctx: OpsContext): Ops {
     try {
       saveSettings(path, plan.write);
     } catch (e) {
-      return { restart: 'none', notApplied: [], error: i18n.t('appMain:settings.writeFailed', { error: e instanceof Error ? e.message : String(e) }) };
+      return { restart: 'none', notApplied: [], error: i18n.t('appMain:settings.writeFailed', { error: errorText(e) }) };
     }
     // The save does not wait for the system's prompt.
     const turnedOn = Object.keys(plan.write).filter((k) => k.startsWith('plugins.') && plan.write[k] === true);
@@ -312,7 +313,7 @@ export function settingsOps(ctx: OpsContext): Ops {
           try {
             result = await reset();
           } catch (e) {
-            throw new BridgeFailure('failed', e instanceof Error ? e.message : String(e));
+            throw new BridgeFailure('failed', errorText(e));
           }
           let body: Record<string, unknown> | null = null;
           try {
@@ -333,7 +334,7 @@ export function settingsOps(ctx: OpsContext): Ops {
       try {
         reply = await ctx.agentd.json('POST', '/reset', { confirm: 'delete all local data' });
       } catch (e) {
-        throw new BridgeFailure('failed', e instanceof Error ? e.message : String(e));
+        throw new BridgeFailure('failed', errorText(e));
       }
       const body = reply.body;
       if (reply.status < 200 || reply.status >= 300) {

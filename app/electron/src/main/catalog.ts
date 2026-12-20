@@ -32,7 +32,7 @@ interface LoadDefinitionOptions {
 }
 
 /** Parses `text` as a JSON object; throws ConfigError on invalid JSON and `onNonObject()` when not an object. */
-export function parseJsonObject(
+function parseJsonObject(
   text: string,
   onNonObject: () => Error = () => new ConfigError(i18n.t('appMain:catalog.invalidJson')),
 ): Record<string, unknown> {
@@ -46,11 +46,6 @@ export function parseJsonObject(
   return parsed;
 }
 
-/** Reads and parses `file` as a JSON object. */
-function readJsonObject(file: string, onNonObject?: () => Error): Record<string, unknown> {
-  return parseJsonObject(readFileSync(file, 'utf8'), onNonObject);
-}
-
 /** Reads and parses package entry `name` as a JSON object. */
 export function readEntryJson(pkg: CharacterPackage, name: string, onNonObject?: () => Error): Record<string, unknown> {
   return parseJsonObject(pkg.read(name, MAX_JSON_ENTRY_BYTES).toString('utf8'), onNonObject);
@@ -58,25 +53,15 @@ export function readEntryJson(pkg: CharacterPackage, name: string, onNonObject?:
 
 /** Reads and validates a library catalog document and its resolved root directory. */
 export function readCatalogDocument(catalogPath: string): CatalogDocument {
-  const raw = readJsonObject(catalogPath, () => new CatalogError('unsupported_catalog_schema'));
+  const raw = parseJsonObject(readFileSync(catalogPath, 'utf8'), () => new CatalogError('unsupported_catalog_schema'));
   const { entries, defaultCharacter } = catalogDocumentFromObject(raw);
   return { root: resolve(dirname(catalogPath)), entries, defaultCharacter,
     revision: Number.isInteger(raw.revision) ? raw.revision as number : 0 };
 }
 
-/** The package file of `entry` in the library at `root`. */
-function packageFile(root: string, entry: CatalogEntry): string {
-  return join(root, ...entry.package.split('/'));
-}
-
-/** The overlay directory of `entry` in the library at `root`, `user/<id>/<version>`; it need not exist. */
-function overlayDir(root: string, entry: CatalogEntry): string {
-  return join(root, 'user', entry.id, entry.version);
-}
-
-/** Opens one catalog entry's package with its overlay and reads its `character.json`. */
+/** Opens one catalog entry's package with its overlay `user/<id>/<version>` (it need not exist) and reads its `character.json`. */
 export function readCatalogEntry(root: string, entry: CatalogEntry, options: LoadDefinitionOptions = {}): CharacterDefinition {
-  const pkg = CharacterPackage.open(packageFile(root, entry), overlayDir(root, entry));
+  const pkg = CharacterPackage.open(join(root, ...entry.package.split('/')), join(root, 'user', entry.id, entry.version));
   return { package: pkg, json: readEntryJson(pkg, 'character.json', options.onNonObject) };
 }
 

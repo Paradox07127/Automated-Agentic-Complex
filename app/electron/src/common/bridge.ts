@@ -4,6 +4,7 @@ import onboarding from '../../../../protocol/ui-bridge/onboarding-ops.json' with
 import type { ShellPlatform } from './config.ts';
 import type { UiLanguage } from './language.ts';
 import { ORIGIN } from './ui.ts';
+import { errorText } from './error-text.ts';
 
 export type Surface = 'main' | 'stack' | 'onboarding';
 
@@ -93,7 +94,7 @@ export function handle<P>(surface: Surface, sender: Sender, message: unknown, ha
       const value = await handler(args.map((a) => a ?? null), page as P);
       return { ok: true, value: value === undefined ? null : value };
     } catch (e) {
-      const reply = e instanceof BridgeFailure ? fail(e.code, e.detail) : fail('failed', e instanceof Error ? e.message : String(e));
+      const reply = e instanceof BridgeFailure ? fail(e.code, e.detail) : fail('failed', errorText(e));
       if (!reply.ok && !UNREPORTED.has(reply.error.code)) report?.(op, reply.error.code);
       return reply;
     }

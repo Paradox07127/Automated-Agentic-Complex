@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { UpdateInfo, UpdateOptions } from 'velopack';
 import { i18n } from '../common/i18n.ts';
+import { errorText } from '../common/error-text.ts';
 
 export const FIRST_CHECK_MS = 30_000;
 export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -28,11 +29,6 @@ export function packedChannel(executableDir: string): string | null {
     return null;
   }
   return /<channel>([^<]*)<\/channel>/.exec(manifest)?.[1] ?? null;
-}
-
-/** UpdaterOptions.enabled: a packaged run that is no `--config` run, of a build with an update repository that vpk packed. */
-export function updatesEnabled(o: { packagedRun: boolean; repo: boolean; packed: string | null }): boolean {
-  return o.packagedRun && o.repo && o.packed !== null;
 }
 
 /** The manager on `repo`'s releases, prereleases too when `prerelease`. */
@@ -62,7 +58,6 @@ export interface UpdaterOptions {
   log(line: string): void;
 }
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export class Updater {
   private manager: { channel: UpdateChannel; made: Promise<UpdateManagerPort> } | null = null;
@@ -131,8 +126,8 @@ export class Updater {
       manager = await this.manager.made;
       found = await manager.checkForUpdatesAsync();
     } catch (e) {
-      this.o.log(`update check failed: ${message(e)}`);
-      if (this.manual && !this.stopped) await this.o.ask(i18n.t('appMain:updater.checkFailed'), message(e), [i18n.t('appMain:updater.ok')]);
+      this.o.log(`update check failed: ${errorText(e)}`);
+      if (this.manual && !this.stopped) await this.o.ask(i18n.t('appMain:updater.checkFailed'), errorText(e), [i18n.t('appMain:updater.ok')]);
       return;
     }
     if (moved()) return this.run();
@@ -159,8 +154,8 @@ export class Updater {
       try {
         await manager.downloadUpdateAsync(found);
       } catch (e) {
-        this.o.log(`update download failed: ${message(e)}`);
-        if (!this.stopped) await this.o.ask(i18n.t('appMain:updater.downloadFailed'), message(e), [i18n.t('appMain:updater.ok')]);
+        this.o.log(`update download failed: ${errorText(e)}`);
+        if (!this.stopped) await this.o.ask(i18n.t('appMain:updater.downloadFailed'), errorText(e), [i18n.t('appMain:updater.ok')]);
         return;
       }
       this.downloaded = version;
@@ -177,8 +172,8 @@ export class Updater {
     try {
       manager.waitExitThenApplyUpdate(found);
     } catch (e) {
-      this.o.log(`update apply failed: ${message(e)}`);
-      if (!this.stopped) await this.o.ask(i18n.t('appMain:updater.applyFailed'), message(e), [i18n.t('appMain:updater.ok')]);
+      this.o.log(`update apply failed: ${errorText(e)}`);
+      if (!this.stopped) await this.o.ask(i18n.t('appMain:updater.applyFailed'), errorText(e), [i18n.t('appMain:updater.ok')]);
       return;
     }
     this.o.quit();

@@ -43,6 +43,10 @@ function manifest(id: string, spec: Spec, tree = { sha256: spec.sha ?? SHA('a'),
   });
 }
 
+/** Prepares with an empty component store. */
+const prepare = (resources: string, platform: 'mac' | 'windows' = 'mac') =>
+  prepareComponents({ resources, platform, store: join(resources, 'no-store'), log: () => {} });
+
 /** A portable app at `<root>/Agentic Complex.app` whose lock lists host, renderer, web-ui, runtime.python and agentd. */
 function portableApp(root: string, skip: string[] = [], platform = 'macos-arm64') {
   const contents = join(root, 'Agentic Complex.app/Contents'), resources = join(contents, 'Resources');
@@ -75,7 +79,7 @@ function portableApp(root: string, skip: string[] = [], platform = 'macos-arm64'
 
 test('a complete portable composition resolves every component and its entrypoints', (t) => {
   const app = portableApp(temp(t));
-  const { components, failures } = resolveComponents(app.lock, app.bundle, 'macos-arm64');
+  const { components, failures } = resolveComponents(app.lock, app.bundle, 'macos-arm64', { dir: join(app.support, 'components'), installed: {} });
   assert.deepEqual(failures, []);
   assert.deepEqual(components.map((c) => c.id), ['host', 'renderer', 'web-ui', 'runtime.python', 'agentd']);
   const renderer = components.find((c) => c.id === 'renderer')!;
@@ -89,7 +93,7 @@ test('prepare writes missing_components and empty paths into config.json, and th
   const configPath = join(app.support, 'config.json');
   write(configPath, JSON.stringify({ agentd_port: 48999, support_dir: app.support, mute: true,
     agentd_dir: '/old', python: '/old/python', characters: [{ id: 'aster', name: '示例甲', avatar_app: '/Old.app' }] }));
-  const composition = prepareComponents({ resources: app.resources, platform: 'mac' });
+  const composition = prepare(app.resources);
   assert.deepEqual(composition.missing, { agentd: 'componentMissing' });
   // The supervisor checks a ready agentd's c6_contract against it.
   assert.deepEqual(composition.hostRequires, { C6: '1' });
@@ -111,7 +115,7 @@ test('prepare writes missing_components and empty paths into config.json, and th
   assert.equal(rendererPreflight(config), null);
 
   const whole = portableApp(join(app.support, '..', 'whole'));
-  writeComposition(prepareComponents({ resources: whole.resources, platform: 'mac' }));
+  writeComposition(prepare(whole.resources));
   assert.equal('missing_components' in JSON.parse(readFileSync(configPath, 'utf8')), false);
 });
 
@@ -138,7 +142,7 @@ test('voice.gsv gives gsv_server and gsv_sidecar_script; absent or broken, both 
   const root = temp(t);
   for (const platform of ['mac', 'windows'] as const) {
     const app = voiceApp(join(root, platform), platform);
-    const composition = prepareComponents({ resources: app.resources, platform });
+    const composition = prepare(app.resources, platform);
     assert.deepEqual(composition.missing, {}, platform);
     assert.deepEqual([composition.gsvServer, composition.gsvSidecar], [app.server, app.sidecar], platform);
     const written: Record<string, unknown> = {};
@@ -146,7 +150,7 @@ test('voice.gsv gives gsv_server and gsv_sidecar_script; absent or broken, both 
     assert.deepEqual([written.gsv_server, written.gsv_sidecar_script], [app.server, app.sidecar], platform);
   }
 
-  const without = prepareComponents({ resources: portableApp(join(root, 'without')).resources, platform: 'mac' });
+  const without = prepare(portableApp(join(root, 'without')).resources);
   assert.deepEqual([without.missing, without.gsvServer, without.gsvSidecar], [{}, null, null]);
   const written: Record<string, unknown> = {};
   setComposition(written, without);
@@ -154,7 +158,7 @@ test('voice.gsv gives gsv_server and gsv_sidecar_script; absent or broken, both 
 
   const broken = voiceApp(join(root, 'broken'), 'mac');
   rmSync(broken.sidecar);
-  const composition = prepareComponents({ resources: broken.resources, platform: 'mac' });
+  const composition = prepare(broken.resources);
   assert.deepEqual([composition.missing, composition.gsvServer, composition.gsvSidecar], [{ 'voice.gsv': 'entrypointMissing' }, null, null]);
   setComposition(written, composition);
   assert.equal(preflightFailure(baseConfig(written)), null);
@@ -177,7 +181,7 @@ test('voice.breeze gives breeze_server; absent or broken, it is empty and agentd
   const root = temp(t);
   for (const platform of ['mac', 'windows'] as const) {
     const app = breezeApp(join(root, platform), platform);
-    const composition = prepareComponents({ resources: app.resources, platform });
+    const composition = prepare(app.resources, platform);
     assert.deepEqual([composition.missing, composition.breezeServer], [{}, app.server], platform);
     const written: Record<string, unknown> = {};
     setComposition(written, composition);
@@ -185,7 +189,7 @@ test('voice.breeze gives breeze_server; absent or broken, it is empty and agentd
     assert.equal(composedConfig(baseConfig({}), composition).breezeServer, app.server, platform);
   }
 
-  const without = prepareComponents({ resources: portableApp(join(root, 'without')).resources, platform: 'mac' });
+  const without = prepare(portableApp(join(root, 'without')).resources);
   assert.deepEqual([without.missing, without.breezeServer], [{}, null]);
   const written: Record<string, unknown> = { breeze_server: '/old/breeze-server' };
   setComposition(written, without);
@@ -194,7 +198,7 @@ test('voice.breeze gives breeze_server; absent or broken, it is empty and agentd
 
   const broken = breezeApp(join(root, 'broken'), 'mac');
   rmSync(broken.server);
-  const composition = prepareComponents({ resources: broken.resources, platform: 'mac' });
+  const composition = prepare(broken.resources);
   assert.deepEqual([composition.missing, composition.breezeServer], [{ 'voice.breeze': 'entrypointMissing' }, null]);
   setComposition(written, composition);
   assert.equal('breeze_server' in written, false);
@@ -230,10 +234,8 @@ test('a store copy that does not hold falls back to the bundled one, with one lo
     ['no manifest', (store) => write(join(store, 'installed.json'), JSON.stringify({ 'voice.gsv': '1.1.0' })), 'componentMissing'],
     ['another id', (store) => storeCopy(store, 'voice.gsv', '1.1.0', { entrypoints: GSV_ENTRYPOINTS, files: GSV_FILES, manifestId: 'voice.other' }),
       'manifestMismatch'],
-    ['another version', (store) => storeCopy(store, 'voice.gsv', '1.1.0', { entrypoints: GSV_ENTRYPOINTS, files: GSV_FILES, version: '1.2.0' }),
-      'manifestMismatch'],
     ['another platform', (store) => storeCopy(store, 'voice.gsv', '1.1.0', { entrypoints: GSV_ENTRYPOINTS, files: GSV_FILES, platform: 'windows-x64' }),
-      'manifestMismatch'],
+      'manifestInvalid'],
     ['an entrypoint gone', (store) => storeCopy(store, 'voice.gsv', '1.1.0', { entrypoints: GSV_ENTRYPOINTS, files: ['bin/gsv_server'] }),
       'entrypointMissing'],
     ['requires unmet', (store) => storeCopy(store, 'voice.gsv', '1.1.0', { entrypoints: GSV_ENTRYPOINTS, files: GSV_FILES,

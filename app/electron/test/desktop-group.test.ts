@@ -73,7 +73,7 @@ function harness() {
 }
 
 function guardPorts(opened: string[] = []): WebGuardPorts {
-  return { origin: ORIGIN, openExternal: (u) => opened.push(u), popUpMenu() {}, uiLog: '/nonexistent/ui.log' };
+  return { origin: ORIGIN, openExternal: (u) => opened.push(u), popUpMenu() {}, uiLog: '/nonexistent/ui.log', recordError: () => {} };
 }
 
 test("the page may open only the URL the group waits for, once; any other window.open is denied, an http link goes to the browser", () => {

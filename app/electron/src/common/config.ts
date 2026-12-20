@@ -3,6 +3,7 @@ import { i18n } from './i18n.ts';
 import { isObject } from './json.ts';
 import { DEFAULT_PLUGINS, isPluginId, type Plugins } from './plugins.ts';
 import { current, unsafeSshHost } from './settings.ts';
+import { errorText } from './error-text.ts';
 
 /** Paths under the home directory. */
 export const IDS = {
@@ -322,7 +323,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     try {
       loaded = ctx.catalog(characterCatalog);
     } catch (e) {
-      reason = e instanceof Error ? e.message : String(e);
+      reason = errorText(e);
     }
     if (loaded === null) {
       warnings.push(`角色目录读不了，没有角色：${characterCatalog}：${reason}`);

@@ -169,7 +169,6 @@ test('the 快速输入 hot key at start is the one the shell\'s config cache hol
     assert.deepEqual(shortcuts, ['register Control+Alt+M']);
   } finally {
     chmodSync(path, 0o600);
-    configStore.invalidate(path);
     h.done();
   }
 });

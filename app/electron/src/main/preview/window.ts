@@ -11,6 +11,7 @@ import { sharedTextureHandle } from '../platform/index.ts';
 import type { PreviewView } from './controller.ts';
 import { type CameraView, previewOutput, PreviewSession, type PreviewSelection, type PreviewSurface, type PreviewTransport,
   type StageControl } from './session.ts';
+import { errorText } from '../../common/error-text.ts';
 
 /** The preview's transport to the renderer: the macOS addon itself, or the Windows addon under PipeTransport (pipe.ts). */
 export interface PreviewAddon extends PreviewTransport<PreviewSurface> {
@@ -22,7 +23,6 @@ export interface PreviewAddon extends PreviewTransport<PreviewSurface> {
 /** The macOS addon (native/mac/preview.m): the Mach bootstrap name, and windows that must not activate the app. */
 export interface MacAddon extends PreviewAddon {
   rendezvous(): string;
-  mainBundle(): { identifier: string | null; path: string };
   setPreventsActivation(nativeWindowHandle: Buffer, brushCanvas?: boolean): boolean;
 }
 
@@ -177,7 +177,7 @@ export class WindowPreview implements PreviewView {
         },
       });
     } catch (e) {
-      this.options.log(`character preview import failed: ${e instanceof Error ? e.message : String(e)}`);
+      this.options.log(`character preview import failed: ${errorText(e)}`);
       return done(false);
     }
     try {

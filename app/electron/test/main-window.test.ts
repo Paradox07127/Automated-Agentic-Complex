@@ -24,6 +24,7 @@ function fakeWindow(prepared = false) {
         calls.push(options.stayHidden ? 'frame hidden' : 'frame');
         return new Promise<void>((resolve) => { win.frame = resolve; });
       },
+      setBackgroundThrottling(_allowed: boolean) {},
     }),
     setOpacity(opacity: number) { calls.push(`opacity ${opacity}`); },
     hide() {

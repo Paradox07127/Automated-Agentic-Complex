@@ -1,5 +1,3 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { i18n } from '../common/i18n.ts';
 import type { ChildState } from '../common/agentd.ts';
@@ -7,8 +5,9 @@ import type { AvatarHello } from '../common/c3.ts';
 import type { Config } from '../common/config.ts';
 import { asObject } from '../common/json.ts';
 import type { ToolResult } from './ops/context.ts';
+import { errorText } from '../common/error-text.ts';
 
-type StartupConfig = Pick<Config, 'characterCatalog' | 'damagedCharacters' | 'agentdDir'>;
+type StartupConfig = Pick<Config, 'characterCatalog' | 'damagedCharacters'>;
 /** character_tool.py with `args`. */
 type RunCharacterTool = (args: string[]) => Promise<ToolResult>;
 
@@ -16,7 +15,7 @@ type RunCharacterTool = (args: string[]) => Promise<ToolResult>;
  *  check does not finish. */
 export async function verifyStartupRole(c: StartupConfig, id: string, run: RunCharacterTool): Promise<boolean> {
   const damaged = c.damagedCharacters?.includes(id) === true;
-  if (c.characterCatalog === null || !existsSync(join(c.agentdDir, 'character_tool.py'))) return !damaged;
+  if (c.characterCatalog === null) return !damaged;
   const reply = await run(['startup', '--catalog', c.characterCatalog, '--character', id]);
   if (reply.status !== 0) throw new Error(reply.stderr || i18n.t('appMain:role.checkUnfinished'));
   const value = asObject(JSON.parse(reply.last))?.character;
@@ -33,7 +32,7 @@ export async function blockedStartupRole(c: StartupConfig, selected: string, run
   try {
     return await verifyStartupRole(c, selected, run) ? null : selected;
   } catch (error) {
-    log(`character ${selected} startup check unknown: ${error instanceof Error ? error.message : String(error)}`);
+    log(`character ${selected} startup check unknown: ${errorText(error)}`);
     return c.damagedCharacters?.includes(selected) === true ? selected : null;
   }
 }
@@ -132,7 +131,7 @@ export async function activateRoleFromEmpty(id: string, ports: RecoveryPorts,
     committed = true;
     return { ok: true, rendererReady: avatar !== undefined };
   } catch (error) {
-    ports.log(`character recovery ${id}: ${error instanceof Error ? error.message : String(error)}`);
+    ports.log(`character recovery ${id}: ${errorText(error)}`);
     return fail(stage, 'load_failed');
   } finally {
     if (!committed && (rendererStarted || backendStarted)) {
@@ -146,7 +145,7 @@ export async function activateRoleFromEmpty(id: string, ports: RecoveryPorts,
       ]);
       for (const result of restored) if (result.status === 'rejected') {
         const error: unknown = result.reason;
-        ports.log(`restore empty role state: ${error instanceof Error ? error.message : String(error)}`);
+        ports.log(`restore empty role state: ${errorText(error)}`);
       }
     }
   }

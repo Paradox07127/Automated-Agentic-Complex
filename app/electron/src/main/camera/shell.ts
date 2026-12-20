@@ -9,6 +9,7 @@ import { shellPlatform } from '../platform/index.ts';
 import { AvatarCamera, type CameraOverlay, type CameraPorts } from './gesture.ts';
 import type { CameraTarget } from './overlay.ts';
 import { type AvatarPoses, linkPoses, poseMenuActions } from './pose.ts';
+import { errorText } from '../../common/error-text.ts';
 
 /** This shell sends `zoom`, `live`, `closeup`, the dance `track`, `framing`, 半身's `distance` and `fov`, and its box's `head`, `size`,
  *  `rise` and `edge`. */
@@ -47,7 +48,7 @@ export function shellCamera(o: ShellCameraOptions): ShellCamera {
     try {
       return readObject(o.configPath);
     } catch (e) {
-      o.log(`camera: config.json unreadable: ${e instanceof Error ? e.message : String(e)}`);
+      o.log(`camera: config.json unreadable: ${errorText(e)}`);
       return {};
     }
   };

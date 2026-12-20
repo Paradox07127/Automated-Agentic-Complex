@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Config, launchCharacter } from '../src/common/config.ts';
 import { agentdForwarding, TRACE_FORWARD } from '../src/main/agentd/forward.ts';
-import { currentCharacterOf, pagesRoot, refreshRoster, savedDevModeReader, webMissing } from '../src/main/wiring.ts';
+import { currentCharacterOf, pagesRoot, savedDevModeReader, webMissing } from '../src/main/wiring.ts';
 
 const flush = () => new Promise((r) => setImmediate(r));
 
@@ -95,16 +94,6 @@ test("desktop.onState's and the preview's character is the switch's current one,
   assert.equal(currentCharacterOf({ current: null }, { currentCharacter: 'si' }, 'cedar'), 'si', 'before the first hello: the renderer\'s');
   assert.equal(currentCharacterOf(null, null, 'si'), 'si');
   assert.equal(currentCharacterOf(null, null, ''), null);
-});
-
-test('the first character imported into an empty library is the one the renderer and agentd then launch', () => {
-  const roster = (ids: string[]) => ids.map((id) => ({ id, name: id, avatarApp: '/a', avatarArgs: [], renderEnabled: true }));
-  const config = { characters: roster([]), character: '' } as Pick<Config, 'characters' | 'character'>;
-  refreshRoster(config, { characters: roster(['si']), character: 'si' });
-  assert.equal(launchCharacter(config as Config, undefined), 'si');
-  refreshRoster(config, { characters: roster(['si', 'cedar']), character: 'si' });
-  assert.deepEqual(config.characters.map((c) => c.id), ['si', 'cedar']);
-  assert.equal(launchCharacter(config as Config, 'cedar'), 'cedar', 'the last switch still wins');
 });
 
 test('a packaged app never takes the repo\'s web/dist, and its error page never asks for an npm build', () => {

@@ -15,6 +15,7 @@ import { writeAtomic } from './files.ts';
 import { appendLog } from './log.ts';
 import { configText } from './ops/settings.ts';
 import { packagedAppDir, pythonFlags } from './platform/index.ts';
+import { errorText } from '../common/error-text.ts';
 
 interface Distribution { id: string; port: number; buildVersion: string; defaultCharacter: string | null }
 
@@ -30,7 +31,7 @@ function distribution(resources: string): Distribution | null {
   }
   const o = asObject(m) ?? {};
   const { id, layout, port, buildVersion } = o, defaultCharacter = o.defaultCharacter ?? null;
-  if (o.schema !== 'endfield-distribution/v3' || layout !== 'portable'
+  if (layout !== 'portable'
     || typeof id !== 'string' || !/^[a-z0-9][a-z0-9.-]{0,79}$/.test(id)
     || typeof port !== 'number' || !Number.isInteger(port) || port < 1024 || port > 65535
     || typeof buildVersion !== 'string' || !/^[0-9A-Za-z][0-9A-Za-z.-]{0,63}$/.test(buildVersion)
@@ -225,7 +226,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
     try {
       return readCatalog(path, platform) === null ? i18n.t('appMain:packaged.catalogMissing', { path }) : null;
     } catch (e) {
-      return i18n.t('appMain:packaged.catalogInvalid', { error: e instanceof Error ? e.message : String(e) });
+      return i18n.t('appMain:packaged.catalogInvalid', { error: errorText(e) });
     }
   };
   // Composes the `characters.` payloads into a new library at `output`; returns its `current.json`.
@@ -239,21 +240,6 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
   if (typeof config.character_catalog === 'string' && !existsSync(config.character_catalog)) {
     appendLog(logDir(), 'companion', `ERROR config character_catalog missing: ${config.character_catalog}`);
     delete config.character_catalog;
-  }
-  // A library of the old package format cannot be read or migrated: the app's own is deleted and a new one seeded below.
-  if (typeof config.character_catalog === 'string') {
-    let schema: unknown;
-    try {
-      schema = JSON.parse(readFileSync(config.character_catalog, 'utf8')).schema;
-    } catch {
-      schema = undefined;
-    }
-    if (schema === 'endfield-character-library/v1') {
-      const old = dirname(config.character_catalog);
-      appendLog(logDir(), 'companion', `old-format character library dropped: ${old}`);
-      if (dirname(old) === join(support, 'character-libraries')) rmSync(old, { recursive: true, force: true });
-      delete config.character_catalog;
-    }
   }
   const library = join(support, 'character-libraries', `seed-${build}`);
   // Every path but the first launch without a seed library drops it.
@@ -315,7 +301,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
           appendLog(logDir(), 'companion', notice || `library prune deferred: character tool exit ${result.status}`);
         }
       } catch (error) {
-        appendLog(logDir(), 'companion', `library prune deferred: ${error instanceof Error ? error.message : String(error)}`);
+        appendLog(logDir(), 'companion', `library prune deferred: ${errorText(error)}`);
       }
     }
   }

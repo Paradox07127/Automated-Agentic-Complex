@@ -4,6 +4,7 @@ import { cameraKeys, type CameraValue, cameraSettings, committed, type Framing, 
 import type { CameraGesture, CommandResult } from '../renderer/link.ts';
 import { shellPlatform } from '../platform/index.ts';
 import { sendLiveRender } from '../renderer/saved.ts';
+import { errorText } from '../../common/error-text.ts';
 
 /** 调整镜头's window; it calls `live`, `cancelled` and `commit` of AvatarCamera. */
 export interface CameraOverlay {
@@ -105,7 +106,7 @@ export class AvatarCamera {
       try {
         this.ports.save(changes);
       } catch (e) {
-        return this.ports.log(`camera: config.json not written: ${e instanceof Error ? e.message : String(e)}`);
+        return this.ports.log(`camera: config.json not written: ${errorText(e)}`);
       }
       this.ports.settingsChanged?.(Object.keys(changes).sort());
     }

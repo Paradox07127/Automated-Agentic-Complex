@@ -16,6 +16,7 @@ import type { HelperReply } from '../helper/client.ts';
 import type { PipeAddon } from '../preview/pipe.ts';
 import type { MacAddon } from '../preview/window.ts';
 import { dipRect, DisplayKeys, type ElectronScreen, type PlacementSpace, placementSpace } from './screens.ts';
+import { errorText } from '../../common/error-text.ts';
 
 const mac = process.platform === 'darwin';
 
@@ -151,7 +152,7 @@ export function psCpuSeconds(pid: number, log: (line: string) => void): Promise<
         resolve(parsePsCpuTime(stdout));
       });
     } catch (e) {
-      log(`ps cpu time pid=${pid} not read: ${e instanceof Error ? e.message : String(e)}`);
+      log(`ps cpu time pid=${pid} not read: ${errorText(e)}`);
       resolve(null);
     }
   });
@@ -279,7 +280,7 @@ export function buildRecord(contents: string, log: (line: string) => void, platf
       try {
         version = (JSON.parse(text) as Record<string, unknown>).version;
       } catch (e) {
-        log(`build version not read from ${file}: ${e instanceof Error ? e.message : String(e)}`);
+        log(`build version not read from ${file}: ${errorText(e)}`);
       }
       return typeof version === 'string' && version !== '' ? version : null;
     } };

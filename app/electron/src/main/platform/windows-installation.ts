@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { constants, copyFileSync, existsSync, lstatSync, rmSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { shellPlatform } from './index.ts';
+import { errorText } from '../../common/error-text.ts';
 
 export function installedWindowsLauncher(executable = process.execPath): string | null {
   if (shellPlatform() !== 'windows') return null;
@@ -22,7 +23,7 @@ export function windowsDesktopShortcut(launcher: string, log: (line: string) => 
       const target = resolve(shell.readShortcutLink(shortcut).target).toLowerCase();
       return target === launcher.toLowerCase() || target === process.execPath.toLowerCase();
     } catch (e) {
-      log(`desktop shortcut ${shortcut} not read: ${e instanceof Error ? e.message : String(e)}`);
+      log(`desktop shortcut ${shortcut} not read: ${errorText(e)}`);
       return false;
     }
   };

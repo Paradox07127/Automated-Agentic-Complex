@@ -5,6 +5,7 @@
 import { isObject } from '../../common/json.ts';
 import type { PreviewSurface } from './session.ts';
 import type { PreviewAddon } from './window.ts';
+import { errorText } from '../../common/error-text.ts';
 
 /** native/win/preview.cpp. Handles are numbers: this process's, or the efw's in `duplicate`. */
 export interface PipeAddon {
@@ -236,7 +237,7 @@ export class PipeTransport implements PreviewAddon {
     }, (e: unknown) => {
       if (this.peer !== peer) return;
       peer.adapter = 'other';
-      this.options.log(`AAC_PREVIEW_ADAPTER_MISMATCH hello_luid=${String(message.luid)} gpu unknown: ${e instanceof Error ? e.message : String(e)}`);
+      this.options.log(`AAC_PREVIEW_ADAPTER_MISMATCH hello_luid=${String(message.luid)} gpu unknown: ${errorText(e)}`);
       this.endStarted('preview_adapter_mismatch');
     });
   }

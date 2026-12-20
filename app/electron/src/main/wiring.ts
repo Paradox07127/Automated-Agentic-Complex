@@ -5,21 +5,15 @@ import { i18n } from '../common/i18n.ts';
 import { type Annotation, type AnnotationStyle, parseAnnotations } from '../common/annotations.ts';
 import type { HelperY } from '../common/attention.ts';
 import type { Box } from '../common/c3.ts';
-import type { Config } from '../common/config.ts';
 import { DEV_MODE_KEY, devModeOn } from '../common/menus.ts';
 import type { StreamEvent } from '../common/page.ts';
 import type { Point, Rect } from '../common/placement.ts';
 import { current, settingValues } from '../common/settings.ts';
 import type { NotifyMode } from '../common/stack-source.ts';
 import { readWindows } from '../common/surfaces.ts';
-import type { GoneReason } from './annotation-overlay.ts';
+import { errorText } from '../common/error-text.ts';
 import type { HelperReply } from './helper/client.ts';
 import { shellPlatform } from './platform/index.ts';
-
-/** The Companion hello's `build`: `git` is the commit build.mjs put in, `unknown` without one. */
-export function helloBuild(version: string, git: string | undefined): Record<string, string> {
-  return { shell: 'electron', version, git: git || 'unknown' };
-}
 
 /** HostLink's `cursor`: the pointer, a DIP point from Electron, in C3 global points. */
 export function c3Cursor(space: { fromDip(r: { x: number; y: number; width: number; height: number }): Rect; pointToC3(p: Point): Point },
@@ -29,7 +23,7 @@ export function c3Cursor(space: { fromDip(r: { x: number; y: number; width: numb
 }
 
 /** A window's helper `bounds` in her window's points, `frame` being her window in C3 global points. */
-export function avatarPointRect(bounds: Box, mainHeight: number, frame: Box, y: HelperY): Box {
+function avatarPointRect(bounds: Box, mainHeight: number, frame: Box, y: HelperY): Box {
   return { x: bounds.x - frame.x, y: y(bounds.y, bounds.h, mainHeight) - frame.y, w: bounds.w, h: bounds.h };
 }
 
@@ -84,25 +78,15 @@ export function handleAnnotations(e: StreamEvent, overlay: { set(list: Annotatio
   point([...new Set(annotations.flatMap((a) => (a.window_id === undefined ? [] : [a.window_id])).reverse())]);
 }
 
-/** An annotation the user closed, whose window went or whose page was lost, told to agentd; a failure is only logged. */
-export async function postAnnotationGone(id: string, reason: GoneReason,
+/** An annotation event (one the user closed or pressed, whose window went or whose page was lost) told to agentd at `path`;
+ *  a failure is only logged, as `ANNOTATIONS <tag>`. */
+export async function postAnnotation(path: string, body: unknown, tag: string,
   post: (path: string, body: unknown) => Promise<{ status: number }>, log: (line: string) => void): Promise<void> {
   try {
-    const { status } = await post('/annotations/gone', { id, reason });
-    if (status < 200 || status >= 300) log(`ANNOTATIONS gone id=${id} reason=${reason} status=${status}`);
+    const { status } = await post(path, body);
+    if (status < 200 || status >= 300) log(`ANNOTATIONS ${tag} status=${status}`);
   } catch (error) {
-    log(`ANNOTATIONS gone id=${id} reason=${reason} failed: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
-
-/** A press of the user's inside one of her boxes, told to agentd; a failure is only logged. */
-export async function postAnnotationPressed(id: string, post: (path: string, body: unknown) => Promise<{ status: number }>,
-  log: (line: string) => void): Promise<void> {
-  try {
-    const { status } = await post('/annotations/pressed', { id });
-    if (status < 200 || status >= 300) log(`ANNOTATIONS pressed id=${id} status=${status}`);
-  } catch (error) {
-    log(`ANNOTATIONS pressed id=${id} failed: ${error instanceof Error ? error.message : String(error)}`);
+    log(`ANNOTATIONS ${tag} failed: ${errorText(error)}`);
   }
 }
 
@@ -120,7 +104,7 @@ export function savedDevModeReader(o: { pages(): { isCrashed(): boolean; execute
       const late = Symbol('late');
       const saved = await Promise.race([page.executeJavaScript(`localStorage.getItem(${JSON.stringify(DEV_MODE_KEY)})`),
         o.wait(DEV_MODE_READ_MS).then(() => late)]).catch((e: unknown) => {
-        o.log(`dev mode not read from the page: ${e instanceof Error ? e.message : String(e)}`);
+        o.log(`dev mode not read from the page: ${errorText(e)}`);
         return late;
       });
       if (saved !== late) last = devModeOn(saved, o.packaged);
@@ -145,14 +129,6 @@ export function notifySettings(s: Record<string, unknown>, quiet: boolean): { mo
     brief: mode('notify_brief'), reminder: mode('notify_reminder') }, systemNotifications: values.system_notifications as boolean };
 }
 
-/** A character package installed: the running shell's config, which the renderer and agentd launch from, takes the roster
- *  config.json `fresh` now has. */
-export function refreshRoster(config: Pick<Config, 'characters' | 'character'>, fresh: Pick<Config, 'characters' | 'character'>): void {
-  config.characters = fresh.characters;
-  // An empty library's is '' until a character is installed.
-  config.character = fresh.character;
-}
-
 /** The directory agentic-complex-ui://app/ serves and the UI art beside it (null: inside it): the vite dev server's
  *  checkout, else `<dev_resources>/ui` once a deployment has it, else the packaged web-ui
  *  component's pages, else web/dist with the release profile's art. A packaged app passes a null webDist: root is then null
@@ -170,7 +146,7 @@ export function pagesRoot(o: { devWeb: string | null; webSrc: string; packaged: 
  *  (the repo) that web/dist is not built. */
 export function webMissing(o: { bootstrapError: unknown; packaged: boolean; webDist: string }): { title: string; text: string } {
   if (o.bootstrapError !== null) {
-    return { title: i18n.t('appMain:missing.bootstrapFailed'), text: o.bootstrapError instanceof Error ? o.bootstrapError.message : String(o.bootstrapError) };
+    return { title: i18n.t('appMain:missing.bootstrapFailed'), text: errorText(o.bootstrapError) };
   }
   if (o.packaged) return { title: i18n.t('appMain:missing.webUi'), text: i18n.t('appMain:missing.webUiText') };
   return { title: i18n.t('appMain:missing.webDist'), text: i18n.t('appMain:missing.webDistText', { path: o.webDist }) };

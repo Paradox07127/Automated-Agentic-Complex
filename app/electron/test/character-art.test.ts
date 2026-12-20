@@ -25,7 +25,7 @@ test('uiServer answers a cached portrait without reading the package', async () 
   assert.equal(await portrait(), 'p');
   assert.equal(await portrait(), 'p');
   assert.equal(reads, 1, 'a cache hit reads no bytes');
-  serve.invalidateCharacters?.();
+  serve.invalidateCharacters();
   assert.equal(await portrait(), 'p');
   assert.equal(reads, 2, 'invalidateCharacters makes the next request read again');
 });
@@ -49,12 +49,12 @@ test('uiServer makes a portrait again from a new package or an overlay file afte
   const portrait = async () => (await serve('agentic-complex-ui://app/characters/si/portrait.png')).text();
   assert.equal(await portrait(), 'v1-portrait#1');
   assert.equal(await portrait(), 'v1-portrait#1', 'the same bytes skip image()');
-  serve.invalidateCharacters?.();
+  serve.invalidateCharacters();
   assert.equal(await portrait(), 'v1-portrait#2', 'invalidateCharacters clears cache');
   write('v2-longer-portrait');
-  serve.invalidateCharacters?.();
+  serve.invalidateCharacters();
   assert.equal(await portrait(), 'v2-longer-portrait#3', 'a replaced package');
   write('v2-longer-portrait', 'mine');
-  serve.invalidateCharacters?.();
+  serve.invalidateCharacters();
   assert.equal(await portrait(), 'mine#4', 'the overlay\'s portrait');
 });

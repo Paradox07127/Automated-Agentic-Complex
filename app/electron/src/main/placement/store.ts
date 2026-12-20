@@ -6,6 +6,7 @@ import { type AvatarPlacement, decodePlacements, type Placements } from '../../c
 import { asObject, isObject } from '../../common/json.ts';
 import { writeAtomic } from '../files.ts';
 import { appendLog } from '../log.ts';
+import { errorText } from '../../common/error-text.ts';
 
 /** `file` as `decode` takes its JSON; null when it is missing or does not read. One whose bytes do not decode moves to
  *  `<file>.unreadable`, replacing an older one, so the next save does not write over them. */
@@ -27,7 +28,7 @@ function readJson<T>(supportDir: string, file: string, decode: (v: unknown) => T
     renameSync(path, `${path}.unreadable`);
     appendLog(supportDir, 'placement', `PLACEMENT unreadable ${file} moved to ${file}.unreadable`);
   } catch (e) {
-    appendLog(supportDir, 'placement', `PLACEMENT unreadable ${file} not moved: ${e instanceof Error ? e.message : String(e)}`);
+    appendLog(supportDir, 'placement', `PLACEMENT unreadable ${file} not moved: ${errorText(e)}`);
   }
   return null;
 }
@@ -45,7 +46,7 @@ function writeJson(supportDir: string, file: string, value: unknown): void {
     mkdirSync(dirname(path), { recursive: true });
     writeAtomic(path, JSON.stringify(value));
   } catch (e) {
-    appendLog(supportDir, 'placement', `PLACEMENT write_failed ${file} ${e instanceof Error ? e.message : String(e)}`);
+    appendLog(supportDir, 'placement', `PLACEMENT write_failed ${file} ${errorText(e)}`);
   }
 }
 

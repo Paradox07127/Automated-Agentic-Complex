@@ -6,6 +6,7 @@ import { Backoff, type Health, parseHealth } from '../../common/agentd.ts';
 import { type AgentdApi, type AgentdState, decodeRuntime, decodeState, feedStreamEdge, type Runtime, type SSEEvent, SSEParser } from '../../common/c6.ts';
 import { asObject, parseJson } from '../../common/json.ts';
 import { sleep } from '../../common/sleep.ts';
+import { errorText } from '../../common/error-text.ts';
 
 /** One `GET /health` probe: 1 s without a byte or 2 s in all is unreachable. */
 export function health(port: number): Promise<Health> {
@@ -179,7 +180,7 @@ export class AgentdClient implements AgentdApi {
       const runtime = this.runtime(fresh);
       return { url: new URL(runtime.baseUrl + path), auth: `Bearer ${runtime.uiToken}` };
     } catch (e) {
-      throw new NotSentError(e instanceof Error ? e.message : String(e), { cause: e });
+      throw new NotSentError(errorText(e), { cause: e });
     }
   }
 
@@ -320,7 +321,7 @@ export class FeedClient {
           }, () => { failures = 0; logged = undefined; });
         } catch (e) {
           // Reconnects below.
-          const reason = e instanceof Error ? e.message : String(e);
+          const reason = errorText(e);
           if (!abort.signal.aborted && reason !== logged) this.log(`feed ${this.path}: ${reason}`);
           logged = reason;
         }

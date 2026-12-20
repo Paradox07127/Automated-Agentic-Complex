@@ -13,7 +13,7 @@ export const MAX_CD_BYTES = 16 * 1024 * 1024;
 /** Upper bound on a JSON entry read from a character package. */
 export const MAX_JSON_ENTRY_BYTES = 16 * 1024 * 1024;
 /** Default upper bound on any single entry read into memory from a character package. */
-export const MAX_ENTRY_BYTES = 64 * 1024 * 1024;
+const MAX_ENTRY_BYTES = 64 * 1024 * 1024;
 const SEGMENT = /^[A-Za-z0-9._-]+$/;
 const EOCD = 0x06054b50, CENTRAL = 0x02014b50, LOCAL = 0x04034b50;
 const EOCD_SIZE = 22, CENTRAL_SIZE = 46, LOCAL_SIZE = 30;

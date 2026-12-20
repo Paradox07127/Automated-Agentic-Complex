@@ -208,7 +208,7 @@ TTS（`tts`）、动作生成服务 Kimodo（`motion`）和兼容 OpenAI 的模�
 
 ## 退出
 
-SIGTERM 和 SIGINT 每次收到都调 `app.quit()`，和托盘的「退出」走同一条路：`will-quit` 先停渲染器、agentd 和 helper（`src/main/quit.ts`）。Electron 自己的处理器只接第一次信号，之后恢复默认动作，子进程还没停完时第二个信号会直接杀掉主进程。Electron 的处理器在主脚本第一次运行之后才装上，所以外壳在 `app.whenReady()` 之后再装自己的。Windows 上没有可接的 SIGTERM。
+SIGTERM 和 SIGINT 每次收到都调 `app.quit()`，和托盘的「退出」走同一条路：`will-quit` 先停渲染器、agentd 和 helper（`src/main/index.ts`）。Electron 自己的处理器只接第一次信号，之后恢复默认动作，子进程还没停完时第二个信号会直接杀掉主进程。Electron 的处理器在主脚本第一次运行之后才装上，所以外壳在 `app.whenReady()` 之后再装自己的。Windows 上没有可接的 SIGTERM。
 
 ## Windows 差异
 

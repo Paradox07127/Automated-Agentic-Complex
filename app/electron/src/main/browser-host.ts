@@ -7,6 +7,7 @@ import { basename, dirname, join, win32 } from 'node:path';
 import type { ShellPlatform } from '../common/config.ts';
 import { nativeHostScript } from '../common/onboarding.ts';
 import { makeOwnerExecutable, windowsFolders } from './platform/index.ts';
+import { errorText } from '../common/error-text.ts';
 
 export const HOST_NAME = 'local.agenticcomplex.agentd';
 export const HOST_KEYS = [`HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${HOST_NAME}`,
@@ -60,7 +61,6 @@ export interface BrowserHostOptions {
   log(line: string): void;
 }
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Registers the host for the browsers when `on` and the script is there; else takes a registration made before away. */
 export async function syncBrowserHost(on: boolean, o: BrowserHostOptions): Promise<void> {
@@ -69,7 +69,7 @@ export async function syncBrowserHost(on: boolean, o: BrowserHostOptions): Promi
   if (on && !script) o.log(`BROWSER_HOST not registered: ${o.script} missing`);
   if (!on || !script) {
     if (!existsSync(manifest)) return;
-    for (const key of o.keys) await o.registry.remove(key).catch((e: unknown) => o.log(`BROWSER_HOST ${key} not removed: ${message(e)}`));
+    for (const key of o.keys) await o.registry.remove(key).catch((e: unknown) => o.log(`BROWSER_HOST ${key} not removed: ${errorText(e)}`));
     rmSync(dir, { recursive: true, force: true });
     o.log('BROWSER_HOST removed');
     return;
@@ -85,6 +85,6 @@ export async function syncBrowserHost(on: boolean, o: BrowserHostOptions): Promi
     for (const key of o.keys) await o.registry.set(key, manifest);
     o.log(`BROWSER_HOST registered ${manifest}`);
   } catch (e) {
-    o.log(`BROWSER_HOST not registered: ${message(e)}`);
+    o.log(`BROWSER_HOST not registered: ${errorText(e)}`);
   }
 }

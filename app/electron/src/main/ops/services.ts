@@ -9,6 +9,7 @@ import { isServiceId, SERVICE_DEFAULTS, SERVICE_IDS, type ServiceId, serviceReco
 import { asObject, isObject } from '../../common/json.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { readObject, writeObject } from './settings.ts';
+import { errorText } from '../../common/error-text.ts';
 
 const origin = (url: string) => URL.parse(url)?.origin ?? url;
 // Under ssh the url is always this machine's: the host behind it is ssh_host.
@@ -66,7 +67,7 @@ export function servicesOps(ctx: OpsContext): Ops {
           setAside = token;
         }
       } catch (e) {
-        return { ok: false, error: 'token_not_cleared', message: e instanceof Error ? e.message : String(e) };
+        return { ok: false, error: 'token_not_cleared', message: errorText(e) };
       }
     }
     const services = isObject(raw.services) ? raw.services : {};
@@ -78,7 +79,7 @@ export function servicesOps(ctx: OpsContext): Ops {
           renameSync(setAside + '.revoked', setAside + '.ref');
         } catch { /* the old service starts without its token */ }
       }
-      return { ok: false, error: 'write_failed', message: e instanceof Error ? e.message : String(e) };
+      return { ok: false, error: 'write_failed', message: errorText(e) };
     }
     ctx.log(`services save ${id} mode=${record.mode}`);
     ctx.services?.saved(id);

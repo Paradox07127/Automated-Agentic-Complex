@@ -26,7 +26,7 @@ function harness() {
   const dir = mkdtempSync(join(tmpdir(), 'guard-'));
   const opened: string[] = [], menus: EditItem[][] = [];
   const ports: WebGuardPorts = { origin: ORIGIN, openExternal: (u) => opened.push(u), popUpMenu: (_c, items) => menus.push(items),
-    uiLog: join(dir, 'logs', 'ui.log') };
+    uiLog: join(dir, 'logs', 'ui.log'), recordError: () => {} };
   return { dir, opened, menus, ports, log: () => readFileSync(join(dir, 'logs', 'ui.log'), 'utf8'),
     done: () => rmSync(dir, { recursive: true, force: true }) };
 }

@@ -6,6 +6,7 @@ import type { ActionRow } from '../../common/c3.ts';
 import { isObject } from '../../common/json.ts';
 import type { CommandResult, LinkEvent, PoseState } from '../renderer/link.ts';
 import { readObject, writeObject } from '../ops/settings.ts';
+import { errorText } from '../../common/error-text.ts';
 
 export interface PoseSlot {
   slot: string;
@@ -44,7 +45,7 @@ const failureText = (reason: string): string => {
 };
 
 /** AvatarPoses.Failure: `reason` is `unsupported`, `timeout` or the `ack.error`. */
-export class PoseFailure extends Error {
+class PoseFailure extends Error {
   readonly reason: string;
   constructor(reason: string) {
     super(failureText(reason));
@@ -133,7 +134,7 @@ export function wheelPose(poses: AvatarPoses, id: string | null): Promise<void> 
 /** The menu's pose actions; a failure is logged. */
 export function poseMenuActions(poses: AvatarPoses, log: (line: string) => void): { setPose(id: string | null): void; togglePoseLock(): void } {
   const run = (id: string | null, lock: boolean) => {
-    poses.set(id, lock).catch((e: unknown) => log(`set_pose id=${id ?? 'null'} lock=${lock} failed: ${e instanceof Error ? e.message : String(e)}`));
+    poses.set(id, lock).catch((e: unknown) => log(`set_pose id=${id ?? 'null'} lock=${lock} failed: ${errorText(e)}`));
   };
   return {
     // A held lock carries over to the next slot; 自动 releases it.
@@ -149,7 +150,6 @@ export function linkPoses(o: {
   configPath: string;
   log(line: string): void;
 }): AvatarPoses {
-  const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
   const poses = new AvatarPoses({
     setPose: (id, lock, answer) => o.link.sendSetPose(id, lock, answer),
     lock: (character) => {
@@ -157,7 +157,7 @@ export function linkPoses(o: {
       try {
         object = readObject(o.configPath);
       } catch (e) {
-        o.log(`pose_lock: config.json unreadable: ${message(e)}`);
+        o.log(`pose_lock: config.json unreadable: ${errorText(e)}`);
         return null;
       }
       const id = (object.pose_lock as Record<string, unknown> | undefined)?.[character];
@@ -172,7 +172,7 @@ export function linkPoses(o: {
         else all[character] = id;
         writeObject(o.configPath, { ...object, pose_lock: all });
       } catch (e) {
-        o.log(`pose_lock: config.json not written: ${message(e)}`);
+        o.log(`pose_lock: config.json not written: ${errorText(e)}`);
       }
     },
   });

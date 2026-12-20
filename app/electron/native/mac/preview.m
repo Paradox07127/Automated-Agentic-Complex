@@ -1,7 +1,7 @@
 // macOS Node-API addon for the character preview’s Mach connection and non-activating windows.
 // This process checks in
 // `<bundle id>.preview.<pid>`; the renderer gets the name as `--agentic-complex-preview-rendezvous`, looks it up and says `hello`
-// with its own receive port. rendezvous(), start(name, onMessage), send(json), stop(), mainBundle(),
+// with its own receive port. rendezvous(), start(name, onMessage), send(json), stop(),
 // setPreventsActivation(nativeWindowHandle).
 #import <AppKit/AppKit.h>
 #import <IOSurface/IOSurface.h>
@@ -367,19 +367,6 @@ static napi_value Stop(napi_env env, napi_callback_info info) {
   return NULL;
 }
 
-// mainBundle(): {identifier: string | null, path: string} of this process's main bundle.
-static napi_value MainBundle(napi_env env, napi_callback_info info) {
-  NSBundle *bundle = NSBundle.mainBundle;
-  napi_value result, v;
-  napi_create_object(env, &result);
-  if (bundle.bundleIdentifier) napi_create_string_utf8(env, bundle.bundleIdentifier.UTF8String, NAPI_AUTO_LENGTH, &v);
-  else napi_get_null(env, &v);
-  napi_set_named_property(env, result, "identifier", v);
-  napi_create_string_utf8(env, bundle.bundlePath.UTF8String, NAPI_AUTO_LENGTH, &v);
-  napi_set_named_property(env, result, "path", v);
-  return result;
-}
-
 // setPreventsActivation(handle: Buffer, brushCanvas?: boolean): boolean. `handle` is BrowserWindow.getNativeWindowHandle() (an NSView *); clicks in its
 // window then leave the app inactive. Main thread only. False when the window does not answer the private selector.
 static napi_value SetPreventsActivation(napi_env env, napi_callback_info info) {
@@ -418,7 +405,6 @@ NAPI_MODULE_INIT() {
     { "start", NULL, Start, NULL, NULL, NULL, napi_default, NULL },
     { "send", NULL, Send, NULL, NULL, NULL, napi_default, NULL },
     { "stop", NULL, Stop, NULL, NULL, NULL, napi_default, NULL },
-    { "mainBundle", NULL, MainBundle, NULL, NULL, NULL, napi_default, NULL },
     { "setPreventsActivation", NULL, SetPreventsActivation, NULL, NULL, NULL, napi_default, NULL },
   };
   napi_define_properties(env, exports, sizeof(functions) / sizeof(functions[0]), functions);

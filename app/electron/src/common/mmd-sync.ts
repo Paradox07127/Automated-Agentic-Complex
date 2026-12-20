@@ -2,6 +2,7 @@
 import { MotionFailureError, resultLine } from './character.ts';
 import { i18n } from './i18n.ts';
 import { type ImportProgress, moves } from './import-state.ts';
+import { errorText } from './error-text.ts';
 
 /** `mmd.syncState`: `character` and `stage` are null while idle; `total`, `done`, `failed` (dances that did not bake) and
  *  `fraction` stay from the last run. */
@@ -104,7 +105,7 @@ export class MmdSync {
           await this.ports.reload();
         }
       } catch (e) {
-        this.ports.log(`mmd-sync ${current} failed: ${e instanceof Error ? e.message : String(e)}`);
+        this.ports.log(`mmd-sync ${current} failed: ${errorText(e)}`);
       }
       if (abort.signal.aborted) return;
       const s = this.current;

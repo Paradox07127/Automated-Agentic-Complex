@@ -5,6 +5,7 @@ import type { ModReceipt } from '../../common/looks.ts';
 import type { StreamEvent } from '../../common/page.ts';
 import type { HostLink } from '../renderer/link.ts';
 import type { AvatarLooks } from '../renderer/looks.ts';
+import { errorText } from '../../common/error-text.ts';
 
 export interface LooksCommandOptions {
   looks: Pick<AvatarLooks, 'setAppearance' | 'setLayers' | 'saveModSettings' | 'modSettings'>;
@@ -30,7 +31,7 @@ async function run(o: LooksCommandOptions, c: FeedLooks): Promise<void> {
         drawn = await o.looks.saveModSettings(character, appearance, { ...o.looks.modSettings(character)[appearance], ...values });
       }
     } catch (error) {
-      reason = (error instanceof Error ? error.message : String(error)).slice(0, 200);
+      reason = errorText(error).slice(0, 200);
     }
   }
   const now = o.link.currentCharacter, appearance = o.link.currentAppearance;
@@ -48,6 +49,6 @@ export function looksCommands(o: LooksCommandOptions): (e: StreamEvent) => void 
     const c = feedLooks(e);
     if (c === null) return;
     queue = queue.then(() => run(o, c)).catch((error: unknown) =>
-      o.log(`FEED looks request=${c.requestId} failed: ${error instanceof Error ? error.message : String(error)}`));
+      o.log(`FEED looks request=${c.requestId} failed: ${errorText(error)}`));
   };
 }

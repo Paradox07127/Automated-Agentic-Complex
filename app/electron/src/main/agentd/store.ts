@@ -6,6 +6,7 @@ import type { EventFeed } from '../../common/feed.ts';
 import type { Cancel, StreamEvent } from '../../common/page.ts';
 import { sleep } from '../../common/sleep.ts';
 import { AgentdClient, FeedStatusError } from './client.ts';
+import { errorText } from '../../common/error-text.ts';
 
 export type Connection = 'offline' | 'connected' | 'unauthorized';
 
@@ -90,7 +91,7 @@ export class AgentStore implements EventFeed {
       try {
         f();
       } catch (err) {
-        this.log(`feed ${what} threw on ${e.event}: ${err instanceof Error ? err.message : String(err)}`);
+        this.log(`feed ${what} threw on ${e.event}: ${errorText(err)}`);
       }
     };
     for (const handler of [...this.subscribers.values()]) call('subscriber', () => handler(event));

@@ -22,7 +22,7 @@ export function logPath(supportDir: string, id: LogSourceId): string {
 }
 
 /** A log past this moves to `<name>.1`, at shell start and while it runs. */
-export const LOG_ROTATE_BYTES = 20 * 1024 * 1024;
+const LOG_ROTATE_BYTES = 20 * 1024 * 1024;
 /** How often appendLog looks at every log of its support dir, in ms. */
 const ROTATE_CHECK_MS = 60_000;
 const IDLE_CLOSE_MS = 5_000;
@@ -148,7 +148,7 @@ function enqueue(path: string, text: string): void {
 
 /** Synchronous best-effort flush on process exit for lines still buffered in memory. */
 function flushLogsSync(): void {
-  for (const log of errorLogs.values()) log.flush(true);
+  flushErrors();
   for (const [path, ch] of channels) {
     if (ch.pending.length === 0) continue;
     const batch = ch.pending.splice(0).join('');
@@ -179,7 +179,7 @@ export async function flushLogs(): Promise<void> {
 }
 
 /** Each `.log`, error.jsonl and agentd-error.jsonl of `<supportDir>/logs` past LOG_ROTATE_BYTES, including the ones children hold open. */
-export function rotateLogs(supportDir: string): Promise<void> {
+function rotateLogs(supportDir: string): Promise<void> {
   rotationChecked.set(supportDir, Date.now());
   const logs = join(supportDir, 'logs');
   const task = (async () => {

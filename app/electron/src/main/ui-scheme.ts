@@ -2,7 +2,7 @@
 // the web-ui component copies into its ui/art, `game-ui/` from the game UI art directory it copies into its ui/game-ui,
 // `characters/<id>/head.png` and `portrait.png` from the character packages and `characters/<id>/looks/<look id>.png` from the
 // look pictures (renderer/look-thumbs.ts).
-import { realpathSync, type Stats } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { type FileHandle, open, readFile, realpath, stat } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
 import { Readable } from 'node:stream';
@@ -27,12 +27,9 @@ export interface CharacterArt {
 export interface UiServerOptions {
   /** Maximum cached image/portrait entries in each LRU cache (defaults to 64). */
   maxCacheEntries?: number;
-  /** Optional async fs overrides for tests. */
+  /** Optional readFile override for tests. */
   fs?: {
-    realpath?: (path: string) => Promise<string>;
-    stat?: (path: string) => Promise<Stats>;
     readFile?: (path: string) => Promise<Buffer>;
-    open?: (path: string) => Promise<FileHandle>;
   };
 }
 
@@ -60,9 +57,9 @@ function partsOf(url: string): string[] | null {
 interface StaticEntry { path: string; built: boolean }
 
 /** The real path `rest` names under the real directory `base`, or null when the answer is 404. */
-async function pathUnder(base: string, rest: string[], resolveReal: (path: string) => Promise<string>): Promise<string | null> {
+async function pathUnder(base: string, rest: string[]): Promise<string | null> {
   try {
-    const file = await resolveReal(join(base, ...rest));
+    const file = await realpath(join(base, ...rest));
     return file.startsWith(base + sep) ? file : null;
   } catch {
     return null;
@@ -71,12 +68,11 @@ async function pathUnder(base: string, rest: string[], resolveReal: (path: strin
 
 /** The file under `realRoot` (`art/` under `realArt`, `game-ui/` under `realGameUi`) the parts name, `built` for the root's
  *  `assets/`, or null when the answer is 404. */
-async function fileFor(realRoot: string, realArt: string | null, realGameUi: string | null, parts: string[],
-  resolveReal: (path: string) => Promise<string>): Promise<StaticEntry | null> {
+async function fileFor(realRoot: string, realArt: string | null, realGameUi: string | null, parts: string[]): Promise<StaticEntry | null> {
   if (parts[0] === 'characters') return null;
   const [base, rest] = parts[0] === 'art' && realArt !== null ? [realArt, parts.slice(1)]
     : parts[0] === 'game-ui' && realGameUi !== null ? [realGameUi, parts.slice(1)] : [realRoot, parts];
-  const path = await pathUnder(base, rest, resolveReal);
+  const path = await pathUnder(base, rest);
   return path === null ? null : { path, built: base === realRoot && rest[0] === 'assets' };
 }
 
@@ -98,7 +94,6 @@ function lruGet<K, V>(map: Map<K, V>, key: K): V | undefined {
 }
 
 function lruSet<K, V>(map: Map<K, V>, key: K, value: V, max: number): void {
-  if (max <= 0) return;
   if (map.has(key)) map.delete(key);
   else if (map.size >= max) {
     const oldest = map.keys().next().value;
@@ -107,7 +102,7 @@ function lruSet<K, V>(map: Map<K, V>, key: K, value: V, max: number): void {
   map.set(key, value);
 }
 
-export type UiServe = ((url: string) => Promise<Response>) & { invalidateCharacters?: () => void };
+export type UiServe = ((url: string) => Promise<Response>) & { invalidateCharacters: () => void };
 
 /** Answers requests from `root`'s files, streamed as they are on disk, `art/` from `art`'s, `game-ui/` from `gameUi`'s and
  *  `characters/` from `characters`; `root` must exist, a missing `art` or `gameUi` leaves its part to `root`. Every answer
@@ -118,10 +113,7 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
   // Without one the pages go without that art.
   const realArt = realDir(art), realGameUi = realDir(gameUi);
   const maxCache = options?.maxCacheEntries ?? DEFAULT_CACHE_MAX;
-  const fsRealpath = options?.fs?.realpath ?? realpath;
-  const fsStat = options?.fs?.stat ?? stat;
   const fsReadFile = options?.fs?.readFile ?? readFile;
-  const fsOpen = options?.fs?.open ?? open;
   /** Downscaled portraits by character id (bounded LRU); a package change clears them (invalidateCharacters). */
   const portraits = new Map<string, Buffer>();
   /** Static image responses keyed by resolved file path, validated against `(mtimeMs, size)` (bounded LRU). */
@@ -156,11 +148,11 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
     new Response(null, { status: 404, headers: { 'Content-Security-Policy': CSP, 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } });
   const found = (mime: string, cache: string, size: number, body: BodyInit) => new Response(body, { status: 200,
     headers: { 'Content-Security-Policy': CSP, 'Content-Type': mime, 'Content-Length': String(size), 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff' } });
-  const serve: UiServe = async (url) => {
+  const serve = async (url: string): Promise<Response> => {
     const parts = partsOf(url);
     const artBytes = parts && characterArt(parts);
     if (artBytes) return found('image/png', 'no-cache', artBytes.length, new Uint8Array(artBytes));
-    const entry = parts ? await fileFor(realRoot, realArt, realGameUi, parts, fsRealpath) : null;
+    const entry = parts ? await fileFor(realRoot, realArt, realGameUi, parts) : null;
     const ext = entry ? extname(entry.path).slice(1).toLowerCase() : '';
     const mime = MIME_TYPES[ext];
     if (!entry || !mime) return missing();
@@ -168,7 +160,7 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
     if (mime.startsWith('image/')) {
       let st;
       try {
-        st = await fsStat(entry.path);
+        st = await stat(entry.path);
       } catch {
         images.delete(entry.path);
         return missing();
@@ -196,7 +188,7 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
     }
     let file: FileHandle;
     try {
-      file = await fsOpen(entry.path);
+      file = await open(entry.path);
     } catch {
       // Gone or unreadable since it was found.
       return missing();
@@ -210,6 +202,5 @@ export function uiServer(root: string, art: string | null = null, characters: Ch
     return found(mime, cacheHeader, st.size,
       Readable.toWeb(file.createReadStream()) as ReadableStream<Uint8Array>);
   };
-  serve.invalidateCharacters = () => portraits.clear();
-  return serve;
+  return Object.assign(serve, { invalidateCharacters: () => portraits.clear() });
 }

@@ -49,7 +49,7 @@ test('ConfigStore updates cache on write and invalidates automatically on extern
     assert.equal(reads, 1);
 
     // Subsequent read hits cache again.
-    assert.equal(store.readOrEmpty(path).stay_mode, 'stay');
+    assert.equal(store.read(path)!.stay_mode, 'stay');
     assert.equal(reads, 1);
 
     // External modification with same size but different mtime invalidates the cache.
@@ -73,7 +73,6 @@ test('ConfigStore read hands each caller its own copy', () => {
     const first = store.read(path)!;
     first.mute = true;
     (first.nested as Record<string, unknown>).count = 2;
-    store.readOrEmpty(path).mute = true;
     assert.deepEqual(store.read(path), { mute: false, nested: { count: 1 } });
   });
 });
@@ -105,17 +104,14 @@ test('ConfigStore tells a file replaced in place from the one it read by its ful
 test('ops/settings readObject, writeObject and saveSettings share the ConfigStore cache and refuse corrupt JSON', () => {
   withTemp((dir) => {
     const path = join(dir, 'config.json');
-    configStore.invalidate(path);
     writeObject(path, { mute: false });
     assert.deepEqual(configStore.read(path), { mute: false });
     saveSettings(path, { mute: true });
     assert.equal(readObject(path).mute, true);
-    assert.equal(configStore.readOrEmpty(path).mute, true);
 
     writeFileSync(path, '{bad');
     utimesSync(path, 5000, 5000);
     assert.throws(() => readObject(path), SyntaxError);
     assert.equal(configStore.read(path), null);
-    configStore.invalidate(path);
   });
 });

@@ -134,7 +134,6 @@ import { CAPTURE_OFFERS, linkAvatarHost, MOTION_OFFERS, resendStoredOverrides } 
 import { LookThumbs } from './renderer/look-thumbs.ts';
 import { HostLink, hostPipePath, hostSocketPath, previewPipePath } from './renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.ts';
-import { quitOnSignals } from './quit.ts';
 import { rendererLaunch } from './renderer-launch.ts';
 import { rendererReports } from './renderer/reports.ts';
 import { liveSaved } from './renderer/saved.ts';
@@ -145,12 +144,13 @@ import { singleInstance } from './single-instance.ts';
 import { TitleOverlay, titleNames, titleScreen } from './title/overlay.ts';
 import { ServiceSupervisor } from './services/supervisor.ts';
 import { uiServer, type UiServe } from './ui-scheme.ts';
-import { githubManager, packedChannel, type UpdateChannel, Updater, updatesEnabled } from './updater.ts';
+import { githubManager, packedChannel, type UpdateChannel, Updater } from './updater.ts';
 import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
-import { c3Cursor, currentCharacterOf, handleNudge, helloBuild, postAnnotationGone, postAnnotationPressed, notifySettings, pagesRoot,
-  refreshRoster, savedDevModeReader, webMissing } from './wiring.ts';
+import { c3Cursor, currentCharacterOf, handleNudge, postAnnotation, notifySettings, pagesRoot, savedDevModeReader,
+  webMissing } from './wiring.ts';
+import { errorText } from '../common/error-text.ts';
 
 // Before any other startup code: a Velopack hook run (--veloapp-*) must exit without taking the lock, a window or a child.
 // Auto-apply is disabled here so a second launch never spawns Update.exe/UpdateMac over a running instance; it runs below
@@ -180,7 +180,9 @@ const LAUNCHER = resolve(import.meta.dirname, '../../Resources/agentd_launcher.p
 const APP_DIR = resolve(import.meta.dirname, '../..');
 
 const readSaved = (path: string) => configStore.read(path);
-const readObject = (path: string) => configStore.readOrEmpty(path);
+const readObject = (path: string) => configStore.read(path) ?? {};
+/** The settings as they resolve now; `packed` is the update channel this build was packed for. */
+const settingsNow = (packed: UpdateChannel = 'stable') => current(settingValues(readObject(configPath)), null, shellPlatform(), {}, packed).values;
 
 /** The app bundle's `Resources`; a packaged app has `distribution.json` there (packaged.ts). */
 const RESOURCES = process.resourcesPath;
@@ -234,7 +236,7 @@ const shellStarted = new Promise<void>((resolve) => { started = resolve; });
 // One instance per support dir, taken before the packaged launch writes anything; a later launch shows the main window.
 if (!singleInstance({ requestLock: () => app.requestSingleInstanceLock(),
   on: (event, listener) => app.on(event as 'second-instance', listener),
-  ready: shellStarted, showMain: () => openMain(), pid: process.pid, appPath: app.getAppPath(),
+  ready: shellStarted, showMain: () => mainOpener.open(true), pid: process.pid, appPath: app.getAppPath(),
   log: (line) => appendLog(supportDir, 'companion', line) })) process.exit(0);
 // Sole instance for this support dir: now safe to apply any downloaded update waiting for next launch.
 if (velopackFailure === null && !explicitConfig) {
@@ -271,13 +273,7 @@ function preparingWindow(): PreparingView {
 // The packaged launch prepares with the app ready, for its preparing window; everything below runs after it.
 await app.whenReady();
 /** 界面语言: config.json's `ui_language`, or the first of the system's languages the app has. */
-const uiLanguageNow = (): UiLanguage => {
-  let saved: unknown;
-  try {
-    saved = readObject(configPath).ui_language;
-  } catch { /* no JSON object: the packaged launch moves it aside below, a --config run shows the config error; the system's language meanwhile */ }
-  return uiLanguage(saved, app.getPreferredSystemLanguages());
-};
+const uiLanguageNow = (): UiLanguage => uiLanguage(readObject(configPath).ui_language, app.getPreferredSystemLanguages());
 await i18n.changeLanguage(uiLanguageNow());
 let packaged: PackagedLaunch | null = null;
 if (!explicitConfig && bootstrapError === null) {
@@ -317,7 +313,7 @@ function recompose(c: Config): Config {
   try {
     composition = prepareComponents({ resources: RESOURCES, platform, store: componentStoreDir(c.agentdStateDir, platform), log });
   } catch (e) {
-    log(`components not resolved again: ${e instanceof Error ? e.message : String(e)}`);
+    log(`components not resolved again: ${errorText(e)}`);
     return c;
   }
   return composedConfig(c, composition);
@@ -348,8 +344,8 @@ try {
   if (blockedStartup !== null) appendLog(support, 'companion', `character ${selected} unavailable at startup`);
 } catch (e) {
   config = null;
-  appendLog(supportDir, 'companion', `ERROR config ${e instanceof Error ? e.message : String(e)}`);
-  runtime.send({ kind: 'configError', error: e instanceof Error ? e.message : String(e) });
+  appendLog(supportDir, 'companion', `ERROR config ${errorText(e)}`);
+  runtime.send({ kind: 'configError', error: errorText(e) });
 }
 let agentdState: ChildState = { kind: 'stopped' };
 /** connections.tts.processes of the current agentd run's latest /diag/state read; null before one. */
@@ -400,7 +396,7 @@ const drops = config && new DropHandover({
 });
 const hostLink = config && new HostLink({
   path: transport === 'pipe' ? hostPipePath(config.supportDir) : hostSocketPath(config.supportDir, process.getuid?.() ?? 0),
-  transport, pid: process.pid, build: helloBuild(app.getVersion(), typeof AAC_BUILD_GIT === 'string' ? AAC_BUILD_GIT : undefined),
+  transport, pid: process.pid, build: { shell: 'electron', version: app.getVersion(), git: (typeof AAC_BUILD_GIT === 'string' && AAC_BUILD_GIT) || 'unknown' },
   defaultCharacter: () => activatingRendererRole ?? (childCharacter(config) || null),
   cursor: () => c3Cursor(cursorSpace ??= c3Space(screen), screen.getCursorScreenPoint()),
   // Annotated: `watchers` is made from this link, so its type cannot come from here.
@@ -421,7 +417,7 @@ const hostLink = config && new HostLink({
   onPoseState: (s) => camera?.poses.state(s), onCameraGesture: (g) => camera?.camera.gesture(g),
   onPresentationState: (s) => weather?.state(s),
   fps: () => {
-    const s = current(settingValues(readObject(configPath)), null, shellPlatform()).values;
+    const s = settingsNow();
     return { userFps: Number(s.render_fps), batteryLow: s.battery_low_fps as boolean };
   },
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
@@ -442,14 +438,7 @@ const lookThumbs = config && hostLink && new LookThumbs({ dir: join(config.suppo
   log: (line) => appendLog(config!.supportDir, 'companion', line) });
 /** The 天气 rows onto the desktop renderer. */
 const weather = config && hostLink && new WeatherDriver({ link: hostLink,
-  settings: () => {
-    try {
-      return readObject(configPath);
-    } catch (e) {
-      appendLog(config!.supportDir, 'companion', `weather: config.json unreadable: ${e instanceof Error ? e.message : String(e)}`);
-      return {};
-    }
-  },
+  settings: () => readObject(configPath),
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`) });
 /** The gesture camera, the conversation close-up and the poses (camera/shell.ts). */
 /** 调整镜头's window, kept to end it at quit. */
@@ -534,7 +523,7 @@ function restartServices(what: string, only?: ServiceId | 'changed'): void {
   try {
     fresh = loadConfig(configPath);
   } catch (e) {
-    appendLog(supportDir, 'companion', `restart ${what}: config.json unreadable: ${e instanceof Error ? e.message : String(e)}`);
+    appendLog(supportDir, 'companion', `restart ${what}: config.json unreadable: ${errorText(e)}`);
     return;
   }
   for (const [id, service] of services) {
@@ -586,7 +575,7 @@ const supervisor = config && new AgentdSupervisor({
           log(`first launch voice ${on ? 'on' : 'off: her voice would be slow on this machine'}`);
           settingsChanges.changed(['plugins.voice']);
           if (on !== supervisor!.plugins.voice) agentdRestart!.restart(false);
-        }, (e) => log(`first launch voice not set: ${e instanceof Error ? e.message : String(e)}`));
+        }, (e) => log(`first launch voice not set: ${errorText(e)}`));
       }
     }
     desktop?.agentd(state.kind === 'running');
@@ -711,7 +700,7 @@ async function recoverRole(id: string, repaired = false, owner?: CharacterHold) 
     switcher?.agentdReported(id);
     return { ok: true as const };
   } catch (error) {
-    appendLog(support, 'companion', `character recovery ${id}: ${error instanceof Error ? error.message : String(error)}`);
+    appendLog(support, 'companion', `character recovery ${id}: ${errorText(error)}`);
     return { ok: false as const, stage: 'prepare' as const, reason: 'load_failed' };
   } finally {
     activatingAgentdRole = null;
@@ -792,7 +781,7 @@ async function seedTts(run: ChildState, seed = true): Promise<void> {
       desktop?.source.setVoiceBase((body as { connections: { tts: unknown } }).connections.tts);
     }
   } catch (e) {
-    appendLog(config!.supportDir, 'companion', `tts state: /diag/state failed: ${e instanceof Error ? e.message : String(e)}`);
+    appendLog(config!.supportDir, 'companion', `tts state: /diag/state failed: ${errorText(e)}`);
   }
 }
 store?.subscribe((e) => turnMarks?.feed(e));
@@ -871,7 +860,7 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
       release: () => globalShortcut.unregister('Escape'),
     },
     locale: () => replyLocale(client.json.bind(client), i18n.language as UiLanguage),
-    micDevice: () => current(settingValues(readObject(configPath)), null, shellPlatform()).values.mic_device as string,
+    micDevice: () => settingsNow().mic_device as string,
     frontWindow: (): Promise<LookWindow | null> => voiceFrontWindow((supervisor?.plugins ?? DEFAULT_PLUGINS).screen_reading,
       attention?.reading ?? false, attention?.lastSample ?? null, helper.pid === undefined ? [process.pid] : [process.pid, helper.pid],
       async () => attention?.frontNow() ?? null),
@@ -975,7 +964,7 @@ const collaboration: CollaborationPanel | null = agentdClient && new Collaborati
   dictation: helper && config && !noPushToTalk ? {
     request: (op, data, signal) => helper.request(op, data, signal),
     locale: () => replyLocale(agentdClient.json.bind(agentdClient), i18n.language as UiLanguage),
-    device: () => current(settingValues(readObject(configPath)), null, shellPlatform()).values.mic_device as string,
+    device: () => settingsNow().mic_device as string,
     missing: (locale, model) => pushToTalk?.offerModel(locale, model),
   } : undefined,
   // The saved scope, not the ended session's.
@@ -996,7 +985,7 @@ const collaborate = agentdClient && helper && collaboration ? collaborationEntry
   paused: () => !attention?.reading || hostLink?.hidden === true,
   focus: () => collaboration.focus(),
   permissions: () => helper.request('permissions.status', {}),
-  scope: () => current(settingValues(readObject(configPath)), null, shellPlatform()).values.live_scope as Scope,
+  scope: () => settingsNow().live_scope as Scope,
   consented: () => seenIn(configPath).includes('live_consent'),
   notice: async scope => {
     const copy = i18n.t('appMain:liveEntry', { returnObjects: true });
@@ -1223,7 +1212,7 @@ ${body}</body>`;
 
 const glassOnSystem = glassSupported(shellPlatform(), release());
 /** The 外观 rows as config.json holds them; no glass while the system reduces transparency. */
-const appearanceNow = () => appearanceOf(current(settingValues(readObject(configPath)), null, shellPlatform()).values,
+const appearanceNow = () => appearanceOf(settingsNow(),
   glassOnSystem && !nativeTheme.prefersReducedTransparency);
 /** The first-run guide's window while it is open. */
 let guideWindow: BrowserWindow | null = null;
@@ -1245,11 +1234,6 @@ const applyLanguageNow = () => {
   setAppMenu();
   for (const contents of webContents.getAllWebContents()) contents.send(LANGUAGE_CHANNEL, language);
 };
-
-/** `activate: false` shows it without taking the front app. */
-function openMain(activate = true): void {
-  mainOpener.open(activate);
-}
 
 /** The main window, hidden; `prepared`: made ahead of an open, painting nothing until shown. */
 function makeMainWindow(prepared: boolean): BrowserWindow {
@@ -1449,13 +1433,15 @@ function opsContext(surface: Surface): OpsContext {
       recoverRole,
       // The renderer's supervisor, agentd's and the switch read `config.characters` and `config.character`; an import adds to them.
       rosterChanged: () => {
-        serve?.invalidateCharacters?.();
+        serve?.invalidateCharacters();
         try {
           const fresh = loadConfig(configPath);
-          refreshRoster(config!, fresh);
+          // An empty library's character is '' until one is installed.
+          config!.characters = fresh.characters;
+          config!.character = fresh.character;
           config!.damagedCharacters = fresh.damagedCharacters;
         } catch (e) {
-          appendLog(config!.supportDir, 'companion', `roster not refreshed: ${e instanceof Error ? e.message : String(e)}`);
+          appendLog(config!.supportDir, 'companion', `roster not refreshed: ${errorText(e)}`);
         }
       },
     },
@@ -1559,7 +1545,7 @@ function makeServe(): UiServe | null {
       : { bytes: (id, kind) => characterArt(catalog, id, kind), image: (bytes) => nativeImage.createFromBuffer(bytes) }, gameUi,
       lookThumbs ? (id, look) => lookThumbs.bytes(id, look) : null);
   } catch (e) {
-    log(`no web UI (${e instanceof Error ? e.message : String(e)}); showing the error page`);
+    log(`no web UI (${errorText(e)}); showing the error page`);
     return null;
   }
 }
@@ -1572,7 +1558,7 @@ function guideGreeting(link: HostLink, client: AgentdClient, dir: string): (dest
     agentd: client,
     playChain: (character, start) => playToEnd(link, randomUUID(), character, start, note),
     log: note,
-  }, destination).catch((e: unknown) => note(`ONBOARDING greeting failed: ${e instanceof Error ? e.message : String(e)}`));
+  }, destination).catch((e: unknown) => note(`ONBOARDING greeting failed: ${errorText(e)}`));
 }
 
 /** `desktop.onState` for a page outside the desktop panels: the guide's last step and the main window, which reads agentd's
@@ -1678,7 +1664,7 @@ async function confirmStack(text: string): Promise<boolean> {
 function openMainAt(route: string, activate = true): void {
   // The agent's entry leaves a focused main window on its page.
   if (!activate && mainWindow?.isFocused()) return;
-  openMain(activate);
+  mainOpener.open(activate);
   if (mainWindow) pages.get(mainWindow.webContents.id)?.page.pushRoute(route.replace(/^#/, ''));
 }
 
@@ -1718,7 +1704,7 @@ const menus = shellMenus({
   notice: (id, title) => desktop?.source.addFailure(id, title),
   setIcon: (icon: IconBitmap) => tray?.setImage(trayIcon(icon)),
 });
-const updatesOn = updatesEnabled({ packagedRun: CONTENTS !== null && !explicitConfig, repo: typeof AAC_UPDATE_REPO === 'string', packed: PACKED_CHANNEL });
+const updatesOn = CONTENTS !== null && !explicitConfig && typeof AAC_UPDATE_REPO === 'string' && PACKED_CHANNEL !== null;
 /** Persists `'beta'` when a beta build has no saved `update_channel`, so installing a stable release mirrored to the beta
  *  feed does not silently flip the user back to `'stable'`. */
 const preserveBetaChannel = (channel: UpdateChannel): void => {
@@ -1726,7 +1712,7 @@ const preserveBetaChannel = (channel: UpdateChannel): void => {
   try {
     saveSettings(configPath, { update_channel: 'beta' });
   } catch (e) {
-    appendLog(config?.supportDir ?? supportDir, 'companion', `update_channel not saved: ${e instanceof Error ? e.message : String(e)}`);
+    appendLog(config?.supportDir ?? supportDir, 'companion', `update_channel not saved: ${errorText(e)}`);
   }
 };
 if (updatesOn && config !== null) preserveBetaChannel(PACKED_UPDATE_CHANNEL);
@@ -1734,7 +1720,7 @@ const updater = new Updater({
   enabled: updatesOn,
   auto: () => readObject(configPath).auto_update_check !== false,
   packed: PACKED_CHANNEL,
-  channel: () => current(settingValues(readObject(configPath)), null, shellPlatform(), {}, PACKED_UPDATE_CHANNEL).values.update_channel as UpdateChannel,
+  channel: () => settingsNow(PACKED_UPDATE_CHANNEL).update_channel as UpdateChannel,
   manager: (prerelease, options) => githubManager(AAC_UPDATE_REPO!, prerelease, options),
   preserveChannel: preserveBetaChannel,
   ask: async (message, detail, buttons) =>
@@ -1954,7 +1940,7 @@ app.on('will-quit', (e) => {
     try {
       await f();
     } catch (err) {
-      appendLog(supportDir, 'companion', `quit: ${what} stop failed: ${err instanceof Error ? err.message : String(err)}`);
+      appendLog(supportDir, 'companion', `quit: ${what} stop failed: ${errorText(err)}`);
     }
   };
   flushErrors();
@@ -2030,12 +2016,14 @@ void app.whenReady().then(async () => {
   try {
     if (config) dropMmdScans(mmdScanRoot(config.supportDir));
   } catch (e) {
-    log(`mmd scans not deleted: ${e instanceof Error ? e.message : String(e)}`);
+    log(`mmd scans not deleted: ${errorText(e)}`);
   }
   setNotificationId(app);
   hideFromDock(app);
-  // Electron's own handlers, installed by now, quit once and then restore the default action (quit.ts).
-  quitOnSignals({ on: (signal, listener) => { process.on(signal, listener); }, quit: () => app.quit() });
+  // SIGTERM and SIGINT quit as the tray's 退出 does (`will-quit` stops the renderer, agentd and the helper), on every signal.
+  // Electron installs its handlers once the app is ready; they quit once and then restore the default action, so a second
+  // signal while the children stop would kill the main process and leave them running.
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => app.quit());
   // The quit waits for every window to close; a panel it closed would come back with the next presence and hold it forever.
   app.on('before-quit', () => desktop?.stop());
   powerMonitor.on('lock-screen', () => attention?.setSystemLock(true));
@@ -2057,9 +2045,15 @@ void app.whenReady().then(async () => {
   helper?.start();
   if (config && hostLink) {
     const space = c3Space(screen, screenKeys ?? undefined);
+    // The placer asks every tick; config.json is read at most four times a second.
+    const stay = { on: false, at: -Infinity };
     const p = placer = new AvatarPlacer({
       link: hostLink, supportDir: config.supportDir, space,
-      stayInPlace: () => stayInPlace(readObject(configPath)),
+      stayInPlace: () => {
+        const now = Date.now();
+        if (now - stay.at >= 250) Object.assign(stay, { on: stayInPlace(readObject(configPath)), at: now });
+        return stay.on;
+      },
       keyIdle: readKeyIdle,
       // Electron has no occlusion state: a covered main window still counts as shown.
       mainWindow: () => (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized()
@@ -2145,14 +2139,14 @@ void app.whenReady().then(async () => {
       onGone: (id, reason) => {
         const client = agentdClient;
         if (client === null) return;
-        void postAnnotationGone(id, reason, (path, body) => client.request('POST', path, body),
+        void postAnnotation('/annotations/gone', { id, reason }, `gone id=${id} reason=${reason}`, (path, body) => client.request('POST', path, body),
           (line) => appendLog(config!.supportDir, 'companion', line));
       },
       mouseDowns: (listener) => watchers?.onMouseDown(listener) ?? (() => {}),
       onPressed: (id) => {
         const client = agentdClient;
         if (client === null) return;
-        void postAnnotationPressed(id, (path, body) => client.request('POST', path, body),
+        void postAnnotation('/annotations/pressed', { id }, `pressed id=${id}`, (path, body) => client.request('POST', path, body),
           (line) => appendLog(config!.supportDir, 'companion', line));
       },
     });
@@ -2203,7 +2197,7 @@ void app.whenReady().then(async () => {
         saveSettings(configPath, values);
         log(`first launch quality ${String(values.render_quality)}`);
       } catch (e) {
-        log(`first launch quality not saved: ${e instanceof Error ? e.message : String(e)}`);
+        log(`first launch quality not saved: ${errorText(e)}`);
       }
     }
   }

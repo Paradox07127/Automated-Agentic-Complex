@@ -53,7 +53,7 @@ function readText(path: string): string | null {
  * bundled one when it resolves and the composition stays whole with it; else it is in `unused`.
  */
 export function resolveComponents(lockPath: string, bundle: string, platform: ComponentPlatform,
-  store?: { dir: string; installed: Record<string, string> }): { components: Component[]; failures: ComponentFailure[]; unused: StoreMiss[] } {
+  store: { dir: string; installed: Record<string, string> }): { components: Component[]; failures: ComponentFailure[]; unused: StoreMiss[] } {
   const text = readText(lockPath);
   if (text === null) throw new ComponentFailure(null, 'lockInvalid');
   const lock = parseLock(text, platform);
@@ -65,8 +65,6 @@ export function resolveComponents(lockPath: string, bundle: string, platform: Co
     const manifest = manifestAt(join(dir, 'component.json'), entry.id, platform);
     const fail = (reason: Reason) => new ComponentFailure(entry.id, reason, manifest.provides);
     if (!(fixed || (existsSync(payload) && statSync(payload).isDirectory()))) throw fail('componentMissing');
-    if (manifest.id !== entry.id || manifest.version !== entry.version || manifest.sha256 !== entry.sha256
-      || manifest.platform !== lock.platform) throw fail('manifestMismatch');
     const root = real(payload);
     if (root === null) throw fail('componentMissing');
     for (const target of Object.values(manifest.placed)) {
@@ -97,11 +95,11 @@ export function resolveComponents(lockPath: string, bundle: string, platform: Co
   }
   let chosen = loaded, before = failures, met = dropUnmet(lock, loaded.map((l) => l.manifest), failures);
   const unused: StoreMiss[] = [];
-  for (const [id, version] of Object.entries(store?.installed ?? {})) {
+  for (const [id, version] of Object.entries(store.installed)) {
     if (!STORE_IDS.includes(id)) continue;
     let copy: { manifest: Manifest; component: Component };
     try {
-      copy = storeCopy(store!.dir, id, version, platform);
+      copy = storeCopy(store.dir, id, version, platform);
     } catch (e) {
       if (!(e instanceof ComponentFailure)) throw e;
       unused.push({ id, version, reason: e.reason });
@@ -136,15 +134,9 @@ function storeCopy(store: string, id: string, version: string, platform: Compone
   const dir = join(store, id, version), payload = join(dir, 'payload');
   const text = readText(join(dir, 'component.json'));
   if (text === null) throw new ComponentFailure(id, 'componentMissing');
-  let doc: unknown;
-  try {
-    doc = JSON.parse(text);
-  } catch {
-    throw new ComponentFailure(id, 'manifestInvalid');
-  }
-  if (isObject(doc) && (doc.id !== id || doc.version !== version || doc.platform !== platform)) throw new ComponentFailure(id, 'manifestMismatch');
   const manifest = parseManifest(text, platform);
   if (manifest === null) throw new ComponentFailure(id, 'manifestInvalid');
+  if (manifest.id !== id) throw new ComponentFailure(id, 'manifestMismatch');
   const root = real(payload);
   if (root === null || !statSync(root).isDirectory()) throw new ComponentFailure(id, 'componentMissing', manifest.provides);
   const entrypoints: Record<string, string> = {};
@@ -204,17 +196,17 @@ export interface ComponentInUse { id: string; version: string; bytes: number; so
  * A packaged launch's components, with the store copies `store` (common/config.ts componentStoreDir) holds; `log` gets one
  * line for each store copy not used. Throws ConfigError when the lock or the host is unusable; nothing starts then.
  */
-export function prepareComponents(options: { resources: string; platform: ShellPlatform; store?: string; log?: (line: string) => void }): Composition {
-  const { resources, store, log = () => {} } = options, platform = componentPlatform(options.platform);
-  let installed = store === undefined ? null : readInstalled(store);
-  if (store !== undefined && installed === null) {
+export function prepareComponents(options: { resources: string; platform: ShellPlatform; store: string; log: (line: string) => void }): Composition {
+  const { resources, store, log } = options, platform = componentPlatform(options.platform);
+  let installed = readInstalled(store);
+  if (installed === null) {
     log(`component store ${store}: installed.json unreadable`);
     installed = {};
   }
   let resolved: { components: Component[]; failures: ComponentFailure[]; unused: StoreMiss[] };
   try {
     resolved = resolveComponents(join(resources, 'composition.lock.json'), join(resources, 'components'), platform,
-      store === undefined ? undefined : { dir: store, installed: installed! });
+      { dir: store, installed });
   } catch (e) {
     if (!(e instanceof ComponentFailure)) throw e;
     throw new ConfigError(i18n.t('appMain:components.unusable', { component: e.component ?? 'composition.lock.json', reason: e.reason }));

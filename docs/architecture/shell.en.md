@@ -208,7 +208,7 @@ TTS (`tts`), the motion generation service Kimodo (`motion`) and the OpenAI-comp
 
 ## Quitting
 
-Each SIGTERM and SIGINT calls `app.quit()`, the same path as the tray's 退出 (Quit): `will-quit` first stops the renderer, agentd and the helper (`src/main/quit.ts`). Electron's own handler takes only the first signal and then restores the default action, so a second signal while the children stop would kill the main process at once. Electron installs its handler after the main script's first run, so the shell installs its own after `app.whenReady()`. Windows has no SIGTERM to catch.
+Each SIGTERM and SIGINT calls `app.quit()`, the same path as the tray's 退出 (Quit): `will-quit` first stops the renderer, agentd and the helper (`src/main/index.ts`). Electron's own handler takes only the first signal and then restores the default action, so a second signal while the children stop would kill the main process at once. Electron installs its handler after the main script's first run, so the shell installs its own after `app.whenReady()`. Windows has no SIGTERM to catch.
 
 ## Windows differences
 

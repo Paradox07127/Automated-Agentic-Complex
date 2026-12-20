@@ -20,6 +20,7 @@ import { cliScript, hookScript } from '../../common/onboarding.ts';
 import { writeAtomic } from '../files.ts';
 import { agentdStopRequest, portOwnersCommand, shellPlatform } from '../platform/index.ts';
 import { health } from './client.ts';
+import { errorText } from '../../common/error-text.ts';
 
 /** Binds 127.0.0.1:port as agentd's server does (SO_REUSEADDR): a listener fails it, TIME_WAIT sockets do not. */
 export function portAvailable(port: number): Promise<boolean> {
@@ -31,7 +32,7 @@ export function portAvailable(port: number): Promise<boolean> {
 }
 
 /** Pids listening on the TCP port; empty when the command is missing or finds none. */
-export function portOwners(port: number): Promise<number[]> {
+function portOwners(port: number): Promise<number[]> {
   const { file, args, pids } = portOwnersCommand(port);
   return new Promise((resolve) => {
     execFile(file, args, { windowsHide: true }, (error, stdout) => resolve(error ? [] : pids(stdout)));
@@ -139,7 +140,7 @@ export class AgentdSupervisor {
     try {
       config = this.options.reload?.() ?? this.config;
     } catch (e) {
-      appendLog(this.config.supportDir, 'companion', `restart backend: config.json unreadable: ${e instanceof Error ? e.message : String(e)}`);
+      appendLog(this.config.supportDir, 'companion', `restart backend: config.json unreadable: ${errorText(e)}`);
       return Promise.resolve();
     }
     const stopped = this.halt('restart'), request = this.requests;
@@ -292,7 +293,7 @@ export class AgentdSupervisor {
         try {
           if (existsSync(path)) unlinkSync(path);
         } catch (e) {
-          this.log(`${name} not deleted: ${e instanceof Error ? e.message : String(e)}`);
+          this.log(`${name} not deleted: ${errorText(e)}`);
         }
         continue;
       }
@@ -301,7 +302,7 @@ export class AgentdSupervisor {
         mkdirSync(dir, { recursive: true });
         writeAtomic(path, script, 0o755);
       } catch (e) {
-        this.log(`${name} not written: ${e instanceof Error ? e.message : String(e)}`);
+        this.log(`${name} not written: ${errorText(e)}`);
       }
     }
   }

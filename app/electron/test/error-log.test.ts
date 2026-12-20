@@ -7,7 +7,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { appendLog, flushLogs, LOG_ROTATE_BYTES, prepareLogs, rotateLogs } from '../src/main/log.ts';
+import { appendLog, flushLogs, prepareLogs } from '../src/main/log.ts';
+
+const LOG_ROTATE_BYTES = 20 * 1024 * 1024;
 
 test('a line whose write is under way when the process exits is still in the log', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'exit-'));
@@ -22,7 +24,8 @@ queueMicrotask(() => queueMicrotask(() => process.exit(0)));`;
   assert.match(readFileSync(join(dir, 'logs', 'companion.log'), 'utf8'), /companion: last words\n$/);
 });
 
-test('a log passing 20 MiB while the shell runs moves to .1: companion.log at its next line, a child-held log in place', async () => {
+test('a log passing 20 MiB while the shell runs moves to .1: companion.log at its next line, a child-held log in place', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const dir = mkdtempSync(join(tmpdir(), 'rot-'));
   try {
     prepareLogs(dir);
@@ -44,7 +47,10 @@ test('a log passing 20 MiB while the shell runs moves to .1: companion.log at it
       writeFileSync(join(logs, 'helper.log'), 'small\n');
       writeFileSync(join(logs, 'agentd-error.jsonl'), '');
       truncateSync(join(logs, 'agentd-error.jsonl'), LOG_ROTATE_BYTES + 1);
-      await rotateLogs(dir);
+      // A minute on, the next line looks at every log.
+      t.mock.timers.tick(60_000);
+      appendLog(dir, 'companion', 'a minute on');
+      await flushLogs();
       writeSync(fd, 'new\n');
     } finally {
       closeSync(fd);

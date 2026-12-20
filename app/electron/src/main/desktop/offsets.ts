@@ -6,6 +6,7 @@ import type { OffsetStore } from '../../common/desktop-follow.ts';
 import type { PanelKind, UserOffset } from '../../common/desktop-layout.ts';
 import { asObject } from '../../common/json.ts';
 import { writeAtomic } from '../files.ts';
+import { errorText } from '../../common/error-text.ts';
 
 const PREFIX = 'desktopPanelOffset.v3.';
 const SIDES = new Set(['left', 'right', 'above', 'below']);
@@ -63,7 +64,7 @@ export class OffsetFile implements OffsetStore {
       v = asObject(JSON.parse(text));
     } catch (e) {
       // Unread, it reads as empty; read but not JSON, it is moved aside below.
-      if (text === null) this.log(`DESKTOP offsets_unreadable not read ${this.path}:${e instanceof Error ? e.message : String(e)}`);
+      if (text === null) this.log(`DESKTOP offsets_unreadable not read ${this.path}:${errorText(e)}`);
     }
     this.cache = v ?? {};
     this.mtimeMs = mtime;
@@ -78,7 +79,7 @@ export class OffsetFile implements OffsetStore {
       this.mtimeMs = null;
       this.log(`DESKTOP offsets_unreadable moved ${this.path} to ${this.path}.unreadable`);
     } catch (e) {
-      this.log(`DESKTOP offsets_unreadable not moved ${this.path}: ${e instanceof Error ? e.message : String(e)}`);
+      this.log(`DESKTOP offsets_unreadable not moved ${this.path}: ${errorText(e)}`);
     }
   }
 
@@ -91,7 +92,7 @@ export class OffsetFile implements OffsetStore {
       this.mtimeMs = this.diskMtime();
     } catch (e) {
       this.mtimeMs = this.diskMtime();
-      this.log(`DESKTOP offsets_write_failed ${e instanceof Error ? e.message : String(e)}`);
+      this.log(`DESKTOP offsets_write_failed ${errorText(e)}`);
     }
   }
 }

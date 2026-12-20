@@ -11,6 +11,7 @@ import type { Rect } from '../../common/placement.ts';
 import type { CardsOverlayWindow } from '../cards-overlay.ts';
 import { finite, type Region } from '../interactive-overlay.ts';
 import type { CommandResult, HostLink, LinkEvent } from '../renderer/link.ts';
+import { errorText } from '../../common/error-text.ts';
 
 /** The renderer's C3 event with her seat as the open's ack has it, sent again when its camera or window changes. */
 export const ROOM_SEAT = 'room_seat';
@@ -142,7 +143,7 @@ export class CardTable {
     const answer = (r: CommandResult) => {
       void this.o.post('/play/blackjack/receipts', { request_id: c.requestId, seq: c.seq, ok: r.ok, ...(r.ok ? {} : { reason: r.reason }) }).then(
         ({ status }) => this.o.log(`FEED room request=${c.requestId} ok=${r.ok}${r.ok ? '' : ` reason=${r.reason}`} receipt=${status}`),
-        (error: unknown) => this.o.log(`FEED room request=${c.requestId} failed: ${error instanceof Error ? error.message : String(error)}`));
+        (error: unknown) => this.o.log(`FEED room request=${c.requestId} failed: ${errorText(error)}`));
     };
     if ('close' in c) {
       this.table = false;
@@ -267,7 +268,7 @@ export class CardTable {
   private quit(): void {
     void this.o.post('/play/blackjack/leave', {}).then(
       ({ status }) => this.o.log(`FEED room left: the table is gone leave=${status}`),
-      (error: unknown) => this.o.log(`FEED room leave failed: ${error instanceof Error ? error.message : String(error)}`));
+      (error: unknown) => this.o.log(`FEED room leave failed: ${errorText(error)}`));
     this.leave();
   }
 

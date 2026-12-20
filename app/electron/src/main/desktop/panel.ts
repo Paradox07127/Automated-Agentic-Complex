@@ -12,6 +12,7 @@ import { PushSource } from '../../common/push.ts';
 import { MAX_REGIONS } from '../interactive-overlay.ts';
 import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
 import type { PanelGroup, TakeWindow } from './group.ts';
+import { errorText } from '../../common/error-text.ts';
 
 /** A region the page reported, in its CSS px, top-left origin. */
 export interface Region { x: number; y: number; width: number; height: number; drag: boolean }
@@ -505,11 +506,11 @@ export class DesktopPanel implements FollowPanel {
     this.clipPath = path;
     const old = this.clipCss;
     this.clipCss = path ? contents.insertCSS(`html { clip-path: path(evenodd, 'M0 0H99999V99999H0Z${path}') !important; }`).catch((e: unknown) => {
-      this.desk(`clip-path insert failed: ${e instanceof Error ? e.message : String(e)}`);
+      this.desk(`clip-path insert failed: ${errorText(e)}`);
       return '';
     }) : null;
     if (old) void old.then((key) => contents.removeInsertedCSS(key))
-      .catch((e: unknown) => this.desk(`clip-path remove failed: ${e instanceof Error ? e.message : String(e)}`));
+      .catch((e: unknown) => this.desk(`clip-path remove failed: ${errorText(e)}`));
   }
 
   /** `pointer`: where the pointer was at the press. */

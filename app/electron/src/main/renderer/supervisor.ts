@@ -18,6 +18,7 @@ import { current, settingValues } from '../../common/settings.ts';
 import { errorLineFailure, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, recordError } from '../log.ts';
 import { bundledRenderer, rendererExcludesCapture, shellPlatform } from '../platform/index.ts';
+import { errorText } from '../../common/error-text.ts';
 
 /** Seconds. */
 export const RENDERER_TIMING = { startup: 180, poll: 0.2, stop: 4 } as const;
@@ -326,7 +327,7 @@ export class RendererSupervisor {
     try {
       config = this.options.reload?.() ?? this.config;
     } catch (e) {
-      appendLog(this.config.supportDir, 'companion', `restart avatar: config.json unreadable: ${e instanceof Error ? e.message : String(e)}`);
+      appendLog(this.config.supportDir, 'companion', `restart avatar: config.json unreadable: ${errorText(e)}`);
       return Promise.resolve();
     }
     this.config = config;

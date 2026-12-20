@@ -2,14 +2,15 @@
 // a version; run() answers those by exiting the process, and otherwise returns. Auto-applying a downloaded update on startup
 // must run only after the single-instance lock is acquired so a second launch never spawns Update.exe/UpdateMac over a live
 // instance.
+import { errorText } from '../common/error-text.ts';
 
 /** The part of the velopack package the shell uses. */
 export interface VelopackSdk {
   VelopackApp: {
     build(): {
       run(): void;
-      setAutoApplyOnStartup?(autoApply: boolean): unknown;
-      onBeforeUninstallFastCallback?(callback: () => void): unknown;
+      setAutoApplyOnStartup(autoApply: boolean): unknown;
+      onBeforeUninstallFastCallback(callback: () => void): unknown;
     };
   };
 }
@@ -25,11 +26,11 @@ export async function velopackStartup(
 ): Promise<string | null> {
   try {
     const builder = (await load()).VelopackApp.build();
-    builder.setAutoApplyOnStartup?.(autoApply);
-    if (beforeUninstall) builder.onBeforeUninstallFastCallback?.(beforeUninstall);
+    builder.setAutoApplyOnStartup(autoApply);
+    if (beforeUninstall) builder.onBeforeUninstallFastCallback(beforeUninstall);
     builder.run();
     return null;
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    return errorText(e);
   }
 }

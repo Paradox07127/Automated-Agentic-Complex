@@ -1,5 +1,6 @@
 // The scheme's answers from the vite dev server for a repo launch with `--dev-web-server` (common/dev-web.ts).
 import { devCsp, devTarget } from '../common/dev-web.ts';
+import { errorText } from '../common/error-text.ts';
 
 /** What of the page's request vite reads: it answers a stylesheet `<link>` with CSS and an `import` of it with a module. */
 const FORWARDED = ['accept', 'sec-fetch-dest'];
@@ -21,7 +22,7 @@ export async function devWebResponse(server: string, request: Request, fetchUrl:
   try {
     reply = await fetchUrl(target, { headers });
   } catch (e) {
-    log(`DEV_WEB ${target} unreachable: ${e instanceof Error ? e.message : String(e)}`);
+    log(`DEV_WEB ${target} unreachable: ${errorText(e)}`);
     return new Response(`vite dev server unreachable at ${server}`, { status: 502,
       headers: { 'Content-Security-Policy': devCsp(server), 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } });
   }

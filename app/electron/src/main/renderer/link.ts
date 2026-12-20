@@ -19,6 +19,7 @@ import { type Adjusted, type AppearanceOption, type LayerOption, type ModReceipt
 import { type ErrorInput, LineLimiter } from '../../common/error-record.ts';
 import { readPlacement } from '../../common/placement.ts';
 import type { CharacterEvent } from '../../common/switch.ts';
+import { errorText } from '../../common/error-text.ts';
 
 /** runEndpoint's `<support>/run/avatar.sock`, or its per-user directory in /tmp when that is too long. */
 export function hostSocketPath(supportDir: string, uid: number): string {
@@ -443,7 +444,7 @@ export class HostLink {
       this._listening = true;
       this._startFailure = null;
     } catch (e) {
-      const detail = e instanceof Error ? e.message : String(e);
+      const detail = errorText(e);
       const code = (e as NodeJS.ErrnoException).code === 'EADDRINUSE' ? 'pipe_in_use' : 'link_start_failed';
       this._startFailure = { code, ...(detailOf(detail) !== undefined && { detail }) };
       this.options.log(`host link not listening: ${code}: ${detail}`);
@@ -546,7 +547,7 @@ export class HostLink {
     try {
       lines = c.framer.append(chunk);
     } catch (e) {
-      return this.close(c, e instanceof Error ? e.message : String(e));
+      return this.close(c, errorText(e));
     }
     for (const line of lines) {
       if (this.conn !== c && this.candidate !== c) return;
@@ -561,7 +562,7 @@ export class HostLink {
       try {
         this.handle(m, c);
       } catch (e) {
-        this.options.log(`rejected type=${String(m.type)} why=${e instanceof Error ? e.message : String(e)}`);
+        this.options.log(`rejected type=${String(m.type)} why=${errorText(e)}`);
       }
     }
   }
@@ -1150,7 +1151,7 @@ export class HostLink {
     try {
       line = encodeLine(m);
     } catch (e) {
-      this.options.log(e instanceof Error ? e.message : String(e));
+      this.options.log(errorText(e));
       return false;
     }
     const key = ['cursor', 'pointer', 'surfaces', 'window_play'].includes(m.type) ? m.type

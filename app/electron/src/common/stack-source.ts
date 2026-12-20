@@ -16,6 +16,7 @@ import {
   type HandedItem, type Interaction, isDecidable, isDecided, isHidden, mainRoute, ms, questionCard, questionsOf, reviewCard, type TaskRow, VOICE_BASE_ID,
   VOICE_HINT_ID, voiceBaseCard, voiceCard,
 } from './stack-cards.ts';
+import { errorText } from './error-text.ts';
 
 type Json = Record<string, unknown>;
 export type NotifyMode = 'sound' | 'card' | 'silent';
@@ -1292,7 +1293,7 @@ export class StackDecisions {
     try {
       reply = await this.request('POST', path, body);
     } catch (e) {
-      throw new BridgeFailure('offline', e instanceof Error ? e.message : String(e));
+      throw new BridgeFailure('offline', errorText(e));
     }
     if (reply.status >= 200 && reply.status < 300) return reply.body;
     const code = agentdError(reply.status, parseJson(reply.body)).code;

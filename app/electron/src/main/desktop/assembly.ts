@@ -36,6 +36,7 @@ import { shellPlatform } from '../platform/index.ts';
 import { placementScale } from '../platform/screens.ts';
 import type { PanelGroup } from './group.ts';
 import { DesktopPanel, type Region } from './panel.ts';
+import { errorText } from '../../common/error-text.ts';
 
 export interface DesktopOptions {
   /** The shell's config.json; desktop-offsets.json goes in its support dir. */
@@ -920,7 +921,7 @@ function quickInputHotkey(configPath: string, log: (line: string) => void): stri
     const v = configStore.readStrict(configPath).hotkey_quick_input;
     return typeof v === 'string' ? v : fallback;
   } catch (e) {
-    log(`desk: quick input hotkey not read from ${configPath}, default ${fallback}: ${e instanceof Error ? e.message : String(e)}`);
+    log(`desk: quick input hotkey not read from ${configPath}, default ${fallback}: ${errorText(e)}`);
     return fallback;
   }
 }

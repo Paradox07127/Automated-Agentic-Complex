@@ -11,6 +11,7 @@ import { PushSource } from '../../common/push.ts';
 import { InteractiveOverlay, type OverlayOptions, type Region } from '../interactive-overlay.ts';
 import type { AvatarHost } from '../ops/avatar.ts';
 import { watch } from '../ops/events.ts';
+import { errorText } from '../../common/error-text.ts';
 
 /** Where the shutter goes. */
 export type PhotoTarget = Pick<AvatarHost, 'hello' | 'companionCapabilities' | 'capture' | 'on'>;
@@ -85,7 +86,7 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
           if (this.state) this.shot = file;
           return { file };
         } catch (e) {
-          throw new BridgeFailure('failed', e instanceof Error ? e.message : String(e));
+          throw new BridgeFailure('failed', errorText(e));
         }
       },
       'photo.copy': async () => {

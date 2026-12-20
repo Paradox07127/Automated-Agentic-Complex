@@ -20,6 +20,7 @@ import { PushSource } from '../../common/push.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
 import { writeAtomic } from '../files.ts';
 import { shellPlatform, windowsFolders } from '../platform/index.ts';
+import { errorText } from '../../common/error-text.ts';
 
 export interface ControlPorts {
   /** `signal`'s abort sends C12 `cancel` for the request in flight; `watcher`: HelperSupervisor.request's. */
@@ -852,7 +853,7 @@ export class ControlHost {
       writeAtomic(path, token, 0o600);
       this.wroteToken = true;
     } catch (e) {
-      this.ports.log(`computer control: token file not written: ${e instanceof Error ? e.message : String(e)}`);
+      this.ports.log(`computer control: token file not written: ${errorText(e)}`);
     }
   }
 

@@ -7,6 +7,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { BodyAction, BodyState, ReactionTrigger } from '../../common/c3.ts';
 import { sleep } from '../../common/sleep.ts';
 import type { Mark } from '../../common/turn-marks.ts';
+import { errorText } from '../../common/error-text.ts';
 
 /** `flushAfter` in seconds. */
 export const TRACE_FORWARD = { batchSize: 200, flushAfter: 0.5, maxBuffered: 2000 } as const;
@@ -187,7 +188,7 @@ export function agentdForwarding(o: ForwardPorts) {
         try {
           await next.run();
         } catch (e) {
-          o.log(`forward error: ${e instanceof Error ? e.message : String(e)}`);
+          o.log(`forward error: ${errorText(e)}`);
         }
       }
     } finally {

@@ -27,7 +27,7 @@ interface OpenedWindow extends Pick<BrowserWindow, 'show' | 'showInactive' | 're
     once(event: 'did-stop-loading', listener: () => void): unknown;
     executeJavaScript(code: string): Promise<unknown>;
     capturePage(rect: Rectangle, options: { stayHidden: boolean }): Promise<unknown>;
-    setBackgroundThrottling?(allowed: boolean): void;
+    setBackgroundThrottling(allowed: boolean): void;
   };
 }
 
@@ -53,9 +53,9 @@ export function mainWindowOpener<W extends OpenedWindow>(current: () => W | null
     // frame with no content (`stayHidden`: its document sees no visibility change) and takes the content back undrawn.
     let timer: ReturnType<typeof setTimeout> | null = null, releasing: Promise<void> | null = null, released = false;
     const page = win.webContents;
-    if (prepared) page.setBackgroundThrottling?.(true);
+    if (prepared) page.setBackgroundThrottling(true);
     win.on('hide', () => {
-      page.setBackgroundThrottling?.(true);
+      page.setBackgroundThrottling(true);
       if (released || releasing !== null) return;
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(() => {
@@ -93,12 +93,12 @@ export function mainWindowOpener<W extends OpenedWindow>(current: () => W | null
       else win.showInactive();
       if (clear) {
         // An inactive window under others is throttled and draws no frames: unthrottled until its content is back.
-        page.setBackgroundThrottling?.(false);
+        page.setBackgroundThrottling(false);
         const drawn = page.executeJavaScript(FOUR_FRAMES).then(() => page.capturePage(ONE_PIXEL, { stayHidden: false })).catch(() => {});
         void Promise.race([drawn, new Promise((r) => setTimeout(r, DRAWN_WAIT_MS))]).then(() => {
           if (win.isDestroyed()) return;
           win.setOpacity(1);
-          page.setBackgroundThrottling?.(true);
+          page.setBackgroundThrottling(true);
         });
       }
     };

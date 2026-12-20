@@ -5,6 +5,7 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { OnboardingModel } from '../../common/onboarding.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { readObject, writeObject } from './settings.ts';
+import { errorText } from '../../common/error-text.ts';
 
 type Destination = 'home' | 'talk';
 
@@ -38,7 +39,7 @@ export function onboardingOps(ctx: OpsContext): Ops {
     try {
       writeObject(ctx.config.path, { ...readObject(ctx.config.path), onboarding_done: true });
     } catch (e) {
-      log(`finish failed: ${e instanceof Error ? e.message : String(e)}`);
+      log(`finish failed: ${errorText(e)}`);
       model.completionNotSaved();
       return;
     }

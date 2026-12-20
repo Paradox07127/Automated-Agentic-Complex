@@ -36,6 +36,7 @@ import type { Ops, OpsContext, ToolResult } from './context.ts';
 import { watch } from './events.ts';
 import { holdingMotions, reloadAvatar } from './holding.ts';
 import { readObject, writeObject } from './settings.ts';
+import { errorText } from '../../common/error-text.ts';
 
 const NOT_LINKED = () => i18n.t('appMain:shared.notLinked');
 const NO_LINK = () => i18n.t('appMain:shared.noLink');
@@ -127,7 +128,7 @@ function missingComponent(ctx: OpsContext): string | null {
 function motionFailure(e: unknown): MotionFailure {
   if (e instanceof MotionFailureError) return e.failure;
   if (e instanceof BridgeFailure) return { reason: e.code, detail: e.detail };
-  return { reason: 'internal', detail: e instanceof Error ? e.message : String(e) };
+  return { reason: 'internal', detail: errorText(e) };
 }
 
 /** Direct motion_tool import on the current character while the switch is held, then the renderer restarts. */
@@ -225,7 +226,7 @@ async function onOutfit<T>(ctx: OpsContext, expected: string | null,
   } catch (e) {
     if (e instanceof BridgeFailure) throw e;
     if (e instanceof MotionFailureError) throw new BridgeFailure(e.failure.reason, e.failure.detail);
-    throw new BridgeFailure('internal', e instanceof Error ? e.message : String(e));
+    throw new BridgeFailure('internal', errorText(e));
   }
 }
 
@@ -617,7 +618,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       }
     } catch (e) {
       const failure: MotionFailure = e instanceof MotionFailureError ? e.failure
-        : { reason: 'internal', detail: e instanceof Error ? e.message : String(e) };
+        : { reason: 'internal', detail: errorText(e) };
       return motionReply(failure, false);
     }
   }
@@ -680,7 +681,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       checked = { token: randomUUID(), candidates };
       return { ok: true, token: checked.token, candidates };
     } catch (e) {
-      const failure = e instanceof ToolError ? packageToolFailure(e.stderr) : { code: 'internal_error', detail: e instanceof Error ? e.message : String(e) };
+      const failure = e instanceof ToolError ? packageToolFailure(e.stderr) : { code: 'internal_error', detail: errorText(e) };
       importFailed(paths.join(' '), failure);
       return { ok: false, reason: failure.code, ...detailField(failure) };
     }
@@ -750,7 +751,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
             }, () => (i === todo.length - 1 ? finish() : Promise.resolve()));
             results.push({ ...base, outcome: 'installed', ...(lost.length > 0 ? { notCarriedOver: lost } : {}) });
           } catch (e) {
-            if (!(e instanceof ToolError)) results.push({ ...base, outcome: 'failed', reason: e instanceof Error ? e.message : String(e) });
+            if (!(e instanceof ToolError)) results.push({ ...base, outcome: 'failed', reason: errorText(e) });
             else {
               const failure = packageToolFailure(e.stderr);
               importFailed(c.source, failure);
@@ -779,7 +780,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const doc = readCatalogDocument(catalog);
         // A copy: the read failures below join it, not the revision's scan.
         damaged = doc.entries.length === 0 ? new Map() : new Map(await revisionDamage(catalog, doc.revision).catch((e: unknown) => {
-          ctx.log(`character damage scan failed: ${e instanceof Error ? e.message : String(e)}`);
+          ctx.log(`character damage scan failed: ${errorText(e)}`);
           return new Map<string, Damage>();
         }));
         const damagedEntry = (entry: CatalogEntry) => {
@@ -815,7 +816,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           return active ? { ...listed, ...looksOf(ctx, doc.root, entry.id, pkg) } : listed;
         });
       } catch (e) {
-        throw new BridgeFailure('failed', e instanceof Error ? e.message : String(e));
+        throw new BridgeFailure('failed', errorText(e));
       }
     },
     /** A .acchar package file, installed with character_tool; agentd started on an empty library has no
@@ -1106,7 +1107,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       try {
         return packageExpressions(catalog, character);
       } catch (e) {
-        throw new BridgeFailure('failed', i18n.t('appMain:character.expressionsFailed', { error: e instanceof Error ? e.message : String(e) }));
+        throw new BridgeFailure('failed', i18n.t('appMain:character.expressionsFailed', { error: errorText(e) }));
       }
     },
     'motion.tryGenerate': async ([prompt]) => {
@@ -1120,7 +1121,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         reply = await ctx.agentd.ndjson('/motions/try', { prompt }, (line) => { made = line; }, TRY_IDLE_S);
         if (reply.status === 200) reply = { status: 200, body: made };
       } catch (e) {
-        return { ok: false, reason: e instanceof NotSentError ? 'offline' : e instanceof Error ? e.message : String(e) };
+        return { ok: false, reason: e instanceof NotSentError ? 'offline' : errorText(e) };
       }
       const { status, body } = reply;
       const motion = body?.motion;
@@ -1147,7 +1148,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (e instanceof VoicePackFailure) return { ok: false, reason: e.reason, ...detailField(e) };
         if (e instanceof MotionFailureError) return { ok: false, ...e.failure };
         if (e instanceof NotSentError) return { ok: false, reason: 'offline' };
-        return { ok: false, reason: 'internal_error', detail: e instanceof Error ? e.message : String(e) };
+        return { ok: false, reason: 'internal_error', detail: errorText(e) };
       }
     },
     'mocap.captureVideo': async ([opts], page) => {
@@ -1184,7 +1185,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         reply = await ctx.agentd.ndjson('/mocap/capture', payload, (line) => { made = line; }, CAPTURE_IDLE_S);
         if (reply.status === 200) reply = { status: 200, body: made };
       } catch (e) {
-        return { ok: false, reason: e instanceof NotSentError ? 'offline' : e instanceof Error ? e.message : String(e) };
+        return { ok: false, reason: e instanceof NotSentError ? 'offline' : errorText(e) };
       }
       const { status, body } = reply;
       const clip = body?.clip;
@@ -1238,7 +1239,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       try {
         reply = await ctx.agentd.json('POST', '/mocap/live/frame', payload);
       } catch (e) {
-        return { ok: false, streamId, reason: e instanceof NotSentError ? 'offline' : e instanceof Error ? e.message : String(e) };
+        return { ok: false, streamId, reason: e instanceof NotSentError ? 'offline' : errorText(e) };
       }
       const { status, body } = reply;
       if (status === 200 && body) {
@@ -1398,7 +1399,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
         return motionReply({ entries: mmdEntries(resultLine(last)) }, true);
       } catch (e) {
         return motionReply(e instanceof MotionFailureError ? e.failure
-          : { reason: 'internal', detail: e instanceof Error ? e.message : String(e) }, false);
+          : { reason: 'internal', detail: errorText(e) }, false);
       }
     },
     /** Read-only: no switch hold, so it answers while another import runs. */

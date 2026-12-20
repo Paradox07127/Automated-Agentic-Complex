@@ -62,14 +62,9 @@ export class ConfigStore {
       const entry = this.load(path);
       return entry !== null && entry.ok ? structuredClone(entry.value) : null;
     } catch (e) {
-      if (e instanceof SyntaxError || (e as NodeJS.ErrnoException).code !== undefined) return null;
+      if ((e as NodeJS.ErrnoException).code !== undefined) return null;
       throw e;
     }
-  }
-
-  /** Reads `path` as a JSON object; `{}` when missing, unreadable or not a JSON object. For read-only callers. */
-  readOrEmpty(path: string): Record<string, unknown> {
-    return this.read(path) ?? {};
   }
 
   /** Atomically writes `object` to `path` (owner-only) and refreshes the cached entry from the written file. */
@@ -85,14 +80,8 @@ export class ConfigStore {
         value: JSON.parse(text) as Record<string, unknown>,
       });
     } catch {
-      this.cache.delete(path);
+      // Left uncached: the next read loads the file.
     }
-  }
-
-  /** Drops one path or all cached entries. */
-  invalidate(path?: string): void {
-    if (path === undefined) this.cache.clear();
-    else this.cache.delete(path);
   }
 
   private load(path: string): CacheEntry | null {
