@@ -16,6 +16,7 @@ import type { ToolResult } from '../src/main/ops/context.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { characterOps, type ImportPicker } from '../src/main/ops/character.ts';
 import { writeLibrary } from './character-package.ts';
+import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 interface Fake {
   /** agentd's `GET /state` character; undefined: agentd does not answer. */
@@ -61,6 +62,7 @@ function setUp(dir: string, fake: Fake, surface: Surface = 'main') {
     },
   } as unknown as AgentdClient;
   const ctx: OpsContext = {
+    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
     surface, routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd, store: null, diag: null,
     avatar: fake.avatar as AvatarHost | undefined, switcher: fake.switcher, lookThumbs: fake.thumbs,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => { fake.restarts += 1; }, avatar: () => ({ kind: 'stopped' }),

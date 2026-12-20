@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { ConfigStore, configStore, type ConfigStoreFs } from '../src/main/config-store.ts';
 import { writeAtomic } from '../src/main/files.ts';
-import { readObject, saveSettings, writeObject } from '../src/main/ops/settings.ts';
+import { saveSettings } from '../src/main/ops/settings.ts';
 
 function withTemp(fn: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), 'config-store-'));
@@ -101,17 +101,17 @@ test('ConfigStore tells a file replaced in place from the one it read by its ful
   });
 });
 
-test('ops/settings readObject, writeObject and saveSettings share the ConfigStore cache and refuse corrupt JSON', () => {
+test('configStore.readStrict, configStore.write and saveSettings share the ConfigStore cache and refuse corrupt JSON', () => {
   withTemp((dir) => {
     const path = join(dir, 'config.json');
-    writeObject(path, { mute: false });
+    configStore.write(path, { mute: false });
     assert.deepEqual(configStore.read(path), { mute: false });
     saveSettings(path, { mute: true });
-    assert.equal(readObject(path).mute, true);
+    assert.equal(configStore.readStrict(path).mute, true);
 
     writeFileSync(path, '{bad');
     utimesSync(path, 5000, 5000);
-    assert.throws(() => readObject(path), SyntaxError);
+    assert.throws(() => configStore.readStrict(path), SyntaxError);
     assert.equal(configStore.read(path), null);
   });
 });

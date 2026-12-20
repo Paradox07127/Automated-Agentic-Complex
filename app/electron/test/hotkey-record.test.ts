@@ -143,7 +143,7 @@ function settings(o: { refused?: Record<string, string>; record?: OpsContext['re
     saved: { fps: () => {}, hotkey: (k: string, n: string) => saved.push([k, n]) }, settingsChanges: silentSource, log: () => {},
     unregisteredHotkeys: () => o.refused ?? {},
     recordHotkey: o.record === undefined ? async (rightOption: boolean) => { recordings.push(rightOption); return 'control+option+k'; } : o.record,
-    ...(o.platform && { platform: o.platform }),
+    platform: o.platform ?? 'mac',
   } as unknown as OpsContext;
   const ops = new Map(Object.entries(settingsOps(ctx)));
   const page = new PageSession(() => {});

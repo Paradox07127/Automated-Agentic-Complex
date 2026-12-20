@@ -14,7 +14,7 @@ import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { onboardingWindow, type OnboardingDestination } from '../src/main/onboarding/window.ts';
-import { coalescedRestart } from '../src/main/ops/supervisor.ts';
+import { coalescedRestart, ProcessHistory } from '../src/main/ops/supervisor.ts';
 import type { WebGuardPorts } from '../src/main/web-guard.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 
@@ -120,6 +120,7 @@ test('the guide\'s page has the main window\'s guards: links to the system brows
 
 function context(dir: string, extra: Partial<OpsContext> = {}): OpsContext {
   return {
+    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
     surface: 'onboarding', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null,
     store: null, diag: null, supervisor: null, library: null, confirm: async () => true,
     shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },

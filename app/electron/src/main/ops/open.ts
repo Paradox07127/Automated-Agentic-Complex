@@ -30,16 +30,6 @@ async function existingArtifact(path: string): Promise<string | null> {
   }
 }
 
-const exists = (path: string) => stat(path).then(() => true, () => false);
-
-/** Throws when agentd does not answer 200 with sessions that decode. */
-async function sessions(ctx: OpsContext): Promise<SessionInfo[]> {
-  if (!ctx.agentd) throw new Error('agentd is unreachable');
-  const reply = await ctx.agentd.json('GET', '/sessions');
-  if (reply.status !== 200) throw new Error(`GET /sessions status=${reply.status}`);
-  return parseSessions(reply.body);
-}
-
 export function openOps(ctx: OpsContext): Ops {
   return {
     'open.url': async ([text]) => {
@@ -65,18 +55,19 @@ export function openOps(ctx: OpsContext): Ops {
     },
     'open.revealInFinder': async ([path]) => {
       if (typeof path !== 'string' || !localPath(path)) throw new BridgeFailure('invalid_args', 'an absolute path');
-      if (!(await exists(path))) throw new BridgeFailure('failed', i18n.t('appMain:open.notFound'));
+      if (!(await stat(path).then(() => true, () => false))) throw new BridgeFailure('failed', i18n.t('appMain:open.notFound'));
       ctx.shell.showItemInFolder(path);
       return null;
     },
     'open.jumpToSession': async ([id], page) => {
       if (typeof id !== 'string' || id === '' || Buffer.byteLength(id) > 256) throw new BridgeFailure('invalid_args', 'session id');
-      let list: SessionInfo[];
+      // backendDown unless agentd answers 200 with sessions that decode.
+      let list: SessionInfo[] | null = null;
       try {
-        list = await sessions(ctx);
-      } catch {
-        throw new Error(i18n.t('appMain:open.backendDown'));
-      }
+        const reply = await ctx.agentd?.json('GET', '/sessions');
+        if (reply?.status === 200) list = parseSessions(reply.body);
+      } catch { /* below */ }
+      if (list === null) throw new Error(i18n.t('appMain:open.backendDown'));
       const session = list.find((s) => s.sessionId === id);
       if (!session) throw new Error(i18n.t('appMain:open.noSession'));
       // An own session opens on the main window's sessions route.
@@ -88,7 +79,7 @@ export function openOps(ctx: OpsContext): Ops {
         ctx.openMain(sessionsRoute(id));
         return null;
       }
-      const plan = jumpPlan(session, jumpKinds(ctx.platform ?? 'mac'));
+      const plan = jumpPlan(session, jumpKinds(ctx.platform));
       if (!plan) throw new Error(i18n.t('appMain:open.noJump'));
       const text = await jump(ctx, plan);
       if (text !== JUMPED) throw new Error(text);
@@ -102,7 +93,7 @@ export function openOps(ctx: OpsContext): Ops {
         throw new BridgeFailure('invalid_args', 'a one-line command');
       }
       if (!(await ctx.confirm(i18n.t('appMain:open.confirmRun', { command })))) throw new BridgeFailure('declined', 'open.runInTerminal');
-      const commands = ctx.commands ?? systemCommands, { platform = 'mac' } = ctx;
+      const commands = ctx.commands ?? systemCommands, { platform } = ctx;
       const launch = terminalLaunch(command, (paths) => commands.executable(paths), platform);
       // It may wait on the Automation prompt or on Terminal starting.
       const result = await commands.run(launch.file, launch.args, null);

@@ -19,9 +19,7 @@ let exitHookRegistered = false;
 
 function safeKill(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.exitCode !== null || child.signalCode !== null) return;
-  try {
-    child.kill(signal);
-  } catch { /* already exited */ }
+  child.kill(signal);
 }
 
 function registerExitHook(): void {

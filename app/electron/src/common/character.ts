@@ -134,7 +134,8 @@ export function artReference(def: Json, kind: ArtKind): AssetReference | null {
 export interface Playlist { items: string[]; loop: 'off' | 'one' | 'all'; speed: number }
 
 const LOOPS = ['off', 'one', 'all'];
-const SPEEDS = [0.5, 1, 2];
+/** The play speeds a page may ask for. */
+export const SPEEDS = [0.5, 1, 2];
 
 /** config.json `motion_playlist`, the one list of every character: without an `items` array it is empty; invalid ids are
  *  dropped, an unknown `loop` is `off`, an unknown `speed` is 1. */

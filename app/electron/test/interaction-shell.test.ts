@@ -14,6 +14,7 @@ import { interactionShell } from '../src/main/interaction/shell.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { settingsOps } from '../src/main/ops/settings.ts';
 import { settle } from './wait.ts';
+import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 const row = (id: string, o: Partial<ActionRow> = {}): ActionRow => ({ id, name: id, section: 'interact', duration: null, trigger: '',
   required_reason: null, missing: null, ...o });
@@ -37,6 +38,7 @@ function harness(o: { status?: number; body?: unknown; offline?: boolean; settin
   };
   // The main window's settings ops over this config.json, as index.ts gives free roam.
   const ctx: OpsContext = {
+    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
     surface: 'main', routes, config: { path: configPath, supportDir: dir, devResources: null },
     agentd: { request: async (method: string, path: string, json: unknown) => {
       const r = await request(method, path, json);

@@ -1098,7 +1098,7 @@ function c3Rect(r: Rect | null): HelperRect | null {
 const observation = agentdClient === null ? null : (() => {
   const client = agentdClient;
   return new ObservationControl({
-    request: client.text.bind(client),
+    request: client.json.bind(client),
     now: Date.now,
     paused: () => attention?.pauseIntake(),
     changed: () => {

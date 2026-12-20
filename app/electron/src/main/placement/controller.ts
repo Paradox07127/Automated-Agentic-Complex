@@ -3,6 +3,7 @@
 // `--agentic-complex-placement`. Platform-free: the displays and C3's coordinates come through `space`.
 import { type ResizeStart, resizeStart } from '../../common/avatar-resize.ts';
 import { type C3Message, type Capsule, capsuleHit, MAX_COORDINATE } from '../../common/c3.ts';
+import { finite } from '../../common/json.ts';
 import { capsuleBounds, KeepClearState, type KeepClearRect } from '../../common/keepclear.ts';
 import {
   type AvatarPlacement, defaultAnchor, type DisplayKey, launchDisplay, placementArgument, type Point, readPlacement, type Rect, savedFullscreenScale,
@@ -22,7 +23,7 @@ export interface PlacementLink {
   sendSetPlacement(p: { x?: number; y?: number; scale?: number; ground?: number }, onResult?: (r: CommandResult) => void): boolean;
 }
 
-export interface PlacerOptions {
+interface PlacerOptions {
   link: PlacementLink;
   supportDir: string;
   space: PlacementSpace;
@@ -50,7 +51,6 @@ const SOURCES_READ = 0.25;
 const GROUND_RETRY = 0.5;
 const GROUND_TRIES = 60;
 
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const middle = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
 export class AvatarPlacer {

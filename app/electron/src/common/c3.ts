@@ -1,7 +1,7 @@
 // C3 as the Companion speaks it: the NDJSON framing, the messages this shell reads
 // and sends, the Companion's hello and the heartbeat watchdog. Sockets and processes are src/main's.
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
-import { isObject } from './json.ts';
+import { finite, isObject } from './json.ts';
 import type { ShellPlatform } from './config.ts';
 import { current } from './settings.ts';
 
@@ -239,8 +239,6 @@ export class Watchdog {
 /** One `hit_capsules` item: the segment `a`–`b` grown by `r`, in window or global points. */
 export interface Capsule { ax: number; ay: number; bx: number; by: number; r: number }
 export interface Box { x: number; y: number; w: number; h: number }
-
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /** The well-formed items of `hit_capsules.capsules`; the others are dropped. */
 export function readCapsules(list: unknown): Capsule[] {

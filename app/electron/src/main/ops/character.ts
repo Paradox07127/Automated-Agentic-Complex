@@ -15,7 +15,7 @@ import {
 import { firstMissingFrom } from '../../common/config.ts';
 import { silentSource } from '../../common/feed.ts';
 import { type ImportKind, type ImportProgress, ImportTracker } from '../../common/import-state.ts';
-import { isObject } from '../../common/json.ts';
+import { asObject, isObject } from '../../common/json.ts';
 import { MMD_SYNC_IDLE, MmdSync, mmdSyncArgs, mmdSyncResult } from '../../common/mmd-sync.ts';
 import { DEFAULT_PLUGINS } from '../../common/plugins.ts';
 import {
@@ -35,7 +35,7 @@ import type { CharacterPackage } from '../character-package.ts';
 import type { Ops, OpsContext, ToolResult } from './context.ts';
 import { watch } from './events.ts';
 import { holdingMotions, reloadAvatar } from './holding.ts';
-import { readObject, writeObject } from './settings.ts';
+import { configStore } from '../config-store.ts';
 import { errorText } from '../../common/error-text.ts';
 
 const NOT_LINKED = () => i18n.t('appMain:shared.notLinked');
@@ -57,9 +57,6 @@ function cleanupReply(body: unknown) {
   const message = typeof detail === 'string' ? detail : typeof error === 'string' ? error : undefined;
   return { id, intent, stage, ...(message !== undefined && { detail: message }) };
 }
-
-/** The character a page names: a 1–64-byte id, else null. */
-const characterArg = (v: unknown): string | null => motionID(v);
 
 /** The open panels the imports ask with; the tests answer without one. */
 export interface ImportPicker {
@@ -83,7 +80,7 @@ async function openPanel(title: string, message: string, properties: ('openFile'
   return result.canceled ? [] : result.filePaths;
 }
 
-export const electronPicker: ImportPicker = {
+const electronPicker: ImportPicker = {
   files: (o) => openPanel(o.title, o.message, o.multiple ? ['openFile', 'multiSelections'] : ['openFile'], o.extensions),
   folder: async (o) => (await openPanel(o.title, o.message, ['openDirectory']))[0] ?? null,
   filesOrFolder: (o) => openPanel(o.title, o.message, filesOrFolderProperties(o.folder), o.extensions),
@@ -120,7 +117,7 @@ export function stopTools(): void {
 
 /** The `缺 … 组件` detail the import panels are not opened with; null for none. */
 function missingComponent(ctx: OpsContext): string | null {
-  const id = firstMissingFrom(readObject(ctx.config.path).missing_components);
+  const id = firstMissingFrom(configStore.readStrict(ctx.config.path).missing_components);
   return id === undefined ? null : i18n.t('appMain:shared.missingComponent', { id });
 }
 
@@ -186,7 +183,6 @@ async function addHerMotion(ctx: OpsContext, expected: string, motion: string, t
   }
 }
 
-/** Direct motion import for a file dropped onto the avatar without going through picker dialogs. */
 export function importDroppedMotion(
   ctx: OpsContext,
   files: { source: string; bgm: string | null },
@@ -413,6 +409,26 @@ const TRY_IDLE_S = 300;
  *  200 s) and the analysis (up to 120 s). */
 const CAPTURE_IDLE_S = 360;
 
+/** The one-line JSON reply of `path`, read through `ndjson`, the request that takes its own idle timeout. */
+async function oneLine(agentd: AgentdClient, path: string, body: unknown, idle: number):
+  Promise<{ status: number; body: Record<string, unknown> | null }> {
+  let made: Record<string, unknown> | null = null;
+  const reply = await agentd.ndjson(path, body, (line) => { made = line; }, idle);
+  return reply.status === 200 ? { status: 200, body: made } : reply;
+}
+
+/** The mocap ops' `includeHands`, `includeFace` and `animeStyle`, each a boolean when set, as agentd's fields. */
+function mocapFlags(opts: Record<string, unknown>): Record<string, boolean> {
+  const fields: Record<string, boolean> = {};
+  for (const [flag, field] of [['includeHands', 'include_hands'], ['includeFace', 'include_face'], ['animeStyle', 'anime_style']] as const) {
+    const value = opts[flag];
+    if (value === undefined) continue;
+    if (typeof value !== 'boolean') throw new BridgeFailure('invalid_args', `${flag}: boolean`);
+    fields[field] = value;
+  }
+  return fields;
+}
+
 /** character_tool `check`'s relation of a package to the installed one of its id. */
 export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content' | 'damaged';
 
@@ -440,7 +456,7 @@ class ToolError extends Error {
 
 /** character_tool's failure: its last stderr line `<code>[: <detail>]` (protocol/errors/README.md), else `internal_error` with
  *  the end of its stderr as detail. */
-export function packageToolFailure(stderr: string): Failure {
+function packageToolFailure(stderr: string): Failure {
   const text = stderr.replace(/\r\n/g, '\n').trim();
   const m = /^([a-z][a-z0-9_]*)(?:: (.+))?$/s.exec(text.split('\n').at(-1) ?? '');
   if (m !== null) return { code: m[1]!, ...detailField({ detail: m[2] === undefined ? undefined : detailOf(m[2]) }) };
@@ -512,7 +528,7 @@ function packagePlan(value: unknown): { index: number; replace: boolean }[] | nu
   return items.every((i) => i !== null) ? items as { index: number; replace: boolean }[] : null;
 }
 
-export interface ShellMmdSyncOptions {
+interface ShellMmdSyncOptions {
   /** config.json `character_catalog`. */
   catalog: string;
   /** agentd's tool with its progress lines; `signal` asks it to stop. */
@@ -617,9 +633,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (sw) sw.held = false;
       }
     } catch (e) {
-      const failure: MotionFailure = e instanceof MotionFailureError ? e.failure
-        : { reason: 'internal', detail: errorText(e) };
-      return motionReply(failure, false);
+      return motionReply(motionFailure(e), false);
     }
   }
 
@@ -776,48 +790,44 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const catalog = ctx.library?.catalog;
       if (!catalog) throw new BridgeFailure('failed', i18n.t('appMain:shared.noLibraryDir'));
       const current = await currentCharacter(ctx);
-      try {
-        const doc = readCatalogDocument(catalog);
-        // A copy: the read failures below join it, not the revision's scan.
-        damaged = doc.entries.length === 0 ? new Map() : new Map(await revisionDamage(catalog, doc.revision).catch((e: unknown) => {
-          ctx.log(`character damage scan failed: ${errorText(e)}`);
-          return new Map<string, Damage>();
-        }));
-        const damagedEntry = (entry: CatalogEntry) => {
-          let listed = characterEntry({ id: entry.id }, entry.id, false);
-          try {
-            listed = characterEntry(readCatalogEntry(doc.root, entry).json, entry.id, false);
-          } catch { /* the unrecoverable label is still named by the catalog ID */ }
-          return { ...listed, ...installedAt(doc.root, entry), damaged: true };
-        };
-        return doc.entries.map((entry) => {
-          if (damaged.get(entry.id)?.package === entry.package) return damagedEntry(entry);
-          let read: ReturnType<typeof readCatalogEntry>;
-          try {
-            read = readCatalogEntry(doc.root, entry);
-          } catch {
-            // Whether or not the scan marked it, as the scan would list it.
-            damaged.set(entry.id, { package: entry.package });
-            return damagedEntry(entry);
-          }
-          const { package: pkg, json: parsed } = read;
-          const active = entry.id === current;
-          // A missing head or portrait is left out.
-          const art = Object.fromEntries((['head', 'portrait'] as const).filter((kind) => artEntry(pkg, parsed, kind) !== null)
-            .map((kind) => [kind, `${SCHEME}://${HOST}/characters/${entry.id}/${kind}.png`]));
-          // character_library.py `view()`'s version: the package's character.json `version`.
-          const { version } = parsed as { version?: unknown };
-          let stage = false;
-          try {
-            stage = hasStage(pkg, parsed, entry.id);
-          } catch { /* an unreadable bundle or presentation document: no showcase */ }
-          const listed = { ...characterEntry(parsed, entry.id, active), version: typeof version === 'string' ? version : '', stage, ...art,
-            bytes: pkg.bytes(), ...installedAt(doc.root, entry), ...importsOf(doc.root, entry.id, pkg), ...genderOf(pkg, parsed) };
-          return active ? { ...listed, ...looksOf(ctx, doc.root, entry.id, pkg) } : listed;
-        });
-      } catch (e) {
-        throw new BridgeFailure('failed', errorText(e));
-      }
+      const doc = readCatalogDocument(catalog);
+      // A copy: the read failures below join it, not the revision's scan.
+      damaged = doc.entries.length === 0 ? new Map() : new Map(await revisionDamage(catalog, doc.revision).catch((e: unknown) => {
+        ctx.log(`character damage scan failed: ${errorText(e)}`);
+        return new Map<string, Damage>();
+      }));
+      const damagedEntry = (entry: CatalogEntry) => {
+        let listed = characterEntry({ id: entry.id }, entry.id, false);
+        try {
+          listed = characterEntry(readCatalogEntry(doc.root, entry).json, entry.id, false);
+        } catch { /* the unrecoverable label is still named by the catalog ID */ }
+        return { ...listed, ...installedAt(doc.root, entry), damaged: true };
+      };
+      return doc.entries.map((entry) => {
+        if (damaged.get(entry.id)?.package === entry.package) return damagedEntry(entry);
+        let read: ReturnType<typeof readCatalogEntry>;
+        try {
+          read = readCatalogEntry(doc.root, entry);
+        } catch {
+          // Whether or not the scan marked it, as the scan would list it.
+          damaged.set(entry.id, { package: entry.package });
+          return damagedEntry(entry);
+        }
+        const { package: pkg, json: parsed } = read;
+        const active = entry.id === current;
+        // A missing head or portrait is left out.
+        const art = Object.fromEntries((['head', 'portrait'] as const).filter((kind) => artEntry(pkg, parsed, kind) !== null)
+          .map((kind) => [kind, `${SCHEME}://${HOST}/characters/${entry.id}/${kind}.png`]));
+        // character_library.py `view()`'s version: the package's character.json `version`.
+        const { version } = parsed as { version?: unknown };
+        let stage = false;
+        try {
+          stage = hasStage(pkg, parsed, entry.id);
+        } catch { /* an unreadable bundle or presentation document: no showcase */ }
+        const listed = { ...characterEntry(parsed, entry.id, active), version: typeof version === 'string' ? version : '', stage, ...art,
+          bytes: pkg.bytes(), ...installedAt(doc.root, entry), ...importsOf(doc.root, entry.id, pkg), ...genderOf(pkg, parsed) };
+        return active ? { ...listed, ...looksOf(ctx, doc.root, entry.id, pkg) } : listed;
+      });
     },
     /** A .acchar package file, installed with character_tool; agentd started on an empty library has no
      *  mouth, persona or state to switch, so it starts again on the new one. */
@@ -859,12 +869,12 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const removingDamage = isObject(of) && of.damaged === true;
       if (isObject(of) && forget === undefined) {
         if (!removingDamage && of.recover === true) return recoverUninstallCleanups();
-        const id = characterArg(of.id), intent = of.intent;
+        const id = motionID(of.id), intent = of.intent;
         if (!removingDamage && id !== null && typeof intent === 'string' && CLEANUP_INTENT.test(intent)) {
           return { ok: true, cleanup: await forgetCharacter(id, intent) };
         }
       }
-      const id = characterArg(removingDamage ? of.id : of);
+      const id = motionID(removingDamage ? of.id : of);
       if (id === null || (forget !== undefined && (removingDamage || typeof forget !== 'boolean')) ||
           (removingDamage && Object.keys(of).some((key) => key !== 'id' && key !== 'damaged'))) {
         throw new BridgeFailure('bad_args', 'character.removePackage');
@@ -932,7 +942,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         }
         let ids: unknown;
         try { ids = resultLine(reply.last).ids; } catch { /* Validate the result below. */ }
-        if (!Array.isArray(ids) || ids.some((entry) => characterArg(entry) === null || entry === id)) {
+        if (!Array.isArray(ids) || ids.some((entry) => motionID(entry) === null || entry === id)) {
           // The removal is committed: the roster is read again before the failure is reported.
           damaged.delete(id);
           rosterChanged();
@@ -970,7 +980,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     /** Writes `id`'s package as a `.acchar` where the user chooses, without the appearances imported on this
      *  machine (`stripped` counts them); an existing file there is replaced only once the export has succeeded. */
     'character.exportPackage': async ([of]) => {
-      const id = characterArg(of);
+      const id = motionID(of);
       if (id === null) throw new BridgeFailure('bad_args', 'character.exportPackage');
       const catalog = ctx.library?.catalog;
       if (!catalog) return { ok: false, reason: i18n.t('appMain:shared.noLibraryDir') };
@@ -1011,7 +1021,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'character.importMotion': () => importMotion(ctx, picker, 'motion', MOTION_EXTENSIONS,
       i18n.t('appMain:character.motionFiles'), NO_LIBRARY()),
     'character.addHerMotion': ([of, id, title]) => {
-      const expected = characterArg(of), motion = motionID(id);
+      const expected = motionID(of), motion = motionID(id);
       if (expected === null || motion === null || typeof title !== 'string') throw new BridgeFailure('bad_args', 'character.addHerMotion');
       return addHerMotion(ctx, expected, motion, title);
     },
@@ -1030,7 +1040,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     }),
     'character.removeOutfit': ([of, id]) => {
       // C3 appearance ids are 1–64 bytes, as action ids are.
-      const expected = characterArg(of), appearance = motionID(id);
+      const expected = motionID(of), appearance = motionID(id);
       if (expected === null || appearance === null) throw new BridgeFailure('bad_args', 'character.removeOutfit');
       return onOutfit(ctx, expected, async (library, character, link) => {
         const { status, stderr } = await ctx.library!.runTool('outfit_tool.py', outfitRemoveArgs(library, character, appearance));
@@ -1045,14 +1055,14 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       });
     },
     'character.listImportedMotions': ([of]) => {
-      const expected = characterArg(of);
+      const expected = motionID(of);
       if (expected === null) throw new BridgeFailure('bad_args', 'character.listImportedMotions');
       return onCurrent(expected, false, async (library, character) => ({
         motions: importedMotions(await tool(['list', '--library', library, '--character', character])),
       }));
     },
     'character.renameMotion': ([of, id, title]) => {
-      const expected = characterArg(of), action = motionID(id), name = motionTitle(title);
+      const expected = motionID(of), action = motionID(id), name = motionTitle(title);
       if (expected === null || action === null || name === null) throw new BridgeFailure('bad_args', 'character.renameMotion');
       return onCurrent(expected, true, async (library, character) => {
         ctx.mmdSync?.sync.checkIdle();
@@ -1062,18 +1072,18 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       });
     },
     'character.removeMotion': ([of, id]) => {
-      const expected = characterArg(of), action = motionID(id);
+      const expected = motionID(of), action = motionID(id);
       if (expected === null || action === null) throw new BridgeFailure('bad_args', 'character.removeMotion');
       return onCurrent(expected, true, async (library, character) => {
         ctx.mmdSync?.sync.checkIdle();
         await tool(['remove', '--library', library, '--character', character, `--action=${action}`]);
         // So the stored switch table does not keep ids past C3's 192-entry cap.
-        const config = readObject(ctx.config.path);
+        const config = configStore.readStrict(ctx.config.path);
         const all = config.action_switches;
         const table = typeof all === 'object' && all !== null ? (all as Record<string, unknown>)[character] : undefined;
         if (typeof table === 'object' && table !== null && action in table) {
           delete (table as Record<string, unknown>)[action];
-          writeObject(ctx.config.path, config);
+          configStore.write(ctx.config.path, config);
         }
         if (ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
         return { id: action };
@@ -1083,20 +1093,20 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     'character.onImport': watch('character.onImport', imports(ctx).events),
     'character.onLooks': watch('character.onLooks', ctx.lookThumbs?.events ?? silentSource),
     'character.getPlaylist': async ([of]) => {
-      const expected = characterArg(of);
+      const expected = motionID(of);
       if (expected === null) throw new BridgeFailure('invalid_args', 'character id');
       await playlistCharacter(expected);
-      const list = decodePlaylist(readObject(ctx.config.path).motion_playlist);
+      const list = decodePlaylist(configStore.readStrict(ctx.config.path).motion_playlist);
       return { items: list.items, loop: list.loop, speed: list.speed };
     },
     'character.setPlaylist': async ([of, value]) => {
-      const expected = characterArg(of);
+      const expected = motionID(of);
       if (expected === null) throw new BridgeFailure('invalid_args', 'character id');
       const list = playlistArg(value);
       await playlistCharacter(expected);
-      const config = readObject(ctx.config.path);
+      const config = configStore.readStrict(ctx.config.path);
       config.motion_playlist = list;
-      writeObject(ctx.config.path, config);
+      configStore.write(ctx.config.path, config);
       return { ok: true };
     },
     'character.expressions': async () => {
@@ -1116,10 +1126,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (!ctx.agentd) return { ok: false, reason: 'offline' };
       let reply: { status: number; body: Record<string, unknown> | null };
       try {
-        // Its one-line JSON reply read through `ndjson`, the request that takes its own idle timeout.
-        let made: Record<string, unknown> | null = null;
-        reply = await ctx.agentd.ndjson('/motions/try', { prompt }, (line) => { made = line; }, TRY_IDLE_S);
-        if (reply.status === 200) reply = { status: 200, body: made };
+        reply = await oneLine(ctx.agentd, '/motions/try', { prompt }, TRY_IDLE_S);
       } catch (e) {
         return { ok: false, reason: e instanceof NotSentError ? 'offline' : errorText(e) };
       }
@@ -1134,7 +1141,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     },
     /** One picked `.endfield-voice` pack, uploaded through agentd to the voice service and bound to `character`. */
     'voice.importPack': async ([request]) => {
-      const character = isObject(request) ? characterArg(request.character) : null;
+      const character = isObject(request) ? motionID(request.character) : null;
       if (character === null) throw new BridgeFailure('bad_args', 'voice.importPack');
       const agentd = ctx.agentd;
       if (!agentd) return { ok: false, reason: 'offline' };
@@ -1164,26 +1171,17 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (opts.engine !== undefined && !['auto', 'instant', 'gemx_fah'].includes(String(opts.engine))) {
         throw new BridgeFailure('invalid_args', 'engine: auto | instant | gemx_fah');
       }
-      for (const flag of ['includeHands', 'includeFace', 'animeStyle'] as const) {
-        if (opts[flag] !== undefined && typeof opts[flag] !== 'boolean') {
-          throw new BridgeFailure('invalid_args', `${flag}: boolean`);
-        }
-      }
+      const flags = mocapFlags(opts);
       if (opts.maxSeconds !== undefined && (typeof opts.maxSeconds !== 'number' || !Number.isFinite(opts.maxSeconds) || opts.maxSeconds < 0.5 || opts.maxSeconds > 30)) {
         throw new BridgeFailure('invalid_args', 'maxSeconds: 0.5..30');
       }
       if (!ctx.agentd) return { ok: false, reason: 'offline' };
       if (opts.engine !== undefined) payload.engine = opts.engine;
-      if (opts.includeHands !== undefined) payload.include_hands = opts.includeHands;
-      if (opts.includeFace !== undefined) payload.include_face = opts.includeFace;
-      if (opts.animeStyle !== undefined) payload.anime_style = opts.animeStyle;
+      Object.assign(payload, flags);
       if (opts.maxSeconds !== undefined) payload.max_seconds = opts.maxSeconds;
       let reply: { status: number; body: Record<string, unknown> | null };
       try {
-        // Its one-line JSON reply read through `ndjson`, the request that takes its own idle timeout.
-        let made: Record<string, unknown> | null = null;
-        reply = await ctx.agentd.ndjson('/mocap/capture', payload, (line) => { made = line; }, CAPTURE_IDLE_S);
-        if (reply.status === 200) reply = { status: 200, body: made };
+        reply = await oneLine(ctx.agentd, '/mocap/capture', payload, CAPTURE_IDLE_S);
       } catch (e) {
         return { ok: false, reason: e instanceof NotSentError ? 'offline' : errorText(e) };
       }
@@ -1216,11 +1214,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         throw new BridgeFailure('invalid_args', '{streamId: string, includeHands?, includeFace?, animeStyle?}');
       }
       const streamId = opts.streamId;
-      for (const flag of ['includeHands', 'includeFace', 'animeStyle'] as const) {
-        if (opts[flag] !== undefined && typeof opts[flag] !== 'boolean') {
-          throw new BridgeFailure('invalid_args', `${flag}: boolean`);
-        }
-      }
+      const flags = mocapFlags(opts);
       if (!ctx.agentd) return { ok: false, streamId, reason: 'offline' };
       if (!ctx.mocapLive) return { ok: false, streamId, reason: 'capture_unavailable' };
       const frame = liveFrame = { streamId };
@@ -1231,10 +1225,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         return { ok: false, streamId, reason: 'capture_unavailable' };
       }
       if (frame !== liveFrame) return { ok: false, streamId, reason: 'stream_ended' };
-      const payload: Record<string, unknown> = { jpeg_b64: picture.data, stream_id: streamId, dt: picture.dt };
-      if (opts.includeHands !== undefined) payload.include_hands = opts.includeHands;
-      if (opts.includeFace !== undefined) payload.include_face = opts.includeFace;
-      if (opts.animeStyle !== undefined) payload.anime_style = opts.animeStyle;
+      const payload: Record<string, unknown> = { jpeg_b64: picture.data, stream_id: streamId, dt: picture.dt, ...flags };
       let reply: { status: number; body: Record<string, unknown> | null };
       try {
         reply = await ctx.agentd.json('POST', '/mocap/live/frame', payload);
@@ -1251,7 +1242,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           streamId,
           preview: picture.data,
           dt: picture.dt,
-          detected: body.detected_person === true || body.detected === true,
+          detected: body.detected_person === true,
           detectedFace: body.detected_face === true,
           hasHands: body.has_hands === true,
           hasFace: opts.includeFace !== false && body.detected_face === true,
@@ -1290,15 +1281,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           ? 'permission_denied' : 'capture_unavailable' };
       }
     },
-    'mocap.stopLive': async (args) => {
-      const opts = args[0];
-      if (opts !== undefined && !isObject(opts)) {
-        throw new BridgeFailure('invalid_args', '{streamId?}');
+    'mocap.stopLive': async ([opts]) => {
+      if (!isObject(opts) || typeof opts.streamId !== 'string' || !opts.streamId || opts.streamId.length > 64) {
+        throw new BridgeFailure('invalid_args', '{streamId: non-empty string (<= 64)}');
       }
-      const streamId = opts?.streamId === undefined ? 'live-1' : String(opts.streamId);
-      if (opts?.streamId !== undefined && (typeof opts.streamId !== 'string' || !streamId || streamId.length > 64)) {
-        throw new BridgeFailure('invalid_args', 'streamId: non-empty string (<= 64)');
-      }
+      const streamId = opts.streamId;
       ctx.mocapLive?.stop(streamId);
       if (!liveFrame || liveFrame.streamId === streamId) {
         liveFrame = null;
@@ -1322,7 +1309,7 @@ const DANCE_OFF = (): MotionFailure => ({ reason: 'plugin_off', detail: i18n.t('
 
 /** config.json's `plugins.dance`, the registry's default while unset: off, no `mmd.*` op asks for a file or runs motion_tool. */
 export function danceOn(ctx: { config: Pick<OpsContext['config'], 'path'> }): boolean {
-  const plugins = readObject(ctx.config.path).plugins;
+  const plugins = configStore.readStrict(ctx.config.path).plugins;
   return isObject(plugins) && typeof plugins.dance === 'boolean' ? plugins.dance : DEFAULT_PLUGINS.dance;
 }
 
@@ -1398,8 +1385,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
         if (status !== 0) throw new MotionFailureError(toolFailure(stderr));
         return motionReply({ entries: mmdEntries(resultLine(last)) }, true);
       } catch (e) {
-        return motionReply(e instanceof MotionFailureError ? e.failure
-          : { reason: 'internal', detail: errorText(e) }, false);
+        return motionReply(motionFailure(e), false);
       }
     },
     /** Read-only: no switch hold, so it answers while another import runs. */
@@ -1421,7 +1407,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
     },
     /** `{folder}` asks in a panel; `{drop}` takes the files of the drop that token names, once. */
     'mmd.scan': async ([options]) => {
-      const o = typeof options === 'object' && options !== null ? options as { folder?: unknown; drop?: unknown } : null;
+      const o = asObject(options) as { folder?: unknown; drop?: unknown } | null;
       const keys = o === null ? [] : Object.keys(o);
       if (o === null || keys.length !== 1 || !(typeof o.folder === 'boolean' || typeof o.drop === 'string')) {
         throw new BridgeFailure('bad_args', 'mmd.scan');
@@ -1499,7 +1485,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
       try {
         if (!danceOn(ctx)) throw new MotionFailureError(DANCE_OFF());
         ctx.mmdSync?.sync.checkIdle();
-        const token = typeof value === 'object' && value !== null ? (value as { token?: unknown }).token : undefined;
+        const token = asObject(value)?.token;
         if (pending === null || token !== pending.token) throw new MotionFailureError(SCAN_GONE());
         scan = pending.scan;
       } catch (e) {
@@ -1541,7 +1527,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
     },
     'mmd.setMedia': async ([id, media]) => {
       const action = motionID(id);
-      const m = typeof media === 'object' && media !== null ? media as { bgm?: unknown; bgmStartS?: unknown } : {};
+      const m = (asObject(media) ?? {}) as { bgm?: unknown; bgmStartS?: unknown };
       if (action === null || (m.bgm !== 'pick' && m.bgm !== 'none')
         || !(m.bgmStartS === null || (typeof m.bgmStartS === 'number' && Number.isFinite(m.bgmStartS)))) {
         throw new BridgeFailure('bad_args', 'mmd.setMedia');

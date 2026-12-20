@@ -40,7 +40,7 @@ const rect = { x: 0, y: 0, w: 300, h: 400 };
 test('an expression goes to each load of her until it is set to null; another character loads without it', async () => {
   const view = new FakeView();
   let character = 'si';
-  const c = new PreviewController({ view, avatar: () => ({ character, appearance: null }), library: async () => library });
+  const c = new PreviewController({ view, avatar: () => ({ character, appearance: null }), modSettings: () => ({}), renderArgs: () => [], library: async () => library });
   assert.equal(await c.facial('A_facial_smile'), false, 'nothing is shown yet');
   assert.equal(view.loads.length, 0);
   await c.show(rect, 'wave', false, 1);
@@ -126,7 +126,7 @@ test('avatar.preview.playGenerated writes the clip agentd has into a folder of i
 test('avatar.preview.playGenerated does not play a clip whose files arrived after her character changed', async () => {
   const view = new FakeView();
   let character = 'si';
-  const c = new PreviewController({ view, avatar: () => ({ character, appearance: null }), library: async () => library });
+  const c = new PreviewController({ view, avatar: () => ({ character, appearance: null }), modSettings: () => ({}), renderArgs: () => [], library: async () => library });
   await c.show(rect, 'wave', false, 1);
   const id = 'gm-0123456789abcdef';
   answers.set(`GET /motions/${id}/meta`, { status: 200, body: Buffer.from('{"length":2}') });

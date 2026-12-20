@@ -15,6 +15,7 @@ import { AgentdClient } from '../src/main/agentd/client.ts';
 import { flushLogs } from '../src/main/log.ts';
 import { characterOps, type ImportPicker } from '../src/main/ops/character.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
+import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 const PACK = '/Users/demo/Downloads/si-20261130.1.endfield-voice';
 const OK = { event: 'result', ok: true, voice_id: 'si', version: '20261130.1', languages: ['ja', 'zh'], bound: { voice_id: 'si', language: 'zh' } };
@@ -75,6 +76,7 @@ async function fixture(o: { idleTimeout?: number; agentd?: false | 'gone' } = {}
     saveAs: async () => null,
   };
   const ctx: OpsContext = {
+    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null },
     agentd: o.agentd === false ? null : new AgentdClient(join(dir, 'ui-runtime.json'), o.idleTimeout), store: null, diag: null,
     avatar: null, switcher: null, supervisor: null, library: null, confirm: async () => true,

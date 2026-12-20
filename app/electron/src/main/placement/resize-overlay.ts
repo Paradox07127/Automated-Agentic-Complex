@@ -13,9 +13,9 @@ import { watch } from '../ops/events.ts';
 import type { AvatarPlacer } from './controller.ts';
 
 /** Where resize mode starts and where its values go. */
-export type ResizeTarget = Pick<AvatarPlacer, 'resizeStart' | 'resizePreview' | 'resizeGround' | 'resizeCommit' | 'followResize'>;
+type ResizeTarget = Pick<AvatarPlacer, 'resizeStart' | 'resizePreview' | 'resizeGround' | 'resizeCommit' | 'followResize'>;
 
-export interface ResizeOverlayOptions extends OverlayOptions {
+interface ResizeOverlayOptions extends OverlayOptions {
   /** `stack.html#/resize`. */
   url: string;
   target: ResizeTarget;

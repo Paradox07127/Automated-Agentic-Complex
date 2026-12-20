@@ -2,7 +2,7 @@
 // the close-up, her lists and `pose_state` feed the poses.
 import type { Box } from '../../common/c3.ts';
 import { bustBoxPayload } from '../../common/camera-model.ts';
-import { readObject } from '../ops/settings.ts';
+import { configStore } from '../config-store.ts';
 import type { HostLink, OfferedCapability } from '../renderer/link.ts';
 import { CameraCloseupDriver, type SessionsWindow, watchSessionsShown } from './closeup.ts';
 import { shellPlatform } from '../platform/index.ts';
@@ -44,13 +44,13 @@ export interface ShellCamera {
 export function shellCamera(o: ShellCameraOptions): ShellCamera {
   const settings = () => {
     try {
-      return readObject(o.configPath);
+      return configStore.readStrict(o.configPath);
     } catch (e) {
       o.log(`camera: config.json unreadable: ${errorText(e)}`);
       return {};
     }
   };
-  const ports: CameraPorts = { link: o.link, settings, load: () => readObject(o.configPath), save: o.save, settingsChanged: o.settingsChanged,
+  const ports: CameraPorts = { link: o.link, settings, load: () => configStore.readStrict(o.configPath), save: o.save, settingsChanged: o.settingsChanged,
     restartAvatar: o.restartAvatar, figure: o.figure, overlay: null, log: o.log };
   const camera = new AvatarCamera(ports);
   ports.overlay = o.overlay?.(camera) ?? null;

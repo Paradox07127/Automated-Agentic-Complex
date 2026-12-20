@@ -6,10 +6,11 @@
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { AgentdApi } from '../../common/c6.ts';
+import { asObject } from '../../common/json.ts';
 import { observationState, type ObservationState, parseWall } from '../../common/desktop-action.ts';
 
-export interface ObservationPorts {
-  request: AgentdApi['text'];
+interface ObservationPorts {
+  request: AgentdApi['json'];
   /** Epoch milliseconds. */
   now(): number;
   /** A read found observation paused or in a meeting, which turns agentd's screen intake off. */
@@ -19,16 +20,6 @@ export interface ObservationPorts {
   /** Runs `fn` after `ms`; the function returned cancels it. Absent, an end that passes shows at the next read. */
   after?(ms: number, fn: () => void): () => void;
 }
-
-const parse = (body: string): unknown => {
-  try {
-    return JSON.parse(body);
-  } catch {
-    return null;
-  }
-};
-
-const record = (v: unknown): Record<string, unknown> | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null);
 
 export class ObservationControl {
   readonly state: ObservationState = { pausedUntil: null, meeting: false, off: false, quietUntil: null };
@@ -62,13 +53,13 @@ export class ObservationControl {
   /** Leaves the state as it was when agentd does not answer, or when a newer read or write came meanwhile. */
   async load(): Promise<void> {
     const mine = ++this.turn;
-    let reply: { status: number; body: string };
+    let reply: { status: number; body: Record<string, unknown> | null };
     try {
       reply = await this.ports.request('GET', '/state');
     } catch {
       return;
     }
-    const s = reply.status === 200 ? observationState(parse(reply.body)) : null;
+    const s = reply.status === 200 ? observationState(reply.body) : null;
     if (!s || mine !== this.turn) return;
     this.keep(s);
     if (s.meeting || (s.pausedUntil !== null && s.pausedUntil > this.ports.now())) this.ports.paused?.();
@@ -77,7 +68,7 @@ export class ObservationControl {
   /** A page's write agentd took (`agentd.request`): the reply's field now, then `/state` read again, as agentd changes meeting
    *  and pause with quiet. */
   async wrote(route: string, body: unknown): Promise<void> {
-    const o = record(body);
+    const o = asObject(body);
     if (o !== null) {
       if (route === '/observation/quiet') this.keep({ quietUntil: parseWall(o.quiet_until) });
       else if (route === '/observation/meeting' && typeof o.meeting === 'boolean') this.keep({ meeting: o.meeting });
@@ -90,7 +81,7 @@ export class ObservationControl {
   async pause(minutes: number): Promise<number | null> {
     const reply = await this.ports.request('PUT', '/observation/paused', { minutes });
     if (reply.status < 200 || reply.status >= 300) throw new BridgeFailure('failed', `HTTP ${reply.status}`);
-    const o = record(parse(reply.body));
+    const o = reply.body;
     if (o === null) throw new BridgeFailure('failed', i18n.t('appMain:observation.notObject'));
     const pausedUntil = parseWall(o.paused_until);
     this.keep({ pausedUntil });

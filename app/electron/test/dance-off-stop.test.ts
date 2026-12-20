@@ -16,6 +16,7 @@ import { linkAvatarHost } from '../src/main/renderer/avatar-host.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { until } from './wait.ts';
+import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 const row = (id: string) => ({ id, name: id, section: 'idle', duration: 10, trigger: '', required_reason: null, missing: null });
 
@@ -34,6 +35,7 @@ async function desk(run: (o: { a: FakeAvatar; call(op: string, ...args: unknown[
     if (m.type === 'play_action') a.send({ type: 'action_played', play_id: m.play_id, id: m.id, phase: 'started', reason: null });
   };
   const ctx: OpsContext = {
+    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null, store: null,
     diag: null, supervisor: null, library: null, avatar: linkAvatarHost(link, () => true), confirm: async () => true,
     shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} }, clipboard: { writeText: () => {} },

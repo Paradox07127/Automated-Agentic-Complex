@@ -22,3 +22,6 @@ export function parseJson(text: string): unknown {
     return null;
   }
 }
+
+/** A number that is not NaN or infinite. */
+export const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);

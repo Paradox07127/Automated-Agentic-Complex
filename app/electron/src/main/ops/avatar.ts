@@ -9,7 +9,7 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import {
   type ActionPlayed, type ActionRow, type Actions, type AvatarHello, type C3Message, type MotionOverridesReceipt, type Stats,
 } from '../../common/c3.ts';
-import { decodePlaylist, type Playlist } from '../../common/character.ts';
+import { decodePlaylist, motionID, type Playlist, SPEEDS } from '../../common/character.ts';
 import { asObject, isObject } from '../../common/json.ts';
 import {
   type AppearanceOption, type LayerOption, modAppearance, type ModReceipt, modValues, type ModValues, type SwitchReply,
@@ -20,15 +20,14 @@ import {
 } from '../../common/motion-overrides.ts';
 import type { Cancel, EventSource, StreamEvent } from '../../common/page.ts';
 import { PlaylistPlayer } from '../../common/playlist.ts';
-import { sleep } from '../../common/sleep.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import { configStore } from '../config-store.ts';
 import {
   ActionFailure, type ActionProgress, type CommandResult, LINK_TIMING, type LinkEvent, type MotionOverrides, type TransportOp,
 } from '../renderer/link.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { holdingMotions, listed, reloadAvatar } from './holding.ts';
-import { readObject, writeObject } from './settings.ts';
 import { errorText } from '../../common/error-text.ts';
 
 /** What the ops need of the host link. */
@@ -89,7 +88,7 @@ const obj = (v: unknown): Record<string, unknown> => asObject(v) ?? {};
 const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
 
 /** protocol.ts `AvatarState`. */
-export function avatarState(host: AvatarHost, renderer: ChildState, fallbackCharacter: string | null): Record<string, unknown> {
+function avatarState(host: AvatarHost, renderer: ChildState, fallbackCharacter: string | null): Record<string, unknown> {
   const placement = host.lastPlacement;
   return { running: renderer.kind === 'running', visible: !host.hidden,
     scale: typeof placement?.scale === 'number' ? placement.scale : 1, clickThroughAll: host.clickThroughAll ?? false,
@@ -97,7 +96,7 @@ export function avatarState(host: AvatarHost, renderer: ChildState, fallbackChar
 }
 
 /** avatarDetails.ts `AvatarDetails` from the hello's build and capabilities and the last `pipeline` and `placement`. */
-export function avatarDetails(host: AvatarHost): Record<string, unknown> {
+function avatarDetails(host: AvatarHost): Record<string, unknown> {
   const hello = host.hello, build = obj(hello?.build), p = host.lastPipeline, place = host.lastPlacement;
   let pipeline: Record<string, unknown> | null = null;
   if (p !== null) {
@@ -115,7 +114,7 @@ export function avatarDetails(host: AvatarHost): Record<string, unknown> {
 }
 
 /** protocol.ts `AvatarStats` from the last C3 `stats` and the renderer's CPU as a share of one core (null when unread). */
-export function avatarStats(stats: Stats | null, cpuShare: number | null = null): Record<string, unknown> | null {
+function avatarStats(stats: Stats | null, cpuShare: number | null = null): Record<string, unknown> | null {
   if (stats === null || typeof stats.fps !== 'number') return null;
   const out: Record<string, unknown> = { fps: stats.fps, frameMs: stats.fps > 0 ? 1000 / stats.fps : 0, cpuPercent: (cpuShare ?? 0) * 100 };
   if (typeof stats.frame_ms_p95 === 'number') out.frameMsP95 = stats.frame_ms_p95;
@@ -125,7 +124,7 @@ export function avatarStats(stats: Stats | null, cpuShare: number | null = null)
 }
 
 /** Its CPU since the last read as a share of one core; null on a first read. */
-export class CpuSampler {
+class CpuSampler {
   private last: { pid: number; seconds: number; at: number } | null = null;
 
   /** `pid` undefined (not running) or `seconds` null (unreadable) drops the history. `at` in seconds. */
@@ -174,7 +173,7 @@ export function processUsageReader(
 }
 
 /** Reads once a second while a page listens; `changesOnly` pushes only a value that differs from the last. */
-export class TickSource implements EventSource {
+class TickSource implements EventSource {
   private readonly event: string;
   private readonly changesOnly: boolean;
   private readonly read: () => unknown;
@@ -203,7 +202,6 @@ export class TickSource implements EventSource {
   }
 }
 
-const SPEEDS = [0.5, 1, 2];
 const TRANSPORT_OPS: readonly unknown[] = ['pause', 'resume', 'seek'];
 
 /** protocol.ts `ActionProgress`. */
@@ -229,7 +227,7 @@ export function resendOverrides(link: Pick<AvatarHost, 'setMotionOverrides'>, co
   if (typeof character !== 'string') return;
   let stored: StoredOverrides | null;
   try {
-    stored = loadOverrides(readObject(configPath), character);
+    stored = loadOverrides(configStore.readStrict(configPath), character);
   } catch {
     return;
   }
@@ -299,7 +297,7 @@ export function stopDances(ctx: OpsContext): void {
 /** config.json `motion_playlist`, the one list of every character; an empty list when there is none. */
 function savedPlaylist(ctx: OpsContext): Playlist {
   try {
-    return decodePlaylist(readObject(ctx.config.path).motion_playlist);
+    return decodePlaylist(configStore.readStrict(ctx.config.path).motion_playlist);
   } catch {
     return { items: [], loop: 'off', speed: 1 };
   }
@@ -371,8 +369,9 @@ export function avatarOps(ctx: OpsContext): Ops {
   };
   /** The character a page names (1–64 bytes); `invalid_args` otherwise. */
   const characterArg = (v: unknown): string => {
-    if (typeof v !== 'string' || v === '' || new TextEncoder().encode(v).length > 64) throw new BridgeFailure('invalid_args', 'character id');
-    return v;
+    const id = motionID(v);
+    if (id === null) throw new BridgeFailure('invalid_args', 'character id');
+    return id;
   };
   /** `character_changed` unless `expected` is `id`. */
   const sameCharacter = (expected: string, id: string): string => {
@@ -381,12 +380,20 @@ export function avatarOps(ctx: OpsContext): Ops {
   };
 
   /** Waits while the renderer restarts, at most LINK_TIMING.relink. */
-  const linked = async (link: AvatarHost): Promise<void> => {
-    const deadline = Date.now() + LINK_TIMING.relink * 1000;
-    while (link.hello === null) {
-      if (Date.now() >= deadline) throw new BridgeFailure('failed', i18n.t('appMain:avatar.linkLost'));
-      await sleep(100);
-    }
+  const linked = (link: AvatarHost): Promise<void> => {
+    if (link.hello !== null) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        off();
+        reject(new BridgeFailure('failed', i18n.t('appMain:avatar.linkLost')));
+      }, LINK_TIMING.relink * 1000);
+      const off = link.on!((e) => {
+        if (e.kind !== 'hello') return;
+        clearTimeout(timer);
+        off();
+        resolve();
+      });
+    });
   };
 
   /** `motion_tool.py chain` with the proposal in a temporary file. */
@@ -408,17 +415,12 @@ export function avatarOps(ctx: OpsContext): Ops {
     if (proposal === null) throw new BridgeFailure('invalid_args', '{schema, character, package_key, edits: 1+ of set, replace, insert or blend}');
     const link = ctx.avatar, sw = ctx.switcher;
     if (!ctx.library?.catalog || !link || !sw) throw new BridgeFailure('failed', NO_LINK());
-    try {
-      if (check) return await runChain(proposal, characterOrFail(), true);
-      return await holdingMotions(link, sw, async (character) => {
-        const applied = await runChain(proposal, character, false);
-        await reloadAvatar(ctx, link);
-        return applied;
-      });
-    } catch (e) {
-      if (e instanceof BridgeFailure) throw e;
-      throw new BridgeFailure('failed', errorText(e));
-    }
+    if (check) return runChain(proposal, characterOrFail(), true);
+    return holdingMotions(link, sw, async (character) => {
+      const applied = await runChain(proposal, character, false);
+      await reloadAvatar(ctx, link);
+      return applied;
+    });
   };
 
   /** Null without a link. */
@@ -520,20 +522,15 @@ export function avatarOps(ctx: OpsContext): Ops {
       const changes = raw as Record<string, boolean>;
       // Each save merges into the table the one before it stored.
       const task = switchSaving.then(async () => {
-        try {
-          // The page sends only what it changed; the avatar stores the table it gets as the user's whole table.
-          const character = sameCharacter(expected, current());
-          const switches = (await host().actions(character)).switches;
-          if (host().currentCharacter !== character) throw new BridgeFailure('character_changed', CHANGED());
-          if (!Object.keys(changes).every((id) => Object.hasOwn(switches, id))) throw new BridgeFailure('invalid_args', 'unknown action');
-          const reply = await looks('avatar.setActionSwitches').saveSwitches(character, { ...switches, ...changes });
-          const value: Record<string, unknown> = { switches: reply.switches, adjusted: reply.adjusted };
-          if (reply.error !== undefined) value.error = reply.error;
-          return value;
-        } catch (e) {
-          if (e instanceof BridgeFailure) throw e;
-          throw new BridgeFailure('failed', errorText(e));
-        }
+        // The page sends only what it changed; the avatar stores the table it gets as the user's whole table.
+        const character = sameCharacter(expected, current());
+        const switches = (await host().actions(character)).switches;
+        if (host().currentCharacter !== character) throw new BridgeFailure('character_changed', CHANGED());
+        if (!Object.keys(changes).every((id) => Object.hasOwn(switches, id))) throw new BridgeFailure('invalid_args', 'unknown action');
+        const reply = await looks('avatar.setActionSwitches').saveSwitches(character, { ...switches, ...changes });
+        const value: Record<string, unknown> = { switches: reply.switches, adjusted: reply.adjusted };
+        if (reply.error !== undefined) value.error = reply.error;
+        return value;
       });
       switchSaving = task.catch(() => {});
       return task;
@@ -560,7 +557,7 @@ export function avatarOps(ctx: OpsContext): Ops {
       const id = sameCharacter(characterArg(of), characterOrFail());
       let stored: StoredOverrides | null = null;
       try {
-        stored = loadOverrides(readObject(ctx.config.path), id);
+        stored = loadOverrides(configStore.readStrict(ctx.config.path), id);
       } catch { /* none stored */ }
       return stored ? overridesJson(stored) : { chains: {}, pools: {}, blend_in: {} };
     },
@@ -575,7 +572,7 @@ export function avatarOps(ctx: OpsContext): Ops {
       const character = sameCharacter(expected, characterOrFail());
       // Stored first; the store stays when sending fails.
       try {
-        writeObject(ctx.config.path, storeOverrides(readObject(ctx.config.path), character, overrides));
+        configStore.write(ctx.config.path, storeOverrides(configStore.readStrict(ctx.config.path), character, overrides));
       } catch (e) {
         ctx.log(`motion_overrides ${character} not stored: ${errorText(e)}`);
         throw new BridgeFailure('not_stored', i18n.t('appMain:avatar.overridesNotStored', { error: errorText(e) }));

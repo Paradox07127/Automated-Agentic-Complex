@@ -4,7 +4,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { isObject } from '../../common/json.ts';
+import { finite, isObject } from '../../common/json.ts';
 import type { EventSource } from '../../common/page.ts';
 import type { GeneratedFiles } from '../preview/controller.ts';
 import type { CameraView, StageControl } from '../preview/session.ts';
@@ -46,7 +46,6 @@ export function generatedClipDir(supportDir: string): string {
   return join(supportDir, 'tmp', 'generated');
 }
 
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 const numbers = (v: unknown, n: number): v is number[] => Array.isArray(v) && v.length === n && v.every(finite);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));

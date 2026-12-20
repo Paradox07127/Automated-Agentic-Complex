@@ -23,6 +23,7 @@ import type { LinkEvent } from '../src/main/renderer/link.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { generatedClipDir } from '../src/main/ops/preview.ts';
 import { writeLibrary } from './character-package.ts';
+import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 const RETURNS = new URL('../../../protocol/ui-bridge/returns/', import.meta.url);
 
@@ -228,6 +229,7 @@ const picker: ImportPicker = { files: async (o) => (o.title === '导入动作' ?
 function context(surface: Surface): OpsContext {
   const runtime = join(dir, 'agentd', 'ui-runtime.json');
   return {
+    platform: 'mac', feedSource: null, processHistory: new ProcessHistory(),
     surface, routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null },
     agentd: new AgentdClient(runtime), store, diag: silentSource,
     components: () => [{ id: 'harness.pi', version: '1.2.0', bytes: 1024, source: 'store' }],

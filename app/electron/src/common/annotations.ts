@@ -3,7 +3,7 @@
 import type { HelperY } from './attention.ts';
 import { type Box, boxContains } from './c3.ts';
 import { placementToCss } from './desktop-layout.ts';
-import { isObject } from './json.ts';
+import { finite, isObject } from './json.ts';
 import type { Point, Rect } from './placement.ts';
 import type { RawWindow } from './surfaces.ts';
 
@@ -74,7 +74,6 @@ const DEFAULT_DRAW_MS = 300;
 
 const KINDS: readonly string[] = ['box', 'ring', 'arrow', 'label', 'pointer', 'line', 'arc', 'path', 'ink', 'highlight', 'hand', 'note', 'sketch'];
 const STROKES: readonly string[] = ['ink'];
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const HEX = /^#[0-9a-f]{6}$/i;
 const absent = (v: unknown) => v === undefined || v === null;
 

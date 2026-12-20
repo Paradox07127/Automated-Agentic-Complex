@@ -239,7 +239,7 @@ export interface MocapOps {
   /** Counts a live imitation as running from before its screen capture is asked for, until `stopLive` of the same stream. */
   startLive(options: { streamId: string; sourceId: string }): Promise<MocapLiveStopResult & { reason?: string }>;
   /** Ends the active live imitation stream and releases host pose override. */
-  stopLive(options?: { streamId?: string }): Promise<MocapLiveStopResult>;
+  stopLive(options: { streamId: string }): Promise<MocapLiveStopResult>;
 }
 
 /** `character.importPackage`'s argument for a batch. */

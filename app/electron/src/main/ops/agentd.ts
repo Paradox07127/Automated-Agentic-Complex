@@ -32,17 +32,13 @@ async function decisionGate(agentd: AgentdClient, confirm: (text: string) => Pro
   const id = (decision ?? answer)?.[1];
   if (id === undefined) return null;
   const [list, key] = decision ? ['/approvals', 'approvals'] : ['/agent/interactions', 'requests'];
-  let status: number, data: Buffer;
+  let status: number, json: Record<string, unknown> | null;
   try {
-    ({ status, body: data } = await agentd.request('GET', list));
+    ({ status, body: json } = await agentd.json('GET', list));
   } catch {
     return rejected('offline', 'agentd is unreachable');
   }
-  let json: unknown = null;
-  try {
-    json = JSON.parse(data.toString('utf8'));
-  } catch { /* not JSON: null */ }
-  const rows = status >= 200 && status < 300 ? (json as Record<string, unknown> | null)?.[key] : undefined;
+  const rows = status >= 200 && status < 300 ? json?.[key] : undefined;
   if (!Array.isArray(rows)) return rejected(agentdError(status, json).code, `GET ${list}`);
   const row: unknown = rows.find((r) => (r as Record<string, unknown> | null)?.request_id === id);
   if (row === undefined) return rejected('stale', `no live ${decision ? 'approval' : 'interaction'} ${id}`);

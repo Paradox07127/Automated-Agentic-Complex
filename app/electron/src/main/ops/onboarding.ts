@@ -2,9 +2,10 @@
 // `onboarding_done` in config.json and end the guide's window (`ctx.endOnboarding`); 「和她说句话」 then opens the desktop's
 // 快速输入. Completing it, not skipping it, has her greet on the desktop (`ctx.greet`), and after 「和她说句话」 say an opening line.
 import { BridgeFailure } from '../../common/bridge.ts';
+import { asObject } from '../../common/json.ts';
 import { OnboardingModel } from '../../common/onboarding.ts';
 import type { Ops, OpsContext } from './context.ts';
-import { readObject, writeObject } from './settings.ts';
+import { configStore } from '../config-store.ts';
 import { errorText } from '../../common/error-text.ts';
 
 type Destination = 'home' | 'talk';
@@ -12,7 +13,7 @@ type Destination = 'home' | 'talk';
 /** `onboarding.complete`'s argument: nothing, or `{ destination?: 'home' | 'talk' }`. */
 function destination(input: unknown): Destination | null {
   if (input == null) return null;
-  const fields = typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : null;
+  const fields = asObject(input);
   if (fields === null || !Object.keys(fields).every((k) => k === 'destination')
     || (fields.destination !== undefined && fields.destination !== 'home' && fields.destination !== 'talk')) {
     throw new BridgeFailure('invalid_args', 'onboarding destination');
@@ -23,7 +24,7 @@ function destination(input: unknown): Destination | null {
 /** `onboarding.advance`'s argument: nothing, or `{ skip: true }`. */
 function skipping(input: unknown): boolean {
   if (input == null) return false;
-  const fields = typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : null;
+  const fields = asObject(input);
   if (fields === null || fields.skip !== true || Object.keys(fields).length !== 1) throw new BridgeFailure('invalid_args', 'onboarding advance');
   return true;
 }
@@ -37,7 +38,7 @@ export function onboardingOps(ctx: OpsContext): Ops {
   /** Writes the mark alone; the choices were saved as they were made. */
   function finish(to: Destination | null, completed: boolean): void {
     try {
-      writeObject(ctx.config.path, { ...readObject(ctx.config.path), onboarding_done: true });
+      configStore.write(ctx.config.path, { ...configStore.readStrict(ctx.config.path), onboarding_done: true });
     } catch (e) {
       log(`finish failed: ${errorText(e)}`);
       model.completionNotSaved();

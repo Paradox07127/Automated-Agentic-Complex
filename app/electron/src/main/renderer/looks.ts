@@ -8,7 +8,7 @@ import {
 import { savedAppearance, savedHiddenLayers } from '../../common/placement.ts';
 import { agentdSwitchPorts, type SwitchPorts } from '../../common/switch.ts';
 import { recordError } from '../log.ts';
-import { readObject, writeObject } from '../ops/settings.ts';
+import { configStore } from '../config-store.ts';
 import { readState, saveHiddenLayers, saveLastAppearance, saveLastCharacter } from '../placement/store.ts';
 import { ActionFailure, type HostLink, type LinkEvent, type Remembered } from './link.ts';
 import { errorText } from '../../common/error-text.ts';
@@ -18,10 +18,10 @@ type LooksLink = Pick<HostLink, 'on' | 'currentCharacter' | 'currentAppearance' 
 
 const failed = (text: string) => new ActionFailure('failed', text);
 
-/** config.json as an object; `{}` when it does not read as one. For reads only: a write goes over `readObject`. */
+/** config.json as an object; `{}` when it does not read as one. For reads only: a write goes over `configStore.readStrict`. */
 function readConfig(path: string): Record<string, unknown> {
   try {
-    return readObject(path);
+    return configStore.readStrict(path);
   } catch {
     return {};
   }
@@ -168,7 +168,7 @@ export class AvatarLooks {
 
   /** Stores the user's table, then sends it; the store stays when this throws. */
   async saveSwitches(character: string, switches: Record<string, boolean>): Promise<SwitchReply> {
-    writeObject(this.o.configPath, withSwitches(readObject(this.o.configPath), character, switches));
+    configStore.write(this.o.configPath, withSwitches(configStore.readStrict(this.o.configPath), character, switches));
     return this.o.link.saveSwitches(character, switches);
   }
 
@@ -187,14 +187,14 @@ export class AvatarLooks {
   private record(receipt: ModReceipt): void {
     const all = { ...this.modSettings(receipt.character), [receipt.appearance]: receipt.values };
     if (modArgument(all) === null) return;
-    writeObject(this.o.configPath, withModSettings(readObject(this.o.configPath), receipt.character, all));
+    configStore.write(this.o.configPath, withModSettings(configStore.readStrict(this.o.configPath), receipt.character, all));
   }
 
   private prune(character: string, keeping: string[]): void {
     const stored = this.modSettings(character);
     const kept = Object.fromEntries(Object.entries(stored).filter(([a]) => keeping.includes(a)));
     if (Object.keys(kept).length !== Object.keys(stored).length) {
-      writeObject(this.o.configPath, withModSettings(readObject(this.o.configPath), character, kept));
+      configStore.write(this.o.configPath, withModSettings(configStore.readStrict(this.o.configPath), character, kept));
     }
   }
 

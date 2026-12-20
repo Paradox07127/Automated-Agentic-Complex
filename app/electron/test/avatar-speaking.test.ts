@@ -15,6 +15,7 @@ import { linkAvatarHost } from '../src/main/renderer/avatar-host.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { until } from './wait.ts';
+import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 test('an open speech makes avatar.state speaking until it ends, and avatar.onState pushes each change', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'speak-'));
@@ -25,6 +26,7 @@ test('an open speech makes avatar.state speaking until it ends, and avatar.onSta
   const a = new FakeAvatar(link);
   const pushed: boolean[] = [];
   const ctx: OpsContext = {
+    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null, store: null,
     diag: null, supervisor: null, library: null, avatar: linkAvatarHost(link, () => true), confirm: async () => true,
     shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} }, clipboard: { writeText: () => {} },

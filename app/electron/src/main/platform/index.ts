@@ -78,7 +78,7 @@ export function sshPath(platform: ShellPlatform = shellPlatform(), env: NodeJS.P
 export interface Listener { pid: number; uid: number | undefined; command: string }
 
 /** `lsof -Fpcu` output as listeners; a process missing its uid or command is left out. */
-export function lsofListeners(stdout: string): Listener[] {
+function lsofListeners(stdout: string): Listener[] {
   const listeners: Listener[] = [];
   let pid: number | undefined, uid: number | undefined, command: string | undefined;
   const flush = () => { if (pid !== undefined && uid !== undefined && command !== undefined) listeners.push({ pid, uid, command }); };
@@ -95,7 +95,7 @@ export function lsofListeners(stdout: string): Listener[] {
 }
 
 /** The image name in the first CSV field of `tasklist /FO CSV /NH`; undefined for its no-match notice. */
-export function tasklistImage(stdout: string): string | undefined {
+function tasklistImage(stdout: string): string | undefined {
   return /^"([^"]*)"/.exec(stdout.trim())?.[1];
 }
 

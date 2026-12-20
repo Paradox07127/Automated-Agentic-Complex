@@ -14,6 +14,7 @@ import { ORIGIN } from '../src/common/ui.ts';
 import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { askForPluginGrants } from '../src/main/ops/permissions.ts';
+import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
 
@@ -38,6 +39,7 @@ const NONE = { accessibility: 'denied', screenRecording: 'denied', microphone: '
 function setup(helper: FakeHelper, platform: 'mac' | 'windows' = 'mac') {
   const dir = mkdtempSync(join(tmpdir(), 'plugin-grants-'));
   const ctx: OpsContext = {
+    feedSource: null, components: () => [], processHistory: new ProcessHistory(),
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: null, devResources: null },
     agentd: null, store: null, diag: null, supervisor: null, library: null,
     confirm: async () => true,

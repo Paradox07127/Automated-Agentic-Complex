@@ -12,6 +12,7 @@ import type { HelperAnswer } from '../src/common/push-to-talk.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { type RunResult } from '../src/main/ops/jump.ts';
 import { windowsTerminalLaunch, windowsTerminalPaths } from '../src/main/platform/index.ts';
+import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
 const err = (code: string): HelperAnswer => ({ ok: false, error: { code, message: code } });
@@ -54,6 +55,7 @@ interface Fakes {
 function setup(f: Fakes = {}) {
   const calls: string[] = [], lines: string[] = [], routes_: string[] = [];
   const ctx: OpsContext = {
+    feedSource: null, components: () => [], processHistory: new ProcessHistory(),
     surface: f.surface ?? 'main', routes, config: { path: join(tmpdir(), 'helper-ops-none', 'config.json'), supportDir: null, devResources: null },
     agentd: { json: async (method: string, path: string) => {
       calls.push(`agentd ${method} ${path}`);

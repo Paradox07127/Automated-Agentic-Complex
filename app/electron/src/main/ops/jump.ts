@@ -64,41 +64,36 @@ export const systemCommands: Commands = {
 };
 
 /** The helper failed (none runs, it broke, it lacks the op): the op fails with this. */
-export function helperFailure(op: string, error: HelperError): Error {
+function helperFailure(op: string, error: HelperError): Error {
   return new Error(i18n.t('appMain:jump.helperFailed', { op, code: error.code }));
 }
 
 /** The reply when it is a result or one of the `allowed` errors; any other error throws `helperFailure`. */
-async function helperReply(ctx: OpsContext, op: string, params: Record<string, unknown>, allowed: string[]): Promise<HelperAnswer> {
+async function helperReply(ctx: OpsContext, op: string, params: Record<string, unknown>): Promise<Extract<HelperAnswer, { ok: true }>>;
+async function helperReply(ctx: OpsContext, op: string, params: Record<string, unknown>, allowed: string[]): Promise<HelperAnswer>;
+async function helperReply(ctx: OpsContext, op: string, params: Record<string, unknown>, allowed: string[] = []): Promise<HelperAnswer> {
   const reply: HelperAnswer = ctx.helper ? await ctx.helper.request(op, params) : { ok: false, error: { code: 'helper_exited', message: 'no helper' } };
   if (reply.ok || allowed.includes(reply.error.code)) return reply;
   ctx.log(`helper ${op} failed code=${reply.error.code} message=${reply.error.message}`);
   throw helperFailure(op, reply.error);
 }
 
-/** The reply's result; any error throws `helperFailure`. */
-export async function helperResult(ctx: OpsContext, op: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const reply = await helperReply(ctx, op, params, []);
-  if (!reply.ok) throw helperFailure(op, reply.error);
-  return reply.result;
-}
-
 /** `NSRunningApplication.activate()` through the helper; a process that is gone activates nothing. */
-export async function activate(ctx: OpsContext, params: Record<string, unknown>): Promise<boolean> {
+async function activate(ctx: OpsContext, params: Record<string, unknown>): Promise<boolean> {
   const r = await helperReply(ctx, 'apps.activate', params, ['process_gone']);
   return r.ok && r.result.activated === true;
 }
 
 /** A Windows app a session runs in: its exe names (lower case, as the helper's `app_id` and `apps.running` paths end) and
  *  the folders it installs in. */
-export interface WindowsApp { name: string; exes: string[]; dirs: string[] }
+interface WindowsApp { name: string; exes: string[]; dirs: string[] }
 
 const JETBRAINS_EXES = ['idea64.exe', 'pycharm64.exe', 'webstorm64.exe', 'goland64.exe', 'clion64.exe', 'rider64.exe', 'phpstorm64.exe',
   'rubymine64.exe', 'datagrip64.exe', 'rustrover64.exe'];
 
 /** The Windows app for the bundle id agentd records (Claude Desktop's for a desktop session), or Windows Terminal's
  *  package family name; null for any other. */
-export function windowsApp(bundleId: string, env: Readonly<Record<string, string | undefined>> = process.env): WindowsApp | null {
+function windowsApp(bundleId: string, env: Readonly<Record<string, string | undefined>> = process.env): WindowsApp | null {
   const { localAppData: local, programFiles: programs } = windowsFolders(env);
   if (bundleId.startsWith('com.jetbrains.')) {
     // Toolbox installs each IDE in its own folder under Programs.
@@ -121,7 +116,7 @@ export function windowsApp(bundleId: string, env: Readonly<Record<string, string
 
 /** Activates the first running process of `app` that has a window. */
 async function activateWindowsApp(ctx: OpsContext, app: WindowsApp): Promise<boolean> {
-  const running = await helperResult(ctx, 'apps.running', { regular_only: true });
+  const running = (await helperReply(ctx, 'apps.running', { regular_only: true })).result;
   const apps = Array.isArray(running.apps) ? running.apps as { pid?: unknown; app_id?: unknown; path?: unknown }[] : [];
   const dirs = app.dirs.map((d) => `${d.toLowerCase()}\\`);
   for (const a of apps) {
@@ -136,7 +131,7 @@ async function activateWindowsApp(ctx: OpsContext, app: WindowsApp): Promise<boo
 const isDesktopLocalId = (name: string) => /^local_[A-Za-z0-9-]{1,64}$/.test(name);
 
 /** The Desktop `local_…` id whose record lists `cliSessionId`, reading only `root/*\/*\/local_*.json`. */
-export function desktopLocalId(cliSessionId: string, root: string): string | null {
+function desktopLocalId(cliSessionId: string, root: string): string | null {
   const list = (dir: string) => {
     try {
       return readdirSync(dir).map((name) => join(dir, name));
@@ -194,7 +189,7 @@ async function runThenActivate(ctx: OpsContext, commands: Commands, name: string
 
 /** Only to a running app (an Apple event would launch it), then the helper's `terminal.focus`. */
 async function focusTerminal(ctx: OpsContext, name: string, bundleId: string, params: Record<string, unknown>): Promise<string> {
-  const running = await helperResult(ctx, 'apps.running', {});
+  const running = (await helperReply(ctx, 'apps.running', {})).result;
   const apps = Array.isArray(running.apps) ? running.apps as { app_id?: unknown }[] : [];
   if (!apps.some((a) => a.app_id === bundleId)) return i18n.t('appMain:jump.notRunning', { name });
   const r = await helperReply(ctx, 'terminal.focus', params, ['automation_denied', 'not_found', 'script_failed']);
@@ -215,7 +210,7 @@ async function focusConsole(ctx: OpsContext, pid: number): Promise<string> {
 
 export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
   const commands = ctx.commands ?? systemCommands;
-  const platform = ctx.platform ?? 'mac';
+  const platform = ctx.platform;
   const activation = jumpActivation(platform);
   switch (plan.kind) {
     case 'desktop': {

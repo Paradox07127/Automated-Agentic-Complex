@@ -19,6 +19,7 @@ import { characterOps, dropMmdScans, handDroppedDance, type ImportPicker, mmdOps
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import type { PreviewHost } from '../src/main/ops/preview.ts';
 import { writeCharacter, writeLibrary } from './character-package.ts';
+import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 class Link implements AvatarHost {
   hello: AvatarHello | null = { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities: ['actions'] };
@@ -106,6 +107,7 @@ function fixture(o: { catalog?: boolean; link?: boolean; mmdSync?: OpsContext['m
     },
   };
   const ctx: OpsContext = {
+    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: o.agentd ?? null, store: null,
     diag: null, avatar: o.link === false ? null : link, switcher: o.link === false ? null : switcher, mmdSync: o.mmdSync, preview: o.preview,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => { calls.push(`restart held=${switcher.held}`); }, avatar: () => ({ kind: 'running' }),

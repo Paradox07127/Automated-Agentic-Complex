@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
+import { asObject } from '../../common/json.ts';
 import { agentdError, isExportPath } from '../../common/routes.ts';
 import type { Ops, OpsContext } from './context.ts';
 
@@ -12,7 +13,7 @@ const FOLDER_PURPOSES = ['scope_root', 'scope_output', 'session_cwd', 'voice_bas
 
 export function filesOps(ctx: OpsContext): Ops {
   const pick = (file: boolean): Ops[string] => async ([options], page) => {
-    const purpose = typeof options === 'object' && options !== null ? (options as Record<string, unknown>).purpose : undefined;
+    const purpose = asObject(options)?.purpose;
     if (typeof purpose !== 'string' || !(file ? FILE_PURPOSES : FOLDER_PURPOSES).includes(purpose)) {
       throw new BridgeFailure('invalid_args', 'purpose');
     }
@@ -28,7 +29,7 @@ export function filesOps(ctx: OpsContext): Ops {
     'files.pickFolder': pick(false),
     /** GETs an export agentd serves, then asks where to save it; false when the user declined or cancelled. */
     'files.saveAgentdExport': async ([options], page) => {
-      const o = typeof options === 'object' && options !== null ? options as Record<string, unknown> : {};
+      const o = asObject(options) ?? {};
       if (typeof o.path !== 'string' || !isExportPath(o.path)) throw new BridgeFailure('invalid_args', 'export path');
       const generation = page.generation;
       let name = basename(typeof o.suggestedName === 'string' ? o.suggestedName : '');

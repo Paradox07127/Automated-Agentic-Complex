@@ -1,11 +1,12 @@
 // `app.info`, `app.action`, `app.look`, `app.openQuickInput`, `app.runtime` and `app.onRuntime`.
-import { closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { availableParallelism, loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { SERVICE_IDS, type ShellPlatform } from '../../common/config.ts';
 import { diagnosticsText, errorCodeCounts, errorLineCounts, stateCode } from '../../common/diagnostics.ts';
+import { asObject } from '../../common/json.ts';
 import { ERROR_FILES } from '../../common/log-line.ts';
 import { supportDirOf } from '../config.ts';
 import { logPath } from '../log.ts';
@@ -13,36 +14,10 @@ import { buildRecord } from '../platform/index.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
 import { clearGuideSeen } from './guide.ts';
+import { readTail } from './logs.ts';
 
 const ACTIONS = new Set(['restart_backend', 'reveal_logs', 'copy_diagnostics', 'open_onboarding', 'adjust_camera', 'open_data_folder', 'open_config',
   'quit', 'check_updates']);
-
-const readText = (path: string) => {
-  try {
-    return readFileSync(path, 'utf8');
-  } catch {
-    return '';
-  }
-};
-
-/** The file's last `bytes` from the first whole line in them; '' without the file. */
-function readTail(path: string, bytes: number): string {
-  let fd: number;
-  try {
-    fd = openSync(path, 'r');
-  } catch {
-    return '';
-  }
-  try {
-    const size = fstatSync(fd).size, start = Math.max(0, size - bytes), buf = Buffer.alloc(size - start);
-    const text = buf.toString('utf8', 0, readSync(fd, buf, 0, buf.length, start));
-    return start === 0 ? text : text.slice(text.indexOf('\n') + 1);
-  } catch {
-    return '';
-  } finally {
-    closeSync(fd);
-  }
-}
 
 /** `<devResources>/dev-receipt.json`, read at each call since a deployment replaces it; empty without
  *  one or with any of its four fields missing. */
@@ -51,17 +26,21 @@ function devReceipt(devResources: string | null): { devCommit: string; devDirty:
   try {
     r = devResources === null ? null : JSON.parse(readFileSync(join(devResources, 'dev-receipt.json'), 'utf8'));
   } catch { /* `try?` there: none */ }
-  const o = typeof r === 'object' && r !== null ? r as Record<string, unknown> : {};
+  const o = asObject(r) ?? {};
   return typeof o.commit === 'string' && typeof o.dirty === 'boolean' && typeof o.ui_sha256 === 'string' && typeof o.agentd_sha256 === 'string'
     ? { devCommit: o.commit, devDirty: o.dirty, devUiHash: o.ui_sha256, devAgentdHash: o.agentd_sha256 }
     : { devCommit: '', devDirty: false, devUiHash: '', devAgentdHash: '' };
 }
 
 /** The diagnostics' build (platform/index.ts `buildRecord`); `?` without one, as with no packaged app (`contents` null). */
-export function bundleBuild(contents: string | null, log: (line: string) => void, platform: ShellPlatform = 'mac'): string {
+export function bundleBuild(contents: string | null, log: (line: string) => void, platform: ShellPlatform): string {
   if (contents === null) return '?';
   const record = buildRecord(contents, log, platform);
-  return record.build(readText(record.file)) ?? '?';
+  let text = '';
+  try {
+    text = readFileSync(record.file, 'utf8');
+  } catch { /* no build file: '?' below */ }
+  return record.build(text) ?? '?';
 }
 
 export function appOps(ctx: OpsContext): Ops {

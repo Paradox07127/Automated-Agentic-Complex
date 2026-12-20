@@ -6,7 +6,7 @@ import type { ActionRow } from '../../common/c3.ts';
 import { isObject } from '../../common/json.ts';
 import { afterSeconds } from '../../common/sleep.ts';
 import type { CommandResult, LinkEvent, PoseState } from '../renderer/link.ts';
-import { readObject, writeObject } from '../ops/settings.ts';
+import { configStore } from '../config-store.ts';
 import { errorText } from '../../common/error-text.ts';
 
 export interface PoseSlot {
@@ -134,7 +134,7 @@ export function linkPoses(o: {
     lock: (character) => {
       let object: Record<string, unknown>;
       try {
-        object = readObject(o.configPath);
+        object = configStore.readStrict(o.configPath);
       } catch (e) {
         o.log(`pose_lock: config.json unreadable: ${errorText(e)}`);
         return null;
@@ -144,12 +144,12 @@ export function linkPoses(o: {
     },
     setLock: (character, id) => {
       try {
-        const object = readObject(o.configPath);
+        const object = configStore.readStrict(o.configPath);
         const all = isObject(object.pose_lock)
           ? { ...object.pose_lock } : {};
         if (id === null) delete all[character];
         else all[character] = id;
-        writeObject(o.configPath, { ...object, pose_lock: all });
+        configStore.write(o.configPath, { ...object, pose_lock: all });
       } catch (e) {
         o.log(`pose_lock: config.json not written: ${errorText(e)}`);
       }

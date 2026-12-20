@@ -10,7 +10,7 @@ import { componentPlatform, rendererExit, rendererPreflight } from '../src/commo
 import { parseConfig } from '../src/common/config.ts';
 import { type Composition, composedConfig, prepareComponents, resolveComponents, setComposition } from '../src/main/components.ts';
 import { loadConfig } from '../src/main/config.ts';
-import { readObject, writeObject } from '../src/main/ops/settings.ts';
+import { configStore } from '../src/main/config-store.ts';
 
 const SHA = (c: string) => c.repeat(64);
 
@@ -98,9 +98,9 @@ test('prepare writes missing_components and empty paths into config.json, and th
   // The supervisor checks a ready agentd's c6_contract against it.
   assert.deepEqual(composition.hostRequires, { C6: '1' });
   const writeComposition = (c: Composition) => {
-    const config = readObject(configPath);
+    const config = configStore.readStrict(configPath);
     setComposition(config, c);
-    writeObject(configPath, config);
+    configStore.write(configPath, config);
   };
   writeComposition(composition);
   const written = JSON.parse(readFileSync(configPath, 'utf8'));

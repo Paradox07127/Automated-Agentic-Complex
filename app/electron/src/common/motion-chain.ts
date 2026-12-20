@@ -1,7 +1,7 @@
 // `avatar.motionChain.*`: motion_tool `chain` (C9) on a structure proposal, and
 // `avatar.playChain`'s argument and failures.
 import { BridgeFailure } from './bridge.ts';
-import { toolFailure } from './character.ts';
+import { SPEEDS, toolFailure } from './character.ts';
 import { i18n } from './i18n.ts';
 import { isObject, utf8Bytes } from './json.ts';
 
@@ -69,7 +69,7 @@ export function chainReply(line: string, check: boolean): Record<string, unknown
 /** `avatar.playChain`'s argument: a chain key of 1–128 bytes and speed 0.5, 1 or 2, 1 when absent. */
 export function playChainArg(value: unknown): { start: string; speed: number } {
   const speed = isObject(value) ? (value.speed === undefined ? 1 : value.speed) : null;
-  if (!isObject(value) || !key(value.start) || typeof speed !== 'number' || ![0.5, 1, 2].includes(speed)) {
+  if (!isObject(value) || !key(value.start) || typeof speed !== 'number' || !SPEEDS.includes(speed)) {
     throw new BridgeFailure('invalid_args', '{start, speed? 0.5, 1 or 2}');
   }
   return { start: value.start, speed };

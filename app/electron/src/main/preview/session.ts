@@ -24,7 +24,7 @@ export interface PreviewTransport<S> {
 }
 
 /** Where frames are drawn. */
-export interface PreviewPresenter<S> {
+interface PreviewPresenter<S> {
   /** The preview is placed and on screen. */
   readonly active: boolean;
   /** Drops the drawn frame: a load that builds anew draws nothing for seconds. */

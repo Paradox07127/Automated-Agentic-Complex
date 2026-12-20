@@ -11,7 +11,7 @@ import { PageSession, pageSessionFor } from '../../common/page.ts';
 import { segment } from '../../common/stack-source.ts';
 import { ORIGIN } from '../../common/ui.ts';
 import { closeShortcut } from '../menus/app.ts';
-import { readObject } from '../ops/settings.ts';
+import { configStore } from '../config-store.ts';
 import { type CommandResult, LINK_TIMING, type LinkEvent } from '../renderer/link.ts';
 import { insertPageChrome, pageWindowOptions, shellPlatform } from '../platform/index.ts';
 import { guardWebContents, type WebGuardPorts } from '../web-guard.ts';
@@ -143,7 +143,7 @@ export function onboardingWindow(o: OnboardingWindowOptions): OnboardingWindow {
   let win: BrowserWindow | null = null;
   const front = (w: BrowserWindow) => (o.activate ? w.show() : w.showInactive());
   return {
-    firstRun: () => readObject(o.configPath).onboarding_done !== true,
+    firstRun: () => configStore.readStrict(o.configPath).onboarding_done !== true,
     begin: () => {
       if (win) {
         if (win.isMinimized()) win.restore();

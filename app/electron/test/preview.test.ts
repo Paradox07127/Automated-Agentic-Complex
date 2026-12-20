@@ -306,7 +306,7 @@ test('a hide or a character switch while the library loads makes the show answer
   const view = new FakeView();
   let release: () => void = () => {};
   let character = 'si';
-  const c = new PreviewController({ view, avatar: () => ({ character, appearance: null }),
+  const c = new PreviewController({ view, avatar: () => ({ character, appearance: null }), modSettings: () => ({}), renderArgs: () => [],
     library: () => new Promise((r) => { release = () => r(library); }) });
   const shown = c.show({ x: 0, y: 0, w: 10, h: 10 }, null, false, 0);
   c.hide();
@@ -323,7 +323,7 @@ test('a hide or a character switch while the library loads makes the show answer
 test('a package change (an outfit import restarts her) drops the read library: the next show plays the new package', async () => {
   const view = new FakeView();
   let current = library, appearance = 'summer', reads = 0;
-  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance }), library: async () => { reads += 1; return current; } });
+  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance }), modSettings: () => ({}), renderArgs: () => [], library: async () => { reads += 1; return current; } });
   const rect = { x: 0, y: 0, w: 300, h: 400 };
   await c.show(rect, null, false, 0);
   current = { ...library, package: '/b2.acchar' };

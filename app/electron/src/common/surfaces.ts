@@ -3,7 +3,7 @@
 // `HelperY` says otherwise) unless a field says CG (the helper's: main display's top-left origin, y down).
 import type { HelperY } from './attention.ts';
 import { type Box, boxContains, boxGrow, boxIntersection, boxUnion } from './c3.ts';
-import { isObject } from './json.ts';
+import { finite, isObject } from './json.ts';
 import { maxX, maxY } from './placement.ts';
 
 /** A 「桌面表面」 window item; `above` only on the attached track; `dock` only on the Dock or taskbar's. */
@@ -42,7 +42,6 @@ const sameRects = (a: readonly Box[] | null, b: readonly Box[] | null) => JSON.s
 /** CG global bounds → global points. */
 const flip = (b: Box, mainHeight: number, y: HelperY): Box => ({ x: b.x, y: y(b.y, b.h, mainHeight), w: b.w, h: b.h });
 
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 /** A C12 `rect` as a Box; null when it is not one. */
 function helperRect(v: unknown): Box | null {
   if (!isObject(v) || ![v.x, v.y, v.width, v.height].every(finite)) return null;

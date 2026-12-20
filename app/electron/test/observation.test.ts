@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { BridgeFailure } from '../src/common/bridge.ts';
+import { asObject } from '../src/common/json.ts';
 import { checkRequest, RouteTable } from '../src/common/routes.ts';
 import { ObservationControl } from '../src/main/ops/observation.ts';
 
@@ -18,7 +19,7 @@ function agentd(replies: Record<string, { status: number; body: unknown }>) {
       calls.push([method, path, json]);
       const r = replies[`${method} ${path}`];
       if (!r) throw new Error('agentd is not running');
-      return { status: r.status, body: typeof r.body === 'string' ? r.body : JSON.stringify(r.body) };
+      return { status: r.status, body: asObject(r.body) };
     },
   };
 }
@@ -43,7 +44,7 @@ test('pause puts the minutes, keeps agentd\'s paused_until, then reads /state ag
 });
 
 test('pause fails on a reply that is not an object; resume fails unconfirmed while the reply still holds a pause ahead', async () => {
-  const bad = agentd({ 'PUT /observation/paused': { status: 200, body: '[1]' } });
+  const bad = agentd({ 'PUT /observation/paused': { status: 200, body: [1] } });
   await assert.rejects(new ObservationControl({ request: bad.request, now: () => 0 }).pause(0),
     (e: unknown) => e instanceof BridgeFailure && e.code === 'failed' && e.detail === '后台服务返回的数据格式异常');
   assert.equal(bad.calls.length, 1, 'no /state read after a failure');
@@ -63,8 +64,8 @@ function held() {
   return {
     out,
     request: (method: string, path: string) =>
-      new Promise<{ status: number; body: string }>((resolve) => {
-        out.push({ method, path, answer: (status, body) => resolve({ status, body: JSON.stringify(body) }) });
+      new Promise<{ status: number; body: Record<string, unknown> | null }>((resolve) => {
+        out.push({ method, path, answer: (status, body) => resolve({ status, body: asObject(body) }) });
       }),
   };
 }

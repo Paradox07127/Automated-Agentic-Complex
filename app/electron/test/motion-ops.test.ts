@@ -14,6 +14,7 @@ import type { ToolResult } from '../src/main/ops/context.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { type CommandResult, type LinkEvent, type MotionOverrides } from '../src/main/renderer/link.ts';
 import { sleep } from './wait.ts';
+import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 const ALL = ['actions', 'ack', 'action_loop', 'motion_overrides', 'play_chain'];
 const row = (id: string, o: Partial<ActionRow> = {}): ActionRow =>
@@ -100,6 +101,7 @@ function fixture(o: { link?: FakeLink | null; config?: Record<string, unknown>; 
   const tool: string[][] = [], calls: string[] = [];
   const switcher = { busy: false, held: false, current: null, hold: () => assert.fail('unused'), switchOutcome: async () => assert.fail('unused') };
   const ctx: OpsContext = {
+    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null, store: null,
     diag: null, avatar: link, switcher,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'running' }),

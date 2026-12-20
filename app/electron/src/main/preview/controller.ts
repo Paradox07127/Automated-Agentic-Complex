@@ -34,16 +34,16 @@ export interface PreviewView {
   onReload?(f: () => void): void;
 }
 
-export interface PreviewControllerOptions {
+interface PreviewControllerOptions {
   view: PreviewView;
   /** The avatar's character, null before one is known, her appearance and the layer ids she has hidden. */
   avatar(): { character: string | null; appearance: string | null; hiddenLayers?: string[] };
   /** The character's motion library; null when the library does not have her. */
   library(character: string): Promise<MotionLibrary | null>;
   /** The character's remembered mod settings by appearance (`avatar.modSettings.*`). */
-  modSettings?(character: string): Record<string, Record<string, number>>;
-  /** The desktop renderer's lookArguments from the saved settings; absent leaves the service's own. */
-  renderArgs?(): string[];
+  modSettings(character: string): Record<string, Record<string, number>>;
+  /** The desktop renderer's lookArguments from the saved settings. */
+  renderArgs(): string[];
 }
 
 const hostError = (text: string) => new BridgeFailure('failed', text);
@@ -148,12 +148,12 @@ export class PreviewController implements PreviewHost {
     }
     // The desktop's mod settings and render arguments as of now, so the preview draws her the same; the page shows again when
     // it changes them.
-    const mods = this.options.modSettings?.(id) ?? {};
-    const renderArgs = this.options.renderArgs?.();
+    const mods = this.options.modSettings(id);
+    const renderArgs = this.options.renderArgs();
     const expression = this.expression?.character === id ? this.expression.id : null;
     return this.options.view.load({ package: library.package, overlay: library.overlay, character: library.character, clip, expression,
       rate: 1, appearance: avatar.appearance, request: revision, modSettings: Object.keys(mods).length > 0 ? mods : null,
-      loop: loop && clip !== null, ...(renderArgs && { renderArgs }),
+      loop: loop && clip !== null, renderArgs,
       ...(avatar.hiddenLayers?.length ? { hiddenLayers: avatar.hiddenLayers } : {}),
       ...(stage && action !== null && generated === null ? { stage: true, action } : {}),
       ...(generated ? { generated: { meta: generated.meta, keys: generated.keys, take: generated.take } } : {}) });

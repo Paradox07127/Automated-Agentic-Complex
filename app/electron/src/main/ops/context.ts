@@ -32,8 +32,8 @@ export type Ops = Record<string, Op>;
 
 export interface OpsContext {
   surface: Surface;
-  /** The settings defaults and save effects that differ by platform; absent is macOS. */
-  platform?: ShellPlatform;
+  /** The settings defaults and save effects that differ by platform. */
+  platform: ShellPlatform;
   /** The system draws window glass (common/appearance.ts glassSupported); absent is true. */
   glassSupported?: boolean;
   /** protocol/ui-bridge/routes.json. */
@@ -50,11 +50,11 @@ export interface OpsContext {
   agentd: AgentdClient | null;
   /** `GET /feed`, followed while the app runs. */
   store: AgentStore | null;
-  feedSource?: EventSource | null;
+  feedSource: EventSource | null;
   /** `GET /diag/stream`, connected while a page subscribes. */
   diag: EventSource | null;
-  /** The components agentd last launched with (components.ts Composition `inUse`); null or absent without a packaged launch. */
-  components?: (() => ComponentInUse[]) | null;
+  /** The components agentd last launched with (components.ts Composition `inUse`). */
+  components: () => ComponentInUse[];
   /** `avatar` is the renderer's state; `restartAvatar` and `avatarPid` are there once the renderer is supervised.
    *  `restart` and `restartSoon`: supervisor.ts coalescedRestart's. `whileStopped` and `resetLocalData`: AgentdSupervisor's. */
   supervisor: {
@@ -78,8 +78,8 @@ export interface OpsContext {
   cpuSeconds?: ((pid: number) => number | null) | null;
   /** agentd's local voice engine's pids, from the shell's last `/diag/state` read in this agentd run; null or absent when unknown. */
   voicePids?: (() => VoicePids | null) | null;
-  /** The shell's ProcessHistory, one for every surface; null or absent leaves supervisor.state's `history` empty. */
-  processHistory?: ProcessHistory | null;
+  /** The shell's ProcessHistory, one for every surface. */
+  processHistory: ProcessHistory;
   /** Her appearance, layers, action switches and mod settings; null or absent without a renderer link. */
   looks?: LooksHost | null;
   /** The character switch and its package reservation; null or absent without a renderer link. */

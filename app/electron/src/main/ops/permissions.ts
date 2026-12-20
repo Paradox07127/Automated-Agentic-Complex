@@ -45,7 +45,7 @@ export async function readGrant(ctx: Pick<OpsContext, 'helper' | 'log'>, kind: s
 }
 
 /** `permissions.request` for one of the helper's kinds; its state, or null when the helper did not answer. */
-export async function helperRequest(ctx: Pick<OpsContext, 'helper' | 'log'>, kind: string): Promise<unknown> {
+async function helperRequest(ctx: Pick<OpsContext, 'helper' | 'log'>, kind: string): Promise<unknown> {
   if (!ctx.helper) return null;
   const reply = await ctx.helper.request('permissions.request', { kind });
   if (reply.ok) {
@@ -62,7 +62,7 @@ const pluginGrants = (id: string): readonly string[] => (PLUGINS.find((p) => p.i
 /** On macOS, has the helper, which captures, ask once for each grant `plugins` need and it lacks: its captures only check,
  *  so without this the system never shows its prompt nor lists the app. */
 export async function askForPluginGrants(ctx: Pick<OpsContext, 'helper' | 'platform' | 'log'>, plugins: readonly string[]): Promise<void> {
-  const { platform = 'mac' } = ctx;
+  const { platform } = ctx;
   if (!grantPrompts(platform)) return;
   const kinds = [...new Set(plugins.flatMap(pluginGrants))].sort();
   if (kinds.length === 0) return;
@@ -86,7 +86,7 @@ const PANES: Record<ShellPlatform, Record<string, string>> = {
 /** Opens a protocol.ts `SystemSettingsPane`; throws when there is none or it did not open. Without `ask` the screen
  *  recording and accessibility panes open without the app asking first, which the guide's drag stands in for. */
 export async function openSettings(ctx: OpsContext, pane: string, ask = true): Promise<void> {
-  const platform = ctx.platform ?? 'mac', url = PANES[platform][pane];
+  const platform = ctx.platform, url = PANES[platform][pane];
   // These two panes list the app only after it asked once.
   if (ask && grantPrompts(platform) && (pane === 'screenRecording' || pane === 'accessibility')) await helperRequest(ctx, pane);
   try {
@@ -99,7 +99,7 @@ export async function openSettings(ctx: OpsContext, pane: string, ask = true): P
 }
 
 export function permissionsOps(ctx: OpsContext): Ops {
-  const { platform = 'mac' } = ctx, prompts = grantPrompts(platform);
+  const { platform } = ctx, prompts = grantPrompts(platform);
   // Windows has a grant for the microphone and the toast setting only, so the page lists no other.
   const kinds = prompts ? PERMISSION_KINDS : ['microphone', 'notifications'];
   return {

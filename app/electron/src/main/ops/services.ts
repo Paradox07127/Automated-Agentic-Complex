@@ -8,7 +8,7 @@ import { isServiceId, SERVICE_DEFAULTS, SERVICE_IDS, type ServiceId, serviceReco
   from '../../common/config.ts';
 import { asObject, isObject } from '../../common/json.ts';
 import type { Ops, OpsContext } from './context.ts';
-import { readObject, writeObject } from './settings.ts';
+import { configStore } from '../config-store.ts';
 import { errorText } from '../../common/error-text.ts';
 
 const origin = (url: string) => URL.parse(url)?.origin ?? url;
@@ -34,7 +34,7 @@ export function servicesOps(ctx: OpsContext): Ops {
     // Saving over an unreadable file would drop every other key.
     const read = (): boolean => {
       try {
-        raw = readObject(path);
+        raw = configStore.readStrict(path);
         old = stored(raw)[id];
         return true;
       } catch {
@@ -72,7 +72,7 @@ export function servicesOps(ctx: OpsContext): Ops {
     }
     const services = isObject(raw.services) ? raw.services : {};
     try {
-      writeObject(path, { ...raw, services: { ...services, [id]: record } });
+      configStore.write(path, { ...raw, services: { ...services, [id]: record } });
     } catch (e) {
       if (setAside !== null) {
         try {
@@ -88,7 +88,7 @@ export function servicesOps(ctx: OpsContext): Ops {
   return {
     'services.read': () => {
       try {
-        return stored(readObject(path));
+        return stored(configStore.readStrict(path));
       } catch (e) {
         if (e instanceof ServiceRecordError) throw new BridgeFailure('invalid_record', e.message);
         throw new BridgeFailure('config_unreadable', 'config.json');

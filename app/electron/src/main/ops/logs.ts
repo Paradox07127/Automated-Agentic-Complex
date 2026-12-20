@@ -5,14 +5,15 @@ import { closeSync, openSync, readSync, type Stats, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
+import { asObject } from '../../common/json.ts';
 import { ERROR_FILES, isLogSource, LOG_SOURCES, type LogLine, type LogSourceId, parseLog, type RawLine } from '../../common/log-line.ts';
 import { logPath, webLogs } from '../log.ts';
 import type { Ops, OpsContext } from './context.ts';
 
 export const MAX_LINES = 1000;
-export const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_BYTES = 2 * 1024 * 1024;
 /** Lines `logs.errors` reads from the end of each error file. */
-export const MAX_ERROR_RECORDS = 500;
+const MAX_ERROR_RECORDS = 500;
 
 function logInfo(source: (typeof LOG_SOURCES)[number], stat: Stats | undefined) {
   const file = stat?.isFile() ? stat : null;
@@ -48,6 +49,14 @@ function readLines(path: string, start: number, end: number, skipFirst: boolean)
   return { rows, next: start + from };
 }
 
+/** The whole lines in the file's last `bytes`; '' without the file. */
+export function readTail(path: string, bytes: number): string {
+  const st = statSync(path, { throwIfNoEntry: false });
+  if (!st?.isFile()) return '';
+  const start = Math.max(0, st.size - bytes);
+  return readLines(path, start, st.size, start > 0).rows.map((r) => `${r.text}\n`).join('');
+}
+
 export function logsOps(ctx: OpsContext): Ops {
   const supportDir = () => {
     const support = ctx.config.supportDir;
@@ -72,9 +81,9 @@ export function logsOps(ctx: OpsContext): Ops {
     },
     // `after` holds the cursor a source's last read returned: lines written since; without one, the file's last lines.
     'logs.read': ([req]) => {
-      const r = (typeof req === 'object' && req !== null ? req : {}) as { sources?: unknown; after?: unknown; includeSources?: unknown };
+      const r = (asObject(req) ?? {}) as { sources?: unknown; after?: unknown; includeSources?: unknown };
       if (!Array.isArray(r.sources) || r.sources.length === 0 || !r.sources.every(isLogSource)) throw new BridgeFailure('invalid_args', 'sources');
-      const after = (typeof r.after === 'object' && r.after !== null ? r.after : {}) as Record<string, unknown>;
+      const after = asObject(r.after) ?? {};
       if (Object.entries(after).some(([k, v]) => !isLogSource(k) || !Number.isSafeInteger(v) || (v as number) < 0)) throw new BridgeFailure('invalid_args', 'after');
       const ids = [...new Set(r.sources as LogSourceId[])];
       const support = supportDir();

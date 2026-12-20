@@ -16,6 +16,7 @@ import { type AvatarLink, linkAvatarHost } from '../src/main/renderer/avatar-hos
 import { type CommandResult, HostLink, type LinkEvent, type MotionOverrides } from '../src/main/renderer/link.ts';
 import { FakeAvatar } from './fake-avatar.ts';
 import { until } from './wait.ts';
+import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
 
@@ -63,6 +64,7 @@ function fixture(avatar: AvatarHost | null, extra: Partial<OpsContext> = {}): Fi
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ mute: false }));
   const calls: string[] = [];
   const ctx: OpsContext = {
+    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null, store: null,
     diag: null, avatar,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'running' }) },

@@ -12,6 +12,7 @@ import { PageSession } from '../src/common/page.ts';
 import { current } from '../src/common/settings.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
+import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 test('the appearance of the saved rows: no glass where the system allows none (降低透明度, old Windows)', () => {
   const values = current({ app_theme: 'dark', window_glass_alpha: 35, reduce_motion: 'on', ui_zoom: 125 }, null, 'mac').values;
@@ -37,6 +38,7 @@ test('settings.save of an 外观 row asks the shell to apply the appearance; the
     writeFileSync(join(dir, 'config.json'), '{}');
     let applied = 0;
     const ctx: OpsContext = {
+      feedSource: null, components: () => [], processHistory: new ProcessHistory(),
       surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null,
       store: null, diag: null, supervisor: null, library: null, confirm: async () => true, platform: 'windows', glassSupported: false,
       shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },

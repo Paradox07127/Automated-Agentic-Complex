@@ -3,15 +3,15 @@
 // (`app.action('open_onboarding')`) empties it with `clearGuideSeen`, so every tour shows again.
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { Ops, OpsContext } from './context.ts';
-import { readObject, writeObject } from './settings.ts';
+import { configStore } from '../config-store.ts';
 
 export function seenIn(path: string): string[] {
-  const v = readObject(path).guide_seen;
+  const v = configStore.readStrict(path).guide_seen;
   return Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : [];
 }
 
 function writeSeen(path: string, seen: string[]): void {
-  writeObject(path, { ...readObject(path), guide_seen: seen });
+  configStore.write(path, { ...configStore.readStrict(path), guide_seen: seen });
 }
 
 /** Adds `id` to `guide_seen` once; the seen list. */

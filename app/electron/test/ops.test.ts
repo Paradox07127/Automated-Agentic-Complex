@@ -16,8 +16,9 @@ import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { DropHandover } from '../src/main/handover/drop.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
-import { writeObject } from '../src/main/ops/settings.ts';
+import { configStore } from '../src/main/config-store.ts';
 import { localPath } from '../src/main/platform/index.ts';
+import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 const page0 = { mainFrame: true, origin: ORIGIN };
 
@@ -154,6 +155,7 @@ test('agentd.request and an export check the path the client sends: one that URL
 
 function context(dir: string, extra: Partial<OpsContext> = {}): OpsContext {
   return {
+    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
     surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null,
     store: null, diag: null, supervisor: null, library: null, confirm: async () => true,
     shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },
@@ -637,12 +639,16 @@ test('trusted main surface skips decisionGate for approvals and interactions; st
     const interactions = [{ request_id: job, kind: 'approval', state: 'pending', revision: 2,
       data: { questions: [{ id: 'decision', question: '是否允许这一次操作？', options: [{ label: '允许' }, { label: '拒绝' }] }],
         preview_text: 'rm -rf out', dangerous: true } }];
+    const reply = (method: string, path: string) => {
+      sent.push(`${method} ${path}`);
+      return { status: 200, body: path === '/approvals' ? { approvals } : path === '/agent/interactions' ? { requests: interactions } : { ok: true } };
+    };
     const agentd = {
       request: async (method: string, path: string) => {
-        sent.push(`${method} ${path}`);
-        const body = path === '/approvals' ? { approvals } : path === '/agent/interactions' ? { requests: interactions } : { ok: true };
-        return { status: 200, body: Buffer.from(JSON.stringify(body)) };
+        const r = reply(method, path);
+        return { status: r.status, body: Buffer.from(JSON.stringify(r.body)) };
       },
+      json: async (method: string, path: string) => reply(method, path),
     } as unknown as OpsContext['agentd'];
 
     const mainOps = registry({ ...context(dir), surface: 'main', agentd, confirm: async (text) => { asked.push(text); return yes; } });
@@ -915,7 +921,7 @@ test('a saved config is private to its owner', { skip: process.platform === 'win
   try {
     const path = join(dir, 'config.json');
     writeFileSync(path, '{}', { mode: 0o644 });
-    writeObject(path, { mute: true });
+    configStore.write(path, { mute: true });
     assert.equal(statSync(path).mode & 0o777, 0o600);
   } finally {
     rmSync(dir, { recursive: true, force: true });

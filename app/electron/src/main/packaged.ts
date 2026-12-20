@@ -13,7 +13,7 @@ import { type Composition, prepareComponents, setComposition } from './component
 import { readCatalog } from './config.ts';
 import { writeAtomic } from './files.ts';
 import { appendLog } from './log.ts';
-import { configText } from './ops/settings.ts';
+import { configText } from './config-store.ts';
 import { packagedAppDir, pythonFlags } from './platform/index.ts';
 import { errorText } from '../common/error-text.ts';
 
@@ -96,7 +96,7 @@ export interface PreparingView {
 }
 
 /** How long a launch prepares before its PreparingView opens. */
-export const PREPARING_DELAY_MS = 400;
+const PREPARING_DELAY_MS = 400;
 
 export interface PackagedLaunch {
   /** `<supportBase>/<id>/config.json`, written with the composition's paths. */

@@ -13,7 +13,7 @@ import {
 } from '../../common/settings.ts';
 import { asObject } from '../../common/json.ts';
 import { loadConfig } from '../config.ts';
-import { configStore, configText } from '../config-store.ts';
+import { configStore } from '../config-store.ts';
 import { logPath, webLogs } from '../log.ts';
 import { stopDances } from './avatar.ts';
 import { danceOn } from './character.ts';
@@ -24,26 +24,14 @@ import { listed } from './holding.ts';
 import { askForPluginGrants } from './permissions.ts';
 import { errorText } from '../../common/error-text.ts';
 
-export { configText };
-
-/** config.json's top-level object; throws when the file exists but is not a JSON object. */
-export function readObject(path: string): Record<string, unknown> {
-  return configStore.readStrict(path);
-}
-
 /** The values that read as settings. */
 function loadSettings(path: string): Record<string, SettingValue> {
-  return settingValues(readObject(path));
-}
-
-/** Writes config.json, owner-only. */
-export function writeObject(path: string, object: Record<string, unknown>): void {
-  configStore.write(path, object);
+  return settingValues(configStore.readStrict(path));
 }
 
 /** Merges `values` into the file. */
 export function saveSettings(path: string, values: Record<string, SettingValue>): void {
-  writeObject(path, withSettings(readObject(path), values));
+  configStore.write(path, withSettings(configStore.readStrict(path), values));
 }
 
 /** Empties the logs and the web log (their writers hold them open); returns how many files. */
@@ -66,7 +54,7 @@ function wipeLocalFiles(supportDir: string): number {
 }
 
 export function settingsOps(ctx: OpsContext): Ops {
-  const path = ctx.config.path, platform = ctx.platform ?? 'mac';
+  const path = ctx.config.path, platform = ctx.platform;
   const refused = () => ctx.unregisteredHotkeys?.() ?? {};
   const unreadable = () => new BridgeFailure('config_unreadable', basename(path));
   const load = () => {
@@ -131,7 +119,7 @@ export function settingsOps(ctx: OpsContext): Ops {
       } else {
         let raw: Record<string, unknown> = {};
         try {
-          raw = readObject(path);
+          raw = configStore.readStrict(path);
         } catch { /* agentd's defaults */ }
         const s = await status('PUT', '/behavior/switches', behaviorSwitches(raw, platform, ctx.dockOpen?.() ?? false, ctx.reducedMotion?.() ?? false));
         if (s !== 200) {
@@ -149,7 +137,7 @@ export function settingsOps(ctx: OpsContext): Ops {
     let doc: Record<string, unknown>;
     try {
       characters = loadConfig(path, platform).characters.map((c) => c.id);
-      doc = readObject(path);
+      doc = configStore.readStrict(path);
     } catch (e) {
       ctx.log(`${id} save: ${errorText(e)}`);
       return;
@@ -168,7 +156,7 @@ export function settingsOps(ctx: OpsContext): Ops {
         dirty = true;
       }
     }
-    if (dirty) writeObject(path, doc);
+    if (dirty) configStore.write(path, doc);
     if (currentSave && ctx.looks) {
       const failed = (why: string) => ctx.log(`${id} save ${currentSave.character} failed: ${why}`);
       ctx.looks.saveSwitches(currentSave.character, currentSave.table).then((r) => { if (r.error !== undefined) failed(r.error); },

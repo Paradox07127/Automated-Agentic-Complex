@@ -30,7 +30,7 @@ export function processState(state: SlotState, pid: number | undefined,
 }
 
 /** `voice` is agentd's gsv_server, `voiceText` its text sidecar. */
-export type ProcessChild = 'agentd' | 'avatar' | ServiceId | 'voice' | 'voiceText';
+type ProcessChild = 'agentd' | 'avatar' | ServiceId | 'voice' | 'voiceText';
 /** What ProcessHistory and supervisor.state read: OpsContext's processes and readers. */
 interface UsagePorts {
   supervisor?: Pick<NonNullable<OpsContext['supervisor']>, 'state' | 'pid' | 'avatar' | 'avatarPid'> | null;
@@ -141,7 +141,7 @@ export class ProcessHistory {
 }
 
 export function supervisorOps(ctx: OpsContext): Ops {
-  const history = ctx.processHistory ?? new ProcessHistory();
+  const history = ctx.processHistory;
   return {
     'supervisor.state': () => Object.fromEntries(supervised(ctx).map(([child, state, pid]) =>
       [child, { ...processState(state, pid, history.current(child, pid)), history: history.of(child) }])),
