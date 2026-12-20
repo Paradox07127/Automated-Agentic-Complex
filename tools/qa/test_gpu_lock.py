@@ -1,4 +1,5 @@
 """tools/platform/fifo_lock.py and its wrapper gpu-lock.sh in a temporary AAC_LOCK_DIR."""
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -97,11 +98,11 @@ class FifoLock(unittest.TestCase):
         folder.mkdir(exist_ok=True)
         stamp = 1_000_000 + 10 * len([p for p in folder.iterdir() if fifo_lock.TICKET.fullmatch(p.name)])
         path = folder / f'{stamp:020d}-{os.getpid()}'
-        ticket = dict(pid=os.getpid(), label=label, since='2026-12-07T00:00:00Z', first=False, exclusive=False,
-                      by_load=name in fifo_lock.BY_LOAD)
+        ticket = dict(pid=os.getpid(), label=label, since='2026-12-07T00:00:00Z', first=False, exclusive=False)
         path.write_text(json.dumps(dict(ticket, **fields)), encoding='utf-8')
-        # As enter() keeps it: wait() marks the ticket acquired through it.
+        # As enter() keeps it, locked: wait() marks the ticket acquired through it.
         fifo_lock.OWN[path] = open(path, 'r+', encoding='utf-8')
+        fcntl.flock(fifo_lock.OWN[path], fcntl.LOCK_EX)
         self.addCleanup(lambda: fifo_lock.OWN.pop(path).close())
         return path
 
@@ -244,7 +245,7 @@ class FifoLock(unittest.TestCase):
         self.assertEqual(self.labels('gate'), [('install', True), ('g1', False)])
 
     def test_a_dead_gate_holder_s_marker_is_removed_with_its_ticket(self):
-        ticket = self.foreign_ticket('gone', flock=True)
+        ticket = self.foreign_ticket('gone')
         marker = self.held(ticket)
         self.assertEqual(self.labels('gate'), [])
         self.assertFalse(ticket.exists())
@@ -258,8 +259,8 @@ class FifoLock(unittest.TestCase):
         path.write_text(json.dumps(dict(pid=os.getppid(), label=label, since='2026-12-07T00:00:00Z', **fields)), encoding='utf-8')
         return path
 
-    def test_a_flock_ticket_nobody_locks_is_removed_though_its_pid_lives(self):
-        ticket = self.foreign_ticket('reused', flock=True)
+    def test_a_ticket_nobody_locks_is_removed_though_its_pid_lives(self):
+        ticket = self.foreign_ticket('reused')
         self.assertEqual(self.labels('gate'), [])
         self.assertFalse(ticket.exists())
 

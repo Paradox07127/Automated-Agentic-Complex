@@ -9,28 +9,26 @@ import socket
 import struct
 
 
-def targets(port):
-    """The debugging port's page list: [{id, type, title, url, webSocketDebuggerUrl}]; [] while it does not answer."""
+def _get_json(port, path):
+    """The debugging port's JSON answer to GET path; None while it does not answer."""
     connection = http.client.HTTPConnection('127.0.0.1', port, timeout=2)
     try:
-        connection.request('GET', '/json/list')
+        connection.request('GET', path)
         return json.loads(connection.getresponse().read().decode('utf-8'))
     except (OSError, ValueError):
-        return []
+        return None
     finally:
         connection.close()
+
+
+def targets(port):
+    """The debugging port's page list: [{id, type, title, url, webSocketDebuggerUrl}]; [] while it does not answer."""
+    return _get_json(port, '/json/list') or []
 
 
 def browser(port):
     """The debugging port's browser-wide websocket URL (/json/version); None while it does not answer."""
-    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=2)
-    try:
-        connection.request('GET', '/json/version')
-        return json.loads(connection.getresponse().read().decode('utf-8')).get('webSocketDebuggerUrl')
-    except (OSError, ValueError, AttributeError):
-        return None
-    finally:
-        connection.close()
+    return (_get_json(port, '/json/version') or {}).get('webSocketDebuggerUrl')
 
 
 class Page:
@@ -55,10 +53,7 @@ class Page:
         self.next = 0
 
     def close(self):
-        try:
-            self.sock.close()
-        except OSError:
-            pass
+        self.sock.close()
 
     def _send(self, text):
         data = text.encode('utf-8')
@@ -134,6 +129,3 @@ class Page:
         self.call('Input.dispatchKeyEvent', type='rawKeyDown', key='a', code='KeyA', windowsVirtualKeyCode=65, modifiers=2,
                   commands=['selectAll'])
         self.call('Input.dispatchKeyEvent', type='keyUp', key='a', code='KeyA', windowsVirtualKeyCode=65, modifiers=2)
-
-    def type_text(self, text):
-        self.call('Input.insertText', text=text)

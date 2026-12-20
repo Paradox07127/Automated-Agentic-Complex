@@ -2,7 +2,6 @@
 //   ax trusted              {"trusted": bool}: whether this process may read other apps' accessibility trees
 //   ax tree <pid>           the app's windows with their buttons, texts and fields (role, title, value)
 //   ax front                the front app and the topmost on-screen layer-0 window
-//   ax windows <pid>...     the on-screen windows of those processes (number, layer, bounds, name)
 //   ax press <pid> <title>  presses the first button titled <title> in that app's windows (its dialogs)
 import AppKit
 import ApplicationServices
@@ -84,9 +83,6 @@ case "front":
     let app = NSWorkspace.shared.frontmostApplication
     let top = windowList().first { ($0[kCGWindowLayer as String] as? Int) == 0 }
     emit(["pid": Int(app?.processIdentifier ?? 0), "bundle": app?.bundleIdentifier ?? "", "top": top.map(describe) ?? [:]])
-case "windows" where arguments.count >= 2:
-    let pids = Set(arguments.dropFirst().compactMap { Int($0) })
-    emit(["windows": windowList().filter { pids.contains(($0[kCGWindowOwnerPID as String] as? Int) ?? -1) }.map(describe)])
 case "press" where arguments.count == 3:
     let pid = pid_t(arguments[1]) ?? 0
     var pressed = false
@@ -103,6 +99,6 @@ case "press" where arguments.count == 3:
     }
     emit(["pressed": pressed])
 default:
-    FileHandle.standardError.write(Data("usage: ax trusted | tree <pid> | front | windows <pid>... | press <pid> <title>\n".utf8))
+    FileHandle.standardError.write(Data("usage: ax trusted | tree <pid> | front | press <pid> <title>\n".utf8))
     exit(2)
 }

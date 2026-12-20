@@ -51,10 +51,10 @@ def fields(message, prefix):
     return values
 
 
-def first(lines, text, after=None):
-    """The time of the first line whose message holds `text` (at or after `after`); None when none does."""
+def first(lines, text):
+    """The time of the first line whose message holds `text`; None when none does."""
     for line in lines:
-        if text in line['message'] and line['t'] is not None and (after is None or line['t'] >= after):
+        if text in line['message'] and line['t'] is not None:
             return line['t']
     return None
 
@@ -87,7 +87,6 @@ def turns(rows):
             'narrations': len(narrations),
             'command_failures': [s['attrs'].get('reason') for s in stage('command') if s['status'] == 'failed'],
             'ignored': [s['attrs'].get('reason') for s in stage('ignored')],
-            'receipts_unverified': sum(1 for s in receipts if s['attrs'].get('sent') is True and s['attrs'].get('verified') is False),
             'first_receipt_ms': receipts[0]['attrs'].get('elapsed_ms') if receipts else None,
         })
     out.sort(key=lambda t: t['started'] or 0)
@@ -128,10 +127,9 @@ def journal_counts(requests):
     """What a scenario reports of its requests' journal: unknown results, refusals and malformed model lines."""
     unknown = sum(1 for t in requests if t['end'] and t['end']['status'] == 'unknown')
     refusals = [t['end']['reason'] for t in requests if t['end'] and t['end']['status'] == 'blocked']
-    return {'requests_journaled': len(requests), 'unknown_results': unknown, 'refusals': refusals,
+    return {'unknown_results': unknown, 'refusals': refusals,
             'malformed_lines': sum(len(t['command_failures']) for t in requests),
-            'ignored_lines': sum(len(t['ignored']) for t in requests),
-            'unverified_receipts': sum(t['receipts_unverified'] for t in requests)}
+            'ignored_lines': sum(len(t['ignored']) for t in requests)}
 
 
 def status_after(record, since):
@@ -154,14 +152,14 @@ SETTLED = ('sharing', 'waiting', 'dormant')
 CARDS = ('review', 'manual')
 
 
-def bar_result(record, since, busy):
-    """The first status change at or after `since` that shows an answer or a result: not empty, not one of the `busy`
-    texts, no progress line and no card."""
-    return next((r for r in status_after(record, since) if r['text'] and r['text'] not in busy and not r.get('progress')
+def bar_result(record, since):
+    """The first status change at or after `since` that shows an answer or a result: not empty, no progress line and no
+    card."""
+    return next((r for r in status_after(record, since) if r['text'] and not r.get('progress')
                  and not r.get('review') and not r.get('manual')), None)
 
 
-def turn_over(state, record, since, busy):
+def turn_over(state, record, since):
     """Where the request typed at `since` (None: whatever ran before) stands by /live/state and the bar's record: 'card'
     when a card waits for the user, 'over' when agentd runs no request and the bar shows its answer or result, 'quiet'
     when agentd runs none but the bar shows none, None while it runs."""
@@ -170,7 +168,7 @@ def turn_over(state, record, since, busy):
         return 'card'
     if phase not in SETTLED:
         return None
-    return 'over' if since is None or bar_result(record, since, busy) else 'quiet'
+    return 'over' if since is None or bar_result(record, since) else 'quiet'
 
 
 def card_button(card, approve, title):
@@ -178,9 +176,7 @@ def card_button(card, approve, title):
     closed; a review is approved only in an act scenario (`approve`) and only when it names the window `title`."""
     if card.get('manual'):
         return 'dismiss'
-    if card.get('review'):
-        return 'approve' if approve and title in card.get('summary', '') else 'decline'
-    return None
+    return 'approve' if approve and title in card.get('summary', '') else 'decline'
 
 
 def ms(start, end):

@@ -83,20 +83,18 @@ class DevCatalogTest(Paths):
             self.assertFalse((dc.DEV_LIBRARY / 'mmd-library').exists())
 
 class RefusalTest(unittest.TestCase):
-    def test_refuses_the_installed_apps_port_and_dirs(self):
+    def test_refuses_the_installed_apps_dirs(self):
         home = Path('/Users/u')
         ok = (Path('/repo/.local/cache/dev-console/support'), Path('/repo/.local/cache/dev-console/agentd-state'))
-        self.assertIsNone(dc.check_isolated(*ok, 48790, [], home))
-        with self.assertRaisesRegex(dc.Refused, '48800'):
-            dc.check_isolated(*ok, 48800, [], home)
+        self.assertIsNone(dc.check_isolated(*ok, [], home))
         for support in (home / 'Library/Application Support/Agentic Complex', home / 'Library/Application Support/Agentic Complex/x',
                         home / 'Library/Application Support/local.agenticcomplex.companion'):
             with self.assertRaises(dc.Refused):
-                dc.check_isolated(support, ok[1], 48790, [], home)
+                dc.check_isolated(support, ok[1], [], home)
         with self.assertRaises(dc.Refused):
-            dc.check_isolated(ok[0], home / 'Library/Application Support/AgenticComplex/agentd', 48790, [], home)
+            dc.check_isolated(ok[0], home / 'Library/Application Support/AgenticComplex/agentd', [], home)
         with self.assertRaisesRegex(dc.Refused, '--config'):
-            dc.check_isolated(*ok, 48790, ['--config', '/x/config.json'], home)
+            dc.check_isolated(*ok, ['--config', '/x/config.json'], home)
 
 class RecordsTest(Paths):
     """agentd's trace events and character runs, read from its databases without writing."""
@@ -186,15 +184,15 @@ class WindowsTest(Paths):
         home = 'C:\\Users\\u'
         env = {'APPDATA': 'C:\\Users\\u\\AppData\\Roaming', 'LOCALAPPDATA': 'C:\\Users\\u\\AppData\\Local'}
         ok = ('C:\\repo\\.local\\cache\\dev-console\\support', 'C:\\repo\\.local\\cache\\dev-console\\agentd-state')
-        self.assertIsNone(dc.check_isolated(*ok, 48790, [], home, 'win32', env))
-        self.assertIsNone(dc.check_isolated('C:\\Users\\u\\AppData\\Roaming\\Agentic Complex Dev', ok[1], 48790, [], home, 'win32', env))
+        self.assertIsNone(dc.check_isolated(*ok, [], home, 'win32', env))
+        self.assertIsNone(dc.check_isolated('C:\\Users\\u\\AppData\\Roaming\\Agentic Complex Dev', ok[1], [], home, 'win32', env))
         for support in ('c:\\users\\u\\appdata\\roaming\\agentic complex', 'C:\\Users\\u\\AppData\\Roaming\\Agentic Complex\\x',
                         'C:/Users/u/AppData/Local/Agentic Complex/agentd'):
             with self.subTest(support=support), self.assertRaises(dc.Refused):
-                dc.check_isolated(support, ok[1], 48790, [], home, 'win32', env)
+                dc.check_isolated(support, ok[1], [], home, 'win32', env)
         # Without APPDATA and LOCALAPPDATA, the same directories under the home directory.
         with self.assertRaises(dc.Refused):
-            dc.check_isolated(ok[0], 'C:\\Users\\u\\AppData\\Local\\Agentic Complex\\agentd', 48790, [], home, 'win32', {})
+            dc.check_isolated(ok[0], 'C:\\Users\\u\\AppData\\Local\\Agentic Complex\\agentd', [], home, 'win32', {})
 
 
 class CheckTest(Paths):

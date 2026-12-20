@@ -10,7 +10,7 @@ A lock in BY_LOAD (`gate`) has no slot count: a ticket holds it from the moment 
 1-min load average is under LOAD_MAX ($AAC_LOCK_LOAD_MAX, default the CPU count) and the newest admission is ADMIT_S
 ($AAC_LOCK_ADMIT_S, default 30) seconds old, so that the load average has seen it.
 A ticket's process holds a flock on the ticket file while it waits and holds: a ticket nobody locks is dead, whatever
-its pid. A ticket without "flock" in its JSON (written by an older fifo_lock.py) lives as long as its pid does.
+its pid.
 run holds the lock while <command> runs with LOCK_HELD_<name>=1 and exits with its code; with that variable already 1 it
 runs <command> directly. With --yield the command stops (SIGTERM, SIGKILL after 30 s) whenever a ticket without --yield
 waits behind it, and runs again once it holds the lock again.
@@ -99,8 +99,7 @@ def queue(name, directory=None):
             continue
         try:
             ticket = json.loads(path.read_text(encoding='utf-8'))
-            # Not a fallback: unrebased worktrees and the running gate runner still write tickets without flock.
-            live = locked(path) if ticket.get('flock') else alive(int(path.name.rsplit('-', 1)[1]))
+            live = locked(path)
         except FileNotFoundError:
             # Its holder left since iterdir.
             continue
@@ -114,10 +113,6 @@ def queue(name, directory=None):
     held = sum(1 for ticket in found if ticket.get('acquired'))
     for position, ticket in enumerate(found, 1):
         if name in BY_LOAD:
-            if not ticket.get('by_load'):
-                # An older fifo_lock.py's ticket holds by its own slot count and writes no marker: none waits for it.
-                ticket.update(position=position, holding=True, admitted=0)
-                continue
             try:
                 ticket.update(position=position, holding=True,
                               admitted=marker(folder / ticket['ticket']).stat().st_mtime)
@@ -192,7 +187,7 @@ def enter(folder, label, yields, exclusive=False):
         # Taken before the ticket has its name, so that no reader finds it unlocked; the rename keeps the inode.
         fcntl.flock(ticket, fcntl.LOCK_EX)
         ticket.write(json.dumps({'pid': os.getpid(), 'label': label, 'since': utc(), 'yield': yields,
-                                 'first': first, 'exclusive': exclusive, 'flock': True, 'by_load': name in BY_LOAD}))
+                                 'first': first, 'exclusive': exclusive}))
         ticket.flush()
         os.replace(partial, path)
         OWN[path] = ticket

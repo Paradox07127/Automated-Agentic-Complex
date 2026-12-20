@@ -212,7 +212,6 @@ class MetricsTest(Case):
             if playback_after_reads is not None and reads[0] >= playback_after_reads:
                 steps.append({'stage': 'playback', 'status': 'ok', 'ms': 1900})
             return [{'started': 10.0, 'steps': steps, 'counts': {}, 'end': None, 'command_failures': [], 'ignored': [],
-                     'receipts_unverified': 0,
                      'timings_ms': {'send_to_first_token': 610.0, 'request_to_first_token': 700.5,
                                     'submit_to_first_action': 800.0, 'submit_to_verified': 950.0}}], []
         self.h.journal = journal

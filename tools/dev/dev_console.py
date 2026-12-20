@@ -40,8 +40,10 @@ import urllib.parse
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/release'))
 sys.path.insert(0, str(ROOT / 'tools/platform'))
+sys.path.insert(0, str(ROOT / 'tools/dev'))
 import fifo_lock  # noqa: E402
 from release import default_profile  # noqa: E402
+import where  # noqa: E402
 MAIN = Path(subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
                                     text=True, encoding='utf-8').strip()).parent
 RUN = MAIN / '.local/cache/dev-console'
@@ -53,8 +55,6 @@ LOG_TAIL = 262144
 RECORD_ROWS = 1000
 # A value in a record line is cut to this many characters.
 FIELD_CHARS = 400
-# The installed app's agentd (protocol/ids.json `ports.agentd`).
-INSTALLED_AGENTD_PORT = 48800
 STATE_DIR = RUN / 'agentd-state'
 # The shell's support dir, kept across runs: its config.json, logs, state.json and Chromium profile.
 SUPPORT_DIR = RUN / 'support'
@@ -105,7 +105,7 @@ PARTS = {'agentd': str(ROOT), 'renderer': str(ROOT)}
 
 
 class Refused(Exception):
-    """A run that would use the installed app's port or data."""
+    """A run that would use the installed app's data."""
 
 
 def installed_dirs(home, platform=sys.platform, env=None):
@@ -128,11 +128,9 @@ def inside(path, directory, platform=sys.platform):
     return resolved == real or real in resolved.parents
 
 
-def check_isolated(support, state, port, args, home=None, platform=sys.platform, env=None):
-    """Raises Refused when the shell would use the installed app's agentd port or a directory of its data, or when `args`
-    name another config."""
-    if port == INSTALLED_AGENTD_PORT:
-        raise Refused(f'agentd port {port} is the installed app\'s')
+def check_isolated(support, state, args, home=None, platform=sys.platform, env=None):
+    """Raises Refused when the shell would use a directory of the installed app's data, or when `args` name another
+    config."""
     if '--config' in args:
         raise Refused('the shell arguments may not name --config; the console writes its own')
     for path in (support, state):
@@ -178,14 +176,9 @@ def dev_catalog(platform=sys.platform):
 def worktrees():
     """[{path, branch, head}] of every checkout of this repository."""
     # From this checkout: MAIN is no repository when the common dir is a bare one, as on the build host.
-    out = subprocess.check_output(['git', '-C', str(ROOT), 'worktree', 'list', '--porcelain'], text=True, encoding='utf-8')
-    trees = []
-    for block in out.strip().split('\n\n'):
-        fields = dict(line.split(' ', 1) if ' ' in line else (line, '') for line in block.splitlines())
-        if 'worktree' in fields and 'prunable' not in fields:
-            trees.append({'path': fields['worktree'], 'head': fields.get('HEAD', '')[:12],
-                          'branch': fields.get('branch', 'detached').removeprefix('refs/heads/')})
-    return trees
+    return [{'path': fields['worktree'], 'head': fields.get('HEAD', '')[:12],
+             'branch': fields.get('branch', 'detached').removeprefix('refs/heads/')}
+            for fields in where.worktrees(str(ROOT)) if 'worktree' in fields and 'prunable' not in fields]
 
 
 def agentd_python(platform=sys.platform):
@@ -231,7 +224,6 @@ def shell_config(existing, agentd, renderer, platform=sys.platform):
 
 
 def write_config(agentd, renderer, platform=sys.platform):
-    check_isolated(SUPPORT_DIR, STATE_DIR, AGENTD_PORT, [])
     SUPPORT_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     existing = json.loads(CONFIG.read_text(encoding='utf-8')) if CONFIG.exists() else None
     temporary = CONFIG.with_name('config.json.tmp')
@@ -262,14 +254,10 @@ def group_kwargs(platform=sys.platform):
 def wait_for_web():
     """Until vite listens, so the shell's first pages do not come up as the unreachable error."""
     deadline = time.time() + 60
-    while True:
-        try:
-            socket.create_connection(('127.0.0.1', WEB_PORT), timeout=1).close()
-            return
-        except OSError:
-            if time.time() > deadline:
-                raise
-            time.sleep(0.5)
+    while not web_listening():
+        if time.time() > deadline:
+            raise OSError(f'vite is not listening on port {WEB_PORT} after 60 s')
+        time.sleep(0.5)
 
 
 class Component:
@@ -341,7 +329,7 @@ class Component:
                             self.phase = 'running'
                     proc.wait()
                     return self._finish(generation, 'stopped' if proc.returncode in (0, -signal.SIGTERM) else f'failed(exit {proc.returncode})')
-        except (OSError, ValueError, KeyError, Refused) as e:
+        except (OSError, ValueError, KeyError) as e:
             self._finish(generation, f'failed({e})')
 
     def _finish(self, generation, phase):
@@ -607,12 +595,14 @@ def gate_suites(receipt, logs):
 def land_batch():
     """The newest log of land.py with a batch run in it, as its gate runs; None without one. A run without a result is
     still running."""
-    logs = [p for p in sorted(LAND_LOGS.glob('land-*.log'), key=lambda p: p.stat().st_mtime)
-            if any(LAND_RUN.fullmatch(line) for line in p.read_text(encoding='utf-8', errors='replace').splitlines())]
-    if not logs:
+    for log in sorted(LAND_LOGS.glob('land-*.log'), key=lambda p: p.stat().st_mtime, reverse=True):
+        lines = log.read_text(encoding='utf-8', errors='replace').splitlines()
+        if any(LAND_RUN.fullmatch(line) for line in lines):
+            break
+    else:
         return None
     runs = []
-    for line in logs[-1].read_text(encoding='utf-8', errors='replace').splitlines():
+    for line in lines:
         if head := LAND_RUN.fullmatch(line):
             runs.append({'n': int(head[1]), 'sha': head[2], 'main': head[3], 'result': None, 'logs': None, 'receipt': None})
         elif runs and line.startswith('logs: '):
@@ -621,7 +611,7 @@ def land_batch():
             runs[-1]['receipt'] = Path(line.removeprefix('receipt: '))
         elif runs and line in ('GATE PASS', 'GATE FAIL'):
             runs[-1]['result'] = line.removeprefix('GATE ')
-    return {'log': str(logs[-1]), 'updated': logs[-1].stat().st_mtime, 'runs': [
+    return {'log': str(log), 'updated': log.stat().st_mtime, 'runs': [
         {'n': r['n'], 'sha': r['sha'], 'main': r['main'], 'result': r['result'], 'commits': commits_since(r['main'], r['sha']),
          # The receipt's directory is the main checkout's: the batch worktree links it.
          'suites': gate_suites(RECEIPTS / r['receipt'].parent.name / r['receipt'].name, r['logs']) if r['receipt'] else []}
@@ -650,13 +640,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
-    def _json(self, status, value):
-        data = json.dumps(value, ensure_ascii=False).encode()
+    def _send(self, status, kind, data):
         self.send_response(status)
-        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Type', kind)
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def _json(self, status, value):
+        self._send(status, 'application/json; charset=utf-8', json.dumps(value, ensure_ascii=False).encode())
 
     def _allowed(self):
         origin = self.headers.get('Origin')
@@ -677,12 +669,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         path, _, query = self.path.partition('?')
         if path == '/':
-            data = (Path(__file__).parent / 'console.html').read_bytes()
-            self.send_response(200)
-            self.send_header('Content-Type', 'text/html; charset=utf-8')
-            self.send_header('Content-Length', str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+            self._send(200, 'text/html; charset=utf-8', (Path(__file__).parent / 'console.html').read_bytes())
         elif path == '/api/state':
             owner = ', '.join(h['label'] for h in fifo_lock.holders('gpu', LOCK_DIR)) or None
             components = {n: c.snapshot() for n, c in COMPONENTS.items()}
@@ -701,16 +688,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 except sqlite3.Error as e:
                     data = f'cannot read {RECORDS[name][1]()}: {e}'.encode()
             else:
-                log = LOGS[name]
-                data = log.read_bytes() if log.exists() else b''
-                if len(data) > LOG_TAIL:
-                    # From the first whole line.
-                    data = data[-LOG_TAIL:].partition(b'\n')[2]
-            self.send_response(200)
-            self.send_header('Content-Type', 'text/plain; charset=utf-8')
-            self.send_header('Content-Length', str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+                log, data = LOGS[name], b''
+                if log.exists():
+                    with log.open('rb') as f:
+                        size = f.seek(0, os.SEEK_END)
+                        f.seek(max(0, size - LOG_TAIL))
+                        data = f.read()
+                    if size > LOG_TAIL:
+                        # From the first whole line.
+                        data = data.partition(b'\n')[2]
+            self._send(200, 'text/plain; charset=utf-8', data)
         elif path == '/api/gate':
             self._json(200, gate_state())
         elif path == '/api/gate/failure':
@@ -719,12 +706,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._json(403, {'error': 'forbidden_path'})
             if not log.exists():
                 return self._json(404, {'error': 'log_gone'})
-            data = failure_excerpt(log).encode()
-            self.send_response(200)
-            self.send_header('Content-Type', 'text/plain; charset=utf-8')
-            self.send_header('Content-Length', str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+            self._send(200, 'text/plain; charset=utf-8', failure_excerpt(log).encode())
         else:
             self._json(404, {'error': 'not_found'})
 
@@ -743,7 +725,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if args is not None and not (isinstance(args, list) and all(isinstance(a, str) for a in args)):
                 return self._json(400, {'error': 'invalid_args'})
             try:
-                check_isolated(SUPPORT_DIR, STATE_DIR, AGENTD_PORT, args or [])
+                check_isolated(SUPPORT_DIR, STATE_DIR, args or [])
             except Refused as e:
                 return self._json(400, {'error': 'refused', 'detail': str(e)})
             if name in PARTS:
@@ -914,7 +896,7 @@ def main(argv=None):
         defaults.remove('--no-attention')
     args = defaults + own
     try:
-        check_isolated(SUPPORT_DIR, STATE_DIR, AGENTD_PORT, args)
+        check_isolated(SUPPORT_DIR, STATE_DIR, args)
     except Refused as e:
         sys.exit(f'dev console: {e}')
     CATALOG = CATALOG or dev_catalog()
