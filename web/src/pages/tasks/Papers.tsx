@@ -135,8 +135,9 @@ export function QuestionPaper({ question, now, onAnswer, onCancel }: { question:
 }
 
 /** The question her step waits on, under that step (.t-ask): the question and how long it has waited, one capsule per
- *  option, and a pick answers it. A question of several items is QuestionBox on the paper, without 取消请求. */
-export function StepQuestion({ question, now, onAnswer }: { question: Question; now: number; onAnswer: (a: Record<string, string[]>) => void | Promise<unknown> }) {
+ *  option, and a pick answers it. A question of several items is QuestionBox on the paper, without 取消请求.
+ *  `shownPick` is drawn picked without being sent; the other options stay open. */
+export function StepQuestion({ question, now, shownPick, onAnswer }: { question: Question; now: number; shownPick?: string | undefined; onAnswer: (a: Record<string, string[]>) => void | Promise<unknown> }) {
   const { t } = useTranslation('tasks');
   const [picked, setPicked] = useState<string | null>(null);
   const item = question.questions[0]!;
@@ -159,7 +160,7 @@ export function StepQuestion({ question, now, onAnswer }: { question: Question; 
       </h4>
       <div className={styles.opts} role="radiogroup" aria-label={question.title} onKeyDown={stepOptions}>
         {item.options.map((o) => (
-          <RadioPill key={o.label} label={o.description ? t('papers.option', { label: o.label, description: o.description }) : o.label} checked={picked === o.label} disabled={picked != null && picked !== o.label} onSelect={() => pick(o.label)} />
+          <RadioPill key={o.label} label={o.description ? t('papers.option', { label: o.label, description: o.description }) : o.label} checked={(picked ?? shownPick) === o.label} disabled={picked != null && picked !== o.label} onSelect={() => pick(o.label)} />
         ))}
       </div>
     </div>

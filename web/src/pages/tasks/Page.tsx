@@ -338,7 +338,7 @@ export function TasksPage() {
   const detailBody = draft ? (
     <Editor draft={draft} onChange={setDraft} who={who} scopes={opts.data?.scopes} conversations={opts.data?.conversations} onRetry={retryOpts} canPick={canPick} onPickFolder={() => void chooseFolder()} problem={problem} now={now} goals={view?.goals.filter((g) => g.status === 'active').map((g) => ({ id: g.id, label: g.title }))} />
   ) : task && view && desk.actions ? (
-    <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} note={note} onNote={setNote} reject={reject} onReject={setReject} focus={keyed ? (params.sel ?? undefined) : undefined} onOpenTurn={openTurn} />
+    <TaskDetail key={task.id} task={task} desk={desk} who={who} convTitle={convTitle} note={note} onNote={setNote} reject={reject} onReject={setReject} focus={keyed ? (params.sel ?? undefined) : undefined} onOpenTurn={openTurn} board={params.board} />
   ) : item && desk.actions ? (
     <ItemDetail key={item.id} item={item} desk={desk} onOpenTurn={openTurn} onOpenTask={(id) => put({ tab: undefined, sel: id })} />
   ) : schedule ? (

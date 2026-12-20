@@ -151,3 +151,16 @@ test('1024 ja: the topic search field cuts a hint wider than itself with an elli
   expect(m.cut).toBe('ellipsis');
   expect(m.overflow).not.toBe('visible');
 });
+
+test('a keyword in a bubble (HostLink) is in the words’ own size and face', async ({ page }) => {
+  await page.goto('main.html#/chat?demo=full&board=1&plugins=all&still=1');
+  const kw = page.getByRole('region', { name: '消息' }).locator('span', { hasText: /^HostLink$/ }).first();
+  await expect(kw).toBeVisible();
+  const f = await kw.evaluate((el) => {
+    const own = getComputedStyle(el);
+    const text = getComputedStyle(el.parentElement!);
+    return { size: own.fontSize, family: own.fontFamily, textSize: text.fontSize, textFamily: text.fontFamily };
+  });
+  expect(f.size).toBe('14px');
+  expect(f).toMatchObject({ size: f.textSize, family: f.textFamily });
+});

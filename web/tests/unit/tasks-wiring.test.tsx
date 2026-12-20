@@ -940,6 +940,31 @@ describe('tasks: a decided approval moves the selection', () => {
     expect(writes(calls)).toEqual([{ method: 'POST', path: `/agent/interactions/${Q1}/answer`, body: { expected_version: q.revision, answers: { [q.questions[0]!.id]: ['包含'] } } }]);
   });
 
+  it('board=1: the question under her step shows 包含 picked as the mockup draws it, sends nothing, and a pick still answers', async () => {
+    pluginsOn('personal_agent');
+    const q = pick(QUESTIONS, Q1);
+    const { bridge, calls } = install();
+    mountPage(bridge, `&board=1&tab=run&sel=${T1}`);
+    const shown = await screen.findByRole('radio', { name: '包含' });
+    expect(shown.getAttribute('aria-checked')).toBe('true');
+    for (const name of ['不包含', /^单列一节/]) {
+      const o = screen.getByRole('radio', { name });
+      expect(o.getAttribute('aria-checked')).toBe('false');
+      expect(o.getAttribute('aria-disabled')).toBeNull();
+    }
+    expect(writes(calls)).toEqual([]);
+    await act(async () => fireEvent.click(screen.getByRole('radio', { name: '不包含' })));
+    await waitFor(() => expect(writes(calls)).toEqual([{ method: 'POST', path: `/agent/interactions/${Q1}/answer`, body: { expected_version: q.revision, answers: { [q.questions[0]!.id]: ['不包含'] } } }]));
+  });
+
+  it('without board=1 no option of her question shows picked', async () => {
+    pluginsOn('personal_agent');
+    const { bridge } = install();
+    mountPage(bridge, `&tab=run&sel=${T1}`);
+    await screen.findByRole('radio', { name: '包含' });
+    expect(screen.getAllByRole('radio').filter((r) => r.closest('[data-ask]')).map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false']);
+  });
+
   it('an answer sent from the shown paper moves on to the next waiting task', async () => {
     install();
     const d = deps();

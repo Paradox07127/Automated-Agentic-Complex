@@ -39,12 +39,10 @@
   white-space: pre;
 }
 
-.kw {
+/* A keyword cut out of the words (span.kw) reads as the words; only inline code is mono. */
+code.kw {
   font-family: var(--ef-font-mono);
   font-size: max(12px, 0.87em);
-}
-
-code.kw {
   padding: 1px 5px;
   border-radius: 3px;
   background: color-mix(in srgb, currentColor 14%, transparent);
