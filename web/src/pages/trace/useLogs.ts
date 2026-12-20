@@ -76,7 +76,7 @@ export function useLogs(enabled: boolean, poll: boolean): Logs {
     let live = true;
     const bridge = getBridge();
     const tick = async () => {
-      if (document.hidden || pending.current || !cursor.current) return;
+      if (pending.current || !cursor.current) return;
       pending.current = true;
       try {
         const r = await bridge.logs.read({ sources: LOG_IDS, after: cursor.current, includeSources: true });

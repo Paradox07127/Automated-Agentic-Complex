@@ -160,6 +160,12 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
 
   // 想 and the tool calls and approvals in it.
   const fin = first('model.finished');
+  const fa = fin?.e.attrs;
+  const tin = num(fa?.input_tokens), tout = num(fa?.output_tokens);
+  const cache = num(fa?.cache_read_tokens) ?? num(fa?.cached_tokens);
+  const cost = num(fa?.cost_usd);
+  const stop = str(fa?.stop_reason);
+  const finModel = str(fa?.model);
   const model = of('model.');
   const mSpan = span(model);
   const tools = of('tool.started', 'tool.settled');
@@ -230,8 +236,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     const end = Math.max(mSpan?.end ?? 0, ...subs.map((s) => s.t0 + s.dur), open && !fin ? row.duration_ms : 0);
     const firstTok = first('model.first_token');
     const failed = model.some((x) => x.e.status === 'failed');
-    const stop = str(fin?.e.attrs.stop_reason);
-    const name = str(fin?.e.attrs.model) ?? str(first('model.started')?.e.attrs.model);
+    const name = finModel ?? str(first('model.started')?.e.attrs.model);
     const toolN = subs.filter((s) => s.icon === 'tool').length;
     const askN = subs.filter((s) => s.icon === 'shield').length;
     const sum: Part[] = failed
@@ -241,9 +246,6 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
         : [{ t: toolN ? i18next.t('trace:steps.model.toolsCalled', { count: toolN }) : i18next.t('trace:steps.model.reply') },
           ...(askN ? [d(` │ ${i18next.t('trace:steps.model.asks', { count: askN })}`)] : toolN ? [] : [d(` │ ${i18next.t('trace:steps.model.noTools')}`)]),
           ...(stop ? [d(` │ ${i18next.t('trace:steps.model.stopLead')}`), m(stop)] : [])];
-    const tin = num(fin?.e.attrs.input_tokens), tout = num(fin?.e.attrs.output_tokens);
-    const cache = num(fin?.e.attrs.cache_read_tokens) ?? num(fin?.e.attrs.cached_tokens);
-    const cost = num(fin?.e.attrs.cost_usd);
     const n = (v: number) => v.toLocaleString(intlLocale());
     const kv: Step['kv'] = [];
     const kernel = str(first('model.started')?.e.attrs.kernel);
@@ -312,10 +314,10 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     steps,
     total,
     ttft: steps.find((s) => s.ttft != null)?.ttft ?? null,
-    tokens: num(fin?.e.attrs.input_tokens) != null ? { in: num(fin!.e.attrs.input_tokens)!, out: num(fin!.e.attrs.output_tokens) ?? 0, cache: num(fin!.e.attrs.cache_read_tokens) ?? num(fin!.e.attrs.cached_tokens) } : null,
-    cost: num(fin?.e.attrs.cost_usd),
-    model: str(fin?.e.attrs.model) ?? row.model ?? null,
-    stop: str(fin?.e.attrs.stop_reason),
+    tokens: tin != null ? { in: tin, out: tout ?? 0, cache } : null,
+    cost,
+    model: finModel ?? row.model ?? null,
+    stop,
     code: str(settled?.e.attrs.error_code) ?? row.error_code ?? null,
     input: inText,
     events,

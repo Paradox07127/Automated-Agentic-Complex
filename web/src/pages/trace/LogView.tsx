@@ -4,6 +4,7 @@ import type { LogLevel, LogSourceId } from '../../bridge/logs';
 import { keyText, shortDir } from '../../bridge/platformText';
 import { Btn, Empty, IconBtn, Menu, type MenuItem, MoreLines, Row, SearchField, SecHead } from '../../ui';
 import { GameFrame, GameSeg } from '../../ui/game';
+import { localMidnight } from '../../domain';
 import { clockOf, dayOf } from './data';
 import { LevelMark } from './Glyphs';
 import { levelName, LOG_IDS, logName, type Logs, type Seq } from './useLogs';
@@ -34,6 +35,14 @@ export function shownLines(logs: Logs, f: LogFilters): Seq[] {
   const q = f.q.toLowerCase();
   return logs.lines.filter((l) => on.has(l.source) && f.levels[l.level] && (f.follow || l.seq <= f.pausedAt) && (!f.win || (l.at != null && l.at >= f.win.t0 && l.at <= f.win.t1))
     && (!q || l.text.toLowerCase().includes(q) || l.more.some((m) => m.toLowerCase().includes(q))));
+}
+
+/** The local day `at` falls in: [its midnight, the next midnight). */
+export function dayRange(at: number): [number, number] {
+  const d = new Date(localMidnight(at));
+  const start = d.getTime();
+  d.setDate(d.getDate() + 1);
+  return [start, d.getTime()];
 }
 
 const size = (b: number) => (b >= 1 << 20 ? `${(b / (1 << 20)).toFixed(1)} MB` : b >= 1024 ? `${Math.round(b / 1024)} KB` : `${b} B`);
@@ -143,7 +152,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
   const { t: tr } = useTranslation(['trace', 'common']);
   const ll = useRef<HTMLDivElement>(null);
   const [folds, setFolds] = useState<ReadonlySet<string>>(new Set());
-  const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.visibilityState === 'hidden');
+  const [hidden, setHidden] = useState(() => document.visibilityState === 'hidden');
   useEffect(() => {
     const sync = () => setHidden(document.visibilityState === 'hidden');
     document.addEventListener('visibilitychange', sync);
@@ -190,7 +199,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
   }, [logs.lines, on, f.follow, f.pausedAt]);
   const entries = useMemo<LogEntry[]>(() => {
     const out: LogEntry[] = [];
-    let day = '';
+    let day: [number, number] = [0, 0];
     let prevTurn: string | null = null;
     for (let i = 0; i < lines.length; i += 1) {
       const l = lines[i]!;
@@ -199,9 +208,10 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
       while (i + times < lines.length && lines[i + times]!.source === l.source && lines[i + times]!.text === l.text && lines[i + times]!.level === l.level) times += 1;
       const last = lines[i + times - 1]!;
       i += times - 1;
-      if (last.at != null && dayOf(last.at) !== day) {
-        day = dayOf(last.at);
-        out.push({ kind: 'day', key: `d${day}`, day });
+      if (last.at != null && (last.at < day[0] || last.at >= day[1])) {
+        day = dayRange(last.at);
+        const text = dayOf(last.at);
+        out.push({ kind: 'day', key: `d${text}`, day: text });
         prevTurn = null;
       }
       out.push({ kind: 'line', key: last.key, line: last, times, contTurn: last.turn != null && last.turn === prevTurn });
@@ -224,8 +234,6 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
     return () => el.removeEventListener('wheel', wheel);
   }, [f.follow, logs.last, onF]);
 
-  const errs = (id: LogSourceId) => errsBySource.get(id) ?? 0;
-  const count = (l: LogLevel) => countByLevel[l];
   const toggle = (id: LogSourceId, alt: boolean) => onF({ on: alt ? [id] : on.has(id) ? [...on].filter((x) => x !== id) : [...on, id] });
   const info = (id: LogSourceId) => sourceById.get(id);
 
@@ -279,7 +287,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
   const fewer = f.on != null && (f.on.length !== filled.length || f.on.some((id) => !filled.includes(id)));
   const levelItems: MenuItem[] = [
     { kind: 'head', label: tr('logs.view.levelsHead') },
-    ...LEVELS.map((l): MenuItem => ({ kind: 'item', label: l === 'err' || l === 'warn' ? `${levelName(l)} ${count(l)}` : levelName(l), checked: f.levels[l], onSelect: () => onF({ levels: { ...f.levels, [l]: !f.levels[l] } }) })),
+    ...LEVELS.map((l): MenuItem => ({ kind: 'item', label: l === 'err' || l === 'warn' ? `${levelName(l)} ${countByLevel[l]}` : levelName(l), checked: f.levels[l], onSelect: () => onF({ levels: { ...f.levels, [l]: !f.levels[l] } }) })),
   ];
   return (
     <div className={t.logs}>
@@ -288,7 +296,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
         <div className={ra.srcs}>
           {LOG_IDS.map((id) => {
             const s = info(id);
-            const e = errs(id);
+            const e = errsBySource.get(id) ?? 0;
             const empty = !s || !s.exists || s.bytes === 0;
             const when = s?.mtime != null ? (now - s.mtime < 60_000 ? tr('logs.view.justNow') : clockOf(s.mtime).slice(0, 5)) : null;
             return (

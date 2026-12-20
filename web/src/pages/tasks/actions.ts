@@ -23,6 +23,7 @@ import type { PushToast } from '../../shell/toast';
 import { navigate } from '../../shell/nav';
 import { nextAfter, pendingOf, stopMark, type TasksLocal, type TasksView } from './model';
 import { sendOpened } from './deliveryCalls';
+import { askAnswer, type AskItem, type Verdict } from './Papers';
 
 export interface ActionDeps {
   view: TasksView;
@@ -43,7 +44,7 @@ export interface ActionDeps {
   nativeOff: (entry: NativeEntry) => void;
 }
 
-export type NativeEntry = 'artifact' | 'copy';
+type NativeEntry ='artifact' | 'copy';
 
 /** Why a native entry is disabled once the shell refused it, read in the display language. */
 export const NATIVE_OFF: Readonly<Record<NativeEntry, string>> = {
@@ -365,6 +366,9 @@ export function createTasksActions(d: ActionDeps) {
     d.reload();
   };
 
+  /** An approval card's verdict: a broker approval is decided, a role's exact-call approval answered. */
+  const decideAsk = (item: AskItem, v: Verdict, mode?: string, reason?: string) => (item.kind === 'approval' ? approve([item.id], v, mode, reason) : answer(item, askAnswer(item, v)));
+
   const cancelQuestion = async (q: Question) => {
     try {
       await post(`/agent/interactions/${seg(q.id)}/dismiss`, interactionDismiss(q));
@@ -394,5 +398,5 @@ export function createTasksActions(d: ActionDeps) {
       d.reload();
     }, fail);
 
-  return { onTask, review, approve, answer, cancelQuestion, stopNow, revert, jumpTo };
+  return { onTask, review, approve, answer, decideAsk, cancelQuestion, stopNow, revert, jumpTo };
 }

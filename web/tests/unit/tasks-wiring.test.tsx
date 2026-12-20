@@ -118,7 +118,7 @@ function mountDetail(id: string, v: TasksView = view()) {
 
 const noop = () => {};
 const files = (arts: Delivery['artifacts'], over: Partial<Parameters<typeof Artifacts>[0]> = {}) =>
-  render(<Artifacts deliveries={[{ ...delivery(DLV_T1_V2), artifacts: arts }]} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={noop} {...over} />);
+  render(<Artifacts delivery={{ ...delivery(DLV_T1_V2), artifacts: arts }} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={noop} {...over} />);
 
 describe('tasks: stop goes to the route of the task source', () => {
   it('role job → /agent/jobs/{hex}/cancel {}; own coding session → /sessions/{id}/interrupt with no body', async () => {
@@ -276,7 +276,7 @@ describe('tasks: reads', () => {
 
 describe('tasks: what the page shows', () => {
   it('a revoked delivery shows one placeholder line instead of the files', () => {
-    render(<Artifacts deliveries={[{ ...delivery(DLV_T1_V2), redacted: true, artifacts: [] }]} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={noop} />);
+    render(<Artifacts delivery={{ ...delivery(DLV_T1_V2), redacted: true, artifacts: [] }} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={noop} />);
     expect(document.body.textContent).toContain('该版本已撤回');
     expect(screen.queryByRole('group', { name: '产物' })).toBeNull();
   });

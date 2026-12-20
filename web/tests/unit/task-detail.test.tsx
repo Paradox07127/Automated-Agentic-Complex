@@ -4,7 +4,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { TasksBase } from '../../src/data/tasksBase';
 import type { Question } from '../../src/domain';
 import { APPROVALS, DELIVERIES, NOW, pick, QUESTIONS, TASKS, WIRE_GOALS } from '../../src/mock/fixtures';
-import { A3, DLV_T1_V1, DLV_T1_V2, Q1, S_C07A, T2, T3 } from '../../src/mock/fixtures/ids';
+import { A3, DLV_T1_V2, Q1, S_C07A, T2, T3 } from '../../src/mock/fixtures/ids';
 import { createTasksActions } from '../../src/pages/tasks/actions';
 import { Artifacts } from '../../src/pages/tasks/Artifacts';
 import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
@@ -105,11 +105,9 @@ describe('task detail: notes and messages', () => {
 });
 
 describe('task detail: 产物', () => {
-  const both = [pick(DELIVERIES, DLV_T1_V1), pick(DELIVERIES, DLV_T1_V2)];
-
   it('撤回到 v1 asks first and only then reverts that file of that version; a first version has no 撤回', async () => {
     const onRevert = vi.fn();
-    render(<Artifacts deliveries={both} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={onRevert} />);
+    render(<Artifacts delivery={pick(DELIVERIES, DLV_T1_V2)} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={onRevert} />);
     const files = within(screen.getByRole('group', { name: '产物' }));
     fireEvent.contextMenu(files.getByRole('button', { name: /提交统计/ }));
     expect(screen.queryByRole('menuitem', { name: /恢复至/ })).toBeNull();

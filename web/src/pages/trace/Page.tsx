@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
@@ -23,10 +23,11 @@ import { demoSource, learnedOf, useTraceRows, useTurnFacts } from '../chat/useTu
 import { useDiagStream } from '../diag/useDiag';
 import type { WireDiagItem } from '../diag/wire';
 import { useParam } from '../overview/nav';
-import { dayOf, type ResFilter, shapeOf, type SrcGroup, useConvTitles, useTraceRow, useTurnEvents, useTurnItems } from './data';
+import { useMaxWidth } from '../pipeline/narrow';
+import { type ResFilter, shapeOf, type SrcGroup, useConvTitles, useTraceRow, useTurnEvents, useTurnItems } from './data';
 import { LaneView } from './LaneView';
 import { RANGES } from './lanes';
-import { DEFAULT_LEVELS, filledSources, type LogFilters, LogView, shownLines } from './LogView';
+import { dayRange, DEFAULT_LEVELS, filledSources, type LogFilters, LogView, shownLines } from './LogView';
 import { buildTurn } from './steps';
 import { TurnDetail } from './TurnDetail';
 import { TurnList, visibleTurns } from './TurnList';
@@ -54,16 +55,6 @@ async function laneStretch(now: number): Promise<TraceEvent[]> {
 
 const UPDATES_LIST = new Set(['input.received', 'model.finished', 'playback.ended', 'playback.interrupted', 'turn.settled']);
 const isLogId = (v: string | null): v is LogSourceId => v != null && (LOG_IDS as string[]).includes(v);
-/** Below this width a turn's detail opens in a drawer over the list instead of beside it. */
-const NARROW = '(max-width: 1199px)';
-const narrowNow = () => window.matchMedia?.(NARROW).matches ?? false;
-function useNarrow() {
-  return useSyncExternalStore((on) => {
-    const m = window.matchMedia?.(NARROW);
-    m?.addEventListener('change', on);
-    return () => m?.removeEventListener('change', on);
-  }, narrowNow);
-}
 
 export interface TraceViewProps {
   tab: 'turns' | 'lanes' | 'logs';
@@ -90,7 +81,8 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const srcParam = useParam('src');
   const put = useCallback((patch: Record<string, string | undefined>) => void navigate({ to: '/diag', search: (prev: Record<string, unknown>) => ({ ...prev, ...patch }), replace: true }), [navigate]);
 
-  const narrow = useNarrow();
+  // Below 1200 px a turn's detail opens in a drawer over the list instead of beside it.
+  const narrow = useMaxWidth(1199);
   // A link to one turn opens it; under 1200 px that is the drawer.
   const [drawer, setDrawer] = useState(() => turnParam != null);
   const showsTurnDetail = tab === 'turns' && (!narrow || drawer);
@@ -171,12 +163,18 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
     put({ tab: 'logs' });
   };
   const turnById = useMemo(() => new Map(all.map((r) => [r.turn_id, r])), [all]);
-  // A log line names a turn by its id or by its trace id's prefix.
-  const recordOf = (id: string) => turnById.get(id) ?? all.find((x) => x.trace_id.startsWith(id));
-  const turnNo = (id: string) => {
+  // A log line names a turn by its id or by its trace id's prefix; each id is looked up once per list.
+  const recordOf = useMemo(() => {
+    const found = new Map<string, WireTraceTurn | undefined>();
+    return (id: string) => {
+      if (!found.has(id)) found.set(id, turnById.get(id) ?? all.find((x) => x.trace_id.startsWith(id)));
+      return found.get(id);
+    };
+  }, [all, turnById]);
+  const turnNo = useCallback((id: string) => {
     const r = recordOf(id);
     return r ? (noOf.get(r.turn_id) ?? null) : null;
-  };
+  }, [recordOf, noOf]);
   const toTurn = (id: string) => {
     const r = recordOf(id);
     if (!r) return;
@@ -249,19 +247,19 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
 
   const listSt: ChartStatus = state === 'loading' || (live && rows.isPending) ? 'loading' : state === 'error' || rows.isError ? 'error' : 'ok';
   const detailSt: ChartStatus = listSt !== 'ok' ? listSt : !selRow ? (exact.isFetching ? 'loading' : exact.isError ? 'error' : 'empty') : ev.isError ? 'error' : ev.isPending ? 'loading' : 'ok';
-  const logDay = dayOf(now);
+  const [dayStart, dayEnd] = dayRange(now);
   const { lines: logLines, sources: logSources } = logs;
   const today = useMemo(() => {
     if (tab !== 'logs') return { lines: 0, errors: 0 };
     const ids = new Set(f.on ?? filledSources({ sources: logSources }));
     let lines = 0, errors = 0;
     for (const line of logLines) {
-      if (!ids.has(line.source) || line.at === null || dayOf(line.at) !== logDay) continue;
+      if (!ids.has(line.source) || line.at === null || line.at < dayStart || line.at >= dayEnd) continue;
       lines += 1;
       if (line.level === 'err') errors += 1;
     }
     return { lines, errors };
-  }, [tab, f.on, logLines, logSources, logDay]);
+  }, [tab, f.on, logLines, logSources, dayStart, dayEnd]);
   const lamp: [VisualStateKey, string] = tab === 'logs'
     ? logs.status === 'missing' || logs.status === 'error' ? ['broken', tr('page.readFailed')] : !f.follow ? ['stopped', tr('common:status.paused')] : ['ok', tr('page.live')]
     : tab === 'lanes' && lanes.isError ? ['broken', tr('page.readFailed')]

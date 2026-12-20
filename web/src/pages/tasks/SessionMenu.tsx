@@ -19,7 +19,7 @@ function whyNot(e: unknown): string | null {
   return failMessage(e);
 }
 
-const conflict = (e: unknown) => e instanceof AgentdCallError && e.code !== 'busy' && isConflict(e);
+const conflict = (e: unknown) => isConflict(e) && (e as AgentdCallError).code !== 'busy';
 
 /** ⋯ of an own coding session: rename, archive or unarchive, delete (asks first). PUT/DELETE /sessions/{own id} carry the revision read from GET /sessions. */
 export function SessionMenu({ sessionId }: { sessionId: string }) {

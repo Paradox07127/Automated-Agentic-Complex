@@ -8,7 +8,7 @@ import { Btn, Field, Fold, parseTime, TextArea, TimeField, timeText } from '../.
 import { GameSeg, MicroLabel } from '../../ui/game';
 import { draftNext, type EditDraft } from './draft';
 import { Clock } from './Glyphs';
-import { dayText, spanText, type Choice } from './schedules';
+import { dayText, spanText, toolLabel, type Choice } from './schedules';
 import detail from './Detail.module.css';
 import styles from './Editor.module.css';
 
@@ -84,7 +84,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
     if (has && d.weekdays.length <= 1) return;
     set({ weekdays: has ? d.weekdays.filter((x) => x !== w) : [...d.weekdays, w].sort((a, b) => a - b) });
   };
-  const tool = d.target === 'codex' ? 'Codex' : d.target === 'claude' ? 'Claude Code' : t('form.agentTool');
+  const tool = toolLabel(d.target);
   const project = d.project.trim();
   return (
     <>

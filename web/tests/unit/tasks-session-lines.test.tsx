@@ -53,7 +53,7 @@ describe('an own coding session’s lines are read on its session line feed even
     const hub: { on?: (e: StreamEvent) => void } = {};
     window.agenticComplex = { ...createFakeBridge({ surface: 'main', still: true }), feed: { subscribe: (e: (x: StreamEvent) => void) => ((hub.on = e), () => {}) } } as never;
     const changes: string[] = [];
-    const stop = watchTasksFeed(() => {}, (what) => changes.push(what), () => false);
+    const stop = watchTasksFeed(() => {}, (what) => changes.push(what), () => false, () => {});
     hub.on?.({ event: 'session', id: null, data: JSON.stringify({ session_id: S_C07A, kind: 'line', seq: 3 }) });
     expect(changes).toEqual([]);
     hub.on?.({ event: 'session', id: null, data: JSON.stringify({ session_id: S_C07A, kind: 'state', state: 'done' }) });

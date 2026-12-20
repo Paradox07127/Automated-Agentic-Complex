@@ -29,7 +29,7 @@ import {
 } from '../../domain';
 
 /** The first page of tasks and deliveries, then every other page in the background; `data` is the newer of the two reads, `key` the first's query key. */
-export function useTasksList(roleFail: boolean, enabled = true, demo: string | null = null) {
+export function useTasksList(roleFail: boolean, enabled: boolean, demo: string | null) {
   const qc = useQueryClient();
   const plugins = usePlugins();
   const on = { sessions: plugins.coding_sessions, agent: plugins.personal_agent };
@@ -67,7 +67,7 @@ interface WireSessionLine {
 }
 
 /** One run of the task with what its `result` says (store.py finish: `{error, failure}` or the checks of verify_run). */
-export interface RunOutcome {
+interface RunOutcome {
   run_id: string;
   generation: number;
   state: string;
@@ -109,15 +109,14 @@ function outcomeOf(w: WireRun): RunOutcome {
   };
 }
 
-/** The failure line of the latest failed run. */
-const failureOf = (runs: readonly WireRun[]): TaskExtras['failure'] => runFailure(runs.at(-1));
+/** A plan's steps as the page holds them: none has a start time yet. */
+const planSteps = (steps: unknown[]) => (steps as Array<{ text: string; status: StepStatus }>).map((s) => ({ text: s.text, status: s.status, since: null }));
 
 function planOf(items: readonly WireRunItem[]): Plan | null {
   const plans = items.filter((i) => i.kind === 'plan' && Array.isArray(i.steps)).sort((a, b) => a.updated_at - b.updated_at);
   const last = plans.at(-1);
   if (!last) return null;
-  const steps = (last.steps as Array<{ text: string; status: StepStatus }>).map((s) => ({ text: s.text, status: s.status, since: null }));
-  return { revision: plans.length, steps, run_id: last.run_id, status: last.status, at: secToMs(last.updated_at) };
+  return { revision: plans.length, steps: planSteps(last.steps as unknown[]), run_id: last.run_id, status: last.status, at: secToMs(last.updated_at) };
 }
 
 /** Steps (`pages` pages of them), the tool and plan items of every run in them, files and the runs' results. */
@@ -162,7 +161,7 @@ export async function loadTaskExtras(task: Pick<Task, 'id'>, stepsFail: boolean,
     files: files.status === 'fulfilled' ? files.value.files.map((f) => ({ path: f.path, op: f.op, added: f.added, removed: f.removed })) : [],
     plan: planOf(wireItems),
     runs: taskRuns.map(outcomeOf),
-    failure: failureOf(taskRuns),
+    failure: runFailure(taskRuns.at(-1)),
     stepsFailed: steps.status === 'rejected',
     moreSteps: steps.status === 'fulfilled' && steps.value.more,
   };
@@ -171,7 +170,7 @@ export async function loadTaskExtras(task: Pick<Task, 'id'>, stepsFail: boolean,
 export function useTaskExtras(task: Pick<Task, 'id'> | null, stepsFail: boolean, retry: number, pages: number) {
   return useQuery({
     queryKey: ['task-extras', task?.id ?? null, stepsFail, retry, pages],
-    queryFn: () => loadTaskExtras(task ?? { id: 'ext:' }, stepsFail, pages),
+    queryFn: () => loadTaskExtras(task!, stepsFail, pages),
     enabled: task != null,
     staleTime: Number.POSITIVE_INFINITY,
     placeholderData: (prev) => prev,
@@ -179,26 +178,20 @@ export function useTaskExtras(task: Pick<Task, 'id'> | null, stepsFail: boolean,
 }
 
 /** Display name of the selected role kernel (`/character/runtime`). */
-export function kernelName(w: WireRuntimePublic): string | null {
-  if (!Array.isArray(w.available_backends)) return null;
-  const rt = fromRuntimePublic(w);
-  return rt.runtimes.find((r) => r.id === rt.selected)?.name ?? null;
-}
-
 export function useKernelName() {
-  return useRuntimePublic({ select: kernelName, enabled: chatRuns(usePlugins()) });
+  return useRuntimePublic({
+    select: (w: WireRuntimePublic) => {
+      const rt = fromRuntimePublic(w);
+      return rt.runtimes.find((r) => r.id === rt.selected)?.name ?? null;
+    },
+    enabled: chatRuns(usePlugins()),
+  });
 }
 
-export interface SessionLines {
+interface SessionLines {
   lines: string[];
   /** own.py's cursor: the last seq read, for `?after=`. */
   next: number;
-}
-
-/** Transcript lines of an own coding session after seq `after`; agentd keeps none for an external one. */
-export async function loadSessionLines(sessionId: string, after = 0): Promise<SessionLines> {
-  const r = await get<{ lines: WireSessionLine[]; next: number }>(`/sessions/${seg(sessionId)}/lines${after > 0 ? `?after=${after}` : ''}`);
-  return { lines: r.lines.map((l) => l.text), next: r.next };
 }
 
 /** Read on open while the session runs (the caller passes null otherwise), then again on each `/feed` session line event past the read cursor, each time only the lines after the last. */
@@ -221,9 +214,12 @@ export function useSessionLines(sessionId: string | null, retry: number) {
   return useQuery({
     queryKey: key,
     queryFn: async (): Promise<SessionLines> => {
+      // Only the lines after the last one read; agentd keeps none for an external session.
       const had = qc.getQueryData<SessionLines>(key);
-      const more = await loadSessionLines(sessionId ?? '', had?.next ?? 0);
-      return had ? { lines: [...had.lines, ...more.lines], next: more.next } : more;
+      const after = had?.next ?? 0;
+      const r = await get<{ lines: WireSessionLine[]; next: number }>(`/sessions/${seg(sessionId!)}/lines${after > 0 ? `?after=${after}` : ''}`);
+      const lines = r.lines.map((l) => l.text);
+      return { lines: had ? [...had.lines, ...lines] : lines, next: r.next };
     },
     select: (d) => d.lines,
     enabled: sessionId != null,
@@ -241,10 +237,9 @@ function parsePlanEvent(data: string): (Plan & { run_id: string }) | null {
   }
   const o = record(v);
   if (!o || typeof o.run_id !== 'string' || !Array.isArray(o.steps)) return null;
-  const steps = (o.steps as Array<{ text: string; status: StepStatus }>).map((s) => ({ text: s.text, status: s.status, since: null }));
   return {
     revision: typeof o.revision === 'number' ? o.revision : 0,
-    steps,
+    steps: planSteps(o.steps),
     run_id: o.run_id,
     ...(typeof o.title === 'string' ? { title: o.title } : {}),
     ...(typeof o.status === 'string' ? { status: o.status } : {}),
@@ -266,7 +261,7 @@ export function watchTasksFeed(
   onPlan: (runId: string, plan: Plan) => void,
   onChange: (what: FeedChange) => void,
   isSelectedRun: (runId: string) => boolean,
-  onTools: (next: (tools: Readonly<Record<string, string>>) => Record<string, string>) => void = () => {},
+  onTools: (next: (tools: Readonly<Record<string, string>>) => Record<string, string>) => void,
 ): () => void {
   const phases = new Map<string, string>();
   return getBridge().feed.subscribe(
@@ -331,12 +326,10 @@ export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelected
         return;
       }
       reading.add(w);
-      void Promise.resolve(latest.current(w))
-        .catch(() => {})
-        .finally(() => {
-          reading.delete(w);
-          if (live && dirty.delete(w)) read(w);
-        });
+      void Promise.resolve(latest.current(w)).finally(() => {
+        reading.delete(w);
+        if (live && dirty.delete(w)) read(w);
+      });
     };
     const schedule = (what: FeedChange) => {
       due.add(what);

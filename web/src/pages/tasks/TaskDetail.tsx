@@ -6,6 +6,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { formatClock, formatDuration, type Question, type Task } from '../../domain';
 import { verifyText } from '../../domain/errorText';
+import { unmarked } from '../../domain/markers';
 import { useDeliveryVisibility } from '../../features/delivery';
 import { RejectBox } from '../../features/task';
 import { Btn, Field, Fold, Pill, SecHead, Spinner, type PillProps } from '../../ui';
@@ -13,7 +14,7 @@ import { KitGlyph } from '../../ui/game';
 import { MessageText } from '../../features/message';
 import { Artifacts } from './Artifacts';
 import { Clock, Warn } from './Glyphs';
-import { askAnswer, AskPaper, DecideFail, isAsk, RejectPaper, StepQuestion, waitsOf, type AskItem, type Verdict } from './Papers';
+import { AskPaper, DecideFail, isAsk, RejectPaper, StepQuestion, waitsOf, type AskItem } from './Papers';
 import { endState } from './rows';
 import { dayText } from './schedules';
 import { SessionMenu } from './SessionMenu';
@@ -49,7 +50,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
   const view = desk.view!;
   const actions = desk.actions!;
   const extras = useTaskExtras(task, false, desk.retry, 1).data;
-  const { stopped, asks, questions, deliveries, latest, review, codeReview } = waitsOf(view, task);
+  const { stopped, asks, questions, latest, review, codeReview } = waitsOf(view, task);
   const visible = useDeliveryVisibility<HTMLDivElement>(latest, desk.receipt, 'viewed');
   const eff = view.effective[task.id] ?? 'running';
   const stoppedAt = view.stopped[task.id] ?? null;
@@ -64,7 +65,6 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
   const end = endState(task, view);
   const code = task.source === 'code';
 
-  const decide = (a: AskItem, v: Verdict, mode?: string, reason?: string) => (a.kind === 'approval' ? actions.approve([a.id], v, mode, reason) : actions.answer(a, askAnswer(a, v)));
   // One paper on screen: the item the address named, else the first; the rest come up as each is decided.
   const waits: Array<AskItem | Question> = [...asks, ...questions];
   const shownAt = Math.max(0, waits.findIndex((w) => w.id === focus));
@@ -77,7 +77,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
             key={shown.id}
             item={shown}
             position={waits.length > 1 ? { index: shownAt + 1, total: waits.length } : undefined}
-            onDecide={(v, m, r) => decide(shown, v, m, r)}
+            onDecide={(v, m, r) => actions.decideAsk(shown, v, m, r)}
             // Its own session is this task: the card is already where 会话 ↗ would go.
             sessionReason={t('detail.sessionHere')}
             onOpenTimeline={onOpenTurn && shown.kind === 'approval' && shown.trace_id ? () => onOpenTurn(shown.trace_id!) : undefined}
@@ -129,7 +129,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
   const ran = v ? (v.exit_code != null ? t('detail.exitCode', { check: verifyText(v), code: v.exit_code }) : verifyText(v)) : '';
   const checkText = codeReview ? (v ? (v.reason === 'no_verify_cmd' ? t('papers.code.pendingReview', { check: verifyText(v) }) : ran) : t('papers.code.noCheck')) : ran;
   const checkTitle = codeReview ? t('papers.code.title') : t('detail.check');
-  const summary = task.summary?.replace(/^(?:\s*\[(?:int(?:ent)?|motion|point):[^\]\r\n]{1,200}\])+\s*/, '');
+  const summary = task.summary ? unmarked(task.summary, true).trim() : undefined;
 
   return (
     <>
@@ -247,10 +247,10 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
         )}
       </div>
       {/* The reward strip is a box with layout: the viewed receipt watches it. */}
-      {deliveries.length > 0 && (
+      {latest != null && (
         <div ref={visible} className={styles.rw}>
           <Artifacts
-            deliveries={deliveries}
+            delivery={latest}
             canReveal={getBridge().capabilities.revealInFinder}
             nativeOff={desk.nativeOff}
             onOpen={(path) => actions.onTask(task)({ kind: 'open_artifact', path })}

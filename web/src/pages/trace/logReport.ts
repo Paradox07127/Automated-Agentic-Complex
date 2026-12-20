@@ -43,7 +43,7 @@ export function logReport(lines: readonly LogLine[], info: AppInfo | null): stri
     while (i + times < lines.length && lines[i + times]!.source === l.source && lines[i + times]!.text === l.text && lines[i + times]!.level === l.level) times += 1;
     i += times - 1;
     no += 1;
-    const all = redactLogText([l.text, ...l.more].join('\n'));
+    const all = [l.text, ...l.more].join('\n');
     const code = CODE.exec(all);
     const id = ID.exec(all);
     out.push(
@@ -51,7 +51,7 @@ export function logReport(lines: readonly LogLine[], info: AppInfo | null): stri
       `#${no} ${l.at != null ? isoWithOffset(l.at) : '—'} │ ${levelName(l.level)} │ ${logName(l.source)} (${l.source})${times > 1 ? ` │ ×${times}` : ''}`,
       all,
       ...(code ? [`code: ${code[1] ?? code[2]}`] : []),
-      ...(id ? [`${id[1]}: ${id[2]}`] : l.turn ? [`turn: ${redactLogText(l.turn)}`] : []),
+      ...(id ? [`${id[1]}: ${id[2]}`] : l.turn ? [`turn: ${l.turn}`] : []),
     );
   }
   return redactLogText(out.join('\n'));

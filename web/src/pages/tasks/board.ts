@@ -3,11 +3,8 @@ import { formatDuration, localMidnight, type Task } from '../../domain';
 import i18next from '../../i18n';
 import { pendingOf, type TasksView } from './model';
 
-/** The session uuid ledger session ids and display sessions (`claude:<uuid>`) end with. */
-export const uuidOf = (id: string | null | undefined): string | null => id?.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)?.[0] ?? null;
-
-export type CardTool = 'claude' | 'codex' | 'role';
-export type CardStatus = 'wait' | 'err' | 'tool' | 'think' | 'idle' | 'done';
+type CardTool = 'claude' | 'codex' | 'role';
+type CardStatus ='wait' | 'err' | 'tool' | 'think' | 'idle' | 'done';
 
 export interface BoardCard {
   /** The task row behind the card. */

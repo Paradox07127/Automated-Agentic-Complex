@@ -41,7 +41,7 @@ export interface LaneViewProps {
   events: LaneEvent[];
   st: ChartStatus;
   now: number;
-  onRetry?: () => void;
+  onRetry: () => void;
 }
 
 export function LaneView({ events, st, now, onRetry }: LaneViewProps) {
@@ -161,7 +161,7 @@ export function LaneView({ events, st, now, onRetry }: LaneViewProps) {
           <Empty
             size="compact"
             title={msg}
-            action={st === 'error' && onRetry ? <Btn variant="secondary" size="sm" icon="refresh" onClick={onRetry}>{tr('common:actions.retry')}</Btn> : undefined}
+            action={st === 'error' ? <Btn variant="secondary" size="sm" icon="refresh" onClick={onRetry}>{tr('common:actions.retry')}</Btn> : undefined}
           />
         ) : (
           <div className={l.scroll}>

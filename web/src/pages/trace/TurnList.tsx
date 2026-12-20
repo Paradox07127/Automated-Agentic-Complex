@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
 import type { ChartStatus } from '../../charts';
@@ -40,8 +40,29 @@ export function TurnList({ rows, noOf, sel, st, q, group, res, searchRef, onQ, o
   const { t } = useTranslation(['trace', 'common']);
   const [shown, setShown] = useState(PAGE);
   const scroll = useRef<HTMLDivElement>(null);
-  const list = visibleTurns(rows, noOf, q, group, res);
-  const count = (f: ResFilter) => rows.filter((r) => inFilter(f, shapeOf(r))).length;
+  const list = useMemo(() => visibleTurns(rows, noOf, q, group, res), [rows, noOf, q, group, res]);
+  const counts = useMemo(() => {
+    const n: Record<ResFilter, number> = { all: 0, fail: 0, cut: 0, live: 0 };
+    for (const r of rows) {
+      const shape = shapeOf(r);
+      for (const f of RES) if (inFilter(f, shape)) n[f] += 1;
+    }
+    return n;
+  }, [rows]);
+  // Each shown turn's hour heading, and per hour how many turns and failures it holds.
+  const hours = useMemo(() => {
+    const of = new Map<string, string>();
+    const stats = new Map<string, { count: number; bad: number }>();
+    for (const x of list) {
+      const h = hourOf(isoToMs(x.started_at));
+      of.set(x.turn_id, h);
+      const stat = stats.get(h) ?? { count: 0, bad: 0 };
+      stat.count += 1;
+      if (shapeOf(x) === 'fail') stat.bad += 1;
+      stats.set(h, stat);
+    }
+    return { of, stats };
+  }, [list]);
   useEffect(() => {
     scroll.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [sel]);
@@ -61,22 +82,14 @@ export function TurnList({ rows, noOf, sel, st, q, group, res, searchRef, onQ, o
   else if (list.length === 0)
     body = <Empty size="compact" title={t('list.noMatch')} action={<Btn variant="secondary" size="sm" onClick={() => (onQ(''), onGroup('all'), onRes('all'))}>{t('list.showAll')}</Btn>} />;
   else {
-    const hourStats = new Map<string, { count: number; bad: number }>();
-    for (const x of list) {
-      const h = hourOf(isoToMs(x.started_at));
-      const stat = hourStats.get(h) ?? { count: 0, bad: 0 };
-      stat.count += 1;
-      if (shapeOf(x) === 'fail') stat.bad += 1;
-      hourStats.set(h, stat);
-    }
     const out: ReactNode[] = [];
     let hour = '';
     for (const r of list.slice(0, shown)) {
       const at = isoToMs(r.started_at);
-      const h = hourOf(at);
+      const h = hours.of.get(r.turn_id)!;
       if (h !== hour) {
         hour = h;
-        const stat = hourStats.get(h)!;
+        const stat = hours.stats.get(h)!;
         out.push(
           <div key={`h${h}`} className={s.hsep} role="presentation">
             {h} │ {t('list.hourTurns', { count: stat.count })}{stat.bad > 0 && <b> │ {t('list.hourFailed', { count: stat.bad })}</b>}
@@ -122,7 +135,7 @@ export function TurnList({ rows, noOf, sel, st, q, group, res, searchRef, onQ, o
         />
       </div>
       <div className={s.fil} hidden={st !== 'ok' || rows.length === 0}>
-        <GameSeg label={t('list.byResult')} value={res} options={RES.map((f) => ({ value: f, label: `${t(`list.res.${f}`)} ${count(f)}` }))} onChange={(v) => onRes(v as ResFilter)} />
+        <GameSeg label={t('list.byResult')} value={res} options={RES.map((f) => ({ value: f, label: `${t(`list.res.${f}`)} ${counts[f]}` }))} onChange={(v) => onRes(v as ResFilter)} />
       </div>
       <div ref={scroll} className={s.scroll} role="listbox" aria-label={t('list.recent')}>
         {body}

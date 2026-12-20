@@ -45,7 +45,7 @@ export function askAnswer(q: Question, v: Verdict): Record<string, string[]> {
   return { [item.id]: [pick] };
 }
 
-export interface AskPaperProps {
+interface AskPaperProps {
   item: AskItem;
   /** 「1/3」 when more decisions wait behind this one. */
   position?: { index: number; total: number } | undefined;
@@ -76,7 +76,7 @@ export function AskPaper({ item, position, onDecide, onOpenSession, sessionReaso
   );
 }
 
-export interface RejectPaperProps {
+interface RejectPaperProps {
   review: Delivery;
   kernelName?: string | undefined;
   busy: boolean;
@@ -125,8 +125,8 @@ function stepOptions(e: KeyboardEvent<HTMLDivElement>) {
   dots[Math.max(0, Math.min(dots.length - 1, at + step))]?.focus();
 }
 
-/** Her question: QuestionBox on paper. */
-export function QuestionPaper({ question, now, onAnswer, onCancel }: { question: Question; now: number; onAnswer: (a: Record<string, string[]>) => void | Promise<unknown>; onCancel: () => void }) {
+/** Her question: QuestionBox on paper; without `onCancel`, no 取消请求. */
+export function QuestionPaper({ question, now, onAnswer, onCancel }: { question: Question; now: number; onAnswer: (a: Record<string, string[]>) => void | Promise<unknown>; onCancel?: (() => void) | undefined }) {
   return (
     <div className={styles.paper} data-depth="" data-theme="light" data-focus-card tabIndex={-1}>
       <QuestionBox question={question} now={now} onAnswer={onAnswer} onCancel={onCancel} />
@@ -141,12 +141,7 @@ export function StepQuestion({ question, now, shownPick, onAnswer }: { question:
   const { t } = useTranslation('tasks');
   const [picked, setPicked] = useState<string | null>(null);
   const item = question.questions[0]!;
-  if (question.questions.length > 1)
-    return (
-      <div className={styles.paper} data-depth="" data-theme="light" data-focus-card tabIndex={-1}>
-        <QuestionBox question={question} now={now} onAnswer={onAnswer} />
-      </div>
-    );
+  if (question.questions.length > 1) return <QuestionPaper question={question} now={now} onAnswer={onAnswer} />;
   const pick = (label: string) => {
     if (picked) return;
     setPicked(label);

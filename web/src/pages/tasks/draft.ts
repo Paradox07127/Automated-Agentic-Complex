@@ -82,7 +82,7 @@ export function draftFromSchedule(s: Schedule): EditDraft {
 const TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 /** The schedule trigger the draft names; null when the time is not HH:MM or no weekday is picked. */
-export function triggerOf(d: EditDraft): ScheduleTrigger | null {
+function triggerOf(d: EditDraft): ScheduleTrigger | null {
   if (d.trig === 'session_done') return { kind: 'session_done', target: d.target, project: d.project.trim() || null };
   const at = d.at.trim();
   if (!TIME_RE.test(at)) return null;

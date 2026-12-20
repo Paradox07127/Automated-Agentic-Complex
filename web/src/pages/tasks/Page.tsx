@@ -107,12 +107,13 @@ export function TasksPage() {
   const scheds = agentOn ? (sched.data ?? []) : [];
   // A bare `sel` picks the tab it belongs to.
   const tab: TasksTab = (params.tab === 'sched' && !agentOn ? undefined : params.tab) ?? (params.sel && scheds.some((s) => s.schedule_id === params.sel) ? 'sched' : params.sel && ended.some((t) => t.id === params.sel) ? 'done' : 'run');
+  const runList = useMemo(() => (view ? runGroups(view, desk.cards, now) : []), [view, desk.cards, now]);
   const groups: RowGroup[] = useMemo(() => {
     if (tab === 'sched') return schedGroups(scheds, now);
     if (!view) return [];
-    if (tab === 'run') return runGroups(view, desk.cards, now);
+    if (tab === 'run') return runList;
     return doneGroups(ended.filter((t) => matches(t, q.trim())).slice(0, limit), view, now);
-  }, [tab, scheds, view, desk.cards, ended, q, limit, now]);
+  }, [tab, scheds, view, runList, ended, q, limit, now]);
   const ids = groups.flatMap((g) => g.rows.map((r) => r.id));
   // A `sel` naming an open item or an external session picks the row that holds it.
   const keyed = params.sel && !ids.includes(params.sel) ? groups.flatMap((g) => g.rows).find((r) => r.keys?.includes(params.sel!))?.id : undefined;
@@ -122,7 +123,7 @@ export function TasksPage() {
   const item = tab === 'run' && sel && !task ? (view?.pending.find((p): p is Approval | Question => p.id === sel && p.kind !== 'review') ?? null) : null;
   const openTurn = dev ? (turn: string) => go({ page: 'diag', tab: 'turns', turn }) : undefined;
   const schedule = tab === 'sched' && sel ? (scheds.find((s) => s.schedule_id === sel) ?? null) : null;
-  const waiting = view ? runGroups(view, desk.cards, now).some((g) => g.key === 'wait') : false;
+  const waiting = runList.some((g) => g.key === 'wait');
   // 立即运行 waits only on what blocks it now: a scope no longer in force or not read, not the last run's error.
   const scopeGone = !!schedule?.scope_id && !!opts.data?.scopes && !opts.data.scopes.some((x) => x.id === schedule.scope_id);
   const scopeUnread = !!schedule?.scope_id && opts.data?.scopes === null;
@@ -159,6 +160,15 @@ export function TasksPage() {
     close();
     next();
   }) : next());
+  // Leaving the selection drops the editor and any open note; `then` runs once it has been left.
+  const goTo = (next: Parameters<typeof put>[0], then?: () => void) =>
+    guard(() => {
+      setDraft(null);
+      setNote(false);
+      setReject(false);
+      put(next);
+      then?.();
+    });
   const openNew = (kind: CreateKind, title?: string) => {
     if (agentOn) guard(() => open(newDraft(kind, title)));
   };
@@ -201,8 +211,8 @@ export function TasksPage() {
 
   // F (补充说明 in the foot) opens the note of the task in the detail.
   const noteKey = !draft && !!task && !!view && canNote(task, view);
-  const latest = useRef({ draft, dirty, note, reject, ids, sel, tab, agentOn, submit, openNew, guard, noteKey });
-  latest.current = { draft, dirty, note, reject, ids, sel, tab, agentOn, submit, openNew, guard, noteKey };
+  const latest = useRef({ draft, dirty, note, reject, ids, sel, tab, agentOn, submit, openNew, goTo, noteKey });
+  latest.current = { draft, dirty, note, reject, ids, sel, tab, agentOn, submit, openNew, goTo, noteKey };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const l = latest.current;
@@ -229,34 +239,15 @@ export function TasksPage() {
         e.preventDefault();
         const i = l.sel ? l.ids.indexOf(l.sel) : -1;
         const next = l.ids[Math.max(0, Math.min(l.ids.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
-        if (next)
-          l.guard(() => {
-            setDraft(null);
-            setNote(false);
-            setReject(false);
-            put({ sel: next });
-            requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-row="${CSS.escape(next)}"]`)?.focus());
-          });
+        if (next) l.goTo({ sel: next }, () => requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-row="${CSS.escape(next)}"]`)?.focus()));
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  const pick = (id: string) =>
-    guard(() => {
-      setDraft(null);
-      setNote(false);
-      setReject(false);
-      put({ tab, sel: id });
-    });
-  const setTab = (t: string) =>
-    guard(() => {
-      setDraft(null);
-      setNote(false);
-      setReject(false);
-      put({ tab: t as TasksTab, sel: undefined });
-    });
+  const pick = (id: string) => goTo({ tab, sel: id });
+  const setTab = (t: string) => goTo({ tab: t as TasksTab, sel: undefined });
   const stopTasks = view && desk.stopIds ? view.tasks.filter((t) => desk.stopIds?.includes(t.id)) : [];
   const delSched = del ? scheds.find((s) => s.schedule_id === del) : undefined;
   const newKind: CreateKind = tab === 'sched' ? 'sched' : 'role';

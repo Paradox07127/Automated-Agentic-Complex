@@ -5,20 +5,33 @@ import type { Delivery } from '../../domain';
 import { appNow } from '../../bridge/clock';
 import { sendReceipt } from './deliveryCalls';
 
-/** Wall clock, re-read every 30 s; the fake bridge freezes it at the fixtures' NOW. */
+/** Wall clock, re-read every 30 s while the window shows; the fake bridge freezes it at the fixtures' NOW. */
 export function useClock(): number {
-  const real = typeof window !== 'undefined' && !!window.agenticComplex;
+  const real = !!window.agenticComplex;
   const [now, setNow] = useState(appNow);
   useEffect(() => {
     if (!real) return;
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(id);
+    let id: ReturnType<typeof setInterval> | null = null;
+    const sync = () => {
+      if (document.hidden) {
+        if (id !== null) clearInterval(id);
+        id = null;
+        return;
+      }
+      setNow(Date.now());
+      id ??= setInterval(() => setNow(Date.now()), 30_000);
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      if (id !== null) clearInterval(id);
+      document.removeEventListener('visibilitychange', sync);
+    };
   }, [real]);
   return now;
 }
 
-export type ReceiptKind = 'presented' | 'viewed';
+type ReceiptKind = 'presented' | 'viewed';
 
 /**
  * Sends each receipt once per delivery, one at a time per delivery: every receipt raises its revision, so the next one

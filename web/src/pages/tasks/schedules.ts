@@ -25,7 +25,7 @@ export function scheduleError(code: string | null): string | null {
   }
 }
 
-export function scheduleErrMsg(e: unknown): string {
+function scheduleErrMsg(e: unknown): string {
   if (e instanceof AgentdCallError) return scheduleError(e.code) ?? failureText(e).text;
   if (e instanceof Error && e.message) return e.message;
   return i18next.t('tasks:schedules.failedRetry');
@@ -146,10 +146,13 @@ export function useScheduleWrites(push: PushToast) {
         () => (id ? put<{ schedule: WireSchedule }>(`/schedules/${seg(id)}`, body) : create()),
         i18next.t(id ? 'tasks:schedules.updated' : 'tasks:schedules.created', { title: body.title }),
       );
-      return r ? (r.schedule?.schedule_id ?? id) : null;
+      return r ? r.schedule.schedule_id : null;
     },
   };
 }
+
+/** The coding tool a session-done trigger waits on, by name; any tool when none is picked. */
+export const toolLabel = (target: 'claude' | 'codex' | null) => (target === 'codex' ? 'Codex' : target === 'claude' ? 'Claude Code' : i18next.t('tasks:form.agentTool'));
 
 const WORKDAYS = '1,2,3,4,5';
 
@@ -188,9 +191,9 @@ export function spanText(ms: number): string {
   return m % 60 ? i18next.t('tasks:schedules.span.hoursMinutes', { hours: h, minutes: m % 60 }) : i18next.t('tasks:schedules.span.hours', { count: h });
 }
 
-/** Next run of a draft trigger from `now`; null when the time is not HH:MM or no day is picked. */
+/** Next run of a draft trigger from `now`; null when no day is picked. */
 export function nextRun(t: ScheduleTrigger, now: number): number | null {
-  if (t.kind === 'session_done' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t.at)) return null;
+  if (t.kind === 'session_done') return null;
   const [h = 0, m = 0] = t.at.split(':').map(Number);
   const days = t.kind === 'weekly' ? [t.weekday] : t.weekdays;
   for (let k = 0; k < 8; k += 1) {

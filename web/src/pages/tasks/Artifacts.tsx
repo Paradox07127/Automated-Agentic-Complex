@@ -12,8 +12,9 @@ import type { NativeOff } from './actions';
 import { versionWord } from './Papers';
 import styles from './Artifacts.module.css';
 
-export interface ArtifactsProps {
-  deliveries: Delivery[];
+interface ArtifactsProps {
+  /** The latest version. */
+  delivery: Delivery;
   canReveal: boolean;
   nativeOff: NativeOff;
   onOpen: (path: string) => void;
@@ -35,13 +36,11 @@ interface MenuAt {
   a: Artifact;
 }
 
-export function Artifacts({ deliveries, canReveal, nativeOff, onOpen, onReveal, onCopy, onRevert }: ArtifactsProps) {
+export function Artifacts({ delivery: d, canReveal, nativeOff, onOpen, onReveal, onCopy, onRevert }: ArtifactsProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const [hot, setHot] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const [revert, setRevert] = useState<Artifact | null>(null);
-  const d = [...deliveries].sort((a, b) => a.version - b.version).at(-1);
-  if (!d) return null;
   const where = t('shell:platform.mac.fileManager');
   const openOff = nativeOff.artifact;
   // The name beside the cells: the one pointed at, else the first not yet opened.

@@ -3,11 +3,11 @@ import { useTranslation } from 'react-i18next';
 import type { Approval, Question } from '../../domain';
 import { StatusTag } from '../../ui';
 import { Pin } from './Glyphs';
-import { askAnswer, AskPaper, isAsk, QuestionPaper, type Verdict } from './Papers';
+import { AskPaper, isAsk, QuestionPaper } from './Papers';
 import type { TaskDesk } from './useTaskDesk';
 import styles from './Detail.module.css';
 
-export interface ItemDetailProps {
+interface ItemDetailProps {
   item: Approval | Question;
   desk: TaskDesk;
   /** 时间线 ↗ of a card asked in a turn; only in 开发者模式. */
@@ -23,7 +23,6 @@ export function ItemDetail({ item, desk, onOpenTurn, onOpenTask }: ItemDetailPro
   const ext = session?.kind === 'ext';
   const own = session && !ext ? session.task_id : null;
   const where = session ? [t('detail.whereCode', { agent: session.agent }), session.cwd].filter(Boolean).join(' │ ') : item.source;
-  const decide = (v: Verdict, mode?: string, reason?: string) => (item.kind === 'approval' ? actions.approve([item.id], v, mode, reason) : actions.answer(item, askAnswer(item, v)));
   return (
     <>
       <div className={styles.head}>
@@ -43,7 +42,7 @@ export function ItemDetail({ item, desk, onOpenTurn, onOpenTask }: ItemDetailPro
           <AskPaper
             key={item.id}
             item={item}
-            onDecide={decide}
+            onDecide={(v, m, r) => actions.decideAsk(item, v, m, r)}
             onOpenSession={session && ext ? () => void actions.jumpTo(session) : own ? () => onOpenTask(own) : undefined}
             onOpenTimeline={onOpenTurn && item.kind === 'approval' && item.trace_id ? () => onOpenTurn(item.trace_id!) : undefined}
           />

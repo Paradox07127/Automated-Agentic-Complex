@@ -29,12 +29,9 @@ export function draftProblem(d: EditDraft, canPick: boolean): string | null {
   return null;
 }
 
-/** The refusal of a send whose plug-in agentd does not run. */
-export const offText = (kind: EditDraft['type']) => i18next.t('tasks:create.off', { feature: i18next.t(kind === 'code' ? 'plugins:coding_sessions' : 'plugins:personal_agent') });
-
 /** Toast text for a failed send; null when there is nothing to say. */
 export function dispatchFailText(e: unknown, kind: EditDraft['type']): string | null {
-  const reason = isPluginOff(e) ? offText(kind) : failMessage(e);
+  const reason = isPluginOff(e) ? i18next.t('tasks:create.off', { feature: i18next.t(kind === 'code' ? 'plugins:coding_sessions' : 'plugins:personal_agent') }) : failMessage(e);
   return reason === null ? null : i18next.t('tasks:page.dispatchFailed', { reason });
 }
 

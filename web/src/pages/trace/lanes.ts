@@ -33,7 +33,7 @@ const BODY = new Set(['motion.state', 'behavior.receipt']);
 export function laneOf(e: Pick<LaneEvent, 'kind' | 'attrs'>): LaneId | null {
   if (e.kind === 'signal.changed') {
     const s = e.attrs.source;
-    return (SOURCES as readonly unknown[]).includes(s) ? `in.${s as Source}` : null;
+    return typeof s === 'string' && isIn(SOURCES, s) ? `in.${s}` : null;
   }
   if (e.kind === 'stage.changed') return 'stage';
   if (DECIDE.has(e.kind)) return 'decide';
@@ -58,7 +58,7 @@ export const inWindow = (events: readonly LaneEvent[], t0: number, t1: number) =
     return t >= t0 && t <= t1;
   });
 
-export interface Walk {
+interface Walk {
   byId: ReadonlyMap<string, LaneEvent>;
   children: ReadonlyMap<string, LaneEvent[]>;
 }
