@@ -24,10 +24,11 @@ export function rangeOf(view: '7' | '30', date: string, today: string): { from: 
 
 export const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
-/** Each hour's mean over `days`; null when they hold nothing to compare with. */
+/** Each hour's mean over the recorded `days`; null when they hold nothing to compare with. */
 export function hourAvg(days: readonly BriefRangeDay[]): number[] | null {
-  if (!days.some((d) => d.total.active_min > 0)) return null;
-  return Array.from({ length: 24 }, (_, h) => sum(days.map((d) => d.active_min[h] ?? 0)) / days.length);
+  const kept = days.filter((d) => d.recorded);
+  if (!kept.some((d) => d.total.active_min > 0)) return null;
+  return Array.from({ length: 24 }, (_, h) => sum(kept.map((d) => d.active_min[h] ?? 0)) / kept.length);
 }
 
 /** Shade level 0–4 of `v` between the range's quietest day `lo` and busiest `hi` (both above 0): 0 for none, `lo` 1,
@@ -56,8 +57,8 @@ export function dur(min: number): string {
 
 /** Seconds as `6m 10s`, `24s` under a minute, `44m` from an hour up (as hm). */
 export function ms(sec: number): string {
-  if (sec >= 3600) return hm(sec / 60);
   const total = Math.round(sec);
+  if (total >= 3600) return hm(total / 60);
   const m = Math.floor(total / 60);
   return m ? i18next.t('overview:stats.ms', { m, s: String(total % 60).padStart(2, '0') }) : i18next.t('overview:stats.s', { s: total });
 }
