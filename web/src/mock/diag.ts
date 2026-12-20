@@ -331,16 +331,20 @@ const SUMMARY_RUNS: WireSummaryRun[] = [
 
 const ok = (body: unknown) => ({ status: 200, body });
 /** The voice demos: `voice-builtin` / `voice-builtin-base` speak through the built-in engine, ready or with its base model downloading;
- *  `voice-builtin-nomodel` has it picked but the current package carries no voice model; `voice-breeze` speaks through Breeze, `voice-breeze-none`, `-job` and
+ *  `voice-builtin-nomodel` has it picked but the current package carries no voice model; `voice-breeze`, `-mine`, `-en` and `-ja` speak through Breeze, `voice-breeze-none`, `-job` and
  *  `-failed` have it picked with no model yet (voiceModels.ts has the library); `voice-api`, `voice-openai` and
  *  `voice-sync` speak through that interface, `voice-breeze-api` through a Breeze 服务; `voice-api-empty` has the GPT-SoVITS 接口 with no voice named for the character. */
 const localVoice = (): WireDiagState | null => {
   const ready = WIRE_TTS.ready;
+  const breeze = { ...WIRE_TTS_LOCAL.ready, provider: 'local-breeze' as const, breeze_model: 'q8_0' };
   const tts = {
     'voice-builtin': WIRE_TTS_LOCAL.ready,
     'voice-builtin-base': WIRE_TTS_LOCAL.base_downloading,
     'voice-builtin-nomodel': { ...WIRE_TTS.off, reason: 'unsupported:no_model' },
-    'voice-breeze': { ...WIRE_TTS_LOCAL.ready, provider: 'local-breeze' as const, breeze_model: 'q8_0' },
+    'voice-breeze': breeze,
+    'voice-breeze-mine': breeze,
+    'voice-breeze-en': breeze,
+    'voice-breeze-ja': breeze,
     'voice-breeze-none': { ...WIRE_TTS.off, reason: 'breeze_model_absent' },
     'voice-breeze-job': { ...WIRE_TTS.off, reason: 'breeze_model_absent' },
     'voice-breeze-failed': { ...WIRE_TTS.off, reason: 'breeze_model_absent' },

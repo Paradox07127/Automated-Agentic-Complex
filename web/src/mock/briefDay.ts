@@ -186,12 +186,33 @@ function build(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
 }
 
 // Days back from today the app did not run in the demo: one this week, and the oldest of 30.
-const UNRECORDED = (back: number) => back === 2 || back >= 28;
+const UNRECORDED = (date: string) => {
+  const back = Math.round((new Date(`${dayOf(appNow())}T12:00:00`).getTime() - new Date(`${date}T12:00:00`).getTime()) / 86400_000);
+  return back === 2 || back >= 28;
+};
 
-/** One day of a range: the same seeded day /brief/day reads, by hour; all 0 on a day the app did not run. */
+/** The seeded day; on a day the app did not run, nothing counted, as agentd reads such a day back. */
+function day(date: string, on: Record<BriefSwitch, boolean>): BriefDay {
+  const d = build(date, on);
+  if (!UNRECORDED(date)) return d;
+  const none = <T extends object>(o: T) => Object.fromEntries(Object.keys(o).map((k) => [k, 0])) as T;
+  return {
+    ...d,
+    items: Object.fromEntries(Object.entries(d.items).map(([id, it]) => [id, { ...it, today: 0, hours: it.hours && z(24) }])) as BriefDay['items'],
+    focus: { ...d.focus, away_min: 0, longest: null, pauses: [], apps: [], sites: [], categories: [], quiet: [], away: [] },
+    her: {
+      ...d.her,
+      said: none(d.her.said), lines: [], touch: none(d.her.touch), why: [], motions: [], desk: [],
+      tools: { ...d.her.tools, by_name: [], files_changed: 0, run_minutes: 0, asked: 0 }, mood: [], on_desk_min: 0, places: [], clips: [],
+      states: d.her.states && none(d.her.states), state_hours: d.her.state_hours && (Object.fromEntries(STANCE_NAMES.map((st) => [st, z(24)])) as Record<Stance, number[]>), seats: [],
+    },
+    errors: [], masked: [], reminders: [], memories: [],
+  };
+}
+
+/** One day of a range: the same day /brief/day reads, by hour; all 0 on a day the app did not run. */
 function rangeDay(d: BriefDay): BriefRangeDay {
-  const back = Math.round((new Date(`${dayOf(appNow())}T12:00:00`).getTime() - new Date(`${d.date}T12:00:00`).getTime()) / 86400_000);
-  if (UNRECORDED(back)) return { date: d.date, recorded: false, active_min: z(24), said: z(24), tasks: z(24), total: { active_min: 0, said: 0, self: 0, replied: 0, done: 0, err: 0 } };
+  if (UNRECORDED(d.date)) return { date: d.date, recorded: false, active_min: z(24), said: z(24), tasks: z(24), total: { active_min: 0, said: 0, self: 0, replied: 0, done: 0, err: 0 } };
   const at = (id: BriefItemId) => d.items[id].hours ?? z(24);
   const said = at('say').map((v, h) => v + (at('turn')[h] ?? 0));
   return {
@@ -206,7 +227,7 @@ function rangeDay(d: BriefDay): BriefRangeDay {
 
 function range(from: string, to: string, on: Record<BriefSwitch, boolean>): BriefRange {
   const days: BriefDay[] = [];
-  for (let t = new Date(`${from}T12:00:00`).getTime(); dayOf(t) <= to; t += 86400_000) days.push(build(dayOf(t), on));
+  for (let t = new Date(`${from}T12:00:00`).getTime(); dayOf(t) <= to; t += 86400_000) days.push(day(dayOf(t), on));
   const appsFrom = dayOf(new Date(`${to}T12:00:00`).getTime() - 6 * 86400_000);
   const recent = days.filter((d) => d.date >= appsFrom);
   const apps = new Map<string, number>();
@@ -321,7 +342,7 @@ export const routes: MockRoute[] = [
     handler: ({ query }) => {
       const date = query.get('date') ?? '';
       if (!DATE.test(date)) return { status: 400, body: { error: 'invalid_date' } };
-      return { status: 200, body: build(date, switches(query)) };
+      return { status: 200, body: day(date, switches(query)) };
     },
   },
   {

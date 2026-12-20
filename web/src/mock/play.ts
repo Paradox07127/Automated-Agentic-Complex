@@ -1,6 +1,6 @@
 // GET /play/blackjack and POST /play/blackjack/start|act|leave as agentd answers them (play/blackjack.py, play/table.py),
-// without the table's clock: a choice here never times out. A settled round's summary counts down and the next GET after it
-// opens the next round (the shop is a demo's) or, after the last round, ends the summary.
+// without the table's clock: a choice here never times out. A settled round's summary counts down, then opens the next round
+// (the shop is a demo's) or, after the last round, ends the summary, and tells onTableChange.
 // `demo=none|turn|wait|bust|full|round|over|fan` (bust / full: the user over 21 / at 21; fan: six cards in the user's hand) in
 // the page address answers GET with that state; any step then plays on from it.
 // `demo=settle|settlebust|shop|shopfull|shopwait|pack|change|suit|peek|rewind|relic` adds the shop layer as the contract shapes it
@@ -58,6 +58,8 @@ class Game {
   phase: WireGame['phase'] = 'play';
   /** When the settled round's summary went up; null while none is. */
   settledAt: number | null = null;
+  /** Ends the summary when its time is up, as the table's clock does. */
+  summary: ReturnType<typeof setTimeout> | undefined;
   roundWinner: Who | null = null;
   winner: Who | null = null;
   events: WireEvent[] = [{ type: 'game_start', dealer: 'character' }];
@@ -154,6 +156,11 @@ class Game {
     this.roundWinner = first.length === 1 ? first[0]! : null;
     this.phase = 'round_over';
     this.settledAt = performance.now();
+    this.summary = setTimeout(() => {
+      this.endSummary();
+      const game = this.snapshot();
+      changed.forEach((cb) => cb(game));
+    }, (SETTLE_IN_S + SETTLE_COUNT_S) * 1000);
     this.events.push({ type: 'round_end', winner: this.roundWinner, hp_loss: lost });
     const left = SEATS.filter((w) => this.sides[w].hp > 0);
     if (left.length <= 1) {
@@ -170,6 +177,7 @@ class Game {
 
   /** The summary has had its time: the next round, or the game's result. */
   endSummary() {
+    clearTimeout(this.summary);
     this.settledAt = null;
     this.events = [];
     if (this.phase === 'round_over') this.startRound();
@@ -205,6 +213,8 @@ class Game {
 /** A game set to a demo state: hands, hp and phase as given, settled when the phase says so. */
 function staged(o: { round: number; user: WireCard[]; character: WireCard[]; hp: [number, number]; stood?: Who[]; settle?: boolean; drawn?: Who[] }): Game {
   const g = new Game();
+  const held = [...o.user, ...o.character];
+  for (const who of SEATS) g.sides[who].deck = g.sides[who].deck.filter((c) => !held.some((h) => h.rank === c.rank && h.suit === c.suit));
   g.round = o.round;
   g.turn = o.user.length;
   g.sides.user = { ...g.sides.user, hand: o.user, hp: o.hp[0], stood: o.stood?.includes('user') ?? false };
@@ -228,7 +238,7 @@ function layer(g: Game, user: Partial<WireSide> = {}, character: Partial<WireSid
 /** The shop of round `round` with `slots` and maybe a pending choice. */
 function shop(round: number, slots: WireSlot[], o: Partial<WireGame> = {}, user: Partial<WireSide> = {}, character: Partial<WireSide> = {}): Game {
   const g = layer(staged({ round, user: [], character: [], hp: [7, 9] }), user, character);
-  g.patch = { phase: 'shop', legal_actions: [], to_move: null, choice_left_s: null, shop_s: 90, shop_left_s: 59, turn_limit: 15, shop: { slots, refresh_cost: 1, pending: null }, pending: null, ...o };
+  g.patch = { phase: 'shop', legal_actions: [], to_move: null, choice_left_s: null, shop_s: 90, shop_left_s: 59, turn_limit: 15, shop: { slots: slots.map((s) => ({ ...s })), refresh_cost: 1, pending: null }, pending: null, ...o };
   return g;
 }
 const SHELF = [slot('relic', 'R85', 3, 6), slot('relic', 'R41', 3, 6), slot('relic', 'R96', 3, 6, { locked: true }), slot('pack', 'FaceCardPack', 1), slot('change', 'FreeCardChange', 2)];
@@ -242,14 +252,14 @@ const DEMOS: Record<string, () => Game | null> = {
   full: () => staged({ round: 2, user: [card(10, 'hearts'), card(5, 'spades'), card(6, 'diamonds')], character: [card(13, 'clubs'), card(3, 'diamonds')], hp: [8, 10], stood: ['user'], drawn: ['user'] }),
   fan: () => staged({ round: 3, user: [card(1, 'clubs'), card(2, 'hearts'), card(3, 'spades'), card(2, 'diamonds'), card(4, 'clubs'), card(5, 'hearts')], character: [card(10, 'spades'), card(7, 'hearts')], hp: [6, 5], drawn: ['user'] }),
   settle: () => {
-    const g = layer(staged({ round: 2, user: [card(1, 'spades'), card(12, 'hearts'), card(10, 'clubs')], character: [card(8, 'diamonds'), card(6, 'clubs'), card(11, 'spades')], hp: [8, 10], drawn: ['user', 'character'], settle: true }), { gold: 6 }, { gold: 5 });
-    g.events.push({ type: 'gold', side: 'user', delta: 6, reason: 'settle' }, { type: 'gold', side: 'character', delta: 5, reason: 'settle' });
+    const g = layer(staged({ round: 2, user: [card(1, 'spades'), card(12, 'hearts'), card(10, 'clubs')], character: [card(8, 'diamonds'), card(6, 'clubs'), card(11, 'spades')], hp: [8, 10], drawn: ['user', 'character'], settle: true }), { gold: 6 }, { gold: 3 });
+    g.events.push({ type: 'gold', side: 'user', delta: 6, reason: 'settle' }, { type: 'gold', side: 'character', delta: 3, reason: 'settle' });
     g.patch = { shop_s: 90 };
     return g;
   },
   settlebust: () => {
     const g = layer(staged({ round: 3, user: [card(9, 'spades'), card(8, 'hearts'), card(7, 'clubs')], character: [card(10, 'diamonds'), card(6, 'clubs'), card(1, 'spades')], hp: [7, 9], drawn: ['user'], settle: true }), { gold: 6, extra_points: 0 }, { gold: 10, extra_points: 2 });
-    g.events.push({ type: 'gold', side: 'character', delta: 5, reason: 'settle' });
+    g.events.push({ type: 'gold', side: 'user', delta: 3, reason: 'settle' }, { type: 'gold', side: 'character', delta: 6, reason: 'settle' });
     g.patch = { shop_s: 90 };
     return g;
   },
@@ -280,19 +290,32 @@ const DEMOS: Record<string, () => Game | null> = {
 
 let table: Game | null | undefined;
 let shown: string | null | undefined;
+const changed = new Set<(game: WireGame) => void>();
+
+/** Calls `cb` with the table each time it moves on by itself, as agentd's `blackjack` feed event; returns the unsubscribe. */
+export function onTableChange(cb: (game: WireGame) => void): () => void {
+  changed.add(cb);
+  return () => void changed.delete(cb);
+}
+
+/** Puts `g` on the table; the table it replaces stops its clock. */
+function seat(g: Game | null) {
+  if (table) clearTimeout(table.summary);
+  table = g;
+}
 
 /** The table of the page address's demo: set afresh when the demo changes. */
 function current(): Game | null {
   const demo = hashParam('demo');
   if (table === undefined || demo !== shown) {
     shown = demo;
-    table = demo && demo in DEMOS ? DEMOS[demo]!() : new Game();
+    seat(demo && demo in DEMOS ? DEMOS[demo]!() : new Game());
   }
   if (table?.settleLeft() === 0) table.endSummary();
-  return table;
+  return table ?? null;
 }
 
-const body = () => ({ game: current()?.snapshot() ?? null });
+const body = () => ({ game: structuredClone(current()?.snapshot() ?? null) });
 
 export const routes: MockRoute[] = [
   { method: 'GET', path: '/play/blackjack', handler: () => ({ status: 200, body: body() }) },
@@ -301,7 +324,7 @@ export const routes: MockRoute[] = [
     path: '/play/blackjack/start',
     handler: () => {
       current();
-      table = new Game();
+      seat(new Game());
       return { status: 200, body: body() };
     },
   },
@@ -310,7 +333,7 @@ export const routes: MockRoute[] = [
     path: '/play/blackjack/leave',
     handler: () => {
       current();
-      table = null;
+      seat(null);
       return { status: 200, body: body() };
     },
   },

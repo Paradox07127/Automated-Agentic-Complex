@@ -34,6 +34,8 @@ import { CHARACTER_LAYERS, CHARACTER_LOOKS, CHARACTERS, GENDERS, NO_VOICE, NOW, 
 import { boardRoutes as boardBriefRoutes } from '../../mock/briefDay';
 import { boardModRoutes } from '../../mock/modSettings';
 import { CAPABILITIES } from '../../mock/diag';
+import { onTableChange } from '../../mock/play';
+import { TABLE_EVENT } from '../../surfaces/desktop/cards/api';
 import { lookDemoItems } from '../../mock/look';
 import { demoNative, demoPlugins } from '../../mock/settings';
 import { pluginsBody, userPluginStore } from '../../mock/plugins';
@@ -266,13 +268,24 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     voice_slow: hashQuery().get('voice') === 'slow' } }) };
   // Only remember presence in the browser demo. Never retain a typed credential.
   let liveKey = false;
+  let liveOn = false;
   const liveRoutes: MockRoute[] = [
     { method: 'GET', path: '/live/key', handler: () => ({ status: 200, body: { has_key: liveKey } }) },
     { method: 'POST', path: '/live/key', handler: ({ body }) => {
       liveKey = typeof (body as { api_key?: string })?.api_key === 'string';
       return { status: 200, body: { has_key: liveKey } };
     } },
-    { method: 'GET', path: '/live/state', handler: () => ({ status: 200, body: { on: false, receiving: false, ended: null } }) },
+    { method: 'GET', path: '/live/state', handler: () => ({ status: 200, body: { on: liveOn, receiving: false, ended: null } }) },
+    { method: 'POST', path: '/live/test', handler: () => ({ status: 200, body: { ok: liveKey } }) },
+    { method: 'POST', path: '/live/start', handler: () => {
+      liveOn = true;
+      return { status: 200, body: { on: liveOn, receiving: false, ended: null } };
+    } },
+    { method: 'POST', path: '/live/stop', handler: () => {
+      const stopped = liveOn;
+      liveOn = false;
+      return { status: 200, body: { stopped } };
+    } },
   ];
   // `userPlugins=0` in the page address: none of the user's own installed yet.
   const users = userPluginStore(hashQuery().get('userPlugins') === '0' ? [] : undefined);
@@ -376,12 +389,16 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     feed: {
       subscribe: (onEvent) => {
         listeners.add(onEvent);
+        const offTable = onTableChange((game) => onEvent({ event: TABLE_EVENT, id: null, data: JSON.stringify({ cause: 'timeout', game }) }));
         // `demo=chip-track`: the plan of her run (PRESENCE_ROLE), four steps of five along.
         if (hashQuery().get('demo') === 'chip-track') {
           const steps = ['读取本周提交', '按仓库分组', '汇总改动', '生成提交统计表', '写成周报'].map((text, i) => ({ text, status: i < 3 ? 'completed' : i === 3 ? 'in_progress' : 'pending' }));
           setTimeout(() => onEvent({ event: 'plan', id: null, data: JSON.stringify({ run_id: PRESENCE_ROLE.run_id, revision: 1, title: '整理本周提交周报', steps }) }), 0);
         }
-        return () => void listeners.delete(onEvent);
+        return () => {
+          listeners.delete(onEvent);
+          offTable();
+        };
       },
     },
     diag: {
@@ -592,7 +609,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     files: {
       // A Breeze reference clip picks `clip=` of the page URL (mock/breezeVoice.ts refuses by its name), else take.wav.
       pickFile: async (o) => (o.purpose === 'voice_reference' ? { handle: 'demo-clip', displayName: hashQuery().get('clip') ?? 'take.wav' }
-        : o.purpose === 'plugin_package' ? { handle: 'demo-plugin', displayName: 'polite-rewrite.acplugin' } : null),
+        : o.purpose === 'plugin_package' ? { handle: 'demo-plugin', displayName: 'polite-rewrite.acplugin' }
+        : o.purpose === 'voice_model' ? { handle: 'demo-model', displayName: 'breeze-Q4_K_M.gguf' } : null),
       pickFolder: async () => null,
       saveAgentdExport: async () => false,
     },
@@ -637,6 +655,13 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       decide: done,
       collapse: done,
     },
-    desktop: desktop.desktop,
+    desktop: {
+      ...desktop.desktop,
+      // The host starts the live screen, as native's 'collaborate', on the saved scope.
+      action: async (name, arg) => {
+        if (name === 'collaborate') await request('POST', '/live/start', { scope: 'display', ...(arg ? JSON.parse(arg) : {}) });
+        return desktop.desktop.action(name, arg);
+      },
+    },
   }, opts.surface);
 }
