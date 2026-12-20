@@ -12,7 +12,7 @@ import re
 
 from observation.attention import WEB_PULSE
 from character.behavior import category
-from observation.blacklist import HIDDEN
+from observation.blacklist import HIDDEN, host_matches
 from observation.user_now import ABSENT
 from infra.paths import COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID
 
@@ -219,7 +219,7 @@ def interpreted(understanding, get, now):
 
 
 def _host_in(host, hosts):
-    return bool(host) and any(host == h or host.endswith("." + h) for h in hosts)
+    return bool(host) and host_matches(host, hosts)
 
 
 def _project(cwd):

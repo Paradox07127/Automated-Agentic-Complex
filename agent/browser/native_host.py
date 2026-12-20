@@ -34,8 +34,19 @@ class Blacklist:
     def __init__(self, path):
         self.path = path
         self.data = None
+        self._stamp = None
 
     def _load(self):
+        """Read the file again only when it changed."""
+        try:
+            info = self.path.stat()
+            # Size and inode too: a write within one Windows clock tick keeps the mtime.
+            stamp = (info.st_ino, info.st_size, info.st_mtime_ns)
+        except OSError:
+            stamp = None
+        if stamp is not None and stamp == self._stamp:
+            return
+        self._stamp = stamp
         self.mode, self.domains, self.allow_domains = "allow", [], []
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))

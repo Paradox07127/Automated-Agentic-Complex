@@ -140,5 +140,5 @@ listen("visibilitychange", () => { enabled = false; textEnabled = false; send({ 
 // A back-forward cache restore runs no script again: background still holds the document shown before it.
 listen("pageshow", (e) => { if (e.persisted) send({ type: "hello" }); }, window);
 // Coalesce mutations, scrolling and media events; background verifies window focus and policy before reading.
-timer = setInterval(() => { if (alive() && document.visibilityState === "visible") send({ type: "sample" }); }, 5000);
+timer = setInterval(() => { if (alive() && enabled && document.visibilityState === "visible") send({ type: "sample" }); }, 5000);
 send({ type: "hello" });

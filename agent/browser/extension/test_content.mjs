@@ -108,10 +108,19 @@ test("reload's synchronous context error is caught and the old script releases i
 });
 
 test("asynchronous context invalidation also shuts down without an unhandled rejection", async () => {
-  const h = harness(); h.fail("async"); h.tick();
+  const h = harness(); h.snapshot(); h.fail("async"); h.tick();
   await new Promise(setImmediate);
   assert.equal(h.stoppedTimers(), 1);
   assert.equal(h.disconnectedObservers(), 1);
+});
+
+test("the timer asks for a sample only while sharing is on", () => {
+  const h = harness();
+  h.tick();
+  assert.deepEqual(h.sent.map(m => m.type), ["hello"]);
+  h.snapshot(); h.tick();
+  h.snapshot(false); h.tick();
+  assert.deepEqual(h.sent.map(m => m.type), ["hello", "sample"]);
 });
 
 test("a result title leaves out text inside hidden and editable elements", () => {

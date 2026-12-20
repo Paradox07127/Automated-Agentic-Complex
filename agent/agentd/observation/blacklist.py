@@ -208,15 +208,20 @@ def entry_hides(field, value, window):
         return isinstance(app, str) and bool(app) and app.casefold() == value.casefold()
     if field == "domains":
         name, domain = normal_host(window.get("url_host") or ""), value.casefold()
-        return bool(name) and (name == domain or name.endswith("." + domain))
+        return bool(name) and host_matches(name, (domain,))
     return re.search(value, window.get("title") or "") is not None
+
+
+def host_matches(name, domains):
+    """Whether host name is one of domains or a subdomain of one."""
+    return any(name == d or name.endswith("." + d) for d in domains)
 
 
 def _hides_host(rules, name):
     name = normal_host(name)
-    if rules.get("all") or any(name == d or name.endswith("." + d) for d in rules["domains"]):
+    if rules.get("all") or host_matches(name, rules["domains"]):
         return True
-    return rules["mode"] == "allow" and not any(name == d or name.endswith("." + d) for d in rules["allow_domains"])
+    return rules["mode"] == "allow" and not host_matches(name, rules["allow_domains"])
 
 
 def bare_host(value):

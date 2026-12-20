@@ -1,4 +1,4 @@
-import { backoffMinutes, blocked, clearedMessage, heartbeat, hostOf, textMessage, track } from "./lib.js";
+import { HEARTBEAT_MINUTES, HIDDEN, PAGE_AFTER_MS, TEXT_MAX, backoffMinutes, blocked, clearedMessage, heartbeat, hostOf, textMessage, track } from "./lib.js";
 
 const HOST = "local.agenticcomplex.agentd";
 let port = null, attempt = 0, sequence = 0, docs = {}, browserSession = null;
@@ -69,7 +69,7 @@ async function sample() {
   if (!allowed || activeKey !== key) { activeKey = allowed ? key : null; focusedSince = Date.now(); }
   // A nonfocused heartbeat closes the previous foreground interval immediately.
   const hb = heartbeat(tab, focused, policy, Date.now(), ids(state));
-  if (hidden(tab)) { hb.url_host = "<hidden>"; hb.title = null; hb.audible = false; }
+  if (hidden(tab)) { hb.url_host = HIDDEN; hb.title = null; hb.audible = false; }
   lastHeartbeat = hb;
   if (policy.enabled) send(hb);
   // Announce a newly eligible foreground document as soon as it is known. Repeated samples
@@ -78,7 +78,7 @@ async function sample() {
   if (!live) announced = null;
   else announce(live, true);
   const prior = pages.get(tab.id);
-  const collectText = allowed && policy.text_enabled && Date.now() - focusedSince >= 5000;
+  const collectText = allowed && policy.text_enabled && Date.now() - focusedSince >= PAGE_AFTER_MS;
   const force = !prior || prior.key !== key || Date.now() - prior.at >= 300000;
   const result = await chrome.tabs.sendMessage(tab.id, { type: "snapshot", enabled: allowed,
     text_enabled: collectText, force_text: force }, state.document_id ? { documentId: state.document_id } : {}).catch(() => null);
@@ -98,7 +98,7 @@ async function sample() {
     // Revision heartbeat must precede its text; empty revisions invalidate previous text too.
     send(heartbeat(tab, true, policy, captured, ids(state)));
     send({ type: "page", ts: captured / 1000, url_host: hostOf(tab.url), title: tab.title || null,
-      text: result.text.slice(0, 2000), tab_id: tab.id, ...ids(state) });
+      text: result.text.slice(0, TEXT_MAX), tab_id: tab.id, ...ids(state) });
     if (pages.size >= 100) pages.clear();
     pages.set(tab.id, { key: nextKey, text: result.text, at: Date.now() });
   }
@@ -169,7 +169,7 @@ async function navigate(message) {
     if (actual.origin === target.origin && actual.pathname === target.pathname && target.searchParams.has("q") &&
         actual.searchParams.getAll("q").length === 1 && actual.searchParams.get("q") === target.searchParams.get("q")) {
       // Results are page text: read them only once this document has been in front for 5 s.
-      const dwell = focusedSince + 5000 - Date.now();
+      const dwell = focusedSince + PAGE_AFTER_MS - Date.now();
       if (dwell > 0) await new Promise(resolve => setTimeout(resolve, dwell));
       const result = await chrome.tabs.sendMessage(tab.tab_id, { type: "results", url, text_enabled: policy.text_enabled },
         { documentId: tab.document_id });
@@ -254,5 +254,5 @@ chrome.runtime.onMessage.addListener((message, sender) => {
 });
 chrome.runtime.onStartup.addListener(connect);
 chrome.runtime.onInstalled.addListener(connect);
-chrome.alarms.create("beat", { periodInMinutes: 1 });
+chrome.alarms.create("beat", { periodInMinutes: HEARTBEAT_MINUTES });
 connect();
