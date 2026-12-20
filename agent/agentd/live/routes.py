@@ -1,8 +1,8 @@
 """Explicit desktop collaboration. Ordinary chat and ambient observations never enter this router."""
 import base64
-import binascii
 import math
 
+from infra import plugins
 from infra.secrets import ModelError
 from live.commands import input_text
 from live.tables import valid_lines
@@ -17,8 +17,6 @@ BOUNDS = ("x", "y", "width", "height")
 
 def _key(server, method, body):
     credential = server.live_key
-    if credential is None:
-        return 503, {"error": "secret_store_unavailable"}
     if method == "GET":
         return 200, {"has_key": bool(credential.read())}
     if isinstance(body, dict) and set(body) == {"api_key"} and isinstance(body["api_key"], str):
@@ -37,10 +35,7 @@ def _key(server, method, body):
 
 def route(h, method, path):
     live = h.server.live
-    if path not in ("/live/key", "/live/test", "/live/start", "/live/stop", "/live/frame", "/live/state", "/live/input", "/live/invalidate"):
-        return False
-    if not live.enabled():
-        live.stop("plugin_off")
+    if not plugins.on(PLUGIN):
         h.json(409, {"error": "plugin_off", "plugin": PLUGIN})
     elif path in ("/live/key", "/live/test", "/live/start"):
         try:
@@ -256,7 +251,7 @@ def _frame(body):
                 return None
             regions = entry["base_seq"], flags
         jpeg = base64.b64decode(body["jpeg_base64"], validate=True)
-    except (binascii.Error, ValueError):
+    except ValueError:
         return None
     if image_size(jpeg) != ("image/jpeg", body["width"], body["height"]):
         return None

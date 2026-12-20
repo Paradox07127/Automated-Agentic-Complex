@@ -45,7 +45,6 @@ from live.router import Router
 from live.session import LiveSessions
 from traces.motion_lane import MotionLane
 from traces.stage_times import StageTimes
-from infra import plugins
 from infra.localtime import wall
 from voice.voice_provider import NoVoice
 
@@ -379,7 +378,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.motion = None  # Performer, once main() builds it; None drops a line's motion markers
         self.mocap = None  # MocapService while the motion capture plug-in is on
         self.card_table = Table()  # the game of twenty-one the /play routes serve while card_game is on
-        self.live = LiveSessions(self.guide, self.feed.publish, trace=self._trace, enabled=lambda: plugins.on("screen_live"),
+        self.live = LiveSessions(self.guide, self.feed.publish, trace=self._trace,
                                  paused=self.screen_paused, user_turn=self.user_now.user_turn,
                                  secure_input=lambda: (self.attention is not None and self.attention.secure_input())
                                  or (self.capture is not None and self.capture.readable(None) == "secure_input"),

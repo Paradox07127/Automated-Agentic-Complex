@@ -1,5 +1,4 @@
 """The session's write record across regenerated replies: no write with an unknown or confirmed result goes out twice."""
-import json
 from pathlib import Path
 import sys
 import threading
@@ -25,7 +24,7 @@ def press(title="Next", occurrence=1, element="button-9"):
 
 
 def state(record, key):
-    return next(e.state for task in record.tasks() for e in record.steps(task) if e.key == key)
+    return next(e.state for e in record.entries() if e.key == key)
 
 
 class RegeneratedReplies(unittest.TestCase):
@@ -36,11 +35,11 @@ class RegeneratedReplies(unittest.TestCase):
                 key = record.plan("task", fill())
                 record.begin(key)
                 if first == "accepted":
-                    record.accept(key, {"action_id": "a1"})
+                    record.settle(key, "accept", evidence={"action_id": "a1"})
                 elif first == "unknown":
-                    record.lose(key)
+                    record.settle(key, "lose")
                 elif first == "verified":
-                    record.verify(key, {"readback": True})
+                    record.settle(key, "verify", evidence={"readback": True})
                 # A new reply resolves the same field again, with a fresh element snapshot.
                 again = record.plan("task", fill())
                 self.assertEqual(record.begin(again), first)
@@ -54,10 +53,9 @@ class UnknownWrites(unittest.TestCase):
         lost = record.plan("task", fill())
         later_planned = record.plan("other task", press(title="Cancel", element="button-2"))
         record.begin(lost)
-        record.lose(lost)
-        self.assertTrue(record.blocked("task", press(title="Submit", element="button-5")))
-        self.assertTrue(record.blocked("other task", fill(text="another value")))
-        self.assertFalse(record.blocked("other task", press(title="Save", element="button-6")))
+        record.settle(lost, "lose")
+        self.assertEqual(record.begin(record.plan("other task", fill(text="another value"))), "blocked")
+        self.assertIsNone(record.begin(record.plan("other task", press(title="Save", element="button-6"))))
         self.assertIsNone(record.begin(later_planned))
         dependent = record.plan("task", press(title="Submit", element="button-5"))
         self.assertEqual(record.begin(dependent), "blocked")
@@ -67,19 +65,28 @@ class UnknownWrites(unittest.TestCase):
         record = ExecutionRecord()
         lost = record.plan("task", fill())
         record.begin(lost)
-        record.lose(lost)
-        record.resolve_unknown(lost, True, {"readback": "field shows value"})
-        self.assertFalse(record.blocked("task", press(title="Submit", element="button-5")))
+        record.settle(lost, "lose")
+        record.settle(lost, "resolve_done", evidence={"readback": "field shows value"})
+        self.assertIsNone(record.begin(record.plan("task", press(title="Submit", element="button-5"))))
         self.assertEqual(record.begin(record.plan("task", fill())), "verified")
+
+    def test_a_new_request_takes_every_unknown_write_as_not_done(self):
+        record = ExecutionRecord()
+        lost = record.plan("task", fill())
+        record.begin(lost)
+        record.settle(lost, "lose")
+        record.resolve_unknowns({"by": "user_request"})
+        self.assertEqual(state(record, lost), "refused")
+        self.assertIsNone(record.begin(record.plan("task", press(title="Submit", element="button-5"))))
 
     def test_a_late_receipt_can_only_confirm_its_own_open_step(self):
         record = ExecutionRecord()
         lost = record.plan("task", fill())
         record.begin(lost)
-        record.lose(lost)
+        record.settle(lost, "lose")
         planned = record.plan("task", press())
         refused = record.plan("task", press(title="Back", element="button-3"))
-        record.fail_before_dispatch(refused, "focus")
+        record.settle(refused, "fail_before_dispatch", "focus")
         self.assertFalse(record.settle_late(999, {"action_id": "late"}))
         self.assertFalse(record.settle_late(planned, {"action_id": "late"}))
         self.assertFalse(record.settle_late(refused, {"action_id": "late"}))
@@ -90,20 +97,12 @@ class UnknownWrites(unittest.TestCase):
         self.assertEqual(record.steps("task")[0].evidence, ({"action_id": "late"},))
 
 
-class ModelView(unittest.TestCase):
-    def test_the_view_holds_kinds_and_states_and_none_of_the_private_fields(self):
+class PrivateFields(unittest.TestCase):
+    def test_the_step_keeps_its_authorization_and_target_with_agentd(self):
         record = ExecutionRecord()
         key = record.plan("task", fill())
         record.begin(key)
-        record.accept(key, {"action_id": "native-55", "value": SECRET})
-        record.begin(record.plan("task", press()))
-        view = record.view("task", None)
-        self.assertEqual(view, [{"kind": "set_value", "state": "accepted"}, {"kind": "press", "state": "dispatching"}])
-        text = json.dumps(view)
-        for private in (SECRET, "Payroll", "consent-77", "native-55", "field-3", "button-9", "Next", "412", "AXTextField"):
-            self.assertNotIn(private, text)
-        self.assertEqual(record.view("task", {"press"}), [{"kind": "press", "state": "dispatching"}])
-        # The private data stays with agentd.
+        record.settle(key, "accept", evidence={"action_id": "native-55", "value": SECRET})
         kept = record.steps("task")[0]
         self.assertEqual(kept.step.authorization, {"grant": "consent-77"})
         self.assertEqual(kept.step.target["title"], "Payroll note")
@@ -140,7 +139,7 @@ class Occurrence(unittest.TestCase):
                 key = record.plan("t", step)
                 record.begin(key)
                 self.assertEqual(record.occurrence("t", step), 1)  # still out: the same step, so begin refuses it
-                record.verify(key, {})
+                record.settle(key, "verify", evidence={})
                 self.assertEqual(record.occurrence("t", step), again)
                 self.assertEqual(record.occurrence("other", step), 1)
 

@@ -1,26 +1,22 @@
 """Read-only information requests. A model may choose a source, never a URL, program path or new query."""
 import datetime
 import json
-import logging
 import queue
 import re
 import secrets
 import time
-from urllib.parse import urlsplit
 
 from brain.egress import redact
 from infra import plugins
-from infra.secrets import ModelError
 from live.commands import Command
 from live.desktop import Refused
 from live.guidance import localized
 from live.intent import no_view, search_for
 from live.language import outside
 from live.provider import Say
-from live.sites import clean_title
+from live.sites import result_row, search_backend
 from tool_gateway.web import WebError, search
 
-LOG = logging.getLogger(__name__)
 _FRESH = re.compile(
     r"天气|气温|会下雨|降雨|空气质量|最新消息|最新新闻|实时(?:汇率|价格|路况)|今天.{0,8}(?:汇率|油价|股价)|"
     r"\b(?:weather|forecast for (?:today|tomorrow)|temperature (?:in|outside)|will it rain|latest news|"
@@ -41,17 +37,6 @@ def eligible(text):
 
 def requested(text):
     return bool(eligible(text) and _FRESH.search(text))
-
-
-def _backend(turn):
-    c = turn.owner._controller()
-    if c and c.settings.snapshot().get("web_access") in ("search", "search_and_fetch"):
-        try:
-            return c.web_search.backend()
-        except (ModelError, ValueError, OSError) as error:
-            LOG.warning("configured web search cannot be used: %s", type(error).__name__)
-            raise Refused("search_unavailable") from None
-    return None
 
 
 def _sources(turn, backend):
@@ -107,18 +92,10 @@ def _search(turn, backend):
         return []
     rows = []
     for row in results:
-        try:
-            url = urlsplit(row["url"])
-            host = url.hostname
-        except ValueError:
-            continue
-        title = clean_title(row["title"])
-        if not host or url.scheme != "https" or not title or not row["snippet"].strip():
-            continue
-        if turn.owner.blacklist and turn.owner.blacklist.hides({"url_host": host, "title": title}):
-            continue
-        rows.append(dict(host=host, title=title, excerpt=redact(row["snippet"])[0]))
-    return rows if turn.current() and _backend(turn) == backend else []
+        found = result_row(row, turn.owner.blacklist)
+        if found and row["snippet"].strip():
+            rows.append(dict(host=found[0].hostname, title=found[1], excerpt=redact(row["snippet"])[0]))
+    return rows if turn.current() and search_backend(turn.owner._controller()) == backend else []
 
 
 def _open(turn, tool, name):
@@ -249,7 +226,7 @@ def checked_answer(answer, evidence):
 def run(turn):
     tried = []
     for attempt in range(2):
-        backend = _backend(turn)
+        backend = search_backend(turn.owner._controller())
         available = [key for key in _sources(turn, backend) if key not in tried]
         if not available:
             break

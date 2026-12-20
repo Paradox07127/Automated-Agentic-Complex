@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parents[1]), str(HERE)]
 
 import local_router  # noqa: E402
-from live import router  # noqa: E402
+from live import realtime, router  # noqa: E402
 
 UTTERANCES = HERE / "utterances.jsonl"
 ACTING = ("act", "handoff")
@@ -31,20 +31,59 @@ def load(path=UTTERANCES):
         return [json.loads(line) for line in lines if line.strip()]
 
 
+class _Recorded:
+    """The router's connection, telling seen(event) each event it sends or receives."""
+
+    def __init__(self, ws, seen):
+        self._ws, self._seen = ws, seen
+
+    def send(self, data):
+        self._seen(json.loads(data))
+        self._ws.send(data)
+
+    def recv(self, timeout=None):
+        data = self._ws.recv(timeout=timeout)
+        self._seen(json.loads(data))
+        return data
+
+    def close(self):
+        self._ws.close()
+
+
 class RealtimeText:
     """The product's Router with the eval's record: `raw` keeps what the model sent for each call and `seconds` how long
     each took."""
 
     def __init__(self, key, model, connect=None):
-        self.router = router.Router(key, model, **({"connect": connect} if connect else {}))
+        opened = connect or realtime._connect
+        self._call = None
+        self.router = router.Router(key, model, connect=lambda key, model: _Recorded(opened(key, model), self._seen))
         self.raw, self.seconds = [], []
+
+    def _seen(self, event):
+        kind = event["type"]
+        if kind == "response.create":
+            self._call = {"arguments": [], "text": ""}
+        elif self._call is None:
+            return
+        elif kind == "error":
+            self._call["error"] = (event.get("error") or {}).get("code") or "realtime_error"
+        elif kind == "response.output_text.delta":
+            self._call["text"] += event.get("delta") or ""
+        elif kind == "response.done":
+            response = event.get("response") or {}
+            self._call["arguments"] = [item.get("arguments") or "" for item in response.get("output") or []
+                                       if item.get("type") == "function_call" and item.get("name") == "route"]
+            if response.get("status") != "completed":
+                self._call["error"] = ((response.get("status_details") or {}).get("error") or {}).get("code") or "failed"
 
     def __call__(self, text, state="idle"):
         timeout = router.BUDGET if self.raw else OPENING
         for attempt in range(3):
             started = time.monotonic()
+            self._call = None
             answer = self.router.route(text, state, timeout)
-            last = self.router.last or {"arguments": [], "text": ""}
+            last = self._call or {"arguments": [], "text": "", "error": "no_connection"}
             if last.get("error") != "rate_limit_exceeded":
                 self.seconds.append(time.monotonic() - started)
                 self.raw.append(last)

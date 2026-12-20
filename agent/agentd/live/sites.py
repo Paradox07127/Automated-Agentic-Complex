@@ -1,5 +1,6 @@
 """Only public destinations from a search result can become a reviewable homepage suggestion."""
 import json
+import logging
 import re
 import secrets
 import threading
@@ -11,6 +12,9 @@ from live.desktop import Refused
 from live.intent import proposed_homepage
 from tool_gateway.web import WebError, search
 
+LOG = logging.getLogger(__name__)
+SEARCHING = ("search", "search_and_fetch")  # the web_access settings that allow a web search
+
 
 def clean_title(value):
     if not isinstance(value, str):
@@ -21,36 +25,58 @@ def clean_title(value):
     return title[:start] if start >= 0 and "]" not in title[start:] else title
 
 
+def result_row(row, blacklist):
+    """(the parts of its URL, its clean title) for a search result row on https with a title the blacklist does not hide;
+    None otherwise."""
+    try:
+        parts = urlsplit(row["url"])
+        host = parts.hostname
+    except ValueError:
+        return None
+    title = clean_title(row.get("title"))
+    if parts.scheme != "https" or not host or not title or blacklist and blacklist.hides({"url_host": host, "title": title}):
+        return None
+    return parts, title
+
+
 def candidates(rows, blacklist):
     result = {}
     for row in rows[:8]:
         if not isinstance(row, dict) or not isinstance(row.get("url"), str):
             continue
-        try:
-            parts = urlsplit(row["url"])
-            host = parts.hostname
-        except ValueError:
+        found = result_row(row, blacklist)
+        if not found:
             continue
-        if parts.scheme != "https" or not host or host != parts.netloc.lower() or not proposed_homepage(host):
-            continue
-        title = clean_title(row.get("title"))
-        if not title or blacklist and (blacklist.hides({"url_host": host, "title": title}) or
-                                       blacklist.hides({"url_host": host, "title": row["title"]})):
+        parts, title = found
+        host = parts.hostname
+        if host != parts.netloc.lower() or not proposed_homepage(host) or \
+                blacklist and blacklist.hides({"url_host": host, "title": row["title"]}):
             continue
         result.setdefault(host, title)
     return result
 
 
+def search_backend(controller):
+    """The configured web search backend; None without a controller, with search off or with none configured."""
+    if controller is None or controller.settings.snapshot().get("web_access") not in SEARCHING:
+        return None
+    try:
+        return controller.web_search.backend()
+    except (ModelError, ValueError, OSError) as error:
+        LOG.warning("configured web search cannot be used: %s", type(error).__name__)
+        raise Refused("search_unavailable") from None
+
+
 def lookup(controller, query, blacklist):
     """Do not silently switch search providers on errors, or fetch an unapproved page."""
-    if controller is None or not hasattr(controller, "settings"):
+    if controller is None:
         return None
-    if controller.settings.snapshot().get("web_access") not in ("search", "search_and_fetch"):
+    if controller.settings.snapshot().get("web_access") not in SEARCHING:
         raise Refused("search_disabled")
+    backend = search_backend(controller)
+    if backend is None:
+        return None
     try:
-        backend = controller.web_search.backend()
-        if backend is None:
-            return None
         return candidates(search(backend, query, count=6), blacklist)
     except (WebError, OSError, ValueError, ModelError):
         raise Refused("search_unavailable") from None

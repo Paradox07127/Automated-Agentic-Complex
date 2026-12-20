@@ -26,6 +26,7 @@ MOVES = {
 _SENT = (DISPATCHING, ACCEPTED, UNKNOWN, VERIFIED)
 # A native press and a pixel click on the same named control are one write.
 _KINDS = {"press": "click"}
+_REASONS = {"lose": "lost", "cancel": "cancelled", "resolve_done": "resolved", "resolve_absent": "resolved"}
 
 
 class IllegalTransition(Exception):
@@ -99,13 +100,17 @@ class _Entry:
 
 @dataclass(frozen=True)
 class Entry:
-    """A read-only copy of one step for agentd's own use. Never send it to the model; use view()."""
+    """A read-only copy of one step for agentd's own use. Never send it to the model."""
     key: int
     task: object
     step: Step
     state: str
     reason: str
     evidence: tuple
+
+
+def _copy(entry):
+    return Entry(entry.key, entry.task, entry.step, entry.state, entry.reason, tuple(entry.evidence))
 
 
 class ExecutionRecord:
@@ -134,7 +139,7 @@ class ExecutionRecord:
     def begin(self, key):
         """Return None when the step may be dispatched now, else why not. A refused step is final."""
         with self._lock:
-            entry = self._get(key)
+            entry = self._entries[key]
             if entry.state != PLANNED:
                 raise IllegalTransition(f"begin from {entry.state}")
             same = next((e for e in self._entries.values() if e is not entry and
@@ -146,21 +151,10 @@ class ExecutionRecord:
             self._move(entry, "begin")
             return None
 
-    def accept(self, key, evidence):
-        self._event(key, "accept", evidence=evidence)
-
-    def verify(self, key, evidence):
-        self._event(key, "verify", evidence=evidence)
-
-    def fail_before_dispatch(self, key, reason):
-        """Only for a refusal that proves no native call began."""
-        self._event(key, "fail_before_dispatch", reason)
-
-    def lose(self, key):
-        self._event(key, "lose", "lost")
-
-    def cancel(self, key):
-        self._event(key, "cancel", "cancelled")
+    def settle(self, key, event, reason=None, evidence=None):
+        """Move one step by event; fail_before_dispatch only for a refusal that proves no native call began."""
+        with self._lock:
+            self._move(self._entries[key], event, reason or _REASONS.get(event), evidence)
 
     def settle_late(self, key, evidence):
         """A late native receipt may confirm its own step. It never creates, dispatches or reopens one."""
@@ -171,44 +165,25 @@ class ExecutionRecord:
             self._move(entry, "settle_late", "late", evidence)
             return True
 
-    def resolve_unknown(self, key, outcome, evidence=None):
-        """The user or an independent read-back says whether the write took effect (True) or not (False)."""
-        self._event(key, "resolve_done" if outcome else "resolve_absent", "resolved", evidence)
-
-    def blocked(self, task, step):
-        """True while an unknown write exists on the same control, or earlier in the same task."""
+    def resolve_unknowns(self, evidence):
+        """The user asks anew after seeing the outcome: no write of unknown result took effect."""
         with self._lock:
-            return self._blocked(task, step, None)
+            for entry in self._entries.values():
+                if entry.state == UNKNOWN:
+                    self._move(entry, "resolve_absent", "resolved", evidence)
 
-    def tasks(self):
+    def entries(self):
         with self._lock:
-            return tuple(dict.fromkeys(e.task for e in self._entries.values()))
+            return tuple(_copy(e) for e in self._entries.values())
 
     def steps(self, task):
         with self._lock:
-            return tuple(Entry(e.key, e.task, e.step, e.state, e.reason, tuple(e.evidence))
-                         for e in self._entries.values() if e.task == task)
-
-    def view(self, task, kinds=None):
-        """What the model may see: the kind and state of each step, in plan order."""
-        with self._lock:
-            return [{"kind": e.step.kind, "state": e.state} for e in self._entries.values()
-                    if e.task == task and (kinds is None or e.step.kind in kinds)]
+            return tuple(_copy(e) for e in self._entries.values() if e.task == task)
 
     def _blocked(self, task, step, key):
-        # A step not yet planned comes after every recorded one.
-        return any(e.state == UNKNOWN and (e.step.place == step.place or e.task == task and (key is None or e.key < key))
+        """True while an unknown write exists on the same control, or earlier in the same task."""
+        return any(e.state == UNKNOWN and (e.step.place == step.place or e.task == task and e.key < key)
                    for e in self._entries.values() if e.key != key)
-
-    def _get(self, key):
-        try:
-            return self._entries[key]
-        except KeyError:
-            raise IllegalTransition(f"no step {key}") from None
-
-    def _event(self, key, event, reason=None, evidence=None):
-        with self._lock:
-            self._move(self._get(key), event, reason, evidence)
 
     def _move(self, entry, event, reason=None, evidence=None):
         target = MOVES[event].get(entry.state)

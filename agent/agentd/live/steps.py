@@ -154,6 +154,12 @@ def page_changed(before, after):
     return bool(old and new and old != new)
 
 
+def _repeatable(action, verified, prior):
+    """Never repeat an opaque pixel action, an irreversible action, or an uncertain dispatch."""
+    return bool(verified and not (action.review or action.toggle or action.switch is not None)
+                and action.params["action"] == "press" and prior and prior.get("verified"))
+
+
 class ClickSteps:
     """No model-supplied counter. Only a new command for an explicit, verified step may repeat a press."""
 
@@ -183,9 +189,7 @@ class ClickSteps:
         if label not in self.previous or self.requested.count(label) > 1:
             return False
         old, verified, advanced, before = self.previous[label]
-        # Never repeat an opaque pixel action, an irreversible action, or an uncertain dispatch.
-        if (not verified or action.review or action.toggle or action.switch is not None or action.already
-                or action.params["action"] != "press" or not prior or not prior.get("verified")):
+        if action.already or not _repeatable(action, verified, prior):
             return False
         if label in NAVIGATION:
             return advanced
@@ -208,9 +212,7 @@ class ClickSteps:
         if label in self.previous:
             old, verified, advanced, _ = self.previous[label]
             if not again:
-                # Never repeat an opaque pixel action, an irreversible action, or an uncertain dispatch.
-                if (not verified or label != expected or action.review or action.toggle or action.switch is not None
-                        or action.params["action"] != "press" or not prior or not prior.get("verified")):
+                if label != expected or not _repeatable(action, verified, prior):
                     raise Refused("duplicate")
                 if label in NAVIGATION:
                     if not advanced:
@@ -243,6 +245,3 @@ class ClickSteps:
         self.previous[label] = (action, verified, advanced, before)
         if self.completed < len(self.requested) and self.requested[self.completed] == label:
             self.completed += 1
-
-    def navigation(self, action):
-        return canonical(action.title) in NAVIGATION

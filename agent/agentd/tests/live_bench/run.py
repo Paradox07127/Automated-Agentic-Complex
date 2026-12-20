@@ -96,7 +96,7 @@ def bench(name, runs=50):
             grant = dict(session_id=data["session_id"], mode="act", phase="confirm", token=live._live.notice["token"])
             threading.Thread(target=live.input, args=(grant, None), daemon=True).start()
 
-    live = LiveSessions(Guide(publish), publish, lambda: True, lambda: False, lambda: provider.REALTIME,
+    live = LiveSessions(Guide(publish), publish, lambda: False, lambda: provider.REALTIME,
                         lambda: "en", lambda: None, api_key=lambda: "offline_bench", character=lambda: "Bench",
                         trace=trace)
     with FakeRealtime(scenario["replies"]) as server, patch.object(realtime, "URL", server.url), \
@@ -128,12 +128,12 @@ def bench(name, runs=50):
                     record["error"] = "timeout"
                     live.input({"phase": "interrupt", "mode": scenario["mode"],
                                 "session_id": live.state()["session_id"]}, None)
-                measured = live.measurements()
-                for sample in measured.get("samples", []):
+                current = live._live
+                for sample in current.timings.samples() if current else []:
                     if id(sample) not in seen:
                         seen[id(sample)] = sample
                         record["samples"].append((sample["name"], sample["ms"]))
-                record["verified"] = sum(r.get("verified") is True for r in measured.get("receipts", []))
+                record["verified"] = sum(r.get("verified") is True for r in (current.receipts if current else []))
                 record["presses"], record["page"] = desk["presses"], desk["page"]
                 if len(ends) > before:
                     end_status, summary = ends[before]

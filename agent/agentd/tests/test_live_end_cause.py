@@ -3,7 +3,6 @@ the shell maps it. The line carries counts only, never what the user asked."""
 from pathlib import Path
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -12,7 +11,7 @@ import support  # noqa: E402
 
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
-from live import provider, routes  # noqa: E402
+from live import provider  # noqa: E402
 from live.credential import LiveCredential  # noqa: E402
 from test_live_session import ScriptedSession  # noqa: E402
 
@@ -70,17 +69,6 @@ class DaemonEndCauseTest(unittest.TestCase):
 
     def test_a_new_key_ends_the_session_as_key_changed(self):
         self.assertCause(lambda: self.request("POST", "/live/key", {"api_key": "fixture-only-key"}), "key_changed")
-
-    def test_turning_the_plug_in_off_is_plugin_off(self):
-        # The handler's own plug-in gate answers first over HTTP, so the route is called directly.
-        answered = []
-        handler = SimpleNamespace(server=self.server, json=lambda *reply: answered.append(reply))
-
-        def ending():
-            with patch.dict("infra.plugins.resolved", {"screen_live": False}):
-                routes.route(handler, "GET", "/live/state")
-        self.assertCause(ending, "plugin_off")
-        self.assertEqual(answered, [(409, {"error": "plugin_off", "plugin": "screen_live"})])
 
     def test_a_pause_is_paused_and_a_meeting_is_meeting(self):
         self.assertCause(lambda: self.server.set_paused_until(self.server.clock() + 600), "paused")

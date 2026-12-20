@@ -23,7 +23,7 @@ class LiveWireTest(unittest.TestCase):
         self.inbox = queue.Queue()
         self.events = []
         self.socket = None
-        self.live = LiveSessions(Guide(self.emit), self.emit, lambda: True, lambda: False,
+        self.live = LiveSessions(Guide(self.emit), self.emit, lambda: False,
                                  lambda: provider.REALTIME, lambda: "zh-Hans", lambda: None,
                                  api_key=lambda: "offline_test", character=lambda: "Aster",
                                  appearance=lambda: self.appearance)
@@ -284,8 +284,8 @@ class LiveWireTest(unittest.TestCase):
         self.request("text", text="再看这里")
         self.assertIn("再看这里", self.response(1, "valid"))
         # Starting the next reply is independent of receiving the cancelled reply's bill.
-        self.assertTrue(support.wait_for(lambda: self.live.measurements()["usage"]["responses"] == 1))
-        self.assertEqual(self.live.measurements()["usage"]["output_tokens"], 4)
+        self.assertTrue(support.wait_for(lambda: self.live.state()["usage"]["responses"] == 1))
+        self.assertEqual(self.live.state()["usage"]["output_tokens"], 4)
         self.assertFalse(any(d.get("text_delta") in ("obsolete", "invalid") for _, d in self.events))
 
     def test_a_locally_refused_write_cuts_the_generation_without_another_upload(self):

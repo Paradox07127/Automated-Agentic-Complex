@@ -131,7 +131,7 @@ class DesktopStream(unittest.TestCase):
                      patch.dict(provider.PROVIDERS, {"local": self.open})):
             mock.start()
             self.addCleanup(mock.stop)
-        self.live = LiveSessions(self.guide, self.publish, lambda: True, lambda: False, lambda: "local",
+        self.live = LiveSessions(self.guide, self.publish, lambda: False, lambda: "local",
                                  lambda: "zh-Hans", lambda: None, controller=lambda: self.controller,
                                  appearance=lambda: self.appearance)
         self.appearance = "game"

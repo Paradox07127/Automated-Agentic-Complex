@@ -43,6 +43,14 @@ def send(ws, kind, **payload):
     ws.send(json.dumps({"type": kind, **payload}, ensure_ascii=False, separators=(",", ":")))
 
 
+def receive(ws, deadline):
+    """The next event; TimeoutError once deadline passed."""
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise TimeoutError
+    return json.loads(ws.recv(timeout=left))
+
+
 def expect(ws, kind, deadline):
     """Read until an event of kind; ProviderError on an error event or at deadline."""
     while time.monotonic() < deadline:

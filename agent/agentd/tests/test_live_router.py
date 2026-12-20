@@ -137,7 +137,7 @@ class RouterTest(unittest.TestCase):
             answers = []
             worker = threading.Thread(target=lambda: answers.append(made.route("继续", "idle", timeout=1)))
             worker.start()
-            self.assertTrue(support.wait_for(lambda: made.last is not None))
+            self.assertTrue(support.wait_for(made._calls.locked))
             go.set()
             worker.join(3)
         self.assertEqual(answers, [None])

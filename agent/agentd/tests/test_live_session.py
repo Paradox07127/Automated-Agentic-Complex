@@ -164,7 +164,7 @@ class LiveSessionTest(unittest.TestCase):
                 arm(self.live, event, data)
 
         self.live = LiveSessions(self.guide, publish,
-                                 enabled=lambda: True, paused=lambda: self.paused, provider=lambda: "scripted",
+                                 paused=lambda: self.paused, provider=lambda: "scripted",
                                  language=lambda: "zh-Hans", voice=lambda: self.relay, clock=lambda: self.now)
         self.assertEqual(self.live.start()[0], 200)
         self.addCleanup(self.live.stop)
@@ -381,7 +381,7 @@ class LiveSessionTest(unittest.TestCase):
         next_page = ("client", 5, "next", 1, "other.example.org")
         self.live.browser_step(next_page, None, None, title="Next", loaded=True)
         self.assertTrue(support.wait_for(lambda: any(data.get("code") == "browser_verified" for _, data in self.events)))
-        self.assertTrue(self.live.measurements()["receipts"][-1]["verified"])
+        self.assertTrue(self.live._live.receipts[-1]["verified"])
         self.live.stop()
         self.assertFalse(self.live.browser_step(page, None, False))
 
@@ -399,7 +399,7 @@ class LiveSessionTest(unittest.TestCase):
         self.live.browser_step(new, ticket, False)
         self.live.browser_step(page, ticket, True)
         self.assertTrue(support.wait_for(lambda: any(d.get("code") == "browser_failed" for _, d in self.events)))
-        self.assertEqual([(r["sent"], r["verified"]) for r in self.live.measurements()["receipts"]], [(False, False)])
+        self.assertEqual([(r["sent"], r["verified"]) for r in self.live._live.receipts], [(False, False)])
         self.assertNotIn("ticket", self.live.browser_step(page, None, False))
 
     @patch.dict(plugins.resolved, computer_use=True)
@@ -582,11 +582,6 @@ class LiveSessionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             bl = Blacklist(Path(tmp) / "blacklist.json")
             self.live.blacklist = bl
-            # Blacklisted window metadata is refused without reaching the VLM session.
-            status, body = self.live.frame(1, "anBlZw==", 640, 400, 7, BOUNDS, 1765800001.0, 0.5,
-                                           window={"app": "1Password", "bundle_id": "com.1password.1password"})
-            self.assertEqual((status, body), (200, {"taken": False, "reason": "blacklisted"}))
-            self.assertEqual(self.session.frames, [])
             # Window-level blocker callback (e.g. from attention/capture) refuses the frame.
             self.live._window_blocked = lambda wid: "blacklisted" if wid == 99 else None
             status, body = self.live.frame(2, "anBlZw==", 640, 400, 99, BOUNDS, 1765800002.0, 0.5)

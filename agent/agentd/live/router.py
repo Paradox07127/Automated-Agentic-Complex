@@ -6,6 +6,7 @@ import threading
 import time
 
 from live import provider, realtime
+from live.realtime import receive, send
 
 ROUTES = ("ask", "guide", "act", "handoff", "stop")
 WHEN = ("now", "after")
@@ -76,20 +77,9 @@ def message(text, state):
     return f"State: {state}\nUser: {text}"
 
 
-def _receive(ws, deadline):
-    left = deadline - time.monotonic()
-    if left <= 0:
-        raise TimeoutError
-    return json.loads(ws.recv(timeout=left))
-
-
-class _Failed(Exception):
-    pass
-
-
 class Router:
     """One text-only connection to the Mini model, opened in the background. Each route() is one out-of-band response
-    with no conversation history. `last` keeps what the model sent for the last call; usage() its token counts."""
+    with no conversation history; usage() counts its tokens."""
 
     def __init__(self, key, model=provider.MINI, connect=realtime._connect):
         self._key, self._model, self._connect = key, model, connect
@@ -99,7 +89,6 @@ class Router:
         self._opening = self._closed = False
         self._usage = dict.fromkeys(("router_requests", "router_responses", "router_input_tokens",
                                      "router_output_tokens", "router_cached_tokens"), 0)
-        self.last = None
         self._open()
 
     def _open(self):
@@ -133,7 +122,6 @@ class Router:
         if not self._calls.acquire(timeout=timeout):
             return None
         try:
-            self.last = {"arguments": [], "text": "", "error": "no_connection"}
             self._open()
             with self._state:
                 self._state.wait_for(lambda: self._ws is not None or not self._opening or self._closed,
@@ -143,9 +131,7 @@ class Router:
                 return None
             try:
                 return self._ask(ws, text, state, deadline)
-            except Exception as error:
-                if self.last is None:
-                    self.last = {"arguments": [], "text": "", "error": "timeout" if isinstance(error, TimeoutError) else "lost"}
+            except Exception:
                 # The connection may still carry this response: the next call opens a new one.
                 with self._state:
                     if self._ws is ws:
@@ -156,20 +142,15 @@ class Router:
             self._calls.release()
 
     def _ask(self, ws, text, state, deadline):
-        self.last = None
-        realtime.send(ws, "response.create", response={"conversation": "none", "output_modalities": ["text"], "input": [
+        send(ws, "response.create", response={"conversation": "none", "output_modalities": ["text"], "input": [
             {"type": "message", "role": "user", "content": [{"type": "input_text", "text": message(text, state)}]}]})
         self._count(router_requests=1)
-        said = ""
         while True:
-            event = _receive(ws, deadline)
+            event = receive(ws, deadline)
             kind = event["type"]
             if kind == "error":
-                self.last = {"arguments": [], "text": said, "error": (event.get("error") or {}).get("code") or "realtime_error"}
-                raise _Failed
-            if kind == "response.output_text.delta":
-                said += event.get("delta") or ""
-            elif kind == "response.done":
+                raise provider.ProviderError("realtime_error")
+            if kind == "response.done":
                 response = event.get("response") or {}
                 usage = response.get("usage") or {}
                 self._count(router_responses=1, router_input_tokens=usage.get("input_tokens") or 0,
@@ -177,9 +158,7 @@ class Router:
                             router_cached_tokens=(usage.get("input_token_details") or {}).get("cached_tokens") or 0)
                 calls = [item.get("arguments") or "" for item in response.get("output") or []
                          if item.get("type") == "function_call" and item.get("name") == "route"]
-                self.last = {"arguments": calls, "text": said}
                 if response.get("status") != "completed":
-                    self.last["error"] = ((response.get("status_details") or {}).get("error") or {}).get("code") or "failed"
                     return None
                 return parse(calls[0]) if len(calls) == 1 else None
 

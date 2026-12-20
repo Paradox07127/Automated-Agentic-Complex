@@ -82,9 +82,8 @@ def _match(head, row):
 
 
 def grid(lines, frame, *, anchors=None):
-    """Select one contiguous region by alignment and density. Reject competing or broken rows."""
-    if not valid_lines(lines):
-        return None
+    """Select one contiguous region by alignment and density. Reject competing or broken rows. lines: as valid_lines
+    accepts them."""
     words = list(_words(lines, frame))
     if not 6 <= len(words) <= 1200:
         return None
@@ -361,6 +360,8 @@ def resolve(data, args, goal):
     if len(by_name) != len(data[0]):
         return None
     op, *fields = args
+    if op not in ("select", "sum", "average", "max", "min"):
+        return None
     columns = [by_name.get(x.casefold()) for x in fields]
     if None in columns or len(set(columns)) != len(columns):
         return None
@@ -388,8 +389,7 @@ def resolve(data, args, goal):
     if op == "select" and len(columns) > 1:
         offsets = {}
         for column in columns:
-            pattern = r"(?<![A-Za-z0-9_])" + re.escape(column) + r"(?![A-Za-z0-9_])"
-            hits = list(re.finditer(pattern, goal, re.I))
+            hits = list(re.finditer(_name(column), goal, re.I))
             if len(hits) == 1:
                 offsets[column] = hits[0].start()
         if len(offsets) == len(columns) and len(set(offsets.values())) == len(columns):
@@ -398,14 +398,11 @@ def resolve(data, args, goal):
 
 
 def compute(data, args, language):
-    """One declarative, side-effect-free read. Only use operands found in the selected grid."""
-    if not isinstance(args, (tuple, list)) or not 2 <= len(args) <= 17 or not all(isinstance(x, str) for x in args):
-        return None
+    """One declarative, side-effect-free read. Only use operands found in the selected grid. args: as resolve() or
+    literal_aggregate() returns them."""
     operation, *columns = args
-    if operation not in ("select", "sum", "average", "max", "min") or len(set(columns)) != len(columns):
-        return None
     headers, *body = data
-    if not body or not set(columns).issubset(headers):
+    if not body:
         return None
     rows = [dict(zip(headers, row, strict=True)) for row in body]
     comma = {"en": ", ", "ja": "、"}.get(language, "，")
