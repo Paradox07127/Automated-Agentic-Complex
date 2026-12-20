@@ -83,7 +83,7 @@ class PiConnectionCase(unittest.TestCase):
         c.session_factory_override = c.credential_override = None
         c._auto_chosen = False
         c._pi_facts, c._pi_prices = None, {}
-        c.discovery = SimpleNamespace(scan=lambda refresh=False: {"runtimes": self.rows, "scanned_at": 0})
+        c.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": self.rows, "scanned_at": 0})
 
     def tearDown(self):
         # A runner still open holds files in the directory, and Windows refuses to delete them.

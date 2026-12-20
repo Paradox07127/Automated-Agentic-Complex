@@ -42,7 +42,7 @@ class IntegrationFixture(test_server.FeedServerCase):
         s.mouth = Mouth(**dev_character())
         self.script = chat; self.sessions = []; self.definitions = []
         self.controller = s.character_agent = CharacterAgentController(s, self.root, session_factory=self.factory)
-        self.controller.discovery = SimpleNamespace(scan=lambda refresh=False: {'runtimes': [], 'scanned_at': 0})
+        self.controller.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
         self.controller.configure({'backend': 'pi', 'runtime_source': 'bundled'})
         self.inputs = self.root / 'inputs'; self.inputs.mkdir(); (self.inputs / 'info.md').write_text('A quiet place.', encoding='utf-8')
 
@@ -686,7 +686,7 @@ class ScopedCancelTests(unittest.TestCase):
         self.addCleanup(self.fixture.doCleanups)
         self.addCleanup(self.fixture.tearDown)
         self.server, self.c = self.fixture.server, self.fixture.c
-        self.c.discovery = SimpleNamespace(scan=lambda refresh=False: {'runtimes': [], 'scanned_at': 0})
+        self.c.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
         self.a = self.server.history.conversations.active
         self.b = self.server.history.conversations.create()['id']
         self.release = threading.Event(); self.sessions = {}
@@ -1114,7 +1114,7 @@ class RuntimeAutoSelectTests(test_server.FeedServerCase):
         s.mouth = Mouth(**dev_character())
         self.rows = []
         self.controller = s.character_agent = CharacterAgentController(s, self.root)
-        self.controller.discovery = SimpleNamespace(scan=lambda refresh=False: {'runtimes': self.rows, 'scanned_at': 0})
+        self.controller.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': self.rows, 'scanned_at': 0})
         # Bundled pi is absent unless a test installs it: the checkout's own .local runtime must not decide.
         self.pi_node, self.pi_runtime = self.root / 'node', self.root / 'pi-runtime'
         pi = patch('character_agent.harness.pi_config.resolve_pi_runtime', return_value=(str(self.pi_node), str(self.pi_runtime)))

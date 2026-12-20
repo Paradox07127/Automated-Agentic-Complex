@@ -48,7 +48,8 @@ class RuntimeRouteTests(unittest.TestCase):
         self.addCleanup(self.controller.workspace.close)
         self.addCleanup(self.server.server_close)
         self.rows = [self.found('codex', True)]
-        self.controller.discovery = SimpleNamespace(scan=lambda refresh=False: {'runtimes': self.rows, 'scanned_at': 0})
+        self.controller.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': self.rows, 'scanned_at': 0},
+            inspect_runtime=lambda path, backend, refresh=False, *, wait=True: next((r for r in self.rows if r['path'] == path), None))
         # Without a bundled pi, the unsaved default auto-selects the logged-in local Codex these tests drive.
         missing = str(self.root / 'no-pi')
         pi = patch('character_agent.harness.pi_config.resolve_pi_runtime', return_value=(missing, missing))
@@ -181,7 +182,7 @@ class SemanticRouteTests(unittest.TestCase):
         self.c.settings.save({'backend': 'codex', 'runtime_source': 'local', 'routes': {'judge': route('claude')}})
         self.c.session_factory_override = None
         rows = [RuntimeRouteTests.found('codex', True)]
-        self.c.discovery = SimpleNamespace(scan=lambda refresh=False: {'runtimes': rows, 'scanned_at': 0})
+        self.c.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': rows, 'scanned_at': 0})
         configs, factory = self.recorded()
         with factory:
             with self.assertRaisesRegex(ValueError, '^runtime_missing$'):
@@ -203,7 +204,7 @@ class SemanticRouteTests(unittest.TestCase):
                 'routes': {}}
         self.c.settings.save(main)
         self.c.session_factory_override = None
-        self.c.discovery = SimpleNamespace(scan=lambda refresh=False: {'runtimes': [], 'scanned_at': 0})
+        self.c.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
         configs, factory = self.recorded()
         with patch('character_agent.harness.acp_agents.find_local', return_value=agents), factory:
             self.assertIsNone(self.c.public()['routes']['memory']['error'])
@@ -228,7 +229,7 @@ class SemanticRouteTests(unittest.TestCase):
         self.assertEqual(factory.call_count, 0)
         # No spent background attempt and no failed run in 记忆整理 for a kernel that was never asked.
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM semantic_attempts').fetchone()[0], 0)
-        self.assertEqual(self.c.list_memory_runs(50), [])
+        self.assertEqual(self.c.memory_journal.list(50), [])
 
 
 class RuntimeDiscoveryTests(unittest.TestCase):

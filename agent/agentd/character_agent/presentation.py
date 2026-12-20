@@ -1,5 +1,4 @@
 """Feed a verified SDK reply through existing playback/history delivery, without another model."""
-import contextlib
 import threading
 from types import SimpleNamespace
 from character_agent.harness.transport import HarnessError
@@ -7,7 +6,7 @@ from character_agent.harness.transport import HarnessError
 
 class PreparedReply:
     history_text = None  # what the mouth's history keeps of the turn's text, when not the text stream gets
-    history_lock = None  # optional lock guarding mouth.history mutations
+    history_lock = None  # the lock guarding mouth.history mutations; the turn sets it before stream()
     turn = None  # the turn stream() put in the mouth's history, once it did
 
     def __init__(self, mouth, text, model, usage=None, facts=None, error=None, *, failure=None, final_item_id=None,
@@ -39,7 +38,7 @@ class PreparedReply:
             if self.remember:
                 self.turn = [{"role": "user", "content": text if self.history_text is None else self.history_text},
                              {"role": "assistant", "content": self.text}]
-                with self.history_lock or contextlib.nullcontext():
+                with self.history_lock:
                     self.history.append(self.turn)
                     del self.history[:-self.max_turns]
 
@@ -158,6 +157,6 @@ class StreamedReply(PreparedReply):
             if self.remember:
                 self.turn = [{"role": "user", "content": text if self.history_text is None else self.history_text},
                              {"role": "assistant", "content": "".join(said)}]
-                with self.history_lock or contextlib.nullcontext():
+                with self.history_lock:
                     self.history.append(self.turn)
                     del self.history[:-self.max_turns]

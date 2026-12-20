@@ -1,4 +1,5 @@
 """UI-authenticated backend contract for the future observation frontend."""
+from character_agent.routes import service_or_refusal
 from route_registry import BRIEF_PATH
 
 
@@ -8,10 +9,8 @@ def route(handler, method, path):
     def reply(code, body):
         handler.json(code,body)
         return True
-    if server.resetting or server.closing: return reply(503,{'error':'unavailable'})
-    server.sync_privacy()
-    service = getattr(server.character_agent,'observation_briefs',None)
-    if service is None: return reply(503,{'error':'observation_briefs_unavailable'})
+    refused, service = service_or_refusal(server,getattr(server.character_agent,'observation_briefs',None),'observation_briefs_unavailable')
+    if refused: return reply(*refused)
     try:
         if method=='GET':
             if path=='/observation/briefs': return reply(200,{'settings':service.settings(),'reports':service.list(),'attempts':service.attempts()})

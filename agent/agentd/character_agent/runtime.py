@@ -1,6 +1,5 @@
 """Backend-neutral personal agent lifecycle. The adapter, not this module, runs the LLM loop."""
 from dataclasses import dataclass, field
-import hashlib
 import json
 import logging
 from pathlib import Path
@@ -11,17 +10,14 @@ import uuid
 from brain.egress import EgressPolicy
 from brain.voice_check import for_replay, out_of_voice
 from character_agent.services.store import TERMINAL
-from character_agent.services.workspace import WorkspaceError
+from character_agent.services.workspace import WorkspaceError, _validate_arguments
 from brain.language import localized
+from infra.canonical_json import digest
 
 # The note added to a reply whose check failed, by reply language code; None takes the Chinese one.
 CHECK_NOTES = {'zh-Hans': {'failed': '（产物检查没通过，这项任务不算完成，检查结果在任务卡里。）'},
                'en': {'failed': '(The output check did not pass, so this task is not complete; the results are on the task card.)'},
                'ja': {'failed': '（成果物のチェックが通らなかったので、このタスクは完了扱いになりません。結果はタスクカードにあります。）'}}
-
-
-def _hash(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
 
 
 @dataclass
@@ -401,9 +397,9 @@ class PersonalAgentRuntime:
                 *(web_session.tool_definitions() if web_session is not None else [])])
             segments["tools_offer_ms"] = round((time.monotonic()-at)*1000)
             definitions = offer.definitions
-            projection = _hash(history)
-            session_key = _hash([character_id, system_prompt, self.backend, self.model, self.effort, scope_id, resume_run_id, definitions,
-                                 harness_tools])
+            projection = digest(history)
+            session_key = digest([character_id, system_prompt, self.backend, self.model, self.effort, scope_id, resume_run_id, definitions,
+                                  harness_tools])
             previous_valid = self._previous_knowledge is None or self._previous_knowledge.valid(self._previous_dependencies, strict=False)
             session_reused = self._session is not None and self._session_key == session_key and previous_valid and \
                 (self._last_projection is None or self._last_projection == projection)
@@ -459,15 +455,13 @@ class PersonalAgentRuntime:
                         desktop_path = path
                 if family == 'interaction':
                     from character_agent.services.interactions import ASK_TOOL
-                    from character_agent.services.workspace import _validate_arguments
                     _validate_arguments(args, ASK_TOOL['input_schema'])
                     pending_tool = {'name': name, 'args': args, 'tool_call_id': tool_call_id or uuid.uuid4().hex}
-                    if 'remaining_seconds' in _context: pending_tool['remaining_seconds'] = _context['remaining_seconds']
                     save_checkpoint()
                     try:
                         value = question_session.call(name, args, tool_call_id)
                     except Exception as error:
-                        if isinstance(error, (ValueError, WorkspaceError)) and \
+                        if isinstance(error, ValueError) and \
                                 (getattr(error, 'code', None) or str(error)) == 'interaction_pending':
                             suspended = True
                             with self._lock:
@@ -504,15 +498,19 @@ class PersonalAgentRuntime:
                 elif family == "web":
                     value = web_session.call(name, args, report=lambda verdict: self.tools.verdict(run_id, name, verdict))
                 elif name == "artifact_read_previous":
-                    if not previous or not isinstance(args, dict) or set(args) != {"path"}:
+                    if not previous:
+                        return {"error": {"code": "checkpoint_artifact_unavailable"}}
+                    try:
+                        _validate_arguments(args, PREVIOUS_ARTIFACT_TOOL['input_schema'])
+                    except WorkspaceError:
                         return {"error": {"code": "checkpoint_artifact_unavailable"}}
                     value = self.workspace.read_artifact(resume_run_id, args["path"], scope_id=scope_id)
                     if value["changed"]:
                         return {"error": {"code": "checkpoint_artifact_changed"}}
                 elif name == "task_plan":
-                    if not isinstance(args, dict) or not isinstance(args.get("title"), str) or \
-                            not isinstance(args.get("outputs"), list) or len(args["outputs"]) > 12 or \
-                            any(not isinstance(p, str) for p in args["outputs"]):
+                    try:
+                        _validate_arguments(args, TASK_TOOL['input_schema'])
+                    except WorkspaceError:
                         return {"error": {"code": "invalid_task_plan"}}
                     if not scope_id and args["outputs"]:
                         return {"error": {"code": "scope_required"}}
@@ -542,7 +540,7 @@ class PersonalAgentRuntime:
                         with self._lock:
                             if not current():
                                 raise ValueError("cancelled")
-                            effect = self.tools.ledger.effect(effect_id, run_id, name, _hash(args))
+                            effect = self.tools.ledger.effect(effect_id, run_id, name, digest(args))
                         if effect.replay is not None:
                             return effect.replay
                         with effect:
@@ -621,7 +619,7 @@ class PersonalAgentRuntime:
                     if summary is not None:
                         item['summary'] = self.egress.user_text(summary)[:200]
                     # A tool the agent runs itself (a command, an edit) never passes the tool handler, so its item is
-                    # the only report of that work; Endfield's own tools are reported by the transport's events.
+                    # the only report of that work; Agentic Complex's own tools are reported by the transport's events.
                     native = event.get('type') == 'item' and item['kind'] == 'tool_call' and item['name'] not in own_tools
                     if native and event['status'] == 'started' and item['item_id'] not in native_open:
                         native_open.add(item['item_id'])
@@ -672,7 +670,7 @@ class PersonalAgentRuntime:
                     window = event.get('context_window')
                     context_window = window if isinstance(window, int) and window > 0 else context_window
                     self._emit(run_id, "capabilities_checked", tool_inventory_verified=event.get("tool_inventory_verified") is True,
-                               tool_count=len(event.get("tool_names", [])), revision=_hash(event.get("tool_names", [])),
+                               tool_count=len(event.get("tool_names", [])), revision=digest(event.get("tool_names", [])),
                                adapter_ready_ms=round((time.monotonic()-requested_at)*1000),
                                cli_version=event.get('cli_version'), sdk_version=event.get('sdk_version'),
                                model=actual_model, effort=effort,
@@ -707,10 +705,7 @@ class PersonalAgentRuntime:
                 raise ValueError(active["reason"] or "cancelled")
             if sdk_result is None or not sdk_result.get("success"):
                 raise ValueError((sdk_result or {}).get("error") or "sdk_incomplete")
-            final_text = sdk_result.get("final_text")
-            if not isinstance(final_text, str):
-                final_text = sdk_result.get("text") or "".join(e.get('text', '') for e in output
-                    if items.get(e.get('item_id'), e).get('phase') != 'commentary')
+            final_text = sdk_result['final_text']
             background_only = bool(orchestration_session and orchestration_session.spawned) and \
                 not self.workspace.run_artifacts(run_id) and not self.tools.ledger.effects(run_id)
             if background_only:
@@ -799,7 +794,7 @@ class PersonalAgentRuntime:
                                final_item_id=final_item_id, context_tokens=sdk_result.get("context_tokens"))
             return reply
         except Exception as error:
-            code = getattr(error, "code", None) or (str(error) if isinstance(error, (ValueError, WorkspaceError)) else type(error).__name__)
+            code = getattr(error, "code", None) or (str(error) if isinstance(error, ValueError) else type(error).__name__)
             code = code[:160] if code and all(c.isalnum() or c in "_-" for c in code) else "agent_run_failed"
             cancelled_now = cancel.is_set() or not is_current()
             if cancelled_now:
@@ -870,4 +865,4 @@ class PersonalAgentRuntime:
                     answer.ended(reply, bool(memory_session is not None and memory_session.changed))
 
     def delivered(self, history):
-        self._last_projection = _hash(history)
+        self._last_projection = digest(history)

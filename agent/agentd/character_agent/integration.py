@@ -516,18 +516,16 @@ class CharacterAgentController:
     def installed_runtimes(self, refresh=False, *, wait=True):
         if self.discovery is None:
             return []
-        rows = (self.discovery.scan(refresh, wait=wait) if isinstance(self.discovery, DiscoveryService)
-                else self.discovery.scan(refresh))["runtimes"]
+        rows = self.discovery.scan(refresh, wait=wait)["runtimes"]
         return [{**row, "backend": backend,
                  "login_command": shlex.quote(row["path"]) + HARNESSES[backend].login_suffix
                  if row.get("path") and backend in HARNESSES and HARNESSES[backend].login_suffix else None}
                 for row in rows for backend in (DISCOVERED.get(row["backend"], row["backend"]),)]
 
     def _selected_runtime(self, config, *, wait=True):
-        if config['runtime_source'] == 'local' and config['executable'] and hasattr(self.discovery, 'inspect_runtime'):
+        if config['runtime_source'] == 'local' and config['executable'] and self.discovery is not None:
             found = self.discovery.inspect_runtime(config['executable'],
-                HARNESSES[config['backend']].discovery_name,
-                **({'wait': wait} if isinstance(self.discovery, DiscoveryService) else {}))
+                HARNESSES[config['backend']].discovery_name, wait=wait)
             return {**found, 'backend': config['backend']} if found else None
         candidates = [r for r in self.installed_runtimes(wait=wait) if r["backend"] == config["backend"] and
                       (not config["executable"] or r["path"] == config["executable"])]
@@ -569,12 +567,6 @@ class CharacterAgentController:
         node, runtime = resolve_pi_runtime(self.harness_sites.get("harness.pi"))
         return Path(node).is_file() and (Path(runtime) / "node_modules/@earendil-works/pi-coding-agent/package.json").is_file()
 
-    def _pi_backend(self):
-        """Pi's available_backends row, read without runtime discovery."""
-        enabled = plugins.on("light_ai")
-        available = enabled and (self.session_factory_override is not None or self._pi_available())
-        return {"id": "pi", "available": available, "reason": "runtime_missing" if enabled else "plugin_off"}
-
     def available_backends(self, *, wait=True):
         rows = self.installed_runtimes(wait=wait)
         pi = plugins.on("light_ai") and self._pi_available()
@@ -584,19 +576,20 @@ class CharacterAgentController:
         found = {row["backend"] for row in rows if row["entry_supported"]}
         if pi: found.add("pi")
         if acp: found.add("acp")
-        backends = []
-        for key, h in HARNESSES.items():
-            enabled = plugins.on("light_ai" if key == "pi" else "harness_bridge")
-            available = enabled and (key in found or self.session_factory_override is not None)
-            reason = None if available else "runtime_missing" if enabled else "plugin_off"
-            backends.append({"id": key, "title": h.title, "available": available, "reason": reason})
-        return backends
+        return [self._backend_row(key, found) for key in HARNESSES]
+
+    def _backend_row(self, key, found):
+        """The available_backends row of backend key; found: the backends whose runtime is present."""
+        enabled = plugins.on("light_ai" if key == "pi" else "harness_bridge")
+        available = enabled and (key in found or self.session_factory_override is not None)
+        reason = None if available else "runtime_missing" if enabled else "plugin_off"
+        return {"id": key, "title": HARNESSES[key].title, "available": available, "reason": reason}
 
     def public(self, discover=False, *, wait=True):
         if discover and self.discovery is not None:
             self.discovery.scan(refresh=True)
             wait = True
-        pending = (not wait and isinstance(self.discovery, DiscoveryService) and
+        pending = (not wait and self.discovery is not None and
                    self.discovery.scan(wait=False)['scanned_at'] is None)
         auto_selected = self._auto_select(refresh=discover, wait=wait)
         config = self.settings.snapshot()
@@ -628,10 +621,11 @@ class CharacterAgentController:
         value['provider_profiles'] = catalog()
         return value
 
-    def runtime_snapshot(self):
-        """GET /character/runtime without refresh: no probe waited for; a cold discovery cache stays empty."""
-        value = self.public(wait=False)
-        value["installed_runtimes"] = self.installed_runtimes(wait=False)
+    def runtime_snapshot(self, wait=False):
+        """GET /character/runtime without refresh: no probe waited for; a cold discovery cache stays empty.
+        wait True (a settings change) waits for the discovery cache but forces no rescan, which takes seconds."""
+        value = self.public(wait=wait)
+        value["installed_runtimes"] = self.installed_runtimes(wait=wait)
         return value
 
     def _runtime_changed(self):
@@ -642,7 +636,9 @@ class CharacterAgentController:
     def route_error(self, config):
         """The readiness error of a routed kernel config (RuntimeSettings.route) for a run that keeps the harness's own
         tools off and needs no character; None when it can run."""
-        available = [self._pi_backend()] if config["backend"] == "pi" else self.available_backends()
+        # Pi's row without runtime discovery.
+        available = ([self._backend_row("pi", {"pi"} if self._pi_available() else set())] if config["backend"] == "pi"
+                     else self.available_backends())
         error = self._readiness(config, available, False, True)[0]
         return None if error == NO_CHARACTER_CONTEXT else error
 
@@ -659,7 +655,7 @@ class CharacterAgentController:
                 if h.discovery_name:
                     selected = self._selected_runtime(config, wait=wait)
                     if selected is None:
-                        error = ('runtime_probe_pending' if not wait and isinstance(self.discovery, DiscoveryService)
+                        error = ('runtime_probe_pending' if not wait and self.discovery is not None
                                  and config['executable'] and os.access(config['executable'], os.X_OK) else
                                  "local_runtime_missing")
                     elif not selected["entry_supported"]:
@@ -989,7 +985,7 @@ class CharacterAgentController:
                 if self._embodied_config is not None:
                     self._embodied_config.update({key: config[key] for key in kept})
         if keep:
-            return self._configured()
+            return self.runtime_snapshot(wait=True)
         if self.jobs and old["interactive_tools"] and not config["interactive_tools"]:
             self.jobs.cancel_all('tools_disabled')
         self.cancel("runtime_changed")
@@ -1003,13 +999,7 @@ class CharacterAgentController:
         self._drop_side_spare()
         if self.on_configured:
             self.on_configured()
-        return self._configured()
-
-    def _configured(self):
-        # The GET's discovery cache: a forced rescan takes seconds and would hold back the settings switch.
-        value = self.public()
-        value["installed_runtimes"] = self.installed_runtimes()
-        return value
+        return self.runtime_snapshot(wait=True)
 
     def continue_interaction(self, ident, revision):
         card = self.interactions.get(ident)
@@ -1022,76 +1012,73 @@ class CharacterAgentController:
         # the turn fence: cancellation must remain able to release that worker.
         routes = self.public()['routes'] if card['data'] and not card['data']['job_id'] else None
         with self.server._switch_lock, self.server._turn_lock:
-            return self._continue_interaction(ident, revision, routes)
-
-    def _continue_interaction(self, ident, revision, routes):
-        row = self.interactions.claim(ident, revision)
-        try:
-            data = row['data']
-            run = self.store.get(row['run_id'])
-            if run is None or run['state'] == 'cancelled': raise ValueError('interaction_cancelled')
-            if run and run['state'] not in ('completed', 'failed', 'interrupted', 'cancelled', 'waiting_user'): raise ValueError('interaction_still_running')
-            if not data['job_id'] and row['conversation_id'] != self.server.history.conversations.active:
-                raise ValueError('conversation_not_active')
-            if data['character_id'] != self.server.character: raise ValueError('interaction_character_changed')
-            if (data['scope_id'] or data['job_id']) and self.workspace is None:
-                raise ValueError('plugin_off')
-            if data['scope_id']: self.workspace.validate_scope(data['scope_id'])
-            if self.tools.ledger.unsettled(row['run_id']): raise ValueError('effect_unknown')
-            checkpoint = self.store.load_checkpoint(run_id=row['run_id'])
-            if checkpoint is None: raise ValueError('checkpoint_missing')
-            if not checkpoint.get('pending_tool'): raise ValueError('checkpoint_question_missing')
-            # The checkpoint hands the answer to the resumed harness prompt.
-            checkpoint['pending_tool']['result'] = {'answers': {key: [self.server.egress.user_text(value) for value in values]
-                                                                for key, values in row['answer']['answers'].items()}}
-            if not self.store.checkpoint(row['run_id'], checkpoint['task_id'], checkpoint):
-                raise ValueError('interaction_cancelled')
-            # Includes synchronous privacy invalidation during checkpoint validation.
-            claimed = self.interactions.get(ident)
-            current_run = self.store.get(row['run_id'])
-            if claimed is None or claimed['state'] != 'resuming' or claimed['revision'] != revision + 1 or \
-                    current_run is None or current_run['state'] == 'cancelled':
-                raise ValueError('interaction_cancelled')
-            if data['job_id']:
-                value = self.resume_job(data['job_id'], use_current_backend=True)
-                code = 202
-            elif checkpoint['task_id'] and data['scope_id'] and (checkpoint.get('expected_outputs') or checkpoint.get('planned_outputs')):
-                task = self.server.tasks.get(checkpoint['task_id']) if self.server.tasks else None
-                if not task or task['state'] != 'waiting_user':
+            row = self.interactions.claim(ident, revision)
+            try:
+                data = row['data']
+                run = self.store.get(row['run_id'])
+                if run is None or run['state'] == 'cancelled': raise ValueError('interaction_cancelled')
+                if run and run['state'] not in ('completed', 'failed', 'interrupted', 'cancelled', 'waiting_user'): raise ValueError('interaction_still_running')
+                if not data['job_id'] and row['conversation_id'] != self.server.history.conversations.active:
+                    raise ValueError('conversation_not_active')
+                if data['character_id'] != self.server.character: raise ValueError('interaction_character_changed')
+                if (data['scope_id'] or data['job_id']) and self.workspace is None:
+                    raise ValueError('plugin_off')
+                if data['scope_id']: self.workspace.validate_scope(data['scope_id'])
+                if self.tools.ledger.unsettled(row['run_id']): raise ValueError('effect_unknown')
+                checkpoint = self.store.load_checkpoint(run_id=row['run_id'])
+                if checkpoint is None: raise ValueError('checkpoint_missing')
+                if not checkpoint.get('pending_tool'): raise ValueError('checkpoint_question_missing')
+                # The checkpoint hands the answer to the resumed harness prompt.
+                checkpoint['pending_tool']['result'] = {'answers': {key: [self.server.egress.user_text(value) for value in values]
+                                                                    for key, values in row['answer']['answers'].items()}}
+                if not self.store.checkpoint(row['run_id'], checkpoint['task_id'], checkpoint):
                     raise ValueError('interaction_cancelled')
-                # Answering authorizes this saved task to continue. Give the worker the original
-                # checked checkpoint instead of asking a new foreground model to re-plan it.
-                route = routes['background']
-                if not route['ready']: raise KernelNotReady(route['error'], route['backend'])
-                value = self.submit_job(task['title'][:200], checkpoint['goal'], checkpoint['goal'], config=self.settings.snapshot(),
-                    scope_id=data['scope_id'], character_id=data['character_id'], source_run_id=row['run_id'],
-                    resume_run_id=row['run_id'], expected_outputs=checkpoint.get('expected_outputs'),
-                    conversation_id=row['conversation_id'])
-                code = 202
-            else:
-                if self.busy(): raise ValueError('character_busy')
-                code, value = self.server.say(checkpoint['goal'],
-                    scope_id=data['scope_id'], resume_run_id=row['run_id'], ready_chat=routes['chat'])
-            if code == 202:
-                # Product-owned lineage lets a stop racing after dispatch find
-                # this exact continuation, including before its worker starts.
-                continuation = {'run_id': value['run_id'],
-                    'generation': value.get('generation', self.server.turn_generation),
-                    'conversation_id': row['conversation_id'], 'character_id': data['character_id'],
-                    'job_id': value.get('job_id') or data['job_id'], 'dispatch_epoch': self._continuation_epoch}
-                with self.store.lock:
-                    current_run = self.store.get(row['run_id'])
-                    if current_run:
-                        result = dict(current_run['result'] or {})
-                        result['continuation'] = continuation
-                        self.store.db.execute('UPDATE character_runs SET result=? WHERE run_id=?',
-                            (json.dumps(result), row['run_id']))
-                        self.store.db.commit()
-            self.interactions.settle(ident, code == 202)
-            return code, value
-        except Exception:
-            self.interactions.settle(ident, False)
-            raise
+                # Includes synchronous privacy invalidation during checkpoint validation.
+                claimed = self.interactions.get(ident)
+                current_run = self.store.get(row['run_id'])
+                if claimed is None or claimed['state'] != 'resuming' or claimed['revision'] != revision + 1 or \
+                        current_run is None or current_run['state'] == 'cancelled':
+                    raise ValueError('interaction_cancelled')
+                if data['job_id']:
+                    value = self.resume_job(data['job_id'], use_current_backend=True)
+                    code = 202
+                elif checkpoint['task_id'] and data['scope_id'] and (checkpoint.get('expected_outputs') or checkpoint.get('planned_outputs')):
+                    task = self.server.tasks.get(checkpoint['task_id']) if self.server.tasks else None
+                    if not task or task['state'] != 'waiting_user':
+                        raise ValueError('interaction_cancelled')
+                    # Answering authorizes this saved task to continue. Give the worker the original
+                    # checked checkpoint instead of asking a new foreground model to re-plan it.
+                    route = routes['background']
+                    if not route['ready']: raise KernelNotReady(route['error'], route['backend'])
+                    value = self.submit_job(task['title'][:200], checkpoint['goal'], checkpoint['goal'], config=self.settings.snapshot(),
+                        scope_id=data['scope_id'], character_id=data['character_id'], source_run_id=row['run_id'],
+                        resume_run_id=row['run_id'], expected_outputs=checkpoint.get('expected_outputs'),
+                        conversation_id=row['conversation_id'])
+                    code = 202
+                else:
+                    if self.busy(): raise ValueError('character_busy')
+                    code, value = self.server.say(checkpoint['goal'],
+                        scope_id=data['scope_id'], resume_run_id=row['run_id'], ready_chat=routes['chat'])
+                if code == 202:
+                    # Product-owned lineage lets a stop racing after dispatch find
+                    # this exact continuation, including before its worker starts.
+                    continuation = {'run_id': value['run_id'],
+                        'generation': value.get('generation', self.server.turn_generation),
+                        'conversation_id': row['conversation_id'], 'character_id': data['character_id'],
+                        'job_id': value.get('job_id') or data['job_id'], 'dispatch_epoch': self._continuation_epoch}
+                    with self.store.lock:
+                        current_run = self.store.get(row['run_id'])
+                        if current_run:
+                            result = dict(current_run['result'] or {})
+                            result['continuation'] = continuation
+                            self.store.db.execute('UPDATE character_runs SET result=? WHERE run_id=?',
+                                (json.dumps(result), row['run_id']))
+                            self.store.db.commit()
+                self.interactions.settle(ident, code == 202)
+                return code, value
+            except Exception:
+                self.interactions.settle(ident, False)
+                raise
 
     def _permitted(self, source, row=None):
         server = self.server
@@ -1164,7 +1151,7 @@ class CharacterAgentController:
     def _avatar_motions(self):
         """(avatar_motions_list's rows, ids of the playable rows the user switched off): the performer's rows minus the
         current chooser's missing and switched-off ones; ([], set()) without a performer."""
-        motion, chooser = getattr(self.server, 'motion', None), self.server.spatial.chooser
+        motion, chooser = self.server.motion, self.server.spatial.chooser
         if motion is None:
             return [], set()
         rows = [m for m in motion.motions() if chooser is None or m['id'] not in chooser.pack.missing]
@@ -1185,7 +1172,7 @@ class CharacterAgentController:
                 if not isinstance(args,dict) or set(args)-{'yaw_degrees','reason','hold_seconds'}:raise ValueError()
                 value={'yaw_degrees':args.get('yaw_degrees'),'reason':args.get('reason'),'hold_seconds':args.get('hold_seconds',60)}
                 validate(value)
-                if getattr(self.server,'facing_decisions',None):self.server.facing_decisions.defer(value['hold_seconds'])
+                if self.server.facing_decisions:self.server.facing_decisions.defer(value['hold_seconds'])
                 trace = run_trace(self.server, run_id)
                 linkage = {'trace_id': trace['trace_id'], 'trace_turn_id': run_id,
                            'trace_epoch': (trace['reset'], trace['history'], trace['trace_generation'])} if trace else {}
@@ -1456,10 +1443,7 @@ class CharacterAgentController:
             if runtime is None or config != previous or native != runtime.native_tools:
                 if runtime:
                     runtime.close()
-                runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir), self._session_factory_bound(config, spoken=True),
-                    self.knowledge, self.workspace, tasks=self.server.tasks, backend=config["backend"],
-                    model=self._model(config), event_sink=self._event, run_store=self.store, tools=self.tools,
-                    native_tools=native, native_handler=self._native, effort=config['_turn_effort'], egress=self._egress())
+                runtime = self._line_runtime(config, None, {'native_tools': native, 'native_handler': self._native})
                 if self.server.history is not None:
                     runtime.conversation_id = self.server.history.conversations.active
                 self.runtime, self._runtime_config = runtime, config
@@ -1810,38 +1794,35 @@ class CharacterAgentController:
 
     def cancel_task(self, task_id):
         with self.server._turn_lock:
-            return self._cancel_task(task_id)
-
-    def _cancel_task(self, task_id):
-        if self.jobs:
-            children = []
-            for job in self.jobs.store.list(limit=None):
-                run = self.store.get(job['run_id'])
-                if run and run.get('task_id') == task_id and job['state'] in ('queued', 'running', 'waiting_user'):
-                    return self.jobs.cancel(job['job_id'])
-                private = self.jobs.store.get(job['job_id'], private=True)
-                parent_id = (private['payload'] or {}).get('source_run_id') if private else None
-                parent = self.store.get(parent_id) if parent_id else None
-                if parent and parent.get('task_id') == task_id and job['state'] in ('queued', 'running', 'waiting_user'):
-                    children.append(job['job_id'])
-            if children:
-                if self.runtime: self.runtime.cancel('user_cancelled_task', task_id=task_id)
-                for ident in children: self.jobs.cancel(ident)
-                return True
-        with self.store.lock:
-            waiting = self.store.db.execute("SELECT run_id FROM character_runs WHERE task_id=? AND state='waiting_user'", (task_id,)).fetchall()
-        if waiting:
-            cancelled = False
-            for row in waiting:
-                run = self.store.get(row['run_id'])
-                if run and self._cancel_run(run['run_id'], run['generation'])[0] == 202:
-                    cancelled = True
-            return cancelled
-        with self._lock:
-            runtime = self.runtime
-            run_id = runtime.cancel("user_cancelled_task", task_id=task_id) if runtime else None
-        if run_id: self.tools.close(run_id, "user_cancelled_task")
-        return run_id is not None
+            if self.jobs:
+                children = []
+                for job in self.jobs.store.list(limit=None):
+                    run = self.store.get(job['run_id'])
+                    if run and run.get('task_id') == task_id and job['state'] in ('queued', 'running', 'waiting_user'):
+                        return self.jobs.cancel(job['job_id'])
+                    private = self.jobs.store.get(job['job_id'], private=True)
+                    parent_id = (private['payload'] or {}).get('source_run_id') if private else None
+                    parent = self.store.get(parent_id) if parent_id else None
+                    if parent and parent.get('task_id') == task_id and job['state'] in ('queued', 'running', 'waiting_user'):
+                        children.append(job['job_id'])
+                if children:
+                    if self.runtime: self.runtime.cancel('user_cancelled_task', task_id=task_id)
+                    for ident in children: self.jobs.cancel(ident)
+                    return True
+            with self.store.lock:
+                waiting = self.store.db.execute("SELECT run_id FROM character_runs WHERE task_id=? AND state='waiting_user'", (task_id,)).fetchall()
+            if waiting:
+                cancelled = False
+                for row in waiting:
+                    run = self.store.get(row['run_id'])
+                    if run and self._cancel_run(run['run_id'], run['generation'])[0] == 202:
+                        cancelled = True
+                return cancelled
+            with self._lock:
+                runtime = self.runtime
+                run_id = runtime.cancel("user_cancelled_task", task_id=task_id) if runtime else None
+            if run_id: self.tools.close(run_id, "user_cancelled_task")
+            return run_id is not None
 
     def forget(self):
         self.interactions.invalidate()
@@ -1883,9 +1864,6 @@ class CharacterAgentController:
             for table in ("scopes", "expectations", "cancelled_runs", "artifacts", "effects"):
                 counts["character_workspace_" + table] = self.workspace.db.execute("SELECT COUNT(*) FROM " + table).fetchone()[0]
         return counts
-
-    def list_memory_runs(self, limit=50):
-        return self.memory_journal.list(limit) if self.memory_journal else []
 
     def memory_paused(self):
         """"usage_cap" while a daily usage cap holds back the background memory consolidation, else None."""
@@ -2029,7 +2007,7 @@ class CharacterAgentController:
             card, motion = bound(server.characters.load_card(server.character), effective(server),
                                  service_available=motion_service_available(server))
             embodied = server.characters.package(server.character).render_enabled
-            lore = mouth.pick_lore(text) if hasattr(mouth, "pick_lore") else []
+            lore = mouth.pick_lore(text)
         building = time.monotonic()
         if not current():
             return PreparedReply(mouth, "", runtime.model, error="cancelled")

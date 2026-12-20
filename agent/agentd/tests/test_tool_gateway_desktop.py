@@ -161,7 +161,7 @@ class CharacterDesktopTests(test_server.FeedServerCase):
         s.mouth = Mouth(**dev_character())
         self.script = chat; self.sessions = []
         self.controller = s.character_agent = CharacterAgentController(s, self.root, session_factory=self.factory)
-        self.controller.discovery = SimpleNamespace(scan=lambda refresh=False: {'runtimes': [], 'scanned_at': 0})
+        self.controller.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
         self.controller.configure({'backend': 'pi', 'runtime_source': 'bundled'})
         self.server.computer_control = object()
         self.server.sessions = Mock(sessions={}, store=None)

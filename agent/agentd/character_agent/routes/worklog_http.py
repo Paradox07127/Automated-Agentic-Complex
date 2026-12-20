@@ -3,6 +3,7 @@ import datetime
 import re
 from urllib.parse import parse_qs, urlparse
 
+from character_agent.routes import service_or_refusal
 from personal.worklog import work_row_allowed
 from route_registry import MEMORY_TASK_PATH
 from sessions.registry import APPS
@@ -42,10 +43,8 @@ def route(handler, method, path):
         handler.json(code, body)
         return True
 
-    if server.resetting or server.closing: return reply(503, {'error': 'unavailable'})
-    server.sync_privacy()
-    work = getattr(server, 'worklog', None)
-    if work is None: return reply(503, {'error': 'worklog_unavailable'})
+    refused, work = service_or_refusal(server, getattr(server, 'worklog', None), 'worklog_unavailable')
+    if refused: return reply(*refused)
 
     def allowed(row):
         return row is not None and work_row_allowed(server, row)

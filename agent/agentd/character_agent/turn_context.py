@@ -226,7 +226,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
         if hint:
             directives.append(hint)
     server.sync_privacy()  # a consent revoked in the saved config holds for the observation context too
-    observed = controller.observations.context() if getattr(controller, 'observations', None) and trace.get('remember', True) else None
+    observed = controller.observations.context() if controller.observations and trace.get('remember', True) else None
     front = server.capture.window_text() if server.capture is not None else None
     # The mouth's copy of the front window's text goes when a current source of the observation context is that text.
     held = False
@@ -326,7 +326,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
             context += '\nTasks you dispatched recently (finished first; state at query time, awaiting confirmation means not started; details via dispatch_status): ' + json.dumps(dispatched, ensure_ascii=False)
     if side:
         context += controller._foreground_brief()
-    if not side and trace.get('remember', True) and getattr(server, 'spatial', None):
+    if not side and trace.get('remember', True):
         facing = server.spatial.facing_status()
         if facing.get('available'):
             context += '\nLast body receipt (requested_yaw is the requested angle, not the measured pose; until a completion receipt arrives, the motion is not done): ' + \
@@ -396,7 +396,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     starts = [_OPENING.match(unsounded(MARKER.sub("", reply)).strip()) for reply in events[-OPENING_REPLIES:]]
     openings = list(dict.fromkeys(hit.group() for hit in starts if hit)) if source in ("proactive", "ritual") else []
     reminded = motion and (motion != "game" or phrases)
-    held = reminded and getattr(server, "spatial", None) is not None and server.spatial.holds_posture()
+    held = reminded and server.spatial.holds_posture()
     recent = server.motion.recent_prompts() if motion is True and not held else []
     known = server.motion.library_prompts() if motion is True and not held else []  # in the tail: the system prompt stays cached
     before_input = (CATCHPHRASE_NOTE.format(CATCHPHRASE_REPLIES, ", ".join(f'"{p}"' for p in used)) + "\n" if used else "") + \

@@ -27,8 +27,21 @@ def _guard(server):
     return None
 
 
+def _jobs(controller):
+    if controller.jobs is None:
+        raise DeliveryError('job_store_unavailable', 503)
+    return controller.jobs
+
+
+def _deliveries(controller):
+    if controller.deliveries is None:
+        raise DeliveryError('delivery_store_unavailable', 503)
+    return controller.deliveries
+
+
 def snapshot_part(server, part):
-    """(status, body) for one of the agent snapshot's character-agent GET parts."""
+    """(status, body) for one of the agent snapshot's character-agent GET parts; route() answers these GETs with it
+    too, with the default query."""
     refused = _guard(server)
     if refused:
         return refused
@@ -37,16 +50,13 @@ def snapshot_part(server, part):
         if part == 'interactions':
             return 200, {'requests': controller.interactions.list()}
         if part == 'jobs':
-            if controller.jobs is None:
-                return 503, {'error': 'job_store_unavailable'}
-            return 200, {'jobs': controller.jobs.store.list()}
-        service = controller.deliveries
-        if service is None:
-            return 503, {'error': 'delivery_store_unavailable'}
+            return 200, {'jobs': _jobs(controller).store.list()}
         if part == 'personal_tasks':
-            return 200, service.tasks_page(cursor=None, limit=50)
+            return 200, _deliveries(controller).tasks_page(cursor=None, limit=50)
         if part == 'deliveries':
-            return 200, service.list(cursor=None, limit=50)
+            return 200, _deliveries(controller).list(cursor=None, limit=50)
+    except DeliveryError as error:
+        return error.status, {'error': error.code}
     except OSError:
         return 503, {"error": "runtime_storage_unavailable"}
     raise ValueError(f"unknown_snapshot_part: {part}")
@@ -76,8 +86,7 @@ def route(handler, method, path):
     controller = server.character_agent
     try:
         if canonical or delivery or path in ('/agent/tasks', '/agent/deliveries'):
-            service = controller.deliveries
-            if service is None: return reply(503, {'error': 'delivery_store_unavailable'})
+            service = _deliveries(controller)
             ident = unquote(canonical[1]) if canonical else None
             if ident is not None and not re.fullmatch(r'(job|task):[A-Za-z0-9_-]{1,160}', ident):
                 raise DeliveryError('invalid_canonical_task', 400)
@@ -118,13 +127,13 @@ def route(handler, method, path):
                 return reply(200, {'delivery': service.receipt(delivery[1], delivery[2], **options)})
             return reply(405, {'error': 'method_not_allowed'})
         if method == "GET":
-            if path == '/agent/interactions': return reply(200, {'requests': controller.interactions.list()})
-            if path in ('/agent/goals', '/agent/jobs') or job:
-                if controller.jobs is None: return reply(503, {'error': 'job_store_unavailable'})
+            if path == '/agent/interactions': return reply(*snapshot_part(server, 'interactions'))
+            if path == '/agent/jobs': return reply(*snapshot_part(server, 'jobs'))
+            if path == '/agent/goals' or job:
+                jobs = _jobs(controller)
                 if job_action: return reply(405, {'error':'method_not_allowed'})
-                if path == '/agent/goals': return reply(200, {'goals': controller.jobs.store.goals()})
-                if path == '/agent/jobs': return reply(200, {'jobs': controller.jobs.store.list()})
-                value = controller.jobs.store.get(job[1])
+                if path == '/agent/goals': return reply(200, {'goals': jobs.store.goals()})
+                value = jobs.store.get(job[1])
                 return reply(200, value) if value else reply(404, {'error': 'not_found'})
             if path == "/character/local-kernels":
                 return reply(200, controller.local_kernels())
@@ -162,7 +171,7 @@ def route(handler, method, path):
                 except ValueError:
                     raise ValueError("invalid_limit") from None
                 if not 1 <= limit <= 100: raise ValueError('invalid_limit')
-                return reply(200, {"runs": controller.list_memory_runs(limit), "paused": controller.memory_paused()})
+                return reply(200, {"runs": journal.list(limit), "paused": controller.memory_paused()})
             if path == "/character/runtime":
                 refresh = parse_qs(urlparse(h.path).query).get("refresh") == ["1"]
                 return reply(200, controller.public(discover=True) if refresh else controller.runtime_snapshot())
@@ -212,7 +221,7 @@ def route(handler, method, path):
                 controller.cancel_run(run['run_id'], run['generation'])
             return reply(200, {'dismissed': True})
         if method == 'POST' and (path in ('/agent/goals', '/agent/jobs') or goal or job):
-            if controller.jobs is None: return reply(503, {'error': 'job_store_unavailable'})
+            _jobs(controller)  # 503 without a job store
             if path == '/agent/goals':
                 if set(body) != {'title', 'objective'}: raise ValueError('invalid_goal')
                 return reply(201, controller.jobs.store.create_goal(body['title'], body['objective']))

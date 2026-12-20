@@ -1,6 +1,7 @@
 """UI-token inspection of actual continuous observations and their analysis."""
 from urllib.parse import parse_qs,urlparse
 
+from character_agent.routes import service_or_refusal
 from route_registry import OBSERVATION_SOURCE_PATH
 
 
@@ -9,10 +10,8 @@ def route(h, method, path):
     source=path.split('/')[2:]+[None] if OBSERVATION_SOURCE_PATH.fullmatch(path) else None
     s=h.server
     def reply(code,body): h.json(code,body);return True
-    if s.resetting or s.closing: return reply(503,{'error':'unavailable'})
-    s.sync_privacy()
-    service=getattr(s.character_agent,'observations',None)
-    if service is None: return reply(503,{'error':'observation_unavailable'})
+    refused,service=service_or_refusal(s,getattr(s.character_agent,'observations',None),'observation_unavailable')
+    if refused: return reply(*refused)
     try:
         if method=='GET':
             query=parse_qs(urlparse(h.path).query)

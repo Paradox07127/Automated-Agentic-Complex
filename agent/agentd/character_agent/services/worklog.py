@@ -209,7 +209,7 @@ class WorkLogService:
             if self.held_generation != self.log.generation:
                 self.held, self.tasks_at, self.tasks_asked = {}, 0.0, set()
                 self.days_tried, self.refreshed, self.held_generation = {}, (None, 0), self.log.generation
-            observations = getattr(self.controller, "observations", None)
+            observations = self.controller.observations
             if observations is None or self.server.memory.paused() \
                     or not observations.allowed(("agent_sessions",)):
                 return
@@ -220,7 +220,7 @@ class WorkLogService:
             # The Monday of last week is the oldest date _days_due names.
             oldest = (today - datetime.timedelta(days=today.weekday() + 7)).isoformat()
             self.days_tried = {key: value for key, value in self.days_tried.items() if key[1] >= oldest}
-            attention = getattr(self.server, "attention", None)
+            attention = self.server.attention
             runs = attention.afk_runs(since, now) if attention is not None else []
             for segment in segments(self._frames(observations, since), runs, now):
                 if not segment["closed"] or segment["end"] < now - RECENT:

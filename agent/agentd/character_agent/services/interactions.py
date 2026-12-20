@@ -1,5 +1,4 @@
 """Product-owned questions and exact-call approvals, independent of vendor sessions."""
-import hashlib
 import json
 import threading
 import time
@@ -7,7 +6,7 @@ import uuid
 
 from tool_gateway.policy import POLICY
 from brain.language import localized
-from infra.canonical_json import dump
+from infra.canonical_json import digest, dump
 
 
 ASK_TOOL = {'name':'ask_user','description':'Show the user a question card and end this turn; their answers arrive in a later turn '
@@ -95,8 +94,6 @@ class InteractionService:
 
     def ask(self, run_id, questions, *, valid, character_id, scope_id=None, user_text='',job_id=None,
             kind='question',preview=None,dangerous=False,danger_rule=None,approval_answers=None):
-        from character_agent.services.workspace import _validate_arguments
-        _validate_arguments({'questions':questions},ASK_TOOL['input_schema'])
         if len({q['id'] for q in questions})!=len(questions) or any(not q['id'] or not q['question'].strip() for q in questions):
             raise ValueError('invalid_questions')
         if not valid() or self.stopped.is_set():raise ValueError('interaction_cancelled')
@@ -152,7 +149,7 @@ class InteractionService:
 
     def approve(self,run_id,preview,*,language=None,**context):
         """language: the reply language code for the card's question."""
-        digest=hashlib.sha256(dump(preview).encode()).hexdigest()
+        preview_digest=digest(preview)
         single_only=context.pop('single_only',False)
         question=localized(APPROVAL_QUESTION, language)
         if not context['valid']() or self.stopped.is_set():raise ValueError('approval_expired')
@@ -172,7 +169,7 @@ class InteractionService:
             self.emit({'request_id':grant['request_id'],'kind':'approval','state':'allowed_session',
                        'session_allowed':True,'conversation_id':run['conversation_id'] if run else None,
                        'run_id':run_id,'tool':preview['tool'],'server':preview.get('server'),'at':self.clock()})
-            return {'request_id':grant['request_id'],'input_sha256':digest,'session_allowed':True}
+            return {'request_id':grant['request_id'],'input_sha256':preview_digest,'session_allowed':True}
         answers=['allow','allow_session','deny'] if offered else ['allow','deny']
         labels=localized(APPROVAL_OPTIONS, language)
         options=[{'label':labels['allow']},*([{'label':labels['allow_session']}] if offered else []),{'label':labels['deny']}]
@@ -186,7 +183,7 @@ class InteractionService:
                 if not offered or not context['valid']() or self.stopped.is_set():raise ValueError('approval_expired')
                 self.session_grants[key]={'catalog':catalog,'configuration':preview.get('configuration_revision'),
                                          'request_id':result['request_id']}
-        return {'request_id':result['request_id'],'input_sha256':digest}
+        return {'request_id':result['request_id'],'input_sha256':preview_digest}
 
     def record_answer(self,ident,revision,answers):
         row=self.get(ident)
@@ -332,8 +329,6 @@ def native_questions(questions):
         options = q.get('options') or []
         normalized.append({'id': str(q.get('id', index)), 'question': q.get('question', ''),
             'options': [{'label': o['label'], **({'description': o['description']} if o.get('description') else {})} for o in options]})
-    from character_agent.services.workspace import _validate_arguments
-    _validate_arguments({'questions': normalized}, ASK_TOOL['input_schema'])
     return normalized
 
 

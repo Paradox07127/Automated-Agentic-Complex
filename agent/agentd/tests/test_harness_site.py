@@ -48,7 +48,7 @@ class HarnessSiteConfigTests(unittest.TestCase):
         controller.harness_sites = sites
         controller.settings = RuntimeSettings(root)
         controller._auto_chosen = False
-        controller.discovery = SimpleNamespace(scan=lambda refresh=False: {"runtimes": rows, "scanned_at": 0})
+        controller.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": rows, "scanned_at": 0})
         # 「pi 账号与凭据」 gives pi a connection, so only a missing site takes pi away.
         controller._pi_route = lambda config: ({"provider": "fixture", "auth_source": "api_key"}, "fixture-key", "fixture")
         return controller

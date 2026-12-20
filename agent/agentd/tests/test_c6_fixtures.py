@@ -182,7 +182,7 @@ class C6FixtureTest(unittest.TestCase):
         server.usage = UsageMeter(self.db, limits=controller.settings.snapshot)
         # A logged-in local Codex row as DiscoveryService._inspect builds it, so selected_runtime and
         # installed_runtimes are filled without probing this Mac.
-        controller.discovery = SimpleNamespace(scan=lambda refresh=False: {"runtimes": [
+        controller.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {"runtimes": [
             {"backend": "codex", "runtime_source": "local_cli", "path": "/synthetic/codex", "version": "0.50.0",
              "entry_supported": True, "boundary_verified": None, "reason": None,
              "compatibility": {"strategy": "runtime_capabilities", "version_required": False,

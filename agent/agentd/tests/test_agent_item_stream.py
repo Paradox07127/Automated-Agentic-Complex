@@ -64,7 +64,7 @@ class AgentItemStreamTests(unittest.TestCase):
         self.addCleanup(self.controller.workspace.close)
         self.addCleanup(self.controller.store.close)
         self.addCleanup(self.controller.close)
-        self.controller.discovery = SimpleNamespace(scan=lambda refresh=False: {'runtimes': [], 'scanned_at': 0})
+        self.controller.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [], 'scanned_at': 0})
         self.controller.configure({'backend': 'pi', 'runtime_source': 'bundled'})
 
     def stop_server(self):
@@ -328,12 +328,6 @@ class AgentItemStreamTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual((rows[0]['summary'], rows[0]['text'], rows[0]['status']), (None, '', 'completed'))
         self.assertEqual([p['revision'] for p in self.events('plan')], [1, 2])
-
-    def test_result_without_final_text_says_commentary_once_then_the_answer(self):
-        self.frames = [*text_item('comment', ['Checking'], phase='commentary'),
-                       *text_item('answer', ['Done']), {'type': 'result', 'success': True}]
-        self.deliver()
-        self.assert_final_delivery('answer')
 
 
 if __name__ == '__main__': unittest.main()

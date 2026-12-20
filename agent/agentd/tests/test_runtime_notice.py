@@ -65,7 +65,7 @@ class RuntimeNoticeServerTests(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         row = {'backend': 'codex', 'runtime_source': 'local_cli', 'path': '/synthetic/local_cli/codex', 'version': 'test',
                'entry_supported': True, 'boundary_verified': True, 'authenticated': True}
-        self.controller.discovery = SimpleNamespace(scan=lambda refresh=False: {'runtimes': [row], 'scanned_at': 0})
+        self.controller.discovery = SimpleNamespace(scan=lambda refresh=False, *, wait=True: {'runtimes': [row], 'scanned_at': 0})
         missing = str(self.root / 'no-pi')
         pi = patch('character_agent.harness.pi_config.resolve_pi_runtime', return_value=(missing, missing))
         pi.start(); self.addCleanup(pi.stop)

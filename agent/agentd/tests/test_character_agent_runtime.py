@@ -151,7 +151,7 @@ class RuntimeTests(unittest.TestCase):
         def ask(session, prompt, options):
             options['tool_handler']('ask_user',
                 {'questions': [{'id': 'q', 'question': 'private-question-text'}]},
-                tool_call_id='original-call', remaining_seconds=20.)
+                tool_call_id='original-call')
             self.fail('a question must end the model turn')
             yield
         self.script = ask
@@ -161,7 +161,6 @@ class RuntimeTests(unittest.TestCase):
         checkpoint = self.runtime.store.load_checkpoint(run_id='run-1')
         self.assertIsNone(checkpoint['task_id'])
         self.assertEqual(checkpoint['pending_tool']['tool_call_id'], 'original-call')
-        self.assertEqual(checkpoint['pending_tool']['remaining_seconds'], 20.)
         self.assertEqual(checkpoint['goal'], 'Please help with the report')
         self.restart_product_runtime()
         now[0] += 86400
@@ -175,7 +174,6 @@ class RuntimeTests(unittest.TestCase):
         def resumed(session, prompt, options):
             tool = options['ask_user_result']
             self.assertEqual(tool['tool_call_id'], 'original-call')
-            self.assertEqual(tool['remaining_seconds'], 20.)
             self.assertEqual(tool['result'], {'answers': {'q': ['real-answer']}})
             self.assertNotIn('private-question-text', prompt)
             self.assertNotIn('private-question-text', json.dumps(options['history']))
@@ -596,7 +594,7 @@ class PreparedReplyTests(unittest.TestCase):
 
     def test_two_final_items_stream_the_answer_once(self):
         from character_agent.presentation import StreamedReply
-        mouth = self.mouth(); streamed = StreamedReply(mouth)
+        mouth = self.mouth(); streamed = StreamedReply(mouth); streamed.history_lock = threading.Lock()
         streamed.delta('A', 'i1'); streamed.delta('', 'i2'); streamed.delta('B', 'i2')
         streamed.prepared(PreparedReply(mouth, 'A\n\nB', 'test'))
         self.assertEqual(''.join(streamed.stream('Question', '')), 'A\n\nB')
