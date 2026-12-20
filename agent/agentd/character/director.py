@@ -344,6 +344,7 @@ class Director:
         # clock time of the loop boundary it ends at
         self._plan = None
         self._loop_end = None  # that end, while the last poll waits for it (on_loop)
+        self._facts = None  # the last poll's facts, which her routine reads on the motion clock (on_loop)
         # (the _moment her routine could start nothing in, the draw refused busy or None); it tries again once that
         # moment changes or her body is free for that draw
         self._waiting = None
@@ -599,6 +600,7 @@ class Director:
         seated = self.port.posture() in SEATED_POSTURES
         if facts is not None:  # the need of the user and fullscreen as this poll's levels read them
             facts = {**facts, "needs_user": _needs_user(s), "fullscreen": s["fullscreen"]}
+        self._facts = facts
         previous, stale = self.level, None
         above = self._level(s)
         if above == previous == "held" and self.port.release_stale_hold(now - self._level_since):
@@ -1446,7 +1448,8 @@ class Director:
         """Plays her routine: the next activity once the last ran its time or its behavior ended; paused (a level above
         her routine holds) starts none; keep_seat: a sit whose time ran out holds on. One that could start nothing, none
         on offer or the one drawn refused, waits for its _moment to change, one refused busy also for her body to come
-        free for it. facts: this poll's, or None; seated: her body's posture is a seated one."""
+        free for it. facts: this poll's or, on the motion clock, the last one's, or None; seated: her body's posture is
+        a seated one."""
         present = facts is None or facts["presence"] == "active"
         plan = self._plan
         if plan is not None:
@@ -1494,21 +1497,27 @@ class Director:
             return
         self._plan = {"name": name, "ids": [behavior_id], "end": None}
 
-    def on_loop(self, now):
-        """Spatial's motion clock, between polls: her routine's activity ends at the loop boundary the last poll waits
-        for (_follow_routine); the next poll takes up the next one."""
-        if self._loop_end is None or now < self._loop_end:
-            return
-        self._loop_end = None
-        for record in [self.port.active[i] for i in self._plan["ids"] if i in self.port.active]:
-            if not record.get("exiting"):
-                self.port.cancel(record, "expired", "on_loop")
+    def on_loop(self, now, s):
+        """Spatial's motion clock between polls, on its latest observe() s, ahead of the chooser's choices in the same
+        step: her routine's activity ends at the loop boundary the last poll waits for, and while the last poll left her
+        body to her routine, once none of the activity's behaviors runs, the next starts (_follow_routine)."""
+        if self._loop_end is not None and now >= self._loop_end:
+            self._loop_end = None
+            for record in [self.port.active[i] for i in self._plan["ids"] if i in self.port.active]:
+                if not record.get("exiting"):
+                    self.port.cancel(record, "expired", "on_loop")
+        plan, active = self._plan, self.port.active
+        if self.level in ("routine", "idle") and (plan is None or all(
+                i not in active or active[i].get("exiting") for i in plan["ids"])):
+            self._follow_routine(s, now, False, self._facts, self.port.posture() in SEATED_POSTURES)
 
     def _moment(self, s, working, seated, present, now):
-        """What decides whether her routine can start something: who holds or blocks her body, what runs, the stage,
-        speech, the user's activity, typing, fullscreen, focus window and its state, the switches, whether a session
-        works, her posture, the user's presence and which activities her needs put on offer."""
-        return (self.port.body_state.read()[1], tuple(self.port.active), self.port.stage(),
+        """What decides whether her routine can start something: who holds or blocks her body, what runs but the
+        chooser's performs, the stage, speech, the user's activity, typing, fullscreen, focus window and its state, the
+        switches, whether a session works, her posture, the user's presence and which activities her needs put on
+        offer."""
+        return (self.port.body_state.read()[1],
+                tuple(i for i, r in self.port.active.items() if not r["spec"].get("chosen")), self.port.stage(),
                 _speech(s) or self.port.speaking(s),
                 s.get("activity"), s["typing"], s["fullscreen"], s["window_id"], self.port.window_state(s["window_id"]),
                 json.dumps(self.port.switches, sort_keys=True), working, seated, present,

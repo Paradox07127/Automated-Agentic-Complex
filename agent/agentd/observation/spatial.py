@@ -262,7 +262,6 @@ class Spatial:
         self._table = None
         self._local_busy = False  # the renderer's local reaction chain holds her body: no chosen perform goes out
         self._local_at = 0.0  # clock time of her local reaction's last busy motion_state
-        self._giving_way = False  # the last poll saw a give-way hold (gives_way)
         self._covered_at = -math.inf  # clock time of the last poll a window covered her at (_covered)
         # a chain perform got rejected / unsupported: one perform per clip until a report, a lost renderer or cancel_all
         self._chains_off = False
@@ -400,11 +399,6 @@ class Spatial:
             self._flush_deferred(s, now)
             if self._covered():
                 self._covered_at = now
-            give_way = self.gives_way(s)
-            if give_way != self._giving_way:
-                self._giving_way = give_way
-                if give_way:
-                    self._give_way(now, "fullscreen" if s["fullscreen"] else SEAT_COVERED)
             self.director.poll(s, now, facts)
             self._exit(s)
 
@@ -446,18 +440,6 @@ class Spatial:
         """Whether she gives way now: over a fullscreen app, or to a covering window until the polls have seen none
         cover her for GIVE_WAY_CLEAR."""
         return bool(s["fullscreen"]) or self._covered() or self.clock() - self._covered_at < GIVE_WAY_CLEAR
-
-    def _give_way(self, now, reason):
-        """A give-way starts: each chosen base perform but the rest loop gets `behavior_cancel` / reason, as the
-        renderer's give-way walk waits while an agent clip holds her body, and the chooser goes on from what the base
-        layer plays. Overlay performs and what plays within her sit play on."""
-        ended = [r for r in self.active.values() if r["spec"].get("chosen") and r["spec"]["layer"] == "base"
-                 and not r["spec"].get("rest") and "within" not in r["spec"]]
-        for record in ended:
-            self.cancel(record, reason, "_give_way")
-        if ended and self.chooser is not None and not self._seated:
-            self._advance(now)  # its frames up to now, as the poll reads its playhead outside a motion step
-            self.chooser.interrupt(*self._played())
 
     def running(self):
         """Every behavior that runs, oldest first (the C1 snapshot's `behaviors`), but an expired sit the renderer stands
@@ -1487,8 +1469,8 @@ class Spatial:
     def motion_step(self):
         """One wake of the motion clock: the chooser's frames up to now with the registry's intents at their times,
         each choice proposed, and the chooser's loop kept on the base layer and renewed; her routine's activity ends at
-        the loop boundary it waits for (Director.on_loop). Without a body_state her local reaction holds no
-        more once BUSY_FOR passed without a local motion_state."""
+        the loop boundary it waits for, and her next starts ahead of those choices (Director.on_loop). Without a
+        body_state her local reaction holds no more once BUSY_FOR passed without a local motion_state."""
         observed = self._seen is None
         if observed:
             self._seen = self.observe()
@@ -1504,7 +1486,7 @@ class Spatial:
                 self._local_busy = False
                 self._local_over()
             self._advance(now)
-            self.director.on_loop(now)
+            self.director.on_loop(now, self._seen)
             sit = self._sit()
             if (sit is not None) != self._seated:
                 self._seated = sit is not None

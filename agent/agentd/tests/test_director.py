@@ -123,6 +123,28 @@ class SeatedThinkTest(DirectedCase):
             self.flush()
 
 
+class FreedBodyTest(DirectedCase):
+    """Her body comes free while her routine has it: the motion step that sees it starts her next activity before the
+    chooser holds a loop that it would replace."""
+
+    run_clock = SeatedThinkTest.run_clock
+
+    def test_her_next_activity_goes_out_in_the_step_her_body_comes_free_and_no_loop_before_it(self):
+        self.spatial.use_motion(MotionChooser(PACK))
+        self.spatial._enter = False  # no entrance
+        self.run_clock(spatial.MOTION_WAKE)
+        self.do("walk")
+        [walk] = [m for m in self.sent if m["type"] == "short_walk"]
+        self.routine.wanted = "walk"
+        self.run_clock(1)
+        self.receipt(walk["behavior_id"], "completed")
+        count = len(self.sent)
+        self.run_clock(spatial.MOTION_WAKE)
+        self.assertEqual([m["type"] for m in self.sent[count:]], ["short_walk"])
+        self.run_clock(0.5)
+        self.assertEqual([m["type"] for m in self.sent[count:]], ["short_walk"])
+
+
 def landing(pack):
     """pack's motion graph gets an authored exit from her air loop down to her base."""
     (pack / "animation" / "motion-graph.json").write_text(json.dumps({"chains": {}, "edges": [

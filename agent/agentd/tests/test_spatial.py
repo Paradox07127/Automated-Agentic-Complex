@@ -1685,14 +1685,15 @@ class HandoverTest(SpatialCase):
         self.spatial.poll()
         self.assertNotIn(action["behavior_id"], self.spatial.active)
 
-    def test_the_fullscreen_give_way_ends_her_chosen_performs_but_the_rest_loop_until_it_is_over(self):
+    def test_the_fullscreen_give_way_leaves_her_chosen_performs_to_the_renderer_s_walk_until_it_is_over(self):
         start = self.think(HELD_THINK)
         chain = start["behavior_id"]
         self.run_clock(2)
         self.step(0, fullscreen=True)
-        self.assertIn((chain, "fullscreen", None), self.cancels())
-        self.assertNotIn(chain, self.spatial.active)
+        self.assertEqual(self.cancels(), [])
         self.spatial.body_report({**BODY, "holder": "give_way", "blocks": ["body_locked:give_way"]})  # its walk starts
+        self.receipt(chain, "cancelled", "replaced")  # and takes the base layer from her chain
+        self.assertNotIn(chain, self.spatial.active)
         count = len(self.performs())
         for _ in range(30):
             self.step(0)

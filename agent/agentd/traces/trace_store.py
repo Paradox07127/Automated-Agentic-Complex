@@ -37,7 +37,7 @@ ARCHIVE_CHUNK = 500  # ids per query of an archive pass, each its own short hold
 # Stored even past the daily cap, besides ENDS and any status other than ok.
 KEPT_KINDS = {"input.received", "gate.decided", "judge.decided", "behavior.ticked", "behavior.receipt", "egress.checked", "trace.dropped",
               "proactive.feedback", "signal.changed", "stage.changed", "director.level", "behavior.dispatched",
-              "pause.changed", "meeting.changed", *REPLAY_INPUTS}
+              "pause.changed", "meeting.changed", "glance", *REPLAY_INPUTS}
 KEPT_PREFIXES = ("dispatch.", "approval.", "cancel.")
 # The kinds stored past the cap take none of it; by kind only, so the count reads the (day, kind) index alone.
 _UNCAPPED_KINDS = sorted({*KEPT_KINDS, *ENDS})
