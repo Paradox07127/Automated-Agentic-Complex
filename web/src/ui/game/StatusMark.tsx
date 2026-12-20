@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ICON_PATHS } from '../iconPaths';
+import { KitGlyph, type KitGlyphName } from './KitGlyph';
 import styles from './StatusMark.module.css';
 
 /** 圆标里的形状：主图标（要你处理或没看的）和次图标（她在做什么）。 */
@@ -94,7 +95,10 @@ const SHAPE: Record<MarkShape, ReactNode> = {
   done: <path d="M4.5 12.5 9.5 17.5 19.5 7" strokeWidth="2.8" />,
 };
 
-/** 状态圆标（游戏主界面右上图标列 bg_blackbtn + StateNode 胶囊）：34 px 深底白 .7 描边的圆钮，影在正下方，两种主题都是深色；里面是 18 px 形状——待批准黄环黄菱形带 !、出错红三角带 !、提醒蓝铃、未读消息、仪式（日报、太阳、礼物）、未接入灰插头；次图标有月亮、划掉的说话人（静音）、录音、转圈、眼睛、计时、叠层、指针偏到高位的仪表（显卡负载高）、黄勾。她头旁的状态列用；页面行里用 StatusLamp。 */
+/** The status column's game sprites (board .d-ico) and their edge in px; the shape stays drawn without the sprites. */
+const SPRITE: Partial<Record<MarkShape, readonly [KitGlyphName, number]>> = { waiting: ['mission', 18], quiet: ['icon_hide', 20], muted: ['icon_profile_voice', 18] };
+
+/** 状态圆标（游戏主界面右上图标列 bg_blackbtn + StateNode 胶囊）：34 px 深底白 .7 描边的圆钮，影在正下方，两种主题都是深色；里面是 18 px 形状——待批准黄环黄菱形带 !、出错红三角带 !、提醒蓝铃、未读消息、仪式（日报、太阳、礼物）、未接入灰插头；次图标有月亮、划掉的说话人（静音）、录音、转圈、眼睛、计时、叠层、指针偏到高位的仪表（显卡负载高）、黄勾。有游戏贴图时待批准、免打扰、静音画游戏图标（mission_icon 18、icon_hide 20、icon_profile_voice 18）。她头旁的状态列用；页面行里用 StatusLamp。 */
 export interface StatusMarkProps {
   shape: MarkShape;
   /** 读屏名称（带计数） */
@@ -114,13 +118,17 @@ export interface StatusMarkProps {
 }
 
 export function StatusMark({ shape, label, state, cap, count, mirror, flash, onClick }: StatusMarkProps) {
+  const drawn = (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-shape={shape}
+      fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      {SHAPE[shape]}
+    </svg>
+  );
+  const sprite = SPRITE[shape];
   const body = (
     <>
       <span className={styles.disc} data-depth="">
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-shape={shape}
-          fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          {SHAPE[shape]}
-        </svg>
+        {sprite ? <KitGlyph name={sprite[0]} size={sprite[1]} plain={drawn} /> : drawn}
         {count != null && count > 0 && (
           <span className={state ? styles.note : styles.badge} aria-hidden="true">
             {count > 99 ? '99+' : count}

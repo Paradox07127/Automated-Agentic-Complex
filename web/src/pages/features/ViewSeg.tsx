@@ -1,6 +1,7 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { GameSeg } from '../../ui/game';
+import styles from './ViewSeg.module.css';
 
 export type FeaturesView = 'canvas' | 'list';
 
@@ -18,16 +19,18 @@ export function ViewSeg({ view }: { view: FeaturesView }) {
       replace: true,
     });
   return (
-    <GameSeg
-      size="sm"
-      width={128}
-      label={t('featureBoard.view.label')}
-      value={view}
-      options={[
-        { value: 'canvas', label: t('featureBoard.view.canvas') },
-        { value: 'list', label: t('featureBoard.view.list') },
-      ]}
-      onChange={pick}
-    />
+    <span className={styles.view}>
+      <GameSeg
+        size="sm"
+        width={128}
+        label={t('featureBoard.view.label')}
+        value={view}
+        options={[
+          { value: 'canvas', label: t('featureBoard.view.canvas') },
+          { value: 'list', label: t('featureBoard.view.list') },
+        ]}
+        onChange={pick}
+      />
+    </span>
   );
 }

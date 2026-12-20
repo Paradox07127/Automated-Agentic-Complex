@@ -1,7 +1,19 @@
 import { useEffect, useRef, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { fxCalm } from '../fx/motion';
 import { Icon, type IconName } from '../Icon';
+import { KitGlyph } from './KitGlyph';
 import styles from './OptionStack.module.css';
+
+/** The game sprites a row takes (board .d-opt), at the board's width × height, and the line icon drawn without the sprites. */
+const ROW_SPRITE = {
+  sns_icon_chat: [22, 22, 'bolt'],
+  icon_profile_voice: [30, 32, 'mic'],
+  icon_settings_video: [20, 20, 'look'],
+} as const satisfies Record<string, readonly [number, number, IconName]>;
+
+export type OptionSprite = keyof typeof ROW_SPRITE;
+
+const isSprite = (name: string): name is OptionSprite => Object.hasOwn(ROW_SPRITE, name);
 
 /** A row's leave and the stagger between rows, as OptionStack.module.css plays them. */
 const OUT_MS = 167;
@@ -11,7 +23,8 @@ const STAGGER_MS = 40;
 export interface OptionStackItem {
   id: string;
   label: string;
-  icon: IconName;
+  /** 线框图标，或游戏贴图名（有贴图时画贴图） */
+  icon: IconName | OptionSprite;
   /** 做不了的原因：整行变暗，原因进悬停提示，点了不触发 */
   off?: string;
   /** 正在进行（在录音）：图标落在红色圆底上、闪 */
@@ -100,8 +113,8 @@ export function OptionStack({ items, side = 'right', compact, note, onPick, onPi
           onLostPointerCapture={end('cancel')}
         >
           <span className={styles.plate} aria-hidden="true" />
-          <span className={styles.ico} aria-hidden="true">
-            <Icon name={it.icon} size={24} />
+          <span className={styles.ico} data-sprite={isSprite(it.icon) || undefined} aria-hidden="true">
+            {isSprite(it.icon) ? <RowSprite name={it.icon} /> : <Icon name={it.icon} size={24} />}
           </span>
           {!compact && <span className={styles.name}>{it.label}</span>}
         </button>
@@ -114,4 +127,9 @@ export function OptionStack({ items, side = 'right', compact, note, onPick, onPi
       )}
     </div>
   );
+}
+
+function RowSprite({ name }: { name: OptionSprite }) {
+  const [w, h, plain] = ROW_SPRITE[name];
+  return <KitGlyph name={name} size={w} height={h} plain={<Icon name={plain} size={24} />} />;
 }

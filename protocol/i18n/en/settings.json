@@ -1028,14 +1028,18 @@
       "sends": "Sends: {{what}}",
       "sendsNone": "Sends nothing out",
       "hotkey": "Shortcut {{key}} ›",
-      "hotkeyUnset": "Shortcut not set ›"
+      "hotkeyUnset": "Shortcut not set ›",
+      "voiceBase": "Download the voice model first ({{size}})",
+      "voiceBaseRuns": "Downloading the voice model",
+      "voiceBaseRunsPct": "Downloading the voice model {{pct}}%"
     },
     "cost": {
       "model": "Billed by model usage",
       "model_high": "Heavy model usage",
       "own_account": "Uses its own account and quota",
       "service": "Uses your own service",
-      "local": "This computer only"
+      "local": "This computer only",
+      "ownLogin": "Uses your own account and quota"
     },
     "outbound": {
       "collaboration": "Shared views and submitted text",
@@ -1054,7 +1058,8 @@
     }
   },
   "card": {
-    "details": "Details"
+    "details": "Details",
+    "download": "Download"
   },
   "featureBoard": {
     "view": {

@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactElement } from 'react';
 import { Icon, type IconName } from '../Icon';
 import styles from './KitGlyph.module.css';
 
@@ -61,9 +61,11 @@ export interface KitGlyphProps {
   height?: number;
   /** 读屏名称；不给时读屏跳过 */
   label?: string;
+  /** 没有游戏贴图时画的 svg，取代上表的线框图标（部件自己原来的图形） */
+  plain?: ReactElement;
 }
 
-export function KitGlyph({ name, size = 25, height = size, label }: KitGlyphProps) {
+export function KitGlyph({ name, size = 25, height = size, label, plain }: KitGlyphProps) {
   return (
     <span
       className={styles.glyph}
@@ -74,7 +76,7 @@ export function KitGlyph({ name, size = 25, height = size, label }: KitGlyphProp
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
-      {PLAIN[name] && <Icon name={PLAIN[name]} size={size >= 28 ? 32 : size >= 20 ? 20 : size >= 16 ? 16 : 12} />}
+      {plain ?? (PLAIN[name] && <Icon name={PLAIN[name]} size={size >= 28 ? 32 : size >= 20 ? 20 : size >= 16 ? 16 : 12} />)}
     </span>
   );
 }

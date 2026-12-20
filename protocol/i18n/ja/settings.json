@@ -1016,14 +1016,18 @@
       "sends": "送信：{{what}}",
       "sendsNone": "外部送信なし",
       "hotkey": "ショートカット {{key}} ›",
-      "hotkeyUnset": "ショートカット 未設定 ›"
+      "hotkeyUnset": "ショートカット 未設定 ›",
+      "voiceBase": "先に音声モデルのダウンロードが必要（{{size}}）",
+      "voiceBaseRuns": "音声モデルをダウンロード中",
+      "voiceBaseRunsPct": "音声モデルをダウンロード中 {{pct}}%"
     },
     "cost": {
       "model": "モデル使用量に応じて課金",
       "model_high": "モデル使用量が多い",
       "own_account": "独自のアカウントと利用枠を使用",
       "service": "自前のサービスを使用",
-      "local": "このコンピューターのみ"
+      "local": "このコンピューターのみ",
+      "ownLogin": "ご自身のアカウントと利用枠を使用"
     },
     "outbound": {
       "collaboration": "共有画面と送信した文章",
@@ -1042,7 +1046,8 @@
     }
   },
   "card": {
-    "details": "詳細"
+    "details": "詳細",
+    "download": "ダウンロード"
   },
   "featureBoard": {
     "view": {

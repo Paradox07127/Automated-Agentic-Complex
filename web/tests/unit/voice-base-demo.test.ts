@@ -22,6 +22,11 @@ describe('voice demo mock', () => {
     expect(base.fraction).toBe(0.42);
   });
 
+  it('opens the board demo with its base model not downloaded, 1.2 GB as the board has it', async () => {
+    const base = (await call('#/features?view=list&board=1', 'GET', '/voice/base')) as WireVoiceBaseModel;
+    expect([base.state, base.bytes_total]).toEqual(['absent', 1_200_000_000]);
+  });
+
   it('opens the built-in demo with its base model ready', async () => {
     const base = (await call('#/character?demo=voice-builtin', 'GET', '/voice/base')) as WireVoiceBaseModel;
     expect(base.state).toBe('ready');

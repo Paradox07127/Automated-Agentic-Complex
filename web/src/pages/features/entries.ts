@@ -1,7 +1,9 @@
 // What each plug-in adds elsewhere while it is on, as the pages, keys and menus that check its switch do; and its node's icon.
+import type { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import i18next, { tKey } from '../../i18n';
 import type { PluginId } from '../../shell/plugins';
 import type { FeatureIconName } from '../../ui/game';
+import type { RuntimeView } from '../settings/ctx';
 
 type Place = 'chat' | 'memory' | 'home' | 'tasks' | 'dailyReport' | 'operator' | 'settings' | 'dance' | 'palette' | 'ring' | 'dock' | 'quick' | 'hotkey' | 'topbar' | 'elsewhere';
 
@@ -59,3 +61,10 @@ export const iconOf = (id: string): [FeatureIconName, number] => ICON[id as Plug
 export const effectOf = (id: string): string => (id in ICON ? tKey(`settings:featureBoard.effect.${id}`) : '');
 
 export const nameOf = (id: string): string => (id in ICON ? i18next.t(`plugins:${id as PluginId}`) : id);
+
+/** What a plug-in costs, in words. A model-billed one runs on the AI engine's account: the user's own account and quota while the
+ *  engine signs in by itself (`/character/runtime` auth_source existing_login or product_login), billed by usage on an API key. */
+export const costText = (cost: Exclude<(typeof PLUGINS)[number]['cost'], 'none'>, runtime: RuntimeView | null): string =>
+  cost === 'model' && (runtime?.wire.auth_source === 'existing_login' || runtime?.wire.auth_source === 'product_login')
+    ? i18next.t('settings:feature.cost.ownLogin')
+    : i18next.t(`settings:feature.cost.${cost}`);

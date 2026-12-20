@@ -1016,14 +1016,18 @@
       "sends": "送出：{{what}}",
       "sendsNone": "不外发",
       "hotkey": "快捷键 {{key}} ›",
-      "hotkeyUnset": "快捷键 未设置 ›"
+      "hotkeyUnset": "快捷键 未设置 ›",
+      "voiceBase": "要先下载声音模型 {{size}}",
+      "voiceBaseRuns": "声音模型下载中",
+      "voiceBaseRunsPct": "声音模型下载中 {{pct}}%"
     },
     "cost": {
       "model": "按模型用量计费",
       "model_high": "模型用量较高",
       "own_account": "使用对应工具自有账号与额度",
       "service": "使用自建服务",
-      "local": "仅限本机运行"
+      "local": "仅限本机运行",
+      "ownLogin": "用你自己的账号和额度"
     },
     "outbound": {
       "collaboration": "共享画面和确认发送的文字",
@@ -1042,7 +1046,8 @@
     }
   },
   "card": {
-    "details": "细项"
+    "details": "细项",
+    "download": "下载"
   },
   "featureBoard": {
     "view": {

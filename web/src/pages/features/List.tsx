@@ -2,6 +2,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { hotkeyText } from '../../bridge/platformText';
+import { downloadSize } from '../../domain/voiceState';
 import i18next from '../../i18n';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { pluginKey, type PluginId } from '../../shell/plugins';
@@ -11,9 +12,10 @@ import { BAND, sendsOf } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
 import { kernelKnown, usePluginFlip } from '../settings/flip';
+import { useVoiceBase } from '../settings/groups/BreezeModels';
 import { labelOf, REGISTRY, useRowShown } from '../settings/registry';
 import { useSavedOn } from './Board';
-import { nameOf } from './entries';
+import { costText, nameOf } from './entries';
 import { ViewSeg } from './ViewSeg';
 import styles from './list.module.css';
 
@@ -35,7 +37,7 @@ const LIST_DESC = { light_ai: 1, voice: 1, screen_awareness: 1, screen_reading: 
  */
 function useFacts(id: PluginId): FeatureFact[] {
   const { t } = useTranslation('settings');
-  const { perms, model, native, goRow, agentdOff } = useSettings();
+  const { perms, model, native, runtime, goRow, agentdOff } = useSettings();
   const on = useSavedOn();
   const f = useFeature(id);
   const p = PLUGINS.find((x) => x.id === id)!;
@@ -62,7 +64,7 @@ function useFacts(id: PluginId): FeatureFact[] {
   }
   const sends = sendsOf(id, model.value);
   facts.push({ label: sends.length ? t('feature.pill.sends', { what: sends.join(t('listSep')) }) : t('feature.pill.sendsNone') });
-  if (p.cost !== 'none') facts.push({ label: t(`feature.cost.${p.cost as Exclude<typeof p.cost, 'none'>}`), ...(p.cost === 'model_high' ? { tone: 'need' as const } : {}) });
+  if (p.cost !== 'none') facts.push({ label: costText(p.cost, runtime), ...(p.cost === 'model_high' ? { tone: 'need' as const } : {}) });
   for (const s of p.web.settings as readonly string[]) {
     const key = s.startsWith('keys.') ? s.slice('keys.'.length) : null;
     if (!key || !REGISTRY.some((x) => x.id === key)) continue;
@@ -79,6 +81,18 @@ function Card({ id, on }: { id: PluginId; on: boolean }) {
   const navigate = useNavigate();
   const flip = usePluginFlip();
   const facts = useFacts(id);
+  // The built-in voice engine's base model, read and downloaded as 设置's 语音模型 row does: absent, the card asks for it.
+  const builtin = id === 'voice' && model.value('voiceProvider') === 'gsv_cpp';
+  const voiceBase = useVoiceBase(builtin);
+  const base = builtin ? voiceBase.base : null;
+  const absent = base?.state === 'absent';
+  const baseFacts: FeatureFact[] = !base
+    ? []
+    : absent
+      ? [{ label: t('feature.pill.voiceBase', { size: downloadSize(base.bytes_total) }), tone: 'need' }]
+      : base.state === 'downloading' || base.state === 'verifying'
+        ? [{ label: base.fraction == null ? t('feature.pill.voiceBaseRuns') : t('feature.pill.voiceBaseRunsPct', { pct: Math.round(base.fraction * 100) }) }]
+        : [];
   const key = pluginKey(id);
   const disabled = !native || (id === 'light_ai' && !kernelKnown(model, runtime));
   return (
@@ -92,11 +106,17 @@ function Card({ id, on }: { id: PluginId; on: boolean }) {
       desc={id in LIST_DESC ? t(`featureBoard.listDesc.${id as keyof typeof LIST_DESC}`) : BAND[id].desc}
       on={on}
       control={<Switch checked={on} label={nameOf(id)} width={100} disabled={disabled} disabledReason={t('bandRow.unread')} onChange={(next) => flip(id, next)} />}
-      facts={facts}
+      facts={[...baseFacts, ...facts]}
       action={
-        <Btn size="sm" go onClick={() => void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, view: undefined, item: key }) })}>
-          {t('card.details')}
-        </Btn>
+        absent ? (
+          <Btn size="sm" go onClick={voiceBase.retry}>
+            {t('card.download')}
+          </Btn>
+        ) : (
+          <Btn size="sm" go onClick={() => void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, view: undefined, item: key }) })}>
+            {t('card.details')}
+          </Btn>
+        )
       }
     />
   );

@@ -14,7 +14,7 @@ import type { Components } from '../settings/groups/Components';
 import { FeatureSettings, NO_ROWS } from '../settings/groups/FeatureRows';
 import type { Services } from '../settings/groups/ServicesData';
 import { featureRows, groupOf, labelOf } from '../settings/registry';
-import { entriesOf, iconOf, nameOf } from './entries';
+import { costText, entriesOf, iconOf, nameOf } from './entries';
 import type { FeatureGraph, FeatureItem } from './graph';
 import styles from './board.module.css';
 
@@ -215,7 +215,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
             },
             {
               key: t('featureBoard.cost'),
-              value: p.cost === 'none' ? t('featureBoard.costNone') : t(`feature.cost.${p.cost as Exclude<typeof p.cost, 'none'>}`),
+              value: p.cost === 'none' ? t('featureBoard.costNone') : costText(p.cost, runtime),
             },
           ]}
         />

@@ -46,7 +46,7 @@ describe('让角色看屏幕 off', () => {
     const look = (s: DesktopState | null) => dockItems(s, null, null).find((i) => i.id === 'look');
     expect(dockItems(STATE, null, null).map((i) => i.id)).toEqual(['quickInput', 'talk', 'look']);
     // The wheel's and the hot key's 快速输入, by its name and its icon.
-    expect(dockItems(STATE, null, null)[0]).toMatchObject({ label: '对角色说点什么', icon: 'bolt' });
+    expect(dockItems(STATE, null, null)[0]).toMatchObject({ label: '对角色说点什么', icon: 'sns_icon_chat' });
     expect(look(STATE)?.off).toMatch(/^已关闭/);
     expect(look(null)?.off).toMatch(/^已关闭/);
     expect(look({ ...STATE, plugins: ['light_ai', 'screen_reading'] })?.off).toBeUndefined();

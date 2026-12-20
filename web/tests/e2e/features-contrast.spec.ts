@@ -11,10 +11,6 @@ const VIEWS = [
   ['list', 'features?view=list&plugins=all&still=1'],
 ] as const;
 
-// The shared GameSeg's unchosen labels in the top bar's 画布 / 列表 on a light page read at about 2.6; the bar's ground is
-// the shell's, so only those are let through.
-const SHARED_SEG_LIGHT = new Set(['画布', '列表']);
-
 type Probe = { text: string; fg: [number, number, number, number]; boxes: [number, number, number, number][] };
 
 for (const theme of ['light', 'dark'] as const) {
@@ -25,7 +21,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await expect(page.getByText('AI 对话').first()).toBeVisible();
       await settle(page);
-      const probes: Probe[] = await page.evaluate((skip) => {
+      const probes: Probe[] = await page.evaluate(() => {
         const parse = (s: string): [number, number, number, number] => {
           const n = (s.match(/[\d.]+/g) ?? []).map(Number);
           if (s.startsWith('color(srgb')) return [n[0]! * 255, n[1]! * 255, n[2]! * 255, n[3] ?? 1];
@@ -38,7 +34,6 @@ for (const theme of ['light', 'dark'] as const) {
           if (nodes.length === 0) continue;
           const cs = getComputedStyle(el);
           if (cs.visibility !== 'visible') continue;
-          if (el.closest('[data-stub="GameSeg"]') && skip.includes(el.textContent!.trim())) continue;
           let alpha = 1;
           // What the overflow of the element's ancestors leaves visible, within the window.
           let [l, t, r, b] = [0, 0, innerWidth, innerHeight];
@@ -66,7 +61,7 @@ for (const theme of ['light', 'dark'] as const) {
           out.push({ text: nodes.map((n) => n.textContent).join('').replace(/\s+/g, ' ').trim().slice(0, 24), fg, boxes });
         }
         return out;
-      }, theme === 'light' ? [...SHARED_SEG_LIGHT] : []);
+      });
       expect(probes.length).toBeGreaterThan(20);
       await page.addStyleTag({
         content: '*, *::before, *::after { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; caret-color: transparent !important; }',

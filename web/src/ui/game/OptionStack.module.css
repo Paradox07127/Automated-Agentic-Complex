@@ -131,6 +131,23 @@
   height: 100%;
 }
 
+/* A sprite (board .d-opt .ic) takes its own width, so the name sits where the board has it; without the game's sprites the
+   line icon fills the disc as before, and the round key fits the sprite into it. */
+:global(html[data-kit]) .stack:not([data-compact]) .ico[data-sprite] {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+}
+
+:global(html:not([data-kit])) .ico[data-sprite] > span {
+  display: contents;
+}
+
+.stack[data-compact] .ico[data-sprite] > span {
+  max-width: 100%;
+  max-height: 100%;
+}
+
 .name {
   font: var(--ef-fw-regular) var(--ef-fs-title-2) / var(--ef-lh-text) var(--ef-font-sans);
   white-space: nowrap;
@@ -189,7 +206,8 @@
   box-shadow: 0 0 0 3px var(--ef-danger-vivid);
 }
 
-.opt[data-live] .ico svg {
+.opt[data-live] .ico svg,
+:global(html[data-kit]) .opt[data-live] .ico[data-sprite] > span {
   animation: os-pulse var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite;
 }
 
@@ -457,12 +475,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   .stack :is(.opt, .plate, .ico, .name, .note),
-  .opt[data-live] .ico svg {
+  .opt[data-live] .ico svg,
+  .opt[data-live] .ico[data-sprite] > span {
     animation: none;
   }
 }
 
 :global(.still) .stack :is(.opt, .plate, .ico, .name, .note),
-:global(.still) .opt[data-live] .ico svg {
+:global(.still) .opt[data-live] .ico svg,
+:global(.still) .opt[data-live] .ico[data-sprite] > span {
   animation: none;
 }
