@@ -657,6 +657,28 @@ class PiSDKTests(unittest.TestCase):
         self.assertNotIn('topsecret', transcript)
         self.assertNotIn('secret outside', transcript)
 
+    def grep_workspace(self, args):
+        model = self.model([{'name': 'grep', 'args': args}, 'Done.'])
+        asked = []
+        session, workspace = self.workspace_session(model, permission=lambda request: asked.append(request))
+        (workspace / '.env').write_text('KEY=topsecret-env\n', encoding='utf-8')
+        (workspace / 'a.pem').write_text('KEY=topsecret-pem\n', encoding='utf-8')
+        (workspace / 'notes.txt').write_text('KEY=visible\n', encoding='utf-8')
+        events = self.run_session(session)
+        self.assertTrue(events[-1]['success'], events)
+        self.assertEqual(asked, [])
+        return json.dumps(model.requests[-1]['messages'])
+
+    def test_a_directory_grep_drops_matches_from_secret_files(self):
+        transcript = self.grep_workspace({'pattern': 'KEY', 'path': '.'})
+        self.assertIn('notes.txt:1: KEY=visible', transcript)
+        self.assertNotIn('topsecret', transcript)
+
+    def test_a_wildcard_glob_cannot_grep_a_secret_file(self):
+        transcript = self.grep_workspace({'pattern': 'KEY', 'path': '.', 'glob': '.e*v'})
+        self.assertNotIn('topsecret', transcript)
+        self.assertIn('No matches found', transcript)
+
     def test_the_users_mcp_server_waits_for_a_card_and_their_skills_are_listed(self):
         user = self.root / 'user-pi'
         skill = user / 'skills' / 'trip-notes'; skill.mkdir(parents=True)

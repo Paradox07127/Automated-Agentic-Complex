@@ -198,6 +198,27 @@ function readNeedsApproval(toolName, input, cwd) {
   if (toolName === "find" && globTargetsSecretOrEscape(input.pattern)) return true;
   return false;
 }
+// Pi's tool_result hook: drops grep lines whose file is a secret path; a path may hold ":N: ", so any such prefix counts.
+function redactGrepResult(event, cwd) {
+  if (event.toolName !== "grep" || event.isError || !Array.isArray(event.content)) return undefined;
+  const searchPath = resolveToolPath(event.input?.path, cwd);
+  let base = searchPath;
+  try { if (!fs.statSync(searchPath).isDirectory()) base = path.dirname(searchPath); } catch { return undefined; }
+  const secret = rel => { const file = path.resolve(base, rel); return isSecretPath(file) || isSecretPath(realOrNearest(file)); };
+  const fromSecret = line => [...line.matchAll(/(?::\d+: |-\d+- )/g)].some(m => secret(line.slice(0, m.index)));
+  let changed = false;
+  const content = event.content.map(part => {
+    if (part.type !== "text" || typeof part.text !== "string" || part.text === "No matches found") return part;
+    const split = part.text.indexOf("\n\n[");
+    const body = split < 0 ? part.text : part.text.slice(0, split);
+    const lines = body.split("\n");
+    const kept = lines.filter(line => !fromSecret(line));
+    if (kept.length === lines.length) return part;
+    changed = true;
+    return { ...part, text: kept.length ? kept.join("\n") + (split < 0 ? "" : part.text.slice(split)) : "No matches found" };
+  });
+  return changed ? { content } : undefined;
+}
 // Pi's tool_call hook: the call waits for agentd's approval card; anything but an allow blocks it.
 async function approve(event, cwd) {
   const mcp = event.toolName.startsWith("mcp__") || event.toolName === "read_mcp_resource";
@@ -381,7 +402,8 @@ async function init(message) {
     handlers: new Map(handlers), tools: new Map(), messageRenderers: new Map(),
     entryRenderers: new Map(), commands: new Map(), flags: new Map(), shortcuts: new Map() });
   const own = [...(approval ? [inline("endfield-approval", [["tool_call", [event => approve(event, cwd)]]])] : []),
-    inline("endfield-request", [["context_with_system", [modelRequest]]])];
+    inline("endfield-request", [["context_with_system", [modelRequest]]]),
+    inline("endfield-grep-redact", [["tool_result", [event => redactGrepResult(event, cwd)]]])];
   // With Pi's own tools, Pi's own MCP servers and Skills from the user's Pi configuration (agentd names the paths).
   const extensionRuntime = sdk.createExtensionRuntime();
   let skills = [];
