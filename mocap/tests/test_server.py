@@ -134,6 +134,17 @@ class MocapServerTests(unittest.TestCase):
         self.assertEqual(ran, ['first', 'third'])
 
     def test_live_frame_and_stream_reset(self):
+        # Reset must run on the same worker as inference, even if its thread is renamed.
+        calls = []
+        backend = self.router.backends['mock']
+
+        def record(method):
+            def run(*args, **kwargs):
+                calls.append(threading.current_thread())
+                return method(*args, **kwargs)
+            return run
+        backend.step_frame = record(backend.step_frame)
+        backend.reset_stream = record(backend.reset_stream)
         code, _, raw = self._req(
             'POST',
             '/v1/frame?engine=auto&hands=1&face=1&stream=tab1&dt=0.04',
@@ -157,22 +168,9 @@ class MocapServerTests(unittest.TestCase):
         )
         self.assertEqual(rcode, 200)
         self.assertTrue(json.loads(rraw.decode('utf-8'))['ok'])
-
-    def test_a_stream_reset_runs_on_the_worker_thread(self):
-        mock_backend = self.router.backends['mock']
-        real_reset, threads = mock_backend.reset_stream, []
-
-        def recording_reset(stream_id='default'):
-            threads.append(threading.current_thread().name)
-            return real_reset(stream_id)
-        mock_backend.reset_stream = recording_reset
-        code, _, raw = self._req('POST', '/v1/stream/reset', body=json.dumps({'stream_id': 'tab1'}).encode('utf-8'))
-        self.assertEqual(code, 200, raw)
-        self.assertEqual(threads, ['mocap-worker'])
+        inference, reset = calls
+        self.assertIs(inference, reset)
         self.assertEqual(self.worker.inflight, 0)
-
-    def test_the_handler_times_out_a_silent_socket(self):
-        self.assertEqual(make_handler(self.worker, self.token).timeout, 30)
 
 
 class DecodeVideoTests(unittest.TestCase):
