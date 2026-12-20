@@ -171,7 +171,7 @@ python -I app\helpers\windows\tests\replay.py
 
 `--only a,b` 运行指定套件及前置步骤。JSON 回执标明本次是否局部运行及复用了哪些结果。用 `--no-cache` 强制实跑。移动目录或修改链接后运行 `python3 -I tools/qa/check_paths.py --links`。
 
-主线执行器有完整回执时，`python3 -I tools/qa/gate_daemon.py status` 从最近 20 份提交档回执中找出当前通过的版本、上一个和最早的其他通过版本。只比较两边都有用例数的套件，单列统计范围变化，排除原生断言数。耗时列出当前实跑最慢的三项，可能包括构建。用 `status --json` 的 `test_review` 查看各套件的净增减。提示不影响通过条件。遇到持续增长，优先合并重复启动应用的场景，删除已失效的预期。
+主线执行器有完整回执时，`python3 -I tools/qa/gate_daemon.py status` 从最近 20 份提交档回执中找出当前通过的版本、上一个和最早的其他通过版本。只比较两边都有用例数的套件，单列统计范围变化，排除原生断言数。耗时列出当前实跑最慢的三项，可能包括构建。用 `status --json` 的 `test_review` 查看各套件的净增减。等待共享构建目录的时间单列为 `build_wait_s`。提示不影响通过条件。遇到持续增长，优先合并重复启动应用的场景，删除已失效的预期。
 
 ## 开发部署
 

@@ -869,11 +869,15 @@ def test_review(root, head):
     if not latest:
         return None
     current, rows = latest
-    timed = {s['id']: s['seconds'] for s in rows if not s.get('cached') and
-             isinstance(s.get('seconds'), (int, float)) and 0 < s['seconds'] < float('inf')}
+
+    def measured(field):
+        return {s['id']: t for s in rows if not s.get('cached') and
+                isinstance(t := s.get(field), (int, float)) and 0 < t < float('inf')}
+
+    timed = measured('seconds')
     slow = sorted(timed, key=timed.get, reverse=True)[:3]
     report = dict(head=head, cases=sum(current.values()), counted=len(current), suites=len(rows),
-                  slowest={k: timed[k] for k in slow}, comparisons=[])
+                  slowest={k: timed[k] for k in slow}, build_wait_s=measured('build_wait_s'), comparisons=[])
     previous = {}
     for sha, counts, _ in runs:
         if sha != head:
@@ -903,6 +907,8 @@ def print_test_review(report):
             print('  counting scope  ' + ' '.join(['+' + k for k in row['added']] + ['-' + k for k in row['removed']]))
     if report['slowest']:
         print('  slowest uncached  ' + ', '.join(f'{k} {v:.1f}s' for k, v in report['slowest'].items()))
+    if report['build_wait_s']:
+        print('  waiting for private build  ' + ', '.join(f'{k} {v:.1f}s' for k, v in report['build_wait_s'].items()))
 
 
 def status(daemon, as_json):

@@ -32,7 +32,8 @@ SIGTERM kills the process groups of the suites running and exits 143.
 Outside Windows a run holds the `gate` lock of tools/platform/fifo_lock.py in the main checkout, which admits runs by
 the machine's load (a win-* profile one of the two `win-gate` slots: its suites run on the Windows host), and a suite
 whose cwd is in the directory of private/suites.json (one directory for every worktree) or that needs a window or the gpu runs in its one-slot
-`private-build` lock. Locks are taken in the order gate, gpu, private-build: a suite holding private-build takes no gpu lock.
+`private-build` lock. Window or GPU tests declaring build_inputs take this lock only to copy the listed build products.
+Locks are taken in the order gate, gpu, private-build. A suite holding private-build takes no gpu lock.
 """
 import argparse
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -111,6 +112,7 @@ class SuiteResult:
     lock: object = None
     log: object = None
     cached: object = None
+    build_wait_s: float = 0.0
 
 
 # Parsers: (suite, output, exit code, module results or None) -> dict(lines, tests, failures, skipped, ok, nz).
@@ -295,6 +297,11 @@ def load_suites(path=SUITES_FILE, private=PRIVATE_SUITES_FILE):
             raise ValueError(f'{sid}: unknown parse {suite.get("parse")!r}')
         if not set(suite.get('needs', [])) <= LOCKED_NEEDS:
             raise ValueError(f'{sid}: unknown needs {suite["needs"]}')
+        if files := suite.get('build_inputs'):
+            if not suite.get('needs') or suite.get('cwd') or suite.get('modules'):
+                raise ValueError(f'{sid}: build_inputs requires a window or GPU command run from the checkout root')
+            if any(not path.startswith((PRIVATE_CWD, '.local/cache/')) or '..' in Path(path).parts for path in files):
+                raise ValueError(f'{sid}: build_inputs must be relative paths under {PRIVATE_CWD} or .local/cache/')
         if not set(suite.get('requires', [])) <= set(doc['suites']):
             raise ValueError(f'{sid}: requires unknown suites {suite["requires"]}')
         if not set(suite.get('os', ['macos'])) <= SYSTEMS:
@@ -541,16 +548,35 @@ def builds_privately(suite):
 def private_build(suite, ctx):
     """Holds private-build for a suite whose cwd is under PRIVATE_CWD or that needs a window or the gpu."""
     if os.name == 'nt' or not builds_privately(suite):
-        yield
+        yield 0.0
         return
     repo = Path(ctx['repo'])
-    with fifo_lock.held(PRIVATE_BUILD, f'gate {suite["id"]} {repo}', cache_dir(repo).parent):
-        yield
+    with fifo_lock.held(PRIVATE_BUILD, f'gate {suite["id"]} {repo}', cache_dir(repo).parent) as waited:
+        yield round(waited, 1)
 
 
 def run_suite(suite, ctx):
-    with private_build(suite, ctx):
-        return run_one(suite, ctx)
+    # A read-only device probe takes a build root as its last argument. Other worktrees can
+    # rebuild while the probe exercises the copied host. Its GPU lock still covers the entire run.
+    if not (inputs := suite.get('build_inputs')):
+        with private_build(suite, ctx) as waited:
+            result = run_one(suite, ctx)
+            result.build_wait_s = waited
+            return result
+    with tempfile.TemporaryDirectory(dir=ctx['logs']) as root:
+        with private_build(suite, ctx) as waited:
+            try:
+                for name in inputs:
+                    target = Path(root, name)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(Path(ctx['repo'], name), target)
+            except OSError as error:
+                log = f'{suite["id"]}.log'
+                message = f'{suite["id"]}: failed to stage build inputs: {error}'
+                Path(ctx['logs'], log).write_text(message + '\n', encoding='utf-8')
+                return SuiteResult(suite['id'], [message], 'FAIL', 1, log=log, build_wait_s=waited)
+        probe = dict(suite, run=[*suite['run'], root])
+        return dataclasses.replace(run_one(probe, ctx), build_wait_s=waited)
 
 
 def c_headers(package):
@@ -589,7 +615,8 @@ def fresh_swift_build(suite, cwd):
         return
     scratch = cwd / run[run.index('--scratch-path') + 1]
     digest = hashlib.sha256()
-    for header in c_headers(cwd):
+    package = cwd / run[run.index('--package-path') + 1] if '--package-path' in run else cwd
+    for header in c_headers(package):
         digest.update(str(header).encode() + b'\0' + header.read_bytes())
     stamp = scratch / 'c-headers.sha256'
     if stamp.is_file() and stamp.read_text(encoding='utf-8') == digest.hexdigest():

@@ -171,7 +171,7 @@ For a development worktree, run `python3 -I tools/qa/gate.py --profile dev --che
 
 `--only a,b` runs named suites with their prerequisites. The JSON receipt identifies partial runs and reused results. Use `--no-cache` for a fresh run. For moved files and links, run `python3 -I tools/qa/check_paths.py --links`.
 
-When the main runner has full receipts, `python3 -I tools/qa/gate_daemon.py status` compares the current green commit with the preceding and oldest other green commits among the last 20 commit receipts. It compares suites reporting case counts in both runs, lists changes in counting scope separately and excludes native assertion totals. The three slowest uncached steps can include builds. See `test_review` in `status --json` for all per-suite deltas. These figures are advisory. If counts keep rising, consolidate scenarios that start the app repeatedly and retire obsolete expectations.
+When the main runner has full receipts, `python3 -I tools/qa/gate_daemon.py status` compares the current green commit with the preceding and oldest other green commits among the last 20 commit receipts. It compares suites reporting case counts in both runs, lists changes in counting scope separately and excludes native assertion totals. The three slowest uncached steps can include builds. See `test_review` in `status --json` for all per-suite deltas. Time spent waiting for shared builds is listed separately in `build_wait_s`. These figures are advisory. If counts keep rising, consolidate scenarios that start the app repeatedly and retire obsolete expectations.
 
 ## Development deployment
 
