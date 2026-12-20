@@ -66,7 +66,7 @@ test('跳过 keeps the tour shut on the next visit; 「?」 opens it again', asy
 const ENTRY: Record<string, string> = { 'teach-voice': 'voice', 'teach-reading': 'screen-reading', 'teach-import': 'import-pack', 'teach-model': 'ai-chat' };
 const STRONG = TOURS.filter((t) => t.kind === 'strong');
 /** Steps (from 0) whose feature the walk turns on when it is off, since its next row needs it on. */
-const TURN_ON: Record<string, number> = { 'teach-model': 0 };
+const TURN_ON: Record<string, number> = { 'teach-model': 0, 'teach-reading': 0 };
 
 /** A step's target, as the tour finds it: its `data-guide` (a feature card's head), else for `set-<row id>` the settings row. */
 const targetOf = (page: Page, id: string) =>
@@ -95,10 +95,14 @@ for (const tour of STRONG) {
       await inWindow(page, card);
       const last = i === tour.steps.length - 1;
       if (step.next && TURN_ON[tour.id] === i) {
-        await expect(card.getByRole('button', { name: '下一步' })).toBeVisible();
-        // On 功能 the detail's key turns the feature on (开启, or 开启 with what it needs); already on, 下一步 moves on.
+        // On 功能 the detail's key turns the feature on (开启, or 开启 with what it needs) and the tour moves on once that is
+        // saved; 下一步 shows only while it is on.
         const turnOn = targetOf(page, step.target!).getByRole('button', { name: /^开启/ });
-        await ((await turnOn.count()) ? turnOn : card.getByRole('button', { name: '下一步' })).click();
+        await expect(turnOn.or(card.getByRole('button', { name: '下一步' })).first()).toBeVisible();
+        if (await turnOn.count()) {
+          await expect(card.getByRole('button', { name: '下一步' })).toHaveCount(0);
+          await turnOn.click();
+        } else await card.getByRole('button', { name: '下一步' }).click();
       } else if (step.next) {
         await expect(targetOf(page, step.target!), `anchor ${step.target}`).toBeVisible();
         await card.getByRole('button', { name: last ? '完成' : '下一步' }).click();

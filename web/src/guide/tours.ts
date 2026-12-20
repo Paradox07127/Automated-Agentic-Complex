@@ -106,11 +106,11 @@ export const TOURS: readonly GuideTour[] = [
     id: 'teach-voice',
     page: 'features',
     kind: 'strong',
-    // 语音服务 is a row under the voice card's 细项, which a link to it opens.
-    start: { page: 'features', item: 'tts' },
+    // The voice service picker is among the voice feature's rows, which a link to it shows.
+    start: { page: 'features', item: 'voiceProvider' },
     steps: [
       { target: 'set-plugins.voice', speaker: 'tip', next: true },
-      { target: 'set-tts', speaker: 'tip', next: true },
+      { target: 'set-voiceProvider', speaker: 'tip', next: true },
       { speaker: 'her' },
     ],
   }),

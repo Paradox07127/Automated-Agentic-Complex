@@ -241,7 +241,12 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
           ]}
         />
       </div>
-      <div className={styles.act}>{key}</div>
+      <div className={styles.act}>
+        {/* A tour frames the switch alone; it reads here whether the feature is saved on. */}
+        <span data-guide={`set-${pluginKey(id)}`} data-guide-switch={isOn ? 'on' : 'off'}>
+          {key}
+        </span>
+      </div>
     </div>
   );
 }

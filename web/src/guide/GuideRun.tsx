@@ -57,6 +57,8 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   const [card, setCard] = useState<Size>({ width: 0, height: 0 });
   const [view, setView] = useState<Size>({ width: window.innerWidth, height: window.innerHeight });
   const [armed, setArmed] = useState(false);
+  // A framed feature switch's `data-guide-switch`: 'on' or 'off' as saved, null for any other target.
+  const [sw, setSw] = useState<string | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const anchor = useRef<HTMLElement | null>(null);
@@ -96,8 +98,10 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
     if (step.at) navigate(step.at);
     anchor.current = null;
     setBox(null);
+    setSw(null);
     let frame = 0;
     let lost: number | null = null;
+    let wasOff = false;
     const measure = () => {
       if (step.target) {
         if (!anchor.current?.isConnected || anchor.current.closest('[data-page-exit]')) {
@@ -108,6 +112,11 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
           lost = null;
           const b = boxOf(anchor.current);
           setBox((p) => (sameBox(p, b) ? p : b));
+          // A switch turned on here moves on once that is saved; the step stays while the save runs.
+          const s = anchor.current.getAttribute('data-guide-switch');
+          if (s === 'on' && wasOff) return live.current.go(index + 1);
+          wasOff ||= s === 'off';
+          setSw(s);
         } else if (!strong) return live.current.go(index + 1);
         else if (Date.now() - (lost ??= Date.now()) > WAIT_MS) return live.current.end('missing');
       }
@@ -127,8 +136,8 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   // The card shows once its target's box is known: focus goes to it then.
   const shown = step != null && (step.target == null || box != null);
   useEffect(() => {
-    if (shown) (strong && !step?.next ? cardRef.current : nextRef.current)?.focus();
-  }, [index, shown]);
+    if (shown) (strong && (!step?.next || sw === 'off') ? cardRef.current : nextRef.current)?.focus();
+  }, [index, shown, sw]);
 
   // Her box's line is read once it shows.
   useEffect(() => {
@@ -144,11 +153,11 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
     return () => clearTimeout(t);
   }, [index]);
 
-  // A click on the target moves on; the target still gets it.
+  // A click on the target moves on, except on a feature switch, which moves on once saved on; the target still gets it.
   useEffect(() => {
     if (!step?.target) return;
     const onClick = (e: MouseEvent) => {
-      if (e.target instanceof Node && anchor.current?.contains(e.target)) live.current.go(index + 1);
+      if (e.target instanceof Node && anchor.current?.contains(e.target) && !anchor.current.hasAttribute('data-guide-switch')) live.current.go(index + 1);
     };
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
@@ -176,7 +185,8 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   const pos = isHer ? placeHer(frame, card, view) : tip ?? { left: 0, top: 0 };
   const last = strong ? index === tour.steps.length - 1 : nextStep(tour, index + 1) < 0;
   const count = strong ? `${index + 1}/${tour.steps.length}` : `${passed + 1}/${passed + 1 + shownAfter(tour, index)}`;
-  const button = !strong || step.next === true;
+  // A framed feature switch offers 下一步 only while the feature is on.
+  const button = !strong || (step.next === true && sw !== 'off');
   const text = fillKeys(step.text, saved);
   // A strong step without a target goes on with a click anywhere once armed.
   const anywhere = strong && !aimed ? () => armed && live.current.go(index + 1) : undefined;

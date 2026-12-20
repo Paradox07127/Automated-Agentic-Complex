@@ -1,9 +1,16 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import { canOpen } from '../../src/guide/engine';
 import { GuideRun, WAIT_MS } from '../../src/guide/GuideRun';
 import { TOURS, type GuideTour } from '../../src/guide/tours';
+import { FeaturesPage } from '../../src/pages/features/Page';
+import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { FakeAudio } from './fakeAudio';
+import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 /** A `[data-guide]` element the page laid out at a box on screen. */
 function anchor(id: string, box = { left: 100, top: 120, width: 80, height: 32 }): HTMLElement {
@@ -93,5 +100,74 @@ describe('strong tour', () => {
     fireEvent.click(here);
     await waitFor(() => expect(card()?.textContent).toContain('二'));
     expect(onEnd).not.toHaveBeenCalled();
+  });
+});
+
+describe('a feature tour on the features board', () => {
+  const KEY = { left: 600, top: 500, width: 180, height: 40 };
+  const PICKER = { left: 40, top: 300, width: 400, height: 120 };
+  const PAGE = { left: 0, top: 0, width: 800, height: 600 };
+  const teach = TOURS.find((t) => t.id === 'teach-voice')!;
+  const ring = () => document.querySelector<HTMLElement>('[data-guide-layer] [data-shape]');
+  const framed = (b: typeof KEY) => ({ left: `${b.left - 6}px`, top: `${b.top - 6}px`, width: `${b.width + 12}px`, height: `${b.height + 12}px` });
+  const ringBox = () => ({ left: ring()?.style.left, top: ring()?.style.top, width: ring()?.style.width, height: ring()?.style.height });
+
+  beforeEach(() => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    // The detail's switch key, the voice service picker, and everything else as large as the page.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const b = this.querySelector('button') && /^(开启|关闭)$/.test(this.textContent ?? '') ? KEY : this.matches('[data-nav-target="set-voiceProvider"]') ? PICKER : PAGE;
+      return { ...b, x: b.left, y: b.top, right: b.left + b.width, bottom: b.top + b.height, toJSON: () => b } as DOMRect;
+    });
+  });
+  afterEach(() => {
+    pluginsReset();
+    delete window.agenticComplex;
+    window.location.hash = '';
+  });
+
+  async function board() {
+    await pluginsSaved();
+    const router = createRouter({ routeTree: createRootRoute({ component: FeaturesPage }), history: createMemoryHistory({ initialEntries: [`/?still=1&item=${(teach.start as { item: string }).item}`] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    return screen.findByRole('complementary');
+  }
+
+  it('frames only an off feature\'s switch, offers no 下一步, and moves on once turning it on is saved', async () => {
+    setPlugins({ [pluginKey('voice')]: false });
+    const panel = await board();
+    const bridge = window.agenticComplex!;
+    const save = bridge.settings.save;
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    bridge.settings.save = async (changes) => {
+      await held;
+      return save(changes);
+    };
+    const onEnd = vi.fn();
+    render(<GuideRun tour={teach} saved={{}} her={her} voice={null} onEnd={onEnd} />);
+    await waitFor(() => expect(ringBox()).toEqual(framed(KEY)));
+    expect(screen.queryByRole('button', { name: '下一步' })).toBeNull();
+    fireEvent.click(panel.querySelector('p')!);
+    expect(card()?.textContent).toContain(teach.steps[0]!.text);
+    fireEvent.click(within(panel).getByRole('button', { name: '开启' }));
+    await new Promise((r) => setTimeout(r, WAIT_MS + 300));
+    expect(onEnd).not.toHaveBeenCalled();
+    expect(card()?.textContent).toContain(teach.steps[0]!.text);
+    release();
+    await waitFor(() => expect(card()?.textContent).toContain(teach.steps[1]!.text), { timeout: WAIT_MS });
+    expect(onEnd).not.toHaveBeenCalled();
+  }, 10_000);
+
+  it('frames the voice service picker at its second step', async () => {
+    pluginsOn('voice');
+    await board();
+    render(<GuideRun tour={teach} saved={{}} her={her} voice={null} onEnd={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: '下一步' }));
+    await waitFor(() => expect(ringBox()).toEqual(framed(PICKER)));
   });
 });
