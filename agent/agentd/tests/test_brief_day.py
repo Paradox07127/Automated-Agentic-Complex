@@ -56,7 +56,7 @@ class BriefDayTest(unittest.TestCase):
         self.server.attention = self.attention
         self.handler = Handler.__new__(Handler)
         self.handler.server = self.server
-        self.handler._json = lambda code, body: (code, body)
+        self.handler.json = lambda code, body: (code, body)
         self.sent = []
         self.handler.send_response = self.sent.append
         self.handler.send_header = lambda *_: None

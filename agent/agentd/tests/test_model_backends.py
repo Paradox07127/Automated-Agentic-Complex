@@ -382,14 +382,15 @@ class ModelEndpointsTest(unittest.TestCase):
         cancels = []
         with tempfile.TemporaryDirectory() as directory:
             handler = SettingsMixin()
-            handler._json = lambda status, data: self.assertEqual(status, 200, data)
+            handler.json = lambda status, data: self.assertEqual(status, 200, data)
+            handler.path = "/model/settings"
             handler.server = NS(models=ModelSettings(directory, MemorySecrets()), character_agent=NS(
                 settings=NS(snapshot=lambda: main), cancel=cancels.append))
             self.addCleanup(handler.server.models.auth.cancel)
 
             def save(body):
                 cancels.clear()
-                handler._models_post("/model/settings", body)
+                handler._models_post(body)
                 return len(cancels)
             self.assertEqual(save({"provider": "deepseek", "api_key": "first", "model": "deepseek-flash"}), 1)  # the active provider changes
             self.assertEqual(save({"provider": "deepseek", "api_key": "first"}), 0)  # nothing changes

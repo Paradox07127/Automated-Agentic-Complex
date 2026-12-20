@@ -218,9 +218,10 @@ class AgentItemStreamTests(unittest.TestCase):
         replies = []
         handler = Handler.__new__(Handler)
         handler.server = self.server
-        handler._json = lambda status, data: replies.append((status, data))
+        handler.json = lambda status, data: replies.append((status, data))
         handler.path = '/memory/facts/' + fact + '?expected_version=1&cascade='
-        handler._memory_delete(SimpleNamespace(group=lambda _: fact))
+        handler.route_match = SimpleNamespace(group=lambda _: fact)
+        handler._memory_delete()
         self.assertEqual(replies[-1], (200, {'deleted': True}))
         for run in ('run', 'older'):
             self.assertEqual(store.items(run), [{**row, 'text': '', 'summary': None} for row in before[run]])
@@ -250,9 +251,10 @@ class AgentItemStreamTests(unittest.TestCase):
             replies = []
             handler = Handler.__new__(Handler)
             handler.server = self.server
-            handler._json = lambda status, data: replies.append((status, data))
+            handler.json = lambda status, data: replies.append((status, data))
             handler.path = '/memory/facts/' + fact + '?expected_version=1&cascade='
-            handler._memory_delete(SimpleNamespace(group=lambda _: fact))
+            handler.route_match = SimpleNamespace(group=lambda _: fact)
+            handler._memory_delete()
             self.assertEqual(replies[-1], (200, {'deleted': True}))
         finally:
             release.set()

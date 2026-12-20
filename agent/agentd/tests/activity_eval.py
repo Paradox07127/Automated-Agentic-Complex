@@ -61,7 +61,7 @@ class _Handler(ContextInputMixin):
     def __init__(self, server):
         self.server = server
 
-    def _json(self, code, data):
+    def json(self, code, data):
         if code != 200:
             raise ValueError(f"{code} {data}")
         self.reply = data

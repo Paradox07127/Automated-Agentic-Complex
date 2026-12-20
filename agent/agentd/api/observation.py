@@ -35,63 +35,64 @@ def _stored(values, field, value):
 
 
 class ObservationMixin:
-    def _observation_put(self, path):
+    def _observation_put(self):
         """PUT /observation/paused {minutes}, /observation/meeting {on}, /observation/quiet {until}."""
+        path = urlparse(self.path).path
         try:
-            body = self._body()
+            body = self.body()
         except ValueError as e:
-            return self._json(400, {"error": str(e)})
+            return self.json(400, {"error": str(e)})
         if path == "/observation/quiet":
             if not isinstance(body, dict) or "until" not in body:
-                return self._json(400, {"error": "invalid_payload"})
+                return self.json(400, {"error": "invalid_payload"})
             until = body["until"]
             now = self.server.clock()
             if until is not None and not (isinstance(until, (int, float)) and not isinstance(until, bool)
                                           and now < until <= now + PAUSE_MAX * 60):
-                return self._json(400, {"error": "invalid_payload"})
+                return self.json(400, {"error": "invalid_payload"})
             self.server.set_quiet_until(until)
-            return self._json(200, {"quiet_until": self.server.observation_state()["quiet_until"]})
+            return self.json(200, {"quiet_until": self.server.observation_state()["quiet_until"]})
         if path == "/observation/meeting":
             on = body.get("on") if isinstance(body, dict) else None
             if not isinstance(on, bool):
-                return self._json(400, {"error": "invalid_payload"})
+                return self.json(400, {"error": "invalid_payload"})
             self.server.set_meeting(on)
-            return self._json(200, {"meeting": on})
+            return self.json(200, {"meeting": on})
         minutes = body.get("minutes") if isinstance(body, dict) else None
         if not (isinstance(minutes, int) and not isinstance(minutes, bool) and 0 <= minutes <= PAUSE_MAX):
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         self.server.set_paused_until(self.server.clock() + minutes * 60 if minutes else None)
-        self._json(200, {"paused_until": self.server.observation_state()["paused_until"]})
+        self.json(200, {"paused_until": self.server.observation_state()["paused_until"]})
 
     def _activity_put(self):
         """PUT /context/activity:the user's correction of the activity, or {"activity": null} to remove it."""
         try:
-            body = self._body()
+            body = self.body()
         except ValueError as e:
-            return self._json(400, {"error": str(e)})
+            return self.json(400, {"error": str(e)})
         server = self.server
         if isinstance(body, dict) and "activity" in body and body["activity"] is None:
             server.correction = None
-            return self._json(200, {"activity": None, "until": None, "focus_id": None,
+            return self.json(200, {"activity": None, "until": None, "focus_id": None,
                                     "cancelled_line": server._context_changed("activity")})
         chosen, minutes = (body.get("activity"), body.get("minutes")) if isinstance(body, dict) else (None, None)
         if not (chosen in activity.ACTIVITIES and chosen != "unknown" and isinstance(minutes, int)
                 and not isinstance(minutes, bool) and 1 <= minutes <= CORRECTION_MAX):
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         scene = server.activity()
         until, focus_id = server.clock() + minutes * 60, scene and scene["focus_id"]
         server.correction = {"activity": chosen, "until": until, "focus_id": focus_id}
-        self._json(200, {"activity": chosen, "until": wall(until), "focus_id": focus_id,
+        self.json(200, {"activity": chosen, "until": wall(until), "focus_id": focus_id,
                          "cancelled_line": server._context_changed("activity")})
 
     def _observation_delete(self):
         """DELETE /observation?range=:what was seen since the cutoff, and the facts inferred from it."""
         span = parse_qs(urlparse(self.path).query).get("range", [None])[0]
         if span not in (*RANGES, "today"):
-            return self._json(400, {"error": "invalid_range"})
+            return self.json(400, {"error": "invalid_range"})
         server = self.server
         if server.attention is None:
-            return self._json(503, {"error": "no_attention"})
+            return self.json(503, {"error": "no_attention"})
         now = server.clock()
         cutoff = now - RANGES[span] if span in RANGES else midnight(now)
         events, context = server.attention.delete_since(cutoff)
@@ -117,12 +118,12 @@ class ObservationMixin:
             server._context_changed(kind, reason="observations_deleted")
         body = {"events": events, "context": context, "observations": observations,
                 "facts": len(set(facts) | set(derived))}
-        self._json(200, body if server.episodes is None else {**body, "episodes": len(ids)})
+        self.json(200, body if server.episodes is None else {**body, "episodes": len(ids)})
 
     def _context_item_delete(self, kind):
         """DELETE /context/items/<type>:the item she sees now goes; the live line that used it ends."""
         if kind not in CLEARABLE:
-            return self._json(400, {"error": "invalid_type"})
+            return self.json(400, {"error": "invalid_type"})
         server = self.server
         if kind in ("page", "selection"):
             cleared = server.attention is not None and server.attention.clear_on_page(kind) > 0
@@ -130,7 +131,7 @@ class ObservationMixin:
             cleared = False
         else:
             cleared = server.capture.forget_view() if kind == "view" else server.capture.forget_window_text()
-        self._json(200, {"type": kind, "cleared": cleared, "cancelled_line": server._context_changed(kind)})
+        self.json(200, {"type": kind, "cleared": cleared, "cancelled_line": server._context_changed(kind)})
 
     def _blacklist_remove(self):
         """DELETE /blacklist {field, value, list}: one entry out; records it hid stay deleted."""
@@ -141,9 +142,9 @@ class ObservationMixin:
                 and field in (ALLOW_FIELDS if allow else FIELDS)
                 and isinstance(value, str) and 0 < len(value) <= BLACKLIST_VALUE_MAX
                 and (value := _entry(field, value)) is not None):
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         if self.server.attention is None:
-            return self._json(503, {"error": "no_attention"})
+            return self.json(503, {"error": "no_attention"})
         blacklist = self.server.attention.blacklist
         blacklist._load()
         values = blacklist.data.get("allow", {}).get(field, []) if allow else blacklist.data.get(field, [])
@@ -151,7 +152,7 @@ class ObservationMixin:
         removed = any([remove(field, stored) for stored in _stored(values, field, value)])
         if allow and removed:
             self._forget_hidden(blacklist.hides)
-        self._json(200, {"removed": removed})
+        self.json(200, {"removed": removed})
 
     def _forget_hidden(self, hides, field=None, delete_existing=False, summaries=()):
         """Stops capture and the judge using what hides matches; with delete_existing its records go too, and what the
@@ -170,23 +171,23 @@ class ObservationMixin:
         """POST /blacklist:one entry; with delete_existing, the records it hides go too."""
         attention = self.server.attention
         if attention is None:
-            return self._json(503, {"error": "no_attention"})
+            return self.json(503, {"error": "no_attention"})
         field, value = (body.get("field"), body.get("value")) if isinstance(body, dict) else (None, None)
         if isinstance(body, dict) and body.get("list") == "allow":
             if not (field in ALLOW_FIELDS and isinstance(value, str) and 0 < len(value) <= BLACKLIST_VALUE_MAX
                     and (value := _entry(field, value)) is not None):
-                return self._json(400, {"error": "invalid_payload"})
-            return self._json(200, {"added": attention.blacklist.allow_add(field, value),
+                return self.json(400, {"error": "invalid_payload"})
+            return self.json(200, {"added": attention.blacklist.allow_add(field, value),
                                     "deleted": {"events": 0, "context": 0, "observations": 0}})
         if not (field in FIELDS and isinstance(value, str) and 0 < len(value) <= BLACKLIST_VALUE_MAX
                 and body.get("list", "deny") == "deny" and isinstance(body.get("delete_existing"), bool)
                 and (value := _entry(field, value)) is not None):
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         if field == "title_patterns":
             try:
                 re.compile(value)
             except re.error:
-                return self._json(400, {"error": "invalid_pattern"})
+                return self.json(400, {"error": "invalid_pattern"})
         added = attention.blacklist.add(field, value)
         deleted = {"events": 0, "context": 0, "observations": 0}
         hides = lambda window: entry_hides(field, value, window)  # noqa: E731
@@ -205,22 +206,22 @@ class ObservationMixin:
                 if self.server.worklog is not None:
                     self.server.worklog.delete_matching(hides)
                 checkpoint(self.server.episodes)
-        self._json(200, {"added": added, "deleted": deleted})
+        self.json(200, {"added": added, "deleted": deleted})
 
-    def _blacklist_defaults(self):
+    def _blacklist_defaults(self, body):
         """POST /blacklist/defaults:the default entries the user removed come back; records stay as they are."""
         if self.server.attention is None:
-            return self._json(503, {"error": "no_attention"})
-        self._json(200, {"added": self.server.attention.blacklist.restore_defaults()})
+            return self.json(503, {"error": "no_attention"})
+        self.json(200, {"added": self.server.attention.blacklist.restore_defaults()})
 
     def _blacklist_mode(self, body):
         """POST /blacklist/mode {mode}: reads only the allow list or everything but the blacklist; records stay."""
         mode = body.get("mode") if isinstance(body, dict) else None
         if mode not in MODES:
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         if self.server.attention is None:
-            return self._json(503, {"error": "no_attention"})
+            return self.json(503, {"error": "no_attention"})
         blacklist = self.server.attention.blacklist
         blacklist.set_mode(mode)
         self._forget_hidden(blacklist.hides)
-        self._json(200, {"mode": mode})
+        self.json(200, {"mode": mode})

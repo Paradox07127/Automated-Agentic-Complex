@@ -1,4 +1,6 @@
 """GET and POST /sessions, session lines, POST /tasks/<id> and /commitments/<id>."""
+from urllib.parse import parse_qs, urlparse
+
 from daemon.constants import MAX_SAY
 from sessions.own import MODES
 from api.views import _is_dir
@@ -12,7 +14,7 @@ class SessionsMixin:
     def _sessions_list(self):
         manager = self.server.sessions
         if manager is None:
-            return self._json(503, {"error": "no_sessions"})
+            return self.json(503, {"error": "no_sessions"})
         own = manager.native_ids()
         external, states = [], {}
         for s in self.server.registry.snapshot()["sessions"]:
@@ -30,10 +32,10 @@ class SessionsMixin:
             if states.get(session.session_id) == "awaiting_approval":
                 item["state"] = "awaiting_approval"
             mine.append(item)
-        self._json(200, {"sessions": external + mine})
+        self.json(200, {"sessions": external + mine})
 
-    def _sessions_post(self, match, body):
-        self._idempotent(lambda: self._session_command(match, body), body)
+    def _sessions_post(self, *_groups, body):
+        self._idempotent(lambda: self._session_command(self.route_match, body), body)
 
     def _session_command(self, match, body):
         """(code, body) of one session command; an accepted one is only started, not done."""
@@ -75,48 +77,49 @@ class SessionsMixin:
         known = any(s["display_session"] == session_id for s in self.server.registry.snapshot()["sessions"])
         return (409, {"error": "not_own"}) if known else (404, {"error": "unknown_session"})
 
-    def _session_lines(self, session_id, query):
+    def _session_lines(self, session_id):
+        query = parse_qs(urlparse(self.path).query)
         manager = self.server.sessions
         if manager is None:
-            return self._json(503, {"error": "no_sessions"})
+            return self.json(503, {"error": "no_sessions"})
         try:
             after = int(query.get("after", ["0"])[0])
         except ValueError:
-            return self._json(400, {"error": "invalid_cursor"})
+            return self.json(400, {"error": "invalid_cursor"})
         found = manager.lines(session_id, after)
         if found is None:
             status, _ = self._not_own_or_unknown(session_id)
             if status == 404:
-                return self._json(404, {"error": "unknown_session"})
+                return self.json(404, {"error": "unknown_session"})
             # External sessions keep no transcript here.
-            return self._json(200, {"lines": [], "next": max(after, 0)})
+            return self.json(200, {"lines": [], "next": max(after, 0)})
         lines, cursor = found
-        self._json(200, {"lines": lines, "next": cursor})
+        self.json(200, {"lines": lines, "next": cursor})
 
-    def _task_review(self, task_id, verdict):
+    def _task_review(self, task_id, verdict, body):
         """POST /tasks/<id>/accept|reject: the user settles a task that needs review."""
         tasks = self.server.tasks
         if tasks is None:
-            return self._json(503, {"error": "no_tasks"})
+            return self.json(503, {"error": "no_tasks"})
         task = tasks.get(task_id)
         if task is None:
-            return self._json(404, {"error": "unknown_task"})
+            return self.json(404, {"error": "unknown_task"})
         if task["target"] == "character":
-            return self._json(409, {"error": "delivery_receipt_required"})
+            return self.json(409, {"error": "delivery_receipt_required"})
         if task["state"] != "needs_review":
-            return self._json(409, {"error": "invalid_state"})
+            return self.json(409, {"error": "invalid_state"})
         delivery = (task["result"] or {}).get("delivery_id")
-        return self._json(200, {"task": tasks.transition(task_id, "succeeded" if verdict == "accept" else "failed",
+        return self.json(200, {"task": tasks.transition(task_id, "succeeded" if verdict == "accept" else "failed",
                                                          source="user", delivery_id=delivery)})
 
     def _commitment_action(self, commitment_id, action, body):
         """POST /commitments/<id>/cancel|snooze|complete: the user settles a reminder."""
         if action == "snooze" and (not isinstance(body, dict) or set(body) != {"minutes"}
                                    or type(body["minutes"]) is not int or not (1 <= body["minutes"] <= 1440)):
-            return self._json(400, {"error": "invalid_payload", "field": "minutes"})
+            return self.json(400, {"error": "invalid_payload", "field": "minutes"})
         commitments = self.server.commitments
         if commitments is None:
-            return self._json(503, {"error": "no_commitments"})
+            return self.json(503, {"error": "no_commitments"})
         try:
             with commitments.lock:
                 if action == "snooze":
@@ -129,18 +132,18 @@ class SessionsMixin:
                     {"cancel": "cancelled", "snooze": "snoozed", "complete": "completed"}[action]
                 self.server.feed.publish("commitment", {"action": done, "commitment": item})
         except ValueError as e:
-            return self._json(404 if str(e) == "unknown_commitment" else 409, {"error": str(e)})
-        return self._json(200, {"commitment": item})
+            return self.json(404 if str(e) == "unknown_commitment" else 409, {"error": str(e)})
+        return self.json(200, {"commitment": item})
 
     def _commitment_seen(self, commitment_id, body):
         """POST /commitments/<id>/seen: the reminder's card was on screen, which delivers a due one-off reminder; a
         repeating one its tick already re-armed only records it."""
         if (not isinstance(body, dict) or set(body) != {"revision"}
                 or type(body["revision"]) is not int or body["revision"] < 2):
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         commitments = self.server.commitments
         if commitments is None:
-            return self._json(503, {"error": "no_commitments"})
+            return self.json(503, {"error": "no_commitments"})
         with commitments.lock:
             before = commitments._get(commitment_id)
             try:
@@ -148,20 +151,20 @@ class SessionsMixin:
             except ValueError as err:
                 if str(err) != "commitment_changed":
                     raise
-                return self._json(409, {"error": "commitment_changed"})
+                return self.json(409, {"error": "commitment_changed"})
             if item is None:
-                return self._json(404, {"error": "unknown_commitment"})
+                return self.json(404, {"error": "unknown_commitment"})
             if before["seen_at"] is None:
                 self.server.feed.publish("commitment", {"action": "seen", "commitment": item})
                 if before["state"] == "triggered" and item["state"] == "fulfilled":
                     self.server.feed.publish("commitment", {"action": "fulfilled", "commitment": item})
-        return self._json(200, {"commitment": item})
+        return self.json(200, {"commitment": item})
 
     def _schedules_get(self):
         store = self.server.schedules_store()
         if store is None:
-            return self._json(503, {'error': 'no_schedules'})
-        return self._json(200, {'schedules': store.list()})
+            return self.json(503, {'error': 'no_schedules'})
+        return self.json(200, {'schedules': store.list()})
 
     def _schedules_post(self, body):
         self._idempotent(lambda: self._schedule_create(body), body)
@@ -190,9 +193,9 @@ class SessionsMixin:
     def _schedule_put(self, schedule_id):
         store = self.server.schedules_store()
         if store is None:
-            return self._json(503, {'error': 'no_schedules'})
+            return self.json(503, {'error': 'no_schedules'})
         try:
-            changes = self._body()
+            changes = self.body()
             item = store.get(schedule_id)
             if item is None:
                 raise ValueError('unknown_schedule')
@@ -205,15 +208,15 @@ class SessionsMixin:
             item = store.update(schedule_id, changes)
         except ValueError as exc:
             error = getattr(exc, 'code', str(exc))
-            return self._json(404 if error == 'unknown_schedule' else 400, {'error': error})
-        return self._json(200, {'schedule': item})
+            return self.json(404 if error == 'unknown_schedule' else 400, {'error': error})
+        return self.json(200, {'schedule': item})
 
     def _schedule_delete(self, schedule_id):
         store = self.server.schedules_store()
         if store is None:
-            return self._json(503, {'error': 'no_schedules'})
+            return self.json(503, {'error': 'no_schedules'})
         if not store.delete(schedule_id):
-            return self._json(404, {'error': 'unknown_schedule'})
+            return self.json(404, {'error': 'unknown_schedule'})
         # The create's receipt holds the schedule's text; a resend of its key then makes a new one.
         server = self.server
         with server._receipts_lock:
@@ -224,16 +227,16 @@ class SessionsMixin:
                 with server.receipts_db as db:
                     db.execute("DELETE FROM idempotency_receipts WHERE length(request) = 64"
                                " AND json_extract(answer, '$[1].schedule.schedule_id') = ?", (schedule_id,))
-        return self._json(200, {'deleted': True})
+        return self.json(200, {'deleted': True})
 
     def _schedule_run(self, schedule_id, body):
         store = self.server.schedules_store()
         if store is None:
-            return self._json(503, {'error': 'no_schedules'})
+            return self.json(503, {'error': 'no_schedules'})
         try:
             run = store.run_now(schedule_id)
             job = self.server._submit_schedule(store, run, manual=True)
         except ValueError as exc:
             error = getattr(exc, 'code', str(exc))
-            return self._json(404 if error == 'unknown_schedule' else 409, {'error': error})
-        return self._json(202, {'job_id': job['job_id']})
+            return self.json(404 if error == 'unknown_schedule' else 409, {'error': error})
+        return self.json(202, {'job_id': job['job_id']})

@@ -20,50 +20,50 @@ from traces.trace_store import new_trace_id
 def route(h, method, path):
     table = h.server.card_table
     if method == "GET":
-        h._json(200, table.view())
+        h.json(200, table.view())
     elif path == "/play/blackjack/start":
         server = h.server
         table.stepped = lambda body, cause, rev: _stepped(server, body, cause, rev)
         table.bought = lambda relic: _bought(server, relic)
         body, game = table.start(begin=False)
-        h._json(200, body)
+        h.json(200, body)
         if not seat(server).open_table(lambda ok: _opened(server, game, ok)) \
                 and (begun := table.begin(game)) is not None:
             _stepped(server, begun[0], "start", begun[1])
     elif path == "/play/blackjack/leave":
-        h._json(200, leave_table(h.server, "leave"))
+        h.json(200, leave_table(h.server, "leave"))
     elif path == "/play/blackjack/receipts":
         payload = h.body_or_none()
         if not valid_receipt(payload):
-            h._json(400, {"error": "invalid_receipt"})
+            h.json(400, {"error": "invalid_receipt"})
         else:
-            h._json(200, {"applied": seat(h.server).receipt(payload)})
+            h.json(200, {"applied": seat(h.server).receipt(payload)})
     elif path == "/play/blackjack/shop":
         payload = h.body_or_none()
         if not _shop_step(payload):
-            h._json(400, {"error": "invalid_payload"})
+            h.json(400, {"error": "invalid_payload"})
             return True
         try:
             body, rev = table.shop(payload["action"], payload.get("slot"), payload.get("choice"))
-            h._json(200, body)
+            h.json(200, body)
             _stepped(h.server, body, "shop", rev)
         except NoGame:
-            h._json(409, {"error": "no_game"})
+            h.json(409, {"error": "no_game"})
         except IllegalAction:
-            h._json(409, {"error": "illegal_action"})
+            h.json(409, {"error": "illegal_action"})
     else:
         payload = h.body_or_none()
         if not isinstance(payload, dict) or set(payload) != {"action"} or payload["action"] not in (HIT, STAND, ADVANCE):
-            h._json(400, {"error": "invalid_payload"})
+            h.json(400, {"error": "invalid_payload"})
             return True
         try:
             body, rev = table.act(payload["action"])
-            h._json(200, body)
+            h.json(200, body)
             _stepped(h.server, body, "act", rev)
         except NoGame:
-            h._json(409, {"error": "no_game"})
+            h.json(409, {"error": "no_game"})
         except IllegalAction:
-            h._json(409, {"error": "illegal_action"})
+            h.json(409, {"error": "illegal_action"})
     return True
 
 

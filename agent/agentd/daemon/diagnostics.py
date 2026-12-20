@@ -11,7 +11,7 @@ from character.proactive import DWELL
 from sessions import approval_hooks
 from tools import install_hooks
 from infra.localtime import ms_between, wall
-from api.views import _shown, _stable, _settled_at, _why
+from traces.trace_format import HEAD_MAX
 from voice.voice_provider import SERVICES
 
 # trace event kind -> the turn phase it starts; other kinds keep the phase
@@ -23,6 +23,42 @@ PHASES = {"input.received": "received", "observation.requested": "waiting_observ
 # context item type -> seconds it stays current, from the module that drops it
 FRESH = {"view": VIEW_FRESH, "page": PAGE_FRESH, "selection": SELECTION_FRESH, "window_text": WINDOW_TEXT_FRESH}
 REJECTED = ("declined", "unavailable", "expired", "failed")  # observation states that gave nothing
+# Fields that change with the clock alone: they do not move a block's updated_at.
+DIAG_VOLATILE = {"phases_ms", "dwell_s", "waited_ms"}
+NO_PERMISSION = {"secure_input", "blacklisted", "incognito", "permission_denied"}
+
+
+def _shown(value, with_text):
+    """A text value in /diag/state: {len, head}, plus the whole text only with with_text=1."""
+    if value is None:
+        return None
+    shown = {"len": len(value), "head": value[:HEAD_MAX]}
+    return {**shown, "text": value} if with_text else shown
+
+
+def _stable(value):
+    """value without DIAG_VOLATILE fields, to tell a real change from the clock moving."""
+    if isinstance(value, dict):
+        return {k: _stable(v) for k, v in value.items() if k not in DIAG_VOLATILE}
+    if isinstance(value, list):
+        return [_stable(v) for v in value]
+    return value
+
+
+def _settled_at(record):
+    """When a capture observation ended; a cancelled one keeps no time, so its request time stands in."""
+    return record["observed_at"] or (record["expires_at"] if record["status"] == "expired" else record["requested_at"])
+
+
+def _why(state, detail):
+    """no_permission,capture_failed, not_connected, expired or unavailable."""
+    if state == "declined" or detail in NO_PERMISSION:
+        return "no_permission"
+    if state == "failed":
+        return "capture_failed"
+    if detail == "vision_off":
+        return "not_connected"
+    return "expired" if state == "expired" else "unavailable"
 
 
 class DiagnosticsMixin:

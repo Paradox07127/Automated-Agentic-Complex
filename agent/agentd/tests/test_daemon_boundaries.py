@@ -25,7 +25,7 @@ class DaemonBoundariesTest(unittest.TestCase):
     def handler(self, path):
         handler = object.__new__(Handler)
         handler.server, handler.path, handler.headers = self.server, path, {}
-        handler._json = Mock()
+        handler.json = Mock()
         return handler
 
     def attention(self):
@@ -90,8 +90,9 @@ class DaemonBoundariesTest(unittest.TestCase):
         self.server._wait_for_closing_turns(time.monotonic() + 5)
         self.assertTrue(self.c.list_memory_runs())
         h = self.handler('/memory?scope=history')
-        h._memory_delete(None)
-        h._json.assert_called_once_with(200, {'history_deleted': 1, 'facts_deleted': 0})
+        h.route_match = None
+        h._memory_delete()
+        h.json.assert_called_once_with(200, {'history_deleted': 1, 'facts_deleted': 0})
         self.assertEqual(self.server.history.page(stored=True)[0], [])
         self.assertEqual(self.c.list_memory_runs(), [])
         self.assertEqual(jobs.goal(goal['goal_id']), goal)

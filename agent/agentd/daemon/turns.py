@@ -1,6 +1,7 @@
 """A turn: /say and /look, claiming and running a line, and its history row."""
 import contextvars
 import logging
+import re
 import secrets
 import sqlite3
 import threading
@@ -22,7 +23,6 @@ from voice.voice_provider import ENGINE_INFO
 from traces.trace_format import OBSERVATION_STATES
 from traces.trace_store import TURN_TRACE, new_span_id
 from infra.localtime import ms_since, wall
-from api.views import _marked
 from models.model_auth import ModelError
 
 LOG = logging.getLogger(__name__)
@@ -34,6 +34,20 @@ SIDE_SPEECH_WAIT = 5.0  # seconds a side line's reply waits for the speech befor
 TEXT_HOLD_MS, TEXT_HOLD_MAX_MS = 60, 3000
 # observation state -> event status; declined and unavailable are policy outcomes, not faults; failed stays failed
 OBSERVED = {"ready": "ok", "declined": "ok", "unavailable": "ok", "cancelled": "cancelled", "expired": "expired"}
+
+
+def _marked(markers, chunk):
+    """markers.feed(chunk), [(offset in its text, intent)] for each intent it found and the same for each emotion."""
+    text, intents, points, emotions, at, felt = "", [], [], [], [], []
+    for part in re.split(r"(?<=\])", chunk):  # a part closes at most one marker, at its end
+        found = markers.feed(part)
+        text += found[0]
+        intents += found[1]
+        points += found[2]
+        emotions += found[3]
+        at += [(len(text), intent) for intent in found[1]]
+        felt += [(len(text), emotion) for emotion in found[3]]
+    return (text, intents, points, emotions), at, felt
 
 
 def _kept(source, text):

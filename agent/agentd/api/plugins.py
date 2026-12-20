@@ -24,49 +24,49 @@ def table(server):
 
 class PluginsMixin:
     def _plugins_get(self):
-        return self._json(200, table(self.server))
+        return self.json(200, table(self.server))
 
     def _plugins_install(self, body):
         path = body.get("path") if isinstance(body, dict) else None
         if not isinstance(path, str) or not os.path.isabs(path):
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         if not os.path.exists(path):
-            return self._json(404, {"error": "not_found"})
+            return self.json(404, {"error": "not_found"})
         try:
-            return self._json(200, self.server.user_plugins.stage(path))
+            return self.json(200, self.server.user_plugins.stage(path))
         except PluginError as error:
-            return self._json(400, {"error": str(error)})
+            return self.json(400, {"error": str(error)})
 
     def _plugins_install_decision(self, token, body):
         if not isinstance(body, dict) or set(body) != {"confirm"} or not isinstance(body["confirm"], bool):
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         store = self.server.user_plugins
         if not body["confirm"]:
-            return self._json(200, {"cancelled": True}) if store.cancel(token) else self._json(404, {"error": "unknown_token"})
+            return self.json(200, {"cancelled": True}) if store.cancel(token) else self.json(404, {"error": "unknown_token"})
         plugin_id = store.confirm(token)
         if plugin_id is None:
-            return self._json(404, {"error": "unknown_token"})
-        return self._json(200, {"plugin": store.entry(plugin_id)})
+            return self.json(404, {"error": "unknown_token"})
+        return self.json(200, {"plugin": store.entry(plugin_id)})
 
     def _plugin_put(self, plugin_id):
         store = self.server.user_plugins
         if store.installed(plugin_id) is None:
-            return self._json(404, {"error": "unknown_plugin"})
+            return self.json(404, {"error": "unknown_plugin"})
         body = self.body_or_none()
         if not isinstance(body, dict) or not body or not set(body) <= {"on", "settings"} \
                 or not isinstance(body.get("on", False), bool) or not isinstance(body.get("settings", {}), dict):
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         try:
-            return self._json(200, store.set(plugin_id, on=body.get("on"), settings=body.get("settings")))
+            return self.json(200, store.set(plugin_id, on=body.get("on"), settings=body.get("settings")))
         except PluginError as error:
-            return self._json(400, {"error": str(error)})
+            return self.json(400, {"error": str(error)})
 
     def _plugin_delete(self, plugin_id):
         if not self.server.user_plugins.remove(plugin_id):
-            return self._json(404, {"error": "unknown_plugin"})
-        return self._json(200, {"removed": plugin_id})
+            return self.json(404, {"error": "unknown_plugin"})
+        return self.json(200, {"removed": plugin_id})
 
     def _plugin_action(self, plugin_id, action_id, body):
         if not isinstance(body, dict) or not set(body) <= {"typed", "quote"}:
-            return self._json(400, {"error": "invalid_payload"})
-        return self._json(*actions.run(self.server, plugin_id, action_id, typed=body.get("typed"), quote=body.get("quote")))
+            return self.json(400, {"error": "invalid_payload"})
+        return self.json(*actions.run(self.server, plugin_id, action_id, typed=body.get("typed"), quote=body.get("quote")))

@@ -74,18 +74,18 @@ class CredentialStorageTest(unittest.TestCase):
 
     def test_tts_token(self):
         handler = SpeechMixin()
-        handler._json = Mock()
+        handler.json = Mock()
         handler.server = SimpleNamespace(tts_credentials={"tts": TtsCredential(self.state / "tts-token", self.store)}, speech=SimpleNamespace(), voice_kind="gsv_remote")
         key = "dummy-private-tts"
         handler._voice_token({"token": key})
-        handler._json.assert_called_once_with(200, {"ok": True})
+        handler.json.assert_called_once_with(200, {"ok": True})
         self.assertEqual(handler.server.speech.token, key)
         self.assert_private(key)
 
     def test_tts_address_change_discards_the_stored_token(self):
         path = self.state / "tts-token"
         handler = SpeechMixin()
-        handler._json = Mock()
+        handler.json = Mock()
         handler.server = SimpleNamespace(tts_credentials={"tts": TtsCredential(path, self.store)}, speech=SimpleNamespace(), voice_kind="gsv_remote")
         handler._voice_token({"token": "old-service"})
         handler.server.tts_credentials["tts"].ref.rename(path.with_suffix(".revoked"))
@@ -97,13 +97,14 @@ class CredentialStorageTest(unittest.TestCase):
         from api.settings import SettingsMixin
         from models.model_auth import ModelError
         handler = SettingsMixin()
-        handler._json = Mock()
+        handler.json = Mock()
         models = ModelSettings(self.state, self.store)
         models.secrets = Mock()
         models.secrets.put.side_effect = ModelError("secret_store_unavailable")
         handler.server = SimpleNamespace(models=models, character_agent=None)
-        handler._models_post("/model/settings", {"provider": "openai", "api_key": "dummy-private-failed"})
-        handler._json.assert_called_once_with(400, {"error": "secret_store_unavailable"})
+        handler.path = "/model/settings"
+        handler._models_post({"provider": "openai", "api_key": "dummy-private-failed"})
+        handler.json.assert_called_once_with(400, {"error": "secret_store_unavailable"})
         self.assert_private("dummy-private-failed")
 
     def test_failed_delete_after_the_commit_leaves_only_an_unreferenced_entry(self):

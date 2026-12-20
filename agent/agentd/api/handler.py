@@ -40,7 +40,7 @@ from infra.localtime import midnight, wall
 from infra.secrets import ModelError
 from infra.store import checkpoint
 from tools import install_hooks
-from api.views import _fact_text, _query_date
+from api.views import _fact_text, _number, _query_date
 from daemon.error_record import SLUG
 
 NORMALIZERS = {"/hook/claude": normalize_claude}
@@ -116,12 +116,12 @@ def _answers_500(method):
         self._replied = False
         stage = self.server.startup_stage
         if stage != "ready" and self.command == "GET" and urlparse(self.path).path == "/health":
-            return self._json(200, {"status": "starting", "stage": stage, "degraded": self.server.degraded,
+            return self.json(200, {"status": "starting", "stage": stage, "degraded": self.server.degraded,
                                     "c6_contract": C6_CONTRACT})
         # File-based clients can connect during publication; health waits for both runtime files.
         if stage not in ("publishing", "ready"):
             self._error_recorded = True  # waiting for startup is no error
-            return self._json(503, {"error": "starting"})
+            return self.json(503, {"error": "starting"})
         try:
             return method(self)
         except RequestReadTimeout:
@@ -131,7 +131,7 @@ def _answers_500(method):
                 raise
             if isinstance(error, sqlite3.ProgrammingError) and self.server.closing:
                 self._error_recorded = True  # shutdown closed a store this in-flight request still used
-                return self._json(503, {"error": "shutting_down"})
+                return self.json(503, {"error": "shutting_down"})
             self.server.handle_error(self.request, self.client_address)
             route = self._route_name()
             from brain.egress import redact
@@ -140,7 +140,7 @@ def _answers_500(method):
                 first = redact(first)[0]
             self.server.errors.record("internal_error", f"{route}: {type(error).__name__}: {first}", req=route)
             self._error_recorded = True
-            self._json(500, {"error": "internal_error", "route": f"{self.command} {urlparse(self.path).path}"})
+            self.json(500, {"error": "internal_error", "route": f"{self.command} {urlparse(self.path).path}"})
     return handle
 
 
@@ -191,7 +191,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             else:
                 return True
         self.close_connection = True
-        self._json(code, {"error": error})
+        self.json(code, {"error": error})
         return False
 
     def _route_name(self):
@@ -201,7 +201,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             else route.templates[0] if route.templates else "-"
         return f"{self.command} {path}"
 
-    def _json(self, code, data):
+    def json(self, code, data):
         reply = data.get("error") if isinstance(data, dict) else None
         # A request made for a character no longer current is an expected race, not an agentd error; a plug-in switched
         # off or no character chosen is a state.
@@ -261,10 +261,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         """True once a 503 resetting is sent: no write lands while POST /reset runs."""
         if not self.server.resetting:
             return False
-        self._json(503, {"error": "resetting"})
+        self.json(503, {"error": "resetting"})
         return True
 
-    def _body(self):
+    def body(self):
         size = int(self.headers.get("Content-Length", "0"))
         # RFC 9112 §6.1: a request with both Transfer-Encoding and Content-Length must end the connection.
         if not 0 < size <= MAX_BODY or self.headers.get("Transfer-Encoding"):
@@ -283,22 +283,16 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def body_or_none(self):
         """The JSON body, or None for a missing, oversized or malformed one: routes that answer both alike."""
         try:
-            return self._body()
+            return self.body()
         except ValueError:
             return None
-
-    def json(self, code, data):
-        self._json(code, data)
-
-    def body(self):
-        return self._body()
 
     @_answers_500
     def do_GET(self):
         try:
             self._dispatch()
         except ModelError as error:
-            self._json(503, {"error": str(error)})
+            self.json(503, {"error": str(error)})
         finally:
             # Settings, sign-ins, keys and the character all change through writes; the notice compares the snapshot.
             if self.command != "GET" and self.server.runtime_notice is not None and self.route.path not in _RUNTIME_NEUTRAL:
@@ -312,9 +306,9 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         off = _plugin_off(route)
         if off is not None:
             self._error_recorded = True  # pages read plugin_off as a state (isPluginOff), not a failure
-            return self._json(409, {"error": "plugin_off", "plugin": off})
+            return self.json(409, {"error": "plugin_off", "plugin": off})
         if self.server.no_character and (self.command, path) in CHARACTER_ROUTES:
-            return self._json(409, {"error": "no_character"})
+            return self.json(409, {"error": "no_character"})
         if self.command != "GET":
             if path not in ("/reset", "/interaction/gift") and self._resetting():
                 return
@@ -323,7 +317,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         if route.owner != SERVER and import_module(route.owner).route(self, self.command, path):
             return
         if route.owner != SERVER:  # the owner's route() declined a path the registry matched
-            return self._json(404, {"error": "not_found"})
+            return self.json(404, {"error": "not_found"})
         groups = self.route_match.groups() if self.route_match else ()
         if self.command == "POST" and path not in ("/integrations/hooks/disconnect", "/context/privacy/sync"):
             return self._post(route.action, groups)
@@ -335,28 +329,28 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         session_match = SESSION_PATH.match(path)
         commitment_match = COMMITMENT_PATH.match(path)
         if self.server.closing and (path in ("/sessions", "/say") or session_match):
-            return self._json(503, {"error": "shutting_down"})
+            return self.json(503, {"error": "shutting_down"})
         if path == "/reset":
             return getattr(self, action)()
         try:
             body = None if action == "_schedule_run" and not self._unread_body \
-                or reads_no_body(self.route, path) else self._body()
-        except (ValueError, TypeError, AttributeError) as e:
+                or reads_no_body(self.route, path) else self.body()
+        except ValueError as e:
             if path == "/interaction/gift":
-                return self._json(400, {"error": "invalid_payload"})
+                return self.json(400, {"error": "invalid_payload"})
             if commitment_match and commitment_match.group(2) == "snooze":
-                return self._json(400, {"error": "invalid_payload", "field": "minutes"})
-            return self._json(400, {"error": str(e) if isinstance(e, ValueError) else "invalid_payload"})
+                return self.json(400, {"error": "invalid_payload", "field": "minutes"})
+            return self.json(400, {"error": str(e)})
         # A failure report stores nothing and closes its request, which would otherwise hold its budget until it expires.
         failure = path == "/context/image" and isinstance(body, dict) and not any(f in body for f in IMAGE_FIELDS)
         if path in PAUSED_INPUTS and self.server.screen_paused() and not failure:
-            return self._json(200, {"paused": True})
+            return self.json(200, {"paused": True})
         getattr(self, action)(*groups, body=body)
 
     # GET actions
 
     def _health(self):
-        return self._json(200, {"status": "ok", "degraded": self.server.degraded, "c6_contract": C6_CONTRACT})
+        return self.json(200, {"status": "ok", "degraded": self.server.degraded, "c6_contract": C6_CONTRACT})
 
     def _browser_policy(self):
         attention = self.server.attention
@@ -365,7 +359,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         policy = {"enabled": enabled, "text_enabled": enabled and self.server.page_text_allowed()}
         if enabled and self.server.live.active() and plugins.on("computer_use"):
             policy["live"] = True
-        return self._json(200, policy)
+        return self.json(200, policy)
 
     def _agent_snapshot(self):
         # Read the locked watermark before any body so changes during collection remain replayable.
@@ -390,100 +384,99 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                                  ("personal_tasks", "/agent/tasks"),
                                  ("deliveries", "/agent/deliveries")):
             read_part(part, route_path, lambda p=part: agent_http.snapshot_part(self.server, p))
-        read_part("tasks", "/tasks", lambda: (503, {"error": "no_tasks"}) if self.server.tasks is None
-                  else (200, {"tasks": self.server.tasks.list()}))
+        read_part("tasks", "/tasks", self._tasks_read)
         read_part("task_understanding", "/task-understanding", lambda: task_understanding_http.snapshot(self.server))
-        read_part("commitments", "/commitments", lambda: (503, {"error": "no_commitments"})
-                  if self.server.commitments is None
-                  else (200, {"commitments": self.server.commitments.list(["armed", "triggered"])}))
-        read_part("approvals", "/approvals", lambda: (200, {"approvals": self.server.broker.pending()}))
-        return self._json(200, snapshot)
+        read_part("commitments", "/commitments", lambda: self._commitments_read(["armed", "triggered"]))
+        read_part("approvals", "/approvals", self._approvals_read)
+        return self.json(200, snapshot)
 
     def _diag_observation(self, request_id):
         self.server.sync_privacy()
         capture = self.server.capture
         if capture is None:
-            return self._json(503, {"error": "observation_unavailable"})
+            return self.json(503, {"error": "observation_unavailable"})
         detail = capture.diagnostic_observation(request_id,
             paused=self.server.observation_paused(), fresh_seconds=VIEW_FRESH)
         if detail is None:
-            return self._json(404, {"error": "observation_not_found"})
+            return self.json(404, {"error": "observation_not_found"})
         for field in ("requested_at", "observed_at"):
             detail[field] = wall(detail[field]) if detail[field] is not None else None
         items = self.server._assembled[1] if self.server._assembled is not None else None
         detail["used_in_last_turn"] = None if items is None else any(
             item.get("type") == "view" and item.get("observation_id") == detail["request_id"] for item in items)
-        return self._json(200, detail)
+        return self.json(200, detail)
 
     def _model_settings(self):
         if self.server.models is None:
-            return self._json(503, {"error": "models_unavailable"})
-        return self._json(200, {**self.server.models.public(), "mouth_ready": self.server.mouth is not None})
+            return self.json(503, {"error": "models_unavailable"})
+        return self.json(200, {**self.server.models.public(), "mouth_ready": self.server.mouth is not None})
+
+    def _tasks_read(self):
+        if self.server.tasks is None:
+            return 503, {"error": "no_tasks"}
+        return 200, {"tasks": self.server.tasks.list()}
 
     def _tasks_get(self):
-        if self.server.tasks is None:
-            return self._json(503, {"error": "no_tasks"})
-        return self._json(200, {"tasks": self.server.tasks.list()})
+        return self.json(*self._tasks_read())
+
+    def _commitments_read(self, states):
+        """(code, body) of GET /commitments of states, None for all."""
+        if self.server.commitments is None:
+            return 503, {"error": "no_commitments"}
+        if states is not None and any(state not in TRANSITIONS for state in states):
+            return 400, {"error": "invalid_state"}
+        return 200, {"commitments": self.server.commitments.list(states)}
 
     def _commitments_get(self):
-        if self.server.commitments is None:
-            return self._json(503, {"error": "no_commitments"})
-        states = parse_qs(urlparse(self.path).query).get("state")
-        if states is not None and any(state not in TRANSITIONS for state in states):
-            return self._json(400, {"error": "invalid_state"})
-        return self._json(200, {"commitments": self.server.commitments.list(states)})
+        return self.json(*self._commitments_read(parse_qs(urlparse(self.path).query).get("state")))
 
     def _capabilities(self):
         """?voice_speed=1 lists gsv_server's devices for voice_slow if no ask did yet, which can take seconds."""
         query = parse_qs(urlparse(self.path).query)
-        return self._json(200, capabilities.collect(self.server, list_devices=query.get("voice_speed") == ["1"]))
+        return self.json(200, capabilities.collect(self.server, list_devices=query.get("voice_speed") == ["1"]))
 
     def _day_get(self):
         """GET /day/segments, /episodes and /summary/runs of ?date=, today by default."""
         path = urlparse(self.path).path
         day = parse_qs(urlparse(self.path).query).get("date", [datetime.date.today().isoformat()])[0]
         if _query_date(day) is None:
-            return self._json(400, {"error": "invalid_date"})
+            return self.json(400, {"error": "invalid_date"})
         if path == "/episodes":
             return self._episodes_day(day)
         if path == "/summary/runs":
             return self._summary_runs(day)
-        return self._json(200, {"date": day, "projects": self.server.day_segments(day)})
+        return self.json(200, {"date": day, "projects": self.server.day_segments(day)})
 
     def _focus_get(self):
-        return self._json(200, {"focus": self.server.focus.public()})
+        return self.json(200, {"focus": self.server.focus.public()})
 
     def _desktop_presence(self):
         if self.server.resetting or self.server.closing:
-            return self._json(503, {"error": "presence_unavailable"})
+            return self.json(503, {"error": "presence_unavailable"})
         from observation.desktop_presence import snapshot
-        return self._json(200, snapshot(self.server))
+        return self.json(200, snapshot(self.server))
 
     def _desktop_session_seen(self, body):
-        import math
         if not isinstance(body, dict) or set(body) - {'session_id', 'updated_at'} or \
                 not isinstance(body.get('session_id'), str) or not 1 <= len(body['session_id']) <= 200:
-            return self._json(400, {'error': 'invalid_session'})
+            return self.json(400, {'error': 'invalid_session'})
         updated = body.get('updated_at')
-        if updated is not None and (type(updated) not in (int, float) or not math.isfinite(updated)):
-            return self._json(400, {'error': 'invalid_session'})
+        if updated is not None and not _number(updated):
+            return self.json(400, {'error': 'invalid_session'})
         if self.server.resetting or self.server.closing:
-            return self._json(503, {'error': 'presence_unavailable'})
+            return self.json(503, {'error': 'presence_unavailable'})
         from observation.desktop_presence import acknowledge
         seen = acknowledge(self.server, body['session_id'], updated)
         self.server.presence_feed.poke()
-        return self._json(200, {'seen': seen})
+        return self.json(200, {'seen': seen})
 
     def _character_state(self):
         if self.server.state is None:
-            return self._json(503, {"error": "no_state"})
-        return self._json(200, self.server.character_state())
-
-    def _state_history(self):
-        return self._character_state_history(parse_qs(urlparse(self.path).query))
+            return self.json(503, {"error": "no_state"})
+        return self.json(200, self.server.character_state())
 
     def _state(self):
-        return self._json(200, {**self.server.registry.snapshot(), "character": self.server.character,
+        return self.json(200, {**self.server.registry.snapshot(), "character": self.server.character,
                                 "character_generation": self.server.character_generation,
                                 "switching": self.server.switch_state(),
                                 "turn_generation": self.server.turn_generation,
@@ -493,43 +486,30 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def _blacklist_get(self):
         if self.server.attention is None:
-            return self._json(503, {"error": "no_attention"})
+            return self.json(503, {"error": "no_attention"})
         blacklist = self.server.attention.blacklist
         blacklist._load()
         allow = blacklist.data.get("allow", {})
-        return self._json(200, {**blacklist.data, "mode": blacklist.mode,
+        return self.json(200, {**blacklist.data, "mode": blacklist.mode,
                                 "allow": {f: allow.get(f, []) for f in ALLOW_FIELDS}})
 
+    def _approvals_read(self):
+        return 200, {"approvals": self.server.broker.pending()}
+
     def _approvals(self):
-        return self._json(200, {"approvals": self.server.broker.pending()})
+        return self.json(*self._approvals_read())
 
     def _attention_browser(self):
         if self.server.attention is None:
-            return self._json(503, {"error": "no_attention"})
+            return self.json(503, {"error": "no_attention"})
         summary = self.server.attention.browser_summary(midnight(), self.server.attention.clock())
         if self.server.observation_paused():
             summary.update(current=None, focused=False)
-        return self._json(200, summary)
-
-    def _attention_summary_get(self):
-        return self._attention_summary(parse_qs(urlparse(self.path).query))
-
-    def _history_get(self):
-        return self._history(urlparse(self.path).path, parse_qs(urlparse(self.path).query))
-
-    def _memory_get(self):
-        url = urlparse(self.path)
-        return self._memory_read(url.path, parse_qs(url.query).get("owner", [None])[0])
-
-    def _trace_get(self, _trace_id=None):
-        return self._trace_read(urlparse(self.path).path, self.route_match, parse_qs(urlparse(self.path).query))
+        return self.json(200, summary)
 
     def _diag_state(self):
         with_text = parse_qs(urlparse(self.path).query).get("with_text", ["0"])[0] == "1"
-        return self._json(200, self.server.diag_state(with_text))
-
-    def _lines_get(self, session_id):
-        return self._session_lines(session_id, parse_qs(urlparse(self.path).query))
+        return self.json(200, self.server.diag_state(with_text))
 
     def _feed(self):
         feed = self.server.feed
@@ -554,25 +534,25 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def _hooks_disconnect(self):
         try:
-            body = self._body()
+            body = self.body()
         except ValueError:
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         if not isinstance(body, dict) or set(body) != {"target"} or body.get("target") != "claude":
-            return self._json(400, {"error": "invalid_target"})
+            return self.json(400, {"error": "invalid_target"})
         target = body["target"]
         hook_file = self.server.hook_files.get(target)
         if hook_file is None:
-            return self._json(503, {"error": "hook_file_unavailable", "detail": self._hook_detail("hook_file_unavailable")})
+            return self.json(503, {"error": "hook_file_unavailable", "detail": self._hook_detail("hook_file_unavailable")})
         try:
             with self.server._hook_edit_lock:
                 result = install_hooks.disconnect(hook_file, f"http://127.0.0.1:{self.server.server_port}")
                 self.server._hook_installed.pop(hook_file, None)
         except install_hooks.Refused:
-            return self._json(409, {"error": "hook_settings_unreadable_or_changed",
+            return self.json(409, {"error": "hook_settings_unreadable_or_changed",
                                     "detail": self._hook_detail("hook_settings_unreadable_or_changed")})
         except OSError:
-            return self._json(500, {"error": "hook_settings_write_failed", "detail": self._hook_detail("hook_settings_write_failed")})
-        return self._json(200, {"target": target, **result})
+            return self.json(500, {"error": "hook_settings_write_failed", "detail": self._hook_detail("hook_settings_write_failed")})
+        return self.json(200, {"target": target, **result})
 
     def _hook_detail(self, error):
         return localized(HOOK_DETAILS, self.server.reply_language_code())[error]
@@ -583,85 +563,64 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                 not isinstance(body.get("revoke", []), list) or \
                 any(kind not in ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
                     for kind in body.get("revoke", [])) or not isinstance(body.get("dry_run", False), bool):
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         if body.get("dry_run"):
-            return self._json(200, {"dry_run": True, "counts": self.server.privacy_preview(body.get("revoke", []))})
+            return self.json(200, {"dry_run": True, "counts": self.server.privacy_preview(body.get("revoke", []))})
         permissions, epoch = self.server.sync_privacy(body.get("revoke", []))
-        return self._json(200, {"permissions": permissions, "consent_epoch": epoch})
+        return self.json(200, {"permissions": permissions, "consent_epoch": epoch})
 
     def _hook_post(self, body):
         path = urlparse(self.path).path
         try:
             event = NORMALIZERS[path](body)
         except (ValueError, TypeError, AttributeError) as e:
-            return self._json(400, {"error": str(e) if isinstance(e, ValueError) else "invalid_payload"})
+            return self.json(400, {"error": str(e) if isinstance(e, ValueError) else "invalid_payload"})
         self._hook(path, event, body)
 
     def _say_post(self, body):
         return self._idempotent(lambda: self._say(body), body)
 
     def _say_look_preview(self, body):
-        return self._json(*look.preview(self.server, body))
+        return self.json(*look.preview(self.server, body))
 
     def _say_look(self, body):
         if self.server.character_agent is None:
-            return self._json(503, {"error": "character_runtime_unavailable"})
-        return self._json(*look.ask(self.server.character_agent.semantic, self.server.egress, body))
-
-    def _session_post(self, *_groups, body):
-        return self._sessions_post(self.route_match, body)
+            return self.json(503, {"error": "character_runtime_unavailable"})
+        return self.json(*look.ask(self.server.character_agent.semantic, self.server.egress, body))
 
     def _context_capture(self, body):
         """POST /context/text, /context/image and /look."""
         path = urlparse(self.path).path
         if self.server.capture is None:
-            return self._json(503, {"error": "no_attention"})
+            return self.json(503, {"error": "no_attention"})
         if path == "/look":
-            return self._json(*self.server.look())
+            return self.json(*self.server.look())
         return self._context_text(body) if path == "/context/text" else self._context_image(body)
-
-    def _fact_post(self, *_groups, body):
-        return self._memory_post(self.route_match, body)
-
-    def _blacklist_defaults_post(self, body):
-        return self._blacklist_defaults()
 
     def _tap(self, body):
         count = body.get("count", 1) if isinstance(body, dict) else 1
         if type(count) is not int or not 1 <= count <= 20:
-            return self._json(400, {"error": "invalid_payload", "field": "count"})
+            return self.json(400, {"error": "invalid_payload", "field": "count"})
         region = body.get("region") if isinstance(body, dict) else None
         if region is not None and not (isinstance(region, str) and region in TAP_REGION_TEXT):
             print(f"agentd: /interaction/tap region ignored: {type(region).__name__}", file=sys.stderr)
             region = None
         if not plugins.on("light_ai"):
-            return self._json(200, {"kind": None})
-        return self._json(*self.server.tap(count, region=region))
+            return self.json(200, {"kind": None})
+        return self.json(*self.server.tap(count, region=region))
 
     def _gift(self, body):
-        return self._json(*self.server.gift(body))
+        return self.json(*self.server.gift(body))
 
     def _focus_post(self, body):
         if not isinstance(body, dict) or set(body) != {"minutes"} or type(body["minutes"]) is not int:
-            return self._json(400, {"error": "invalid_payload", "field": "minutes"})
+            return self.json(400, {"error": "invalid_payload", "field": "minutes"})
         try:
-            return self._json(200, {"focus": self.server.focus_start(body["minutes"])})
+            return self.json(200, {"focus": self.server.focus_start(body["minutes"])})
         except ValueError as error:
-            return self._json(400 if str(error) == "invalid_minutes" else 409, {"error": str(error)})
-
-    def _model_post(self, body):
-        return self._models_post(urlparse(self.path).path, body)
-
-    def _switch_post(self, body):
-        return self._switch(urlparse(self.path).path, body)
-
-    def _task_post(self, task_id, verdict, body):
-        return self._task_review(task_id, verdict)
+            return self.json(400 if str(error) == "invalid_minutes" else 409, {"error": str(error)})
 
     # PUT, PATCH and DELETE actions
-
-    def _observation_mode_put(self):
-        return self._observation_put(urlparse(self.path).path)
 
     def _memory_paused_put(self):
         found = self._memory_body()
@@ -670,9 +629,9 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         memory, body = found
         paused = body.get("paused") if isinstance(body, dict) else None
         if not isinstance(paused, bool):
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         memory.set_paused(paused)
-        self._json(200, {"paused": paused})
+        self.json(200, {"paused": paused})
 
     def _fact_patch(self, fact_id):
         found = self._memory_body()
@@ -681,45 +640,38 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         memory, body = found
         text = _fact_text(body)
         if text is None:
-            return self._json(400, {"error": "invalid_text"})
+            return self.json(400, {"error": "invalid_text"})
         if not isinstance(body, dict) or type(body.get('expected_version')) is not int:
-            return self._json(400, {'error':'expected_version_required'})
+            return self.json(400, {'error':'expected_version_required'})
         from personal.memory import VersionConflict
         try:
             version = memory.correct(fact_id, text, expected_version=body['expected_version'])
         except VersionConflict as error:
-            return self._json(409, {'error':'version_conflict', 'current_version':error.current_version})
+            return self.json(409, {'error':'version_conflict', 'current_version':error.current_version})
         except KeyError:
-            return self._json(404, {"error": "unknown_fact"})
+            return self.json(404, {"error": "unknown_fact"})
         self.server._memory_changed(fact_id)
-        self._json(200, {"version": version})
-
-    def _memory_remove(self, _fact_id=None):
-        return self._memory_delete(self.route_match)
-
-    def _episode_remove(self, episode_id):
-        return self._episode_delete(int(episode_id))
+        self.json(200, {"version": version})
 
     def _character_state_forget(self, cid):
-        status, reply = self.server.forget_character_state(cid)
-        return self._json(status, reply)
+        return self.json(*self.server.forget_character_state(cid))
 
     def _character_state_delete(self):
         body = self.body_or_none()
         expected = body.get("character_id") if isinstance(body, dict) else None
         if not isinstance(expected, str) or not expected:
-            return self._json(400, {"error": "invalid_character_id"})
+            return self.json(400, {"error": "invalid_character_id"})
         status, reply = self.server.reset_character_state(expected)
-        return self._json(status, reply)
+        return self.json(status, reply)
 
     def _focus_delete(self):
         if not self.server.focus_stop():
-            return self._json(409, {"error": "no_focus"})
-        return self._json(200, {"focus": None})
+            return self.json(409, {"error": "no_focus"})
+        return self.json(200, {"focus": None})
 
     def _attention_delete(self):
         if self.server.attention is None:
-            return self._json(503, {"error": "no_attention"})
+            return self.json(503, {"error": "no_attention"})
         if self.server.capture is not None:
             self.server.capture.clear()
         trace = self.server.trace  # T1: trace events are cleared with the attention records
@@ -738,16 +690,16 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             trace_deleted = trace.clear() if trace is not None else 0
         if trace is not None:
             checkpoint(trace)
-        self._json(200, {"deleted": deleted, "trace_deleted": trace_deleted})
+        self.json(200, {"deleted": deleted, "trace_deleted": trace_deleted})
 
     def _idempotent(self, run, body):
         """With an Idempotency-Key, a repeat of the same request gets the first answer and runs nothing.
         run() gives the (code, body) answer."""
         key = self.headers.get("Idempotency-Key")
         if key is None:
-            return self._json(*run())
+            return self.json(*run())
         if not 0 < len(key) <= IDEMPOTENCY_KEY_MAX:
-            return self._json(400, {"error": "invalid_idempotency_key"})
+            return self.json(400, {"error": "invalid_idempotency_key"})
         # A digest, so the request text (a /say text) never reaches the store.
         request = hashlib.sha256(json.dumps([self.path, body], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         server = self.server
@@ -761,7 +713,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             else:
                 first = False
         if receipt["request"] != request:
-            return self._json(409, {"error": "idempotency_conflict"})
+            return self.json(409, {"error": "idempotency_conflict"})
         if first:
             try:
                 receipt["answer"] = run()
@@ -783,7 +735,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                                " (SELECT rowid FROM idempotency_receipts WHERE length(request) = 64"
                                " ORDER BY rowid DESC LIMIT ?)", (RECEIPTS_KEPT,))
         receipt["done"].wait()
-        self._json(*(receipt["answer"] or (500, {"error": "internal"})))
+        self.json(*(receipt["answer"] or (500, {"error": "internal"})))
 
     def _sse(self, since, wait, snapshot=None, stream=None, until=None):
         """Stream since(seq) items as `id: seq / event: <event>`; resume via Last-Event-ID.
@@ -796,16 +748,12 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             else:
                 seq, state, problem = self._stream_cursor(stream, raw)
         except ValueError:
-            return self._json(400, {"error": "invalid_cursor"})
+            return self.json(400, {"error": "invalid_cursor"})
         # Fix the cursor before the headers go out: a client may publish as soon as it sees them.
         current = snapshot() if seq is None else None
         if current is not None:
             seq = current["seq"]
-        self.close_connection = True
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
+        self._sse_head()
         try:
             if current is not None:
                 self.wfile.write(("event: snapshot\ndata: " + json.dumps(current) + "\n\n").encode())
@@ -813,8 +761,15 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                 for event, data in [("stream", state)] + ([problem] if problem else []):
                     self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
             self._pump(since, wait, seq, stream, until)
-        except (BrokenPipeError, ConnectionResetError, OSError):
+        except OSError:
             pass
+
+    def _sse_head(self):
+        self.close_connection = True
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
 
     def _pump(self, since, wait, seq, stream, until=None):
         """Write since(seq) items and a heartbeat every wait, until the client goes, stream resets or until() holds; ids

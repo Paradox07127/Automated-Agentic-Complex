@@ -7,21 +7,23 @@ from traces.trace_store import BATCH_MAX, PAGE_MAX
 
 
 class DiagMixin:
-    def _trace_read(self, path, match, query):
+    def _trace_read(self, _trace_id=None):
+        url = urlparse(self.path)
+        path, match, query = url.path, self.route_match, parse_qs(url.query)
         store = self.server.trace
         if store is None:
-            return self._json(503, {"error": "no_trace"})
+            return self.json(503, {"error": "no_trace"})
         with_text = query.get("with_text", ["0"])[0] == "1"
         if match:
             found = store.turn(match.group(1), with_text)
             if not found["events"]:
-                return self._json(404, {"error": "unknown_trace"})
-            return self._json(200, found)
+                return self.json(404, {"error": "unknown_trace"})
+            return self.json(200, found)
         if path == "/trace/export":
-            return self._json(200, {"events": store.export(with_text)})
+            return self.json(200, {"events": store.export(with_text)})
         one = lambda key: query[key][0] if key in query else None  # noqa: E731
         try:
-            raw = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+            raw = parse_qs(url.query, keep_blank_values=True)
             if path == "/trace/turns":
                 ids = {key: raw[key][0] for key in ("turn_id", "trace_id") if key in raw}
                 turns = store.turns(one("since"), int(query.get("limit", ["50"])[0]), one("source"),
@@ -46,18 +48,18 @@ class DiagMixin:
                     raise ValueError(ids)
                 body = {"events": store.decisions(one("kind"), one("since"), limit, **ids)}
         except (ValueError, TypeError):  # TypeError: a since without a time zone
-            return self._json(400, {"error": "invalid_query"})
-        self._json(200, body)
+            return self.json(400, {"error": "invalid_query"})
+        self.json(200, body)
 
     def _trace_events(self, body):
         store = self.server.trace
         if store is None:
-            return self._json(503, {"error": "no_trace"})
+            return self.json(503, {"error": "no_trace"})
         events = body.get("events") if isinstance(body, dict) else None
         if not isinstance(events, list):
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         if len(events) > BATCH_MAX:
-            return self._json(413, {"error": "too_many"})
+            return self.json(413, {"error": "too_many"})
         result = store.ingest(events)
         turn, rejected = self.server._turn_trace, {r["index"] for r in result["rejected"]}
         for i, e in enumerate(events):
@@ -66,7 +68,7 @@ class DiagMixin:
         if turn is not None:  # the host's receipts for the current turn move its phase in /diag/state
             turn["marks"] += [(e["kind"], time.monotonic()) for i, e in enumerate(events)
                               if i not in rejected and e["trace_id"] == turn["trace_id"]]
-        self._json(200, result)
+        self.json(200, result)
 
     def _diag_stream(self):
         """GET /diag/stream: a full `state` first, then `state` on change, `trace` and `decision` items.
@@ -80,11 +82,7 @@ class DiagMixin:
                 reset = "other_process" if problem[0] == "reset" else "cursor_expired"
         except ValueError:
             seq, reset = diag.seq, "other_process"
-        self.close_connection = True
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
+        self._sse_head()
         with server._diag_lock:
             server._diag_clients += 1
         try:
@@ -95,7 +93,7 @@ class DiagMixin:
                 self.wfile.write((f"id: {diag.stream_epoch}-{seq}\nevent: state\ndata: "
                                   + json.dumps(server.diag_state(), ensure_ascii=False) + "\n\n").encode())
             self._pump(diag.since, diag.wait, seq, diag)
-        except (BrokenPipeError, ConnectionResetError, OSError):
+        except OSError:
             pass
         finally:
             with server._diag_lock:

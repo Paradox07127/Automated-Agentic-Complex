@@ -761,13 +761,14 @@ class Spatial:
         else:
             self.chooser.interrupt(*self._played())
 
-    def receipt_trace(self, behavior_id):
+    def trace_link(self, behavior_id, epoch):
+        """(trace_id, its dispatched event, trace turn id, type) of a behavior traced in epoch, else None."""
         with self._lock:
             record = self.records.get(behavior_id)
-            if record is not None:
-                return (record["behavior"]["trace_id"], record["spec"].get("trace_turn_id"),
-                        record["behavior"]["type"], record["trace_epoch"])
-        return None
+            if record is None or record["trace_epoch"] != epoch:
+                return None
+            return (record["behavior"]["trace_id"], record.get("dispatched"), record["spec"].get("trace_turn_id"),
+                    record["behavior"]["type"])
 
     def diag(self):
         """/diag/state `behavior`; times are clock seconds."""

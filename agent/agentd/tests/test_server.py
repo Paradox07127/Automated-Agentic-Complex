@@ -695,7 +695,7 @@ class MouthReply:
 
 class KernelLines:
     """A ready character agent whose turns stream the server's mouth double (MouthReply)."""
-    jobs = on_configured = None  # no prewarm here
+    jobs = on_configured = observations = None  # no prewarm here, the observation plug-in off
 
     def __init__(self, server):
         self.server = server

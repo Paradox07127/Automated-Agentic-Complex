@@ -22,40 +22,44 @@ def _character_id(value):
 
 
 class MemoryMixin:
-    def _history(self, path, query):
+    def _history(self):
+        query = parse_qs(urlparse(self.path).query)
         history = self.server.history
         if history is None:
-            return self._json(503, NO_HISTORY)
+            return self.json(503, NO_HISTORY)
         try:
             before = int(query["before"][0]) if "before" in query else None
             turns, after = history.page(before, int(query.get("limit", ["50"])[0]))
         except ValueError:
-            return self._json(400, {"error": "invalid_cursor"})
-        self._json(200, {"turns": turns, "next": after})
+            return self.json(400, {"error": "invalid_cursor"})
+        self.json(200, {"turns": turns, "next": after})
 
-    def _memory_read(self, path, owner=None):
+    def _memory_read(self):
+        url = urlparse(self.path)
+        path, owner = url.path, parse_qs(url.query).get("owner", [None])[0]
         if owner and owner.startswith(CHARACTER_OWNER_PREFIX) and not _character_id(owner.removeprefix(CHARACTER_OWNER_PREFIX)):
-            return self._json(400, {"error": "invalid_scope"})
+            return self.json(400, {"error": "invalid_scope"})
         memory = self.server.memory
         if memory is None:
-            return self._json(503, NO_MEMORY)
+            return self.json(503, NO_MEMORY)
         facts = memory.active(owner=owner)
         if path == "/memory/export":
-            return self._json(200, {"facts": facts})
+            return self.json(200, {"facts": facts})
         facts += memory.candidates(owner=owner)
         uses = memory.uses()
         unused = {"uses_today": 0, "last_injected_at": None, "last_mentioned_at": None, "recent_uses": []}
         facts = [{**fact, "state": fact.get("state", "active"), **uses.get(fact["fact_id"], unused)} for fact in facts]
-        self._json(200, {"paused": memory.paused(), "facts": facts,
+        self.json(200, {"paused": memory.paused(), "facts": facts,
                          "counts": {source: sum(f["source"] == source for f in facts) for source in SOURCES}})
 
-    def _memory_post(self, confirm_match, body):
+    def _memory_post(self, *_groups, body):
+        confirm_match = self.route_match
         memory = self.server.memory
         if memory is None:
-            return self._json(503, NO_MEMORY)
+            return self.json(503, NO_MEMORY)
         if confirm_match:
             if not isinstance(body, dict) or type(body.get('expected_version')) is not int:
-                return self._json(400, {'error':'expected_version_required'})
+                return self.json(400, {'error':'expected_version_required'})
             from personal.memory import VersionConflict
             try:
                 if urlparse(self.path).path.endswith('/reject'):
@@ -64,47 +68,47 @@ class MemoryMixin:
                 else:
                     result, action = {"version": memory.confirm(confirm_match.group(1), expected_version=body['expected_version'])}, 'confirmed'
                 self.server.feed.publish('memory', {'action':action, 'fact_id':confirm_match.group(1)})
-                return self._json(200, result)
+                return self.json(200, result)
             except VersionConflict as error:
-                return self._json(409, {'error':'version_conflict', 'current_version':error.current_version})
+                return self.json(409, {'error':'version_conflict', 'current_version':error.current_version})
             except KeyError:
-                return self._json(404, {"error": "unknown_fact"})
+                return self.json(404, {"error": "unknown_fact"})
         text = _fact_text(body)
         if text is None:
-            return self._json(400, {"error": "invalid_text"})
+            return self.json(400, {"error": "invalid_text"})
         kind = body.get("kind", "fact")
         if kind not in KINDS:
-            return self._json(400, {"error": "invalid_kind"})
+            return self.json(400, {"error": "invalid_kind"})
         source = "confirmed_by_user" if kind in ("name", "birthday") else "asserted_by_user"
         if body.get('expected_absent') is True:
-            if kind not in ('name', 'birthday'): return self._json(400, {'error':'invalid_kind'})
+            if kind not in ('name', 'birthday'): return self.json(400, {'error':'invalid_kind'})
             from personal.memory import VersionConflict
             try:
-                return self._json(201, {'fact_id':memory.add(text, source, kind=kind, manual=True, expected_absent=True)})
+                return self.json(201, {'fact_id':memory.add(text, source, kind=kind, manual=True, expected_absent=True)})
             except VersionConflict as error:
-                return self._json(409, {'error':'version_conflict', 'current_version':error.current_version})
+                return self.json(409, {'error':'version_conflict', 'current_version':error.current_version})
         fact_id = memory.reinforce(text, kind, source, manual=True)
         if fact_id is not None:
-            return self._json(200, {"fact_id": fact_id, "reinforced": True})
-        self._json(201, {"fact_id": memory.add(text, source, kind=kind, manual=True)})
+            return self.json(200, {"fact_id": fact_id, "reinforced": True})
+        self.json(201, {"fact_id": memory.add(text, source, kind=kind, manual=True)})
 
     def _fact_versions_get(self, fact_id):
         memory = self.server.memory
         if memory is None:
-            return self._json(503, NO_MEMORY)
+            return self.json(503, NO_MEMORY)
         try:
-            return self._json(200, {"versions": memory.versions(fact_id)})
+            return self.json(200, {"versions": memory.versions(fact_id)})
         except KeyError:
-            return self._json(404, {"error": "unknown_fact"})
+            return self.json(404, {"error": "unknown_fact"})
 
     def _fact_cascade_get(self, fact_id):
         memory = self.server.memory
         if memory is None:
-            return self._json(503, NO_MEMORY)
+            return self.json(503, NO_MEMORY)
         try:
-            return self._json(200, {"fact_ids": memory.tombstoned(fact_id)})
+            return self.json(200, {"fact_ids": memory.tombstoned(fact_id)})
         except KeyError:
-            return self._json(404, {"error": "unknown_fact"})
+            return self.json(404, {"error": "unknown_fact"})
 
     def _fact_mark_put(self, fact_id, mark):
         found = self._memory_body()
@@ -113,64 +117,65 @@ class MemoryMixin:
         memory, body = found
         on = body.get(mark) if isinstance(body, dict) else None
         if not isinstance(on, bool):
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         try:
             memory.set_mark(fact_id, mark, on)
         except KeyError:
-            return self._json(404, {"error": "unknown_fact"})
+            return self.json(404, {"error": "unknown_fact"})
         self.server.feed.publish("memory", {"action": mark, "fact_id": fact_id, mark: on})
-        self._json(200, {mark: on})
+        self.json(200, {mark: on})
 
     def _memory_body(self):
         """(memory, body) for a PUT or PATCH; None once an error is answered."""
         if self.server.memory is None:
-            self._json(503, NO_MEMORY)
+            self.json(503, NO_MEMORY)
         else:
             try:
-                return self.server.memory, self._body()
+                return self.server.memory, self.body()
             except ValueError:
-                self._json(400, {"error": "invalid_payload"})
+                self.json(400, {"error": "invalid_payload"})
         return None
 
-    def _memory_delete(self, fact_match):
+    def _memory_delete(self, _fact_id=None):
+        fact_match = self.route_match
         query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
         if not fact_match and query.get("scope") == ["uninstalled_character"]:
             return self._uninstalled_character_delete(query)
         memory = self.server.memory
         if memory is None:
-            return self._json(503, NO_MEMORY)
+            return self.json(503, NO_MEMORY)
         if fact_match:
             fact_query = query
             try:
                 version = int(fact_query.get('expected_version', [''])[0])
             except ValueError:
-                return self._json(400, {'error':'expected_version_required'})
+                return self.json(400, {'error':'expected_version_required'})
             if 'cascade' not in fact_query:  # the ids GET /memory/facts/<id>/cascade showed, comma-separated
-                return self._json(400, {'error':'cascade_required'})
+                return self.json(400, {'error':'cascade_required'})
             cascade = [ident for ident in fact_query['cascade'][0].split(',') if ident]
             from personal.memory import CascadeChanged, VersionConflict
             try:
                 memory.delete(fact_match.group(1), expected_version=version, cascade=cascade)
             except VersionConflict as error:
-                return self._json(409, {'error':'version_conflict', 'current_version':error.current_version})
+                return self.json(409, {'error':'version_conflict', 'current_version':error.current_version})
             except CascadeChanged as error:
-                return self._json(409, {'error':'cascade_changed', 'fact_ids':error.fact_ids})
+                return self.json(409, {'error':'cascade_changed', 'fact_ids':error.fact_ids})
             except KeyError:
-                return self._json(404, {"error": "unknown_fact"})
+                return self.json(404, {"error": "unknown_fact"})
             self.server._memory_changed(fact_match.group(1), deleted=True)
             checkpoint(memory)
-            return self._json(200, {"deleted": True})
+            return self.json(200, {"deleted": True})
         scope, owner = query.get("scope", [None])[0], query.get("owner", [None])[0]
         if scope == "character_facts":
             characters = query.get("character", [])
             if (set(query) != {"scope", "character"} or query["scope"] != [scope]
                     or len(characters) != 1 or not _character_id(characters[0])):
-                return self._json(400, {"error": "invalid_scope"})
+                return self.json(400, {"error": "invalid_scope"})
             scope, owner = "facts", CHARACTER_OWNER_PREFIX + characters[0]
         elif (scope not in ("facts", "history", "all") or "character" in query or "intent" in query
               or len(query.get("scope", [])) != 1 or len(query.get("owner", [])) > 1
               or (owner is not None and (scope != "facts" or not owner or owner.startswith(CHARACTER_OWNER_PREFIX)))):
-            return self._json(400, {"error": "invalid_scope"})
+            return self.json(400, {"error": "invalid_scope"})
         facts = 0
         if scope != "history":
             cleared = memory.cleared(scope, owner)
@@ -181,7 +186,7 @@ class MemoryMixin:
         if scope != "facts" and self.server.history is not None:
             history = self.server.clear_history()
         checkpoint(memory)
-        self._json(200, {"facts_deleted": facts, "history_deleted": history})
+        self.json(200, {"facts_deleted": facts, "history_deleted": history})
 
     def _uninstalled_character_delete(self, query):
         character, intent = query.get("character", []), query.get("intent", [])
@@ -191,17 +196,17 @@ class MemoryMixin:
               and _character_id(character[0]) and UNINSTALL_INTENT.fullmatch(intent[0])):
             character, intent = character[0], intent[0]
         else:
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         if self.server.state_dir is None:
-            return self._json(503, {"error": "no_state"})
+            return self.json(503, {"error": "no_state"})
         state_dir = os.path.normcase(str(Path(self.server.state_dir).resolve()))
         catalog = self.server.characters.catalog
         if catalog is None:
-            return self._json(503, {"error": "no_library"})
+            return self.json(503, {"error": "no_library"})
         library = Library(catalog.parent, catalog_name=catalog.name)
         if character is not None:
             status, result = self._finish_uninstall(library, state_dir, character, intent)
-            return self._json(status, result)
+            return self.json(status, result)
         results = []
         for path in sorted(library.uninstall_dir.glob("character-*.json")):
             cid = path.stem.removeprefix("character-")
@@ -209,7 +214,7 @@ class MemoryMixin:
                 _, result = self._finish_uninstall(library, state_dir, cid)
                 if result is not None:
                     results.append(result)
-        return self._json(200, {"cleanups": results})
+        return self.json(200, {"cleanups": results})
 
     def _finish_uninstall(self, library, state_dir, character, intent=None):
         path = library.uninstall_path(character)

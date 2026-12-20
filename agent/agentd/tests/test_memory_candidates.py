@@ -49,12 +49,13 @@ class CandidateTests(unittest.TestCase):
         handler = MemoryMixin()
         handler.server = self.server
         handler.path = path
-        handler._json = Mock()
-        handler._memory_post(route.path.fullmatch(path), {'expected_version':0})
-        self.assertEqual(handler._json.call_args.args, (409, {'error':'version_conflict', 'current_version':1}))
+        handler.json = Mock()
+        handler.route_match = route.path.fullmatch(path)
+        handler._memory_post(body={'expected_version':0})
+        self.assertEqual(handler.json.call_args.args, (409, {'error':'version_conflict', 'current_version':1}))
         self.assertEqual(len(self.memory.candidates()), 1)
-        handler._memory_post(route.path.fullmatch(path), {'expected_version':1})
-        self.assertEqual(handler._json.call_args.args, (200, {'rejected':True}))
+        handler._memory_post(body={'expected_version':1})
+        self.assertEqual(handler.json.call_args.args, (200, {'rejected':True}))
         self.assertFalse(self.memory.candidates())
         with self.assertRaises(KeyError): self.memory.confirm(fact['fact_id'])
         self.assertFalse(self.extract('again', text='  喜欢 ＭＡＲＫＤＯＷＮ   简洁报告  ')['memories'])

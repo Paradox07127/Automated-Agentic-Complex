@@ -21,15 +21,16 @@ def _backends_read(agent, saved):
 
 
 class SettingsMixin:
-    def _models_post(self, path, body):
+    def _models_post(self, body):
         from models.model_auth import ModelError
         from character_agent.harness.transport import failure_detail
         import httpx
         models = self.server.models
         if models is None:
-            return self._json(503, {"error": "models_unavailable"})
+            return self.json(503, {"error": "models_unavailable"})
         if not isinstance(body, dict):
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
+        path = urlparse(self.path).path
         try:
             if path == "/model/settings":
                 before = models.snapshot()
@@ -57,14 +58,14 @@ class SettingsMixin:
                 result = models.auth.state()
             else:
                 result = models.auth.logout(body.get("profile_id"))
-            return self._json(200, result)
+            return self.json(200, result)
         except (ModelError, ValueError) as error:
             detail = getattr(error, "detail", None)
-            return self._json(400, {"error": str(error), **({"detail": detail} if detail else {})})
+            return self.json(400, {"error": str(error), **({"detail": detail} if detail else {})})
         except Exception as error:
             # Its class and first line, credentials removed: these requests carry no prompt.
             detail = failure_detail(f"{type(error).__name__}: {str(error).splitlines()[0] if str(error) else ''}")
-            return self._json(502, {"error": "provider_unreachable" if isinstance(error, httpx.HTTPError) else "provider_request_failed",
+            return self.json(502, {"error": "provider_unreachable" if isinstance(error, httpx.HTTPError) else "provider_request_failed",
                                     "detail": detail})
 
     def _model_test(self):
@@ -100,7 +101,7 @@ class SettingsMixin:
         finally:
             session.close()
         model = result.get("model") or agent._model(config)
-        meter = self.server.usage or agent.semantic.usage
+        meter = self.server.usage
         if meter and result:
             meter.record(model, "review", SimpleNamespace(**(result.get("usage") or {})),
                          status="completed" if result.get("success") else "failed",
@@ -122,36 +123,36 @@ class SettingsMixin:
         character = body.get("character_id") if isinstance(body, dict) else None
         if not isinstance(character, str) or not character or not isinstance(caps, dict) or not set(caps) <= known \
                 or any(v is not None and (not isinstance(v, str) or not v or len(v.encode()) > 512) for v in caps.values()):
-            return self._json(400, {"error": "invalid_capabilities"})
+            return self.json(400, {"error": "invalid_capabilities"})
         with self.server._switch_lock:  # a commit clears the capabilities under it
             if character != self.server.character:
-                return self._json(409, {"error": "character_changed"})
+                return self.json(409, {"error": "character_changed"})
             self.server.spatial.set_capabilities(character, caps)
-        return self._json(200, {"character_id": character, "capabilities": caps})
+        return self.json(200, {"character_id": character, "capabilities": caps})
 
     def _switches_put(self):
         """PUT /behavior/switches:the whole switch object each time; kept in memory only."""
         body = self.body_or_none()
         if c1.check_switches(body):
-            return self._json(400, {"error": "invalid_switches"})
+            return self.json(400, {"error": "invalid_switches"})
         with self.server._switch_lock:  # a switch prepares and installs her reactions for one framing
             switches = self.server.spatial.set_switches(body)
-        self._json(200, switches)
+        self.json(200, switches)
 
     def _settings_changed_post(self, body):
         """POST /settings/changed {"ui_language"}: the shell saved config.json; what agentd takes from it is in effect
         when it answers 200. ui_language is the display language the shell resolved its saved value to."""
         if not isinstance(body, dict) or set(body) != {"ui_language"} or body["ui_language"] not in SUPPORTED:
-            return self._json(400, {"error": "invalid_settings"})
+            return self.json(400, {"error": "invalid_settings"})
         try:
             self.server.apply_saved_settings(body["ui_language"])
         except (OSError, ValueError):
-            return self._json(409, {"error": "settings_unreadable"})
-        self._json(200, {"ok": True})
+            return self.json(409, {"error": "settings_unreadable"})
+        self.json(200, {"ok": True})
 
     def _proactive_settings_get(self):
         on, ranges = self.server.gate.quiet_settings
-        self._json(200, {"companion_mode": self.server.gate.companion, "quiet_enabled": on, "quiet_ranges": ranges})
+        self.json(200, {"companion_mode": self.server.gate.companion, "quiet_enabled": on, "quiet_ranges": ranges})
 
     def _proactive_settings_put(self):
         """Any non-empty part of {companion_mode, quiet_enabled, quiet_ranges}; quiet_ranges is 0 to 8 [start, end]
@@ -164,7 +165,7 @@ class SettingsMixin:
                     isinstance(body["quiet_ranges"], list) and len(body["quiet_ranges"]) <= 8
                     and all(isinstance(r, list) and len(r) == 2 and minute(r[0]) and minute(r[1]) and r[0] != r[1]
                             for r in body["quiet_ranges"])):
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         gate = self.server.gate
         if "companion_mode" in body:
             gate.set_companion(body["companion_mode"])
@@ -178,41 +179,41 @@ class SettingsMixin:
         try:
             days = int(query.get("days", ["7"])[0])
         except ValueError:
-            return self._json(400, {"error": "invalid_days"})
+            return self.json(400, {"error": "invalid_days"})
         if days < 1:
-            return self._json(400, {"error": "invalid_days"})
+            return self.json(400, {"error": "invalid_days"})
         log = self.server.proactive_log
-        self._json(200, log.stats(min(days, 30), self.server.clock()) if log is not None else {})
+        self.json(200, log.stats(min(days, 30), self.server.clock()) if log is not None else {})
 
     def _brief_day_get(self):
         query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
         day = _query_date(query.get("date", [""])[0])
         if day is None:
-            return self._json(400, {"error": "invalid_date"})
+            return self.json(400, {"error": "invalid_date"})
         now = self.server.clock()
         if not 0 <= (date.fromtimestamp(now) - day).days <= 90:
-            return self._json(400, {"error": "date_out_of_range"})
-        return self._json(200, brief_day(self.server, day, now))
+            return self.json(400, {"error": "date_out_of_range"})
+        return self.json(200, brief_day(self.server, day, now))
 
     def _brief_range_get(self):
         """GET /brief/range?from=&to=: up to RANGE_DAYS local days, none after today or over 90 days ago."""
         query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
         first, last = (_query_date(query.get(key, [""])[0]) for key in ("from", "to"))
         if first is None or last is None:
-            return self._json(400, {"error": "invalid_date"})
+            return self.json(400, {"error": "invalid_date"})
         if last < first:
-            return self._json(400, {"error": "invalid_range"})
+            return self.json(400, {"error": "invalid_range"})
         if (last - first).days >= RANGE_DAYS:
-            return self._json(400, {"error": "range_too_long"})
+            return self.json(400, {"error": "range_too_long"})
         now = self.server.clock()
         today = date.fromtimestamp(now)
         if last > today or (today - first).days > 90:
-            return self._json(400, {"error": "date_out_of_range"})
-        return self._json(200, brief_range(self.server, first, last, now))
+            return self.json(400, {"error": "date_out_of_range"})
+        return self.json(200, brief_range(self.server, first, last, now))
 
     def _reset(self):
         """POST /reset: only the exact confirmation the user typed starts it."""
         body = self.body_or_none()
         if body != {"confirm": RESET_CONFIRM}:
-            return self._json(400, {"error": "confirmation_required"})
-        self._json(*self.server.reset())
+            return self.json(400, {"error": "confirmation_required"})
+        self.json(*self.server.reset())

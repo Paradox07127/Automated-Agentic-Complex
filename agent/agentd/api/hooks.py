@@ -51,10 +51,10 @@ class HooksMixin:
     def _hook(self, path, event, body):
         registry, broker = self.server.registry, self.server.broker
         if not plugins.on("coding_sessions") and not self.server.own_session(event):
-            return self._json(200, {})  # only coding sessions watches the user's own sessions
+            return self.json(200, {})  # only coding sessions watches the user's own sessions
         self.server.hook_seen[path.rsplit("/", 1)[1]] = time.time()
         if registry.is_replay(event):
-            return self._json(200, {})
+            return self.json(200, {})
         if POLICY.hook(event.kind).method != 'card':
             # The session logs give the user's own sessions; only a session this app runs reports through its hooks.
             if self.server.own_session(event):
@@ -65,18 +65,18 @@ class HooksMixin:
                     if not registry.superseded(event):
                         for request_id in self.server.retire_cards(event):
                             registry.approval_resolved(event.key, request_id, "retired")
-            return self._json(200, {})
+            return self.json(200, {})
         own = self.server.sessions.native_ids().get(event.session_id) if self.server.sessions else None
         if own and "agentd_origin" in body:
             # The user's approval hook (the forwarder adds agentd_origin) fires beside the session's own http hook,
             # which brings this request too; no decision here leaves it to that one card.
-            return self._json(200, {})
+            return self.json(200, {})
         self.server.record_agent_event(event, body)
         if self.server.closing:
-            return self._json(503, {"error": "shutting_down"})
+            return self.json(503, {"error": "shutting_down"})
         with registry.cv:
             if registry.superseded(event):
-                return self._json(200, {})
+                return self.json(200, {})
             request = broker.open(event.source, event.session_id, event.tool_name, event.agent_id,
                                   tool_fp=event.tool_fp, tool_summary=event.tool_summary,
                                   summary_truncated=event.summary_truncated, summary_length=event.summary_length,
@@ -103,13 +103,13 @@ class HooksMixin:
             message = DENY_MESSAGE + (f" Reason from the user: {request.message}" if request.message else "")
         if decision is None:
             # No decision: Claude shows its native permission dialog.
-            return self._json(200, {})
+            return self.json(200, {})
         verdict = {"behavior": decision}
         if decision == "allow_session":
             verdict = {"behavior": "allow", "updatedPermissions": request.session_scope["updates"]}
         if message:
             verdict["message"] = message
-        self._json(200, {"hookSpecificOutput": {"hookEventName": "PermissionRequest",
+        self.json(200, {"hookSpecificOutput": {"hookEventName": "PermissionRequest",
                                                 "decision": verdict}})
 
     def _peer_closed(self):
@@ -127,17 +127,17 @@ class HooksMixin:
 
     def _decision(self, request_id, body):
         if not isinstance(body, dict):
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         unknown = next((key for key in body if key not in DECISION_KEYS), None)
         if unknown is not None:
-            return self._json(400, {"error": "invalid_payload", "field": unknown})
+            return self.json(400, {"error": "invalid_payload", "field": unknown})
         message = body.get("message")
         if message is not None and not isinstance(message, str):
-            return self._json(400, {"error": "invalid_payload"})
+            return self.json(400, {"error": "invalid_payload"})
         message = (message or "").strip()[:MESSAGE_MAX] or None
         ok, reason = self.server.broker.decide(request_id, body.get("generation"), body.get("decision"),
                                                body.get("mode"), message)
         if ok:
-            return self._json(200, {"ok": True})
+            return self.json(200, {"ok": True})
         code = 404 if reason == "unknown_request" else 400 if reason in BAD_DECISIONS else 409
-        self._json(code, {"ok": False, "error": reason})
+        self.json(code, {"ok": False, "error": reason})
