@@ -181,7 +181,10 @@
             "type": "string"
           },
           "fraction": {
-            "type": "number"
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "reason": {
             "type": [

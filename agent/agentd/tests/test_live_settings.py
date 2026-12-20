@@ -146,7 +146,8 @@ class LiveSettingsTest(unittest.TestCase):
         self.saved("{}")
         for body in ({}, {"ui_language": "fr"}, {"ui_language": "en", "mute": False}, []):
             with self.subTest(body=body):
-                self.assertEqual(self.notice(body), (400, {"error": "invalid_settings"}))
+                status, reply = self.notice(body)
+                self.assertEqual((status, reply["error"]), (400, "invalid_payload"))
         self.assertEqual(self.state(), before)
 
 

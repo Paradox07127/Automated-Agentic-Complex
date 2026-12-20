@@ -2,7 +2,7 @@
   "type": "object",
   "properties": {
     "ok": {
-      "const": true
+      "type": "boolean"
     }
   },
   "required": [

@@ -410,7 +410,14 @@ export interface ComponentsResponse {
     installable: boolean;
     installed_version: string | null;
   }>;
-  jobs: Array<{ id: string; version: string; op: 'install'; state: string; fraction: number; reason: string | null }>;
+  jobs: Array<{
+    id: string;
+    version: string;
+    op: 'install';
+    state: string;
+    fraction: number | null;
+    reason: string | null;
+  }>;
 }
 
 /** protocol/C6-agentd-api/schemas/codex-updates.json */
@@ -3439,7 +3446,7 @@ export interface AnnotationPressedResponse { waited: boolean }
 export interface LiveKeyResponse { has_key: boolean }
 
 /** protocol/C6-agentd-api/schemas/live-test.json */
-export interface LiveTestResponse { ok: true }
+export interface LiveTestResponse { ok: boolean }
 
 /** protocol/C6-agentd-api/schemas/live-state.json */
 export interface LiveStateResponse {

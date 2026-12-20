@@ -332,7 +332,8 @@ class C6SchemaTest(unittest.TestCase):
                            episode_id=str(episode), run_id="run-1", job_id=jobs.list()[0]["job_id"])
         # /agent/tasks/:task_id names a canonical task, not the work log card /memory/tasks/:task_id names.
         canonical = {"task_id": "task:" + "a" * 32}
-        self.route_params = {"/agent/tasks/:task_id": canonical, "/agent/tasks/:task_id/files": canonical}
+        self.route_params = {"/agent/tasks/:task_id": canonical, "/agent/tasks/:task_id/files": canonical,
+                             "/agent/runs/:run_id/items": {"run_id": "run-1"}}
 
     def seed_day(self, state, lock):
         """Today's rows for the memory, episode, day and summary run routes, which read today without a date."""
