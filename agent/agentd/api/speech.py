@@ -392,13 +392,13 @@ class SpeechMixin:
         self._json(200, check(url, body.get("token", relay.token if own else None), relay.character, relay.language))
 
     def _voice_token(self, body):
-        """Saves the token of one remote interface: service tts_api or tts_openai, the lip-sync service without; the
-        running relay takes it when it speaks through that interface."""
+        """Saves the token of one remote interface: service tts_api, tts_openai or tts_breeze, the lip-sync service
+        without; the running relay takes it when it speaks through that interface."""
         token = body.get("token") if isinstance(body, dict) else None
         if not isinstance(token, str) or not token.strip():
             return self._json(400, {"error": "invalid_token"})
         service = body.get("service", "tts")
-        if "service" in body and service not in ("tts_api", "tts_openai"):
+        if "service" in body and service not in ("tts_api", "tts_openai", "tts_breeze"):
             return self._json(400, {"error": "invalid_service"})
         token = token.strip()
         self.server.tts_credentials[service].put(token)
@@ -592,7 +592,8 @@ class SpeechMixin:
             return self._json(404, {"error": "unknown_character"})
         if voice is None:
             return self._json(409, {"error": "no_voice"})
-        if USER_ID.fullmatch(query["id"]) or provider == "breeze_cpp":  # a clip the user added, or one Breeze speaks from
+        # A clip the user added, or one Breeze speaks from.
+        if USER_ID.fullmatch(query["id"]) or provider in ("breeze_cpp", "breeze_api"):
             found = References(bindings.repository, self.server.voice_tuning).clip(
                 query["character"], bindings.package(query["character"]), voice[1], query["id"])
             if found is None:

@@ -30,4 +30,5 @@ export type VoiceNotConfiguredCode =
   | 'not_configured:gsv_cpp'
   | 'not_configured:gsv_api'
   | 'not_configured:openai_speech'
-  | 'not_configured:breeze_cpp';
+  | 'not_configured:breeze_cpp'
+  | 'not_configured:breeze_api';

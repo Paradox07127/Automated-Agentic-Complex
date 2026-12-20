@@ -14,7 +14,7 @@ export const IDS = {
 } as const;
 
 /** The external services config.json's `services` connects. */
-export const SERVICE_IDS = ['tts', 'tts_api', 'tts_openai', 'motion', 'mocap', 'llm'] as const;
+export const SERVICE_IDS = ['tts', 'tts_api', 'tts_openai', 'tts_breeze', 'motion', 'mocap', 'llm'] as const;
 export type ServiceId = typeof SERVICE_IDS[number];
 export const SERVICE_MODES = ['off', 'url', 'ssh', 'local'] as const;
 export type ServiceMode = typeof SERVICE_MODES[number];
@@ -37,6 +37,7 @@ export const SERVICE_DEFAULTS: Readonly<Record<ServiceId, ServiceRecord>> = {
   tts: service('http://127.0.0.1:9888'),
   tts_api: service('http://127.0.0.1:9880'),
   tts_openai: service('http://127.0.0.1:8880'),
+  tts_breeze: service('http://127.0.0.1:8090'),
   motion: service('http://127.0.0.1:48830'),
   mocap: service('http://127.0.0.1:48840'),
   llm: service('http://127.0.0.1:11434/v1'),
@@ -44,8 +45,10 @@ export const SERVICE_DEFAULTS: Readonly<Record<ServiceId, ServiceRecord>> = {
 
 export const isServiceId = (v: unknown): v is ServiceId => SERVICE_IDS.includes(v as ServiceId);
 
-const VOICE_SERVICES: readonly ServiceId[] = ['tts', 'tts_api', 'tts_openai'];
-const VOICE_SERVICE: Readonly<Record<VoiceProvider, ServiceId | null>> = { gsv_cpp: null, breeze_cpp: null, gsv_api: 'tts_api', openai_speech: 'tts_openai', gsv_remote: 'tts' };
+const VOICE_SERVICES: readonly ServiceId[] = ['tts', 'tts_api', 'tts_openai', 'tts_breeze'];
+const VOICE_SERVICE: Readonly<Record<VoiceProvider, ServiceId | null>> = {
+  gsv_cpp: null, breeze_cpp: null, breeze_api: 'tts_breeze', gsv_api: 'tts_api', openai_speech: 'tts_openai', gsv_remote: 'tts',
+};
 /** Whether service `id` is in use: of the voice records only the one `provider` speaks through is. */
 export const serviceInUse = (id: ServiceId, provider: VoiceProvider): boolean => !VOICE_SERVICES.includes(id) || VOICE_SERVICE[provider] === id;
 
@@ -251,7 +254,7 @@ const indexUrl: Check<string> = (v, path) => {
   if (url.protocol === 'http:' && !loopbackURL(url.href)) throw new ConfigError(i18n.t('appCommon:config.notHttps', { path }));
   return v as string;
 };
-const VOICE_PROVIDERS = ['gsv_cpp', 'breeze_cpp', 'gsv_api', 'openai_speech', 'gsv_remote'] as const;
+const VOICE_PROVIDERS = ['gsv_cpp', 'breeze_cpp', 'breeze_api', 'gsv_api', 'openai_speech', 'gsv_remote'] as const;
 export type VoiceProvider = typeof VOICE_PROVIDERS[number];
 const voiceProvider: Check<VoiceProvider> = (v, path) => {
   if (!VOICE_PROVIDERS.includes(str(v, path) as VoiceProvider)) {

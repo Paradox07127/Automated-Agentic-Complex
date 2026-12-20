@@ -1221,8 +1221,10 @@ class BreezeLineTest(test_server.FeedServerCase):
     def test_inline_sounds_reach_only_the_voice_while_on_under_breeze(self):
         chunks = ["[intent:greet]哈哈[笑]，你好呀管理员(la", "ugh)。今天[叹气]有点累。"]
         shown = "哈哈，你好呀管理员。今天有点累。"
-        self.assertEqual(self.line(chunks, "breeze_cpp"),
-                         (shown, ["哈哈[笑]，你好呀管理员(laugh)。", "今天[叹气]有点累。"], shown))
+        for provider in ("breeze_cpp", "breeze_api"):
+            with self.subTest(provider=provider):
+                self.assertEqual(self.line(chunks, provider),
+                                 (shown, ["哈哈[笑]，你好呀管理员(laugh)。", "今天[叹气]有点累。"], shown))
         for provider, sounds in (("breeze_cpp", False), ("gsv_remote", True)):
             with self.subTest(provider=provider, sounds=sounds):
                 self.assertEqual(self.line(chunks, provider, sounds), (shown, ["哈哈，你好呀管理员。", "今天有点累。"], shown))

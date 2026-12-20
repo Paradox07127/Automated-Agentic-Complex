@@ -1,4 +1,4 @@
-// One external service of config.json's `services` (tts, tts_api, tts_openai, motion, mocap, llm). Under `ssh`, parent_watch.py runs `ssh -N -L` and
+// One external service of config.json's `services` (tts, tts_api, tts_openai, tts_breeze, motion, mocap, llm). Under `ssh`, parent_watch.py runs `ssh -N -L` and
 // ends it when this process is gone; the tunnel counts as running once its port listens; a port already served by this user's ssh is used as it is. Under `local`,
 // parent_watch.py runs the record's command, which counts as running once its port listens. A crash restarts either with
 // the backoff; quit or restart stops it. `url` and `off` run nothing here; under `url` the address is checked for a listener.

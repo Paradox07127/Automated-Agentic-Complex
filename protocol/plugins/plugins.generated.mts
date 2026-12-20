@@ -49,7 +49,8 @@ export const PLUGINS = [
     "required_services": [
       "tts",
       "tts_api",
-      "tts_openai"
+      "tts_openai",
+      "tts_breeze"
     ],
     "requires": [],
     "cost": "local",

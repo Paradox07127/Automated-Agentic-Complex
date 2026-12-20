@@ -105,12 +105,13 @@ class IntegrationTests(IntegrationFixture):
         config = self.root / 'config.json'
         s.privacy_config = str(config)
         seen = []
-        for provider, on in (('breeze_cpp', True), ('breeze_cpp', False), ('gsv_cpp', True), ('breeze_cpp', True)):
+        for provider, on in (('breeze_cpp', True), ('breeze_cpp', False), ('gsv_cpp', True), ('breeze_cpp', True),
+                             ('breeze_api', True)):
             s.speech.engine = SimpleNamespace(provider=provider, wire_provider='x')
             config.write_text(json.dumps({'voice_inline_sounds': on}), encoding='utf-8')
             self.line()
             seen.append(SOUND_RULES['zh-Hans'] in self.sessions[-1].calls[-1]['system_prompt'])
-        self.assertEqual(seen, [True, False, False, True])
+        self.assertEqual(seen, [True, False, False, True, True])
 
     def test_a_look_on_the_role_runtime_is_accepted(self):
         self.server.capture = SimpleNamespace(share_text=False, vision=None, clear=lambda: None, focus=lambda: None,

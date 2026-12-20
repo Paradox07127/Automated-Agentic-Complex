@@ -655,6 +655,28 @@ test('of the voice records only the one voice_provider speaks through runs; anot
   }
 });
 
+test('the tts_breeze record is checked only while voice_provider is breeze_api', async () => {
+  const { server, port } = await hold();
+  let checks = 0;
+  server.on('connection', (socket) => { checks += 1; socket.destroy(); });
+  const s = setup();
+  const c = s.write({ mode: 'off' }, { tts_breeze: { mode: 'url', url: `http://127.0.0.1:${port}` } });
+  const using = (voiceProvider: Config['voiceProvider']): Config => ({ ...c, voiceProvider });
+  const breeze = supervisor({ id: 'tts_breeze', config: using('breeze_cpp'), watcherScript: s.watcher, timeScale: 0.01 });
+  const period = SERVICE_TIMING.urlRecheck * 1000 * 0.01;
+  try {
+    breeze.start();
+    await new Promise((r) => setTimeout(r, period * 4));
+    assert.deepEqual([checks, breeze.view.reachable], [0, null]);
+    await breeze.restart(using('breeze_api'));
+    assert.ok(await until(10, () => breeze.view.reachable === true));
+  } finally {
+    server.close();
+    await breeze.stop();
+    await s.cleanup();
+  }
+});
+
 test('a restart into off or url says so at once: the view has the new mode and not the old failure', async () => {
   const { server, port } = await hold();
   const s = setup({ tts: { url: `http://127.0.0.1:${port}` } });

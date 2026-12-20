@@ -1198,6 +1198,7 @@ export interface PluginsStateResponse {
         tts: { state: string; reason: unknown };
         tts_api: { state: string; reason: unknown };
         tts_openai: { state: string; reason: unknown };
+        tts_breeze: { state: string; reason: unknown };
       };
     };
     screen_awareness: { running: boolean; state: string; requires_unmet: unknown[]; account: unknown; services: {  } };

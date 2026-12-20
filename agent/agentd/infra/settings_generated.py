@@ -276,7 +276,7 @@ SETTINGS = [{'key': 'launch_at_login', 'kind': 'toggle', 'default': True, 'resta
  {'key': 'proactive_speech', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'voice_provider',
   'kind': 'choice',
-  'options': ['gsv_cpp', 'breeze_cpp', 'gsv_api', 'openai_speech', 'gsv_remote'],
+  'options': ['gsv_cpp', 'breeze_cpp', 'breeze_api', 'gsv_api', 'openai_speech', 'gsv_remote'],
   'default': 'breeze_cpp',
   'restart': 'backend'},
  {'key': 'gsv_variant',

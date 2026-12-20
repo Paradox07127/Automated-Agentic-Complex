@@ -207,7 +207,7 @@ export interface LaunchContext {
 /** The path of the TTS credential reference shared with agentd (C10). */
 export const ttsTokenFile = (supportDir: string) => `${supportDir}/tts-token`;
 /** The credential reference path of voice service `id`: tts's is ttsTokenFile. */
-export const serviceTokenFile = (supportDir: string, id: 'tts' | 'tts_api' | 'tts_openai') => `${supportDir}/${id}-token`;
+export const serviceTokenFile = (supportDir: string, id: 'tts' | 'tts_api' | 'tts_openai' | 'tts_breeze') => `${supportDir}/${id}-token`;
 
 /** sockaddr_un's 104 bytes less the NUL; the helper's ControlListen.maxPathBytes. */
 export const MAX_SOCKET_PATH = 103;
@@ -269,7 +269,8 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   }
   // Pass the reference path even before a credential is configured (C10).
   args.push('--tts-token-file', ttsTokenFile(config.supportDir), '--tts_api-token-file', serviceTokenFile(config.supportDir, 'tts_api'),
-    '--tts_openai-token-file', serviceTokenFile(config.supportDir, 'tts_openai'));
+    '--tts_openai-token-file', serviceTokenFile(config.supportDir, 'tts_openai'),
+    '--tts_breeze-token-file', serviceTokenFile(config.supportDir, 'tts_breeze'));
   return args;
 }
 

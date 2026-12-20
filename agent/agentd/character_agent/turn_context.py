@@ -375,7 +375,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     offered: the tool names this turn's run offers the model; mode: the run's tool mode (tool_gateway.registry.MODES),
     whose embodied_only turns get neither session's rules."""
     phrases = getattr(mouth, "motion_phrases", None)
-    sounds = server.speech is not None and server.speech.engine.provider == "breeze_cpp" \
+    sounds = server.speech is not None and server.speech.engine.provider in ("breeze_cpp", "breeze_api") \
         and saved_switch(server.privacy_config, "voice_inline_sounds")
     system = render_persona(card, motion, phrases, embodied=embodied,
                             sounds=controller.reply_language.current(setting) if sounds else None) + "\n\n" + \

@@ -38,7 +38,7 @@ export type TtsPhase = 'unknown' | 'probing' | 'ready' | 'cold' | 'unreachable' 
 const TTS_PHASES: readonly string[] = ['unknown', 'probing', 'ready', 'cold', 'unreachable', 'off'];
 
 export interface TtsView {
-  /** "local-gsv", "gsv-api", "openai-speech", "remote-ws" or "none". */
+  /** "local-gsv", "local-breeze", "breeze-api", "gsv-api", "openai-speech", "remote-ws" or "none". */
   provider: string;
   phase: TtsPhase;
   reason: string | null;

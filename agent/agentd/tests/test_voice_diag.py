@@ -263,7 +263,7 @@ class VoiceSettingsTest(unittest.TestCase):
         self.server.voice_kind = "gsv_remote"
         self.server.tts_credentials = {service: TtsCredential(Path(self.enterContext(tempfile.TemporaryDirectory()))
                                                               / f"{service}-token", MemorySecrets())
-                                       for service in ("tts", "tts_api", "tts_openai")}
+                                       for service in ("tts", "tts_api", "tts_openai", "tts_breeze")}
 
     def request(self, path, body, token="ui-token"):
         payload = json.dumps(body).encode()
@@ -359,8 +359,10 @@ class VoiceSettingsTest(unittest.TestCase):
         self.assertEqual(self.request("/voice/token", {"token": "api-token", "service": "tts_api"}), (200, {"ok": True}))
         self.assertEqual(self.request("/voice/token", {"token": "openai-token", "service": "tts_openai"}),
                          (200, {"ok": True}))
-        self.assertEqual([credentials[s].get() for s in ("tts", "tts_api", "tts_openai")],
-                         [None, "api-token", "openai-token"])
+        self.assertEqual(self.request("/voice/token", {"token": "breeze-token", "service": "tts_breeze"}),
+                         (200, {"ok": True}))
+        self.assertEqual([credentials[s].get() for s in ("tts", "tts_api", "tts_openai", "tts_breeze")],
+                         [None, "api-token", "openai-token", "breeze-token"])
         self.assertEqual(relay.token, "old-token", "the running relay speaks to the lip-sync service")
         self.server.voice_kind = "openai_speech"
         self.assertEqual(self.request("/voice/token", {"token": "next-openai", "service": "tts_openai"}),
@@ -368,6 +370,10 @@ class VoiceSettingsTest(unittest.TestCase):
         self.assertEqual((credentials["tts_openai"].get(), relay.token), ("next-openai", "next-openai"))
         self.assertEqual(self.request("/voice/token", {"token": "lip-sync"}), (200, {"ok": True}))
         self.assertEqual((credentials["tts"].get(), relay.token), ("lip-sync", "next-openai"))
+        self.server.voice_kind = "breeze_api"
+        self.assertEqual(self.request("/voice/token", {"token": "next-breeze", "service": "tts_breeze"}),
+                         (200, {"ok": True}))
+        self.assertEqual((credentials["tts_breeze"].get(), relay.token), ("next-breeze", "next-breeze"))
 
     def test_voice_token_rejects_empty_and_non_string_tokens(self):
         relay = self.server.speech

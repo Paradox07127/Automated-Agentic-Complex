@@ -18,9 +18,9 @@ from urllib.parse import urlsplit
 
 from infra.platform import interrupt_socket, plain_path
 from voice.providers.base import AudioChunk, ClauseStream, EngineError
-from voice.providers.breeze_cpp_proc import FAILED, READY, STOPPED
+from voice.providers.breeze_cpp_proc import FAILED, READY, STOPPED, BreezeCppStatus
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE, UNSUPPORTED_NO_REFERENCE
-from voice.speech import CONNECT_S, CUT_POLL, auth_headers, connect
+from voice.speech import CONNECT_S, CUT_POLL, auth_headers, connect, read_capped
 from voice.tuning import BREEZE_INSTRUCTIONS, EMOTION_STRENGTH
 
 STREAM_S = 120  # seconds without a byte from breeze-server before its stream counts as lost
@@ -184,6 +184,68 @@ class BreezeCppEngine:
             self._silent = url
 
 
+class BreezeApiEngine(BreezeCppEngine):
+    """A Breeze server the user runs (an official breeze-server release, or the one another product ships) at the
+    relay's address with its saved token: BreezeCppEngine's requests, with nothing started, loaded or unloaded here.
+    That server forgets the voices it registered when it restarts and answers their ids 404."""
+    kind, provider, wire_provider = "remote", "breeze_api", "breeze-api"
+
+    def __init__(self, endpoint, tuning, reference):
+        """endpoint: the SpeechRelay, whose address, token and ensurer are read at each use; tuning, reference: as
+        BreezeCppEngine's."""
+        super().__init__(_Service(endpoint), tuning, reference)
+        self.endpoint = endpoint
+
+    def synthesize_clause(self, request):
+        return _ApiStream(self, request)
+
+    def health(self):
+        """GET /health: ready on a 200, unless its body says "loaded": false (an official release's says nothing of
+        it); engine_unresponsive when it times out."""
+        status = self.processes.status()
+        server = urlsplit(status.url)
+        conn = connect(server.scheme, server.hostname, server.port, HEALTH_S)
+        try:
+            conn.request("GET", f"{server.path}/health", headers=auth_headers(status.token))
+            response = conn.getresponse()
+            raw = read_capped(response)
+        except TimeoutError:
+            return False, "engine_unresponsive"
+        except OSError:
+            return False, UNREACHABLE
+        except http.client.HTTPException:
+            return False, "bad_response"
+        finally:
+            conn.close()
+        if response.status != 200:
+            return False, f"http_{response.status}"
+        try:
+            body = json.loads(raw)
+        except ValueError:
+            body = None
+        return (False, "engine_starting") if isinstance(body, dict) and body.get("loaded") is False else (True, None)
+
+
+class _Service:
+    """Stands in for BreezeCppProcesses: the relay's service, taken as ready."""
+
+    def __init__(self, endpoint):
+        self.endpoint = endpoint
+
+    def start(self):
+        pass
+
+    def status(self):
+        endpoint = self.endpoint
+        host = f"[{endpoint.host}]" if ":" in endpoint.host else endpoint.host
+        return BreezeCppStatus(READY, None, f"{endpoint.scheme}://{host}:{endpoint.port}{endpoint.base}", endpoint.token,
+                               None, None, None)
+
+    def wait_for(self, predicate, timeout):
+        status = self.status()
+        return status if predicate(status) else None
+
+
 def _answers(status):
     """True when the server at status.url answers GET /health with its model loaded."""
     server = urlsplit(status.url)
@@ -342,12 +404,18 @@ class _Stream(ClauseStream):
         if not self._serialize():
             return None
         engine._attach(status)
-        server = urlsplit(status.url)
-        voice = self._voice(server, status.token, *found)
+        return self._speak(urlsplit(status.url), status.token, found)
+
+    def _speak(self, server, token, found):
+        """The speech response in the voice of found, the reference's (wav path, text), registered first unless it is;
+        None when closed first. Called holding the engine's _serial."""
+        voice = self._voice(server, token, *found)
         if voice is None:
             return None
-        body, content_type = form({**speech_fields(engine.tuning.breeze(request.character), request), "voice_id": voice})
-        return self._post(server, status.token, "/v1/audio/speech", body, content_type)
+        request = self.request
+        body, content_type = form({**speech_fields(self.engine.tuning.breeze(request.character), request),
+                                   "voice_id": voice})
+        return self._post(server, token, "/v1/audio/speech", body, content_type)
 
     def _voice(self, server, token, path, text):
         """The voice id of the clip at path saying text, registered with the server unless it is already; None when
@@ -415,7 +483,7 @@ class _Stream(ClauseStream):
                 if self._closed:
                     return None
             try:
-                conn.request("POST", path, body, headers)
+                conn.request("POST", f"{server.path.rstrip('/')}{path}", body, headers)
                 response = conn.getresponse()
             except (OSError, http.client.HTTPException) as e:
                 self._close_conn()
@@ -429,6 +497,45 @@ class _Stream(ClauseStream):
             if response.status != 409 or time.monotonic() + CONFLICT_POLL > conflicted:
                 raise _refused(path, response.status, reason)
             time.sleep(CONFLICT_POLL)
+
+
+class _ApiStream(_Stream):
+    def _open(self):
+        """_Stream's, except that a server it cannot reach is started through the relay's ensurer and asked once
+        more."""
+        ensurer = self.engine.endpoint.ensurer
+        for retried in (False, True):
+            try:
+                return super()._open()
+            except OSError:
+                self._close_conn()
+                self._unserialize()
+                if retried or ensurer is None or self._closed:
+                    raise
+                ensurer.request()
+                deadline = time.monotonic() + min(60.0, self.request.expires_at_ms / 1000 - time.time())
+                while True:
+                    step = min(CUT_POLL, max(0.0, deadline - time.monotonic()))
+                    waited = time.monotonic()
+                    ready = ensurer.wait_ready(step)
+                    if self._closed:
+                        return None
+                    if ready:
+                        break
+                    # wait_ready answers False before its timeout only once the ensure ended without ready.
+                    if time.monotonic() >= deadline or time.monotonic() - waited < step / 2:
+                        raise
+
+    def _speak(self, server, token, found):
+        """_Stream's, registering the reference again once when the server answers 404: it restarted and forgot the
+        voice ids it gave."""
+        try:
+            return super()._speak(server, token, found)
+        except EngineError as e:
+            if e.code != "http_404":
+                raise
+        self.engine._voices = {}
+        return super()._speak(server, token, found)
 
 
 def _refused(path, status, body):

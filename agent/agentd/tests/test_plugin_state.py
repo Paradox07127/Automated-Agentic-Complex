@@ -67,7 +67,8 @@ class PluginStateTest(unittest.TestCase):
         self.assertEqual(state["voice"]["state"], "usable")
         self.assertEqual(state["voice"]["services"], {"tts": {"state": "ready", "reason": None},
                                                       "tts_api": {"state": "unused", "reason": None},
-                                                      "tts_openai": {"state": "unused", "reason": None}})
+                                                      "tts_openai": {"state": "unused", "reason": None},
+                                                      "tts_breeze": {"state": "unused", "reason": None}})
         self.assertEqual(state["motion_generation"]["services"], {"motion": {"state": "configured", "reason": None}})
         self.assertEqual(state["motion_generation"]["state"], "usable")
 

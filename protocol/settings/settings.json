@@ -73,7 +73,7 @@
   {"key": "voice_volume", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "format": "percent", "default": 1, "restart": "none"},
   {"key": "mic_device", "kind": "text", "default": "", "restart": "none"},
   {"key": "proactive_speech", "kind": "toggle", "default": true, "restart": "none"},
-  {"key": "voice_provider", "kind": "choice", "options": ["gsv_cpp", "breeze_cpp", "gsv_api", "openai_speech", "gsv_remote"], "default": "breeze_cpp", "restart": "backend"},
+  {"key": "voice_provider", "kind": "choice", "options": ["gsv_cpp", "breeze_cpp", "breeze_api", "gsv_api", "openai_speech", "gsv_remote"], "default": "breeze_cpp", "restart": "backend"},
   {"key": "gsv_variant", "kind": "choice", "options": ["v5turbo", "v5dev"], "default": "v5turbo", "restart": "backend"},
   {"key": "voice_model_source", "kind": "choice", "options": ["auto", "huggingface", "hf_mirror"], "default": "auto", "restart": "none"},
   {"key": "voice_inline_sounds", "kind": "toggle", "default": true, "restart": "none"},

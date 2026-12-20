@@ -67,6 +67,13 @@
       "reachable": null,
       "state": null
     },
+    "tts_breeze": {
+      "detail": null,
+      "mode": "off",
+      "pid": null,
+      "reachable": null,
+      "state": null
+    },
     "tts_openai": {
       "detail": null,
       "mode": "off",

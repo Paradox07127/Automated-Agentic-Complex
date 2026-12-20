@@ -14,15 +14,16 @@ from observation.privacy import saved_value
 from voice.base_model import BaseModel, load_manifest, root_for
 from voice.breeze_models import MODEL_FILE
 from voice.providers import gsv_api, openai_speech
-from voice.providers.breeze_cpp import BreezeCppEngine
+from voice.providers.breeze_cpp import BreezeApiEngine, BreezeCppEngine
 from voice.providers.breeze_cpp_proc import BreezeCppProcesses, run_device
 from voice.providers.gsv_api import GsvApiEngine
 from voice.providers.gsv_cpp import GsvCppEngine
 from voice.providers.gsv_cpp_proc import FAILED, READY, STARTING, STOPPED, GsvCppProcesses
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import OpenAiSpeechEngine
-from voice.reasons_generated import (BREEZE_MODEL_ABSENT, NOT_CONFIGURED, NOT_CONFIGURED_BREEZE_CPP,
-                                     NOT_CONFIGURED_GSV_API, NOT_CONFIGURED_GSV_CPP, NOT_CONFIGURED_OPENAI_SPEECH,
+from voice.reasons_generated import (BREEZE_MODEL_ABSENT, NOT_CONFIGURED, NOT_CONFIGURED_BREEZE_API,
+                                     NOT_CONFIGURED_BREEZE_CPP, NOT_CONFIGURED_GSV_API, NOT_CONFIGURED_GSV_CPP,
+                                     NOT_CONFIGURED_OPENAI_SPEECH,
                                      UNSUPPORTED_LANGUAGE_UNSUPPORTED, UNSUPPORTED_NO_API_VOICE, UNSUPPORTED_NO_MODEL,
                                      UNSUPPORTED_NO_OPENAI_VOICE, UNSUPPORTED_NO_REFERENCE, UNSUPPORTED_NO_VOICE)
 from voice.references import References
@@ -44,7 +45,7 @@ BASE_POLL_S = 0.5  # seconds between reads of a running base model download
 
 @dataclass(frozen=True)
 class VoiceState:
-    provider: str  # "local-gsv" | "gsv-api" | "openai-speech" | "remote-ws" | "none"
+    provider: str  # "local-gsv" | "local-breeze" | "breeze-api" | "gsv-api" | "openai-speech" | "remote-ws" | "none"
     state: str  # one of STATES
     reason: str | None  # "not_configured" | "not_configured:<provider>" | "breeze_model_absent" | "start_failed" | "unknown_provider:<provider>" | a speech failure code | "ensure:<first line>" | "base_absent" | "base_downloading" | "base_failed:<BaseModel reason>"
     since: float  # monotonic time of the last state change
@@ -189,8 +190,8 @@ class VoiceProvider:
 
 class NoVoice(VoiceProvider):
     """No TTS: always off and text only; `reason` is "not_configured", "not_configured:<provider>" (gsv_cpp, gsv_api,
-    openai_speech, breeze_cpp), "breeze_model_absent", "start_failed", "plugin_off", "unknown_provider:<provider>" or an
-    unsupported() reason."""
+    openai_speech, breeze_cpp, breeze_api), "breeze_model_absent", "start_failed", "plugin_off",
+    "unknown_provider:<provider>" or an unsupported() reason."""
     name = "none"
 
     def __init__(self, reason=NOT_CONFIGURED, clock=time.monotonic):
@@ -568,15 +569,17 @@ class EngineInfo:
 
 
 # A voice binding's provider -> its Engine; GsvCppEngine runs from the base model, BreezeCppEngine from the current
-# Breeze model.
-ENGINES = {"gsv_cpp": GsvCppEngine, "breeze_cpp": BreezeCppEngine, "gsv_api": GsvApiEngine,
-           "openai_speech": OpenAiSpeechEngine, "gsv_remote": GsvRemoteEngine}
+# Breeze model, BreezeApiEngine on a Breeze server the user runs.
+ENGINES = {"gsv_cpp": GsvCppEngine, "breeze_cpp": BreezeCppEngine, "breeze_api": BreezeApiEngine,
+           "gsv_api": GsvApiEngine, "openai_speech": OpenAiSpeechEngine, "gsv_remote": GsvRemoteEngine}
 # Every provider -> its EngineInfo; one ENGINES lacks has no engine built in yet.
 ENGINE_INFO = {
     "gsv_cpp": EngineInfo(local=True, model="gsv_base", references=False, languages=("ja", "zh"), prepare_local=True,
                           clauses="gsv", shaper="spoken_zh"),
     "breeze_cpp": EngineInfo(local=True, model="breeze_models", references=True, languages=("zh", "en"),
                              prepare_local=True, clauses="breeze", shaper="breeze"),
+    "breeze_api": EngineInfo(local=False, model=None, references=True, languages=("zh", "en"), prepare_local=False,
+                             clauses="breeze", shaper="breeze"),
     "gsv_api": EngineInfo(local=False, model=None, references=False, languages=None, prepare_local=False,
                           clauses="gsv", shaper="spoken_zh"),
     "openai_speech": EngineInfo(local=False, model=None, references=False, languages=None, prepare_local=False,
@@ -588,14 +591,14 @@ ENGINE_INFO = {
 _BASES = {}
 _BASES_LOCK = threading.Lock()
 # A remote provider -> the service id its agentd arguments (--<service>-url, ...) and its token are named by.
-SERVICES = {"gsv_api": "tts_api", "openai_speech": "tts_openai", "gsv_remote": "tts"}
+SERVICES = {"gsv_api": "tts_api", "openai_speech": "tts_openai", "breeze_api": "tts_breeze", "gsv_remote": "tts"}
 
 
 def unsupported(bindings, character):
     """Why the provider cannot speak character: "unsupported:no_voice" when she has no voice, "unsupported:no_model"
     under gsv_cpp when her package's voice component carries no model of a variant gsv.cpp knows,
     "unsupported:language_unsupported" when the engine does not speak her voice's language,
-    "unsupported:no_reference" under breeze_cpp when she has no clip in her voice's language,
+    "unsupported:no_reference" under breeze_cpp and breeze_api when she has no clip in her voice's language,
     "unsupported:no_api_voice" under gsv_api and "unsupported:no_openai_voice" under openai_speech when her voice on
     that interface is incomplete or unset; None when it can."""
     voice = bindings.voice(character)
@@ -658,9 +661,10 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
     --gsv-server, --gsv-sidecar-python and --gsv-sidecar-script NoVoice("not_configured:gsv_cpp"), breeze_cpp without
     --breeze-server NoVoice("not_configured:breeze_cpp") and without a current model in models (BreezeModels)
     NoVoice("breeze_model_absent"), gsv_remote without --tts-url NoVoice("not_configured"),
-    gsv_api without --tts_api-url and openai_speech without --tts_openai-url NoVoice("not_configured:<provider>"); a
-    character it cannot speak NoVoice(unsupported(...)). token: the remote service's; tuning: the VoiceTuning Breeze
-    speaks each character with; handoff: the VramHandoff a Breeze provider is adopted by. A local engine's processes
+    gsv_api without --tts_api-url, openai_speech without --tts_openai-url and breeze_api without --tts_breeze-url
+    NoVoice("not_configured:<provider>"); a character it cannot speak NoVoice(unsupported(...)). token: the remote
+    service's; tuning: the VoiceTuning Breeze speaks each character with; handoff: the VramHandoff a Breeze provider is
+    adopted by. A local engine's processes
     start here when its base model, if any, is ready, not muted, she is shown and no hold of handoff takes the card,
     else when unmuted, download or hold ends, or with the first voiced line."""
     provider = bindings.provider(character)
@@ -680,7 +684,8 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
         return NoVoice(NOT_CONFIGURED_GSV_CPP)
     if not local and not getattr(args, f"{service}_url"):
         return NoVoice({"gsv_remote": NOT_CONFIGURED, "gsv_api": NOT_CONFIGURED_GSV_API,
-                        "openai_speech": NOT_CONFIGURED_OPENAI_SPEECH}[provider])
+                        "openai_speech": NOT_CONFIGURED_OPENAI_SPEECH,
+                        "breeze_api": NOT_CONFIGURED_BREEZE_API}[provider])
     reason = unsupported(bindings, character)
     if reason is not None:
         return NoVoice(reason)
@@ -711,6 +716,9 @@ def make_provider(args, bindings, character, epoch, token, *, models=None, tunin
         engine = lambda relay: GsvApiEngine(relay, bindings.api_voice)  # noqa: E731
     elif provider == "openai_speech":
         engine = lambda relay: OpenAiSpeechEngine(relay, bindings.openai_voice)  # noqa: E731
+    elif provider == "breeze_api":
+        reference = References(bindings.repository, tuning).resolver()
+        engine = lambda relay: BreezeApiEngine(relay, tuning, reference)  # noqa: E731
     speech = SpeechRelay(None if local else getattr(args, f"{service}_url"), epoch, character=voice, language=language,
                          token=token, ensurer=ensurer, engine=engine, package=bindings.package(character))
     made = EngineVoice(speech, ensurer, base=base, processes=processes, muted=muted, hidden=hidden,

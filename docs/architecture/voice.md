@@ -144,6 +144,8 @@ cd voice/mlx && python -I gsv_mlx_server.py --models <gsv 底模目录> [--port 
 
 设置 `voice_provider` 默认是 `breeze_cpp`，其余取值是 `gsv_cpp`（本机 gsv.cpp）、`gsv_api`（标准 GPT-SoVITS 接口）、`openai_speech`（OpenAI 兼容接口）、`gsv_remote`（上文的服务）。Breeze 不经上文的服务：agentd 在本机起 `breeze-server` 合成。它是 Breeze-TTS-2.cpp 打上 `voice/breeze/patches/` 里的补丁后编出的程序，由组件 `voice.breeze` 带（见[组件与安装](../components.md)），不带模型。代码在 `agent/agentd/voice/`：`providers/breeze_cpp_proc.py`（进程）、`providers/breeze_cpp.py`（合成）、`breeze_models.py`（模型库）、`references.py`（参考音）、`tuning.py`（角色参数）、`clauses.py`、`spoken.py`（分句和改写）。
 
+Breeze 也可以跑在用户自己运行的 Breeze 服务上（官方 Breeze-TTS-2.cpp 的 `breeze-server` 发行版，或别的产品自带的那一个）：`voice_provider` 为 `breeze_api` 时连服务记录 `tts_breeze`（默认关，`http://127.0.0.1:8090`），以 `--tts_breeze-url` 交给 agentd，带它自己保存的令牌；地址里的路径加在每个路由前。请求与内置引擎相同，参考音、角色的 Breeze 参数和 `default_for` 的 `breeze_cpp` 也共用，但不起进程、不载入也不卸载模型。服务的 `GET /health` 答 200 即算就绪，除非响应体写着 `"loaded": false`。服务重启后会忘掉它给过的声音 id：`/v1/audio/speech` 答 404 时重新登记参考音，再请求一次。没有 `--tts_breeze-url` 时原因是 `not_configured:breeze_api`。
+
 ### 进程
 
 - 所有角色共用一个 `breeze-server`：在两个都用 Breeze 的角色之间切换时，provider 和它的进程都保留。没有 `--breeze-server` 时原因是 `not_configured:breeze_cpp`，有引擎但没有当前模型时是 `breeze_model_absent`（只有这个原因会让外壳提示去「功能 › 语音」下载或导入模型），角色没有可用参考音时是 `unsupported:no_reference`；这三种情况都不起进程，这个角色只出文字。
@@ -195,7 +197,7 @@ Breeze 按一段参考音（24 kHz 单声道 WAV 加它说的原话）克隆声�
 
 - `breeze` 策略下一个分句结束于：句末标点；情绪标记变化的位置（变化前的话单独成句，不受最短长度限制，落在行内声音中间时提前到它之前）；长过 60 个字符时在 60 之前的最后一个停顿（`，、；：,;:`，数字之间的 `,` `:` 不算），没有就在 60 之后的第一个停顿，停顿后紧跟的右引号和右括号留在这一句。句末标点后的引号（含直引号 `"` `'`）同样算在句末。句末标点处和那个停顿处，字数不到下限（中文 5、日文 4、英文 12，不含标点和空格）的短句并入下一句；回复结束时剩下的只有标点和空格，就不再单独成句。
 - `spoken_breeze` 不把英文词改成中文，也不拼读字母，大写词和单个字母照原样；只有带数字的词把数字和分隔符读出来。其余改写与 `spoken_zh` 相同：时间（时 ≤ 24、分 ≤ 59；`1:02:03` 读作 `1小时02分03秒`，`50:50` 不当时间）、小数、两个点以上的纯数字（`127.0.0.1` 读作 `127点0点0点1`）、货币（`$1,299` 读作 `1299美元`）、单位（两位或四位的整十数后跟 `s` 是年代，`90s` 读作 `90年代`，别的数后跟 `s` 是秒）和文件名。两空格或两个字母数字之间单独的 `*` 读作「乘」，字母后的 `#`（C#）读作 sharp（`spoken_zh` 读「升」），其余 `*`、`#`、反引号去掉；纸牌花色读作黑桃、红桃、梅花、方块，`★` `☆` 读作「星」，连着 N 个读作「N星」，其余表情和符号去掉。改写后还有字母、数字或汉字就用改写的结果。
-- 行内声音是白名单 `brain/markers.py` 的 `SOUNDS`：`[笑]`、`[叹气]`、`[咳嗽]`、`[清嗓子]`、`(laugh)`、`(sigh)`、`(cough)`、`(clears throat)`，别的方括号和圆括号内容都当普通文字；白名单里的标签后面紧跟 `(...)` 时不当 Markdown 链接。行内代码里的标签不算声音：用户照原样看到，合成时读出标签里的字、不带括号。只有 provider 是 `breeze_cpp` 且设置 `voice_inline_sounds`（默认开，每句读取）开着时，它们留在送去合成的分句里，persona 提示里也多一句（简体中文和英文回复语言各有一句，日语没有）告诉模型可以偶尔写；否则从分句里去掉。除代码里的以外，用户看到的文字里没有它们。
+- 行内声音是白名单 `brain/markers.py` 的 `SOUNDS`：`[笑]`、`[叹气]`、`[咳嗽]`、`[清嗓子]`、`(laugh)`、`(sigh)`、`(cough)`、`(clears throat)`，别的方括号和圆括号内容都当普通文字；白名单里的标签后面紧跟 `(...)` 时不当 Markdown 链接。行内代码里的标签不算声音：用户照原样看到，合成时读出标签里的字、不带括号。只有 provider 是 `breeze_cpp` 或 `breeze_api` 且设置 `voice_inline_sounds`（默认开，每句读取）开着时，它们留在送去合成的分句里，persona 提示里也多一句（简体中文和英文回复语言各有一句，日语没有）告诉模型可以偶尔写；否则从分句里去掉。除代码里的以外，用户看到的文字里没有它们。
 
 ### 语言
 

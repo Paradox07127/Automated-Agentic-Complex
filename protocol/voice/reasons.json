@@ -4,5 +4,5 @@
   "results": ["connection_lost", "unreachable", "timeout", "bad_stream", "empty_stream", "http_401", "http_503", "start_failed",
               "secret_store_unavailable", "base_failed", "plugin_off", "breeze_model_absent"],
   "no_voice": ["no_model", "no_voice", "no_api_voice", "no_openai_voice", "no_reference", "language_unsupported"],
-  "not_configured": ["gsv_cpp", "gsv_api", "openai_speech", "breeze_cpp"]
+  "not_configured": ["gsv_cpp", "gsv_api", "openai_speech", "breeze_cpp", "breeze_api"]
 }

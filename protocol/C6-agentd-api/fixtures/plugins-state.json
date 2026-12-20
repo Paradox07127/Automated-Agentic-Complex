@@ -4,7 +4,8 @@
     "voice": {"running": true, "state": "usable", "requires_unmet": [], "account": null, "services": {
       "tts": {"state": "ready", "reason": null},
       "tts_api": {"state": "unused", "reason": null},
-      "tts_openai": {"state": "unused", "reason": null}}},
+      "tts_openai": {"state": "unused", "reason": null},
+      "tts_breeze": {"state": "unused", "reason": null}}},
     "screen_awareness": {"running": false, "state": "off", "requires_unmet": [], "account": null, "services": {}},
     "screen_reading": {"running": false, "state": "off", "requires_unmet": [], "account": {"ready": true, "error": null}, "services": {}},
     "daily_brief": {"running": true, "state": "missing_prerequisite", "requires_unmet": ["screen_awareness"],

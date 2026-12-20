@@ -623,6 +623,7 @@ export const SETTINGS = [
     "options": [
       "gsv_cpp",
       "breeze_cpp",
+      "breeze_api",
       "gsv_api",
       "openai_speech",
       "gsv_remote"

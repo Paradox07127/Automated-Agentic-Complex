@@ -205,9 +205,9 @@ test('defaults of Config', () => {
   assert.equal(c.agentdLauncher, null);
 });
 
-test('voice_provider is gsv_cpp, breeze_cpp, gsv_api, openai_speech or gsv_remote; absent is breeze_cpp, another value breeze_cpp with a warning', () => {
+test('voice_provider is gsv_cpp, breeze_cpp, breeze_api, gsv_api, openai_speech or gsv_remote; absent is breeze_cpp, another value breeze_cpp with a warning', () => {
   assert.deepEqual([parse(ASTER).voiceProvider, parse(ASTER).warnings], ['breeze_cpp', []]);
-  for (const given of ['breeze_cpp', 'gsv_api', 'openai_speech', 'gsv_remote']) assert.equal(parse({ ...ASTER, voice_provider: given }).voiceProvider, given);
+  for (const given of ['breeze_cpp', 'breeze_api', 'gsv_api', 'openai_speech', 'gsv_remote']) assert.equal(parse({ ...ASTER, voice_provider: given }).voiceProvider, given);
   for (const [given, warning] of [['piper', '字段 voice_provider 不是 gsv_cpp、breeze_cpp、gsv_api、openai_speech 或 gsv_remote，用默认值'],
     ['gsv-api', '字段 voice_provider 不是 gsv_cpp、breeze_cpp、gsv_api、openai_speech 或 gsv_remote，用默认值'],
     [1, '字段 voice_provider 类型错误，用默认值']] as const) {
@@ -275,6 +275,14 @@ test('services: tts_api and tts_openai are off by default on 9880 and 8880, and 
     const c = parse({ ...ASTER, services });
     assert.deepEqual([c.services, c.warnings.at(-1)], [SERVICE_DEFAULTS, `${message}，用默认值`], JSON.stringify(services));
   }
+});
+
+test('services: tts_breeze is off by default on 8090 and is checked as every other record', () => {
+  assert.deepEqual(SERVICE_DEFAULTS.tts_breeze, { mode: 'off', url: 'http://127.0.0.1:8090', ssh_host: '', start_script: '', command: [], cwd: '' });
+  const local = { mode: 'local', url: 'http://127.0.0.1:8090', ssh_host: '', start_script: '', command: ['breeze-server', '--port', '8090'], cwd: '' };
+  assert.deepEqual(parse({ ...ASTER, services: { tts_breeze: local } }).services, { ...SERVICE_DEFAULTS, tts_breeze: local });
+  const c = parse({ ...ASTER, services: { tts_breeze: { mode: 'local', url: 'http://127.0.0.1:8090' } } });
+  assert.deepEqual([c.services, c.warnings.at(-1)], [SERVICE_DEFAULTS, '服务 tts_breeze 缺少启动命令，用默认值']);
 });
 
 test('services: a record that does not hold is its default, with its text as a warning', () => {
@@ -375,7 +383,7 @@ test('a model service over http is allowed for loopback, RFC1918, Tailscale and 
 });
 
 test('a voice service, which carries her text and a key, is refused over http to a public host as the model service is', () => {
-  for (const id of ['tts', 'tts_api', 'tts_openai'] as const) {
+  for (const id of ['tts', 'tts_api', 'tts_openai', 'tts_breeze'] as const) {
     for (const url of ['http://tts.example.com/v1', 'http://gpu-box:9880']) {
       assert.throws(() => serviceRecord(id, { ...SERVICE_DEFAULTS[id], mode: 'url', url }),
         (e) => e instanceof ServiceRecordError && e.field === 'url' && e.message === `服务 ${id} 的地址须使用 https://（本机或局域网可使用 http://）`, `${id} ${url}`);
@@ -399,7 +407,7 @@ test('a stored record over http to a public host reads back for the editor, and 
 test('a service address agentd would refuse is refused: not http or https, with user information, a query or a fragment, or blank around it', () => {
   const urls = ['ws://127.0.0.1:9888', 'wss://127.0.0.1:9888', 'http://me:pw@127.0.0.1:9888', 'http://me@127.0.0.1:9888',
     'http://127.0.0.1:9888/?a=1', 'http://127.0.0.1:9888/#x', ' http://127.0.0.1:9888', 'http://127.0.0.1:9888\n'];
-  for (const id of ['tts', 'tts_api', 'tts_openai', 'motion', 'mocap', 'llm'] as const) {
+  for (const id of ['tts', 'tts_api', 'tts_openai', 'tts_breeze', 'motion', 'mocap', 'llm'] as const) {
     for (const url of urls) {
       assert.throws(() => serviceRecord(id, { ...SERVICE_DEFAULTS[id], mode: 'url', url }), (e) => e instanceof ServiceRecordError && e.field === 'url', `${id} ${url}`);
     }

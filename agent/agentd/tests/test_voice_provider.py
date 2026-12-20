@@ -221,9 +221,10 @@ class Repository:
 
 
 def args(tts_url="http://127.0.0.1:9888", host=None, script=None, **interfaces):
-    """tts_url, its ensure host and script; interfaces: the tts_api_* and tts_openai_* arguments, None when not given."""
+    """tts_url, its ensure host and script; interfaces: the tts_api_*, tts_openai_* and tts_breeze_* arguments, None when
+    not given."""
     return Namespace(tts_url=tts_url, tts_ensure_host=host, tts_ensure_script=script, breeze_server=None,
-                     **{**{f"{service}_{name}": None for service in ("tts_api", "tts_openai")
+                     **{**{f"{service}_{name}": None for service in ("tts_api", "tts_openai", "tts_breeze")
                            for name in ("url", "ensure_host", "ensure_script")}, **interfaces})
 
 
@@ -424,11 +425,11 @@ class MakeProviderTest(unittest.TestCase):
         self.assertEqual({provider: (engine.provider, engine.wire_provider)
                           for provider, engine in voice_provider.ENGINES.items()},
                          {"gsv_cpp": ("gsv_cpp", "local-gsv"), "breeze_cpp": ("breeze_cpp", "local-breeze"),
-                          "gsv_api": ("gsv_api", "gsv-api"),
+                          "breeze_api": ("breeze_api", "breeze-api"), "gsv_api": ("gsv_api", "gsv-api"),
                           "openai_speech": ("openai_speech", "openai-speech"), "gsv_remote": ("gsv_remote", "remote-ws")})
 
     def test_an_interface_without_its_url_is_not_configured(self):
-        for provider in ("gsv_api", "openai_speech"):
+        for provider in ("gsv_api", "openai_speech", "breeze_api"):
             with self.subTest(provider=provider):
                 voice = make_provider(args(), Repository({"aster": ("voice_a", "zh")}, {"aster": provider},
                                                          {"aster": API_VOICE}, {"aster": OPENAI_VOICE}), "aster", 7, None)
@@ -900,6 +901,34 @@ class MakeBreezeProviderTest(unittest.TestCase):
         self.assertEqual(unsupported(self.bindings, "plain"), "unsupported:no_reference")
         self.assertIsNone(unsupported(self.bindings, "voiced"))
         voice = self.provider("plain")
+        self.assertIsInstance(voice, NoVoice)
+        self.assertEqual(voice.state().reason, "unsupported:no_reference")
+
+    def test_breeze_api_speaks_at_its_url_from_the_same_references_and_runs_nothing_here(self):
+        from character.binding import Bindings
+        from voice.providers.breeze_cpp import BreezeApiEngine
+        bindings = Bindings(self.state_dir, self.bindings.repository, lambda: "game", voice_provider="breeze_api")
+        given = Namespace(**vars(self.args(None)), tts_breeze_url=None, tts_breeze_ensure_host=None,
+                          tts_breeze_ensure_script=None)
+        voice = make_provider(given, bindings, "voiced", 7, None, models=None, tuning=self.tuning)
+        self.assertIsInstance(voice, NoVoice)
+        self.assertEqual(voice.state().reason, "not_configured:breeze_api")
+        given.tts_breeze_url = "http://127.0.0.1:8090/zs"
+        given.tts_breeze_ensure_host, given.tts_breeze_ensure_script = "zs-host", "zs.sh"
+        voice = make_provider(given, bindings, "voiced", 7, "token", models=None, tuning=self.tuning)
+        self.addCleanup(voice.close)
+        self.assertIsInstance(voice, EngineVoice)
+        self.assertEqual((voice.name, voice.processes, voice.base), ("breeze-api", None, None))
+        relay, engine = voice.relay(), voice.relay().engine
+        self.assertIsInstance(engine, BreezeApiEngine)
+        self.assertEqual((relay.port, relay.base, relay.token), (8090, "/zs", "token"))
+        self.assertEqual((voice.ensurer.service, voice.ensurer.host, voice.ensurer.script), ("tts_breeze", "zs-host", "zs.sh"))
+        self.assertIs(relay.ensurer, voice.ensurer)
+        self.assertIs(engine.tuning, self.tuning)
+        self.assertEqual(engine.reference("voiced", "voiced", "zh")[0].name, "reference-1.wav")
+        self.assertEqual(self.warm.call_args_list, [], "nothing readied ahead")
+        self.assertEqual(unsupported(bindings, "plain"), "unsupported:no_reference")
+        voice = make_provider(given, bindings, "plain", 7, None, models=None, tuning=self.tuning)
         self.assertIsInstance(voice, NoVoice)
         self.assertEqual(voice.state().reason, "unsupported:no_reference")
 

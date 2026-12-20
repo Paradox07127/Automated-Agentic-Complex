@@ -118,6 +118,13 @@
           "detail": null,
           "reachable": null
         },
+        "tts_breeze": {
+          "mode": "off",
+          "state": null,
+          "pid": null,
+          "detail": null,
+          "reachable": null
+        },
         "motion": {
           "mode": "off",
           "state": null,

@@ -572,7 +572,8 @@ class TurnsMixin:
             # each line); the user reads none of them anywhere.
             splitter = ClauseSplitter(language if language in MIN_CLAUSE else "zh",
                                       ENGINE_INFO[provider].clauses if provider else "gsv",
-                                      provider == "breeze_cpp" and saved_switch(self.privacy_config, "voice_inline_sounds"))
+                                      provider in ("breeze_cpp", "breeze_api")
+                                      and saved_switch(self.privacy_config, "voice_inline_sounds"))
             shown_text = Unsounded()
 
             def memory_cut():

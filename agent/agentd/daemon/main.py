@@ -124,7 +124,8 @@ def parse_args(argv=None):
                         help="ssh host that runs --tts-ensure-script to start the remote TTS host's service on demand")
     parser.add_argument("--tts-ensure-script", default=None,
                         help="script on the remote TTS host whose `ensure` starts the TTS and answers ready or fail")
-    for service, interface in (("tts_api", "GPT-SoVITS /tts service"), ("tts_openai", "OpenAI-compatible speech service")):
+    for service, interface in (("tts_api", "GPT-SoVITS /tts service"), ("tts_openai", "OpenAI-compatible speech service"),
+                               ("tts_breeze", "Breeze server")):
         parser.add_argument(f"--{service}-url", help=f"{interface} base URL")
         parser.add_argument(f"--{service}-ssh-host", help=f"ssh host of the {interface} whenever --{service}-url is its tunnel")
         parser.add_argument(f"--{service}-ensure-host",
@@ -133,11 +134,12 @@ def parse_args(argv=None):
                             help=f"script on that host whose `ensure` starts the {interface} and answers ready or fail")
         parser.add_argument(f"--{service}-token-file", help=f"{interface} credential reference basename; default "
                             f"{service}-token beside the TTS one")
-    parser.add_argument("--voice-provider", choices=("gsv_cpp", "breeze_cpp", "gsv_api", "openai_speech", "gsv_remote"),
+    parser.add_argument("--voice-provider",
+                        choices=("gsv_cpp", "breeze_cpp", "breeze_api", "gsv_api", "openai_speech", "gsv_remote"),
                         default="breeze_cpp",
                         help="the TTS engine every character speaks through: breeze_cpp (default), the local Breeze "
-                        "engine at --breeze-server on the current Breeze model; gsv_cpp, the local gsv.cpp engine; "
-                        "gsv_api, the GPT-SoVITS /tts service at --tts_api-url; openai_speech, the OpenAI-compatible "
+                        "engine at --breeze-server on the current Breeze model; breeze_api, the Breeze server at "
+                        "--tts_breeze-url; gsv_cpp, the local gsv.cpp engine; gsv_api, the GPT-SoVITS /tts service at --tts_api-url; openai_speech, the OpenAI-compatible "
                         "speech service at --tts_openai-url; or gsv_remote, the remote service at --tts-url")
     parser.add_argument("--gsv-server", help="gsv.cpp's gsv_server program; gsv_cpp is text only without it, "
                         "--gsv-sidecar-python and --gsv-sidecar-script")
@@ -216,7 +218,7 @@ def parse_args(argv=None):
         if problem == "insecure":
             parser.error(f"--{flag.replace('_', '-')}: http:// only to a local address; use https://")  # bearer tokens travel in the clear
         setattr(args, flag, getattr(args, flag).rstrip("/"))
-    for option in ("--tts-url", "--tts_api-url", "--tts_openai-url"):
+    for option in ("--tts-url", "--tts_api-url", "--tts_openai-url", "--tts_breeze-url"):
         url = getattr(args, option[2:].replace("-", "_"))
         if url is None:
             continue
@@ -231,7 +233,7 @@ def parse_args(argv=None):
             parser.error("--component-index: expected an http:// or https:// URL without user information")
         if problem == "insecure":
             parser.error("--component-index: http:// only to localhost; use https://")  # the index pins the sha256 of every download
-    for service in ("tts", "tts_api", "tts_openai", "motion", "mocap", "llm"):
+    for service in ("tts", "tts_api", "tts_openai", "tts_breeze", "motion", "mocap", "llm"):
         host = getattr(args, f"{service}_ssh_host")
         if host is not None and (not host or any(c.isspace() for c in host) or getattr(args, f"{service}_url") is None):
             parser.error(f"--{service}-ssh-host: expected a host name, given with --{service}-url")

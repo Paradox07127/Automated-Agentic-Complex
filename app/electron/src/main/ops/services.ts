@@ -55,7 +55,7 @@ export function servicesOps(ctx: OpsContext): Ops {
     }
     // The token installed for the old voice service is not sent to another one: it is set aside before config.json names the
     // new one, and put back when the write fails.
-    const ttsTokenCleared = (id === 'tts' || id === 'tts_api' || id === 'tts_openai') && old.mode !== 'off'
+    const ttsTokenCleared = (id === 'tts' || id === 'tts_api' || id === 'tts_openai' || id === 'tts_breeze') && old.mode !== 'off'
       && (record.mode === 'off' || endpoint(old) !== endpoint(record));
     let setAside: string | null = null;
     if (ttsTokenCleared && ctx.config.supportDir !== null) {

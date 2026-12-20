@@ -1029,7 +1029,7 @@ class ArgsTest(unittest.TestCase):
         self.assertIsNone(agentd_main.ensurer("llm", "ws", None))
 
     def test_a_voice_service_url_is_https_or_http_to_the_local_network(self):
-        for option in ("--tts-url", "--tts_api-url", "--tts_openai-url"):
+        for option in ("--tts-url", "--tts_api-url", "--tts_openai-url", "--tts_breeze-url"):
             dest = option[2:].replace("-", "_")
             for url in ("https://voice.example", "http://127.0.0.1:9888", "http://192.168.1.5:9880",
                         "http://100.64.0.7:9880", "http://studio.local:9880"):
@@ -1065,8 +1065,10 @@ class ArgsTest(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, {"AAC_TTS_TOKEN_FILE": "env-slot"}):
             self.assertEqual(parse_args([]).tts_token_file, "env-slot")
             self.assertEqual(parse_args(["--tts-token-file", "flag-slot"]).tts_token_file, "flag-slot")
-            args = parse_args(["--tts_api-token-file", "api-slot", "--tts_openai-token-file", "openai-slot"])
-            self.assertEqual((args.tts_api_token_file, args.tts_openai_token_file), ("api-slot", "openai-slot"))
+            args = parse_args(["--tts_api-token-file", "api-slot", "--tts_openai-token-file", "openai-slot",
+                               "--tts_breeze-token-file", "breeze-slot"])
+            self.assertEqual((args.tts_api_token_file, args.tts_openai_token_file, args.tts_breeze_token_file),
+                             ("api-slot", "openai-slot", "breeze-slot"))
 
     def test_each_interface_takes_its_own_url_ensure_and_ssh_host(self):
         args = parse_args(["--voice-provider", "openai_speech",
@@ -1080,7 +1082,13 @@ class ArgsTest(unittest.TestCase):
         self.assertEqual((args.tts_openai_url, args.tts_openai_ensure_host, args.tts_openai_ensure_script),
                          ("http://127.0.0.1:8880", "gpu", "/srv/kokoro.sh"))
         self.assertEqual(parse_args(["--voice-provider", "gsv_api"]).voice_provider, "gsv_api")
-        for argv in (["--tts_openai-ssh-host", "ws"], ["--voice-provider", "piper"]):
+        args = parse_args(["--voice-provider", "breeze_api", "--tts_breeze-url", "http://127.0.0.1:8090",
+                           "--tts_breeze-ssh-host", "zs", "--tts_breeze-ensure-host", "zs",
+                           "--tts_breeze-ensure-script", "/srv/breeze.sh"])
+        self.assertEqual((args.voice_provider, args.tts_breeze_url, args.tts_breeze_ssh_host, args.tts_breeze_ensure_host,
+                          args.tts_breeze_ensure_script),
+                         ("breeze_api", "http://127.0.0.1:8090", "zs", "zs", "/srv/breeze.sh"))
+        for argv in (["--tts_openai-ssh-host", "ws"], ["--tts_breeze-ssh-host", "zs"], ["--voice-provider", "piper"]):
             with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 parse_args(argv)
 
@@ -1108,7 +1116,7 @@ class ArgsTest(unittest.TestCase):
             owner = built.exception.args[0]
             self.assertEqual({service: credential.ref for service, credential in owner.tts_credentials.items()},
                              {service: paths.TTS_TOKEN_FILE.with_name(f"{service}-token.ref")
-                              for service in ("tts", "tts_api", "tts_openai")})
+                              for service in ("tts", "tts_api", "tts_openai", "tts_breeze")})
             self.assertEqual(owner.tts_credentials["tts"].ref, Path(str(paths.TTS_TOKEN_FILE) + ".ref"))
             owner.rituals.db.close()
 
