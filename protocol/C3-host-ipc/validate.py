@@ -58,7 +58,7 @@ MAX_ABOVE = 8
 MAX_PASS_THROUGH = 8
 MAX_KEEP_CLEAR = 8
 KEEP_CLEAR_KINDS = {"text_input", "caret", "control", "dialog", "banner", "ime", "near_clicks", "video", "game"}
-PIPELINE_FIELDS = ("renderer", "bundle_sha256", "character", "appearance", "appearance_fallback", "render", "fps",
+PIPELINE_FIELDS = ("renderer", "character", "appearance", "appearance_fallback", "render", "fps",
                    "suspended", "gpu", "frames", "clip", "error")
 PIPELINE_OUTLINES = {"original", "subtle", "contrast"}
 PIPELINE_SUSPENDED = {"system_sleep", "screen_sleep", "session_inactive", "switching"}
@@ -1248,9 +1248,6 @@ def check_pipeline(m, _):
     if missing:
         return [f"pipeline.{k} is required" for k in missing]
     errors = [f"pipeline.{k} must be a non-empty string" for k in ("renderer", "character", "appearance") if not is_str(m[k])]
-    sha = m["bundle_sha256"]
-    if sha is not None and not (isinstance(sha, str) and len(sha) == 64 and all(c in "0123456789abcdef" for c in sha)):
-        errors.append("pipeline.bundle_sha256 must be 64 lowercase hex digits or null")
     f = m["appearance_fallback"]
     if f is not None and not (isinstance(f, dict) and is_str(f.get("requested")) and is_str(f.get("reason"))):
         errors.append("pipeline.appearance_fallback must be {requested, reason} non-empty strings or null")
