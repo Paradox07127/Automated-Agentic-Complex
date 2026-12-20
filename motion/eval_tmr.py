@@ -123,14 +123,10 @@ class Tmr:
         return score(prompts, self.motions(clips), texts, self.texts(texts) if text_emb is None else text_emb)
 
 
-def pct(values):
-    return {'p50': float(np.percentile(values, 50)), 'p95': float(np.percentile(values, 95))}
-
-
 def generate(tmr, models_dir, prompts, steps_list, seeds, out):
     """{'ardy-steps<N>': score() + latency} for ARDY generating every prompt x seed at each step count."""
     from backend_ardy import ArdyBackend
-    from bench import SECONDS, START
+    from bench import SECONDS, START, pct
     texts = list(dict.fromkeys(prompts))
     text_emb = tmr.texts(texts)
     backend = ArdyBackend('mps', text_encoder='mlx', text_model=models_dir / 'Qwen3-8B-8bit', checkpoints_dir=str(models_dir),
@@ -139,7 +135,7 @@ def generate(tmr, models_dir, prompts, steps_list, seeds, out):
     results = {}
     for steps in steps_list:
         backend.generate(texts[0], SECONDS*FPS, 0, steps, root, [])  # warm-up, not timed
-        joints, records = {}, []
+        joints, records, batch_prompts, clips = {}, [], [], []
         for seed in seeds:
             batch = []
             for text in texts:
@@ -148,12 +144,13 @@ def generate(tmr, models_dir, prompts, steps_list, seeds, out):
                 records.append({'seed': seed, 'prompt': text, 'wall_ms': (time.perf_counter()-t)*1e3, 'encode_ms': encode_ms, 'generate_ms': generate_ms})
                 batch.append(tmr_input(motion['posed_joints'], FPS))
             joints[f'qwen-seed{seed}'] = np.stack(batch)
+            batch_prompts += texts
+            clips += batch
         text_dir = out / f'ardy-steps{steps}'
         text_dir.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(text_dir / 'joints.npz', **joints)
         (text_dir / 'meta.json').write_text(json.dumps({'framework': 'ardy', 'model': backend.model_name, 'steps': steps, 'frames': SECONDS*FPS,
                                                         'fps': FPS, 'texts': texts, 'records': records}, indent=1), encoding='utf-8')
-        batch_prompts, clips = load_motion_dir(text_dir)
         results[text_dir.name] = {'steps': steps, 'seeds': list(seeds), **tmr.evaluate(batch_prompts, clips, text_emb),
                                   'generate_ms': pct([r['generate_ms'] for r in records]), 'wall_ms': pct([r['wall_ms'] for r in records])}
     return results

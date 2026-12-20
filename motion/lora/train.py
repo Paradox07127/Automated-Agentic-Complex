@@ -110,13 +110,6 @@ def make_batch(mr, feats, aug):
     return torch.where(pad[..., None], mr.normalize(x), 0.), pad, lens, h0, x
 
 
-def _on(c, device):
-    for k, v in vars(c).items():
-        if torch.is_tensor(v):
-            setattr(c, k, v.to(device))
-    return c
-
-
 def sample_constraints(mr, x, lens):
     """(observed motion, float motion mask) of constraints read off each clip's canonical features x and built with the
     constraint sets the service uses: dense root path or sparse root keys (with heading half the time), full-body
@@ -140,7 +133,7 @@ def sample_constraints(mr, x, lens):
                 else:
                     c = cs.EndEffectorConstraintSet(sk, fr, m['posed_joints'][b, fr], m['global_rot_mats'][b, fr], None,
                                                     joint_names=random.sample(sv.EFFECTOR_JOINTS, random.randint(1, 2)))
-                sets.append(_on(c, device))
+                sets.append(bk.to_device(c, device))
         per_clip.append(sets)
     obs, mask = mr.create_conditions_from_constraints_batched(per_clip, torch.tensor(lens, device=device), to_normalize=True, device=device)
     return obs, mask.float()
@@ -206,7 +199,7 @@ TARGETS = ('qkv', 'out', 'ffn')
 def parse_targets(s):
     """--targets: comma-separated names of TARGETS."""
     targets = s.split(',')
-    if not targets or any(t not in TARGETS for t in targets):
+    if any(t not in TARGETS for t in targets):
         raise argparse.ArgumentTypeError(f'{s!r}: comma-separated {", ".join(TARGETS)}')
     return targets
 
@@ -250,11 +243,6 @@ def save_replace(obj, path):
     os.replace(tmp, path)
 
 
-def save_lora(path, config, tensors):
-    """lora.pt as backend_kimodo.read_lora reads it."""
-    save_replace({'config': config, 'tensors': {k: v.detach().cpu() for k, v in tensors.items()}}, path)
-
-
 def text_encoder_id():
     qwen, projection = bk.qwen_paths()
     return f'{qwen.name} mean-pooled through {projection.name} sha256 {bk.file_sha256(projection)}'
@@ -276,8 +264,9 @@ def encode(args):
     backend = bk.KimodoBackend(DEV)
     with torch.inference_mode():
         vecs = {k: backend._encode(t)[0].float().cpu().clone() for k, t in texts.items()}
-    torch.save({'encoder': text_encoder_id(), 'texts': texts, 'vecs': vecs}, args.out)
-    print(json.dumps({'texts': len(texts), 'encoder': text_encoder_id(), 'out': args.out}))
+    encoder = text_encoder_id()
+    torch.save({'encoder': encoder, 'texts': texts, 'vecs': vecs}, args.out)
+    print(json.dumps({'texts': len(texts), 'encoder': encoder, 'out': args.out}))
 
 
 def selfsample(args):
@@ -288,7 +277,7 @@ def selfsample(args):
     rows = []
     for i, body in enumerate(bodies):
         for seed in range(args.seeds):
-            r = sv.parse_generate(dict(body, seed=seed))
+            r = sv.parse_generate(dict(body, seed=seed), backend.default_steps, (backend.min_steps, backend.max_steps))
             arrays, _, _ = backend.generate(**r)
             cid = f'p{i:03d}_s{seed}'
             np.savez(out/'clips'/f'{cid}.npz', local_rot_mats=arrays['local_rot_mats'][0], root_positions=arrays['root_positions'][0], fps=sv.FPS)
@@ -301,7 +290,7 @@ def selfsample(args):
 def service(model, vecs):
     """KimodoBackend over an already loaded model whose prompts come from vecs (prompt: [4096]) instead of Qwen."""
     b = object.__new__(bk.KimodoBackend)
-    b.model, b.device, b.dev, b.sk = model, DEV, DEV, model.skeleton
+    b.model, b.device, b.sk = model, DEV, model.skeleton
     b.cache = {p: v[None] for p, v in vecs.items()}
     b._reference()
     return b
@@ -388,7 +377,6 @@ def train(args):
         if drop:
             text = text*(torch.rand(len(items), 1, 1, device=DEV) >= TEXT_DROP)
         obs, mask = sample_constraints(mr, x, lens) if constraints else (None, None)
-        diff.calc_diffusion_vars(torch.arange(1000, device=DEV))  # sampling leaves its own step subset in these buffers
         xt = diff.q_sample(x0, t, noise(x0))
         with torch.autocast('cuda', dtype=torch.bfloat16, enabled=args.bf16):
             pred = net(xt, pad, text, torch.ones(len(items), 1, dtype=torch.bool, device=DEV), t, h0, mask, obs)
@@ -409,11 +397,13 @@ def train(args):
         return {'total': tot.mean().item(), 'by_t': {int(t): tot[ts == t].mean().item() for t in EVAL_T}}
 
     svc = service(model, {p: cache['vecs'][text_key(p)].to(DEV) for p in EVAL_PROMPTS})
-    requests = [sv.parse_generate({'prompt': p, 'seconds': 6, 'seed': s}) for p in EVAL_PROMPTS for s in EVAL_SEEDS]
+    requests = [sv.parse_generate({'prompt': p, 'seconds': 6, 'seed': s}, svc.default_steps, (svc.min_steps, svc.max_steps))
+                for p in EVAL_PROMPTS for s in EVAL_SEEDS]
 
     def generate_all():
         model.eval()
         outs = [svc.generate(**r)[0] for r in requests]
+        diff.calc_diffusion_vars(torch.arange(1000, device=DEV))  # sampling leaves its own step subset in these buffers
         net.train()
         for mod in model.modules():  # casts cached under inference_mode cannot be saved for backward (lora-report §2.9)
             if isinstance(mod, Stats):
@@ -473,6 +463,7 @@ def train(args):
         save_replace({'step': step, 'lora': lora_tensors(mods), 'ema': ema, 'opt': opt.state_dict(), 'sched': sched.state_dict(),
                     'random': random.getstate(), 'torch': torch.get_rng_state(), 'cuda': torch.cuda.get_rng_state()}, out/'ckpt.pt')
 
+    diff.calc_diffusion_vars(torch.arange(1000, device=DEV))
     net.train()
     if not args.resume:
         evaluate(0)
@@ -513,7 +504,7 @@ def train(args):
               'data_manifest_sha256': bk.file_sha256(Path(args.data)/'manifest.jsonl'),
               'retain_manifest_sha256': bk.file_sha256(Path(args.retain)/'manifest.jsonl') if args.retain else None,
               'steps': args.steps}
-    save_lora(out/'lora.pt', config, ema)
+    save_replace({'config': config, 'tensors': {k: v.detach().cpu() for k, v in ema.items()}}, out/'lora.pt')
     print('DONE', json.dumps({k: v for k, v in config.items() if k not in ('layers', 'entries')}), flush=True)
 
 

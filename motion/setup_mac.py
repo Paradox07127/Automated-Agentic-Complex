@@ -4,7 +4,7 @@
 usage: python3 setup_mac.py DIR
 Makes DIR/venv (this Python 3.12's venv with requirements-mac.lock and ARDY) and DIR/models:
 ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60, the Qwen3-8B projection as safetensors and Qwen3-8B converted to MLX 8-bit
-(6-bit on a Mac with 16 GB or less, as run_mac.sh picks). ARDY's code and weights and the projection are the commits
+(6-bit on a Mac with 16 GB or less, which run_mac.sh then finds). ARDY's code and weights and the projection are the commits
 setup_windows.py pins. Files already in place are kept, so a failed run can be repeated. Prints the command run_mac.sh
 is started with.
 """

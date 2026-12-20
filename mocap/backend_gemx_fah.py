@@ -16,11 +16,11 @@ class GemxFahBackend:
 
     name = 'gemx_fah'
 
-    def __init__(self, *, weights_dir, gemx_repo=None, fah_repo=None, sam3d_dir=None, face_task=None, device='cuda'):
+    def __init__(self, *, weights_dir, gemx_repo=None, fah_repo=None, face_task=None, device='cuda'):
         self.weights_dir = Path(weights_dir)
         self.gemx_repo = Path(gemx_repo) if gemx_repo else None
         self.fah_repo = Path(fah_repo) if fah_repo else None
-        self.sam3d_dir = Path(sam3d_dir) if sam3d_dir else (self.weights_dir / 'sam-3d-body-dinov3')
+        self.sam3d_dir = self.weights_dir / 'sam-3d-body-dinov3'
         self.face_task_path = Path(face_task) if face_task else (self.weights_dir / 'face_landmarker.task')
         self._device = device
         self._face_tracker = HeadRoiFaceTracker(self.face_task_path)
@@ -28,7 +28,6 @@ class GemxFahBackend:
         self._predictor = None
         self._detector = None
         self._fah_model = None
-        self.hands_device = None
         self._torch = None
 
     @property
@@ -85,7 +84,7 @@ class GemxFahBackend:
             device=dev,
         )
         # GEM-X stays on CUDA or the CPU; FAH alone also runs on Core ML / MPS.
-        self._fah_model, self.hands_device = load_fah(self.fah_dir, self.sam3d_dir, self.fah_repo, self._device)
+        self._fah_model, _ = load_fah(self.fah_dir, self.sam3d_dir, self.fah_repo, self._device)
         self._torch = torch
         self._device = dev
         self._loaded = True

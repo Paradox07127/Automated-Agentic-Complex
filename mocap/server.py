@@ -258,6 +258,22 @@ def make_handler(worker, token):
                 return None
             return raw
 
+        def _run_job(self, fn, timeout):
+            """fn's result from the worker, or None after sending the 503, 504, 400 or 500 answer."""
+            if not worker.reserve():
+                self._json(503, {'error': 'busy'})
+                return None
+            job = worker.submit(fn)
+            if not job.done.wait(timeout=timeout):
+                job.cancelled = True
+                self._json(504, {'error': 'timeout'})
+                return None
+            if job.error is not None:
+                code = 400 if isinstance(job.error, ValueError) else 500
+                self._json(code, {'error': str(job.error)})
+                return None
+            return job.result
+
         def _handle_frame(self, parsed):
             raw = self._read_body(4 * 1024 * 1024)
             if raw is None:
@@ -273,17 +289,11 @@ def make_handler(worker, token):
                 if not math.isfinite(dt):
                     raise BadRequest('dt must be a finite number')
                 dt = min(max(dt, 1.0 / 60.0), 0.25)
-                if engine not in ENGINES:
-                    raise BadRequest(f'unknown engine: {engine}')
                 backend = worker.router.pick(engine)
                 if not hasattr(backend, 'step_frame'):
                     raise BadRequest(f'streaming_unsupported:{backend.name}')
-            except (ValueError, BadRequest) as exc:
+            except ValueError as exc:
                 self._json(400, {'error': str(exc)})
-                return
-
-            if not worker.reserve():
-                self._json(503, {'error': 'busy'})
                 return
 
             def run():
@@ -298,16 +308,9 @@ def make_handler(worker, token):
                         raise ValueError('invalid_image')
                 return backend.step_frame(img, stream_id=stream_id, include_hands=include_hands, include_face=include_face, dt=dt)
 
-            job = worker.submit(run)
-            if not job.done.wait(timeout=FRAME_TIMEOUT_S):
-                job.cancelled = True
-                self._json(504, {'error': 'timeout'})
-                return
-            if job.error is not None:
-                code = 400 if isinstance(job.error, ValueError) else 500
-                self._json(code, {'error': str(job.error)})
-                return
-            self._json(200, job.result)
+            result = self._run_job(run, FRAME_TIMEOUT_S)
+            if result is not None:
+                self._json(200, result)
 
         def _handle_stream_reset(self):
             raw = self._read_body(4096)
@@ -321,25 +324,17 @@ def make_handler(worker, token):
             except (UnicodeDecodeError, json.JSONDecodeError, BadRequest) as exc:
                 self._json(400, {'error': str(exc)})
                 return
-            if not worker.reserve():
-                self._json(503, {'error': 'busy'})
-                return
 
             def run():
                 # On the worker: the backends' stream dicts are only touched there.
                 for b in worker.router.backends.values():
                     if hasattr(b, 'reset_stream'):
                         b.reset_stream(stream_id)
+                return {'ok': True, 'stream_id': stream_id}
 
-            job = worker.submit(run)
-            if not job.done.wait(timeout=FRAME_TIMEOUT_S):
-                job.cancelled = True
-                self._json(504, {'error': 'timeout'})
-                return
-            if job.error is not None:
-                self._json(500, {'error': str(job.error)})
-                return
-            self._json(200, {'ok': True, 'stream_id': stream_id})
+            result = self._run_job(run, FRAME_TIMEOUT_S)
+            if result is not None:
+                self._json(200, result)
 
         def do_POST(self):
             if not self._authorized():
@@ -365,15 +360,9 @@ def make_handler(worker, token):
                 include_face = _parse_bool(qs.get('face', [None])[0], True)
                 max_seconds = _parse_seconds(qs.get('max_seconds', [None])[0], 15.0)
                 ext = _parse_ext(qs.get('ext', ['.mp4'])[0])
-                if engine not in ENGINES:
-                    raise BadRequest(f'unknown engine: {engine}')
                 backend = worker.router.pick(engine)
             except BadRequest as exc:
                 self._json(400, {'error': str(exc)})
-                return
-
-            if not worker.reserve():
-                self._json(503, {'error': 'busy'})
                 return
 
             def run():
@@ -392,16 +381,9 @@ def make_handler(worker, token):
                 finally:
                     Path(tmp.name).unlink(missing_ok=True)
 
-            job = worker.submit(run)
-            if not job.done.wait(timeout=ANALYZE_TIMEOUT_S):
-                job.cancelled = True
-                self._json(504, {'error': 'timeout'})
+            res = self._run_job(run, ANALYZE_TIMEOUT_S)
+            if res is None:
                 return
-            if job.error is not None:
-                code = 400 if isinstance(job.error, ValueError) else 500
-                self._json(code, {'error': str(job.error)})
-                return
-            res = job.result
             self._send(
                 200,
                 res['npz'],

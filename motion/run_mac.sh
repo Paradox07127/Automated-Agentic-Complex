@@ -13,9 +13,9 @@ fi
 python=$1 models=$2 token=$3 port=$4
 shift 4
 export CHECKPOINTS_DIR="$models" HF_HUB_OFFLINE=1 PYTORCH_ENABLE_MPS_FALLBACK=1
-# 8-bit peaks at about 11 GB with ARDY, near a 16 GB Mac's GPU working set; 6-bit peaks at about 9 GB.
+# The quantization setup_mac.py converted: 6-bit on a Mac with 16 GB or less.
 text=Qwen3-8B-8bit
-if [ "$(sysctl -n hw.memsize)" -le $((16 * 1024 * 1024 * 1024)) ]; then text=Qwen3-8B-6bit; fi
+if [ ! -d "$models/$text" ]; then text=Qwen3-8B-6bit; fi
 exec "$python" -I "$(dirname "$0")/server.py" --backend ardy --device mps --token-file "$token" --port "$port" \
   --text-encoder mlx --text-model "$models/$text" \
   --text-projection "$models/kimodo-qwen3-projection/qwen3_8b_projection.safetensors" \

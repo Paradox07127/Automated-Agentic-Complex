@@ -154,10 +154,18 @@ class HeadRoiFaceTracker:
 
     def step_bgr(self, bgr, person_bbox=None, dt=1.0 / 30.0, t=0.0):
         """Track one BGR frame -> {t, detected, semantic}."""
-        if self.landmarker is None or self.cv2 is None or self.mp is None:
-            sem = self.mapper.step(None, None, dt)
-            return {'t': round(float(t), 4), 'detected': False, 'semantic': sem}
+        res = self._detect(bgr, person_bbox) if self.landmarker is not None else None
+        if res is not None and res.face_landmarks and res.face_blendshapes:
+            bs = {b.category_name: b.score for b in res.face_blendshapes[0]}
+            gaze = extract_iris_gaze(res.face_landmarks[0], bs)
+            sem = self.mapper.step(bs, gaze, dt)
+            return {'t': round(float(t), 4), 'detected': True, 'semantic': sem}
 
+        sem = self.mapper.step(None, None, dt)
+        return {'t': round(float(t), 4), 'detected': False, 'semantic': sem}
+
+    def _detect(self, bgr, person_bbox):
+        """FaceLandmarker result on the head ROI of person_bbox (the last ROI without one, the whole frame before any)."""
         rgb = bgr[..., ::-1]
         h, w = rgb.shape[:2]
         if person_bbox is not None:
@@ -185,12 +193,4 @@ class HeadRoiFaceTracker:
                 self.cv2.resize(roi, (max(1, round(rw * s)), max(1, round(rh * s))), interpolation=self.cv2.INTER_CUBIC)
             )
 
-        res = self.landmarker.detect(self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=roi))
-        if res.face_landmarks and res.face_blendshapes:
-            bs = {b.category_name: b.score for b in res.face_blendshapes[0]}
-            gaze = extract_iris_gaze(res.face_landmarks[0], bs)
-            sem = self.mapper.step(bs, gaze, dt)
-            return {'t': round(float(t), 4), 'detected': True, 'semantic': sem}
-
-        sem = self.mapper.step(None, None, dt)
-        return {'t': round(float(t), 4), 'detected': False, 'semantic': sem}
+        return self.landmarker.detect(self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=roi))

@@ -21,8 +21,8 @@ import kimodo
 from kimodo import load_model
 from kimodo import constraints as cs
 from kimodo.model.backbone import TransformerEncoderBlock, pad_x_and_mask_to_fixed_size
-from backend_common import (TEXT_DIM, NoText, effector_pose, encode_qwen, keyframe_tensors, load_on, load_qwen, qwen_paths,  # noqa: F401
-                            remember, sync, to_numpy)
+from backend_common import (TEXT_DIM, NoText, cached_encode, effector_pose, keyframe_tensors, load_on, load_qwen, qwen_paths,  # noqa: F401
+                            skeleton_doc, sync, to_numpy)
 
 MODEL = 'Kimodo-SOMA-RP-v1.2'
 # kimodo is an editable install of its checkout, so the demo assets sit next to the package.
@@ -132,16 +132,21 @@ def lora_key(entry):
 
 
 def merge_lora(net, config, tensors):
-    """W + (alpha/rank)·B·A into each entry's weight of net; a config without entries is refused."""
+    """W + (alpha/rank)·B·A into each entry's weight of net."""
     scale = config['alpha']/config['rank']
-    entries = config.get('entries')
-    if not entries:
-        raise ValueError(f'LoRA {config.get("name")!r} has no entries: retrain it with train.py')
+    entries = config['entries']
     with torch.no_grad():
         for e in entries:
             w, key = getattr(net.get_submodule(e['module']), e['param']), lora_key(e)
             A, B = tensors[key+'.A'].to(w), tensors[key+'.B'].to(w)
             w.add_(lora_delta(A, B, scale) if e['kind'] == 'qkv' else scale*(B@A))
+
+
+def to_device(c, device):
+    """Constraint set c with every tensor attribute moved to device."""
+    for k, v in vars(c).items():
+        if torch.is_tensor(v): setattr(c, k, v.to(device))
+    return c
 
 
 class KimodoBackend:
@@ -157,7 +162,7 @@ class KimodoBackend:
         return [self.lora['name']] if self.lora else []
 
     def __init__(self, device='cuda', half='none', fast_sampler=False, mmap_vocab=False, warm_prompts=(), lora=None):
-        self.device = self.dev = device
+        self.device = device
         self.half, self.fast_sampler = half, fast_sampler
         self.cache = {}
         self.model = load_on(device, lambda d: load_model(MODEL, device=d, text_encoder=NoText()))
@@ -176,51 +181,42 @@ class KimodoBackend:
         self.warm_prompts = len(warm_prompts)
 
     def _reference(self):
-        """Effector reference pose and the skeleton document, from self.model on self.dev."""
-        sk, device = self.sk, self.dev
+        """Effector reference pose and the skeleton document, from self.model on self.device."""
+        sk, device = self.sk, self.device
         # Effector reference pose: the public right-hand example's first frame with its root over the origin (gen_geom.py).
         ref = next(c for c in cs.load_constraints_lst(str(EXAMPLE), sk) if c.name == 'right-hand')
         pos = ref.global_joints_positions[:1].to(device).float().clone(); rot = ref.global_joints_rots[:1].to(device).float().clone()
         shift = pos[:, sk.root_idx].clone(); shift[:, 1] = 0
         self.ref_pos, self.ref_rot = pos-shift[:, None], rot
         hv = cs.compute_global_heading(self.ref_pos, sk)[0]; self.ref_heading = float(torch.atan2(hv[1], hv[0]))
-        self.skeleton = {'name': sk.name, 'names': list(sk.bone_order_names), 'parents': sk.joint_parents.cpu().tolist(),
-                         'neutral_joints': sk.neutral_joints.cpu().tolist(), 'root_idx': sk.root_idx, 'foot_indices': list(sk.foot_joint_idx),
-                         'hand_index': sk.bone_index[sk.right_hand_joint_names[0]]}
-
-    def _move(self, c):
-        for k, v in vars(c).items():
-            if torch.is_tensor(v): setattr(c, k, v.to(self.dev))
-        return c
+        self.skeleton = skeleton_doc(sk)
 
     def _encode(self, prompt):
-        if prompt in self.cache:
-            return self.cache[prompt]
-        return remember(self.cache, prompt, encode_qwen(self.tok, self.qwen, self.vocab, self.proj, prompt, self.dev))
+        return cached_encode(self.cache, self.tok, self.qwen, self.vocab, self.proj, prompt, self.device)
 
     def _root(self, root):
         sets = []
         for keys in ([k for k in root if k['yaw'] is not None], [k for k in root if k['yaw'] is None]):
             if not keys: continue
-            heading = torch.tensor([[math.cos(k['yaw']), math.sin(k['yaw'])] for k in keys], device=self.dev) if keys[0]['yaw'] is not None else None
-            sets.append(self._move(cs.Root2DConstraintSet(self.sk, torch.tensor([k['frame'] for k in keys], device=self.dev),
-                torch.tensor([[k['x'], k['z']] for k in keys], dtype=torch.float32, device=self.dev), global_root_heading=heading)))
+            heading = torch.tensor([[math.cos(k['yaw']), math.sin(k['yaw'])] for k in keys], device=self.device) if keys[0]['yaw'] is not None else None
+            sets.append(to_device(cs.Root2DConstraintSet(self.sk, torch.tensor([k['frame'] for k in keys], device=self.device),
+                torch.tensor([[k['x'], k['z']] for k in keys], dtype=torch.float32, device=self.device), global_root_heading=heading), self.device))
         return sets
 
     def _effector(self, effector, root):
         """End-effector constraint from the reference pose placed at the root and bent to reach the target (gen_geom.py)."""
-        pos, rot = effector_pose(self.sk, self.ref_pos, self.ref_rot, self.ref_heading, effector, root, self.dev)
-        return self._move(cs.EndEffectorConstraintSet(self.sk, torch.tensor([effector['frame']], device=self.dev), pos, rot, None,
-                                                      joint_names=[effector['joint']]))
+        pos, rot = effector_pose(self.sk, self.ref_pos, self.ref_rot, self.ref_heading, effector, root, self.device)
+        return to_device(cs.EndEffectorConstraintSet(self.sk, torch.tensor([effector['frame']], device=self.device), pos, rot, None,
+                                                      joint_names=[effector['joint']]), self.device)
 
     def _keyframes(self, keyframes):
-        return [self._move(cs.FullBodyConstraintSet(self.sk, *keyframe_tensors(keyframes, self.dev, self.dev)))] if keyframes else []
+        return [to_device(cs.FullBodyConstraintSet(self.sk, *keyframe_tensors(keyframes, self.device, self.device)), self.device)] if keyframes else []
 
     def generate(self, prompt, frames, seed, steps, root, effectors, keyframes=(), style=None):
         """(native SOMA-30 arrays with B=1, encode ms, generate ms)."""
         if style is not None and style not in self.styles:
             raise ValueError(f'unknown style: {style}')
-        m, dev = self.model, self.dev
+        m, dev = self.model, self.device
         with torch.inference_mode():
             constraints = self._root(root)+[self._effector(e, root) for e in effectors]+self._keyframes(keyframes)
             sync(dev); t0 = time.perf_counter()

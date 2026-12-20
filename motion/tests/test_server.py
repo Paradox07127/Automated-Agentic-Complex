@@ -296,6 +296,7 @@ class TextEncoderTest(unittest.TestCase):
         with mock.patch.object(np, 'savez', side_effect=OSError(28, 'No space left on device')), \
                 mock.patch('sys.stderr', io.StringIO()):
             vec = lazy.encode('wave')
+            lazy.cache.flush()
         self.assertEqual((float(vec[0]), FakeQwen.loads), (4.0, 1))
         self.assertIsNotNone(lazy.cache.get('wave'))
         self.assertEqual(list(self.tmp.iterdir()), [])

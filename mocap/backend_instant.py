@@ -7,7 +7,7 @@ import numpy as np
 
 from .face_mapper import HeadRoiFaceTracker
 from .fah_hands import fah_ready, load_fah, stack_hands, wrist_local_hands
-from .sequence import MAX_SECONDS, pack_sequence
+from .sequence import pack_sequence
 
 DEFAULT_FPS = 30
 
@@ -21,7 +21,7 @@ def _decode_video_frames(video_path, target_fps=DEFAULT_FPS, max_seconds=15.0):
     src_fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
     if src_fps <= 1e-3 or not np.isfinite(src_fps):
         src_fps = float(target_fps)
-    max_frames = max(2, int(round(min(max_seconds, MAX_SECONDS) * target_fps)))
+    max_frames = max(2, int(round(max_seconds * target_fps)))
     frames = []
     next_target_t = 0.0
     frame_idx = 0
@@ -95,10 +95,9 @@ class InstantHmrBackend:
         self._strides = None
         self._det_size = 416
         self._cv2 = None
-        self._ort = None
         self._pose_filter_cls = None
         self._fah_model = None
-        self.hands_device = None
+        self._streams = {}
         if self.weights_ready:
             self._ensure_loaded()
 
@@ -194,7 +193,6 @@ class InstantHmrBackend:
         self._hmr = hmr
         self._joints_only = joints_only
         self._cv2 = cv2
-        self._ort = ort
         self._pose_filter_cls = PoseFilter
         self._loaded = True
 
@@ -272,12 +270,33 @@ class InstantHmrBackend:
                     i += 1
         return out.astype(np.float32)
 
+    def _frame_joints(self, bgr, smooth_bbox, pose_filter, t):
+        """(MHR-70 joints in RH Y-up metres, camera xy, person bbox, new smooth_bbox, whether a person was detected) of one frame."""
+        h, w = bgr.shape[:2]
+        raw_bbox = self._detect_person(bgr)
+        if raw_bbox is not None:
+            if smooth_bbox is None or self._bbox_iou(smooth_bbox, raw_bbox) < 0.30:
+                smooth_bbox = raw_bbox.astype(float).copy()
+            else:
+                smooth_bbox = 0.45 * raw_bbox.astype(float) + 0.55 * smooth_bbox
+        bbox = smooth_bbox if smooth_bbox is not None else np.array([0.0, 0.0, float(w), float(h)], dtype=float)
+        focal = self._hmr.focal_px(h, w)
+        est = self._hmr._estimate_fit(bgr[..., ::-1], [bbox], focal)
+        params = pose_filter([bbox], est['mhr_params'], t)
+        xyz = self._hmr.body.run(['joints_3d'], {'mhr_params': params, 'shape_params': est['shape_params']}, self._joints_only)[0][0]
+        # InstantHMR MHR-70 uses camera space (y down, z away) -> convert to RH Y-up meters
+        xyz_rh = np.asarray(xyz, dtype=np.float32).copy()
+        xyz_rh[:, 1] *= -1.0
+        xyz_rh[:, 2] *= -1.0
+        cam_xy = np.array([float(est['cam_trans'][0][0]), -float(est['cam_trans'][0][1])], dtype=np.float32)
+        return xyz_rh, cam_xy, bbox, smooth_bbox, raw_bbox is not None
+
     def analyze(self, video_path, *, include_hands=True, include_face=True, max_seconds=15.0, fps=DEFAULT_FPS):
         # Without FAH the MHR-70 finger keypoints stand in for the hands
         use_hands = include_hands and self.hands_ready
         self._ensure_loaded()
         if use_hands and self._fah_model is None:
-            self._fah_model, self.hands_device = load_fah(self.fah_dir, self.sam3d_dir, self.fah_repo, self.device_pref)
+            self._fah_model, _ = load_fah(self.fah_dir, self.sam3d_dir, self.fah_repo, self.device_pref)
         t0 = time.perf_counter()
         frames = _decode_video_frames(video_path, target_fps=fps, max_seconds=max_seconds)
         F = len(frames)
@@ -288,33 +307,13 @@ class InstantHmrBackend:
         cam_trans_xy = []
         hand_frames = []
         face_frames = []
-        last_bbox = np.array([0.0, 0.0, float(frames[0].shape[1]), float(frames[0].shape[0])], dtype=float)
         smooth_bbox = None
         dt = 1.0 / max(1, fps)
 
         for i, bgr in enumerate(frames):
-            h, w = bgr.shape[:2]
-            rgb = bgr[..., ::-1]
-            raw_bbox = self._detect_person(bgr)
-            if raw_bbox is None:
-                bbox = smooth_bbox if smooth_bbox is not None else last_bbox
-            else:
-                last_bbox = raw_bbox
-                if smooth_bbox is None or self._bbox_iou(smooth_bbox, raw_bbox) < 0.30:
-                    smooth_bbox = raw_bbox.astype(float).copy()
-                else:
-                    smooth_bbox = 0.45 * raw_bbox.astype(float) + 0.55 * smooth_bbox
-                bbox = smooth_bbox
-            focal = self._hmr.focal_px(h, w)
-            est = self._hmr._estimate_fit(rgb, [bbox], focal)
-            params = pose_filter([bbox], est['mhr_params'], i * dt)
-            xyz = self._hmr.body.run(['joints_3d'], {'mhr_params': params, 'shape_params': est['shape_params']}, self._joints_only)[0][0]
-            # InstantHMR MHR-70 uses camera space (y down, z away) -> convert to RH Y-up meters
-            xyz_rh = np.asarray(xyz, dtype=np.float32).copy()
-            xyz_rh[:, 1] *= -1.0
-            xyz_rh[:, 2] *= -1.0
+            xyz_rh, cam_xy, bbox, smooth_bbox, _ = self._frame_joints(bgr, smooth_bbox, pose_filter, i * dt)
             seq_xyz.append(xyz_rh)
-            cam_trans_xy.append([float(est['cam_trans'][0][0]), -float(est['cam_trans'][0][1])])
+            cam_trans_xy.append(cam_xy)
 
             if use_hands:
                 hand_frames.append(wrist_local_hands(self._fah_model(bgr)))
@@ -342,10 +341,7 @@ class InstantHmrBackend:
                              face_frames=face_frames if include_face else None)
 
     def _get_stream(self, stream_id, now_mono):
-        streams = getattr(self, '_streams', None)
-        if streams is None:
-            streams = {}
-            self._streams = streams
+        streams = self._streams
         st = streams.get(stream_id)
         if st is not None and (now_mono - st['last_mono']) > 10.0:
             streams.pop(stream_id, None)
@@ -373,47 +369,21 @@ class InstantHmrBackend:
         return st
 
     def reset_stream(self, stream_id='default'):
-        streams = getattr(self, '_streams', None)
-        if streams is not None:
-            streams.pop(stream_id, None)
+        self._streams.pop(stream_id, None)
 
     def step_frame(self, bgr, *, stream_id='default', include_hands=True, include_face=True, dt=1.0 / 24.0):
         del include_hands  # live frames stay without FAH: it would cost more than the body model per frame
         self._ensure_loaded()
         t0 = time.perf_counter()
-        if bgr is None or bgr.size == 0:
-            raise ValueError('empty_frame')
         h0, w0 = bgr.shape[:2]
         if max(h0, w0) > 640:
             sc = 640.0 / max(h0, w0)
             bgr = self._cv2.resize(bgr, (max(1, round(w0 * sc)), max(1, round(h0 * sc))))
-        h, w = bgr.shape[:2]
-        rgb = bgr[..., ::-1]
 
         st = self._get_stream(stream_id or 'default', t0)
         st['t_sim'] += dt
 
-        raw_bbox = self._detect_person(bgr)
-        detected_person = raw_bbox is not None
-        if raw_bbox is None:
-            bbox = st['smooth_bbox'] if st['smooth_bbox'] is not None else np.array([0.0, 0.0, float(w), float(h)], dtype=float)
-        else:
-            sb = st['smooth_bbox']
-            if sb is None or self._bbox_iou(sb, raw_bbox) < 0.30:
-                st['smooth_bbox'] = raw_bbox.astype(float).copy()
-            else:
-                st['smooth_bbox'] = 0.45 * raw_bbox.astype(float) + 0.55 * sb
-            bbox = st['smooth_bbox']
-
-        focal = self._hmr.focal_px(h, w)
-        est = self._hmr._estimate_fit(rgb, [bbox], focal)
-        params = st['pose_filter']([bbox], est['mhr_params'], st['t_sim'])
-        xyz = self._hmr.body.run(['joints_3d'], {'mhr_params': params, 'shape_params': est['shape_params']}, self._joints_only)[0][0]
-        xyz_rh = np.asarray(xyz, dtype=np.float32).copy()
-        xyz_rh[:, 1] *= -1.0
-        xyz_rh[:, 2] *= -1.0
-
-        cur_xy = np.array([float(est['cam_trans'][0][0]), -float(est['cam_trans'][0][1])], dtype=np.float32)
+        xyz_rh, cur_xy, bbox, st['smooth_bbox'], detected_person = self._frame_joints(bgr, st['smooth_bbox'], st['pose_filter'], st['t_sim'])
         if st['cam_trans_xy'] is None:
             st['cam_trans_xy'] = cur_xy
         else:

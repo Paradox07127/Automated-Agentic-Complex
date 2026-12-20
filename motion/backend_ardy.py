@@ -16,14 +16,10 @@ import torch
 
 from ardy import constraints as cs
 from ardy.model import load_model
-from backend_common import (TEXT_DIM, NoText, effector_pose, encode_qwen, keyframe_tensors, load_on, load_qwen, remember, sync,
-                            to_numpy)
+from backend_common import TEXT_DIM, NoText, cached_encode, effector_pose, keyframe_tensors, load_on, load_qwen, skeleton_doc, sync, to_numpy
 from text_encoder_mlx import IDLE_S
 
 MODEL = 'ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60'
-MIN_STEPS = 1
-MAX_STEPS = 10
-DEFAULT_STEPS = 4
 CROP_HISTORY_LENGTH = 240  # 30 fps * 10 s window minus 60-frame generation horizon
 
 
@@ -31,9 +27,8 @@ class ArdyBackend:
     backend_name = 'ardy'
     model_name = MODEL
     supports_keyframes = True
-    min_steps = MIN_STEPS
-    max_steps = MAX_STEPS
-    default_steps = DEFAULT_STEPS
+    min_steps = 1
+    default_steps = 4
     fast_sampler = False
 
     @property
@@ -43,7 +38,7 @@ class ArdyBackend:
     def __init__(self, device='cuda', half='none', mmap_vocab=False, warm_prompts=(), model_name=None, checkpoints_dir=None,
                  text_encoder='torch', text_model=None, text_projection=None, text_idle_s=IDLE_S, embed_cache=None,
                  llama_server=None):
-        self.device = self.dev = device
+        self.device = device
         self.half = half
         self.lora = None
         self.cache = {}
@@ -58,14 +53,12 @@ class ArdyBackend:
             from text_encoder_mlx import EmbedCache, LazyTextEncoder, MLXQwen3Encoder
             self.cache = EmbedCache(embed_cache)
             self.text = LazyTextEncoder(lambda: MLXQwen3Encoder(text_model, text_projection), text_idle_s, self.cache)
-            self.text.start_reaper()
         elif self.text_kind == 'llama':
             import text_encoder_llama
             from text_encoder_mlx import EmbedCache, LazyTextEncoder
             self.cache = EmbedCache(embed_cache)
             self.text = LazyTextEncoder(lambda: text_encoder_llama.start(llama_server, text_model, text_projection),
                                         text_idle_s, self.cache)
-            self.text.start_reaper()
         elif self.text_kind == 'torch':
             self.tok, self.qwen, self.vocab, self.proj = load_qwen(device, mmap_vocab)
         self._reference()
@@ -76,7 +69,7 @@ class ArdyBackend:
 
     def _reference(self):
         """Grounded SOMA-30 neutral reference pose for effector IK and the /v1/skeleton document."""
-        sk, dev = self.sk, self.dev
+        sk, dev = self.sk, self.device
         neutral = sk.neutral_joints.to(dev).float().clone()
         foot_y = neutral[list(sk.foot_joint_idx), 1].min()
         neutral[:, 1] -= foot_y
@@ -86,15 +79,7 @@ class ArdyBackend:
         self.ref_rot = torch.eye(3, device=dev, dtype=torch.float32).expand(1, len(sk.bone_order_names), 3, 3).clone()
         hv = cs.compute_global_heading(self.ref_pos, sk)[0]
         self.ref_heading = float(torch.atan2(hv[1], hv[0]))
-        self.skeleton = {
-            'name': sk.name,
-            'names': list(sk.bone_order_names),
-            'parents': sk.joint_parents.cpu().tolist(),
-            'neutral_joints': sk.neutral_joints.cpu().tolist(),
-            'root_idx': sk.root_idx,
-            'foot_indices': list(sk.foot_joint_idx),
-            'hand_index': sk.bone_index[sk.right_hand_joint_names[0]],
-        }
+        self.skeleton = skeleton_doc(sk)
 
     def text_status(self):
         """Text path kind, whether its encoder is in memory, and how many prompts are cached."""
@@ -108,10 +93,8 @@ class ArdyBackend:
 
     def _encode(self, prompt):
         if self.text is not None:
-            return torch.from_numpy(self.text.encode(prompt).astype(np.float32)).to(self.dev)[None]
-        if prompt in self.cache:
-            return self.cache[prompt]
-        return remember(self.cache, prompt, encode_qwen(self.tok, self.qwen, self.vocab, self.proj, prompt, self.dev))
+            return torch.from_numpy(self.text.encode(prompt).astype(np.float32)).to(self.device)[None]
+        return cached_encode(self.cache, self.tok, self.qwen, self.vocab, self.proj, prompt, self.device)
 
     def _root(self, root):
         sets = []
@@ -120,32 +103,30 @@ class ArdyBackend:
                 continue
             # ARDY's Root2DConstraintSet stores scalar yaw radians and builds [cos, sin] internally;
             # frame_indices stay on CPU because ardy.constraints.create_pairs pairs them with CPU arange.
-            heading = (torch.tensor([k['yaw'] for k in keys], dtype=torch.float32, device=self.dev)
+            heading = (torch.tensor([k['yaw'] for k in keys], dtype=torch.float32, device=self.device)
                        if keys[0]['yaw'] is not None else None)
             sets.append(cs.Root2DConstraintSet(
                 self.sk,
                 torch.tensor([k['frame'] for k in keys], dtype=torch.long),
-                torch.tensor([[k['x'], k['z']] for k in keys], dtype=torch.float32, device=self.dev),
+                torch.tensor([[k['x'], k['z']] for k in keys], dtype=torch.float32, device=self.device),
                 global_root_heading=heading,
             ))
         return sets
 
     def _effector(self, effector, root):
         """End-effector constraint from the grounded reference pose bent with analytic 2-bone IK."""
-        pos, rot = effector_pose(self.sk, self.ref_pos, self.ref_rot, self.ref_heading, effector, root, self.dev)
+        pos, rot = effector_pose(self.sk, self.ref_pos, self.ref_rot, self.ref_heading, effector, root, self.device)
         return cs.EndEffectorConstraintSet(self.sk, torch.tensor([effector['frame']], dtype=torch.long), pos, rot, None,
                                            joint_names=[effector['joint']])
 
     def _keyframes(self, keyframes):
-        return [cs.FullBodyConstraintSet(self.sk, *keyframe_tensors(keyframes, self.dev))] if keyframes else []
+        return [cs.FullBodyConstraintSet(self.sk, *keyframe_tensors(keyframes, self.device))] if keyframes else []
 
     def generate(self, prompt, frames, seed, steps, root, effectors, keyframes=(), style=None):
         """(native SOMA-30 arrays with B=1, encode ms, generate ms)."""
         if style is not None and style not in self.styles:
             raise ValueError(f'unknown style: {style}')
-        if not self.min_steps <= steps <= self.max_steps:
-            raise ValueError(f'steps must be in [{self.min_steps}, {self.max_steps}] for {self.model_name}')
-        m, dev = self.model, self.dev
+        m, dev = self.model, self.device
         autocast = (torch.autocast(device_type=dev, dtype=torch.float16)
                     if self.half == 'fp16' and dev in ('cuda', 'mps') else contextlib.nullcontext())
         with torch.inference_mode():

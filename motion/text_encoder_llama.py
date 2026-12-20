@@ -18,7 +18,7 @@ import urllib.request
 
 import numpy as np
 
-from text_encoder_mlx import MAX_TOKENS, TRANSLATE_SHOTS, TRANSLATE_SYSTEM
+from text_encoder_mlx import MAX_TOKENS, translate_messages, translation
 
 CTX = 2048  # tokens: the translation turn or one embedded prompt of at most MAX_TOKENS
 READY_S = 300.0  # seconds llama-server may take to load the model
@@ -58,17 +58,10 @@ class LlamaQwen3Encoder:
 
     def translate(self, text):
         """English for a Chinese motion description: a greedy, non-thinking turn of the same Qwen3."""
-        messages = [{'role': 'system', 'content': TRANSLATE_SYSTEM}]
-        for chinese, english in TRANSLATE_SHOTS:
-            messages += [{'role': 'user', 'content': chinese}, {'role': 'assistant', 'content': english}]
-        messages.append({'role': 'user', 'content': text})
         t0 = time.perf_counter()
-        doc = self._post('/v1/chat/completions', {'messages': messages, 'max_tokens': 60, 'temperature': 0, 'top_k': 1,
-                                                  'chat_template_kwargs': {'enable_thinking': False}})
-        lines = (doc['choices'][0]['message']['content'] or '').strip().splitlines()
-        english = lines[0].strip() if lines else text
-        print(f'translated in {(time.perf_counter() - t0) * 1000:.0f} ms: {text} -> {english}', file=sys.stderr, flush=True)
-        return english
+        doc = self._post('/v1/chat/completions', {'messages': translate_messages(text), 'max_tokens': 60, 'temperature': 0,
+                                                  'top_k': 1, 'chat_template_kwargs': {'enable_thinking': False}})
+        return translation(text, doc['choices'][0]['message']['content'] or '', t0)
 
     def close(self):
         self._stop()

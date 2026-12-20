@@ -73,21 +73,18 @@ def qwen_paths():
     return Path(os.environ['MOTION_QWEN']), Path(os.environ['MOTION_QWEN_PROJECTION'])
 
 
-def vocab_rows(qwen_dir):
-    """A slice over Qwen's embed_tokens.weight in its mmap'd safetensors shard; rows read on demand."""
-    index = json.loads((qwen_dir/'model.safetensors.index.json').read_text(encoding='utf-8'))['weight_map']
-    key = next(k for k in index if k.endswith('embed_tokens.weight'))
-    return safe_open(str(qwen_dir/index[key]), 'pt', device='cpu').get_slice(key)
-
-
 def load_qwen(device, mmap_vocab):
-    """(tokenizer, Qwen3-8B, its vocabulary slice when mmap_vocab else None, projection) on device."""
+    """(tokenizer, Qwen3-8B, its vocabulary slice when mmap_vocab else None, projection) on device. The slice lies over
+    embed_tokens.weight in its mmap'd safetensors shard; rows are read on demand."""
     qwen_dir, projection = qwen_paths()
     tok = AutoTokenizer.from_pretrained(qwen_dir); tok.padding_side = 'left'
     if tok.pad_token is None: tok.pad_token = tok.eos_token
     qwen = AutoModel.from_pretrained(qwen_dir, dtype=torch.bfloat16, use_safetensors=True, trust_remote_code=False)
-    vocab = vocab_rows(qwen_dir) if mmap_vocab else None
+    vocab = None
     if mmap_vocab:  # dropped before the move, so the table never reaches the device
+        index = json.loads((qwen_dir/'model.safetensors.index.json').read_text(encoding='utf-8'))['weight_map']
+        key = next(k for k in index if k.endswith('embed_tokens.weight'))
+        vocab = safe_open(str(qwen_dir/index[key]), 'pt', device='cpu').get_slice(key)
         qwen.embed_tokens.weight.data = torch.empty(0, TEXT_DIM, dtype=torch.bfloat16)
     qwen = qwen.to(device).eval()
     sd = load_file(str(projection)); proj = torch.nn.Linear(sd['weight'].shape[1], sd['weight'].shape[0]).to(device).eval()
@@ -113,6 +110,20 @@ def remember(cache, prompt, feat):
         del cache[next(iter(cache))]
     cache[prompt] = feat
     return feat
+
+
+def cached_encode(cache, tok, qwen, vocab, proj, prompt, device):
+    """encode_qwen of prompt, from cache when it is there, else kept in it."""
+    if prompt in cache:
+        return cache[prompt]
+    return remember(cache, prompt, encode_qwen(tok, qwen, vocab, proj, prompt, device))
+
+
+def skeleton_doc(sk):
+    """The /v1/skeleton document of skeleton sk."""
+    return {'name': sk.name, 'names': list(sk.bone_order_names), 'parents': sk.joint_parents.cpu().tolist(),
+            'neutral_joints': sk.neutral_joints.cpu().tolist(), 'root_idx': sk.root_idx, 'foot_indices': list(sk.foot_joint_idx),
+            'hand_index': sk.bone_index[sk.right_hand_joint_names[0]]}
 
 
 def placement(root, frame):

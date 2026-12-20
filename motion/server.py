@@ -33,10 +33,7 @@ import numpy as np
 FPS = 30
 MAX_PROMPT = 300
 SECONDS = (1, 10)
-STEPS = (1, 100)
 DEFAULT_BACKEND = 'ardy'
-BACKEND_STEPS = {'ardy': (1, 10, 4), 'kimodo': (10, 100, 50)}
-DEFAULT_STEPS = 4
 TIMEOUT_S = 30.0
 MAX_BODY = 1 << 16
 CAPACITY = 2  # one running, one waiting
@@ -85,7 +82,7 @@ def _list(v, name):
     return v
 
 
-def parse_generate(body, default_steps=DEFAULT_STEPS, steps_bounds=STEPS):
+def parse_generate(body, default_steps, steps_bounds):
     """The validated generate request: prompt, frames, seed, steps (default_steps when absent), root keys, effectors, keyframes and style."""
     body = _object(body, 'body', ('prompt', 'seconds'), ('seed', 'steps', 'constraints', 'style'))
     prompt = body['prompt']
@@ -292,11 +289,7 @@ def make_handler(worker, token, timeout=TIMEOUT_S, default_steps=None):
                 return self._json(400, {'error': str(e)})
             if not worker.reserve():
                 return self._json(503, {'error': 'busy'})
-            job = None
-            try:
-                job = worker.submit(request)
-            finally:
-                if job is None: worker.release()
+            job = worker.submit(request)
             if not job.done.wait(max(0.0, deadline-time.monotonic())):
                 job.cancelled = True
                 return self._json(504, {'error': 'timeout'})
@@ -345,10 +338,6 @@ def main():
     p.add_argument('--llama-server')
     p.add_argument('--lora')
     args = p.parse_args()
-    min_s, max_s, fallback_steps = BACKEND_STEPS[args.backend]
-    default_steps = fallback_steps if args.default_steps is None else args.default_steps
-    if not min_s <= default_steps <= max_s:
-        p.error(f'--default-steps must be in [{min_s}, {max_s}] for backend {args.backend}')
     if args.backend == 'ardy' and (args.fast_sampler == 'on' or args.lora):
         p.error('--fast-sampler and --lora are kimodo only')
     text_encoder = args.text_encoder
@@ -375,6 +364,9 @@ def main():
         from backend_kimodo import KimodoBackend
         backend = KimodoBackend(args.device, half=args.half, fast_sampler=args.fast_sampler == 'on',
                                 mmap_vocab=args.mmap_vocab == 'on', warm_prompts=warm, lora=args.lora)
+    default_steps = backend.default_steps if args.default_steps is None else args.default_steps
+    if not backend.min_steps <= default_steps <= backend.max_steps:
+        p.error(f'--default-steps must be in [{backend.min_steps}, {backend.max_steps}] for {backend.model_name}')
     server = serve(backend, token, args.host, args.port, default_steps=default_steps)
     print(f'listening on {args.host}:{args.port} backend {args.backend} model {backend.model_name} device {args.device} '
           f'default steps {default_steps} half {args.half} fast sampler {args.fast_sampler} '

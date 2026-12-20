@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 DISK_CACHE = 4096
+WRITE_DELAY_S = 10.0  # a new embedding reaches the cache file at most this long after it was made
 IDLE_S = 900.0
 MAX_TOKENS = 512
 TEXT_DIM = 4096
@@ -39,9 +40,27 @@ def embed_prompt(encoder, text):
     return encoder.embed(encoder.translate(text) if CJK.search(text) else text)
 
 
+def translate_messages(text):
+    """The chat messages asking for the English of text, a Chinese motion description."""
+    messages = [{'role': 'system', 'content': TRANSLATE_SYSTEM}]
+    for chinese, english in TRANSLATE_SHOTS:
+        messages += [{'role': 'user', 'content': chinese}, {'role': 'assistant', 'content': english}]
+    messages.append({'role': 'user', 'content': text})
+    return messages
+
+
+def translation(text, reply, t0):
+    """The first line of reply (text when it has none), logged with the time since t0."""
+    lines = reply.strip().splitlines()
+    english = lines[0].strip() if lines else text
+    print(f'translated in {(time.perf_counter() - t0) * 1000:.0f} ms: {text} -> {english}', file=sys.stderr, flush=True)
+    return english
+
+
 class EmbedCache:
     """Stripped prompt -> float16 [4096] embedding, kept in an .npz file (None: memory only); least recently used goes first.
-    Safe across threads; a failed file write is logged and the entry stays in memory."""
+    Safe across threads; the file is written on a timer WRITE_DELAY_S after a put, or by flush(); a failed write is logged
+    and the entry stays in memory."""
 
     def __init__(self, path, limit=DISK_CACHE):
         self.path = Path(path) if path else None
@@ -49,6 +68,7 @@ class EmbedCache:
         self._items = OrderedDict()
         self._lock = threading.Lock()
         self._write_lock = threading.Lock()
+        self._timer = None
         if self.path is not None and self.path.exists():
             with np.load(self.path, allow_pickle=False) as z:
                 for prompt, vec in zip(z['prompts'].tolist(), z['vectors']):
@@ -75,9 +95,21 @@ class EmbedCache:
             self._items.move_to_end(prompt)
             while len(self._items) > self.limit:
                 self._items.popitem(last=False)
-        if self.path is not None:
-            self._write()
+            timer = None
+            if self.path is not None and self._timer is None:
+                timer = self._timer = threading.Timer(WRITE_DELAY_S, self.flush)
+                timer.daemon = True
+        if timer is not None:
+            timer.start()
         return vec
+
+    def flush(self):
+        """Writes the file now when a put is not yet written."""
+        with self._lock:
+            timer, self._timer = self._timer, None
+        if timer is not None:
+            timer.cancel()
+            self._write()
 
     def _write(self):
         # The snapshot is taken under the write lock so a later snapshot is never overwritten by an earlier one.
@@ -100,13 +132,14 @@ class LazyTextEncoder:
     without encoding (0: never). A cache hit takes only the cache's lock; loading, encoding and release share _lock,
     so a release never closes an encoder in use."""
 
-    def __init__(self, load, idle_s=IDLE_S, cache=None, clock=time.monotonic):
+    def __init__(self, load, idle_s, cache, clock=time.monotonic):
         self._load = load
         self.idle_s = idle_s
-        self.cache = cache if cache is not None else EmbedCache(None)
+        self.cache = cache
         self._clock = clock
         self._encoder = None
         self._last = 0.0
+        self._timer = None
         self._lock = threading.Lock()
 
     @property
@@ -125,7 +158,7 @@ class LazyTextEncoder:
             if self._encoder is None:
                 self._encoder = self._load()
             vec = embed_prompt(self._encoder, text)
-            self._last = self._clock()
+            self._used()
         return self.cache.put(text, vec)
 
     def warm(self):
@@ -134,29 +167,36 @@ class LazyTextEncoder:
             loading = self._encoder is None
             if loading:
                 self._encoder = self._load()
-            self._last = self._clock()
+            self._used()
             return loading
+
+    def _used(self):
+        """Restarts the idle clock and arms the release for idle_s from now; called under _lock."""
+        self._last = self._clock()
+        if self.idle_s > 0:
+            self._arm(self.idle_s)
+
+    def _arm(self, delay):
+        if self._timer is not None:
+            self._timer.cancel()
+        self._timer = threading.Timer(delay, self.release_if_idle)
+        self._timer.daemon = True
+        self._timer.start()
 
     def release_if_idle(self):
         with self._lock:
-            if self._encoder is None or self.idle_s <= 0 or self._clock() - self._last < self.idle_s:
+            if self._encoder is None or self.idle_s <= 0:
                 return False
+            left = self.idle_s - (self._clock() - self._last)
+            if left > 0:
+                self._arm(left)
+                return False
+            if self._timer is not None:
+                self._timer.cancel()
+                self._timer = None
             self._encoder.close()
             self._encoder = None
             return True
-
-    def start_reaper(self, interval=None):
-        """Checks for an idle encoder in a daemon thread; nothing to do when idle_s is 0."""
-        if self.idle_s <= 0:
-            return
-        interval = interval or min(5.0, self.idle_s / 4)
-
-        def run():
-            while True:
-                time.sleep(interval)
-                self.release_if_idle()
-
-        threading.Thread(target=run, name='text-encoder-reaper', daemon=True).start()
 
 
 class MLXQwen3Encoder:
@@ -187,16 +227,10 @@ class MLXQwen3Encoder:
     def translate(self, text):
         """English for a Chinese motion description: a greedy, non-thinking turn of the loaded Qwen3."""
         from mlx_lm import generate
-        messages = [{'role': 'system', 'content': TRANSLATE_SYSTEM}]
-        for chinese, english in TRANSLATE_SHOTS:
-            messages += [{'role': 'user', 'content': chinese}, {'role': 'assistant', 'content': english}]
-        messages.append({'role': 'user', 'content': text})
-        prompt = self.tokenizer.apply_chat_template(messages, add_generation_prompt=True, tokenize=False, enable_thinking=False)
+        prompt = self.tokenizer.apply_chat_template(translate_messages(text), add_generation_prompt=True, tokenize=False,
+                                                    enable_thinking=False)
         t0 = time.perf_counter()
-        lines = generate(self.lm, self.tokenizer, prompt=prompt, max_tokens=60, verbose=False).strip().splitlines()
-        english = lines[0].strip() if lines else text
-        print(f'translated in {(time.perf_counter() - t0) * 1000:.0f} ms: {text} -> {english}', file=sys.stderr, flush=True)
-        return english
+        return translation(text, generate(self.lm, self.tokenizer, prompt=prompt, max_tokens=60, verbose=False), t0)
 
     def close(self):
         """Drops the weights and returns MLX's buffer cache to the system."""
