@@ -1,9 +1,8 @@
 // Unified Codex data layer: single source of truth reading directly from docs/manual, docs/guides, docs/troubleshooting.md,
 // and protocol/plugins/plugins.generated.mts. Powers both the standalone GitHub Pages site and the App's embedded Game Notice Modal.
 import manualIndex from '../../../../docs/manual/index.json' with { type: 'json' };
-import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import type { NavTarget } from '../../shell/nav';
-import type { PluginId } from '../../shell/plugins';
 import type {
   CodexEntry,
   CodexGoal,

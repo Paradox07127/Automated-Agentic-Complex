@@ -1,5 +1,5 @@
 import type { NavTarget } from '../../shell/nav';
-import type { PluginId } from '../../shell/plugins';
+import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 
 export type CodexTab = 'start' | 'showcase' | 'manual' | 'guides' | 'notice';
 

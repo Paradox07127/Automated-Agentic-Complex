@@ -147,7 +147,7 @@ import { githubManager, packedChannel, type UpdateChannel, Updater } from './upd
 import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
-import { c3Cursor, currentCharacterOf, handleNudge, postAnnotation, notifySettings, pagesRoot, savedDevModeReader,
+import { c3Cursor, currentCharacterOf, handleNudge, handleSettingsChanged, postAnnotation, notifySettings, pagesRoot, savedDevModeReader,
   webMissing } from './wiring.ts';
 import { uiLanguage, type UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
@@ -789,6 +789,11 @@ store?.subscribe((e) => turnMarks?.feed(e));
 store?.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height },
   (line) => appendLog(config!.supportDir, 'companion', line)));
 store?.subscribe(annotations.receive);
+store?.subscribe((e) => handleSettingsChanged(e, (keys) => {
+  settingsChanges.changed(keys);
+  if (keys.includes('reply_language') || keys.includes('ui_language')) pushToTalk?.refreshLocale();
+  if (keys.includes('plugins.dance') && !danceOn({ config: { path: configPath } })) mmdSync?.sync.cancel();
+}));
 const sharedBlacklist = config && (!process.argv.includes('--no-attention') || process.argv.includes('--control'))
   ? new BlacklistFile(join(config.agentdStateDir, 'blacklist.json')).watch()
   : null;

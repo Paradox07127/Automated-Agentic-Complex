@@ -29,12 +29,12 @@ function overflow(page: Page): Promise<string[]> {
   });
 }
 
-test('an entry’s 带我去 to a feature’s row picks the feature on the canvas and lands on that row in its details', async ({ page }) => {
-  await open(page, 'chat');
+test('an entry’s 直达该设置 to a feature’s row picks the feature on the canvas and lands on that row in its details', async ({ page }) => {
+  await open(page, 'home');
   await help(page);
-  await panel(page).getByRole('tab', { name: '手册' }).click();
+  await panel(page).getByRole('tab', { name: /使用手册/ }).click();
   await panel(page).locator('[data-entry="no-voice"]').click();
-  await panel(page).getByRole('button', { name: '带我去' }).click();
+  await panel(page).getByRole('button', { name: '直达该设置' }).click();
   await expect(page.locator('main[data-route-id="features"]')).toBeVisible();
   await expect(page.locator('[data-node="voice"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-nav-hl]')).toHaveAttribute('data-nav-target', 'set-tts');
@@ -43,19 +43,20 @@ test('an entry’s 带我去 to a feature’s row picks the feature on the canva
 
 test('every help tab and the longest entry fit in a narrow window', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
-  await open(page, 'chat');
+  await open(page, 'home');
+  await expect(page.getByRole('button', { name: '帮助', exact: true })).toBeVisible();
   await help(page);
   expect(await overflow(page)).toEqual([]);
-  await panel(page).getByRole('tab', { name: '手册' }).click();
+  await panel(page).getByRole('tab', { name: /功能图鉴/ }).click();
+  expect(await overflow(page)).toEqual([]);
+  await panel(page).getByRole('tab', { name: /使用手册/ }).click();
   expect(await overflow(page)).toEqual([]);
   await panel(page).locator('[data-entry="voice"]').click();
   await expect(panel(page).getByRole('heading', { name: '语音：听她说、对她说' })).toBeVisible();
   expect(await overflow(page)).toEqual([]);
-  await panel(page).getByRole('tab', { name: '排障' }).click();
-  await expect(panel(page).locator('[data-stub="FixCard"]').first()).toBeVisible();
+  await panel(page).getByRole('tab', { name: /部署与微调/ }).click();
   expect(await overflow(page)).toEqual([]);
-  await open(page, 'home');
-  await expect(page.getByRole('button', { name: '帮助', exact: true })).toBeVisible();
-  await help(page);
+  await panel(page).getByRole('tab', { name: /公告与排障/ }).click();
+  await expect(panel(page).locator('[data-stub="FixCard"]').first()).toBeVisible();
   expect(await overflow(page)).toEqual([]);
 });

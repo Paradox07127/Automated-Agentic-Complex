@@ -3,7 +3,6 @@ safe UI action cards, and confirmation-gated configuration proposals."""
 import json
 from pathlib import Path
 import re
-import sys
 
 from brain.codex_sync import get_codex_sync
 from brain.egress import EgressPolicy
@@ -14,6 +13,7 @@ from character_agent.services.workspace import WorkspaceError, _validate_argumen
 from daemon.error_record import FILE as ERROR_FILE
 from fsutil import atomic_write_json
 from infra import plugins
+from infra.platform import OS_NAME
 from infra.plugins_generated import PLUGINS
 from models import capabilities, plugin_state
 from personal.history import terms
@@ -237,7 +237,7 @@ def read_capabilities(server):
         "plugins": plugin_rows,
         "runtime": runtime,
         "voice": voice,
-        "os": sys.platform,
+        "os": OS_NAME,
     }
 
 
@@ -410,7 +410,7 @@ def _read_recent_errors(server, limit=MAX_ERROR_RECORDS):
 def read_diagnostics(server, egress, scope="summary"):
     """Read redacted diagnostics across runtime, errors, permissions and services."""
     caps = read_capabilities(server)
-    result = {"scope": scope, "os": sys.platform}
+    result = {"scope": scope, "os": OS_NAME}
 
     if scope in ("summary", "all"):
         result["runtime"] = {
@@ -655,6 +655,11 @@ def apply_config_changes(controller, changes):
 
     if (plugin_updates or file_scalars) and getattr(server, "privacy_config", None):
         _write_config_json(server.privacy_config, plugin_updates, file_scalars)
+
+    changed_keys = list(changes.keys())
+    feed = getattr(server, "feed", None)
+    if feed is not None and changed_keys:
+        feed.publish("settings_changed", {"keys": changed_keys, "restart_needed": restart_needed})
 
     return {
         "applied": True,

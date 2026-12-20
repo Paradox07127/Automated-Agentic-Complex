@@ -80,6 +80,14 @@ describe('功能 canvas from GET /plugins', () => {
       await act(async () => void fireEvent.click(within(pop).getByRole('button', { name: '安装并开启' })));
       await waitFor(() => expect(node('bob.polite-rewrite')).not.toBeNull());
     });
+
+    it('shows 外部内核接入, custom user plug-ins and 导入插件… in list view too', async () => {
+      await mount('&view=list');
+      await waitFor(() => expect(document.querySelector(`[data-plugin="${USER_PLUGIN.id}"]`)?.textContent).toContain('截图翻译'));
+      const bridge = document.querySelector<HTMLElement>('[data-row="plugins.harness_bridge"]')!;
+      expect(within(bridge).getByRole('button', { name: '前往 AI 引擎选择' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: '导入插件…' })).toBeTruthy();
+    });
   });
 
   it('draws a user plug-in\'s own icon on its node and in its details, the magnifier for one without', async () => {

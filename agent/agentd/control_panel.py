@@ -60,8 +60,9 @@ def route(h, method, path):
                     raise ValueError('invalid_cursor') from None
                 page = store.turns(conversation[1], before, limit)
                 agent = getattr(server, 'character_agent', None)
-                if agent is not None and page['turns']:
-                    actions_by_turn = agent.store.guide_actions_for_runs(t.get('turn_id') for t in page['turns'])
+                agent_store = getattr(agent, 'store', None)
+                if agent_store is not None and page['turns']:
+                    actions_by_turn = agent_store.guide_actions_for_runs(t.get('turn_id') for t in page['turns'])
                     for turn in page['turns']:
                         if actions := actions_by_turn.get(turn.get('turn_id')):
                             turn['guide_actions'] = actions

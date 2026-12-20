@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { agentdForwarding, TRACE_FORWARD } from '../src/main/agentd/forward.ts';
-import { currentCharacterOf, pagesRoot, savedDevModeReader, webMissing } from '../src/main/wiring.ts';
+import { currentCharacterOf, handleSettingsChanged, pagesRoot, savedDevModeReader, webMissing } from '../src/main/wiring.ts';
 
 const flush = () => new Promise((r) => setImmediate(r));
 
@@ -106,4 +106,14 @@ test('a packaged app never takes the repo\'s web/dist, and its error page never 
   assert.equal(bare.title, '界面组件缺失');
   for (const page of [failed, bare]) assert.doesNotMatch(page.text, /npm|web\/dist/);
   assert.match(webMissing({ bootstrapError: null, packaged: false, webDist: '/r/web/dist' }).text, /\/r\/web\/dist.*npm --prefix web run build/);
+});
+
+test('handleSettingsChanged forwards valid settings_changed keys from /feed and ignores malformed or unrelated events', () => {
+  const seen: string[][] = [];
+  const cb = (keys: string[]) => seen.push(keys);
+  handleSettingsChanged({ event: 'line', id: '1', data: '{"keys":["mute"]}' }, cb);
+  handleSettingsChanged({ event: 'settings_changed', id: '2', data: 'not-json' }, cb);
+  handleSettingsChanged({ event: 'settings_changed', id: '3', data: '{"keys":[]}' }, cb);
+  handleSettingsChanged({ event: 'settings_changed', id: '4', data: '{"keys":["plugins.screen_reading", 123, "", "mute"]}' }, cb);
+  assert.deepEqual(seen, [['plugins.screen_reading', 'mute']]);
 });

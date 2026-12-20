@@ -111,6 +111,7 @@ import sys
 import time
 
 USER_MACHINE = "the user's computer" if sys.platform == "win32" else "the user's Mac"
+OS_NAME = "windows" if sys.platform == "win32" else ("macos" if sys.platform == "darwin" else sys.platform)
 SHORTCUT_MODIFIER = "ctrl" if sys.platform == "win32" else "cmd"
 FBX_TOOL = "fbx-motion.exe" if sys.platform == "win32" else "fbx-motion"
 MUSIC_TOOL = "music-decode.exe" if sys.platform == "win32" else None

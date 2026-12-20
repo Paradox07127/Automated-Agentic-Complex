@@ -447,7 +447,9 @@ export const PLUGINS = [
     "permissions": [
       "screenRecording"
     ],
-    "asks_permissions": [],
+    "asks_permissions": [
+      "accessibility"
+    ],
     "required_services": [],
     "requires": [],
     "cost": "model",

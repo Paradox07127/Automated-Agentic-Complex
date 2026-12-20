@@ -1,5 +1,5 @@
-import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
-import type { PluginId, PluginState } from '../../shell/plugins';
+import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
+import type { PluginState } from '../../shell/plugins';
 import { SHOWCASE_ITEMS } from './data';
 import styles from './CodexShell.module.css';
 

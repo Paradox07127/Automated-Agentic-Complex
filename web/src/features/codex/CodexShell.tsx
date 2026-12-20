@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import ids from '../../../../protocol/ids.json' with { type: 'json' };
 import type { NavTarget } from '../../shell/nav';
-import type { PluginId, PluginState } from '../../shell/plugins';
+import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
+import type { PluginState } from '../../shell/plugins';
 import {
   CODEX_GROUPS,
   codexGroupEntries,

@@ -63,7 +63,7 @@ const HINT_GAP = 34;
 const HINT_END_GAP = 12;
 
 /** The canvas's nodes: the built-ins GET /plugins lists (plugins.json's while agentd has not answered), then the user's own. */
-function useFeatureEntries(): FeatureEntry[] {
+export function useFeatureEntries(): FeatureEntry[] {
   const shown = useRowShown();
   const q = usePluginsState();
   return useMemo(() => {

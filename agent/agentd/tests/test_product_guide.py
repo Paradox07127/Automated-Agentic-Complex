@@ -477,10 +477,21 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
                 yield from chat(session, prompt, options)
 
             self.script = allow_script
-            t2 = threading.Thread(target=answer_card, args=("allow",), daemon=True)
-            t2.start()
-            self.line("帮我打开每日简报并静音")
-            t2.join(timeout=5)
+            published = []
+            orig_publish = self.server.feed.publish
+
+            def capture_publish(event, data, *args, **kwargs):
+                published.append((event, data))
+                return orig_publish(event, data, *args, **kwargs)
+
+            self.server.feed.publish = capture_publish
+            try:
+                t2 = threading.Thread(target=answer_card, args=("allow",), daemon=True)
+                t2.start()
+                self.line("帮我打开每日简报并静音")
+                t2.join(timeout=5)
+            finally:
+                self.server.feed.publish = orig_publish
 
             applied = results["allowed"]
             self.assertTrue(applied["applied"])
@@ -494,6 +505,13 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
             self.assertTrue(saved_cfg["plugins"]["screen_awareness"])
             self.assertEqual(saved_cfg["voice_provider"], "openai_speech")
             self.assertTrue(saved_cfg["mute"])
+            settings_events = [data for ev, data in published if ev == "settings_changed"]
+            self.assertEqual(len(settings_events), 1)
+            self.assertTrue(settings_events[0]["restart_needed"])
+            self.assertCountEqual(
+                settings_events[0]["keys"],
+                ["plugins.daily_brief", "plugins.screen_awareness", "voice_provider", "companion_mode", "mute"],
+            )
         finally:
             plugins.switches.update(saved[0])
             plugins.resolved.update(saved[1])

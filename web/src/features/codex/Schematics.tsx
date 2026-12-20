@@ -1,6 +1,6 @@
 // Pure geometric Endfield-inspired industrial SVG blueprints for capabilities, guides, and core concept diagrams.
 // Zero copyrighted game textures: crisp structural vectors, coordinate ticks, contour arcs, and #FFF100 highlights.
-import type { PluginId } from '../../shell/plugins';
+import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import styles from './Schematics.module.css';
 
 interface SchematicProps {

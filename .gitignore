@@ -42,7 +42,6 @@ pnpm-debug.log*
 .eslintcache
 .vite/
 coverage/
-web/dist-docs/
 
 # Build caches and outputs
 .cache/
