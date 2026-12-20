@@ -96,6 +96,8 @@ class HeldReportTest(integration.IntegrationFixture):
 
     def test_a_held_back_report_is_tried_again_after_the_ritual_interval_not_every_tick(self):
         self.handed_off()
+        # The job's end event can still be on its way to _job_event, which produces the delivery too.
+        self.assertTrue(support.wait_for(lambda: not self.controller.jobs.store.pending_events()))
         self.server.quiet_until = 10 ** 12  # do not disturb holds the report back
         produced = []
         real = self.controller.deliveries.produce
