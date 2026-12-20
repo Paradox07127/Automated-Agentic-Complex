@@ -5,7 +5,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--ef-sp-14);
-  max-width: min(600px, calc(100vw - 600px));
+  max-width: min(780px, calc(100vw - 600px));
   height: 56px;
   padding: 0 var(--ef-sp-6);
   overflow: auto hidden;
