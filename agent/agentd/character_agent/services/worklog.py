@@ -179,6 +179,7 @@ class WorkLogService:
         self.tasks_at, self.tasks_asked = 0.0, set()
         self.refreshed = (None, 0)  # (local date, partial summaries made of it)
         self.days_tried = {}  # (period, date, partial) -> (failed calls, when the last was asked)
+        self.capped = {}  # purpose -> the time before which a purpose the usage cap refused is not asked again
         self.landed = landed
 
     def start(self):
@@ -308,7 +309,11 @@ class WorkLogService:
 
     def _call(self, purpose, system, material, schema):
         """One semantic run with material: (outcome, model, the reply object, the reply language). outcome is
-        "usage_cap" or "unavailable" when no answer came to judge, else "failed" or "completed"."""
+        "usage_cap" or "unavailable" when no answer came to judge, else "failed" or "completed". A purpose the usage
+        cap refused is not asked again before the next local hour, or local midnight over the daily budget."""
+        now = self.clock()
+        if self.capped.get(purpose, 0.0) > now:
+            return "usage_cap", None, None, None
         knowledge = self.controller.knowledge()
         material = knowledge.sanitize(material, part="worklog_source")
         reply = self.controller.semantic.reply()
@@ -318,6 +323,15 @@ class WorkLogService:
             result = self.controller.semantic.run(purpose, instructions, {"material": material})
         except ValueError as error:
             code = str(error)
+            if code == "usage_cap":
+                meter = self.server.usage
+                # Over the daily budget nothing is admitted before local midnight.
+                step = datetime.timedelta(days=1) if meter is not None and meter.capped(purpose) \
+                    else datetime.timedelta(hours=1)
+                start = datetime.datetime.fromtimestamp(now).replace(minute=0, second=0, microsecond=0)
+                if step.days:
+                    start = start.replace(hour=0)
+                self.capped[purpose] = (start + step).timestamp()
             return "usage_cap" if code == "usage_cap" else "unavailable" if code in UNAVAILABLE else "failed", None, None, reply
         return "completed", result["model"], result["value"], reply
 

@@ -37,7 +37,8 @@ class FakeSemantic:
 class RepeatFinderTest(unittest.TestCase):
     def setUp(self):
         self.client = FakeSemantic()
-        self.summaries = [dict(id=ident, day=f'2026-11-0{day}', title='日报', body={'outcome': '整理好了'})
+        self.summaries = [dict(id=ident, day=f'2026-11-0{day}', title='日报',
+                               body={'goal': '整理供应商日报', 'task_hint': '整理日报', 'outcome': '整理好了'})
                           for ident, day in (('a', 1), ('b', 2), ('c', 3))]
 
     def test_three_days_accepted_in_one_repeat_semantic_run(self):
@@ -48,6 +49,8 @@ class RepeatFinderTest(unittest.TestCase):
         for row in self.summaries:
             self.assertIn(row['id'], content)
             self.assertIn(row['day'], content)
+        self.assertIn('整理供应商日报', content)
+        self.assertNotIn('整理好了', content)  # the goal and task, not the whole summary
 
     def test_two_days_or_duplicate_evidence_are_rejected(self):
         self.summaries[2]['day'] = self.summaries[1]['day']

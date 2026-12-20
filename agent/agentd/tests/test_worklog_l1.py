@@ -163,12 +163,21 @@ class WorkLogL1Test(unittest.TestCase):
     def test_the_usage_cap_and_a_busy_kernel_leave_the_segment_waiting(self):
         self.session()
         self.now = T0 + 30 * MIN
-        for code in ("usage_cap", "semantic_busy"):
+        for code in ("semantic_busy", "usage_cap"):
             with self.subTest(code=code):
                 self.service.client = Client([ValueError(code)])
                 self.service.tick(self.now)
                 self.assertEqual(len(self.service.client.calls), 1)
                 self.assertEqual([(r["state"], r["attempts"]) for r in self.rows()], [("pending", 0)])
+        # Refused by the cap, the purpose is not asked again on the next ticks of that hour.
+        self.service.client = Client([summary()])
+        for self.now in (T0 + 31 * MIN, T0 + 59 * MIN):
+            self.service.tick(self.now)
+        self.assertEqual(self.service.client.calls, [])
+        self.now = T0 + 60 * MIN
+        self.service.tick(self.now)
+        self.assertEqual([c["purpose"] for c in self.service.client.calls], ["worklog_fast"])
+        self.assertEqual([r["state"] for r in self.rows()], ["completed"])
 
     def test_open_segments_wait_and_paused_memory_does_nothing(self):
         self.session()
