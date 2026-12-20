@@ -322,6 +322,16 @@ class IdleConnection(sqlite3.Connection):
             self._after_write()
             return result
 
+    # sqlite3 swaps these callbacks holding the GIL while it waits for the connection's mutex, which a statement that
+    # runs the old callback holds while it waits for the GIL: a swap waits for the statements under _idle_lock instead.
+    def set_authorizer(self, *args, **kwargs):
+        with self._idle_lock:
+            super().set_authorizer(*args, **kwargs)
+
+    def set_trace_callback(self, *args, **kwargs):
+        with self._idle_lock:
+            super().set_trace_callback(*args, **kwargs)
+
     def _after_write(self):
         if self.total_changes != self._changes:
             self._changes = self.total_changes
