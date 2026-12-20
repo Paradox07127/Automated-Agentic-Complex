@@ -24,13 +24,24 @@ MANIFEST = Manifest("v1", (ManifestFile("a.bin", "https://huggingface.co/a", "0"
 
 
 class FakeBase:
-    """A BaseModel double whose state the test sets; start() counts, records its source and begins a download at 0;
-    cancel() counts and ends it absent."""
+    """A BaseModel double whose state the test sets, which calls on_change; start() counts, records its source and
+    begins a download at 0; cancel() counts and ends it absent."""
     manifest = MANIFEST
+    on_change = None
 
     def __init__(self, name="absent"):
         self.now, self.starts, self.sources, self.cancels = State(name), 0, [], 0
         self.olds = []
+
+    @property
+    def now(self):
+        return self._now
+
+    @now.setter
+    def now(self, state):
+        self._now = state
+        if self.on_change is not None:
+            self.on_change()
 
     def old(self):
         return self.olds
@@ -49,9 +60,7 @@ class FakeBase:
 
 
 def base_voice(base, relay=None):
-    voice = EngineVoice(relay or FakeRelay(), base=base)
-    voice.base_poll = 0.01
-    return voice
+    return EngineVoice(relay or FakeRelay(), base=base)
 
 
 class BaseGateTest(unittest.TestCase):

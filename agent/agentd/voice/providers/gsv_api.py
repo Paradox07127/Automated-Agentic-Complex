@@ -3,16 +3,14 @@ POST <url>/tts. Each clause sets the character's weights when they changed, then
 as it comes; no timing marks, so the renderer moves her mouth by loudness."""
 import http.client
 import json
-import struct
 import threading
-import time
 from urllib.parse import quote
 
 from infra.platform import interrupt_socket
 from voice.providers.base import AudioChunk, ClauseStream, EngineError
-from voice.providers.gsv_cpp import TUNING, WAV_HEADER
+from voice.providers.gsv_cpp import TUNING, read_wav_header
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE
-from voice.speech import CUT_POLL, auth_headers, connect, read_capped
+from voice.speech import auth_headers, connect, read_capped, with_ensurer
 
 STREAM_S = 120  # seconds without a byte from the service before its stream counts as lost; a weights switch loads models
 HEALTH_S = 3.0
@@ -67,9 +65,6 @@ class GsvApiEngine:
         answers 404, so then GET /health. Any check forgets the weights: a restarted service, which a new connection
         per request does not reveal, runs its own."""
         self.weights.clear()
-        return self._health()
-
-    def _health(self):
         endpoint = self.endpoint
         conn = connect(endpoint.scheme, endpoint.host, endpoint.port, HEALTH_S)
         try:
@@ -173,27 +168,10 @@ class HttpStream(ClauseStream):
         return response
 
     def _ensured(self):
-        ensurer = self.endpoint.ensurer
-        for retried in (False, True):
-            try:
-                return self._exchange()
-            except OSError:
-                if retried or ensurer is None or self._closed:
-                    raise
-                self._attach(None)  # close() leaves an ensuring stream to the closed check after it
-                ensurer.request()
-                deadline = time.monotonic() + min(60.0, self.expires_at_ms / 1000 - time.time())
-                while True:
-                    step = min(CUT_POLL, max(0.0, deadline - time.monotonic()))
-                    waited = time.monotonic()
-                    ready = ensurer.wait_ready(step)
-                    if self._closed:
-                        return iter(())
-                    if ready:
-                        break
-                    # wait_ready answers False before its timeout only once the ensure ended without ready.
-                    if time.monotonic() >= deadline or time.monotonic() - waited < step / 2:
-                        raise
+        # close() leaves an ensuring stream to the closed check after it.
+        chunks = with_ensurer(self.endpoint.ensurer, self.expires_at_ms, lambda: self._closed, self._exchange,
+                              lambda: self._attach(None))
+        return iter(()) if chunks is None else chunks
 
     def _exchange(self):
         raise NotImplementedError
@@ -237,15 +215,8 @@ class _Stream(HttpStream):
         if response.status != 200:
             engine.weights.clear()  # the service may have restarted with its own
             raise EngineError(f"http_{response.status}")
-        header = b""
-        while len(header) < WAV_HEADER:
-            data = response.read1(WAV_HEADER - len(header))
-            if not data:
-                raise EngineError(BAD_STREAM)
-            header += data
         # A streamed header's lengths are placeholders (api_v2 writes them for no frames), so only its format counts.
-        _, pcm, channels, rate, _, _, bits = struct.unpack("<IHHIIHH", header[16:36])
-        if header[:4] != b"RIFF" or header[8:16] != b"WAVEfmt " or header[36:40] != b"data" \
-                or (pcm, channels, bits) != (1, 1, 16) or rate not in RATES:
+        _, pcm, channels, rate, _, _, bits = read_wav_header(response)
+        if (pcm, channels, bits) != (1, 1, 16) or rate not in RATES:
             raise EngineError(BAD_STREAM)
         return pcm_chunks(response, rate)

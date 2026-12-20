@@ -37,12 +37,12 @@ _LEAD_PART = re.compile(r"[ \t]*(?:#{1,6}|[-*]|\d+\.?)?")
 _PLAIN = re.compile(r"[^`*_\[(h\n]+")
 
 
-def _sounded(text):
-    return sum(c not in PUNCT and c not in QUOTES and c != "—" and not c.isspace() for c in text)
+def _sounded(char):
+    return char not in PUNCT and char not in QUOTES and char != "—" and not char.isspace()
 
 
-def _has_cjk(text):
-    return any("\u3040" <= c <= "\u9fff" and c.isalpha() for c in text)  # kana or Han, not a CJK symbol
+def _cjk(char):
+    return "\u3040" <= char <= "\u9fff" and char.isalpha()  # kana or Han, not a CJK symbol
 
 
 def _blank(char):
@@ -75,6 +75,10 @@ class ClauseSplitter:
         self._code = False  # inside `inline code`
         self._text = ""  # spoken, not given out yet
         self._ends = []  # for each character of _text, the offset in the fed text just past it
+        # For each character of _text, (sounded characters, kana and Han) of the spoken text up to and with it, and
+        # those counts before _text.
+        self._counts = []
+        self._counted = self._cut_at = (0, 0)
         self._emitted = 0  # clauses already given out; clause 0 may fast-cut on a natural pause
 
     def feed(self, text, emotions=()):
@@ -92,9 +96,9 @@ class ClauseSplitter:
         """What is left once the reply is over, however short."""
         self._clean(final=True)
         out = self._cut()
-        if not _sounded(self._text):  # spaces and closers only: they belong to the clause before, given out already
+        if not self._count(len(self._text))[0]:  # spaces and closers only: they belong to the clause before
             return out
-        return out + self._take(len(self._text))
+        return out + [self._take(len(self._text))]
 
     def _clean(self, final):
         """Moves the fed text into _text without the Markdown that is not spoken, holding back what more text
@@ -204,19 +208,30 @@ class ClauseSplitter:
         """_raw[start:stop] is spoken."""
         self._text += self._raw[start:stop]
         self._ends += range(self._fed + start + 1, self._fed + stop + 1)
+        sounded, cjk = self._counted
+        for char in self._raw[start:stop]:
+            sounded, cjk = sounded + _sounded(char), cjk + _cjk(char)
+            self._counts.append((sounded, cjk))
+        self._counted = sounded, cjk
 
     def _sound(self, start, stop):
         """_raw[start:stop] is an inline sound."""
         if self._sounds:
             self._emit(start, stop)
 
-    def _min_for(self, candidate):
-        if _has_cjk(candidate):
-            return min(self.shortest, MIN_CLAUSE["zh"])
-        return self.shortest
+    def _count(self, end):
+        """(sounded characters, kana and Han) of _text[:end]."""
+        if not end:
+            return 0, 0
+        (sounded, cjk), (cut_sounded, cut_cjk) = self._counts[end - 1], self._cut_at
+        return sounded - cut_sounded, cjk - cut_cjk
 
-    def _first_pause_min(self, candidate):
-        return FIRST_CLAUSE_CJK if _has_cjk(candidate) else FIRST_CLAUSE_NON_CJK
+    def _long_enough(self, end, first=False):
+        """Whether _text[:end] is long enough for a clause; first: for clause 0's fast cut at a pause."""
+        sounded, cjk = self._count(end)
+        if first:
+            return sounded >= (FIRST_CLAUSE_CJK if cjk else FIRST_CLAUSE_NON_CJK)
+        return sounded >= (min(self.shortest, MIN_CLAUSE["zh"]) if cjk else self.shortest)
 
     def _cut(self):
         out = []
@@ -224,13 +239,12 @@ class ClauseSplitter:
             end = self._breeze_end() if self._breeze else self._end(_BOUNDARY)
             if end is None:
                 break
-            out += self._take(end)
+            out.append(self._take(end))
         return out
 
     def _end(self, boundary):
         """The end of the first clause in _text that boundary ends and that is long enough; None: none yet."""
-        return next((m.end() for m in boundary.finditer(self._text)
-                     if _sounded(self._text[:m.end()]) >= self._min_for(self._text[:m.end()])), None)
+        return next((m.end() for m in boundary.finditer(self._text) if self._long_enough(m.end())), None)
 
     def _breeze_end(self):
         ends = [end for end in (self._end(_SENTENCE),) if end is not None]
@@ -238,32 +252,25 @@ class ClauseSplitter:
         while self._changes and self._changes[0] <= self._fed:
             at = bisect_right(self._ends, self._changes[0])
             at = next((m.start() for m in SOUND.finditer(self._text) if m.start() < at < m.end()), at)
-            if _sounded(self._text[:at]):
+            if self._count(at)[0]:
                 ends.append(at)
                 break
             self._changes.pop(0)
         if self._emitted == 0:
-            first_pause = next(
-                (m.end() for m in _FIRST_PAUSE_END.finditer(self._text)
-                 if _sounded(self._text[:m.end()]) >= self._first_pause_min(self._text[:m.end()])),
-                None,
-            )
+            first_pause = next((m.end() for m in _FIRST_PAUSE_END.finditer(self._text)
+                                if self._long_enough(m.end(), first=True)), None)
             if first_pause is not None:
                 ends.append(first_pause)
         if len(self._text) > LONGEST:
-            pauses = [m.end() for m in _PAUSE_END.finditer(self._text)
-                      if _sounded(self._text[:m.end()]) >= self._min_for(self._text[:m.end()])]
+            pauses = [m.end() for m in _PAUSE_END.finditer(self._text) if self._long_enough(m.end())]
             early = [end for end in pauses if end <= LONGEST]
             ends += early[-1:] or pauses[:1]
         return min(ends, default=None)
 
-    def _clause(self, end):
+    def _take(self, end):
         clause = Clause(self._text[:end])
         clause.end = self._ends[end - 1]
-        return clause
-
-    def _take(self, end):
-        clause = self._clause(end)
-        self._text, self._ends = self._text[end:], self._ends[end:]
+        self._cut_at = self._counts[end - 1]
+        self._text, self._ends, self._counts = self._text[end:], self._ends[end:], self._counts[end:]
         self._emitted += 1
-        return [clause]
+        return clause

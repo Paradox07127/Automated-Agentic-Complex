@@ -15,7 +15,7 @@ from unittest import mock
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 
-from voice.providers import gsv_cpp_proc  # noqa: E402
+from voice.providers import local_proc  # noqa: E402
 from voice.providers.gsv_cpp_proc import (FAILED, READY, STOPPED, GsvCppProcesses)
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -175,13 +175,13 @@ class GsvCppProcessesTest(unittest.TestCase):
         procs.start()
         self.wait_state(procs, READY)
         stopping, go = threading.Event(), threading.Event()
-        terminate = gsv_cpp_proc._terminate
+        terminate = local_proc._terminate
 
         def slow_terminate(proc, wait_s):
             stopping.set()
             go.wait(10)
             terminate(proc, wait_s)
-        with mock.patch.object(gsv_cpp_proc, "_terminate", slow_terminate):
+        with mock.patch.object(local_proc, "_terminate", slow_terminate):
             stopper = threading.Thread(target=procs.stop)
             stopper.start()
             self.assertTrue(stopping.wait(10))

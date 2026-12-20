@@ -175,7 +175,7 @@ class Case(unittest.TestCase):
 
     def engine(self, server, reference=None):
         engine = BreezeCppEngine(Ready(server.url), self.tuning, reference or self.resolver)
-        self.addCleanup(engine.close)
+        self.addCleanup(engine._drop)
         return engine
 
     def request(self, text="你好。", emotion=None, text_language=None, character="c"):
@@ -319,7 +319,7 @@ class KeepAliveUnitTest(Case):
             self.assertEqual(self.speak(engine)[0], b"\x05\x06")
         self.assertEqual(len(conns), 2, "reconnected once after RemoteDisconnected")
         self.assertEqual(conns[0].closed, 1)
-        engine.close()
+        engine._drop()
         self.assertEqual(conns[1].closed, 1)
 
 

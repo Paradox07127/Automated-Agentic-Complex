@@ -42,6 +42,17 @@ BREEZE_INSTRUCTIONS = json.loads(Path(__file__).with_name("breeze_instructions.j
 READ_S = 10
 
 
+def _in_ranges(tuning, table):
+    """Whether each of tuning's fields in table {name: (integer, low, high)} is null or a number of its type in range."""
+    for name, (integer, low, high) in table.items():
+        value = tuning[name]
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, int if integer else (int, float)) or not low <= value <= high:
+            return False
+    return True
+
+
 def valid(tuning):
     """True for a Tuning object: every key, no other, each value null or of its type and range."""
     if not isinstance(tuning, dict) or set(tuning) != set(EMPTY):
@@ -51,12 +62,8 @@ def valid(tuning):
     if tuning["postprocess"] not in (None, "fix", "none") \
             or not (tuning["reference_id"] is None or isinstance(tuning["reference_id"], str)):
         return False
-    for name, (integer, low, high) in INFERENCE.items():
-        value = tuning[name]
-        if value is None:
-            continue
-        if isinstance(value, bool) or not isinstance(value, int if integer else (int, float)) or not low <= value <= high:
-            return False
+    if not _in_ranges(tuning, INFERENCE):
+        return False
     loudness = tuning["loudness_db"]
     if loudness is not None and (isinstance(loudness, bool) or not isinstance(loudness, (int, float))
                                  or not -LOUDNESS_DB <= loudness <= LOUDNESS_DB or loudness * 2 != round(loudness * 2)):
@@ -71,12 +78,8 @@ def valid_breeze(tuning):
         return False
     if not (tuning["reference_id"] is None or isinstance(tuning["reference_id"], str)):
         return False
-    for name, (integer, low, high) in BREEZE_INFERENCE.items():
-        value = tuning[name]
-        if value is None:
-            continue
-        if isinstance(value, bool) or not isinstance(value, int if integer else (int, float)) or not low <= value <= high:
-            return False
+    if not _in_ranges(tuning, BREEZE_INFERENCE):
+        return False
     strength = tuning["emotion_strength"]
     if strength is not None and not math.isclose(strength * 10, round(strength * 10)):
         return False

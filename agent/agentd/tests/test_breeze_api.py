@@ -125,7 +125,7 @@ class Case(unittest.TestCase):
         relay = SpeechRelay(url, 1, "voice", "zh", token=token, ensurer=ensurer,
                             engine=lambda relay: BreezeApiEngine(relay, self.tuning,
                                                                  lambda character, package, language: (self.clip, "参考。")))
-        self.addCleanup(relay.engine.close)
+        self.addCleanup(relay.engine._drop)
         return relay.engine
 
     def speak(self, engine):

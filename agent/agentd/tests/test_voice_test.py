@@ -137,6 +137,25 @@ class VoiceCheckTest(unittest.TestCase):
         result = self.check(self.tts(blocked=True).url, "token", "voice_a", "zh", timeout=.05)
         self.assertEqual(result, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": "timeout"})
 
+    def test_an_engine_stream_passes_only_by_the_same_rule(self):
+        from voice.providers.base import C2Line
+        from voice.voice_test import synthesized
+
+        class Engine:
+            kind, provider = "remote", "gsv_remote"
+
+            def __init__(self, lines):
+                self.lines = lines
+
+            def synthesize_clause(self, request):
+                stream = iter(C2Line(line) for line in self.lines)
+                return type("Stream", (), {"__iter__": lambda s: stream, "close": lambda s: None})()
+
+        for lines, ok in ((stream(), True), ([{"event": "complete", "total_samples": 0}], False),
+                          (stream()[:1] + stream()[2:], False)):
+            with self.subTest(lines=lines):
+                self.assertEqual(synthesized(Engine(lines), None)["ok"], ok)
+
 
 class LocalEngineRouteTest(Case):
     """POST /voice/test with the local gsv.cpp engine synthesizes its test line through that engine."""

@@ -1,10 +1,11 @@
 """One file downloaded over HTTP(S) into its <name>.partial: resumed with Range, retried with a growing wait, stopped at
 the next block by a stop Event with the partial kept, and reported block by block. The caller checks the free space
-before it starts and checks and renames the partial once it is whole."""
+before it starts and checks and renames the partial once it is whole. Also the Worker a download or copy runs on."""
 import http.client
 import os
 import re
 import stat
+import threading
 import urllib.error
 import urllib.request
 
@@ -52,6 +53,51 @@ def read(stream, count, stop):
     if stop.is_set():
         raise Cancelled
     return stream.read(count)
+
+
+def copy_blocks(source, out, total, stop, progress):
+    """Copies the open source to out a CHUNK at a time, at most total bytes (None: to its end); progress(done) after
+    each block. Cancelled once stop is set."""
+    done = 0
+    while (total is None or done < total) \
+            and (block := read(source, CHUNK if total is None else min(CHUNK, total - done), stop)):
+        out.write(block)
+        done += len(block)
+        progress(done)
+
+
+class Worker:
+    """Runs one download or copy at a time on a daemon thread; cancel() sets stop, which read() and fetch() check at
+    each block."""
+
+    def __init__(self, name):
+        self.name = name
+        self.stop = threading.Event()
+        self._thread = None
+
+    def running(self):
+        return self._thread is not None and self._thread.is_alive()
+
+    def start(self, work, end):
+        """Runs work() on a new thread, then end(its result, None): end(None, None) once it was cancelled,
+        end(None, "error:<exception type>") once it raised."""
+        self.stop.clear()
+        self._thread = threading.Thread(target=self._run, args=(work, end), name=self.name, daemon=True)
+        self._thread.start()
+
+    def cancel(self):
+        if self.running():
+            self.stop.set()
+
+    @staticmethod
+    def _run(work, end):
+        try:
+            result, error = work(), None
+        except Cancelled:
+            result, error = None, None
+        except Exception as e:
+            result, error = None, f"error:{type(e).__name__}"
+        end(result, error)
 
 
 def fetch(opener, url, partial, total, stop, on_bytes, *, backoff_s, chunk):

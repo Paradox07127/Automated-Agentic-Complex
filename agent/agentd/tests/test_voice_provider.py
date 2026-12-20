@@ -142,16 +142,28 @@ class MakeProviderTest(unittest.TestCase):
 
 
 class FakeBase:
-    """A BaseModel double whose state the test sets; start() counts and begins a download at 0."""
+    """A BaseModel double whose state the test sets, which calls on_change; start() counts and begins a download at
+    0."""
     manifest = Manifest("v1", (ManifestFile("a.bin", "https://huggingface.co/a", "0" * 64, 1000),))
+    on_change = None
 
     def __init__(self, name="absent"):
         self.now, self.starts = State(name), 0
 
+    @property
+    def now(self):
+        return self._now
+
+    @now.setter
+    def now(self, state):
+        self._now = state
+        if self.on_change is not None:
+            self.on_change()
+
     def state(self):
         return self.now
 
-    def start(self):
+    def start(self, source=None):
         self.starts += 1
         self.now = State("downloading", fraction=0.0)
 
@@ -162,9 +174,7 @@ class LocalEngineTest(unittest.TestCase):
     def voice(self, health, base=None, clock=None):
         engine = GsvCppEngine(base, object(), None, "v5turbo")
         engine.health = lambda: health
-        voice = EngineVoice(Namespace(engine=engine), clock=clock or Clock(), base=base, processes=object())
-        voice.base_poll = 0.01
-        return voice
+        return EngineVoice(Namespace(engine=engine), clock=clock or Clock(), base=base, processes=object())
 
     def test_a_hung_engine_probes_unreachable(self):
         voice = self.voice((False, "engine_unresponsive"))
@@ -178,7 +188,7 @@ class LocalEngineTest(unittest.TestCase):
         voice = self.voice((False, "base_not_ready"), base)
         voice.probe().join(5)
         self.assertEqual((voice.state().state, voice.state().reason), ("unreachable", "base_failed:disk_space"))
-        voice.reset("user")
+        voice.reset()
         voice.probe().join(5)
         self.assertEqual((voice.state().state, voice.state().reason), ("unreachable", "base_failed:disk_space"))
 
@@ -221,9 +231,7 @@ class MakeLocalProviderTest(unittest.TestCase):
         self.warm = self.enterContext(mock.patch.object(GsvCppEngine, "warm"))
         with mock.patch.object(voice_provider, "BaseModel", lambda root, manifest, hf_source: base), \
                 mock.patch.object(voice_provider, "GsvCppProcesses", Processes):
-            provider = make_provider(args, bindings, "aster", 7, None, muted=muted, local_idle=local_idle)
-        provider.base_poll = 0.01
-        return provider
+            return make_provider(args, bindings, "aster", 7, None, muted=muted, local_idle=local_idle)
 
     def test_no_start_while_the_base_downloads_and_one_once_it_is_ready(self):
         for name in ("absent", "failed"):
@@ -238,7 +246,6 @@ class MakeLocalProviderTest(unittest.TestCase):
                 self.assertEqual(voice.processes.starts, 0)
                 base.now = State("ready")
                 support.until(self, lambda: voice.processes.starts == 1)
-                voice._base_watch.join(5)
                 self.assertEqual(voice.processes.starts, 1)
                 support.until(self, lambda: self.warm.call_args_list == [mock.call("voice_a", "zh", "aster")])
 

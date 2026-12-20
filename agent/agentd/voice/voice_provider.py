@@ -40,7 +40,6 @@ HANDOFF_GIB = 8.5  # a graphics card of at most this much memory holds Breeze or
 HANDOFF_WAIT = 5.0
 _READY = ("ensure_ready", "speech_complete", "speech_cancelled", "probe_ready")
 BASE_MANIFEST = Path(__file__).with_name("gsv_base_manifest.json")
-BASE_POLL_S = 0.5  # seconds between reads of a running base model download
 
 
 @dataclass(frozen=True)
@@ -153,7 +152,7 @@ class VoiceProvider:
             event = "speech_cancelled" if attrs.get("cancelled") else "speech_complete"
             self._apply(lambda s, now: step(s, event, now))
 
-    def reset(self, why):
+    def reset(self):
         self._apply(lambda s, now: step(s, "reset", now))
 
     def set_muted(self, muted):
@@ -220,7 +219,6 @@ class BaseOnlyVoice(NoVoice):
 class EngineVoice(VoiceProvider):
     """A TTS engine behind a SpeechRelay, plus the ServiceEnsurer that starts it on demand when one is given; named
     after its engine's wire_provider."""
-    base_poll = BASE_POLL_S
 
     def __init__(self, speech, ensurer=None, clock=time.monotonic, base=None, processes=None, *,
                  muted=False, hidden=False, local_idle=LOCAL_IDLE):
@@ -233,8 +231,6 @@ class EngineVoice(VoiceProvider):
             self.idle = None
         super().__init__(clock)
         self.speech, self.ensurer, self.base, self.processes = speech, ensurer, base, processes
-        self._base_lock = threading.Lock()
-        self._base_watch = None
         self._warm_lock = threading.Lock()
         self._streams_end = threading.Condition(self._warm_lock)  # notified as the last stream ends and at close()
         self._proc_op_lock = threading.Lock()
@@ -252,8 +248,10 @@ class EngineVoice(VoiceProvider):
             speech.engine.on_activity = self._on_engine_activity
         if ensurer is not None:
             ensurer.on_change = self._on_ensure
-        if base is not None and self._base_name() in ("downloading", "verifying"):
-            self._follow_base()  # a provider this one replaced started the download
+        if base is not None:
+            base.on_change = self._on_base
+            if self._base_name() in ("downloading", "verifying"):
+                self._on_base()  # a provider this one replaced started the download
 
     def relay(self):
         return self.speech
@@ -365,7 +363,7 @@ class EngineVoice(VoiceProvider):
         with self._warm_lock:
             if (self.processes is None or self._closed or self._muted or self._hidden and not hidden_too
                     or self.base is not None and self.base.state().name != "ready"
-                    or getattr(self.speech, "character", None) is None):
+                    or self.speech.character is None):
                 return
             self._woken = self._hidden
             if self._unloaded:
@@ -419,7 +417,8 @@ class EngineVoice(VoiceProvider):
     def close(self):
         """Ends the provider for good: a line its relay speaks or has queued is cut, and its processes never start
         again."""
-        self._base_watch = None  # its watcher ends at its next read
+        if self.base is not None and self.base.on_change == self._on_base:
+            self.base.on_change = None
         if self.processes is not None:
             with self._warm_lock:
                 self._closed = True
@@ -429,10 +428,10 @@ class EngineVoice(VoiceProvider):
             with self._proc_op_lock:
                 self.processes.close()
 
-    def reset(self, why):
+    def reset(self):
         if self.ensurer is not None:
             self.ensurer.clear_negative()
-        super().reset(why)
+        super().reset()
         if self.base is not None:
             self._base_name()
 
@@ -479,12 +478,12 @@ class EngineVoice(VoiceProvider):
     def retry_base(self):
         """Starts the base model's download, the user's ask, when it is absent or failed."""
         if self.base.state().name in ("absent", "failed"):
-            self._fetch_base()
+            self.base.start()
 
     def import_base(self, folder):
         """Starts copying the base model's files from folder, the user's ask, when it is absent or failed."""
         if self.base.state().name in ("absent", "failed"):
-            self._fetch_base(folder)
+            self.base.start(source=folder)
 
     def _base_name(self):
         """The base model's state name; while it is absent the voice state asks for its download, once it failed it
@@ -498,45 +497,28 @@ class EngineVoice(VoiceProvider):
             self._apply(lambda s, now: step(s, "base_failed", now, reason=base.reason))
         return base.name
 
-    def _fetch_base(self, folder=None):
-        with self._base_lock:
-            running = self.base.state().name in ("downloading", "verifying")
-            if running and self._base_watch is not None and self._base_watch.is_alive():
-                return
-            if folder is None:
-                self.base.start()
-            else:
-                self.base.start(source=folder)
-            self._follow_base()
+    def _on_base(self):
+        """Folds the base model's download into the state, warming the engine once it is ready. The base is read under
+        the state's lock, so of changes reported from two threads at once the later one lands last."""
+        seen = []
 
-    def _follow_base(self):
-        self._base_watch = threading.Thread(target=self._watch_base, name="voice-base-watch", daemon=True)
-        self._base_watch.start()
-
-    def _watch_base(self):
-        """Folds the running download into the state until it ends, a retry's watcher replaces this one or close()."""
-        me = threading.current_thread()
-        while self._base_watch is me:
+        def fold(s, now):
             base = self.base.state()
+            seen.append(base.name)
             if base.name == "downloading":
-                fraction = round(base.fraction, 2)
-                self._fold(me, "base_downloading", fraction=fraction)
-            elif base.name == "verifying":
-                self._fold(me, "base_downloading")
-            elif base.name == "failed":
-                self._fold(me, "base_failed", reason=base.reason)
-            elif base.name == "ready":
-                self._fold(me, "base_ready")
-                self.warm()
-            elif base.name == "absent":  # a cancelled download
-                self._base_name()
-            if base.name not in ("downloading", "verifying"):
-                return
-            time.sleep(self.base_poll)
-
-    def _fold(self, watch, event, **fields):
-        # Checked under the state lock, so a replaced watcher's late failure cannot land after the retry's progress.
-        self._apply(lambda s, now: step(s, event, now, **fields) if self._base_watch is watch else s)
+                return step(s, "base_downloading", now, fraction=round(base.fraction, 2))
+            if base.name == "verifying":
+                return step(s, "base_downloading", now)
+            if base.name == "failed":
+                return step(s, "base_failed", now, reason=base.reason)
+            if base.name == "ready":
+                return step(s, "base_ready", now)
+            return s
+        self._apply(fold)
+        if seen == ["ready"]:
+            self.warm()
+        elif seen == ["absent"]:  # a cancelled download
+            self._base_name()
 
 
 def _probed(s, event, now, reason=None):

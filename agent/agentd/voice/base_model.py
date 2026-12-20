@@ -165,6 +165,7 @@ class BaseModel:
     environment); on_progress(done, total): bytes on disk and bytes of all files, called from the download thread.
     hf_source(): the voice_model_source setting, which picks the host of the files on Hugging Face; None keeps the
     manifest's urls."""
+    on_change = None  # callable(): state() may have changed, called as a download or copy starts, moves on and ends
 
     def __init__(self, root, manifest, opener=None, on_progress=None, free_space=None, hf_source=None):
         self.root = Path(root)
@@ -175,9 +176,8 @@ class BaseModel:
         self._free_space = free_space or (lambda path: shutil.disk_usage(path).free)
         self._total = sum(f.bytes for f in manifest.files)
         self._lock = threading.Lock()
-        self._thread = None
+        self._worker = transfer.Worker("voice-base-model")
         self._phase = None  # the running download's State, or the last run's failed State
-        self._stop = threading.Event()
         self._verified = self._read_marker()
 
     def state(self):
@@ -190,33 +190,31 @@ class BaseModel:
         """Downloads the missing files on a background thread, or with source (a folder) copies them from the files
         found under it without any request; does nothing while one runs."""
         with self._lock:
-            if self._thread is not None and self._thread.is_alive():
+            if self._worker.running():
                 return
             self._phase = State("downloading", fraction=0.0)
-            self._stop.clear()
-            self._thread = threading.Thread(target=self._run, args=(source,), name="voice-base-model", daemon=True)
-            self._thread.start()
+            self._worker.start(functools.partial(self._download_all, source), self._end)
+        self._changed()
 
     def cancel(self):
         """Stops the running download or copy at its next block; it then ends "absent" with its partial kept for the
         next start to resume. Does nothing while none runs."""
         with self._lock:
-            if self._thread is not None and self._thread.is_alive():
-                self._stop.set()
+            self._worker.cancel()
 
     def delete(self, release=None):
         """Removes root with every file in it, after which the model reads absent; release() runs once it reads absent
         and before the files go, for the processes that hold them to stop (Windows cannot delete an open file). False,
         removing nothing, while a download or copy runs; OSError, the model reading absent, when a file stays."""
         with self._lock:
-            if self._thread is not None and self._thread.is_alive():
+            if self._worker.running():
                 return False
             self._verified, self._phase = {}, None
             (self.root / MARKER).unlink(missing_ok=True)
         if release is not None:
             release()
         with self._lock:
-            if self._thread is not None and self._thread.is_alive():  # started during release(); it checks the files again
+            if self._worker.running():  # started during release(); it checks the files again
                 return False
             _remove_tree(self.root)
         return True
@@ -243,15 +241,8 @@ class BaseModel:
             raise ValueError(f"{version!r} is not an old version")
         _remove_tree(path)
 
-    def _run(self, source):
-        try:
-            phase = self._download_all(source)
-        except transfer.Cancelled:
-            phase = None
-        except Exception as e:
-            phase = State("failed", reason=f"error:{type(e).__name__}")
-        with self._lock:
-            self._phase = phase
+    def _end(self, phase, error):
+        self._set(State("failed", reason=error) if error else phase)
 
     def _download_all(self, source):
         if all(self._done(f) for f in self.manifest.files):
@@ -293,7 +284,7 @@ class BaseModel:
                     if self._hf_source is not None and url.startswith(hub):
                         host = host or transfer.pick_hf_host(self._opener, self._hf_source(), url.removeprefix(hub))
                         url = f"{transfer.HF_HOSTS[host]}/{url.removeprefix(hub)}"
-                    if not transfer.fetch(self._opener, url, partial, f.bytes, self._stop,
+                    if not transfer.fetch(self._opener, url, partial, f.bytes, self._worker.stop,
                                           functools.partial(self._progress, f), backoff_s=BACKOFF_S, chunk=CHUNK):
                         return State("failed", reason=f"download:{f.name}")
                     self._set(State("verifying"))
@@ -351,11 +342,7 @@ class BaseModel:
             partial.unlink(missing_ok=True)
             with open(path, "rb") as source, \
                     os.fdopen(open_private_file(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL), "wb") as out:
-                done = 0
-                while done < f.bytes and (block := transfer.read(source, min(CHUNK, f.bytes - done), self._stop)):
-                    out.write(block)
-                    done += len(block)
-                    self._progress(f, done)
+                transfer.copy_blocks(source, out, f.bytes, self._worker.stop, functools.partial(self._progress, f))
             self._set(State("verifying"))
             if digest(partial) == f.sha256:
                 return True
@@ -371,6 +358,11 @@ class BaseModel:
     def _set(self, phase):
         with self._lock:
             self._phase = phase
+        self._changed()
+
+    def _changed(self):
+        if self.on_change is not None:
+            self.on_change()
 
     def _fetched(self, f):
         with self._lock:

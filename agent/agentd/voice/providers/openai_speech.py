@@ -5,8 +5,8 @@ import json
 
 from voice.providers.base import EngineError
 from voice.providers.gsv_api import HttpStream, pcm_chunks
-from voice.reasons_generated import BAD_STREAM, UNREACHABLE
-from voice.speech import auth_headers, connect, endpoint as parse_endpoint, port
+from voice.reasons_generated import BAD_STREAM
+from voice.speech import auth_headers, connect, endpoint as parse_endpoint, port, probe
 
 HEALTH_S = 3.0
 LIST_S = 10.0  # seconds for GET /v1/audio/voices
@@ -54,18 +54,7 @@ class OpenAiSpeechEngine:
 
     def health(self):
         """GET /v1/models: (True, None) on 200, its body left unread."""
-        endpoint = self.endpoint
-        conn = connect(endpoint.scheme, endpoint.host, endpoint.port, HEALTH_S)
-        try:
-            conn.request("GET", f"{endpoint.base}/v1/models", headers=auth_headers(endpoint.token))
-            response = conn.getresponse()
-            return (True, None) if response.status == 200 else (False, f"http_{response.status}")
-        except OSError:
-            return False, UNREACHABLE
-        except http.client.HTTPException:
-            return False, "bad_response"
-        finally:
-            conn.close()
+        return probe(self.endpoint, "/v1/models", HEALTH_S)
 
 
 class _Stream(HttpStream):

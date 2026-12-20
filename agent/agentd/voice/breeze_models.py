@@ -79,8 +79,7 @@ class BreezeModels:
         # Held from a change of models.json through its on_current call and a delete's removal, so the callbacks run
         # in the order of the writes and no file goes while a server the callback stops still has it open.
         self._changes = threading.Lock()
-        self._stop = threading.Event()
-        self._thread = None
+        self._worker = transfer.Worker("breeze-model")
         self._job = None  # the running download or import, or the last one when it failed
 
     def state(self):
@@ -104,7 +103,7 @@ class BreezeModels:
         catalog lacks, Busy while a download or import runs."""
         entry = self._entries[model_id]
         with self._lock:
-            if self._thread is not None and self._thread.is_alive():
+            if self._worker.running():
                 raise Busy(self._job.id)
             if model_id in _read_index(self.root / INDEX)["models"]:
                 return
@@ -114,8 +113,7 @@ class BreezeModels:
         """Stops the running download at its next block, its partial kept for the next download to resume, or the
         running import, its partial removed."""
         with self._lock:
-            if self._thread is not None and self._thread.is_alive():
-                self._stop.set()
+            self._worker.cancel()
 
     def import_file(self, path):
         """Copies the .gguf file at path into the library on a background thread, leaving the original as it is; the
@@ -126,7 +124,7 @@ class BreezeModels:
             raise ValueError(f"{path.name} is not a .gguf file")
         job = Job(f"imported-{secrets.token_hex(4)}", None, 0, path.stat().st_size, state="importing")
         with self._lock:
-            if self._thread is not None and self._thread.is_alive():
+            if self._worker.running():
                 raise Busy(self._job.id)
             self._start(job, self._import, path)
         return job
@@ -167,17 +165,10 @@ class BreezeModels:
     def _start(self, job, work, arg):
         """Runs work(arg) for job on the background thread; the caller holds the lock."""
         self._job = job
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._run, args=(work, arg), name="breeze-model", daemon=True)
-        self._thread.start()
+        self._worker.start(lambda: work(arg), self._end)
 
-    def _run(self, work, arg):
-        try:
-            reason = work(arg)
-        except transfer.Cancelled:
-            reason = None
-        except Exception as e:
-            reason = f"error:{type(e).__name__}"
+    def _end(self, reason, error):
+        reason = error or reason
         with self._lock:
             self._job = None if reason is None else replace(self._job, state="failed", reason=reason)
 
@@ -195,8 +186,9 @@ class BreezeModels:
         source = transfer.pick_hf_host(self._opener, self._source(), path)
         self._update(source=source)
         # True only once the partial holds exactly the catalog's byte count.
-        if not transfer.fetch(self._opener, f"{transfer.HF_HOSTS[source]}/{path}", partial, entry["bytes"], self._stop,
-                              lambda done: self._update(done=done), backoff_s=transfer.BACKOFF_S, chunk=transfer.CHUNK):
+        if not transfer.fetch(self._opener, f"{transfer.HF_HOSTS[source]}/{path}", partial, entry["bytes"],
+                              self._worker.stop, lambda done: self._update(done=done), backoff_s=transfer.BACKOFF_S,
+                              chunk=transfer.CHUNK):
             return "download"
         self._update(state="verifying")
         if digest(partial) != entry["sha256"]:
@@ -221,7 +213,8 @@ class BreezeModels:
             if clone_file(path, partial):
                 self._update(done=self._job.total)
             else:
-                self._copy(path, partial)
+                with open(path, "rb") as stream, open(partial, "xb") as out:
+                    transfer.copy_blocks(stream, out, None, self._worker.stop, lambda done: self._update(done=done))
             os.replace(partial, folder / MODEL_FILE)
         except Exception:
             shutil.rmtree(folder)  # a folder that stays fails the job by its own error
@@ -229,15 +222,6 @@ class BreezeModels:
         self._install({"id": self._job.id, "name": path.stem, "source": "imported",
                        "bytes": transfer.size(folder / MODEL_FILE), "precision": None})
         return None
-
-    def _copy(self, source, destination):
-        """Copies source to destination a block at a time, the job's done after each; Cancelled once stop is set."""
-        with open(source, "rb") as stream, open(destination, "xb") as out:
-            done = 0
-            while block := transfer.read(stream, transfer.CHUNK, self._stop):
-                out.write(block)
-                done += len(block)
-                self._update(done=done)
 
     def _install(self, entry):
         """Records entry's model, made current when none is."""

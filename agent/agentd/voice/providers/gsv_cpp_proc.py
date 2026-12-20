@@ -7,8 +7,6 @@ engine is ready and the sidecar answers. Either one exiting restarts both after 
 too many crashes in a row, a /health that never turns ready or a program that cannot be started is final (failed)
 until the next start(). Both get agentd's pid as --parent-pid and exit when agentd does."""
 from collections import namedtuple
-import http.client
-import json
 import logging
 import os
 from pathlib import Path
@@ -18,11 +16,9 @@ import subprocess
 import threading
 import time
 
-from infra.platform import (child_environment, make_private_dir, new_group_options, open_private_file, plain_path,
-                            track_group)
-from voice.providers.local_proc import (FAILED, HOST, OUT_CAP, READY, STARTING, STOPPED, _cause, _Ended, _exception,
-                                        _free_port, _output, _Stopped, _terminate)
-from voice.speech import connect
+from infra.platform import child_environment, make_private_dir, new_group_options, plain_path
+from voice.providers.local_proc import (FAILED, HOST, READY, STARTING, STOPPED, Supervisor, _cause, _Ended, _exception,
+                                        _free_port, _output, _Stopped, health)
 
 LIST_S = 30.0  # seconds for gsv_server --list-devices
 _LISTINGS = {}  # (argv, root) -> list_devices' output
@@ -83,6 +79,11 @@ def list_devices(argv, root, env):
         return _LISTINGS[key]
 
 
+def server_ready(body):
+    """Whether gsv_server's /health body says its engine is ready and its sidecar answers."""
+    return body.get("ok") is True and body.get("engine") == "ready" and body.get("sidecar") is True
+
+
 def _environment(root, extra):
     """The environment of gsv_server and the text sidecar run under root, with extra added."""
     env = child_environment(root / "tmp")
@@ -99,7 +100,7 @@ class VoiceSpeed:
 
     def __init__(self, server_bin, state_dir):
         self.server_bin = Path(server_bin).absolute()
-        self.root = Path(state_dir).absolute() / "gsv_cpp"
+        self.state_dir = state_dir
         self._lock = threading.Lock()
         self._listed = False
         self._slow = None
@@ -113,157 +114,54 @@ class VoiceSpeed:
                     self._listed = True
         return self._slow
 
-    def _argv(self, *args):
-        return [plain_path(self.server_bin), *args]
-
-    def _environment(self):
-        return _environment(self.root, {})
-
     def _judge(self):
-        for directory in (self.root, self.root / "work", self.root / "tmp"):
+        root = Path(self.state_dir).absolute() / "gsv_cpp"
+        for directory in (root, root / "work", root / "tmp"):
             make_private_dir(directory)
         try:
-            listing = list_devices(self._argv("--list-devices"), self.root, self._environment())
+            listing = list_devices([plain_path(self.server_bin), "--list-devices"], root, _environment(root, {}))
         except OSError as error:
             logging.getLogger(__name__).warning("gsv_server --list-devices: %s", type(error).__name__)
             return None
         return slow_device(listing)  # a timed-out listing is "", the cpu gsv_server then runs on
 
 
-class GsvCppProcesses:
-    POLL_S = 0.5
-    READY_POLL_S = 0.05  # seconds between /health asks while a process starts
-    HEALTH_S = 1.0  # seconds for one GET /health
+class GsvCppProcesses(Supervisor):
+    NAME = "gsv.cpp"
     SIDECAR_READY_S = 180.0  # the sidecar's own /g2p waits as long for its warm-up (text_sidecar.py:163)
     SERVER_READY_S = 300.0  # gsv_server loads the default voice before it listens (gsv_server.cpp:602-611)
-    BACKOFF_S = 1.0  # the wait before the first restart, doubled for each further crash in a row
-    BACKOFF_MAX_S = 30.0
-    MAX_CRASHES = 5  # crashes in a row that make the engine failed
-    STABLE_S = 60.0  # seconds ready after which a crash no longer counts as in a row
-    TERM_S = 2.0  # seconds a stopped process gets before it is killed
 
     def __init__(self, server_bin, sidecar_python, sidecar_script, *, models_dir, library_dir, state_dir, env=None):
         """models_dir: the base model directory (--models); library_dir: the character library root, where voices'
         reference audio lives. Both are --allow-path. state_dir: agentd's; logs, the working directory and the
         temporary directory go under its gsv_cpp/. env: variables added to both processes' environment (the
         sidecar's GSV_G2PW_MODEL, GSV_BERT_DIR, NLTK_DATA and the like)."""
+        super().__init__(Path(state_dir).absolute() / "gsv_cpp",
+                         GsvCppStatus(STOPPED, None, None, None, None, None, None))
         # Absolute, as the children run in root/work; not resolved, which would leave a venv by its python's symlink.
         self.server_bin = Path(server_bin).absolute()
         self.sidecar_python = Path(sidecar_python).absolute()
         self.sidecar_script = Path(sidecar_script).absolute()
         self.models_dir = Path(models_dir).absolute()
         self.library_dir = Path(library_dir).absolute()
-        self.root = Path(state_dir).absolute() / "gsv_cpp"
         self.env = dict(env or {})
-        self._life = threading.Lock()  # held through stop(); a start() meanwhile does nothing
-        self._cond = threading.Condition()
-        self._status = GsvCppStatus(STOPPED, None, None, None, None, None, None)
-        self._thread = None
-        self._stop = None
         self._device = None
-        self._closed = False  # close() holds the processes off for good
-
-    def status(self):
-        with self._cond:
-            return self._status
-
-    def wait_for(self, predicate, timeout):
-        """The first status for which predicate(status) is true, or None after timeout seconds."""
-        with self._cond:
-            if self._cond.wait_for(lambda: predicate(self._status), timeout):
-                return self._status
-            return None
-
-    def start(self):
-        """Starts the supervisor unless it runs, a stop() is under way or the processes are closed; returns at once."""
-        if not self._life.acquire(blocking=False):
-            return
-        try:
-            with self._cond:
-                if self._closed or self._thread is not None and self._thread.is_alive():
-                    return
-                self._stop = threading.Event()
-                self._set(state=STARTING, reason=None, url=None, token=None, server_pid=None, sidecar_pid=None)
-                self._thread = threading.Thread(target=self._supervise, args=(self._stop,),
-                                                name="gsv-cpp-supervisor", daemon=True)
-                self._thread.start()
-        finally:
-            self._life.release()
-
-    def stop(self):
-        """Stops both processes and waits until they have exited."""
-        with self._life:
-            self._halt()
-
-    def close(self):
-        """Stops both processes as stop() does, for good: no start() runs them again."""
-        with self._life:
-            self._closed = True
-            self._halt()
-
-    def _halt(self):
-        with self._cond:
-            thread, self._thread = self._thread, None
-            if self._stop is not None:
-                self._stop.set()
-        if thread is not None:
-            thread.join()
-        with self._cond:
-            self._set(state=STOPPED, reason=None, url=None, token=None, server_pid=None, sidecar_pid=None)
-
-    def _set(self, **fields):
-        with self._cond:
-            self._status = self._status._replace(**fields)
-            self._cond.notify_all()
-
-    def _supervise(self, stop):
-        crashes = 0
-        try:
-            for directory in (self.root, self.root / "logs", self.root / "work", self.root / "tmp"):
-                make_private_dir(directory)
-            while True:
-                procs, ready_at = {}, []
-                try:
-                    self._run(stop, procs, ready_at)
-                except _Ended as ended:
-                    if ended.final:
-                        raise
-                    reason = ended.reason
-                finally:
-                    # Out of READY with its url, so no caller takes the ending run as ready.
-                    self._set(state=STOPPED if stop.is_set() else STARTING, url=None, token=None)
-                    for name in ("server", "sidecar"):
-                        if name in procs:
-                            _terminate(procs[name], self.TERM_S)
-                    self._set(server_pid=None, sidecar_pid=None)
-                if ready_at and time.monotonic() - ready_at[0] >= self.STABLE_S:
-                    crashes = 0
-                crashes += 1
-                if crashes >= self.MAX_CRASHES:
-                    raise _Ended(f"crash_loop: {reason}", final=True)
-                logging.getLogger(__name__).warning("gsv.cpp restarts after %s", reason)
-                self._set(state=STARTING, reason=reason)
-                if stop.wait(min(self.BACKOFF_S * 2 ** (crashes - 1), self.BACKOFF_MAX_S)):
-                    raise _Stopped
-        except _Stopped:
-            pass
-        except _Ended as ended:
-            logging.getLogger(__name__).warning("gsv.cpp failed: %s", ended.reason)
-            self._set(state=FAILED, reason=ended.reason)
-        except Exception as error:
-            logging.getLogger(__name__).exception("gsv.cpp supervisor failed")
-            self._set(state=FAILED, reason=f"internal: {type(error).__name__}")
 
     def _run(self, stop, procs, ready_at):
         """One run of both processes until one exits (_Ended) or stop (_Stopped); procs gets each process as it
         starts, ready_at the monotonic time both were ready."""
         sidecar_port = _free_port()
+        env = _environment(self.root, self.env)
         procs["sidecar"] = self._spawn("sidecar", [
             plain_path(self.sidecar_python), "-I", "-B", "-X", "utf8", plain_path(self.sidecar_script),
-            "--host", HOST, "--port", str(sidecar_port), "--parent-pid", str(os.getpid())])
+            "--host", HOST, "--port", str(sidecar_port), "--parent-pid", str(os.getpid())], env)
         self._set(sidecar_pid=procs["sidecar"].pid)
         if self._device is None:
-            self._device = choose_device(self._list_devices())
+            try:
+                listing = list_devices(self._server_argv("--list-devices"), self.root, env)
+            except OSError as error:
+                raise _Ended(f"server_unavailable: {type(error).__name__}", final=True) from error
+            self._device = choose_device(listing)
             self._set(device=self._device)
         # gsv_server loads its default voice without the sidecar and only logs whether it answers
         # (gsv_server.cpp:602-629); its /health asks it each time (:945). The sidecar listens before it warms up
@@ -273,12 +171,11 @@ class GsvCppProcesses:
             "--models", plain_path(self.models_dir), "--device", self._device, "--host", HOST, "--port", str(port),
             "--sidecar", f"{HOST}:{sidecar_port}", "--token", token,
             "--allow-path", plain_path(self.models_dir), "--allow-path", plain_path(self.library_dir),
-            "--log-dir", plain_path(self.root / "logs"), "--parent-pid", str(os.getpid())))
+            "--log-dir", plain_path(self.root / "logs"), "--parent-pid", str(os.getpid())), env)
         self._set(server_pid=procs["server"].pid)
         self._await(stop, procs, sidecar_port, lambda body: body.get("ok") is True and body.get("ready") is True,
                     self.SIDECAR_READY_S, "sidecar")
-        self._await(stop, procs, port, lambda body: body.get("ok") is True and body.get("engine") == "ready"
-                    and body.get("sidecar") is True, self.SERVER_READY_S, "server")
+        self._await(stop, procs, port, server_ready, self.SERVER_READY_S, "server")
         ready_at.append(time.monotonic())
         self._set(state=READY, reason=None, url=f"http://{HOST}:{port}", token=token)
         while not stop.wait(self.POLL_S):
@@ -288,78 +185,18 @@ class GsvCppProcesses:
     def _server_argv(self, *args):
         return [plain_path(self.server_bin), *args]
 
-    def _list_devices(self):
-        try:
-            return list_devices(self._server_argv("--list-devices"), self.root, self._environment())
-        except OSError as error:
-            raise _Ended(f"server_unavailable: {type(error).__name__}", final=True) from error
-
-    def _environment(self):
-        return _environment(self.root, self.env)
-
-    def _spawn(self, name, argv):
-        out = self.root / "logs" / f"{name}.out"
-        fd = open_private_file(out, os.O_WRONLY | os.O_CREAT | os.O_APPEND)
-        try:
-            if os.fstat(fd).st_size > OUT_CAP:
-                os.ftruncate(fd, 0)
-            # Windows' O_APPEND is the C runtime's, not the handle's: the process would write from the file's start.
-            start = os.lseek(fd, 0, os.SEEK_END)
-            try:
-                proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=fd, stderr=subprocess.STDOUT,
-                                        env=self._environment(), cwd=self.root / "work", close_fds=True,
-                                        **new_group_options())
-            except OSError as error:
-                raise _Ended(f"{name}_unavailable: {type(error).__name__}", final=True) from error
-        finally:
-            os.close(fd)
-        proc.out_path, proc.out_start = out, start
-        try:
-            track_group(proc)
-        except BaseException:
-            proc.kill()
-            proc.wait()
-            raise
-        return proc
-
     def _await(self, stop, procs, port, ready, limit, name):
         deadline = time.monotonic() + limit
         while True:
             self._check_exits(procs)
-            body = self._health(port)
+            body = health(f"http://{HOST}:{port}", None, self.HEALTH_S)
             if body is not None and ready(body):
                 return
             lines = _output(procs[name])
-            # The sidecar listens before it warms up, so a warm-up that died leaves it up and never ready.
-            if time.monotonic() >= deadline or _thread_died(lines):
+            # The sidecar listens before it warms up, so a warm-up that died leaves it up and never ready. Python logs
+            # a thread that ended in an exception as 'Exception in thread <name>:' and its traceback.
+            died = next((i for i, line in enumerate(lines) if line.startswith("Exception in thread ")), None)
+            if time.monotonic() >= deadline or died is not None and _exception(lines[died:]) is not None:
                 raise _Ended(f"{name}_not_ready{_cause(lines)}", final=True)
             if stop.wait(self.READY_POLL_S):
                 raise _Stopped
-
-    def _check_exits(self, procs):
-        for name, proc in procs.items():
-            code = proc.poll()
-            if code is not None:
-                raise _Ended(f"{name}_exited: {code}{_cause(_output(proc))}")
-
-    def _health(self, port):
-        """The JSON body of GET /health, or None when it does not answer 200 with an object."""
-        conn = connect("http", HOST, port, self.HEALTH_S)
-        try:
-            conn.request("GET", "/health")
-            response = conn.getresponse()
-            if response.status != 200:
-                return None
-            body = json.loads(response.read())
-            return body if isinstance(body, dict) else None
-        except (OSError, http.client.HTTPException, ValueError):
-            return None
-        finally:
-            conn.close()
-
-
-def _thread_died(lines):
-    """Whether a Python thread ended in an exception, which Python logs as 'Exception in thread <name>:' and its
-    traceback, and the exception's line is written yet."""
-    starts = [i for i, line in enumerate(lines) if line.startswith("Exception in thread ")]
-    return bool(starts) and _exception(lines[starts[0]:]) is not None

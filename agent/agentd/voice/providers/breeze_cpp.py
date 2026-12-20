@@ -8,24 +8,21 @@ character's instruction for it in the clause's text language, else the built-in 
 strength, else EMOTION_STRENGTH."""
 import http.client
 import json
-import logging
 import os
 from pathlib import Path
 import secrets
-import threading
 import time
 from urllib.parse import urlsplit
 
-from infra.platform import interrupt_socket, plain_path
-from voice.providers.base import AudioChunk, ClauseStream, EngineError
-from voice.providers.breeze_cpp_proc import FAILED, READY, STOPPED, BreezeCppStatus
+from infra.platform import plain_path
+from voice.providers.base import AudioChunk, EngineError
+from voice.providers.breeze_cpp_proc import FAILED, READY, STOPPED, BreezeCppStatus, _loaded
+from voice.providers.local_engine import HEALTH_S, REASON_CHARS, LocalEngine, LocalStream, refused
 from voice.reasons_generated import BAD_STREAM, UNREACHABLE, UNSUPPORTED_NO_REFERENCE
-from voice.speech import CONNECT_S, CUT_POLL, auth_headers, connect, read_capped
+from voice.speech import CONNECT_S, auth_headers, connect, read_capped, with_ensurer
 from voice.tuning import BREEZE_INSTRUCTIONS, EMOTION_STRENGTH
 
 STREAM_S = 120  # seconds without a byte from breeze-server before its stream counts as lost
-HEALTH_S = 3.0  # seconds for breeze-server's GET /health
-REASON_CHARS = 200  # characters of a refusal's body logged
 SAMPLE_RATE = 24000  # the stream's PCM is 24 kHz mono s16le
 CHUNK = 1 << 14
 CONFLICT_S = 1.5  # seconds a request breeze-server answers 409 is sent again
@@ -61,71 +58,31 @@ def form(fields, files=None):
     return b"".join(parts) + f"--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
 
 
-class BreezeCppEngine:
-    kind, provider, wire_provider = "local", "breeze_cpp", "local-breeze"
-    on_activity = None  # callable(bool): whether a stream is under way, called as one starts and as the last ends
+class BreezeCppEngine(LocalEngine):
+    provider, wire_provider = "breeze_cpp", "local-breeze"
 
     def __init__(self, processes, tuning, reference):
         """processes: the BreezeCppProcesses of breeze-server, started ahead by the provider or by the first clause;
         tuning: the VoiceTuning whose Breeze parameters each character speaks with; reference: reference(character,
         package, language), the (wav path, text) of the clip to clone, None without one."""
-        self.processes, self.tuning, self.reference = processes, tuning, reference
-        self._lock = threading.Lock()
-        self._silent = None  # the URL of the ready server a request to which timed out, until its /health answers
-        self._active = 0
-        # Held by a stream from its reference's registration to its end, and by warm: breeze-server runs one request
-        # at a time (--parallel 1) and answers another 409. The fields below are read and written only under it.
-        self._serial = threading.Lock()
-        self._server = None  # (url, token, pid) of the server the voices below are registered with
+        super().__init__(processes)
+        self.tuning, self.reference = tuning, reference
+        # _serial is held by a stream from its reference's registration, and by warm: breeze-server runs one request
+        # at a time (--parallel 1) and answers another 409. _kept serves /v1/voices and /v1/audio/speech alike.
         self._voices = {}  # (clip path, its mtime, text) -> the voice id the server gave it
-        self._kept = None  # persistent HTTP/1.1 connection reused across /v1/voices and /v1/audio/speech
 
-    def _attach(self, status):
-        server = (status.url, status.token, status.server_pid)
-        if server != self._server:
-            self._drop()
-            self._server, self._voices = server, {}
+    def _forget(self):
+        self._voices = {}
 
-    def _take_kept(self):
-        with self._lock:
-            kept, self._kept = self._kept, None
-        return kept
+    @staticmethod
+    def _answers(body):
+        return _loaded(body)
 
     def _put_kept(self, conn):
         with self._lock:
             previous, self._kept = self._kept, conn
         if previous is not None and previous is not conn:
             previous.close()
-
-    def _drop(self):
-        kept = self._take_kept()
-        if kept is not None:
-            kept.close()
-
-    def close(self):
-        """Closes any kept idle HTTP connection to breeze-server."""
-        self._drop()
-
-    def __del__(self):
-        try:
-            self._drop()
-        except Exception:
-            pass
-
-    def _stream_entered(self):
-        with self._lock:
-            self._active += 1
-            cb = self.on_activity
-        if cb is not None:
-            cb(True)
-
-    def _stream_exited(self):
-        with self._lock:
-            self._active -= 1
-            active = self._active > 0
-            cb = self.on_activity
-        if cb is not None:
-            cb(active)
 
     def synthesize_clause(self, request):
         return _Stream(self, request)
@@ -162,26 +119,6 @@ class BreezeCppEngine:
             pass
         finally:
             stream.close()
-
-    def health(self):
-        """(True, None) once the processes are ready; else engine_<their state>. After a request to the ready server
-        timed out, engine_unresponsive until its /health answers loaded again."""
-        status = self.processes.status()
-        if status.state != READY:
-            return False, f"engine_{status.state}"
-        with self._lock:
-            silent = self._silent == status.url
-        if silent:
-            if not _answers(status):
-                return False, "engine_unresponsive"
-            with self._lock:
-                if self._silent == status.url:
-                    self._silent = None
-        return True, None
-
-    def _timed_out(self, url):
-        with self._lock:
-            self._silent = url
 
 
 class BreezeApiEngine(BreezeCppEngine):
@@ -246,114 +183,33 @@ class _Service:
         return status if predicate(status) else None
 
 
-def _answers(status):
-    """True when the server at status.url answers GET /health with its model loaded."""
-    server = urlsplit(status.url)
-    conn = connect(server.scheme, server.hostname, server.port, HEALTH_S)
-    try:
-        conn.request("GET", "/health", headers=auth_headers(status.token))
-        response = conn.getresponse()
-        body = json.loads(response.read()) if response.status == 200 else None
-    except (OSError, http.client.HTTPException, ValueError):
-        return False
-    finally:
-        conn.close()
-    return isinstance(body, dict) and body.get("loaded") is True
-
-
-class _Stream(ClauseStream):
+class _Stream(LocalStream):
     def __init__(self, engine, request):
-        self.engine, self.request = engine, request
-        self._lock = threading.Lock()
-        self._closed = False
-        self._busy = False  # a next() is under way
-        self._opened = False
-        self._conn = None
-        self._sock = None  # the connected socket close() shuts down; None while starting or connecting
-        self._response = None  # the speech response; None when closed before it or once read whole
+        super().__init__(engine, request)
+        # _response is the speech response, None too once read whole.
         self._odd = b""  # a sample's first byte, read without its second
-        self._url = None  # the ready server's URL once known
-        self._tracked = False
-        self._serialized = False  # it holds the engine's _serial
 
-    def __next__(self):
-        with self._lock:
-            if self._closed:
-                raise StopIteration
-            self._busy = True
-        try:
-            if not self._opened:
-                self._response = self._open()
-                self._opened = True
-            while self._response is not None:
-                data = self._response.read1(CHUNK)
-                if not data:  # http.client raises IncompleteRead instead when the last chunk is missing
-                    response, self._response = self._response, None
-                    if self._odd:
-                        raise EngineError(BAD_STREAM)
-                    self._keep(response)
-                    break
-                data, self._odd = self._odd + data, b""
-                if len(data) % 2:
-                    data, self._odd = data[:-1], data[-1:]
-                if data:
-                    return AudioChunk(data, SAMPLE_RATE)
-            self._unserialize()
-            self._exit_activity()
-            raise StopIteration
-        except OSError as e:
-            self._close_conn()
-            self._unserialize()
-            self._exit_activity()
-            if self._closed:  # close() interrupted the read
-                raise StopIteration from None
-            if isinstance(e, TimeoutError) and self._url is not None:
-                self.engine._timed_out(self._url)
-            raise EngineError(UNREACHABLE) from e
-        except http.client.HTTPException as e:
-            self._close_conn()
-            self._unserialize()
-            self._exit_activity()
-            if self._closed:
-                raise StopIteration from None
-            raise EngineError(BAD_STREAM) from e
-        except BaseException:
-            self._close_conn()
-            self._unserialize()
-            self._exit_activity()
-            raise
-        finally:
-            with self._lock:
-                self._busy = False
-                closed = self._closed
-            if closed:
-                self._release()
+    def _read(self):
+        while self._response is not None:
+            data = self._response.read1(CHUNK)
+            if not data:  # http.client raises IncompleteRead instead when the last chunk is missing
+                response, self._response = self._response, None
+                if self._odd:
+                    raise EngineError(BAD_STREAM)
+                self._keep(response)
+                break
+            data, self._odd = self._odd + data, b""
+            if len(data) % 2:
+                data, self._odd = data[:-1], data[-1:]
+            if data:
+                return AudioChunk(data, SAMPLE_RATE)
+        self._unserialize()
+        self._exit_activity()
+        raise StopIteration
 
-    def _exit_activity(self):
-        with self._lock:
-            tracked = self._tracked
-            self._tracked = False
-        if tracked:
-            self.engine._stream_exited()
-
-    def close(self):
-        with self._lock:
-            self._closed = True
-            sock, busy = self._sock, self._busy
-        if not busy:
-            self._release()
-        elif sock is not None:
-            try:
-                interrupt_socket(sock)  # unblocks the reading next() at once
-            except OSError:
-                pass
-        return sock is not None
-
-    def _close_conn(self):
-        with self._lock:
-            conn, self._conn, self._sock = self._conn, None, None
-        if conn is not None:
-            conn.close()
+    def _end(self, failed):
+        self._close_conn()
+        super()._end(failed)
 
     def _keep(self, response):
         """Returns the idle HTTP/1.1 connection to the engine for the next request when the server keeps it open."""
@@ -365,34 +221,10 @@ class _Stream(ClauseStream):
             conn, self._conn, self._sock = self._conn, None, None
         self.engine._put_kept(conn)
 
-    def _release(self):
-        self._close_conn()
-        self._unserialize()
-        self._exit_activity()
-
-    def _serialize(self):
-        """Takes the engine's _serial; False when closed first."""
-        while not self.engine._serial.acquire(timeout=CUT_POLL):
-            if self._closed:
-                return False
-        with self._lock:
-            self._serialized = True
-        return not self._closed
-
-    def _unserialize(self):
-        """Gives the engine's _serial back, if this stream holds it."""
-        with self._lock:
-            held, self._serialized = self._serialized, False
-        if held:
-            self.engine._serial.release()
-
     def _open(self):
         """The speech response, after the processes are ready and the reference is registered; None when closed
         first."""
-        with self._lock:
-            enter, self._tracked = not self._tracked, True
-        if enter:
-            self.engine._stream_entered()
+        self._enter_activity()
         request, engine = self.request, self.engine
         found = engine.reference(request.character, request.package, request.language)
         if found is None:
@@ -442,22 +274,6 @@ class _Stream(ClauseStream):
         self.engine._voices[key] = voice
         return voice
 
-    def _ready(self):
-        """The processes' status once they are ready, None when closed first; EngineError when they failed or the
-        clause expired first."""
-        processes = self.engine.processes
-        processes.start()
-        while True:
-            status = processes.wait_for(lambda s: s.state in (READY, FAILED), CUT_POLL)
-            if self._closed:
-                return None
-            if status is not None and status.state == FAILED:
-                raise EngineError(f"engine_failed:{status.reason}")
-            if status is not None:
-                return status
-            if time.time() * 1000 >= self.request.expires_at_ms:
-                raise EngineError("engine_not_ready")
-
     def _post(self, server, token, path, body, content_type):
         """The 200 response to POST path on the engine's kept connection (reconnecting once if the idle connection was
         dropped), None when closed first; EngineError http_<status> for any other status. A 409 is asked again for
@@ -495,7 +311,7 @@ class _Stream(ClauseStream):
             reason = response.read(4 * REASON_CHARS)
             self._close_conn()
             if response.status != 409 or time.monotonic() + CONFLICT_POLL > conflicted:
-                raise _refused(path, response.status, reason)
+                raise refused("breeze-server", "POST", path, response.status, reason)
             time.sleep(CONFLICT_POLL)
 
 
@@ -503,28 +319,8 @@ class _ApiStream(_Stream):
     def _open(self):
         """_Stream's, except that a server it cannot reach is started through the relay's ensurer and asked once
         more."""
-        ensurer = self.engine.endpoint.ensurer
-        for retried in (False, True):
-            try:
-                return super()._open()
-            except OSError:
-                self._close_conn()
-                self._unserialize()
-                if retried or ensurer is None or self._closed:
-                    raise
-                ensurer.request()
-                deadline = time.monotonic() + min(60.0, self.request.expires_at_ms / 1000 - time.time())
-                while True:
-                    step = min(CUT_POLL, max(0.0, deadline - time.monotonic()))
-                    waited = time.monotonic()
-                    ready = ensurer.wait_ready(step)
-                    if self._closed:
-                        return None
-                    if ready:
-                        break
-                    # wait_ready answers False before its timeout only once the ensure ended without ready.
-                    if time.monotonic() >= deadline or time.monotonic() - waited < step / 2:
-                        raise
+        return with_ensurer(self.engine.endpoint.ensurer, self.request.expires_at_ms, lambda: self._closed,
+                            super()._open, lambda: (self._close_conn(), self._unserialize()))
 
     def _speak(self, server, token, found):
         """_Stream's, registering the reference again once when the server answers 404: it restarted and forgot the
@@ -536,10 +332,3 @@ class _ApiStream(_Stream):
                 raise
         self.engine._voices = {}
         return super()._speak(server, token, found)
-
-
-def _refused(path, status, body):
-    """EngineError http_<status>, logged with the start of the reason breeze-server's body gives, on one line."""
-    reason = " ".join(body.decode("utf-8", "replace").split())[:REASON_CHARS]
-    logging.getLogger(__name__).warning("breeze-server POST %s: http_%d %s", path, status, reason)
-    return EngineError(f"http_{status}")

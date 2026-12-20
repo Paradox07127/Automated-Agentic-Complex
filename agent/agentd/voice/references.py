@@ -128,8 +128,8 @@ class References:
                               "duration_s": ref.get("duration_s"), "path": path / "audio.wav"})
         return sorted(found, key=lambda entry: (str(entry["created_at"]), entry["id"]))
 
-    def _clips(self, cid, package, language):
-        """Every clip of cid in language, package's first; each with its default_for, and the package clip's entry."""
+    def _package_clips(self, package, language):
+        """package's clips in language, each with its default_for and its entry; none for package None."""
         clips = []
         if package is not None and self.repository.available(package):
             found = self.repository.package(package)
@@ -139,7 +139,12 @@ class References:
                 clips.append({"id": reference_id(reference), "name": reference_id(reference), "text": reference["text"],
                               "source": "package", "default_for": reference.get("default_for", []),
                               "package": found, "reference": reference})
-        return clips + [clip for clip in self._uploads(cid) if clip["language"] == language]
+        return clips
+
+    def _clips(self, cid, package, language):
+        """Every clip of cid in language, package's first."""
+        return self._package_clips(package, language) + [clip for clip in self._uploads(cid)
+                                                         if clip["language"] == language]
 
     def _current(self, cid, clips):
         """(default, current) of clips: the package clip marked for Breeze, else the first; the chosen one if there."""
@@ -161,7 +166,7 @@ class References:
 
     def clip(self, cid, package, language, ref_id):
         """(wav path, text) of the clip ref_id: package's in language, or any of the user's; None without it."""
-        for clip in self._clips(cid, package, language) + self._uploads(cid):
+        for clip in self._package_clips(package, language) + self._uploads(cid):
             if clip["id"] == ref_id:
                 return self._file(clip)
         return None

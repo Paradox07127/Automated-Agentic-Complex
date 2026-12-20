@@ -16,7 +16,7 @@ from character.feed import Feed
 from infra.platform import connect_tcp
 from traces.trace_store import new_trace_id
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError
-from voice.reasons_generated import BAD_STREAM, CONNECTION_LOST, EMPTY_STREAM
+from voice.reasons_generated import BAD_STREAM, CONNECTION_LOST, EMPTY_STREAM, UNREACHABLE
 from voice.spoken import SHAPERS
 
 # How long the renderer may keep applying a speech's lines; covers synthesis plus playback of one line.
@@ -112,6 +112,13 @@ class _Utterance:
         self.waits_on = None  # the utterance before, when this one was stopped before that one finished
 
 
+def _remember(table, key, value):
+    """Puts value in the OrderedDict table under key, dropping the oldest entries beyond HISTORY."""
+    table[key] = value
+    while len(table) > HISTORY:
+        table.popitem(last=False)
+
+
 def endpoint(tts_url):
     """urlsplit(tts_url) of a usable TTS address: http or https, without user information."""
     parts = urlsplit(tts_url)
@@ -147,6 +154,50 @@ def health(conn, base, token):
     if response.status == 200:
         read_capped(response)
     return response.status
+
+
+def probe(endpoint, path, timeout):
+    """GET <base><path> at endpoint (the SpeechRelay or an object with its scheme, host, port, base and token) on a new
+    connection, its body left unread: (True, None) on 200, else (False, http_<status> | unreachable | bad_response)."""
+    conn = connect(endpoint.scheme, endpoint.host, endpoint.port, timeout)
+    try:
+        conn.request("GET", f"{endpoint.base}{path}", headers=auth_headers(endpoint.token))
+        response = conn.getresponse()
+        return (True, None) if response.status == 200 else (False, f"http_{response.status}")
+    except OSError:
+        return False, UNREACHABLE
+    except http.client.HTTPException:
+        return False, "bad_response"
+    finally:
+        conn.close()
+
+
+def with_ensurer(ensurer, expires_at_ms, closed, attempt, failed=None):
+    """attempt()'s result. When it raises OSError, failed() runs, and unless ensurer is None or closed() the service
+    is started through ensurer and attempt() runs once more once it is ready; None when closed() turns true while it
+    waits for that."""
+    for retried in (False, True):
+        try:
+            return attempt()
+        except OSError:
+            if failed is not None:
+                failed()
+            if retried or ensurer is None or closed():
+                raise
+            ensurer.request()
+            deadline = time.monotonic() + min(60.0, expires_at_ms / 1000 - time.time())
+            while True:
+                step = min(CUT_POLL, max(0.0, deadline - time.monotonic()))
+                waited = time.monotonic()
+                ready = ensurer.wait_ready(step)
+                if closed():
+                    return None
+                if ready:
+                    break
+                # wait_ready answers False before its timeout only once the ensure ended without ready; half a step
+                # leaves room for timer slack.
+                if time.monotonic() >= deadline or time.monotonic() - waited < step / 2:
+                    raise
 
 
 def read_capped(response):
@@ -193,7 +244,7 @@ class SpeechRelay:
         self._utterances = OrderedDict()
         self.clock = clock
         self.generation = None  # agentd's current turn_generation; None compares nothing
-        self.on_event = None  # T1 trace: callable(kind, speech_id, attrs); whatever it raises is dropped
+        self.on_event = None  # T1 trace: callable(kind, speech_id, attrs)
         self.tuning = None  # callable: the on-screen character's voice tuning request fields; None sends none
         self.text_language = None  # callable: the language lines are written in (zh, en, ja), None the voice's
         self.on_screen = None  # callable: the on-screen character's id, whose interface voice an engine reads
@@ -206,9 +257,7 @@ class SpeechRelay:
         with self._lock:
             self._stop(self._current, "superseded", stopped)
             speech = self._current = _Speech(turn_id, secrets.token_hex(6), generation, text, enqueued=self.clock())
-            self._speeches[speech.speech_id] = speech
-            while len(self._speeches) > HISTORY:
-                self._speeches.popitem(last=False)
+            _remember(self._speeches, speech.speech_id, speech)
         self._settle(stopped)
         threading.Thread(target=self._run, args=(speech, text), daemon=True).start()
         return speech.speech_id
@@ -223,9 +272,7 @@ class SpeechRelay:
             if before is not None:
                 self._end(before, "superseded", stopped)
             self._utterance = utterance
-            self._utterances[utterance.utterance_id] = utterance
-            while len(self._utterances) > HISTORY:
-                self._utterances.popitem(last=False)
+            _remember(self._utterances, utterance.utterance_id, utterance)
         self._settle(stopped)
         threading.Thread(target=self._work, args=(utterance, before), daemon=True).start()
         return utterance.utterance_id
@@ -252,9 +299,7 @@ class SpeechRelay:
                          "trace_id": utterance.trace_id}
             utterance.clauses.append(speech)
             utterance.queue.append(speech)
-            self._speeches[speech.speech_id] = speech
-            while len(self._speeches) > HISTORY:
-                self._speeches.popitem(last=False)
+            _remember(self._speeches, speech.speech_id, speech)
             self._wake.notify_all()
             return speech.speech_id
 
@@ -662,9 +707,5 @@ class SpeechRelay:
             speech.done.set()
 
     def _event(self, kind, speech, attrs):
-        if self.on_event is None:
-            return
-        try:
+        if self.on_event is not None:
             self.on_event(kind, speech.speech_id, attrs)
-        except Exception:  # tracing never stops the relay
-            pass
