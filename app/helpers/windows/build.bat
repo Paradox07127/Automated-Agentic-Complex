@@ -19,7 +19,7 @@ if not defined VS (echo build.bat: no Visual Studio with the C++ x64 tools & exi
 call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 (echo build.bat: vcvars64.bat failed & exit /b 1)
 pushd "%OUT%"
-cl /nologo /std:c++17 /O2 /MT /EHsc /W4 /utf-8 /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /I "%SHERPA%\include" "%SRC%\*.cpp" /Fe:ac-helper.exe /link user32.lib advapi32.lib dwmapi.lib shcore.lib version.lib ole32.lib shell32.lib uuid.lib wtsapi32.lib pdh.lib d3d11.lib dxgi.lib windowscodecs.lib runtimeobject.lib winhttp.lib bcrypt.lib oleaut32.lib uiautomationcore.lib
+cl /nologo /std:c++17 /O2 /MT /EHsc /W4 /utf-8 /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /I "%SHERPA%\include" "%SRC%\*.cpp" /Fe:ac-helper.exe /link user32.lib advapi32.lib dwmapi.lib shcore.lib version.lib ole32.lib shell32.lib uuid.lib wtsapi32.lib pdh.lib d3d11.lib dxgi.lib windowscodecs.lib runtimeobject.lib winhttp.lib bcrypt.lib oleaut32.lib uiautomationcore.lib delayimp.lib /DELAYLOAD:mfplat.dll
 if errorlevel 1 goto finish
 if /i "%~1"=="--test" (
   cl /nologo /std:c++17 /EHsc /utf-8 "%~dp0tests\browser_private_test.cpp" /Fe:browser_private_test.exe

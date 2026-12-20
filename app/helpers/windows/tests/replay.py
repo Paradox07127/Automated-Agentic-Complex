@@ -4561,6 +4561,42 @@ def stream_rules(exe, checks, window):
     checks.expect(problem is None, 'stream rules session validate.check', problem)
 
 
+def pe_imports(path):
+    """The DLL names of a PE32+ file's import table and of its delay-load import table, lowercased."""
+    data = path.read_bytes()
+    pe = struct.unpack_from('<I', data, 0x3c)[0]
+    sections, optional = struct.unpack_from('<2xH12xH', data, pe + 4)
+    directories = pe + 24 + 112  # the data directories of a PE32+ optional header
+    table = pe + 24 + optional
+    spans = [struct.unpack_from('<8xII4xI', data, table + 40 * i) for i in range(sections)]
+
+    def offset(rva):
+        return next(raw + rva - start for size, start, raw in spans if start <= rva < start + size)
+
+    def name(rva):
+        at = offset(rva)
+        return data[at:data.index(b'\0', at)].decode('ascii').lower()
+
+    def names(index, stride, field):
+        rva = struct.unpack_from('<I', data, directories + 8 * index)[0]
+        found, at = set(), offset(rva) if rva else None
+        while at is not None and (entry := struct.unpack_from('<I', data, at + field)[0]):
+            found.add(name(entry))
+            at += stride
+        return found
+
+    return names(1, 20, 12), names(13, 32, 4)
+
+
+def helper_imports(exe, checks):
+    """mfplat.dll is a delay-load import, so the helper starts on a Windows without Media Foundation and only video is
+    unavailable there."""
+    normal, delayed = pe_imports(exe)
+    checks.expect('mfplat.dll' not in normal and 'mfplat.dll' in delayed,
+                  'ac-helper.exe starts without Media Foundation: mfplat.dll loads only when video starts',
+                  f'imports {sorted(normal)}, delay-load imports {sorted(delayed)}')
+
+
 def desktop_stream(exe, checks, window, target):
     """stream.start on the test window: the first stream.frame follows the answer, a whole JPEG of its size within
     max_side with change_ratio 1 and the window's bounds; painted lines give another; a start on the second window
@@ -4686,6 +4722,7 @@ def main(argv=None):
         print(f'HELPER-WIN: FAIL no helper at {args.exe}; run build.bat')
         return 1
     checks = Checks()
+    helper_imports(args.exe, checks)
     os.environ['AC_HELPER_MODELS_DIR'] = str(MODELS)
     window = TestWindow()
     scratch = tempfile.TemporaryDirectory()
