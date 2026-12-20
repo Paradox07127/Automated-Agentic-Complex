@@ -39,7 +39,7 @@ class TaskHTTPTests(test_server.FeedServerCase):
                     'task_updates':[{'task_key':'budget-report','title':'可能在编辑预算报告','objective':'核对数据',
                         'current_step':'核对来源','state':'working','confidence':.6,'unresolved':[],'next_steps':['核对来源'],
                         'evidence':[{'observation_id':obs_id,'quote':'预算报告'}]}],
-                    'uncertainties':[],'evidence_requests':[]}),'model':'fixture'}
+                    'uncertainties':[]}),'model':'fixture'}
             return FakeSession(script)
         self.controller=self.server.character_agent=CharacterAgentController(self.server,self.root,session_factory=factory)
         self.controller.settings.save({'backend':'codex','runtime_source':'local'})

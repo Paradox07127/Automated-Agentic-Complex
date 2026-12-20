@@ -50,7 +50,7 @@ class ObservationTests(unittest.TestCase):
           'work_events':[{'title':'检查编译结果','summary':'编译失败，尚无测试结果','task_key':key,'state':state,'evidence':ev}],
           'task_updates':[{'task_key':key,'title':'修复渲染编译','objective':'恢复构建','current_step':'检查声明',
              'state':state,'confidence':.9,'unresolved':['测试结果未知'],'next_steps':['核对声明'],'evidence':ev}],
-          'uncertainties':['尚无测试证据'],'evidence_requests':[]}
+          'uncertainties':['尚无测试证据']}
 
     def test_full_text_tree_paging_and_source_specific_permission(self):
         self.ready();text='start\n'+'正文🙂'*30000+'\nLATE_ERROR: RenderTarget missing'
@@ -442,6 +442,15 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(self.o.run_once()['state'],'completed')
         [hypothesis]=self.o.task_understanding_context()['hypotheses']
         self.assertEqual((hypothesis['state'],hypothesis['authority']),('active','inferred_hypothesis'))
+
+    def test_an_answer_without_evidence_requests_is_stored(self):
+        self.ready();a=self.source()
+        self.reply=self.finding(a)
+        self.assertEqual(self.o.run_once()['state'],'completed')
+        body=json.loads(self.db.execute('SELECT body FROM observation_analyses').fetchone()[0])
+        self.assertNotIn('evidence_requests',body)
+        self.assertEqual(body['uncertainties'],['尚无测试证据'])
+        self.assertEqual(self.o.task_understanding_context()['hypotheses'][0]['confidence'],.9)
 
 
 if __name__=='__main__':unittest.main()

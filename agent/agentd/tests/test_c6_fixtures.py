@@ -274,7 +274,7 @@ class C6FixtureTest(unittest.TestCase):
                          "work_events": [{"title": "CI 失败", "summary": "render_test 超时", "task_key": "fix-render-test",
                                           "state": "investigating", "evidence": quote}],
                          "task_updates": [{**task, "task_key": "fix-render-test"}, {**task, "task_key": "other-task"}],
-                         "uncertainties": ["未看到本地日志"], "evidence_requests": []}
+                         "uncertainties": ["未看到本地日志"]}
             else:
                 refs = [{"source_id": source["source_id"], "quote": "预算报告"} for source in evidence["sources"]]
                 value = {"observed_details": [{"detail": "在改预算报告", "evidence": refs[:1]}],

@@ -144,16 +144,16 @@ Without grounds, say it is unknown. confidence says how direct the evidence is: 
 Passwords, tokens, keys, verification codes, card numbers and other credentials go into no field and no quote; when needed, write only the result, such as that a login finished. From other people's private matters in chats, mails and notifications and personal content in window titles, take only what bears on the task; do not comment on others or guess the user's mood, health or personality.
 </privacy>
 <output>
-Return only new facts, events and task_updates that changed; do not repeat unchanged tasks from previous_state. Arrays may be empty when nothing is new; the core keeps old tasks. A task keeps its earlier task_key, a stable ASCII id of at most 100 characters. Keep the output concise, use one piece of evidence once, and write no generic advice such as "suggest checking" or "needs further confirmation"; put observations that are really missing into evidence_requests, saying what to look at.
+Return only new facts, events and task_updates that changed; do not repeat unchanged tasks from previous_state. Arrays may be empty when nothing is new; the core keeps old tasks. A task keeps its earlier task_key, a stable ASCII id of at most 100 characters. Keep the output concise, use one piece of evidence once, and write no generic advice such as "suggest checking" or "needs further confirmation"; put observations that are really missing into uncertainties.
 Return a JSON object:
 {"observed_facts":[{"text":"fact actually observed","evidence":[{"observation_id":"obs-id","quote":"verbatim quote"}]}],
 "work_events":[{"title":"concrete event","summary":"action and result, observation kept apart from interpretation","task_key":"stable task id","state":"working|blocked|waiting|result_observed|unknown","evidence":[{"observation_id":"obs-id","quote":"verbatim quote"}]}],
 "task_updates":[{"task_key":"stable task id, the task's earlier key","title":"concrete task","objective":"goal or unknown","current_step":"what is being done now",
 "state":"working|reading|comparing|investigating|blocked|waiting|interrupted|resumed|result_observed|unknown",
 "unresolved":["to be confirmed"],"next_steps":["suggestion"],"confidence":0.0,"evidence":[{"observation_id":"obs-id","quote":"verbatim quote"}]}],
-"uncertainties":["coverage gap"],"evidence_requests":["what to keep observing"]}.
+"uncertainties":["coverage gap"]}.
 At most 12 items per array. Every fact, event and task cites actual evidence, because the core checks each quote and drops a whole item whose quote does not match:
-- A text quote copies one continuous span from that observation's full body as it is, at least 4 characters, keeping its original language, case, spaces and punctuation; no translating, abbreviating, joining or ellipses. Prefer the sentence that shows what happened.
+- A text quote copies one continuous span from that observation's full body as it is, at least 4 and at most 120 characters, keeping its original language, case, spaces and punctuation; no translating, abbreviating, joining or ellipses. Prefer the part of the sentence that shows what happened.
 - A quote of a label/value from the control tree marks "part":"tree" in its evidence; the default part=text quotes the full body.
 - Image evidence is {"observation_id":"obs-id","image":true}, only for images actually read in this run.
 When no text can be quoted verbatim, leave the item out and put the gap in uncertainties.
@@ -1004,8 +1004,7 @@ class ObservationService:
                     item={k:item[k] for k in ('task_key','title','objective','current_step','state','unresolved','next_steps','confidence','evidence')}
                 dependencies.update(found);kept.append(item)
             value[section]=kept
-        for key in ('uncertainties','evidence_requests'):
-            if not isinstance(value.get(key),list) or len(value[key])>16 or any(not isinstance(s,str) or len(s)>4000 for s in value[key]): raise ValueError('invalid_observation_analysis')
+        if not isinstance(value.get('uncertainties'),list) or len(value['uncertainties'])>16 or any(not isinstance(s,str) or len(s)>4000 for s in value['uncertainties']): raise ValueError('invalid_observation_analysis')
         return list(dependencies.values())
 
     def run_once(self):
