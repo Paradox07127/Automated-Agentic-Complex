@@ -74,7 +74,7 @@ def text_fixture(root, cid="aide", *, personality="brief"):
         return dict(file=path)
     card = blob("persona/card.json", {"name": cid, "identity": "a desktop helper", "personality": personality,
         "relationship": "assistant", "knowledge": {"knows": "the supplied facts", "does_not_know": "unsupplied facts"},
-        "tone_rules": [], "catchphrases": [], "do_dont": [], "canon": "fixture", "markers": "",
+        "tone_rules": [], "catchphrases": [], "do_dont": [], "markers": "",
         "examples": [], "post_history_instructions": "stay brief"})
     lore = blob("persona/lore.json", {"budget_tokens": 500, "entries": []})
     doc = dict(schema="endfield-character-definition", schema_version=1, id=cid, version="1.0.0",

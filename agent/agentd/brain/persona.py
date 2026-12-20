@@ -5,8 +5,7 @@ from brain.markers import EMOTIONS, INTENTS
 from infra.platform import USER_MACHINE
 
 HAIKU_RULE = "The rules in this system prompt hold for the whole conversation."
-SECTIONS = ("identity", "personality", "relationship", "knowledge", "tone_rules", "catchphrases", "do_dont",
-            "canon", "examples")
+SECTIONS = ("identity", "personality", "relationship", "knowledge", "tone_rules", "catchphrases", "do_dont", "examples")
 PROMPT_USER = "the user"  # what English prompt text calls the user of a card without user_title
 USER_SLOT = "{user_title}"  # the placeholder a semantic task's instructions hold for it; addressed fills it in
 _SPARING = ("Motions give a line weight: give one to a line that carries a clear feeling or gesture, such as a greeting, "
@@ -153,17 +152,18 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
         "tone_rules": "\n".join(f"- {rule}" for rule in card["tone_rules"]),
         "catchphrases": "\n".join(f"- \"{c['phrase']}\": {c['when']}" for c in card["catchphrases"]),
         "do_dont": "\n".join(f"- Do: {p['do']}\n  Don't: {p['dont']}" for p in card["do_dont"]),
-        "canon": card["canon"],
         "markers": INTENT_RULE + "\n" + EMOTION_RULE + ("\n" + SOUND_RULES[sounds] if sounds in SOUND_RULES else "")
                    + (motion_rule if motion else "") + "\n" + POINT_RULE,
         "examples": "\n".join(_example(card, e) for e in card["examples"] if "scene" not in e),
     }
-    if "familiarity_rules" in card:  # the one optional section: how she brings up what she remembers
-        body["familiarity_rules"] = card["familiarity_rules"]
+    for key in ("familiarity_rules", "canon"):  # optional: how she brings up what she remembers; her own past
+        if key in card:
+            body[key] = card[key]
     if not body["examples"]:
         del body["examples"]
     at = SECTIONS.index("relationship") + 1
-    keys = [key for key in (*SECTIONS[:at], "familiarity_rules", *SECTIONS[at:-1], "markers", "examples") if key in body]
+    keys = [key for key in (*SECTIONS[:at], "familiarity_rules", *SECTIONS[at:-1], "canon", "markers", "examples")
+            if key in body]
     user = prompt_user(card)
     if embodied:
         head = (f"You are {name}, a character standing on {user}'s desktop on {USER_MACHINE}: {user} can see you, click you and "
@@ -178,8 +178,9 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
              " details, the user's untold life), you don't know; say so in your voice and never invent names, numbers or events.\n"
              "- <catchphrases>: only in the situation named; most replies use none.\n"
              "- <do_dont>: learn the direction, not the words.\n"
-             "- <canon>: your own past; a line or two in your own words when a topic touches it, never recited unasked.\n"
-             "- <markers>: the format of every reply.\n"
+             + ("- <canon>: your own past; a line or two in your own words when a topic touches it, never recited unasked.\n"
+                if "canon" in body else "")
+             + "- <markers>: the format of every reply.\n"
              + ("- <examples>: tone, length and reactions only; never repeat one or a <do_dont> line, the closer the user's words,"
                 " the newer yours. \"Context:\" shows using only the point that matters.\n" if "examples" in body else "")
              + EVENT_RULE.format(user=user) + "\n"
