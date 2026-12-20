@@ -7,6 +7,7 @@ import { CmdPalette } from './CmdPalette';
 import { CommandBar, topLook } from './CommandBar';
 import { COMPUTER_USE_DEMO, ComputerUseBanner } from './ComputerUseBanner';
 import { useDemo } from './demo';
+import { usePageParams } from './feedback';
 import { HeaderSlotContext } from './headerSlot';
 import { navigate, pageTitle, useLandingFocus, type PageId } from './nav';
 import { PageExit } from './pageExit';
@@ -23,7 +24,7 @@ import { useSystemTheme } from './useSystemTheme';
 import styles from './Layout.module.css';
 
 /** Window event a page dispatches to open the ⌘K palette. */
-export const OPEN_PALETTE = 'endfield:open-palette';
+export const OPEN_PALETTE = 'ac:open-palette';
 
 // The help panel loads on its first use, or earlier when 主页 is idle.
 const loadHelp = () => import('../features/help/HelpPanel');
@@ -39,7 +40,7 @@ let prefetched = false;
 export function Layout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const searchStr = useRouterState({ select: (s) => s.location.searchStr });
-  const focus = new URLSearchParams(searchStr).get('focus');
+  const focus = usePageParams().get('focus');
   const route = findRoute(pathname);
   // 主页 and the full-window 动作编排 editor, while it is mounted, draw their own top edge; the editor's back key goes up to 动作库, not 主页.
   const [fullWindow, setFullWindow] = useState(false);

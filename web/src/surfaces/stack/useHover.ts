@@ -15,7 +15,7 @@ export function useHover<T extends HTMLElement>() {
       getBridge().window.onPointer((p) => {
         const r = ref.current?.getBoundingClientRect();
         const inside = !!r && p.inside && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
-        setPointer((prev) => (prev === inside ? prev : inside));
+        setPointer(inside);
       }),
     [],
   );

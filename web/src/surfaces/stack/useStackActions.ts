@@ -20,26 +20,23 @@ interface StackUi {
   toast: (t: StackToast | null) => void;
 }
 
-/** Native rejects with `declined` when the user said no to its confirm dialog. */
-export const declinedToast = (): string => i18next.t('surfaces:stack.toast.declined');
-/** Native rejects with `partial` when the reject went through but the note's resume / continue did not. */
-const partialReject = (): string => i18next.t('surfaces:stack.toast.partialReject');
-
 /** `cardOf` reads the stack's current card by id. */
 export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard | undefined) {
   const bridge = getBridge();
   const t = i18next.t;
   const say = (text: string, tone: Severity = 'neutral') => ui.toast({ text, tone });
-  const notSent = (e: unknown) => say(bridgeFailure(e).code === 'declined' ? declinedToast() : t('surfaces:stack.toast.notSent', { reason: e instanceof Error ? e.message : String(e) }), 'danger');
+  // Native rejects with `declined` when the user said no to its confirm dialog.
+  const notSent = (e: unknown) => say(bridgeFailure(e).code === 'declined' ? t('surfaces:stack.toast.declined') : t('surfaces:stack.toast.notSent', { reason: e instanceof Error ? e.message : String(e) }), 'danger');
 
   /** A card agentd already settled elsewhere (`stale`, 404, 409) needs no word. */
   const send = async (id: string, decision: StackDecision, confirmed = false) => {
     try {
-      await (confirmed ? bridge.stack.decide(id, decision, { confirmed: true }) : bridge.stack.decide(id, decision));
+      await bridge.stack.decide(id, decision, confirmed ? { confirmed: true } : undefined);
     } catch (e) {
       const code = bridgeFailure(e).code;
       if (code === 'stale' || e instanceof AgentdCallError && (e.status === 404 || e.status === 409)) return;
-      if (code === 'partial') return say(partialReject(), 'warning');
+      // Native rejects with `partial` when the reject went through but the note's resume / continue did not.
+      if (code === 'partial') return say(t('surfaces:stack.toast.partialReject'), 'warning');
       notSent(e);
     }
   };
@@ -50,15 +47,15 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
     say(t(step === 'snooze' ? 'surfaces:stack.toast.snoozeFailed' : 'surfaces:stack.toast.completeFailed', { reason: failureText(f).text }), 'danger');
   };
 
-  /** The reminder is settled in agentd: it leaves for history on native's stack. */
-  const reminderSettled = (id: string) => void bridge.stack.collapse(id).catch(() => {});
+  /** The card leaves for history on native's stack. */
+  const collapse = (id: string) => void bridge.stack.collapse(id).catch(notSent);
 
   const act = (a: CardAction) => {
     switch (a.type) {
       case 'decide': {
         const decision: StackDecision = { kind: 'approval', verdict: a.decision, generation: a.generation, ...(a.mode ? { mode: a.mode } : {}) };
         // Only stale settles the card; anything else leaves the approval live in agentd and its buttons here.
-        (a.confirmed ? bridge.stack.decide(a.id, decision, { confirmed: true }) : bridge.stack.decide(a.id, decision)).catch((e: unknown) => {
+        bridge.stack.decide(a.id, decision, a.confirmed ? { confirmed: true } : undefined).catch((e: unknown) => {
           if (bridgeFailure(e).code !== 'stale') notSent(e);
         });
         return;
@@ -75,12 +72,12 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
       case 'reject':
         return void send(a.id, { kind: 'reject', task_id: a.task_id, delivery_id: a.delivery_id, expected_revision: a.expected_revision, generation: a.generation, note: a.note });
       case 'collapse':
-        return void bridge.stack.collapse(a.id).catch(() => {});
+        return collapse(a.id);
       case 'dismiss':
       case 'archive': {
         // Native moves an archived error, notice or delivery to its own history, so it is not pushed again.
         const kind = cardOf(a.id)?.kind;
-        if (kind === 'error' || kind === 'notice' || kind === 'delivery') void bridge.stack.collapse(a.id).catch(() => {});
+        if (kind === 'error' || kind === 'notice' || kind === 'delivery') collapse(a.id);
         return;
       }
       case 'download':
@@ -89,7 +86,8 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
         snoozeReminder(a.commitment, a.minutes).then(
           (due) => {
             const until = formatClock(due * 1000);
-            reminderSettled(a.id);
+            // The reminder is settled in agentd.
+            collapse(a.id);
             say(a.minutes === 60 ? t('surfaces:stack.toast.snoozedHour', { time: until }) : t('surfaces:stack.toast.snoozedMinutes', { count: a.minutes, time: until }));
           },
           (e: unknown) => reminderFailed(e, 'snooze'),
@@ -97,7 +95,7 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
         return;
       case 'complete':
         completeReminder(a.commitment).then(
-          () => reminderSettled(a.id),
+          () => collapse(a.id),
           (e: unknown) => reminderFailed(e, 'complete'),
         );
         return;
@@ -105,7 +103,7 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
         say(a.message);
         return bridge.window.openMain(navRoute(a.to));
       case 'jump-terminal':
-        Promise.resolve(bridge.open.jumpToSession(a.sessionId)).then(
+        bridge.open.jumpToSession(a.sessionId).then(
           () => {
             say(t('surfaces:stack.toast.jumped', { id: a.sessionId }));
             void call('POST', '/desktop/sessions/seen', { session_id: a.sessionId }).catch(() => say(t('surfaces:stack.toast.markSessionFailed'), 'warning'));
@@ -127,14 +125,14 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
         void bridge.clipboard.writeText(a.text);
         return say(t('surfaces:stack.toast.copied', { text: a.text }));
       case 'reveal':
-        Promise.resolve(bridge.open.revealInFinder(a.path)).then(
+        bridge.open.revealInFinder(a.path).then(
           () => say(t(revealedKey(), { name: a.path.split(/[\\/]/).at(-1) ?? a.path })),
           (e: unknown) => say(t('surfaces:stack.toast.revealFailed', { reason: e instanceof Error ? e.message : String(e) }), 'danger'),
         );
         return;
       case 'run-in-terminal':
         if (bridge.capabilities.runInTerminal) {
-          Promise.resolve(bridge.open.runInTerminal(a.command)).then(
+          bridge.open.runInTerminal(a.command).then(
             () => say(t('surfaces:stack.toast.ranInTerminal', { command: a.command })),
             (e: unknown) => {
               if (bridgeFailure(e).code !== 'declined') say(t('surfaces:stack.toast.runFailed', { reason: e instanceof Error ? e.message : String(e) }), 'danger');

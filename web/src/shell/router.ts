@@ -8,7 +8,7 @@ import { pageRoutes } from './registry';
 
 export function createAppRouter() {
   const root = createRootRoute({ component: Layout, notFoundComponent: NotFound });
-  const home = pageRoutes[0]?.path ?? '/';
+  const home = pageRoutes[0]!.path;
   const index = createRoute({
     getParentRoute: () => root,
     path: '/',

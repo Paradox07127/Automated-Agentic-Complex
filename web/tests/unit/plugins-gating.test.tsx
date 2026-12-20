@@ -52,7 +52,7 @@ describe('plug-in switches', () => {
 
 describe('pages a user is offered', () => {
   it('turn 屏幕识读 and 重新检测内核 off in ⌘K while their plug-ins are off', () => {
-    const items = (plugins = DEFAULT_PLUGINS) => paletteItems('', visibleRoutes(false), undefined, {}, {}, plugins);
+    const items = (plugins = DEFAULT_PLUGINS) => paletteItems('', visibleRoutes(false), undefined, {}, {}, plugins, { dev: false, saved: plugins, pi: true }, []);
     const kind = (plugins: typeof DEFAULT_PLUGINS, key: string) => items(plugins).find((i) => i.key === key)?.run.kind;
     expect(kind(DEFAULT_PLUGINS, 'look')).toBe('off');
     // 重新检测内核 asks /character/runtime, which either AI plug-in answers.

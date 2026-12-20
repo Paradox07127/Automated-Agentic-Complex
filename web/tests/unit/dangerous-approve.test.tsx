@@ -51,11 +51,11 @@ describe('useStackActions: confirmed', () => {
     if (!danger || !safe) throw new Error('the default scenario has a dangerous and a safe approval');
     expect(decideWith(danger, 'allow', true).mock.calls[0]?.[2]).toEqual({ confirmed: true });
     vi.restoreAllMocks();
-    expect(decideWith(danger, 'allow').mock.calls[0]).toHaveLength(2);
+    expect(decideWith(danger, 'allow').mock.calls).toEqual([[expect.any(String), expect.anything(), undefined]]);
     vi.restoreAllMocks();
-    expect(decideWith(danger, 'deny').mock.calls[0]).toHaveLength(2);
+    expect(decideWith(danger, 'deny').mock.calls).toEqual([[expect.any(String), expect.anything(), undefined]]);
     vi.restoreAllMocks();
-    expect(decideWith(safe, 'allow').mock.calls[0]).toHaveLength(2);
+    expect(decideWith(safe, 'allow').mock.calls).toEqual([[expect.any(String), expect.anything(), undefined]]);
   });
 });
 

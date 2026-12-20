@@ -26,6 +26,6 @@ it('sends 本对话都允许 through stack.decide under the offered option label
   window.agenticComplex = bridge;
   const { result } = renderHook(() => useStackActions({ toast: vi.fn() }, () => card));
   result.current.act(action!);
-  await waitFor(() => expect(native).toHaveBeenCalledWith(item.id, { kind: 'answer', expected_version: item.revision, answers: { decision: ['本对话都允许'] } }));
+  await waitFor(() => expect(native).toHaveBeenCalledWith(item.id, { kind: 'answer', expected_version: item.revision, answers: { decision: ['本对话都允许'] } }, undefined));
   expect(request).not.toHaveBeenCalled();
 });

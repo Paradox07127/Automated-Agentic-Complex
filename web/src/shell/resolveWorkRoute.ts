@@ -3,7 +3,7 @@ import type { PluginState } from './plugins';
 import { pluginBlock } from './switches';
 
 /** A jump into work: one pending item's detail, the pending list, the background jobs, the reminders. */
-export type WorkIntent = { kind: 'item'; id: string } | { kind: 'pending' } | { kind: 'jobs' } | { kind: 'reminders' };
+type WorkIntent = { kind: 'item'; id: string } | { kind: 'pending' } | { kind: 'jobs' } | { kind: 'reminders' };
 
 /** Where a work jump lands with these plug-ins running: 每日简报, else the tasks page, else the switch that would show it. */
 export function resolveWorkRoute(plugins: PluginState, intent: WorkIntent): NavTarget {

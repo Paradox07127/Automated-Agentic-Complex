@@ -88,15 +88,18 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
   // The layout renders the bar again on every route change, so the hash read here is the pane open now.
   const onDance = activeId === 'character' && new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('pane') === 'mmd';
   // Each row as on 主页's key, with a line of what the page is for; a page whose plug-in is off says which switch opens it.
-  const toItem = (r: PageRoute): MenuItem => ({
-    kind: 'item',
-    label: pageTitle(r),
-    ...(r.icon ? { icon: r.icon } : {}),
-    desc: t(`commandBar.use.${r.id as UseId}`),
-    ...(routeOff(r, plugins) ? { off: routeOff(r, plugins) } : {}),
-    ...(r.id === activeId && !onDance ? { current: true } : {}),
-    onSelect: () => navigate({ page: r.id as PageId }),
-  });
+  const toItem = (r: PageRoute): MenuItem => {
+    const off = routeOff(r, plugins);
+    return {
+      kind: 'item',
+      label: pageTitle(r),
+      ...(r.icon ? { icon: r.icon } : {}),
+      desc: t(`commandBar.use.${r.id as UseId}`),
+      ...(off ? { off } : {}),
+      ...(r.id === activeId && !onDance ? { current: true } : {}),
+      onSelect: () => navigate({ page: r.id as PageId }),
+    };
+  };
   // 舞蹈 is a pane of 角色, listed after it; while its plug-in is off it opens the pane, which says so.
   const dance: MenuItem = { kind: 'item', label: t('common:nav.dance'), icon: 'radio', desc: t('commandBar.use.dance'), ...(plugins.dance ? {} : { off: offReason('dance') }), ...(onDance ? { current: true } : {}), onSelect: () => navigate({ page: 'character', pane: 'mmd' }) };
   const search: MenuItem = { kind: 'item', label: t('commandBar.searchAll'), icon: 'search', desc: t('commandBar.use.search'), hint: keyText('⌘K'), onSelect: onSearch };

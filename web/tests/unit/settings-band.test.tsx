@@ -11,7 +11,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { labelOf } from '../../src/pages/settings/registry';
-import { setRunningPlugins } from '../../src/shell/plugins';
+import { setRunningPlugins, type PluginState } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 beforeEach(() => {
@@ -28,7 +28,7 @@ afterEach(() => {
 /** Saves every switch on, then has the backend run all but `off`. */
 async function mount(search: string, ...off: string[]) {
   await pluginsSaved();
-  setRunningPlugins(Object.fromEntries(PLUGINS.map((p) => [p.id, !off.includes(p.id)])));
+  setRunningPlugins(Object.fromEntries(PLUGINS.map((p) => [p.id, !off.includes(p.id)])) as PluginState);
   // 隐私与数据 is a 设置 group; the plug-in cards are on 功能.
   const page = search.includes('group=') ? SettingsPage : FeaturesPage;
   const router = createRouter({ routeTree: createRootRoute({ component: page }), history: createMemoryHistory({ initialEntries: [`/?still=1&view=list${search}`] }) });

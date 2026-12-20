@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { AgenticComplexBridge, SettingValue } from '../bridge';
+import type { SettingValue } from '../bridge';
 import { PLUGINS, type PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 
 export type { PluginId };
@@ -35,23 +35,13 @@ export function setPlugins(saved: Readonly<Record<string, SettingValue | undefin
 }
 
 /** Takes running plug-ins reported by agentd `/capabilities` or native `desktop.onState`. */
-export function setRunningPlugins(raw: Readonly<Record<string, boolean | undefined>> | readonly PluginId[]): void {
+export function setRunningPlugins(raw: PluginState | readonly PluginId[]): void {
   if (Array.isArray(raw)) {
     const ids = raw as readonly PluginId[];
     apply(Object.fromEntries(PLUGINS.map((p) => [p.id, ids.includes(p.id)])) as PluginState);
     return;
   }
-  const map = raw as Readonly<Record<string, boolean | undefined>>;
-  apply(Object.fromEntries(PLUGINS.map((p) => [p.id, typeof map[p.id] === 'boolean' ? map[p.id] : p.default])) as PluginState);
-}
-
-/** Reads config.json through the bridge; an unreadable file leaves the switches as they were. */
-export async function loadPlugins(bridge: AgenticComplexBridge): Promise<void> {
-  try {
-    setPlugins((await bridge.settings.read()).saved);
-  } catch (e) {
-    console.error('plugins: reading config.json failed', e);
-  }
+  apply(raw as PluginState);
 }
 
 export function getPlugins(): PluginState {

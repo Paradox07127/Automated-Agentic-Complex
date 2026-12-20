@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { getBridge } from '../bridge';
 import { serverFaultText } from '../domain/errorText';
@@ -11,11 +12,12 @@ const desktopOff = () => i18next.t('shell:desktop.unsupported');
 
 const useOff = create<Partial<Record<DesktopOp, true>>>(() => ({}));
 
-/** Why each op is off on this shell; absent while it may work. */
-export const useDesktopOff = (): Partial<Record<DesktopOp, string>> => Object.fromEntries(Object.keys(useOff()).map((op) => [op, desktopOff()]));
-
-/** Tests: turn both entries back on. */
-export const resetDesktopOff = () => useOff.setState({}, true);
+/** Why each op is off on this shell; absent while it may work. The same object until an op turns off or the language changes. */
+export const useDesktopOff = (): Partial<Record<DesktopOp, string>> => {
+  const off = useOff();
+  const why = desktopOff();
+  return useMemo(() => Object.fromEntries(Object.keys(off).map((op) => [op, why])), [off, why]);
+};
 
 /** agentd's /look refusals (`blocked` reason, or the error code at the end of a `failed` detail). */
 const LOOK_WHY = ['secure_input', 'blacklisted', 'paused', 'vision_off', 'no_focus', 'daily_cap', 'hourly_cap', 'min_interval'] as const;

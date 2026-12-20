@@ -1,5 +1,5 @@
-import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { Fragment, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SettingValue } from '../bridge';
 import { saveRefused } from '../bridge/settings';
@@ -18,7 +18,7 @@ import { Empty, Icon, Kbd, pickTracks, Spinner, useExitFade, useGameClip } from 
 import { FeatureIcon, FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
 import { isStill } from '../ui/still';
 import { paletteItems, usePaletteIndex, type PaletteItem, type PaletteRun } from './CmdPalette.data';
-import { pluginActions, usePluginTable } from './pluginTable';
+import { PLUGIN_TABLE_KEY, pluginActions, readPluginTable } from './pluginTable';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
 import { dailyOnAfter } from '../pages/settings/flip';
 import { labelOf } from '../pages/settings/registry';
@@ -208,8 +208,12 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
   const dev = useDevMode();
   const kernel = useRuntimePublic({ select: (r) => r.backend }).data;
   const qc = useQueryClient();
-  const table = usePluginTable();
-  const hits = paletteItems(query, routes, data.data, off, keys, plugins, { dev, saved: saved ? pluginState(saved as Record<string, SettingValue | undefined>) : null, pi: (kernel ?? 'pi') === 'pi' }, pluginActions(table.data));
+  const table = useQuery({ queryKey: PLUGIN_TABLE_KEY, queryFn: readPluginTable, staleTime: 10_000 });
+  // Rows' hover moves the selection; the list is built again only when what it lists changes.
+  const hits = useMemo(
+    () => paletteItems(query, routes, data.data, off, keys, plugins, { dev, saved: saved ? pluginState(saved as Record<string, SettingValue | undefined>) : null, pi: (kernel ?? 'pi') === 'pi' }, pluginActions(table.data)),
+    [query, routes, data.data, off, keys, plugins, dev, saved, kernel, table.data],
+  );
   // By key: rows the index read adds later do not move the selection off the row picked.
   const sel = Math.max(0, hits.findIndex((h) => h.key === selKey));
   const searching = query.trim() !== '';

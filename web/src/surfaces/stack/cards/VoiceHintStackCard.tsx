@@ -34,30 +34,19 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
       : card.phase === 'downloading' && card.total_mb
         ? `${Math.round(card.received_mb ?? 0)} / ${Math.round(card.total_mb)} MB`
         : undefined;
-  const onRetry = () => {
-    if (!base) return act({ type: 'download', id: card.id });
+  const run = (what: 'download' | 'retry' | 'import' | 'cancel', start: () => Promise<unknown>) => {
     setRetry({ state: 'busy' });
-    retryVoiceBase().then(
+    start().then(
       () => setRetry({ state: 'idle' }),
-      (e: unknown) => setRetry({ state: 'failed', what: ask ? 'download' : 'retry', text: e instanceof Error ? e.message : String(e) }),
+      (e: unknown) => setRetry({ state: 'failed', what, text: e instanceof Error ? e.message : String(e) }),
     );
   };
+  const onRetry = () => (base ? run(ask ? 'download' : 'retry', retryVoiceBase) : act({ type: 'download', id: card.id }));
   const onImport = async () => {
     const folder = await getBridge().files.pickFolder({ purpose: 'voice_base' });
-    if (!folder) return;
-    setRetry({ state: 'busy' });
-    importVoiceBase(folder).then(
-      () => setRetry({ state: 'idle' }),
-      (e: unknown) => setRetry({ state: 'failed', what: 'import', text: e instanceof Error ? e.message : String(e) }),
-    );
+    if (folder) run('import', () => importVoiceBase(folder));
   };
-  const onCancel = () => {
-    setRetry({ state: 'busy' });
-    cancelVoiceBase().then(
-      () => setRetry({ state: 'idle' }),
-      (e: unknown) => setRetry({ state: 'failed', what: 'cancel', text: e instanceof Error ? e.message : String(e) }),
-    );
-  };
+  const onCancel = () => run('cancel', cancelVoiceBase);
   const importBtn = base && (
     <Btn variant="secondary" size="sm" disabled={retry.state === 'busy'} onClick={() => void onImport()}>
       {t('stack.voice.importFolder')}

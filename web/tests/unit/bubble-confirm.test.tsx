@@ -2,8 +2,8 @@ import { act as flush, cleanup, fireEvent, render, screen, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, StackPayload } from '../../src/bridge/protocol';
+import i18next from '../../src/i18n';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
-import { declinedToast } from '../../src/surfaces/stack/useStackActions';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsReset } from './plugins';
 
@@ -83,7 +83,7 @@ describe('the bubble approval card: a dangerous 批准', () => {
     await b.cards([plain]);
     await flush(async () => fireEvent.click(allowButton()));
     const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
-    expect(within(card).getByRole('alert').textContent).toBe(declinedToast());
+    expect(within(card).getByRole('alert').textContent).toBe(i18next.t('surfaces:stack.toast.declined'));
     expect(within(card).getByRole('button', { name: '拒绝' })).toBeTruthy();
     expect(allowButton()).toBeTruthy();
   });
@@ -94,6 +94,6 @@ describe('the bubble approval card: a dangerous 批准', () => {
     await b.cards([approvalCard()]);
     fireEvent.click(allowButton());
     expect(decide).toHaveBeenCalledTimes(1);
-    expect(decide.mock.calls[0]).toHaveLength(2);
+    expect(decide.mock.calls).toEqual([[expect.any(String), expect.anything(), undefined]]);
   });
 });

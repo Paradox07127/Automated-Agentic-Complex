@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse, DesktopCommand, AgenticComplexBridge, StackPayload, StreamEvent } from '../../src/bridge/protocol';
 import { navRoute } from '../../src/shell/nav';
-import { setRunningPlugins } from '../../src/shell/plugins';
+import { DEFAULT_PLUGINS, setRunningPlugins } from '../../src/shell/plugins';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { bubbleCards } from '../../src/surfaces/desktop/bubble/demo';
 import { lingerMs } from '../../src/surfaces/desktop/comm/commReducer';
@@ -20,7 +20,7 @@ afterEach(() => {
   delete window.agenticComplex;
   window.location.hash = '';
   localStorage.clear();
-  setRunningPlugins({});
+  setRunningPlugins(DEFAULT_PLUGINS);
 });
 
 /** The bubble with the personal agent running: a drop of files gets agentd's scope. */

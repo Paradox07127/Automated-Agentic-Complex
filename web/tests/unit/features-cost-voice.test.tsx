@@ -11,7 +11,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { WireVoiceBaseModel } from '../../src/domain/wire';
 import { FeaturesPage } from '../../src/pages/features/Page';
-import { setRunningPlugins } from '../../src/shell/plugins';
+import { setRunningPlugins, type PluginState } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 configure({ asyncUtilTimeout: 3000 });
@@ -59,7 +59,7 @@ afterEach(() => {
 
 async function mount(search: string) {
   await pluginsSaved();
-  setRunningPlugins(Object.fromEntries(PLUGINS.map((p) => [p.id, true])));
+  setRunningPlugins(Object.fromEntries(PLUGINS.map((p) => [p.id, true])) as PluginState);
   const router = createRouter({ routeTree: createRootRoute({ component: FeaturesPage }), history: createMemoryHistory({ initialEntries: [`/?still=1&view=list${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>

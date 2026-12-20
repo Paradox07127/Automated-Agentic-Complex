@@ -10,7 +10,6 @@ import { STATE_WITH_CAUSES } from '../../src/mock/character';
 import { Operator } from '../../src/pages/character/Operator';
 import { pageProps } from './operatorPage';
 import { CmdPalette } from '../../src/shell/CmdPalette';
-import { resetDesktopOff } from '../../src/shell/desktopOps';
 import { Layout } from '../../src/shell/Layout';
 import { visibleRoutes } from '../../src/shell/registry';
 import { toast as pushToast } from '../../src/shell/toast';
@@ -31,7 +30,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  resetDesktopOff();
   delete window.agenticComplex;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();

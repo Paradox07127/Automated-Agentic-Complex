@@ -5,7 +5,7 @@ import '../../../src/design/base.css';
 import { getBridge, loadFakeBridge } from '../../../src/bridge';
 import { ChartState } from '../../../src/charts';
 import { parseDemo } from '../../../src/shell/demo';
-import { loadPlugins } from '../../../src/shell/plugins';
+import { setPlugins } from '../../../src/shell/plugins';
 import { applyInitialTheme, useSystemTheme } from '../../../src/shell/useSystemTheme';
 import { MODAL_ROOT_ID } from '../../../src/ui';
 import { chartCatalog, featureCatalog, uiCatalog, type CatalogEntry } from './catalog';
@@ -51,7 +51,7 @@ function Catalog() {
   useEffect(() => {
     document.documentElement.classList.toggle('still', still);
   }, [still]);
-  useEffect(() => void loadPlugins(getBridge()), []);
+  useEffect(() => void getBridge().settings.read().then((r) => setPlugins(r.saved)), []);
 
   const wrap = (e: CatalogEntry, node: ReactNode) =>
     state && e.group === 'charts' ? (

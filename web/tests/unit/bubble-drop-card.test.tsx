@@ -2,7 +2,7 @@ import { act as flush, cleanup, fireEvent, render, screen, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse, AgenticComplexBridge, DesktopCommand, DropItem, StackPayload } from '../../src/bridge/protocol';
-import { setRunningPlugins } from '../../src/shell/plugins';
+import { DEFAULT_PLUGINS, setRunningPlugins } from '../../src/shell/plugins';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { stubMatchMedia } from './mediaStub';
 
@@ -15,7 +15,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   delete window.agenticComplex;
   window.location.hash = '';
-  setRunningPlugins({});
+  setRunningPlugins(DEFAULT_PLUGINS);
 });
 
 const SAMPLED = 1_800_000_000;

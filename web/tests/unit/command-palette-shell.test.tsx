@@ -16,7 +16,7 @@ import { CommandBar } from '../../src/shell/CommandBar';
 import i18next from '../../src/i18n';
 import { navRoute } from '../../src/shell/nav';
 import { loadPaletteIndex, paletteItems } from '../../src/shell/CmdPalette.data';
-import { look as runLook, resetDesktopOff } from '../../src/shell/desktopOps';
+import { look as runLook } from '../../src/shell/desktopOps';
 import { visibleRoutes } from '../../src/shell/registry';
 import { pluginsOn, pluginsReset } from './plugins';
 import { getPlugins, pluginKey, setPlugins } from '../../src/shell/plugins';
@@ -33,7 +33,6 @@ vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeo
 beforeEach(() => vi.mocked(pushToast).mockClear());
 afterEach(() => {
   cleanup();
-  resetDesktopOff();
   vi.restoreAllMocks();
 });
 
@@ -142,7 +141,7 @@ describe('⌘K plug-in switches save what the feature card saves', () => {
 
   it('offers plug-in switches only in the requested direction in Chinese and English', async () => {
     const plugins = { ...getPlugins(), voice: false };
-    const directions = (q: string) => new Set(paletteItems(q, visibleRoutes(true), undefined, {}, {}, plugins)
+    const directions = (q: string) => new Set(paletteItems(q, visibleRoutes(true), undefined, {}, {}, plugins, { dev: false, saved: plugins, pi: true }, [])
       .flatMap(({ run }) => run.kind === 'plugin' ? [run.on] : []));
     try {
       expect(directions('开启')).toEqual(new Set([true]));

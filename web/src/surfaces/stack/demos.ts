@@ -1,5 +1,5 @@
 // Screenshot-able card and session states of the desktop panels: open `stack.html#/hud?demo=<name>` (or `#/ring`, plus
-// `still=1`, `theme=light|dark`). Pure data so an e2e spec can import the list.
+// `still=1`, `theme=light|dark`).
 
 interface StackUiPreset {
   /** Mock scenario from `stackScenario()` that the fake bridge pushes to the page. */
@@ -8,7 +8,7 @@ interface StackUiPreset {
   sessions?: 'one' | 'between' | 'three' | 'approval' | 'question' | 'danger';
 }
 
-export const STACK_PRESETS: Record<string, StackUiPreset> = {
+const STACK_PRESETS: Record<string, StackUiPreset> = {
   default: { scenario: 'default' },
   proto: { scenario: 'proto' },
   question: { scenario: 'question' },
@@ -32,9 +32,7 @@ export const STACK_PRESETS: Record<string, StackUiPreset> = {
   offline: { scenario: 'offline' },
 };
 
-const DEFAULT_PRESET: StackUiPreset = { scenario: 'default' };
-
 /** Preset for a demo name; unknown names fall back to the default stack. */
 export function presetFor(name: string | null): StackUiPreset {
-  return (name && STACK_PRESETS[name]) || DEFAULT_PRESET;
+  return (name && STACK_PRESETS[name]) || STACK_PRESETS.default!;
 }

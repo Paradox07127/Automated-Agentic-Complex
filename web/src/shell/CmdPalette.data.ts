@@ -10,7 +10,7 @@ import type { DesktopOp } from './desktopOps';
 import { RIGHT, rightBlock } from '../pages/home/rightKeys';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { pageTitle, type NavTarget, type PageId } from './nav';
-import { DEFAULT_PLUGINS, getPlugins, usePlugins, type PluginId, type PluginState } from './plugins';
+import { getPlugins, usePlugins, type PluginId, type PluginState } from './plugins';
 import type { ActionInput, PluginAction } from './pluginTable';
 import { kernelOff, offReason, PLUGIN_OPEN, pluginBlock, routeBlock, unmetRequires, type Blocked } from './switches';
 import type { IconName } from '../ui/Icon';
@@ -49,9 +49,10 @@ export async function loadPaletteIndex(): Promise<PaletteIndex> {
   ]);
   const rows = role?.tasks ?? [];
   const ledger = other?.tasks ?? [];
+  const byId = new Map<string | null, WireLedgerTask>(ledger.map((l) => [l.task_id, l]));
   return {
     tasks: mergeTasks(
-      rows.map((r) => fromTaskRow(r, ledger.find((l) => l.task_id === r.task_id))),
+      rows.map((r) => fromTaskRow(r, byId.get(r.task_id))),
       ledger.map(fromLedgerTask),
       // Another tool's session is no task the tasks page opens.
       (own?.sessions ?? []).filter((s) => s.own).map(fromSession),
@@ -119,11 +120,6 @@ const desktop = (op: DesktopOp, hint: string, off: Partial<Record<DesktopOp, str
 /** An action that cannot be used: listed, disabled with its reason. */
 const closed = (reason: string) => ({ hint: reason, run: { kind: 'off' as const, reason } });
 
-/** `ok` while plug-in `id` (if any) can be used, else closed with its 已关闭 reason or the prerequisites to turn on first. */
-function gated<T>(id: PluginId | undefined, plugins: PluginState, ok: () => T) {
-  return blocked(id && pluginBlock(id, plugins), ok);
-}
-
 /** `ok` unless `b` keeps it from use, else closed with its reason. */
 const blocked = <T,>(b: Blocked | undefined, ok: () => T) => (b ? closed(b.reason) : ok());
 
@@ -166,11 +162,11 @@ export function paletteItems(
   query: string,
   routes: PageRoute[],
   index: PaletteIndex | undefined,
-  off: Partial<Record<DesktopOp, string>> = {},
-  keys: HotkeyLabels = {},
-  plugins: PluginState = DEFAULT_PLUGINS,
-  { dev = false, saved = plugins, pi = true }: { dev?: boolean; saved?: PluginState | null; pi?: boolean } = {},
-  pluginActions: readonly PluginAction[] = [],
+  off: Partial<Record<DesktopOp, string>>,
+  keys: HotkeyLabels,
+  plugins: PluginState,
+  { dev, saved, pi }: { dev: boolean; saved: PluginState | null; pi: boolean },
+  pluginActions: readonly PluginAction[],
 ): PaletteItem[] {
   const q = query.trim().toLowerCase();
   const has = (text: string) => !q || text.toLowerCase().includes(q);
@@ -217,7 +213,7 @@ export function paletteItems(
     ? PLUGINS.flatMap((p): Array<PaletteItem & { words: string }> => {
         const to = PLUGIN_OPEN[p.id];
         return [
-          ...(to ? [{ key: `open-${p.id}`, group: actionGroup, label: t('shell:palette.plugin.open', { name: name(p.id) }), words: `${p.id} ${t('common:actions.open')}`, ...gated(p.id, plugins, () => ({ hint: pageTitle({ id: to.page, title: to.page }), run: { kind: 'nav' as const, target: to } })) }] : []),
+          ...(to ? [{ key: `open-${p.id}`, group: actionGroup, label: t('shell:palette.plugin.open', { name: name(p.id) }), words: `${p.id} ${t('common:actions.open')}`, ...blocked(pluginBlock(p.id, plugins), () => ({ hint: pageTitle({ id: to.page, title: to.page }), run: { kind: 'nav' as const, target: to } })) }] : []),
           ...(switchable(p.id)
             ? [{ key: `flip-${p.id}`, group: actionGroup, ...flip(p.id) }]
             : []),
@@ -228,10 +224,10 @@ export function paletteItems(
   const engineOff = kernelOff(pi, (id) => plugins[id]);
   const actions: PaletteItem[] = [
     { key: 'quick-input', group: actionGroup, label: t('shell:palette.quickInput.label'), shortcut: keys.hk_quick, words: t('shell:palette.quickInput.words'), ...desktop('quickInput', t('shell:palette.quickInput.hint'), off) },
-    { key: 'look', group: actionGroup, label: t('plugins:screen_reading'), shortcut: keys.hk_look, words: t('shell:palette.look.words'), ...gated('screen_reading', plugins, () => desktop('look', t('shell:palette.look.hint'), off)) },
+    { key: 'look', group: actionGroup, label: t('plugins:screen_reading'), shortcut: keys.hk_look, words: t('shell:palette.look.words'), ...blocked(pluginBlock('screen_reading', plugins), () => desktop('look', t('shell:palette.look.hint'), off)) },
     { key: 'quiet', group: actionGroup, label: t('shell:palette.quiet.label'), hint: t('shell:palette.quiet.hint'), words: t('shell:palette.quiet.words'), run: { kind: 'quiet' as const } },
     { key: 'recheck', group: actionGroup, label: t('shell:palette.recheck.label'), words: t('shell:palette.recheck.words'), ...(engineOff ? closed(offReason(engineOff)) : { hint: settingPath('kernel'), run: { kind: 'recheck' as const } }) },
-    { key: 'assign', group: actionGroup, label: t('common:actions.assignTask'), shortcut: '⌘N', words: t('shell:palette.assign.words'), ...gated('personal_agent', plugins, () => ({ hint: t('common:nav.tasks'), run: { kind: 'nav' as const, target: { page: 'tasks', create: 'role', focus: 'task-create' } as NavTarget } })) },
+    { key: 'assign', group: actionGroup, label: t('common:actions.assignTask'), shortcut: '⌘N', words: t('shell:palette.assign.words'), ...blocked(pluginBlock('personal_agent', plugins), () => ({ hint: t('common:nav.tasks'), run: { kind: 'nav' as const, target: { page: 'tasks', create: 'role', focus: 'task-create' } as NavTarget } })) },
     // Its row in 设置 › 关于 asks first: setup clears which page tours were seen.
     { key: 'onboarding', group: actionGroup, label: t('settings:rows.onb'), words: t('settings:keywords.onb'), hint: settingPath('about'), run: { kind: 'nav' as const, target: ONBOARDING_ROW } },
     ...(index?.tasks ?? []).filter(stoppable).map((task) => ({
@@ -295,8 +291,8 @@ export function paletteItems(
   // What the query itself can become: her answer in the current topic, or a task she does in the background.
   const directGroup = t('shell:palette.groups.direct');
   const direct: PaletteItem[] = [
-    { key: 'ask', group: directGroup, label: t('shell:palette.ask.label', { text: query.trim() }), icon: 'sns_emojichangeicon', shortcut: '⌘↩', ...gated('light_ai', plugins, () => ({ hint: t('shell:palette.ask.hint'), run: { kind: 'ask' as const, text: query.trim() } })) },
-    { key: 'dispatch', group: directGroup, label: t('shell:palette.dispatch.label', { text: query.trim() }), icon: 'mission', ...gated('personal_agent', plugins, () => ({ hint: t('shell:palette.dispatch.hint'), run: { kind: 'dispatch' as const, text: query.trim() } })) },
+    { key: 'ask', group: directGroup, label: t('shell:palette.ask.label', { text: query.trim() }), icon: 'sns_emojichangeicon', shortcut: '⌘↩', ...blocked(pluginBlock('light_ai', plugins), () => ({ hint: t('shell:palette.ask.hint'), run: { kind: 'ask' as const, text: query.trim() } })) },
+    { key: 'dispatch', group: directGroup, label: t('shell:palette.dispatch.label', { text: query.trim() }), icon: 'mission', ...blocked(pluginBlock('personal_agent', plugins), () => ({ hint: t('shell:palette.dispatch.hint'), run: { kind: 'dispatch' as const, text: query.trim() } })) },
   ];
   return [...pages, ...hits, ...actions, ...direct, ...plugin, ...detail];
 }

@@ -1,6 +1,5 @@
 // GET /plugins: the built-ins with agentd's reading of each, then the user's own plug-ins (agent/agentd/api/plugins.py), and the
 // actions of the user's plug-ins as 快速输入's 「/」 list and ⌘K's 插件 group both offer them.
-import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { get } from '../bridge/agentd';
 import i18next from '../i18n';
@@ -8,7 +7,7 @@ import { prerequisiteReason } from './switches';
 import type { PluginId } from './plugins';
 
 /** A text of the plug-in's own: one string, or one per language code. */
-export type Localized = string | Readonly<Record<string, string>>;
+type Localized = string | Readonly<Record<string, string>>;
 
 /** The text in the display language, else zh-Hans, en, ja, else the first there is (agentd plugins/manifest.py text). */
 export function localized(value: Localized | null | undefined, lang: string = i18next.language): string {
@@ -19,7 +18,7 @@ export function localized(value: Localized | null | undefined, lang: string = i1
 
 export type ActionInput = 'screenshot' | 'selection' | 'typed';
 
-export interface UserPluginAction {
+interface UserPluginAction {
   id: string;
   title: Localized;
   inputs: readonly ActionInput[];
@@ -82,11 +81,6 @@ export const PLUGIN_TABLE_KEY = ['plugins', 'table'] as const;
 
 export const readPluginTable = () => get<PluginTable>('/plugins');
 
-/** The table as the desktop and ⌘K read it; 功能 reads it again with each switch saved (pages/settings/featureState.ts). */
-export function usePluginTable() {
-  return useQuery({ queryKey: PLUGIN_TABLE_KEY, queryFn: readPluginTable, staleTime: 10_000 });
-}
-
 export const userPlugins = (table: PluginTable | undefined): UserPlugin[] =>
   (table?.plugins ?? []).filter((p): p is UserPlugin => p.kind === 'user');
 
@@ -107,10 +101,6 @@ export interface PluginAction {
   off: string | null;
 }
 
-/** What an action reads, in words. */
-export const inputWords = (inputs: readonly ActionInput[]) =>
-  inputs.map((i) => i18next.t(`userPlugins:input.${i}`)).join(i18next.t('userPlugins:listSep'));
-
 /** Why a user plug-in's actions cannot run, by its state; null while usable. */
 export function offWhy(p: UserPlugin): string | null {
   const name = localized(p.name);
@@ -127,7 +117,8 @@ export function pluginActions(table: PluginTable | undefined): PluginAction[] {
     const pluginName = localized(p.name);
     const off = offWhy(p);
     return p.actions.map((a) => {
-      const reads = inputWords(a.inputs);
+      // What the action reads, in words.
+      const reads = a.inputs.map((i) => i18next.t(`userPlugins:input.${i}`)).join(i18next.t('userPlugins:listSep'));
       return {
         key: `plugin-${p.id}-${a.id}`, plugin: p.id, action: a.id, label: localized(a.title), pluginName, icon: p.icon, inputs: a.inputs,
         hint: reads ? i18next.t('userPlugins:hint', { name: pluginName, reads }) : pluginName, on: p.on, off,
