@@ -29,7 +29,7 @@ class WhereTest(unittest.TestCase):
             g(repo, "worktree", "add", "-q", "-b", "merged", merged)
             g(repo, "worktree", "add", "-q", "-b", "ahead", ahead)
             g(ahead, "commit", "-q", "--allow-empty", "-m", "work")
-            with open(ahead + "/x.txt", "w") as f:
+            with open(ahead + "/x.txt", "w", encoding="utf-8") as f:
                 f.write("x")
             lines = {os.path.basename(w["worktree"]): where.worktree_line(repo, w)
                      for w in where.worktrees(repo)[1:]}
@@ -47,7 +47,7 @@ class WhereTest(unittest.TestCase):
             g(repo, "worktree", "add", "-q", "-b", "b", wt)
             os.mkdir(wt + "/private")
             g(wt + "/private", "init", "-q")
-            with open(wt + "/private/a", "w") as f:
+            with open(wt + "/private/a", "w", encoding="utf-8") as f:
                 f.write("a")
             line = where.worktree_line(repo, where.worktrees(repo)[1])
             self.assertIn("自有private 未提交1", line)
@@ -56,7 +56,7 @@ class WhereTest(unittest.TestCase):
     def test_a_landed_row_without_a_session(self):
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(d + "/.local/gate-daemon")
-            with open(d + "/.local/gate-daemon/landed.jsonl", "w") as f:
+            with open(d + "/.local/gate-daemon/landed.jsonl", "w", encoding="utf-8") as f:
                 f.write('{"tip": "0123456789abcdef", "session": null, "at": "t"}\n')
             self.assertEqual(where.landed_section(d), ["0123456789ab  ?  t"])
 

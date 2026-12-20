@@ -68,13 +68,28 @@ class PackagedE2ETest(unittest.TestCase):
                 mock.patch.object(P, 'VOICE_BASE', self.root / 'no-voice-base'), \
                 mock.patch.object(P, 'kernel_settings', return_value={}), \
                 mock.patch.object(P, 'build_config', return_value=({}, Path('python'), Path('agentd'))), \
-                mock.patch.object(P, 'build_library', side_effect=P.Failure('pelica is not in current.json')), \
+                mock.patch.object(P, 'library_characters', return_value=('a', 'b')), \
+                mock.patch.object(P, 'build_library', side_effect=P.Failure('library compose failed: no')), \
                 mock.patch.object(tempfile, 'tempdir', str(temp)):
             code = run.run()
         self.assertEqual(code, 1)
         result = json.loads((self.root / 'out/result.json').read_text(encoding='utf-8'))
-        self.assertEqual(result['error'], 'pelica is not in current.json')
+        self.assertEqual(result['error'], 'library compose failed: no')
         self.assertEqual(list(temp.glob('ace2e-*')), [])
+
+    def test_the_characters_are_the_library_s_default_then_the_next_two_in_its_order(self):
+        library = self.root / 'lib'
+        library.mkdir()
+        doc = dict(schema='endfield-character-library/v2', default_character='c',
+                   characters=[dict(id=cid, package='packages/%s.acchar' % cid) for cid in ('a', 'b', 'c', 'd')])
+        (library / 'current.json').write_text(json.dumps(doc), encoding='utf-8')
+        self.assertEqual(P.library_characters(library), ('c', 'a', 'b'))
+        for name, change in (('default missing', dict(default_character='z')),
+                             ('nothing to switch to', dict(characters=[dict(id='c', package='p')]))):
+            with self.subTest(name):
+                (library / 'current.json').write_text(json.dumps({**doc, **change}), encoding='utf-8')
+                with self.assertRaises(P.Failure):
+                    P.library_characters(library)
 
     def test_quit_fails_when_the_app_exits_with_a_nonzero_code(self):
         run = make_run(self.root)
@@ -95,13 +110,13 @@ class PackagedE2ETest(unittest.TestCase):
                 run.last_trace_row = lambda: 0
                 run.bridge = lambda call, timeout=60: dict(status=202)
                 run.turn_events = lambda after, events=events: events
-                turn = run.say('pelica_1', 'pelica', wait_s=0.1)
+                turn = run.say('first_1', 'a', wait_s=0.1)
                 self.assertFalse(turn['ok'], turn)
 
     def test_the_run_fixes_the_ui_language_its_error_page_markers_are_in(self):
         parts = {'runtime.python': (Path('/py'), dict(python='bin/python3')), 'agentd': (Path('/ad'), dict(launcher='launch.py'))}
         with mock.patch.object(P, 'components', return_value=parts):
-            config = P.build_config(Path('/x.app'), Path('/support'), 1, Path('/catalog.json'))[0]
+            config = P.build_config(Path('/x.app'), Path('/support'), 1, Path('/catalog.json'), 'a')[0]
         self.assertEqual(config['ui_language'], 'zh-Hans')
 
     def test_the_breeze_step_passes_only_when_the_app_s_server_is_on_agentd_s_command_line(self):
@@ -109,10 +124,10 @@ class PackagedE2ETest(unittest.TestCase):
         parts = {'runtime.python': (Path('/py'), dict(python='bin/python3')), 'agentd': (Path('/ad'), dict(launcher='launch.py')),
                  'voice.breeze': (server.parents[1], dict(server='bin/breeze-server'))}
         with mock.patch.object(P, 'components', return_value=parts):
-            config = P.build_config(Path('/x.app'), self.root / 'support', 1, Path('/catalog.json'))[0]
+            config = P.build_config(Path('/x.app'), self.root / 'support', 1, Path('/catalog.json'), 'a')[0]
         self.assertEqual(config['breeze_server'], str(server))
         with mock.patch.object(P, 'components', return_value={k: v for k, v in parts.items() if k != 'voice.breeze'}):
-            self.assertNotIn('breeze_server', P.build_config(Path('/x.app'), self.root / 'support', 1, Path('/catalog.json'))[0])
+            self.assertNotIn('breeze_server', P.build_config(Path('/x.app'), self.root / 'support', 1, Path('/catalog.json'), 'a')[0])
         state = self.root / 'support/agentd'
         agentd = f'/py/bin/python3 -I -B /ad/launch.py -- --port 1 --state-dir {state} --bin-dir /s/bin'
         cases = (('no voice.breeze', None, False, agentd + f' --breeze-server {server}', 'the app has no voice.breeze'),

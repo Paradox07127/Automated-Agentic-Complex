@@ -17,7 +17,7 @@ DevTools on --cdp-port (default 48816); both must be free, and the installed app
 through `window.agenticComplex` over the DevTools protocol.
 
 Steps: cold start (agentd running with the app's voice.breeze server, which speaks nothing here as no model ships; renderer
-hello); pelica says two lines; switch to chen and say one; hide the character, say one, show it again; open every page
+hello); the library's default character says two lines; switch to the next and say one; hide the character, say one, show it again; open every page
 route at 800x600 and 1280x800 with a screenshot each, collecting console errors and uncaught exceptions; watch the shell
 and renderer logs for renderer exits throughout; quit through the bridge.
 Speech and model times come from the run's agentd.sqlite trace_events, input.received being 0.
@@ -50,7 +50,6 @@ REPO = Path(__file__).resolve().parents[2]
 INSTALLED_STATE = Path.home() / 'Library/Application Support/AgenticComplex/agentd'
 # The installed app's voice base: read only, cloned into the run's support dir.
 VOICE_BASE = INSTALLED_STATE.parent / 'voice-base'
-CHARACTERS = ('pelica', 'chen', 'arcane')
 FORBIDDEN_PORT = 48800
 ELECTRON_ARGUMENTS = ['--no-push-to-talk', '--no-attention']
 ROUTES = ('/home', '/overview', '/chat', '/memory', '/character', '/features', '/settings', '/tasks', '/onboarding', '/diag')
@@ -58,9 +57,9 @@ ROUTES = ('/home', '/overview', '/chat', '/memory', '/character', '/features', '
 DEV_ROUTES = ('/diag',)
 SIZES = ((800, 600), (1280, 800))
 LINES = {
-    'pelica_1': '你好，用一句话介绍一下你自己。',
-    'pelica_2': '今天过得怎么样？一句话回答就好。',
-    'chen_1': '你好，你是谁？一句话回答。',
+    'first_1': '你好，用一句话介绍一下你自己。',
+    'first_2': '今天过得怎么样？一句话回答就好。',
+    'second_1': '你好，你是谁？一句话回答。',
     'hidden_1': '我把你先藏起来一会儿，你还在吗？一句话回答。',
 }
 # Renderer trouble in avatar.log's text lines (its JSON stats lines carry counters named like these).
@@ -224,15 +223,24 @@ def main_checkout():
     return Path(run.stdout.strip()).parent if run.returncode == 0 else REPO
 
 
-def build_library(source_library, python, agentd, library):
-    """A new library at library holding the package files of pelica, chen and arcane from source_library (read only), pelica the
+def library_characters(source_library):
+    """The run's characters from source_library's current.json: its default character, then the next two in library order."""
+    doc = json.loads((source_library / 'current.json').read_text(encoding='utf-8'))
+    default, ids = doc.get('default_character'), [row['id'] for row in doc['characters']]
+    if default not in ids: raise Failure('default character %s is not in %s' % (default, source_library / 'current.json'))
+    characters = (default, *[cid for cid in ids if cid != default][:2])
+    if len(characters) < 2: raise Failure('%s holds no character to switch to' % (source_library / 'current.json'))
+    return characters
+
+
+def build_library(source_library, python, agentd, library, characters):
+    """A new library at library holding the package files of characters from source_library (read only), the first the
     default, composed with the app's own library code."""
     rows = {row['id']: row['package'] for row in json.loads((source_library / 'current.json').read_text(encoding='utf-8'))['characters']}
     packages = []
-    for cid in CHARACTERS:
-        if cid not in rows: raise Failure('%s is not in %s' % (cid, source_library / 'current.json'))
+    for cid in characters:
         packages += ['--package', str(source_library / rows[cid])]
-    run = subprocess.run([str(python), '-I', str(Path(agentd) / 'character_tool.py'), 'compose', *packages, '--default', CHARACTERS[0],
+    run = subprocess.run([str(python), '-I', str(Path(agentd) / 'character_tool.py'), 'compose', *packages, '--default', characters[0],
                           '--output', str(library)], capture_output=True, text=True)
     if run.returncode: raise Failure('library compose failed: ' + (run.stderr.strip().splitlines() or ['exit %d' % run.returncode])[-1])
     return library / 'current.json'
@@ -248,7 +256,7 @@ def kernel_settings(state):
     return {k: settings.get(k) for k in ('backend', 'runtime_source', 'auth_source', 'model', 'effort', 'max_budget_usd')}
 
 
-def build_config(app, support, port, catalog):
+def build_config(app, support, port, catalog, character):
     parts = components(app)
     python = parts['runtime.python'][0] / parts['runtime.python'][1]['python']
     agentd = parts['agentd'][0] / 'agentd'
@@ -257,7 +265,7 @@ def build_config(app, support, port, catalog):
         agentd_dir=str(agentd), python=str(python),
         agentd_launcher=str(parts['agentd'][0] / parts['agentd'][1]['launcher']),
         harness_sites={cid: str(parts[cid][0]) for cid in ('harness.pi',) if cid in parts},
-        character_catalog=str(catalog), character=CHARACTERS[0], agentd_port=port,
+        character_catalog=str(catalog), character=character, agentd_port=port,
         support_dir=str(support), agentd_state_dir=str(support / 'agentd'),
         characters=[], voice_hotkey='', hotkey_quick_input='', hotkey_look='',
         hotkey_toggle_avatar='', hotkey_click_through='', hotkey_radial_menu='', hotkey_selection='',
@@ -371,8 +379,9 @@ class Run:
         self.result['support_dir'] = str(self.support)
         self.result['kernel'] = kernel_settings(self.support / 'agentd')
         catalog = self.support / 'characters/current.json'
-        self.settings, python, agentd = build_config(self.app, self.support, args.port, catalog)
-        build_library(args.library, python, agentd, catalog.parent)
+        self.characters = library_characters(args.library)
+        self.settings, python, agentd = build_config(self.app, self.support, args.port, catalog, self.characters[0])
+        build_library(args.library, python, agentd, catalog.parent, self.characters)
         self.config = self.support / 'config.json'
         self.config.write_text(json.dumps(self.settings, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 
@@ -624,7 +633,7 @@ class Run:
         state = self.avatar_state()
         avatar = (self.processes_state().get('avatar') or {})
         self.step('hide', error is None and state.get('visible') is False, error, avatar_state=state, avatar_process=avatar.get('state'))
-        self.say('hidden_1', 'chen', playback=False)
+        self.say('hidden_1', self.characters[1], playback=False)
         self.step_name = 'show'
         began = time.time()
         try:
@@ -777,10 +786,11 @@ class Run:
             self.launch()
             self.cold_start()
             self.attach()
-            self.say('pelica_1', 'pelica')
-            self.say('pelica_2', 'pelica')
-            self.switch('chen')
-            self.say('chen_1', 'chen')
+            first, second = self.characters[:2]
+            self.say('first_1', first)
+            self.say('first_2', first)
+            self.switch(second)
+            self.say('second_1', second)
             self.hide_say_show()
             self.routes()
             self.quit()

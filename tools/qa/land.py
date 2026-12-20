@@ -49,7 +49,8 @@ LEADER = 'leader.json'
 
 
 def git(where, *args):
-    return subprocess.run(['git', '-C', str(where), *args], capture_output=True, text=True)
+    return subprocess.run(['git', '-C', str(where), *args], capture_output=True, text=True,
+                          encoding='utf-8', errors='replace')
 
 
 def rev(where, name):
@@ -71,7 +72,8 @@ def gate(worktree, log, only=None):
             run = subprocess.Popen([sys.executable, '-I', str(worktree / 'tools/qa/gate.py'), '--profile', 'dev',
                                     '--checkout', str(worktree),
                                     *(['--only', ','.join(only)] if only else ['--changed', 'main'])],
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                   encoding='utf-8', errors='replace', env=env)
             for line in run.stdout:
                 f.write(line)
                 f.flush()

@@ -146,6 +146,17 @@ class Guard(unittest.TestCase):
             'tools/qa/bad.py: line 6: .write_text() without encoding=',
         ])
 
+    def test_encoding_rule_covers_dev_release_and_platform_tools(self):
+        for folder in ('tools/dev', 'tools/release', 'tools/platform'):
+            self.source(f'{folder}/bad.py', "open('a.txt')\n")
+        self.source('tools/release/art.py', "from PIL import Image\nImage.open('a.png')\n")
+        self.source('tools/other/bad.py', "open('a.txt')\n")
+        self.assertEqual(self.reasons(), [
+            'tools/dev/bad.py: line 1: open() without encoding=',
+            'tools/platform/bad.py: line 1: open() without encoding=',
+            'tools/release/bad.py: line 1: open() without encoding=',
+        ])
+
     def test_cli_exit_code(self):
         self.add('aux.txt')
         run = subprocess.run([sys.executable, '-I', str(REPO / 'tools/qa/xplat_guard.py'), str(self.root)],

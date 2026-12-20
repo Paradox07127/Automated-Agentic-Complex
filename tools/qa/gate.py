@@ -361,7 +361,7 @@ def private_changes(repo, doc, base):
     # check-ignore refuses a path beyond a symbolic link, and a worktree's ignored top directory is one.
     tops = sorted({path.split('/', 1)[0] for path in paths})
     ignored = set(subprocess.run(['git', '-C', str(repo), 'check-ignore', '--no-index', '--stdin'], input='\n'.join(tops),
-                                 capture_output=True, text=True).stdout.split())
+                                 capture_output=True, text=True, encoding='utf-8', errors='replace').stdout.split())
     entries = sorted(path for path in paths if path.split('/', 1)[0] in ignored)
     found = set()
     for entry in entries:
@@ -716,12 +716,14 @@ def verdict(results):
 
 
 def git(root, *args):
-    return subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True).stdout.strip()
+    return subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True,
+                          encoding='utf-8', errors='replace').stdout.strip()
 
 
 def first_line(argv):
     try:
-        return (subprocess.run(argv, capture_output=True, text=True, timeout=60).stdout.strip().splitlines() or ['none'])[0]
+        return (subprocess.run(argv, capture_output=True, text=True, encoding='utf-8', errors='replace',
+                               timeout=60).stdout.strip().splitlines() or ['none'])[0]
     except (OSError, subprocess.TimeoutExpired):
         return 'none'
 
@@ -811,7 +813,8 @@ def blob_ids(repo, paths, known):
     """{path: git blob id} of the files paths: known's ({path: id}), and for the others what git hash-object reads."""
     rest = [path for path in paths if path not in known]
     read = subprocess.run(['git', '-C', str(repo), 'hash-object', '--stdin-paths'], input=''.join(p + '\n' for p in rest),
-                          capture_output=True, text=True, check=True).stdout.split() if rest else []
+                          capture_output=True, text=True, encoding='utf-8', errors='replace',
+                          check=True).stdout.split() if rest else []
     return {**{path: known[path] for path in paths if path in known}, **dict(zip(rest, read))}
 
 
@@ -961,7 +964,8 @@ def main(argv=None):
                               capture_output=True).returncode:
                 parser.error(f'--changed: {args.changed} is not a commit in {repo}')
             def listing(*git_args):
-                done = subprocess.run(['git', '-C', str(repo), *git_args], capture_output=True, text=True)
+                done = subprocess.run(['git', '-C', str(repo), *git_args], capture_output=True, text=True,
+                                      encoding='utf-8', errors='replace')
                 if done.returncode:
                     parser.error(f'--changed: git {" ".join(git_args)} failed: {done.stderr.strip()}')
                 return done.stdout
@@ -991,7 +995,8 @@ def main(argv=None):
         logs.mkdir(parents=True, exist_ok=True)
         # As agentd-python.sh does first; Windows has no bash to run it.
         agentd_python = os.environ.get('AGENTD_PYTHON') or subprocess.run(
-            ['bash', str(RUNNER_ROOT / 'tools/platform/agentd-python.sh')], capture_output=True, text=True, check=True).stdout.strip()
+            ['bash', str(RUNNER_ROOT / 'tools/platform/agentd-python.sh')], capture_output=True, text=True,
+            encoding='utf-8', errors='replace', check=True).stdout.strip()
         ctx = dict(repo=str(repo), logs=str(logs), agentd_python=agentd_python, name=repo.name)
         tools = toolchain()
         initial_inputs, digests = {}, {}

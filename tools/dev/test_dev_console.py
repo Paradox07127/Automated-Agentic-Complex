@@ -107,10 +107,10 @@ class ShellConfigTest(Paths):
         path = dc.write_config(Path('/w/a'), Path('/w/r'))
         self.assertEqual(path, dc.CONFIG)
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
-        saved = json.loads(path.read_text())
-        path.write_text(json.dumps({**saved, 'render_fps': 30}))
+        saved = json.loads(path.read_text(encoding='utf-8'))
+        path.write_text(json.dumps({**saved, 'render_fps': 30}), encoding='utf-8')
         dc.write_config(Path('/w/b'), Path('/w/r'))
-        again = json.loads(path.read_text())
+        again = json.loads(path.read_text(encoding='utf-8'))
         self.assertEqual((again['render_fps'], again['agentd_dir']), (30, '/w/b/agent/agentd'))
 
 
@@ -120,24 +120,24 @@ class DevCatalogTest(Paths):
     def test_copies_the_release_library_unpacked_and_keeps_imports_until_it_changes(self):
         release = Path(self.tmp.name, 'library')
         shutil.copytree(FIXTURE_LIBRARY, release)
-        doc = json.loads((release / 'current.json').read_text())
+        doc = json.loads((release / 'current.json').read_text(encoding='utf-8'))
         doc['unpacked'] = False
-        (release / 'current.json').write_text(json.dumps(doc))
+        (release / 'current.json').write_text(json.dumps(doc), encoding='utf-8')
         with mock.patch.object(dc, 'PYTHON', sys.executable):
             catalog = Path(dc.dev_catalog())
             self.assertEqual(catalog, dc.DEV_LIBRARY / 'current.json')
             # The release library keeps only package files; the copy keeps the voice files the engine opens by path.
-            self.assertNotIn('unpacked', json.loads(catalog.read_text()))
+            self.assertNotIn('unpacked', json.loads(catalog.read_text(encoding='utf-8')))
             self.assertTrue((dc.DEV_LIBRARY / 'packages/fixture/1.0.0.acchar').is_file())
             # An import writes into the copy only, and the copy keeps it while the release library is the same.
             (dc.DEV_LIBRARY / 'mmd-library').mkdir()
             dc.dev_catalog()
             self.assertTrue((dc.DEV_LIBRARY / 'mmd-library').is_dir())
             self.assertEqual(sorted(p.name for p in release.iterdir()), ['current.json', 'packages'])
-            self.assertIs(json.loads((release / 'current.json').read_text())['unpacked'], False)
+            self.assertIs(json.loads((release / 'current.json').read_text(encoding='utf-8'))['unpacked'], False)
             # A new release library replaces the copy, its imports dropped.
             doc['revision'] += 1
-            (release / 'current.json').write_text(json.dumps(doc))
+            (release / 'current.json').write_text(json.dumps(doc), encoding='utf-8')
             dc.dev_catalog()
             self.assertFalse((dc.DEV_LIBRARY / 'mmd-library').exists())
 
@@ -147,10 +147,10 @@ class DevCatalogTest(Paths):
 
     def test_an_empty_library_when_the_profile_names_none(self):
         dc.DEV_LIBRARY.mkdir()
-        (dc.DEV_LIBRARY / '.release-sha256').write_text('0' * 64)
+        (dc.DEV_LIBRARY / '.release-sha256').write_text('0' * 64, encoding='utf-8')
         with mock.patch.object(dc, 'release_catalog', lambda: None), mock.patch.object(dc, 'PYTHON', sys.executable):
             catalog = Path(dc.dev_catalog())
-            self.assertEqual(json.loads(catalog.read_text())['characters'], [])
+            self.assertEqual(json.loads(catalog.read_text(encoding='utf-8'))['characters'], [])
             # The console's imports stay in it.
             (dc.DEV_LIBRARY / 'mmd-library').mkdir()
             self.assertEqual(Path(dc.dev_catalog()), catalog)
@@ -215,12 +215,12 @@ class CommandTest(Paths):
         for name, relative in [('web', 'web'), ('shell', 'app/electron')]:
             package = checkout / relative
             package.mkdir(parents=True)
-            (package / 'package-lock.json').write_text('{"name":"selected"}')
+            (package / 'package-lock.json').write_text('{"name":"selected"}', encoding='utf-8')
             with self.subTest(component=name), mock.patch.object(dc, 'MAIN', main):
                 for has_modules in (False, True):
                     if has_modules:
                         (main / relative / 'node_modules').mkdir(parents=True)
-                        (main / relative / 'package-lock.json').write_text('{"name":"main"}')
+                        (main / relative / 'package-lock.json').write_text('{"name":"main"}', encoding='utf-8')
                     with self.subTest(main_installed=has_modules):
                         command, kw, mode = dc.Component(name).steps(checkout)[0]
                         self.assertEqual((command[:2], kw.get('cwd'), mode), (['npm', 'ci'], package, 'wait'))
@@ -270,11 +270,11 @@ class StartupTest(Paths):
     def test_a_config_error_after_this_start_is_a_failure(self):
         log = dc.SUPPORT_DIR / 'logs/companion.log'
         log.parent.mkdir(parents=True)
-        log.write_text('t companion: ERROR config old\n')
+        log.write_text('t companion: ERROR config old\n', encoding='utf-8')
         start = log.stat().st_size
         with mock.patch.dict(dc.COMPONENTS, self.fakes('running')):
             self.assertIsNone(dc.startup_failure(start))
-            with log.open('a') as f:
+            with log.open('a', encoding='utf-8') as f:
                 f.write('t companion: STARTED pid=1\nt companion: ERROR config 缺少字段 characters\n')
             failure = dc.startup_failure(start)
         self.assertIn('ERROR config 缺少字段 characters', failure)
@@ -307,7 +307,7 @@ class StatusTest(Paths):
     def companion(self, text):
         log = dc.SUPPORT_DIR / 'logs/companion.log'
         log.parent.mkdir(parents=True, exist_ok=True)
-        with log.open('a') as f:
+        with log.open('a', encoding='utf-8') as f:
             f.write(text)
         return log
 
@@ -385,7 +385,7 @@ class StatusTest(Paths):
     def test_a_long_log_is_its_tail_from_a_whole_line(self):
         get = self.serve()
         log = Path(self.tmp.name, 'web.log')
-        log.write_text('first line\nsecond\nthird\n')
+        log.write_text('first line\nsecond\nthird\n', encoding='utf-8')
         with mock.patch.dict(dc.LOGS, {'web': log}):
             self.assertEqual(get('/api/log?component=web'), log.read_bytes())
             with mock.patch.object(dc, 'LOG_TAIL', 12):
@@ -533,8 +533,8 @@ class CleanupTest(unittest.TestCase):
             while not (marks / 'ready').exists() and time.time() < deadline:
                 time.sleep(0.05)
             component.stop()
-            self.assertEqual((marks / 'child').read_text(), 'term')
-            self.assertEqual((marks / 'starts').read_text(), 'start\n')
+            self.assertEqual((marks / 'child').read_text(encoding='utf-8'), 'term')
+            self.assertEqual((marks / 'starts').read_text(encoding='utf-8'), 'start\n')
             self.assertEqual([p.name for p in (marks / 'locks/gpu.queue').iterdir()], ['.lock'])
 
 
@@ -619,7 +619,7 @@ class CheckTest(Paths):
         self.check.mkdir()
         if catalog:
             library.parent.mkdir(parents=True)
-            library.write_text('{"schema": "endfield-character-library/v2", "revision": 0, "characters": []}')
+            library.write_text('{"schema": "endfield-character-library/v2", "revision": 0, "characters": []}', encoding='utf-8')
         fakes = {name: mock.Mock(snapshot=mock.Mock(return_value={'phase': phase})) for name in ('web', 'shell')}
         probes = {name: (lambda name=name: name in reached) for name in ('web_listening', 'shell_running', 'agentd_ready', 'renderer_hello')}
         out = []

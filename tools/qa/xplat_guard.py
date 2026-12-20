@@ -2,7 +2,7 @@
 shell's layer rules: app/electron/src/common/ imports neither electron nor node:*, and only src/main/platform/index.ts
 reads process.platform (in comments too), and only src/main/platform/ names a platform ('darwin', 'win32', 'linux'); on
 agentd source files outside infra/platform/ that test the operating system more often than AGENTD_PLATFORM_LIMITS
-allows; and on Python files under tools/qa/ that open, read or write text files without an explicit encoding=. The
+allows; and on Python files under tools/qa/, tools/dev/, tools/release/ and tools/platform/ that open, read or write text files without an explicit encoding=. The
 layer, agentd and QA encoding rules read working-tree files, including non-ignored untracked sources."""
 import ast
 import re
@@ -29,8 +29,8 @@ OS_TEST = re.compile(r'\bsys\.platform\b|\bos\.name\b|\bplatform\.system\(\)')
 AGENTD_PLATFORM_LIMITS = {
     'agent/agentd/codex_hook_forward.py': 2,
 }
-QA_DIR = 'tools/qa/'
-NON_TEXT_OPENERS = {'bz2', 'gzip', 'lzma', 'shelve', 'tarfile', 'urllib', 'wave', 'webbrowser', 'zipfile'}
+QA_DIRS = ('tools/qa/', 'tools/dev/', 'tools/release/', 'tools/platform/')
+NON_TEXT_OPENERS = {'Image', 'bz2', 'gzip', 'lzma', 'shelve', 'tarfile', 'urllib', 'wave', 'webbrowser', 'zipfile'}
 
 
 def ls_files(root, *args):
@@ -84,7 +84,7 @@ def _has_encoding(call, encoding_pos):
 
 def qa_encoding_violations(root):
     found = []
-    for path in sorted(set(ls_files(root, '-c', '-o', '--exclude-standard', '--', QA_DIR))):
+    for path in sorted(set(ls_files(root, '-c', '-o', '--exclude-standard', '--', *QA_DIRS))):
         source = root / path
         if not path.endswith('.py') or not source.is_file():
             continue
