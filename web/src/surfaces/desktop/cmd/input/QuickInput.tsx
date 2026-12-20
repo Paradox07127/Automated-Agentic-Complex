@@ -15,7 +15,7 @@ import { dropSay, type Attachment } from './selection';
 import styles from './QuickInput.module.css';
 
 /** How long 「你：…」 stays before native is asked to close the panel. */
-export const ECHO_MS = 2000;
+const ECHO_MS = 2000;
 
 /** The unsent text, kept in the page while native closes and reopens the panel; only a sent line clears it. */
 let draft = '';

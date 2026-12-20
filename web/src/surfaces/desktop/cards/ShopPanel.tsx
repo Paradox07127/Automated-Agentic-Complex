@@ -15,7 +15,7 @@ import { Coin, entryOf, isExtra, ItemIcon } from './art';
 import { hud } from './gameUi';
 import styles from './ShopPanel.module.css';
 
-export interface ShopPanelProps {
+interface ShopPanelProps {
   game: WireGame;
   view: TableView;
   faces: CardFaces | null;
@@ -46,6 +46,7 @@ export function ShopPanel({ game, view, faces, seats, left, busy, onShop, onLeav
   // A poor or full good can be picked: the key says why it cannot be bought.
   const cannot = pick?.state === 'poor' ? t('shop.poor') : pick?.state === 'full' ? t('shop.full') : null;
   const takesSlot = chosen?.slot.kind === 'relic' && !isExtra(art, chosen.slot.id);
+  const regular = me.relics.filter((r) => !isExtra(art, r));
   const waiting = busy != null;
   const refreshPoor = shelf.refreshCost > shelf.gold;
   return (
@@ -155,7 +156,7 @@ export function ShopPanel({ game, view, faces, seats, left, busy, onShop, onLeav
             </span>
             <span className={styles.relics}>
               {Array.from({ length: shelf.relicSlots }, (_, i) => {
-                const id = me.relics.filter((r) => !isExtra(art, r))[i];
+                const id = regular[i];
                 const next = takesSlot && i === shelf.used;
                 return (
                   <i key={i} data-next={next || undefined} data-empty={!id || undefined}>

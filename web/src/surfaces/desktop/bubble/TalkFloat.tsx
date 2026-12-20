@@ -26,7 +26,7 @@ export function useHead(): string | null {
     const bridge = getBridge();
     if (!bridge.capabilities.avatar) return;
     let alive = true;
-    void bridge.character.list().then((list) => { if (alive) setHead(list.find((c) => c.active)?.head ?? null); }).catch(() => {});
+    void bridge.character.list().then((list) => { if (alive) setHead(list.find((c) => c.active)?.head ?? null); }).catch((e: unknown) => console.error('bubble: character list failed', e));
     return () => { alive = false; };
   }, []);
   return head;

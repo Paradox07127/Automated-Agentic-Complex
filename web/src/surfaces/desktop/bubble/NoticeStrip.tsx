@@ -1,8 +1,9 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { gameClips } from '../../../design/gameClips.generated';
 import { useGameClip } from '../../../ui/fx/useGameClip';
 import { isKitGlyph, KitGlyph, type KitGlyphName } from '../../../ui/game/KitGlyph';
 import { Icon, type IconName } from '../../../ui/Icon';
+import { TimerLine } from './TimerLine';
 import type { CollapseTimer } from './useCollapse';
 import styles from './NoticeStrip.module.css';
 
@@ -58,16 +59,7 @@ export function NoticeStrip({ tone, icon, word, time, title, sub, tag, one, clos
         {time && <span className={styles.time}>{time}</span>}
         {one && <span className={styles.one}>{one}</span>}
       </div>
-      {timer && (
-        <span
-          key={timer.key}
-          className={styles.timer}
-          data-bubble-timer=""
-          data-paused={timer.paused ? '' : undefined}
-          aria-hidden="true"
-          style={{ '--timer-ms': `${timer.ms}ms`, '--timer-from': String(timer.total > 0 ? timer.ms / timer.total : 1) } as CSSProperties}
-        />
-      )}
+      {timer && <TimerLine key={timer.key} timer={timer} className={styles.timer} />}
       {tag && <i className={styles.tag}>{tag}</i>}
       {close && <div className={styles.close}>{close}</div>}
     </div>

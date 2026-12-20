@@ -12,8 +12,8 @@ export interface Ritual {
  * The ritual a tap on her may claim (server.py `ritual_check`); null when none. `presence` (`/desktop/presence`
  * `ritual`) stands until the first `/feed` `pending`, which then rules.
  */
-export function useRitual(seed: Ritual | null, presence: Ritual | null): Ritual | null {
-  const [ritual, setRitual] = useState<Ritual | null | undefined>(seed ?? undefined);
+export function useRitual(presence: Ritual | null): Ritual | null {
+  const [ritual, setRitual] = useState<Ritual | null | undefined>(undefined);
   useEffect(
     () =>
       getBridge().feed.subscribe(

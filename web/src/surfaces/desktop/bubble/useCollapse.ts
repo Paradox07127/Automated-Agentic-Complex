@@ -22,9 +22,8 @@ export interface CollapseTimer {
  * Pauses while hovered or while quick input is open; after a pause at least `RESUME_MS` remain.
  */
 export function useCollapse(target: CollapseTarget | null, still: boolean, paused: boolean) {
-  const [run, setRun] = useState(0);
   const [collapsedToken, setCollapsedToken] = useState<string | null>(null);
-  const token = target ? `${target.key}#${run}` : null;
+  const token = target?.key ?? null;
   const text = target?.text ?? '';
   // No target, no slot: its 0 is never counted down.
   const stay = target?.ms ?? 0;
@@ -43,9 +42,6 @@ export function useCollapse(target: CollapseTarget | null, still: boolean, pause
 
   useEffect(() => {
     if (!token || collapsed || still || paused) return;
-    if (slot.current.token !== token) {
-      slot.current = { token, ms: stay, total: stay, resumes: 0 };
-    }
     const cur = slot.current;
     const start = Date.now();
     const t = setTimeout(() => setCollapsedToken(token), cur.ms);
@@ -59,12 +55,5 @@ export function useCollapse(target: CollapseTarget | null, still: boolean, pause
   const timer: CollapseTimer | null =
     token && !collapsed ? { key: `${token}:${slot.current.resumes}`, ms: slot.current.ms, total: slot.current.total, paused } : null;
 
-  return {
-    collapsed,
-    timer,
-    expand: () => {
-      setCollapsedToken(null);
-      setRun((r) => r + 1);
-    },
-  };
+  return { collapsed, timer };
 }

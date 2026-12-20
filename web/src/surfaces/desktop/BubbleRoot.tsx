@@ -15,6 +15,7 @@ import { useHover } from '../stack/useHover';
 import { useSeenReceipt } from '../stack/useSeenReceipt';
 import { useStackActions } from '../stack/useStackActions';
 import { Acts, type ActsProps, CloseAct, StopAct, type Vote } from './bubble/Acts';
+import { bubbleAlpha } from './bubble/alpha';
 import { BubbleInput } from './bubble/BubbleInput';
 import { CommWindow } from './bubble/CommWindow';
 import { ConfirmCard } from './bubble/ConfirmCard';
@@ -35,7 +36,7 @@ import { useCollapse, type CollapseTarget } from './bubble/useCollapse';
 import { saidBar, useQuickInput } from './bubble/useQuickInput';
 import { useSpeech } from './bubble/useSpeech';
 import { rowId, useTalkLog, type Heard, type TalkRow } from './bubble/useTalkLog';
-import { asksFeedback, ERROR_MS, failOf, lingerMs, type Bar } from './comm/commReducer';
+import { asksFeedback, ERROR_MS, failOf, isLive, lingerMs, type Bar } from './comm/commReducer';
 import { Subtitle } from './comm/Subtitle';
 import { useAnchor } from './hooks/useAnchor';
 import { NOTICE_MS, useCommands } from './hooks/useCommands';
@@ -56,8 +57,6 @@ const DONE_MS = 4000;
 /** How long the last card stays, then fades (`.leaving`), once there is nothing left to say. */
 const LEAVE_MS = 500;
 const NO_PLAYBACK: NonNullable<DesktopState['playback']> = {};
-/** 气泡透明度 without a setting. */
-const BUBBLE_ALPHA = 0.9;
 
 /** `.root`'s padding: room for the tail, ✕ on the card's corner (6 px out) and a notice strip's (11 px out). */
 const PAD_X = 16;
@@ -78,6 +77,9 @@ const LONG_W = 560;
 /** The float stays its newest line's time and this much for each line above it, MAX_TALK_MS at most. */
 const TALK_ROW_MS = 1500;
 const MAX_TALK_MS = 20_000;
+
+const collapseFailed = (e: unknown) => console.error('bubble: stack.collapse failed', e);
+const dismissFailed = (e: unknown) => console.error('bubble: dismissed feedback failed', e);
 
 /** The panel's fixed size in `mode`. */
 function panelSize(mode: Mode): CSSProperties {
@@ -173,7 +175,7 @@ export function BubbleRoot() {
   const go = (to: NavTarget) => bridge.window.openMain(navRoute(to));
   // 停止 ends the foreground turn in agentd and her voice while it plays; ✕ only hides the line.
   const stopOf = (b: Bar) => {
-    const turn = b.kind === 'main' && (b.phase === 'thinking' || b.phase === 'streaming');
+    const turn = b.kind === 'main' && isLive(b);
     const speaking = b.utterance != null && state?.playback?.[b.utterance] === 'playing';
     if (!turn && !speaking) return null;
     return () => {
@@ -214,7 +216,7 @@ export function BubbleRoot() {
   const lookId = cards.look?.id ?? null;
   useEffect(() => {
     if (lookId == null || demoCards) return;
-    const t = setTimeout(() => void getBridge().stack.collapse(lookId).catch(() => {}), NOTICE_MS);
+    const t = setTimeout(() => void getBridge().stack.collapse(lookId).catch(collapseFailed), NOTICE_MS);
     return () => clearTimeout(t);
   }, [lookId, demoCards]);
   const hint = cards.voice?.phase === 'listening' ? null : cards.voice;
@@ -223,7 +225,7 @@ export function BubbleRoot() {
   const [putAway, setPutAway] = useState<ReadonlySet<string>>(() => new Set());
   const putCard = (id: string) => {
     setPutAway((s) => new Set(s).add(`card:${id}`));
-    if (!demoCards) void getBridge().stack.collapse(id).catch(() => {});
+    if (!demoCards) void getBridge().stack.collapse(id).catch(collapseFailed);
   };
 
   // What may show, by rank (lower first) and in order within a rank: her line being said, a due reminder, a failure, her
@@ -405,7 +407,7 @@ export function BubbleRoot() {
     replyTo = { kind: 'line', id: bar.id };
     if (asksFeedback(bar.reason)) vote = voteOn(bar.id);
     onClose = () => {
-      if (asksFeedback(bar.reason)) void feedback(bar.id, 'dismissed').catch(() => {});
+      if (asksFeedback(bar.reason)) void feedback(bar.id, 'dismissed').catch(dismissFailed);
       dispatch({ type: 'close', id: bar.id });
     };
     if (bar.phase === 'linger') away = { key: `line:${bar.id}`, text: bar.text, ms: lingerMs(bar.text) };
@@ -416,7 +418,7 @@ export function BubbleRoot() {
     replyTo = { kind: 'thought', id: thought.id };
     vote = voteOn(thought.id);
     onClose = () => {
-      void feedback(thought.id, 'dismissed').catch(() => {});
+      void feedback(thought.id, 'dismissed').catch(dismissFailed);
       setGoneThoughts((s) => new Set(s).add(thought.id));
     };
     away = { key: `thought:${thought.id}`, text: thought.text, ms: lingerMs(thought.text) };
@@ -465,7 +467,7 @@ export function BubbleRoot() {
       getBridge().desktop.unread(o);
     }
     if (card) setPutAway((s) => new Set(s).add(awayKey));
-    if (card && !demoCards) void getBridge().stack.collapse(card).catch(() => {});
+    if (card && !demoCards) void getBridge().stack.collapse(card).catch(collapseFailed);
   }, [gone, awayKey, card, demoCards, dispatch, setAgain]);
 
   // With 对话气泡 off, a finished line of hers and a new thought leave at once; one of her own goes unread.
@@ -640,10 +642,9 @@ export function BubbleRoot() {
   // Only her line alone runs free in the subtitle; an approval under it keeps its size.
   const sized = shown && !(subtitled && lastMode.current === 'text') ? lastMode.current : null;
   const sizing = sized ? panelSize(sized) : undefined;
-  const alpha = { '--bubble-a': String(state?.bubbleOpacity ?? BUBBLE_ALPHA) } as CSSProperties;
 
   return (
-    <div ref={rootRef} className={styles.root} style={{ ...sizing, ...alpha }} data-mode={sized ?? undefined} data-surface-root="bubble" data-side={anchor?.side} data-docked={anchor?.docked ?? undefined}>
+    <div ref={rootRef} className={styles.root} style={{ ...sizing, ...bubbleAlpha(state) }} data-mode={sized ?? undefined} data-surface-root="bubble" data-side={anchor?.side} data-docked={anchor?.docked ?? undefined}>
       {subtitled && (
         <div ref={subHover.ref} {...subHover.handlers} className={styles.sub}>
           <Subtitle
@@ -669,7 +670,7 @@ export function BubbleRoot() {
               bar.phase !== 'thinking' && (
                 <CloseAct
                   onClose={() => {
-                    if (bar.phase !== 'error' && asksFeedback(bar.reason)) void feedback(bar.id, 'dismissed').catch(() => {});
+                    if (bar.phase !== 'error' && asksFeedback(bar.reason)) void feedback(bar.id, 'dismissed').catch(dismissFailed);
                     dispatch({ type: 'close', id: bar.id });
                   }}
                 />

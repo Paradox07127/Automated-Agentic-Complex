@@ -1,7 +1,4 @@
 import { useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
-import { getBridge } from '../../bridge';
-import { bridgeFailure } from '../../domain/errorText';
 import styles from './DeskPanel.module.css';
 
 export const clampTo = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -27,7 +24,7 @@ export function DeskRow({ label, value, below, children, ...rest }: { label: str
   );
 }
 
-export interface ValueBoxProps {
+interface ValueBoxProps {
   label: string;
   value: number;
   min: number;
@@ -81,54 +78,4 @@ export function ValueBox({ label, value, min, max, unit, digits = 0, onCommit }:
       {unit && <small>{unit}</small>}
     </label>
   );
-}
-
-/** The round shutter key with 拍照 under it; `off` keeps it from shooting and says why on hover. */
-export function Shutter({ off, busy, onShoot }: { off: boolean; busy: boolean; onShoot: () => void }) {
-  const { t } = useTranslation('surfaces');
-  return (
-    <button
-      type="button"
-      className={styles.shut}
-      aria-label={t('photo.title')}
-      aria-disabled={off || undefined}
-      aria-busy={busy || undefined}
-      title={off ? t('shared.noCapture') : undefined}
-      onClick={onShoot}
-    >
-      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false">
-        <path fill="currentColor" d="M8.5 3h7l1.8 3H22v15H2V6h4.7zM12 8.5a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 0 0 0-9.6zm0 2.3a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z" />
-      </svg>
-      <span className={styles.lbl} aria-hidden="true">
-        {t('photo.title')}
-      </span>
-    </button>
-  );
-}
-
-export interface Shot {
-  busy: boolean;
-  /** The saved file's name. */
-  file: string | null;
-  error: string | null;
-}
-
-const NO_SHOT: Shot = { busy: false, file: null, error: null };
-
-/** A transparent capture of her through `photo.capture`: the last result, `take` and `clear`. */
-export function useCapture(off: boolean) {
-  const { t } = useTranslation('surfaces');
-  const [shot, setShot] = useState<Shot>(NO_SHOT);
-  const take = () => {
-    if (off || shot.busy) return;
-    setShot({ busy: true, file: null, error: null });
-    getBridge()
-      .photo.capture()
-      .then(
-        (r) => setShot({ busy: false, file: r.file, error: null }),
-        (e: unknown) => setShot({ busy: false, file: null,
-          error: t('photo.failed', { reason: bridgeFailure(e).code === 'not_implemented' ? t('photo.unsupported') : t('photo.noResponse') }) }),
-      );
-  };
-  return { shot, take, clear: () => setShot(NO_SHOT) };
 }

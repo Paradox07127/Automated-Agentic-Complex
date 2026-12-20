@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
+import { useOverlayFocus } from '../../../ui/Dialog';
 import type { ChangeOption, Choice, Suit, WireCard, WirePending } from './api';
 import { rankText } from './Card';
 import { changes } from './shop';
@@ -13,7 +14,7 @@ import { entryOf, ItemIcon, SuitFigure, TableCard } from './art';
 import { hud } from './gameUi';
 import styles from './Pending.module.css';
 
-export interface PendingProps {
+interface PendingProps {
   pending: WirePending;
   /** The user's deck: a card change names its cards by index into it. */
   deck: WireCard[];
@@ -81,10 +82,11 @@ function Frame({ kind, title, line, left, busy, children, keys }: {
   kind: string; title: string; line: string; left: number | null; busy: boolean; children: ReactNode; keys: KeySpec[];
 }) {
   const { t } = useTranslation('play');
-  const ref = useDialogFocus<HTMLElement>();
+  const ref = useRef<HTMLElement>(null);
+  const trap = useOverlayFocus(ref, undefined);
   return (
     <div className={styles.scrim} data-region>
-      <section ref={ref} className={styles.pop} role="dialog" aria-modal="true" aria-label={title} data-kind={kind}>
+      <section ref={ref} onKeyDown={trap} className={styles.pop} role="dialog" aria-modal="true" aria-label={title} data-kind={kind}>
         <header className={styles.head}>
           <h2>{title}</h2>
           <p>{line}</p>
@@ -146,6 +148,7 @@ function Change({ pending, deck, faces, left, busy, onPick }: PendingProps & { p
   const usable = (o: ChangeOption) => !chosen || changes(o, chosen);
   const ready = card != null && option != null && usable(pending.options[option]!);
   const picked = option != null ? pending.options[option] : undefined;
+  const desc = picked?.type === 'enh' ? art?.enhances[picked.value]?.desc || null : null;
   const counts = GAME_SUITS.map((s) => [s, deck.filter((c) => c.suit === s).length] as const);
   const keys: KeySpec[] = [
     { tone: 'skip', label: t('pick.skip'), off: busy ? t('reason.busy') : null, onPress: () => onPick(null) },
@@ -167,7 +170,7 @@ function Change({ pending, deck, faces, left, busy, onPick }: PendingProps & { p
             <OptionMark o={picked} art={art} />
           </span>
           <b>{optionText(picked, art, t)}</b>
-          {optionDesc(picked, art) && <p>{optionDesc(picked, art)}</p>}
+          {desc && <p>{desc}</p>}
         </div>
       )}
       <ol className={styles.cards} data-count={pending.cards.length} aria-label={t('pick.change.cards')}>
@@ -213,11 +216,6 @@ function optionText(o: ChangeOption, art: CardFaces['shop'] | null, t: T): strin
   if (o.type === 'delete') return t('pick.option.delete');
   const name = art?.enhances[o.value]?.name;
   return name ? t('pick.option.enh', { name }) : t('pick.option.enhPlain');
-}
-
-/** The package's words for an enhance option; null for the others. */
-function optionDesc(o: ChangeOption, art: CardFaces['shop'] | null): string | null {
-  return o.type === 'enh' ? (art?.enhances[o.value]?.desc ?? null) || null : null;
 }
 
 /** An option's figure on the game's white diamond: the suit, the rank, the bin or the enhance's icon. */

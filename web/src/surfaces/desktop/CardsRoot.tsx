@@ -4,9 +4,10 @@ import { getBridge, type CardFaces, type CardsSeat } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { failureText } from '../../domain/errorText';
+import { useCountdown } from '../../ui/useCountdown';
 import { actOn, leaveGame, readTable, shopOn, startGame, type ShopAction, type WireGame, type WireTable, type Who } from './cards/api';
 import { hud, useCardArt } from './cards/gameUi';
-import { useCountdown, useTableChanges } from './cards/live';
+import { useTableChanges } from './cards/live';
 import { ACTION_OF, tableView, type Key, type KeyView, type Mark, type SideView, type TableView } from './cards/model';
 import { tableOf } from './cards/table';
 import { stepFailure } from './cards/usePlayTable';
@@ -19,6 +20,7 @@ import { FinalSettle } from './cards/FinalSettle';
 import { ShopPanel } from './cards/ShopPanel';
 import { cardLabel } from './cards/art';
 import { GameCardBack, GameCardFace } from './GameCard';
+import { useOut } from './hooks/useOut';
 import { useRegions } from './hooks/useRegions';
 import styles from './CardsRoot.module.css';
 
@@ -107,7 +109,7 @@ function useHer(): { name: string; head?: string | undefined; portrait?: string 
           const c = list.find((e) => e.active);
           if (alive) setHer(c ? { name: c.name, head: c.head, portrait: c.portrait } : null);
         },
-        () => {},
+        (e: unknown) => console.error('cards: character list failed', e),
       );
     return () => {
       alive = false;
@@ -123,27 +125,13 @@ const BACKDROPS = [
   'deco_card_game_hud_248', 'deco_card_game_hud_249', 'deco_card_game_hud_250', 'icon_info_04', 'icon_info_04_1', 'icon_info_04_2',
   'common_head_shadow_bg', 'deco_card_game_hud_171', 'bg_shop_discount_tag', 'bg_shopmain_deco_9',
 ];
-const backdrops = () => Object.fromEntries(BACKDROPS.map((n) => [`--${n}`, `url("${hud(n)}")`])) as CSSProperties;
+const BACKDROP_STYLE = Object.fromEntries(BACKDROPS.map((n) => [`--${n}`, `url("${hud(n)}")`])) as CSSProperties;
+
+/** agentd's seconds left, which may be fractional, as the whole seconds a countdown shows. */
+const wholeSeconds = (s: number | null | undefined) => (s == null ? null : Math.ceil(s));
 
 /** How long a piece that goes stays for its out animation: --ef-dur-g-panel-out. */
 const OUT_MS = 167;
-
-/** `value` while it is there and, once it goes, its last value for `ms` more with `out` set, so its out animation plays. */
-function useOut<T>(value: T | null | undefined, ms: number): { shown: T | null; out: boolean } {
-  const last = useRef<T | null>(null);
-  const [, gone] = useState(0);
-  if (value != null) last.current = value;
-  const out = value == null && last.current != null;
-  useEffect(() => {
-    if (!out) return;
-    const id = setTimeout(() => {
-      last.current = null;
-      gone((n) => n + 1);
-    }, ms);
-    return () => clearTimeout(id);
-  }, [out, ms]);
-  return { shown: value ?? last.current, out };
-}
 
 /** The page's size, again on each resize. */
 function usePage() {
@@ -188,9 +176,9 @@ export function CardsRoot() {
   const her = { name: found?.name ?? t('side.character'), head: found?.head };
   const name = her.name;
   const seats: Record<Who, Seat> = { user: { name: t('side.user') }, character: { name, head: found?.head, theme: found?.portrait } };
-  const left = useCountdown(game);
-  const shopLeft = useCountdown(game, 'shop_left_s');
-  const settleLeft = useCountdown(game, 'settle_left_s');
+  const left = useCountdown(wholeSeconds(game?.choice_left_s));
+  const shopLeft = useCountdown(wholeSeconds(game?.shop_left_s));
+  const settleLeft = useCountdown(wholeSeconds(game?.settle_left_s));
   const [info, setInfo] = useState<{ who: Who; tab?: Tab | undefined } | null>(null);
   const v = tableView(game);
   // A new phase or choice runs its own countdown: the details must not cover it.
@@ -222,7 +210,7 @@ export function CardsRoot() {
     </TableKey>
   );
   return (
-    <div ref={ref} className={styles.root} style={backdrops()} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status}>
+    <div ref={ref} className={styles.root} style={BACKDROP_STYLE} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status}>
       {!shopping && !final && (
         <section className={styles.hud} aria-label={t('aria.table')} style={tableStyle(seat, page)} inert={covered || undefined}>
           {read || !failure ? (

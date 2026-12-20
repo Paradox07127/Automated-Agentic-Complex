@@ -4,7 +4,9 @@ import { getBridge } from '../../bridge';
 import type { GrantGuideState } from '../../bridge/grant';
 import { CloseAct } from './bubble/Acts';
 import panel from './DeskPanel.module.css';
+import { useOwnSize } from './hooks/useOwnSize';
 import { useRegions } from './hooks/useRegions';
+import { placeUnder } from './resizeLayout';
 import styles from './GrantRoot.module.css';
 
 /** The card's distance under System Settings' window, and its inset over the window's bottom when the screen has no room under it. */
@@ -20,14 +22,8 @@ const LIFTED_MS = 4000;
 type Box = { left: number; top: number; w: number; h: number };
 
 /** Centred under the window; over its bottom edge when the screen ends first; inside the page. */
-function cardPlace(a: GrantGuideState['anchor'], w: number, h: number): { left: number; top: number } {
-  let top = a.y + a.height + GAP;
-  if (top + h > window.innerHeight - EDGE) top = a.y + a.height - h - INSET;
-  return {
-    left: Math.min(Math.max(a.x + a.width / 2 - w / 2, EDGE), window.innerWidth - w - EDGE),
-    top: Math.min(Math.max(top, EDGE), window.innerHeight - h - EDGE),
-  };
-}
+const cardPlace = (a: GrantGuideState['anchor'], w: number, h: number) =>
+  placeUnder(a, w, h, { gap: GAP, edge: EDGE, flipTop: a.y + a.height - h - INSET });
 
 /** The card's way from the button's centre to its place (or back), arcing up as a thrown card does. */
 function flight(card: Box, from: NonNullable<GrantGuideState['from']>): Keyframe[] {
@@ -50,7 +46,7 @@ export function GrantRoot() {
   const root = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLElement>(null);
   const [state, setState] = useState<GrantGuideState | null>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
+  const size = useOwnSize(card);
   const [lifted, setLifted] = useState(false);
   const [dragError, setDragError] = useState(false);
   const flown = useRef<'none' | 'in' | 'back'>('none');
@@ -60,10 +56,6 @@ export function GrantRoot() {
     if (s.phase !== 'wait') setDragError(false);
   }), []);
   useRegions(root);
-  useLayoutEffect(() => {
-    const el = card.current;
-    if (el && (el.offsetWidth !== size.w || el.offsetHeight !== size.h)) setSize({ w: el.offsetWidth, h: el.offsetHeight });
-  });
   const place = state && size.w > 0 ? cardPlace(state.anchor, size.w, size.h) : null;
 
   // In once the card has its size, back when the guide leaves.
@@ -81,9 +73,6 @@ export function GrantRoot() {
       const back = still || !state.from ? [{ opacity: 1 }, { opacity: 0, transform: still ? 'none' : 'scale(.92)' }] : flight(box, state.from).reverse()
         .map((k) => (k.offset === undefined ? k : { ...k, offset: 1 - (k.offset as number) }));
       el.animate(back, { duration: still ? 160 : LEAVE_MS, easing: 'cubic-bezier(.55,0,.7,.4)', fill: 'forwards' });
-    } else if (state.phase === 'wait' && flown.current === 'back') {
-      // The fake bridge's demo starts over.
-      flown.current = 'none';
     }
   }, [state, place, size]);
 
@@ -146,7 +135,7 @@ export function GrantRoot() {
         </div>
         {!granted && (
           <div className={styles.close}>
-            <CloseAct onClose={() => void getBridge().grant.close().catch(() => {})} />
+            <CloseAct onClose={() => void getBridge().grant.close().catch((e: unknown) => console.error('grant: close failed', e))} />
           </div>
         )}
       </section>

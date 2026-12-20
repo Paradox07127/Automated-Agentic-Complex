@@ -9,6 +9,7 @@ import { resolveWorkRoute } from '../../../../shell/resolveWorkRoute';
 import { ErrBar } from '../../../../ui/ErrBar';
 import { Btn } from '../../../../ui/Btn';
 import { Icon } from '../../../../ui/Icon';
+import { isStill } from '../../../../ui/still';
 import { CharCard, CloseKey, DarkRow, NewsBanner, PowerMark, StatusLamp, StatusRow, YellowKey } from '../../../../ui/game';
 import { consoleDemo } from './demos';
 import { doingOf } from '../../bubble/doing';
@@ -179,7 +180,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
               </div>
             )}
             {unread.length > 0 && (
-              <NewsBanner box={{ width: INNER, height: newsHeight }} still={document.documentElement.classList.contains('still')}
+              <NewsBanner box={{ width: INNER, height: newsHeight }} still={isStill()}
                 items={unread.map((r) => ({ kind: t('console.news'), title: r.text, at: r.time, go: () => openAnnouncement(r.id) }))}
                 count={unread.length} onReadAll={markAllRead} />
             )}

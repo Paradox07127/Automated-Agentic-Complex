@@ -100,10 +100,7 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
 
   useEffect(() => {
     if (demo) return setCards(demo.cards);
-    return getBridge().stack.onCards(
-      (p) => setCards(p.cards),
-      () => {},
-    );
+    return getBridge().stack.onCards((p) => setCards(p.cards));
   }, [demo]);
 
   const drop = newest(cards.filter(isDrop));
@@ -131,7 +128,7 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
   const putDrop = (id: string) => {
     asked.current.add(id);
     setOffer((o) => (o?.card.id === id ? null : o));
-    void getBridge().stack.collapse(id).catch(() => {});
+    void getBridge().stack.collapse(id).catch((e: unknown) => console.error('bubble: stack.collapse failed', e));
   };
   const noteDrop = (id: string, note: string | null) => setOffer((o) => (o?.card.id === id ? { ...o, busy: null, note } : o));
   const dropAct = async (a: DropAct | 'ask') => {

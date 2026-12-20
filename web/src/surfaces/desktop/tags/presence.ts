@@ -28,7 +28,7 @@ const STATE_LABEL = {
 export const stateLabel = (state: string): string =>
   i18next.t(Object.hasOwn(STATE_LABEL, state) ? STATE_LABEL[state as keyof typeof STATE_LABEL] : 'surfaces:presence.state.unknown');
 
-export interface PresenceRole {
+interface PresenceRole {
   state: string;
   intention: string | null;
   backend: string | null;
@@ -42,9 +42,12 @@ export interface PresenceRole {
   since: number | null;
   /** What her body does and how she feels (`role.body`); null from an agentd that does not send it. */
   body: { activity: string | null; mood: string | null } | null;
+  /** agentd's 正在做 line (`role.doing`) and her activity word (`role.activity`); null when blank. */
+  doing: string | null;
+  activity: string | null;
 }
 
-export interface PresenceSession {
+interface PresenceSession {
   id: string;
   title: string;
   state: string;
@@ -63,7 +66,7 @@ export interface PresenceThought {
 }
 
 /** Her one state for the status tag (registry.py `agent_state`); `since` in epoch seconds. */
-export interface PresenceAgent {
+interface PresenceAgent {
   state: 'working' | 'waiting_you' | 'done' | 'failed' | 'idle';
   since: number | null;
   count: number;
@@ -101,6 +104,7 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
 
 function count(pending: Obj | null, key: string): number {
   const rows = pending?.[key];
@@ -144,6 +148,8 @@ export function readPresence(raw: unknown): PresenceView {
       }),
       since: num(r.since),
       body: body && { activity: str(body.activity), mood: str(body.mood) },
+      doing: text(r.doing),
+      activity: text(r.activity),
     },
     pending: { approvals: count(pending, 'approvals'), questions: count(pending, 'questions'), reviews: count(pending, 'results') },
     observedWaiting: Math.max(0, num(pending?.observed_waiting) ?? 0),
@@ -176,7 +182,7 @@ export function nextPresence(last: unknown, raw: unknown): unknown {
 const BODY_MOODS: ReadonlySet<string> = new Set(['normal', 'happy', 'sad', 'surprised', 'sleepy', 'low']);
 
 /** What waits on the user or is unseen, in the order the column takes them; offline stands alone. */
-export type PrimaryKind = 'offline' | 'review' | 'waiting' | 'error' | 'reminder' | 'unread' | 'ritual';
+type PrimaryKind = 'offline' | 'review' | 'waiting' | 'error' | 'reminder' | 'unread' | 'ritual';
 
 export interface PrimaryMark {
   kind: PrimaryKind;
@@ -189,7 +195,7 @@ export interface PrimaryMark {
 }
 
 /** What she is doing, state only, in the column's order. */
-export type AmbientKind = 'collaboration' | 'quiet' | 'muted' | 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'load' | 'done';
+type AmbientKind = 'collaboration' | 'quiet' | 'muted' | 'listening' | 'working' | 'watching' | 'focus' | 'background' | 'load' | 'done';
 
 export interface AmbientMark {
   kind: AmbientKind;
@@ -197,7 +203,7 @@ export interface AmbientMark {
   count: number;
 }
 
-export interface StatusColumn {
+interface StatusColumn {
   /** Null while offline. */
   mood: MoodKey | null;
   /** At most `PRIMARY_MAX`. */
@@ -233,7 +239,7 @@ const AMBIENT_MAX = 4;
 /** Role states that count as her working. */
 const RUNNING: ReadonlySet<string> = new Set(['thinking', 'running_tool', 'subagent', 'compacting', 'background']);
 /** A done session or run shows its tick this long. */
-export const CHIP_DONE_MS = 8000;
+const CHIP_DONE_MS = 8000;
 
 /**
  * The status column beside her: her face, what waits on the user (`primary`) and what she is doing (`ambient`). `bar` is her

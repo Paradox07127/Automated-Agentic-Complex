@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type Region } from '../../bridge';
 import type { ResizeAction, ResizeOverlayState } from '../../bridge/resize';
@@ -6,6 +6,8 @@ import { bridgeFailure, failureText } from '../../domain/errorText';
 import { Btn, Slider } from '../../ui';
 import { DeskRow, ValueBox } from './DeskPanel';
 import panel from './DeskPanel.module.css';
+import { useNote } from './hooks/useNote';
+import { useOwnSize } from './hooks/useOwnSize';
 import { useRegions } from './hooks/useRegions';
 import { BRACKET_OUTSET, CORNERS, type Corner, isRight, isTop, panelBeside, SIZE_STOPS, snapPercent } from './resizeLayout';
 import styles from './ResizeRoot.module.css';
@@ -35,20 +37,15 @@ export function ResizeRoot() {
   const ref = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLElement>(null);
   const [state, setState] = useState<ResizeOverlayState | null>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const own = useOwnSize(box), size = { width: own.w, height: own.h };
   const [guide, setGuide] = useState({ hover: false, focus: false });
-  const [note, setNote] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [note, setNote] = useNote<'ok' | 'err'>('ok', NOTE_MS);
   // The last input on the 大小 slider was a key: keys step by 1 % and do not snap.
   const keyed = useRef(false);
   // Where the panel went once it had its size: her frame changes under a drag of 大小, and a panel that followed it would move
   // the slider away from the pointer.
   const placed = useRef<ReturnType<typeof panelBeside> | null>(null);
   useEffect(() => getBridge().resize.onState(setState), []);
-  useEffect(() => {
-    if (note?.kind !== 'ok') return;
-    const timer = setTimeout(() => setNote(null), NOTE_MS);
-    return () => clearTimeout(timer);
-  }, [note]);
   const fail = (e: unknown) => setNote({ kind: 'err', text: t('resize.actionFailed', { reason: failureText({ status: 0, ...bridgeFailure(e) }).text }) });
   const act = (a: ResizeAction) => {
     setNote(null);
@@ -73,10 +70,6 @@ export function ResizeRoot() {
     return () => window.removeEventListener('keydown', key);
   }, []);
   useRegions(ref);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (el && (el.offsetWidth !== size.width || el.offsetHeight !== size.height)) setSize({ width: el.offsetWidth, height: el.offsetHeight });
-  });
   const resize = getBridge().resize;
 
   if (!state) return <div ref={ref} className={styles.root} />;

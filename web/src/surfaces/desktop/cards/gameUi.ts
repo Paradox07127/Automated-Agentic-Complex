@@ -85,7 +85,7 @@ export function readFace2d(f: unknown): Omit<CardFaces, 'shop'> | null {
 }
 
 /** shop/catalogue.json: the game's words and icons for agentd's ids; an entry without a name is left out. */
-export function readCatalogue(doc: unknown): ShopArt | null {
+function readCatalogue(doc: unknown): ShopArt | null {
   if (!isDoc(doc)) return null;
   const entry = (v: Doc): ShopEntry | null =>
     typeof v.name === 'string' && v.name !== '' ? { name: v.name, desc: typeof v.description === 'string' ? v.description : '', icon: image(v.icon) } : null;
@@ -125,20 +125,11 @@ export function useCardArt(): { faces: CardFaces | null; missing: boolean } {
   const [art, setArt] = useState<{ faces: CardFaces | null; missing: boolean }>({ faces: null, missing: false });
   useEffect(() => {
     let alive = true;
-    void Promise.all([json('face2d.json'), json('shop/catalogue.json')]).then(
-      ([f, c]) => {
-        let art: { faces: CardFaces | null; missing: boolean };
-        try {
-          const faces = readFace2d(f);
-          const shop = readCatalogue(c);
-          art = faces ? { faces: { ...faces, ...(shop && { shop }) }, missing: false } : { faces: null, missing: true };
-        } catch {
-          art = { faces: null, missing: true };
-        }
-        if (alive) setArt(art);
-      },
-      () => {},
-    );
+    void Promise.all([json('face2d.json'), json('shop/catalogue.json')]).then(([f, c]) => {
+      const faces = readFace2d(f);
+      const shop = readCatalogue(c);
+      if (alive) setArt(faces ? { faces: { ...faces, ...(shop && { shop }) }, missing: false } : { faces: null, missing: true });
+    });
     return () => {
       alive = false;
     };

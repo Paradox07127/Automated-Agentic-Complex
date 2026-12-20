@@ -9,7 +9,7 @@ import { entryOf, ItemIcon } from './art';
 import styles from './Panels.module.css';
 
 /** How long one report stays. */
-export const REPORT_MS = 2600;
+const REPORT_MS = 2600;
 const COUNTED = new Set<WireEffect['type']>(['cap', 'points', 'extra', 'gold', 'hp']);
 
 interface Report {

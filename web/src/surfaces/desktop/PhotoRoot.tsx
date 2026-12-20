@@ -1,13 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { PhotoOverlayState } from '../../bridge/photo';
 import { revealText } from '../../bridge/platformText';
 import { bridgeFailure, failureText } from '../../domain/errorText';
 import { Btn } from '../../ui';
-import { Shutter, useCapture } from './DeskPanel';
 import panel from './DeskPanel.module.css';
+import { useNote } from './hooks/useNote';
+import { useOwnSize } from './hooks/useOwnSize';
 import { useRegions } from './hooks/useRegions';
+import { placeUnder } from './resizeLayout';
 import styles from './PhotoRoot.module.css';
 
 /** The bar's distance from her figure. */
@@ -15,13 +17,57 @@ const BAR_GAP = 12;
 const COPIED_MS = 2500;
 
 /** Centred under her, above her when that leaves the page, kept inside the page. */
-function barPosition(anchor: PhotoOverlayState['anchor'], w: number, h: number) {
-  let top = anchor.y + anchor.height + BAR_GAP;
-  if (top + h > window.innerHeight) top = anchor.y - BAR_GAP - h;
-  return {
-    left: Math.min(Math.max(anchor.x + anchor.width / 2 - w / 2, 0), window.innerWidth - w),
-    top: Math.min(Math.max(top, 0), window.innerHeight - h),
+const barPosition = (anchor: PhotoOverlayState['anchor'], w: number, h: number) =>
+  placeUnder(anchor, w, h, { gap: BAR_GAP, edge: 0, flipTop: anchor.y - BAR_GAP - h });
+
+/** The round shutter key with 拍照 under it; `off` keeps it from shooting and says why on hover. */
+function Shutter({ off, busy, onShoot }: { off: boolean; busy: boolean; onShoot: () => void }) {
+  const { t } = useTranslation('surfaces');
+  return (
+    <button
+      type="button"
+      className={panel.shut}
+      aria-label={t('photo.title')}
+      aria-disabled={off || undefined}
+      aria-busy={busy || undefined}
+      title={off ? t('shared.noCapture') : undefined}
+      onClick={onShoot}
+    >
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false">
+        <path fill="currentColor" d="M8.5 3h7l1.8 3H22v15H2V6h4.7zM12 8.5a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 0 0 0-9.6zm0 2.3a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z" />
+      </svg>
+      <span className={panel.lbl} aria-hidden="true">
+        {t('photo.title')}
+      </span>
+    </button>
+  );
+}
+
+interface Shot {
+  busy: boolean;
+  /** The saved file's name. */
+  file: string | null;
+  error: string | null;
+}
+
+const NO_SHOT: Shot = { busy: false, file: null, error: null };
+
+/** A transparent capture of her through `photo.capture`: the last result, `take` and `clear`. */
+function useCapture(off: boolean) {
+  const { t } = useTranslation('surfaces');
+  const [shot, setShot] = useState<Shot>(NO_SHOT);
+  const take = () => {
+    if (off || shot.busy) return;
+    setShot({ busy: true, file: null, error: null });
+    getBridge()
+      .photo.capture()
+      .then(
+        (r) => setShot({ busy: false, file: r.file, error: null }),
+        (e: unknown) => setShot({ busy: false, file: null,
+          error: t('photo.failed', { reason: bridgeFailure(e).code === 'not_implemented' ? t('photo.unsupported') : t('photo.noResponse') }) }),
+      );
   };
+  return { shot, take, clear: () => setShot(NO_SHOT) };
 }
 
 /** `stack.html#/photo`: 拍照 in one small dark bar under her: the round shutter, the last result (已保存 with 拷贝 and the file
@@ -32,8 +78,8 @@ export function PhotoRoot() {
   const ref = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLElement>(null);
   const [state, setState] = useState<PhotoOverlayState | null>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  const [note, setNote] = useState<{ kind: 'copied' | 'error'; text: string } | null>(null);
+  const size = useOwnSize(bar);
+  const [note, setNote] = useNote<'copied' | 'error'>('copied', COPIED_MS);
   const { shot, take, clear } = useCapture(!state?.capture);
   // Each opening pushes a state and starts without a result.
   useEffect(
@@ -45,26 +91,17 @@ export function PhotoRoot() {
       }),
     [],
   );
-  useEffect(() => {
-    if (note?.kind !== 'copied') return;
-    const timer = setTimeout(() => setNote(null), COPIED_MS);
-    return () => clearTimeout(timer);
-  }, [note]);
   // The shell takes Esc itself once the panel has the keyboard; this covers the page when the key reaches it.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
-      void getBridge().photo.close().catch(() => {});
+      void getBridge().photo.close().catch((e: unknown) => console.error('photo: close failed', e));
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
   useRegions(ref);
-  useLayoutEffect(() => {
-    const el = bar.current;
-    if (el && (el.offsetWidth !== size.w || el.offsetHeight !== size.h)) setSize({ w: el.offsetWidth, h: el.offsetHeight });
-  });
 
   if (!state) return <div ref={ref} className={styles.root} />;
   const off = !state.capture;
@@ -116,7 +153,7 @@ export function PhotoRoot() {
             (shot.error ?? (off ? t('shared.noCapture') : null))
           )}
         </div>
-        <Btn size="sm" variant="secondary" kbd="esc" onClick={() => void getBridge().photo.close().catch(() => {})}>
+        <Btn size="sm" variant="secondary" kbd="esc" onClick={() => void getBridge().photo.close().catch((e: unknown) => console.error('photo: close failed', e))}>
           {t('common:actions.close')}
         </Btn>
       </section>

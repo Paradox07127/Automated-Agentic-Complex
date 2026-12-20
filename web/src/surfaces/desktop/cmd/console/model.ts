@@ -13,7 +13,7 @@ const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.is
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
 
 /** What waits on the user, as the popover's row says it: the first one's kind and title, and how many in all. */
-export interface Waiting {
+interface Waiting {
   kind: string;
   title: string;
   total: number;
@@ -71,7 +71,7 @@ const TTS_TONE: Record<RuntimeSnapshot['tts']['state'], Tone> = { ready: 'ok', p
 /** The helper's states that are trouble; the others leave it off the row. */
 const HELPER: Readonly<Record<string, CellState>> = { failed: ['failed', 'common:status.failed'], port_in_use: ['failed', 'surfaces:console.process.portInUse'] };
 
-export interface StatusCell {
+interface StatusCell {
   name: string;
   tone: Tone;
   label: string;

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type WheelEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type WheelEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type CameraAction, type CameraOverlayState, type CameraValue } from '../../bridge';
 import { bridgeFailure, failureText } from '../../domain/errorText';
@@ -7,6 +7,8 @@ import { coverBarText } from '../../bridge/platformText';
 import { Btn, Slider, Switch } from '../../ui';
 import { clampTo, DeskRow, ValueBox } from './DeskPanel';
 import panel from './DeskPanel.module.css';
+import { useNote } from './hooks/useNote';
+import { useOwnSize } from './hooks/useOwnSize';
 import { useRegions } from './hooks/useRegions';
 import { panelBeside } from './resizeLayout';
 import styles from './CameraRoot.module.css';
@@ -21,9 +23,6 @@ const PITCH_MAX = { full: 20, bust: 30 } as const;
 /** `turn` brought into −180–180 by one whole turn; the cube's faces land at most one turn off. */
 const wrapYaw = (turn: number) => (turn > 180 ? turn - 360 : turn < -180 ? turn + 360 : turn);
 
-/** The cube's turn and tilt for `v`: a positive pitch looks down on her, as the cube's positive tilt shows its top. */
-const cubeView = (v: CameraValue) => ({ turn: v.yaw, tilt: v.pitch });
-
 /** The camera `set` for the cube's `turn` and `tilt`, the tilt kept in the framing's pitch. */
 const fromCube = (turn: number, tilt: number, framing: CameraOverlayState['framing']) =>
   ({ yaw: wrapYaw(turn), pitch: clampTo(tilt, -PITCH_MAX[framing], PITCH_MAX[framing]) });
@@ -37,14 +36,9 @@ export function CameraRoot() {
   const ref = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLElement>(null);
   const [state, setState] = useState<CameraOverlayState | null>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  const [note, setNote] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const size = useOwnSize(box);
+  const [note, setNote] = useNote<'ok' | 'err'>('ok', NOTE_MS);
   useEffect(() => getBridge().camera.onState(setState), []);
-  useEffect(() => {
-    if (note?.kind !== 'ok') return;
-    const timer = setTimeout(() => setNote(null), NOTE_MS);
-    return () => clearTimeout(timer);
-  }, [note]);
   const fail = (e: unknown) => setNote({ kind: 'err', text: t('camera.actionFailed', { reason: failureText({ status: 0, ...bridgeFailure(e) }).text }) });
   const act = (a: CameraAction) => {
     setNote(null);
@@ -69,10 +63,6 @@ export function CameraRoot() {
     return () => window.removeEventListener('keydown', key);
   }, []);
   useRegions(ref);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (el && (el.offsetWidth !== size.width || el.offsetHeight !== size.height)) setSize({ width: el.offsetWidth, height: el.offsetHeight });
-  });
   const camera = getBridge().camera;
 
   const drag = (e: MouseEvent) => {
@@ -85,7 +75,7 @@ export function CameraRoot() {
     const up = () => {
       window.removeEventListener('mousemove', move);
       window.removeEventListener('mouseup', up);
-      void camera.endDrag().catch(() => {});
+      void camera.endDrag().catch(fail);
     };
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
@@ -100,12 +90,11 @@ export function CameraRoot() {
   const { area, editing, closeup, value, framing } = state;
   const bust = framing === 'bust';
   const pitchMax = PITCH_MAX[framing];
-  const at = panelBeside(area, { width: window.innerWidth, height: window.innerHeight }, size);
+  const at = panelBeside(area, { width: window.innerWidth, height: window.innerHeight }, { width: size.w, height: size.h });
   const set = (v: Partial<CameraValue>) => {
     setNote(null);
     void camera.set(v).catch(fail);
   };
-  const view = cubeView(value);
   const zoom = Math.round((value.zoom ?? 1) * 100);
   // 全身 and 近景 frame her one way or the other; 半身 has neither.
   const framings: Array<{ value: CameraAction; label: string; disabled: boolean }> = bust ? [] : [
@@ -137,11 +126,11 @@ export function CameraRoot() {
         <div className={styles.top}>
           <ViewCube
             className={styles.cube}
-            turn={view.turn}
-            tilt={view.tilt}
+            turn={value.yaw}
+            tilt={value.pitch}
             aim={(turn, tilt) => set(fromCube(turn, tilt, framing))}
             spin={(dx, dy) => void camera.drag(dx, dy).catch(fail)}
-            spinEnd={() => void camera.endDrag().catch(() => {})}
+            spinEnd={() => void camera.endDrag().catch(fail)}
           />
           <div className={styles.presets} role="group" aria-label={t('camera.presets')}>
             {framings.map((f) => (

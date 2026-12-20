@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import type { SideView, TableView } from './model';
 import { Avatar } from './Avatar';
-import { TableCard } from './art';
+import { Coin, TableCard } from './art';
 import { hud } from './gameUi';
 import styles from './Settle.module.css';
 
@@ -143,7 +143,7 @@ function Row({ s, i, seat, maxHp, faces }: { s: SideView; i: number; seat: Seat;
       <span className={styles.end}>
         {state === 'normal' && s.gold != null && (
           <span className={styles.gold}>
-            <img src={hud('icon_shopmain_15')} alt="" draggable={false} />
+            <Coin />
             <b>{s.goldDelta >= 0 ? t('settle.gold', { n: s.goldDelta }) : s.goldDelta}</b>
           </span>
         )}

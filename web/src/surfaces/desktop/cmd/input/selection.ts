@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { getBridge, type DesktopCommand, type DropItem, type SayRequest } from '../../../../bridge';
 import i18next from '../../../../i18n';
 
-export interface ScopeAttachment {
+interface ScopeAttachment {
   kind: 'scope';
   scopeId?: string;
   files: number;
@@ -50,8 +50,8 @@ export function useAttachment(): Attachment | null {
   return attachment;
 }
 
-/** The characters of `typed` with the drop's links, text and unreadable file paths after it, and how many of them `/say` gets. */
-function withDrop(typed: string, a: ScopeAttachment): { chars: string[]; kept: number } {
+/** The characters of `typed` with the drop's links, text and unreadable file paths after it; `/say` gets MAX_SAY of them. */
+function withDrop(typed: string, a: ScopeAttachment): string[] {
   const lines = (a.items ?? []).flatMap((i) =>
     i.kind === 'url'
       ? [i18next.t('surfaces:quickInput.drop.link', { url: i.url })]
@@ -62,7 +62,7 @@ function withDrop(typed: string, a: ScopeAttachment): { chars: string[]; kept: n
           : [],
   );
   // The dropped part gives way to the typed text.
-  return { chars: [...(lines.length ? `${typed}\n\n${i18next.t('surfaces:quickInput.drop.header')}\n${lines.join('\n')}` : typed)], kept: MAX_SAY };
+  return [...(lines.length ? `${typed}\n\n${i18next.t('surfaces:quickInput.drop.header')}\n${lines.join('\n')}` : typed)];
 }
 
 /** Attaches a selection as the quote of the typed `r`, or a drop's read scope and any dropped links, text or unreadable file paths. */
@@ -70,16 +70,14 @@ export function dropSay(r: SayRequest, a?: Attachment | null): SayRequest {
   if (a?.kind === 'selection') return { ...r, quote: { text: a.text, app: a.app } };
   if (a?.kind === 'window') return { ...r, attachWindow: false, lookWindow: { windowId: a.windowId, pid: a.pid } };
   if (a?.kind !== 'scope') return r;
-  const { chars, kept } = withDrop(r.text, a);
-  const text = chars.slice(0, kept).join('');
+  const text = withDrop(r.text, a).slice(0, MAX_SAY).join('');
   return a.scopeId ? { ...r, text, scopeId: a.scopeId } : { ...r, text };
 }
 
 /** Whether `dropSay` cuts the dropped part of what goes with `typed`. */
 export function dropOverflows(typed: string, a: Attachment | null | undefined): boolean {
   if (a?.kind !== 'scope') return false;
-  const { chars, kept } = withDrop(typed, a);
-  return chars.length > kept;
+  return withDrop(typed, a).length > MAX_SAY;
 }
 
 export type SelectionAction = 'explain' | 'translate' | 'fix' | 'ask' | 'remember' | 'remind';

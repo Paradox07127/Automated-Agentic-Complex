@@ -42,8 +42,18 @@ export const SIZE_STOPS: readonly number[] = [75, 100, 125, 150];
 /** A dragged size this near a mark, in percent, lands on it. */
 const SNAP_WITHIN = 3;
 
-/** `percent` on the nearest of `stops` when it is within `within` of it, else as it is. */
-export function snapPercent(percent: number, stops: readonly number[] = SIZE_STOPS, within = SNAP_WITHIN): number {
+/** `percent` on the nearest of `stops` when it is within SNAP_WITHIN of it, else as it is. */
+export function snapPercent(percent: number, stops: readonly number[]): number {
   const near = stops.reduce<number | null>((best, s) => (best === null || Math.abs(s - percent) < Math.abs(best - percent) ? s : best), null);
-  return near !== null && Math.abs(near - percent) <= within ? near : percent;
+  return near !== null && Math.abs(near - percent) <= SNAP_WITHIN ? near : percent;
+}
+
+/** Centred under `anchor` `gap` below it; at `flipTop` when the page ends first; kept `edge` inside the page. */
+export function placeUnder(anchor: Region, w: number, h: number, { gap, edge, flipTop }: { gap: number; edge: number; flipTop: number }) {
+  let top = anchor.y + anchor.height + gap;
+  if (top + h > window.innerHeight - edge) top = flipTop;
+  return {
+    left: Math.min(Math.max(anchor.x + anchor.width / 2 - w / 2, edge), window.innerWidth - w - edge),
+    top: Math.min(Math.max(top, edge), window.innerHeight - h - edge),
+  };
 }

@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { SayRequest } from '../../../../bridge';
+import type { DropItem, SayRequest } from '../../../../bridge';
 import { ellipsize } from '../../../../domain';
 import { Btn, FilterChips, IconBtn } from '../../../../ui';
 import { ACTIONS, dropOverflows, REMIND_AT, selectionSay, type Attachment, type RemindAt, type SelectionAction } from './selection';
 import styles from './Attached.module.css';
 
-export interface AttachedProps {
+interface AttachedProps {
   attachment: Attachment;
   /** What is typed in the box, which the drop goes after. */
-  typed?: string;
+  typed: string;
   sending: boolean;
   /** ✕: 快速输入 goes on without it. */
   onDrop: () => void;
@@ -28,9 +28,8 @@ export function Attached({ attachment: a, typed, sending, onDrop, onSend }: Atta
     const types = [
       ...new Set(
         (a.items ?? [])
-          .filter((i) => i.kind === 'file' && (!a.scopeId || (a.unsupported ?? []).includes(i.path)))
-          .map((i) => {
-            const name = i.kind === 'file' ? i.name : '';
+          .filter((i): i is Extract<DropItem, { kind: 'file' }> => i.kind === 'file' && (!a.scopeId || (a.unsupported ?? []).includes(i.path)))
+          .map(({ name }) => {
             const dot = name.lastIndexOf('.');
             return dot >= 0 ? name.slice(dot).toLowerCase() : name;
           }),
@@ -45,7 +44,7 @@ export function Attached({ attachment: a, typed, sending, onDrop, onSend }: Atta
           <IconBtn icon="close" size="sm" label={t('quickInput.removeAttachment')} onClick={onDrop} />
         </div>
         {a.files > 0 && unreadable && <p className={styles.line}>{unreadable}</p>}
-        {dropOverflows(typed ?? '', a) && <p className={styles.line}>{t('quickInput.overflow')}</p>}
+        {dropOverflows(typed, a) && <p className={styles.line}>{t('quickInput.overflow')}</p>}
         {words.length > 0 && (
           <pre className={styles.text} data-attachment-text="">
             {words.join('\n')}

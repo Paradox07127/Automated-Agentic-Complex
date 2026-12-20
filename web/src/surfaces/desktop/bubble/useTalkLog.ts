@@ -20,11 +20,11 @@ export interface TalkLog {
 }
 
 /** Rows kept; the float shows about five and scrolls to the rest. */
-export const TALK_KEEP = 12;
+const TALK_KEEP = 12;
 /** How long the rows stay once nothing of hers shows. */
-export const TALK_TTL_MS = 90_000;
+const TALK_TTL_MS = 90_000;
 
-export const EMPTY_TALK: TalkLog = { rows: [], until: Infinity };
+const EMPTY_TALK: TalkLog = { rows: [], until: Infinity };
 
 export const rowId = (r: TalkRow) => (r.kind === 'her' ? r.bar.id : r.id);
 
@@ -36,7 +36,7 @@ function add(log: TalkLog, row: TalkRow, now: number): TalkLog {
 }
 
 /** Her lines and thoughts heard now, by id: a known one takes its newer words in place, a new one goes last at `now`. */
-export function talkHear(log: TalkLog, heard: readonly Heard[], now: number): TalkLog {
+function talkHear(log: TalkLog, heard: readonly Heard[], now: number): TalkLog {
   let next = log;
   for (const h of heard) {
     const at = next.rows.findIndex((r) => r.kind === 'her' && r.bar.id === h.bar.id);
@@ -50,12 +50,6 @@ export function talkHear(log: TalkLog, heard: readonly Heard[], now: number): Ta
   return next;
 }
 
-/** A line the user sent. */
-export const talkSaid = (log: TalkLog, id: string, text: string, now: number): TalkLog => add(log, { kind: 'you', id, text, at: now }, now);
-
-/** Nothing of hers shows from `now`: the rows stay TALK_TTL_MS for her next line to come back with. */
-export const talkHide = (log: TalkLog, now: number): TalkLog => ({ ...log, until: now + TALK_TTL_MS });
-
 /**
  * The talk the bubble shows once she has said two or more within TALK_TTL_MS: her lines and thoughts and the user's
  * lines, oldest first, TALK_KEEP at most. Rows go in by id and time, so lines that arrive in one render all stay.
@@ -68,11 +62,13 @@ export function useTalkLog(initial: readonly TalkRow[] = []) {
   const [api] = useState(() => ({
     hear: (heard: readonly Heard[], now = Date.now()) => (log.current = talkHear(log.current, heard, now)).rows,
     said: (text: string) => {
-      log.current = talkSaid(log.current, `you:${(sent.current += 1)}`, text, Date.now());
+      const now = Date.now();
+      log.current = add(log.current, { kind: 'you', id: `you:${(sent.current += 1)}`, text, at: now }, now);
       bump((n) => n + 1);
     },
+    /** Nothing of hers shows from now: the rows stay TALK_TTL_MS for her next line to come back with. */
     hide: () => {
-      log.current = talkHide(log.current, Date.now());
+      log.current = { ...log.current, until: Date.now() + TALK_TTL_MS };
     },
     clear: () => {
       log.current = EMPTY_TALK;

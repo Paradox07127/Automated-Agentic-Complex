@@ -6,6 +6,8 @@ import { bridgeFailure, failureText } from '../../domain/errorText';
 import { IconBtn } from '../../ui';
 import { HudBrief } from '../../ui/game';
 import { fxCalm } from '../../ui/fx/motion';
+import { srgbLinear } from './cards/cardRainbow';
+import { useOwnSize } from './hooks/useOwnSize';
 import { useRegions } from './hooks/useRegions';
 import { type BrushLine, type InkDrop, inkReach, inkRendererNow, useInkRenderer } from './inkBrush';
 import styles from './AnnotateRoot.module.css';
@@ -476,43 +478,48 @@ function penLine(a: PageAnnotation): Point[] {
 
 /** Lift the pen between strokes. A whole sketch shares one close button and one drawing clock. */
 function Sketch({ a, color, calm }: { a: PageAnnotation; color?: string; calm: boolean }) {
-  const points = a.points!, ends = [...(a.breaks ?? []), points.length];
-  const lines = ends.map((end, i) => points.slice(ends[i - 1] ?? 0, end));
-  const lengths = lines.map(line => line.slice(1).reduce((n, p, i) =>
-    n + Math.hypot(p.x - line[i]!.x, p.y - line[i]!.y), 0));
-  const total = lengths.reduce((n, len) => n + len, 0) || 1;
-  let cursor = 0;
-  const rand = seeded(a.id);
-  const strokes = lines.flatMap((line, i) => {
-    const at = cursor / total, len = lengths[i]!;
-    cursor += len;
-    if (!len) return [];
-    const widths = line.map((_, j) => 2.4 + 1.6 * Math.sin(Math.PI * j / (line.length - 1)));
-    return brush(line, nib(line, widths), 1, rand, at, len / total);
-  });
+  const strokes = useMemo(() => {
+    const points = a.points!, ends = [...(a.breaks ?? []), points.length];
+    const lines = ends.map((end, i) => points.slice(ends[i - 1] ?? 0, end));
+    const lengths = lines.map(line => line.slice(1).reduce((n, p, i) =>
+      n + Math.hypot(p.x - line[i]!.x, p.y - line[i]!.y), 0));
+    const total = lengths.reduce((n, len) => n + len, 0) || 1;
+    let cursor = 0;
+    const rand = seeded(a.id);
+    return lines.flatMap((line, i) => {
+      const at = cursor / total, len = lengths[i]!;
+      cursor += len;
+      if (!len) return [];
+      const widths = line.map((_, j) => 2.4 + 1.6 * Math.sin(Math.PI * j / (line.length - 1)));
+      return brush(line, nib(line, widths), 1, rand, at, len / total);
+    });
+  }, [a.id, a.points, a.breaks]);
   return <InkStrokes strokes={strokes} color={color ?? 'var(--annotate-line)'} drawMs={a.drawMs} calm={calm} pen />;
 }
 
-function Pen({ a, color, calm }: { a: PageAnnotation; color?: string; calm: boolean }) {
-  if (a.kind === 'sketch') return <Sketch a={a} color={color} calm={calm} />;
-  const line = penLine(a);
-  if (line.length < 2) return null;
-  const highlight = a.kind === 'highlight';
-  if (color && !highlight) {
-    // Even two endpoints have a downstroke, changing pressure and a tapered, dry lift.
-    const samples = [line[0]!];
-    for (const end of line.slice(1)) {
-      const start = samples.at(-1)!, dx = end.x - start.x, dy = end.y - start.y;
-      const steps = clamp(Math.ceil(Math.hypot(dx, dy) / 4), 1, 64);
-      for (let i = 1; i <= steps; i++) samples.push({ x: start.x + dx * i / steps, y: start.y + dy * i / steps });
-    }
-    const widths = samples.map((_, i) => {
-      const t = i / (samples.length - 1);
-      return inkWidth(a.rect) * (0.38 + 0.62 * smooth(0, 0.16, t)) * (1 - 0.8 * smooth(0.68, 1, t));
-    });
-    const strokes = brush(samples, nib(samples, widths), samples.length > 18 ? 0.83 : 1, seeded(a.id));
-    return <InkStrokes strokes={strokes} color={color} drawMs={a.drawMs} calm={calm} pen />;
+/** An ink pen line's strokes: even two endpoints have a downstroke, changing pressure and a tapered, dry lift. */
+function penStrokes(a: PageAnnotation, line: Point[]): Stroke[] {
+  const samples = [line[0]!];
+  for (const end of line.slice(1)) {
+    const start = samples.at(-1)!, dx = end.x - start.x, dy = end.y - start.y;
+    const steps = clamp(Math.ceil(Math.hypot(dx, dy) / 4), 1, 64);
+    for (let i = 1; i <= steps; i++) samples.push({ x: start.x + dx * i / steps, y: start.y + dy * i / steps });
   }
+  const widths = samples.map((_, i) => {
+    const t = i / (samples.length - 1);
+    return inkWidth(a.rect) * (0.38 + 0.62 * smooth(0, 0.16, t)) * (1 - 0.8 * smooth(0.68, 1, t));
+  });
+  return brush(samples, nib(samples, widths), samples.length > 18 ? 0.83 : 1, seeded(a.id));
+}
+
+function Pen({ a, color, calm }: { a: PageAnnotation; color?: string; calm: boolean }) {
+  const highlight = a.kind === 'highlight';
+  const line = useMemo(() => penLine(a), [a.kind, a.angles, a.points, a.rect]);
+  const inked = a.kind !== 'sketch' && Boolean(color) && !highlight && line.length >= 2;
+  const strokes = useMemo(() => (inked ? penStrokes(a, line) : null), [inked, a.id, line]);
+  if (a.kind === 'sketch') return <Sketch a={a} color={color} calm={calm} />;
+  if (line.length < 2) return null;
+  if (strokes && color) return <InkStrokes strokes={strokes} color={color} drawMs={a.drawMs} calm={calm} pen />;
   const style = { '--draw-ms': `${a.drawMs}ms`, animationTimingFunction: 'linear', stroke: highlight ? 'var(--ef-emph)' : color ?? 'var(--annotate-line)',
     strokeWidth: highlight ? 15 : a.kind === 'ink' ? 3.5 : 2, opacity: highlight ? 0.32 : 1 } as CSSProperties;
   return <path className={calm ? styles.line : `${styles.line} ${styles.draw}`} style={style}
@@ -548,10 +555,7 @@ function Shape({ a, calm }: { a: PageAnnotation; calm: boolean }) {
 // Keep page colors when legible. Contrast is checked against the actual opaque fill, never the desktop behind it.
 function readableInk(ink: string, paper: string) {
   const luminance = (hex: string) => {
-    const linear = (i: number) => {
-      const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
-      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    };
+    const linear = (i: number) => srgbLinear(Number.parseInt(hex.slice(i, i + 2), 16) / 255);
     return 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5) + 0.05;
   };
   const fg = luminance(ink), bg = luminance(paper);
@@ -618,11 +622,7 @@ function ColumnText({ a, pointer }: { a: PageAnnotation; pointer: Point | null }
 /** The text pill beside the annotation, shown once its line is drawn; a label in ink has a short stroke under it. */
 function Label({ a, calm, ink, pointer }: { a: PageAnnotation; calm: boolean; ink?: string; pointer: Point | null }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (el && (el.offsetWidth !== size.w || el.offsetHeight !== size.h)) setSize({ w: el.offsetWidth, h: el.offsetHeight });
-  });
+  const size = useOwnSize(ref);
   // An ink loop lies wider round its control than a plain line: the label goes beside the loop.
   const room = ink !== undefined && (a.kind === 'box' || a.kind === 'ring') ? INK_PAD + inkWidth(a.rect) * 2 + 4 : 0;
   const r = { x: a.rect.x - room, y: a.rect.y - room, width: a.rect.width + 2 * room, height: a.rect.height + 2 * room };
@@ -719,8 +719,9 @@ export function AnnotateRoot() {
     left: clamp(hovered.rect.x + hovered.rect.width, CLOSE_HALF, window.innerWidth - CLOSE_HALF),
     top: clamp(hovered.rect.y, CLOSE_HALF, window.innerHeight - CLOSE_HALF),
   };
-  return (
-    <div ref={ref} className={styles.root} data-theme="dark">
+  // The drawn marks do not follow the pointer: a move re-renders only the texts and the close button.
+  const marks = useMemo(() => (
+    <>
       {list.some(a => a.kind === 'highlight') && (
         <svg className={styles.highlighter} aria-hidden="true">
           {list.filter(a => a.kind === 'highlight').map(a => <g key={a.id} className={a.fading && !calm ? styles.vanish : undefined}><Pen a={a} calm={calm} /></g>)}
@@ -734,6 +735,11 @@ export function AnnotateRoot() {
           </g>
         ))}
       </svg>
+    </>
+  ), [list, ink, calm]);
+  return (
+    <div ref={ref} className={styles.root} data-theme="dark">
+      {marks}
       {list.map((a) => a.text !== undefined && (a.space && a.typography?.layout === 'inline'
         ? <ColumnText key={a.id} a={a} pointer={pointer} />
         : <Label key={`${a.id}:${a.kind}`} a={a} calm={calm} ink={ink} pointer={pointer} />))}

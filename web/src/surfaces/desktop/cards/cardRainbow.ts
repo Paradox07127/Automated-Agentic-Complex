@@ -45,8 +45,8 @@ const UNIFORMS = ['baseMap', 'suitMap', 'rankMap', 'noiseMap', 'lutMap', 'baseCo
   'flow', 'intensity', 'affectBase', 'affectEmissive'] as const;
 
 /** Unity's sRGB to linear for a material colour. */
-const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-const linear3 = (c: readonly number[]) => [linear(c[0]!), linear(c[1]!), linear(c[2]!)] as const;
+export const srgbLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const linear3 = (c: readonly number[]) => [srgbLinear(c[0]!), srgbLinear(c[1]!), srgbLinear(c[2]!)] as const;
 
 /** What one card draws from: its images (URLs) and its material's values. Suit and rank only on a face. */
 interface Card {
@@ -198,9 +198,11 @@ export function useCardRainbow(ref: RefObject<HTMLCanvasElement | null>, faces: 
   const rankColor = card ? faces.rankColor[card.suit] : faces.rankColor.spades;
   const face = card !== undefined;
   useEffect(() => {
-    const canvas = ref.current, r = look.rainbow ? renderer() : null;
-    if (!canvas || !r || !look.rainbow) return;
-    const spec: Card = { base: face ? look.face : look.back, suit, rank, baseColor: look.tint, rankColor, look: look.rainbow };
+    const rainbow = look.rainbow;
+    if (!rainbow) return;
+    const canvas = ref.current, r = renderer();
+    if (!canvas || !r) return;
+    const spec: Card = { base: face ? look.face : look.back, suit, rank, baseColor: look.tint, rankColor, look: rainbow };
     let tex: Textures | null = null, alive = true;
     const paint = (t: number) => tex && r.paint(canvas, spec, tex, t);
     const sized = new ResizeObserver(([e]) => {

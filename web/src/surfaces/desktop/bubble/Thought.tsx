@@ -38,7 +38,7 @@ export function Thought({ thought: shown }: { thought: PresenceThought }) {
     setOffer({ id: at, state: r.ok ? 'sent' : { failed: sayFailure(r) } });
   };
 
-  const offered = shown.offer && shown.reply ? shown : null;
+  const offered = shown.offer && shown.reply ? { id: shown.id, offer: shown.offer, reply: shown.reply } : null;
   return (
     <div className={styles.main} data-kind="thought">
       <div className={styles.row}>
@@ -49,7 +49,7 @@ export function Thought({ thought: shown }: { thought: PresenceThought }) {
           {sent === 'sent' ? (
             <span className={styles.note}>{t('bubble.sentToOperator')}</span>
           ) : (
-            <Btn variant="primary" size="sm" loading={sent === 'busy'} onClick={() => void send(offered.id, offered.reply ?? '')}>
+            <Btn variant="primary" size="sm" loading={sent === 'busy'} onClick={() => void send(offered.id, offered.reply)}>
               {offered.offer}
             </Btn>
           )}

@@ -5,7 +5,7 @@ import type { NavTarget } from '../../../shell/nav';
 import { actionHint, usePluginTableOnce } from '../../../shell/pluginTable';
 import { useGameClip } from '../../../ui/fx/useGameClip';
 import { CloseKey, CommFloat } from '../../../ui/game';
-import type { Bar } from '../comm/commReducer';
+import { isLive, type Bar } from '../comm/commReducer';
 import { LineEnd, LineText } from './Speech';
 import { firstOf, TalkLine, useHead, usePinned } from './TalkFloat';
 import type { CommEntry } from './useQuickInput';
@@ -15,8 +15,6 @@ import styles from './CommWindow.module.css';
 
 /** With her last line ended, nothing typed and no pointer on it, the window closes after this long. */
 const IDLE_MS = 30_000;
-
-const live = (b: Bar) => b.phase === 'thinking' || b.phase === 'streaming';
 
 export interface CommWindowProps {
   name: string;
@@ -50,21 +48,31 @@ export function CommWindow({ name, log, error, go, onClose, children }: CommWind
   const ref = useRef<HTMLElement>(null);
   useGameClip(gameClips.snsDialogChange, ref, { autoplay: true });
   const [hovered, setHovered] = useState(false);
-  const [typed, setTyped] = useState(0);
+  // Typing restarts the idle timer without a render.
+  const idle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const restart = useRef(() => {});
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-  const talking = log.some((e) => e.kind === 'her' && live(e.bar));
+  const talking = log.some((e) => e.kind === 'her' && isLive(e.bar));
   const plugins = usePluginTableOnce(log.some((e) => e.kind === 'her' && e.bar.plugin));
   useEffect(() => {
     if (talking || hovered) return;
-    const t = setTimeout(() => {
-      if (!ref.current?.querySelector('textarea')?.value) closeRef.current();
-    }, IDLE_MS);
-    return () => clearTimeout(t);
-  }, [talking, hovered, typed, log]);
+    const start = () => {
+      clearTimeout(idle.current);
+      idle.current = setTimeout(() => {
+        if (!ref.current?.querySelector('textarea')?.value) closeRef.current();
+      }, IDLE_MS);
+    };
+    restart.current = start;
+    start();
+    return () => {
+      restart.current = () => {};
+      clearTimeout(idle.current);
+    };
+  }, [talking, hovered, log]);
 
   const who = (i: number) => log[i]?.kind ?? null;
-  const own = { role: 'dialog', 'aria-label': name, onMouseEnter: () => setHovered(true), onMouseLeave: () => setHovered(false), onChange: () => setTyped((n) => n + 1) } as const;
+  const own = { role: 'dialog', 'aria-label': name, onMouseEnter: () => setHovered(true), onMouseLeave: () => setHovered(false), onChange: () => restart.current() } as const;
   // Nothing said yet: the input capsule alone, without the window.
   if (log.length === 0 && !error) {
     return (

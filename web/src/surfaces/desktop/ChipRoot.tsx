@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { AvatarStats } from '../../bridge/avatar';
@@ -8,6 +8,7 @@ import { usePlugins } from '../../shell/plugins';
 import { MOOD_WORD, MoodMark } from '../../ui/game/MoodMark';
 import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
 import { isStackApproval } from '../stack/model';
+import { bubbleAlpha } from './bubble/alpha';
 import { doingOf } from './bubble/doing';
 import { liveLabel, quietHeld } from './cmd/actions';
 import { runCmdAction } from './cmd/ring/run';
@@ -16,7 +17,7 @@ import { useComm } from './comm/useComm';
 import { useAnchor } from './hooks/useAnchor';
 import { useDeskPage } from './hooks/useDeskPage';
 import { useDesktopState } from './hooks/useDesktopState';
-import { logInfo } from './hooks/useMountedLog';
+import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
 import { columnOf, readPresence, type AmbientMark, type PrimaryMark } from './tags/presence';
@@ -38,8 +39,6 @@ const CHIP_COLUMN = { width: MARK, height: 8 * MARK + 7 * GAP };
 export const CHIP_PANEL = { width: MARK + 2 * (REACH + TIP_GAP + TIP_W), height: CHIP_COLUMN.height + 8 };
 /** A screen read lights the eye this long. */
 const LOOK_MS = 2000;
-/** 气泡透明度 without a setting. */
-const BUBBLE_ALPHA = 0.9;
 
 const RITUALS = ['report', 'morning', 'birthday'] as const satisfies readonly MarkShape[];
 const isRitual = (k: string | undefined): k is (typeof RITUALS)[number] => RITUALS.includes(k as (typeof RITUALS)[number]);
@@ -90,7 +89,7 @@ export function ChipRoot() {
   const plugins = usePlugins();
   const bar = useLine(still);
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
-  const ritual = useRitual(null, view.ritual);
+  const ritual = useRitual(view.ritual);
   const [claimed, setClaimed] = useState<Ritual | null>(null);
 
   // An approval the bubble shows on its paper card is not marked again; a listening voice card and a screen read are.
@@ -108,7 +107,7 @@ export function ChipRoot() {
           lookIds.current.add(look.id);
           setLooked(look);
         }
-      }, () => {}),
+      }),
     [],
   );
   useEffect(() => {
@@ -122,7 +121,8 @@ export function ChipRoot() {
   // agentd's clock: its time at the snapshot, plus the local time since it arrived.
   const received = useMemo(() => Date.now(), [presence]);
   const [, tick] = useReducer((n: number) => n + 1, 0);
-  const now = view.sampledAt != null ? view.sampledAt * 1000 + Date.now() - received : Date.now();
+  const skew = view.sampledAt != null ? view.sampledAt * 1000 - received : 0;
+  const now = Date.now() + skew;
   const held = quietHeld(state, now);
   const unclaimed = ritual && !(claimed?.kind === ritual.kind && claimed.since === ritual.since) ? ritual : null;
   const live = state?.live;
@@ -131,13 +131,13 @@ export function ChipRoot() {
   const until = column.until;
   useEffect(() => {
     if (until == null || still) return;
-    const t = setTimeout(tick, Math.max(0, until - now));
+    const t = setTimeout(tick, Math.max(0, until - (Date.now() + skew)));
     return () => clearTimeout(t);
-  }, [until, now, still]);
+  }, [until, skew, still]);
 
   const rootRef = useRef<HTMLDivElement>(null);
   useRegions(rootRef);
-  useEffect(() => logInfo(`mounted chip ${window.location.hash || '#/'}`), []);
+  useMountedLog('chip');
   useEffect(() => getBridge().window.setContentSize(CHIP_PANEL), []);
 
   // A non-key panel gets no mouse events, so native's pointer is hit-tested on the marks too.
@@ -254,13 +254,6 @@ export function ChipRoot() {
   const drawn = [...(mood ? ['mood'] : []), ...primaries.map((i) => i.key), ...ambients.map((i) => i.key)];
   const hovered = (mouse != null && drawn.includes(mouse) ? mouse : null) ?? pointer;
   const moodTip = mood ? (mood === 'busy' ? t('chip.moodDoing', { mood: MOOD_WORD.busy, doing }) : MOOD_WORD[mood]) : '';
-  const tipOf = (items: Item[]) => {
-    const it = items.find((i) => i.key === hovered);
-    return it ? <div className={styles.tip} data-chip-tip="" role="tooltip">{it.tip}</div> : null;
-  };
-  const mark = (it: Item, state: boolean) => (
-    <StatusMark shape={it.shape} label={it.label} cap={it.cap} count={it.count} flash={it.flash} mirror={mirror} onClick={it.onClick} state={state} />
-  );
 
   return (
     <div
@@ -268,7 +261,7 @@ export function ChipRoot() {
       className={styles.root}
       data-surface-root="chip"
       data-tip={tipSide}
-      style={{ width: CHIP_PANEL.width, height: CHIP_PANEL.height, '--bubble-a': String(state?.bubbleOpacity ?? BUBBLE_ALPHA) } as CSSProperties}
+      style={{ width: CHIP_PANEL.width, height: CHIP_PANEL.height, ...bubbleAlpha(state) }}
     >
       {shown && (
         // As tall as its marks: the drag region takes no clicks below them.
@@ -284,9 +277,9 @@ export function ChipRoot() {
           {[...primaries.map((it) => [it, false] as const), ...ambients.map((it) => [it, true] as const)].map(([it, state]) => (
             <div key={it.key} className={styles.slot}>
               <span className={styles.hit} data-region="" {...hover(it.key)}>
-                {mark(it, state)}
+                <StatusMark shape={it.shape} label={it.label} cap={it.cap} count={it.count} flash={it.flash} mirror={mirror} onClick={it.onClick} state={state} />
               </span>
-              {tipOf([it])}
+              {hovered === it.key && <div className={styles.tip} data-chip-tip="" role="tooltip">{it.tip}</div>}
             </div>
           ))}
         </div>

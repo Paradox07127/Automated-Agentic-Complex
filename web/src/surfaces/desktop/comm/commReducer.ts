@@ -76,7 +76,7 @@ export type CommAction =
   /** The feed sent `reset` or `gap`: the open lines' ends may never come. */
   | { type: 'lost' };
 
-export const INTERRUPTED_MS = 4000;
+const INTERRUPTED_MS = 4000;
 export const ERROR_MS = 8000;
 export const FADE_MS = 200;
 /** A thinking bar whose line never came turns into a `NO_REPLY` error after this long. */
@@ -188,11 +188,12 @@ function onAccepted(s: CommState, id: string, side: boolean, plugin?: string): C
   return { ...s, ...add(s, s.bars.filter((b) => b.phase !== 'thinking' || b.kind !== kind), fresh) };
 }
 
-const open = (b: Bar) => b.phase === 'thinking' || b.phase === 'streaming';
+/** She is still thinking or saying it. */
+export const isLive = (b: Bar) => b.phase === 'thinking' || b.phase === 'streaming';
 
 function onLost(s: CommState): CommState {
-  if (s.run === null && !s.bars.some(open)) return s;
-  const bars = s.bars.map((b): Bar => (open(b) ? { ...b, phase: 'error', error: LOST, left: ERROR_MS, total: ERROR_MS } : b));
+  if (s.run === null && !s.bars.some(isLive)) return s;
+  const bars = s.bars.map((b): Bar => (isLive(b) ? { ...b, phase: 'error', error: LOST, left: ERROR_MS, total: ERROR_MS } : b));
   return { ...s, bars, run: null };
 }
 
@@ -227,7 +228,7 @@ export function commReducer(s: CommState, a: CommAction): CommState {
     case 'close': {
       const bar = s.bars.find((b) => b.id === a.id);
       if (!bar) return s;
-      return { ...s, bars: s.bars.filter((b) => b.id !== a.id), closed: open(bar) ? [...s.closed, a.id] : s.closed };
+      return { ...s, bars: s.bars.filter((b) => b.id !== a.id), closed: isLive(bar) ? [...s.closed, a.id] : s.closed };
     }
     case 'lost':
       return onLost(s);

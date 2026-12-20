@@ -16,7 +16,7 @@ export type SayFailure = Extract<SayResult, { ok: false }>;
  * composing only picks the candidate. A failed send keeps the text and marks the capsule's left end red; the error bar
  * stays dark in both themes.
  */
-export interface QuickInputBoxProps {
+interface QuickInputBoxProps {
   /** Character name, in the placeholder and the field's name. */
   role: string;
   /** capsule: nothing said yet; comm: the 通讯窗's input row. */
@@ -62,6 +62,7 @@ const refusalText = (f: SayFailure): string =>
 
 export function QuickInputBox(p: QuickInputBoxProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+  const onAttach = p.onAttach;
   const tooLongText = t('quickInput.tooLong', { max: MAX_SAY });
   const ta = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
@@ -126,7 +127,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
           <>
             {p.voice && <IconBtn icon="mic" shape="disc" label={p.voice.live ? t('quickInput.voiceLive') : t('shared.voiceInput')} pressed={p.voice.live} onClick={p.voice.onToggle} />}
             {/* 附上当前窗口 is left out while a window is attached already. */}
-            {p.onAttach && !p.attachDisabled && <IconBtn icon="g-window" shape="disc" label={t('quickInput.attachWindow')} pressed={p.attach} onClick={() => p.onAttach?.(!p.attach)} />}
+            {onAttach && !p.attachDisabled && <IconBtn icon="g-window" shape="disc" label={t('quickInput.attachWindow')} pressed={p.attach} onClick={() => onAttach(!p.attach)} />}
           </>
         )
       }

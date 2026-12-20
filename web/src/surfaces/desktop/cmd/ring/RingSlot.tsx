@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction } from '../../../../bridge';
 import { useDevMode } from '../../../../shell/devMode';
@@ -127,8 +127,10 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
   }, [on, custom]);
 
   const choosing = developer && !state?.live?.on && state?.live?.phase !== 'starting';
-  const names = actions ?? [];
-  const items = level === 'play' ? playItems(state, choosing)
+  // A forwarded pointer move renders this again; the levels change only with what they are built from.
+  const items = useMemo(() => {
+    const names = actions ?? [];
+    return level === 'play' ? playItems(state, choosing)
     : level === 'quiet'
       ? quietItems(state, Date.now())
       : level === 'view'
@@ -142,9 +144,10 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
             : level === 'actions'
               ? actionItems(state, setlist, names)
               : wheelItems(state, Date.now(), names, choosing, actions ? giftOff(actions) : null);
+  }, [level, state, setlist, actions, choosing]);
   // A level's centre names the slot that opened it on the level above: 动作 is 01, 免打扰 02, 展示 03, 位置与大小 05, 玩法 08, 舞蹈 01
   // and 姿态 its place in 动作's level, which drops 舞蹈 and 播放歌单 while 舞蹈 is off.
-  const center =
+  const center = useMemo(() =>
     level === null
       ? { en: 'AGENTIC COMPLEX', name: state?.character?.name ?? t('common:nav.operator'), desc: state?.live && (state.live.on || state.live.phase === 'starting')
           ? liveLabel(state.live) : t('ring.standby') }
@@ -159,7 +162,8 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
             ? { en: '01', name: t('common:nav.motions'), desc: '' }
             : level === 'dances'
               ? { en: '01', name: t('ring.dances'), desc: '' }
-              : { en: String(actionItems(state, setlist, names).findIndex((i) => i.id === 'poses') + 1).padStart(2, '0'), name: t('ring.poses'), desc: '' };
+              : { en: String(actionItems(state, setlist, actions ?? []).findIndex((i) => i.id === 'poses') + 1).padStart(2, '0'), name: t('ring.poses'), desc: '' },
+  [level, state, setlist, actions, t]);
   return (
     <div data-slot="ring" className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
       {custom ? (

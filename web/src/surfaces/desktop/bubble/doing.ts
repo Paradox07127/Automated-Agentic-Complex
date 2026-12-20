@@ -2,10 +2,6 @@
 import i18next from '../../../i18n';
 import { ACTIVE, readPresence, stateLabel } from '../tags/presence';
 
-type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
-const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
-
 interface Doing {
   text: string;
   /** Epoch seconds her run began; null while she is idle. */
@@ -16,9 +12,7 @@ interface Doing {
 export function doingOf(raw: unknown): Doing {
   const presence = readPresence(raw);
   if (presence.offline) return { text: i18next.t('surfaces:agentd.unreachable'), since: null };
-  const role = obj(obj(raw)?.role);
   const view = presence.role;
-  const doing = str(role?.doing);
-  if (view && ACTIVE.has(view.state)) return { text: doing ?? view.intention ?? stateLabel(view.state), since: view.since };
-  return { text: doing ?? str(role?.activity) ?? stateLabel(view?.state ?? 'idle'), since: null };
+  if (view && ACTIVE.has(view.state)) return { text: view.doing ?? view.intention ?? stateLabel(view.state), since: view.since };
+  return { text: view?.doing ?? view?.activity ?? stateLabel(view?.state ?? 'idle'), since: null };
 }

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { messageBlocks } from '../../../features/message';
 import type { NavTarget } from '../../../shell/nav';
 import { Btn } from '../../../ui/Btn';
-import { failOf, type Bar } from '../comm/commReducer';
+import { failOf, isLive, type Bar } from '../comm/commReducer';
 import styles from './Bubble.module.css';
 
 /** Her line's words, or 思考中 for the screen reader while she thinks; the squares while she thinks or streams. */
@@ -12,7 +12,7 @@ export function LineText({ bar }: { bar: Bar }) {
   return (
     <>
       {bar.phase === 'thinking' ? <span className={styles.sr}>{t('common:status.thinking')}</span> : messageBlocks(bar.text, bar.phase === 'streaming', false)}
-      {(bar.phase === 'thinking' || bar.phase === 'streaming') && (
+      {isLive(bar) && (
         <span className={styles.dots} aria-hidden="true">
           <i />
           <i />
@@ -51,13 +51,9 @@ export function Speech({ bar, name, onOpen, go }: { bar: Bar; name: string; onOp
   const body = useRef<HTMLDivElement>(null);
   const [clamped, setClamped] = useState(false);
   const streamed = useRef(false);
-  const live = bar.phase === 'thinking' || bar.phase === 'streaming';
+  const live = isLive(bar);
   useLayoutEffect(() => {
-    const el = body.current;
-    if (!el) {
-      setClamped(false);
-      return;
-    }
+    const el = body.current!;
     // The pass that ends a stream still scrolls to its end.
     if (bar.phase === 'streaming' || streamed.current) el.scrollTop = el.scrollHeight;
     streamed.current = bar.phase === 'streaming';

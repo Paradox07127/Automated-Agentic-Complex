@@ -7,7 +7,7 @@ import type { CmdItem } from '../actions';
 /** The wheel's page is a square of this many CSS px (GameWheel's box; DesktopLayout's `WHEEL_PANEL`). */
 export const WHEEL_BOX = 520;
 
-export interface CommandRingProps {
+interface CommandRingProps {
   /** The level's 8 slots clockwise from the top; null leaves a slot empty. */
   items: readonly (CmdItem | null)[];
   center: GameWheelCenter;
@@ -58,10 +58,7 @@ export function CommandRing({ items, center, level, at, press, onRun, onBack, on
         bounds={{ width: WHEEL_BOX, height: WHEEL_BOX }}
         label={t('ring.label')}
         level={level}
-        onRun={(_, i) => {
-          const item = items[i];
-          if (item) onRun(item);
-        }}
+        onRun={(_, i) => onRun(items[i]!)}
         onBack={onBack}
         onClose={onClose}
       />

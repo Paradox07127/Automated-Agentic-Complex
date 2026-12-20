@@ -111,9 +111,9 @@ function clocks(line: Point[]): { dist: number[]; clock: number[] } {
   return { dist, clock };
 }
 
-/** The point of `line` and its width where the draw clock is at `progress` (0 to 1). */
-function nibAt(b: BrushLine, progress: number): { p: Point; w: number } {
-  const { clock } = clocks(b.line), C = clock.at(-1)! || 1, target = progress * C;
+/** The point of `line` and its width where its draw `clock` is at `progress` (0 to 1). */
+function nibAt(b: BrushLine, clock: number[], progress: number): { p: Point; w: number } {
+  const C = clock.at(-1)! || 1, target = progress * C;
   let i = 1;
   while (i < clock.length - 1 && clock[i]! < target) i++;
   const f = Math.min(1, Math.max(0, (target - clock[i - 1]!) / Math.max(1e-6, clock[i]! - clock[i - 1]!)));
@@ -191,7 +191,7 @@ function quad(c: Point, r: number, cell: number, turn: number): Float32Array {
   return out;
 }
 
-export class InkRenderer {
+class InkRenderer {
   private readonly program: WebGLProgram;
   private readonly buffer: WebGLBuffer;
   private readonly at: Record<'box' | 'tex' | 'ink' | 'progress' | 'lod', WebGLUniformLocation | null>;
@@ -200,6 +200,8 @@ export class InkRenderer {
   private readonly dry: StrokeTexture;
   private readonly full: StrokeTexture;
   private readonly splats: WebGLTexture;
+  /** Each line's texture, strips and draw clock, built once: a draw in repaints the same lines every frame. */
+  private readonly prepared = new WeakMap<BrushLine, { tex: WebGLTexture; bleed: Float32Array; body: Float32Array; clock: number[] }>();
 
   constructor(gl: WebGL2RenderingContext, dry: StrokeTexture, full: StrokeTexture, splats: WebGLTexture) {
     this.gl = gl;
@@ -261,16 +263,13 @@ export class InkRenderer {
       if (t < 1) drawing = true;
       if (t <= 0 || b.line.length < 2) continue;
       const progress = t >= 1 ? 1.02 : ease(t, pen);
-      // The dry texture's heavy head and long tail need room: a short stroke (an arrow's head) takes the tapered one.
-      const s = b.dry < 1 && length(b.line) > SHORT ? this.dry : this.full;
-      // On the full texture the stroke has no dry tail and lifts off as one that never runs dry.
-      const line = s === this.dry ? b : { ...b, dry: 1 };
+      const p = this.prepare(b);
       // The bleed spreads just behind the nib and darkens a little after it has passed.
-      draw(strip(line, s, BLEED_WIDE), s.tex, progress - 0.03, BLEED_ALPHA * (0.6 + 0.4 * t), BLEED_LOD);
-      draw(strip(line, s, 1), s.tex, progress, 1, 0);
+      draw(p.bleed, p.tex, progress - 0.03, BLEED_ALPHA * (0.6 + 0.4 * t), BLEED_LOD);
+      draw(p.body, p.tex, progress, 1, 0);
       if (t < 1) {
         // Just behind the reveal's soft front, so the drop sits on the ink, not ahead of it.
-        const nib = nibAt(b, Math.max(0, progress - 0.012)), r = nib.w * NIB;
+        const nib = nibAt(b, p.clock, Math.max(0, progress - 0.012)), r = nib.w * NIB;
         draw(quad(nib.p, r, NIB_CELL, 0), this.splats, 2, 0.9 * smooth(0, 0.1, t), 0);
       }
     }
@@ -285,6 +284,19 @@ export class InkRenderer {
     target.clearRect(0, 0, W, H);
     target.drawImage(canvas, 0, 0, W, H, 0, 0, W, H);
     return drawing;
+  }
+
+  private prepare(b: BrushLine) {
+    let p = this.prepared.get(b);
+    if (!p) {
+      // The dry texture's heavy head and long tail need room: a short stroke (an arrow's head) takes the tapered one.
+      const s = b.dry < 1 && length(b.line) > SHORT ? this.dry : this.full;
+      // On the full texture the stroke has no dry tail and lifts off as one that never runs dry.
+      const line = s === this.dry ? b : { ...b, dry: 1 };
+      p = { tex: s.tex, bleed: strip(line, s, BLEED_WIDE), body: strip(line, s, 1), clock: clocks(b.line).clock };
+      this.prepared.set(b, p);
+    }
+    return p;
   }
 }
 
@@ -319,26 +331,22 @@ export function useInkRenderer(): InkRenderer | null | undefined {
   return useSyncExternalStore((f) => (listeners.add(f), () => void listeners.delete(f)), inkRendererNow);
 }
 
-function load(): Promise<InkRenderer | null> {
-  return (async () => {
-    const gl = typeof OffscreenCanvas === 'undefined' ? null
-      : new OffscreenCanvas(1, 1).getContext('webgl2', { premultipliedAlpha: true, antialias: true });
-    if (!gl) return null;
-    const imgs = await Promise.all(['stroke-dry', 'stroke-full', 'splats'].map((n) => image(`/game-ui/ink/${n}.png`))).catch(() => null);
-    if (!imgs) return null;
-    const upload = (img: HTMLImageElement) => {
-      const tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      return tex;
-    };
-    const [dry, full, splats] = imgs as [HTMLImageElement, HTMLImageElement, HTMLImageElement];
-    return new InkRenderer(gl, { tex: upload(dry), width: dry.width, height: dry.height, ...DRY },
-      { tex: upload(full), width: full.width, height: full.height, ...FULL }, upload(splats));
-  })();
+async function load(): Promise<InkRenderer | null> {
+  const gl = new OffscreenCanvas(1, 1).getContext('webgl2', { premultipliedAlpha: true, antialias: true });
+  if (!gl) return null;
+  const imgs = await Promise.all(['stroke-dry', 'stroke-full', 'splats'].map((n) => image(`/game-ui/ink/${n}.png`)));
+  const upload = (img: HTMLImageElement) => {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return tex;
+  };
+  const [dry, full, splats] = imgs as [HTMLImageElement, HTMLImageElement, HTMLImageElement];
+  return new InkRenderer(gl, { tex: upload(dry), width: dry.width, height: dry.height, ...DRY },
+    { tex: upload(full), width: full.width, height: full.height, ...FULL }, upload(splats));
 }
