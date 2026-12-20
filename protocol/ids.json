@@ -33,7 +33,7 @@
     "dirs.web_logs": ["app/electron/src/common/config.ts"],
     "ports.agentd": ["agent/agentd/infra/paths.py", "agent/agentd/codex_hook_forward.py", "tools/qa/gate.py",
       "tools/qa/artifact_smoke.py",
-      "tools/dev/dev_console.py", "tools/release/build_components.py"],
+      "tools/release/build_components.py"],
     "ports.tts": ["voice/tts-service/serve_tts.py", "voice/tts-service/deploy/Dockerfile", "app/electron/src/common/config.ts"],
     "ports.motion": ["motion/server.py", "app/electron/src/common/config.ts"],
     "urls.tts": ["app/electron/src/common/config.ts"],
