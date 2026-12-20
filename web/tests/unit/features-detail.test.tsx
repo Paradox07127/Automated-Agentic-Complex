@@ -6,6 +6,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import i18n from '../../src/i18n';
 import { FeaturesPage } from '../../src/pages/features/Page';
+import { ViewSeg } from '../../src/pages/features/ViewSeg';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { pluginKey } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
@@ -72,6 +73,13 @@ describe('a plug-in\'s details', () => {
     await act(async () => void fireEvent.click(screen.getByRole('option', { name: 'Breeze' })));
     await act(async () => void fireEvent.click(within(within(panel).getByRole('radiogroup', { name: 'Breeze 运行方式' })).getByRole('radio', { name: '地址' })));
     for (const row of ['地址', '令牌', '测试连接']) expect(within(panel).getByRole('group', { name: row })).toBeTruthy();
+  });
+
+  it('leaves a linked feature behind when 列表 is picked, so the list opens', async () => {
+    const router = await mount('&item=plugins.voice', () => <ViewSeg view="canvas" />);
+    await act(async () => void fireEvent.click(await screen.findByRole('radio', { name: '列表' })));
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ view: 'list' }));
+    expect(router.state.location.search).not.toHaveProperty('item');
   });
 
   it('picks the linked card again for a link to another of its rows after a manual pick', async () => {

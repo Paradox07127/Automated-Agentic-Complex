@@ -12,9 +12,11 @@ export function ViewSeg({ view }: { view: FeaturesView }) {
   const pick = (v: string) =>
     void navigate({
       to: '.',
+      // A linked feature opens the canvas (FeaturesPage); 列表 leaves it.
       search: (prev: Record<string, unknown>) => ({
         ...prev,
         view: v === 'list' ? 'list' : undefined,
+        ...(v === 'list' && { item: undefined }),
       }),
       replace: true,
     });
