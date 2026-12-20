@@ -46,6 +46,11 @@ When brief activity has no lasting value, return no_new_knowledge=true, projects
 Otherwise title, summary and projects all need content, and each project gives at least one of goal, constraints, decisions, unresolved or next_steps, or the whole extraction is void; when there are only preferences or agreements, write the conversation they came up in as one matter in projects.'''
 
 
+# A batch call waits for BATCH_MIN sources, a source BATCH_WAIT_S old, or QUIET_S after the last pending conversation line.
+BATCH_MIN = 6
+BATCH_WAIT_S = 3600
+QUIET_S = 600
+
 DAY_DUE_S = 4 * 3600  # the previous local day is read from 04:00, once a late night's last batches have settled
 DAY_CHARS = 60000  # source text one daily pass reads, about 20k tokens
 DAY_CATCH_UP = 7  # days back a daily pass still reads a day the app was off for
@@ -298,6 +303,13 @@ class MemoryPipeline:
             if size >= 40000: break
         return selected
 
+    def due(self, sources):
+        """Whether a batch is worth a model call yet: enough sources, an old one, or a conversation gone quiet."""
+        now = self.clock()
+        if len(sources) >= BATCH_MIN or now - min(item['at'] for item in sources) >= BATCH_WAIT_S: return True
+        spoken = [item['at'] for item in sources if item['kind'] == 'conversation']
+        return bool(spoken) and now - max(spoken) >= QUIET_S
+
     def tick(self, now):
         if self.stopped.is_set(): return
         if self.server.memory.paused() or not self.server.avatar['visible']: return
@@ -324,7 +336,7 @@ class MemoryPipeline:
         s, c = self.server, self.controller
         if self.stopped.is_set() or s.memory.paused() or not s.avatar['visible'] or s.resetting or s.closing: return None
         sources = self.sources()
-        if not sources: return None
+        if not sources or not self.due(sources): return None
         epoch, history = s.memory.content_epoch, s.history_generation
         valid = lambda: s.memory.content_epoch == epoch and s.history_generation == history and not s.resetting and not s.closing and not self.stopped.is_set() and s.avatar['visible']
         findings = None

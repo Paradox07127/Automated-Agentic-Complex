@@ -52,7 +52,8 @@ class ChatRouteTests(unittest.TestCase):
             self.assertEqual(''.join(e['text_delta'] for e in events), 'Hello')
         self.assertEqual([len(session.calls) for session in self.sessions if session.calls], [5])
         self.script = lambda *_: iter([{'type': 'result', 'success': True, 'final_text': json.dumps(self.reply)}])
-        extracted = self.pipeline.run_once()
+        with patch.object(self.pipeline, 'clock', lambda: time.time() + 660):  # the conversation has gone quiet
+            extracted = self.pipeline.run_once()
         self.assertEqual(extracted['state'], 'no_new_knowledge')
         request_text = self.c.memory_run_details(extracted['run_id'])['detail']['request']
         self.assertIn('早上好 0', request_text)

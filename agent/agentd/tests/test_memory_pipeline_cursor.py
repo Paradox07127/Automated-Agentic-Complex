@@ -106,5 +106,36 @@ class MemoryCursorTests(unittest.TestCase):
         pipeline.stopped=Turns();pipeline.start();pipeline.worker.join(5)
         self.assertEqual(len(runs),2)
 
+    def work_events(self, count, ago):
+        """count observed work events from ago seconds back, as the interpreter leaves them."""
+        events=[{'id':'work-'+str(i),'at':time.time()-ago+i,'character_id':'aster','title':'修改导出接口','summary':'分页导出',
+                 'dependencies':[]} for i in range(count)]
+        self.c.observations=SimpleNamespace(task_understanding_context=lambda *_:{'available':False,'segments':[],'hypotheses':[]},
+            events=lambda *a,**k:events,close=lambda:None,allowed=lambda:False)
+
+    def test_a_few_fresh_work_events_wait_for_a_fuller_batch(self):
+        self.work_events(2,300)
+        self.assertIsNone(self.pipeline.run_once())
+        self.assertEqual(len(self.sessions),0);self.assertEqual(len(self.pipeline.sources()),2)
+
+    def test_six_pending_sources_make_one_call_with_all_of_them(self):
+        self.work_events(6,300)
+        run=self.pipeline.run_once()
+        self.assertEqual(len(self.sessions),1);self.assertFalse(self.pipeline.sources())
+        request=self.c.memory_run_details(run['run_id'])['detail']['request']
+        for i in range(6):self.assertIn('observation:work-'+str(i),request)
+
+    def test_an_hour_old_work_event_is_extracted_alone(self):
+        self.work_events(1,3660)
+        self.assertIsNotNone(self.pipeline.run_once())
+        self.assertEqual(len(self.sessions),1);self.assertFalse(self.pipeline.sources())
+
+    def test_a_conversation_line_is_extracted_once_the_conversation_goes_quiet(self):
+        self.source(ago=180)
+        self.assertIsNone(self.pipeline.run_once());self.assertEqual(len(self.sessions),0)
+        with patch.object(self.pipeline,'clock',lambda:time.time()+480):  # eleven minutes after that line
+            self.assertIsNotNone(self.pipeline.run_once())
+        self.assertEqual(len(self.sessions),1);self.assertFalse(self.pipeline.sources())
+
 
 if __name__=='__main__':unittest.main()

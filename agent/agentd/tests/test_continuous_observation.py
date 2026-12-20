@@ -197,7 +197,10 @@ class ObservationTests(unittest.TestCase):
         knowledge=self.c.knowledge();self.assertTrue(knowledge.call('knowledge_search',{'sources':['briefs'],'query':'编译失败'})['items'])
         self.assertFalse(self.server.memory.active())
         self.reply={'no_new_knowledge':True,'projects':[],'memories':[]}
-        self.pipeline.run_once();self.assertEqual(self.pipeline.sources(),[])
+        self.assertIsNone(self.pipeline.run_once())  # one fresh work event waits for more
+        with patch.object(self.pipeline,'clock',lambda:time.time()+3600):
+            self.pipeline.run_once()
+        self.assertEqual(self.pipeline.sources(),[])
         self.server.consent.epoch+=5
         self.c.observations=self.o=ObservationService(self.c)
         self.o.restore_report_consents()

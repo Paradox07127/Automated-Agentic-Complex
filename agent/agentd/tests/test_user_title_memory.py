@@ -91,7 +91,8 @@ class SaidNameTest(Fixture):
                               "no_new_knowledge": False}
         self.c.session_factory_override = self.fixture.factory
         with patch.object(self.pipeline, "sources", return_value=[s for s in self.pipeline.sources()
-                                                                    if s["user"] == "叫我小林"]):
+                                                                    if s["user"] == "叫我小林"]), \
+                patch.object(self.pipeline, "clock", lambda: time.time() + 660):  # the conversation has gone quiet
             result = self.pipeline.run_once()
         self.assertEqual([item["reason"] for item in result["rejected"]], ["superseded_name"])
         self.assertEqual([fact["text"] for fact in self.names()], ["阿林"])
@@ -100,14 +101,15 @@ class SaidNameTest(Fixture):
 class LearnedNameTest(Fixture):
     def said(self, user, reply, ident, name, quote, scope="shared"):
         """One conversation turn and the extractor's answer naming the user name with quote; the pipeline's result."""
-        self.fixture.source(text=user, reply=reply, ident=ident)
+        self.fixture.source(text=user, reply=reply, ident=ident, ago=0)
         source = self.pipeline.sources()[0]["source_id"]
         self.fixture.reply = {"title": "称呼", "summary": "用户说了希望被怎么称呼。", "projects": [],
                               "memories": [{"scope": scope, "kind": "name", "text": name, "confidence": 0.9,
                                             "authority": "asserted_by_user",
                                             "evidence": [{"source_id": source, "quote": quote}]}],
                               "no_new_knowledge": False}
-        return self.pipeline.run_once()
+        with patch.object(self.pipeline, "clock", lambda: time.time() + 660):  # the conversation has gone quiet
+            return self.pipeline.run_once()
 
     def test_a_name_only_the_assistant_said_is_rejected(self):
         result = self.said("你好", "你好，小林。", "turn-one", "小林", "你好，小林")

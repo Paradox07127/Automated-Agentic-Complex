@@ -56,9 +56,10 @@ class SemanticTests(unittest.TestCase):
         # server_close cancels the closing turns, which still write to the run store and the workspace.
         self.server.server_close(); self.c.close(); self.c.store.close(); self.c.workspace.close(); self.db.close(); self.tmp.cleanup()
 
-    def source(self, text='报告偏好：先给证据，再给结论。', reply='建议改用更短的报告。', ident='turn-one'):
+    def source(self, text='报告偏好：先给证据，再给结论。', reply='建议改用更短的报告。', ident='turn-one', ago=660):
+        """A conversation line said ago seconds back; by default the conversation has gone quiet and the next extraction reads it."""
         return self.server.history.record(turn_id=ident,source='text',character_id='aster',persona_revision='v1',
-            user_text=text,reply=reply,state='completed',started_at=time.time())
+            user_text=text,reply=reply,state='completed',started_at=time.time()-ago)
 
     def findings(self, quote='报告偏好：先给证据，再给结论。'):
         source=self.pipeline.sources()[0]['source_id']
@@ -319,10 +320,10 @@ class SemanticTests(unittest.TestCase):
         def tick():  # a user's turn and resume are ticks apart; Windows' 15.6 ms clock gives back-to-back calls one time
             start=time.time()
             while time.time()==start: pass
-        self.server.memory.set_paused(True);self.source();tick()
+        self.server.memory.set_paused(True);self.source(ago=0);tick()
         self.server.memory.set_paused(False);tick()
         self.assertFalse(self.pipeline.sources())
-        self.source(ident='after-resume')
+        self.source(ident='after-resume',ago=0)
         self.assertEqual(len(self.pipeline.sources()),1)
 
     def test_generation_requires_current_journal_before_any_domain_commit(self):
