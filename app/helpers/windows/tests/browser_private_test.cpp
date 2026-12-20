@@ -39,6 +39,8 @@ int main() {
     expect("edge inprivate title", browser_private::decide(true, L"New tab - [InPrivate] - Microsoft Edge", L""), true);
     expect("edge normal", browser_private::decide(true, L"New tab - Microsoft Edge", L"New tab - Microsoft Edge"),
            false);
+    // Title and root view both unreadable: no evidence either way.
+    expect("edge nothing readable", browser_private::decide(true, L"", L""), std::nullopt);
     std::printf("BROWSER-PRIVATE: %d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;
 }

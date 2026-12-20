@@ -152,6 +152,25 @@ class WindowEncoder {
         return units;
     }
 
+    // The sequence and picture parameter set units of an Annex B stream, each behind a 4-byte start code.
+    static std::vector<BYTE> parameterSets(const std::vector<BYTE>& data) {
+        std::vector<size_t> starts;
+        for (size_t i = 0; i + 3 < data.size(); ++i) {
+            if (data[i] == 0 && data[i+1] == 0 && data[i+2] == 1) starts.push_back(i + 3);
+        }
+        std::vector<BYTE> sets;
+        for (size_t k = 0; k < starts.size(); ++k) {
+            const unsigned type = data[starts[k]] & 31;
+            if (type != 7 && type != 8) continue;
+            size_t end = k + 1 < starts.size() ? starts[k + 1] - 3 : data.size();
+            while (end > starts[k] && data[end - 1] == 0) --end;
+            const BYTE code[] = {0, 0, 0, 1};
+            sets.insert(sets.end(), code, code + 4);
+            sets.insert(sets.end(), data.begin() + starts[k], data.begin() + end);
+        }
+        return sets;
+    }
+
     bool output(std::vector<BYTE>& data) {
         MFT_OUTPUT_STREAM_INFO info{};
         if (FAILED(encoder_->GetOutputStreamInfo(0, &info))) return false;
@@ -177,7 +196,10 @@ class WindowEncoder {
         constexpr unsigned sets = (1u << 7) | (1u << 8);
         const unsigned types = nalUnits(data);
         if (!(types & (1u << 5))) return false;
-        if ((types & sets) == sets) return true;
+        if ((types & sets) == sets) {
+            prefix_ = parameterSets(data);
+            return true;
+        }
         if (prefix_.empty()) {
             ComPtr<IMFMediaType> config;
             UINT32 length = 0;

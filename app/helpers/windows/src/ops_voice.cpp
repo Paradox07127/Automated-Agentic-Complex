@@ -222,6 +222,8 @@ struct Download {
     std::mutex lock;
     std::condition_variable ended;
     bool running = false;
+    int waiting = 0;                    // the speech.fetch and --transcribe calls waiting for it
+    std::atomic<bool> cancel{false};    // the last speech.fetch waiting for it was cancelled: it stops
     uint64_t completed = 0, total = 0;  // bytes of the files being fetched
     std::string error;                  // why the last one failed, else empty
 } g_download;
@@ -277,6 +279,10 @@ std::string fetch(const ModelFile& file, const std::wstring& dir) {
     std::string problem;
     for (;;) {
         DWORD got = 0, wrote = 0;
+        if (g_download.cancel) {
+            problem = "the model download was cancelled";
+            break;
+        }
         if (!WinHttpReadData(request.get(), buffer.data(), static_cast<DWORD>(buffer.size()), &got)) {
             problem = "the model download broke off (WinHTTP " + std::to_string(GetLastError()) + ")";
             break;
@@ -313,7 +319,8 @@ void download_thread(std::wstring dir) {
     }
     for (const ModelFile& file : kModel) {
         if (!problem.empty()) break;
-        if (!file_exists(dir + L"\\" + file.name)) problem = fetch(file, dir);
+        if (g_download.cancel) problem = "the model download was cancelled";
+        else if (!file_exists(dir + L"\\" + file.name)) problem = fetch(file, dir);
     }
     std::lock_guard<std::mutex> hold(g_download.lock);
     g_download.running = false;
@@ -328,6 +335,7 @@ std::string ensure_model(const std::wstring& dir, const std::string* session, bo
     if (model_present(dir)) return {};
     {
         std::lock_guard<std::mutex> hold(g_download.lock);
+        g_download.cancel = false;
         if (!g_download.running) {
             g_download.running = true;
             g_download.error.clear();
@@ -342,6 +350,7 @@ std::string ensure_model(const std::wstring& dir, const std::string* session, bo
                 return "cannot start a thread for the model download";
             }
         }
+        ++g_download.waiting;
     }
     // Only this speech.fetch sends, until it is answered.
     std::shared_ptr<Request> request = session ? this_request() : nullptr;
@@ -349,9 +358,14 @@ std::string ensure_model(const std::wstring& dir, const std::string* session, bo
         std::unique_lock<std::mutex> hold(g_download.lock);
         g_download.ended.wait_for(hold, std::chrono::milliseconds(kDownloadMs), [] { return !g_download.running; });
         if (!g_download.running) {
+            --g_download.waiting;
             retryable = true;
             if (!g_download.error.empty()) return g_download.error;
             break;
+        }
+        if (request && !request->open) {
+            if (--g_download.waiting == 0) g_download.cancel = true;
+            return "the request was cancelled";
         }
         uint64_t completed = g_download.completed, total = g_download.total;
         hold.unlock();
@@ -565,7 +579,9 @@ HRESULT open_endpoint(IMMDeviceEnumerator* devices, const std::string& asked, IM
 // One session from mic.start until mic.stop takes it.
 struct Session {
     std::string id;
-    std::string device;  // mic.start's device param, empty without one
+    std::string device;  // mic.start's device param; empty while it follows the default input
+    std::shared_ptr<Request> request;  // mic.start's
+    std::atomic<bool> committed{false};  // mic.start passed its commit point
     bool transcribe = true, levels = false;
     size_t end_silence = 0, no_speech = 0;  // mic.start's end_silence_ms and no_speech_ms in samples, 0 without
     bool silence_sent = false;              // partial_sender's: mic.silence went out
@@ -591,8 +607,49 @@ struct Session {
 };
 
 std::mutex g_mic_lock;
-std::shared_ptr<Session> g_current;    // the one session
-std::shared_ptr<Session> g_answering;  // the session whose mic.start success is being written
+std::shared_ptr<Session> g_current;  // the one session
+
+// On the capture thread: mic.start was cancelled before its commit point, so the session gives up its reservation now,
+// while mic_start may still be loading the recognizer.
+bool start_cancelled(const std::shared_ptr<Session>& s) {
+    if (s->committed || s->request->open) return false;
+    std::lock_guard<std::mutex> hold(g_mic_lock);
+    if (g_current == s) g_current.reset();
+    return true;
+}
+
+// Sets changed when the default console capture endpoint changes; Windows calls it on a thread of its own.
+class DefaultInputWatch : public IMMNotificationClient {
+public:
+    explicit DefaultInputWatch(HANDLE changed) : changed_(changed) {}
+    ULONG STDMETHODCALLTYPE AddRef() override { return static_cast<ULONG>(InterlockedIncrement(&refs_)); }
+    ULONG STDMETHODCALLTYPE Release() override {
+        ULONG left = static_cast<ULONG>(InterlockedDecrement(&refs_));
+        if (!left) delete this;
+        return left;
+    }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override {
+        if (iid == __uuidof(IUnknown) || iid == __uuidof(IMMNotificationClient)) {
+            *out = static_cast<IMMNotificationClient*>(this);
+            AddRef();
+            return S_OK;
+        }
+        *out = nullptr;
+        return E_NOINTERFACE;
+    }
+    HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow flow, ERole role, LPCWSTR) override {
+        if (flow == eCapture && role == eConsole) SetEvent(changed_);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR, DWORD) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR, const PROPERTYKEY) override { return S_OK; }
+
+private:
+    LONG refs_ = 1;
+    HANDLE changed_;
+};
 
 // Adds count samples, or silence for null samples.
 void record(Session& s, const float* samples, size_t count) {
@@ -623,7 +680,7 @@ void play_wav(std::shared_ptr<Session> s, std::promise<Opened> opened, const std
     }
     const size_t chunk = kSampleRate / 20, total = static_cast<size_t>(wave->num_samples);
     size_t at = 0;
-    while (WaitForSingleObject(s->done, 50) == WAIT_TIMEOUT) {
+    while (WaitForSingleObject(s->done, 50) == WAIT_TIMEOUT && !start_cancelled(s)) {
         size_t take = std::min(chunk, total - at);
         record(*s, wave->samples + at, take);
         record(*s, nullptr, chunk - take);
@@ -693,21 +750,36 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
         ComPtr<IAudioClient> client;
         ComPtr<IAudioCaptureClient> reader;
         HANDLE ready = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        HANDLE changed = CreateEventW(nullptr, FALSE, FALSE, nullptr);  // the default input changed
+        ComPtr<DefaultInputWatch> watch;
+        ComPtr<IMMDeviceEnumerator> watched;  // the enumerator watch is registered with
+        // Without an asked input the recording follows the default one, on devices as it is now.
+        auto follow = [&] {
+            if (watched) watched->UnregisterEndpointNotificationCallback(watch.Get());
+            watched.Reset();
+            if (!s->device.empty()) return true;
+            if (!watch) watch.Attach(new DefaultInputWatch(changed));
+            if (FAILED(devices->RegisterEndpointNotificationCallback(watch.Get()))) return false;
+            watched = devices;
+            return true;
+        };
         Opened result;
         bool endpoint_found = false;
         HRESULT hr = E_FAIL;
-        if (!ready) {
-            result = {"internal", "cannot create the capture event"};
+        if (!ready || !changed) {
+            result = {"internal", "cannot create the capture events"};
         } else {
             hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices));
             if (SUCCEEDED(hr)) {
                 hr = open_capture(devices.Get(), s->device, ready, client, reader, &endpoint_found, &result.device);
                 // At the start an asked input that is not there records the default one, as mic.start's result says.
                 if (FAILED(hr) && !endpoint_found && !s->device.empty()) {
+                    s->device.clear();
                     hr = open_capture(devices.Get(), std::string(), ready, client, reader, &endpoint_found,
                                       &result.device);
                 }
                 if (FAILED(hr) && !endpoint_found) result = {"no_audio_device", "there is no default audio input device"};
+                if (SUCCEEDED(hr) && !follow()) result = {"internal", "cannot watch the default audio input"};
             }
             if (FAILED(hr) && result.code.empty()) {
                 // The microphone privacy switches make WASAPI refuse with access denied; no dialog is shown.
@@ -747,6 +819,13 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
                                                       IID_PPV_ARGS(&devices));
                                 if (FAILED(hr)) {
                                     lost_hr = hr;
+                                    continue;
+                                }
+                                if (!follow()) {
+                                    std::fprintf(stderr, "ac-helper: cannot watch the default audio input again\n");
+                                    std::fflush(stderr);
+                                    devices.Reset();
+                                    lost_hr = hr = E_FAIL;
                                     continue;
                                 }
                             }
@@ -791,8 +870,14 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
                         break;
                     }
                 }
-                HANDLE waits[2] = {s->done, ready};
-                if (WaitForMultipleObjects(2, waits, FALSE, 100) == WAIT_OBJECT_0 || s->stop) break;
+                HANDLE waits[3] = {s->done, ready, changed};
+                DWORD woke = WaitForMultipleObjects(3, waits, FALSE, 100);
+                if (woke == WAIT_OBJECT_0 || s->stop || start_cancelled(s)) break;
+                if (woke == WAIT_OBJECT_0 + 2) {
+                    // Reopened on the new default input by the recovery above.
+                    hr = AUDCLNT_E_DEVICE_INVALIDATED;
+                    continue;
+                }
                 UINT32 packet = 0;
                 for (;;) {
                     hr = reader->GetNextPacketSize(&packet);
@@ -818,6 +903,8 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
             }
             if (client) client->Stop();
         }
+        if (watched) watched->UnregisterEndpointNotificationCallback(watch.Get());
+        if (changed) CloseHandle(changed);
         if (ready) CloseHandle(ready);
     }
 }
@@ -905,16 +992,6 @@ Outcome abandon(const std::shared_ptr<Session>& s, Outcome out) {
     }
     finish(s);
     return out;
-}
-
-// Runs under the session lock right after mic.start's success is written: the session's events go out from now on.
-void mic_answered() {
-    std::lock_guard<std::mutex> hold(g_mic_lock);
-    if (g_answering && g_answering == g_current) {
-        g_current->answered = true;
-        g_current->live = true;
-    }
-    g_answering.reset();
 }
 
 // The BCP-47 locale SenseVoice covers for asked's language, or empty.
@@ -1074,6 +1151,7 @@ Outcome mic_start(const json::Value& params) {
         return failure("model_missing", "the model is not downloaded; speech.fetch downloads it");
     }
     if (!s->go || !s->done) return failure("internal", "cannot create the session's events");
+    s->request = this_request();
     {
         std::lock_guard<std::mutex> hold(g_mic_lock);
         if (g_current) return failure("mic_busy", "another session is recording");
@@ -1103,18 +1181,22 @@ Outcome mic_start(const json::Value& params) {
     } catch (const std::exception&) {
         return abandon(s, failure("internal", "cannot start the session's threads"));
     }
-    if (!commit(*this_request())) return abandon(s, failure("cancelled", "the request was answered before it started"));
-    {
-        std::lock_guard<std::mutex> hold(g_mic_lock);
-        g_answering = s;
-    }
+    if (!commit(*s->request)) return abandon(s, failure("cancelled", "the request was answered before it started"));
+    s->committed = true;
     json::Value result = json::object();
     result.set("session", json::str(s->id));
     result.set("locale", json::str(locale));
     result.set("sample_rate", json::integer(kSampleRate));
     result.set("device", open.device.empty() ? json::null() : json::str(open.device));
     Outcome out = success(std::move(result));
-    out.answered = mic_answered;
+    // Under the session lock right after the success is written: s's events go out from now on, while it is the session.
+    out.answered = [s] {
+        std::lock_guard<std::mutex> hold(g_mic_lock);
+        if (g_current == s) {
+            s->answered = true;
+            s->live = true;
+        }
+    };
     return out;
 }
 

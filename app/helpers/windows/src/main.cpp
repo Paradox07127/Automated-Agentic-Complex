@@ -135,7 +135,8 @@ void hello(int64_t id, const json::Value& params) {
 bool commits_itself(const std::string& op) {
     static const char* const names[] = {"ax.window_text",  "ax.window_tree", "capture.window", "ocr.recognize",
                                         "control.observe", "control.read",  "control.act",    "control.listen",
-                                        "ax.watch",        "mic.start",     "windows.nudge",  "stream.start"};
+                                        "ax.watch",        "mic.start",     "windows.nudge",  "stream.start",
+                                        "speech.fetch"};
     for (const char* name : names) {
         if (op == name) return true;
     }
@@ -146,6 +147,7 @@ bool commits_itself(const std::string& op) {
 void cancel(int64_t id, int64_t target) {
     auto found = g_running.find(target);
     bool stopped = found != g_running.end() && !found->second->committed;
+    if (found != g_running.end() && found->second->committed) found->second->stop = true;
     if (stopped) {
         found->second->open = false;
         g_running.erase(found);

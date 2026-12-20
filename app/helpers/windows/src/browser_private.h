@@ -14,7 +14,11 @@ inline const wchar_t* const kChromeIncognito[] = {L" (Incognito)", L"（无痕�
 // the marks above to its root view's name only: a name that is just the title is a normal window in any language, and
 // one with more but none of those marks at its end is unknown (nullopt).
 inline std::optional<bool> decide(bool edge, const std::wstring& title, const std::wstring& name) {
-    if (edge) return title.find(L"InPrivate") != std::wstring::npos || name.find(L"InPrivate") != std::wstring::npos;
+    if (edge) {
+        if (title.find(L"InPrivate") != std::wstring::npos || name.find(L"InPrivate") != std::wstring::npos) return true;
+        if (title.empty() && name.empty()) return std::nullopt;
+        return false;
+    }
     if (!name.empty() && name == title) return false;
     for (std::wstring mark : kChromeIncognito) {
         if (name.size() > mark.size() && name.compare(name.size() - mark.size(), mark.size(), mark) == 0) return true;

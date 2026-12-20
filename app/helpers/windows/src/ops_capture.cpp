@@ -375,7 +375,11 @@ std::string grab_item_once(const std::shared_ptr<D3DDevice>& d3d, wgc::IGraphics
     }
     D3D11_TEXTURE2D_DESC desc{};
     texture->GetDesc(&desc);
-    // The pool's buffer keeps the size at the start; a window that has shrunk since fills only part of it.
+    // The pool's buffer keeps the size at the start; a window that has shrunk since fills only part of it, one that has
+    // grown is cut off.
+    if (static_cast<UINT>(content.Width) > desc.Width || static_cast<UINT>(content.Height) > desc.Height) {
+        return "the window grew while it was captured";
+    }
     RECT cut{0, 0, static_cast<LONG>(std::min(desc.Width, static_cast<UINT>(std::max(content.Width, 1)))),
              static_cast<LONG>(std::min(desc.Height, static_cast<UINT>(std::max(content.Height, 1))))};
     UINT width = static_cast<UINT>(cut.right - cut.left);
@@ -557,11 +561,9 @@ struct Stream {
 
 // One stream.start or stream.stop at a time; held while the old worker is joined and the new one starts.
 std::mutex g_stream_ops;
-// g_stream and g_stream_answering. Never held while an event is written: the answered callback takes it under the
-// session lock.
+// g_stream. Never held while an event is written: the answered callback takes it under the session lock.
 std::mutex g_stream_lock;
-std::shared_ptr<Stream> g_stream;            // the one stream
-std::shared_ptr<Stream> g_stream_answering;  // the stream whose stream.start success is being written
+std::shared_ptr<Stream> g_stream;  // the one stream
 std::atomic<int64_t> g_stream_seq{0};
 
 // Stops s and waits for its worker; the caller has taken s from g_stream.
@@ -584,6 +586,12 @@ void nap(Stream& s) {
 // On s's worker: its window went or its capture failed. stream.ended goes when s is still the stream; the worker then
 // ends on its own.
 void stream_ended(const std::shared_ptr<Stream>& s, const char* reason) {
+    // A stop or start holds g_stream_ops until its answer; finish() joins this worker under it, after setting stop.
+    std::unique_lock<std::mutex> ops(g_stream_ops, std::defer_lock);
+    while (!ops.try_lock()) {
+        if (s->stop) return;
+        Sleep(10);
+    }
     bool current = false;
     {
         std::lock_guard<std::mutex> hold(g_stream_lock);
@@ -597,16 +605,6 @@ void stream_ended(const std::shared_ptr<Stream>& s, const char* reason) {
     data.set("reason", json::str(reason));
     send_event("stream.ended", std::move(data), s->live);
     s->live = false;
-}
-
-// Runs under the session lock right after stream.start's success is written: the stream's frames go out from now on.
-void stream_answered() {
-    std::lock_guard<std::mutex> hold(g_stream_lock);
-    if (g_stream_answering && g_stream_answering == g_stream) {
-        g_stream->live = true;
-        g_stream->wake.notify_all();
-    }
-    g_stream_answering.reset();
 }
 
 // hwnd's DWM bounds, else its window rect, and its owner; false once it is gone or neither rect can be read.
@@ -720,38 +718,44 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
             }
             D3D11_TEXTURE2D_DESC desc{};
             texture->GetDesc(&desc);
-            UINT width = std::min(desc.Width, static_cast<UINT>(std::max(content.Width, 1)));
-            UINT height = std::min(desc.Height, static_cast<UINT>(std::max(content.Height, 1)));
-            D3D11_TEXTURE2D_DESC staged{};
-            if (staging) staging->GetDesc(&staged);
-            if (!staging || staged.Width != width || staged.Height != height) {
-                desc.Width = width;
-                desc.Height = height;
-                desc.MipLevels = 1;
-                desc.ArraySize = 1;
-                desc.Usage = D3D11_USAGE_STAGING;
-                desc.BindFlags = 0;
-                desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-                desc.MiscFlags = 0;
-                staging.Reset();
-                HRESULT hr = d3d->device->CreateTexture2D(&desc, nullptr, &staging);
-                if (FAILED(hr)) {
-                    if (is_device_lost(hr) || !device_healthy(d3d->device.Get())) reset_d3d_device(d3d);
-                    return stream_ended(s, "failed");
+            // A window grown past the pool's buffers fills them only in part: no frame of it is staged.
+            if (static_cast<UINT>(content.Width) > desc.Width || static_cast<UINT>(content.Height) > desc.Height) {
+                resized = true;
+                size = content;
+            } else {
+                UINT width = std::min(desc.Width, static_cast<UINT>(std::max(content.Width, 1)));
+                UINT height = std::min(desc.Height, static_cast<UINT>(std::max(content.Height, 1)));
+                D3D11_TEXTURE2D_DESC staged{};
+                if (staging) staging->GetDesc(&staged);
+                if (!staging || staged.Width != width || staged.Height != height) {
+                    desc.Width = width;
+                    desc.Height = height;
+                    desc.MipLevels = 1;
+                    desc.ArraySize = 1;
+                    desc.Usage = D3D11_USAGE_STAGING;
+                    desc.BindFlags = 0;
+                    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                    desc.MiscFlags = 0;
+                    staging.Reset();
+                    HRESULT hr = d3d->device->CreateTexture2D(&desc, nullptr, &staging);
+                    if (FAILED(hr)) {
+                        if (is_device_lost(hr) || !device_healthy(d3d->device.Get())) reset_d3d_device(d3d);
+                        return stream_ended(s, "failed");
+                    }
                 }
+                D3D11_BOX box{0, 0, 0, width, height, 1};
+                {
+                    std::lock_guard<std::mutex> ctx(d3d->context_lock);
+                    d3d->context->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, texture.Get(), 0, &box);
+                }
+                FILETIME now{};
+                GetSystemTimePreciseAsFileTime(&now);
+                captured_at = win32::unix_seconds(now);
+                captured = std::chrono::steady_clock::now();
+                fresh = true;
+                resized = content.Width != size.Width || content.Height != size.Height;
+                if (resized) size = content;
             }
-            D3D11_BOX box{0, 0, 0, width, height, 1};
-            {
-                std::lock_guard<std::mutex> ctx(d3d->context_lock);
-                d3d->context->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, texture.Get(), 0, &box);
-            }
-            FILETIME now{};
-            GetSystemTimePreciseAsFileTime(&now);
-            captured_at = win32::unix_seconds(now);
-            captured = std::chrono::steady_clock::now();
-            fresh = true;
-            resized = content.Width != size.Width || content.Height != size.Height;
-            if (resized) size = content;
         }
         // The pool's buffers keep the size they were made with; a resized window gets buffers of its new size.
         if (resized) {
@@ -949,16 +953,19 @@ Outcome stream_start(const json::Value& params) {
         finish(s);
         return failure(IsWindow(hwnd) ? "capture_failed" : "window_gone", why);
     }
-    {
-        std::lock_guard<std::mutex> hold(g_stream_lock);
-        g_stream_answering = s;
-    }
     json::Value result = json::object();
     result.set("window_id", win32::handle_id(hwnd));
     result.set("capturer_pid", json::integer(GetCurrentProcessId()));
     result.set("replaced", json::boolean(old != nullptr));
     Outcome out = success(std::move(result));
-    out.answered = stream_answered;
+    // Under the session lock right after the success is written: s's frames go out from now on, while it is the stream.
+    out.answered = [s] {
+        std::lock_guard<std::mutex> hold(g_stream_lock);
+        if (g_stream == s) {
+            s->live = true;
+            s->wake.notify_all();
+        }
+    };
     return out;
 }
 

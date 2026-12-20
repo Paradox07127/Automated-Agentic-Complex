@@ -57,8 +57,8 @@ constexpr DWORD kSampleMs = 400;
 constexpr int kMaxTextUnits = 1 << 18;
 
 // Runs work on the UIA thread and waits up to limit_ms for it. False when it did not finish in time (pid, when not 0,
-// then gets the 2 s back-off) or UIA could not start; work that starts late still runs, so it may only touch what it
-// owns.
+// then gets the 2 s back-off), threw, or UIA could not start; work that starts late still runs, so it may only touch
+// what it owns.
 bool call(DWORD limit_ms, DWORD pid, std::function<void(IUIAutomation*)> work);
 bool available();
 
@@ -68,11 +68,19 @@ bool skipped(DWORD pid);
 inline Outcome timeout() { return failure("ax_timeout", "the app did not answer UI Automation in time", true); }
 inline Outcome gone() { return failure("process_gone", "no process has that pid"); }
 
-// read's outcome on the UIA thread within limit_ms, else ax_timeout.
+// read's outcome on the UIA thread within limit_ms, else ax_timeout; internal when read threw.
 inline Outcome on_uia(DWORD limit_ms, DWORD pid, std::function<Outcome(IUIAutomation*)> read) {
     if (!available()) return failure("internal", "UI Automation could not start");
     auto out = std::make_shared<Outcome>();
-    if (!call(limit_ms, pid, [out, read](IUIAutomation* automation) { *out = read(automation); })) return timeout();
+    if (!call(limit_ms, pid, [out, read](IUIAutomation* automation) {
+            try {
+                *out = read(automation);
+            } catch (const std::exception&) {
+                *out = failure("internal", "the UI Automation read threw");
+            }
+        })) {
+        return timeout();
+    }
     return *out;
 }
 
@@ -136,6 +144,9 @@ void click_action(POINT p, bool context_menu);
 // A shortcut or submit (kind) with its keys, sent to pid, the foreground app; its focused control is read on the UIA
 // thread.
 void key_action(DWORD pid, const char* kind, std::string keys);
+// hwnd came to the front: a window notification to each ax.watch of its owner with window, when hwnd is not the last
+// window of it that did.
+void front_changed(HWND hwnd);
 
 // ---- text
 

@@ -121,6 +121,9 @@ struct Snapshot {
     bool alive(ULONGLONG now) const { return now >= at && now - at < lifetime; }
 };
 
+// Actions that went out since the helper started, counted before their snapshots end.
+std::atomic<uint64_t> g_actions{0};
+
 // The observations act and read name: each lives the lifetime it was taken with, at most 16 are kept, and any action
 // ends all of them. Ids carry a prefix drawn per process, so an id of an earlier helper is stale here.
 class Snapshots {
@@ -134,8 +137,13 @@ public:
         } while (word);
     }
 
-    std::string add(std::shared_ptr<Snapshot> snapshot) {
+    // actions is g_actions as the observation began: one read before an action since is added ended.
+    std::string add(std::shared_ptr<Snapshot> snapshot, uint64_t actions) {
         std::lock_guard<std::mutex> hold(lock_);
+        if (g_actions != actions) {
+            snapshot->elements.clear();
+            snapshot->ended = true;
+        }
         for (auto k = kept_.begin(); k != kept_.end();) {
             k = k->second->alive(snapshot->at) ? std::next(k) : kept_.erase(k);
         }
@@ -208,6 +216,7 @@ int64_t steady_now() {
 
 // An action goes out: every snapshot ends and the next action waits kActionGap.
 void action_out() {
+    ++g_actions;
     snapshots().invalidate();
     g_last_action = steady_now();
 }
@@ -496,6 +505,9 @@ Outcome combo_on(IUIAutomation* automation, const Snapshot& snapshot, IUIAutomat
         return reads.timed_out ? late(true)
                                : failure("action_refused", "the combo box takes a value only with the keyboard focus, "
                                                            "which AX cannot give it; click it first");
+    }
+    if (uia::info(landed.Get()).secure || (GetWindowLongW(edit, GWL_STYLE) & ES_PASSWORD)) {
+        return failure("secure_element", "the keyboard focus is on a password control");
     }
     if (!commit(request)) return answered_before();
     action_out();
@@ -965,7 +977,7 @@ Outcome input_on(IUIAutomation* automation, const Snapshot& snapshot, Pointer ki
             POINT want{at[0].x + (at[1].x - at[0].x) * step / kDragSteps,
                        at[0].y + (at[1].y - at[0].y) * step / kDragSteps};
             POINT now{};
-            return in_front(target) && GetCursorPos(&now) && std::abs(now.x - want.x) <= 1 &&
+            return !request.stop && in_front(target) && GetCursorPos(&now) && std::abs(now.x - want.x) <= 1 &&
                    std::abs(now.y - want.y) <= 1;
         };
     }
@@ -978,6 +990,7 @@ Outcome input_on(IUIAutomation* automation, const Snapshot& snapshot, Pointer ki
         if (kind == Pointer::drag && sent >= 2) {
             std::vector<INPUT> up = {records.back()};  // the primary button is down
             send_input(up, target.pid);
+            if (request.stop) return failure("cancelled", "the drag stopped at a cancel");
             return failure("action_refused", "the drag stopped: the pointer moved or another window came to the front");
         }
         return failure("action_refused", "Windows did not take all of the input");
@@ -1028,8 +1041,8 @@ ComPtr<IUIAutomationTextRange> range_at(IUIAutomationTextRange* document, const 
 }
 
 // select: the element's TextPattern range of start and length, or of the first occurrence of text, selected;
-// confirmed when the selection reads back as that text. An element without a TextPattern is unsupported_action; no drag
-// stands in for it.
+// confirmed when the selection reads back at that offset and length, as that text. An element without a TextPattern is
+// unsupported_action; no drag stands in for it.
 Outcome select_on(IUIAutomation* automation, const Snapshot& snapshot, const std::string& id, bool by_text,
                   const std::wstring& text, int64_t start, int64_t length, Request& request) {
     Reads reads;
@@ -1063,9 +1076,11 @@ Outcome select_on(IUIAutomation* automation, const Snapshot& snapshot, const std
         return reads.timed_out ? effect("unverifiable")
                                : failure("action_refused", "the element did not take the selection");
     }
-    json::Value chosen = uia::selected_text(element.Get(), uia::info(element.Get()), reads);
+    uia::Selection read;
+    json::Value chosen = uia::selected_text(element.Get(), uia::info(element.Get()), reads, &read);
     std::string want = win32::utf8(doc.substr(offset, count));
-    bool same = want.empty() ? chosen.type == json::Type::Null : chosen.type == json::Type::Str && chosen.s == want;
+    bool same = !reads.timed_out && read.start == static_cast<int>(offset) && read.length == static_cast<int>(count) &&
+                (want.empty() || (chosen.type == json::Type::Str && chosen.s == want));
     return effect(same ? "confirmed" : "unverifiable");
 }
 
@@ -1114,12 +1129,13 @@ bool splice(IUIAutomationElement* element, const std::wstring& text, Reads& read
         return true;
     }
     ComPtr<IUIAutomationTextRange> fresh, caret;
+    bool placed = false;
     if (reads.ok(pattern->get_DocumentRange(&fresh)) && fresh) {
         caret = range_at(fresh.Get(), next, lead.size() + text.size(), 0, reads);
-        if (caret) reads.ok(caret->Select());
+        if (caret) placed = reads.ok(caret->Select());
     }
     BSTR back = nullptr;
-    bool same = reads.ok(value->get_CurrentValue(&back)) && uia::take_wide(back) == next;
+    bool same = reads.ok(value->get_CurrentValue(&back)) && uia::take_wide(back) == next && placed;
     out = effect(same ? "confirmed" : "unverifiable");
     return true;
 }
@@ -1257,13 +1273,17 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
         }
         return effect("unverifiable");
     }
-    // Group by group, so that a keyboard layout the user switches to, or another window brought to the front, meanwhile
-    // stops the rest.
+    // Group by group, so that a keyboard layout the user switches to, another window brought to the front, the focus
+    // leaving the control or a cancel meanwhile stops the rest.
     std::vector<std::vector<INPUT>> units = text_units(text);
     HKL layout = front_layout();
     DWORD gap = record_gap();
     for (size_t k = 0; k < units.size(); ++k) {
         if (k > 0 && gap) Sleep(gap);
+        if (k > 0 && request.stop) {
+            return failure("cancelled", "typing stopped at a cancel; " + std::to_string(k) + " of " +
+                                            std::to_string(units.size()) + " keys went out");
+        }
         if (k > 0 && front_layout() != layout) {
             return failure("layout_changed", "the keyboard layout of the window in front changed while typing; " +
                                                  std::to_string(k) + " of " + std::to_string(units.size()) +
@@ -1272,6 +1292,13 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
         if (k > 0 && !in_front(target)) {
             return failure("target_changed", "the window left the front while typing; " + std::to_string(k) + " of " +
                                                  std::to_string(units.size()) + " keys went out");
+        }
+        ComPtr<IUIAutomationElement> now;
+        BOOL same = FALSE;
+        if (k > 0 && (!reads.ok(automation->GetFocusedElement(&now)) || !now ||
+                      FAILED(automation->CompareElements(now.Get(), landed.Get(), &same)) || !same)) {
+            return failure("target_changed", "the keyboard focus left the control while typing; " + std::to_string(k) +
+                                                 " of " + std::to_string(units.size()) + " keys went out");
         }
         if (send_input(units[k], target.pid) != units[k].size()) {
             return failure("action_refused", "Windows did not take all of the input");
@@ -1304,6 +1331,7 @@ Outcome control_observe(const json::Value& params) {
     }
     bool text = win32::flag(params, "include_text"), image = win32::flag(params, "include_image");
     std::shared_ptr<Request> request = this_request();
+    const uint64_t actions = g_actions;
     Observed observed;
     const auto begin = std::chrono::steady_clock::now();
     const bool starting = first_chromium_look(target);
@@ -1397,7 +1425,7 @@ Outcome control_observe(const json::Value& params) {
     snapshot->text = text;
     snapshot->at = GetTickCount64();
     snapshot->lifetime = static_cast<ULONGLONG>(lifetime);
-    result.set("snapshot_id", json::str(snapshots().add(std::move(snapshot))));
+    result.set("snapshot_id", json::str(snapshots().add(std::move(snapshot), actions)));
     return success(std::move(result));
 }
 

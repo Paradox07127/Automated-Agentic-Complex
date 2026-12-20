@@ -1397,7 +1397,9 @@ def check_ax(checks, name, request, got):
         pid, watch_id = params['pid'], params.get('watch_id')
         want = dict({'watching': pid is not None, 'pid': pid}, **({'watch_id': watch_id} if watch_id else {}))
         if pid is not None:
-            want.update(element=result.get('element'), window=result.get('window'))
+            # Windows registers no geometry notification, so it is not subscribed.
+            want.update(element=result.get('element'), window=result.get('window'),
+                        subscribed=sorted(set(params['notifications']) - {'geometry'}))
         if pid is not None and params.get('manual_accessibility'):
             want['manual_accessibility'] = False
         window = result.get('window') or {}

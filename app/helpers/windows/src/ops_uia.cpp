@@ -834,6 +834,8 @@ Outcome browser_front_tab(const json::Value& params) {
         return success(std::move(result));
     }
     std::optional<bool> known = browser_private::decide(edge, title, tab->name);
+    // Every normal window has an address bar: one that cannot be read leaves it unknown, its host unmatched.
+    if (!tab->address && known == false) known.reset();
     json::Value incognito = known ? json::boolean(*known) : json::null();
     result.set("incognito", incognito);
     std::wstring host = incognito.type == json::Type::Bool && !incognito.b && tab->address ? url_host(*tab->address)

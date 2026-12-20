@@ -2,6 +2,7 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -17,7 +18,7 @@ struct Outcome {
     std::string code;
     std::string message;  // for logs; never holds what the op read
     bool retryable = false;
-    void (*answered)() = nullptr;  // runs under the session lock right after the success answer is written
+    std::function<void()> answered;  // runs under the session lock right after the success answer is written
 };
 
 Outcome success(json::Value result);
@@ -32,6 +33,7 @@ struct Request {
     // go out while it holds.
     std::atomic<bool> open{true};
     bool committed = false;  // past its commit point, from which a cancel no longer stops it; under the session lock
+    std::atomic<bool> stop{false};  // a cancel came after the commit point: a multistep action stops at its next step
 };
 
 // The request of the handler running on this thread; work the handler hands to another thread takes it along.

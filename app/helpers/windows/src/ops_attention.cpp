@@ -187,10 +187,13 @@ void key_action(const RAWKEYBOARD& key, bool synthetic) {
         return;
     }
     if (up || repeat || synthetic || !uia::actions_on()) return;
-    // AltGr sends a left Ctrl with the right Alt: that Ctrl is no modifier of its own.
+    // AltGr sends a left Ctrl with the right Alt: neither is a modifier of its own, the key types a character.
+    bool altgr = (g_modifiers & kRightAlt) && (g_modifiers & kLeftCtrl);
     bool ctrl = (g_modifiers & kRightCtrl) || ((g_modifiers & kLeftCtrl) && !(g_modifiers & kRightAlt));
-    bool alt = (g_modifiers & (kLeftAlt | kRightAlt)) != 0, shift = (g_modifiers & (kLeftShift | kRightShift)) != 0;
+    bool alt = (g_modifiers & kLeftAlt) || ((g_modifiers & kRightAlt) && !altgr);
+    bool shift = (g_modifiers & (kLeftShift | kRightShift)) != 0;
     bool win = (g_modifiers & kWin) != 0;
+    if (altgr && !win && !(g_modifiers & kRightCtrl)) return;
     HWND front = GetForegroundWindow();
     DWORD pid = front ? owner_pid(front) : 0;
     if (!pid) return;
@@ -368,11 +371,12 @@ void display_state(const POWERBROADCAST_SETTING& setting) {
 // must agree. A new virtual desktop shows as the front window's desktop changing; the first change after
 // workspace.watch turns on only records the desktop.
 void CALLBACK foreground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWORD) {
+    HWND front = GetForegroundWindow();
+    if (front && front == hwnd) uia::front_changed(front);
     if (!g_workspace) {
         g_desktop = GUID_NULL;
         return;
     }
-    HWND front = GetForegroundWindow();
     if (!front || front != hwnd) return;
     DWORD pid = owner_pid(front);
     GUID desktop = GUID_NULL;
@@ -478,11 +482,15 @@ bool add_sessions(IMMDevice* device, bool input, std::map<DWORD, Audio>& into) {
         IAudioSessionControl2* control2 = nullptr;
         AudioSessionState state = AudioSessionStateExpired;
         DWORD pid = 0;
-        if (SUCCEEDED(sessions->GetSession(k, &control)) && SUCCEEDED(control->GetState(&state)) &&
-            state != AudioSessionStateExpired && SUCCEEDED(control->QueryInterface(IID_PPV_ARGS(&control2))) &&
-            SUCCEEDED(control2->GetProcessId(&pid)) && pid) {
-            Audio& audio = into[pid];
-            if (state == AudioSessionStateActive) (input ? audio.input : audio.output) = true;
+        if (FAILED(sessions->GetSession(k, &control)) || FAILED(control->GetState(&state))) {
+            ok = false;
+        } else if (state != AudioSessionStateExpired) {
+            if (FAILED(control->QueryInterface(IID_PPV_ARGS(&control2))) || FAILED(control2->GetProcessId(&pid))) {
+                ok = false;
+            } else if (pid) {
+                Audio& audio = into[pid];
+                if (state == AudioSessionStateActive) (input ? audio.input : audio.output) = true;
+            }
         }
         if (control2) control2->Release();
         if (control) control->Release();
@@ -519,12 +527,14 @@ json::Value audio_clients(IMMDeviceEnumerator* devices, Apps& apps) {
             if (endpoints) endpoints->Release();
             return json::null();
         }
-        for (UINT k = 0; k < count; ++k) {
+        bool ok = true;
+        for (UINT k = 0; ok && k < count; ++k) {
             IMMDevice* device = nullptr;
-            if (SUCCEEDED(endpoints->Item(k, &device))) add_sessions(device, flow == eCapture, clients);
+            ok = SUCCEEDED(endpoints->Item(k, &device)) && add_sessions(device, flow == eCapture, clients);
             if (device) device->Release();
         }
         endpoints->Release();
+        if (!ok) return json::null();
     }
     json::Value list = json::array();
     for (const auto& client : clients) {

@@ -850,7 +850,10 @@ Walked outline(const Items& items, const Text& text, size_t max_lines, size_t ma
     for (size_t at : held) {
         for (; at != kNone && !pinned[at]; at = items.items[at].parent) pinned[at] = true;
     }
-    for (size_t k = 0; k < items.items.size(); ++k) pinned[k] = pinned[k] || items.items[k].chosen;
+    for (size_t k = 0; k < items.items.size(); ++k) {
+        if (!items.items[k].chosen) continue;
+        for (size_t at = k; at != kNone && !pinned[at]; at = items.items[at].parent) pinned[at] = true;
+    }
     Walked walked;
     for (const Cut& cut : kCuts) {
         walked = render(items, text, max_lines, max_scalars, cut, pinned);
