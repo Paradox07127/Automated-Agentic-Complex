@@ -212,7 +212,7 @@ enum InputWatch {
     /// The app with the keyboard focus, from the system-wide element; a non-activating panel's app while it has the focus.
     private static func focusedPid() -> Int32? {
         var pid: pid_t = 0
-        return AXReader(pid: 0, limit: AX.probe).element(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute)
+        return AXReader(pid: 0, limit: AX.probe).element(AX.systemWide, kAXFocusedApplicationAttribute)
             .flatMap { AXUIElementGetPid($0, &pid) == .success && pid > 0 ? pid : nil }
     }
 
@@ -414,8 +414,7 @@ enum ActionWatch {
 
     /// The element under a click, from the system-wide element: it answers for the window that took the click.
     private static func clicked(_ point: CGPoint) -> (pid: Int32, element: AXUIElement)? {
-        let system = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(system, AX.probe)
+        let system = AX.systemWide
         var hit: AXUIElement?
         var pid: pid_t = 0
         guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &hit) == .success, let hit,

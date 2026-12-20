@@ -195,6 +195,50 @@ final class DesktopStreamTests: XCTestCase {
         XCTAssertEqual(captures.values.map(\.stopCount), [1, 1], "a display waited for another's stop")
     }
 
+    func testAStartThatFailsItsChecksLeavesNoCapture() {
+        let stream = stream()
+        XCTAssertNotNil(started(stream, ["displays": [1]]))
+        guard case let .failure(code, _, _) = stream.start(["displays": [1], "max_fps": 1000], request) else { return XCTFail("started") }
+        XCTAssertEqual(code, "bad_request")
+        XCTAssertTrue(eventually(1) { captures[1]?.stopCount == 1 }, "the capture of the earlier start still records")
+        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, false)
+    }
+
+    func testADroppedDisplayWhoseStopHangsLeavesTheOthersStopped() {
+        let hang = StopHang()
+        defer { hang.release() }
+        let stream = stream(startLimit: 0.3, made: { _, capture in capture.stopHang = hang })
+        XCTAssertNotNil(started(stream, ["displays": [1, 2, 3]]))
+        _ = stream.start(["displays": [3]], request)
+        XCTAssertEqual([1, 2].map { captures[$0]?.stopCount }, [1, 1], "a dropped display waited for another's stop")
+    }
+
+    func testAPictureTheEncoderDropsIsSubmittedAgain() throws {
+        let encoder = HeldKeyFrames()
+        let stream = stream(encoder: { encoder })
+        XCTAssertNotNil(started(stream, ["displays": [1]]))
+        try XCTUnwrap(captures[1]).show(try sample())
+        XCTAssertTrue(eventually(1) { encoder.waiting == 1 })
+        encoder.answer(.dropped)
+        XCTAssertTrue(eventually(1) { encoder.waiting == 1 }, "the dropped picture was not submitted again")
+        encoder.answer(.encoded(Data("again".utf8)))
+        XCTAssertTrue(events.wait(for: 1, 1))
+        XCTAssertEqual(videos.first?["avc"] as? String, Data("again".utf8).base64EncodedString())
+    }
+
+    func testFramesHeldBeforeTheAnswerKeepOnlyTheNewestOfADisplay() throws {
+        let stream = stream()
+        guard case .success = stream.start(["displays": [1], "max_fps": 60], request) else { return XCTFail("not started") }
+        for grey in [40, 120, 200] as [UInt8] {
+            try XCTUnwrap(captures[1]).show(try sample(grey: grey))
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        stream.state.answered()
+        XCTAssertTrue(events.wait(for: 1, 1))
+        XCTAssertFalse(events.wait(for: 2, 0.3), "frames older than the newest went out")
+        XCTAssertEqual(videos.count, 1)
+    }
+
     func testAPictureTheEncoderFailsEndsTheStream() throws {
         let encoder = HeldKeyFrames()
         let stream = stream(encoder: { encoder })

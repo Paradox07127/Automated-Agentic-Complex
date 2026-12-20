@@ -174,7 +174,7 @@ public final class Session: @unchecked Sendable {
             guard running.removeValue(forKey: id) != nil else { return }
             if delivered(id, outcome), case .success = outcome { handler.answered?(params) }
         }
-        if handler.onMain { DispatchQueue.main.async(execute: job) } else { work.async(execute: job) }
+        if handler.onMain { DispatchQueue.main.async(execute: job) } else { (handler.queue ?? work).async(execute: job) }
     }
 
     /// Callers hold the lock.

@@ -399,8 +399,8 @@ final class ControlTests: XCTestCase {
         }
         guard case let .failure(code, message, _)? = stopped else { return XCTFail("typing went on behind another window") }
         XCTAssertEqual(code, "target_changed")
-        XCTAssertTrue(message.hasSuffix("; 2 of 3 keys went out"), message)
-        XCTAssertEqual(types(recorded), [.keyDown, .keyUp, .keyDown, .keyUp], "a key went out after the window left the front")
+        XCTAssertTrue(message.hasSuffix("; 1 of 3 keys went out"), message)
+        XCTAssertEqual(types(recorded), [.keyDown, .keyUp], "a key went out after the window left the front")
     }
 
     /// `keyboard`'s steps over made-up elements: the focus `focus` gives before and after the raise, and what went.

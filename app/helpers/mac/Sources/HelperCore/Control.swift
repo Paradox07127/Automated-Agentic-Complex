@@ -310,7 +310,9 @@ enum Foreground {
     static var raise: (ControlTarget, AXUIElement) -> Void = { target, window in
         AXUIElementPerformAction(window, kAXRaiseAction as CFString)
         AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
-        AXUIElementSetAttributeValue(AXUIElementCreateApplication(target.pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        let app = AXUIElementCreateApplication(target.pid)
+        AXUIElementSetMessagingTimeout(app, AX.probe)
+        AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     }
 
     /// True once `window` is in front and `clear` holds: at once when both do, else after one raise and within `wait`. AX
@@ -922,13 +924,13 @@ enum Control {
 
     /// `events`, key downs and ups in pairs, posted to `pid` while `inFront` holds before each key; nil once all went.
     static func postKeys(_ events: [CGEvent], to pid: pid_t, inFront: () -> Bool) -> Outcome? {
-        var posted = 1
-        let all = ControlInput.post(events, to: pid, stop: {
+        var posted = 0
+        let all = inFront() && ControlInput.post(events, to: pid, stop: {
             posted += 1
-            return posted % 2 == 1 && !inFront()
+            return posted % 2 == 0 && !inFront()
         })
         if all { return nil }
-        return .failure(code: "target_changed", message: "the window left the front while typing; \((posted - 1) / 2) of \(events.count / 2) keys went out")
+        return .failure(code: "target_changed", message: "the window left the front while typing; \(posted / 2) of \(events.count / 2) keys went out")
     }
 
     /// The AX steps of `keyboard`, over `Node` so that tests can take them on a made-up window.
@@ -1082,8 +1084,7 @@ enum Control {
 
     /// The element at `point` is the target's window or in it, and no password field.
     private static func hits(_ point: CGPoint, _ target: ControlTarget, _ window: AXUIElement, _ reader: AXReader) -> Bool {
-        let system = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(system, AX.probe)
+        let system = AX.systemWide
         var hit: AXUIElement?
         var owner: pid_t = 0
         guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &hit) == .success, let hit,

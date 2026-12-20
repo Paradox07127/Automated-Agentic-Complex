@@ -72,6 +72,7 @@ final class FramePacer<Extra>: @unchecked Sendable {
     var gate: FrameGate
     var encoding = false
     private var held: Frame?
+    private var sent: Frame?  // the last frame let through, which an encode may drop
     private var flushing = false
 
     init(interval: TimeInterval) { gate = FrameGate(interval: interval) }
@@ -97,19 +98,24 @@ final class FramePacer<Extra>: @unchecked Sendable {
             }
         case let .send(change):
             held = nil
+            sent = frame
             send(frame, change, now)
         }
     }
 
     /// An encode came back: false when the stream ends. Else `deliver` takes the encoded bytes; a dropped picture or one
-    /// `deliver` refuses lets the next frame through the gate at once, and a held frame goes to `next`.
+    /// `deliver` refuses lets the next frame through the gate at once, and a held frame goes to `next`. A dropped picture
+    /// with no newer frame held goes to `next` again: a still screen sends no other.
     func encoded(_ outcome: KeyFrame, maxBytes: Int, deliver: (Data) -> Bool, next: (Frame) -> Void) -> Bool {
         encoding = false
+        let submitted = sent
+        sent = nil
         switch outcome {
         case .failed:
             return false
         case .dropped:
             gate = FrameGate(interval: gate.interval)
+            if held == nil { held = submitted }
         case let .encoded(bytes):
             guard bytes.count <= maxBytes else { return false }
             if !deliver(bytes) { gate = FrameGate(interval: gate.interval) }
@@ -419,7 +425,8 @@ final class WindowStream: @unchecked Sendable {
                     guard target.bounds.size == size else { return false }
                     self.state.send("stream.video", ["seq": self.nextSeq(), "window_id": target.windowId, "width": width,
                         "height": height, "bounds": rectJSON(target.bounds), "captured_at": wall, "change_ratio": change,
-                        "capture_ms": (ProcessInfo.processInfo.systemUptime - captured) * 1000, "avc": bytes.base64EncodedString()], target.generation)
+                        "capture_ms": (ProcessInfo.processInfo.systemUptime - captured) * 1000, "avc": bytes.base64EncodedString()],
+                        target.generation, key: target.windowId)
                     return true
                 }, next: { self.decide($0, target) })
                 if !going { self.end(target) }
@@ -438,7 +445,7 @@ final class WindowStream: @unchecked Sendable {
                                     "bounds": rectJSON(target.bounds), "captured_at": frame.wall, "change_ratio": change,
                                     "capture_ms": (ProcessInfo.processInfo.systemUptime - frame.captured) * 1000,
                                     "jpeg": jpeg.data.base64EncodedString(), "downscaled": jpeg.downscaled],
-                   target.generation)
+                   target.generation, key: target.windowId)
     }
 
     /// On `queue`: the window went or the capture stopped by itself; stream.ended goes and the capture stops.

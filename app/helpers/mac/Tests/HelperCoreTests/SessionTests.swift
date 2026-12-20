@@ -156,6 +156,31 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(lock.withLock { done }, ["watch opened", "watch taken back"], "the click went or the watch was not taken back once")
     }
 
+    /// A stream's start and stop run in request order, one at a time, a start's answer and `answered` before the next.
+    func testAStreamsStartAndStopRunInRequestOrder() {
+        let recorded = Recorder()
+        let start = Ops.handler("desktop.start")!, stop = Ops.handler("desktop.stop")!
+        XCTAssertTrue(start.queue != nil && start.queue === stop.queue)
+        let (session, lines) = started([
+            "desktop.start": Handler(onMain: false, committing: { _, request in
+                Thread.sleep(forTimeInterval: 0.2)
+                recorded.add("start")
+                return request.commit() ? .success(["displays": [1], "excluded": [], "capturer_pid": 1]) : .cancelled
+            }, answered: { _ in recorded.add("start answered") }, queue: start.queue),
+            "desktop.stop": Handler(onMain: false, run: { _ in
+                recorded.add("stop")
+                return .success(["stopped": true])
+            }, queue: stop.queue),
+        ])
+        for (a, b) in [("stream.start", "stream.stop"), ("ax.watch", "ax.watch")] {
+            XCTAssertTrue(Ops.handler(a)?.queue != nil && Ops.handler(a)?.queue === Ops.handler(b)?.queue, a)
+        }
+        send(session, ["v": 1, "id": 2, "op": "desktop.start", "params": ["displays": [1]]])
+        send(session, ["v": 1, "id": 3, "op": "desktop.stop", "params": [:]])
+        XCTAssertEqual([lines.next(), lines.next()].map { object($0)["id"] as? Int }, [2, 3])
+        XCTAssertEqual(recorded.names, ["start", "start answered", "stop"])
+    }
+
     func testWaitForCancelsItsTaskWhenCancelledOrPastItsTime() {
         for (seconds, cancelled) in [(5.0, true), (0.2, false)] {
             let stopped = DispatchSemaphore(value: 0)

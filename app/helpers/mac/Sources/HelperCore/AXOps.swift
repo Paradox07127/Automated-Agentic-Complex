@@ -24,9 +24,9 @@ enum AXOps {
             // The system-wide element answers which app has the focus; its element then belongs to that app.
             let system = AXReader(pid: 0, limit: AX.probe)
             var app: pid_t = 0
-            appPid = .some(system.element(AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute)
+            appPid = .some(system.element(AX.systemWide, kAXFocusedApplicationAttribute)
                 .flatMap { AXUIElementGetPid($0, &app) == .success && app > 0 ? app : nil })
-            let found = system.element(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute)
+            let found = system.element(AX.systemWide, kAXFocusedUIElementAttribute)
             var owner: pid_t = 0
             guard let found, AXUIElementGetPid(found, &owner) == .success, owner > 0 else {
                 return system.timedOut ? AX.timeout(AX.probe) : .success(focusedAnswer(NSNull(), appPid: appPid))
@@ -207,7 +207,7 @@ enum AXOps {
         guard !AX.skipped(pid) else { return AX.timeout(AX.text) }
         let reader = AXReader(pid: pid, limit: AX.text)
         var owner: pid_t = 0
-        guard let element = reader.element(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute),
+        guard let element = reader.element(AX.systemWide, kAXFocusedUIElementAttribute),
               AXUIElementGetPid(element, &owner) == .success, owner == pid else {
             return reader.timedOut ? AX.timeout(AX.text) : .success(["text": NSNull()])
         }

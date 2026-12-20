@@ -23,7 +23,7 @@ enum Attention {
     static func clearFocus() -> Bool {
         guard AX.trusted else { return false }
         let system = AXReader(pid: 0, limit: AX.probe)
-        guard let element = system.element(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute) else { return false }
+        guard let element = system.element(AX.systemWide, kAXFocusedUIElementAttribute) else { return false }
         var pid: pid_t = 0
         guard AXUIElementGetPid(element, &pid) == .success, pid > 0, !AX.skipped(pid) else { return false }
         let reader = AXReader(pid: pid, limit: AX.probe)
@@ -145,7 +145,7 @@ enum Attention {
     private static func focusRoles() -> (role: String?, windowRole: String?, windowSubrole: String?) {
         guard AX.trusted else { return (nil, nil, nil) }
         let reader = AXReader(pid: 0, limit: AX.text)
-        guard let focused = reader.element(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute) else { return (nil, nil, nil) }
+        guard let focused = reader.element(AX.systemWide, kAXFocusedUIElementAttribute) else { return (nil, nil, nil) }
         let role = reader.string(focused, kAXRoleAttribute)
         if let window = reader.element(focused, kAXWindowAttribute) {
             let d = reader.describe(window)
@@ -189,12 +189,14 @@ enum Attention {
     private static func gpuBusy(pid: pid_t) -> Double? {
         let wall = DispatchTime.now().uptimeNanoseconds
         if let answer = lock.withLock({ () -> Double?? in
-            if let base = gpuBase, base.pid == pid, wall - base.wallNs < 1_000_000_000 { return .some(gpuLast) }
+            // A concurrent sample may have published a base newer than `wall`.
+            if let base = gpuBase, base.pid == pid, wall < base.wallNs + 1_000_000_000 { return .some(gpuLast) }
             return nil
         }) { return answer }
         guard let gpu = gpuTimeNs(pid) else { return nil }
         return lock.withLock {
-            if let base = gpuBase, base.pid == pid, wall > base.wallNs {
+            if let base = gpuBase, base.wallNs >= wall { return base.pid == pid ? gpuLast : nil }
+            if let base = gpuBase, base.pid == pid {
                 gpuLast = min(1, Double(gpu &- base.gpuNs) / Double(wall - base.wallNs))
             } else {
                 gpuLast = nil

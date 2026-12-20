@@ -26,7 +26,7 @@ final class WatchState: @unchecked Sendable {
     private var generation = 0
     private var running = false
     private var opened = false  // the answer that started this generation is out and `held` is sent
-    private var held: [(String, [String: Any])] = []
+    private var held: [(name: String, data: [String: Any], key: Int?)] = []
 
     var on: Bool { lock.withLock { running } }
 
@@ -52,11 +52,15 @@ final class WatchState: @unchecked Sendable {
 
     func live(_ started: Int) -> Bool { lock.withLock { running && generation == started } }
 
-    /// An event of generation `started`; it waits while that generation's answer is not out.
-    func send(_ name: String, _ data: [String: Any], _ started: Int) {
+    /// An event of generation `started`; it waits while that generation's answer is not out. A waiting event of the same
+    /// name and `key` (a frame of the same display or window) gives way to it.
+    func send(_ name: String, _ data: [String: Any], _ started: Int, key: Int? = nil) {
         let now = lock.withLock { () -> Bool in
             guard running && generation == started else { return false }
-            if !opened { held.append((name, data)) }
+            if !opened {
+                if let key { held.removeAll { $0.name == name && $0.key == key } }
+                held.append((name, data, key))
+            }
             return opened
         }
         if now { Events.emit(name, data, live: { self.live(started) }) }
@@ -73,7 +77,8 @@ final class WatchState: @unchecked Sendable {
                     opened = true
                     return nil
                 }
-                return held.removeFirst()
+                let first = held.removeFirst()
+                return (first.name, first.data)
             }) {
                 Events.emit(name, data, live: { self.live(started) })
             }

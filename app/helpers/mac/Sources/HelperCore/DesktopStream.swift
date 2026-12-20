@@ -83,15 +83,15 @@ final class DesktopStream: @unchecked Sendable {
     func start(_ params: [String: Any], _ request: Request) -> Outcome {
         let mostFps = Double(C12Ops.Limits.desktopStartMaxFps), mostSide = C12Ops.Limits.desktopStartMaxSide
         let fps = JSON.number(params["max_fps"]) ?? mostFps
-        guard fps > 0, fps <= mostFps else { return .failure(code: "bad_request", message: "max_fps must be above 0 and at most \(C12Ops.Limits.desktopStartMaxFps)") }
+        guard fps > 0, fps <= mostFps else { return failed(.failure(code: "bad_request", message: "max_fps must be above 0 and at most \(C12Ops.Limits.desktopStartMaxFps)"), request) }
         let maxSide = JSON.int(params["max_side"]) ?? mostSide
-        guard maxSide <= mostSide else { return .failure(code: "bad_request", message: "max_side must be at most \(mostSide)") }
+        guard maxSide <= mostSide else { return failed(.failure(code: "bad_request", message: "max_side must be at most \(mostSide)"), request) }
         let quality = JSON.number(params["quality"]) ?? Double(C12Ops.Limits.desktopStartQualityPercent) / 100
-        guard quality > 0, quality <= 1 else { return .failure(code: "bad_request", message: "quality must be above 0 and at most 1") }
+        guard quality > 0, quality <= 1 else { return failed(.failure(code: "bad_request", message: "quality must be above 0 and at most 1"), request) }
         let ids = ((params["displays"] as? [Any]) ?? []).compactMap { JSON.int($0) }
-        guard !ids.isEmpty, Set(ids).count == ids.count else { return .failure(code: "bad_request", message: "displays must name each display once") }
+        guard !ids.isEmpty, Set(ids).count == ids.count else { return failed(.failure(code: "bad_request", message: "displays must name each display once"), request) }
         let exclude = ((params["exclude"] as? [Any]) ?? []).compactMap { JSON.int($0) }
-        guard granted() else { return ScreenGrant.denied }
+        guard granted() else { return failed(ScreenGrant.denied, request) }
         starting.lock()
         defer { starting.unlock() }
         guard request.commit() else { return .cancelled }
@@ -106,7 +106,7 @@ final class DesktopStream: @unchecked Sendable {
             return (kept, dropped)
         }
         let begun = waitFor(startLimit) { [self] () -> [Int] in
-            for capture in dropped { await capture.stop() }
+            await Self.stopAll(dropped)
             var excluded = Set(exclude)
             for target in targets {
                 let capture = kept[target.displayId]!
@@ -134,6 +134,15 @@ final class DesktopStream: @unchecked Sendable {
             if case Failure.displayGone = error { return .failure(code: "display_gone", message: "a display in \(ids) is not there") }
             return .failure(code: "capture_failed", message: "the capture did not start: \(error)")
         }
+    }
+
+    /// A start that fails its checks: like every failed start it leaves no capture.
+    private func failed(_ outcome: Outcome, _ request: Request) -> Outcome {
+        starting.lock()
+        defer { starting.unlock() }
+        guard request.commit() else { return .cancelled }
+        stopInBackground(takeDown())
+        return outcome
     }
 
     func stop(_ params: [String: Any]) -> Outcome {
@@ -206,7 +215,7 @@ final class DesktopStream: @unchecked Sendable {
                     self.state.send("desktop.video", ["seq": seq, "display_id": target.displayId, "width": width, "height": height,
                         "captured_at": wall, "change_ratio": change, "excluded": excluded,
                         "capture_ms": (ProcessInfo.processInfo.systemUptime - captured) * 1000,
-                        "avc": bytes.base64EncodedString()], target.generation)
+                        "avc": bytes.base64EncodedString()], target.generation, key: target.displayId)
                     return true
                 }, next: { self.decide($0, target) })
                 if !going { self.end(target) }

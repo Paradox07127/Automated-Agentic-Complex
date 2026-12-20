@@ -1,5 +1,6 @@
 // ax.window_text's answer from the walk control.observe uses: its nodes, one per numbered line with its parent, the
 // selection as the text's last line, the password controls left out and the coverage.
+import ApplicationServices
 import CoreGraphics
 @testable import HelperCore
 import XCTest
@@ -55,15 +56,42 @@ final class WindowTextTests: XCTestCase {
         let focusedLevel = WindowText.text(walked.lines, selection: long, maxScalars: C12Ops.Limits.axWindowTextFocusedMaxScalars)
         let sent = nodes(walked, focused: 0, selection: focusedLevel.selection)[0]["selection"] as? String
         XCTAssertEqual(sent?.unicodeScalars.count, C12Ops.Limits.axWindowTextFocusedMaxScalars - "0 window notes.txt\nselected text: ".count)
+        // A line break takes two scalars as the text writes it; no escape is split.
+        for (source, room, text, selection) in [("a\nb", 3, "a\\n", "a\n"), ("a\nb", 2, "a", "a"), ("a\nb", 4, "a\\nb", "a\nb"),
+                                                ("a\r\nb", 3, "a\\n", "a\r\n")] {
+            let multiline = WindowText.text(walked.lines, selection: source, maxScalars: 34 + room)
+            XCTAssertEqual(multiline.text, "0 window notes.txt\nselected text: " + text, "room \(room)")
+            XCTAssertEqual(nodes(walked, focused: 0, selection: multiline.selection)[0]["selection"] as? String, selection, "room \(room)")
+            XCTAssertEqual(multiline.cut, room < 4, "room \(room)")
+        }
+    }
+
+    /// An empty title gives way to the description, as on the numbered line.
+    func testANodesLabelIsItsFirstNonEmptyName() {
+        let walked = walk(Fake(TreeNode(role: "AXWindow", title: "notes.txt", frame: frame), [
+            Fake(TreeNode(role: "AXButton", title: "", description: "Close", frame: CGRect(x: 210, y: 130, width: 20, height: 20))),
+        ]))
+        XCTAssertEqual(walked.lines.map(\.text), ["0 window notes.txt", "\t1 button Close"])
+        XCTAssertEqual(nodes(walked)[1]["label"] as? String, "Close")
     }
 
     /// A focused read whose reads timed out (the window's frame, the focus, the focused control) answers no line.
     func testAFocusedReadThatTimedOutGivesNoLine() {
-        let fresh = AXReader(pid: 999_999, limit: AX.text)
-        XCTAssertEqual(WindowText.focusedLine(nil, in: frame, reader: fresh, maxScalars: 2000)?.lines.count, 0)
+        let fresh = AXReader(pid: 999_999, limit: AX.text), window = AXUIElementCreateApplication(999_999)
+        XCTAssertEqual(WindowText.focusedLine(nil, in: window, frame: frame, reader: fresh, maxScalars: 2000)?.lines.count, 0)
         let timedOut = AXReader(pid: 999_999, limit: AX.text)
         timedOut.note(.cannotComplete)
-        XCTAssertNil(WindowText.focusedLine(nil, in: frame, reader: timedOut, maxScalars: 2000))
+        XCTAssertNil(WindowText.focusedLine(nil, in: window, frame: frame, reader: timedOut, maxScalars: 2000))
+    }
+
+    /// A focused input inside a password control, or one whose parents do not answer, is not one the walk reaches.
+    func testAFocusUnderAPasswordControlIsNotReached() {
+        let parents = ["input": "field", "field": "group", "group": "window", "lone": "gone"]
+        let kept = { (name: String) in name != "field" && name != "gone" }
+        XCTAssertTrue(WindowText.reached("field", from: "window", parent: { parents[$0] }, kept: kept))
+        XCTAssertFalse(WindowText.reached("input", from: "window", parent: { parents[$0] }, kept: kept), "the password field's input was reached")
+        XCTAssertFalse(WindowText.reached("group", from: "elsewhere", parent: { parents[$0] }, kept: kept))
+        XCTAssertFalse(WindowText.reached("lone", from: "window", parent: { parents[$0] }, kept: kept))
     }
 
     func testCoverageIsCompleteOrTruncatedAndCountsWhatWasSent() {

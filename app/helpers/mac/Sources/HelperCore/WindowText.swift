@@ -22,7 +22,7 @@ enum WindowText {
             while let last = open.last, last.depth >= line.depth { open.removeLast() }
             let node = nodes[id]
             out.append(["id": id, "parent": open.last?.id ?? -1, "role": node.role, "native_role": node.role,
-                        "label": JSON.optional(node.title ?? node.description),
+                        "label": JSON.optional(AXRules.label([node.title, node.description])),
                         "value": JSON.optional(node.value.map { WindowTree.cut($0, lineText.valueScalars) }),
                         "selection": JSON.optional(id == focused ? selection : nil), "bounds": node.frame.map(rectJSON) ?? NSNull()])
             open.append((line.depth, id))
@@ -31,16 +31,26 @@ enum WindowText {
     }
 
     /// The lines, then `selected text: ` and the selection cut to what `maxScalars` leaves; `cut` when it did not fit whole.
-    /// `selection` is the selection cut to that room for the focused node, nil when no room was left.
+    /// `selection` is the part of the selection whose written form fits that room, for the focused node; nil when no room
+    /// was left. A line break is written as two scalars and never split.
     static func text(_ lines: [TreeLine], selection: String?, maxScalars: Int) -> (text: String, cut: Bool, selection: String?) {
         var parts = lines.map(\.text)
         guard let selection, !selection.isEmpty else { return (parts.joined(separator: "\n"), false, selection) }
-        let head = "selected text: ", flat = WindowTree.flat(selection)
+        let head = "selected text: "
         let room = maxScalars - parts.reduce(head.unicodeScalars.count) { $0 + $1.unicodeScalars.count + 1 }
         guard room > 0 else { return (parts.joined(separator: "\n"), true, nil) }
-        let kept = WindowTree.cut(flat, room)
-        parts.append(head + kept)
-        return (parts.joined(separator: "\n"), kept.unicodeScalars.count < flat.unicodeScalars.count, WindowTree.cut(selection, room))
+        let scalars = Array(selection.unicodeScalars)
+        var end = 0, width = 0
+        while end < scalars.count {
+            let breaks = scalars[end] == "\n" || scalars[end] == "\r"
+            let step = scalars[end] == "\r" && end + 1 < scalars.count && scalars[end + 1] == "\n" ? 2 : 1
+            guard width + (breaks ? 2 : 1) <= room else { break }
+            width += breaks ? 2 : 1
+            end += step
+        }
+        let shown = String(String.UnicodeScalarView(scalars[0..<end]))
+        parts.append(head + WindowTree.flat(shown))
+        return (parts.joined(separator: "\n"), end < scalars.count, shown)
     }
 
     /// The reasons a read is truncated: `walk`'s, then `ax_time_slice` for a selection read that timed out, `char_budget`
@@ -55,9 +65,27 @@ enum WindowText {
         return reasons
     }
 
-    /// The focused control's line alone, without its value; nil when a read of `reader` timed out.
-    static func focusedLine(_ focus: AXUIElement?, in frame: CGRect?, reader: AXReader, maxScalars: Int) -> TreeWalk<Int>? {
-        let node = focus.flatMap { WindowTree.node($0, reader, values: .unread) }.flatMap { Control.keeps($0.node, in: frame) ? $0.node : nil }
+    /// Whether the walk from `window` would reach `focus`: every element from `focus`'s parent up to `window` is one it
+    /// keeps (`kept`), and each parent read answers.
+    static func reached<Node: Hashable>(_ focus: Node, from window: Node, parent: (Node) -> Node?, kept: (Node) -> Bool) -> Bool {
+        var node = focus
+        for _ in 0..<64 {
+            guard let up = parent(node), kept(up) else { return false }
+            if up == window { return true }
+            node = up
+        }
+        return false
+    }
+
+    /// The focused control's line alone, without its value, none when it is in a password control or not reached from
+    /// `window`; nil when a read of `reader` timed out.
+    static func focusedLine(_ focus: AXUIElement?, in window: AXUIElement, frame: CGRect?, reader: AXReader, maxScalars: Int) -> TreeWalk<Int>? {
+        func kept(_ element: AXUIElement) -> TreeNode? {
+            WindowTree.node(element, reader, values: .unread).flatMap { Control.keeps($0.node, in: frame) ? $0.node : nil }
+        }
+        let node = focus.flatMap { focus in
+            reached(focus, from: window, parent: { reader.element($0, kAXParentAttribute) }, kept: { kept($0) != nil }) ? kept(focus) : nil
+        }
         if reader.timedOut { return nil }
         return WindowTree.outline(0, read: { _ in node.map { ($0, []) } }, focus: { _ in true }, pointer: { _ in false },
                                   maxLines: 1, maxScalars: maxScalars, text: lineText, stop: { false })
@@ -96,7 +124,7 @@ enum WindowText {
         let lines: [TreeLine], kept: [TreeNode], focused: Int?
         var truncated = false, reasons: [String] = []
         if focusedLevel {
-            guard let walked = focusedLine(focus, in: frame, reader: reader, maxScalars: maxScalars) else { return AX.timeout(AX.text) }
+            guard let walked = focusedLine(focus, in: window, frame: frame, reader: reader, maxScalars: maxScalars) else { return AX.timeout(AX.text) }
             (lines, kept, focused) = (walked.lines, walked.nodes.map(\.node), walked.lines.isEmpty ? nil : 0)
             truncated = walked.truncated
             if truncated { reasons.append("char_budget") }

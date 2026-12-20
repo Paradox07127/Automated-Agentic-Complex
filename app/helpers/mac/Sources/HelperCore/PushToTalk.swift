@@ -170,7 +170,8 @@ enum PushToTalk {
         guard pressed != down else { return }
         down = pressed
         if pressed {
-            pressedAt = now
+            // right_option's press came up to one poll before the poll that saw it.
+            pressedAt = now - 0.05
             typed = false
         }
         let generation = started

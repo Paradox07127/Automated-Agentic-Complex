@@ -26,6 +26,14 @@ enum AX {
 
     static func timedOut(_ pid: Int32) { lock.withLock { skipUntil[pid] = Date().addingTimeInterval(skipSeconds) } }
 
+    /// The system-wide element. Its timeout is the whole process's, which concurrent requests share, so it is set once,
+    /// to `text`, and never per read.
+    static let systemWide: AXUIElement = {
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, text)
+        return system
+    }()
+
     static let denied = Outcome.failure(code: "permission_denied", message: "the helper lacks the Accessibility grant")
     static let gone = Outcome.failure(code: "process_gone", message: "no process has that pid")
 
@@ -65,6 +73,7 @@ final class AXReader {
 
     private func prepare(_ element: AXUIElement) -> Bool {
         guard !expired else { return false }
+        if CFEqual(element, AX.systemWide) { return true }
         let left = deadline.map { Float(max(0.001, $0.timeIntervalSinceNow)) } ?? limit
         AXUIElementSetMessagingTimeout(element, min(limit, left))
         return true
