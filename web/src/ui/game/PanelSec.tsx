@@ -15,7 +15,7 @@ export function PanelSec({ title, count, children }: PanelSecProps) {
   return (
     <div className={styles.row} data-stub="PanelSec">
       <div className={styles.sec}>
-        <h3>{title}</h3>
+        <h3 title={title}>{title}</h3>
         {count != null && <small className="num">{count}</small>}
       </div>
       {children}

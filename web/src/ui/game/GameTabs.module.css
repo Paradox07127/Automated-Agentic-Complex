@@ -37,7 +37,7 @@
   position: relative;
   display: grid;
   flex: 1;
-  grid-auto-columns: 1fr;
+  grid-auto-columns: minmax(max-content, 1fr);
   grid-auto-flow: column;
   gap: var(--ef-sp-2);
   min-width: 0;

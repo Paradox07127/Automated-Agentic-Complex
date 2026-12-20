@@ -113,6 +113,7 @@ export function GraphTimeline({ character, g, ix, edits, nodes, chain, picked, n
   const ticks = Array.from({ length: span * 2 + 1 }, (_, i) => i / 2);
   const from = entry ? endName(entry.from, { ix, nameOf }) : null;
   const path = [...(from ? [from] : []), labelOf(chain), ...(rest ? [baseLabel(rest.base)] : [])];
+  const note = t('graph.tl.note', { from: from ?? '', name: labelOf(chain), segs: segs.length <= 9 ? t(`graph.tl.count.${segs.length}` as 'graph.tl.count.1') : String(segs.length), back: rest ? baseLabel(rest.base) : '' });
   const clips = [...(entry ? [entry.from] : []), ...segs.flatMap((n) => (n.ref.kind === 'seg' ? [n.ref.seg.clip] : [])), ...(rest ? [rest.base.clip] : [])];
 
   const play = () => {
@@ -147,7 +148,7 @@ export function GraphTimeline({ character, g, ix, edits, nodes, chain, picked, n
         <div className={styles.tlh}>
           <IconBtn icon={playing ? 'stop' : 'play'} shape="round" label={playing ? t('graph.tl.stop') : t('graph.tl.play')} disabled={blocked} onClick={play} />
           <IconBtn icon="sync" shape="disc" label={t('graph.tl.loop')} pressed={loop} onClick={() => setLoop(!loop)} />
-          <span className={styles.tlPath}>
+          <span className={styles.tlPath} title={path.join(' › ')}>
             {path.map((x, i) => (
               <Fragment key={i}>
                 {i > 0 && <em>›</em>}
@@ -176,12 +177,14 @@ export function GraphTimeline({ character, g, ix, edits, nodes, chain, picked, n
           {blocks.map((b) => {
             const loopSeg = b.seg?.loop && b.seg.hold_range_s;
             const cycles = loopSeg && b.seg!.length_s ? Array.from({ length: Math.max(0, Math.ceil(b.time / b.seg!.length_s) - 1) }, (_, i) => (i + 1) * b.seg!.length_s!) : [];
+            const what = b.seg && (loopSeg ? t('graph.tl.hold', { role: b.role ?? '', time: secText(b.time) }) : b.role);
+            const when = b.seg && (loopSeg ? t('graph.tl.holdMid', { range: `${b.seg.hold_range_s![0]}–${b.seg.hold_range_s![1]}` }) : b.unknown ? t('graph.unknownTime') : secText(b.time));
             return (
-              <div key={b.id} className={styles.blk} data-base={!b.seg || undefined} data-loop={loopSeg || undefined} data-on={b.id === picked || undefined} style={{ ...at(b.at, span), ...wide(b.time, span) }}>
+              <div key={b.id} className={styles.blk} data-base={!b.seg || undefined} data-loop={loopSeg || undefined} data-on={b.id === picked || undefined} style={{ ...at(b.at, span), ...wide(b.time, span) }} title={b.seg ? `${what}\n${when}` : undefined}>
                 {b.seg && (
                   <>
-                    {loopSeg ? t('graph.tl.hold', { role: b.role ?? '', time: secText(b.time) }) : b.role}
-                    <small>{loopSeg ? t('graph.tl.holdMid', { range: `${b.seg.hold_range_s![0]}–${b.seg.hold_range_s![1]}` }) : b.unknown ? t('graph.unknownTime') : secText(b.time)}</small>
+                    {what}
+                    <small>{when}</small>
                   </>
                 )}
                 {cycles.map((c, i) => (
@@ -215,10 +218,11 @@ export function GraphTimeline({ character, g, ix, edits, nodes, chain, picked, n
             if (!b.seg) return null;
             const once = !b.seg.loop;
             const notches = !once && b.seg.length_s ? Array.from({ length: Math.floor(b.time / b.seg.length_s) }, (_, i) => ((i + 1) * b.seg!.length_s!) / b.time) : [];
+            const how = once ? t('graph.cut.whole') : t('graph.cut.loop');
             return (
-              <div key={b.id} className={styles.cut} data-cut={once ? 'no' : 'yes'} style={{ ...at(b.at, span), ...wide(b.time, span) }}>
+              <div key={b.id} className={styles.cut} data-cut={once ? 'no' : 'yes'} style={{ ...at(b.at, span), ...wide(b.time, span) }} title={how}>
                 {once && <Icon name="lock" size={12} />}
-                {once ? t('graph.cut.whole') : t('graph.cut.loop')}
+                <span>{how}</span>
                 {notches.map((f) => (
                   <i key={f} className={styles.nt} style={{ '--c': f } as CSSProperties} />
                 ))}
@@ -227,7 +231,9 @@ export function GraphTimeline({ character, g, ix, edits, nodes, chain, picked, n
           })}
         </div>
         <i className={styles.ph} style={at(now, span)} />
-        <p className={styles.tlf}>{t('graph.tl.note', { from: from ?? '', name: labelOf(chain), segs: segs.length <= 9 ? t(`graph.tl.count.${segs.length}` as 'graph.tl.count.1') : String(segs.length), back: rest ? baseLabel(rest.base) : '' })}</p>
+        <p className={styles.tlf} title={note}>
+          {note}
+        </p>
       </div>
     </section>
   );

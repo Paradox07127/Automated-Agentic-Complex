@@ -73,11 +73,12 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
     const clip = x.ix.clips.get(r.base.clip);
     const name = baseLabel(r.base);
     const rest = restWord(r.base.hub, clip?.stance?.start);
+    const loop = clip?.length_s != null ? i18next.t('motions:shared.loopTime', { time: i18next.t('motions:shared.sec', { n: clip.length_s.toFixed(1) }) }) : null;
     return {
       ...box,
       label: name,
       children: (
-        <span className={styles.card} data-kind="base">
+        <span className={styles.card} data-kind="base" title={[name, `${i18next.t('motions:graph.resident')} ${rest}`, loop].filter(Boolean).join('\n')}>
           <span className={styles.head}>
             <KitGlyph name="icon_charinfo" size={13} />
             <b>{name}</b>
@@ -86,7 +87,7 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
             <span className={styles.role}>{i18next.t('motions:graph.resident')}</span>
             {rest}
             <br />
-            {clip?.length_s != null && <span className={styles.num}>{i18next.t('motions:shared.loopTime', { time: i18next.t('motions:shared.sec', { n: clip.length_s.toFixed(1) }) })}</span>}
+            {loop && <span className={styles.num}>{loop}</span>}
           </span>
         </span>
       ),
@@ -113,7 +114,7 @@ function spec(n: GraphNode, x: NodeText): CanvasNodeSpec {
       state: x.chainOn(r.chain) ? 'off' : 'lock',
       label: i18next.t('motions:graph.segLabel', { name, role: r.role, length: len }),
       children: (
-        <span className={styles.card} data-kind="seg" data-origin={origin} data-loop={r.seg.loop || undefined}>
+        <span className={styles.card} data-kind="seg" data-origin={origin} data-loop={r.seg.loop || undefined} title={[name, `${r.role} ${len}`, small].filter(Boolean).join('\n')}>
           {r.seg.loop && <GridHatch className={styles.loopHatch} />}
           <span className={styles.head}>
             <KitGlyph name={ORIGIN_ICON[origin]} size={13} />

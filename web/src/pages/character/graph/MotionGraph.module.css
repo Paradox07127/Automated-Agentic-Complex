@@ -135,8 +135,10 @@
   padding-bottom: var(--ef-sp-12);
 }
 
+/* A row's pills and length keep to the column however long the longest row's name. */
 .libGroup {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .libGroupHead {
@@ -309,6 +311,7 @@
   color: color-mix(in srgb, var(--ink) 62%, transparent);
   font: var(--ef-fw-regular) var(--ef-fs-11h) / 1 var(--ef-font-sans);
   line-height: 17px;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -434,6 +437,7 @@
 }
 
 .sec em {
+  white-space: normal;
   font-style: normal;
   font-weight: var(--ef-fw-regular);
   color: color-mix(in srgb, var(--ink) 45%, transparent);
@@ -518,9 +522,11 @@
   color: var(--ink);
 }
 
+/* The keys go one under the other when a language's names do not fit side by side. */
 .acts {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   gap: var(--ef-sp-8);
   margin-top: auto;
   padding-top: var(--ef-sp-12);
@@ -748,11 +754,14 @@
   color: var(--ink);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);
   line-height: 16px;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .blk small {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: color-mix(in srgb, var(--ink) 58%, transparent);
   font: var(--ef-fw-regular) var(--ef-fs-10h) / 1 var(--ef-font-sans);
   line-height: 16px;
@@ -839,6 +848,12 @@
   color: color-mix(in srgb, var(--ink) 70%, transparent);
   font: var(--ef-fw-regular) var(--ef-fs-10h) / 1 var(--ef-font-sans);
   white-space: nowrap;
+}
+
+.cut > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cut[data-cut='no'] {

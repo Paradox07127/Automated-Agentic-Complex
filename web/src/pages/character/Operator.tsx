@@ -173,14 +173,14 @@ export function Operator(p: OperatorProps) {
   const place = useRef('');
   place.current = `${at}/${pane}`;
   const importedFrom = useRef<string | null>(null);
-  /** True once she has it on. */
-  const wear = (l: { id: string; name: string }) =>
+  /** True once she has it on; `quiet` leaves the news to the import's own toast. */
+  const wear = (l: { id: string; name: string }, quiet = false) =>
     getBridge()
       .avatar.setAppearance(l.id)
       .then(
         () => {
           look.setId(l.id);
-          p.toast(t('operator.wore', { name: l.name }));
+          if (!quiet) p.toast(t('operator.wore', { name: l.name }));
           return true;
         },
         (e: unknown) => {
@@ -190,7 +190,7 @@ export function Operator(p: OperatorProps) {
       );
   // A new appearance is put on at once; one with mod switches opens on them once she has it on.
   const outfit = useOutfitImport(p.toast, p.current, (a, owns) =>
-    Promise.all([wear(a), modTable.reload().catch(() => NO_LOOKS)]).then(([worn, looks]) => {
+    Promise.all([wear(a, true), modTable.reload().catch(() => NO_LOOKS)]).then(([worn, looks]) => {
       if (!worn || !Object.hasOwn(looks, a.id) || !owns() || importedFrom.current !== place.current) return;
       setLookTab('mod');
       go({ pane: 'look' });

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // The character page at the smallest window (900 × 600): what the user reads and clicks stays inside its box and in reach.
 
@@ -113,6 +113,103 @@ test("her shadow's span on the room follows the stage in every language", async 
     return shadow.evaluate((d) => d.parentElement!.getBoundingClientRect().right - document.querySelector('[data-preview-stage]')!.getBoundingClientRect().right);
   };
   expect(await offset('en')).toBe(await offset());
+});
+
+/** Text under `boxes` that runs past its own box with no title on it or above it to read it from. */
+function cutUntitled(boxes: Locator) {
+  return boxes.evaluateAll((all) =>
+    all.flatMap((root) =>
+      [...root.querySelectorAll('*')]
+        .filter((e) => [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim()))
+        .filter((e) => e.checkVisibility() && e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1 && !e.closest('[title]'))
+        .map((e) => (e.textContent ?? '').trim()),
+    ),
+  );
+}
+
+/** The motion editor on the 思考 chain with its loop picked: a long chain, a loop's own settings and both inspector keys. */
+async function thinkingLoop(page: Page, lang?: 'en' | 'ja') {
+  await open(page, 'still=1&pane=chain', lang);
+  await page.locator('button[aria-haspopup="listbox"]').first().click();
+  await page.getByRole('option').nth(1).click();
+  await page.locator('[data-shape="card"]').filter({ hasText: 'ponder_loop' }).first().evaluate((e: HTMLElement) => e.click());
+  await expect(page.locator('[data-inspector="seg"]')).toBeVisible();
+}
+
+test('clip library rows keep their poses and length inside the column', async ({ page }) => {
+  await open(page, 'still=1&pane=chain', 'en');
+  const out = await page.getByRole('complementary', { name: 'Clip library' }).evaluate((lib) => {
+    const edge = lib.querySelector('[data-lib-item]')!.parentElement!.parentElement!.getBoundingClientRect().right;
+    return [...lib.querySelectorAll('[data-lib-item]')].filter((r) => r.getBoundingClientRect().right > edge + 1).map((r) => r.textContent);
+  });
+  expect(out).toEqual([]);
+});
+
+for (const lang of ['en', 'ja'] as const) {
+  test(`graph cards cut short carry their whole text as a title in ${lang}`, async ({ page }) => {
+    await thinkingLoop(page, lang);
+    expect(await cutUntitled(page.locator('[data-shape="card"]'))).toEqual([]);
+  });
+}
+
+test("the inspector's keys read in full inside the inspector", async ({ page }) => {
+  await thinkingLoop(page, 'en');
+  const ins = page.getByRole('complementary', { name: 'Inspector' });
+  const keys = await ins.evaluate((box) => {
+    const edge = box.querySelector('[data-inspector]')!.getBoundingClientRect().right;
+    return [...box.querySelectorAll('[data-inspector] > :last-child button')].map((b) => ({
+      name: b.textContent,
+      out: b.getBoundingClientRect().right > edge + 1 || [...b.querySelectorAll('span')].some((s) => s.scrollWidth > s.clientWidth + 1),
+    }));
+  });
+  expect(keys.length).toBe(2);
+  for (const k of keys) expect(k.out, k.name ?? '').toBe(false);
+});
+
+test("a loop's arrangement note reads in full", async ({ page }) => {
+  await thinkingLoop(page, 'en');
+  const note = page.locator('[data-inspector="seg"] h3 em').filter({ hasText: /^Only how long/ });
+  const fit = await note.evaluate((e) => ({ right: e.getBoundingClientRect().right, edge: e.closest('[data-inspector]')!.firstElementChild!.getBoundingClientRect().right }));
+  expect(fit.right).toBeLessThanOrEqual(fit.edge);
+});
+
+for (const lang of ['en', 'ja'] as const) {
+  test(`the timeline's labels cut short carry a title in ${lang}`, async ({ page }) => {
+    await thinkingLoop(page, lang);
+    expect(await cutUntitled(page.locator('[data-timeline]'))).toEqual([]);
+  });
+}
+
+for (const lang of ['en', 'ja'] as const) {
+  test(`the wardrobe head and its import key read in full in ${lang}`, async ({ page }) => {
+    await open(page, 'still=1&pane=look', lang);
+    const head = page.locator('[data-stub="PanelSec"]').first();
+    await expect(head).toBeVisible();
+    const cut = await head.evaluate((h) => [...h.querySelectorAll('h3, button span')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+    expect(cut).toEqual([]);
+  });
+}
+
+test('an outfit import leaves the panel tabs uncovered', async ({ page }) => {
+  await open(page, 'still=1&pane=look', 'en');
+  await page.getByRole('button', { name: 'Import Appearance Mod…' }).first().click();
+  await expect(page.getByRole('status').filter({ hasText: 'Imported' }).first()).toBeVisible();
+  await page.waitForTimeout(500);
+  const covered = await page.locator('[data-g="detail"] [role="tab"]').evaluateAll((tabs) =>
+    tabs.filter((t) => {
+      const r = t.getBoundingClientRect();
+      return [r.left + 4, r.left + r.width / 2, r.right - 4].some((x) => [r.top + 4, r.top + r.height / 2].some((y) => !t.contains(document.elementFromPoint(x, y))));
+    }).map((t) => t.textContent),
+  );
+  expect(covered).toEqual([]);
+});
+
+test('the dance page tabs keep their names inside the tabs in ja', async ({ page }) => {
+  await open(page, 'still=1&pane=mmd', 'ja');
+  const tabs = page.locator('[data-g="detail"] [role="tab"]');
+  await expect(tabs.first()).toBeVisible();
+  const out = await tabs.evaluateAll((all) => all.filter((t) => [...t.children].some((c) => c.getBoundingClientRect().right > t.getBoundingClientRect().right + 1)).map((t) => t.textContent));
+  expect(out).toEqual([]);
 });
 
 test('the first head stays whole while the heads slide in', async ({ page }) => {
