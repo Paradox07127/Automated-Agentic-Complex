@@ -438,8 +438,8 @@
     "modeFailed": "Couldn’t switch the list mode",
     "mode": "List Mode",
     "title": "Excluded Apps and Sites",
-    "descIncognito": "Listed apps, sites and private windows are never read or sent out",
-    "desc": "Listed apps and sites are never read or sent out",
+    "descIncognito": "Listed apps, sites and private windows are not read or sent out, except in a picture you pick for motion capture",
+    "desc": "Listed apps and sites are not read or sent out, except in a picture you pick for motion capture",
     "type": "Exclude Type",
     "value": "What to Exclude",
     "purge": "Also delete what’s kept",
@@ -959,7 +959,7 @@
     },
     "motion_capture": {
       "desc": "Import a video in Operator › Dance › Video Motion Capture or from the right-click wheel to apply its body, hand, and face motion.",
-      "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video; in Features › Video Motion Capture, connect a fast local (CoreML) or a remote high-precision GPU motion capture service. Takes effect after the background service restarts."
+      "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local (CoreML) or a remote high-precision GPU motion capture service. Takes effect after the background service restarts."
     },
     "harness_bridge": {
       "desc": "Switch in Settings › AI Engine to run chats and tasks with Claude Code, Codex, or an ACP agent installed on this computer.",

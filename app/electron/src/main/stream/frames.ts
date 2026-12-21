@@ -35,6 +35,8 @@ interface Ports {
   /** Asks the capture to leave out `windowIds` and returns those of them that every shown picture already leaves out:
    *  no pixel of them to mask. macOS leaves any window out (ScreenCaptureKit); Windows only her player surface (display affinity). */
   uncaptured(windowIds: number[]): number[];
+  /** The system leaves her player surface out of every capture, Chromium's tracks too (Windows display affinity). */
+  avatarExcluded(): boolean;
   paused(): boolean;
   front(): AttentionSample | null;
   // The panel may briefly take focus while the user types their request.
@@ -87,11 +89,52 @@ interface Snapshot {
   whole: Rect[];
   blocked: Rect[];
   allowed: Rect[] | undefined;
-  visibleWindows: Map<number, Rect>;
   target: DesktopFrame['target'];
-  windows: ReturnType<typeof decodeWindows>;
+  windows: Listed;
   source: DesktopFrame['left'];
 }
+type Listed = ReturnType<typeof decodeWindows>;
+
+/** The listed windows but the canvas `drawing` and her surface, and her surface when the renderer confirms this exact window. */
+function apart(p: Ports, listed: Listed, drawing: number | null) {
+  const surface = p.avatar(), own = p.ownPids();
+  const avatar = surface && own.includes(surface.pid) && surface.bounds.width > 0 && surface.bounds.height > 0 &&
+    Object.values(surface.bounds).every(Number.isFinite) &&
+    listed.some(w => w.pid === surface.pid && w.windowId === surface.windowId && overlaps(w.bounds, surface.bounds))
+    ? surface : null;
+  // The renderer owns a transparent viewport as large as its display. Use the figure's visual extent only
+  // when the connected renderer confirms this exact window. Other windows from that process stay masked.
+  const windows = listed.filter(w => (w.pid !== process.pid || w.windowId !== drawing)
+    && (!avatar || w.pid !== avatar.pid || w.windowId !== avatar.windowId));
+  return { windows, avatar };
+}
+
+/** Our panel, and her figure unless `avatar` is null. */
+function ownMasks(p: Ports, avatar: DesktopFrame['target']): Rect[] {
+  const masks: Rect[] = [], panel = p.panelBounds();
+  if (panel) masks.push(panel);
+  if (avatar) {
+    // Quantize outwards so that subpixel changes in her pose do not force an upload on every refresh.
+    const b = avatar.bounds, cell = 32;
+    const x = Math.floor(b.x / cell) * cell, y = Math.floor(b.y / cell) * cell;
+    masks.push({ x, y, width: Math.ceil((b.x + b.width) / cell) * cell - x, height: Math.ceil((b.y + b.height) / cell) * cell - y });
+  }
+  return masks;
+}
+
+/** What shows of `windows[i]`, one of the `refused` indexes. */
+function showing(windows: Listed, i: number, refused: number[]): Rect[] {
+  // A visible window in front hides it, except in its corners, which may be rounded and show what is behind.
+  let shows = [windows[i].bounds];
+  for (const [j, { bounds: v }] of windows.slice(0, i).entries()) {
+    if (refused.includes(j) || v.width <= 2 * CORNER || v.height <= 2 * CORNER) continue;
+    for (const cut of [{ ...v, x: v.x + CORNER, width: v.width - 2 * CORNER }, { ...v, y: v.y + CORNER, height: v.height - 2 * CORNER }]) {
+      shows = shows.flatMap(r => minus(r, cut));
+    }
+  }
+  return shows;
+}
+
 async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retryCanvas = true): Promise<Snapshot> {
   const canvas = p.drawing(), barFocused = p.panelFocused();
   const [list, signals] = await Promise.all([
@@ -104,24 +147,16 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
   if (!sample || p.paused() || sample.locked || sample.asleep || sample.secureInput || !signals || !list.ok) throw new Error('paused');
   const listed = decodeWindows(list.result);
   if (!listed.length || listed.length !== list.result.windows.length) throw new Error('paused');
-  const drawing = p.drawing(), surface = p.avatar(), own = p.ownPids();
+  const drawing = p.drawing(), own = p.ownPids();
   // Closing the click overlay can race the window list. Never exempt a stale window id,
   // and never use that mismatched list to decide that the left document disappeared.
   if (retryCanvas && canvas !== drawing) return snapshot(p, retained, false);
-  const avatar = surface && own.includes(surface.pid) && surface.bounds.width > 0 && surface.bounds.height > 0 &&
-    Object.values(surface.bounds).every(Number.isFinite) &&
-    listed.some(w => w.pid === surface.pid && w.windowId === surface.windowId && overlaps(w.bounds, surface.bounds))
-    ? surface : null;
-  // The renderer owns a transparent viewport as large as its display. Use the figure's visual extent only
-  // when the connected renderer confirms this exact window. Other windows from that process stay masked.
-  const windows = listed.filter(w => (w.pid !== process.pid || w.windowId !== drawing)
-    && (!avatar || w.pid !== avatar.pid || w.windowId !== avatar.windowId));
+  const { windows, avatar } = apart(p, listed, drawing);
   const front = sample.front;
   const tab = front?.bundleId && mayBePrivate(front.bundleId)
     ? browserState(front.bundleId, await p.helper.request('browser.front_tab', { app_id: front.bundleId }))
     : { host: null, incognito: false };
   const rules = p.blacklist(), blocked: Rect[] = [], visible: Rect[] = [], refused: number[] = [];
-  const visibleWindows = new Map<number, Rect>();
   let target: DesktopFrame['target'] = null;
   for (const [i, w] of windows.entries()) {
     const focused = w.windowId === front?.windowId && w.pid === front.pid;
@@ -134,35 +169,14 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
       if (!own.includes(w.pid)) blocked.push(w.bounds);
     } else {
       visible.push(w.bounds);
-      visibleWindows.set(w.windowId, w.bounds);
       if (focused || (retained?.pid === w.pid && retained.windowId === w.windowId && p.panelFocused())) target = { pid: w.pid, windowId: w.windowId, bounds: w.bounds };
     }
   }
   const leftOut = p.uncaptured([...avatar ? [avatar.windowId] : [], ...refused.map(i => windows[i].windowId)]);
-  const masks: Rect[] = [], whole: Rect[] = [];
-  const panel = p.panelBounds();
-  if (panel) masks.push(panel);
-  if (avatar && !leftOut.includes(avatar.windowId)) {
-    // Quantize outwards so that subpixel changes in her pose do not force an upload on every refresh.
-    const b = avatar.bounds, cell = 32;
-    const x = Math.floor(b.x / cell) * cell, y = Math.floor(b.y / cell) * cell;
-    masks.push({ x, y, width: Math.ceil((b.x + b.width) / cell) * cell - x, height: Math.ceil((b.y + b.height) / cell) * cell - y });
-  }
-  whole.push(...masks);
+  const masks = ownMasks(p, avatar && !leftOut.includes(avatar.windowId) ? avatar : null), whole = [...masks];
   for (const i of refused) {
-    const w = windows[i];
-    whole.push(w.bounds);
-    if (leftOut.includes(w.windowId)) continue;
-    // A visible window in front hides it, except in its corners, which may be rounded and show what is behind.
-    let shows = [w.bounds];
-    for (const above of windows.slice(0, i)) {
-      const v = above.bounds;
-      if (!visibleWindows.has(above.windowId) || v.width <= 2 * CORNER || v.height <= 2 * CORNER) continue;
-      for (const cut of [{ ...v, x: v.x + CORNER, width: v.width - 2 * CORNER }, { ...v, y: v.y + CORNER, height: v.height - 2 * CORNER }]) {
-        shows = shows.flatMap(r => minus(r, cut));
-      }
-    }
-    masks.push(...shows);
+    whole.push(windows[i].bounds);
+    if (!leftOut.includes(windows[i].windowId)) masks.push(...showing(windows, i, refused));
   }
   // A possible source is local metadata only. A title read still needs an explicit copy request,
   // a fresh control authorization and an unambiguous document to the left of the destination.
@@ -176,7 +190,16 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
   // This key never leaves the shell. A changed tab must retire the old view even in the same browser window.
   const page = front && mayBePrivate(front.bundleId) ? JSON.stringify([tab.host, front.title,
     windows.find(w => w.pid === front.pid && w.windowId === front.windowId)?.title]) : null;
-  return { panel: barFocused, masks, whole, blocked, allowed: rules.mode === 'allow' ? visible : undefined, visibleWindows, target, windows, source, page };
+  return { panel: barFocused, masks, whole, blocked, allowed: rules.mode === 'allow' ? visible : undefined, target, windows, source, page };
+}
+
+/** What whole-screen motion paints over: her figure, our panel and what shows of our windows, or she would follow herself. */
+async function motionMasks(p: Ports): Promise<Rect[]> {
+  const list = await p.helper.request('windows.list', {});
+  if (!list.ok) throw new Error('capture_failed');
+  const { windows, avatar } = apart(p, decodeWindows(list.result), p.drawing()), own = p.ownPids();
+  const refused = windows.flatMap((w, i) => own.includes(w.pid) ? [i] : []);
+  return [...ownMasks(p, p.avatarExcluded() ? null : avatar), ...refused.flatMap(i => showing(windows, i, refused))];
 }
 
 const WINDOW_SOURCE = /^window:(\d+)(?::|$)/;
@@ -366,29 +389,13 @@ export class FrameHub {
     return stop;
   }
 
-  /** Filters live-mocap sources against observation pause and blacklist/incognito rules before titles or thumbnails reach the UI. */
-  async filterMotionSources<T extends { id: string; kind: 'screen' | 'window'; name: string; thumbnailDataUrl: string }>(
-    sources: readonly T[],
-  ): Promise<T[]> {
+  /** The live-mocap sources offered: all but our own windows, and none while observation is paused. */
+  async filterMotionSources<T extends { id: string }>(sources: readonly T[]): Promise<T[]> {
     if (this.p.paused()) return [];
-    let view: Snapshot;
-    try {
-      view = await snapshot(this.p);
-    } catch {
-      return [];
-    }
-    const hideScreenThumb = view.blocked.length > 0 || view.allowed !== undefined;
-    const out: T[] = [];
-    for (const s of sources) {
-      if (s.kind === 'window' || s.id.startsWith('window:')) {
-        const wid = motionWindowId(s.id);
-        if (wid === null || !view.visibleWindows.has(wid)) continue;
-        out.push(s);
-      } else {
-        out.push(hideScreenThumb ? { ...s, thumbnailDataUrl: '' } : s);
-      }
-    }
-    return out;
+    const list = await this.p.helper.request('windows.list', {});
+    if (!list.ok) return [];
+    const pids = this.p.ownPids(), own = decodeWindows(list.result).filter(w => pids.includes(w.pid)).map(w => w.windowId);
+    return sources.filter(s => !own.includes(motionWindowId(s.id) ?? -1));
   }
 
   async startMotion(stream: string, id: string) {
@@ -424,42 +431,18 @@ export class FrameHub {
     await this.opening;
     if (ticket !== this.motion) throw new Error('stream_ended');
     const sample = this.p.front();
-    if (sample?.locked || sample?.asleep || sample?.secureInput) {
+    if (sample?.locked || sample?.asleep) {
       this.stopMotion(stream);
       throw new Error('stream_ended');
     }
     if (this.p.paused()) throw new Error('paused');
-    const wid = motionWindowId(ticket.id), tile = ticket.tile;
-    const before = await snapshot(this.p);
+    const { id, tile } = ticket;
+    const masks = tile ? await motionMasks(this.p) : [];
     if (ticket !== this.motion) throw new Error('stream_ended');
-    let reqTile: SourceTile;
-    let masks: Rect[];
-    let allowed: Rect[] | undefined;
-    if (wid !== null) {
-      const winBounds = before.visibleWindows.get(wid);
-      if (!winBounds) throw new Error('paused');
-      reqTile = { id: ticket.id, bounds: winBounds };
-      masks = [];
-      allowed = undefined;
-    } else {
-      reqTile = tile!;
-      masks = before.masks;
-      allowed = before.allowed;
-    }
-    // A screen's picture changes only with what shows on it: the focus moving to another window is no change.
-    const shownKey = (s: Snapshot) => JSON.stringify([on(s.masks, tile!.bounds), on(s.allowed, tile!.bounds)]);
-    const beforeKey = wid === null ? shownKey(before) : '';
-    const picture = await this.p.reader.read({ tiles: [reqTile], crop: null, masks, allowed,
+    // A window fills its own track, so its place on the screen is not used.
+    const picture = await this.p.reader.read({ tiles: [tile ?? { id, bounds: { x: 0, y: 0, width: 1, height: 1 } }], crop: null, masks,
       side: 512, purpose: 'motion', generation: 0 });
-    if (!picture || ticket !== this.motion) throw new Error('stream_ended');
-    const after = await snapshot(this.p);
-    if (ticket !== this.motion || this.p.paused()) throw new Error('stream_ended');
-    if (wid !== null) {
-      const isFront = before.target?.windowId === wid || after.target?.windowId === wid;
-      if (!after.visibleWindows.has(wid) || (isFront && after.page !== before.page)) throw new Error('paused');
-    } else if (shownKey(after) !== beforeKey) {
-      throw new Error('paused');
-    }
+    if (!picture || ticket !== this.motion || this.p.paused()) throw new Error('stream_ended');
     const dt = ticket.last ? Math.min(.25, Math.max(.016, (picture.at - ticket.last) / 1000)) : 1 / 24;
     ticket.last = picture.at;
     return { data: picture.data, dt };

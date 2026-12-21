@@ -1013,6 +1013,7 @@ const helperDisplays = helper && helperSharesDisplays() ? new HelperDisplays({
 }) : null;
 let motionSources = new Set<string>();
 const collaborationPids = () => [process.pid, helper?.pid, renderer?.pid].filter((pid): pid is number => pid !== undefined);
+const avatarExcluded = () => rendererExcludesCapture() && readObject(configPath).hide_on_screen_capture !== false;
 const frames = helper && sharedBlacklist && new FrameHub({
   reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, screens: displays, cursorScreen, helper,
   blacklist: () => sharedBlacklist.rules(),
@@ -1027,8 +1028,8 @@ const frames = helper && sharedBlacklist && new FrameHub({
     const y = helperYFor()(box.y, box.height, screen.getPrimaryDisplay().bounds.height);
     return { pid, windowId, bounds: { ...box, y } };
   },
-  uncaptured: ids => helperDisplays ? helperDisplays.uncaptured(ids)
-    : rendererExcludesCapture() && readObject(configPath).hide_on_screen_capture !== false ? ids.filter(id => id === hostLink?.avatarWindowNumber) : [],
+  uncaptured: ids => helperDisplays ? helperDisplays.uncaptured(ids) : avatarExcluded() ? ids.filter(id => id === hostLink?.avatarWindowNumber) : [],
+  avatarExcluded,
   ownPids: collaborationPids,
   paused: () => !attention?.reading || hostLink?.hidden === true, front: () => attention?.lastSample ?? null,
   panelFocused: () => collaboration?.holdingFocus() ?? false,

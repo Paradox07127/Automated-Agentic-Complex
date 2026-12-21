@@ -16,7 +16,7 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
   const h = { cursor: right, panel: false, locked: false, paused: false, focusClear: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
     avatar: null as DesktopFrame['target'], leftOut: [] as number[], asked: [] as number[][], onDraw: () => {}, onList: () => {}, focused: null as Record<string, unknown> | null,
     rules: parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }), screenReads: 0,
-    displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
+    displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }], ops: [] as string[], avatarExcluded: false,
     screens: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
     front: { front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample,
     browserTab: { ok: true, result: { url_host: 'example.com', incognito: false } } as { ok: true; result: Record<string, unknown> } | { ok: false; error: { code: string; message: string } } };
@@ -35,6 +35,7 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
     displays: async () => h.displays,
     screens: async () => { h.screenReads++; return h.screens; },
     helper: { request: async (op: string): Promise<FakeAnswer> => {
+      h.ops.push(op);
       if (op === 'windows.list') {
         const windows = [...h.windows];
         h.onList();
@@ -44,7 +45,7 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
       if (op === 'ax.focused' && h.focused) return { ok: true, result: h.focused };
       return { ok: true, result: { focus_clear: h.focusClear, secure_input: false, locked: h.locked } };
     } },
-    ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, uncaptured: ids => { h.asked.push(ids); return ids.filter(id => h.leftOut.includes(id)); }, panelBounds: panelBounds ?? (() => null),
+    ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, uncaptured: ids => { h.asked.push(ids); return ids.filter(id => h.leftOut.includes(id)); }, avatarExcluded: () => h.avatarExcluded, panelBounds: panelBounds ?? (() => null),
     panelFocused: () => h.panel, paused: () => h.paused,
     blacklist: () => h.rules,
     front: () => h.front,
@@ -232,7 +233,7 @@ test('a lock or a protected window moving during a read drops the entire composi
   }
 });
 
-test('a password focus appearing during capture discards the desktop and the control crop without publishing motion', async () => {
+test('a password focus appearing during capture discards the desktop and the control crop and leaves motion alone', async () => {
   const { h, hub } = fixture();
   await hub.startMotion('pose', 'two');
   const failed = Promise.withResolvers<string>();
@@ -241,106 +242,68 @@ test('a password focus appearing during capture discards the desktop and the con
   try {
     assert.equal(await failed.promise, 'paused');
     assert.equal(await hub.control({ frame: target, pid: 10, windowId: 42, bundleId: 'editor', launchedAt: 1 }), null);
-    h.focusClear = true;
-    // Password focus appearing during motion capture also drops the motion frame.
-    await assert.rejects(hub.motionFrame('pose'), { message: 'paused' });
-    h.onDraw = () => {};
-    h.focusClear = true;
     assert.equal((await hub.motionFrame('pose')).data, 'motion');
   } finally { stop(); hub.stopMotion(); }
 });
 
-test('motionFrame enforces paused, blacklist/allow masks on screen sources, and post-capture snapshot stability', async () => {
-  const { h, hub, requests } = fixture();
+test('whole-screen motion hides only her own windows, and neither a private window nor the allow list changes it', async () => {
+  const { hub, h, requests } = fixture();
+  const ownWin = { pid: process.pid, window_id: 77, app_id: 'local.agenticcomplex.companion', app_name: 'Agentic Complex', bounds: { x: 1000, y: 600, width: 400, height: 300 } };
+  h.windows = [{ ...privateWindow, bounds: target }, foreground];
   try {
     await hub.startMotion('screen', 'two');
-    const frame = await hub.motionFrame('screen');
-    assert.equal(frame.data, 'motion');
-    const req = requests.at(-1)!;
-    assert.deepEqual(req.tiles, [{ id: 'two', bounds: right }]);
-    assert.deepEqual(req.masks, [left]);
-    assert.equal(req.allowed, undefined);
-
-    // Allow-list mode passes `allowed` rects so only allowed windows are visible.
-    h.rules = parseBlacklist({ mode: 'allow', allow: { bundle_ids: ['editor'] } });
+    for (const rules of [{ mode: 'deny', bundle_ids: ['secret'] }, { mode: 'allow', allow: { bundle_ids: ['editor'] } }]) {
+      h.rules = parseBlacklist(rules);
+      await hub.motionFrame('screen');
+      assert.deepEqual([requests.at(-1)!.tiles, requests.at(-1)!.masks, requests.at(-1)!.allowed], [[{ id: 'two', bounds: right }], [], undefined]);
+    }
+    const figure = { pid: 271, windowId: 90, bounds: { x: 1600, y: 640, width: 64, height: 320 } };
+    h.avatar = figure;
+    h.windows = [{ pid: 271, window_id: 90, app_id: 'player', app_name: 'Player', bounds: right }, ownWin, foreground];
     await hub.motionFrame('screen');
-    assert.deepEqual(requests.at(-1)!.allowed, [target]);
+    assert.deepEqual(requests.at(-1)!.masks, [figure.bounds, ownWin.bounds]);
+    h.avatarExcluded = true;
+    await hub.motionFrame('screen');
+    assert.deepEqual(requests.at(-1)!.masks, [ownWin.bounds], 'no box over the dancer where the system leaves her out already');
+    assert.deepEqual(h.asked, [], 'motion never moves what the shared desktop leaves out');
 
-    // Paused observation drops frames immediately without reading.
     const beforeCount = requests.length;
     h.paused = true;
     await assert.rejects(hub.motionFrame('screen'), { message: 'paused' });
     assert.equal(requests.length, beforeCount);
-    h.paused = false;
-
-    // A private window appearing during capture causes post-capture snapshot check to drop the frame.
-    h.rules = parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] });
-    h.onDraw = () => { h.windows = [foreground, privateWindow, { ...privateWindow, window_id: 99, bounds: right }]; };
-    await assert.rejects(hub.motionFrame('screen'), { message: 'paused' });
   } finally { hub.stopMotion(); }
 });
 
-test('motionFrame blocks blacklisted, incognito, and unfocused-browser window sources', async () => {
-  const browserWin = { pid: 12, window_id: 55, app_id: 'com.google.Chrome', app_name: 'Google Chrome', bounds: target };
+test('motion follows any picked window, in front or behind, with no window, browser or focus check', async () => {
   const { h, hub, requests } = fixture();
-  h.windows = [foreground, privateWindow, browserWin];
+  h.windows = [foreground, privateWindow, { pid: 12, window_id: 55, app_id: 'com.google.Chrome', app_name: 'Google Chrome', bounds: target }];
+  h.rules = parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['secret'] });
+  h.browserTab = { ok: true, result: { url_host: null, incognito: true } };
+  h.focusClear = false;
+  h.front = { front: { windowId: 55, pid: 12, bundleId: 'com.google.Chrome' }, secureInput: true } as AttentionSample;
   try {
-    // Allowed non-browser window succeeds.
-    await hub.startMotion('ok-win', 'window:42:0');
-    assert.equal((await hub.motionFrame('ok-win')).data, 'motion');
-
-    // Blacklisted window is blocked before reading.
-    const beforeBlocked = requests.length;
-    await hub.startMotion('bad-win', 'window:43:0');
-    await assert.rejects(hub.motionFrame('bad-win'), { message: 'paused' });
-    assert.equal(requests.length, beforeBlocked);
-
-    // Unfocused browser window has unknown incognito state and is blocked.
-    await hub.startMotion('bg-browser', 'window:55:0');
-    await assert.rejects(hub.motionFrame('bg-browser'), { message: 'paused' });
-    assert.equal(requests.length, beforeBlocked);
-
-    // Focused incognito browser window is blocked when incognito rule is enabled.
-    h.rules = parseBlacklist({ mode: 'deny', incognito: true });
-    h.front = { front: { windowId: 55, pid: 12, bundleId: 'com.google.Chrome' } } as AttentionSample;
-    h.browserTab = { ok: true, result: { url_host: null, incognito: true } };
-    await assert.rejects(hub.motionFrame('bg-browser'), { message: 'paused' });
-
-    // Focused non-incognito browser window is allowed, unless tab changes mid-capture.
-    h.browserTab = { ok: true, result: { url_host: 'example.com', incognito: false } };
-    assert.equal((await hub.motionFrame('bg-browser')).data, 'motion');
-    h.onDraw = () => { h.browserTab = { ok: true, result: { url_host: 'bank.example', incognito: true } }; };
-    await assert.rejects(hub.motionFrame('bg-browser'), { message: 'paused' });
+    for (const id of ['window:43:0', 'window:55:0']) {
+      await hub.startMotion('follow', id);
+      assert.equal((await hub.motionFrame('follow')).data, 'motion');
+      assert.deepEqual([requests.at(-1)!.tiles[0].id, requests.at(-1)!.masks], [id, []]);
+    }
+    assert.deepEqual(h.ops, []);
+    h.front = { ...h.front, locked: true };
+    await assert.rejects(hub.motionFrame('follow'), { message: 'stream_ended' });
   } finally { hub.stopMotion(); }
 });
 
-test('filterMotionSources omits blacklisted, own, incognito, and unfocused-browser windows and clears screen thumbnails when private windows exist', async () => {
-  const browserWin = { pid: 12, window_id: 55, app_id: 'com.google.Chrome', app_name: 'Google Chrome', bounds: target };
+test('the motion sources offered leave out only her own windows, and none is offered while paused', async () => {
   const ownWin = { pid: process.pid, window_id: 77, app_id: 'local.agenticcomplex.companion', app_name: 'Agentic Complex', bounds: target };
   const { h, hub } = fixture();
-  h.windows = [foreground, privateWindow, browserWin, ownWin];
+  h.windows = [foreground, privateWindow, ownWin];
   const raw = [
     { id: 'screen:1:0', name: 'Display 1', kind: 'screen' as const, thumbnailDataUrl: 'data:image/png;base64,SCREEN' },
     { id: 'window:42:0', name: 'Editor', kind: 'window' as const, thumbnailDataUrl: 'data:image/png;base64,ED' },
     { id: 'window:43:0', name: 'Secret', kind: 'window' as const, thumbnailDataUrl: 'data:image/png;base64,SEC' },
-    { id: 'window:55:0', name: 'Chrome', kind: 'window' as const, thumbnailDataUrl: 'data:image/png;base64,CHR' },
     { id: 'window:77:0', name: 'Own', kind: 'window' as const, thumbnailDataUrl: 'data:image/png;base64,OWN' },
   ];
-  const filtered = await hub.filterMotionSources(raw);
-  assert.deepEqual(filtered.map(s => [s.id, s.thumbnailDataUrl]), [
-    ['screen:1:0', ''],
-    ['window:42:0', 'data:image/png;base64,ED'],
-  ]);
-
-  // With no blocked windows in deny mode, screen thumbnail is preserved.
-  h.windows = [foreground];
-  const clear = await hub.filterMotionSources(raw.slice(0, 2));
-  assert.deepEqual(clear.map(s => [s.id, s.thumbnailDataUrl]), [
-    ['screen:1:0', 'data:image/png;base64,SCREEN'],
-    ['window:42:0', 'data:image/png;base64,ED'],
-  ]);
-
-  // When paused, no sources or thumbnails are returned.
+  assert.deepEqual(await hub.filterMotionSources(raw), raw.slice(0, 3));
   h.paused = true;
   assert.deepEqual(await hub.filterMotionSources(raw), []);
 });
