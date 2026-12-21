@@ -9,13 +9,14 @@ import { dirname } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { MAX_SOCKET_PATH, runEndpoint } from '../../common/agentd.ts';
 import {
-  type ActionPlayed, type Actions, type AvatarHello, avatarHello, type BodyAction, type BodyState, type Box, boxContains, type C3Message,
+  type Actions, type AvatarHello, type BodyAction, type BodyState, type Box, boxContains, type C3Message,
   type Capsule, capsuleHit, capsulesBox, COMPANION_CAPABILITIES, companionHello, CURSOR,
-  CursorKinematics, decodeLine, detailOf, encodeLine, type Failure, failureOf, helloFallback, type MotionOverridesReceipt,
+  CursorKinematics, decodeLine, type Body, detailOf, encodeLine, type Failure, failureOf, helloFallback, type MotionOverridesReceipt,
   type PointerState, readCapsules, type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
-  fpsTier, type Heartbeat, LineFramer, MAX_LINE, type Stats, Watchdog,
+  fpsTier, LineFramer, MAX_LINE, type Stats, Watchdog,
 } from '../../common/c3.ts';
-import { type Adjusted, type AppearanceOption, type LayerOption, type ModReceipt, type ModValues, type SwitchReply } from '../../common/looks.ts';
+import { type A2c, type A2cMessage, a2cProblem, isA2c } from '../../common/c3.generated.ts';
+import { type AppearanceOption, type LayerOption, type ModReceipt, type ModValues, type SwitchReply } from '../../common/looks.ts';
 import { type ErrorInput, LineLimiter } from '../../common/error-record.ts';
 import { readPlacement } from '../../common/placement.ts';
 import type { CharacterEvent } from '../../common/switch.ts';
@@ -277,8 +278,6 @@ class Connection {
 }
 
 const now = () => performance.now() / 1000;
-/** The first of `keys` that `m` lacks; null when it has them all. */
-const lacking = (m: C3Message, ...keys: string[]): string | null => keys.find((k) => m[k] === undefined) ?? null;
 const sameTable = (a: Record<string, boolean>, b: Record<string, boolean>) =>
   Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v);
 /** `c`'s capsules' bounding box in global points; null without capsules, or for window ones without a `window_frame`. */
@@ -558,7 +557,11 @@ export class HostLink {
       }
       const m = decodeLine(line);
       if (m === null) continue;
-      // Fields are read without shape checks; one the handler cannot use drops that message, not the link.
+      if (!isA2c(m)) {
+        this.accepted(m, a2cProblem(m));
+        continue;
+      }
+      // A message the handler cannot use is dropped, not the link.
       try {
         this.handle(m, c);
       } catch (e) {
@@ -571,31 +574,28 @@ export class HostLink {
     for (const l of [...this.listeners]) l(e);
   }
 
-  private handle(m: C3Message, c: Connection): void {
+  private handle(m: A2cMessage, c: Connection): void {
     if (c.hello === null) {
-      const hello = avatarHello(m);
-      if (hello !== null) this.handshake(hello, c);
+      // The first message must be the hello.
+      if (m.type === 'hello') this.handshake(m, c);
       return;
     }
     switch (m.type) {
       case 'heartbeat': {
-        if (typeof m.click_through !== 'boolean') return;
-        const verdict = c.watchdog?.heartbeat(m as Heartbeat, now());
+        const verdict = c.watchdog?.heartbeat(m, now());
         if (verdict && 'log' in verdict && c.staleLogged) {
           c.staleLogged = false;
           this.options.log('heartbeat resumed');
         }
         break;
       }
-      case 'stats': c.stats = m as Stats; break;
+      case 'stats': c.stats = m; break;
       case 'pipeline': this.pipeline = m; break;
       case 'window_frame': {
-        const f = m.frame as Record<string, unknown> | null;
-        const [x, y, w, h] = [f?.x, f?.y, f?.w, f?.h];
-        if (typeof x !== 'number' || typeof y !== 'number' || typeof w !== 'number' || typeof h !== 'number') return;
+        const { x, y, w, h } = m.frame;
         c.frame = { x, y, w, h };
         const id = m.window_number;
-        c.windowNumber = typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
+        c.windowNumber = Number.isSafeInteger(id) && id > 0 ? id : null;
         break;
       }
       case 'hit_capsules':
@@ -610,7 +610,7 @@ export class HostLink {
         }
         if (m.phase === 'end') {
           c.dragging = false;
-          if (typeof m.x === 'number' && typeof m.y === 'number') {
+          if (m.x !== undefined && m.y !== undefined) {
             this.options.onDragRelease?.({ x: m.x, y: m.y }, [...new Set([c.hello.pid, this.options.pid])]);
           }
         }
@@ -619,8 +619,8 @@ export class HostLink {
       case 'behavior_receipt': if (!this.handleReceipt(m, c)) return; break;
       case 'motion_state': if (!this.handleReport(m, c, (b) => this.options.onMotionState?.(b))) return; break;
       // agentd checks their fields.
-      case 'body_state': if (!this.handleReport(m, c, (b) => this.options.onBodyState?.(b as unknown as BodyState), 'bodyStateTimes')) return; break;
-      case 'body_action': if (!this.handleReport(m, c, (b) => this.options.onBodyAction?.(b as unknown as BodyAction))) return; break;
+      case 'body_state': if (!this.handleReport(m, c, (b) => this.options.onBodyState?.(b), 'bodyStateTimes')) return; break;
+      case 'body_action': if (!this.handleReport(m, c, (b) => this.options.onBodyAction?.(b))) return; break;
       case 'unit_state':
         if (!(c.capabilities.includes('dispatch_unit') ? this.handleReport(m, c, (b) => this.options.onUnitState?.(b))
           : this.accepted(m, 'capability'))) return;
@@ -638,8 +638,8 @@ export class HostLink {
       case 'layers_changed': case 'layers_change_failed': if (!this.handleLayersReply(m)) return; break;
       case 'mod_settings': this.handleModSettings(m, c); return;
       case 'action_switches': this.handleSwitchReply(m); break;
-      case 'actions': this.handleActions(m as Actions); break;
-      case 'action_played': if (!this.handlePlayed(m as ActionPlayed, c)) return; break;
+      case 'actions': this.handleActions(m); break;
+      case 'action_played': if (!this.handlePlayed(m, c)) return; break;
       case 'action_progress': if (!this.handleProgress(m, c)) return; break;
       case 'click': if (!this.handleClick(m, c)) return; break;
       case 'presentation_state': if (!this.handlePresentationState(m, c)) return; break;
@@ -671,22 +671,21 @@ export class HostLink {
   }
 
   /** A single click or the right button needs her window's frame. */
-  private handleClick(m: C3Message, c: Connection): boolean {
+  private handleClick(m: A2c['click'], c: Connection): boolean {
     if (!this.options.onClick) return true;
-    if (!this.accepted(m, lacking(m, 'button', 'count', 'x', 'y'))) return false;
     if (m.region !== undefined && !this.both(c, 'touch')) return this.accepted(m, 'region_capability');
     if (m.button === 'left' && m.count === 2) {
       this.options.onClick({ kind: 'double' });
       return true;
     }
     if (!c.frame) return this.accepted(m, 'window_frame');
-    const at = { x: c.frame.x + (m.x as number), y: c.frame.y + (m.y as number) };
-    this.options.onClick(m.button === 'right' ? { kind: 'right', at } : { kind: 'left', at, region: (m.region as string | undefined) ?? null });
+    const at = { x: c.frame.x + m.x, y: c.frame.y + m.y };
+    this.options.onClick(m.button === 'right' ? { kind: 'right', at } : { kind: 'left', at, region: m.region ?? null });
     return true;
   }
 
   /** `presentation_state`: a state of the character she shows. */
-  private handlePresentationState(m: C3Message, c: Connection): boolean {
+  private handlePresentationState(m: A2c['presentation_state'], c: Connection): boolean {
     if (!this.options.onPresentationState) return true;
     const why = !this.both(c, 'presentation') ? 'capability' : m.character !== this.character ? 'character' : null;
     if (!this.accepted(m, why)) return false;
@@ -695,20 +694,16 @@ export class HostLink {
     return true;
   }
 
-  private handleSpeechCancelled(m: C3Message): boolean {
-    if (!this.options.onSpeechCancelled) return true;
-    const reason = Object.hasOwn(SPEECH_CANCEL_REASONS, m.reason as string) ? SPEECH_CANCEL_REASONS[m.reason as string] : undefined;
-    if (!this.accepted(m, lacking(m, 'speech_id') ?? (reason === undefined ? 'reason' : null))) return false;
-    this.options.onSpeechCancelled(m.speech_id as string, reason!);
+  private handleSpeechCancelled(m: A2c['speech_cancelled']): boolean {
+    this.options.onSpeechCancelled?.(m.speech_id, SPEECH_CANCEL_REASONS[m.reason]);
     return true;
   }
 
   /** Forwarded without `v` and `type`; the speeches it opens are kept for a drop. */
-  private handlePlayback(m: C3Message, c: Connection): boolean {
+  private handlePlayback(m: A2c['playback'], c: Connection): boolean {
     if (!this.options.onPlayback) return true;
-    if (!this.accepted(m, lacking(m, 'speech_id', 'clause_id', 'state', 'sample', 'rate'))) return false;
-    const id = m.speech_id as string, last = { clause_id: m.clause_id, sample: m.sample as number, rate: m.rate as number };
-    if (['ended', 'interrupted', 'failed'].includes(m.state as string)) c.openSpeech.delete(id);
+    const id = m.speech_id, last = { clause_id: m.clause_id, sample: m.sample, rate: m.rate };
+    if (m.state === 'ended' || m.state === 'interrupted' || m.state === 'failed') c.openSpeech.delete(id);
     else if (m.state === 'started' || c.openSpeech.has(id)) c.openSpeech.set(id, last);
     const { v: _v, type: _type, ...body } = m;
     this.options.onPlayback(body);
@@ -716,11 +711,10 @@ export class HostLink {
   }
 
   /** Ends the open `set_motion_overrides` of the same `req` once its `ack` came. */
-  private handleMotionOverrides(m: C3Message, c: Connection): boolean {
-    const why = c.capabilities.includes('motion_overrides') ? lacking(m, 'req', 'character', 'applied', 'adjusted') : 'capability';
-    if (!this.accepted(m, why)) return false;
-    const receipt = { req: m.req, character: m.character, applied: m.applied, adjusted: m.adjusted, truncated: m.truncated === true } as
-      MotionOverridesReceipt;
+  private handleMotionOverrides(m: A2c['motion_overrides'], c: Connection): boolean {
+    if (!this.accepted(m, c.capabilities.includes('motion_overrides') ? null : 'capability')) return false;
+    const receipt: MotionOverridesReceipt = { req: m.req, character: m.character, applied: m.applied, adjusted: m.adjusted,
+      truncated: m.truncated === true };
     const open = this.overrideRequests.get(receipt.req);
     if (!open?.acked) {
       this.options.log(`motion_overrides req=${receipt.req} ignored: no acked request for it`);
@@ -735,105 +729,100 @@ export class HostLink {
   }
 
   /** For the surface source when this link has one and she lists `surfaces` (`layering` for `attach`). */
-  private handleSurfaceTrack(m: C3Message, c: Connection): boolean {
+  private handleSurfaceTrack(m: A2c['track_surface' | 'untrack_surface' | 'attach'], c: Connection): boolean {
     if (!this.options.onSurfaceTrack) return true;
     const listed = this.both(c, 'surfaces') && (m.type !== 'attach' || this.both(c, 'layering'));
-    const why = !listed ? 'capability' : lacking(m, 'track_id', ...(m.type === 'track_surface' ? ['window_id'] : []));
-    if (!this.accepted(m, why)) return false;
-    const trackId = m.track_id as string;
-    this.options.log(`${m.type} track_id=${String(trackId)}`);
+    if (!this.accepted(m, listed ? null : 'capability')) return false;
+    this.options.log(`${m.type} track_id=${String(m.track_id)}`);
     // The rects above the attached window change with it.
     if (m.type === 'attach') this.cursorMovedPending = true;
-    this.options.onSurfaceTrack!(m.type === 'attach' ? { kind: 'attach', trackId }
-      : m.type === 'untrack_surface' ? { kind: 'untrack', trackId }
-        : { kind: 'track', trackId, windowId: m.window_id as number, generation: (m.generation as number | undefined) ?? null });
+    this.options.onSurfaceTrack!(m.type === 'attach' ? { kind: 'attach', trackId: m.track_id }
+      : m.type === 'untrack_surface' ? { kind: 'untrack', trackId: m.track_id }
+        : { kind: 'track', trackId: m.track_id, windowId: m.window_id, generation: m.generation ?? null });
     return true;
   }
 
   /** Both sides list `drop`. */
-  private handleDrop(m: C3Message, c: Connection): boolean {
+  private handleDrop(m: A2c['drop'], c: Connection): boolean {
     if (!this.options.onDrop) return true;
-    if (!this.accepted(m, this.both(c, 'drop') ? lacking(m, 'items', 'x', 'y') : 'capability')) return false;
-    this.options.onDrop!({ items: m.items as Record<string, string>[], x: m.x as number, y: m.y as number, truncated: m.truncated === true });
+    if (!this.accepted(m, this.both(c, 'drop') ? null : 'capability')) return false;
+    this.options.onDrop!({ items: m.items, x: m.x, y: m.y, truncated: m.truncated === true });
     return true;
   }
 
   /** Only this link lists `reactions`. */
-  private handleReaction(m: C3Message): boolean {
-    if (!this.accepted(m, this.companionCapabilities.includes('reactions') ? lacking(m, 'trigger') : 'capability')) return false;
-    this.options.onReaction!(m.trigger as ReactionTrigger);
+  private handleReaction(m: A2c['reaction']): boolean {
+    if (!this.accepted(m, this.companionCapabilities.includes('reactions') ? null : 'capability')) return false;
+    this.options.onReaction!(m.trigger);
     return true;
   }
 
-  private handleMotionStroke(m: C3Message): boolean {
-    if (!this.options.onMotionStroke) return true;
-    if (!this.accepted(m, lacking(m, 'token', 'clip'))) return false;
-    this.options.onMotionStroke(m.token as string, m.clip as string);
+  private handleMotionStroke(m: A2c['motion.stroke']): boolean {
+    this.options.onMotionStroke?.(m.token, m.clip);
     return true;
   }
 
-  private handlePoseState(m: C3Message, c: Connection): boolean {
+  private handlePoseState(m: A2c['pose_state'], c: Connection): boolean {
     if (!this.options.onPoseState) return true;
-    if (!this.accepted(m, this.both(c, 'poses') ? lacking(m, 'character', 'id', 'locked') : 'capability')) return false;
-    this.options.log(`pose_state character=${String(m.character)} id=${String(m.id)} locked=${String(m.locked)}`);
-    this.options.onPoseState!({ character: m.character as string, id: m.id as string | null, locked: m.locked as boolean });
+    if (!this.accepted(m, this.both(c, 'poses') ? null : 'capability')) return false;
+    this.options.log(`pose_state character=${m.character} id=${String(m.id)} locked=${String(m.locked)}`);
+    this.options.onPoseState!({ character: m.character, id: m.id, locked: m.locked });
     return true;
   }
 
   /** Ends the open `capture` of the same `req` once its `ack` came. */
-  private handleCaptured(m: C3Message, c: Connection): boolean {
-    if (!this.accepted(m, c.capabilities.includes('capture') ? lacking(m, 'req', 'file', 'width', 'height') : 'capability')) return false;
-    const req = m.req as number, file = m.file as string, open = this.captures.get(req);
+  private handleCaptured(m: A2c['captured'], c: Connection): boolean {
+    if (!this.accepted(m, c.capabilities.includes('capture') ? null : 'capability')) return false;
+    const { req, file } = m, open = this.captures.get(req);
     if (!open?.acked) {
       this.options.log(`captured req=${req} file=${file} ignored: no acked capture for it`);
       return false;
     }
     this.captures.delete(req);
-    this.options.log(`captured req=${req} file=${file} width=${String(m.width)} height=${String(m.height)}`);
-    open.resolve({ file, width: m.width as number, height: m.height as number });
+    this.options.log(`captured req=${req} file=${file} width=${m.width} height=${m.height}`);
+    open.resolve({ file, width: m.width, height: m.height });
     return true;
   }
 
   /** Ends the open `capture_looks` of the same `req` once its `ack` came. */
-  private handleCapturedLooks(m: C3Message, c: Connection): boolean {
-    if (!this.accepted(m, this.both(c, 'capture_looks') ? lacking(m, 'req', 'character', 'written') : 'capability')) return false;
-    const req = m.req as number, open = this.lookCaptures.get(req);
-    if (!open?.acked || !Array.isArray(m.written)) {
+  private handleCapturedLooks(m: A2c['captured_looks'], c: Connection): boolean {
+    if (!this.accepted(m, this.both(c, 'capture_looks') ? null : 'capability')) return false;
+    const req = m.req, open = this.lookCaptures.get(req);
+    if (!open?.acked) {
       this.options.log(`captured_looks req=${req} ignored: no acked capture_looks for it`);
       return false;
     }
     this.lookCaptures.delete(req);
-    const written = m.written.filter((w): w is string => typeof w === 'string');
-    this.options.log(`captured_looks req=${req} character=${String(m.character)} written=${written.length}`);
-    open.resolve(written);
+    this.options.log(`captured_looks req=${req} character=${m.character} written=${m.written.length}`);
+    open.resolve(m.written);
     return true;
   }
 
   /** `changed` comes per pointer event, so only `began` and `ended` are logged. */
-  private handleCameraGesture(m: C3Message, c: Connection): boolean {
+  private handleCameraGesture(m: A2c['camera_gesture'], c: Connection): boolean {
     if (!this.options.onCameraGesture) return true;
-    if (!this.accepted(m, this.both(c, 'camera_gesture') ? lacking(m, 'phase', 'dx', 'dy', 'zoom') : 'capability')) return false;
-    if (m.phase !== 'changed') this.options.log(`camera_gesture phase=${String(m.phase)}`);
-    this.options.onCameraGesture!({ phase: m.phase as CameraGesture['phase'], dx: m.dx as number, dy: m.dy as number, zoom: m.zoom as number });
+    if (!this.accepted(m, this.both(c, 'camera_gesture') ? null : 'capability')) return false;
+    if (m.phase !== 'changed') this.options.log(`camera_gesture phase=${m.phase}`);
+    this.options.onCameraGesture!({ phase: m.phase, dx: m.dx, dy: m.dy, zoom: m.zoom });
     return true;
   }
 
   /** A move or up only after its down; the held press keeps the hit. */
-  private handleRightDrag(m: C3Message, c: Connection): boolean {
+  private handleRightDrag(m: A2c['right_drag'], c: Connection): boolean {
     if (!this.options.onRightDrag) return true;
-    if (!this.accepted(m, this.both(c, 'right_drag') ? lacking(m, 'phase', 'x', 'y') : 'capability')) return false;
+    if (!this.accepted(m, this.both(c, 'right_drag') ? null : 'capability')) return false;
     if (m.phase !== 'down' && !c.rightHeld) return this.accepted(m, 'no_down');
-    if (m.phase !== 'move') this.options.log(`right_drag phase=${String(m.phase)}`);
+    if (m.phase !== 'move') this.options.log(`right_drag phase=${m.phase}`);
     c.rightHeld = m.phase !== 'up';
     this.cursorMovedPending = true;
-    this.options.onRightDrag({ phase: m.phase as RightDragEvent['phase'], at: { x: m.x as number, y: m.y as number } });
+    this.options.onRightDrag({ phase: m.phase, at: { x: m.x, y: m.y } });
     return true;
   }
 
-  private handleMoving(m: C3Message, c: Connection): boolean {
+  private handleMoving(m: A2c['moving'], c: Connection): boolean {
     if (!this.options.onMoving) return true;
-    if (!this.accepted(m, this.both(c, 'moving') ? lacking(m, 'moving') : 'capability')) return false;
-    c.moving = m.moving as boolean;
+    if (!this.accepted(m, this.both(c, 'moving') ? null : 'capability')) return false;
+    c.moving = m.moving;
     this.options.log(`moving ${c.moving}`);
     this.options.onMoving(c.moving);
     return true;
@@ -850,7 +839,7 @@ export class HostLink {
     c.watchdog = new Watchdog(now(), this.rendererStartedAt);
     this.lastTickAt = null;
     const fallback = this.options.defaultCharacter?.() ?? null;
-    this.character = typeof hello.character === 'string' && hello.character !== '' ? hello.character : (fallback || null);
+    this.character = hello.character || fallback || null;
     const character = this.character;
     const capabilities = this.companionCapabilities;
     if (capabilities.includes('trace')) {
@@ -887,31 +876,26 @@ export class HostLink {
   }
 
   /** At most LINK_LIMITS.traceRate lines a second of 1–traceEvents events, which go to onTrace. */
-  private handleTrace(m: C3Message, c: Connection): boolean {
+  private handleTrace(m: A2c['trace'], c: Connection): boolean {
     const t = now();
     if (c.traceTimes.length >= LINK_LIMITS.traceRate && t - c.traceTimes[0]! < 1) {
       this.options.log('rejected type=trace why=rate');
       return false;
     }
     c.traceTimes = [...c.traceTimes, t].slice(-LINK_LIMITS.traceRate);
-    if (!Array.isArray(m.events) || m.events.length < 1 || m.events.length > LINK_LIMITS.traceEvents) {
+    if (m.events.length < 1 || m.events.length > LINK_LIMITS.traceEvents) {
       this.options.log('rejected type=trace why=events');
       return false;
     }
-    this.options.onTrace?.(m.events as Record<string, unknown>[]);
+    this.options.onTrace?.(m.events);
     return true;
   }
 
   /** A terminal receipt always goes on; others at most LINK_LIMITS.receiptRate a second. */
-  private handleReceipt(m: C3Message, c: Connection): boolean {
-    const why = lacking(m, 'behavior_id', 'phase', 'turn_generation');
-    if (why !== null) {
-      this.options.log(`rejected type=behavior_receipt why=${why}`);
-      return false;
-    }
-    const id = m.behavior_id as string, terminal = TERMINAL_BEHAVIOR_PHASES.includes(m.phase as string);
+  private handleReceipt(m: A2c['behavior_receipt'], c: Connection): boolean {
+    const id = m.behavior_id, terminal = TERMINAL_BEHAVIOR_PHASES.includes(m.phase);
     if (terminal) c.openBehaviors.delete(id);
-    else c.openBehaviors.set(id, m.turn_generation as number);
+    else c.openBehaviors.set(id, m.turn_generation);
     const t = now();
     if (!terminal && c.receiptTimes.length >= LINK_LIMITS.receiptRate && t - c.receiptTimes[0]! < 1) {
       this.options.log('rejected type=behavior_receipt why=rate');
@@ -925,7 +909,7 @@ export class HostLink {
 
   /** `motion_state` and `body_action` share the receipt rate limit; `body_state`, sent only on a change and never again,
    *  has its own so a burst of the others cannot drop it. Excess reports are dropped. */
-  private handleReport(m: C3Message, c: Connection, deliver: (body: Record<string, unknown>) => void,
+  private handleReport<M extends A2cMessage>(m: M, c: Connection, deliver: (body: Body<M>) => void,
     budget: 'receiptTimes' | 'bodyStateTimes' = 'receiptTimes'): boolean {
     if (!this.accepted(m, this.both(c, 'behavior_receipt') ? null : 'capability')) return false;
     const t = now(), times = c[budget];
@@ -937,7 +921,7 @@ export class HostLink {
   }
 
   /** Forwarded when this link listed `motion_requests`; no reply line. */
-  private handleMotionRequest(m: C3Message, c: Connection): boolean {
+  private handleMotionRequest(m: A2c['motion_request'], c: Connection): boolean {
     const listed = this.options.onMotionRequest && c.capabilities.includes('motion_requests');
     if (!listed) {
       this.options.log('rejected type=motion_request why=capability');
@@ -949,20 +933,20 @@ export class HostLink {
   }
 
   /** reportAppearances: her appearance and layer lists, as a hello or `character_changed` reports them. */
-  private reportLooks(m: C3Message, character: string, atHello: boolean): void {
-    const current = (m.appearance as string | undefined) ?? null, options = (m.appearances as AppearanceOption[] | undefined) ?? [];
+  private reportLooks(m: A2c['hello' | 'character_changed'], character: string, atHello: boolean): void {
+    const current = m.appearance ?? null, options: AppearanceOption[] = m.appearances ?? [];
     this.appearance = current;
     this.appearanceOptions = options;
     this.emit({ kind: 'appearance', event: { kind: 'list', character, current, options, atHello } });
-    const layers = (m.layers as LayerOption[] | undefined) ?? [], hidden = (m.hidden_layers as string[] | undefined) ?? [];
+    const layers: LayerOption[] = m.layers ?? [], hidden = m.hidden_layers ?? [];
     this.layerOptions = layers;
     this.hiddenList = hidden;
     this.emit({ kind: 'layers', event: { kind: 'list', character, layers, hidden, atHello } });
   }
 
   /** The reply to the open `set_character`, or a `character_changed` after its timeout; false when it is dropped. */
-  private handleCharacterReply(m: C3Message): boolean {
-    const id = typeof m.id === 'string' ? m.id : '', reason = typeof m.reason === 'string' ? m.reason : '';
+  private handleCharacterReply(m: A2c['character_changed' | 'character_change_failed']): boolean {
+    const id = m.id, reason = m.type === 'character_change_failed' ? m.reason : '';
     const request = this.characterRequest;
     if (request === null || request.id !== id) {
       if (id !== '' && id === this.timedOutCharacter) {
@@ -982,7 +966,7 @@ export class HostLink {
     clearTimeout(request.timer);
     this.characterRequest = null;
     this.timedOutCharacter = null;
-    this.options.log(`${m.type} id=${id} ms=${String(m.ms ?? '')} reason=${reason}`);
+    this.options.log(`${m.type} id=${id} ms=${m.type === 'character_changed' ? m.ms : ''} reason=${reason}`);
     if (m.type === 'character_changed') {
       this.character = id;
       this.emit({ kind: 'character', event: { kind: 'changed', id } });
@@ -996,8 +980,8 @@ export class HostLink {
   }
 
   /** The reply to the open `set_appearance`; false when it is dropped. */
-  private handleAppearanceReply(m: C3Message): boolean {
-    const id = typeof m.id === 'string' ? m.id : '', reason = typeof m.reason === 'string' ? m.reason : '';
+  private handleAppearanceReply(m: A2c['appearance_changed' | 'appearance_change_failed']): boolean {
+    const id = m.id, reason = m.type === 'appearance_change_failed' ? m.reason : '';
     const request = this.appearanceRequest;
     if (request === null || request.id !== id) {
       this.options.log(`${m.type} id=${id} reason=${reason} ignored: no open request for it`);
@@ -1016,23 +1000,20 @@ export class HostLink {
   }
 
   /** A reply is reported whether or not a `set_layers` is open, and ends the open one. */
-  private handleLayersReply(m: C3Message): boolean {
-    const failed = m.type === 'layers_change_failed', hidden = m.hidden as string[];
-    if (!this.accepted(m, lacking(m, 'hidden', ...(failed ? ['reason'] : [])))) return false;
+  private handleLayersReply(m: A2c['layers_changed' | 'layers_change_failed']): boolean {
+    const hidden = m.hidden;
     if (this.layersRequest) clearTimeout(this.layersRequest.timer);
     this.layersRequest = null;
-    this.options.log(`${m.type} hidden=${hidden.join(',')}${failed ? ` reason=${String(m.reason)}` : ''}`);
-    if (!failed) this.hiddenList = hidden;
-    this.emit({ kind: 'layers', event: failed ? { kind: 'failed', hidden, reason: m.reason as string } : { kind: 'changed', hidden } });
+    this.options.log(`${m.type} hidden=${hidden.join(',')}${m.type === 'layers_change_failed' ? ` reason=${m.reason}` : ''}`);
+    if (m.type === 'layers_changed') this.hiddenList = hidden;
+    this.emit({ kind: 'layers', event: m.type === 'layers_change_failed' ? { kind: 'failed', hidden, reason: m.reason } : { kind: 'changed', hidden } });
     return true;
   }
 
   /** Ends the open `set_mod_settings` of the same `req` once its `ack` came; `req` null is her own report. */
-  private handleModSettings(m: C3Message, c: Connection): void {
+  private handleModSettings(m: A2c['mod_settings'], c: Connection): void {
     if (!c.capabilities.includes('mod_settings')) return this.options.log('rejected type=mod_settings why=capability');
-    const why = lacking(m, 'req', 'character', 'appearance', 'values');
-    if (why !== null) return this.options.log(`rejected type=mod_settings why=${why}`);
-    const receipt = { req: m.req, character: m.character, appearance: m.appearance, values: m.values, adjusted: m.adjusted ?? [] } as ModReceipt;
+    const receipt: ModReceipt = { req: m.req, character: m.character, appearance: m.appearance, values: m.values, adjusted: m.adjusted ?? [] };
     const summary = `character=${receipt.character} appearance=${receipt.appearance} values=${Object.keys(receipt.values).length} `
       + `adjusted=${receipt.adjusted.length}`;
     if (receipt.req === null) return this.options.log(`mod_settings req=null ${summary}`);
@@ -1044,11 +1025,9 @@ export class HostLink {
   }
 
   /** One `action_switches` per `set_action_switches`, in order. */
-  private handleSwitchReply(m: C3Message): void {
-    const why = lacking(m, 'character', 'switches', 'adjusted');
-    if (why !== null) return this.options.log(`rejected type=action_switches why=${why}`);
-    const reply: SwitchReply = { character: m.character as string, switches: m.switches as Record<string, boolean>,
-      adjusted: m.adjusted as Adjusted[], ...(m.error !== undefined && { error: m.error as string }) };
+  private handleSwitchReply(m: A2c['action_switches']): void {
+    const reply: SwitchReply = { character: m.character, switches: m.switches, adjusted: m.adjusted,
+      ...(m.error !== undefined && { error: m.error }) };
     if (this.switchQueue.length === 0) return this.options.log('action_switches without a request');
     const waiter = this.switchQueue.shift()!;
     const latest = this.latestActions.get(reply.character);
@@ -1195,11 +1174,11 @@ export class HostLink {
     return this.write(c, { ...m, req });
   }
 
-  private handleAck(m: C3Message): void {
-    const req = m.req as number, error = String(m.error ?? '');
+  private handleAck(m: A2c['ack']): void {
+    const req = m.req, error = m.error ?? '';
     const overrides = this.overrideRequests.get(req);
     if (overrides && !overrides.acked) {
-      if (m.ok !== false) {
+      if (m.ok) {
         overrides.acked = true;
         return this.options.log(`ack req=${req} set_motion_overrides ok`);
       }
@@ -1209,7 +1188,7 @@ export class HostLink {
     }
     const capture = this.captures.get(req);
     if (capture && !capture.acked) {
-      if (m.ok !== false) {
+      if (m.ok) {
         capture.acked = true;
         return this.options.log(`ack req=${req} capture ok`);
       }
@@ -1219,7 +1198,7 @@ export class HostLink {
     }
     const looks = this.lookCaptures.get(req);
     if (looks && !looks.acked) {
-      if (m.ok !== false) {
+      if (m.ok) {
         looks.acked = true;
         return this.options.log(`ack req=${req} capture_looks ok`);
       }
@@ -1227,23 +1206,22 @@ export class HostLink {
       this.options.log(`ack failed type=capture_looks req=${req} error=${error}`);
       return looks.reject(new ActionFailure(error === 'busy' || error === 'unsupported' ? error : 'failed', error));
     }
-    const mod = typeof m.req === 'number' ? this.modRequests.get(m.req) : undefined;
+    const mod = this.modRequests.get(req);
     if (mod && !mod.acked) {
-      if (m.ok !== false) {
+      if (m.ok) {
         mod.acked = true;
-        return this.options.log(`ack req=${m.req} set_mod_settings ok`);
+        return this.options.log(`ack req=${req} set_mod_settings ok`);
       }
-      this.modRequests.delete(m.req as number);
-      const error = String(m.error ?? '');
-      this.options.log(`ack failed type=set_mod_settings req=${m.req} error=${error}`);
+      this.modRequests.delete(req);
+      this.options.log(`ack failed type=set_mod_settings req=${req} error=${error}`);
       return mod.reject(new ModRefusal(error));
     }
-    const pending = typeof m.req === 'number' ? this.acks.get(m.req) : undefined;
+    const pending = this.acks.get(req);
     if (!pending) return;
     clearTimeout(pending.timer);
-    this.acks.delete(m.req as number);
-    if (m.ok !== true) this.options.log(`ack type=${pending.type} req=${m.req} error=${String(m.error)}`);
-    pending.done?.(m.ok === false ? { ok: false, reason: error } : { ok: true }, m);
+    this.acks.delete(req);
+    if (!m.ok) this.options.log(`ack type=${pending.type} req=${req} error=${String(m.error)}`);
+    pending.done?.(m.ok ? { ok: true } : { ok: false, reason: error }, m);
   }
 
   /** The tier, `paused` while hidden or paused. */
@@ -1426,7 +1404,6 @@ export class HostLink {
   }
 
   private handleActions(m: Actions): void {
-    if (typeof m.character !== 'string' || !Array.isArray(m.actions)) return;
     if (m.error !== undefined) {
       for (const w of this.listWaiters) {
         if (w.character !== m.character) continue;
@@ -1452,7 +1429,7 @@ export class HostLink {
     }
   }
 
-  private handlePlayed(m: ActionPlayed, c: Connection): boolean {
+  private handlePlayed(m: A2c['action_played'], c: Connection): boolean {
     // `chain` only from a renderer that lists `play_chain`.
     if (m.chain !== undefined && !c.capabilities.includes('play_chain')) return this.accepted(m, 'capability');
     if (m.play_id === this.playing && m.phase !== 'started') {
@@ -1469,11 +1446,10 @@ export class HostLink {
   }
 
   /** Of the play playAction sent last, when both sides list `action_transport`. */
-  private handleProgress(m: C3Message, c: Connection): boolean {
-    if (!this.accepted(m, this.both(c, 'action_transport') ? lacking(m, 'play_id', 't_s', 'duration_s', 'paused') : 'capability')) return false;
+  private handleProgress(m: A2c['action_progress'], c: Connection): boolean {
+    if (!this.accepted(m, this.both(c, 'action_transport') ? null : 'capability')) return false;
     if (this.playing !== null && m.play_id === this.playing) {
-      this.setProgress({ playId: this.playing, id: this._playingAction!, t: m.t_s as number, duration: m.duration_s as number,
-        paused: m.paused as boolean });
+      this.setProgress({ playId: this.playing, id: this._playingAction!, t: m.t_s, duration: m.duration_s, paused: m.paused });
     }
     return true;
   }

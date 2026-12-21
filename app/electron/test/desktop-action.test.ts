@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BridgeFailure } from '../src/common/bridge.ts';
+import type { ActionPlayed } from '../src/common/c3.ts';
 import { desktopAction, DesktopPlay, mainDesktopAction, RitualTap, type DesktopActionPorts } from '../src/common/desktop-action.ts';
 
 function setup(pauseFails = false, ritual: string | null = null) {
@@ -96,7 +97,7 @@ test('RitualTap: a double click takes back its first half', () => {
 
 test('DesktopPlay: a play from its `started` until a final receipt of it or the lost link, whoever sent it; 停止 stops that play', () => {
   const p = new DesktopPlay(), sent: unknown[] = [];
-  const played = (play_id: string, id: string, phase: string) => p.played({ v: 1, type: 'action_played', play_id, id, phase, reason: null });
+  const played = (play_id: string, id: string, phase: ActionPlayed['phase']) => p.played({ v: 1, type: 'action_played', play_id, id, phase, reason: null });
   assert.equal(p.id, null);
   assert.equal(played('a', 'mmd_lamb', 'started'), true);
   assert.equal(p.id, 'mmd_lamb');

@@ -52,7 +52,7 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
       const saved = JSON.parse(readFileSync(configPath, 'utf8'));
       assert.deepEqual([saved.render_camera_yaw, saved.render_camera_pitch, saved.render_camera_zoom], [4, 0, 1.5]);
 
-      a.send({ type: 'actions', character: 'aster', switches: {}, actions: [{ id: 'pose_sit', name: '坐', section: 'pose', duration: null,
+      a.send({ type: 'actions', character: 'aster', switches: {}, actions: [{ id: 'pose_sit', name: '坐', section: 'idle', duration: null,
         trigger: '', required_reason: null, missing: null, pose: 'sit' }] });
       assert.ok(await until(2, () => a.last('set_pose') !== undefined), `${a.types()}`);
       assert.deepEqual({ ...a.last('set_pose'), req: 0 }, { v: 1, type: 'set_pose', character: 'aster', id: 'pose_sit', lock: true, req: 0 });

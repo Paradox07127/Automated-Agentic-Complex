@@ -12,11 +12,12 @@ def _ts_literal(value):
 
 
 def ts_type(schema, indent, refs=None):
-    """The TS type of a schema; refs names the TS type a {"$ref": …} stands for."""
+    """The TS type of a schema; refs names the TS type a {"$ref": …} stands for; an anyOf beside a `type` only narrows
+    that type and is left out."""
     if "$ref" in schema:
         name = refs(schema["$ref"])
         return name + " | null" if "null" in schema.get("type", ()) else name
-    if "anyOf" in schema:
+    if "anyOf" in schema and "type" not in schema:
         return " | ".join(dict.fromkeys(ts_type(branch, indent, refs) for branch in schema["anyOf"]))
     if "const" in schema:
         return _ts_literal(schema["const"])
@@ -32,6 +33,8 @@ def ts_type(schema, indent, refs=None):
 
 def _ts_kind(kind, schema, indent, refs):
     if kind == "array":
+        if "prefixItems" in schema:
+            return "[" + ", ".join(ts_type(item, indent, refs) for item in schema["prefixItems"]) + "]"
         item = ts_type(schema["items"], indent, refs) if "items" in schema else "unknown"
         return item + "[]" if re.fullmatch(r"\w+", item) else f"Array<{item}>"
     if kind == "object":
@@ -45,6 +48,8 @@ def _ts_kind(kind, schema, indent, refs):
 def _ts_object(schema, indent, refs):
     fields = []
     for key, item in schema["properties"].items():
+        if item is False:
+            continue
         name = key if re.fullmatch(r"[A-Za-z_$][\w$]*", key) else ts_str(key)
         optional = "" if key in schema.get("required", ()) else "?"
         fields.append(f"{name}{optional}: {ts_type(item, indent + '  ', refs)}")

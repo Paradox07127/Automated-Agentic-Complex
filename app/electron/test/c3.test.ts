@@ -3,12 +3,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { decodeLine, encodeLine, type Heartbeat, LineFramer, LineTooLong, MAX_LINE, Watchdog } from '../src/common/c3.ts';
+import { a2cProblem } from '../src/common/c3.generated.ts';
 
 const EXAMPLES = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples');
 const files = readdirSync(EXAMPLES).filter((f) => f.endsWith('.ndjson')).sort();
 const bytes = (s: string) => new TextEncoder().encode(s);
 
-test('every C3 example line decodes, encodes back to the same message, and frames the same in 7-byte chunks', () => {
+test('every C3 example line decodes, encodes back to the same message, frames the same in 7-byte chunks, and the renderer\'s fit their definitions', () => {
   assert.ok(files.length >= 40, `${files.length} example files`);
   let count = 0;
   for (const file of files) {
@@ -17,6 +18,7 @@ test('every C3 example line decodes, encodes back to the same message, and frame
     for (const line of lines) {
       const m = decodeLine(line);
       assert.ok(m !== null, `${file}: ${line.slice(0, 80)}`);
+      if (file.startsWith('avatar-to-companion')) assert.equal(a2cProblem(m), null, `${file}: ${line.slice(0, 80)}`);
       const encoded = encodeLine(m);
       assert.ok(encoded.endsWith('\n') && !encoded.slice(0, -1).includes('\n'), file);
       assert.deepEqual(JSON.parse(encoded), JSON.parse(line), file);

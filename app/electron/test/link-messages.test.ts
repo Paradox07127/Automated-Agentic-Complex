@@ -122,7 +122,7 @@ test('inbound: presentation_state for the shown character only; the open speeche
   });
 });
 
-test('inbound: a message whose handling throws is dropped with a log line and the link keeps reading', async () => {
+test('inbound: a message that breaks its definition or whose handling throws is dropped with a log line and the link keeps reading', async () => {
   const playbacks: Record<string, unknown>[] = [];
   let thrown = false;
   const onPlayback = (p: Record<string, unknown>) => {
@@ -131,9 +131,11 @@ test('inbound: a message whose handling throws is dropped with a log line and th
   };
   await withLink({ onPlayback }, async (link, log) => {
     const a = await attach(link, { pid: 99, capabilities: ['playback'] });
+    a.send({ type: 'playback', speech_id: 's1', clause_id: 'c0', state: 'started', sample: 0 });
     a.send({ type: 'playback', speech_id: 'bad', clause_id: 'c0', state: 'started', sample: 0, rate: 48000 });
     a.send({ type: 'playback', speech_id: 's1', clause_id: 'c0', state: 'started', sample: 0, rate: 48000 });
     assert.ok(await until(1, () => playbacks.length === 1), log.join('\n'));
+    assert.ok(log.includes('rejected type=playback why=missing rate'), log.join('\n'));
     assert.ok(log.includes('rejected type=playback why=not a list'), log.join('\n'));
     assert.equal(link.hello?.pid, 99);
     a.close();
@@ -232,8 +234,8 @@ test('outbound gates: both sides list the capability', async () => {
   });
 });
 
-const FRAME = { type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 } };
-const CAPSULES = { type: 'hit_capsules', space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] };
+const FRAME = { type: 'window_frame', frame: { x: 1000, y: 1000, w: 300, h: 400 }, scale: 1, window_number: 7 };
+const CAPSULES = { type: 'hit_capsules', frame: 1, space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] };
 
 test('cursor: hit leaves out the above and pass-through rects of setHitExclusions; without them the line is as before', async () => {
   await withLink({ cursor: () => ({ x: 1150, y: 1200 }) }, async (link) => {

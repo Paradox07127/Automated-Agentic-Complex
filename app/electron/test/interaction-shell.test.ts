@@ -16,7 +16,7 @@ import { settingsOps } from '../src/main/ops/settings.ts';
 import { settle } from './wait.ts';
 import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
-const row = (id: string, o: Partial<ActionRow> = {}): ActionRow => ({ id, name: id, section: 'interact', duration: null, trigger: '',
+const row = (id: string, o: Partial<ActionRow> = {}): ActionRow => ({ id, name: id, section: 'react', duration: null, trigger: '',
   required_reason: null, missing: null, ...o });
 
 function harness(o: { status?: number; body?: unknown; offline?: boolean; settings?: Record<string, unknown>; quickInputOpen?: boolean;

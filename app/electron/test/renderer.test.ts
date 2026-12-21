@@ -411,7 +411,9 @@ class PipeRenderer {
       // efw's order: the hello as soon as the link connects, then a heartbeat every 100 ms.
       this.send({ type: 'hello', role: 'avatar', pid: this.pid(), protocol: 1, character: 'aster',
         capabilities: ['heartbeat', 'render_progress', 'ack', 'actions', 'action_loop', 'pipeline'], build: { git: 'unknown', renderer: 'd3d11' } });
-      this.send({ type: 'pipeline', renderer: 'd3d11', clip: 'idle' });
+      this.send({ type: 'pipeline', renderer: 'd3d11', character: 'aster', appearance: 'default', appearance_fallback: null,
+        render: { ssaa: 1, shadow_resolution: 1024, outline: 'original', unsupported: [] }, fps: { requested: 60, target: 60 },
+        suspended: null, gpu: { allocated_mb: 0 }, frames: { submitted: 1, completed: 1 }, clip: 'idle', error: null });
       this.heartbeats(true);
     });
   }

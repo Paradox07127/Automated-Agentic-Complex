@@ -61,12 +61,12 @@ test('a play the renderer answers busy while her sit gives way plays once her bo
 });
 
 test('a play still busy when the wait is over is refused busy and gives her body back; a hard refusal is not asked again', async () => {
-  await linked((m) => [{ phase: 'rejected', reason: m.id === 'wave' ? 'busy' : 'not_ready' }], async (link, a, posted) => {
+  await linked((m) => [{ phase: 'rejected', reason: m.id === 'wave' ? 'busy' : 'not_playable' }], async (link, a, posted) => {
     await assert.rejects(link.playAction('aster', 'wave', 1, false), { code: 'busy' });
     assert.ok(a.got.filter((m) => m.type === 'play_action').length > 1);
     assert.deepEqual(userPlays(posted), [{ playing: true }, { playing: false }]);
     const before = a.got.length;
-    await assert.rejects(link.playAction('aster', 'dance', 1, false), { code: 'not_ready' });
+    await assert.rejects(link.playAction('aster', 'dance', 1, false), { code: 'not_playable' });
     assert.equal(a.got.slice(before).filter((m) => m.type === 'play_action').length, 1);
     assert.ok(await until(2, () => userPlays(posted).length === 4));
     assert.deepEqual(userPlays(posted).slice(2), [{ playing: true }, { playing: false }]);

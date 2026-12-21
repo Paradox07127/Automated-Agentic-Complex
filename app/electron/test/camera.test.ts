@@ -89,8 +89,8 @@ test('AvatarCamera.gesture: ignored while camera mode is open; a failed or unsen
   assert.deepEqual(broken.calls, ['log camera: config.json unreadable, not saved']);
 });
 
-const row = (id: string, pose: string | undefined, missing: string | null = null): ActionRow =>
-  ({ id, name: id, section: 'pose', duration: null, trigger: '', required_reason: null, missing, ...(pose === undefined ? {} : { pose }) });
+const row = (id: string, pose: ActionRow['pose'], missing: string | null = null): ActionRow =>
+  ({ id, name: id, section: 'idle', duration: null, trigger: '', required_reason: null, missing, ...(pose === undefined ? {} : { pose }) });
 
 /** Ports for AvatarPoses; `answer` decides each set_pose's ack, null for none. */
 function poseSetup(answer: CommandResult | null = { ok: true }, sent = true) {

@@ -1,6 +1,7 @@
 // C3 as the Companion speaks it: the NDJSON framing, the messages this shell reads
 // and sends, the Companion's hello and the heartbeat watchdog. Sockets and processes are src/main's.
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
+import type { A2c } from './c3.generated.ts';
 import { finite, isObject } from './json.ts';
 import { current } from './settings.ts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
@@ -12,19 +13,9 @@ export const PROTOCOL = 1;
 /** Every message has `v` 1 and a `type`; unknown fields are kept and ignored. */
 export interface C3Message { v: 1; type: string; [field: string]: unknown }
 
-export interface AvatarHello extends C3Message {
-  type: 'hello';
-  role: 'avatar';
-  pid: number;
-  protocol: number;
-  character?: string;
-  appearance?: string;
-  appearances?: { id: string; name: string }[];
-  capabilities: string[];
-  build?: Record<string, unknown>;
-  /** The character it was launched with and did not load, `character` being the one it loaded instead. */
-  fallback?: { requested: string; code: string; detail?: string };
-}
+/** `fallback`: the character it was launched with and did not load, `character` being the one it loaded instead.
+ *  Both renderers put `build.renderer`; its definition does not list it yet. */
+export type AvatarHello = A2c['hello'] & { build?: { renderer?: string } };
 
 /** A failure as every layer passes it (protocol/errors/README.md): `code` from protocol/errors/errors.json, `detail` the
  *  original text for diagnosis. */
@@ -47,31 +38,17 @@ export function failureOf(m: Record<string, unknown>): Failure | null {
 
 /** The hello's `fallback`, null when it has none or it is not `{requested, code, detail?}`. */
 export function helloFallback(hello: AvatarHello): (Failure & { requested: string }) | null {
-  const f: unknown = hello.fallback;
-  if (!isObject(f) || typeof f.requested !== 'string' || f.requested === '') return null;
-  const failure = failureOf({ reason: f.code, detail: f.detail });
-  return failure && { requested: f.requested, ...failure };
+  const f = hello.fallback;
+  const failure = f && failureOf({ reason: f.code, detail: f.detail });
+  return f && failure ? { requested: f.requested, ...failure } : null;
 }
 
-export interface Heartbeat extends C3Message { type: 'heartbeat'; seq: number; click_through: boolean; frames?: number; render?: string }
-export interface Stats extends C3Message { type: 'stats'; fps: number; frame_ms_p95: number | null; gpu_ms: number | null;
-  gpu_load: 'background' | 'settings' | null }
-
-export interface ActionRow {
-  id: string;
-  name: string;
-  section: string;
-  duration: number | null;
-  trigger: string;
-  required_reason: string | null;
-  missing: string | null;
-  media?: { bgm: boolean; face: boolean; camera: boolean };
-  pose?: string;
-  default_enabled?: boolean;
-}
-
-export interface Actions extends C3Message { type: 'actions'; character: string; actions: ActionRow[]; switches: Record<string, boolean>; error?: string }
-export interface ActionPlayed extends C3Message { type: 'action_played'; play_id: string; id: string; phase: string; reason: string | null }
+/** `frames` and `render` come from the Windows renderer only; its definition does not list them yet. */
+export type Heartbeat = A2c['heartbeat'] & { frames?: number; render?: string };
+export type Stats = A2c['stats'];
+export type Actions = A2c['actions'];
+export type ActionRow = Actions['actions'][number];
+export type ActionPlayed = A2c['action_played'];
 
 /**
  * What this shell always lists in its `hello`: it reads global hit capsules, watches heartbeats, reads and drives
@@ -143,12 +120,6 @@ export class LineFramer {
     this.pendingBytes = 0;
     return this.decoder.decode(whole);
   }
-}
-
-/** The avatar's `hello`, or null when the message is not one (rule: the first message must be it). */
-export function avatarHello(m: C3Message): AvatarHello | null {
-  if (m.type !== 'hello' || m.role !== 'avatar' || !Array.isArray(m.capabilities)) return null;
-  return m as AvatarHello;
 }
 
 /** `traceEpoch` goes on the line when `capabilities` lists `trace`. */
@@ -334,34 +305,12 @@ export class CursorKinematics {
 
 export const TERMINAL_BEHAVIOR_PHASES = ['rejected', 'completed', 'blocked', 'cancelled', 'expired'];
 
-type BodyHolder = 'agent' | 'local' | 'user' | 'drag' | 'pose' | 'give_way' | 'seat' | 'window_seat' | 'edge' | 'walk' | 'turn';
-type BodyBlock = 'local_holds' | 'body_locked:pose' | 'body_locked:give_way' | 'user_plays' | 'framing_fixed' | 'framing_locked' | 'dragging';
-
-/** A `body_state` without `v` and `type`: who holds her body and where she can go now. */
-export interface BodyState {
-  rev: number;
-  at_ms: number;
-  holder: BodyHolder | null;
-  blocks: BodyBlock[];
-  places: {
-    floor_seat: boolean;
-    window_tops: { window_id: number; generation: number; sit: boolean; climb: boolean; why: string | null }[];
-    edges: { window_id: number; generation: number; side: 'left' | 'right'; reach: boolean; why: string | null }[];
-    walk: { left_pt: number; right_pt: number; free_left: number; free_right: number };
-  };
-}
-
-/** A `body_action` without `v` and `type`: an action the renderer core started, ended or refused on its own. */
-export interface BodyAction {
-  at_ms: number;
-  kind: 'seat' | 'window_seat' | 'climb' | 'edge_hold' | 'walk' | 'walk_back' | 'give_way' | 'give_way_stand' | 'peek' | 'turn' | 'auto_facing';
-  phase: 'started' | 'ended' | 'refused';
-  behavior_id: string | null;
-  window_id: number | null;
-  reason: string | null;
-  from_x: number | null;
-  to_x: number | null;
-}
+/** A message without `v` and `type`, as agentd takes it. */
+export type Body<M> = Omit<M, 'v' | 'type'>;
+/** Who holds her body and where she can go now. */
+export type BodyState = Body<A2c['body_state']>;
+/** An action the renderer core started, ended or refused on its own. */
+export type BodyAction = Body<A2c['body_action']>;
 
 /** The largest coordinate either side accepts. */
 export const MAX_COORDINATE = 100000;
@@ -379,13 +328,7 @@ export const SPEECH_CANCEL_REASONS: Record<string, string> = { client_cancel: 'c
 
 export const MOTION_OVERRIDES = { chains: 512, pools: 64, poolEntries: 64, blendIn: 512, keyBytes: 128, weight: 100000, blendSeconds: 2 } as const;
 
-export interface MotionOverridesReceipt {
-  req: number;
-  character: string;
-  applied: { chains: number; pools: number; blend_in: number };
-  adjusted: { kind: string; key: string; reason: string }[];
-  truncated: boolean;
-}
+export type MotionOverridesReceipt = Omit<Body<A2c['motion_overrides']>, 'truncated'> & { truncated: boolean };
 
 export const REACTION_TRIGGERS = ['pat', 'pinch', 'greet'] as const;
 export type ReactionTrigger = typeof REACTION_TRIGGERS[number];
