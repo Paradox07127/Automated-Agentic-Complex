@@ -92,21 +92,26 @@ class WriterTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             write([AudioChunk(pcm([1] * 480), 24000), AudioChunk(pcm([1] * 480), 48000)])
 
-    def test_vectorized_resampling_matches_reference_across_rates_and_edges(self):
-        def reference_resample(samples, rate):
-            n = len(samples)
-            if n == 0:
-                return []
-            out, k = [], 0
-            while k * rate < n * 48000:
-                i, frac = divmod(k * rate, 48000)
-                if i + 1 < n:
-                    out.append((samples[i] * (48000 - frac) + samples[i + 1] * frac + 24000) // 48000)
-                else:
-                    out.append(samples[i])
-                k += 1
-            return out
+    def resampled(self, groups, rate):
+        audio, _ = self.check(write([AudioChunk(pcm(g), rate) for g in groups]))
+        got = array("h")
+        for line in audio:
+            got.frombytes(base64.b64decode(line["pcm_base64"]))
+        return got
 
+    def test_24khz_speech_comes_out_at_48khz_without_an_image_above_12khz(self):
+        import numpy as np
+        t = np.arange(24000) / 24000
+        x = sum(3000 * np.sin(2 * np.pi * f * t) for f in (300, 3000, 7000, 10000)).round().astype(int).tolist()
+        y = np.array(self.resampled([x[:1000], [], x[1000:5800], x[5800:]], 24000), dtype=float)
+        self.assertEqual(len(y), 48000)
+        spectrum = np.abs(np.fft.rfft(y[4800:-4800] * np.hanning(38400))) ** 2  # 1.25 Hz bins, the edges left out
+        image = spectrum[10000:].sum() / spectrum.sum()  # above 12.5 kHz
+        self.assertLess(10 * np.log10(image), -60)
+        tone = 2 * np.abs(np.fft.rfft(y[4800:-4800])[2400]) / 38400  # the 3 kHz tone keeps its level
+        self.assertAlmostEqual(tone, 3000, delta=30)
+
+    def test_any_rate_resamples_alike_however_its_chunks_fall(self):
         cases = [
             (24000, [[-32768, 32767, 0, -1, 1], [], [12345]]),
             (16000, [[777]]),
@@ -117,12 +122,9 @@ class WriterTest(unittest.TestCase):
         for rate, groups in cases:
             with self.subTest(rate=rate, sizes=[len(g) for g in groups]):
                 flat = [s for g in groups for s in g]
-                lines = write([AudioChunk(pcm(g), rate) for g in groups])
-                audio, _ = self.check(lines)
-                got = array("h")
-                for line in audio:
-                    got.frombytes(base64.b64decode(line["pcm_base64"]))
-                self.assertEqual(list(got), reference_resample(flat, rate))
+                got = self.resampled(groups, rate)
+                self.assertEqual(len(got), -(-len(flat) * 48000 // rate))
+                self.assertEqual(got, self.resampled([flat], rate))
 
 
 class RelayTest(unittest.TestCase):

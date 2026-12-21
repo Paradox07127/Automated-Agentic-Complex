@@ -4,9 +4,14 @@ Audio goes out as it comes. The clause's one segment and complete follow the las
 is known only then; renderers place audio by start_sample alone, so playback need not wait for the segment."""
 from array import array
 import base64
+from math import ceil, gcd
 
 from voice.providers.base import C2Line
 from voice.speech import C2_CHANNELS, C2_FORMAT, C2_SCHEMAS, SAMPLE_RATE
+
+TAPS = 32  # input samples on each side an output sample is made from, when the input rate is SAMPLE_RATE or below
+CUTOFF = 0.94  # of the lower Nyquist frequency: the band left to the kernel's roll-off
+BETA = 8.6  # Kaiser window shape: about 90 dB of stopband
 
 
 def c2_items(stream, request, engine):
@@ -30,8 +35,9 @@ class C2Writer:
         self.engine = {"kind": kind, "provider": provider}
         self.seq = 0
         self.rate = None  # of the first chunk
-        self.pending = array("h")  # input samples from index `base` on, not yet passed by the output
+        self.pending = array("h")  # input samples from index `base` on still needed by the output
         self.base = 0
+        self.kernel = None  # (weights[phase][tap], half) once a chunk not at SAMPLE_RATE came
         self.written = 0  # 48 kHz samples sent
 
     def feed(self, item):
@@ -48,13 +54,17 @@ class C2Writer:
         if item.sample_rate != self.rate:
             raise ValueError("sample rate changed within a clause")
         # Local PCM already has the playback clock. Forward its exact bytes without interpolating
-        # every sample between itself and its neighbour. Other rates keep their fractional tail.
+        # every sample between itself and its neighbour. Other rates are resampled (_audio).
         if self.rate == SAMPLE_RATE:
             if len(item.pcm) % 2:
                 raise ValueError("incomplete PCM sample")
             if item.pcm:
                 lines.append(self._pcm(item.pcm))
         else:
+            if self.kernel is None:
+                self.kernel = _kernel(self.rate)
+                self.base = -self.kernel[1]  # silence before the first sample
+                self.pending = array("h", bytes(2 * self.kernel[1]))
             self.pending.frombytes(item.pcm)
             lines.extend(self._audio(False))
         return lines
@@ -76,36 +86,44 @@ class C2Writer:
         return line
 
     def _audio(self, last):
-        """Linear interpolation: output sample k sits at input position k * rate / 48000. Until the last chunk, a
-        sample between the newest input and the next waits; the last chunk's tail holds its final sample."""
-        x, rate = self.pending, self.rate
-        if not x:
-            return []
-        end = self.base + len(x)
-        k0 = self.written
-        k_stop = ((end * SAMPLE_RATE - 1) // rate + 1) if last else (((end - 1) * SAMPLE_RATE) // rate + 1)
-        if k_stop <= k0:
-            keep = min(k0 * rate // SAMPLE_RATE, end)  # above 48 kHz the next position can lie past the input
-            del x[:keep - self.base]
-            self.base = keep
-            return []
+        """Band-limited resampling: output sample k sits at input position k * rate / SAMPLE_RATE and is the kernel's
+        weighted sum of the `half` input samples on each side of it, silence past either end. Until the last chunk, a
+        sample whose right side has not come yet waits."""
         # Not at module level: numpy slows agentd's start; main() imports it ahead once a voice is on.
         import numpy as np
-        ks = np.arange(k0, k_stop, dtype=np.int64)
-        pos = ks * rate
-        idx = pos // SAMPLE_RATE - self.base
-        frac = pos % SAMPLE_RATE
-        src = np.frombuffer(x, dtype=np.int16).astype(np.int64)
-        a = src[idx]
-        b = src[np.minimum(idx + 1, len(src) - 1)]
-        out = ((a * (SAMPLE_RATE - frac) + b * frac + SAMPLE_RATE // 2) // SAMPLE_RATE).astype("<i2")
-        keep = min(k_stop * rate // SAMPLE_RATE, end)
-        del x[:keep - self.base]
-        self.base = keep
-        return [self._pcm(out.tobytes())]
+        weights, half = self.kernel
+        rate, end = self.rate, self.base + len(self.pending)
+        if last:
+            k_stop = (end * SAMPLE_RATE - 1) // rate + 1 if end > 0 else 0
+            self.pending.frombytes(bytes(2 * half))  # silence after the last sample
+        else:
+            k_stop = ((end - half) * SAMPLE_RATE - 1) // rate + 1 if end > half else 0
+        if k_stop <= self.written:
+            return []
+        pos = np.arange(self.written, k_stop, dtype=np.int64) * rate
+        at = pos // SAMPLE_RATE - self.base
+        src = np.frombuffer(self.pending, dtype=np.int16).astype(np.float64)
+        taps = src[at[:, None] + np.arange(-half + 1, half + 1)]
+        out = (taps * weights[(pos % SAMPLE_RATE) // gcd(rate, SAMPLE_RATE)]).sum(1)
+        keep = (k_stop * rate) // SAMPLE_RATE - half + 1  # the first input sample the next output needs
+        del self.pending[:max(0, keep - self.base)]
+        self.base = max(self.base, keep)
+        return [self._pcm(np.clip(np.rint(out), -32768, 32767).astype("<i2").tobytes())]
 
     def _pcm(self, data):
         start, samples = self.written, len(data) // 2
         self.written += samples
         return self._line("audio", segment_index=0, start_sample=start, samples=samples,
                           pcm_base64=base64.b64encode(data).decode("ascii"))
+
+
+def _kernel(rate):
+    """(weights, half) for resampling rate to SAMPLE_RATE: weights[p] are those of the input samples at offsets
+    -half+1 .. half from an output at fraction p / phases past an input sample; a windowed sinc cut at CUTOFF of the
+    lower Nyquist frequency, each row summing to 1."""
+    import numpy as np
+    phases, down = SAMPLE_RATE // gcd(rate, SAMPLE_RATE), min(1.0, SAMPLE_RATE / rate)
+    half = ceil(TAPS / down)
+    u = np.arange(phases)[:, None] / phases - np.arange(-half + 1, half + 1)[None, :]
+    weights = np.sinc(CUTOFF * down * u) * np.i0(BETA * np.sqrt(np.clip(1 - (u / half) ** 2, 0, None))) / np.i0(BETA)
+    return weights / weights.sum(1, keepdims=True), half

@@ -11,7 +11,7 @@
   "vulkan_sdk": "1.4.363.0",
   "patches": {
     "Breeze-TTS-2.cpp": [
-      {"file": "patches/0001-breeze-metal-pad.patch", "sha256": "3cc733e07476d790076d0d34a19098fd52385db8a16198e2da6961a0b21784d4"},
+      {"file": "patches/0001-breeze-metal-pad.patch", "sha256": "daf2a3ebd36d4d56ca033e2fc22dff7eb48b7dd60ee70ab7e6d323a37f7445fe"},
       {"file": "patches/0002-breeze-pure-clone.patch", "sha256": "3f0990bcee9bcd54b4c2c1d8389532384bd9be3a9bf8aa5e904b58b2b26d4496"},
       {"file": "patches/0003-breeze-server-parent-pid.patch", "sha256": "7773414d55b432cd2d078aa1641b93e3aed69cda4846026cfd0a0a66ba948a4f"},
       {"file": "patches/0004-breeze-server-token.patch", "sha256": "65cad6aa6f8f95316416bc39b91bc04beb0d63b5c4484c919e1de88405b66405"},

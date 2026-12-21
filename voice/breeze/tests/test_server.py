@@ -4,6 +4,7 @@ BREEZE_MODEL supplies an optional GGUF, BREEZE_REFERENCE its optional reference 
 from array import array
 import http.client
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -155,6 +156,35 @@ class ServerTest(unittest.TestCase):
         samples = array('h', pcm)
         self.assertGreater(len(samples), 24000, 'under a second of audio')
         self.assertGreater(max(map(abs, samples)), 1000, 'silence')
+
+
+@unittest.skipUnless(sys.platform in BUILDS, NOT_BUILT)
+@unittest.skipUnless(MODEL.is_file(), f'Breeze server requires a model at {MODEL}')
+@unittest.skipUnless(REFERENCE.is_file(), f'Speech test requires a reference clip at {REFERENCE}')
+class StreamTest(unittest.TestCase):
+    def speak(self, *args):
+        """The PCM of one line from a server started with args, which is stopped after it."""
+        server = Server(self, *args)
+        server.wait_loaded()
+        body, content_type = form({'text': '管理员，今天的工作都做完了吗？要不要休息一下。', 'instruction': '',
+                                   'ref_text': REFERENCE_TEXT, 'seed': '7'},
+                                  {'ref_audio': ('reference.wav', REFERENCE.read_bytes())})
+        status, _, pcm = server.request('POST', '/v1/audio/speech', server.token, body, content_type)
+        server.stop()
+        self.assertEqual(status, 200, pcm[:300])
+        return array('h', pcm)
+
+    def test_streamed_speech_is_the_line_decoded_whole(self):
+        # The vocoder carries its state across a stream's growing chunks; an op the GPU sums wrong shows at the chunk
+        # seams as clicks, tens of dB above the speech in the 10 ms after a seam.
+        whole, streamed = self.speak('--chunk-first', '2000'), self.speak()
+        self.assertEqual(len(streamed), len(whole))
+        error = [(a - b) ** 2 for a, b in zip(streamed, whole)]
+        speech = [b * b for b in whole]
+        self.assertGreater(10 * math.log10(sum(speech) / max(sum(error), 1)), 30)
+        floor = sum(speech) / len(speech) * 240 / 1000  # a 10 ms window 30 dB under the line's mean counts as that
+        worst = max((sum(error[i:i + 240]) / max(sum(speech[i:i + 240]), floor), i) for i in range(0, len(whole), 240))
+        self.assertLess(worst[0], 1, f'the error outweighs the speech at {worst[1] / 24000:.2f} s')
 
 
 @unittest.skipUnless(sys.platform in BUILDS, NOT_BUILT)
