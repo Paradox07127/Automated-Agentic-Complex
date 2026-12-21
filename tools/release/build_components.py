@@ -264,7 +264,7 @@ def cached_build(source, cache, engine, script, command, platform, files):
     built = cache / (platform + '-' + key[:16])
     cache.mkdir(parents=True, exist_ok=True)
     # The scripts share one work directory, which each run empties first.
-    with open(cache / '.build.lock', 'a') as lock, tempfile.TemporaryDirectory(prefix='.build-', dir=cache) as temporary:
+    with open(cache / '.build.lock', 'ab') as lock, tempfile.TemporaryDirectory(prefix='.build-', dir=cache) as temporary:
         lock_file(lock)
         if all((built / name).is_file() for name in files): return built
         done = subprocess.run([*command, str(source / script), temporary])
