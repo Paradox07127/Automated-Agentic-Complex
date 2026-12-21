@@ -371,9 +371,10 @@ class CaptureManager:
                                 and r["policy_epoch"] == self.policy_epoch for r in self.observations.values()):
                 self._image_request(window_id, "judge")
 
-    def look(self, window_id=None, mode="text"):
-        """POST /look:an image of the focus window without the judge.
-        window_id (a /say look_window): that window's text, or with mode "image" its image, instead."""
+    def look(self, window_id=None, mode="text", named=None):
+        """An image of the focus window without the judge.
+        window_id (a /say look_window): that window's text, or with mode "image" its image, instead.
+        named: the look_window itself, whose app and title the blacklist judges when no beat or text told of the window."""
         with self._lock:
             self._sync_policy()
             if (window_id is None or mode == "image") and (self.vision is None or not self._allowed("screenshots")):
@@ -395,8 +396,11 @@ class CaptureManager:
                 self.observations[request_id]["_look_window"] = True
                 return 202, {"request_id": request_id, "status": "pending"}
             if window_id is not None and window_id not in self.windows and (self.focus() or {}).get("window_id") != window_id:
-                # No metadata to check against the blacklist: the image could show a hidden app.
-                return 409, {"error": "blocked", "reason": "unknown_window", "status": "declined"}
+                if not named or not (named.get("app") or named.get("bundle_id")):
+                    # No metadata to check against the blacklist: the image could show a hidden app.
+                    return 409, {"error": "blocked", "reason": "unknown_window", "status": "declined"}
+                if self.blacklist.hides(named):
+                    return 409, {"error": "blocked", "reason": "blacklisted", "status": "declined"}
             denied, request_id = self._image_request(window["window_id"], "look" if window_id is None else "look_window",
                                                      look=True)
             if denied:

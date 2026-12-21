@@ -27,7 +27,8 @@
     "op": "app.look",
     "surface": "main",
     "value": {
-      "request_id": "request"
+      "line_id": "line",
+      "title": "notes.txt"
     }
   },
   {

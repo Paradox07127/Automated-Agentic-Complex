@@ -87,9 +87,9 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
       if (o.post) return o.post(path, body);
       if (path === '/context/text') return { status: 202, body: { accepted: true } };
       if (path === '/context/image') return { status: 'error' in body ? 200 : 202, body: {} };
-      if (path === '/look') return { status: 202, body: { request_id: 'look-1' } };
       return { status: 200, body: {} };
     },
+    say: async () => ({ status: 0, body: null }),
     blacklist: () => o.blacklist ?? NO_RULES,
     policy: () => state.policy,
     user: () => state.user,

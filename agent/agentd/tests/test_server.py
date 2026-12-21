@@ -2371,7 +2371,7 @@ class ObservationControlTest(FeedServerCase):
         self.assertEqual(len(beats), 1)  # proactive saw only the beat before the pause
         self.assertEqual(self.request("POST", "/user/coarse", {"ts": self.now, "idle_s": 0})[0], 200)
         self.assertTrue(self.server.gate.meeting)  # the paused coarse beat's flags were not applied
-        self.assertEqual(self.request("POST", "/look", {}),
+        self.assertEqual(self.server.look(),
                          (409, {"error": "paused", "reason": "paused", "status": "unavailable"}))
         self.assertEqual(self.server.capture.observations, {})
         self.now += 3600
@@ -2381,7 +2381,7 @@ class ObservationControlTest(FeedServerCase):
         self.assertEqual(len(self.server.attention.events("window")), stored + 1)
         self.assertEqual(len(attention_context(self.server.attention)), 1)
         self.assertEqual((len(beats), self.server.gate.meeting), (2, False))
-        self.assertEqual(self.request("POST", "/look", {})[0], 202)
+        self.assertEqual(self.server.look()[0], 202)
         self.assertEqual(self.request("GET", "/state")[1]["observation"],
                          {"paused_until": None, "quiet_until": None, "meeting": False, "off": False})
 
@@ -2393,7 +2393,7 @@ class ObservationControlTest(FeedServerCase):
         self.assertEqual(self.browser(page), (200, {"paused": True}))
         self.assertEqual(self.server.attention.events("window"), [])
         self.assertEqual(attention_context(self.server.attention), [])
-        self.assertEqual(self.request("POST", "/look", {}),
+        self.assertEqual(self.server.look(),
                          (409, {"error": "paused", "reason": "paused", "status": "unavailable"}))
         self.assertEqual(self.request("GET", "/state")[1]["observation"],
                          {"paused_until": None, "quiet_until": None, "meeting": True, "off": False})
@@ -2415,7 +2415,7 @@ class ObservationControlTest(FeedServerCase):
         self.assertFalse(self.request("GET", "/context/browser/policy", token=HOOK)[1]["enabled"])
         self.assertEqual(self.request("POST", "/context/text", {"window_id": 2, "app": "Code", "text": "x",
                                                                 "source": "ax"}), (200, {"paused": True}))
-        self.assertEqual(self.request("POST", "/look", {}),
+        self.assertEqual(self.server.look(),
                          (409, {"error": "paused", "reason": "paused", "status": "unavailable"}))
         self.assertEqual((self.server.attention.events("window"), self.server.capture.observations), ([], {}))
         self.assertEqual(self.request("GET", "/state")[1]["observation"], observation)

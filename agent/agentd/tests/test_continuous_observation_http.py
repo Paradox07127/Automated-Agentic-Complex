@@ -50,7 +50,7 @@ class ObservationHTTPTests(fixture.BriefHTTPFixture):
         pixels = base64.b64encode(png).decode()
 
         def admit():
-            status, response = self.request('POST', '/look', {})
+            status, response = self.server.look()
             self.assertEqual(status, 202, response)
             return response['request_id']
 

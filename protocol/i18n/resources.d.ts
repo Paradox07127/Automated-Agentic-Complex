@@ -157,6 +157,21 @@ export interface Resources {
       "browser_unknown": "无法确认该浏览器窗口是否为无痕模式，未读取内容",
       "noWindow": "未检测到有效前台窗口，未读取内容"
     },
+    "look": {
+      "ask": "请查看当前窗口",
+      "fail": "屏幕识读未完成：{{reason}}",
+      "offline": "后台服务未运行",
+      "why": {
+        "secure_input": "当前处于安全输入状态",
+        "no_focus": "未检测到有效前台窗口",
+        "blacklisted": "前台窗口位于排除名单内",
+        "incognito": "前台为无痕浏览器窗口",
+        "browser_unknown": "无法确认该浏览器窗口是否为无痕模式",
+        "browser": "浏览器窗口须开启「屏幕识读时附带截图」",
+        "ax_permission": "请授予「辅助功能」权限，或开启「屏幕识读时附带截图」",
+        "paused": "屏幕观察已暂停"
+      }
+    },
     "cards": {
       "approvalSource": "角色 │ 请求批准",
       "operator": "角色",
@@ -229,7 +244,7 @@ export interface Resources {
       "allowWorkspaceWrite": "允许此任务修改工作区中的文件？\n\n{{prompt}}",
       "reminder": "提醒",
       "recovering": "角色恢复中",
-      "lookReceipt": "已识读：{{title}}",
+      "lookReceipt": "正在识读：{{title}}",
       "drop": "拖给{{ta}}",
       "dropItems_other": "{{count}} 项",
       "offline": "后台服务未运行",
@@ -1706,7 +1721,7 @@ export interface Resources {
       "offline": "{{what}}：后台服务未运行",
       "withReason": "{{what}}：{{reason}}",
       "noResponse": "后台服务未响应",
-      "lookOff": "请在「功能 › 屏幕识读」中开启「屏幕识读附带截图」"
+      "lookOff": "请在「功能 › 屏幕识读」中开启「屏幕识读时附带截图」"
     },
     "composer": {
       "noAttach": "{{reason}}，无法附带文件",
@@ -4237,8 +4252,8 @@ export interface Resources {
         "title": "语音"
       },
       "teach-reading": {
-        "1": "这是「屏幕识读」开关。开启后{{ta}}方可读取当前屏幕内容；首次启用需授予系统录屏权限。",
-        "2": "之后按 {key:hk_look}，或悬停点击「屏幕识读」，我就会先查看屏幕再作答。",
+        "1": "这是「屏幕识读」开关。开启后{{ta}}方可读取前台窗口；macOS 上须授予「辅助功能」权限。",
+        "2": "之后按 {key:hk_look}，或悬停点击「让{{ta}}看屏幕」，我就会读一遍前台窗口再告诉你。",
         "title": "屏幕识读"
       },
       "teach-import": {
@@ -8068,8 +8083,8 @@ export interface Resources {
         "tip": "开启后将在本机持续读取前台窗口与活动摘要，仅占用少量本机 CPU；仅下方开启的项会发送至模型。需要辅助功能与屏幕录制权限。关闭后将减少主动交互触发时机，且每日简报无活动素材可用。修改后须重启后台服务生效。"
       },
       "screen_reading": {
-        "desc": "通过快捷键或桌面悬停「屏幕识读」，让{{ta}}读取一次当前屏幕画面、选中文本或剪贴板。",
-        "tip": "仅在主动触发识读快捷键或按钮时读取屏幕画面、选中文本或剪贴板内容，日常不持续采集。需要屏幕录制权限。若开启「屏幕识读时附带截图」，每次消耗 1 张每日截图配额。修改后须重启后台服务生效。"
+        "desc": "按快捷键或悬停键「让{{ta}}看屏幕」，{{ta}}读一次前台窗口并回答；也可读取选中文本或剪贴板。",
+        "tip": "仅在按快捷键、点按钮或按住说话时读取前台窗口、选中文本或剪贴板，日常不持续采集。每次识读调用一次对话模型。macOS 上读取文字和按钮需要辅助功能权限。开启「屏幕识读时附带截图」后，读不到文字的窗口改用截图：需要屏幕录制权限，每次消耗 1 张每日截图配额。修改后须重启后台服务生效。"
       },
       "coding_sessions": {
         "desc": "让{{ta}}读取本机 Claude Code 与 Codex 的会话记录，在「任务」页跟进进度并在桌面审批请求。",
@@ -8142,7 +8157,7 @@ export interface Resources {
       "runsrc": "选择使用应用内置的 Pi，或本机已安装的 Pi",
       "hk_talk": "点按开始语音输入，说完后自动发送；录音期间再次点按立即发送，按 Esc 取消",
       "hk_quick": "在任意应用中呼出快速输入框，向{{ta}}发送消息",
-      "hk_look": "触发{{ta}}识读当前前台屏幕内容",
+      "hk_look": "{{ta}}读一次前台窗口并回答",
       "hk_hide": "暂时隐藏桌面角色，再次按下恢复显示",
       "hk_pass": "开启后鼠标点击将穿透{{ta}}至下方窗口，再次按下恢复",
       "hk_wheel": "在角色旁呼出常用操作快捷轮盘",
@@ -8246,7 +8261,7 @@ export interface Resources {
         "light_ai": "与{{ta}}对话并记忆重要内容",
         "voice": "语音回复，按住或点按说话",
         "screen_awareness": "感知前台窗口，用于互动与简报",
-        "screen_reading": "按快捷键或悬停键识读当前屏幕",
+        "screen_reading": "按快捷键或悬停键，读前台窗口并回答",
         "daily_brief": "按时自动生成日报与周报",
         "coding_sessions": "跟进你交给编程智能体的任务",
         "personal_agent": "在后台执行长任务与定时计划",
@@ -8302,7 +8317,7 @@ export interface Resources {
         },
         "screen_reading": {
           "home": "「屏幕识读」键",
-          "dock": "「屏幕识读」键（悬停{{ta}}触发）",
+          "dock": "「让{{ta}}看屏幕」键（悬停{{ta}}触发）",
           "quick": "「附上当前窗口」开关",
           "palette": "「屏幕识读」",
           "hotkey": "触发屏幕识读、读取当前选中文本"
@@ -8394,7 +8409,7 @@ export interface Resources {
         "light_ai": "{{ta}}能和你对话、记住你说过的事，合适的时候主动搭话。",
         "voice": "{{ta}}用声音说出回复，你按住快捷键对{{ta}}说话。",
         "screen_awareness": "{{ta}}知道你在用哪个窗口、在做什么，用来主动搭话和写每日简报。",
-        "screen_reading": "按快捷键，让{{ta}}读一次当前屏幕、选中的文字或剪贴板。",
+        "screen_reading": "按快捷键，{{ta}}读一次前台窗口并回答；也可读选中的文字或剪贴板。",
         "coding_sessions": "{{ta}}读本机 Claude Code 和 Codex 的会话记录，替你盯它们的进度。",
         "daily_brief": "每天根据前一天{{ta}}看到的，写好日报和周报。",
         "personal_agent": "让{{ta}}在后台办比较长的事，也可以定时办。",
@@ -9726,20 +9741,6 @@ export interface Resources {
     "desktop": {
       "unsupported": "当前平台或版本暂不支持此功能",
       "notAccepted": "后台服务未接收该请求",
-      "lookWhy": {
-        "secure_input": "当前处于安全输入状态",
-        "blacklisted": "前台窗口位于排除名单内",
-        "paused": "屏幕观察已暂停",
-        "vision_off": "屏幕截图附带功能未开启",
-        "no_focus": "未检测到有效前台窗口",
-        "daily_cap": "今日截图识读次数已达上限",
-        "hourly_cap": "本小时截图识读次数已达上限",
-        "min_interval": "触发过于频繁，请稍后再试"
-      },
-      "look": {
-        "done": "正在识读前台窗口",
-        "fail": "屏幕识读未完成：{{reason}}"
-      },
       "quickInput": {
         "done": "已打开快速输入",
         "fail": "无法打开快速输入"
@@ -10257,7 +10258,6 @@ export interface Resources {
       "notSentKept": "当前内容尚未发送，已保留在输入框中",
       "noModelTitle": "未配置可用模型",
       "youSaid": "你：",
-      "lookWindow": "请查看当前窗口",
       "lookThese": "请查看这些内容",
       "tooLong": "最多 {{max}} 字，长文请在对话页发送",
       "pluginOff": "所需功能已关闭，请在「功能」开启后重试",

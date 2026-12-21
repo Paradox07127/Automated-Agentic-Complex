@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { AttentionSample } from '../src/common/attention.ts';
+import type { AgentdApi } from '../src/common/c6.ts';
 import type { CmdMode } from '../src/common/desktop-layout.ts';
 import { type SelectionCommand } from '../src/common/desktop-hotkey.ts';
 import type { FakeAnswer } from './fake-helper.ts';
@@ -41,6 +42,13 @@ class Shortcut {
   }
 }
 
+const TEXTEDIT = { window_id: 640, pid: 702, bounds: { x: 0, y: 25, width: 800, height: 600 }, layer: 0, alpha: 1, title: 'notes.txt',
+  app_name: 'TextEdit', app_id: 'com.apple.TextEdit' };
+const CHROME = { ...TEXTEDIT, window_id: 88, pid: 900, title: 'News', app_name: 'Google Chrome', app_id: 'com.google.Chrome' };
+/** This shell's own main window. */
+const MAIN = { ...TEXTEDIT, window_id: 12, pid: 4000, title: 'Agentic Complex', app_name: 'Agentic Complex', app_id: 'com.example.ac' };
+const inFront = (w: typeof TEXTEDIT) => ({ pid: w.pid, name: w.app_name, app_id: w.app_id, window: w });
+
 /** TextEdit's window 640 in front. */
 function sample(): AttentionSample {
   return {
@@ -51,12 +59,14 @@ function sample(): AttentionSample {
   };
 }
 
-function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<string, unknown>; desktop?: boolean; selected?: string | null; secure?: boolean;
-  look?: { status: number; body: Record<string, unknown> }; link?: boolean; talk?: () => void } = {}) {
+function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<string, unknown>; desktop?: boolean; selected?: string | null; secure?: boolean; blacklist?: Record<string, unknown>;
+  say?: { status: number; body: Record<string, unknown> }; front?: Record<string, unknown>; windows?: Record<string, unknown>[]; accessibility?: string; link?: boolean; talk?: () => void } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'hotkeys-'));
-  writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
+  writeFileSync(join(dir, 'blacklist.json'), JSON.stringify(o.blacklist ?? { mode: 'deny' }));
   const shortcut = new Shortcut();
   const requests: string[] = [];
+  const says: Record<string, unknown>[] = [];
+  const notices: string[] = [];
   const logs: string[] = [];
   const opened: (SelectionCommand | undefined)[] = [];
   const hidden: [boolean, string][] = [];
@@ -67,28 +77,38 @@ function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<strin
   const helper = {
     request: async (op: string): Promise<FakeAnswer> => {
       requests.push(op);
-      if (op === 'attention.sample') return ok({ secure_input: o.secure ?? false, front: { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit',
+      if (op === 'attention.sample') return ok({ secure_input: o.secure ?? false, front: o.front ?? { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit',
         window: { window_id: 640, pid: 702, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'notes.txt' } } });
+      if (op === 'windows.list') return ok({ windows: o.windows ?? [TEXTEDIT] });
+      if (op === 'permissions.status') return ok({ accessibility: o.accessibility ?? 'granted' });
       if (op === 'ax.selected_text') return ok({ text: o.selected === undefined ? 'selected words' : o.selected });
       if (op === 'clipboard.read') return ok({ items: [] });
       return { ok: false, error: { code: 'unsupported', message: '' } };
     },
   };
+  // As AgentdClient, its methods need their object.
+  const agentd: Pick<AgentdApi, 'json' | 'text'> = {
+    async json(method, path, body) {
+      const r = await this.text(method, path, body);
+      return { status: r.status, body: JSON.parse(r.body) as Record<string, unknown> };
+    },
+    async text(_method, path, body) {
+      assert.equal(this, agentd);
+      requests.push(`POST ${path}`);
+      if (path === '/say') says.push(body as Record<string, unknown>);
+      const r = path === '/say' ? o.say ?? { status: 202, body: { line_id: 'line-1', command: 'look' } } : { status: 200, body: {} };
+      return { status: r.status, body: JSON.stringify(r.body) };
+    },
+  };
   const context = shellContext({
     argv: o.argv ?? ['electron', '.'],
     helper, axWatch: new AxWatchMux(helper), blacklist: new BlacklistFile(join(dir, 'blacklist.json')),
-    agentd: {
-      json: async (_method, path) => {
-        requests.push(`POST ${path}`);
-        const r = o.look ?? { status: 202, body: { request_id: 'look-1' } };
-        return { status: r.status, body: r.body };
-      },
-    },
+    agentd,
     plan: () => new Set(['context', 'reading']),
-    settings: () => ({}), attention: () => null, ownPids: () => [4000], log: (line) => logs.push(line),
-    onLook: lookReceipt(() => (state.desktop ? stack : null)),
+    settings: () => o.settings ?? {}, attention: () => null, ownPids: () => [4000], log: (line) => logs.push(line),
+    onLook: lookReceipt(() => (state.desktop ? { source: stack, notice: (text) => { notices.push(text); } } : null)),
     refreshAttention: () => {},
-    clock: { now: () => 1_000, after: () => () => {} },
+    clock: { now: () => 1_000, after: (_ms, fn) => { const t = setTimeout(fn, 0); return () => clearTimeout(t); } },
   });
   context?.update(sample());
   const hotkeys = shellHotkeys({
@@ -108,7 +128,7 @@ function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<strin
     talk: o.talk ?? (() => {}),
     log: (line) => logs.push(line),
   });
-  return { dir, shortcut, requests, logs, opened, hidden, state, ring, stack, context, hotkeys,
+  return { dir, shortcut, requests, says, notices, logs, opened, hidden, state, ring, stack, context, hotkeys,
     done: () => { hotkeys?.stop(); rmSync(dir, { recursive: true, force: true }); } };
 }
 
@@ -159,6 +179,64 @@ test('hotkey_click_through turns click-through all on and off as the hot key; wi
     bare.shortcut.press('Control+Alt+P');
     assert.ok(bare.logs.includes('CLICK_THROUGH source=hotkey: no avatar link (config failed)'));
   } finally { bare.done(); }
+});
+
+test('hotkey_look with only 屏幕识读 on asks her about the window in front, by /say', async () => {
+  const s = setup();
+  try {
+    s.shortcut.press('Control+Alt+L');
+    await settle(30);
+    assert.deepEqual(s.says, [{ text: '请查看当前窗口', source: 'text', look: true,
+      look_window: { window_id: 640, pid: 702, app: 'TextEdit', bundle_id: 'com.apple.TextEdit', title: 'notes.txt' } }]);
+    assert.deepEqual(s.notices, []);
+    assert.deepEqual(s.stack.snapshot().cards.map((c) => c.title), ['正在识读：notes.txt']);
+  } finally { s.done(); }
+});
+
+test('hotkey_look that reads nothing says why on the desktop and asks her nothing', async () => {
+  const shot = { share_screenshots: true };
+  const cases: [Parameters<typeof setup>[0], string][] = [
+    [{ secure: true }, '屏幕识读未完成：当前处于安全输入状态'],
+    [{ front: { pid: 5, name: 'Finder', app_id: 'com.apple.finder', window: null } }, '屏幕识读未完成：未检测到有效前台窗口'],
+    [{ blacklist: { mode: 'deny', bundle_ids: ['com.apple.TextEdit'] } }, '屏幕识读未完成：前台窗口位于排除名单内'],
+    [{ accessibility: 'denied' }, '屏幕识读未完成：请授予「辅助功能」权限，或开启「屏幕识读时附带截图」'],
+    [{ front: inFront(CHROME), windows: [CHROME] }, '屏幕识读未完成：无法确认该浏览器窗口是否为无痕模式'],
+  ];
+  for (const [o, why] of cases) {
+    const s = setup(o);
+    try {
+      s.shortcut.press('Control+Alt+L');
+      await settle(30);
+      assert.deepEqual([s.notices, s.says], [[why], []]);
+    } finally { s.done(); }
+  }
+  const image = setup({ accessibility: 'denied', settings: shot });
+  try {
+    image.shortcut.press('Control+Alt+L');
+    await settle(30);
+    assert.deepEqual([image.notices, image.says.length], [[], 1], 'a picture stands in for the controls');
+  } finally { image.done(); }
+  const refused = setup({ say: { status: 503, body: { error: 'no_llm' } } });
+  try {
+    refused.shortcut.press('Control+Alt+L');
+    await settle(30);
+    assert.match(refused.notices[0]!, /^屏幕识读未完成：/);
+    assert.equal(refused.stack.snapshot().cards.length, 0);
+  } finally { refused.done(); }
+});
+
+test('a look from the main window reads the nearest window behind it and leaves the refusal to the page', async () => {
+  const s = setup({ front: inFront(MAIN), windows: [MAIN, TEXTEDIT] });
+  try {
+    const r = await s.context!.look(true);
+    assert.deepEqual(r, { kind: 'asked', lineId: 'line-1', title: 'notes.txt' });
+    assert.equal((s.says[0]!.look_window as { window_id: number }).window_id, 640);
+  } finally { s.done(); }
+  const alone = setup({ front: inFront(MAIN), windows: [MAIN] });
+  try {
+    assert.deepEqual(await alone.context!.look(true), { kind: 'refused', why: 'no_focus' });
+    assert.deepEqual(alone.notices, []);
+  } finally { alone.done(); }
 });
 
 test('hotkey_selection opens 快速输入 with the read, the refusal or nothing; without the desktop panels nothing is read', async () => {

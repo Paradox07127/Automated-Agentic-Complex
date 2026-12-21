@@ -1,4 +1,4 @@
-"""A turn: /say and /look, claiming and running a line, and its history row."""
+"""A turn: /say, claiming and running a line, and its history row."""
 import contextvars
 import logging
 import re
@@ -81,7 +81,8 @@ class TurnsMixin:
         """Run one /say: a deterministic command, or a new streamed line. Returns (status, body).
         remember False: a 「记住…」 in this turn writes no fact, and no dispatch card opens.
         look True: a line that is no command runs as 「看一下」. cwd: a dispatch's directory, before the focus's.
-        look_window: {"window_id", "pid"?} of a window to read instead of the focus window, as look does.
+        look_window: {"window_id", "pid"?, "app"?, "bundle_id"?, "title"?} of a window to read instead of the focus
+        window; with look its image stands in when its controls cannot be read, else its text.
         verify_cmd: the command whose exit code verifies a dispatch's result (tasks.check_verify).
         voice_timing: {"pressed_ms", "released_ms", "final_ms"} in Unix ms of a voice turn, or None.
         surface: the entry the text was typed in. quote: {"text", "app"} of a selection, for this turn's context only.
@@ -171,13 +172,13 @@ class TurnsMixin:
                 if look_window:
                     # The user's own ask names the window: this turn reads and points at it even while the screen
                     # intake is off. Capture's request of it stays refused then, as nothing of it may be kept.
-                    trace['look_window'] = look_window
+                    trace['look_window'] = {k: look_window[k] for k in ("window_id", "pid") if k in look_window}
                 controls = None  # desktop_observe's target of the window this line looks at
                 if look or look_window:
                     body["command"] = "look"
                     if self.capture is not None:
                         controls = self._controls_target(look_window) if look_window or not self.screen_paused() else None
-                        code, looked = self.look(window=look_window)
+                        code, looked = self.look(window=look_window, image=look)
                         if code == 202:
                             wait = looked["request_id"]
                             asked = self.capture.observation(wait)
@@ -243,16 +244,20 @@ class TurnsMixin:
             return 200, {"command": "deny", "request_id": pending[0]["request_id"]}
         return 200, {"command": action}
 
-    def look(self, window=None):
-        """POST /look and 「看一下」: capture.look(); a refusal is kept for the diagnostics.
-        window: a /say look_window, whose text is asked for instead of the focus window's image."""
+    def look(self, window=None, image=True):
+        """capture.look() for a /say that looks; a refusal is kept for the diagnostics.
+        window: its look_window, None for the focus window. image False: window's text is asked for, not its image."""
         self.sync_privacy()
         if self.screen_paused():
             status, looked = 409, {"error": "paused", "reason": "paused", "status": "unavailable"}
         elif window is None:
             status, looked = self.capture.look()
         else:
-            status, looked = self.capture.look(window_id=window["window_id"])
+            status, looked = self.capture.look(window_id=window["window_id"], mode="image" if image else "text", named=window)
+            if image and looked.get("error") == "vision_off":
+                text_status, text = self.capture.look(window_id=window["window_id"])
+                if text_status == 202:
+                    status, looked = text_status, text
         if status != 202:
             self._refused = {"request_id": None, "state": looked["status"],
                              "detail": looked.get("reason") or looked["error"], "at": time.time()}

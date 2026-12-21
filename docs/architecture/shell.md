@@ -143,7 +143,7 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 | config.json 键 | 默认 | 作用 |
 |---|---|---|
 | `hotkey_quick_input` | `control+option+space` | 打开快速输入 |
-| `hotkey_look` | `control+option+l` | 识读屏幕 |
+| `hotkey_look` | `control+option+l` | 屏幕识读：读前台窗口并回答 |
 | `hotkey_toggle_avatar` | `control+option+h` | 显示或隐藏角色 |
 | `hotkey_click_through` | `control+option+p` | 临时全部点穿 |
 | `hotkey_radial_menu` | `control+option+r` | 打开或收起命令环 |
@@ -160,6 +160,14 @@ attention 采样（每秒一拍，读前台窗口、标题和输入计数）：
 - 开始时先打断她：发 C3 `stop_speech`，再 `POST /turn/cancel`（`reason: "barge_in"`）。麦克风已允许就开始录音，没决定时先弹系统框、这次不录。
 - 松开后按住不到 0.3 s 或没有识别出文字就不发，否则 `POST /say`（`source: "voice"`）。每次发送带一个新的 `Idempotency-Key`，连接断了用同一个键再发一次。
 - 按下那一刻（按一下说话是第一次按下）记下前台窗口，发送时作为 `look_window` 带上，她就读这个窗口的文字和控件来回答：观察开着时取最近一次注意力采样的前台窗口；观察暂停（勿扰、会议模式、她被隐藏，或 agentd 还没回过）时当场向助手读一次，这一窗只给这一轮用。「屏幕识读」关着、前台是外壳自己的窗口、或读不到窗口号或 pid 时不带。黑名单、无痕窗口和安全输入由 agentd 和读屏路径拒绝，这一回合照常回答，只是没有屏幕内容。
+
+## 屏幕识读
+
+`hotkey_look`、悬停键「让她看屏幕」、首页键和 ⌘K 都走 `ContextCapturer.look`，只要「屏幕识读」开着，不需要「屏幕感知」：
+
+- 当场向助手读一次前台窗口；前台是外壳自己的窗口时，取 `windows.list` 里它后面的第一个窗口。
+- `lookRefusal` 先判断能不能读：黑名单和安全输入一律拒绝；控件走 `control.observe`，要辅助功能权限，不读浏览器；控件读不了时要「屏幕识读时附带截图」开着、不是无痕（或分不清是不是无痕的）浏览器窗口、观察没有暂停。拒绝时不发请求：桌面入口在气泡里写原因，主窗口用提示条写。
+- 能读就发 `POST /say`：`text` 是「请查看当前窗口」，`look: true`，`look_window` 带窗口号、pid、应用和标题。agentd 先读控件，读不到再要这个窗口的截图；应用和标题只用来对黑名单，不写进轨迹。
 
 ## 外置服务
 

@@ -8,20 +8,6 @@
   "desktop": {
     "unsupported": "当前平台或版本暂不支持此功能",
     "notAccepted": "后台服务未接收该请求",
-    "lookWhy": {
-      "secure_input": "当前处于安全输入状态",
-      "blacklisted": "前台窗口位于排除名单内",
-      "paused": "屏幕观察已暂停",
-      "vision_off": "屏幕截图附带功能未开启",
-      "no_focus": "未检测到有效前台窗口",
-      "daily_cap": "今日截图识读次数已达上限",
-      "hourly_cap": "本小时截图识读次数已达上限",
-      "min_interval": "触发过于频繁，请稍后再试"
-    },
-    "look": {
-      "done": "正在识读前台窗口",
-      "fail": "屏幕识读未完成：{{reason}}"
-    },
     "quickInput": {
       "done": "已打开快速输入",
       "fail": "无法打开快速输入"

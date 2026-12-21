@@ -918,8 +918,8 @@
       "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; only the items turned on below are sent to the model. Needs Accessibility and Screen Recording permissions. When off, there are fewer moments for proactive interaction and the Daily Report has no activity to work from. Takes effect after the background service restarts."
     },
     "screen_reading": {
-      "desc": "Press the shortcut or click Read My Screen on hover to have the Operator read your current screen, selection, or clipboard once.",
-      "tip": "Reads the screen, selected text or clipboard only when you trigger Read My Screen via shortcut or button; nothing is collected continuously. Needs Screen Recording permission. With “Attach Screenshots to Read My Screen” on, each read uses 1 of the daily screenshots. Takes effect after the background service restarts."
+      "desc": "Press the shortcut or the hover key “Let the character see the screen”, and the Operator reads the front window once and answers. Selected text and the clipboard work too.",
+      "tip": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or hold to talk; nothing is collected continuously. Each read is one call to the chat model. On macOS, reading text and buttons needs Accessibility permission. With “Attach Screenshots to Read My Screen” on, a window without readable text is sent as a screenshot: that needs Screen Recording permission and uses 1 of the daily screenshots. Takes effect after the background service restarts."
     },
     "coding_sessions": {
       "desc": "Reads local Claude Code and Codex sessions so you can track progress on Tasks and approve requests on the desktop.",
@@ -992,7 +992,7 @@
     "runsrc": "Use the Pi that comes with the app, or the one installed on this computer",
     "hk_talk": "Press once to start listening; it sends to the Operator when you stop talking. Press again to send now, or Esc to cancel",
     "hk_quick": "Opens the input box from any app to message the Operator",
-    "hk_look": "Has the Operator take a look at your screen",
+    "hk_look": "The Operator reads the front window once and answers",
     "hk_hide": "Hides the Operator from the desktop; press again to show the Operator again",
     "hk_pass": "Clicks pass through the Operator to the window below; press again to stop",
     "hk_wheel": "Opens a wheel of common actions beside the Operator",
@@ -1096,7 +1096,7 @@
       "light_ai": "Talks with you, remembers what you say",
       "voice": "Speaks replies; hold or click to talk",
       "screen_awareness": "Tracks active window for chats & reports",
-      "screen_reading": "Reads screen on shortcut or hover key",
+      "screen_reading": "Reads the front window and answers",
       "daily_brief": "Writes daily and weekly summaries",
       "coding_sessions": "Follows the tasks of your coding agents",
       "personal_agent": "Runs longer jobs & schedules in background",
@@ -1152,7 +1152,7 @@
       },
       "screen_reading": {
         "home": "The Read My Screen key",
-        "dock": "Read My Screen button (hover the Operator)",
+        "dock": "“Let the character see the screen” key (hover the Operator)",
         "quick": "Attach Current Window toggle",
         "palette": "Read My Screen",
         "hotkey": "Read the screen, read the selection"
@@ -1244,7 +1244,7 @@
       "light_ai": "The Operator talks with you, remembers what you say and speaks up when it fits.",
       "voice": "The Operator speaks replies aloud; hold a hot key to talk to the Operator.",
       "screen_awareness": "The Operator knows which window you use and for what, to speak up and write the daily brief.",
-      "screen_reading": "Press a hot key and the Operator reads the screen, the selected text or the clipboard once.",
+      "screen_reading": "Press a hot key and the Operator reads the front window once and answers; selected text and the clipboard work too.",
       "coding_sessions": "The Operator reads the Claude Code and Codex sessions on this computer and keeps track of them for you.",
       "daily_brief": "Each day the Operator writes a daily and weekly report from what it saw the day before.",
       "personal_agent": "The Operator does longer jobs in the background, on a schedule too.",

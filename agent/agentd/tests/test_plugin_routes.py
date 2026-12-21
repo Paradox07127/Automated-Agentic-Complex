@@ -39,7 +39,7 @@ class PluginRoutesTest(unittest.TestCase):
         for method, path, plugin in (("GET", "/agent/jobs", "personal_agent"),
                                      ("GET", "/observation/briefs", "daily_brief"),
                                      ("GET", "/brief/day?date=2026-11-20", "daily_brief"),
-                                     ("POST", "/look", "screen_reading")):
+                                     ("POST", "/context/image", "screen_reading")):
             with self.subTest(path=path):
                 self.assertEqual(request(server, method, path), (409, {"error": "plugin_off", "plugin": plugin}))
         self.assertEqual(request(server, "GET", "/health")[0], 200)

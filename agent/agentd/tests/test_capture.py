@@ -618,12 +618,12 @@ class CaptureServerTest(unittest.TestCase):
 
         before = images()
         db.execute("PRAGMA query_only = ON")
-        with patch.object(self.server, "handle_error"):
-            self.assertEqual(self.post("/look", {}), (500, {"error": "internal_error", "route": "POST /look"}))
+        with self.assertRaises(sqlite3.OperationalError):
+            self.server.look()
         self.assertEqual(images(), before)
         self.assertEqual(manager.budget.today()["reserved"], 0)
         db.execute("PRAGMA query_only = OFF")
-        status, request = self.post("/look", {})
+        status, request = self.server.look()
         self.assertEqual(status, 202)
         self.assertEqual([item["request_id"] for item in images()[len(before):]], [request["request_id"]])
         self.assertTrue(manager.cancel(request["request_id"], "test_finished"))
@@ -644,7 +644,7 @@ class CaptureServerTest(unittest.TestCase):
             return original_publish(event, body)
 
         with patch.object(self.server.feed, "publish", side_effect=publish):
-            status, request = self.post("/look", {})
+            status, request = self.server.look()
         self.assertEqual(status, 202)
         ident = request["request_id"]
         self.assertEqual(visible, [(ident, ("reserved",), "pending")])
@@ -677,7 +677,7 @@ class CaptureServerTest(unittest.TestCase):
         self.start(share=True)
         self.focus_code()
         self.server.capture.vision = FakeVision()
-        status, request = self.post("/look", {})
+        status, request = self.server.look()
         self.assertEqual(status, 202)
         request_id = request["request_id"]
         self.assertEqual(self.post("/context/image", {"request_id": request_id, "window_id": 2,
@@ -746,8 +746,8 @@ class CaptureServerTest(unittest.TestCase):
         manager, _ = self.start_with_persistent_budget()
         self.assertEqual(self.post("/context/text", text(CODE, "x" * 10)), (202, {"accepted": True}))
         [ocr] = [r for r in self.requests() if r["mode"] == "ocr"]
-        _, refused = self.post("/look", {})
-        _, uploaded = self.post("/look", {})
+        _, refused = self.server.look()
+        _, uploaded = self.server.look()
         self.assertEqual(manager.budget.today()["reserved"], 2)
         self.server.set_avatar(False, "user")
         self.assertEqual([manager.result(r["request_id"]) for r in (ocr, refused, uploaded)], ["cancelled"] * 3)
@@ -849,13 +849,13 @@ class CaptureServerTest(unittest.TestCase):
         self.assertEqual(self.post("/context/attention", {**beat, "secure_input": False})[0], 200)
         self.assertEqual(self.post("/context/text", text(CODE, "x")), (202, {"accepted": True}))
         self.server.capture = None
-        self.assertEqual(self.post("/look", {}), (503, {"error": "no_attention"}))
+        self.assertEqual(self.post("/context/text", text(CODE, "x")), (503, {"error": "no_attention"}))
 
     def test_a_jpeg_answers_an_image_request_and_is_checked_like_a_png(self):
         self.start(share=True)
         self.focus_code()
         self.server.capture.vision = vision = FakeVision()
-        status, request = self.post("/look", {})
+        status, request = self.server.look()
         self.assertEqual(status, 202)
         encode = lambda data: base64.b64encode(data).decode()
         image = lambda **fields: {"request_id": request["request_id"], "window_id": 2, **fields}

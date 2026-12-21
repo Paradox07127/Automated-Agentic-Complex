@@ -177,7 +177,7 @@ const REJECTED = ['no_reminder_time', 'no_commitments', 'switching', 'no_llm', '
   'no_task', 'ambiguous_task', 'shutting_down', 'resetting'] as const;
 
 /** What a `/say` refusal shows; `runtime` is the role runtime a 503 names. */
-function rejectedHint(error: string, runtime: string | null): string {
+export function rejectedHint(error: string, runtime: string | null): string {
   return shortRecovery(error, runtime) ?? (oneOf(REJECTED, error) ? i18n.t(`appCommon:pushToTalk.rejected.${error}`) : HINT.notSent);
 }
 

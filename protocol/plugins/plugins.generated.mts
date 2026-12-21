@@ -459,7 +459,6 @@ export const PLUGINS = [
     ],
     "agentd": {
       "routes": [
-        "/look",
         "/context/text",
         "/context/image"
       ]

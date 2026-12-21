@@ -108,7 +108,7 @@ class SpeechMixin:
         if reply_to is not None and not reply_to["id"]:
             return 400, {"error": "invalid_payload", "field": "reply_to"}
         look_window = body.get("look_window")
-        if look_window is not None and (look or look_window["window_id"] <= 0 or look_window.get("pid", 1) <= 0):
+        if look_window is not None and (look_window["window_id"] <= 0 or look_window.get("pid", 1) <= 0):
             return 400, {"error": "invalid_payload", "field": "look_window"}
         # 读网页: the page the user asked her to read, whose site this turn may read without asking.
         read_url = body.get("read_url")

@@ -209,7 +209,6 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/sessions', templates: ['/sessions'], class: 'write', surfaces: ['main'], plugin: 'coding_sessions', request: 'session-start-request.json', response: 'session-started.json' },
   { method: 'POST', path: '/context/text', templates: ['/context/text'], class: 'host_only', surfaces: [], plugins: ['screen_reading', 'screen_awareness'], request: 'context-text-request.json', response: 'context-text.json' },
   { method: 'POST', path: '/context/image', templates: ['/context/image'], class: 'host_only', surfaces: [], plugins: ['screen_reading', 'screen_awareness'], request: 'context-image-request.json', response: 'context-image.json' },
-  { method: 'POST', path: '/look', templates: ['/look'], class: 'host_only', surfaces: [], plugin: 'screen_reading', request: 'empty-request.json', response: 'look-capture.json' },
   { method: 'POST', path: '/trace/events', templates: ['/trace/events'], class: 'host_only', surfaces: [], request: 'trace-events-request.json', response: 'trace-events-received.json' },
   { method: 'POST', path: '/memory/facts', templates: ['/memory/facts'], class: 'write', surfaces: ['main'], plugin: 'light_ai', request: 'memory-facts-request.json', response: 'memory-fact-added.json' },
   { method: 'POST', path: '/feedback', templates: ['/feedback'], class: 'write', surfaces: ['main', 'stack'], plugin: 'light_ai', request: 'feedback-request.json', response: 'feedback.json' },
@@ -3915,9 +3914,6 @@ export type ContextTextResponse = { accepted: boolean; reason?: string } | { pau
 /** protocol/C6-agentd-api/schemas/context-image.json */
 export type ContextImageResponse = { accepted: true; request_id: string; status: 'pending' } | { request_id: string; status: string } | { paused: true };
 
-/** protocol/C6-agentd-api/schemas/look-capture.json */
-export interface LookCaptureResponse { request_id: string; status: 'pending' }
-
 /** protocol/C6-agentd-api/schemas/trace-events-received.json */
 export interface TraceEventsReceivedResponse { accepted: number; rejected: Array<{ index: number; error: string }> }
 
@@ -4780,7 +4776,6 @@ export interface AgentdResponses {
   'POST /sessions': SessionStartedResponse;
   'POST /context/text': ContextTextResponse;
   'POST /context/image': ContextImageResponse;
-  'POST /look': LookCaptureResponse;
   'POST /trace/events': TraceEventsReceivedResponse;
   'POST /memory/facts': MemoryFactAddedResponse;
   'POST /feedback': FeedbackResponse;
@@ -4996,7 +4991,7 @@ export interface SayRequestRequest {
   surface?: 'quick_input' | 'bubble_reply' | 'thought_offer' | 'chat' | null;
   quote?: null | { text: string; app?: string | null };
   reply_to?: null | { kind: 'line' | 'thought'; id: string };
-  look_window?: null | { window_id: number; pid?: number };
+  look_window?: null | { window_id: number; pid?: number; app?: string | null; bundle_id?: string | null; title?: string | null };
   read_url?: string | null;
   scope_id?: string | null;
   resume_run_id?: string | null;
@@ -5811,7 +5806,6 @@ export interface AgentdRequests {
   'POST /sessions': SessionStartRequestRequest;
   'POST /context/text': ContextTextRequestRequest;
   'POST /context/image': ContextImageRequestRequest;
-  'POST /look': EmptyRequestRequest;
   'POST /trace/events': TraceEventsRequestRequest;
   'POST /memory/facts': MemoryFactsRequestRequest;
   'POST /feedback': FeedbackRequestRequest;

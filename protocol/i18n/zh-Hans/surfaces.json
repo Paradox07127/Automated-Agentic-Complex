@@ -357,7 +357,6 @@
     "notSentKept": "当前内容尚未发送，已保留在输入框中",
     "noModelTitle": "未配置可用模型",
     "youSaid": "你：",
-    "lookWindow": "请查看当前窗口",
     "lookThese": "请查看这些内容",
     "tooLong": "最多 {{max}} 字，长文请在对话页发送",
     "pluginOff": "所需功能已关闭，请在「功能」开启后重试",

@@ -35,8 +35,8 @@
     },
     "teach-reading": {
       "title": "Read My Screen",
-      "1": "This is the 「Read My Screen」 toggle. Turning it on lets the Operator view your screen; first use requires Screen Recording permission.",
-      "2": "From now on, press {key:hk_look} or click 「Read My Screen」 on hover, and I’ll inspect the screen before replying."
+      "1": "This is the 「Read My Screen」 toggle. Turning it on lets the Operator read the front window; macOS needs Accessibility permission.",
+      "2": "From now on, press {key:hk_look} or click 「Let the character see the screen」 on hover, and I’ll read the front window and tell you about it."
     },
     "teach-import": {
       "title": "Import Operator Pack",

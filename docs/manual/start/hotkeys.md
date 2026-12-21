@@ -20,7 +20,7 @@ related: first-steps, wheel, quick-input, voice
 | 按住说话 | {key:hk_ptt} |
 | 点一下开始或结束说话 | {key:hk_talk} |
 | 打开快速输入 | {key:hk_quick} |
-| 让她看一眼屏幕 | {key:hk_look} |
+| 让她读最前面的窗口并回答 | {key:hk_look} |
 | 读选中的文字 | {key:hk_sel} |
 | 打开快捷轮盘 | {key:hk_wheel} |
 | 显示或隐藏她 | {key:hk_hide} |

@@ -169,8 +169,7 @@ export interface OpsContext {
   settingsChanged?: ((keys: string[]) => void) | null;
   /** `app.runtime`'s wire and `app.onRuntime`'s source; null or absent leaves both unimplemented. */
   runtime?: { snapshot(): unknown; events: EventSource } | null;
-  /** `app.look`'s `POST /look`: the main window's straight to agentd, the desktop panels' through the screen context
-   *  capturer; null or absent without one. */
+  /** `app.look`: ContextCapturer.look for a page; null or absent without the capturer. */
   look?: (() => Promise<LookResult>) | null;
   /** The computer control host; null or absent leaves `computerUse.*` unimplemented. */
   computerUse?: ComputerUseHost | null;

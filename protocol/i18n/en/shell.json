@@ -8,20 +8,6 @@
   "desktop": {
     "unsupported": "Not available on this platform or version",
     "notAccepted": "The background service did not accept the request",
-    "lookWhy": {
-      "secure_input": "Secure input is on",
-      "blacklisted": "The front window is on the exclusion list",
-      "paused": "Screen watching is paused",
-      "vision_off": "Screenshot attachments are off",
-      "no_focus": "No usable front window found",
-      "daily_cap": "Today’s screen reading limit is reached",
-      "hourly_cap": "This hour’s screen reading limit is reached",
-      "min_interval": "Too frequent; try again later"
-    },
-    "look": {
-      "done": "Reading the front window",
-      "fail": "Read My Screen didn’t finish: {{reason}}"
-    },
     "quickInput": {
       "done": "Quick Input opened",
       "fail": "Couldn’t open Quick Input"

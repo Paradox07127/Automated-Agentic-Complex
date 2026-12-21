@@ -80,7 +80,7 @@ HOOK_DETAILS = {
 # (method, path) of the routes that answer 409 no_character while the library has no character.
 CHARACTER_ROUTES = frozenset({
     ("GET", "/character/state"), ("GET", "/character/state/history"), ("DELETE", "/character/state"),
-    ("PUT", "/character/state/switch"), ("POST", "/say"), ("POST", "/voice/test"), ("POST", "/look"),
+    ("PUT", "/character/state/switch"), ("POST", "/say"), ("POST", "/voice/test"),
     ("POST", "/interaction/tap"), ("POST", "/interaction/gift"), ("POST", "/motions/generate"), ("POST", "/character"),
     ("POST", "/character/prepare"), ("POST", "/character/commit"), ("POST", "/character/abort")})
 
@@ -602,12 +602,10 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(*look.ask(self.server.character_agent.semantic, self.server.egress, body))
 
     def _context_capture(self, body):
-        """POST /context/text, /context/image and /look."""
+        """POST /context/text and /context/image."""
         path = urlparse(self.path).path
         if self.server.capture is None:
             return self.json(503, {"error": "no_attention"})
-        if path == "/look":
-            return self.json(*self.server.look())
         return self._context_text(body) if path == "/context/text" else self._context_image(body)
 
     def _tap(self, body):

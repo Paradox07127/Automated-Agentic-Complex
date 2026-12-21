@@ -146,9 +146,10 @@ export interface SystemUsage {
   parts: { id: UsagePartId; pid: number; rootPid: number; parentPid: number; name: string; cpuPercent: number | null; memoryBytes: number; gpuPercent: number | null; gpuMemoryBytes: number | null }[];
 }
 
-/** `app.look()`: agentd took the 看一下 request; the screenshot follows natively. */
+/** `app.look()`: she was asked about the window `title`; her answer comes as any line of hers. */
 interface LookReply {
-  request_id: string;
+  line_id: string;
+  title: string;
 }
 
 /** What the user decided on one of the shell's own stack cards: 下载 or 重试 on the voice hint's recognition model ask or
@@ -192,7 +193,7 @@ export interface AgenticComplexBridge {
   app: {
     info(): Promise<AppInfo>;
     action(name: AppActionName): Promise<void>;
-    /** 看一下; rejects `blocked` (detail: agentd's reason) or `offline`. */
+    /** 屏幕识读; rejects `blocked` (detail: why nothing was read), `failed` or `offline`. */
     look(): Promise<LookReply>;
     /** 打开就地输入: the native quick input panel. */
     openQuickInput(): Promise<void>;

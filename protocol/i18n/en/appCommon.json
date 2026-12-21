@@ -156,6 +156,21 @@
     "browser_unknown": "Couldn’t tell whether this browser window is private, so nothing was read",
     "noWindow": "No front window found, so nothing was read"
   },
+  "look": {
+    "ask": "Please check this window",
+    "fail": "Read My Screen didn’t finish: {{reason}}",
+    "offline": "Background service not running",
+    "why": {
+      "secure_input": "Secure input is on",
+      "no_focus": "No usable front window found",
+      "blacklisted": "The front window is on the exclusion list",
+      "incognito": "The front window is a private browser window",
+      "browser_unknown": "Couldn’t tell whether this browser window is private",
+      "browser": "A browser window needs “Attach Screenshots to Read My Screen” on",
+      "ax_permission": "Allow Accessibility, or turn on “Attach Screenshots to Read My Screen”",
+      "paused": "Screen watching is paused"
+    }
+  },
   "cards": {
     "approvalSource": "Operator │ Approval Request",
     "operator": "Operator",
@@ -229,7 +244,7 @@
     "allowWorkspaceWrite": "Allow this task to modify files in the workspace?\n\n{{prompt}}",
     "reminder": "Reminder",
     "recovering": "Operator Recovering",
-    "lookReceipt": "Read: {{title}}",
+    "lookReceipt": "Reading: {{title}}",
     "drop": "Handed to Operator",
     "dropItems_one": "{{count}} item",
     "dropItems_other": "{{count}} items",

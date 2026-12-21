@@ -367,7 +367,6 @@
     "notSentKept": "Nothing was sent; your text is kept in the box",
     "noModelTitle": "No Model Set Up",
     "youSaid": "You: ",
-    "lookWindow": "Please check this window",
     "lookThese": "Please check these items",
     "tooLong": "Up to {{max}} characters. Send longer text from Chat.",
     "pluginOff": "A feature this needs is off. Turn it on in Features and try again.",

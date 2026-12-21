@@ -51,10 +51,10 @@ const mount = (onClose = () => {}) =>
 describe('⌘K actions that need the desktop', () => {
   it('a refused look says agentd\'s reason in Chinese', async () => {
     serve();
-    vi.spyOn(getBridge().app, 'look').mockRejectedValueOnce({ code: 'blocked', detail: 'secure_input' }).mockRejectedValueOnce({ code: 'failed', detail: 'POST /look status 409 paused' });
+    vi.spyOn(getBridge().app, 'look').mockRejectedValueOnce({ code: 'blocked', detail: 'secure_input' }).mockRejectedValueOnce({ code: 'failed', detail: 'POST /say status 503 no_llm' });
     await runLook();
     await runLook();
-    expect(vi.mocked(pushToast).mock.calls.map((c) => c[0])).toEqual(['屏幕识读未完成：当前处于安全输入状态', '屏幕识读未完成：屏幕观察已暂停']);
+    expect(vi.mocked(pushToast).mock.calls.map((c) => c[0])).toEqual(['屏幕识读未完成：当前处于安全输入状态', '屏幕识读未完成：AI 引擎尚未就绪，请前往「设置 › AI 引擎」登录账号或配置模型']);
   });
 });
 

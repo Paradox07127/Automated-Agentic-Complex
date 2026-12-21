@@ -458,7 +458,6 @@
     ],
     "agentd": {
       "routes": [
-        "/look",
         "/context/text",
         "/context/image"
       ]

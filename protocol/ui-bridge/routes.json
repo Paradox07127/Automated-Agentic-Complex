@@ -184,7 +184,6 @@
   {"method": "POST", "path": "/sessions", "class": "write", "surfaces": ["main"], "plugin": "coding_sessions"},
   {"method": "POST", "path": "/context/text", "class": "host_only", "surfaces": [], "plugins": ["screen_reading", "screen_awareness"]},
   {"method": "POST", "path": "/context/image", "class": "host_only", "surfaces": [], "plugins": ["screen_reading", "screen_awareness"]},
-  {"method": "POST", "path": "/look", "class": "host_only", "surfaces": [], "plugin": "screen_reading"},
   {"method": "POST", "path": "/trace/events", "class": "host_only", "surfaces": []},
   {"method": "POST", "path": "/memory/facts", "class": "write", "surfaces": ["main"], "plugin": "light_ai"},
   {"method": "POST", "path": "/feedback", "class": "write", "surfaces": ["main", "stack"], "plugin": "light_ai"},

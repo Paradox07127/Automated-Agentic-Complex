@@ -16,7 +16,6 @@ import { RuntimeCoordinator, runtimeJson } from '../src/common/runtime.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { AgentStore } from '../src/main/agentd/store.ts';
-import { agentdLook } from '../src/main/context/shell.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { characterOps, type ImportPicker, mmdOps } from '../src/main/ops/character.ts';
 import type { LinkEvent } from '../src/main/renderer/link.ts';
@@ -117,7 +116,6 @@ coordinator.send({ kind: 'child', name: 'avatar', state: { kind: 'running' }, pi
 /** agentd's answers by `METHOD /path`: the agentd.request fixtures' own, and those the other ops send. */
 const answers = new Map<string, { status: number; body: unknown }>([
   ['POST /context/privacy/sync', { status: 200, body: { counts: { episodes: 1 } } }],
-  ['POST /look', { status: 202, body: { request_id: 'look-1' } }],
   ['POST /reset', { status: 200, body: { deleted: { episodes: 1 }, logs: [] } }],
   ['GET /memory', { status: 200, body: { facts: [] } }],
   ['GET /memory/export', { status: 200, body: { facts: [] } }],
@@ -294,7 +292,7 @@ function context(surface: Surface): OpsContext {
     loginItem: { enabled: () => null, set: () => {} },
     settingsChanges: silentSource,
     runtime: { snapshot: () => runtimeJson(coordinator.snapshot), events: runtimeEvents },
-    look: agentdLook(new AgentdClient(runtime), () => {}),
+    look: async () => ({ kind: 'asked', lineId: 'line-1', title: 'notes.txt' }),
     openQuickInput: () => { calls.push('openQuickInput'); },
     log: () => {},
     // A recording ended by Esc.

@@ -370,7 +370,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         hookInstallSteps: FAKE_HOOK_INSTALL_STEPS.map((s) => ({ ...s })),
       }),
       action: done,
-      look: async () => ({ request_id: 'fake-look' }),
+      look: async () => ({ line_id: 'fake-look', title: 'TextEdit' }),
       openQuickInput: done,
       runtime: async () => runtimeNow(),
       onRuntime: (cb) => {

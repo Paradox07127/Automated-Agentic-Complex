@@ -143,7 +143,7 @@ The shell registers these hot keys with Electron's `globalShortcut` once the des
 | config.json key | Default | Action |
 |---|---|---|
 | `hotkey_quick_input` | `control+option+space` | Open quick input |
-| `hotkey_look` | `control+option+l` | Look at the screen |
+| `hotkey_look` | `control+option+l` | Read My Screen: reads the front window and answers |
 | `hotkey_toggle_avatar` | `control+option+h` | Show or hide the character |
 | `hotkey_click_through` | `control+option+p` | Temporary click-through for everything |
 | `hotkey_radial_menu` | `control+option+r` | Open or close the command ring |
@@ -160,6 +160,14 @@ An empty value registers nothing. Names that fail to register (taken by another 
 - Starting first interrupts her: a C3 `stop_speech`, then `POST /turn/cancel` (`reason: "barge_in"`). With the microphone granted it records; when undecided it shows the system prompt first and does not record this time.
 - On release, a hold under 0.3 s or no recognized text sends nothing; otherwise it sends `POST /say` (`source: "voice"`). Each send carries a new `Idempotency-Key`, and a dropped connection is retried once with the same key.
 - At the press (for tap-to-talk, the first tap) it notes the front window and sends it as `look_window`, so she reads that window's text and controls to answer: while observation runs, the front window of the latest attention sample; while it is paused (do-not-disturb, meeting mode, she is hidden, or agentd has not answered yet), one read of the helper at the press, used for that turn only. It sends none while 屏幕识读 (screen reading) is off, the front window is the shell's own, or no window id or pid comes back. The blacklist, private windows and secure input are refused by agentd and the screen-reading path; that turn is answered as usual, without screen content.
+
+## Read My Screen
+
+`hotkey_look`, the hover key 让她看屏幕, the home key and ⌘K all go through `ContextCapturer.look`. They need 屏幕识读 (screen reading) on, not 屏幕感知 (screen awareness):
+
+- It reads the front window from the helper at the press; with a window of the shell's own in front, it takes the first window behind it in `windows.list`.
+- `lookRefusal` first judges whether the window may be read. The blacklist and secure input always refuse. Controls go through `control.observe`, which needs the Accessibility grant and reads no browser. Without controls it takes 屏幕识读时附带截图 (attach screenshots) on, no private browser window (or one that cannot be told apart), and observation not paused. A refusal sends nothing: the desktop entries say why in the bubble, the main window in a toast.
+- Otherwise it sends `POST /say` with the text 请查看当前窗口 ("Please check this window"), `look: true`, and `look_window` with the window id, pid, app and title. agentd reads the controls first and asks for the window's screenshot when there are none; the app and title are only matched against the blacklist and stay out of the trace.
 
 ## External services
 

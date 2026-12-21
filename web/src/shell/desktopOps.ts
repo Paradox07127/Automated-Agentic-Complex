@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { getBridge } from '../bridge';
-import { serverFaultText } from '../domain/errorText';
+import { failureText } from '../domain/errorText';
 import i18next from '../i18n';
 import { toast } from './toast';
 
@@ -19,8 +19,8 @@ export const useDesktopOff = (): Partial<Record<DesktopOp, string>> => {
   return useMemo(() => Object.fromEntries(Object.keys(off).map((op) => [op, why])), [off, why]);
 };
 
-/** agentd's /look refusals (`blocked` reason, or the error code at the end of a `failed` detail). */
-const LOOK_WHY = ['secure_input', 'blacklisted', 'paused', 'vision_off', 'no_focus', 'daily_cap', 'hourly_cap', 'min_interval'] as const;
+/** The shell's own refusals of 屏幕识读 (a `blocked` detail). */
+const LOOK_WHY = ['secure_input', 'no_focus', 'blacklisted', 'incognito', 'browser_unknown', 'browser', 'ax_permission', 'paused'] as const;
 
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 const detailOf = (e: unknown) => (e as { detail?: string } | null)?.detail ?? '';
@@ -28,19 +28,17 @@ const detailOf = (e: unknown) => (e as { detail?: string } | null)?.detail ?? ''
 function lookWhy(e: unknown): string {
   const code = codeOf(e);
   if (code === 'offline') return i18next.t('shell:agentdOffline');
-  // A `failed` detail reads `POST /look status <status> <code>`.
+  // A `failed` detail reads `POST /say status <status> <code>`.
   const failed = code === 'failed' ? /^(\S+ \S+) status (\d+) (\S*)$/.exec(detailOf(e)) : null;
-  const fault = failed && serverFaultText({ status: Number(failed[2]), code: failed[3], body: { route: failed[1] } });
-  if (fault) return fault;
-  const key = code === 'blocked' ? detailOf(e) : detailOf(e).split(' ').pop() ?? '';
-  const why = LOOK_WHY.find((k) => k === key);
-  return why ? i18next.t(`shell:desktop.lookWhy.${why}`) : i18next.t('shell:desktop.notAccepted');
+  if (failed) return failureText({ status: Number(failed[2]), code: failed[3] || null, body: { route: failed[1] } }).text;
+  const why = LOOK_WHY.find((k) => k === detailOf(e));
+  return why ? i18next.t(`appCommon:look.why.${why}`) : i18next.t('shell:desktop.notAccepted');
 }
 
-async function runOp(op: DesktopOp, call: () => Promise<unknown>, done: string, fail: (e: unknown) => string) {
+async function runOp<T>(op: DesktopOp, call: () => Promise<T>, done: string | ((r: T) => string), fail: (e: unknown) => string) {
   try {
-    await call();
-    toast(done);
+    const r = await call();
+    toast(typeof done === 'string' ? done : done(r));
   } catch (e) {
     const code = codeOf(e);
     if (code === 'not_implemented' || code === 'op_not_allowed') {
@@ -51,7 +49,8 @@ async function runOp(op: DesktopOp, call: () => Promise<unknown>, done: string, 
 }
 
 export const look = () =>
-  runOp('look', () => getBridge().app.look(), i18next.t('shell:desktop.look.done'), (e) => i18next.t('shell:desktop.look.fail', { reason: lookWhy(e) }));
+  runOp('look', () => getBridge().app.look(), (r) => i18next.t('appCommon:stack.lookReceipt', { title: r.title }), (e) =>
+    i18next.t('appCommon:look.fail', { reason: lookWhy(e) }));
 
 export const openQuickInput = () =>
   runOp('quickInput', () => getBridge().app.openQuickInput(), i18next.t('shell:desktop.quickInput.done'), () => i18next.t('shell:desktop.quickInput.fail'));

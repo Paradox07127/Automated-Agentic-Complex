@@ -65,7 +65,7 @@ import { composedConfig, type Composition, prepareComponents } from './component
 import {
   configPathFromArgs, DEFAULT_AGENTD_STATE_DIR, DEFAULT_SUPPORT_DIR, loadConfig, quitAfterFromArgs, supportDirOf,
 } from './config.ts';
-import { agentdLook, agentdPost, lookReceipt, shellContext } from './context/shell.ts';
+import { agentdPost, lookReceipt, shellContext } from './context/shell.ts';
 import { FrameHub, focusClear } from './stream/frames.ts';
 import { HelperDisplays } from './stream/helper-displays.ts';
 import { cursorScreen, displays, ScreenReader } from './stream/media.ts';
@@ -954,7 +954,7 @@ const context = config && helper && agentdClient !== null && axWatch && sharedBl
   settings: () => readObject(configPath), attention: () => attention, refreshAttention: () => attention?.refresh(),
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   log: (line) => appendLog(config!.supportDir, 'companion', line),
-  onLook: lookReceipt(() => desktop?.source ?? null),
+  onLook: lookReceipt(() => desktop),
 }) : null;
 // ContextCapturer.attach: agentd's `request`s come over the app's one `/feed` connection.
 store?.subscribe((e) => context?.feed(e));
@@ -1529,9 +1529,7 @@ function opsContext(surface: Surface): OpsContext {
       return hotkeyRecorder.record(rightOption, win?.webContents ?? mainWindow?.webContents ?? null);
     } : null,
     runtime: { snapshot: () => runtimeJson(runtime.snapshot), events: runtimeEvents },
-    // The main window asks agentd itself, the panels through the capturer.
-    look: surface === 'main' ? (agentdClient === null ? null : agentdLook(agentdClient, log))
-      : context && (() => context.look()),
+    look: context && (() => context.look(true)),
     computerUse: control,
     grantGuide,
     log,

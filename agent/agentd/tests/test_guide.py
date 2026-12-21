@@ -335,6 +335,40 @@ class GuideTurnTest(test_server.FeedServerCase):
         trace, _, refused = self.server.character_agent.seen
         self.assertEqual((refused, trace.get("snapshot_id"), self.client.calls), ("incognito", None, []))
 
+    def press(self, client, **window):
+        """屏幕识读's one press while screen awareness is off: agentd knows no focus window, the shell names the one in front."""
+        capture = self.server.capture
+        capture.focus = lambda: None
+        self.client = self.server.guide.client = client
+        seq = self.server.feed.seq
+        status, said = self.request("POST", "/say", {"text": "请查看当前窗口", "look": True, "look_window": {
+            "window_id": 5, "pid": 7, "app": "Sketch", "bundle_id": "com.example.sketch", "title": "logo", **window}})
+        self.assertEqual((status, said.get("command")), (202, "look"))
+        return lambda: [i["data"] for i in self.server.feed.since(seq) if i["event"] == "request"]
+
+    def test_a_press_without_screen_awareness_gives_a_turn_that_holds_the_named_windows_controls(self):
+        self.press(FakeClient(observed(window_id=5)))
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        trace, _, refused = self.server.character_agent.seen
+        self.assertEqual((self.client.calls[0][1]["target"], trace["snapshot_id"], refused),
+                         ({"pid": 7, "window_id": 5}, "snap-1", None))
+        self.assertEqual(trace["look_window"], {"window_id": 5, "pid": 7}, "a trace keeps no title")
+
+    def test_a_press_on_a_window_without_controls_shows_her_its_picture_when_screenshots_are_on(self):
+        requests = self.press(FakeClient(observed(lines=1, window_id=5)))
+        self.assertTrue(wait_for(requests))
+        [asked] = requests()
+        self.assertEqual((asked["window_id"], asked["mode"]), (5, "image"))
+        self.server.capture.image(asked["request_id"], 5, test_capture.png())
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        _, wait, refused = self.server.character_agent.seen
+        self.assertEqual((self.server.capture.observation(wait)["text"], refused), ("用户在看代码", None))
+
+    def test_a_press_on_an_excluded_window_agentd_never_saw_asks_for_no_picture(self):
+        requests = self.press(FakeClient(observed(lines=1, window_id=5)), bundle_id=test_capture.KEYCHAIN["bundle_id"])
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual((requests(), self.server.character_agent.seen[2]), ([], "blacklisted"))
+
     def test_pausing_observation_takes_her_places_and_cues_down(self):
         self.look()
         first, second = self.clause_ids()

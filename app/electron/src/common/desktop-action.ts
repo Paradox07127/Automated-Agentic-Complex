@@ -13,7 +13,7 @@ export type CollaborationAction = 'start' | 'stop' | 'focus';
 
 /** The optional ports below answer not_implemented while the shell gives none. */
 export interface DesktopActionPorts {
-  /** ContextCapturer.look: asks agentd to look at the front window without waiting; nothing without a capturer. */
+  /** ContextCapturer.look: asks her about the window in front without waiting; nothing without a capturer. */
   look(): void;
   setHidden(hidden: boolean): void;
   /** `PUT /observation/paused` for an hour, a route agentd keeps from the desktop panels. */

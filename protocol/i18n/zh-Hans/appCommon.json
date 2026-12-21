@@ -155,6 +155,21 @@
     "browser_unknown": "无法确认该浏览器窗口是否为无痕模式，未读取内容",
     "noWindow": "未检测到有效前台窗口，未读取内容"
   },
+  "look": {
+    "ask": "请查看当前窗口",
+    "fail": "屏幕识读未完成：{{reason}}",
+    "offline": "后台服务未运行",
+    "why": {
+      "secure_input": "当前处于安全输入状态",
+      "no_focus": "未检测到有效前台窗口",
+      "blacklisted": "前台窗口位于排除名单内",
+      "incognito": "前台为无痕浏览器窗口",
+      "browser_unknown": "无法确认该浏览器窗口是否为无痕模式",
+      "browser": "浏览器窗口须开启「屏幕识读时附带截图」",
+      "ax_permission": "请授予「辅助功能」权限，或开启「屏幕识读时附带截图」",
+      "paused": "屏幕观察已暂停"
+    }
+  },
   "cards": {
     "approvalSource": "角色 │ 请求批准",
     "operator": "角色",
@@ -227,7 +242,7 @@
     "allowWorkspaceWrite": "允许此任务修改工作区中的文件？\n\n{{prompt}}",
     "reminder": "提醒",
     "recovering": "角色恢复中",
-    "lookReceipt": "已识读：{{title}}",
+    "lookReceipt": "正在识读：{{title}}",
     "drop": "拖给{{ta}}",
     "dropItems_other": "{{count}} 项",
     "offline": "后台服务未运行",

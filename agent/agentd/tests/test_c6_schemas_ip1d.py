@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import test_c6_fixtures as c6  # noqa: E402  (modules, so their tests are not collected again here)
 import test_breeze_models as breeze_models  # noqa: E402
-import test_capture as capture  # noqa: E402
 import test_character_binding as binding  # noqa: E402
 import test_playback_server as playback  # noqa: E402
 import test_voice_base_gate as base_gate  # noqa: E402
@@ -163,15 +162,6 @@ class VoiceTestAndTokenRoutesTest(Case):
     def test_voice_token(self):
         settings = borrowed(self, voice_diag.VoiceSettingsTest)
         self.fits("ok.json", settings.request("/voice/token", {"token": "api-token", "service": "tts_api"}))
-
-
-class LookRouteTest(Case):
-    def test_look_requests_the_focus_window(self):
-        looking = borrowed(self, capture.CaptureServerTest)
-        looking.start(share=True)
-        looking.focus_code()
-        requested = self.fits("look-capture.json", looking.post("/look", {}), status=202)
-        self.assertTrue(looking.server.capture.cancel(requested["request_id"], "test_finished"))
 
 
 if __name__ == "__main__":

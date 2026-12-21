@@ -96,7 +96,7 @@ export interface QuickInputProps {
 /** 快速输入 through `desktop.say`: a sent line echoes in place for 2 s; a failed one stays with its reason and a fix. Without
  *  agentd or a model it opens as 未接入, before anything is sent. */
 export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initial, attachment, surface, replyTo, onDrop, onClose, onSent }: QuickInputProps) {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins']);
+  const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins', 'appCommon']);
   const bridge = getBridge();
   const [text, setText] = useState(initial?.text ?? prefill ?? draft);
   const [attach, setAttach] = useState(false);
@@ -295,7 +295,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initia
       attachment={attachment && <Attached attachment={attachment} typed={text} sending={sending} onDrop={() => onDrop?.()} onSend={(r) => void send(r)} />}
       blank={
         attachment?.kind === 'window'
-          ? t('quickInput.lookWindow')
+          ? t('appCommon:look.ask')
           : attachment?.kind === 'scope' && (attachment.scopeId || attachment.items?.length)
             ? t('quickInput.lookThese')
             : undefined

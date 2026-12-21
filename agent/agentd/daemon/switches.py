@@ -158,7 +158,7 @@ class SwitchesMixin:
         return until is not None and now < until
 
     def screen_paused(self):
-        """The screen intake (PAUSED_INPUTS, the browser policy and POST /look) is off: observation is paused, or she
+        """The screen intake (PAUSED_INPUTS, the browser policy and a look's image) is off: observation is paused, or she
         is hidden, which leaves the user's own pause as it is."""
         return not self.avatar["visible"] or self.observation_paused()
 

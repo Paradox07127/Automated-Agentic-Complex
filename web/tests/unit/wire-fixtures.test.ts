@@ -94,7 +94,6 @@ const UNSERVED = new Set([
   'POST /interaction/tap',
   'POST /live/frame',
   'POST /live/invalidate',
-  'POST /look',
   'POST /mocap/live/stop',
   'POST /motion/test',
   'POST /motions/generate',

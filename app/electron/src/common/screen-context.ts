@@ -1,8 +1,8 @@
-// The screen context capture's rules over the platform helper's answers, and the bodies of agentd's `/context/text`, `/context/image` and `/look`.
+// The screen context capture's rules over the platform helper's answers, and the bodies of agentd's `/context/text`, `/context/image`, and 屏幕识读's own ask.
 // The privacy rules are attention.ts's and capture-rules.ts's; this file only applies them.
 import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
 import { type AttentionSample, type BlacklistRules, decodeRect, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
-import { type CaptureWindow, captureBlockReason, isSecureNode } from './capture-rules.ts';
+import { type CaptureWindow, captureBlockReason, isSecureNode, readGate } from './capture-rules.ts';
 import { i18n } from './i18n.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
@@ -389,9 +389,14 @@ export interface AgentdReply { status: number; body: Obj | null }
 export type ContextResult =
   | { kind: 'accepted' } | { kind: 'blocked'; reason: string } | { kind: 'rejected'; status: number; error: string } | { kind: 'failed' };
 
+/** Why 屏幕识读 asks nothing (appCommon `look.why`). `browser`: a browser window is read by its picture only, and screenshots
+ *  are off; `ax_permission`: no Accessibility grant, and screenshots are off. */
+export type LookWhy = 'secure_input' | 'no_focus' | 'blacklisted' | 'incognito' | 'browser_unknown' | 'browser' | 'ax_permission' | 'paused';
+
+/** `asked`: she answers about the window named `title`; `rejected`: agentd's `/say` refusal. */
 export type LookResult =
-  | { kind: 'requested'; requestId: string } | { kind: 'blocked'; reason: string } | { kind: 'rejected'; status: number; error: string }
-  | { kind: 'failed' };
+  | { kind: 'asked'; lineId: string; title: string } | { kind: 'refused'; why: LookWhy }
+  | { kind: 'rejected'; status: number; error: string; runtime: string | null } | { kind: 'failed' };
 
 const rejected = (r: AgentdReply) => ({ kind: 'rejected' as const, status: r.status, error: str(r.body?.error) ?? '' });
 
@@ -411,13 +416,28 @@ export function imageResult(r: AgentdReply, okStatus: 200 | 202): ContextResult 
   return rejected(r);
 }
 
-/** `/look`: 202 with the request id agentd will send on the feed. */
-export function lookResult(r: AgentdReply): LookResult {
+/** The refusal of 屏幕识读 on `w`, or null when its controls, else its picture, may be read. Its controls need the plug-in
+ *  alone, as the user's own ask does while observation is paused; its picture needs `allowImages` and no pause. */
+export function lookRefusal(w: CaptureWindow, s: { rules: BlacklistRules; ownPids: readonly number[]; axTrusted: boolean;
+  allowImages: boolean; paused: boolean }): LookWhy | null {
+  if (w.secureInput) return 'secure_input';
+  const controls = readGate({ ...w, incognito: false },
+    { purpose: 'control', readPlugin: true, screenOff: false, redact: true, rules: s.rules, ownPids: s.ownPids }).refusal;
+  const browser = controls === 'browser_driver_required';
+  if (controls !== null && !browser) return 'blacklisted';
+  if (!browser && s.axTrusted) return null;
+  const picture = captureBlockReason(w, s.rules, s.ownPids);
+  if (browser && picture !== null) return picture;
+  if (!s.allowImages) return browser ? 'browser' : 'ax_permission';
+  return picture ?? (s.paused ? 'paused' : null);
+}
+
+/** `/say`'s answer to 屏幕识读's ask about the window named `title`. */
+export function lookResult(r: AgentdReply, title: string): LookResult {
   if (r.status === 0) return { kind: 'failed' };
-  const requestId = str(r.body?.request_id);
-  if (r.status === 202 && requestId !== null) return { kind: 'requested', requestId };
-  if (r.status === 409 && r.body?.error === 'blocked') return { kind: 'blocked', reason: str(r.body?.reason) ?? '' };
-  return rejected(r);
+  const lineId = str(r.body?.line_id);
+  if (r.status === 202 && lineId !== null) return { kind: 'asked', lineId, title };
+  return { ...rejected(r), runtime: str(r.body?.runtime) };
 }
 
 /** For the log: metadata only. */
@@ -426,15 +446,10 @@ export function resultText(r: ContextResult | LookResult | null): string {
   switch (r.kind) {
     case 'blocked': return `blocked(${r.reason})`;
     case 'rejected': return `rejected(${r.status}, ${r.error})`;
-    case 'requested': return `requested(${r.requestId})`;
+    case 'asked': return `asked(${r.lineId})`;
+    case 'refused': return `refused(${r.why})`;
     default: return r.kind;
   }
-}
-
-/** ContextCapturer.look: the front window's title, else its app; null when unknown. */
-export function lookTitle(sample: AttentionSample | null): string | null {
-  const f = sample?.front;
-  return [f?.title, f?.app].find((s): s is string => typeof s === 'string' && s !== '') ?? null;
 }
 
 // ---- Selection

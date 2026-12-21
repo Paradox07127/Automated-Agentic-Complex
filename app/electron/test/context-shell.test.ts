@@ -75,6 +75,7 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
           : path === '/context/text' ? { status: 202, body: { accepted: true } } : { status: 200, body: {} });
         return { status: r.status, body: r.body };
       },
+      text: async () => { throw new Error('no line is sent here'); },
     },
     plan: () => shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: state.awareness, screen_reading: true, screen_live: true }),
     settings: () => state.settings, ownPids: () => [4000], log: (line) => logs.push(line),

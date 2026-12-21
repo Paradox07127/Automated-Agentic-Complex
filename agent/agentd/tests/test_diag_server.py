@@ -124,7 +124,7 @@ class ContextReasonTest(DiagCase):
     def test_secure_input_is_no_permission(self):
         self.capture()
         self.server.capture.secure_input(True)
-        self.assertEqual(self.request("POST", "/look", {})[0], 409)
+        self.assertEqual(self.server.look()[0], 409)
         self.assertEqual({k: self.rejected()[k] for k in ("state", "detail", "reason")},
                          {"state": "declined", "detail": "secure_input", "reason": "no_permission"})
 
