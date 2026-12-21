@@ -1,4 +1,5 @@
 """Offline-first product codex corpus, validated cache merge, and on-demand online sync."""
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -414,6 +415,7 @@ class CodexSync:
         self._checked_at = None  # epoch seconds of last sync attempt
         self._remote_version = None
         self._builtin_cache = None
+        self._builtin_at = 0.0  # epoch seconds, set with _builtin_cache
 
     @property
     def cache_path(self):
@@ -427,14 +429,25 @@ class CodexSync:
             raw = path.read_bytes()
             if len(raw) > BUNDLE_MAX_BYTES:
                 return None
-            return validate_bundle(json.loads(raw.decode("utf-8")))
+            return self._current(validate_bundle(json.loads(raw.decode("utf-8"))))
         except (OSError, ValueError, UnicodeError):
             return None
 
     def _builtin(self):
         if self._builtin_cache is None:
             self._builtin_cache = load_builtin_corpus(self.docs_dir)
+            root = resolve_docs_dir(self.docs_dir)
+            self._builtin_at = max((path.stat().st_mtime for path in root.rglob("*.md")), default=0.0)
         return self._builtin_cache
+
+    def _current(self, bundle):
+        """The bundle without its texts when the website was built before the docs shipped here; its notices always count."""
+        self._builtin()
+        try:
+            built_at = datetime.fromisoformat(bundle["updated_at"]).timestamp()
+        except ValueError:
+            built_at = 0.0
+        return bundle if built_at > self._builtin_at else {**bundle, "entries": [], "guides": []}
 
     def corpus(self):
         """Return the merged offline-first corpus: valid cached online bundle overlaid on built-in docs."""
@@ -586,6 +599,7 @@ class CodexSync:
 
         with self._lock:
             self._remote_version = validated["version"]
+            validated = self._current(validated)
             info = self.status()
         return {
             "ok": True,

@@ -1,18 +1,17 @@
 // The 公告 window: notices, the manual and what to do about errors, over the page the user is on.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import { get, post } from '../../bridge/agentd';
-import { useReleaseMail } from '../../data/releaseMail';
+import { useCodex, useReleaseMail } from '../../data/releaseMail';
 import { gameClips } from '../../design/gameClips.generated';
 import { fillKeys } from '../../guide/engine';
 import { useSavedSettings } from '../../shell/hotkeys';
 import { navigate } from '../../shell/nav';
 import { isTyping, OverlayPortal, pickTracks, useExitFade, useGameClip, useOverlayFocus } from '../../ui';
 import { CloseKey, Diamond } from '../../ui/game';
-import { mergeCodex, type MergedCodex } from '../codex/data';
-import type { CodexOpenDetail, CodexRemoteBundle, CodexTab } from '../codex/types';
+import type { MergedCodex } from '../codex/data';
+import type { CodexOpenDetail, CodexTab } from '../codex/types';
 import styles from './HelpPanel.module.css';
 import { EntryPaper, ManualList, TROUBLE } from './ManualTab';
 import { NoticeList, noticeMail, NoticePaper } from './NoticeTab';
@@ -49,8 +48,7 @@ function placeFor(prev: Place, { tab, entryId }: CodexOpenDetail, codex: MergedC
 }
 
 export function HelpPanel({ page, startOpen = false, initialDetail }: { page: string | undefined; startOpen?: boolean; initialDetail?: CodexOpenDetail | null }) {
-  const [remote, setRemote] = useState<CodexRemoteBundle | null>(null);
-  const codex = useMemo(() => mergeCodex(remote), [remote]);
+  const { codex, sync } = useCodex();
   const [open, setOpen] = useState(startOpen);
   const [place, setPlace] = useState<Place>(() => placeFor({ tab: 'notice', query: '' }, initialDetail ?? {}, codex));
 
@@ -64,16 +62,9 @@ export function HelpPanel({ page, startOpen = false, initialDetail }: { page: st
   }, [codex]);
 
   useEffect(() => {
-    if (!open) return;
-    const take = (r: { bundle?: unknown }) => {
-      if (r.bundle) setRemote(r.bundle as CodexRemoteBundle);
-    };
-    // Offline or refused, the texts built in stay.
-    void get<{ bundle?: unknown }>('/codex/updates')
-      .then(take, () => {})
-      .then(() => post<{ bundle?: unknown }>('/codex/sync', { force: false }))
-      .then(take, () => {});
-  }, [open]);
+    // Offline or refused, the texts at hand stay.
+    if (open) void sync().catch(() => {});
+  }, [open, sync]);
 
   if (!open) return null;
   return (

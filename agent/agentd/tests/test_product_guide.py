@@ -1,5 +1,7 @@
 """Tests for product guide tools, offline/online codex sync, HTTP routes, redaction, and safe config proposals."""
+from datetime import datetime
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -84,7 +86,7 @@ class CodexSyncTests(unittest.TestCase):
             now = [1_750_000_000.0]
             bundle = {
                 "version": "2026.12.20",
-                "updated_at": "2026-12-20T12:00:00Z",
+                "updated_at": "2100-01-01T00:00:00Z",
                 "notices": [{"id": "n1", "title": "新版本指南", "body": "支持实时图鉴同步。", "level": "tip"}],
                 "entries": [{
                     "id": "ai-chat",
@@ -153,6 +155,27 @@ class CodexSyncTests(unittest.TestCase):
             self.assertTrue(offline["offline"])
             self.assertEqual(offline["cached_version"], "2026.12.20")
             self.assertEqual(offline["source"], "cache")
+
+    def test_a_bundle_older_than_the_built_in_docs_brings_only_its_notices(self):
+        bundle = {
+            "version": "1", "updated_at": "2026-12-20T12:00:00.000Z",
+            "notices": [{"id": "n1", "title": "News", "body": "News."}],
+            "entries": [{"id": "voice", "title": "Old", "group": "talk", "body": "Old text."}],
+            "guides": [],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "docs" / "manual" / "talk" / "voice.md"
+            page.parent.mkdir(parents=True)
+            page.write_text("---\nid: voice\ngroup: talk\ntitle: New\n---\n\nNew text.\n", encoding="utf-8")
+            fetch = lambda url, *_: json.dumps({"version": "1"} if url.endswith("manifest.json") else bundle).encode("utf-8")
+            built = datetime.fromisoformat("2026-12-20T12:00:00+00:00").timestamp()
+            for age, title in ((60, "New"), (-60, "Old")):
+                os.utime(page, (built + age, built + age))
+                sync = CodexSync(tmp, docs_dir=Path(tmp) / "docs", fetcher=fetch)
+                for got in (sync.sync(force=True)["bundle"], sync.updates_payload()["bundle"]):
+                    self.assertEqual([len(got["notices"]), len(got["entries"])], [1, int(title == "Old")])
+                self.assertEqual([d["title"] for d in sync.all_docs()], [title])
+                (Path(tmp) / "codex-cache.json").unlink()
 
     def test_schema_and_size_validation_rejects_bad_or_scripted_bundles(self):
         with self.assertRaises(ValueError):

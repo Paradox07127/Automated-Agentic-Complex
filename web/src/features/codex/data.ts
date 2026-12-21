@@ -321,7 +321,7 @@ export function mergeCodex(remote?: CodexRemoteBundle | null): MergedCodex {
   }
   const seenNotice = new Set<string>();
   const notices: CodexNotice[] = [];
-  for (const n of [...(remote.notices ?? []), ...BUILTIN_NOTICES]) {
+  for (const n of [...BUILTIN_NOTICES, ...(remote.notices ?? [])]) {
     if (seenNotice.has(n.id)) continue;
     seenNotice.add(n.id);
     notices.push(n);
@@ -330,7 +330,7 @@ export function mergeCodex(remote?: CodexRemoteBundle | null): MergedCodex {
     version: remote.version || 'online',
     entries: [...entryMap.values()].sort((a, b) => groupAt(a.group) - groupAt(b.group) || a.order - b.order),
     guides: [...guideMap.values()],
-    notices,
+    notices: notices.sort((a, b) => b.date.localeCompare(a.date)),
   };
 }
 

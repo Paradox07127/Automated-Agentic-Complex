@@ -19,7 +19,7 @@ from personal.history import terms
 from tool_gateway.registry import tool, tool_error
 
 VALID_PLUGIN_IDS = frozenset(entry["id"] for entry in PLUGINS)
-VALID_PAGES = frozenset(("home", "chat", "overview", "tasks", "memory", "character", "diag", "settings", "features"))
+VALID_PAGES = frozenset(("home", "chat", "overview", "tasks", "memory", "character", "diag", "settings", "features", "inbox"))
 VALID_CODEX_TABS = frozenset(("notice", "manual", "trouble"))
 VALID_ACTION_KINDS = frozenset(("open_page", "start_tour", "open_codex", "ask_followup"))
 VALID_VOICE_PROVIDERS = ("breeze_cpp", "breeze_api", "gsv_cpp", "gsv_api", "openai_speech", "gsv_remote")

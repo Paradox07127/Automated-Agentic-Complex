@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { useMemory } from '../../data/memory';
-import { useReleaseMail, useUnreadNotices } from '../../data/releaseMail';
+import { useCodex, useReleaseMail, useUnreadNotices } from '../../data/releaseMail';
 import { useRoster } from '../../data/roster';
 import { gameClips } from '../../design/gameClips.generated';
 import { localMidnight, sortPending } from '../../domain';
@@ -214,12 +214,15 @@ export function HomePage() {
   const inbox = routeOf('inbox');
   const notices = useUnreadNotices().length;
   const { unread: mails, sync } = useReleaseMail();
-  // New versions' mails are fetched once a visit, and only while 自动检查更新 is on.
+  const { sync: syncNotices } = useCodex();
+  // New versions' mails and notices are fetched once a visit, and only while 自动检查更新 is on.
   const lookForUpdates = useSavedSettings().update === true;
   useEffect(() => {
-    // agentd not answering leaves the saved mails; 信箱 says so.
-    if (lookForUpdates) void sync(false).catch(() => {});
-  }, [lookForUpdates, sync]);
+    if (!lookForUpdates) return;
+    // agentd not answering leaves what is saved; 信箱 says so.
+    void sync(false).catch(() => {});
+    void syncNotices().catch(() => {});
+  }, [lookForUpdates, sync, syncNotices]);
   const doing = [snap.role?.app ? t('page.currentApp', { app: snap.role.app }) : null, snap.role?.doing].filter(Boolean).join(' │ ');
   // Her state on the disc, from /character/state, which no plug-in owns.
   const her = useQuery({ queryKey: ['character', 'state'], queryFn: readState, enabled: state !== 'loading', refetchInterval: 60_000 }).data;

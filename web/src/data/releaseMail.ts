@@ -82,11 +82,23 @@ export function useReleaseMail() {
   return { status, mails, read, unread: mails.filter((m) => !read.has(m.id)).length, checkedAt: mail?.checked_at ?? null, sync, markRead };
 }
 
-/** The notices the user has not read, of the bundled ones and the saved online ones; empty until both reads are in. */
-export function useUnreadNotices(): readonly CodexNotice[] {
+/** The texts and notices built in, with the saved online ones; `sync` asks the website (agentd at most every 6 hours) and rejects when agentd does not answer. */
+export function useCodex() {
+  const qc = useQueryClient();
   const { status, data } = useQuery({ queryKey: CODEX_UPDATES_KEY, queryFn: () => get<CodexUpdatesResponse>('/codex/updates') });
+  const bundle = data?.bundle as CodexRemoteBundle | null | undefined;
+  const codex = useMemo(() => mergeCodex(bundle), [bundle]);
+  const sync = useCallback(async () => {
+    const { updated } = await post<{ updated?: boolean }>('/codex/sync', { force: false });
+    if (updated) await qc.invalidateQueries({ queryKey: CODEX_UPDATES_KEY });
+  }, [qc]);
+  return { status, codex, sync };
+}
+
+/** The notices the user has not read; empty until both reads are in. */
+export function useUnreadNotices(): readonly CodexNotice[] {
+  const { status, codex } = useCodex();
   const mail = useReleaseMail();
   const known = mail.status === 'success' && status !== 'pending';
-  const bundle = data?.bundle as CodexRemoteBundle | null | undefined;
-  return useMemo(() => (known ? mergeCodex(bundle).notices.filter((n) => !mail.read.has(`notice:${n.id}`)) : []), [known, bundle, mail.read]);
+  return useMemo(() => (known ? codex.notices.filter((n) => !mail.read.has(`notice:${n.id}`)) : []), [known, codex, mail.read]);
 }
