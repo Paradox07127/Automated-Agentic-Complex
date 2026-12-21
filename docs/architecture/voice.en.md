@@ -138,7 +138,7 @@ After the client disconnects, synthesis stops at the next write, before the next
 cd voice/mlx && python -I gsv_mlx_server.py --models <gsv base directory> [--port 9880] [--sidecar 127.0.0.1:9882] [--token <token>] [--allow-path <dir>]
 ```
 
-`--models` is the gsv base directory: the base GGUFs (`gsv-bert-f16.gguf` and the rest) in it, each voice in `voices/<name>/manifest.json` beside them. `--sidecar` points at an already running gsv.cpp text sidecar (`tools/text_sidecar.py`); this service does not start it. With a non-empty `--token`, every request but `/health` must carry `Authorization: Bearer <token>`; with `--allow-path`, `ref_audio_path` must lie under one of those directories. agentd connects to it as the voice provider `gsv_api`: `--voice-provider gsv_api --tts_api-url http://127.0.0.1:9880`.
+`--models` is the gsv base directory: the base GGUFs (`gsv-bert-f16.gguf` and the rest) in it, each voice in `voices/<name>/manifest.json` beside them. `--sidecar` points at an already running gsv.cpp text sidecar (`tools/text_sidecar.py`); this service does not start it. With a non-empty `--token`, every request but `/health` must carry `Authorization: Bearer <token>`; a `--host` other than loopback needs a token. `ref_audio_path` must lie under one of the `--allow-path` directories, or, when none is given, under the working directory or `<system temporary directory>/gsv_refs`. `--device` takes only `gpu` and `gpu:0`. Only voices whose manifest has `version` `v5turbo` are served. agentd connects to it as the voice provider `gsv_api`: `--voice-provider gsv_api --tts_api-url http://127.0.0.1:9880`.
 
 ## The local Breeze engine
 

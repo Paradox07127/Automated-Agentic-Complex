@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import csv
 import hashlib
 import importlib.util
@@ -165,6 +166,23 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertEqual(files['bin/vcomp140.dll'], b'vc Microsoft.VC143.OpenMP/vcomp140.dll')
         self.assertEqual(files['LICENSES/Microsoft-VC-Runtime.txt'], b'vc runtime terms')
         self.assertIn('text-frontend/tools/text_sidecar.py', files)
+
+    def test_a_changed_patch_builds_the_engine_again(self):
+        patch_file = self.gsv / 'patches/0001-fix.patch'; patch_file.parent.mkdir()
+        patch_file.write_text('one', encoding='utf-8')
+        build_components.gsv_server_macos(); build_components.gsv_server_macos()
+        self.assertEqual((self.gsv / 'builds').read_text(encoding='utf-8'), 'built\n')
+        patch_file.write_text('two', encoding='utf-8')
+        build_components.gsv_server_macos()
+        self.assertEqual((self.gsv / 'builds').read_text(encoding='utf-8'), 'built\n' * 2)
+
+    def test_two_builds_at_once_build_the_engine_once(self):
+        script = self.gsv / 'build_mac.sh'
+        script.write_text(FAKE_GSV_BUILD.replace('set -e\n', 'set -e\nsleep 0.3\n'), encoding='utf-8')
+        with ThreadPoolExecutor(2) as pool:
+            servers = [job.result() for job in [pool.submit(build_components.gsv_server_macos) for _ in range(2)]]
+        self.assertEqual(servers[0], servers[1])
+        self.assertEqual((self.gsv / 'builds').read_text(encoding='utf-8'), 'built\n')
 
     def test_a_failed_windows_build_or_a_vc_runtime_off_its_pin_is_refused(self):
         build = self.gsv / 'build_windows.py'

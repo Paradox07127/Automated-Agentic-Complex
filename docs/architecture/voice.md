@@ -138,7 +138,7 @@ C2 不限于 GPT-SoVITS（校验器 `protocol/C2-speech-stream/validate.py`）�
 cd voice/mlx && python -I gsv_mlx_server.py --models <gsv 底模目录> [--port 9880] [--sidecar 127.0.0.1:9882] [--token <令牌>] [--allow-path <目录>]
 ```
 
-`--models` 是 gsv 底模目录：里面是底模 GGUF（`gsv-bert-f16.gguf` 等），旁边 `voices/<名字>/manifest.json` 是各声线。`--sidecar` 指向已在运行的 gsv.cpp 文本 sidecar（`tools/text_sidecar.py`），本服务不启动它。`--token` 非空时除 `/health` 外都要带 `Authorization: Bearer <令牌>`；给了 `--allow-path` 时 `ref_audio_path` 必须在其中某个目录下。agentd 以语音来源 `gsv_api` 连它：`--voice-provider gsv_api --tts_api-url http://127.0.0.1:9880`。
+`--models` 是 gsv 底模目录：里面是底模 GGUF（`gsv-bert-f16.gguf` 等），旁边 `voices/<名字>/manifest.json` 是各声线。`--sidecar` 指向已在运行的 gsv.cpp 文本 sidecar（`tools/text_sidecar.py`），本服务不启动它。`--token` 非空时除 `/health` 外都要带 `Authorization: Bearer <令牌>`，`--host` 不是本机地址时必须给令牌。`ref_audio_path` 必须在 `--allow-path` 给的某个目录下，没给时必须在启动目录或 `<系统临时目录>/gsv_refs` 下。`--device` 只接受 `gpu` 和 `gpu:0`。只提供 manifest 里 `version` 为 `v5turbo` 的声线。agentd 以语音来源 `gsv_api` 连它：`--voice-provider gsv_api --tts_api-url http://127.0.0.1:9880`。
 
 ## 本机 Breeze 引擎
 

@@ -18,5 +18,8 @@ final class ActionWatchTests: XCTestCase {
         XCTAssertNil(ActionWatch.keyAction(flags: [], keyCode: 0, character: unread))
         XCTAssertNil(ActionWatch.keyAction(flags: .maskShift, keyCode: 0, character: unread))
         XCTAssertNil(ActionWatch.keyAction(flags: [.maskShift, .maskAlphaShift], keyCode: 49, character: unread))
+        // Option types a character: @ on a German layout, é on a US one.
+        XCTAssertNil(ActionWatch.keyAction(flags: .maskAlternate, keyCode: 37, character: unread))
+        XCTAssertNil(ActionWatch.keyAction(flags: [.maskAlternate, .maskShift], keyCode: 14, character: unread))
     }
 }

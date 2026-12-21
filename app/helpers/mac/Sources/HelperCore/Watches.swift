@@ -345,12 +345,13 @@ enum ActionWatch {
     private static let textLabel = 200
 
     /// A shortcut (with command, control or option) or a submit (Return or Enter without them); nil for every other key,
-    /// whose character is not read.
+    /// whose character is not read. Option alone types a character: with it only a named key is a shortcut.
     static func keyAction(flags: CGEventFlags, keyCode: Int64, character: () -> String?) -> KeyAction? {
         guard flags.contains(.maskControl) || flags.contains(.maskAlternate) || flags.contains(.maskCommand) else {
             // Shift-Return is a line break in most message fields.
             return returnKeys.contains(keyCode) && !flags.contains(.maskShift) ? KeyAction(kind: "submit", keys: "return") : nil
         }
+        guard flags.contains(.maskControl) || flags.contains(.maskCommand) || named[keyCode] != nil else { return nil }
         let key = named[keyCode] ?? character().flatMap(printable) ?? "key\(keyCode)"
         return KeyAction(kind: "shortcut", keys: (modifiers.filter { flags.contains($0.0) }.map(\.1) + [key]).joined(separator: "+"))
     }

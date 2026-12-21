@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / 'agent/agentd'))
 from character_library import write_json
 import component_manifest
 from harness_runtime import LAYOUT, copy_python_site, python_pins
+from infra.platform import lock_file
 from source_fingerprint import BROWSER_HOST_FILES, CONTENT_PACKAGES, CONTENT_SOURCES, digest
 
 UFBX_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/UFBX-LICENSE'
@@ -256,14 +257,16 @@ def stage_runtime_python_windows(stage, *, python, prepared_site, pins):
 
 def cached_build(source, cache, engine, script, command, platform, files):
     """The directory holding files as source/<script> (run by command, its output directory last) builds them, kept in
-    cache under the sha256 of source/lock.json (which pins every patch) and of the script: it runs again only when one of
-    them changes."""
-    key = hashlib.sha256(b''.join(hashlib.sha256((source / name).read_bytes()).digest()
-                                  for name in ('lock.json', script))).hexdigest()
+    cache under the sha256 of source/lock.json, of the script and of source/patches/*.patch: it runs again only when one
+    of them changes."""
+    inputs = [source / 'lock.json', source / script, *sorted((source / 'patches').glob('*.patch'))]
+    key = hashlib.sha256(b''.join(hashlib.sha256(path.read_bytes()).digest() for path in inputs)).hexdigest()
     built = cache / (platform + '-' + key[:16])
-    if all((built / name).is_file() for name in files): return built
     cache.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='.build-', dir=cache) as temporary:
+    # The scripts share one work directory, which each run empties first.
+    with open(cache / '.build.lock', 'a') as lock, tempfile.TemporaryDirectory(prefix='.build-', dir=cache) as temporary:
+        lock_file(lock)
+        if all((built / name).is_file() for name in files): return built
         done = subprocess.run([*command, str(source / script), temporary])
         if done.returncode:
             raise ValueError(f'voice_{engine}_build_failed: {source / script} exited {done.returncode}; its output is above')
