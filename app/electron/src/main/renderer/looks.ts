@@ -159,7 +159,7 @@ export class AvatarLooks {
 
   /** Stores the user's table, then sends it; the store stays when this throws. */
   async saveSwitches(character: string, switches: Record<string, boolean>): Promise<SwitchReply> {
-    configStore.write(this.o.configPath, withSwitches(configStore.readStrict(this.o.configPath), character, switches));
+    configStore.update(this.o.configPath, (doc) => withSwitches(doc, character, switches));
     return this.o.link.saveSwitches(character, switches);
   }
 
@@ -176,17 +176,21 @@ export class AvatarLooks {
 
   /** Unless the character's set would no longer fit one line. */
   private record(receipt: ModReceipt): void {
-    const all = { ...this.modSettings(receipt.character), [receipt.appearance]: receipt.values };
-    if (modArgument(all) === null) return;
-    configStore.write(this.o.configPath, withModSettings(configStore.readStrict(this.o.configPath), receipt.character, all));
+    configStore.update(this.o.configPath, (doc) => {
+      const all = { ...storedModSettings(doc, receipt.character), [receipt.appearance]: receipt.values };
+      return modArgument(all) === null ? null : withModSettings(doc, receipt.character, all);
+    });
   }
 
   private prune(character: string, keeping: string[]): void {
-    const stored = this.modSettings(character);
-    const kept = Object.fromEntries(Object.entries(stored).filter(([a]) => keeping.includes(a)));
-    if (Object.keys(kept).length !== Object.keys(stored).length) {
-      configStore.write(this.o.configPath, withModSettings(configStore.readStrict(this.o.configPath), character, kept));
-    }
+    const dropped = (stored: Record<string, ModValues>) => Object.keys(stored).some((a) => !keeping.includes(a));
+    if (!dropped(this.modSettings(character))) return;
+    configStore.update(this.o.configPath, (doc) => {
+      const stored = storedModSettings(doc, character);
+      return dropped(stored)
+        ? withModSettings(doc, character, Object.fromEntries(Object.entries(stored).filter(([a]) => keeping.includes(a))))
+        : null;
+    });
   }
 
   /** A write her report asks for, with no one to tell when config.json does not read or write. */

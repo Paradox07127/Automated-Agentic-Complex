@@ -94,11 +94,10 @@ test('prepare writes missing_components and empty paths into config.json, and th
   assert.deepEqual(composition.missing, { agentd: 'componentMissing' });
   // The supervisor checks a ready agentd's c6_contract against it.
   assert.deepEqual(composition.hostRequires, { C6: '1' });
-  const writeComposition = (c: Composition) => {
-    const config = configStore.readStrict(configPath);
+  const writeComposition = (c: Composition) => configStore.update(configPath, (config) => {
     setComposition(config, c);
-    configStore.write(configPath, config);
-  };
+    return config;
+  });
   writeComposition(composition);
   const written = JSON.parse(readFileSync(configPath, 'utf8'));
   assert.deepEqual(written.missing_components, { agentd: 'componentMissing' });

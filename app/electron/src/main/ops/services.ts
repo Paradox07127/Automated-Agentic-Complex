@@ -71,9 +71,8 @@ export function servicesOps(ctx: OpsContext): Ops {
         return { ok: false, error: 'token_not_cleared', message: errorText(e) };
       }
     }
-    const services = isObject(raw.services) ? raw.services : {};
     try {
-      configStore.write(path, { ...raw, services: { ...services, [id]: record } });
+      configStore.update(path, (doc) => ({ ...doc, services: { ...(isObject(doc.services) ? doc.services : {}), [id]: record } }));
     } catch (e) {
       if (setAside !== null) {
         try {

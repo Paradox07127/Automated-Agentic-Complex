@@ -898,7 +898,7 @@ test('a saved config is private to its owner', { skip: process.platform === 'win
   try {
     const path = join(dir, 'config.json');
     writeFileSync(path, '{}', { mode: 0o644 });
-    configStore.write(path, { mute: true });
+    configStore.update(path, (doc) => ({ ...doc, mute: true }));
     assert.equal(statSync(path).mode & 0o777, 0o600);
   } finally {
     rmSync(dir, { recursive: true, force: true });

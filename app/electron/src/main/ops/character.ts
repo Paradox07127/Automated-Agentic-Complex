@@ -1077,13 +1077,13 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         ctx.mmdSync?.sync.checkIdle();
         await tool(['remove', '--library', library, '--character', character, `--action=${action}`]);
         // So the stored switch table does not keep ids past C3's 192-entry cap.
-        const config = configStore.readStrict(ctx.config.path);
-        const all = config.action_switches;
-        const table = typeof all === 'object' && all !== null ? (all as Record<string, unknown>)[character] : undefined;
-        if (typeof table === 'object' && table !== null && action in table) {
+        configStore.update(ctx.config.path, (config) => {
+          const all = config.action_switches;
+          const table = typeof all === 'object' && all !== null ? (all as Record<string, unknown>)[character] : undefined;
+          if (typeof table !== 'object' || table === null || !(action in table)) return null;
           delete (table as Record<string, unknown>)[action];
-          configStore.write(ctx.config.path, config);
-        }
+          return config;
+        });
         if (ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
         return { id: action };
       });
@@ -1103,9 +1103,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (expected === null) throw new BridgeFailure('invalid_args', 'character id');
       const list = playlistArg(value);
       await playlistCharacter(expected);
-      const config = configStore.readStrict(ctx.config.path);
-      config.motion_playlist = list;
-      configStore.write(ctx.config.path, config);
+      configStore.update(ctx.config.path, (config) => ({ ...config, motion_playlist: list }));
       return { ok: true };
     },
     'character.expressions': async () => {

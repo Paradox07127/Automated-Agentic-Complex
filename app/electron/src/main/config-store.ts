@@ -117,22 +117,27 @@ export class ConfigStore {
     }
   }
 
-  /** Atomically writes `object` to `path` (owner-only) under `<path>.lock` and refreshes the cached entry from the
-   *  written file. */
-  write(path: string, object: Record<string, unknown>): void {
-    const text = configText(object);
-    this.cache.delete(path);
-    withLock(path, () => this.fs.writeAtomic(path, text, 0o600));
-    try {
-      const st = this.fs.statSync(path, { bigint: true });
-      this.cache.set(path, {
-        ok: true,
-        stamp: { mtimeNs: st.mtimeNs, size: st.size, ino: st.ino },
-        value: JSON.parse(text) as Record<string, unknown>,
-      });
-    } catch {
-      // Left uncached: the next read loads the file.
-    }
+  /** Under `<path>.lock`: reads `path` as readStrict does (throwing, with nothing written, when it is unreadable), hands
+   *  that copy to `change`, and atomically writes what it returns (owner-only), refreshing the cached entry; a null
+   *  leaves the file as it is. `change` must not touch `path` itself. */
+  update(path: string, change: (current: Record<string, unknown>) => Record<string, unknown> | null): void {
+    withLock(path, () => {
+      const object = change(this.readStrict(path));
+      if (object === null) return;
+      const text = configText(object);
+      this.cache.delete(path);
+      this.fs.writeAtomic(path, text, 0o600);
+      try {
+        const st = this.fs.statSync(path, { bigint: true });
+        this.cache.set(path, {
+          ok: true,
+          stamp: { mtimeNs: st.mtimeNs, size: st.size, ino: st.ino },
+          value: JSON.parse(text) as Record<string, unknown>,
+        });
+      } catch {
+        // Left uncached: the next read loads the file.
+      }
+    });
   }
 
   private load(path: string): CacheEntry | null {

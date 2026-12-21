@@ -164,7 +164,7 @@ function approvalsAgentd(pending: Record<string, unknown>[]): AgentdApi['text'] 
 test('the 快速输入 hot key at start is the one the shell\'s config cache holds', { skip: process.platform === 'win32' ? 'no file modes on Windows' : false }, () => {
   const h = setup([]);
   const path = join(h.dir, 'config.json');
-  configStore.write(path, { hotkey_quick_input: 'control+option+m' });
+  configStore.update(path, () => ({ hotkey_quick_input: 'control+option+m' }));
   // Unreadable now, but unchanged since the write: only the cache can answer.
   chmodSync(path, 0);
   try {

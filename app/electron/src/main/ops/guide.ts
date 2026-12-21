@@ -11,7 +11,7 @@ export function seenIn(path: string): string[] {
 }
 
 function writeSeen(path: string, seen: string[]): void {
-  configStore.write(path, { ...configStore.readStrict(path), guide_seen: seen });
+  configStore.update(path, (doc) => ({ ...doc, guide_seen: seen }));
 }
 
 /** Adds `id` to `guide_seen` once; the seen list. */

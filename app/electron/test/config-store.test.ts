@@ -39,7 +39,7 @@ test('ConfigStore updates cache on write and invalidates automatically on extern
     assert.equal(reads, 0);
 
     // Writing populates the cache so the next read does zero extra disk reads.
-    store.write(path, { b: 2, a: 1, dropped: undefined });
+    store.update(path, () => ({ b: 2, a: 1, dropped: undefined }));
     assert.deepEqual(store.readStrict(path), { a: 1, b: 2 });
     assert.equal('dropped' in store.readStrict(path), false);
     assert.equal(reads, 0);
@@ -103,7 +103,7 @@ test('ConfigStore tells a file replaced in place from the one it read by its ful
   });
 });
 
-test('ConfigStore.write waits for a held config.json.lock, removes a stale one, and leaves none behind', () => {
+test('ConfigStore.update waits for a held config.json.lock, removes a stale one, and leaves none behind', () => {
   withTemp((dir) => {
     const path = join(dir, 'config.json');
     const lock = `${path}.lock`;
@@ -111,7 +111,7 @@ test('ConfigStore.write waits for a held config.json.lock, removes a stale one, 
     // Another process's hold: released 200 ms from now, while write blocks this thread.
     const release = new Worker(`setTimeout(() => require('node:fs').rmSync(${JSON.stringify(lock)}), 200)`, { eval: true });
     const started = Date.now();
-    new ConfigStore().write(path, { mute: true });
+    new ConfigStore().update(path, () => ({ mute: true }));
     assert.ok(Date.now() - started >= 150);
     assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { mute: true });
     assert.equal(existsSync(lock), false);
@@ -120,16 +120,35 @@ test('ConfigStore.write waits for a held config.json.lock, removes a stale one, 
     writeFileSync(lock, '');
     const old = (Date.now() - LOCK_STALE_MS - 5000) / 1000;
     utimesSync(lock, old, old);
-    new ConfigStore().write(path, { mute: false });
+    new ConfigStore().update(path, () => ({ mute: false }));
     assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { mute: false });
     assert.equal(existsSync(lock), false);
   });
 });
 
-test('configStore.readStrict, configStore.write and saveSettings share the ConfigStore cache and refuse corrupt JSON', () => {
+test('a save keeps the key agentd wrote while holding config.json.lock', () => {
   withTemp((dir) => {
     const path = join(dir, 'config.json');
-    configStore.write(path, { mute: false });
+    const lock = `${path}.lock`;
+    writeFileSync(path, JSON.stringify({ mute: false }));
+    writeFileSync(lock, '');
+    // agentd's hold: it writes its key and releases 200 ms from now, while the save blocks this thread.
+    const agentd = new Worker(`setTimeout(() => {
+      const fs = require('node:fs');
+      fs.writeFileSync(${JSON.stringify(path + '.tmp')}, JSON.stringify({ mute: false, voice: 'on' }));
+      fs.renameSync(${JSON.stringify(path + '.tmp')}, ${JSON.stringify(path)});
+      fs.rmSync(${JSON.stringify(lock)});
+    }, 200)`, { eval: true });
+    saveSettings(path, { mute: true });
+    void agentd.terminate();
+    assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { mute: true, voice: 'on' });
+  });
+});
+
+test('configStore.readStrict, configStore.update and saveSettings share the ConfigStore cache and refuse corrupt JSON', () => {
+  withTemp((dir) => {
+    const path = join(dir, 'config.json');
+    configStore.update(path, () => ({ mute: false }));
     assert.deepEqual(configStore.read(path), { mute: false });
     saveSettings(path, { mute: true });
     assert.equal(configStore.readStrict(path).mute, true);
@@ -138,5 +157,8 @@ test('configStore.readStrict, configStore.write and saveSettings share the Confi
     utimesSync(path, 5000, 5000);
     assert.throws(() => configStore.readStrict(path), SyntaxError);
     assert.equal(configStore.read(path), null);
+    assert.throws(() => saveSettings(path, { mute: false }), SyntaxError);
+    assert.equal(readFileSync(path, 'utf8'), '{bad');
+    assert.equal(existsSync(`${path}.lock`), false);
   });
 });

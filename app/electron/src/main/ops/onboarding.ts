@@ -37,7 +37,7 @@ export function onboardingOps(ctx: OpsContext): Ops {
   /** Writes the mark alone; the choices were saved as they were made. */
   function finish(to: Destination | null, completed: boolean): void {
     try {
-      configStore.write(ctx.config.path, { ...configStore.readStrict(ctx.config.path), onboarding_done: true });
+      configStore.update(ctx.config.path, (doc) => ({ ...doc, onboarding_done: true }));
     } catch (e) {
       log(`finish failed: ${errorText(e)}`);
       model.completionNotSaved();

@@ -572,7 +572,7 @@ export function avatarOps(ctx: OpsContext): Ops {
       const character = sameCharacter(expected, characterOrFail());
       // Stored first; the store stays when sending fails.
       try {
-        configStore.write(ctx.config.path, storeOverrides(configStore.readStrict(ctx.config.path), character, overrides));
+        configStore.update(ctx.config.path, (doc) => storeOverrides(doc, character, overrides));
       } catch (e) {
         ctx.log(`motion_overrides ${character} not stored: ${errorText(e)}`);
         throw new BridgeFailure('not_stored', i18n.t('appMain:avatar.overridesNotStored', { error: errorText(e) }));

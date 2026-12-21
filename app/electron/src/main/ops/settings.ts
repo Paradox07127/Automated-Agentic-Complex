@@ -30,7 +30,7 @@ function loadSettings(path: string): Record<string, SettingValue> {
 
 /** Merges `values` into the file. */
 export function saveSettings(path: string, values: Record<string, SettingValue>): void {
-  configStore.write(path, withSettings(configStore.readStrict(path), values));
+  configStore.update(path, (doc) => withSettings(doc, values));
 }
 
 /** Empties the logs and the web log (their writers hold them open); returns how many files. */
@@ -142,20 +142,18 @@ export function settingsOps(ctx: OpsContext): Ops {
       return;
     }
     const current = ctx.avatar?.currentCharacter ?? null;
-    let dirty = false;
+    const others: string[] = [];
     let currentSave: { character: string; table: Record<string, boolean> } | null = null;
     for (const character of characters) {
       const stored = storedSwitches(doc, character);
       if (stored === null && on) continue;
-      const table = { ...stored, [id]: on };
-      if (character === current && ctx.looks) {
-        currentSave = { character, table };
-      } else {
-        doc = withSwitches(doc, character, table);
-        dirty = true;
-      }
+      if (character === current && ctx.looks) currentSave = { character, table: { ...stored, [id]: on } };
+      else others.push(character);
     }
-    if (dirty) configStore.write(path, doc);
+    if (others.length > 0) {
+      configStore.update(path, (fresh) => others.reduce(
+        (d, character) => withSwitches(d, character, { ...storedSwitches(d, character), [id]: on }), fresh));
+    }
     if (currentSave && ctx.looks) {
       const failed = (why: string) => ctx.log(`${id} save ${currentSave.character} failed: ${why}`);
       ctx.looks.saveSwitches(currentSave.character, currentSave.table).then((r) => { if (r.error !== undefined) failed(r.error); },

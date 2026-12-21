@@ -144,12 +144,13 @@ export function linkPoses(o: {
     },
     setLock: (character, id) => {
       try {
-        const object = configStore.readStrict(o.configPath);
-        const all = isObject(object.pose_lock)
-          ? { ...object.pose_lock } : {};
-        if (id === null) delete all[character];
-        else all[character] = id;
-        configStore.write(o.configPath, { ...object, pose_lock: all });
+        configStore.update(o.configPath, (object) => {
+          const all = isObject(object.pose_lock)
+            ? { ...object.pose_lock } : {};
+          if (id === null) delete all[character];
+          else all[character] = id;
+          return { ...object, pose_lock: all };
+        });
       } catch (e) {
         o.log(`pose_lock: config.json not written: ${errorText(e)}`);
       }
