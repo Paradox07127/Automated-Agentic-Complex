@@ -29,7 +29,7 @@ Agentic Complex uses modular capability switches. Only **AI Chat**, **Voice** an
   - **Daily Brief** (`Features`): generates scheduled daily and weekly briefings from screen awareness records.
   - **External AI Engines** (`Settings › AI Engine`): routes conversations and tasks through locally installed Claude Code, Codex, or ACP agents.
   - **Tasks & Schedules** (`Features`): background tasks and recurring schedules scoped to user-authorized folders.
-  - **Computer Use** (`Features`): per-window authorized inspection, reading, screenshots, and UI actions on native windows.
+  - **Computer Use** (`Features`): inspection, reading, screenshots, and UI actions on native windows; it stops when you touch the keyboard or mouse.
   - **External Access** (`Features`): allows other local agents to talk to the character via MCP or CLI.
   - **Motion Generation** (`Features`): calls an external motion generation service to synthesize character animations from text prompts.
   - **Motion Capture** (`Features`): calls an external video mocap service to extract body, 3D fingers, face, and gaze onto the character.
@@ -167,7 +167,7 @@ Replies are spoken by the provider chosen under **Features › Voice**, shared a
 
 ### Computer Use & External Access
 
-- **Computer use** (off by default): requests per-session, per-window, per-capability (observe / read / screenshot / act) authorization via a native prompt, with strict action-count and duration limits; any user keyboard/mouse input pauses the task and invalidates snapshots immediately. See [Tool gateway & computer use](architecture/tool-gateway.en.md).
+- **Computer use** (off by default): turning it on is your consent for the character to observe controls, read text, take screenshots and act in native app windows, with no prompt per window or per action; apps on the exclusion list stay off limits. Your own keyboard or mouse input stops the current action, and Stop on the banner ends the whole operation. See [Tool gateway & computer use](architecture/tool-gateway.en.md).
 - **External access** (off by default): lets other local agents talk to the character via MCP or CLI using the active model configuration.
 
 ### System Permissions
