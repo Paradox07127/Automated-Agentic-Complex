@@ -82,6 +82,8 @@ class PackageWindowsTests(unittest.TestCase):
         self.fbx_tool = self.root / 'fbx-motion.exe'; self.fbx_tool.write_text('fbx', encoding='utf-8')
         self.music_tool = self.root / 'music-decode.exe'; self.music_tool.write_text('music', encoding='utf-8')
         self.lzfse_lib = self.root / 'lzfse-decode.dll'; self.lzfse_lib.write_text('lzfse', encoding='utf-8')
+        self.renderer_licenses = {name: self.root / name for name in package_windows.RENDERER_LICENSES}
+        for name, path in self.renderer_licenses.items(): path.write_text('license ' + name, encoding='utf-8')
         self.output = self.root / 'pack out'
         self.profile = self.root / 'release.json'
         self.profile.write_text(json.dumps(dict(schema='endfield-release-config/v1')), encoding='utf-8')
@@ -105,6 +107,7 @@ class PackageWindowsTests(unittest.TestCase):
                 patch.object(build_components, 'compile_tree', side_effect=lambda python, root: compile_tree(Path(sys.executable), root)), \
                 patch.object(package_windows, 'brand', return_value=BRANDING), \
                 patch.object(package_windows, 'flip_fuses', return_value=FUSES), \
+                patch.object(package_windows, 'RENDERER_LICENSES', self.renderer_licenses), \
                 patch.object(package_windows, 'check_runtime_python') as check, \
                 patch.object(package_windows, 'vpk_pack', return_value=[]):
             receipt = package_windows.stage(**args)
