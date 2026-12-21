@@ -21,7 +21,8 @@
         "null"
       ],
       "minLength": 1,
-      "maxBytes": 64
+      "maxBytes": 64,
+      "pattern": "^[^\t\n]*$"
     },
     "lock": {
       "type": "boolean"

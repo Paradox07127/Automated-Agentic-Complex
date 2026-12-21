@@ -436,6 +436,16 @@ const std::regex& pattern(const std::string& text) {
     return found->second;
 }
 
+// MSVC's std::regex lets ^ and $ match at line breaks: a pattern anchored at both ends is matched against the whole
+// string, one anchored at its start only from the first character.
+bool pattern_fits(const std::string& text, const std::string& source) {
+    const std::regex& re = pattern(source);
+    const bool start = !source.empty() && source.front() == '^';
+    const bool end = source.size() > 1 && source.back() == '$' && source[source.size() - 2] != '\\';
+    if (start && end) return std::regex_match(text, re);
+    return std::regex_search(text, re, start ? std::regex_constants::match_continuous : std::regex_constants::match_default);
+}
+
 bool fail(std::string& why, const std::string& path, const std::string& what) {
     why = path.empty() ? what : path + ": " + what;
     return false;
@@ -488,7 +498,7 @@ bool fits(const pc::Json& s, const pc::Json& v, const std::string& path, std::st
             if (static_cast<double>(v.text.size()) > n->number) return fail(why, path, "longer than " + number_text(n->number) + " bytes");
         }
         if (const pc::Json* p = s.get("pattern"))
-            if (!std::regex_search(v.text, pattern(p->text))) return fail(why, path, "does not match " + p->text);
+            if (!pattern_fits(v.text, p->text)) return fail(why, path, "does not match " + p->text);
     } else if (v.is_number()) {
         if (const pc::Json* n = s.get("minimum"))
             if (v.number < n->number) return fail(why, path, "below " + number_text(n->number));
