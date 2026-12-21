@@ -1,5 +1,5 @@
 """The local Breeze engine: the breeze-server BreezeCppProcesses runs, asked by a multipart POST /v1/audio/speech for
-each clause in the voice of a reference clip that POST /v1/voices registered once per server run. The response streams
+each clause or group of clauses (SpeechRelay._group) in the voice of a reference clip that POST /v1/voices registered once per server run. The response streams
 24 kHz s16le PCM in HTTP chunks; breeze-server drops the connection without the last chunk when generation fails, so a
 stream that ends without it fails the clause.
 

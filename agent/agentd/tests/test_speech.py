@@ -1,7 +1,10 @@
 from argparse import Namespace
+from array import array
+import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
 import json
+import math
 from pathlib import Path
 import socket
 import subprocess
@@ -624,6 +627,151 @@ class RemoteFailureTest(unittest.TestCase):
             self.assertTrue(wait_for(lambda: seen))
         self.assertEqual(seen, [("speech.failed", speech_id, {"reason": "unreachable"})])
         self.assertLess(time.monotonic() - started, 5)
+
+
+RATE = 24000  # Breeze PCM
+
+
+def tone(seconds):
+    return array("h", (round(8000 * math.sin(2 * math.pi * 220 * i / RATE)) for i in range(round(seconds * RATE)))).tobytes()
+
+
+class FakeBreeze:
+    """A Breeze voice: each clause in a request comes back as speech its _estimated_samples long whose last 0.3 s are
+    silent. hold[n]: request n stops after its first 0.3 s until that event is set."""
+    provider, kind = "breeze_cpp", "local"
+
+    def __init__(self, clauses):
+        self.clauses, self.texts, self.hold, self.streams = clauses, [], {}, []
+
+    def synthesize_clause(self, request):
+        pcm, rest = b"", request.text
+        while rest:
+            clause = next(c for c in self.clauses if rest.startswith(c))
+            pcm += tone(SpeechRelay._estimated_samples(clause) / 48000 - 0.3) + bytes(2 * round(0.3 * RATE))
+            rest = rest[len(clause):]
+        stream = _BreezeStream(pcm, self.hold.get(len(self.texts)))
+        self.texts.append(request.text)
+        self.streams.append(stream)
+        return stream
+
+
+class _BreezeStream:
+    def __init__(self, pcm, hold):
+        self.pcm, self.hold, self.at, self.closed = pcm, hold, 0, threading.Event()
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.hold is not None and self.at >= 2 * round(0.3 * RATE):
+            self.hold.wait(5)
+        if self.closed.is_set() or self.at >= len(self.pcm):
+            raise StopIteration
+        chunk = self.pcm[self.at:self.at + 4800]
+        self.at += len(chunk)
+        return speech_module.AudioChunk(chunk, RATE)
+
+    def close(self):
+        self.closed.set()
+        return True
+
+
+class BreezePacingTest(unittest.TestCase):
+    """A Breeze line: clauses after the first go to the engine together once the audio still to play runs short,
+    and come back as their own C2 streams, cut in a pause; a group's last clause ends with a pause by its mark."""
+
+    def spoken(self, engine, texts, emotions=None, policy="immediate", end=True):
+        relay = SpeechRelay(None, 1, "voice", "zh", engine=lambda _: engine)
+        utterance = relay.begin_utterance("line-1", generation=2, interrupt_policy=policy)
+        ids = [relay.add_clause(utterance, text, emotion=(emotions or {}).get(text)) for text in texts]
+        if end:
+            relay.end_utterance(utterance)
+        return relay, utterance, ids
+
+    def settled(self, relay, utterance):
+        states = lambda: [c["state"] for c in relay.utterance(utterance)]
+        self.assertTrue(wait_for(lambda: None not in states()), states())
+        return states()
+
+    def streams(self, relay):
+        out = {}
+        for item in relay.lines.since(0):
+            out.setdefault(item["data"]["speech_id"], []).append(item["data"])
+        return out
+
+    @staticmethod
+    def audio(lines):
+        pcm = array("h")
+        for line in lines:
+            if line["event"] == "audio":
+                pcm.frombytes(base64.b64decode(line["pcm_base64"]))
+        return pcm
+
+    def test_later_clauses_wait_for_the_audio_to_run_short_and_come_back_as_their_own_streams_cut_in_a_pause(self):
+        texts = ["嗯，我回来了，", "刚才那个问题，我看了一下。", "还要再查一遍吗？"]
+        engine = FakeBreeze(texts)
+        engine.hold[1] = threading.Event()  # the group ends after the line did
+        with mock.patch("voice.pacing.PACE_S", 0.8):
+            relay, utterance, ids = self.spoken(engine, texts, end=False)
+            self.assertTrue(wait_for(lambda: len(engine.texts) == 2))
+            relay.end_utterance(utterance)
+            engine.hold[1].set()
+            self.assertEqual(self.settled(relay, utterance), ["ready"] * 3)
+        self.assertEqual(engine.texts, [texts[0], texts[1] + texts[2]])
+        streams = self.streams(relay)
+        self.assertEqual(list(streams), ids)
+        for lines in streams.values():
+            self.assertIsNone(c2.check([json.dumps(line) for line in lines]))
+            self.assertEqual(lines[0]["turn_generation"], 2)
+        first, middle, last = (self.audio(streams[i]) for i in ids)
+        # 1.54 s of speech and the comma's 0.15 s pause, as clause 1 was waiting.
+        self.assertAlmostEqual(len(first), round(1.69 * 48000), delta=4)
+        # Clause 1's 2.56 s of tone ends in the 0.3 s pause after it, 60 ms in; clause 2 starts in the same pause.
+        self.assertTrue(2.59 * 48000 < len(middle) < 2.86 * 48000, len(middle) / 48000)
+        self.assertLess(max(map(abs, middle[-960:])), 100)
+        self.assertLess(max(map(abs, last[:960])), 100)
+        self.assertAlmostEqual(len(middle) + len(last), round((2.86 + 1.76) * 48000), delta=4)  # no pause: the line is over
+
+    def test_a_clause_with_another_emotion_goes_alone_and_the_group_before_it_ends_with_a_sentence_pause(self):
+        texts = ["好的，我看看。", "这个文件有问题，", "得改一下。", "真是的！"]
+        engine = FakeBreeze(texts)
+        relay, utterance, ids = self.spoken(engine, texts, emotions={"真是的！": "worried"})
+        self.assertEqual(self.settled(relay, utterance), ["ready"] * 4)
+        self.assertEqual(engine.texts, [texts[0], texts[1] + texts[2], texts[3]])
+        streams = self.streams(relay)
+        group_end, alone = self.audio(streams[ids[2]]), self.audio(streams[ids[3]])
+        self.assertLess(max(map(abs, group_end[-round(0.7 * 48000):])), 100)  # its own 0.3 s and the 0.4 s pause
+        self.assertAlmostEqual(len(alone), round(0.88 * 48000), delta=4)
+
+    def test_an_immediate_cut_inside_a_group_cancels_its_streaming_clause_and_the_rest_never_begins(self):
+        texts = ["嗯，我回来了，", "刚才那个问题，我看了一下。", "还要再查一遍吗？"]
+        engine = FakeBreeze(texts)
+        engine.hold[1] = threading.Event()
+        relay, utterance, ids = self.spoken(engine, texts)
+        self.assertTrue(wait_for(lambda: ids[1] in self.streams(relay)))
+        relay.cancel_utterance(utterance)
+        engine.hold[1].set()
+        self.assertEqual(self.settled(relay, utterance), ["ready", "cancelled", "cancelled"])
+        streams = self.streams(relay)
+        self.assertEqual(streams[ids[1]][-1]["event"], "cancelled")
+        self.assertNotIn(ids[2], streams)
+        self.assertTrue(engine.streams[1].closed.is_set())
+
+    def test_a_clause_end_cut_inside_a_group_lets_the_streaming_clause_finish_and_drops_the_rest(self):
+        texts = ["嗯，我回来了，", "刚才那个问题，我看了一下。", "还要再查一遍吗？"]
+        engine = FakeBreeze(texts)
+        engine.hold[1] = threading.Event()
+        relay, utterance, ids = self.spoken(engine, texts, policy="clause_end")
+        self.assertTrue(wait_for(lambda: ids[1] in self.streams(relay)))
+        relay.receipt(ids[0], "ended", 0, 48000)  # clause 1 is the one playing out, not only streaming
+        relay.cancel_utterance(utterance)
+        engine.hold[1].set()
+        self.assertEqual(self.settled(relay, utterance), ["ready", "ready", "cancelled"])
+        streams = self.streams(relay)
+        self.assertEqual(streams[ids[1]][-1]["event"], "complete")
+        self.assertNotIn(ids[2], streams)
+        self.assertTrue(engine.streams[1].closed.is_set())
 
 
 class FakeRun:

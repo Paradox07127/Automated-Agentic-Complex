@@ -1,4 +1,4 @@
-"""Cuts a streamed model reply into clauses, one TTS request each."""
+"""Cuts a streamed model reply into clauses, one TTS request each (a Breeze voice may group them, SpeechRelay._group)."""
 from bisect import bisect_right
 import re
 

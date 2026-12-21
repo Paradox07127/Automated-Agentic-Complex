@@ -16,6 +16,7 @@ from character.feed import Feed
 from infra.platform import connect_tcp
 from traces.trace_store import new_trace_id
 from voice.providers.base import AudioChunk, ClauseRequest, EngineError
+from voice import pacing
 from voice.reasons_generated import BAD_STREAM, CONNECTION_LOST, EMPTY_STREAM, UNREACHABLE
 from voice.spoken import SHAPERS
 
@@ -110,6 +111,73 @@ class _Utterance:
         self.stopped = None  # why its clauses are no longer requested
         self.finished = threading.Event()  # its worker is gone: the TTS is free for the next utterance
         self.waits_on = None  # the utterance before, when this one was stopped before that one finished
+
+
+class _Out:
+    """One clause's C2 lines on their way to /speech: our ids on each, the begin's gain, its first audio and its end."""
+
+    def __init__(self, relay, speech, dispatched):
+        """dispatched: clock time the relay took the clause from its queue."""
+        self.relay, self.speech, self.dispatched = relay, speech, dispatched
+        self.ids = relay._ids(speech)
+        self.provider_start = relay.clock()
+        self.last_seq, self.sent, self.ended, self.first_audio, self.done = None, 0, False, None, False
+
+    def put(self, line):
+        """Publishes the engine's next line; True once it ended the clause. ValueError or KeyError for a bad line."""
+        relay, speech = self.relay, self.speech
+        line = {**_line(line, self.last_seq), **self.ids}
+        if line["event"] == "speech.begin":
+            # Every engine's begin passes here, read as it goes out: a volume change applies from the next line.
+            line["gain"] = relay.gain() if relay.gain else 1.0
+            if speech.v2 is not None:
+                line.update(turn_generation=speech.v2["turn_generation"], trace_id=speech.v2["trace_id"])
+        self.last_seq = line["seq"]
+        first = line["event"] == "audio" and self.first_audio is None
+        if line["event"] == "audio":
+            self.sent += line["samples"]
+            speech.sent_samples = self.sent
+            if first:
+                self.first_audio = relay.clock()
+        relay.lines.publish(None, line)
+        if first:
+            # Measure inside the relay: a queued clause may wait behind the previous one.
+            # The provider interval includes transport and producing the first publishable audio.
+            relay._event("speech.first_audio", speech, {
+                "relay_wait_ms": max(0, round((self.dispatched - speech.enqueued) * 1000)),
+                "relay_prepare_ms": max(0, round((self.provider_start - self.dispatched) * 1000)),
+                "provider_first_audio_ms": max(0, round((self.first_audio - self.provider_start) * 1000)),
+            })
+        if line["event"] == "complete":
+            relay._event("speech.finished", speech, {"total_samples": line["total_samples"]})
+        elif line["event"] == "cancelled":  # the TTS ended it itself
+            relay._event("speech.finished", speech, {"total_samples": self.sent, "cancelled": True})
+        if line["event"] in ENDS:
+            if line["event"] == "complete":
+                speech.total_samples = line["total_samples"]
+                if self.first_audio is not None:
+                    before = speech.after.playback_end if speech.after is not None else None
+                    start = self.first_audio if before is None else max(self.first_audio, before)
+                    speech.playback_end = start + line["total_samples"] / SAMPLE_RATE
+            self.ended = True
+        return self.ended
+
+    def finish(self, failure):
+        """The clause is over: a stream cut short gets its cancelled line, one that never began a speech.failed
+        event with failure. Once only."""
+        if self.done:
+            return
+        self.done = True
+        relay, speech = self.relay, self.speech
+        if self.last_seq is None and not speech.reason:
+            # nothing reached /speech, so the renderer never saw a begin; the end goes out as an event.
+            relay._event("speech.failed", speech, {"reason": failure})
+        if self.last_seq is not None and not self.ended:
+            relay.lines.publish(None, {"event": "cancelled", **self.ids, "seq": self.last_seq + 1,
+                                       "reason": speech.reason or "error", "last_sample_sent": self.sent})
+            relay._event("speech.finished", speech, {"total_samples": self.sent, "cancelled": True})
+        speech.state = "ready" if speech.total_samples is not None else "cancelled" if speech.reason else "failed"
+        speech.done.set()
 
 
 def _remember(table, key, value):
@@ -249,6 +317,7 @@ class SpeechRelay:
         self.text_language = None  # callable: the language lines are written in (zh, en, ja), None the voice's
         self.on_screen = None  # callable: the on-screen character's id, whose interface voice an engine reads
         self.gain = None  # callable: the speaker gain each speech.begin carries; None sends 1.0
+        self._pace = 1.0  # a Breeze voice's samples per _estimated_samples sample, learnt from its requests
         self.engine = (engine or GsvRemoteEngine)(self)
 
     def speak(self, turn_id, text, generation=None):
@@ -408,6 +477,8 @@ class SpeechRelay:
             elif utterance.stopped is not None:
                 utterance.waits_on = before
                 break
+        from voice.voice_provider import ENGINE_INFO  # voice_provider imports this module
+        grouped = ENGINE_INFO[self.engine.provider].clauses == "breeze"
         try:
             while True:
                 with self._wake:
@@ -415,8 +486,14 @@ class SpeechRelay:
                         self._wake.wait()
                     if utterance.stopped is not None or not utterance.queue:
                         break
+                    group = self._group(utterance) if grouped else [utterance.queue[0]]
+                    if not group:
+                        break
                     speech = self._current = utterance.queue.popleft()
-                self._run(speech, speech.text)
+                if grouped:
+                    self._run_group(utterance, group)
+                else:
+                    self._run(speech, speech.text)
         finally:
             utterance.finished.set()
 
@@ -635,13 +712,21 @@ class SpeechRelay:
             for key in ("text", "voice", "language", "tuning", "text_language", "character", "package")) \
             and prepared.voicing == self._voicing(now)
 
+    def _ids(self, speech):
+        return {"session_epoch": self.epoch, "turn_id": speech.turn_id, "speech_id": speech.speech_id}
+
+    def _superseded(self, speech):
+        """Whether speech is cut, marking it superseded once agentd's turn moved past the generation it was for."""
+        if speech.generation is not None and self.generation is not None and not speech.keep \
+                and speech.generation != self.generation:
+            speech.reason = speech.reason or "superseded"
+        return bool(speech.reason)
+
     def _run(self, speech, text):
         dispatched = self.clock()
         from voice.providers.c2_writer import c2_items  # c2_writer imports this module
-        ids ={"session_epoch": self.epoch, "turn_id": speech.turn_id, "speech_id": speech.speech_id}
-        request = self._request(text, speech.text_language, ids, speech.v2, speech.emotion)
-        last_seq, sent, ended, first_audio, failure = None, 0, False, None, EMPTY_STREAM
-        provider_start = self.clock()
+        request = self._request(text, speech.text_language, self._ids(speech), speech.v2, speech.emotion)
+        out, failure = _Out(self, speech, dispatched), EMPTY_STREAM
         stream = speech.prepared if self.prepared_for(speech.prepared, text) else self.engine.synthesize_clause(request)
         speech.prepared = None
         with self._lock:
@@ -650,45 +735,7 @@ class SpeechRelay:
                 stream.close()
         try:
             for item in c2_items(stream, request, self.engine):
-                if speech.generation is not None and self.generation is not None and not speech.keep \
-                        and speech.generation != self.generation:
-                    speech.reason = speech.reason or "superseded"
-                if speech.reason:
-                    break
-                line = {**_line(item.line, last_seq), **ids}
-                if line["event"] == "speech.begin":
-                    # Every engine's begin passes here, read as it goes out: a volume change applies from the next line.
-                    line["gain"] = self.gain() if self.gain else 1.0
-                    if speech.v2 is not None:
-                        line.update(turn_generation=speech.v2["turn_generation"], trace_id=speech.v2["trace_id"])
-                last_seq = line["seq"]
-                first = line["event"] == "audio" and first_audio is None
-                if line["event"] == "audio":
-                    sent += line["samples"]
-                    speech.sent_samples = sent
-                    if first:
-                        first_audio = self.clock()
-                self.lines.publish(None, line)
-                if first:
-                    # Measure inside the relay: a queued clause may wait behind the previous one.
-                    # The provider interval includes transport and producing the first publishable audio.
-                    self._event("speech.first_audio", speech, {
-                        "relay_wait_ms": max(0, round((dispatched - speech.enqueued) * 1000)),
-                        "relay_prepare_ms": max(0, round((provider_start - dispatched) * 1000)),
-                        "provider_first_audio_ms": max(0, round((first_audio - provider_start) * 1000)),
-                    })
-                if line["event"] == "complete":
-                    self._event("speech.finished", speech, {"total_samples": line["total_samples"]})
-                elif line["event"] == "cancelled":  # the TTS ended it itself
-                    self._event("speech.finished", speech, {"total_samples": sent, "cancelled": True})
-                if line["event"] in ENDS:
-                    if line["event"] == "complete":
-                        speech.total_samples = line["total_samples"]
-                    if line["event"] == "complete" and first_audio is not None:
-                        before = speech.after.playback_end if speech.after is not None else None
-                        start = first_audio if before is None else max(first_audio, before)
-                        speech.playback_end = start + line["total_samples"] / SAMPLE_RATE
-                    ended = True
+                if self._superseded(speech) or out.put(item.line):
                     break
         except EngineError as e:
             failure = e.code
@@ -696,15 +743,131 @@ class SpeechRelay:
             failure = BAD_STREAM
         finally:
             stream.close()
-            if last_seq is None and not speech.reason:
-                # nothing reached /speech, so the renderer never saw a begin; the end goes out as an event.
-                self._event("speech.failed", speech, {"reason": failure})
-            if last_seq is not None and not ended:
-                self.lines.publish(None, {"event": "cancelled", **ids, "seq": last_seq + 1,
-                                          "reason": speech.reason or "error", "last_sample_sent": sent})
-                self._event("speech.finished", speech, {"total_samples": sent, "cancelled": True})
-            speech.state = "ready" if speech.total_samples is not None else "cancelled" if speech.reason else "failed"
-            speech.done.set()
+            out.finish(failure)
+
+    def _group(self, utterance):
+        """Holding the lock, for a Breeze voice: the clauses from the head of the queue to request together, [] once
+        the utterance was stopped meanwhile. A line's first clause goes alone and at once; later ones wait while more
+        than PACE_S of audio is still to play and the group could still grow."""
+        queue = utterance.queue
+        if queue[0] is utterance.clauses[0]:
+            return [queue[0]]
+        while utterance.stopped is None and not utterance.closed and queue \
+                and len(self._run_of(queue)) == len(queue):
+            ahead = max((c.playback_end for c in utterance.clauses if c.playback_end is not None),
+                        default=0) - self.clock()
+            if ahead <= pacing.PACE_S:
+                break
+            self._wake.wait(ahead - pacing.PACE_S)
+        return self._run_of(queue) if utterance.stopped is None and queue else []
+
+    def _run_of(self, queue):
+        """The queued clauses from the head on that can share one request: the same emotion and text language, no
+        prepared audio, GROUP_S of estimated speech at most (the head alone may exceed it)."""
+        head = queue[0]
+        group, total = [head], self._estimated_samples(head.text)
+        for clause in list(queue)[1:] if head.prepared is None else ():
+            total += self._estimated_samples(clause.text)
+            if clause.prepared is not None or (clause.emotion, clause.text_language) \
+                    != (head.emotion, head.text_language) or total > pacing.GROUP_S * SAMPLE_RATE:
+                break
+            group.append(clause)
+        return group
+
+    def _run_group(self, utterance, group):
+        """Breeze: the group (_group) in one engine request, its first clause already taken as _current. Each clause
+        keeps its own C2 stream: Cuts gives each its share of the audio, a later one leaves the queue as its share
+        begins, and the request is dropped once the next one was cut. The last clause ends with its pause (pause_s)
+        unless the line is over."""
+        from voice.providers.c2_writer import C2Writer  # c2_writer imports this module
+        first = group[0]
+        dispatched = self.clock()
+        text = "".join(clause.text for clause in group)
+        request = self._request(text, first.text_language, self._ids(first), first.v2, first.emotion)
+        stream = first.prepared if len(group) == 1 and self.prepared_for(first.prepared, text) \
+            else self.engine.synthesize_clause(request)
+        first.prepared = None
+        with self._lock:
+            first.stream = stream
+            if first.reason:
+                stream.close()
+
+        def writer(speech):
+            clause = self._request(speech.text, speech.text_language, self._ids(speech), speech.v2, speech.emotion)
+            return C2Writer(clause, self.engine.kind, self.engine.provider)
+
+        def take(index):
+            """The group's clause index as it becomes current, None when it was cut first."""
+            clause = group[index]
+            with self._lock:
+                if clause.reason:
+                    return None
+                utterance.queue.popleft()  # clause heads it: a cut empties the queue and gives each clause its reason
+                self._current, clause.stream = clause, stream
+                return clause
+
+        speech, index, out, write = first, 0, _Out(self, first, dispatched), writer(first)
+        cuts, rate, samples, failure = None, None, 0, EMPTY_STREAM
+
+        def deliver(pieces):
+            """Puts each (clause index, pcm) into its clause's stream; False once the group stops short."""
+            nonlocal speech, index, out, write
+            for at, pcm in pieces:
+                while at > index:
+                    for line in write.finish():
+                        out.put(line)
+                    out.finish(EMPTY_STREAM)
+                    speech = take(index + 1)
+                    if speech is None:
+                        return False
+                    index, out, write = index + 1, _Out(self, speech, self.clock()), writer(speech)
+                if self._superseded(speech):
+                    return False
+                for line in write.feed(AudioChunk(pcm, rate)):
+                    out.put(line)
+            return True
+
+        try:
+            going = True
+            for item in stream:
+                if not isinstance(item, AudioChunk) or rate not in (None, item.sample_rate):
+                    raise ValueError("not audio at one rate")
+                if cuts is None:
+                    rate = item.sample_rate
+                    cuts = pacing.Cuts(self._ends(group, rate), rate)
+                samples += len(item.pcm) // 2
+                going = deliver(cuts.feed(item.pcm))
+                if not going:
+                    break
+            if going and cuts is not None and not self._superseded(speech) and deliver(cuts.end()):
+                with self._lock:
+                    over = utterance.closed and not utterance.queue
+                if not over and index == len(group) - 1 and write.rate is not None:
+                    for line in write.feed(AudioChunk(bytes(2 * round(pacing.pause_s(speech.text) * rate)), rate)):
+                        out.put(line)
+                for line in write.finish():
+                    out.put(line)
+                if index == len(group) - 1:
+                    expected = sum(map(self._estimated_samples, (c.text for c in group))) * rate / SAMPLE_RATE
+                    self._pace = min(2.0, max(0.5, 0.7 * self._pace + 0.3 * samples / expected))
+                for rest in range(index + 1, len(group)):  # the audio never reached them
+                    if take(rest) is not None:
+                        _Out(self, group[rest], self.clock()).finish(EMPTY_STREAM)
+        except EngineError as e:
+            failure = e.code
+        except (ValueError, KeyError):
+            failure = BAD_STREAM
+        finally:
+            stream.close()
+            out.finish(failure)
+
+    def _ends(self, group, rate):
+        """Where each boundary between the group's clauses is expected, in samples at rate."""
+        ends, total = [], 0
+        for clause in group[:-1]:
+            total += self._estimated_samples(clause.text)
+            ends.append(round(total * self._pace * rate / SAMPLE_RATE))
+        return ends
 
     def _event(self, kind, speech, attrs):
         if self.on_event is not None:
