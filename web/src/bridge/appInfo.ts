@@ -1,6 +1,8 @@
 // `app.info`: the app's build and where its web files and agentd come from.
 export interface AppInfo {
   version: string;
+  /** The packaged build, `<version>-<build>` in its release's tag; empty in a dev run. */
+  build: string;
   buildGit: string;
   os: string;
   /** One-minute load average, read on each call. */

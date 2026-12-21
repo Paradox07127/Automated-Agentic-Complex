@@ -5,6 +5,7 @@ import type { LogLine } from '../../../protocol/ui-bridge/shell.mts';
 
 const INFO: AppInfo = {
   version: '1.4.0',
+  build: '20261120.100',
   buildGit: 'abc1234',
   os: 'macOS 26.1.0',
   loadAverage: 1,

@@ -151,6 +151,7 @@ const UNSERVED = new Set([
   'POST /model/chatgpt/select',
   'POST /model/settings',
   'POST /play/blackjack/act',
+  'POST /release-mail/read',
   'POST /say',
   'POST /schedules',
   'POST /sessions',

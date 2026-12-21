@@ -219,6 +219,8 @@ BAD_BODIES = {
     "character-voice-request.json": ({"tuning": {}}, "tuning"),
     "character-voice-breeze-request.json": ({"tuning": None}, "tuning"),
     "character-state-reset-request.json": ({"character_id": 1}, "character_id"),
+    "release-mail-sync-request.json": ({"force": 1}, "force"),
+    "release-mail-read-request.json": ({"ids": []}, "ids"),
 }
 # GET routes whose bodies test_c6_schemas_ip1e and test_c6_schemas_ip1d check on servers seeded for them.
 SEEDED_ELSEWHERE = {"/components", "/live/key", "/motion/settings", "/motions/library", "/mocap/settings", "/mocap/health",

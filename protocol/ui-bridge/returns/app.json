@@ -4,6 +4,7 @@
     "surface": "main",
     "value": {
       "version": "0",
+      "build": "20261220.42050",
       "buildGit": "abc",
       "os": "macOS",
       "loadAverage": 1,

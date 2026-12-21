@@ -55,6 +55,7 @@ import { fakeMotion, guardCharacter } from './motion';
 import { motionGroupRoutes } from './motionGroups';
 import { createFakeOnboarding } from './onboarding';
 import { fakeOutfit } from './outfit';
+import { FAKE_RUNNING, releaseMailRoutes } from './releaseMail';
 import { fakeServices } from './services';
 import { traceEventRoutes } from './traceEvents';
 import { voiceRoutes } from './voice';
@@ -301,7 +302,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       (users.remove(params.id ?? '') ? { status: 200, body: { removed: params.id } } : { status: 404, body: { error: 'unknown_plugin' } }) },
     { method: 'POST', path: '/plugins/:id/actions/:action', handler: ({ params }) => ({ status: 202, body: { line_id: `plugin-${params.action}`, generation: 1, trace_id: 'demo-plugin' } }) },
   ];
-  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...(hashQuery().get('board') === '1' ? [...boardModRoutes, ...boardBriefRoutes] : []), ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...voiceRoutes(() => hashQuery().get('demo')), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes(hashQuery), ...(opts.routes ?? [])], () => character);
+  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...(hashQuery().get('board') === '1' ? [...boardModRoutes, ...boardBriefRoutes] : []), ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...releaseMailRoutes(), ...voiceRoutes(() => hashQuery().get('demo')), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes(hashQuery), ...(opts.routes ?? [])], () => character);
   const avatar: AvatarState = {
     running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false,
     // `look=<appearance id>` in the page address: she opens wearing it.
@@ -362,10 +363,10 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     app: {
       // `source=dev`: the app runs a dirty dev deployment.
       info: async () => ({
-        version: '0.0.0-fake', buildGit: 'fake', os: 'macOS 26.1.0', loadAverage: 1.42, cores: 10,
+        version: FAKE_RUNNING.version, buildGit: 'fake', os: 'macOS 26.1.0', loadAverage: 1.42, cores: 10,
         ...(hashQuery().get('source') === 'dev'
-          ? { source: 'dev', devCommit: '09c8967d0a1b2c3d4e5f60718293a4b5c6d7e8f9', devDirty: true, devUiHash: 'f'.repeat(64), devAgentdHash: 'a'.repeat(64) }
-          : { source: 'bundle', devCommit: '', devDirty: false, devUiHash: '', devAgentdHash: '' }),
+          ? { source: 'dev', build: '', devCommit: '09c8967d0a1b2c3d4e5f60718293a4b5c6d7e8f9', devDirty: true, devUiHash: 'f'.repeat(64), devAgentdHash: 'a'.repeat(64) }
+          : { source: 'bundle', build: FAKE_RUNNING.build, devCommit: '', devDirty: false, devUiHash: '', devAgentdHash: '' }),
         hookInstallSteps: FAKE_HOOK_INSTALL_STEPS.map((s) => ({ ...s })),
       }),
       action: done,

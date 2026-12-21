@@ -90,6 +90,7 @@ CHARACTER_LOOKS = "character.looks"
 INTEGRATION_HTTP = "api.integration"
 COMPONENTS = "api.components"
 CODEX = "api.codex"
+RELEASE_MAIL = "api.release_mail"
 PLAY = "api.play"
 LIVE = "live.routes"
 INBOX = "api.inbox"
@@ -183,6 +184,9 @@ REGISTRY = (
     Route("GET", "/codex/updates", UI, "read", ("main",),
           owner=CODEX, summary="Offline status and cached online bundle of the product codex",
           response="codex-updates.json"),
+    Route("GET", "/release-mail", UI, "read", ("main",),
+          owner=RELEASE_MAIL, summary="The saved GitHub releases of the app and the ids of the read mails and notices",
+          response="release-mail.json"),
     Route("GET", "/play/blackjack", UI, "read", ("main", "stack"),
           owner=PLAY, summary="The game of twenty-one in progress with the character, or null",
           response="play-blackjack.json"),
@@ -569,6 +573,12 @@ REGISTRY = (
     Route("POST", "/codex/sync", UI, "write", ("main",),
           owner=CODEX, summary="On-demand check and download of online codex updates",
           response="codex-sync.json"),
+    Route("POST", "/release-mail/sync", UI, "write", ("main",),
+          owner=RELEASE_MAIL, summary="Fetch the app's GitHub releases, at most once an hour unless forced",
+          request="release-mail-sync-request.json", response="release-mail-sync.json"),
+    Route("POST", "/release-mail/read", UI, "write", ("main",),
+          owner=RELEASE_MAIL, summary="Mark release mails and notices read",
+          request="release-mail-read-request.json", response="release-mail-read.json"),
     Route("POST", "/components/install", UI, "write", ("main",),
           owner=COMPONENTS, summary="Download, check and install one component of the index",
           request="components-install-request.json", response="components.json"),

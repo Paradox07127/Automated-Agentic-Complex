@@ -31,15 +31,15 @@ function devReceipt(devResources: string | null): { devCommit: string; devDirty:
     : { devCommit: '', devDirty: false, devUiHash: '', devAgentdHash: '' };
 }
 
-/** The diagnostics' build (platform/index.ts `buildRecord`); `?` without one, as with no packaged app (`contents` null). */
+/** The packaged app's build (platform/index.ts `buildRecord`); empty without one, as with no packaged app (`contents` null). */
 export function bundleBuild(contents: string | null, log: (line: string) => void, platform: ShellPlatform): string {
-  if (contents === null) return '?';
+  if (contents === null) return '';
   const record = buildRecord(contents, log, platform);
   let text = '';
   try {
     text = readFileSync(record.file, 'utf8');
-  } catch { /* no build file: '?' below */ }
-  return record.build(text) ?? '?';
+  } catch { /* no build file: empty below */ }
+  return record.build(text) ?? '';
 }
 
 export function appOps(ctx: OpsContext): Ops {
@@ -68,7 +68,7 @@ export function appOps(ctx: OpsContext): Ops {
     'app.info': () => {
       const hook = ctx.library?.hookCommand ?? '';
       return {
-        version: ctx.app.version, buildGit: ctx.app.buildGit ?? '', os: ctx.app.os,
+        version: ctx.app.version, build: ctx.app.build ?? '', buildGit: ctx.app.buildGit ?? '', os: ctx.app.os,
         loadAverage: loadavg()[0], cores: availableParallelism(), source: ctx.config.devResources === null ? 'bundle' : 'dev',
         ...devReceipt(ctx.config.devResources),
         hookInstallSteps: hook === '' ? [] : [{ label: i18n.t('appMain:app.hookPreview'), command: `${hook} --dry-run`, terminal: true },
@@ -101,7 +101,7 @@ export function appOps(ctx: OpsContext): Ops {
             const state = ctx.services?.view(id).state ?? null;
             return state === null ? [] : [[id, stateCode(state)]];
           });
-          ctx.clipboard.writeText(diagnosticsText(ctx.app.version, ctx.app.build ?? '?', ctx.app.os, [['agentd', agentd], ['avatar', avatar], ...services],
+          ctx.clipboard.writeText(diagnosticsText(ctx.app.version, ctx.app.build || '?', ctx.app.os, [['agentd', agentd], ['avatar', avatar], ...services],
             errorCodeCounts(readTail(join(support, 'logs', ERROR_FILES.shell), 256 * 1024)),
             errorLineCounts(readTail(logPath(support, 'companion'), 256 * 1024), readTail(logPath(support, 'agentd'), 256 * 1024))));
           return null;

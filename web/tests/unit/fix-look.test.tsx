@@ -76,7 +76,7 @@ describe('让角色看看', () => {
     expect(records[0]).toEqual({ t: new Date(now - 500).toISOString(), component: 'voice', code: 'timeout', message: 'timeout message', detail: null });
     expect(records.every((r) => r.component === 'voice')).toBe(true);
     expect(records.every((r) => now - Date.parse(r.t) <= 3600_000)).toBe(true);
-    expect(body?.app).toEqual({ version: '0.0.0-fake', os: 'macOS 26.1.0', processes: { agentd: 'running', avatar: 'running' } });
+    expect(body?.app).toEqual({ version: '0.2.0', os: 'macOS 26.1.0', processes: { agentd: 'running', avatar: 'running' } });
   });
 
   it('leaves an unticked item out of /say/look, and 发送 needs a ticked item', async () => {

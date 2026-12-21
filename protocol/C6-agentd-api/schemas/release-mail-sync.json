@@ -1,0 +1,99 @@
+{
+  "type": "object",
+  "properties": {
+    "ok": {
+      "type": "boolean"
+    },
+    "offline": {
+      "type": "boolean"
+    },
+    "releases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "tag": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "published_at": {
+            "type": "string"
+          },
+          "prerelease": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "version",
+          "name",
+          "published_at",
+          "prerelease",
+          "url",
+          "body"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "read": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "checked_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "ok",
+    "offline",
+    "releases",
+    "read",
+    "checked_at"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "ok": true,
+      "offline": false,
+      "releases": [
+        {
+          "tag": "v0.2.0-20261220.42050",
+          "version": "0.2.0-20261220.42050",
+          "name": "0.2.0 beta",
+          "published_at": "2026-12-20T17:20:00Z",
+          "prerelease": true,
+          "url": "https://github.com/example/app/releases/tag/v0.2.0-20261220.42050",
+          "body": "修复了语音的杂音。\n\nFixed the noise in her voice."
+        }
+      ],
+      "read": [
+        "release:v0.1.0-20261101.36000",
+        "notice:n1"
+      ],
+      "checked_at": "2026-12-20T16:59:23.433-05:00"
+    },
+    {
+      "ok": false,
+      "offline": true,
+      "releases": [],
+      "read": [],
+      "checked_at": null
+    }
+  ]
+}

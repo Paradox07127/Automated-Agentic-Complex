@@ -40,6 +40,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/voice/models', templates: ['/voice/models'], class: 'read', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', response: 'voice-models.json' },
   { method: 'GET', path: '/components', templates: ['/components'], class: 'read', surfaces: ['main'], response: 'components.json' },
   { method: 'GET', path: '/codex/updates', templates: ['/codex/updates'], class: 'read', surfaces: ['main'], response: 'codex-updates.json' },
+  { method: 'GET', path: '/release-mail', templates: ['/release-mail'], class: 'read', surfaces: ['main'], response: 'release-mail.json' },
   { method: 'GET', path: '/play/blackjack', templates: ['/play/blackjack'], class: 'read', surfaces: ['main', 'stack'], plugin: 'card_game', response: 'play-blackjack.json' },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-graph$', templates: ['/characters/:character_id/motion-graph'], class: 'read', surfaces: ['main'] },
   { method: 'GET', path: '^/characters/([a-z0-9_-]{1,64})/motion-groups$', templates: ['/characters/:character_id/motion-groups'], class: 'read', surfaces: ['main'], response: 'motion-groups.json' },
@@ -173,6 +174,8 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/voice/models/activate', templates: ['/voice/models/activate'], class: 'write', surfaces: ['main', 'stack', 'onboarding'], plugin: 'voice', request: 'voice-model-request.json', response: 'voice-models.json' },
   { method: 'POST', path: '/components/refresh', templates: ['/components/refresh'], class: 'write', surfaces: ['main'], response: 'components.json', noBody: ['/components/refresh'] },
   { method: 'POST', path: '/codex/sync', templates: ['/codex/sync'], class: 'write', surfaces: ['main'], response: 'codex-sync.json' },
+  { method: 'POST', path: '/release-mail/sync', templates: ['/release-mail/sync'], class: 'write', surfaces: ['main'], request: 'release-mail-sync-request.json', response: 'release-mail-sync.json' },
+  { method: 'POST', path: '/release-mail/read', templates: ['/release-mail/read'], class: 'write', surfaces: ['main'], request: 'release-mail-read-request.json', response: 'release-mail-read.json' },
   { method: 'POST', path: '/components/install', templates: ['/components/install'], class: 'write', surfaces: ['main'], request: 'components-install-request.json', response: 'components.json' },
   { method: 'POST', path: '/components/remove', templates: ['/components/remove'], class: 'write', surfaces: ['main'], request: 'components-remove-request.json', response: 'components.json' },
   { method: 'POST', path: '/play/blackjack/start', templates: ['/play/blackjack/start'], class: 'write', surfaces: ['main', 'stack'], plugin: 'card_game', response: 'play-blackjack.json', noBody: ['/play/blackjack/start'] },
@@ -647,6 +650,21 @@ export interface CodexUpdatesResponse {
     entries: Array<{ id: string; title: string; category: string }>;
     guides: Array<{ id: string; title: string; category: string }>;
   };
+}
+
+/** protocol/C6-agentd-api/schemas/release-mail.json */
+export interface ReleaseMailResponse {
+  releases: Array<{
+    tag: string;
+    version: string;
+    name: string;
+    published_at: string;
+    prerelease: boolean;
+    url: string;
+    body: string;
+  }>;
+  read: string[];
+  checked_at: string | null;
 }
 
 /** protocol/C6-agentd-api/schemas/play-blackjack.json */
@@ -3797,6 +3815,26 @@ export interface CodexSyncResponse {
   bundle_meta?: { version: string; updated_at: string; notices_count: number; entries_count: number; guides_count: number };
 }
 
+/** protocol/C6-agentd-api/schemas/release-mail-sync.json */
+export interface ReleaseMailSyncResponse {
+  ok: boolean;
+  offline: boolean;
+  releases: Array<{
+    tag: string;
+    version: string;
+    name: string;
+    published_at: string;
+    prerelease: boolean;
+    url: string;
+    body: string;
+  }>;
+  read: string[];
+  checked_at: string | null;
+}
+
+/** protocol/C6-agentd-api/schemas/release-mail-read.json */
+export interface ReleaseMailReadResponse { read: string[] }
+
 /** protocol/C6-agentd-api/schemas/voice-test-result.json */
 export interface VoiceTestResultResponse { ok: boolean; first_audio_ms: number | null; total_ms: number | null; reason: string | null }
 
@@ -4599,6 +4637,7 @@ export interface AgentdResponses {
   'GET /voice/models': VoiceModelsResponse;
   'GET /components': ComponentsResponse;
   'GET /codex/updates': CodexUpdatesResponse;
+  'GET /release-mail': ReleaseMailResponse;
   'GET /play/blackjack': PlayBlackjackResponse;
   'GET /characters/:character_id/motion-groups': MotionGroupsResponse;
   'GET /characters/:character_id/mod-settings': CharacterModSettingsResponse;
@@ -4725,6 +4764,8 @@ export interface AgentdResponses {
   'POST /voice/models/activate': VoiceModelsResponse;
   'POST /components/refresh': ComponentsResponse;
   'POST /codex/sync': CodexSyncResponse;
+  'POST /release-mail/sync': ReleaseMailSyncResponse;
+  'POST /release-mail/read': ReleaseMailReadResponse;
   'POST /components/install': ComponentsResponse;
   'POST /components/remove': ComponentsResponse;
   'POST /play/blackjack/start': PlayBlackjackResponse;
@@ -5009,6 +5050,12 @@ export interface VoiceModelRequestRequest { id: string }
 
 /** protocol/C6-agentd-api/schemas/voice-models-import-request.json */
 export interface VoiceModelsImportRequestRequest { path: string }
+
+/** protocol/C6-agentd-api/schemas/release-mail-sync-request.json */
+export interface ReleaseMailSyncRequestRequest { force?: boolean }
+
+/** protocol/C6-agentd-api/schemas/release-mail-read-request.json */
+export interface ReleaseMailReadRequestRequest { ids: string[] }
 
 /** protocol/C6-agentd-api/schemas/components-install-request.json */
 export interface ComponentsInstallRequestRequest { id: string; version: string }
@@ -5753,6 +5800,8 @@ export interface AgentdRequests {
   'POST /voice/models/download': VoiceModelRequestRequest;
   'POST /voice/models/import': VoiceModelsImportRequestRequest;
   'POST /voice/models/activate': VoiceModelRequestRequest;
+  'POST /release-mail/sync': ReleaseMailSyncRequestRequest;
+  'POST /release-mail/read': ReleaseMailReadRequestRequest;
   'POST /components/install': ComponentsInstallRequestRequest;
   'POST /components/remove': ComponentsRemoveRequestRequest;
   'POST /play/blackjack/act': PlayBlackjackActRequestRequest;

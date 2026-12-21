@@ -15,6 +15,7 @@ import type { HandedItem } from '../src/common/stack-cards.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { DropHandover } from '../src/main/handover/drop.ts';
+import { bundleBuild } from '../src/main/ops/app.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { configStore } from '../src/main/config-store.ts';
 import { localPath } from '../src/main/platform/index.ts';
@@ -182,6 +183,9 @@ test('复制诊断信息 is a summary: version, build, platform, process states,
       supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => {},
         avatar: () => ({ kind: 'failed', reason: '打开 秘密.txt 失败', code: 'host_exit', detail: '秘密' }) } });
     assert.deepEqual(await handle('main', page0, { op: 'app.action', args: ['copy_diagnostics'] }, ops, new PageSession(() => {})), { ok: true, value: null });
+    const info = await handle('main', page0, { op: 'app.info', args: [] }, ops, new PageSession(() => {}));
+    assert.equal(info.ok && (info.value as { build: string }).build, '77');
+    assert.equal(bundleBuild(null, () => {}, 'mac'), '', 'a dev run has no build');
     assert.doesNotMatch(copied, /秘密|status=1|Uncaught|\/Users/);
     assert.deepEqual(copied.split('\n'), ['Agentic Complex 1.2 (77)', '平台 macOS 26.2', '', '子进程', 'agentd: running', 'avatar: failed(host_exit)', '',
       '错误码（error.jsonl：次数 · 最近一次）', 'host host_exit ×3 · 2026-12-03T10:05:00.000+08:00', 'page page_exception ×1 · 2026-12-03T10:01:00.000+08:00', '',
