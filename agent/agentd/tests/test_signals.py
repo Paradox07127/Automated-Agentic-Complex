@@ -143,6 +143,13 @@ class SignalsTest(unittest.TestCase):
         self.hook('Stop', last_assistant_message='sk-test-1234567890abcdefghij 已经配好。')
         self.assertEqual(self.posts[0]['text'], 'Claude Code 在 Endfield 已完成：[已遮蔽:密钥] 已经配好。')
 
+    def test_a_long_done_sentence_is_said_whole(self):
+        sentence = '渲染管线的材质、描边、泛光、阴影和抗锯齿都已经迁到新的统一着色器框架上，两个平台的截图对比全部通过，没有新的回归。'
+        self.hook('UserPromptSubmit')
+        self.now += 600
+        self.hook('Stop', last_assistant_message=sentence + '下一步再看性能。')
+        self.assertEqual(self.posts[0]['text'], 'Claude Code 在 Endfield 已完成：' + sentence)
+
     def test_failed_long_turn_has_no_done_message_and_signals_keep_their_daily_cap(self):
         for i in range(13):
             self.failed(str(i))

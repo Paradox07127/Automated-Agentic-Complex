@@ -10,10 +10,9 @@ from brain.language import mismatch
 from character.reminder_offer import offer as reminder_offer
 from character.repeat_finder import find as find_repeat
 from character.thoughts import _thread, session_names
-from character_agent.services.semantic import room
 from personal.rituals import REPORT_TIME
 from sessions.check_result import parse
-from sessions.events import _clip, computer_use_app
+from sessions.events import computer_use_app
 from sessions.registry import APPS, HISTORY, own_app_wait
 from brain.language import localized
 
@@ -222,7 +221,7 @@ class Signals:
                 # Structured output reads as code: the line says only that the turn finished.
                 sentence = '' if STRUCTURED.match(message) else \
                     re.split(r'(?<=[。！？.!?])\s*|\n', MARKDOWN.sub('', HEADING.sub('', message)).strip(), maxsplit=1)[0]
-                done = lines['done'].format(agent=agent, project=self._session_name(row, event.ts), sentence=_clip(sentence, 40))
+                done = lines['done'].format(agent=agent, project=self._session_name(row, event.ts), sentence=sentence)
                 handled = self._emit('turn_done', row, done if sentence else done.rstrip(':： '))
             if event.kind in ('stop', 'stop_failure', 'interrupt', 'session_end'):
                 turn['ended'] = True
@@ -322,10 +321,9 @@ class Signals:
                                    value=VALUES['own_approval'])[0]:
                 return
             self.gate.voiced(thought_id)
-            most = room(60, self.semantic.reply())
             lines = localized(LINES, self._language())
             text = lines['own_approval'].format(title=title if isinstance(title, str) and title else lines['task'])
-            self.thoughts.post({'id': thought_id, 'text': _clip(text, most), 'reason': 'signal.own_approval'})
+            self.thoughts.post({'id': thought_id, 'text': text, 'reason': 'signal.own_approval'})
 
     def _session_name(self, row, now):
         """row's name as the turn context gives it: numbered among the registry's sessions."""
@@ -443,8 +441,6 @@ class Signals:
             return False
         key = (reason, subject) if subject is not None else None
         candidate = repr(key or (reason, row['display_session']))
-        most = room(60, self.semantic.reply())
-        shown = _clip(text, most)
         if key in self._seen or self.gate.waiting(category, candidate):
             return False
         moment = datetime.datetime.fromtimestamp(now)
@@ -477,7 +473,7 @@ class Signals:
                                value=VALUES[reason])[0]:
             return False
         self.gate.voiced(thought_id)
-        self.thoughts.post({'id': thought_id, 'text': shown, 'offer': offer, 'reply': reply,
+        self.thoughts.post({'id': thought_id, 'text': text, 'offer': offer, 'reply': reply,
                             'reason': f'signal.{reason}',
                             'session_id': row['display_session'] if category == 'session' else None})
         self._count += 1

@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.egress import EgressPolicy  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from support import NO_LOG  # noqa: E402
-from character.thoughts import DAILY_CAP, HOLD, PROMPTED, Thoughts  # noqa: E402
+from character.thoughts import DAILY_CAP, HOLD, MAX_CHARS, PROMPTED, Thoughts, parse  # noqa: E402
 
 LATER = 90.0  # seconds between the triggers of these tests
 from sessions.events import normalize_claude  # noqa: E402
@@ -107,6 +107,10 @@ class ThoughtsTest(unittest.TestCase):
         self.client.run = making
         self.t.notice("started")
         self.assertEqual([d["reason"] for d in self.thoughts()], ["signal.session_error"])
+
+    def test_a_thought_over_the_asked_length_is_shown_and_said_whole(self):
+        thought = '测' * (MAX_CHARS + 30)
+        self.assertEqual(parse({'thought': thought, 'offer': None, 'reply': None}, 'zh-Hans')['thought'], thought)
 
     def test_daily_cap_counts_thoughts_per_local_day(self):
         states = ("thinking", "done")

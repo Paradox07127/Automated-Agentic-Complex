@@ -6,7 +6,7 @@ import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { lingerMs } from '../../src/surfaces/desktop/comm/commReducer';
 import { stubMatchMedia } from './mediaStub';
 
-// Her voiced line in the bubble: 语音准备中 until her voice starts, and the line stays until a second after it ended.
+// Her voiced line or thought in the bubble: 语音准备中 until her voice starts, and its time runs only after her voice ended.
 
 stubMatchMedia();
 afterEach(() => {
@@ -26,9 +26,13 @@ async function mountBubble(tts: RuntimeSnapshot['tts']['state'] = 'cold') {
   window.location.hash = '#/bubble';
   const feed = new Set<(e: StreamEvent) => void>();
   let state: ((s: DesktopState) => void) | null = null;
+  let presence: ((raw: unknown) => void) | null = null;
   let shown: DesktopState | null = null;
   const base = await new Promise<DesktopState>((resolve) => bridge.desktop.onState(resolve));
-  vi.spyOn(bridge.desktop, 'onPresence').mockImplementation(() => () => {});
+  vi.spyOn(bridge.desktop, 'onPresence').mockImplementation((cb) => {
+    presence = cb;
+    return () => {};
+  });
   vi.spyOn(bridge.stack, 'onCards').mockImplementation(() => () => {});
   vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb) => {
     feed.add(cb);
@@ -52,6 +56,7 @@ async function mountBubble(tts: RuntimeSnapshot['tts']['state'] = 'cold') {
   await push({});
   return {
     playback: push,
+    presence: (raw: unknown) => flush(async () => presence?.(raw)),
     line: (id: string, text: string, extra: Record<string, unknown> = {}) =>
       flush(async () => {
         const data = JSON.stringify({ line_id: id, text_delta: text, final: false, cancelled: false, error: null, lane: 'character', reason: null, ...extra });
@@ -64,7 +69,7 @@ const said = (text: string) => screen.queryByText(text, { ignore: '[inert] *, sc
 const wait = (ms: number) => flush(async () => vi.advanceTimersByTime(ms));
 
 describe('her voiced line', () => {
-  it('stays until a second after her voice ended when that is past its words\' time', async () => {
+  it('stays its words\' whole time from a second after her voice ended', async () => {
     vi.useFakeTimers();
     const b = await mountBubble();
     await b.line('l1', TEXT, { speak: true, utterance_id: 'u1' });
@@ -73,21 +78,38 @@ describe('her voiced line', () => {
     await wait(lingerMs(TEXT) + 5000);
     expect(said(TEXT)).not.toBeNull();
     await b.playback({ u1: 'ended' });
-    await wait(900);
+    await wait(1000);
+    await wait(lingerMs(TEXT) - 200);
     expect(said(TEXT)).not.toBeNull();
-    await wait(200);
+    await wait(400);
     expect(said(TEXT)).toBeNull();
   });
 
-  it('goes by its words alone 60 s after its voice started without an ended', async () => {
+  it('runs its words\' time 60 s after its voice started without an ended', async () => {
     vi.useFakeTimers();
     const b = await mountBubble();
     await b.line('l1', TEXT, { speak: true, utterance_id: 'u1' });
     await b.line('l1', '', { speak: true, utterance_id: 'u1', final: true });
     await b.playback({ u1: 'playing' });
-    await wait(59_000);
+    await wait(60_000);
+    await wait(lingerMs(TEXT) - 200);
     expect(said(TEXT)).not.toBeNull();
-    await wait(1200);
+    await wait(400);
+    expect(said(TEXT)).toBeNull();
+  });
+
+  it('keeps a thought while her voice says it, then its words\' whole time', async () => {
+    vi.useFakeTimers();
+    const b = await mountBubble();
+    await b.presence({ sampled_at: 1_800_000_000, proactive_speech: true, thought: { id: 't1', text: TEXT, offer: null, reply: null, reason: 'error', at: 1_800_000_000, session_id: null } });
+    expect(said(TEXT)).not.toBeNull();
+    await b.playback({ 'announce-u': 'playing' });
+    await wait(lingerMs(TEXT) + 5000);
+    expect(said(TEXT)).not.toBeNull();
+    await b.playback({ 'announce-u': 'ended' });
+    await wait(lingerMs(TEXT) - 200);
+    expect(said(TEXT)).not.toBeNull();
+    await wait(400);
     expect(said(TEXT)).toBeNull();
   });
 

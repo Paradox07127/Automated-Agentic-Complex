@@ -20,8 +20,9 @@ export interface CollapseTimer {
 /**
  * Counts down the time the bubble's content stays (`ms`) and puts it away at zero.
  * Pauses while hovered or while quick input is open; after a pause at least `RESUME_MS` remain.
+ * While `voicing` (her voice says it) it does not run, and it starts over from `ms` once her voice is done.
  */
-export function useCollapse(target: CollapseTarget | null, still: boolean, paused: boolean) {
+export function useCollapse(target: CollapseTarget | null, still: boolean, paused: boolean, voicing = false) {
   const [collapsedToken, setCollapsedToken] = useState<string | null>(null);
   const token = target?.key ?? null;
   const text = target?.text ?? '';
@@ -35,13 +36,14 @@ export function useCollapse(target: CollapseTarget | null, still: boolean, pause
   } else if (slot.current.token !== token) {
     slot.current = { token, ms: stay, total: stay, resumes: 0 };
   }
+  if (token && voicing) slot.current.ms = slot.current.total;
 
   useEffect(() => {
     setCollapsedToken((prev) => (prev === token ? prev : null));
   }, [token]);
 
   useEffect(() => {
-    if (!token || collapsed || still || paused) return;
+    if (!token || collapsed || still || paused || voicing) return;
     const cur = slot.current;
     const start = Date.now();
     const t = setTimeout(() => setCollapsedToken(token), cur.ms);
@@ -50,10 +52,10 @@ export function useCollapse(target: CollapseTarget | null, still: boolean, pause
       cur.ms = Math.max(RESUME_MS, cur.ms - (Date.now() - start));
       cur.resumes += 1;
     };
-  }, [token, text, stay, collapsed, still, paused]);
+  }, [token, text, stay, collapsed, still, paused, voicing]);
 
   const timer: CollapseTimer | null =
-    token && !collapsed ? { key: `${token}:${slot.current.resumes}`, ms: slot.current.ms, total: slot.current.total, paused } : null;
+    token && !collapsed ? { key: `${token}:${slot.current.resumes}`, ms: slot.current.ms, total: slot.current.total, paused: paused || voicing } : null;
 
   return { collapsed, timer };
 }

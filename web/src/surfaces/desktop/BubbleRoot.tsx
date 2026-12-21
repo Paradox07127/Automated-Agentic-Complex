@@ -456,13 +456,13 @@ export function BubbleRoot() {
       : [];
 
   // Docked, only her line shows (in the subtitle bar), so only it runs out.
-  const { collapsed, timer } = useCollapse(cards.drop || confirm || (docked && !line) ? null : away, still, hovered || subHover.hovered || input.open != null);
+  // Her voice says her line in its own utterance; a thought's utterance is not named, and no line plays while it shows.
+  const voicing = line ? heldForVoice : pick === `thought:${thought?.id}` && Object.values(state?.playback ?? NO_PLAYBACK).includes('playing');
+  const { collapsed, timer } = useCollapse(cards.drop || confirm || (docked && !line) ? null : away, still, hovered || subHover.hovered || input.open != null, voicing);
   // What went away stays away: a thought by its id, her line out of the reducer, a stack card in native's history.
   const awayKey = away?.key ?? null;
-  // Her voiced line goes at its words' time or once her voice is done, whichever is later.
-  const gone = collapsed && !(heldForVoice && awayKey === `line:${bar?.id}`);
   useEffect(() => {
-    if (!gone || awayKey == null) return;
+    if (!collapsed || awayKey == null) return;
     if (!awayKey.startsWith('card:')) talk.hide();
     if (awayKey.startsWith('line:')) dispatch({ type: 'close', id: awayKey.slice('line:'.length) });
     if (awayKey.startsWith('again:')) setAgain(null);
@@ -473,7 +473,7 @@ export function BubbleRoot() {
     }
     if (card) setPutAway((s) => new Set(s).add(awayKey));
     if (card && !demoCards) void collapseCard(card).catch(collapseFailed);
-  }, [gone, awayKey, card, demoCards, dispatch, setAgain]);
+  }, [collapsed, awayKey, card, demoCards, dispatch, setAgain]);
 
   // With 对话气泡 off, a finished line of hers and a new thought leave at once; one of her own goes unread.
   const quietLine = quiet && !commOpen && bar?.phase === 'linger' ? bar : null;
@@ -490,7 +490,7 @@ export function BubbleRoot() {
     setGoneThoughts((g) => new Set(g).add(quietThought.id));
   }, [quietThought?.id]);
 
-  const said = main != null && !gone;
+  const said = main != null && !collapsed;
   const ownIds = owns.map((o) => o.id).join('\n');
   useEffect(() => {
     if (said && ownIds && hovered && !commOpen) for (const id of ownIds.split('\n')) seen.current.add(id);

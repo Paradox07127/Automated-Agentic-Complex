@@ -24,7 +24,7 @@ VALUES = {"started": .5, "needs_input": .7, "error": .7, "activity": .4, "blocke
           "studying": .5}
 TIMEOUT = 60  # seconds from asking to the answer, waiting for the semantic slot included; a later one is dropped
 HOLD = 120.0  # seconds a trigger waits for typing to stop or for its gate event; then dropped
-MAX_CHARS = 120  # a longer thought is clipped, one over twice this rejected; an English reply gets room(MAX_CHARS)
+MAX_CHARS = 120  # a thought over twice this is rejected; an English reply gets room(MAX_CHARS)
 OFFER_CHARS = 60  # a longer offer or reply is rejected; room() as MAX_CHARS
 RECENT = 5  # newest shown thoughts a new one is told about and may not repeat
 SIMILAR = 0.5  # character-bigram Jaccard over which a thought repeats one of them
@@ -103,8 +103,6 @@ def parse(value, language=None):
         return None
     if not thought or len(thought) > 2 * most or any(len(text) > offer_most for text in (offer, reply) if text is not None):
         return None
-    if len(thought) > most:
-        thought = thought[:most - 1].rstrip() + "…"
     return {"thought": thought, "offer": offer, "reply": reply if offer else None}
 
 
