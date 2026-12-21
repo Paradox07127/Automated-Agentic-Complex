@@ -1,0 +1,100 @@
+// One live follow over agentd's GET /mocap/live/stream: a picture goes out each time agentd asks for the next, so none waits
+// in a queue, and each pose goes to her as it comes.
+import { isObject, parseJson } from '../../common/json.ts';
+import type { LivePosePayload } from '../renderer/link.ts';
+import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
+
+interface Picture {
+  /** Base64 JPEG. */
+  data: string;
+  /** Seconds since the picture before. */
+  dt: number;
+  /** When it was taken, in ms since the epoch. */
+  at: number;
+}
+
+interface Ports {
+  socket: WebSocket;
+  frame(): Promise<Picture>;
+  deliver(pose: LivePosePayload): boolean;
+}
+
+export type Followed = { ok: true; picture: Picture; body: Record<string, unknown>; pose: LivePosePayload | null; delivered: boolean; latencyMs: number }
+  | { ok: false; reason: string };
+
+export class LiveFollow {
+  private readonly p: Ports;
+  private options: string;
+  private readonly sent: Picture[] = [];
+  /** The newest result no `next` has taken. */
+  private result: Followed | null = null;
+  private ended: Followed | null = null;
+  private waiting: ((result: Followed) => void)[] = [];
+
+  /** `options`: agentd's include_hands, include_face and anime_style. */
+  constructor(p: Ports, options: Record<string, boolean>) {
+    this.p = p;
+    this.options = JSON.stringify(options);
+    p.socket.addEventListener('open', () => {
+      p.socket.send(this.options);
+      void this.picture();
+    });
+    p.socket.addEventListener('message', (e) => this.message(asObject(parseJson(String(e.data)))));
+    // A refused or lost connection; agentd's own reason came as a message before.
+    p.socket.addEventListener('close', () => this.end('offline'));
+  }
+
+  set(options: Record<string, boolean>): void {
+    const text = JSON.stringify(options);
+    if (text === this.options) return;
+    this.options = text;
+    if (this.p.socket.readyState === WebSocket.OPEN) this.p.socket.send(text);
+  }
+
+  /** The newest result not given yet, else the next one; how the follow ended once it has. */
+  next(): Promise<Followed> {
+    const ready = this.result ?? this.ended;
+    this.result = null;
+    return ready ? Promise.resolve(ready) : new Promise((resolve) => this.waiting.push(resolve));
+  }
+
+  /** No pose reaches her after this. */
+  end(reason: string): void {
+    if (this.ended) return;
+    this.ended = { ok: false, reason };
+    this.result = null;
+    this.p.socket.close();
+    this.give(this.ended);
+  }
+
+  private give(result: Followed): void {
+    if (this.waiting.length === 0) this.result = result;
+    for (const resolve of this.waiting.splice(0)) resolve(result);
+  }
+
+  private async picture(): Promise<void> {
+    let picture: Picture;
+    try {
+      picture = await this.p.frame();
+    } catch {
+      return this.end('capture_unavailable');
+    }
+    if (this.ended) return;
+    const jpeg = Buffer.from(picture.data, 'base64'), message = Buffer.alloc(8 + jpeg.length);
+    message.writeDoubleLE(picture.dt);
+    jpeg.copy(message, 8);
+    this.sent.push(picture);
+    this.p.socket.send(message);
+  }
+
+  private message(body: Record<string, unknown> | null): void {
+    if (this.ended || !body) return;
+    if (typeof body.error === 'string') return this.end(body.error);
+    if (body.next === true) return void this.picture();
+    const picture = this.sent.shift();
+    if (!picture) return;
+    const pose = isObject(body.pose) ? body.pose as unknown as LivePosePayload : null;
+    const delivered = pose !== null && this.p.deliver(pose);
+    this.give({ ok: true, picture, body, pose, delivered, latencyMs: Date.now() - picture.at });
+  }
+}

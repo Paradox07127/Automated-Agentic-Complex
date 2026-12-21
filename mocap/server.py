@@ -4,6 +4,10 @@
 Endpoints (all require Authorization: Bearer <token> when started with --token-file; without it none is checked):
 - GET /v1/health
 - POST /v1/analyze (raw video bytes + query params engine, hands, face, max_seconds, ext)
+- GET /v1/stream (WebSocket, query param engine): live frames, one at a time. The client sends a frame as a binary message,
+  the seconds since the last one (little-endian float64) then the JPEG, and the next once this one is answered; the text
+  message {"hands": bool, "face": bool} sets the options of the frames after it. A frame is answered with its pose, or with
+  {"status", "error"}, after which the service closes the stream. Closing it drops the stream's tracking state.
 """
 import argparse
 import hmac
@@ -11,6 +15,9 @@ import json
 import math
 import os
 import queue
+import secrets
+import socket
+import struct
 import sys
 import tempfile
 import threading
@@ -18,6 +25,10 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+
+from websockets.exceptions import ConnectionClosed, InvalidHandshake
+from websockets.server import ServerProtocol
+from websockets.sync.server import ServerConnection
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the repository root, for `python3 -I mocap/server.py`
 from mocap.backend_gemx_fah import GemxFahBackend  # noqa: E402
@@ -27,6 +38,8 @@ from mocap.sequence import MAX_SECONDS, SCHEMA  # noqa: E402
 
 FPS_DEFAULT = 30
 MAX_BODY = 256 * 1024 * 1024  # 256 MiB max video upload
+MAX_FRAME = 4 * 1024 * 1024
+DT = struct.Struct('<d')  # before a live frame's JPEG
 CAPACITY = 2  # 1 running + 1 waiting
 # Below agentd's LIVE_TIMEOUT and ANALYZE_TIMEOUT (agent/agentd/mocap/service.py), so agentd receives the 504.
 FRAME_TIMEOUT_S = 8.0
@@ -214,6 +227,69 @@ class Worker:
                 del job
 
 
+def run_job(worker, fn, timeout):
+    """(200, fn's result) from the worker, else (503, 504, 400 or 500, {'error': reason})."""
+    if not worker.reserve():
+        return 503, {'error': 'busy'}
+    job = worker.submit(fn)
+    if not job.done.wait(timeout=timeout):
+        job.cancelled = True
+        return 504, {'error': 'timeout'}
+    if job.error is not None:
+        return 400 if isinstance(job.error, ValueError) else 500, {'error': str(job.error)}
+    return 200, job.result
+
+
+def _websocket(handler):
+    """The WebSocket of the GET that BaseHTTPRequestHandler has read off its socket; the request is given to it again."""
+    sock = handler.connection
+    sock.settimeout(None)
+    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, True)
+    protocol = ServerProtocol(max_size=MAX_FRAME)
+    ws = ServerConnection(sock, protocol, close_timeout=2)
+    head = f'{handler.requestline}\r\n' + ''.join(f'{k}: {v}\r\n' for k, v in handler.headers.items()) + '\r\n'
+    with ws.protocol_mutex:
+        protocol.receive_data(head.encode('latin-1'))
+        for event in protocol.events_received():
+            ws.process_event(event)
+    ws.handshake()
+    ws.start_keepalive()
+    return ws
+
+
+def _decode(backend, jpeg):
+    if backend.name == 'mock':
+        return jpeg
+    import cv2
+    import numpy as np
+    img = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        raise ValueError('invalid_image')
+    return img
+
+
+def _answer_frames(ws, worker, backend, stream):
+    hands = face = True
+    for message in ws:
+        try:
+            if isinstance(message, str):
+                options = json.loads(message)
+                hands, face = bool(options['hands']), bool(options['face'])
+                continue
+            dt, = DT.unpack_from(message)
+            if not math.isfinite(dt):
+                raise ValueError('dt must be a finite number')
+        except (ValueError, KeyError, TypeError, struct.error) as exc:
+            ws.close(1007, type(exc).__name__)
+            return
+        dt = min(max(dt, 1.0 / 60.0), 0.25)
+        status, result = run_job(worker, lambda: backend.step_frame(
+            _decode(backend, message[DT.size:]), stream_id=stream, include_hands=hands, include_face=face, dt=dt), FRAME_TIMEOUT_S)
+        ws.send(json.dumps(result if status == 200 else {'status': status, **result}))
+        if status != 200:
+            return
+
+
 def make_handler(worker, token):
     expected = f'Bearer {token}'.encode('utf-8') if token else None
 
@@ -251,6 +327,9 @@ def make_handler(worker, token):
                 payload['busy'] = worker.busy
                 self._json(200, payload)
                 return
+            if urlsplit(self.path).path == '/v1/stream':
+                self._handle_stream(urlsplit(self.path))
+                return
             self._json(404, {'error': 'not_found'})
 
         def _read_body(self, limit):
@@ -268,94 +347,29 @@ def make_handler(worker, token):
                 return None
             return raw
 
-        def _run_job(self, fn, timeout):
-            """fn's result from the worker, or None after sending the 503, 504, 400 or 500 answer."""
-            if not worker.reserve():
-                self._json(503, {'error': 'busy'})
-                return None
-            job = worker.submit(fn)
-            if not job.done.wait(timeout=timeout):
-                job.cancelled = True
-                self._json(504, {'error': 'timeout'})
-                return None
-            if job.error is not None:
-                code = 400 if isinstance(job.error, ValueError) else 500
-                self._json(code, {'error': str(job.error)})
-                return None
-            return job.result
-
-        def _handle_frame(self, parsed):
-            raw = self._read_body(4 * 1024 * 1024)
-            if raw is None:
-                return
-            qs = parse_qs(parsed.query)
+        def _handle_stream(self, parsed):
             try:
-                engine = qs.get('engine', ['auto'])[0]
-                include_hands = _parse_bool(qs.get('hands', [None])[0], True)
-                include_face = _parse_bool(qs.get('face', [None])[0], True)
-                stream_id = (qs.get('stream', ['default'])[0] or 'default')[:64]
-                dt_raw = qs.get('dt', [None])[0]
-                dt = 1.0 / 24.0 if dt_raw is None else float(dt_raw)
-                if not math.isfinite(dt):
-                    raise BadRequest('dt must be a finite number')
-                dt = min(max(dt, 1.0 / 60.0), 0.25)
-                backend = worker.router.pick_stream(engine)
+                backend = worker.router.pick_stream(parse_qs(parsed.query).get('engine', ['auto'])[0])
                 if not hasattr(backend, 'step_frame'):
                     raise BadRequest(f'streaming_unsupported:{backend.name}')
-            except ValueError as exc:
+            except BadRequest as exc:
                 self._json(400, {'error': str(exc)})
                 return
-
-            def run():
-                if backend.name == 'mock':
-                    img = raw
-                else:
-                    import cv2
-                    import numpy as np
-                    arr = np.frombuffer(raw, dtype=np.uint8)
-                    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-                    if img is None:
-                        raise ValueError('invalid_image')
-                return backend.step_frame(img, stream_id=stream_id, include_hands=include_hands, include_face=include_face, dt=dt)
-
-            result = self._run_job(run, FRAME_TIMEOUT_S)
-            if result is not None:
-                self._json(200, result)
-
-        def _handle_stream_reset(self):
-            raw = self._read_body(4096)
-            if raw is None:
-                return
+            self.close_connection = True
+            stream = secrets.token_hex(8)
             try:
-                doc = json.loads(raw.decode('utf-8'))
-                if not isinstance(doc, dict):
-                    raise BadRequest('body must be a JSON object')
-                stream_id = str(doc.get('stream_id', 'default'))[:64]
-            except (UnicodeDecodeError, json.JSONDecodeError, BadRequest) as exc:
-                self._json(400, {'error': str(exc)})
-                return
-
-            def run():
-                # On the worker: the backends' stream dicts are only touched there.
-                for b in worker.router.backends.values():
-                    if hasattr(b, 'reset_stream'):
-                        b.reset_stream(stream_id)
-                return {'ok': True, 'stream_id': stream_id}
-
-            result = self._run_job(run, FRAME_TIMEOUT_S)
-            if result is not None:
-                self._json(200, result)
+                with _websocket(self) as ws:
+                    _answer_frames(ws, worker, backend, stream)
+            except (InvalidHandshake, ConnectionClosed):
+                pass  # not a WebSocket request, which has its answer, or the client is gone
+            finally:
+                if worker.reserve():  # the backends' stream dicts are only touched on the worker
+                    worker.submit(lambda: backend.reset_stream(stream_id=stream))
 
         def do_POST(self):
             if not self._authorized():
                 return
             parsed = urlsplit(self.path)
-            if parsed.path == '/v1/frame':
-                self._handle_frame(parsed)
-                return
-            if parsed.path == '/v1/stream/reset':
-                self._handle_stream_reset()
-                return
             if parsed.path != '/v1/analyze':
                 self._json(404, {'error': 'not_found'})
                 return
@@ -391,8 +405,9 @@ def make_handler(worker, token):
                 finally:
                     Path(tmp.name).unlink(missing_ok=True)
 
-            res = self._run_job(run, ANALYZE_TIMEOUT_S)
-            if res is None:
+            status, res = run_job(worker, run, ANALYZE_TIMEOUT_S)
+            if status != 200:
+                self._json(status, res)
                 return
             self._send(
                 200,

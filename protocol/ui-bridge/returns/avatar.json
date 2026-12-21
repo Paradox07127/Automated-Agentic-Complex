@@ -1304,6 +1304,17 @@
   {
     "op": "mocap.pushFrame",
     "surface": "main",
+    "before": [
+      {
+        "op": "mocap.startLive",
+        "args": [
+          {
+            "sourceId": "screen:1:0",
+            "streamId": "live-1"
+          }
+        ]
+      }
+    ],
     "args": [
       {
         "streamId": "live-1",
@@ -1317,6 +1328,7 @@
       "streamId": "live-1",
       "preview": "AAAA",
       "dt": 0.04,
+      "latencyMs": 42,
       "detected": true,
       "detectedFace": true,
       "hasHands": true,

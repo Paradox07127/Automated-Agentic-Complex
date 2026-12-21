@@ -80,6 +80,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'GET', path: '/motions/library', templates: ['/motions/library'], class: 'read', surfaces: ['main'], plugin: 'motion_generation', response: 'motions-library.json' },
   { method: 'GET', path: '/mocap/settings', templates: ['/mocap/settings'], class: 'read', surfaces: ['main'], plugin: 'motion_capture', response: 'mocap-settings.json' },
   { method: 'GET', path: '/mocap/health', templates: ['/mocap/health'], class: 'read', surfaces: ['main'], plugin: 'motion_capture', response: 'mocap-health.json' },
+  { method: 'GET', path: '/mocap/live/stream', templates: ['/mocap/live/stream'], class: 'host_only', surfaces: [], plugin: 'motion_capture' },
   { method: 'GET', path: '^/mocap/clips/(mc-[0-9a-f]{16})/(meta|keys|face)$', templates: ['/mocap/clips/:clip_id/meta', '/mocap/clips/:clip_id/keys', '/mocap/clips/:clip_id/face'], class: 'host_only', surfaces: [], plugin: 'motion_capture' },
   { method: 'GET', path: '/tasks', templates: ['/tasks'], class: 'read', surfaces: ['main'], plugin: 'personal_agent', response: 'tasks.json' },
   { method: 'GET', path: '/capabilities', templates: ['/capabilities'], class: 'read', surfaces: ['main', 'onboarding'], response: 'capabilities.json' },
@@ -270,8 +271,6 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/agent/jobs', templates: ['/agent/jobs'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent', request: 'agent-job-request.json', response: 'agent-job.json' },
   { method: 'POST', path: '^/agent/jobs/([a-f0-9]{32})/(cancel|resume)$', templates: ['/agent/jobs/:job_id/cancel', '/agent/jobs/:job_id/resume'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent', request: 'agent-job-action-request.json', response: 'agent-job-action.json' },
   { method: 'POST', path: '/mocap/capture', templates: ['/mocap/capture'], class: 'write', surfaces: ['main'], plugin: 'motion_capture', request: 'mocap-capture-request.json' },
-  { method: 'POST', path: '/mocap/live/frame', templates: ['/mocap/live/frame'], class: 'write', surfaces: ['main'], plugin: 'motion_capture', request: 'mocap-live-frame-request.json' },
-  { method: 'POST', path: '/mocap/live/stop', templates: ['/mocap/live/stop'], class: 'write', surfaces: ['main'], plugin: 'motion_capture', request: 'mocap-live-stop-request.json', response: 'mocap-live-stop.json' },
   { method: 'PUT', path: '/observation/paused', templates: ['/observation/paused'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness', request: 'observation-paused-request.json', response: 'observation-paused.json' },
   { method: 'PUT', path: '/observation/meeting', templates: ['/observation/meeting'], class: 'write', surfaces: ['main', 'stack'], request: 'observation-meeting.json', response: 'observation-meeting-state.json' },
   { method: 'PUT', path: '/observation/quiet', templates: ['/observation/quiet'], class: 'write', surfaces: ['main', 'stack'], request: 'observation-quiet-request.json', response: 'observation-quiet.json' },
@@ -4402,9 +4401,6 @@ export type AgentJobActionResponse = { job_id: string; cancelled: boolean } | {
   generation: number;
 };
 
-/** protocol/C6-agentd-api/schemas/mocap-live-stop.json */
-export interface MocapLiveStopResponse { ok: true; pose: { active: false } }
-
 /** protocol/C6-agentd-api/schemas/observation-paused.json */
 export interface ObservationPausedResponse { paused_until: string | null }
 
@@ -4838,7 +4834,6 @@ export interface AgentdResponses {
   'POST /agent/jobs': AgentJobResponse;
   'POST /agent/jobs/:job_id/cancel': AgentJobActionResponse;
   'POST /agent/jobs/:job_id/resume': AgentJobActionResponse;
-  'POST /mocap/live/stop': MocapLiveStopResponse;
   'PUT /observation/paused': ObservationPausedResponse;
   'PUT /observation/meeting': ObservationMeetingStateResponse;
   'PUT /observation/quiet': ObservationQuietResponse;
@@ -5468,20 +5463,6 @@ export interface MocapCaptureRequestRequest {
   max_seconds?: number;
 }
 
-/** protocol/C6-agentd-api/schemas/mocap-live-frame-request.json */
-export interface MocapLiveFrameRequestRequest {
-  jpeg_b64: string;
-  stream_id?: string;
-  engine?: 'auto' | 'instant' | 'gemx_fah';
-  include_hands?: boolean;
-  include_face?: boolean;
-  anime_style?: boolean;
-  dt?: unknown;
-}
-
-/** protocol/C6-agentd-api/schemas/mocap-live-stop-request.json */
-export interface MocapLiveStopRequestRequest { stream_id?: string }
-
 /** protocol/C6-agentd-api/schemas/observation-paused-request.json */
 export interface ObservationPausedRequestRequest { minutes: number }
 
@@ -5865,8 +5846,6 @@ export interface AgentdRequests {
   'POST /agent/jobs/:job_id/cancel': AgentJobActionRequestRequest;
   'POST /agent/jobs/:job_id/resume': AgentJobActionRequestRequest;
   'POST /mocap/capture': MocapCaptureRequestRequest;
-  'POST /mocap/live/frame': MocapLiveFrameRequestRequest;
-  'POST /mocap/live/stop': MocapLiveStopRequestRequest;
   'PUT /observation/paused': ObservationPausedRequestRequest;
   'PUT /observation/meeting': ObservationMeetingRequest;
   'PUT /observation/quiet': ObservationQuietRequestRequest;

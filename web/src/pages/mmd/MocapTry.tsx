@@ -224,9 +224,7 @@ export function MocapTry(p: MocapTryProps) {
       liveActiveRef.current = true;
       setLiveActive(true);
       setStarting(false);
-      // A consumer pulls the latest frame only when its last inference returned.
       while (mine()) {
-        const start = performance.now();
         const result = await getBridge().mocap.pushFrame({ streamId, ...liveOptsRef.current });
         if (!mine()) return;
         if (!result.ok) {
@@ -237,7 +235,7 @@ export function MocapTry(p: MocapTryProps) {
         if (result.preview) setPreview('data:image/jpeg;base64,' + result.preview);
         setLiveStats({
           fps: Math.round(10 / result.dt) / 10,
-          totalMs: Math.max(1, performance.now() - start),
+          totalMs: Math.max(1, result.latencyMs),
           detected: result.detected,
           detectedFace: result.detectedFace,
           faceControls: result.faceControls,

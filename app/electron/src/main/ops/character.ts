@@ -27,10 +27,10 @@ import {
 import { PushSource } from '../../common/push.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
 import { type AgentdClient, NotSentError } from '../agentd/client.ts';
-import type { LivePosePayload } from '../renderer/link.ts';
 import { saveLastAppearance } from '../placement/store.ts';
 import { fileFilter, filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
+import { LiveFollow } from '../stream/follow.ts';
 import { type CatalogEntry, loadCatalogCharacter, readCatalogDocument, readCatalogEntry, readEntryJson } from '../catalog.ts';
 import type { CharacterPackage } from '../character-package.ts';
 import type { Ops, OpsContext, ToolResult } from './context.ts';
@@ -559,8 +559,8 @@ export function shellMmdSync(o: ShellMmdSyncOptions): { sync: MmdSync; events: P
 export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPicker): Ops {
   /** One motion_tool run on the current character at a time. */
   let held = false;
-  // Only the latest request for the active follow can drive the renderer.
-  let liveFrame: { streamId: string } | null = null;
+  /** The live follow at hand; its stream opens with the page's first mocap.pushFrame. */
+  let following: { streamId: string; follow: LiveFollow | null } | null = null;
   /** The last package check, until its install or the next check. */
   let checked: { token: string; candidates: PackageCandidate[] } | null = null;
   type Damage = { package: string };
@@ -1213,50 +1213,36 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const streamId = opts.streamId;
       const flags = mocapFlags(opts);
       if (!ctx.agentd) return { ok: false, streamId, reason: 'offline' };
-      if (!ctx.mocapLive) return { ok: false, streamId, reason: 'capture_unavailable' };
-      const frame = liveFrame = { streamId };
-      let picture;
-      try {
-        picture = await ctx.mocapLive.frame(streamId);
-      } catch {
-        return { ok: false, streamId, reason: 'capture_unavailable' };
+      const live = ctx.mocapLive;
+      if (!live) return { ok: false, streamId, reason: 'capture_unavailable' };
+      if (following?.streamId !== streamId) return { ok: false, streamId, reason: 'stream_ended' };
+      if (following.follow) following.follow.set(flags);
+      else {
+        let socket: WebSocket;
+        try {
+          socket = ctx.agentd.socket('/mocap/live/stream');
+        } catch {
+          return { ok: false, streamId, reason: 'offline' };
+        }
+        following.follow = new LiveFollow({ socket, frame: () => live.frame(streamId), deliver: (pose) => live.sendLivePose(pose) }, flags);
       }
-      if (frame !== liveFrame) return { ok: false, streamId, reason: 'stream_ended' };
-      const payload: Record<string, unknown> = { jpeg_b64: picture.data, stream_id: streamId, dt: picture.dt, ...flags };
-      let reply: { status: number; body: Record<string, unknown> | null };
-      try {
-        reply = await ctx.agentd.json('POST', '/mocap/live/frame', payload);
-      } catch (e) {
-        return { ok: false, streamId, reason: e instanceof NotSentError ? 'offline' : errorText(e) };
-      }
-      const { status, body } = reply;
-      if (status === 200 && body) {
-        const pose = isObject(body.pose) ? (body.pose as unknown as LivePosePayload) : null;
-        const delivered = pose && frame === liveFrame ? (ctx.mocapLive?.sendLivePose(pose) ?? false) : false;
-        const faceCount = pose && Array.isArray(pose.face) ? pose.face.length : 0;
-        return {
-          ok: true,
-          streamId,
-          preview: picture.data,
-          dt: picture.dt,
-          detected: body.detected_person === true,
-          detectedFace: body.detected_face === true,
-          hasHands: body.has_hands === true,
-          hasFace: opts.includeFace !== false && body.detected_face === true,
-          faceControls: faceCount,
-          delivered,
-          timingMs: isObject(body.timing_ms) ? body.timing_ms : {},
-        };
-      }
-      if (status === 409 && body?.error === 'plugin_off') {
-        ctx.mocapLive?.setActive(false);
-        return { ok: false, streamId, reason: 'plugin_off' };
-      }
-      if (status === 409 && body?.error === 'no_service') {
-        ctx.mocapLive?.setActive(false);
-        return { ok: false, streamId, reason: 'no_service' };
-      }
-      return { ok: false, streamId, reason: typeof body?.error === 'string' ? body.error : `HTTP ${status}` };
+      const result = await following.follow.next();
+      if (!result.ok) return { ok: false, streamId, reason: result.reason };
+      const { picture, body, pose } = result;
+      return {
+        ok: true,
+        streamId,
+        preview: picture.data,
+        dt: picture.dt,
+        latencyMs: result.latencyMs,
+        detected: body.detected_person === true,
+        detectedFace: body.detected_face === true,
+        hasHands: body.has_hands === true,
+        hasFace: opts.includeFace !== false && body.detected_face === true,
+        faceControls: pose && Array.isArray(pose.face) ? pose.face.length : 0,
+        delivered: result.delivered,
+        timingMs: isObject(body.timing_ms) ? body.timing_ms : {},
+      };
     },
     'mocap.startLive': async ([opts]) => {
       if (!isObject(opts) || typeof opts.streamId !== 'string' || !opts.streamId || opts.streamId.length > 64
@@ -1264,14 +1250,15 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         throw new BridgeFailure('invalid_args', '{streamId, sourceId}');
       }
       if (!ctx.mocapLive) throw new BridgeFailure('not_implemented', 'mocap.startLive');
-      const ticket = liveFrame = { streamId: opts.streamId };
+      following?.follow?.end('stream_ended');
+      const ticket: NonNullable<typeof following> = following = { streamId: opts.streamId, follow: null };
       ctx.mocapLive.setActive(true);
       try {
         await ctx.mocapLive.start(opts.streamId, opts.sourceId);
         return { ok: true, streamId: opts.streamId };
       } catch (e) {
-        if (liveFrame === ticket) {
-          liveFrame = null;
+        if (following === ticket) {
+          following = null;
           ctx.mocapLive.setActive(false);
         }
         return { ok: false, streamId: opts.streamId, reason: e instanceof Error && e.message === 'permission_denied'
@@ -1284,17 +1271,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       }
       const streamId = opts.streamId;
       ctx.mocapLive?.stop(streamId);
-      if (!liveFrame || liveFrame.streamId === streamId) {
-        liveFrame = null;
+      if (!following || following.streamId === streamId) {
+        following?.follow?.end('stream_ended');
+        following = null;
         ctx.mocapLive?.sendLivePose({ active: false });
         ctx.mocapLive?.setActive(false);
-      }
-      if (ctx.agentd) {
-        try {
-          await ctx.agentd.json('POST', '/mocap/live/stop', { stream_id: streamId });
-        } catch {
-          // Best-effort cleanup when agentd is offline or restarting.
-        }
       }
       return { ok: true, streamId };
     },

@@ -1,6 +1,5 @@
 """Client, bounded clip store, and capture orchestrator for external video mocap."""
 from collections import OrderedDict
-import http.client
 import importlib
 import json
 import math
@@ -23,8 +22,8 @@ HEALTH_ENSURE = 30.0  # the settings page's test waits this long for a cold star
 MAX_CLIP_BYTES = 64 * 1024 * 1024
 MAX_HEALTH_BYTES = 64 * 1024
 MAX_FRAME_BYTES = 1024 * 1024
+MAX_LIVE_MESSAGE = 2 * 1024 * 1024
 MAX_VIDEO_BYTES = 256 * 1024 * 1024
-MAX_LIVE_IMAGE_BYTES = 2 * 1024 * 1024
 ALLOWED_VIDEO_EXTS = {".mp4", ".mov", ".webm", ".mkv", ".avi"}
 MIN_SECONDS = 0.5
 MAX_SECONDS = 30.0
@@ -90,7 +89,7 @@ class MocapStore:
 
 def _json_object(raw):
     try:
-        doc = json.loads(raw.decode("utf-8"))
+        doc = json.loads(raw)
     except ValueError as err:
         raise ServiceError("invalid_response") from err
     if not isinstance(doc, dict):
@@ -100,6 +99,15 @@ def _json_object(raw):
 
 def _options_query(engine, include_hands, include_face, **more):
     return urlencode({"engine": engine, "hands": "1" if include_hands else "0", "face": "1" if include_face else "0", **more})
+
+
+def _end(ws, reason):
+    from websockets.exceptions import ConnectionClosed
+    try:
+        ws.send(json.dumps({"error": reason}))
+    except ConnectionClosed:
+        return
+    ws.close()
 
 
 def _timing_ms(t0, analyze_ms, retarget_ms):
@@ -122,12 +130,9 @@ class _MocapRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class MocapClient:
-    """urllib HTTP client for external mocap server: GET /v1/health and POST /v1/analyze."""
+    """Client of the external mocap server: GET /v1/health and POST /v1/analyze over urllib, GET /v1/stream as a WebSocket."""
 
     def __init__(self):
-        self._conn_lock = threading.Lock()
-        self._conn = None
-        self._conn_key = None
         self._opener = urllib.request.build_opener(_MocapRedirect())
 
     def _open(self, req, token, limit, timeout):
@@ -160,54 +165,24 @@ class MocapClient:
                                      headers={"Content-Type": "application/octet-stream"}, method="POST")
         return self._open(req, token, MAX_CLIP_BYTES, timeout)
 
-    def _post_keepalive(self, url, token, path_with_query, body_bytes, content_type, timeout=LIVE_TIMEOUT):
-        parsed = urlsplit(url)
-        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+    def stream(self, url, token, engine):
+        """The WebSocket of GET /v1/stream (mocap/server.py)."""
+        from websockets.exceptions import InvalidStatus, WebSocketException
+        from websockets.sync.client import connect
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https"):
             raise ValueError("unsupported url scheme")
-        key = _origin(url)
-        prefix = parsed.path.rstrip("/")
-        full_path = f"{prefix}{path_with_query}"
-        headers = {"Content-Type": content_type, "Content-Length": str(len(body_bytes))}
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-
-        with self._conn_lock:
-            for attempt in range(2):
-                if self._conn is None or self._conn_key != key:
-                    if self._conn is not None:
-                        self._conn.close()
-                    cls = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
-                    self._conn = cls(parsed.hostname, key[2], timeout=timeout)
-                    self._conn_key = key
-                else:
-                    self._conn.timeout = timeout
-                try:
-                    self._conn.request("POST", full_path, body=body_bytes, headers=headers)
-                    resp = self._conn.getresponse()
-                    raw = resp.read(MAX_FRAME_BYTES + 1)
-                except (ConnectionError, http.client.HTTPException, OSError) as err:
-                    self._conn.close()
-                    self._conn = None
-                    # a dropped keep-alive connection is sent again once; a timeout is not
-                    if attempt == 0 and not isinstance(err, TimeoutError):
-                        continue
-                    raise ServiceError("timeout" if isinstance(err, TimeoutError) else "unreachable") from err
-                if len(raw) > MAX_FRAME_BYTES:
-                    self._conn.close()  # the rest of the body is unread
-                    self._conn = None
-                    raise ServiceError("mocap_response_too_large")
-                if resp.status >= 400:
-                    raise ServiceError(f"http_{resp.status}")
-                return _json_object(raw)
-
-    def analyze_frame(self, url, token, jpeg_bytes, *, stream_id="default", engine="auto",
-                      include_hands=True, include_face=True, dt=1.0 / 24.0, timeout=LIVE_TIMEOUT):
-        query = _options_query(engine, include_hands, include_face, stream=stream_id, dt=f"{float(dt):.4f}")
-        return self._post_keepalive(url, token, f"/v1/frame?{query}", jpeg_bytes, "application/octet-stream", timeout=timeout)
-
-    def reset_stream(self, url, token, stream_id="default", timeout=HEALTH_TIMEOUT):
-        body = json.dumps({"stream_id": stream_id}).encode("utf-8")
-        self._post_keepalive(url, token, "/v1/stream/reset", body, "application/json", timeout=timeout)
+        address = f"{'wss' if parts.scheme == 'https' else 'ws'}://{parts.netloc}{parts.path.rstrip('/')}/v1/stream"
+        try:
+            return connect(f"{address}?{urlencode({'engine': engine})}", compression=None, proxy=None, max_size=MAX_FRAME_BYTES,
+                           open_timeout=HEALTH_TIMEOUT, close_timeout=1,
+                           additional_headers={"Authorization": f"Bearer {token}"} if token else None)
+        except InvalidStatus as err:
+            raise ServiceError(f"http_{err.response.status_code}") from err
+        except TimeoutError as err:
+            raise ServiceError("timeout") from err
+        except (OSError, WebSocketException) as err:
+            raise ServiceError("unreachable") from err
 
 
 def _is_finite_number(v):
@@ -239,9 +214,6 @@ class MocapService:
         self._retarget_factory = retarget
         self._retargets = {}
         self._fit_lock = threading.Lock()
-        self._live_lock = threading.Lock()
-        self._live_states = {}
-        self._live_pending = {}
 
     def _ensure(self, timeout=service_ensure.TIMEOUT):
         if self.ensurer is None:
@@ -355,85 +327,80 @@ class MocapService:
             "timing_ms": _timing_ms(t0, analyze_ms, retarget_ms),
         }
 
-    def live_frame(self, jpeg_bytes, *, stream_id="default", engine=None, include_hands=None,
-                   include_face=None, anime_style=None, dt=1.0 / 24.0):
-        if self.service_url is None:
-            raise ServiceError("no_service")
-        with self._live_lock:
-            self._live_pending[stream_id] = ticket = object()
+    def live_stream(self, ws):
+        """Follows the pictures of `ws`, a WebSocket of the shell, until either side closes it; the reason of a failure, else
+        None. A binary message is a picture as mocap/server.py's /v1/stream takes it, and a text message sets any of
+        include_hands, include_face and anime_style, else the saved ones. Once the service has read a picture, {"next": true}
+        asks for the one after it, which the service reads while this one's pose is fitted; then the pose follows. A failure
+        ends with {"error": reason}."""
+        from websockets.exceptions import ConnectionClosed
+        s = self.settings
+        live = {"include_hands": s.include_hands, "include_face": s.include_face, "anime_style": s.anime_style}
         try:
-            return self._live_frame(ticket, jpeg_bytes, stream_id, engine, include_hands, include_face, anime_style, dt)
-        finally:
-            with self._live_lock:
-                if self._live_pending.get(stream_id) is ticket:
-                    del self._live_pending[stream_id]
+            if self.service_url is None:
+                raise ServiceError("no_service")
+            self._ensure()
+            upstream = self.client.stream(self.service_url, s.token(), s.engine)
+        except ServiceError as err:
+            _end(ws, err.reason)
+            return err.reason
+        reason = []
+        poses = threading.Thread(target=self._send_poses, args=(ws, upstream, live, reason), name="mocap-live", daemon=True)
 
-    def _live_frame(self, ticket, jpeg_bytes, stream_id, engine, include_hands, include_face, anime_style, dt):
-        t0 = time.perf_counter()
-        eff_engine, eff_hands, eff_face, eff_anime, package = self._start(engine, include_hands, include_face, anime_style)
-        t_analyze0 = time.perf_counter()
-        frame_doc = self.client.analyze_frame(
-            self.service_url,
-            self.settings.token(),
-            jpeg_bytes,
-            stream_id=stream_id,
-            engine=eff_engine,
-            include_hands=eff_hands,
-            include_face=eff_face,
-            dt=dt,
-        )
-        analyze_ms = (time.perf_counter() - t_analyze0) * 1000.0
+        def options():
+            upstream.send(json.dumps({"hands": live["include_hands"], "face": live["include_face"]}))
 
-        t_retarget0 = time.perf_counter()
-        key = (package.key, stream_id)
-        states = self._live_states
+        with upstream:
+            poses.start()
+            try:
+                options()
+                for message in ws:
+                    if isinstance(message, str):
+                        live.update(json.loads(message))
+                        options()
+                    else:
+                        live["sent"] = time.perf_counter()
+                        upstream.send(message)
+            except ConnectionClosed:
+                pass  # of the shell, or of the service, which _send_poses reports
+        poses.join()
+        return reason[0] if reason else None
+
+    def _send_poses(self, ws, upstream, live, reason):
+        """Until either side closes: each frame of `upstream` fitted to the current character and sent; a failure goes to
+        `reason` and ends `ws`."""
+        from websockets.exceptions import ConnectionClosed
+        from websockets.protocol import State
+        key = state = None
         try:
-            rt = self._retarget_for(package)
-            current = self.package().key
-        except Exception as err:
-            raise ServiceError("retarget_failed") from err
-        with self._live_lock:
-            if self._live_pending.get(stream_id) is not ticket or current != package.key:
-                raise ServiceError("stream_ended")
-            try:
-                state = states.get(key)
-                if state is None:
-                    while len(states) >= 4:
-                        oldest = next(iter(states))
-                        states.pop(oldest, None)
-                    mod = importlib.import_module(rt.__class__.__module__)
-                    state = mod.LiveRetargetState()
-                    states[key] = state
-                pose = rt.step_live(
-                    frame_doc,
-                    state,
-                    anime_style=eff_anime,
-                    include_hands=eff_hands,
-                    include_face=eff_face,
-                )
-                has_hands = state.has_hands
-            except Exception as err:
-                raise ServiceError("retarget_failed") from err
-        retarget_ms = (time.perf_counter() - t_retarget0) * 1000.0
-
-        return {
-            "ok": True,
-            "pose": pose,
-            "has_hands": has_hands,
-            "detected_person": bool(frame_doc.get("detected_person", False)),
-            "detected_face": bool(frame_doc.get("detected_face", False)),
-            "engine": str(frame_doc.get("engine", eff_engine)),
-            "timing_ms": _timing_ms(t0, analyze_ms, retarget_ms),
-        }
-
-    def stop_live(self, *, stream_id="default"):
-        with self._live_lock:
-            self._live_pending.pop(stream_id, None)
-            for k in [k for k in self._live_states if k[1] == stream_id]:
-                self._live_states.pop(k, None)
-        if self.service_url is not None:
-            try:
-                self.client.reset_stream(self.service_url, self.settings.token(), stream_id=stream_id)
-            except ServiceError:
-                pass  # the local stream is gone either way
-        return {"ok": True, "pose": {"active": False}}
+            while True:
+                frame = _json_object(upstream.recv(timeout=LIVE_TIMEOUT))
+                if "error" in frame:
+                    raise ServiceError(f"http_{frame.get('status')}")
+                t0, t_retarget0 = live["sent"], time.perf_counter()
+                ws.send('{"next": true}')
+                try:
+                    package = self.package()
+                    rt = self._retarget_for(package)
+                    if package.key != key:
+                        key, state = package.key, importlib.import_module(type(rt).__module__).LiveRetargetState()
+                    pose = rt.step_live(frame, state, anime_style=live["anime_style"], include_hands=live["include_hands"],
+                                        include_face=live["include_face"])
+                except Exception as err:
+                    raise ServiceError("retarget_failed") from err
+                ws.send(json.dumps({
+                    "pose": pose,
+                    "has_hands": state.has_hands,
+                    "detected_person": bool(frame.get("detected_person", False)),
+                    "detected_face": bool(frame.get("detected_face", False)),
+                    "timing_ms": _timing_ms(t0, (t_retarget0 - t0) * 1000.0, (time.perf_counter() - t_retarget0) * 1000.0),
+                }))
+        except ServiceError as err:
+            reason.append(err.reason)
+        except TimeoutError:
+            reason.append("timeout")
+        except ConnectionClosed:
+            if ws.state is State.OPEN:
+                reason.append("unreachable")
+        if reason:
+            _end(ws, reason[0])

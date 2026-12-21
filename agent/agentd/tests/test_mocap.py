@@ -1,16 +1,20 @@
 """Tests for the agentd mocap domain package and live HTTP roundtrip against mocap/server.py mock backend."""
-import base64
+import copy
 import io
 import json
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 import tempfile
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+
+from websockets.sync.client import connect
 
 AGENTD = Path(__file__).resolve().parents[1]
 REPO = AGENTD.parents[1]
@@ -33,6 +37,8 @@ sys.path.append(str(CHARACTERS_PY))
 from agentic_complex_build import keys_v2  # noqa: E402
 from agentic_complex_build.mocap_retarget import MocapRetarget  # noqa: E402
 from test_mocap_retarget import mocap_package, seed_secondary  # noqa: E402
+
+FRAME = struct.pack("<d", 0.04) + b"\xff\xd8\xff\xe0fake-jpeg"  # seconds since the last picture, then the JPEG
 
 
 def _req(server, method, path, body=None):
@@ -171,49 +177,77 @@ class MocapRoutesTests(unittest.TestCase):
             bcode, _ = _req(self.server, "POST", "/mocap/capture", {"video_path": "/nonexistent/file.mp4"})
             self.assertEqual(bcode, 400)
 
-    def test_live_frame_and_stop_roundtrip(self):
-        with patch.dict(plugins.resolved, motion_capture=True):
-            _req(self.server, "PUT", "/mocap/settings", {"token": self.token, "include_hands": True, "include_face": True})
-            b64 = base64.b64encode(b"\xff\xd8\xff\xe0fake-jpeg-frame").decode("ascii")
-            code, raw = _req(self.server, "POST", "/mocap/live/frame", {
-                "jpeg_b64": b64,
-                "stream_id": "screen-1",
-                "engine": "auto",
-                "include_hands": True,
-                "include_face": True,
-                "anime_style": True,
-                "dt": 0.04,
-            })
-            self.assertEqual(code, 200, raw)
-            doc = json.loads(raw)
-            self.assertTrue(doc["ok"])
-            self.assertTrue(doc["detected_face"])
-            self.assertTrue(doc["has_hands"])
-            code, off = _req(self.server, "POST", "/mocap/live/frame", {
-                "jpeg_b64": b64, "stream_id": "screen-1", "include_hands": False,
-            })
-            self.assertEqual(code, 200, off)
-            self.assertFalse(json.loads(off)["has_hands"])
+    def _live(self):
+        """A socket of the live route, agentd serving on a real port."""
+        server = AgentdServer(("127.0.0.1", 0), "hook", support.UI)
+        server.mocap = self.server.mocap
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        ws = connect(f"ws://127.0.0.1:{server.server_port}/mocap/live/stream", compression=None, proxy=None, close_timeout=2,
+                     additional_headers={"Authorization": f"Bearer {server.ui_token}"})
+        self.addCleanup(ws.close)
+        return ws
+
+    def _take(self, ws):
+        return json.loads(ws.recv(timeout=10))
+
+    def test_a_live_picture_asks_for_the_next_before_its_pose_is_fitted(self):
+        fitting = threading.Event()
+        step = MocapRetarget.step_live
+
+        def held(*args, **kwargs):
+            self.assertTrue(fitting.wait(10))
+            return step(*args, **kwargs)
+        self.settings.update({"token": self.token, "include_hands": True, "include_face": True})
+        with patch.dict(plugins.resolved, motion_capture=True), patch.object(MocapRetarget, "step_live", held):
+            ws = self._live()
+            ws.send(FRAME)
+            self.assertEqual(self._take(ws), {"next": True})
+            fitting.set()
+            doc = self._take(ws)
+            self.assertEqual((doc["detected_person"], doc["detected_face"], doc["has_hands"]), (True, True, True))
             self.assertTrue(doc["pose"]["active"])
             self.assertGreater(len(doc["pose"]["bones"]), 15)
             self.assertIsInstance(doc["pose"]["face"], list)
+            self.assertEqual(set(doc["timing_ms"]), {"analyze", "retarget", "total"})
+            ws.send('{"include_hands": false}')
+            ws.send(FRAME)
+            self.assertEqual(self._take(ws), {"next": True})
+            self.assertFalse(self._take(ws)["has_hands"])
 
-            scode, sraw = _req(self.server, "POST", "/mocap/live/stop", {"stream_id": "screen-1"})
-            self.assertEqual(scode, 200, sraw)
-            self.assertEqual(json.loads(sraw), {"ok": True, "pose": {"active": False}})
+    def test_a_live_stream_says_why_it_ended(self):
+        with patch.dict(plugins.resolved, motion_capture=True):
+            ws = self._live()  # no token saved: the service refuses it
+            self.assertEqual(self._take(ws), {"error": "http_401"})
+            self.settings.update({"token": self.token})
+            ws = self._live()
+            self.proc.kill()
+            self.proc.wait(5)
+            self.assertEqual(self._take(ws), {"error": "unreachable"})
+            self.assertEqual(self._take(self._live()), {"error": "unreachable"})
+            self.server.mocap.service_url = None
+            self.assertEqual(self._take(self._live()), {"error": "no_service"})
 
-    def test_stopping_during_inference_discards_the_late_pose(self):
-        service = self.server.mocap
+    def test_a_character_switch_during_a_live_stream_starts_her_poses_afresh(self):
+        self.settings.update({"token": self.token})
+        states, step = [], MocapRetarget.step_live
 
-        def analyze(*args, **kwargs):
-            service.stop_live(stream_id=kwargs["stream_id"])
-            return {}
-
-        with patch.dict(plugins.resolved, motion_capture=True), patch.object(service.client, "analyze_frame", analyze), \
-                patch.object(service.client, "reset_stream"):
-            code, raw = _req(self.server, "POST", "/mocap/live/frame", {
-                "jpeg_b64": base64.b64encode(b"image").decode(), "stream_id": "screen-1"})
-        self.assertEqual((code, json.loads(raw)), (409, {"error": "stream_ended"}))
+        def seen(rt, frame, state, **kwargs):
+            states.append(state)
+            return step(rt, frame, state, **kwargs)
+        other = copy.copy(self.pkg)
+        other.__class__ = type("Other", (type(self.pkg),), {"key": "other"})
+        seed_secondary(other, Path(self.tmp.name) / "cache")
+        with patch.dict(plugins.resolved, motion_capture=True), patch.object(MocapRetarget, "step_live", seen):
+            ws = self._live()
+            for package in (self.pkg, self.pkg, other):
+                self.server.mocap.package = lambda package=package: package
+                ws.send(FRAME)
+                self._take(ws)
+                self.assertTrue(self._take(ws)["pose"]["active"])
+        self.assertIs(states[0], states[1])
+        self.assertIsNot(states[1], states[2])
 
 
 class CaptureCharacterTests(unittest.TestCase):

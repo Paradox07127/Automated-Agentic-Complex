@@ -1422,7 +1422,8 @@ function opsContext(surface: Surface): OpsContext {
         return frames.motionFrame(stream);
       },
       stop: stream => frames?.stopMotion(stream),
-      sendLivePose: (pose) => hostLink?.sendLivePose(pose) ?? false,
+      // A pose may still be on its way when the page that follows is gone.
+      sendLivePose: (pose) => (mocapLiveActive || !pose.active) && (hostLink?.sendLivePose(pose) ?? false),
       setActive: (active) => {
         if (!active && mocapLiveActive) mocapLiveEndedAt = Date.now();
         mocapLiveActive = active;

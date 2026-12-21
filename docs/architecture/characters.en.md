@@ -60,11 +60,13 @@ On an Apple Silicon Mac, run `motion/setup_mac.py <deploy dir>` once with Python
 
 | File | Contents |
 |---|---|
-| `server.py` | HTTP service: `GET /health`, `POST /v1/analyze` (clip analysis), `POST /v1/frame` (causal single-frame streaming), `POST /v1/stream/reset`; started with `--token-file`, all require `Authorization: Bearer <token>`, otherwise none is checked |
+| `server.py` | HTTP service: `GET /health`, `POST /v1/analyze` (clip analysis), `GET /v1/stream` (WebSocket, causal live inference frame by frame); started with `--token-file`, all require `Authorization: Bearer <token>`, otherwise none is checked |
 | `backend_instant.py` | Causal streaming and clip InstantHMR (CoreML/CUDA/CPU) body plus MediaPipe face blendshapes; clips also get FAH fingers |
 | `backend_gemx_fah.py` | High-accuracy GPU backend adapter (GEM-X body + FAH hands) |
 | `fah_hands.py` | FAH hands shared by both backends: loading, device choice, and per-frame hands converted to wrist-relative Y-up coordinates |
 | `face_mapper.py` | Facial expression and gaze mapping onto semantic channels (gaze, blinks, vowels, emotions); agentd's retarget maps those onto the character's controls in `original-face-controls.json` |
+
+Live follow uses two WebSockets: `GET /mocap/live/stream` from the shell to agentd and `GET /v1/stream` from agentd to the service. Both carry the same binary message, an 8-byte little-endian float (seconds since the last frame) followed by the JPEG; options go as text messages and can change at any time. Once the service has read a frame, agentd asks the shell for the next one while it fits this one to the current character, so inference and fitting overlap and no frame waits in a queue. Closing the connection ends the follow, and the service drops that stream's tracking state.
 
 Start the service (`instant` example):
 
@@ -76,7 +78,7 @@ The Mac dependencies are in the hash-pinned `mocap/requirements-mac.lock`: make 
 
 `auto` picks `gemx_fah` only where CUDA is available; on a Mac it serves `instant`: InstantHMR for the body, FAH for the hands.
 
-- **Hands (FAH)**: when `--weights-dir` holds `fah/fah/model.pt` (or `fah/fah-s/model.pt`) and `sam-3d-body-dinov3/model_config.yaml`, `instant` also runs FAH on every frame of `/v1/analyze`, and the npz carries `hands_left`, `hands_right` and `hands_valid`. With finger tracking on and those files absent, retargeting uses the MHR-70 finger keypoints. Turning tracking off keeps wrist motion and leaves fingers at rest in both video and live mode. The response field `has_hands` reports whether finger data drove the pose. FAH's code comes from `--fah-repo` and loads on the first analyze. `hands_ready` in `/v1/health` says whether the files are all there. Live `/v1/frame` does not run FAH (it would take longer per frame than the body model itself).
+- **Hands (FAH)**: when `--weights-dir` holds `fah/fah/model.pt` (or `fah/fah-s/model.pt`) and `sam-3d-body-dinov3/model_config.yaml`, `instant` also runs FAH on every frame of `/v1/analyze`, and the npz carries `hands_left`, `hands_right` and `hands_valid`. With finger tracking on and those files absent, retargeting uses the MHR-70 finger keypoints. Turning tracking off keeps wrist motion and leaves fingers at rest in both video and live mode. The response field `has_hands` reports whether finger data drove the pose. FAH's code comes from `--fah-repo` and loads on the first analyze. `hands_ready` in `/v1/health` says whether the files are all there. Live `/v1/stream` does not run FAH (it would take longer per frame than the body model itself).
 - **Device**: FAH runs on CUDA where available; on a Mac on Core ML when the Core ML export exists, else on MPS; otherwise on the CPU. With `--device cpu` FAH stays on the CPU too. The FAH part of `gemx_fah` is placed the same way, while the GEM-X body stays on CUDA or the CPU.
 - **Core ML export (one-time setup on a Mac)**: build it once, in the same environment with `coremltools` installed (FAH's `coreml` extra); it is written to `<weights-dir>/fah/coreml/`. For FAH-L the build takes over two minutes, peaks around 9 GB of memory and writes several GB, so it is never built inside an analyze request:
 

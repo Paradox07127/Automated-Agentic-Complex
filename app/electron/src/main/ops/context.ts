@@ -95,7 +95,7 @@ export interface OpsContext {
   mocapLive?: {
     listSources(): Promise<{ id: string; name: string; kind: 'screen' | 'window'; thumbnailDataUrl: string }[]>;
     start(stream: string, id: string): Promise<void>;
-    frame(stream: string): Promise<{ data: string; dt: number }>;
+    frame(stream: string): Promise<{ data: string; dt: number; at: number }>;
     stop(stream: string): void;
     sendLivePose(pose: LivePosePayload): boolean;
     setActive(active: boolean): void;

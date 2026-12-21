@@ -1,9 +1,11 @@
 """Unit tests for mocap HTTP service (mocap/server.py & backend_mock.py)."""
 import io
 import json
+import math
 import os
 from pathlib import Path
 import shutil
+import struct
 import sys
 import tempfile
 import threading
@@ -17,6 +19,8 @@ import weakref
 from http.server import ThreadingHTTPServer
 
 import numpy as np
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+from websockets.sync.client import connect
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -25,6 +29,8 @@ if str(ROOT) not in sys.path:
 from mocap import server  # noqa: E402
 from mocap.face_mapper import HeadRoiFaceTracker  # noqa: E402
 from mocap.server import BackendRouter, Worker, make_handler  # noqa: E402
+
+FRAME = struct.pack('<d', 0.04) + b'\xff\xd8\xff\xe0fake-jpeg'
 
 
 class MocapServerTests(unittest.TestCase):
@@ -133,87 +139,101 @@ class MocapServerTests(unittest.TestCase):
             self.assertEqual(code, 500, raw)
             self.assertEqual(os.listdir(tmp), [])
 
-    def test_rejects_nonfinite_frame_intervals(self):
-        for dt in ('nan', 'inf'):
-            with self.subTest(dt=dt):
-                code, _, _ = self._req('POST', f'/v1/frame?dt={dt}', body=b'\xff\xd8fake-jpeg')
-                self.assertEqual(code, 400)
+    def _stream(self, query='', token=None):
+        return connect(f'ws://127.0.0.1:{self.port}/v1/stream{query}', compression=None, proxy=None, close_timeout=2,
+                       additional_headers={'Authorization': f'Bearer {self.token if token is None else token}'})
+
+    def _refused(self, query='', token=None):
+        with self.assertRaises(InvalidStatus) as refused:
+            self._stream(query, token)
+        return refused.exception.response.status_code
+
+    def _idle(self):
+        for _ in range(250):
+            if self.worker.inflight == 0:
+                return
+            time.sleep(0.02)
+        self.fail('the worker is still busy')
+
+    def test_a_stream_checks_the_token_and_the_engine_before_it_opens(self):
+        self.assertEqual(self._refused(token='wrong'), 401)
+        self.assertEqual(self._refused('?engine=gemx_fah'), 400)
+        code, _, raw = self._req('GET', '/v1/stream')
+        self.assertEqual(code, 426, raw)
+
+    def test_a_malformed_message_closes_the_stream(self):
+        for message in (b'short', struct.pack('<d', math.nan) + FRAME[8:], '{"hands": true}', 'not json'):
+            with self.subTest(message=message), self._stream() as ws:
+                ws.send(message)
+                with self.assertRaises(ConnectionClosed) as closed:
+                    ws.recv(timeout=5)
+                self.assertEqual(closed.exception.rcvd.code, 1007)
 
     def test_a_frame_that_timed_out_while_waiting_never_runs(self):
         gate, started, ran = threading.Event(), threading.Semaphore(0), []
         self.addCleanup(gate.set)
-        mock_backend = self.router.backends['mock']
-        real_step = mock_backend.step_frame
+        backend = self.router.backends['mock']
+        real_step = backend.step_frame
 
-        def slow_step(img, *, stream_id, **kwargs):
-            ran.append(stream_id)
+        def slow_step(img, *, dt, **kwargs):
+            ran.append(dt)
             started.release()
             gate.wait(5)
-            return real_step(img, stream_id=stream_id, **kwargs)
-        mock_backend.step_frame = slow_step
-        frame = b'\xff\xd8fake-jpeg'
-        with mock.patch.object(server, 'FRAME_TIMEOUT_S', 0.3):
-            first = threading.Thread(target=self._req, args=('POST', '/v1/frame?stream=first', frame))
-            first.start()
+            return real_step(img, dt=dt, **kwargs)
+        backend.step_frame = slow_step
+
+        def frame(dt):
+            return struct.pack('<d', dt) + b'\xff\xd8fake-jpeg'
+        with mock.patch.object(server, 'FRAME_TIMEOUT_S', 0.3), self._stream() as first, self._stream() as second:
+            first.send(frame(0.03))
             self.assertTrue(started.acquire(timeout=5))
-            self.assertEqual(self._req('POST', '/v1/frame?stream=second', body=frame)[0], 504)
+            second.send(frame(0.04))
+            self.assertEqual(json.loads(second.recv(timeout=5)), {'status': 504, 'error': 'timeout'})
             gate.set()
-            first.join(10)
-            for _ in range(250):
-                if self.worker.inflight == 0:
-                    break
-                time.sleep(0.02)
-            self.assertEqual(self.worker.inflight, 0)
-            self.assertEqual(self._req('POST', '/v1/frame?stream=third', body=frame)[0], 200)
-        self.assertEqual(ran, ['first', 'third'])
+            self._idle()
+            with self._stream() as third:
+                third.send(frame(0.05))
+                self.assertTrue(json.loads(third.recv(timeout=5))['ok'])
+        self.assertEqual(ran, [0.03, 0.05])
 
-    def test_live_frame_and_stream_reset(self):
-        # Reset must run on the same worker as inference, even if its thread is renamed.
-        calls = []
-        backend = self.router.backends['mock']
+    def test_a_stream_answers_each_frame_in_turn_with_the_options_last_sent(self):
+        # The stream's state is dropped on the worker inference runs on, once the connection closes.
+        calls, backend = [], self.router.backends['mock']
 
-        def record(method):
+        def record(name, method):
             def run(*args, **kwargs):
-                calls.append(threading.current_thread())
+                calls.append((name, threading.current_thread(), kwargs))
                 return method(*args, **kwargs)
             return run
-        backend.step_frame = record(backend.step_frame)
-        backend.reset_stream = record(backend.reset_stream)
-        code, _, raw = self._req(
-            'POST',
-            '/v1/frame?engine=auto&hands=1&face=1&stream=tab1&dt=0.04',
-            body=b'\xff\xd8\xff\xe0fake-jpeg',
-            headers={'Content-Type': 'application/octet-stream'},
-        )
-        self.assertEqual(code, 200, raw)
-        doc = json.loads(raw.decode('utf-8'))
-        self.assertTrue(doc['ok'])
-        self.assertEqual(doc['engine'], 'mock')
-        self.assertEqual(doc['format'], 'soma77')
-        self.assertEqual(len(doc['joints3d']), 77)
-        self.assertEqual(len(doc['hands_left']), 21)
-        self.assertIn('gaze_x', doc['face_semantic'])
+        backend.step_frame = record('step', backend.step_frame)
+        backend.reset_stream = record('reset', backend.reset_stream)
+        with self._stream('?engine=auto') as ws:
+            ws.send(FRAME)
+            doc = json.loads(ws.recv(timeout=5))
+            self.assertEqual((doc['ok'], doc['engine'], doc['format'], len(doc['joints3d'])), (True, 'mock', 'soma77', 77))
+            self.assertEqual(len(doc['hands_left']), 21)
+            self.assertIn('gaze_x', doc['face_semantic'])
+            ws.send('{"hands": false, "face": false}')
+            ws.send(FRAME)
+            self.assertNotIn('hands_left', json.loads(ws.recv(timeout=5)))
+        for _ in range(250):
+            if len(calls) == 3:
+                break
+            time.sleep(0.02)
+        self.assertEqual([name for name, _, _ in calls], ['step', 'step', 'reset'])
+        self.assertEqual(len({thread for _, thread, _ in calls}), 1)
+        self.assertEqual({kwargs['stream_id'] for _, _, kwargs in calls[:2]}, {calls[2][2]['stream_id']})
+        self.assertEqual(backend._streams, {})
+        self._idle()
 
-        rcode, _, rraw = self._req(
-            'POST',
-            '/v1/stream/reset',
-            body=json.dumps({'stream_id': 'tab1'}).encode('utf-8'),
-            headers={'Content-Type': 'application/json'},
-        )
-        self.assertEqual(rcode, 200)
-        self.assertTrue(json.loads(rraw.decode('utf-8'))['ok'])
-        inference, reset = calls
-        self.assertIs(inference, reset)
-        self.assertEqual(self.worker.inflight, 0)
-
-    def test_an_auto_frame_streams_when_the_clip_default_cannot(self):
+    def test_an_auto_stream_runs_when_the_clip_default_cannot(self):
         mock_backend = self.router.backends['mock']
         self.router.backends = {'gemx_fah': types.SimpleNamespace(name='gemx_fah'), 'mock': mock_backend}
         self.router.default_backend = 'gemx_fah'
-        code, _, raw = self._req('POST', '/v1/frame?engine=auto', body=b'\xff\xd8fake-jpeg')
-        self.assertEqual(code, 200, raw)
-        self.assertEqual(json.loads(raw.decode('utf-8'))['engine'], 'mock')
-        self.assertEqual(self._req('POST', '/v1/frame?engine=gemx_fah', body=b'\xff\xd8fake-jpeg')[0], 400)
+        with self._stream('?engine=auto') as ws:
+            ws.send(FRAME)
+            self.assertEqual(json.loads(ws.recv(timeout=5))['engine'], 'mock')
+        self.assertEqual(self._refused('?engine=gemx_fah'), 400)
 
     def test_an_idle_worker_keeps_no_finished_upload(self):
         class Upload:

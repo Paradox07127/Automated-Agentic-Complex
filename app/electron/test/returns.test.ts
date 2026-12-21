@@ -24,6 +24,7 @@ import { generatedClipDir } from '../src/main/ops/preview.ts';
 import { writeLibrary } from './character-package.ts';
 import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 import type { FakeAnswer } from './fake-helper.ts';
+import { FakeLiveSocket } from './fake-live-socket.ts';
 
 const RETURNS = new URL('../../../protocol/ui-bridge/returns/', import.meta.url);
 
@@ -129,10 +130,6 @@ const answers = new Map<string, { status: number; body: unknown }>([
     has_hands: true, has_face: true, face_frames: 42,
     quality: { frames: 60, fps: 30, finger_lateral_max_deg: 0.0, self_collision_frames: 0, stance_hover_mm: 4.2, foot_slide_mm_per_step: 1.8, finite: true },
     timing_ms: { analyze: 420.5, retarget: 120.2, total: 545.1 } } } }],
-  ['POST /mocap/live/frame', { status: 200, body: { ok: true, detected_person: true, detected_face: true, has_hands: true, engine: 'instant',
-    timing_ms: { analyze: 38.2, retarget: 2.4, total: 41.0 },
-    pose: { active: true, hips_node: 5, hips_pos: [0, 0.9, 0], bones: [[5, 0, 0, 0, 1]], face: [['eye_open_l', 0.2]] } } }],
-  ['POST /mocap/live/stop', { status: 200, body: { ok: true, pose: { active: false } } }],
   // An ndjson reply goes as its text.
   ['POST /voice/packs', { status: 200, body: `${JSON.stringify({ event: 'progress', stage: 'upload', fraction: 0.5 })}\n${JSON.stringify({ event: 'result',
     ok: true, voice_id: 'si', version: '20261130.1', languages: ['ja', 'zh'], bound: { voice_id: 'si', language: 'zh' } })}\n` }],
@@ -230,7 +227,7 @@ function context(surface: Surface): OpsContext {
   return {
     platform: 'mac', feedSource: null, processHistory: new ProcessHistory(),
     surface, routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null },
-    agentd: new AgentdClient(runtime), store, diag: silentSource,
+    agentd: Object.assign(new AgentdClient(runtime), { socket: liveSocket }), store, diag: silentSource,
     components: () => [{ id: 'harness.pi', version: '1.2.0', bytes: 1024, source: 'store' }],
     // supervisor.state lists the voice engine's two processes only while agentd names their pids.
     voicePids: () => ({ server: process.pid, sidecar: process.pid }),
@@ -247,7 +244,7 @@ function context(surface: Surface): OpsContext {
     preview: { show: async () => false, hide: () => {}, sequence: async () => {}, progress: new PushSource('progress'), view: () => {},
       control: () => {}, position: new PushSource('position'), facial: async () => false, playGenerated: async () => false,
       packagesChanged: () => {} },
-    mocapLive: { start: async () => {}, stop: () => {}, frame: async () => ({ data: 'AAAA', dt: .04 }),
+    mocapLive: { start: async () => {}, stop: () => {}, frame: async () => ({ data: 'AAAA', dt: .04, at: Date.now() }),
       listSources: async () => [{ id: 'screen:1:0', name: '主屏幕', kind: 'screen', thumbnailDataUrl: 'data:image/png;base64,AA==' }],
       sendLivePose: () => true,
       setActive: () => {},
@@ -364,6 +361,19 @@ async function call(c: ReturnCase, ops = registry(context(c.surface))): Promise<
   const args = c.op === 'open.artifact' ? [realpathSync(join(dir, 'artifact.md'))]
     : c.op === 'open.revealInFinder' && process.platform === 'win32' ? [dir] : scanned(c.args ?? []);
   return handle(c.surface, sender, { op: c.op, args }, ops, page);
+}
+
+/** A live stream that answers the first picture with a pose. */
+function liveSocket(): WebSocket {
+  const socket = new FakeLiveSocket(), send = socket.send.bind(socket);
+  socket.send = (data) => {
+    send(data);
+    if (typeof data !== 'string') socket.say({ detected_person: true, detected_face: true, has_hands: true,
+      timing_ms: { analyze: 38.2, retarget: 2.4, total: 41.0 },
+      pose: { active: true, hips_node: 5, hips_pos: [0, 0.9, 0], bones: [[5, 0, 0, 0, 1]], face: [['eye_open_l', 0.2]] } });
+  };
+  setImmediate(() => socket.open());
+  return socket as unknown as WebSocket;
 }
 
 test('every fixture of an implemented op resolves to the fixture shape', async () => {

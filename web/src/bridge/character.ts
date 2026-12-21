@@ -214,6 +214,8 @@ export type MocapLiveFrameResult =
       streamId: string;
       preview: string;
       dt: number;
+      /** From taking the picture until its pose went to the desktop host. */
+      latencyMs: number;
       detected: boolean;
       detectedFace: boolean;
       hasHands: boolean;
@@ -235,7 +237,8 @@ export interface MocapOps {
   captureVideo(options: MocapCaptureOptions): Promise<MocapCaptureResult>;
   /** Lists capturable desktop screens and windows for live real-time imitation. */
   listSources(): Promise<MocapScreenSource[]>;
-  /** Streams a single captured video frame through the mocap service and onto the desktop host. */
+  /** The newest pose result of the live follow not given yet, else its next one. The follow takes its own pictures and drives
+   *  the desktop host by itself, from the first call on; each call sets its options. */
   pushFrame(options: MocapLiveFrameOptions): Promise<MocapLiveFrameResult>;
   /** Counts a live imitation as running from before its screen capture is asked for, until `stopLive` of the same stream. */
   startLive(options: { streamId: string; sourceId: string }): Promise<MocapLiveStopResult & { reason?: string }>;

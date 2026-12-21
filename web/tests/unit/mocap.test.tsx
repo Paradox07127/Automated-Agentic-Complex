@@ -140,7 +140,7 @@ describe('视频动捕', () => {
     ]);
     const pushFrame = vi.spyOn(bridge.mocap, 'pushFrame').mockResolvedValue({
       ok: true,
-      streamId: 'live-1', preview: 'AAAA', dt: .04,
+      streamId: 'live-1', preview: 'AAAA', dt: .04, latencyMs: 42,
       detected: true,
       detectedFace: true,
       hasHands: true,

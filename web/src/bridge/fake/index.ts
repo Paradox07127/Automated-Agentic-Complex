@@ -592,6 +592,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         streamId: options.streamId,
         preview: '',
         dt: .04,
+        latencyMs: 42,
         detected: true,
         detectedFace: options.includeFace !== false,
         hasHands: options.includeHands !== false,

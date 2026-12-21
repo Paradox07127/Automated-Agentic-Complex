@@ -60,11 +60,13 @@ Apple Silicon Mac 上用 Python 3.12 运行一次 `motion/setup_mac.py <部署�
 
 | 文件 | 内容 |
 |---|---|
-| `server.py` | HTTP 服务：`GET /health`、`POST /v1/analyze`（整段视频/URL 分析）、`POST /v1/frame`（单帧实时因果推理）、`POST /v1/stream/reset`；带 `--token-file` 启动时均校验 `Authorization: Bearer <token>`，不带则不校验 |
+| `server.py` | HTTP 服务：`GET /health`、`POST /v1/analyze`（整段视频/URL 分析）、`GET /v1/stream`（WebSocket，实时逐帧因果推理）；带 `--token-file` 启动时均校验 `Authorization: Bearer <token>`，不带则不校验 |
 | `backend_instant.py` | 因果单帧与整段 InstantHMR（CoreML/CUDA/CPU）身体 + MediaPipe 面部表情；整段视频另用 FAH 算手指 |
 | `backend_gemx_fah.py` | 高精度 GPU 后端接口适配（GEM-X 身体 + FAH 手） |
 | `fah_hands.py` | 两个后端共用的 FAH 手部：加载、选设备、每帧取手并换成相对手腕的 Y 向上坐标 |
 | `face_mapper.py` | 混合表情与视线到语义通道（视线、眨眼、元音、情绪）的映射；agentd 的重定向再按角色的 `original-face-controls.json` 映射到原生控制量 |
+
+实时跟跳走两段 WebSocket：外壳到 agentd 的 `GET /mocap/live/stream`，agentd 到动捕服务的 `GET /v1/stream`。两段的二进制消息相同：8 字节小端浮点数（距上一帧的秒数）加 JPEG；选项用文本消息发，随时可改。服务读完一帧，agentd 就向外壳要下一帧，同时把这一帧适配到当前角色，所以识别和适配同时进行，也没有画面排队。连接关闭即结束，服务随之丢掉这条流的跟踪状态。
 
 起服务（本机 `instant` 示例）：
 
@@ -78,7 +80,7 @@ Windows 本机（NVIDIA 显卡，驱动 580 或更新）用 Python 3.12 运行�
 
 `auto` 只在有 CUDA 时默认用 `gemx_fah`，Mac 上默认 `instant`：身体是 InstantHMR，手是 FAH。
 
-- **手部（FAH）**：`--weights-dir` 下有 `fah/fah/model.pt`（或 `fah/fah-s/model.pt`）和 `sam-3d-body-dinov3/model_config.yaml` 时，`instant` 在 `/v1/analyze` 里每帧额外跑 FAH，npz 带 `hands_left`、`hands_right`、`hands_valid`；开启手指识别但缺少这些文件时，重定向用 MHR-70 自带的手指点。关闭手指识别后，视频和实时跟跳都保留手腕动作，手指回到自然姿势。返回的 `has_hands` 表示实际有手指动作数据参与重定向。FAH 用 `--fah-repo` 指向的 FAH 代码，首次 analyze 时加载。`/v1/health` 的 `hands_ready` 表示这些文件是否齐全。实时 `/v1/frame` 不跑 FAH（每帧耗时会超过身体模型本身）。
+- **手部（FAH）**：`--weights-dir` 下有 `fah/fah/model.pt`（或 `fah/fah-s/model.pt`）和 `sam-3d-body-dinov3/model_config.yaml` 时，`instant` 在 `/v1/analyze` 里每帧额外跑 FAH，npz 带 `hands_left`、`hands_right`、`hands_valid`；开启手指识别但缺少这些文件时，重定向用 MHR-70 自带的手指点。关闭手指识别后，视频和实时跟跳都保留手腕动作，手指回到自然姿势。返回的 `has_hands` 表示实际有手指动作数据参与重定向。FAH 用 `--fah-repo` 指向的 FAH 代码，首次 analyze 时加载。`/v1/health` 的 `hands_ready` 表示这些文件是否齐全。实时 `/v1/stream` 不跑 FAH（每帧耗时会超过身体模型本身）。
 - **设备**：FAH 在有 CUDA 时用 CUDA；Mac 上有 Core ML 导出时用 Core ML，没有则用 MPS；否则 CPU。`--device cpu` 时 FAH 也用 CPU。`gemx_fah` 的 FAH 部分同样这样选，GEM-X 身体仍是 CUDA 或 CPU。
 - **Core ML 导出（Mac 上一次性准备）**：在装了 `coremltools`（FAH 的 `coreml` extra）的同一环境里，构建一次，产物写到 `<weights-dir>/fah/coreml/`。FAH-L 大约要构建两分钟以上，峰值内存约 9 GB，产物有数 GB，所以不在 analyze 请求里构建：
 

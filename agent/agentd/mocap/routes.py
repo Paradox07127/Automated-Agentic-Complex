@@ -1,9 +1,7 @@
 """HTTP routes for the mocap add-on: GET/PUT /mocap/settings, GET /mocap/health, POST /mocap/capture,
-POST /mocap/live/frame, POST /mocap/live/stop, and GET /mocap/clips/<id>/(meta|keys|face)."""
-import base64
-import binascii
-
-from mocap.service import MAX_LIVE_IMAGE_BYTES, ServiceError, check_capture_body
+GET /mocap/live/stream (a WebSocket, see MocapService.live_stream), and GET /mocap/clips/<id>/(meta|keys|face)."""
+from infra.websocket import accept
+from mocap.service import MAX_LIVE_MESSAGE, ServiceError, check_capture_body
 from route_registry import MOCAP_CLIP_PATH
 
 
@@ -34,49 +32,24 @@ def _capture(h, svc):
     h.json(200, {"clip": clip})
 
 
-def _live_frame(h, svc):
-    body = h.body()
-    if not body["jpeg_b64"].strip():
-        h.json(400, {"error": "invalid_mocap_request"})
-        return
+def _live_stream(h, svc):
+    from websockets.exceptions import InvalidHandshake
+    h._replied = True
     try:
-        jpeg_bytes = base64.b64decode(body["jpeg_b64"], validate=True)
-    except (binascii.Error, ValueError):
-        h.json(400, {"error": "invalid_mocap_request"})
+        ws = accept(h, MAX_LIVE_MESSAGE)
+    except InvalidHandshake:
         return
-    if not jpeg_bytes or len(jpeg_bytes) > MAX_LIVE_IMAGE_BYTES:
-        h.json(400, {"error": "invalid_video_size"})
-        return
-    try:
-        dt = float(body.get("dt", 1.0 / 24.0))
-    except (TypeError, ValueError):
-        h.json(400, {"error": "invalid_mocap_request"})
-        return
-    try:
-        res = svc.live_frame(
-            jpeg_bytes,
-            stream_id=body.get("stream_id", "default")[:64],
-            engine=body.get("engine"),
-            include_hands=body.get("include_hands"),
-            include_face=body.get("include_face"),
-            anime_style=body.get("anime_style"),
-            dt=dt,
-        )
-    except ServiceError as error:
-        status = 409 if error.reason in ("no_service", "stream_ended") else 502
-        h.json(status, {"error": error.reason})
-        return
-    h.json(200, res)
-
-
-def _live_stop(h, svc):
-    h.json(200, svc.stop_live(stream_id=h.body().get("stream_id", "default")[:64]))
+    with ws:
+        reason = svc.live_stream(ws)
+    if reason not in (None, "no_service"):
+        name = h._route_name()
+        h.server.errors.record(reason, f"{name} ended", req=name)
 
 
 def route(h, method, path):
     svc = h.server.mocap
     clip = MOCAP_CLIP_PATH.fullmatch(path)
-    if path not in ("/mocap/settings", "/mocap/health", "/mocap/capture", "/mocap/live/frame", "/mocap/live/stop") and clip is None:
+    if path not in ("/mocap/settings", "/mocap/health", "/mocap/capture", "/mocap/live/stream") and clip is None:
         return False
     if svc is None:
         h.json(503, {"error": "no_mocap"})
@@ -96,10 +69,8 @@ def route(h, method, path):
         h.json(200, svc.health())
     elif path == "/mocap/capture":
         _capture(h, svc)
-    elif path == "/mocap/live/frame":
-        _live_frame(h, svc)
-    elif path == "/mocap/live/stop":
-        _live_stop(h, svc)
+    elif path == "/mocap/live/stream":
+        _live_stream(h, svc)
     elif method == "GET":
         h.json(200, svc.settings.public())
     else:

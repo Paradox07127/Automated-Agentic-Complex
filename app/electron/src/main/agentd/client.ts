@@ -232,6 +232,14 @@ export class AgentdClient implements AgentdApi {
     return { status: reply.status, body: reply.status === 200 ? null : objectOf(reply.body) };
   }
 
+  /** A WebSocket of `path`, still connecting, with a freshly read token; throws `NotSentError` when the runtime file cannot be read. */
+  socket(path: string): WebSocket {
+    const { url, auth } = this.target(path, true);
+    url.protocol = 'ws:';
+    // Node's own option; the DOM type has none.
+    return new WebSocket(url, { headers: { Authorization: auth } } as unknown as string[]);
+  }
+
   async state(): Promise<AgentdState> {
     const reply = await this.request('GET', '/state');
     if (reply.status !== 200) throw new Error(`/state: HTTP ${reply.status}`);

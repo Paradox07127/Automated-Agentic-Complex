@@ -425,7 +425,7 @@ export class FrameHub {
   async motionFrame(stream: string) {
     const ticket = this.motion;
     if (!ticket || ticket.stream !== stream) throw new Error('stream_ended');
-    const delay = ticket.last + 1000 / 24 - Date.now();
+    const delay = ticket.last + 1000 / 30 - Date.now();
     if (delay > 0) await new Promise<void>(resolve => setTimeout(resolve, delay));
     // Starting or ending 60 Hz sharing can reopen this same track at a different rate.
     await this.opening;
@@ -443,9 +443,9 @@ export class FrameHub {
     const picture = await this.p.reader.read({ tiles: [tile ?? { id, bounds: { x: 0, y: 0, width: 1, height: 1 } }], crop: null, masks,
       side: 512, purpose: 'motion', generation: 0 });
     if (!picture || ticket !== this.motion || this.p.paused()) throw new Error('stream_ended');
-    const dt = ticket.last ? Math.min(.25, Math.max(.016, (picture.at - ticket.last) / 1000)) : 1 / 24;
+    const dt = ticket.last ? Math.min(.25, Math.max(.016, (picture.at - ticket.last) / 1000)) : 1 / 30;
     ticket.last = picture.at;
-    return { data: picture.data, dt };
+    return { data: picture.data, dt, at: picture.at };
   }
 
   // Only reuse a desktop track for a completely visible foreground window. A covered,

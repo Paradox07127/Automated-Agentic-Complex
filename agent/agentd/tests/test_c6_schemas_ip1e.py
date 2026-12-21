@@ -173,12 +173,11 @@ class MocapTest(Fits, unittest.TestCase):
         settings = MocapSettings(Path(tmp.name), MemorySecrets())
         self.server.mocap = MocapService(settings, lambda: None, Path(tmp.name) / "cache")
 
-    def test_settings_health_and_live_stop_without_a_service(self):
+    def test_settings_and_health_without_a_service(self):
         self.fits("GET", "/mocap/settings", request(self.server, "GET", "/mocap/settings"))
         self.fits("PUT", "/mocap/settings", request(self.server, "PUT", "/mocap/settings",
                                                     {"engine": "instant", "include_face": False, "token": "t"}))
         self.fits("GET", "/mocap/health", request(self.server, "GET", "/mocap/health"))
-        self.fits("POST", "/mocap/live/stop", request(self.server, "POST", "/mocap/live/stop", {"stream_id": "cam"}))
 
 
 class BehaviorTest(Fits, test_spatial.ServerCase):

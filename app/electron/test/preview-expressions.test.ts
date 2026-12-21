@@ -20,6 +20,7 @@ import { generatedClipDir, type PreviewHost, previewOps } from '../src/main/ops/
 import { type GeneratedFiles, PreviewController, type PreviewView } from '../src/main/preview/controller.ts';
 import type { MotionLibrary } from '../src/main/preview/library.ts';
 import type { PreviewSelection } from '../src/main/preview/session.ts';
+import { FakeLiveSocket } from './fake-live-socket.ts';
 
 class FakeView implements PreviewView {
   loads: PreviewSelection[] = [];
@@ -205,79 +206,94 @@ test('mocap.captureVideo sends picked video handle to POST /mocap/capture and pl
   assert.deepEqual(await call(ctx, 'mocap.captureVideo', [{ handle: 'vid-1' }], page), { ok: true, value: { ok: false, reason: 'plugin_off' } });
 });
 
-test('mocap live streaming lists sources, pushes frames to agentd + C3 live_pose, and stops cleanly', async () => {
-  const sentPoses: Record<string, unknown>[] = [];
-  const activeEvents: boolean[] = [];
-  const ctx: OpsContext = {
-    ...context(),
-    mocapLive: { start: async () => {}, stop: () => {}, frame: async () => ({ data: 'AAAA', dt: .04 }),
+/** The ops over sockets the test answers by hand; each picture is its number, base64. */
+function liveOps() {
+  const sockets: FakeLiveSocket[] = [], poses: unknown[] = [], active: boolean[] = [];
+  let pictures = 0;
+  const h = { gone: false };
+  const base = context();
+  const ctx: OpsContext = { ...base,
+    agentd: Object.assign(Object.create(base.agentd), { socket: (path: string) => {
+      assert.equal(path, '/mocap/live/stream');
+      sockets.push(new FakeLiveSocket());
+      return sockets.at(-1);
+    } }),
+    mocapLive: {
+      start: async () => {}, stop: () => {}, setActive: (on) => { active.push(on); },
+      frame: async () => {
+        if (h.gone) throw new Error('stream_ended');
+        return { data: Buffer.from([++pictures]).toString('base64'), dt: .04, at: Date.now() - 5 };
+      },
       listSources: async () => [{ id: 'window:42:0', name: 'Browser Video', kind: 'window', thumbnailDataUrl: 'data:image/png;base64,AA==' }],
-      sendLivePose: (pose) => { sentPoses.push(pose as unknown as Record<string, unknown>); return true; },
-      setActive: (active) => { activeEvents.push(active); },
-    },
-  };
-  assert.deepEqual(await call(ctx, 'mocap.listSources', []), {
-    ok: true,
-    value: [{ id: 'window:42:0', name: 'Browser Video', kind: 'window', thumbnailDataUrl: 'data:image/png;base64,AA==' }],
-  });
-  const livePose = { active: true, hips_node: 5, hips_pos: [0, 0.9, 0], bones: [[5, 0, 0, 0, 1]], face: [['eye_open_l', 0.2]] };
-  answers.set('POST /mocap/live/frame', {
-    status: 200,
-    body: {
-      ok: true,
-      detected_person: true,
-      detected_face: true,
-      has_hands: false,
-      engine: 'instant',
-      timing_ms: { analyze: 28.4, retarget: 1.9, total: 30.8 },
-      pose: livePose,
-    },
-  });
-  answers.set('POST /mocap/live/stop', { status: 200, body: { ok: true, pose: { active: false } } });
-  await call(ctx, 'mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-1' }]);
-  const push = await call(ctx, 'mocap.pushFrame', [{
-    streamId: 'live-1',
-    includeHands: true,
-    includeFace: true,
-    animeStyle: true,
-  }]);
-  assert.deepEqual(JSON.parse(asked.findLast((a) => a.path === 'POST /mocap/live/frame')!.body), {
-    jpeg_b64: 'AAAA',
-    stream_id: 'live-1',
-    dt: 0.04,
-    include_hands: true,
-    include_face: true,
-    anime_style: true,
-  });
-  assert.deepEqual(push, {
-    ok: true,
-    value: {
-      ok: true,
-      streamId: 'live-1',
-      preview: 'AAAA', dt: .04,
-      detected: true,
-      detectedFace: true,
-      hasHands: false,
-      hasFace: true,
-      faceControls: 1,
-      delivered: true,
-      timingMs: { analyze: 28.4, retarget: 1.9, total: 30.8 },
-    },
-  });
-  assert.deepEqual(sentPoses.at(-1), livePose);
-  assert.deepEqual(activeEvents, [true]);
+      sendLivePose: (pose) => { poses.push(pose); return true; },
+    } };
+  const ops = new Map(Object.entries({ ...previewOps(ctx), ...characterOps(ctx) })), page = new PageSession(() => {});
+  const run = (op: string, args: unknown[]) => handle('main', sender, { op, args }, ops, page) as Promise<{ ok: true; value: Record<string, unknown> }>;
+  return { run, sockets, poses, active, h };
+}
+const turn = () => new Promise((resolve) => setImmediate(resolve));
+/** The JPEG byte of each picture sent; text messages as they are. */
+const said = (socket: FakeLiveSocket) => socket.said.map((m) => typeof m === 'string' ? JSON.parse(m) : [m.readDoubleLE(0), ...m.subarray(8)]);
 
-  const stopped = await call(ctx, 'mocap.stopLive', [{ streamId: 'live-1' }]);
-  assert.deepEqual(stopped, { ok: true, value: { ok: true, streamId: 'live-1' } });
-  assert.deepEqual(sentPoses.at(-1), { active: false });
-  assert.deepEqual(activeEvents, [true, false]);
+test('a live follow sends a picture each time agentd asks and every pose to her, the page taking only the newest', async () => {
+  const { run, sockets, poses, active } = liveOps();
+  assert.deepEqual((await run('mocap.listSources', [])).value, [{ id: 'window:42:0', name: 'Browser Video', kind: 'window', thumbnailDataUrl: 'data:image/png;base64,AA==' }]);
+  await run('mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-1' }]);
+  const flags = { include_hands: true, include_face: true, anime_style: true };
+  const push = (o = {}) => run('mocap.pushFrame', [{ streamId: 'live-1', includeHands: true, includeFace: true, animeStyle: true, ...o }]);
+  const first = push();
+  const [socket] = sockets;
+  assert.deepEqual(socket.said, [], 'nothing goes out before the stream is open');
+  socket.open();
+  await turn();
+  assert.deepEqual(said(socket), [flags, [.04, 1]]);
+  socket.say({ next: true });
+  await turn();
+  assert.deepEqual(said(socket).slice(2), [[.04, 2]], 'the second picture goes out before the pose of the first');
+  const pose = (n: number) => ({ active: true, hips_node: 5, hips_pos: [0, n, 0], bones: [[5, 0, 0, 0, 1]], face: [['eye_open_l', 0.2]] });
+  const timing_ms = { analyze: 28.4, retarget: 1.9, total: 30.8 };
+  socket.say({ detected_person: true, detected_face: true, has_hands: false, timing_ms, pose: pose(1) });
+  const { latencyMs, ...value } = (await first).value;
+  assert.ok(Number(latencyMs) >= 5);
+  assert.deepEqual(value, { ok: true, streamId: 'live-1', preview: 'AQ==', dt: .04, detected: true, detectedFace: true, hasHands: false,
+    hasFace: true, faceControls: 1, delivered: true, timingMs: timing_ms });
+  // Two more poses while the page is busy: she gets both, the page the last.
+  socket.say({ next: true });
+  await turn();
+  socket.say({ detected_person: true, pose: pose(2) });
+  socket.say({ detected_person: true, pose: pose(3) });
+  assert.deepEqual(poses, [pose(1), pose(2), pose(3)]);
+  assert.equal((await push({ includeHands: false })).value.preview, 'Aw==');
+  assert.deepEqual(said(socket).at(-1), { ...flags, include_hands: false });
+  assert.equal(sockets.length, 1);
+  assert.deepEqual((await run('mocap.stopLive', [{ streamId: 'live-1' }])).value, { ok: true, streamId: 'live-1' });
+  assert.equal(socket.readyState, WebSocket.CLOSED);
+  assert.deepEqual([poses.at(-1), active], [{ active: false }, [true, false]]);
+});
+
+test('a live follow ends with the reason of agentd, of the capture or of the lost stream', async () => {
+  for (const [reason, fail] of [
+    ['no_service', (s: FakeLiveSocket) => s.say({ error: 'no_service' })],
+    ['offline', (s: FakeLiveSocket) => s.close()],
+    ['capture_unavailable', (s: FakeLiveSocket, h: { gone: boolean }) => { h.gone = true; s.say({ next: true }); }],
+  ] as const) {
+    const { run, sockets, h } = liveOps();
+    await run('mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-1' }]);
+    const waiting = run('mocap.pushFrame', [{ streamId: 'live-1' }]);
+    sockets[0].open();
+    await turn();
+    fail(sockets[0], h);
+    const ended = { ok: false, streamId: 'live-1', reason };
+    assert.deepEqual((await waiting).value, ended);
+    assert.deepEqual((await run('mocap.pushFrame', [{ streamId: 'live-1' }])).value, ended);
+    assert.equal(sockets[0].readyState, WebSocket.CLOSED);
+  }
 });
 
 test('a live follow counts from mocap.startLive, before any frame: the main window\'s close then ends the page; mocap.stopLive ends that', async () => {
   let active = false;
-  const ctx: OpsContext = { ...context(), mocapLive: { start: async () => {}, stop: () => {}, frame: async () => ({ data: 'AAAA', dt: .04 }), listSources: async () => [], sendLivePose: () => true,
+  const ctx: OpsContext = { ...context(), mocapLive: { start: async () => {}, stop: () => {}, frame: async () => ({ data: 'AAAA', dt: .04, at: 0 }), listSources: async () => [], sendLivePose: () => true,
     setActive: (on) => { active = on; } } };
-  answers.set('POST /mocap/live/stop', { status: 200, body: { ok: true } });
   const closing = () => {
     const calls: string[] = [];
     const win = Object.assign(new EventEmitter(), { hide: () => calls.push('hide'), destroy: () => calls.push('destroy'), isDestroyed: () => false });
@@ -296,29 +312,36 @@ test('a live follow counts from mocap.startLive, before any frame: the main wind
   assert.deepEqual(closing(), ['hide']);
 });
 
-test('a frame agentd answers after mocap.stopLive does not reach her; the next session\'s frames do', async () => {
-  const sentPoses: unknown[] = [];
-  const ctx: OpsContext = { ...context(), mocapLive: { start: async () => {}, stop: () => {}, frame: async () => ({ data: 'AAAA', dt: .04 }), listSources: async () => [], sendLivePose: (pose) => { sentPoses.push(pose); return true; },
-    setActive: () => {} } };
-  const ops = new Map(Object.entries({ ...previewOps(ctx), ...characterOps(ctx) })), page = new PageSession(() => {});
-  const run = (op: string, args: unknown[]) => handle('main', sender, { op, args }, ops, page) as Promise<{ value: { delivered?: boolean } }>;
+test('a pose agentd sends after mocap.stopLive does not reach her; the next follow\'s poses do, and a late stop of the old one leaves it', async () => {
+  const { run, sockets, poses } = liveOps();
   const pose = { active: true, hips_node: 5, hips_pos: [0, 0.9, 0], bones: [] };
-  answers.set('POST /mocap/live/frame', { status: 200, body: { detected_person: true, pose } });
-  answers.set('POST /mocap/live/stop', { status: 200, body: { ok: true } });
-  let stopping: Promise<unknown> = Promise.resolve();
-  onAsk = (path) => { if (path === 'POST /mocap/live/frame') stopping = run('mocap.stopLive', [{ streamId: 'live-1' }]); };
-  try {
-    const late = await run('mocap.pushFrame', [{ streamId: 'live-1' }]);
-    await stopping;
-    assert.equal(late.value.delivered, false);
-    assert.deepEqual(sentPoses, [{ active: false }]);
-  } finally {
-    onAsk = null;
-  }
-  const next = await run('mocap.pushFrame', [{ streamId: 'live-1' }]);
-  assert.equal(next.value.delivered, true);
-  assert.deepEqual(sentPoses, [{ active: false }, pose]);
-  await run('mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-2' }]);
+  await run('mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-1' }]);
+  const late = run('mocap.pushFrame', [{ streamId: 'live-1' }]);
+  sockets[0].open();
+  await turn();
   await run('mocap.stopLive', [{ streamId: 'live-1' }]);
-  assert.deepEqual(sentPoses, [{ active: false }, pose]);
+  sockets[0].say({ detected_person: true, pose });
+  assert.deepEqual((await late).value, { ok: false, streamId: 'live-1', reason: 'stream_ended' });
+  assert.deepEqual(poses, [{ active: false }]);
+  await run('mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-2' }]);
+  assert.equal((await run('mocap.pushFrame', [{ streamId: 'live-1' }])).value.reason, 'stream_ended');
+  const next = run('mocap.pushFrame', [{ streamId: 'live-2' }]);
+  await run('mocap.stopLive', [{ streamId: 'live-1' }]);
+  sockets[1].open();
+  await turn();
+  sockets[1].say({ detected_person: true, pose });
+  assert.equal((await next).value.delivered, true);
+  assert.deepEqual(poses, [{ active: false }, pose]);
+});
+
+test('the socket to agentd carries the token and no Origin', async () => {
+  const asked = Promise.withResolvers<{ url?: string; authorization?: string; origin?: string }>();
+  server.once('upgrade', (req, socket) => {
+    asked.resolve({ url: req.url, authorization: req.headers.authorization, origin: req.headers.origin });
+    socket.destroy();
+  });
+  const socket = context().agentd!.socket('/mocap/live/stream');
+  const closed = new Promise((resolve) => socket.addEventListener('close', resolve));
+  assert.deepEqual(await asked.promise, { url: '/mocap/live/stream', authorization: 'Bearer token', origin: undefined });
+  await closed;
 });
