@@ -60,12 +60,30 @@
   opacity: 0;
 }
 
-/* The game's gear (html[data-kit]), in the icon's ink; the icon's offset shadow doubles it as the game's 0.2 copy does. */
-:global(html[data-kit]) .topIcon[data-icon='settings'] {
+/* The watch keys' red dot, at the icon's own top right. */
+.top .dot {
+  top: 2px;
+  right: 8px;
+}
+
+/* The game's icons (html[data-kit]), in the icon's ink; the icon's offset shadow doubles them as the game's 0.2 copy does. */
+:global(html[data-kit]) .topIcon {
   position: relative;
 }
 
-:global(html[data-kit]) .topIcon[data-icon='settings']::before {
+:global(html[data-kit]) .topIcon[data-icon='settings'] {
+  --sprite: url('/game-ui/kit/ui_main_menu_option_btn.png');
+}
+
+:global(html[data-kit]) .topIcon[data-icon='bell'] {
+  --sprite: url('/game-ui/kit/ui_main_menu_notice_btn.png');
+}
+
+:global(html[data-kit]) .topIcon[data-icon='mail'] {
+  --sprite: url('/game-ui/kit/ui_main_menu_mail_btn.png');
+}
+
+:global(html[data-kit]) .topIcon:is([data-icon='settings'], [data-icon='bell'], [data-icon='mail'])::before {
   content: '';
   position: absolute;
   top: 50%;
@@ -74,10 +92,10 @@
   height: 26px;
   background: currentColor;
   translate: -50% -50%;
-  -webkit-mask: url('/game-ui/kit/ui_main_menu_option_btn.png') center / 100% 100% no-repeat;
-  mask: url('/game-ui/kit/ui_main_menu_option_btn.png') center / 100% 100% no-repeat;
+  -webkit-mask: var(--sprite) center / 100% 100% no-repeat;
+  mask: var(--sprite) center / 100% 100% no-repeat;
 }
 
-:global(html[data-kit]) .topIcon[data-icon='settings'] > svg {
+:global(html[data-kit]) .topIcon:is([data-icon='settings'], [data-icon='bell'], [data-icon='mail']) > svg {
   visibility: hidden;
 }

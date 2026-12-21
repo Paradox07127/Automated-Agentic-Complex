@@ -4,6 +4,10 @@
     "mainPages": "Main pages",
     "factsDot_one": "{{count}} to review",
     "factsDot_other": "{{count}} to review",
+    "noticeDot_one": "{{name}}, {{count}} unread",
+    "noticeDot_other": "{{name}}, {{count}} unread",
+    "mailDot_one": "{{name}}, {{count}} unread",
+    "mailDot_other": "{{name}}, {{count}} unread",
     "news": {
       "reminder": "Reminder",
       "delivery": "Delivery"

@@ -46,6 +46,8 @@ export type NavTarget =
       focus?: string;
     }
   | { page: 'home'; focus?: string }
+  /** `sel`: a release's tag; opens that mail. */
+  | { page: 'inbox'; sel?: string; focus?: string }
   /** `pane: 'mmd'`: `sel` the dance (an `mmd_` id) to select, `view: 'mocap'` opens 视频动捕. */
   | { page: 'character'; pane?: 'motion' | 'chain' | 'look' | 'import' | 'voice' | 'manage' | 'mmd' | 'persona'; row?: string; sel?: string; view?: 'mocap' | 'generate'; focus?: string }
   | {
@@ -90,6 +92,7 @@ const PAGE_NAME = {
   diag: 'diagnostics',
   settings: 'settings',
   features: 'features',
+  inbox: 'inbox',
   onboarding: 'firstTimeSetup',
 } as const;
 

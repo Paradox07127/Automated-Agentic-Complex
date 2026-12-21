@@ -26,6 +26,7 @@ const PLAIN = {
   icon_settings_other: 'info',
   icon_settings_computer: 'tool',
   ui_main_menu_notice_btn: 'bell',
+  ui_main_menu_mail_btn: 'mail',
   icon_profile_voice: 'voice',
   sns_icon_chat: 'g-chat',
   adventurebook_icon: 'sun',

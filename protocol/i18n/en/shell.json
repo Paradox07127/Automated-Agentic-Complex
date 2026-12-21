@@ -131,7 +131,6 @@
     "up": "Back to {{to}}",
     "scrollPrev": "Scroll tabs left",
     "scrollNext": "Scroll tabs right",
-    "help": "Help",
     "searchAll": "Search everything",
     "use": {
       "search": "Find pages, features, tasks, memory and actions here",
@@ -143,6 +142,7 @@
       "memory": "What your character remembers and items awaiting confirmation",
       "tasks": "Assigned tasks: pending, running, and scheduled",
       "features": "Turn each ability on or off",
+      "inbox": "What changed in each version, and a check for new ones",
       "settings": "Window, voice, privacy and data",
       "diag": "Check that every part is running"
     }

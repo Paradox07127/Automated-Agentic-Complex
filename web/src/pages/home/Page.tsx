@@ -1,11 +1,12 @@
 // 主页：手表菜单（watchpanel_pc）。中间是她的状态、要你批准的第一件事和待处理计数，左边四个大键是主要页面，右边两列方键是动作和各页的分页（上下滚动），
-// 左上是设置，右上时钟条和消息横幅，左下角色卡，底部两个黄槽是打开对话和每日简报。
+// 左上是设置、公告和信箱，右上时钟条和消息横幅，左下角色卡，底部两个黄槽是打开对话和每日简报。
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type UIEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { useMemory } from '../../data/memory';
+import { useReleaseMail, useUnreadNotices } from '../../data/releaseMail';
 import { useRoster } from '../../data/roster';
 import { gameClips } from '../../design/gameClips.generated';
 import { localMidnight, sortPending } from '../../domain';
@@ -14,6 +15,7 @@ import { doing as doingWord, stateWord } from '../../features/character/labels';
 import { openHelp } from '../../features/help';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
+import { useSavedSettings } from '../../shell/hotkeys';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from '../../shell/desktopOps';
 import { OPEN_PALETTE } from '../../shell/Layout';
 import { pageTitle, useGo, type PageId } from '../../shell/nav';
@@ -34,7 +36,7 @@ import { isCandidate } from '../memory/model';
 import { useToast } from '../../shell/toast';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
 import { Disc } from './Disc';
-import { BANNER, CARD, CLOSE, COUNTERS, HELP, KEY_SHIFT, LEFT_KEYS, QUIT, STAGE, STATUS, TOP_ICON } from './geometry';
+import { BANNER, CARD, CLOSE, COUNTERS, KEY_SHIFT, LEFT_KEYS, QUIT, STAGE, STATUS, TOP_ICONS } from './geometry';
 import { RightList, type ListKey } from './RightList';
 import { RIGHT, rightBlock, type ActId } from './rightKeys';
 import { Contours, Floor } from './Terrain';
@@ -78,7 +80,7 @@ function connOf(connection: AgentdConnection | undefined, isError: boolean): Con
 }
 
 export function HomePage() {
-  const { t } = useTranslation(['home', 'common', 'shell']);
+  const { t } = useTranslation(['home', 'common']);
   const { state, demo, still } = useDemo();
   const go = useGo();
   const plugins = usePlugins();
@@ -209,6 +211,15 @@ export function HomePage() {
   const roster = useRoster(getBridge().capabilities.avatar);
   const outfit = roster.data?.find((c) => c.active)?.appearances.find((a) => a.id === worn)?.name ?? null;
   const settings = routeOf('settings');
+  const inbox = routeOf('inbox');
+  const notices = useUnreadNotices().length;
+  const { unread: mails, sync } = useReleaseMail();
+  // New versions' mails are fetched once a visit, and only while 自动检查更新 is on.
+  const lookForUpdates = useSavedSettings().update === true;
+  useEffect(() => {
+    // agentd not answering leaves the saved mails; 信箱 says so.
+    if (lookForUpdates) void sync(false).catch(() => {});
+  }, [lookForUpdates, sync]);
   const doing = [snap.role?.app ? t('page.currentApp', { app: snap.role.app }) : null, snap.role?.doing].filter(Boolean).join(' │ ');
   // Her state on the disc, from /character/state, which no plug-in owns.
   const her = useQuery({ queryKey: ['character', 'state'], queryFn: readState, enabled: state !== 'loading', refetchInterval: 60_000 }).data;
@@ -232,7 +243,11 @@ export function HomePage() {
             <Rings />
             <Logo />
             <div className={styles.layer} style={z(57)}>
-            {settings && <TopIcon box={TOP_ICON} icon="settings" label={pageTitle(settings)} g="topBtn1" onClick={() => go({ page: 'settings' })} />}
+            {settings && <TopIcon box={TOP_ICONS[0]} icon="settings" label={pageTitle(settings)} g="topBtn1" onClick={() => go({ page: 'settings' })} />}
+            <span className={styles.guideFit} data-guide="home-notice" data-guide-fit="">
+              <TopIcon box={TOP_ICONS[1]} icon="bell" label={notices > 0 ? t('page.noticeDot', { name: t('common:nav.notice'), count: notices }) : t('common:nav.notice')} dot={notices > 0} g="topBtn3" onClick={() => openHelp({ tab: 'notice' })} />
+            </span>
+            {inbox && <TopIcon box={TOP_ICONS[2]} icon="mail" label={mails > 0 ? t('page.mailDot', { name: pageTitle(inbox), count: mails }) : pageTitle(inbox)} dot={mails > 0} g="topBtn4" onClick={() => go({ page: 'inbox' })} />}
             </div>
             <div className={styles.layer} style={z(12)}>
             <Disc
@@ -274,9 +289,6 @@ export function HomePage() {
             </div>
             <Counters box={COUNTERS} now={now} still={still} />
             <CloseKey box={QUIT} icon="power" danger label={t('common:actions.quitAgenticComplex')} onClick={() => setQuitting(true)} />
-            <span className={styles.guideFit} data-guide="home-help" data-guide-fit="">
-              <CloseKey box={HELP} icon="help" label={t('shell:commandBar.help')} onClick={openHelp} />
-            </span>
             <CloseKey box={CLOSE} />
             <Status box={STATUS} conn={conn} />
             {entered && !still && <Sway root={hud} on={attended} />}

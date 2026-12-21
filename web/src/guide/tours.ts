@@ -52,7 +52,7 @@ export const TOURS: readonly GuideTour[] = [
     steps: [
       { target: 'home-pages', speaker: 'her' },
       { target: 'home-tools', speaker: 'tip' },
-      { target: 'home-help', speaker: 'tip', shape: 'circle' },
+      { target: 'home-notice', speaker: 'tip' },
     ],
   }),
   tour({

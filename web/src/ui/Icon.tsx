@@ -34,6 +34,7 @@ export type IconName =
   | 'help'
   | 'warn'
   | 'hand'
+  | 'mail'
   | 'bell'
   | 'moonz'
   | 'grid'

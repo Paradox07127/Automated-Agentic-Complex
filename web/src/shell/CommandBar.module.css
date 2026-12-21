@@ -317,8 +317,14 @@
   column-gap: 0;
 }
 
-.top[data-look='path']:has(.plate:empty) .right {
+.top[data-look='path']:has(.plate:empty) .right:has(.slot:not(:empty)) {
   padding-left: var(--ef-sp-12);
+}
+
+/* With no tools beside it either, the plate's own room would run past the window's edge. */
+.top[data-look='path'] .plate:empty {
+  min-width: 0;
+  padding: 0;
 }
 
 /* A page without tabs gives the centre column's room to its readouts. */

@@ -1,0 +1,35 @@
+{
+  "list": "更新履歴",
+  "unread_other": "未読 {{count}} 件",
+  "allRead": "すべて既読",
+  "new": "新着",
+  "tag": "使用中",
+  "kind": {
+    "current": "使用中のバージョン",
+    "newer": "このバージョンに更新できます",
+    "other": "バージョン更新"
+  },
+  "changes_other": "{{count}} 件",
+  "section": {
+    "new": "新機能",
+    "changes": "変更",
+    "fixes": "修正",
+    "known": "既知の問題"
+  },
+  "attachment": "添付",
+  "releasePage": "公開ページ",
+  "goGithub": "GitHub を開く",
+  "download": "ダウンロード",
+  "check": "更新を確認",
+  "noUnread": "未読のメールはありません",
+  "openFailed": "ブラウザーで開けませんでした",
+  "stale": {
+    "offline": "GitHub に接続できません。{{time}} 時点の内容です",
+    "down": "バックグラウンドが応答しません。{{time}} 時点の内容です"
+  },
+  "none": {
+    "offline": "GitHub に接続できず、更新履歴をまだ取得できていません",
+    "down": "バックグラウンドが応答せず、更新履歴を読み込めません",
+    "empty": "更新はまだありません。新しいバージョンはここに届きます"
+  }
+}

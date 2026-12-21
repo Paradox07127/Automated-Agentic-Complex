@@ -3,11 +3,15 @@ import { useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../bridge';
 import { get, post } from '../bridge/agentd';
-import type { ReleaseMailResponse, ReleaseMailSyncResponse } from '../bridge/agentd-routes.generated';
-import { useSavedSettings } from '../shell/hotkeys';
+import type { CodexUpdatesResponse, ReleaseMailResponse, ReleaseMailSyncResponse } from '../bridge/agentd-routes.generated';
+import { mergeCodex } from '../features/codex/data';
+import type { CodexNotice, CodexRemoteBundle } from '../features/codex/types';
+import { useSavedSettingsRead } from '../shell/hotkeys';
 
 /** The one cache entry for `GET /release-mail`. */
 export const RELEASE_MAIL_KEY = ['release-mail'] as const;
+/** The one cache entry for `GET /codex/updates`. */
+export const CODEX_UPDATES_KEY = ['codex', 'updates'] as const;
 
 /** One release; `body` is text from the network, shown without HTML. */
 export type ReleaseMailItem = ReleaseMailResponse['releases'][number] & {
@@ -36,16 +40,19 @@ const union = (a: readonly string[], b: readonly string[]) => [...new Set([...a,
  *  here polls; `sync` asks GitHub (agentd at most once an hour unless `force`) and rejects when agentd does not answer. */
 export function useReleaseMail() {
   const qc = useQueryClient();
-  const mail = useQuery({ queryKey: RELEASE_MAIL_KEY, queryFn: () => get<ReleaseMailResponse>('/release-mail') }).data;
-  const app = useQuery({ queryKey: ['diag', 'app'], queryFn: () => getBridge().app.info(), staleTime: Number.POSITIVE_INFINITY }).data;
-  const beta = useSavedSettings().updateChannel === 'beta';
+  const { data: mail, status: mailStatus } = useQuery({ queryKey: RELEASE_MAIL_KEY, queryFn: () => get<ReleaseMailResponse>('/release-mail') });
+  const { data: app, isPending: appPending } = useQuery({ queryKey: ['diag', 'app'], queryFn: () => getBridge().app.info(), staleTime: Number.POSITIVE_INFINITY });
+  const saved = useSavedSettingsRead();
+  const beta = saved.data?.updateChannel === 'beta';
+  // Which mails are this user's is known only with the running build and the channel.
+  const status = appPending || saved.isPending ? 'pending' : mailStatus;
   const running = app?.build ? `${app.version}-${app.build}` : null;
 
   const mails = useMemo(
-    () => (mail?.releases ?? []).map((r): ReleaseMailItem => ({
+    () => (status === 'pending' ? [] : (mail?.releases ?? [])).map((r): ReleaseMailItem => ({
       ...r, id: `release:${r.tag}`, current: r.version === running, newer: running !== null && isNewer(r.version, running),
     })).filter((m) => !m.prerelease || beta || m.current),
-    [mail?.releases, running, beta],
+    [status, mail?.releases, running, beta],
   );
   const read: ReadonlySet<string> = useMemo(() => new Set(mail?.read), [mail?.read]);
 
@@ -72,5 +79,14 @@ export function useReleaseMail() {
     await qc.invalidateQueries({ queryKey: RELEASE_MAIL_KEY });
   }, [qc]);
 
-  return { mails, read, unread: mails.filter((m) => !read.has(m.id)).length, checkedAt: mail?.checked_at ?? null, sync, markRead };
+  return { status, mails, read, unread: mails.filter((m) => !read.has(m.id)).length, checkedAt: mail?.checked_at ?? null, sync, markRead };
+}
+
+/** The notices the user has not read, of the bundled ones and the saved online ones; empty until both reads are in. */
+export function useUnreadNotices(): readonly CodexNotice[] {
+  const { status, data } = useQuery({ queryKey: CODEX_UPDATES_KEY, queryFn: () => get<CodexUpdatesResponse>('/codex/updates') });
+  const mail = useReleaseMail();
+  const known = mail.status === 'success' && status !== 'pending';
+  const bundle = data?.bundle as CodexRemoteBundle | null | undefined;
+  return useMemo(() => (known ? mergeCodex(bundle).notices.filter((n) => !mail.read.has(`notice:${n.id}`)) : []), [known, bundle, mail.read]);
 }

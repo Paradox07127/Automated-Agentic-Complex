@@ -1,0 +1,284 @@
+/* The game's mail cell: a translucent dark plate with a light rim, the Endfield stamp in its left end, a white item slot in
+   its right one; picked, a light plate. */
+.row {
+  position: relative;
+  display: flex;
+}
+
+.row > button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  height: 70px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ef-r-g4);
+  background: rgba(72, 72, 72, 0.86);
+  color: #dcdcdc;
+  text-align: left;
+  cursor: pointer;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.32),
+    0 2px 5px rgba(0, 0, 0, 0.2);
+  transition: filter var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
+}
+
+:global([data-theme='dark']) .row > button {
+  background: rgba(120, 120, 120, 0.3);
+}
+
+.row[data-read]:not([data-on]) > button {
+  filter: brightness(0.82);
+}
+
+.row:not([data-on]) > button:hover {
+  filter: brightness(1.14);
+}
+
+.row > button:focus-visible {
+  outline: 2px solid var(--ef-focus);
+  outline-offset: 2px;
+}
+
+.row[data-on] > button {
+  background: linear-gradient(90deg, #fff 40%, #ececea);
+  box-shadow: 0 3px 9px var(--ef-k-b25);
+  color: var(--ef-k-pp-text);
+}
+
+/* The faint slashes under the picked row's right half. */
+:global(html[data-kit]) .row[data-on] > button::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 62px;
+  bottom: 0;
+  width: 130px;
+  background: rgba(0, 0, 0, 0.035);
+  -webkit-mask: url('/game-ui/kit/deco_sns_tweet_decorate_33.png') center / 130px 130px no-repeat;
+  mask: url('/game-ui/kit/deco_sns_tweet_decorate_33.png') center / 130px 130px no-repeat;
+}
+
+/* The stamp: the Endfield mark over a line of code and a rule; without the sprites a letter. */
+.stamp {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  margin-left: var(--ef-sp-4);
+  overflow: hidden;
+  background: var(--ef-k-w07);
+  color: var(--ef-k-w40);
+}
+
+.row[data-on] .stamp {
+  background: rgba(0, 0, 0, 0.04);
+  color: var(--ef-k-b30);
+}
+
+:global(html[data-kit]) .stamp > svg {
+  visibility: hidden;
+}
+
+:global(html[data-kit]) .stamp::before {
+  content: '';
+  position: absolute;
+  inset: -6px -6px auto;
+  height: 74px;
+  background: url('/game-ui/kit/mail_endfield.png') center / 100% 100% no-repeat;
+  filter: brightness(1.7);
+}
+
+:global(html[data-kit]) .row[data-on] .stamp::before {
+  filter: brightness(0.75) contrast(1.4);
+}
+
+:global(html[data-kit]) .stamp::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--ef-k-w22);
+  -webkit-mask:
+    url('/game-ui/kit/deco_mail_texture14.png') 5px 45px / 32px 7px no-repeat,
+    url('/game-ui/kit/deco_mail_texture08.png') 5px 54px / 54px 4px no-repeat;
+  mask:
+    url('/game-ui/kit/deco_mail_texture14.png') 5px 45px / 32px 7px no-repeat,
+    url('/game-ui/kit/deco_mail_texture08.png') 5px 54px / 54px 4px no-repeat;
+}
+
+:global(html[data-kit]) .row[data-on] .stamp::after {
+  background: var(--ef-k-b12);
+}
+
+.tx {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--ef-sp-10) 0 var(--ef-sp-26);
+}
+
+/* The unread dot. */
+.tx::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: var(--ef-sp-12);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.row[data-read] .tx::before {
+  opacity: 0;
+}
+
+.tx b {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-bottom: var(--ef-sp-2);
+  font: var(--ef-fw-medium) var(--ef-fs-14h) / 20px var(--ef-font-sans);
+  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.tx small {
+  display: block;
+  overflow: hidden;
+  color: #b5b5b5;
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 17px var(--ef-font-sans);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.row[data-on] .tx small {
+  color: var(--ef-k-grey77);
+}
+
+.tx small em {
+  display: inline-block;
+  margin-right: var(--ef-sp-7);
+  padding: 0 var(--ef-sp-6);
+  background: var(--ef-kit-new);
+  color: var(--ef-kit-new-ink);
+  font: var(--ef-fw-semibold) var(--ef-fs-eyebrow) / 16px var(--ef-font-sans);
+}
+
+/* The item slot: how many changes the version has. */
+.slot {
+  position: relative;
+  flex: none;
+  width: 54px;
+  height: 54px;
+  margin-right: 9px;
+  border-bottom: 3px solid #b9b9b4;
+  background: linear-gradient(#fff, #f1efe9);
+  box-shadow: 0 1px 4px var(--ef-k-b40);
+  box-sizing: border-box;
+  color: var(--ef-k-grey77);
+}
+
+.slot[data-big] {
+  border-color: #ffbb03;
+  background: linear-gradient(#fff 40%, #fbe7ae);
+}
+
+.slot em {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(228, 228, 228, 0.8);
+  color: #4a4a4a;
+  font: var(--ef-fw-medium) var(--ef-fs-eyebrow) / 14px var(--ef-font-sans);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.cube {
+  position: absolute;
+  top: var(--ef-sp-4);
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 31px;
+  translate: -50% 0;
+}
+
+:global(html[data-kit]) .cube {
+  background: currentColor;
+  -webkit-mask:
+    url('/game-ui/kit/icon_img_mail_cache01.png') 9px 0 / 16px 16px no-repeat,
+    url('/game-ui/kit/icon_img_mail_cache02.png') 0 9px / 34px 15px no-repeat,
+    url('/game-ui/kit/icon_img_mail_cache03.png') 0 17px / 34px 14px no-repeat;
+  mask:
+    url('/game-ui/kit/icon_img_mail_cache01.png') 9px 0 / 16px 16px no-repeat,
+    url('/game-ui/kit/icon_img_mail_cache02.png') 0 9px / 34px 15px no-repeat,
+    url('/game-ui/kit/icon_img_mail_cache03.png') 0 17px / 34px 14px no-repeat;
+}
+
+:global(html[data-kit]) .cube > svg {
+  visibility: hidden;
+}
+
+/* NEW over the row's top right corner. */
+.nw {
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  z-index: 1;
+  width: 40px;
+  height: 19px;
+  padding-left: var(--ef-sp-6);
+  box-sizing: border-box;
+  color: var(--ef-kit-new-ink);
+  font: var(--ef-fw-wide) var(--ef-fs-mark) / 19px var(--ef-font-num);
+  letter-spacing: 0.04em;
+  text-align: center;
+  isolation: isolate;
+  pointer-events: none;
+}
+
+.nw::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--ef-sp-2));
+  z-index: -1;
+  background: var(--ef-kit-new);
+}
+
+:global(html:not([data-kit])) .nw::before {
+  inset: 0;
+}
+
+:global(html[data-kit]) .nw::before {
+  -webkit-mask: url('/game-ui/kit/new_bg.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/new_bg.png') center / 100% 100% no-repeat;
+}
+
+@media (max-width: 900px) {
+  .stamp,
+  .slot {
+    display: none;
+  }
+
+  .tx {
+    padding-left: var(--ef-sp-24);
+  }
+
+  .tx b {
+    font-size: var(--ef-fs-text);
+    line-height: 19px;
+  }
+
+  .nw {
+    top: -12px;
+  }
+}

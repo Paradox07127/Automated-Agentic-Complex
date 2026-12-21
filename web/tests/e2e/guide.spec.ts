@@ -6,8 +6,8 @@ import words from '../../../protocol/i18n/zh-Hans/guide.json' with { type: 'json
 const said = (tour: string, n: number): string => (words.tours as Record<string, Record<string, string>>)[tour]![String(n)]!.replaceAll('{{ta}}', '她');
 
 // Page tours (fake bridge, `guide=new`: no tour seen yet): every step of every tour opens with its anchor on the page and its
-// card inside the window; a renamed or removed `data-guide` fails here. 跳过 keeps the tour shut; 重看本页导览 in the top bar's
-// 「?」 panel opens it again. A manual entry's 教我用 runs its strong tour on the tour's page, to its end or to Esc.
+// card inside the window; a renamed or removed `data-guide` fails here. 跳过 keeps the tour shut; 重看本页导览 in the help
+// window opens it again. A manual entry's 教我用 runs its strong tour on the tour's page, to its end or to Esc.
 
 /** The URL that shows every step of a tour: 无可用模型 for 对话's third step, 屏幕感知 on for 记忆's 回顾. */
 const QUERY: Record<string, string> = { chat: 'guide=new&demo=nomodel', memory: 'guide=new&plugins=screen_awareness' };
@@ -42,7 +42,7 @@ for (const tour of TOURS.filter((t) => t.kind === 'weak')) {
   });
 }
 
-test('跳过 keeps the tour shut on the next visit; 「?」 opens it again', async ({ page }) => {
+test('跳过 keeps the tour shut on the next visit; the help window opens it again', async ({ page }) => {
   await open(page, 'chat', 'guide=new');
   const card = page.locator('[data-guide-card="chat"]');
   await expect(card).toBeVisible({ timeout: 15_000 });
@@ -85,7 +85,7 @@ const targetOf = (page: Page, id: string) =>
 async function teach(page: Page, tour: string) {
   await open(page, 'home', 'still=1');
   await expect(page.locator('main[data-route-id="home"]')).toBeVisible();
-  await page.getByRole('button', { name: '帮助', exact: true }).click();
+  await page.getByRole('button', { name: /^公告/ }).click();
   const panel = page.getByRole('dialog', { name: '帮助' });
   await panel.getByRole('tab', { name: /使用手册/ }).click();
   await panel.locator(`[data-entry="${ENTRY[tour]}"]`).click();

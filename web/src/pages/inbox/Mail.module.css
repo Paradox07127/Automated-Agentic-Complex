@@ -1,0 +1,327 @@
+.mail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The rule that goes on from the list's title. */
+.rule {
+  position: relative;
+  flex: none;
+  height: 36px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--mail-rule) 60%, transparent);
+  box-sizing: border-box;
+}
+
+:global(html[data-kit]) .rule::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -4px;
+  width: 62px;
+  height: 5px;
+  background: currentColor;
+  -webkit-mask: url('/game-ui/kit/deco_mail_texture12.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/deco_mail_texture12.png') center / 100% 100% no-repeat;
+}
+
+/* The mail's head: olive running out to grey, the title, a yellow line, the time, the version at the lower right. */
+.head {
+  position: relative;
+  flex: none;
+  height: 84px;
+  padding: var(--ef-sp-10) var(--ef-sp-24);
+  overflow: hidden;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #5d5a31 0, #4b4a40 38%, #5a5b5b);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 2px 6px rgba(0, 0, 0, 0.2);
+  box-sizing: border-box;
+  color: #fff;
+}
+
+.head > * {
+  position: relative;
+}
+
+.head h2 {
+  margin: 0;
+  overflow: hidden;
+  font: var(--ef-fw-medium) var(--ef-fs-19) / 28px var(--ef-font-sans);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.head b {
+  display: block;
+  color: var(--ef-kit-new);
+  font: var(--ef-fw-medium) var(--ef-fs-text) / 20px var(--ef-font-sans);
+}
+
+.head small {
+  display: block;
+  color: #c9c9c4;
+  font: var(--ef-fw-regular) var(--ef-fs-12h) / 17px var(--ef-font-sans);
+}
+
+.head em {
+  position: absolute;
+  right: var(--ef-sp-24);
+  bottom: 9px;
+  color: #e2e2dd;
+  font: var(--ef-fw-regular) var(--ef-fs-12h) / 17px var(--ef-font-sans);
+}
+
+:global(html[data-kit]) .head::before,
+:global(html[data-kit]) .head::after {
+  content: '';
+  position: absolute;
+}
+
+:global(html[data-kit]) .head::before {
+  top: -34px;
+  right: 190px;
+  width: 176px;
+  height: 150px;
+  background: rgba(255, 255, 255, 0.11);
+  -webkit-mask: url('/game-ui/kit/deco_common_logo_bg.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/deco_common_logo_bg.png') center / 100% 100% no-repeat;
+}
+
+:global(html[data-kit]) .head::after {
+  top: 14px;
+  right: 12px;
+  width: 52px;
+  height: 11px;
+  background: rgba(255, 255, 255, 0.24);
+  -webkit-mask: url('/game-ui/kit/deco_mail_text.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/deco_mail_text.png') center / 100% 100% no-repeat;
+}
+
+.body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The game's quote mark behind the text's end. */
+:global(html[data-kit]) .body::before {
+  content: '';
+  position: absolute;
+  right: 20px;
+  bottom: 22px;
+  width: 84px;
+  height: 71px;
+  background: currentColor;
+  opacity: 0.13;
+  rotate: 180deg;
+  -webkit-mask: url('/game-ui/kit/mail_icon14.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/mail_icon14.png') center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+/* The words fade out over the last 34 px; the scroll bar at the right edge does not. */
+.text {
+  --fade: linear-gradient(#000 calc(100% - 34px), transparent), linear-gradient(90deg, transparent calc(100% - 6px), #000 0);
+
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: var(--ef-sp-12) var(--ef-sp-20) var(--ef-sp-34) var(--ef-sp-24);
+  overflow: hidden auto;
+  -webkit-mask: var(--fade);
+  mask: var(--fade);
+  overflow-wrap: anywhere;
+}
+
+.text:focus-visible {
+  outline: 2px solid var(--ef-focus);
+  outline-offset: -2px;
+}
+
+.text::-webkit-scrollbar {
+  width: 4px;
+}
+
+.text::-webkit-scrollbar-track {
+  margin-top: var(--ef-sp-12);
+}
+
+.text::-webkit-scrollbar-thumb {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ef-text-1) 60%, transparent);
+}
+
+.text h3 {
+  display: flex;
+  gap: var(--ef-sp-8);
+  align-items: baseline;
+  margin: var(--ef-sp-10) 0 var(--ef-sp-4);
+  font: var(--ef-fw-semibold) var(--ef-fs-title-2) / 1.6 var(--ef-font-sans);
+}
+
+.text section:first-child h3 {
+  margin-top: 0;
+}
+
+.text h3 small {
+  color: var(--ef-text-2);
+  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1.6 var(--ef-font-sans);
+}
+
+.text p {
+  margin: 0 0 var(--ef-sp-6);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 1.62 var(--ef-font-sans);
+}
+
+.text p b {
+  font-weight: var(--ef-fw-semibold);
+}
+
+.text code {
+  padding: 0 var(--ef-sp-4);
+  border-radius: var(--ef-r-g3);
+  background: var(--ef-k-b08);
+  font: inherit;
+}
+
+:global([data-theme='dark']) .text code {
+  background: var(--ef-k-w10);
+}
+
+.text a {
+  color: inherit;
+  text-decoration: underline var(--ef-g-yellow) 2px;
+  text-underline-offset: 3px;
+}
+
+.text a:hover {
+  color: var(--ef-accent-text);
+}
+
+.text a:focus-visible {
+  outline: 2px solid var(--ef-focus);
+  outline-offset: 1px;
+}
+
+/* An issue's number after an entry. */
+.text a[data-issue] {
+  margin-left: var(--ef-sp-4);
+  color: var(--ef-text-2);
+  font-size: var(--ef-fs-caption);
+  text-decoration: underline 1px;
+}
+
+/* The attachment: a dashed line, the grey band and the GitHub card standing out over it. */
+.attach {
+  position: relative;
+  flex: none;
+  margin-top: var(--ef-sp-8);
+  padding-top: var(--ef-sp-12);
+}
+
+.attach::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: var(--ef-sp-24);
+  left: var(--ef-sp-24);
+  border-top: 1.5px dashed color-mix(in srgb, currentColor 38%, transparent);
+}
+
+.band {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 50px;
+  padding: 0 var(--ef-sp-24);
+  border-radius: var(--ef-r-g3);
+  background: var(--ef-k-b12);
+  font: var(--ef-fw-medium) var(--ef-fs-title-2) / 1.6 var(--ef-font-sans);
+}
+
+:global([data-theme='dark']) .band {
+  background: var(--ef-k-b30);
+}
+
+:global(html[data-kit]) .band::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 14px;
+  width: 46px;
+  height: 46px;
+  background: currentColor;
+  opacity: 0.14;
+  -webkit-mask: url('/game-ui/kit/mission_reward_bg_deco.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/mission_reward_bg_deco.png') center / 100% 100% no-repeat;
+}
+
+.card {
+  position: absolute;
+  right: var(--ef-sp-24);
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 74px;
+  height: 74px;
+  padding: 0;
+  border: 0;
+  border-bottom: 4px solid #ffbb03;
+  background: var(--ef-kit-cap-white);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.33);
+  box-sizing: border-box;
+  color: #24292f;
+  cursor: pointer;
+  transition: translate var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
+}
+
+:global(html[data-kit]) .card {
+  background: url('/game-ui/kit/bg_item_big_line_white.png') center / 92px 92px;
+}
+
+.card:hover {
+  translate: 0 -3px;
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--ef-focus);
+  outline-offset: 2px;
+}
+
+.card > svg {
+  margin-top: -14px;
+}
+
+.card > span {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(228, 228, 228, 0.85);
+  color: #4a4a4a;
+  font: var(--ef-fw-medium) var(--ef-fs-eyebrow) / 17px var(--ef-font-sans);
+  text-align: center;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .head h2 {
+    font-size: var(--ef-fs-17);
+  }
+
+  .head small span {
+    display: none;
+  }
+}

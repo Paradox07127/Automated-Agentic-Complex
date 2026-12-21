@@ -1,0 +1,283 @@
+/* The mailbox: the list at a third of the width, the open mail beside it, the keys under both, a thin edge of marks at the
+   bottom. The page runs on under the shell's top (Layout UNDER_TOP), whose height it keeps free. */
+.page {
+  --side: calc(var(--ef-sp-26) + var(--ef-sp-5));
+  --mail-rule: var(--ef-line-strong);
+
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 66px 26px;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  padding: 0 var(--side);
+  box-sizing: border-box;
+  isolation: isolate;
+  background: linear-gradient(180deg, var(--ef-k-gp-top), var(--ef-k-gp-bottom));
+  color: var(--ef-k-ink-dark);
+  font: var(--ef-fw-regular) var(--ef-fs-text) / 1.6 var(--ef-font-sans);
+}
+
+:global([data-theme='dark']) .page {
+  background: radial-gradient(60% 70% at 55% 45%, #3b3f3e, #1b1e20 75%);
+  color: var(--ef-text-1);
+}
+
+.logo,
+.contour {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+:global(html[data-kit]) .logo {
+  top: -22px;
+  left: var(--ef-sp-16);
+  width: 178px;
+  height: 154px;
+  background: rgba(0, 0, 0, 0.06);
+  -webkit-mask: url('/game-ui/kit/deco_common_logo_bg.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/deco_common_logo_bg.png') center / 100% 100% no-repeat;
+}
+
+:global(html[data-kit] [data-theme='dark']) .logo,
+:global(html[data-kit][data-theme='dark']) .logo {
+  background: var(--ef-k-w07);
+}
+
+:global(html[data-kit]) .contour {
+  bottom: 0;
+  left: 0;
+  width: 560px;
+  height: 330px;
+  background: color-mix(in srgb, currentColor 35%, transparent);
+  -webkit-mask: url('/game-ui/kit/deco_mail_texture26.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/deco_mail_texture26.png') center / 100% 100% no-repeat;
+}
+
+.main {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(300px, 34%) minmax(0, 1fr);
+  gap: var(--ef-sp-24);
+  min-height: 0;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The list's title over a rule: two arrowheads before it, a thick stretch and a line of code on the rule. */
+.hd {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--ef-sp-12);
+  height: 36px;
+  margin-bottom: 14px;
+  padding: 0 0 var(--ef-sp-4) var(--ef-sp-12);
+  border-bottom: 1px solid var(--mail-rule);
+  box-sizing: border-box;
+  font: var(--ef-fw-medium) var(--ef-fs-title-2) / 1.6 var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+.hd h2 {
+  margin: 0;
+  font: inherit;
+  font-size: var(--ef-fs-16);
+}
+
+.hd::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  left: 0;
+  width: 4px;
+  height: 12px;
+  background: currentColor;
+}
+
+.hd::after {
+  content: '';
+  position: absolute;
+  bottom: -3px;
+  left: 0;
+  width: 66px;
+  height: 5px;
+  background: var(--mail-rule);
+}
+
+:global(html[data-kit]) .hd::before {
+  width: 7px;
+  -webkit-mask:
+    url('/game-ui/kit/deco_mail_triangle_graphic.png') 0 0 / 7px 5px no-repeat,
+    url('/game-ui/kit/deco_mail_triangle_graphic.png') 0 7px / 7px 5px no-repeat;
+  mask:
+    url('/game-ui/kit/deco_mail_triangle_graphic.png') 0 0 / 7px 5px no-repeat,
+    url('/game-ui/kit/deco_mail_triangle_graphic.png') 0 7px / 7px 5px no-repeat;
+}
+
+:global(html[data-kit]) .hd::after {
+  background: url('/game-ui/kit/deco_mail_texture.png') center / 46px 3px no-repeat var(--mail-rule);
+}
+
+:global(html[data-kit]) .hd > span::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -4px;
+  width: 62px;
+  height: 5px;
+  background: currentColor;
+  -webkit-mask: url('/game-ui/kit/deco_mail_texture12.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/deco_mail_texture12.png') center / 100% 100% no-repeat;
+}
+
+.stale {
+  flex: none;
+  margin: 0 0 var(--ef-sp-8);
+  color: var(--ef-text-2);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.45 var(--ef-font-sans);
+}
+
+/* The top padding leaves the first row's NEW its room above the scroller's edge. */
+.list {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ef-sp-8);
+  align-content: start;
+  min-height: 0;
+  margin-top: calc(-1 * var(--ef-sp-8));
+  padding: var(--ef-sp-8) var(--ef-sp-14) var(--ef-sp-4) 0;
+  overflow: hidden scroll;
+}
+
+.list::-webkit-scrollbar {
+  width: 3px;
+}
+
+.list::-webkit-scrollbar-track {
+  margin-top: var(--ef-sp-8);
+  background: color-mix(in srgb, var(--ef-text-1) 18%, transparent);
+}
+
+.list::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ef-text-1) 75%, transparent);
+}
+
+/* The one sentence, or the bones, in place of both columns. */
+.none {
+  align-self: center;
+  justify-self: center;
+  width: min(100%, 560px);
+}
+
+.none:has([data-stub='Skel']) {
+  align-self: start;
+  justify-self: start;
+  width: max(300px, 34%);
+  padding-top: 50px;
+}
+
+.foot {
+  display: flex;
+  gap: var(--ef-sp-14);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.keys {
+  display: flex;
+  gap: var(--ef-sp-14);
+  align-items: center;
+}
+
+/* 全部已读 with its diamond at the capsule's top right while a mail is unread. */
+.dotted {
+  position: relative;
+  display: inline-flex;
+}
+
+.dotted > i {
+  position: absolute;
+  top: -3px;
+  right: -1px;
+  display: flex;
+  pointer-events: none;
+}
+
+/* The two keys at the left are short capsules of one width with no suffix, the ones at the right long. */
+.foot [data-stub='Btn']:not([data-tail]) {
+  min-width: 136px;
+  padding-right: var(--ef-sp-20);
+}
+
+.foot [data-stub='Btn'][data-tail] {
+  min-width: 200px;
+}
+
+.tail {
+  position: relative;
+  margin: 0 calc(-1 * var(--side));
+  border-top: 1.5px solid color-mix(in srgb, currentColor 18%, transparent);
+}
+
+:global(html[data-kit]) .tail::before,
+:global(html[data-kit]) .tail::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  background: currentColor;
+  translate: -50% 0;
+}
+
+:global(html[data-kit]) .tail::before {
+  top: -6px;
+  width: 86px;
+  height: 11px;
+  opacity: 0.4;
+  -webkit-mask:
+    url('/game-ui/kit/deco_mail_texture20.png') left / 11px 10px no-repeat,
+    url('/game-ui/kit/deco_mail_texture21.png') center / 11px 10px no-repeat,
+    url('/game-ui/kit/deco_mail_texture22.png') right / 11px 10px no-repeat;
+  mask:
+    url('/game-ui/kit/deco_mail_texture20.png') left / 11px 10px no-repeat,
+    url('/game-ui/kit/deco_mail_texture21.png') center / 11px 10px no-repeat,
+    url('/game-ui/kit/deco_mail_texture22.png') right / 11px 10px no-repeat;
+}
+
+:global(html[data-kit]) .tail::after {
+  top: 9px;
+  width: 420px;
+  height: 13px;
+  opacity: 0.25;
+  -webkit-mask: url('/game-ui/kit/deco_mail_texture23.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/deco_mail_texture23.png') center / 100% 100% no-repeat;
+}
+
+@media (max-width: 900px) {
+  .main {
+    grid-template-columns: 270px minmax(0, 1fr);
+    gap: var(--ef-sp-14);
+  }
+
+  .foot,
+  .keys {
+    gap: var(--ef-sp-8);
+  }
+
+  .foot [data-stub='Btn']:not([data-tail]) {
+    min-width: 0;
+  }
+
+  .foot [data-stub='Btn'][data-tail] {
+    min-width: 150px;
+  }
+}

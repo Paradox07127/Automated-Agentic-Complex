@@ -111,17 +111,14 @@ export function listMax(n: number): number {
 /** UpLineNode and BottonLineNode (387×30 at half size): fixed over and under the list, off the column's arc as in the game. */
 export const LIST_LINES = [box(arcX(LIST.top + 5) + 47, LIST.top + 5, 194, 15), box(arcX(LIST.bottom + 10) + 7, LIST.bottom + 10, 194, 15)] as const;
 
-/** TopLeftBtn1: settings. */
-export const TOP_ICON: Box = box(-326, -222, 52, 48);
+/** TopLeftBtn1, 3 and 4, 54 px apart: settings, 公告, 信箱. */
+export const TOP_ICONS = [box(-326, -222, 52, 48), box(-272, -222, 52, 48), box(-218, -222, 52, 48)] as const;
 
 /** The component status row, top centre over the ring. */
 export const STATUS: Box = box(0, -256, 316, 22);
 
 /** Top_RightNode: the clock strip, top right, left of the close key; as wide as the time and the longest date. */
 export const COUNTERS: Box = box(312, -240, 204, 30);
-
-/** The help key, top right, left of the clock strip, where the top bar of the other pages has its 「?」. */
-export const HELP: Box = box(184, -240, 32, 32);
 
 /** CloseButtonNode: closes the window, top right. */
 export const CLOSE: Box = box(446, -240, 32, 32);

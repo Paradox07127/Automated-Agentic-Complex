@@ -1,0 +1,37 @@
+{
+  "list": "Release notes",
+  "unread_one": "{{count}} unread",
+  "unread_other": "{{count}} unread",
+  "allRead": "All read",
+  "new": "New",
+  "tag": "Current",
+  "kind": {
+    "current": "Current version",
+    "newer": "You can update to this version",
+    "other": "Version update"
+  },
+  "changes_one": "{{count}} item",
+  "changes_other": "{{count}} items",
+  "section": {
+    "new": "New",
+    "changes": "Changes",
+    "fixes": "Fixes",
+    "known": "Known issues"
+  },
+  "attachment": "Attachment",
+  "releasePage": "Release",
+  "goGithub": "Open on GitHub",
+  "download": "Download",
+  "check": "Check for Updates",
+  "noUnread": "No unread mail",
+  "openFailed": "Could not open it in the browser",
+  "stale": {
+    "offline": "Cannot reach GitHub. Showing what was saved at {{time}}",
+    "down": "The Background Service is not answering. Showing what was saved at {{time}}"
+  },
+  "none": {
+    "offline": "GitHub cannot be reached, so there are no release notes yet",
+    "down": "The Background Service is not answering, so release notes cannot be read",
+    "empty": "No updates yet. New versions will arrive here"
+  }
+}

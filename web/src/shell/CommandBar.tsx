@@ -48,19 +48,19 @@ function reveal(on: HTMLElement | null) {
 const PAGE_TABS = '[data-page-tabs] [role="tab"], [data-page-tabs] [data-tab]';
 
 /** How a page's top is drawn, after its screen on the design board: the page's mark (// 任务) unless listed; a path bar
- *  (icon › 记忆 › level) on 记忆 and 每日简报; on 角色, her name and the panel over her stage. */
-const LOOK: Partial<Record<string, 'path' | 'stage'>> = { memory: 'path', overview: 'path', character: 'stage' };
+ *  (icon › 记忆 › level) on 记忆, 每日简报 and 信箱; on 角色, her name and the panel over her stage. */
+const LOOK: Partial<Record<string, 'path' | 'stage'>> = { memory: 'path', overview: 'path', inbox: 'path', character: 'stage' };
 
 /** The look of a page's top; on `stage` the page's own ground runs on under it. */
 export const topLook = (id: string | undefined): 'mark' | 'path' | 'stage' => LOOK[id ?? ''] ?? 'mark';
 
-/** The game's icon left of the title on the page's screen: 角色's dossier mark, 记忆's file mark and 每日简报's book on their paths. */
-const GLYPH: Partial<Record<string, KitGlyphName>> = { character: 'charinfo_icon', memory: 'narrate', overview: 'adventurebook_icon' };
+/** The game's icon left of the title on the page's screen: 角色's dossier mark, 记忆's file mark, 每日简报's book and 信箱's letter on their paths. */
+const GLYPH: Partial<Record<string, KitGlyphName>> = { character: 'charinfo_icon', memory: 'narrate', overview: 'adventurebook_icon', inbox: 'ui_main_menu_mail_btn' };
 
 /** Pages use the unified Home notice / ⌘K / character-guided Codex instead of per-page `?` buttons. */
 
 /** The pages the page list says a line about, and its search row. */
-type UseId = 'search' | 'home' | 'overview' | 'character' | 'dance' | 'chat' | 'memory' | 'tasks' | 'features' | 'settings' | 'diag';
+type UseId = 'search' | 'home' | 'overview' | 'character' | 'dance' | 'chat' | 'memory' | 'tasks' | 'features' | 'inbox' | 'settings' | 'diag';
 
 export interface CommandBarProps {
   routes: PageRoute[];

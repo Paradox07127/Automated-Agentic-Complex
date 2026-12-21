@@ -11,6 +11,7 @@ const OUT: Partial<Record<string, GameClip>> = {
   settings: gameClips.settingOut,
   character: gameClips.charInfoOut,
   memory: gameClips.prtsOut,
+  inbox: gameClips.mailOut,
 };
 
 /** Pages without a clip, or whose clip finds none of its nodes, fade with missionOut's timing. */

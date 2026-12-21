@@ -81,6 +81,7 @@ export * from './WikiTabs';
 export * from './YouPlate';
 export * from './MailRow';
 export * from './MailNote';
+export * from './VersionMail';
 export * from './StatPanel';
 export * from './PalList';
 export * from './PalRow';

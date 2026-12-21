@@ -1956,6 +1956,8 @@ export interface Resources {
       "diagnostics": "诊断",
       "settings": "设置",
       "features": "功能",
+      "inbox": "信箱",
+      "notice": "公告",
       "firstTimeSetup": "首次设置",
       "quickSearch": "搜索",
       "overview": "总览",
@@ -4179,7 +4181,7 @@ export interface Resources {
       "home": {
         "1": "欢迎回来！左侧主按键可切换常用页面；桌面悬停可语音、输入或识屏，右键打开快捷轮盘。",
         "2": "右侧为快捷工具与功能分区入口；带锁项目尚未开启，点击即可跳转「功能」页一键启用。",
-        "3": "点击右上角「?」可查看帮助与手册；桌面顶部状态栏会汇总待处理事项与免打扰状态。"
+        "3": "左上角「公告」里有新消息、使用手册和排障，旁边的「信箱」收着每个版本的更新内容；桌面顶部状态栏会汇总待处理事项与免打扰状态。"
       },
       "chat": {
         "1": "在此输入并按回车发送；按住 {key:hk_ptt} 可语音输入，或在桌面按 {key:hk_quick} 快速输入。",
@@ -4262,6 +4264,8 @@ export interface Resources {
       "now": "现在",
       "mainPages": "主要页面",
       "factsDot_other": "{{count}} 条待处理",
+      "noticeDot_other": "{{name}}，{{count}} 条未读",
+      "mailDot_other": "{{name}}，{{count}} 封未读",
       "news": {
         "reminder": "提醒",
         "delivery": "交付"
@@ -4312,6 +4316,41 @@ export interface Resources {
       "privacy": "隐私",
       "pipeline": "管线",
       "more_other": "另有 {{count}} 项"
+    }
+  };
+  "inbox": {
+    "list": "更新日志",
+    "unread_other": "{{count}} 封未读",
+    "allRead": "全部已读",
+    "new": "新的",
+    "tag": "当前版本",
+    "kind": {
+      "current": "当前版本",
+      "newer": "可以更新到这个版本",
+      "other": "版本更新"
+    },
+    "changes_other": "{{count}} 项",
+    "section": {
+      "new": "新功能",
+      "changes": "改动",
+      "fixes": "修复",
+      "known": "已知问题"
+    },
+    "attachment": "邮件附件",
+    "releasePage": "发布页",
+    "goGithub": "前往 GitHub",
+    "download": "下载更新",
+    "check": "检查更新",
+    "noUnread": "没有未读的邮件",
+    "openFailed": "未能在浏览器中打开",
+    "stale": {
+      "offline": "现在连不上 GitHub，显示的是 {{time}} 的内容",
+      "down": "后台没有回应，显示的是 {{time}} 的内容"
+    },
+    "none": {
+      "offline": "现在连不上 GitHub，还没有取到更新日志",
+      "down": "后台没有回应，读不到更新日志",
+      "empty": "还没有版本更新，有新版本时会寄到这里"
     }
   };
   "memory": {
@@ -9779,7 +9818,6 @@ export interface Resources {
       "up": "返回{{to}}",
       "scrollPrev": "向左滚动页签",
       "scrollNext": "向右滚动页签",
-      "help": "帮助",
       "searchAll": "搜索全部",
       "use": {
         "search": "可搜索页面、功能、任务、记忆与操作",
@@ -9791,6 +9829,7 @@ export interface Resources {
         "memory": "查看{{ta}}已记住的内容与待确认条目",
         "tasks": "管理待处理、进行中与定时任务",
         "features": "开启或关闭各项功能模块",
+        "inbox": "查看每个版本的更新内容，检查新版本",
         "settings": "配置窗口、语音、隐私与数据",
         "diag": "检查各组件运行状态与日志"
       }

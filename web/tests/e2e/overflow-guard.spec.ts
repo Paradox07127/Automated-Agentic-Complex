@@ -12,6 +12,7 @@ const LONG: ReadonlyArray<readonly [string, string]> = [
   ['应龙特勤队见面会', '应龙特勤队见面会以及之后的全体成员聚餐和下季度行动计划讨论'],
   ['小林', '小林·一个非常非常长的称呼'],
   ['交报销单', '交报销单并附上十月份所有差旅发票与出租车行程单的扫描件'],
+  ['0.2.0 beta 2', '关闭的功能显示为带锁的键、免打扰移到桌面轮盘、语音基础模型的下载可以取消'],
   ['坐着待机', '坐着待机并注视屏幕右下角的系统通知区域'],
 ];
 
@@ -28,6 +29,7 @@ const PAGES = [
   'settings?plugins=all&group=general',
   'settings?plugins=all&group=privacy',
   'overview?plugins=all',
+  'inbox',
   'tasks?plugins=all&tab=run',
   'diag?plugins=all&source=dev&tab=logs',
 ];

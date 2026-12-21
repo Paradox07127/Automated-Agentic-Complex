@@ -31,9 +31,9 @@ export const OPEN_PALETTE = 'ac:open-palette';
 const loadHelp = () => import('../features/help/HelpPanel');
 const HelpPanel = lazy(() => loadHelp().then((m) => ({ default: m.HelpPanel })));
 
-/** Pages whose own ground (设置's frost, 功能's canvas, 记忆's paper, 任务's and 简报's sheets) starts at the window's top edge,
+/** Pages whose own ground (设置's frost, 功能's canvas, 记忆's paper, 任务's and 简报's sheets, 信箱's grey) starts at the window's top edge,
  *  under the top, as 角色's stage does: the top has no band of its own. */
-const UNDER_TOP = new Set(['settings', 'features', 'memory', 'tasks', 'overview']);
+const UNDER_TOP = new Set(['settings', 'features', 'memory', 'tasks', 'overview', 'inbox']);
 
 /** Set once 主页 has started loading the rest of the code ahead. */
 let prefetched = false;
@@ -197,10 +197,10 @@ export function Layout() {
     };
   }, [guide]);
 
-  // The edge ornaments: ink on paper and on 角色's light stage, white on dark grounds; 主页 draws its own watch face. 角色's rail
-  // runs along the right edge, so its screens have no right edge mark or lattice.
+  // The edge ornaments: ink on paper and on 角色's light stage, white on dark grounds; 主页 draws its own watch face and 信箱 its
+  // own mailbox marks. 角色's rail runs along the right edge, so its screens have no right edge mark or lattice.
   const stage = route?.id === 'character';
-  const deco = home ? null : <DecoLayer tone={!fullWindow && !guide && (themeNow === 'light' || stage) ? 'paper' : 'dark'} panel={stage} />;
+  const deco = home || route?.id === 'inbox' ? null : <DecoLayer tone={!fullWindow && !guide && (themeNow === 'light' || stage) ? 'paper' : 'dark'} panel={stage} />;
   const underTop = !bare && (topLook(route?.id) === 'stage' || UNDER_TOP.has(route?.id ?? ''));
 
   return (

@@ -9,7 +9,7 @@ async function open(page: Page, route: string, query = '') {
 const panel = (page: Page) => page.getByRole('dialog', { name: '帮助' });
 
 async function help(page: Page) {
-  await page.getByRole('button', { name: '帮助', exact: true }).click();
+  await page.getByRole('button', { name: /^公告/ }).click();
   await expect(panel(page)).toBeVisible();
 }
 
@@ -44,7 +44,7 @@ test('an entry’s 直达该设置 to a feature’s row picks the feature on the
 test('every help tab and the longest entry fit in a narrow window', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
   await open(page, 'home');
-  await expect(page.getByRole('button', { name: '帮助', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^公告/ })).toBeVisible();
   await help(page);
   expect(await overflow(page)).toEqual([]);
   await panel(page).getByRole('tab', { name: /功能图鉴/ }).click();
