@@ -8,7 +8,7 @@ import { useStackActions } from '../../src/surfaces/stack/useStackActions';
 
 afterEach(() => { cleanup(); delete window.agenticComplex; });
 
-it('sends 本对话都允许 through stack.decide under the offered option label', async () => {
+it('answers 本对话都允许 at agentd under the offered option label', async () => {
   const item = fromInteraction({ ...WIRE_INTERACTION_APPROVAL, data: {
     ...WIRE_INTERACTION_APPROVAL.data!, questions: [{ id: 'decision', question: '允许？', options: [
       { label: '允许' }, { label: '本对话都允许' }, { label: '拒绝' },
@@ -26,6 +26,6 @@ it('sends 本对话都允许 through stack.decide under the offered option label
   window.agenticComplex = bridge;
   const { result } = renderHook(() => useStackActions({ toast: vi.fn() }, () => card));
   result.current.act(action!);
-  await waitFor(() => expect(native).toHaveBeenCalledWith(item.id, { kind: 'answer', expected_version: item.revision, answers: { decision: ['本对话都允许'] } }, undefined));
-  expect(request).not.toHaveBeenCalled();
+  await waitFor(() => expect(request).toHaveBeenCalledWith('POST', `/agent/interactions/${item.id}/answer`, { expected_version: item.revision, answers: { decision: ['本对话都允许'] } }, undefined));
+  expect(native).not.toHaveBeenCalled();
 });

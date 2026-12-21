@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type DropItem, type SayResult, type StackPayload } from '../../../bridge';
+import { watchStack } from '../../../bridge/stackCards';
 import { AgentdCallError, call, get } from '../../../bridge/agentd';
 import type { CharacterRuntimeResponse } from '../../../bridge/agentd-routes.generated';
 import type { NoticeVariant } from '../../../domain';
@@ -84,7 +85,7 @@ function waitingOffer(card: DropCard, agent: boolean): DropOffer | null {
 }
 
 /**
- * What the bubble takes from `stack.onCards`: the approvals waiting on the user (oldest first; `folded` the ones ✕ put
+ * What the bubble takes from the stack (`watchStack`): the approvals waiting on the user (oldest first; `folded` the ones ✕ put
  * away), the newest due reminder (`rem-*`), result, failed task and 80% usage notice, the newest open voice hint, avatar loading card and
  * 屏幕识读 receipt, and the newest drop card, which offers its choices on 拖给角色 (or, with none for it, opens 快速输入) until
  * one is taken or ✕ puts it away, and then leaves native's stack. `agent`: the personal agent runs.
@@ -100,7 +101,7 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
 
   useEffect(() => {
     if (demo) return setCards(demo.cards);
-    return getBridge().stack.onCards((p) => setCards(p.cards));
+    return watchStack((p) => setCards(p.cards));
   }, [demo]);
 
   const drop = newest(cards.filter(isDrop));

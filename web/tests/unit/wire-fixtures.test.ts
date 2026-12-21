@@ -107,6 +107,7 @@ const UNSERVED = new Set([
   'POST /settings/changed',
   'POST /speech/cancel',
   'POST /speech/playback',
+  'POST /stack/cards/:card_id/presented',
   'POST /tasks/:task_id/accept',
   'POST /tasks/:task_id/continue',
   'POST /trace/events',
@@ -176,6 +177,7 @@ const UNSERVED = new Set([
   'POST /play/blackjack/shop',
   // the route accepts work and answers 202
   'POST /agent/jobs/:job_id/cancel',
+  'POST /tasks/:task_id/cancel',
   'POST /observation/briefs',
   'POST /voice/models/import',
 ]);

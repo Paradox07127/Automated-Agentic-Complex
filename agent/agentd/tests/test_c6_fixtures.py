@@ -129,6 +129,7 @@ BAD_BODIES = {
     "desktop-sessions-seen-request.json": ({"session_id": 7}, "session_id"),
     "desktop-inbox-unread-request.json": ({"kind": "card", "id": "c1", "text": "x"}, "kind"),
     "desktop-inbox-read-request.json": ({"all": False}, "all"),
+    "stack-card-presented-request.json": ({"posted": "yes"}, "posted"),
     "schedules-request.json": ({"title": "日报", "instruction": "总结"}, "$"),
     "schedule-request.json": ({"pause": True}, "pause"),
     "integration-line-request.json": ({"text": 1}, "text"),

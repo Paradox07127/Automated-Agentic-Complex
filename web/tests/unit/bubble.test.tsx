@@ -395,7 +395,9 @@ describe('the bubble’s thought and acts', () => {
 
   it('a due reminder posts no seen while she is hidden and the bubble does not draw it', async () => {
     const b = mountBubble();
-    const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: {} });
+    // Mounted again below: its stack read gets agentd's empty stack.
+    const request = vi.spyOn(b.bridge.agentd, 'request').mockImplementation(async (_method, path) =>
+      ({ status: 200, body: path === '/stack' ? { cards: [], history: [], pending_count: 0, notes: [], now: 0 } : {} }));
     vi.spyOn(b.bridge.window, 'onAnchor').mockImplementation((cb) => {
       cb({ panel: 'bubble', state: 'docked', side: 'menubar', docked: 'hidden', far: false, toHead: null, room: { width: 400, height: 200 } });
       return () => {};

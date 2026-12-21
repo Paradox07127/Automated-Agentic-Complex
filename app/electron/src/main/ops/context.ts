@@ -133,6 +133,9 @@ export interface OpsContext {
   } | null;
   /** Asks the user natively; true to go on. */
   confirm(text: string): Promise<boolean>;
+  /** Whether the user's own click or key on `page`'s desktop panel was recent enough to stand for a workspace_write
+   *  confirm (DesktopAssembly.gestured). */
+  gestured?(page: PageSession): boolean;
   shell: {
     openExternal(url: string): Promise<void>;
     /** Resolves to an error message, empty on success (Electron's `shell.openPath`). */

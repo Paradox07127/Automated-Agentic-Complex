@@ -1,0 +1,320 @@
+{
+  "type": "object",
+  "properties": {
+    "cards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "approval",
+              "question",
+              "review",
+              "delivery",
+              "error",
+              "notice"
+            ]
+          },
+          "at": {
+            "type": "integer"
+          },
+          "collapsed": {
+            "const": true
+          },
+          "receipt": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "approved",
+                  "denied",
+                  "expired",
+                  "failed",
+                  "elsewhere"
+                ]
+              },
+              "at": {
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "at"
+            ],
+            "additionalProperties": false
+          },
+          "presentation": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "enum": [
+                  "sound",
+                  "card",
+                  "silent"
+                ]
+              },
+              "system_note": {
+                "type": "boolean"
+              },
+              "note": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "done",
+                      "waiting",
+                      "error",
+                      "brief",
+                      "reminder"
+                    ]
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "session_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "trace_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "commitment_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "task_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "text",
+                  "session_id",
+                  "trace_id",
+                  "commitment_id"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "mode",
+              "system_note"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "at",
+          "presentation"
+        ]
+      }
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "card": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "approval",
+                  "question",
+                  "review",
+                  "delivery",
+                  "error",
+                  "notice"
+                ]
+              },
+              "at": {
+                "type": "integer"
+              },
+              "collapsed": {
+                "const": true
+              },
+              "receipt": {
+                "type": "string"
+              },
+              "outcome": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "approved",
+                      "denied",
+                      "expired",
+                      "failed",
+                      "elsewhere"
+                    ]
+                  },
+                  "at": {
+                    "type": "integer"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "at"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "at"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "title",
+          "card"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "pending_count": {
+      "type": "integer"
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "now": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "cards",
+    "history",
+    "pending_count",
+    "notes",
+    "now"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "cards": [
+        {
+          "id": "a3f9c2e1d4b5a6f7",
+          "kind": "approval",
+          "item": {
+            "id": "a3f9c2e1d4b5a6f7",
+            "kind": "approval",
+            "task_id": null,
+            "title": "Bash: npm test",
+            "source": "Claude Code · fix-login",
+            "since": 1789560000000,
+            "generation": 4,
+            "approval_kind": "tool",
+            "agent": "claude",
+            "display_session": "fix-login",
+            "session_id": "6f1c2a9e",
+            "tool": "Bash",
+            "summary_truncated": false,
+            "cwd": "/Users/me/src/app",
+            "dangerous": false,
+            "options": [
+              "allow",
+              "allow_session",
+              "deny"
+            ],
+            "session_scope": {
+              "kind": "tool",
+              "detail": "Bash"
+            },
+            "dispatch": null,
+            "status": "pending",
+            "window_s": 55,
+            "seconds_left": 41.2,
+            "fetched_at": 1789560013800,
+            "scope_ok": true,
+            "cmd": "npm test"
+          },
+          "session": "terminal",
+          "task_id": null,
+          "at": 1789560000000,
+          "presentation": {
+            "mode": "sound",
+            "system_note": false
+          }
+        },
+        {
+          "id": "announce-41",
+          "kind": "notice",
+          "variant": "done",
+          "title": "智能体会话 fix-login 已完成",
+          "at": 1789560010000,
+          "presentation": {
+            "mode": "card",
+            "system_note": true,
+            "note": {
+              "kind": "done",
+              "text": "智能体会话 fix-login 已完成",
+              "session_id": "6f1c2a9e",
+              "trace_id": null,
+              "commitment_id": null
+            }
+          }
+        }
+      ],
+      "history": [
+        {
+          "id": "h-announce-38-1789559400000",
+          "at": 1789559400000,
+          "title": "周报进度",
+          "card": {
+            "id": "announce-38",
+            "kind": "notice",
+            "variant": "brief",
+            "title": "周报进度",
+            "at": 1789559370000
+          }
+        }
+      ],
+      "pending_count": 1,
+      "notes": [
+        "announce-40"
+      ],
+      "now": 1789560014000
+    }
+  ]
+}

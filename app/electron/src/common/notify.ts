@@ -1,7 +1,15 @@
-// A system notification's text and group and the main window route a click on it opens. Which announcements become one is StackSource's.
+// A system notification's text and group and the main window route a click on it opens. Which cards become one is agentd's
+// (daemon/stack_view.py), posting it StackSource's.
 import { i18n } from './i18n.ts';
 import { mainRoute, sessionsRoute } from './stack-cards.ts';
-import type { AnnounceKind, SystemNote } from './stack-source.ts';
+
+export type AnnounceKind = 'done' | 'waiting' | 'error' | 'brief' | 'reminder';
+
+/** One system notification (SystemNotifier's `Announcement` with the sound its mode gives); `id` is its card's, for `withdraw`
+ *  and `StackSource.notificationPath`. */
+export interface SystemNote {
+  id: string; kind: AnnounceKind; text: string; sound: boolean; sessionId: string | null; traceId: string | null; commitmentId: string | null;
+}
 
 /** The thread each kind's notifications group under. */
 const SETTING_KEYS: Record<AnnounceKind, string> = {

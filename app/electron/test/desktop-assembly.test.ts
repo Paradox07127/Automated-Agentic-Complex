@@ -96,7 +96,6 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     baseOps: new Map(),
     request: o.request ?? (async () => ({ status: 503, body: '{}' })),
     feed: o.feed ?? null,
-    notify: () => ({ modes: { done: 'card', waiting: 'card', error: 'card', brief: 'card', reminder: 'card' }, systemNotifications: false }),
     sample: () => ({ now: performance.now() / 1000, body: o.body ?? { x: 600, y: 100, w: 200, h: 400 }, bodyAt: performance.now() / 1000, visual: null,
       placement: null, dragging: false }),
     avatarHidden: o.hidden ?? (() => false), frontFullscreen: () => false, figure: () => 'si/default',
@@ -109,7 +108,7 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
       calls.push(`present ${token} ${side} ${phase}`);
       return true;
     },
-    playSound() {}, confirm: async () => true,
+    playSound() {},
     openMain: (route) => calls.push(`openMain ${route}`),
     log: () => {},
   });
@@ -145,20 +144,28 @@ afterEach(() => {
   for (const done of [...open]) done();
 });
 
-/** A pending approval as agentd's `GET /approvals` lists it. */
+/** A pending approval's card as agentd's `GET /stack` lists it. */
 function pendingApproval(id: string): Record<string, unknown> {
-  return {
-    request_id: id, generation: 1, display_session: 'own:c07a1b2c3d4e', source: 'claude', session_id: 's-1', agent_id: null,
-    tool_name: 'Bash', tool_summary: 'rm -rf build', kind: 'tool', dispatch: null, summary_truncated: false, summary_length: 12,
-    content_preview: null, cwd: '/repo', dangerous: false, danger_rule: null, options: ['allow', 'deny'], session_scope: null,
-    status: 'pending', created_at: Date.now() / 1000, window_s: 55, seconds_left: 50,
-  };
+  return { id, kind: 'approval', at: Date.now(), item: { id, kind: 'approval', title: 'Bash: rm -rf build', generation: 1 }, session: 'task',
+    task_id: null, presentation: { mode: 'card', system_note: false } };
 }
 
-/** agentd answering `GET /approvals` with `pending` as it is at each read, and every other request as the default 503. */
-function approvalsAgentd(pending: Record<string, unknown>[]): AgentdApi['text'] {
-  return async (method, path) => (method === 'GET' && path === '/approvals'
-    ? { status: 200, body: JSON.stringify({ approvals: pending }) } : { status: 503, body: '{}' });
+/** agentd answering `GET /stack` with `pending` as it is at each read, and every other request as the default 503; its feed's
+ *  `reread` has the stack read again. */
+function approvalsAgentd(pending: Record<string, unknown>[]): { request: AgentdApi['text']; feed: EventSource; reread(): Promise<void> } {
+  const reloads = new Set<() => void>();
+  return {
+    request: async (method, path) => (method === 'GET' && path === '/stack'
+      ? { status: 200, body: JSON.stringify({ cards: pending, history: [], pending_count: pending.length, notes: [], now: 0 }) } : { status: 503, body: '{}' }),
+    feed: { subscribe: (_onEvent, onReload) => {
+      if (onReload) reloads.add(onReload);
+      return () => { if (onReload) reloads.delete(onReload); };
+    } },
+    reread: async () => {
+      for (const reload of reloads) reload();
+      await settle();
+    },
+  };
 }
 
 test('the 快速输入 hot key at start is the one the shell\'s config cache holds', { skip: process.platform === 'win32' ? 'no file modes on Windows' : false }, () => {
@@ -234,10 +241,11 @@ const confirmCard = (h: { call: (route: string, op: string, args: unknown[]) => 
 };
 
 test('A hidden bubble that gets an approval presents first and shows at her stroke', async () => {
-  const h = setup(['--no-attention'], { request: approvalsAgentd([pendingApproval('a1')]) });
+  const agentd = approvalsAgentd([pendingApproval('a1')]);
+  const h = setup(['--no-attention'], { request: agentd.request, feed: agentd.feed });
   h.desktop.start();
   h.desktop.agentd(true);
-  await h.desktop.source.refresh();
+  await settle();
   confirmCard(h);
   const token = presented.at(-1)!;
   assert.deepEqual(h.calls, [`present ${token} right open`]);
@@ -247,10 +255,11 @@ test('A hidden bubble that gets an approval presents first and shows at her stro
   assert.deepEqual(h.calls, [`present ${token} right open`, 'show /bubble']);
   h.done();
   // Without the link's present the bubble shows as before.
-  const bare = setup(['--no-attention'], { present: false, request: approvalsAgentd([pendingApproval('a1')]) });
+  const bareAgentd = approvalsAgentd([pendingApproval('a1')]);
+  const bare = setup(['--no-attention'], { present: false, request: bareAgentd.request, feed: bareAgentd.feed });
   bare.desktop.start();
   bare.desktop.agentd(true);
-  await bare.desktop.source.refresh();
+  await settle();
   confirmCard(bare);
   assert.deepEqual(bare.calls, ['show /bubble']);
   bare.done();
@@ -401,7 +410,8 @@ test('a push of cards the bubble already had does not load a reaped bubble again
   const kinds: string[] = [];
   const pending = [pendingApproval('a1')];
   let hidden = false;
-  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind), request: approvalsAgentd(pending), hidden: () => hidden });
+  const agentd = approvalsAgentd(pending);
+  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind), request: agentd.request, feed: agentd.feed, hidden: () => hidden });
   const bubbles = () => kinds.filter((k) => k === 'bubble').length;
   /** 12 s pass while she is hidden: the hidden bubble is reaped. */
   const reap = () => {
@@ -411,6 +421,7 @@ test('a push of cards the bubble already had does not load a reaped bubble again
   };
   try {
     h.desktop.start();
+    h.desktop.agentd(true);
     h.desktop.source.onPush(['a']);
     assert.equal(bubbles(), 1);
     reap();
@@ -418,14 +429,16 @@ test('a push of cards the bubble already had does not load a reaped bubble again
     assert.equal(bubbles(), 1, 'nothing new to show');
     h.desktop.source.onPush(['a', 'b']);
     assert.equal(bubbles(), 2, 'a new card');
-    await h.desktop.source.refresh();
+    await agentd.reread();
     const id = (h.desktop.source.snapshot().cards[0] as { id: string }).id;
-    h.call('/bubble', 'stack.collapse', [id]);
+    // The page folded it at agentd.
+    pending[0] = { ...pending[0], collapsed: true };
+    await agentd.reread();
     reap();
     h.desktop.source.onPush([id]);
     assert.equal(bubbles(), 2, 'a card put away');
     pending.push(pendingApproval('a2'));
-    await h.desktop.source.refresh();
+    await agentd.reread();
     assert.equal(bubbles(), 3, 'a newer approval after one put away');
   } finally {
     h.done();
@@ -469,12 +482,12 @@ test('desktop assembly shares one 30 Hz clock across hover and panels, shares on
     [...ticks.values()][0]!();
     assert.equal(cursorReads, 1, 'one shared cursorDip read across both shown panels');
 
-    // System pause via source.setSystemPaused stops the shared clock completely; unpause restarts it.
+    // A system pause stops the shared clock completely; unpause restarts it.
     paused = true;
-    h.desktop.source.setSystemPaused(true);
+    h.desktop.systemPausedChanged();
     assert.equal(ticks.size, 0, 'clock stops during system pause even with panels shown');
     paused = false;
-    h.desktop.source.setSystemPaused(false);
+    h.desktop.systemPausedChanged();
     assert.equal(ticks.size, 1, 'clock resumes when system pause ends');
 
     // Close both panels: timer stays running only while hover is active, and stops when hidden, clickThroughAll, or hoverHints off.

@@ -1,5 +1,5 @@
-// Desktop stack mocks. The fake bridge pushes these on `stack.onCards`: in the app the shell feeds the
-// stack from /approvals, /agent/interactions, deliveries and notifications. Cards derive from PENDING.
+// Desktop stack mocks. The fake bridge pushes the shell's own cards on `stack.onCards` and answers agentd's `GET /stack`
+// with the rest, as the shell and agentd do in the app. Cards derive from PENDING.
 import {
   APPROVALS,
   DELIVERIES,
@@ -14,8 +14,10 @@ import {
   WIRE_INTERACTION_APPROVAL_DANGER,
   WIRE_INTERACTION_APPROVAL_AGENTD,
 } from './fixtures';
-import type { DesktopPresenceResponse } from '../bridge/agentd-routes.generated';
+import type { DesktopPresenceResponse, StackResponse } from '../bridge/agentd-routes.generated';
 import type { BridgeError, DesktopStackCard, StackPayload } from '../bridge/protocol';
+import { hashQuery } from '../ui/pageQuery';
+import type { MockRoute } from './types';
 import { fromInteraction, type StackCard, type StackHistoryEntry } from '../domain';
 import { presetFor } from '../surfaces/stack/demos';
 import { A1, A2, A3, DLV_T4_V1, Q1, S_5E10, S_9A41, S_C07A, S_D0C2, T2, T3, T6 } from './fixtures/ids';
@@ -206,12 +208,43 @@ export function stackScenario(name: string): StackPayload {
   }
 }
 
-/** What the fake bridge pushes on `stack.onCards` for a `demo=` query. */
-export function stackPush(query: URLSearchParams): StackPayload | { error: BridgeError } {
+/** The notices the shell raises itself; every other card is agentd's. */
+const NATIVE_VARIANTS = new Set(['computer', 'voice', 'loading', 'drop', 'look']);
+const isNative = (c: StackPayload['cards'][number]) => c.kind === 'notice' && NATIVE_VARIANTS.has(c.variant);
+
+const scenarioOf = (query: URLSearchParams) => {
   const demo = query.get('demo');
-  const scenario = demo && NATIVE_SCENARIOS.has(demo) ? demo : presetFor(demo).scenario;
-  return scenario === 'offline' ? { error: OFFLINE } : stackScenario(scenario);
+  return demo && NATIVE_SCENARIOS.has(demo) ? demo : presetFor(demo).scenario;
+};
+
+/** What the fake bridge pushes on `stack.onCards` for a `demo=` query: the shell's own cards. */
+export function stackPush(query: URLSearchParams): StackPayload | { error: BridgeError } {
+  const scenario = scenarioOf(query);
+  if (scenario === 'offline') return { error: OFFLINE };
+  const p = stackScenario(scenario);
+  return { ...p, cards: p.cards.filter(isNative), history: p.history.filter((h) => isNative(h.card)) };
 }
+
+/** agentd's `GET /stack` for a `demo=` query: the scenario's other cards, each shown as a plain card; none without a demo,
+ *  so a page under test shows only the cards it is given. */
+function agentdStack(query: URLSearchParams): StackResponse {
+  const scenario = query.get('demo') ? scenarioOf(query) : 'empty';
+  const p = scenario === 'offline' ? { now: NOW, cards: [], history: [] } : stackScenario(scenario);
+  const cards = p.cards.filter((c) => !isNative(c));
+  const waits = (c: (typeof cards)[number]) => (c.kind === 'approval' || c.kind === 'question' || c.kind === 'review') && !('outcome' in c && c.outcome) && !c.receipt;
+  return {
+    cards: cards.map((c) => ({ ...c, presentation: { mode: 'card', system_note: false } })),
+    history: p.history.filter((h) => !isNative(h.card)),
+    pending_count: cards.filter(waits).length,
+    notes: [],
+    now: p.now,
+  } as StackResponse;
+}
+
+export const routes: MockRoute[] = [
+  { method: 'GET', path: '/stack', handler: () => ({ status: 200, body: agentdStack(hashQuery()) }) },
+  { method: 'POST', path: '/stack/cards/:card_id/collapse', handler: () => ({ status: 200, body: { ok: true } }) },
+];
 
 /** The fields of a presence `sessions[]` row the fake bridge does not fill in itself. */
 type SessionRow = Omit<DesktopPresenceResponse['sessions'][number], 'started_at' | 'own_app'>;

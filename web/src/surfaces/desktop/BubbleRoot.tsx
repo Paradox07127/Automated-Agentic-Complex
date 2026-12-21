@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopAnchor, type DesktopState, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
 import { post } from '../../bridge/agentd';
+import { collapseCard } from '../../bridge/stackCards';
 import { completeReminder } from '../../data/reminders';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { formatAgo } from '../../domain/time';
@@ -79,7 +80,7 @@ const LONG_W = 560;
 const TALK_ROW_MS = 1500;
 const MAX_TALK_MS = 20_000;
 
-const collapseFailed = (e: unknown) => console.error('bubble: stack.collapse failed', e);
+const collapseFailed = (e: unknown) => console.error('bubble: card not put away', e);
 const dismissFailed = (e: unknown) => console.error('bubble: dismissed feedback failed', e);
 
 /** The panel's fixed size in `mode`. */
@@ -220,16 +221,16 @@ export function BubbleRoot() {
   const lookId = cards.look?.id ?? null;
   useEffect(() => {
     if (lookId == null || demoCards) return;
-    const t = setTimeout(() => void getBridge().stack.collapse(lookId).catch(collapseFailed), NOTICE_MS);
+    const t = setTimeout(() => void collapseCard(lookId).catch(collapseFailed), NOTICE_MS);
     return () => clearTimeout(t);
   }, [lookId, demoCards]);
   const hint = cards.voice?.phase === 'listening' ? null : cards.voice;
   const broken = cards.loading?.phase === 'failed' ? cards.loading : null;
-  // Stack cards put away here: native drops them from the next push, a demo never.
+  // Stack cards put away here: their stack drops them from the next push, a demo never.
   const [putAway, setPutAway] = useState<ReadonlySet<string>>(() => new Set());
   const putCard = (id: string) => {
     setPutAway((s) => new Set(s).add(`card:${id}`));
-    if (!demoCards) void getBridge().stack.collapse(id).catch(collapseFailed);
+    if (!demoCards) void collapseCard(id).catch(collapseFailed);
   };
 
   // What may show, by rank (lower first) and in order within a rank: her line being said, a due reminder, a failure, her
@@ -471,7 +472,7 @@ export function BubbleRoot() {
       putUnread(o);
     }
     if (card) setPutAway((s) => new Set(s).add(awayKey));
-    if (card && !demoCards) void getBridge().stack.collapse(card).catch(collapseFailed);
+    if (card && !demoCards) void collapseCard(card).catch(collapseFailed);
   }, [gone, awayKey, card, demoCards, dispatch, setAgain]);
 
   // With 对话气泡 off, a finished line of hers and a new thought leave at once; one of her own goes unread.

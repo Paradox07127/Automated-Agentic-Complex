@@ -641,8 +641,8 @@ test('a decision agentd answers 428 confirm_required asks natively, then goes ag
         return { status: gated ? 428 : 200, body: Buffer.from(JSON.stringify(body)) };
       },
     } as unknown as OpsContext['agentd'];
-    const post = async (surface: 'main' | 'stack') => {
-      const ops = registry({ ...context(dir), surface, agentd, confirm: async (text) => { asked.push(text); return yes; } });
+    const post = async (surface: 'main' | 'stack', gestured = false) => {
+      const ops = registry({ ...context(dir), surface, agentd, confirm: async (text) => { asked.push(text); return yes; }, gestured: () => gestured });
       return ((await handle(surface, page0, { op: 'agentd.request', args: ['POST', `/approvals/${id}/decision`, { decision: 'allow', generation: 4 }] },
         ops, new PageSession(() => {}))) as { ok: true; value: { status: number; error?: { code: string } } }).value;
     };
@@ -661,10 +661,19 @@ test('a decision agentd answers 428 confirm_required asks natively, then goes ag
     assert.ok(asked[1]!.includes('修好测试'));
     assert.deepEqual(sent, [{ 'X-Surface': 'stack' }, { 'X-Surface': 'stack', 'X-Native-Confirmed': '1' }]);
 
+    // A recent click or key on the card stands for a workspace_write confirm; a dangerous one still asks.
+    sent.length = 0;
+    yes = false;
+    assert.equal((await post('stack', true)).status, 200);
+    assert.deepEqual([sent.at(-1), asked.length], [{ 'X-Surface': 'stack', 'X-Native-Confirmed': '1' }, 2]);
+    ask = { kind: 'dangerous', summary: 'rm -rf build' };
+    assert.equal((await post('stack', true)).error?.code, 'declined');
+    assert.equal(asked.length, 3);
+
     sent.length = 0;
     ask = { kind: 'unknown', summary: '' };
     assert.equal((await post('stack')).status, 428, 'a confirmation the shell cannot word is no question');
-    assert.equal(asked.length, 2);
+    assert.equal(asked.length, 3);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

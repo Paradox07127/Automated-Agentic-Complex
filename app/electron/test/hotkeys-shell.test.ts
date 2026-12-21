@@ -62,7 +62,7 @@ function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<strin
   const hidden: [boolean, string][] = [];
   const state = { hidden: false, desktop: o.desktop ?? true, clickThroughAll: false, cmdMode: null as CmdMode | null };
   const ring: string[] = [];
-  const stack = new StackSource({ request: async () => ({ status: 404, body: '' }), notify: () => ({ modes: {} }), avatarHidden: () => false,
+  const stack = new StackSource({ request: async () => ({ status: 404, body: '' }), avatarHidden: () => false,
     frontFullscreen: () => false, playSound: () => {} });
   const helper = {
     request: async (op: string): Promise<HelperAnswer> => {

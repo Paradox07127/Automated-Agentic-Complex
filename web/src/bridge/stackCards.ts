@@ -1,5 +1,11 @@
-// Desktop stack card types the shell adds beside the domain cards; protocol.ts re-exports them.
-import type { StackCard as DomainStackCard, StackHistoryEntry as DomainStackHistoryEntry, StackPayload as DomainStackPayload } from '../domain';
+// Desktop stack card types the shell adds beside the domain cards (protocol.ts re-exports them), and the stack a desktop
+// page shows: agentd's cards (`GET /stack`, feed `stack`) worded for the page, then the shell's own (`stack.onCards`).
+import type { ApprovalOutcome, StackCard as DomainStackCard, StackHistoryEntry as DomainStackHistoryEntry, StackPayload as DomainStackPayload } from '../domain';
+import i18next, { tKey } from '../i18n';
+import { AgentdCallError, get, post, seg } from './agentd';
+import type { StackResponse } from './agentd-routes.generated';
+import { getBridge } from './index';
+import type { BridgeError, Unsubscribe } from './protocol';
 
 interface DesktopCardBase {
   id: string;
@@ -71,7 +77,122 @@ export type StackPayload = Omit<DomainStackPayload, 'cards' | 'history'> & {
   offline?: boolean;
 };
 
-/** `confirmed`: the second click of a dangerous approval's in-card 确认批准. */
-export interface DecideOptions {
-  confirmed?: boolean;
+type Card = StackPayload['cards'][number];
+type Json = Record<string, unknown>;
+
+/** The reasons a `/tasks` result carries (agentd sessions/tasks.py and own.py) with words of their own; any other reads as `unknown`. */
+const CODING_REASONS = new Set(['timeout', 'restart', 'cancelled', 'no_verify_cmd', 'not_started', 'invalid_verify_cmd']);
+const RESUME_LIFE_MS = 60_000;
+
+/** What this page knows of agentd's cards beyond agentd's view: the receipts of its own decisions, the resume notices it
+ *  raised, and the ids agentd listed last (their steps go to agentd, any other card's to the shell). */
+const settled = new Map<string, { receipt: string; outcome: ApprovalOutcome | null }>();
+const local = new Map<string, Card>();
+let agentdIds = new Set<string>();
+const watchers = new Set<() => void>();
+const changed = () => { for (const w of watchers) w(); };
+
+/** One of agentd's cards in the page's words: a question's and a review's origin line, a coding result's reason and a
+ *  listed reminder's history title. */
+function worded(card: Json): Json {
+  const item = card.item as Json | undefined;
+  if (card.kind === 'question' && item) {
+    return { ...card, item: { ...item, source: i18next.t(item.interaction_kind === 'approval' ? 'appCommon:cards.approvalSource' : 'appCommon:cards.operator') } };
+  }
+  if (card.kind === 'review' && card.source === 'delivery' && item) {
+    return { ...card, item: { ...item, source: i18next.t('appCommon:cards.taskSource', { title: (card.delivery as Json).title as string }) } };
+  }
+  if (card.kind === 'review' && card.source === 'coding' && typeof card.reason === 'string') {
+    const summary = tKey(`appCommon:cards.coding.${CODING_REASONS.has(card.reason) ? card.reason : 'unknown'}`);
+    return { ...card, summary, delivery: { ...(card.delivery as Json), summary } };
+  }
+  return card;
+}
+
+/** A card with the receipt of this page's own decision on it, where it has one. */
+function withReceipt(card: Json): Json {
+  const s = settled.get(card.id as string);
+  if (!s) return card;
+  return { ...card, receipt: s.receipt, ...(s.outcome && { outcome: s.outcome }) };
+}
+
+function wordedHistory(h: StackResponse['history'][number]): StackHistoryEntry {
+  const title = h.card.id.startsWith('rem-') ? `${i18next.t('appCommon:stack.reminder')} · ${h.title}` : h.title;
+  return { ...h, title, card: worded(h.card) as unknown as Card } as StackHistoryEntry;
+}
+
+/** Whether card `id` is agentd's (its steps go to agentd), else the shell's or this page's own. */
+export const isAgentdCard = (id: string): boolean => agentdIds.has(id);
+
+/** This page decided agentd's card `id`: it shows `receipt` (and `outcome` on an approval) until agentd drops it. */
+export function settleCard(id: string, receipt: string, outcome: ApprovalOutcome['kind'] | null = null): void {
+  settled.set(id, { receipt, outcome: outcome && { kind: outcome, at: Date.now(), text: receipt } });
+  changed();
+}
+
+/** agentd saved a role approval's answer with `resume_required`: a notice for a minute that the main window continues it. */
+export function addResumeNotice(requestId: string, jobId: string | null): void {
+  const id = `resume-${requestId}`;
+  local.set(id, { id, kind: 'notice', variant: 'resume', at: Date.now(), title: i18next.t('appCommon:stack.resumeNotice'), task_id: jobId != null ? `job:${jobId}` : null });
+  changed();
+  setTimeout(() => {
+    if (local.delete(id)) changed();
+  }, RESUME_LIFE_MS);
+}
+
+/** 收起 or put away: agentd's card at agentd, this page's own notice here, any other at the shell. */
+export function collapseCard(id: string): Promise<void> {
+  if (local.delete(id)) {
+    changed();
+    return Promise.resolve();
+  }
+  if (isAgentdCard(id)) return post<unknown>(`/stack/cards/${seg(id)}/collapse`, {}).then(() => undefined);
+  return getBridge().stack.collapse(id);
+}
+
+/**
+ * The desktop stack: agentd's cards first, worded and with this page's receipts, then its resume notices, then the shell's
+ * own; the two histories merged newest first. While the shell has lost agentd (`offline`, or its `offline` error, which
+ * also goes to `onError`) only the shell's own cards show.
+ */
+export function watchStack(cb: (p: StackPayload) => void, onError?: (e: BridgeError) => void): Unsubscribe {
+  let native: StackPayload | null = null;
+  let view: StackResponse | null = null;
+  let alive = true;
+  const emit = () => {
+    if (!alive || native === null) return;
+    const shown = native.offline ? null : view;
+    agentdIds = new Set(shown?.cards.map((c) => c.id) ?? []);
+    for (const id of settled.keys()) if (!agentdIds.has(id)) settled.delete(id);
+    const theirs = (shown?.cards ?? []).map((c) => withReceipt(worded(c)) as unknown as Card);
+    const history = [...(shown?.history ?? []).map(wordedHistory), ...native.history].sort((a, b) => b.at - a.at);
+    cb({ ...native, cards: [...theirs, ...(native.offline ? [] : local.values()), ...native.cards], history });
+  };
+  const take = (body: unknown) => {
+    view = body as StackResponse;
+    emit();
+  };
+  const read = () => void get<StackResponse>('/stack').then(take, (e: unknown) => {
+    // Unreachable or refused: the shell's `offline` says so; the cards it gave last stay.
+    if (!(e instanceof AgentdCallError)) console.error('stack read failed', e);
+  });
+  read();
+  const stopFeed = getBridge().feed.subscribe((e) => {
+    if (e.event === 'stack') take(JSON.parse(e.data));
+  }, read);
+  const stopNative = getBridge().stack.onCards((p) => {
+    native = p;
+    emit();
+  }, (e) => {
+    native = { now: Date.now(), cards: [], history: [], offline: true };
+    emit();
+    onError?.(e);
+  });
+  watchers.add(emit);
+  return () => {
+    alive = false;
+    watchers.delete(emit);
+    stopFeed();
+    stopNative();
+  };
 }

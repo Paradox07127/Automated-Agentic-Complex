@@ -1,7 +1,7 @@
 import { act as flush, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge, StackPayload } from '../../src/bridge/protocol';
+import type { AgentdResponse, AgenticComplexBridge, StackPayload } from '../../src/bridge/protocol';
 import i18next from '../../src/i18n';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { stubMatchMedia } from './mediaStub';
@@ -21,17 +21,25 @@ afterEach(() => {
 
 type Card = StackPayload['cards'][number];
 
-function mountBubble(plugins = '') {
+/** The bubble with an empty agentd stack, whose cards come on `stack.onCards`; `decision` answers each POST to agentd. */
+function mountBubble(decision: AgentdResponse<unknown> = { status: 200, body: { ok: true } }) {
   const bridge: AgenticComplexBridge = createFakeBridge({ surface: 'stack', still: true });
   window.agenticComplex = bridge;
-  window.location.hash = plugins ? `#/bubble?plugins=${plugins}` : '#/bubble';
+  window.location.hash = '#/bubble';
   let cards: ((p: StackPayload) => void) | null = null;
   vi.spyOn(bridge.stack, 'onCards').mockImplementation((cb) => {
     cards = cb;
     return () => {};
   });
+  const request = bridge.agentd.request.bind(bridge.agentd);
+  const posts = vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, body) => {
+    if (method === 'GET' && path === '/stack') return Promise.resolve({ status: 200, body: { cards: [], history: [], pending_count: 0, notes: [], now: Date.now() } });
+    if (method === 'POST' && path.startsWith('/approvals/')) return Promise.resolve(decision);
+    return request(method, path, body);
+  });
+  const decisions = () => posts.mock.calls.filter(([method, path]) => method === 'POST' && path.startsWith('/approvals/')).map(([, path, body]) => [path, body]);
   render(<BubbleRoot />);
-  return { bridge, cards: (list: Card[]) => flush(async () => cards?.({ now: Date.now(), cards: list, history: [] })) };
+  return { bridge, decisions, cards: (list: Card[]) => flush(async () => cards?.({ now: Date.now(), cards: list, history: [] })) };
 }
 
 /** A `Bash` approval fetched just now with 48 s left of its 55 s. */
@@ -63,23 +71,20 @@ describe('the bubble approval card', () => {
 describe('the bubble approval card: a dangerous 批准', () => {
   const allowButton = () => within(screen.getByRole('alertdialog', { name: /^待批准：/ })).getByRole('button', { name: /批准$/ });
 
-  it('takes two clicks: the first turns it into 确认批准, only the second decides with { confirmed: true }', async () => {
+  it('takes two clicks: the first turns it into 确认批准, only the second decides at agentd', async () => {
     const danger = approvalCard(true);
     const b = mountBubble();
-    const decide = vi.spyOn(b.bridge.stack, 'decide').mockResolvedValue(undefined);
     await b.cards([danger]);
     fireEvent.click(allowButton());
-    expect(decide).not.toHaveBeenCalled();
+    expect(b.decisions()).toEqual([]);
     expect(allowButton().textContent).toContain('确认批准');
-    fireEvent.click(allowButton());
-    expect(decide).toHaveBeenCalledTimes(1);
-    expect(decide.mock.calls[0]![2]).toEqual({ confirmed: true });
+    await flush(async () => fireEvent.click(allowButton()));
+    expect(b.decisions()).toEqual([['/approvals/a1/decision', { decision: 'allow', generation: 1 }]]);
   });
 
   it('a declined native confirm shows on the card, which keeps its buttons', async () => {
     const plain = approvalCard();
-    const b = mountBubble();
-    vi.spyOn(b.bridge.stack, 'decide').mockRejectedValue(Object.assign(new Error('declined: native confirmation'), { code: 'declined' }));
+    const b = mountBubble({ status: 0, body: null, error: { code: 'declined', detail: 'POST /approvals/a1/decision' } });
     await b.cards([plain]);
     await flush(async () => fireEvent.click(allowButton()));
     const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
@@ -88,12 +93,10 @@ describe('the bubble approval card: a dangerous 批准', () => {
     expect(allowButton()).toBeTruthy();
   });
 
-  it('a plain one decides on one click without confirmed', async () => {
+  it('a plain one decides on one click', async () => {
     const b = mountBubble();
-    const decide = vi.spyOn(b.bridge.stack, 'decide').mockResolvedValue(undefined);
     await b.cards([approvalCard()]);
-    fireEvent.click(allowButton());
-    expect(decide).toHaveBeenCalledTimes(1);
-    expect(decide.mock.calls).toEqual([[expect.any(String), expect.anything(), undefined]]);
+    await flush(async () => fireEvent.click(allowButton()));
+    expect(b.decisions()).toEqual([['/approvals/a1/decision', { decision: 'allow', generation: 1 }]]);
   });
 });

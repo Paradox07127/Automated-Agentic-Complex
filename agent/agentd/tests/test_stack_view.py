@@ -1,0 +1,253 @@
+"""The desktop stack's cards (daemon.stack_view, api.stack): approvals, questions, deliveries and reminders read from
+agentd's records, announcements placed by kind and setting, how each shows, what the shell reports of its system
+notifications, and the routes' bodies against their schemas."""
+import io
+import json
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from api.handler import Handler  # noqa: E402
+from daemon.agentd_server import AgentdServer  # noqa: E402
+from daemon.stack_view import StackView, Unavailable  # noqa: E402
+from infra.schema import problems  # noqa: E402
+import support  # noqa: E402
+
+SCHEMAS = Path(__file__).resolve().parents[3] / "protocol" / "C6-agentd-api" / "schemas"
+MODES = {"done": "card", "waiting": "sound", "error": "sound", "brief": "card", "reminder": "card"}
+
+
+def approval(ident="a1", generation=1, seconds_left=40.0, **extra):
+    return {"request_id": ident, "generation": generation, "source": "claude", "display_session": "fix-login",
+            "session_id": "s1", "tool_name": "Bash", "tool_summary": "npm test", "kind": "tool", "status": "pending",
+            "summary_truncated": False, "dangerous": False, "options": ["allow", "deny"], "session_scope": None,
+            "window_s": 55.0, "seconds_left": seconds_left, "dispatch": None, **extra}
+
+
+def announce(seq, **extra):
+    return {"seq": seq, "level": "P2", "kind": "session_done", "headline": f"第 {seq} 条", "speak": False,
+            "state": "progress", **extra}
+
+
+def produced(ident="delivery-1", revision=1):
+    return {"canonical_task_id": "job:j1", "title": "周报", "state": "running",
+            "delivery": {"delivery_id": ident, "revision": revision, "generation": 1, "state": "produced",
+                         "produced_at": 990.0, "summary": "写好了"}}
+
+
+class Sources:
+    def __init__(self):
+        self.rows = {"approvals": [], "coding": [], "questions": [], "tasks": [], "commitments": []}
+        self.seen_calls, self.presented = [], []
+
+    def __getattr__(self, name):
+        def read():
+            value = self.rows[name]
+            if isinstance(value, Exception):
+                raise value
+            return value
+        return read
+
+    def present(self, row, delivery):
+        self.presented.append(delivery["delivery_id"])
+        return {**delivery, "revision": delivery["revision"] + 1, "state": "presented", "presented_at": 1000.0}
+
+    def seen(self, commitment_id, revision):
+        self.seen_calls.append((commitment_id, revision))
+
+
+class StackViewTest(unittest.TestCase):
+    def setUp(self):
+        self.now = 1000.0
+        self.events = []
+        self.sources = Sources()
+        self.settings = {"modes": dict(MODES), "system": False, "hidden": False}
+        self.view = StackView(lambda event, data: self.events.append((event, data)), self.sources, lambda: self.settings,
+                              clock=lambda: self.now)
+
+    def cards(self):
+        return {c["id"]: c for c in self.view.view()["cards"]}
+
+    def test_an_approval_sounds_by_its_setting_and_lingers_as_elsewhere_once_agentd_drops_it(self):
+        self.sources.rows["approvals"] = [approval()]
+        self.view.refresh()
+        card = self.cards()["a1"]
+        self.assertEqual((card["kind"], card["session"], card["item"]["title"], card["item"]["source"]),
+                         ("approval", "terminal", "Bash: npm test", "Claude Code · fix-login"))
+        self.assertEqual(card["at"], 1000_000 - 15_000)
+        self.assertEqual(card["presentation"], {"mode": "sound", "system_note": False})
+        self.assertEqual(self.view.view()["pending_count"], 1)
+        self.assertEqual(self.events[-1][0], "stack")
+        self.sources.rows["approvals"] = []
+        self.now = 1001.0
+        self.view.refresh()
+        self.assertEqual(self.cards()["a1"]["outcome"], {"kind": "elsewhere", "at": 1001_000, "text": "已在别处处理"})
+        self.assertEqual(self.view.view()["pending_count"], 0)
+        self.now = 1009.0
+        self.view.sweep()
+        self.assertEqual(self.cards(), {})
+        self.assertEqual(self.view.view()["history"][0]["title"], "Bash: npm test")
+
+    def test_an_approval_past_its_deadline_reads_expired_and_a_failed_read_keeps_the_cards(self):
+        self.sources.rows["approvals"] = [approval(seconds_left=2.0)]
+        self.view.refresh()
+        self.sources.rows["approvals"] = Unavailable("down")
+        self.view.refresh()
+        self.assertNotIn("outcome", self.cards()["a1"])
+        self.sources.rows["approvals"] = []
+        self.now = 1003.0
+        self.view.refresh()
+        self.assertEqual(self.cards()["a1"]["outcome"], {"kind": "expired", "at": 1003_000})
+
+    def test_announcements_follow_their_kind_setting_and_a_terminal_takes_back_its_slot(self):
+        self.settings["modes"]["brief"] = "silent"
+        self.view.announce(announce(1, session_id="s1", kind="brief"))
+        self.assertEqual(self.cards(), {})
+        self.settings["modes"]["brief"] = "card"
+        self.view.announce(announce(2, session_id="s1"))
+        self.view.announce(announce(2, session_id="s1", headline="again"))
+        self.assertEqual(self.cards()["announce-2"]["variant"], "brief")
+        self.view.announce(announce(3, session_id="s1", state="terminal", origin="t9", detail="3 项通过"))
+        cards = self.cards()
+        self.assertEqual(list(cards), ["announce-3"])
+        self.assertEqual({k: cards["announce-3"][k] for k in ("variant", "task_id", "body", "presentation")},
+                         {"variant": "done", "task_id": "task:t9", "body": "3 项通过",
+                          "presentation": {"mode": "card", "system_note": False}})
+        self.view.announce(announce(4, level="P1", detail="超时"))
+        self.assertEqual({k: self.cards()["announce-4"][k] for k in ("kind", "reason", "presentation")},
+                         {"kind": "error", "reason": "超时", "presentation": {"mode": "sound", "system_note": False}})
+        self.now = 1021.0
+        self.view.sweep()
+        self.assertEqual(list(self.cards()), ["announce-4"])
+
+    def test_while_hidden_only_what_may_go_to_a_system_notification_gets_a_card_and_a_quiet_reminder_never_sounds(self):
+        self.settings.update(hidden=True, system=True)
+        self.settings["modes"]["reminder"] = "sound"
+        self.view.announce(announce(1, kind="brief"))
+        self.view.announce(announce(2, kind="reminder_due", origin="c1", silent=True, commitment_revisions={"c1": 2}))
+        self.assertEqual(list(self.cards()), ["announce-2"])
+        self.assertEqual(self.cards()["announce-2"]["presentation"],
+                         {"mode": "card", "system_note": True,
+                          "note": {"kind": "reminder", "text": "第 2 条", "session_id": None, "trace_id": None, "commitment_id": "c1"}})
+        self.assertTrue(self.view.presented("announce-2", True))
+        self.assertEqual(self.cards(), {})
+        self.assertEqual(self.sources.seen_calls, [("c1", 2)])
+        self.assertEqual(self.view.view()["notes"], ["announce-2"])
+
+    def test_a_notification_the_system_did_not_show_keeps_its_card_and_a_shown_delivery_does_not_come_back(self):
+        self.settings["system"] = True
+        self.sources.rows["tasks"] = [produced()]
+        self.view.refresh()
+        self.assertTrue(self.cards()["d-delivery-1"]["presentation"]["system_note"])
+        self.assertTrue(self.view.presented("d-delivery-1", False))
+        self.assertEqual(self.cards()["d-delivery-1"]["presentation"], {"mode": "card", "system_note": False})
+        self.sources.rows["tasks"] = [produced("delivery-2")]
+        self.view.refresh()
+        self.view.presented("d-delivery-2", True)
+        self.view.refresh()
+        self.assertNotIn("d-delivery-2", self.cards())
+        self.assertFalse(self.view.presented("d-delivery-2", True))
+        # A silent reminder the shell sends away leaves with nothing posted and is not seen.
+        self.settings["modes"]["reminder"] = "silent"
+        self.sources.rows["commitments"] = [{"id": "c1", "revision": 2, "text": "交周报", "due_at": 990.0, "state": "triggered",
+                                             "handled_at": None}]
+        self.view.refresh()
+        self.assertEqual(self.cards()["rem-c1"]["presentation"]["mode"], "silent")
+        self.assertTrue(self.view.presented("rem-c1", True))
+        self.view.refresh()
+        self.assertNotIn("rem-c1", self.cards())
+        self.assertEqual((self.sources.seen_calls, self.view.view()["notes"]), ([], ["d-delivery-2"]))
+
+    def test_a_read_page_marks_its_deliveries_presented_once(self):
+        self.sources.rows["tasks"] = [produced()]
+        self.view.refresh()
+        self.assertEqual(self.sources.presented, [])
+        self.view.view(watched=True)
+        self.view.refresh()
+        self.assertEqual(self.sources.presented, ["delivery-1"])
+        self.assertEqual(self.cards()["d-delivery-1"]["delivery"]["state"], "presented")
+
+    def test_a_due_announcement_replaces_the_listed_reminder_it_covers_and_leaves_once_handled(self):
+        commitment = {"id": "c1", "revision": 2, "text": "交周报", "due_at": 990.0, "state": "triggered", "handled_at": None}
+        self.sources.rows["commitments"] = [commitment]
+        self.view.refresh()
+        self.assertEqual(self.cards()["rem-c1"]["commitment_revisions"], {"c1": 2})
+        self.view.announce(announce(5, kind="reminder_due", origin="c1", commitment_revisions={"c1": 2}))
+        self.assertEqual(list(self.cards()), ["announce-5"])
+        self.view.refresh()
+        self.assertEqual(list(self.cards()), ["announce-5"])
+        self.sources.rows["commitments"] = [{**commitment, "state": "fulfilled", "handled_at": 1000.0}]
+        self.view.refresh()
+        self.assertEqual(self.cards(), {})
+
+    def test_collapse_folds_a_waiting_card_and_sends_a_notice_to_history(self):
+        self.sources.rows["approvals"] = [approval()]
+        self.view.refresh()
+        self.view.announce(announce(1))
+        self.assertTrue(self.view.collapse("a1"))
+        self.assertTrue(self.view.collapse("announce-1"))
+        self.assertFalse(self.view.collapse("gone"))
+        self.assertEqual(self.cards()["a1"]["collapsed"], True)
+        self.assertEqual([h["card"]["id"] for h in self.view.view()["history"]], ["announce-1"])
+        self.sources.rows["approvals"] = [approval()]
+        self.view.refresh()
+        self.assertEqual(self.cards()["a1"]["collapsed"], True)
+
+    def test_a_question_past_its_deadline_lapses_on_a_sweep(self):
+        self.sources.rows["questions"] = [{"request_id": "q" * 32, "kind": "approval", "state": "pending", "revision": 3,
+                                          "created_at": 990.0, "expires_at": 1005.0,
+                                          "data": {"questions": [{"id": "x", "question": "允许写入？",
+                                                                  "options": [{"label": "允许"}, {"label": "拒绝"}]}],
+                                                   "dangerous": True}}]
+        self.view.refresh()
+        card = self.cards()["q" * 32]
+        self.assertEqual((card["item"]["seconds_left"], card["item"]["dangerous"], card["item"]["options"]), (5.0, True, ["允许", "拒绝"]))
+        self.now = 1006.0
+        self.view.sweep()
+        self.assertEqual((self.cards()["q" * 32]["receipt"], self.cards()["q" * 32]["outcome"]["kind"]), ("已过期", "expired"))
+
+
+class RoutesTest(unittest.TestCase):
+    def setUp(self):
+        support.enable_plugins(self)
+        with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
+            self.server = AgentdServer(("127.0.0.1", 48811), "hook-token", support.UI, events_token="events-token")
+        self.server.server_port = 48811
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server._stopped.set)
+
+    def request(self, method, path, body=None, schema=None, status=200, token=support.UI):
+        payload = b"" if body is None else json.dumps(body).encode()
+        raw = (f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:48811\r\nAuthorization: Bearer {token}\r\n"
+               f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n").encode() + payload
+        handler = Handler.__new__(Handler)
+        handler.server = self.server
+        handler.rfile, handler.wfile = io.BytesIO(raw), io.BytesIO()
+        handler.handle_one_request()
+        headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
+        reply = json.loads(response)
+        self.assertEqual(int(headers.split()[1]), status, reply)
+        if schema is not None:
+            self.assertEqual(list(problems(json.loads((SCHEMAS / schema).read_text(encoding="utf-8")), reply)), [])
+        return reply
+
+    def test_the_stack_from_the_broker_and_the_feed_fits_its_schema_and_folds_by_id(self):
+        self.server.broker.open("claude", "s1", tool_name="Bash", tool_summary="npm test", display="fix-login")
+        self.server.stack_view.refresh()
+        self.server.stack_view.announce(announce(7, state="terminal", session_id="s1"))
+        view = self.request("GET", "/stack", schema="stack.json")
+        self.assertEqual([c["kind"] for c in view["cards"]], ["approval", "notice"])
+        self.assertEqual(view["pending_count"], 1)
+        ident = view["cards"][0]["id"]
+        self.assertEqual(self.request("POST", f"/stack/cards/{ident}/collapse", {}, "ok.json"), {"ok": True})
+        self.assertTrue(self.request("GET", "/stack")["cards"][0]["collapsed"])
+        self.assertEqual(self.request("POST", "/stack/cards/gone/collapse", {}, status=404), {"error": "unknown_card"})
+        self.assertEqual(self.request("POST", "/stack/cards/announce-7/presented", {"posted": True}, "ok.json"), {"ok": True})
+        self.assertEqual([c["kind"] for c in self.request("GET", "/stack")["cards"]], ["approval"])
+
+
+if __name__ == "__main__":
+    unittest.main()

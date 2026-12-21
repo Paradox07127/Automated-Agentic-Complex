@@ -7,6 +7,7 @@ import threading
 import time
 
 from api.handler import Handler
+from api.stack import ServerSources, notify as stack_notify
 from sessions.approvals import ApprovalBroker
 from brain import characters
 from character.character_state import INTENSITY, TIRED
@@ -22,6 +23,7 @@ from daemon.lifecycle import LifecycleMixin
 from daemon.memory_sync import MemorySyncMixin
 from daemon.rituals_glue import RitualsGlueMixin
 from daemon.speech_control import SpeechControlMixin
+from daemon.stack_view import StackView
 from daemon.switches import SwitchesMixin
 from daemon.tracing import TracingMixin
 from daemon.turns import TurnsMixin
@@ -208,6 +210,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.broker = broker or ApprovalBroker()
         self.feed = Feed()
         self.inbox = Inbox(self.feed.publish)  # main gives it its file and follows the feed's announcements with it
+        self.stack_view = StackView(self.feed.publish, ServerSources(self), lambda: stack_notify(self))  # main follows the feed with it
         self.guide = Guide(self.feed.publish)  # main gives it its desktop client
         self.presence_feed = PresenceFeed(self)  # main runs its loop
         self._announce_slots = {}  # slot key -> (slotted at, feed seq, headline, kind, level), oldest first (see announce)

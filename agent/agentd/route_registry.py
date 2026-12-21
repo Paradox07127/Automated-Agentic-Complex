@@ -40,6 +40,8 @@ MEMORY_RUN_PATH = re.compile(r"^/memory/runs/([A-Za-z0-9_-]{1,128})$")
 OWN_SESSION_PATH = re.compile(r"^/sessions/(own:[a-f0-9]{12})$")
 BRIEF_PATH = re.compile(r"^/observation/briefs/(brief-[a-f0-9]{32})$")
 CHARACTER_TASK_PATH = re.compile(r"^/tasks/([^/]{1,128})/(continue|cancel)$")
+CHARACTER_TASK_CONTINUE_PATH = re.compile(r"^/tasks/([^/]{1,128})/continue$")
+CHARACTER_TASK_CANCEL_PATH = re.compile(r"^/tasks/([^/]{1,128})/cancel$")
 SCOPE_REVOKE_PATH = re.compile(r"^/agent/scopes/([^/]{1,128})/revoke$")
 GOAL_PATH = re.compile(r"^/agent/goals/([a-f0-9]{32})$")
 INTERACTION_PATH = re.compile(r"^/agent/interactions/([a-f0-9]{32})/(answer|dismiss|continue)$")
@@ -57,6 +59,8 @@ DELIVERY_RECEIPT_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/(p
 DELIVERY_OPENED_PATH = re.compile(r"^/agent/deliveries/delivery-[a-f0-9]{32}/opened$")
 OBSERVATION_SOURCE_PATH = re.compile(r"^/observation/sources/(?:(?:obs-|work-)[a-f0-9]{32}(?:/(?:changes|image))?|tl-[0-9]{1,18})$")
 TASK_UNDERSTANDING_PATH = re.compile(r"^/task-understanding/(?:seg-|hyp-)?[A-Za-z0-9_-]{1,128}/correct$")
+STACK_COLLAPSE_PATH = re.compile(r"^/stack/cards/([^/]{1,256})/collapse$")
+STACK_PRESENTED_PATH = re.compile(r"^/stack/cards/([^/]{1,256})/presented$")
 PLUGIN_INSTALL_PATH = re.compile(r"^/plugins/install/([0-9a-f]{32})$")
 PLUGIN_PATH = re.compile(r"^/plugins/([^/]{1,96})$")
 PLUGIN_ACTION_PATH = re.compile(r"^/plugins/([^/]{1,96})/actions/([^/]{1,64})$")
@@ -89,6 +93,7 @@ CODEX = "api.codex"
 PLAY = "api.play"
 LIVE = "live.routes"
 INBOX = "api.inbox"
+STACK = "api.stack"
 
 
 PLUGIN_PREFIXES = {}
@@ -259,6 +264,14 @@ REGISTRY = (
     Route("POST", "/desktop/inbox/read", UI, "write", ("main", "stack"),
           owner=INBOX, summary="Mark one recent announcement, or all, read",
           request="desktop-inbox-read-request.json", response="desktop-inbox-read.json"),
+    Route("GET", "/stack", UI, "read", ("main", "stack"),
+          owner=STACK, summary="The desktop stack's cards from agentd's records, with how each shows", response="stack.json"),
+    Route("POST", STACK_COLLAPSE_PATH, UI, "write", ("stack",), templates=("/stack/cards/:card_id/collapse",),
+          owner=STACK, summary="Fold a waiting card into the queue bar, or send any other to history",
+          request="empty-request.json", response="ok.json"),
+    Route("POST", STACK_PRESENTED_PATH, UI, "host_only", (), templates=("/stack/cards/:card_id/presented",),
+          owner=STACK, summary="Whether the system showed the notification a card went to",
+          request="stack-card-presented-request.json", response="ok.json"),
     Route("GET", "/model/settings", UI, "read", ("main", "onboarding"),
           owner=SERVER, action="_model_settings", summary="pi credentials and default connection without keys", response="model-settings.json"),
     Route("GET", "/motion/settings", UI, "read", ("main",),
@@ -806,9 +819,13 @@ REGISTRY = (
     Route("POST", "/agent/artifacts/revert", UI, "write", ("main",),
           owner=AGENT_HTTP, summary="Write an artifact's previous version back as its next version",
           request="agent-artifact-revert-request.json", response="agent-artifact.json"),
-    Route("POST", CHARACTER_TASK_PATH, UI, "write", ("main",),
-          templates=("/tasks/:task_id/continue", "/tasks/:task_id/cancel"),
-          owner=AGENT_HTTP, summary="Continue or cancel a character task",
+    Route("POST", CHARACTER_TASK_CONTINUE_PATH, UI, "write", ("main", "stack"),
+          templates=("/tasks/:task_id/continue",),
+          owner=AGENT_HTTP, summary="Continue a character task",
+          request="character-task-request.json", response="character-task.json"),
+    Route("POST", CHARACTER_TASK_CANCEL_PATH, UI, "write", ("main",),
+          templates=("/tasks/:task_id/cancel",),
+          owner=AGENT_HTTP, summary="Cancel a character task",
           request="character-task-request.json", response="character-task.json"),
     Route("POST", RUN_CANCEL_PATH, UI, "write", ("main", "stack"),
           templates=("/agent/runs/:run_id/cancel",),

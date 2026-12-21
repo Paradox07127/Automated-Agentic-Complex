@@ -1,6 +1,5 @@
 // StackSource's `notifier` over Electron's `Notification`, and what a click on one opens.
-import { clickRoute, type NoteContent, noteContent } from '../../common/notify.ts';
-import type { SystemNote } from '../../common/stack-source.ts';
+import { clickRoute, type NoteContent, noteContent, type SystemNote } from '../../common/notify.ts';
 import { openAnnouncement } from '../menus/shell.ts';
 
 /** The part of an Electron `Notification` this uses. */

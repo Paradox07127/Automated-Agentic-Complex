@@ -122,7 +122,7 @@ describe('the notice strip draws native voice and loading cards', () => {
     within(card).getByText('约 240 MB，来自 Hugging Face。下载后才能按住说话。');
     expect(within(card).queryByRole('meter')).toBeNull();
     await flush(async () => fireEvent.click(within(card).getByRole('button', { name: '下载' })));
-    expect(decide).toHaveBeenCalledWith('voice-hint', { kind: 'download' }, undefined);
+    expect(decide).toHaveBeenCalledWith('voice-hint', { kind: 'download' });
     expect(request).not.toHaveBeenCalled();
     fireEvent.click(within(card).getByRole('button', { name: '稍后再说' }));
     expect(collapse).toHaveBeenCalledWith('voice-hint');

@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Inbox } from '../src/common/menus.ts';
-import { type SystemNote, StackSource } from '../src/common/stack-source.ts';
-import type { NoteContent } from '../src/common/notify.ts';
+import type { NoteContent, SystemNote } from '../src/common/notify.ts';
+import { StackSource } from '../src/common/stack-source.ts';
 import { SystemNotifier } from '../src/main/notify/system.ts';
 
 /** Records what is done to it; `emit` stands in for the system. */
@@ -99,62 +99,65 @@ test('withdraw: closes the held notifications it names, once; a clicked one is n
   assert.deepEqual(h.notes.map((n) => n.closed), [1, 0, 0]);
 });
 
-test('with StackSource: a hidden avatar\'s reminder goes to a notification, is seen once shown, and its click opens the reminders', async () => {
+/** agentd's stack with `cards`, each sent to a notification while she is hidden. */
+const stack = (cards: { id: string; kind: SystemNote['kind']; text: string; session?: string; trace?: string; commitment?: string }[], notes: string[] = []) =>
+  JSON.stringify({ cards: cards.map((c) => ({ id: c.id, kind: 'notice', at: 1, title: c.text, presentation: { mode: 'card', system_note: true,
+    note: { kind: c.kind, text: c.text, session_id: c.session ?? null, trace_id: c.trace ?? null, commitment_id: c.commitment ?? null } } })),
+  history: [], pending_count: 0, notes, now: 0 });
+
+function feed() {
+  let push: (data: string) => void = () => {};
+  return { source: { subscribe: (on: (e: { event: string; id: null; data: string }) => void) => { push = (data) => on({ event: 'stack', id: null, data }); return () => {}; } },
+    push: (data: string) => push(data) };
+}
+
+test('with StackSource: a hidden avatar\'s cards agentd sends to notifications are posted, reported, and their clicks open their routes', async () => {
   const h = new Harness();
   const calls: string[] = [];
+  const f = feed();
   const source = new StackSource({
-    request: async (method, path) => {
-      calls.push(`${method} ${path}`);
-      return { status: 200, body: '{}' };
+    request: async (method, path, body) => {
+      calls.push(`${method} ${path} ${JSON.stringify(body ?? null)}`);
+      return { status: 404, body: '{}' };
     },
-    notify: () => ({ modes: { reminder: 'sound', error: 'card' }, systemNotifications: true }),
     avatarHidden: () => true, frontFullscreen: () => false, playSound: () => {}, notifier: h.notifier,
   });
   h.path = (id) => source.notificationPath(id);
-  assert.equal(source.announce(JSON.stringify({ seq: 7, speak: false, level: 'P2', kind: 'reminder_due', headline: '喝水', origin: 'c1', commitment_revisions: { c1: 2 }, silent: true })), true);
-  assert.equal(source.announce(JSON.stringify({ seq: 8, speak: false, level: 'P1', kind: 'task', headline: '构建失败', session_id: 's-1', trace_id: 't-9' })), true);
+  source.start(f.source);
+  f.push(stack([{ id: 'rem-c1', kind: 'reminder', text: '喝水', commitment: 'c1' }, { id: 'announce-8', kind: 'error', text: '构建失败', session: 's-1', trace: 't-9' }]));
+  await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(h.notes.map((n) => n.content), [
-    { id: 'announce-7', title: '提醒', body: '喝水', groupId: 'notify_reminder', silent: true },
+    { id: 'rem-c1', title: '提醒', body: '喝水', groupId: 'notify_reminder', silent: true },
     { id: 'announce-8', title: '出错', body: '构建失败', groupId: 'notify_error', silent: true },
   ]);
-  assert.deepEqual(calls, ['POST /commitments/c1/seen']);
+  assert.deepEqual(calls.filter((c) => c.startsWith('POST')), ['POST /stack/cards/rem-c1/presented {"posted":true}',
+    'POST /stack/cards/announce-8/presented {"posted":true}']);
   h.notes[0]!.emit('click', {});
   h.notes[1]!.emit('click', {});
   assert.deepEqual(h.opened, ['/overview?focus=reminders', '/diag?tab=turns&turn=t-9']);
-  assert.equal(source.announce(JSON.stringify({ seq: 9, speak: false, level: 'P1', kind: 'task', headline: '又失败了' })), true);
+  f.push(stack([{ id: 'announce-9', kind: 'error', text: '又失败了' }], ['rem-c1', 'announce-8']));
   await new Promise((r) => setImmediate(r));
   // agentd gone: the notifications still up are taken back.
   source.stop();
   assert.deepEqual(h.notes.map((n) => n.closed), [0, 0, 1]);
 });
 
-test('with StackSource: a hidden avatar\'s reminder the system would not show is not seen, stays due, and takes its card for when she is back', async () => {
+test('with StackSource: a notification the system would not show is reported unposted, so agentd keeps its card', async () => {
   const h = new Harness();
   h.granted = false;
   const calls: string[] = [];
-  let hidden = true;
+  const f = feed();
   const source = new StackSource({
-    request: async (method, path) => {
-      calls.push(`${method} ${path}`);
-      if (path === '/commitments?state=armed&state=triggered&state=fulfilled&state=cancelled') {
-        return { status: 200, body: JSON.stringify({ commitments: [{ id: 'c1', text: '喝水', due_at: 1, state: 'triggered', revision: 2 }] }) };
-      }
-      return { status: 404, body: '{"error":"not_found"}' };
+    request: async (method, path, body) => {
+      calls.push(`${method} ${path} ${JSON.stringify(body ?? null)}`);
+      return { status: 404, body: '{}' };
     },
-    notify: () => ({ modes: { reminder: 'card' }, systemNotifications: true }),
-    avatarHidden: () => hidden, frontFullscreen: () => false, playSound: () => {}, notifier: h.notifier,
+    avatarHidden: () => true, frontFullscreen: () => false, playSound: () => {}, notifier: h.notifier,
   });
-  assert.equal(source.announce(JSON.stringify({ seq: 7, speak: true, level: 'P0', kind: 'reminder_due', headline: '提醒你：喝水', origin: 'c1', commitment_revisions: { c1: 2 } })), true);
-  // No poll runs while she is hidden; the refused post reads the list itself.
-  for (let i = 0; i < 200 && source.entryOf('rem-c1') === undefined; i++) await new Promise((r) => setTimeout(r, 10));
-  assert.ok(source.entryOf('rem-c1'), 'the listed reminder waits on the stack');
+  source.start(f.source);
+  f.push(stack([{ id: 'announce-7', kind: 'reminder', text: '提醒你：喝水', commitment: 'c1' }]));
+  for (let i = 0; i < 200 && !calls.some((c) => c.startsWith('POST')); i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(h.notes.length, 1, 'shown, but its show is no proof it reached the user');
-  assert.deepEqual(calls.filter((c) => c.endsWith('/seen')), []);
-  hidden = false;
-  const card = source.snapshot().cards.find((c) => c.id === 'rem-c1');
-  // The page that draws it reports it seen (useSeenReceipt) by this commitment id.
-  assert.equal(card?.commitment_id, 'c1');
-  assert.deepEqual(card?.commitment_revisions, { c1: 2 });
-  assert.deepEqual(calls.filter((c) => c.endsWith('/seen')), []);
+  assert.deepEqual(calls.filter((c) => c.startsWith('POST')), ['POST /stack/cards/announce-7/presented {"posted":false}']);
 });

@@ -1,0 +1,76 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createFakeBridge } from '../../src/bridge/fake';
+import type { AgenticComplexBridge, StackPayload, StreamEvent } from '../../src/bridge/protocol';
+import { collapseCard, settleCard, watchStack } from '../../src/bridge/stackCards';
+
+// The desktop stack a page shows: agentd's cards worded for the page and with its own receipts, then the shell's own; the
+// shell losing agentd drops agentd's; each card's steps go to whoever raised it.
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  delete window.agenticComplex;
+});
+
+const shown = { presentation: { mode: 'card', system_note: false } };
+const question = { id: 'q1', kind: 'question', at: 2, item: { id: 'q1', kind: 'question', interaction_kind: 'question', source: '', questions: [] }, ...shown };
+const coding = { id: 'c-t1', kind: 'review', source: 'coding', at: 3, reason: 'timeout', summary: '', item: { id: 'c-t1', task_id: 'task:t1', source: 'Codex │ x' }, delivery: { summary: '' }, ...shown };
+const approval = { id: 'a1', kind: 'approval', at: 1, item: { id: 'a1' }, ...shown };
+const view = (cards: unknown[]) => ({ cards, history: [{ id: 'h-rem-c1-5', at: 5, title: '交周报', card: { id: 'rem-c1', kind: 'notice', at: 4 } }], pending_count: 1, notes: [], now: 9 });
+const voice = { id: 'voice-hint', kind: 'notice', variant: 'voice', at: 6, title: '麦克风被拒', phase: 'mic_denied' } as const;
+
+function harness() {
+  const bridge: AgenticComplexBridge = createFakeBridge({ surface: 'stack', still: true });
+  window.agenticComplex = bridge;
+  let native: ((p: StackPayload) => void) | null = null;
+  let feed: ((e: StreamEvent) => void) | null = null;
+  vi.spyOn(bridge.stack, 'onCards').mockImplementation((cb) => {
+    native = cb;
+    return () => {};
+  });
+  vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb) => {
+    feed = cb;
+    return () => {};
+  });
+  const request = vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path) =>
+    method === 'GET' && path === '/stack' ? { status: 200, body: view([approval]) } : { status: 200, body: { ok: true } });
+  const collapse = vi.spyOn(bridge.stack, 'collapse').mockResolvedValue(undefined);
+  const pushes: StackPayload[] = [];
+  const stop = watchStack((p) => pushes.push(p));
+  return {
+    request, collapse, pushes, stop,
+    native: (p: Partial<StackPayload>) => native?.({ now: 7, cards: [], history: [], ...p }),
+    feed: (cards: unknown[]) => feed?.({ event: 'stack', id: null, data: JSON.stringify(view(cards)) }),
+    ids: () => pushes.at(-1)!.cards.map((c) => c.id),
+  };
+}
+
+describe('watchStack', () => {
+  it('shows agentd\'s cards, worded, before the shell\'s own, and none of agentd\'s once the shell lost it', async () => {
+    const h = harness();
+    h.native({ cards: [voice] });
+    await vi.waitFor(() => expect(h.ids()).toEqual(['a1', 'voice-hint']));
+    h.feed([question, coding]);
+    const last = h.pushes.at(-1)!;
+    expect(h.ids()).toEqual(['q1', 'c-t1', 'voice-hint']);
+    expect((last.cards[0] as { item: { source: string } }).item.source).toBe('角色');
+    expect((last.cards[1] as { summary: string }).summary).toBe('请求超时，请重试。');
+    expect(last.history[0]!.title).toBe('提醒 · 交周报');
+    h.native({ cards: [voice], offline: true });
+    expect(h.ids()).toEqual(['voice-hint']);
+    h.stop();
+  });
+
+  it('keeps the page\'s own receipt on a card it decided and sends each card\'s collapse to whoever raised it', async () => {
+    const h = harness();
+    h.native({ cards: [voice] });
+    await vi.waitFor(() => expect(h.ids()).toEqual(['a1', 'voice-hint']));
+    settleCard('a1', '已批准', 'approved');
+    h.feed([{ ...approval, outcome: { kind: 'elsewhere', at: 8, text: '已在别处处理' } }]);
+    expect(h.pushes.at(-1)!.cards[0]).toMatchObject({ receipt: '已批准', outcome: { kind: 'approved', text: '已批准' } });
+    await collapseCard('a1');
+    await collapseCard('voice-hint');
+    expect(h.request).toHaveBeenCalledWith('POST', '/stack/cards/a1/collapse', {}, undefined);
+    expect(h.collapse.mock.calls).toEqual([['voice-hint']]);
+    h.stop();
+  });
+});

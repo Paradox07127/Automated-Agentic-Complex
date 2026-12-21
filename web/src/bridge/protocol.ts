@@ -20,7 +20,7 @@ import type { GrantOps } from './grant';
 import type { ResizeOps } from './resize';
 import type { ServicesOps } from './services';
 import type { SettingsOps } from './settings';
-import type { DecideOptions, StackPayload } from './stackCards';
+import type { StackPayload } from './stackCards';
 import type { RuntimeSnapshot } from './runtimeSnapshot';
 
 export type { AppInfo };
@@ -151,16 +151,9 @@ interface LookReply {
   request_id: string;
 }
 
-/** What the user decided on a desktop stack card, with the concurrency fields the agentd request needs. */
-export type StackDecision =
-  | { kind: 'approval'; verdict: 'allow' | 'allow_session' | 'deny'; generation: number; mode?: string }
-  | { kind: 'answer'; expected_version: number; answers: Record<string, string[]> }
-  | { kind: 'cancel-question'; expected_version: number }
-  | { kind: 'accept'; task_id: string; delivery_id: string; expected_revision: number; generation: number }
-  /** agentd's reject takes no note: the native side sends `note` as a separate resume or continue. */
-  | { kind: 'reject'; task_id: string; delivery_id: string; expected_revision: number; generation: number; note?: string }
-  /** 下载 or 重试 on the voice hint's recognition model ask or failed download: the native side downloads it. */
-  | { kind: 'download' };
+/** What the user decided on one of the shell's own stack cards: 下载 or 重试 on the voice hint's recognition model ask or
+ *  failed download, which the native side downloads. agentd's cards are decided at agentd. */
+export type StackDecision = { kind: 'download' };
 
 /** One-time opaque handle; never a path string. */
 export interface PickedHandle {
@@ -296,10 +289,11 @@ export interface AgenticComplexBridge {
     onPointer(cb: (p: PointerState) => void): Unsubscribe;
   };
   stack: {
-    /** Pushes the whole card set on subscribe and after every change; `onError` when the source is unreachable. */
+    /** Pushes the shell's own cards on subscribe and after every change; `onError` when the source is unreachable.
+     *  `watchStack` (stackCards.ts) merges agentd's in. */
     onCards(cb: (p: StackPayload) => void, onError?: (e: BridgeError) => void): Unsubscribe;
-    decide(id: string, decision: StackDecision, opts?: DecideOptions): Promise<void>;
-    /** An error, notice or delivery card moves to history; any other card folds, and a reminder stays due. */
+    decide(id: string, decision: StackDecision): Promise<void>;
+    /** One of the shell's own cards: a notice or voice hint moves to history, the computer use card folds. */
     collapse(id: string): Promise<void>;
   };
   desktop: DesktopOps;

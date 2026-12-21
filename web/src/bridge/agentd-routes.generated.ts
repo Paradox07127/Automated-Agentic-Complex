@@ -69,6 +69,9 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/desktop/inbox/unread', templates: ['/desktop/inbox/unread'], class: 'write', surfaces: ['stack'], request: 'desktop-inbox-unread-request.json', response: 'desktop-inbox.json' },
   { method: 'POST', path: '/desktop/inbox/unread/open', templates: ['/desktop/inbox/unread/open'], class: 'host_only', surfaces: [], response: 'desktop-inbox-unread-open.json', noBody: ['/desktop/inbox/unread/open'] },
   { method: 'POST', path: '/desktop/inbox/read', templates: ['/desktop/inbox/read'], class: 'write', surfaces: ['main', 'stack'], request: 'desktop-inbox-read-request.json', response: 'desktop-inbox-read.json' },
+  { method: 'GET', path: '/stack', templates: ['/stack'], class: 'read', surfaces: ['main', 'stack'], response: 'stack.json' },
+  { method: 'POST', path: '^/stack/cards/([^/]{1,256})/collapse$', templates: ['/stack/cards/:card_id/collapse'], class: 'write', surfaces: ['stack'], request: 'empty-request.json', response: 'ok.json' },
+  { method: 'POST', path: '^/stack/cards/([^/]{1,256})/presented$', templates: ['/stack/cards/:card_id/presented'], class: 'host_only', surfaces: [], request: 'stack-card-presented-request.json', response: 'ok.json' },
   { method: 'GET', path: '/model/settings', templates: ['/model/settings'], class: 'read', surfaces: ['main', 'onboarding'], plugin: 'light_ai', response: 'model-settings.json' },
   { method: 'GET', path: '/motion/settings', templates: ['/motion/settings'], class: 'read', surfaces: ['main'], plugin: 'motion_generation', response: 'motion-settings.json' },
   { method: 'GET', path: '^/motions/(gm-[0-9a-f]{16})/(meta|keys)$', templates: ['/motions/:motion_id/meta', '/motions/:motion_id/keys'], class: 'host_only', surfaces: [], plugin: 'motion_generation' },
@@ -252,7 +255,8 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'POST', path: '/agent/scopes', templates: ['/agent/scopes'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent', request: 'agent-scope-request.json', response: 'agent-scope.json' },
   { method: 'POST', path: '^/agent/scopes/([^/]{1,128})/revoke$', templates: ['/agent/scopes/:scope_id/revoke'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent', request: 'agent-scope-revoke-request.json', response: 'agent-scope-revoked.json' },
   { method: 'POST', path: '/agent/artifacts/revert', templates: ['/agent/artifacts/revert'], class: 'write', surfaces: ['main'], plugin: 'personal_agent', request: 'agent-artifact-revert-request.json', response: 'agent-artifact.json' },
-  { method: 'POST', path: '^/tasks/([^/]{1,128})/(continue|cancel)$', templates: ['/tasks/:task_id/continue', '/tasks/:task_id/cancel'], class: 'write', surfaces: ['main'], plugin: 'personal_agent', request: 'character-task-request.json', response: 'character-task.json' },
+  { method: 'POST', path: '^/tasks/([^/]{1,128})/continue$', templates: ['/tasks/:task_id/continue'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent', request: 'character-task-request.json', response: 'character-task.json' },
+  { method: 'POST', path: '^/tasks/([^/]{1,128})/cancel$', templates: ['/tasks/:task_id/cancel'], class: 'write', surfaces: ['main'], plugin: 'personal_agent', request: 'character-task-request.json', response: 'character-task.json' },
   { method: 'POST', path: '^/agent/runs/([A-Za-z0-9_-]{1,128})/cancel$', templates: ['/agent/runs/:run_id/cancel'], class: 'write', surfaces: ['main', 'stack'], plugin: 'personal_agent', request: 'agent-run-cancel-request.json', response: 'agent-run-cancel.json' },
   { method: 'POST', path: '/character/acp/install', templates: ['/character/acp/install'], class: 'write', surfaces: ['main'], plugin: 'harness_bridge', request: 'character-acp-install-request.json', response: 'character-acp-install.json' },
   { method: 'POST', path: '/character/login/start', templates: ['/character/login/start'], class: 'write', surfaces: ['main', 'onboarding'], request: 'character-login-start-request.json', response: 'character-login.json' },
@@ -1646,6 +1650,49 @@ export interface DesktopInboxUnreadOpenResponse { item: null | { kind: 'line' | 
 
 /** protocol/C6-agentd-api/schemas/desktop-inbox-read.json */
 export interface DesktopInboxReadResponse { session_id: string | null }
+
+/** protocol/C6-agentd-api/schemas/stack.json */
+export interface StackResponse {
+  cards: Array<{
+    id: string;
+    kind: 'approval' | 'question' | 'review' | 'delivery' | 'error' | 'notice';
+    at: number;
+    collapsed?: true;
+    receipt?: string;
+    outcome?: { kind: 'approved' | 'denied' | 'expired' | 'failed' | 'elsewhere'; at: number; text?: string };
+    presentation: {
+      mode: 'sound' | 'card' | 'silent';
+      system_note: boolean;
+      note?: {
+        kind: 'done' | 'waiting' | 'error' | 'brief' | 'reminder';
+        text: string;
+        session_id: string | null;
+        trace_id: string | null;
+        commitment_id: string | null;
+        task_id?: string;
+      };
+    };
+  }>;
+  history: Array<{
+    id: string;
+    at: number;
+    title: string;
+    card: {
+      id: string;
+      kind: 'approval' | 'question' | 'review' | 'delivery' | 'error' | 'notice';
+      at: number;
+      collapsed?: true;
+      receipt?: string;
+      outcome?: { kind: 'approved' | 'denied' | 'expired' | 'failed' | 'elsewhere'; at: number; text?: string };
+    };
+  }>;
+  pending_count: number;
+  notes: string[];
+  now: number;
+}
+
+/** protocol/C6-agentd-api/schemas/ok.json */
+export interface OkResponse { ok: true }
 
 /** protocol/C6-agentd-api/schemas/model-settings.json */
 export interface ModelSettingsResponse {
@@ -3700,9 +3747,6 @@ export interface LookPreviewResponse { items: Array<{ id: string; text: string }
 /** protocol/C6-agentd-api/schemas/look.json */
 export interface LookResponse { text: string; actions: string[] }
 
-/** protocol/C6-agentd-api/schemas/ok.json */
-export interface OkResponse { ok: true }
-
 /** protocol/C6-agentd-api/schemas/speech-playback.json */
 export interface SpeechPlaybackResponse { applied: boolean; why: string | null }
 
@@ -4581,6 +4625,9 @@ export interface AgentdResponses {
   'POST /desktop/inbox/unread': DesktopInboxResponse;
   'POST /desktop/inbox/unread/open': DesktopInboxUnreadOpenResponse;
   'POST /desktop/inbox/read': DesktopInboxReadResponse;
+  'GET /stack': StackResponse;
+  'POST /stack/cards/:card_id/collapse': OkResponse;
+  'POST /stack/cards/:card_id/presented': OkResponse;
   'GET /model/settings': ModelSettingsResponse;
   'GET /motion/settings': MotionSettingsResponse;
   'GET /motions/library': MotionsLibraryResponse;
@@ -4830,6 +4877,12 @@ export interface DesktopInboxUnreadRequestRequest { kind: 'line' | 'thought'; id
 
 /** protocol/C6-agentd-api/schemas/desktop-inbox-read-request.json */
 export type DesktopInboxReadRequestRequest = { id: string } | { all: true };
+
+/** protocol/C6-agentd-api/schemas/empty-request.json */
+export interface EmptyRequestRequest {  }
+
+/** protocol/C6-agentd-api/schemas/stack-card-presented-request.json */
+export interface StackCardPresentedRequestRequest { posted: boolean }
 
 /** protocol/C6-agentd-api/schemas/plugins-install-request.json */
 export interface PluginsInstallRequestRequest { path: string }
@@ -5148,9 +5201,6 @@ export interface ContextImageRequestRequest {
   jpeg_base64?: string;
   error?: string;
 }
-
-/** protocol/C6-agentd-api/schemas/empty-request.json */
-export interface EmptyRequestRequest {  }
 
 /** protocol/C6-agentd-api/schemas/trace-events-request.json */
 export interface TraceEventsRequestRequest { events: unknown[] }
@@ -5670,6 +5720,8 @@ export interface AgentdRequests {
   'POST /desktop/sessions/seen': DesktopSessionsSeenRequestRequest;
   'POST /desktop/inbox/unread': DesktopInboxUnreadRequestRequest;
   'POST /desktop/inbox/read': DesktopInboxReadRequestRequest;
+  'POST /stack/cards/:card_id/collapse': EmptyRequestRequest;
+  'POST /stack/cards/:card_id/presented': StackCardPresentedRequestRequest;
   'POST /plugins/install': PluginsInstallRequestRequest;
   'POST /plugins/install/:token': PluginsInstallDecisionRequest;
   'PUT /plugins/:plugin_id': PluginPutRequestRequest;

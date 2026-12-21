@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CHIP_COLUMN, CHIP_PANEL } from '../../../../protocol/ui-bridge/desktop.mts';
 import { getBridge } from '../../bridge';
+import { watchStack } from '../../bridge/stackCards';
 import type { AvatarStats } from '../../bridge/avatar';
 import { bridgeFailure, failureText } from '../../domain/errorText';
 import { navRoute } from '../../shell/nav';
@@ -88,7 +89,7 @@ export function ChipRoot() {
   const lookIds = useRef(new Set<string>());
   useEffect(
     () =>
-      getBridge().stack.onCards((p) => {
+      watchStack((p) => {
         setAsking(p.cards.filter((c) => isStackApproval(c) && !c.collapsed && !c.outcome).length);
         setListening(p.cards.some((c) => c.kind === 'notice' && c.variant === 'voice' && c.phase === 'listening'));
         const look = p.cards.flatMap((c) => (c.kind === 'notice' && c.variant === 'look' && !lookIds.current.has(c.id) ? [{ id: c.id, title: c.title }] : []))[0];

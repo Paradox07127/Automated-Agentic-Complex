@@ -28,13 +28,15 @@ function parsed(data: Buffer): unknown {
   }
 }
 
-/** agentd's 428 `confirm_required` (api/confirm_gate.py) as the native question to ask; null for any other reply. */
-function confirmQuestion(status: number, json: unknown): string | null {
+/** agentd's 428 `confirm_required` (api/confirm_gate.py) as the native question to ask, and whether the user's recent
+ *  gesture may stand for it (workspace_write); null for any other reply. */
+function confirmQuestion(status: number, json: unknown): { text: string; gesture: boolean } | null {
   const o = status === 428 ? asObject(json) : null;
   const ask = o?.error === 'confirm_required' ? asObject(o.confirm) : null;
   if (ask === null || typeof ask.summary !== 'string') return null;
-  if (ask.kind === 'dangerous') return i18n.t('appCommon:stack.approveDangerous', { summary: ask.summary });
-  return ask.kind === 'workspace_write' ? i18n.t('appCommon:stack.allowWorkspaceWrite', { prompt: ask.summary }) : null;
+  if (ask.kind === 'dangerous') return { text: i18n.t('appCommon:stack.approveDangerous', { summary: ask.summary }), gesture: false };
+  return ask.kind === 'workspace_write'
+    ? { text: i18n.t('appCommon:stack.allowWorkspaceWrite', { prompt: ask.summary }), gesture: true } : null;
 }
 
 export function agentdOps(ctx: OpsContext): Ops {
@@ -73,10 +75,13 @@ export function agentdOps(ctx: OpsContext): Ops {
       let status: number, data: Buffer, declined = false;
       try {
         ({ status, body: data } = await send({}));
-        // agentd asks for the user's gesture a decision from this surface needs; declined, nothing more goes out.
+        // agentd asks for the user's gesture a decision from this surface needs: a recent click or key on the card is one
+        // for workspace_write, else the native dialog; declined, nothing more goes out.
         const question = confirmQuestion(status, status === 428 ? parsed(data) : null);
         if (question !== null) {
-          if (await ctx.confirm(question)) ({ status, body: data } = await send({ 'X-Native-Confirmed': '1' }));
+          if ((question.gesture && ctx.gestured?.(page) === true) || await ctx.confirm(question.text)) {
+            ({ status, body: data } = await send({ 'X-Native-Confirmed': '1' }));
+          }
           else declined = true;
         }
       } catch (e) {

@@ -9,8 +9,8 @@ import type { StackCard } from '../../src/surfaces/stack/model';
 import { useStackActions } from '../../src/surfaces/stack/useStackActions';
 import { stubMatchMedia } from './mediaStub';
 
-// A dangerous approve takes two clicks within CONFIRM_MS on every approval card, and on the desktop only that
-// second click sends `stack.decide` with `{ confirmed: true }`.
+// A dangerous approve takes two clicks within CONFIRM_MS on every approval card; on the desktop the decision goes to
+// agentd, which has the shell ask natively where it must.
 
 stubMatchMedia();
 afterEach(() => {
@@ -35,27 +35,17 @@ describe('ApprovalCard: 确认批准', () => {
   });
 });
 
-describe('useStackActions: confirmed', () => {
-  const approvals = stackScenario('default').cards.filter((c): c is Extract<StackCard, { kind: 'approval' }> => c.kind === 'approval');
+describe('useStackActions: an approval decides at agentd', () => {
+  const danger = stackScenario('default').cards.find((c): c is Extract<StackCard, { kind: 'approval' }> => c.kind === 'approval' && c.item.dangerous);
 
-  function decideWith(card: Extract<StackCard, { kind: 'approval' }>, decision: 'allow' | 'deny', confirmed?: true) {
-    const decide = vi.spyOn(getBridge().stack, 'decide').mockResolvedValue(undefined);
-    const { result } = renderHook(() => useStackActions({ toast: () => {} }, () => card));
-    result.current.act({ type: 'decide', id: card.id, decision, generation: card.item.generation, ...(confirmed ? { confirmed } : {}) });
-    return decide;
-  }
-
-  it('passes { confirmed: true } only when the action carries it, never from the danger flag', () => {
-    const danger = approvals.find((c) => c.item.dangerous);
-    const safe = approvals.find((c) => !c.item.dangerous);
-    if (!danger || !safe) throw new Error('the default scenario has a dangerous and a safe approval');
-    expect(decideWith(danger, 'allow', true).mock.calls[0]?.[2]).toEqual({ confirmed: true });
-    vi.restoreAllMocks();
-    expect(decideWith(danger, 'allow').mock.calls).toEqual([[expect.any(String), expect.anything(), undefined]]);
-    vi.restoreAllMocks();
-    expect(decideWith(danger, 'deny').mock.calls).toEqual([[expect.any(String), expect.anything(), undefined]]);
-    vi.restoreAllMocks();
-    expect(decideWith(safe, 'allow').mock.calls).toEqual([[expect.any(String), expect.anything(), undefined]]);
+  it('posts the verdict and generation whether or not the card\'s second click confirmed it', async () => {
+    if (!danger) throw new Error('the default scenario has a dangerous approval');
+    const request = vi.spyOn(getBridge().agentd, 'request').mockResolvedValue({ status: 200, body: { ok: true } });
+    const { result } = renderHook(() => useStackActions({ toast: () => {} }, () => danger));
+    await act(async () => result.current.act({ type: 'decide', id: danger.id, decision: 'allow', generation: danger.item.generation, confirmed: true }));
+    await act(async () => result.current.act({ type: 'decide', id: danger.id, decision: 'deny', generation: danger.item.generation }));
+    const body = (decision: string) => ['POST', `/approvals/${danger.id}/decision`, { decision, generation: danger.item.generation }, undefined];
+    expect(request.mock.calls).toEqual([body('allow'), body('deny')]);
   });
 });
 
@@ -66,7 +56,7 @@ describe('useStackActions: a decision that did not go out', () => {
   it.each([['busy', failure('busy')], ['a transport error', new TypeError('fetch failed')]])(
     '%s raises a danger toast',
     async (_name, e) => {
-      vi.spyOn(getBridge().stack, 'decide').mockRejectedValue(e);
+      vi.spyOn(getBridge().agentd, 'request').mockRejectedValue(e);
       const toast = vi.fn();
       const { result } = renderHook(() => useStackActions({ toast }, () => card));
       await act(async () => result.current.act({ type: 'decide', id: card.id, decision: 'allow', generation: card.item.generation }));

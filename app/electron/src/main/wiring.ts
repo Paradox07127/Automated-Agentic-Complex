@@ -8,11 +8,8 @@ import type { Box } from '../common/c3.ts';
 import { DEV_MODE_KEY, devModeOn } from '../common/menus.ts';
 import type { StreamEvent } from '../common/page.ts';
 import type { Point, Rect } from '../common/placement.ts';
-import { current, settingValues } from '../common/settings.ts';
-import type { NotifyMode } from '../common/stack-source.ts';
 import { readWindows } from '../common/surfaces.ts';
 import type { HelperAnswer } from '../common/push-to-talk.ts';
-import { shellPlatform } from './platform/index.ts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { AnnotationStyle } from '../../../../protocol/ui-bridge/annotations.mts';
 
@@ -134,16 +131,6 @@ export function savedDevModeReader(o: { pages(): { isCrashed(): boolean; execute
 export function currentCharacterOf(switcher: { readonly current: string | null } | null,
   link: { readonly currentCharacter: string | null } | null, launched: string): string | null {
   return switcher?.current ?? link?.currentCharacter ?? (launched === '' ? null : launched);
-}
-
-/** config.json's `notify_*` and `system_notifications` with their defaults. While `quiet` (免打扰) a card that would
- *  sound only shows. */
-export function notifySettings(s: Record<string, unknown>, quiet: boolean): { modes: Record<'done' | 'waiting' | 'error' | 'brief' | 'reminder', NotifyMode>;
-  systemNotifications: boolean; } {
-  const values = current(settingValues(s), null, shellPlatform()).values;
-  const mode = (key: string) => (quiet && values[key] === 'sound' ? 'card' : values[key] as NotifyMode);
-  return { modes: { done: mode('notify_done'), waiting: mode('notify_approval'), error: mode('notify_error'),
-    brief: mode('notify_brief'), reminder: mode('notify_reminder') }, systemNotifications: values.system_notifications as boolean };
 }
 
 /** The directory agentic-complex-ui://app/ serves and the UI art beside it (null: inside it): the vite dev server's

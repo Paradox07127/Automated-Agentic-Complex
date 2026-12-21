@@ -73,9 +73,9 @@ export class DesktopPanel implements FollowPanel {
   readonly visibility = new PushSource('visibility');
   readonly anchor = new PushSource('anchor');
   isShown = false;
-  /** The last mouse down in a region (epoch ms), for StackDecisions' gesture. */
+  /** The last mouse down in a region (epoch ms), the gesture that spares a workspace_write confirm (DesktopAssembly.gestured). */
   lastRegionClick: number | null = null;
-  /** The last keyboard activation (Enter/Space) on a stack card (epoch ms), for StackDecisions' gesture. */
+  /** The last keyboard activation (Enter/Space) on a stack card (epoch ms), the same gesture. */
   lastKeyActivation: number | null = null;
   /** Called on each show or hide. */
   onVisibility: () => void = () => {};

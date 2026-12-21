@@ -33,12 +33,13 @@ describe(' answering a role approval', () => {
     return approvalView(c).action('allow')!;
   };
 
-  it('a dangerous allow from the card\'s second click carries { confirmed: true }', async () => {
-    const decide = vi.spyOn(getBridge().stack, 'decide').mockResolvedValue(undefined);
+  it('a dangerous allow from the card\'s second click is answered at agentd', async () => {
+    const request = vi.spyOn(getBridge().agentd, 'request').mockResolvedValue({ status: 200, body: { ok: true } });
     const { result } = hook(danger);
-    result.current.act({ ...allow(danger), confirmed: true } as CardAction);
-    await waitFor(() => expect(decide).toHaveBeenCalled());
-    expect(decide.mock.calls[0]?.[2]).toEqual({ confirmed: true });
+    const action = { ...allow(danger), confirmed: true } as Extract<CardAction, { type: 'answer' }>;
+    result.current.act(action);
+    await waitFor(() => expect(request).toHaveBeenCalled());
+    expect(request.mock.calls[0]?.slice(0, 3)).toEqual(['POST', `/agent/interactions/${danger.id}/answer`, { expected_version: action.expected_version, answers: action.answers }]);
   });
 });
 

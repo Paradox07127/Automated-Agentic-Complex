@@ -146,7 +146,7 @@ import { githubManager, packedChannel, type UpdateChannel, Updater } from './upd
 import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
-import { c3Cursor, currentCharacterOf, handleNudge, handleSettingsChanged, postAnnotation, notifySettings, pagesRoot, savedDevModeReader,
+import { c3Cursor, currentCharacterOf, handleNudge, handleSettingsChanged, postAnnotation, pagesRoot, savedDevModeReader,
   webMissing } from './wiring.ts';
 import { uiLanguage, type UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
@@ -892,7 +892,7 @@ const attention = config && helper && agentdClient !== null && workspaceWatch &&
   onSystemPaused: (paused) => {
     if (paused) frames?.stopMotion();
     hostLink?.setSystemPaused(paused);
-    desktop?.source.setSystemPaused(paused);
+    desktop?.systemPausedChanged();
   },
   onSample: (s, freshWorkspace) => {
     watchers?.sampled(s, freshWorkspace);
@@ -1454,6 +1454,7 @@ function opsContext(surface: Surface): OpsContext {
       },
     },
     confirm,
+    gestured: (page) => desktop?.gestured(page) ?? false,
     shell: {
       openExternal: (url) => shell.openExternal(url), openPath: (path) => shell.openPath(path),
       showItemInFolder: (path) => shell.showItemInFolder(path),
@@ -1663,13 +1664,6 @@ function setAvatarHidden(hidden: boolean, reason = 'user'): boolean {
   return sent || renderer != null;
 }
 
-/** The stack panel's confirmation: an app-modal alert. */
-async function confirmStack(text: string): Promise<boolean> {
-  const { response } = await dialog.showMessageBox({ type: 'question', message: i18n.t('appMain:dialog.confirm'), detail: text,
-    buttons: [i18n.t('appMain:dialog.ok'), i18n.t('appMain:dialog.cancel')], defaultId: 0, cancelId: 1 });
-  return response === 0;
-}
-
 /** Opens the main window at hash route `route` (a desktop panel's `window.openMain`). */
 function openMainAt(route: string, activate = true): void {
   // The agent's entry leaves a focused main window on its page.
@@ -1789,8 +1783,6 @@ function startDesktop(): void {
     ...(turnMarks && { marks: turnMarks }),
     feed: feedSource,
     mouseDowns: (listener) => watchers?.onMouseDown(listener) ?? (() => {}),
-    // Read on each announcement.
-    notify: () => notifySettings(readObject(configPath), (observation?.quietUntil() ?? null) !== null),
     notifier: new SystemNotifier({ supported: () => Notification.isSupported(), create: (c) => new Notification(c),
       notificationPath: (id) => desktop?.source.notificationPath(id) ?? null, openMain: openMainAt, recent: inbox,
       granted: async () => (await helperStatus({ helper, log }))?.notifications === 'granted' }),
@@ -1847,7 +1839,6 @@ function startDesktop(): void {
       ...(camera && { pose: (id: string | null) => wheelPose(camera.poses, id) }),
     },
     playSound: () => playAlert(() => shell.beep()),
-    confirm: confirmStack,
     openMain: openMainAt,
     present: (token, side, phase) => hostLink?.sendPresent(token, side, phase) ?? false,
     guard: webGuard,

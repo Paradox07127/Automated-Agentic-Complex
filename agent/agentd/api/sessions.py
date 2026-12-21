@@ -9,6 +9,31 @@ UNKNOWN_ORIGIN = {"kind": "unknown", "term_program": None, "tty": None, "tmux_pa
                   "wezterm_pane": None, "kitty_window_id": None, "kitty_listen_on": None}
 
 
+def commitment_seen(server, commitment_id, revision):
+    """(status, body): the reminder's card or system notification was on screen, which delivers a due one-off
+    reminder; a repeating one its tick already re-armed only records it."""
+    if revision < 2:
+        return 400, {"error": "invalid_payload"}
+    commitments = server.commitments
+    if commitments is None:
+        return 503, {"error": "no_commitments"}
+    with commitments.lock:
+        before = commitments._get(commitment_id)
+        try:
+            item = commitments.seen(commitment_id, revision)
+        except ValueError as err:
+            if str(err) != "commitment_changed":
+                raise
+            return 409, {"error": "commitment_changed"}
+        if item is None:
+            return 404, {"error": "unknown_commitment"}
+        if before["seen_at"] is None:
+            server.feed.publish("commitment", {"action": "seen", "commitment": item})
+            if before["state"] == "triggered" and item["state"] == "fulfilled":
+                server.feed.publish("commitment", {"action": "fulfilled", "commitment": item})
+    return 200, {"commitment": item}
+
+
 class SessionsMixin:
     def _sessions_list(self):
         manager = self.server.sessions
@@ -129,28 +154,8 @@ class SessionsMixin:
         return self.json(200, {"commitment": item})
 
     def _commitment_seen(self, commitment_id, body):
-        """POST /commitments/<id>/seen: the reminder's card was on screen, which delivers a due one-off reminder; a
-        repeating one its tick already re-armed only records it."""
-        if body["revision"] < 2:
-            return self.json(400, {"error": "invalid_payload"})
-        commitments = self.server.commitments
-        if commitments is None:
-            return self.json(503, {"error": "no_commitments"})
-        with commitments.lock:
-            before = commitments._get(commitment_id)
-            try:
-                item = commitments.seen(commitment_id, body["revision"])
-            except ValueError as err:
-                if str(err) != "commitment_changed":
-                    raise
-                return self.json(409, {"error": "commitment_changed"})
-            if item is None:
-                return self.json(404, {"error": "unknown_commitment"})
-            if before["seen_at"] is None:
-                self.server.feed.publish("commitment", {"action": "seen", "commitment": item})
-                if before["state"] == "triggered" and item["state"] == "fulfilled":
-                    self.server.feed.publish("commitment", {"action": "fulfilled", "commitment": item})
-        return self.json(200, {"commitment": item})
+        """POST /commitments/<id>/seen."""
+        return self.json(*commitment_seen(self.server, commitment_id, body["revision"]))
 
     def _schedules_get(self):
         store = self.server.schedules_store()

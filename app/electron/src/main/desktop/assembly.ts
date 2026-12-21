@@ -24,7 +24,7 @@ import { boxContains } from '../../common/c3.ts';
 import { asObject, finiteNumber } from '../../../../../protocol/ui-bridge/values.mts';
 import type { AvatarPlacement, Point, Rect, ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
-import { type Notify, StackDecisions, StackSource, type StackSourceOptions } from '../../common/stack-source.ts';
+import { StackSource, type StackSourceOptions } from '../../common/stack-source.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
 import { configStore } from '../config-store.ts';
 import { supportDirOf } from '../config.ts';
@@ -63,13 +63,12 @@ export interface DesktopOptions {
   request: AgentdApi['text'];
   /** Gets the lines agentd took from `desktop.say`. */
   marks?: TurnMarks;
-  /** The system notifications of the announcements. */
+  /** The system notifications of agentd's cards. */
   notifier: NonNullable<StackSourceOptions['notifier']>;
-  /** agentd's `/feed`, for the `announce`s and her `line`s. */
+  /** agentd's `/feed`, for its `stack` and her `line`s. */
   feed: EventSource | null;
   /** `listener` hears each mouse press of the user's, anywhere, until the returned function is called. */
   mouseDowns(listener: () => void): () => void;
-  notify(): Notify;
   /** Her body sample on the follower's clock (AvatarPlacer.anchorSample). */
   sample(): { now: number; body: Rect | null; bodyAt: number | null; visual: Rect | null; head?: Rect | null; placement: AvatarPlacement | null;
     dragging: boolean };
@@ -94,7 +93,6 @@ export interface DesktopOptions {
   /** HostLink.sendPresent; false when it did not go out. */
   present(token: string, side: string, phase: 'open' | 'close'): boolean;
   playSound(): void;
-  confirm(text: string): Promise<boolean>;
   openMain(route: string): void;
   /** The pages' navigation, edit menu and error log guards. */
   guard: WebGuardPorts;
@@ -122,6 +120,7 @@ const OFFSETS_FILE = 'desktop-offsets.json';
 const COMPACT_HEIGHT = 200;
 /** The panels that share one page process (group.ts) and keep their hidden windows while she is on the desktop. */
 const SHARED = new Set<PanelKind>(['bubble', 'chip', 'dock']);
+const GESTURE_MS = 1_500;
 
 /** `desktop.onState`'s `dock`: her hover buttons are open, the side of her they are on (`split`: a column each side, at the
  *  panel's two ends), keys only. */
@@ -212,16 +211,13 @@ export class DesktopAssembly {
   private presenceShown: boolean | null = null;
   /** The pushed cards not put away at the last push. */
   private openCards = new Set<string>();
+  /** Each panel's page. */
+  private readonly pagePanels = new WeakMap<PageSession, DesktopPanel>();
 
   constructor(options: DesktopOptions) {
     this.o = options;
-    this.source = new StackSource({ request: options.request, notify: options.notify, avatarHidden: options.avatarHidden,
+    this.source = new StackSource({ request: options.request, avatarHidden: options.avatarHidden,
       frontFullscreen: options.frontFullscreen, playSound: options.playSound, notifier: options.notifier });
-    const setSystemPaused = this.source.setSystemPaused.bind(this.source);
-    this.source.setSystemPaused = (paused: boolean) => {
-      setSystemPaused(paused);
-      this.syncClock();
-    };
     const panel = (kind: PanelKind, route: string) => {
       const url = options.url(route), shared = SHARED.has(kind);
       const p: DesktopPanel = new DesktopPanel({
@@ -231,14 +227,14 @@ export class DesktopAssembly {
           return () => {};
         },
         ...(shared && { group: options.group, keep: () => !options.avatarHidden() }),
-        cursor: options.cursorDip, mouse: options.mouse, register: (contents, page) => options.register(contents, page, this.ops(p)),
+        cursor: options.cursorDip, mouse: options.mouse, register: (contents, page) => {
+          this.pagePanels.set(page, p);
+          options.register(contents, page, this.ops(p));
+        },
         unregister: options.unregister, guard: options.guard, log: options.log, passAll: options.clickThroughAll,
         ...((kind === 'bubble' || kind === 'chip') && { covers: options.covers }),
       });
-      p.onVisibility = () => {
-        this.kick();
-        this.source.visibilityChanged();
-      };
+      p.onVisibility = () => this.kick();
       p.onUserMoved = (frame) => this.follow.userMoved(kind, frame);
       p.onResetOffset = () => {
         this.follow.resetOffset(kind);
@@ -272,8 +268,6 @@ export class DesktopAssembly {
     this.testCommand = arg ? { mode: arg[1] as CmdMode | 'console', after: Number(arg[2] ?? 1) } : null;
     this.follow.onPresent = (token, side, open) => options.present(token, side, open ? 'open' : 'close');
     this.source.onPush = (ids) => this.pushed(ids);
-    // The pages that show the cards.
-    this.source.shown = () => this.panels.bubble.isShown || this.panels.chip.isShown;
   }
 
 
@@ -385,6 +379,18 @@ export class DesktopAssembly {
     this.command.send({ kind: 'expandStack' });
     this.source.focusNow();
     this.kick();
+  }
+
+  /** Whether the user clicked a region of `page`'s panel or pressed Enter or Space on its cards within `GESTURE_MS`: a
+   *  workspace_write decision from it needs no native confirm. False for a page no panel shows. */
+  gestured(page: PageSession, now = Date.now()): boolean {
+    const p = this.pagePanels.get(page);
+    return !!p && [p.lastRegionClick, p.lastKeyActivation].some((t) => t !== null && now - t >= 0 && now - t <= GESTURE_MS);
+  }
+
+  /** The screen locked or unlocked, or the Mac or its display slept or woke: the panels' clock follows. */
+  systemPausedChanged(): void {
+    this.syncClock();
   }
 
   agentd(running: boolean): void {
@@ -741,7 +747,6 @@ export class DesktopAssembly {
 
   /** One panel's `stack` and `desktop` ops over its own window, besides `baseOps`. */
   private ops(p: DesktopPanel): ReadonlyMap<string, Handler<PageSession>> {
-    const decisions = new StackDecisions(this.source, this.o.request, this.o.confirm, () => p.lastRegionClick, Date.now, () => p.lastKeyActivation);
     const watch = (op: string, source: EventSource): Handler<PageSession> => ([id], page) => {
       page.subscribe(page.generation, op, subscriptionId(id), source);
       p.markAlive(op);
@@ -864,16 +869,9 @@ export class DesktopAssembly {
         }
         return result;
       }],
-      ['stack.decide', ([id, decision, opts]) => {
-        let d = decision;
-        if (opts != null) {
-          const o = opts as Record<string, unknown>;
-          if (typeof o !== 'object' || (o.confirmed != null && typeof o.confirmed !== 'boolean')) throw new BridgeFailure('invalid_args', 'DecideOptions');
-          if (o.confirmed === true && d && typeof d === 'object') d = { ...d, confirmed: true };
-        }
-        return decisions.decide(cardId(id), d);
-      }],
-      ['stack.collapse', ([id]) => { decisions.collapse(cardId(id)); return null; }],
+      // The shell's own cards; agentd's go to agentd.
+      ['stack.decide', ([id, decision]) => { this.source.decide(cardId(id), decision); return null; }],
+      ['stack.collapse', ([id]) => { this.source.collapse(cardId(id)); return null; }],
     ];
     return new Map([...this.o.baseOps, ...own]);
   }
