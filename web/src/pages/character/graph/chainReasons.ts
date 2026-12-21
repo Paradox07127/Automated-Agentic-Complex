@@ -22,6 +22,10 @@ const REASON_CODES = [
   'pool_start_family_unbridged',
   'pool_chain_end_off_base',
   'game_clip',
+  'held_exit',
+  'held_reentry',
+  'variant_return',
+  'resting_loop',
 ] as const;
 type ReasonCode = (typeof REASON_CODES)[number];
 const isReason = (code: string): code is ReasonCode => (REASON_CODES as readonly string[]).includes(code);

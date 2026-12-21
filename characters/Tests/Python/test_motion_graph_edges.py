@@ -20,7 +20,7 @@ CLIPS = {  # name -> (length, loop, stance start, stance end, intent-motion-map 
 }
 
 
-def built(clips=CLIPS, moves=None, meta=None):
+def built(clips=CLIPS, moves=None, meta=None, **sections):
     documents = {
         "animation/intent-motion-map.json": {"crossfade_seconds": 0.25, "clips": {n: r[4] for n, r in clips.items()},
                                              "activities": {"fly": {"*": ["fly_start"]}, "fidget": {"*": ["nod"]}}},
@@ -31,6 +31,8 @@ def built(clips=CLIPS, moves=None, meta=None):
     }
     for move, source in (moves or {}).items():
         documents["interaction/motion-metadata.json"]["clips"][move]["transition_from"] = source
+    documents["animation/intent-motion-map.json"].update(sections.pop("mapping", {}))
+    documents.update(sections)
     return graph("demo", documents, {n: {"length": r[0], "loop": r[1]} for n, r in clips.items()}, None, {}, meta)
 
 
@@ -50,6 +52,22 @@ class RestingEdgeTest(unittest.TestCase):
     def test_a_weight_transfer_clip_is_generated(self):
         doc = built(meta={"nod": {"curve_provenance": {"kind": "authored-weight-transfer"}}})
         self.assertEqual({c["name"]: c["origin"] for c in doc["clips"]}["nod"], "generated")
+
+    def test_a_seated_detour_blends_as_the_chooser_plays_it(self):
+        """Back to a seat's loop over at least SEAT_RETURN, back to another held loop over at least the detour's own blend; each
+        over the pose gap when that takes longer."""
+        clips = dict(CLIPS, sit_loop=(4.0, True, "sit", "sit", {"hold_policy": "while_requested"}), sit_nod=(1.0, False, "sit", "sit", {}))
+        seat = {"interaction/affordance-uses.json": {"uses": [{"id": "chair", "surface": "seat", "loop": "sit_loop"}]}}
+        for name, uses, gap, into, back in (("seat", seat, 1.0, 0.5, 0.8), ("seat", seat, 40.0, 0.9, 0.9),
+                                            ("held", {}, 1.0, 0.5, 0.5), ("held", {}, 40.0, 0.9, 0.9)):
+            with self.subTest(loop=name, gap=gap):
+                row = {"start": "sit", "end": "sit", "start_cm": gap, "end_cm": gap}
+                doc = built(clips, mapping={"events": {"session.done@sit": {"pool": [{"clip": "sit_nod"}]}}}, **uses, **{
+                    "animation/pose-families.json": {"hub": "stand", "bases": {"stand": "base_loop", "sit": "sit_loop"}, "clips": {"sit_nod": row}},
+                    "interaction/blend-times.json": {"clips": {"sit_nod": {"blend_in_s": 0.5}}}})
+                blends = {(e["from"], e["to"]): e["blend_s"] for e in doc["edges"]}
+                self.assertEqual(blends["sit_loop", "sit_nod"], into)
+                self.assertEqual(blends["sit_nod", "sit_loop"], back)
 
 
 class ChainEditExitTest(unittest.TestCase):
@@ -128,18 +146,73 @@ class ChainProposalTest(unittest.TestCase):
     def test_inserting_a_clip_the_chain_already_plays_is_a_cycle(self):
         self.assertEqual(self.chain({"op": "insert", "chain": "a", "index": 3, "clip": "b"}), ["cycle:b"])
 
-    def test_append_extends_a_plain_chain_but_cannot_bypass_a_held_loops_exit(self):
+    def test_append_extends_a_plain_chain_and_after_a_held_loop_leads_on_to_its_exit(self):
         edit = {"op": "insert", "chain": "a", "index": 3, "clip": "game_loop"}
         path = self.root / "animation/intent-motion-map.json"
         plain = path.read_text(encoding="utf-8")
         path.write_text(json.dumps({"clips": {
             "a": {"next": "b"}, "b": {"next": "own_loop"}, "own_loop": {"hold_policy": "while_requested", "exit": "c"}}}), encoding="utf-8")
-        self.assertEqual(self.chain(edit), ["bad_index"])
+        clips = json.loads((self.chain(edit) / "animation/intent-motion-map.json").read_text(encoding="utf-8"))["clips"]
+        self.assertEqual((clips["own_loop"], clips["game_loop"]), ({"hold_policy": "while_requested", "exit": "game_loop"}, {"next": "c"}))
+        shutil.rmtree(self.root / "stage")
 
         path.write_text(plain, encoding="utf-8")
         stage = self.chain(edit)
         result = json.loads((stage / "animation/intent-motion-map.json").read_text(encoding="utf-8"))
         self.assertEqual(result["clips"]["c"]["next"], "game_loop")
+
+    def edited(self, clips, *edits):
+        """The clips' rows the edits write over the rows `clips`, else the refusal's reasons."""
+        path = self.root / "animation/intent-motion-map.json"
+        path.write_text(json.dumps({"clips": clips}), encoding="utf-8")
+        stage = self.chain(*edits)
+        if isinstance(stage, list):
+            return stage
+        self.addCleanup(shutil.rmtree, stage, ignore_errors=True)
+        return json.loads((stage / "animation/intent-motion-map.json").read_text(encoding="utf-8"))["clips"]
+
+    def test_what_follows_a_held_loop_is_its_exit_and_the_next_it_had(self):
+        held = {"hold_policy": "while_requested"}
+        clips = self.edited({"a": {"next": "own_loop"}, "own_loop": dict(held, next="b", exit="b")},
+                            {"op": "replace", "chain": "a", "index": 2, "clip": "c"})
+        self.assertEqual(clips["own_loop"], dict(held, next="c", exit="c"))
+
+    def test_a_held_loop_placed_in_a_chain_exits_to_what_follows(self):
+        held = {"hold_policy": "while_requested"}
+        chain = {"a": {"next": "b"}, "b": {"next": "c"}}
+        edit = {"op": "replace", "chain": "a", "index": 1, "clip": "own_loop"}
+        self.assertEqual(self.edited(dict(chain, own_loop=dict(held, exit="b")), edit)["own_loop"], dict(held, exit="c"))
+        self.assertEqual(self.edited(dict(chain, own_loop=dict(held, next="b", exit="b")), edit)["own_loop"], dict(held, next="c", exit="c"))
+        placed_last = self.edited({"a": {"next": "b"}, "own_loop": dict(held, next="c", exit="c")}, dict(edit, op="insert", index=2))
+        self.assertEqual(placed_last["own_loop"], dict(held, next="c", exit="c"))
+
+    def test_the_segments_after_a_held_loop_are_edited_where_the_graph_shows_them(self):
+        held = {"hold_policy": "while_requested"}
+        (self.root / "animation/actions.json").write_text(json.dumps({"actions": [{"id": "x", "clips": ["a"], "required_clips": ["own_loop", "b"]}]}),
+                                                          encoding="utf-8")
+        chain = {"a": {"next": "own_loop"}, "own_loop": dict(held, exit="b")}
+        self.assertEqual(self.edited(chain, {"op": "replace", "chain": "a", "index": 2, "clip": "c"}),
+                         dict(chain, own_loop=dict(held, exit="c"), c={}))
+        row, = json.loads((self.root / "stage/animation/actions.json").read_text(encoding="utf-8"))["actions"]
+        self.assertEqual((row["required_clips"], row["duration"]), (["own_loop", "c"], 3.0))
+        self.assertEqual(self.edited(dict(chain, b={"next": "c"}), {"op": "insert", "chain": "a", "index": 3, "clip": "game_loop"})["b"],
+                         {"next": "game_loop"})
+
+    def test_a_change_the_renderer_refuses_to_load_is_refused(self):
+        """The rules of the renderer's motion_graph.cpp read: a package that breaks one does not load."""
+        held = {"hold_policy": "while_requested"}
+        for rows, edit, reason in (
+                ({"own_loop": dict(held, next="b", exit="b")}, {"clip": "own_loop", "next": "c"}, "held_exit:own_loop"),
+                ({"own_loop": dict(held, idle_variants=["b"]), "b": {"next": "own_loop"}}, {"clip": "b", "next": "c"}, "variant_return:b"),
+                ({"own_loop": dict(held, exit="b"), "game_loop": dict(held, exit="c")}, {"clip": "b", "next": "game_loop"}, "held_reentry:own_loop"),
+                ({"own_loop": {"complete_on_enter": True}}, {"clip": "own_loop", "next": "c"}, "resting_loop:own_loop"),
+                ({"own_loop": {"complete_on_enter": True}}, {"clip": "own_loop", "hold": 3.0}, "resting_loop:own_loop")):
+            with self.subTest(reason=reason, edit=edit):
+                self.assertEqual(self.edited(rows, dict(edit, op="set")), [reason])
+
+    def test_a_fault_the_package_already_had_does_not_refuse_an_edit(self):
+        faulty = {"own_loop": {"hold_policy": "while_requested", "next": "b", "exit": "c"}}
+        self.assertEqual(self.edited(faulty, {"op": "set", "clip": "own_loop", "hold": 3.0})["own_loop"], dict(faulty["own_loop"], hold_seconds=3.0))
 
 
 if __name__ == "__main__":

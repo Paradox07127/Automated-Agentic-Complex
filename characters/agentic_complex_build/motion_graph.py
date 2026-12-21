@@ -717,13 +717,20 @@ def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), prev
                 to_base(a_, b_, crossfade, False, '在两个空闲站姿之间切换', 'base')
 
     def seat_blends(clip, loop):
-        """(blend in, its rule, blend out, its rule) of a seated detour or variant `clip` off and back to the seat's `loop`."""
+        """(blend in, its rule, blend out, its rule) of a seat's variant `clip` off and back to the seat's `loop`."""
         g_in = (file_rows.get(clip) or {}).get('start_cm')
         g_out = (file_rows.get(clip) or {}).get('end_cm')
         stretch_in, stretch_out = g_in is not None and g_in > seamless, g_out is not None and g_out > seamless
         return (blend_seconds(g_in) if stretch_in else eff_blend(clip, seat_blend), f'座位：按 {g_in} cm 拉长' if stretch_in else seat_rule(clip),
                 max(off_loop_blend, blend_seconds(g_out)) if stretch_out else eff_blend(loop, seat_blend),
                 f'座位：回循环至少 {off_loop_blend} s，按 {g_out} cm' if stretch_out else seat_rule(loop))
+
+    def detour_blend(clip, loop, floor, rule):
+        """(blend, its rule) between `loop` and the detour `clip`, either way: agentd chooser.py _detour_blend over `floor`."""
+        g = redraw_gap(loop, clip)
+        if g is not None and blend_seconds(g) > floor:
+            return blend_seconds(g), f'按 {r1(g)} cm 族间距拉长'
+        return floor, rule
 
     seat_handled = set()
     for c, us in uses.items():
@@ -735,11 +742,9 @@ def graph(character, documents, clips, rig, ends, meta=None, unmeasured=(), prev
                 for l in u.get('loops', []):
                     if not l['drawn']:
                         continue
+                    bi, ri = bo, ro = detour_blend(c, l['loop'], eff_blend(c, crossfade), default_rule(c))
                     if l.get('seat') is not None:
-                        bi, ri, bo, ro = seat_blends(c, l['loop'])
-                    else:
-                        bi, ri = eff_blend(c, crossfade), f'默认 {crossfade}'
-                        bo, ro = eff_blend(l['loop'], crossfade), f'默认 {crossfade}'
+                        bo, ro = detour_blend(c, l['loop'], off_loop_blend, f'座位：回循环至少 {off_loop_blend} s')
                     edge(l['loop'], c, 'detour', bi, ri, f'{u["key"]}：坐着时插入')
                     edge(c, l['loop'], 'detour', bo, ro, f'{u["key"]}：回到座位循环')
                 continue

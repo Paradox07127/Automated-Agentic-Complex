@@ -5251,7 +5251,11 @@ export interface Resources {
       "pool_pose_unmeasured": "动作池中的 {{x}} 尚未测量姿态数据",
       "pool_start_family_unbridged": "动作池中的 {{x}} 起始姿态与基础站姿间缺少过渡",
       "pool_chain_end_off_base": "动作池中 {{x}} 所在的动作链末端未回到基础站姿",
-      "game_clip": "「{{x}}」是游戏片段，按游戏原本的时间播放"
+      "game_clip": "「{{x}}」是游戏片段，按游戏原本的时间播放",
+      "held_exit": "{{x}} 会一直循环到动作该结束时，结束后只能接同一段收尾动作，现在接了两段不同的动作",
+      "held_reentry": "{{x}} 循环结束后会进入收尾，收尾途中不能再接另一段一直循环的动作，否则动作停不下来",
+      "variant_return": "{{x}} 是待机循环中穿插的小动作，播完必须直接回到原来的循环，后面不能接别的动作",
+      "resting_loop": "{{x}} 是动作结束后停留的站姿，会一直播放，后面不能再接动作，也不能设保持时长"
     },
     "failures": {
       "chain_refused": "角色包未接受该项修改，具体原因列在「检查」里",

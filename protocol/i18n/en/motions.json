@@ -221,7 +221,11 @@
     "pool_pose_unmeasured": "{{x}} in the motion pool has no measured pose yet",
     "pool_start_family_unbridged": "{{x}} in the motion pool has no transition between its starting pose and the base stance",
     "pool_chain_end_off_base": "The motion chain of {{x}} in the motion pool doesn’t end on the base stance",
-    "game_clip": "“{{x}}” is a game clip and keeps the game’s timing"
+    "game_clip": "“{{x}}” is a game clip and keeps the game’s timing",
+    "held_exit": "{{x}} loops until the motion is told to end, then can only go on to one closing motion; this change gives it two different ones",
+    "held_reentry": "After {{x}} stops looping, the motion is closing; another motion that loops until told to end can’t follow, or it would never finish",
+    "variant_return": "{{x}} is a small motion played during an idle loop. It must go straight back to that loop, so nothing else can follow it",
+    "resting_loop": "{{x}} is the stance held once a motion is over. It keeps playing, so nothing can follow it and it can’t take a hold time"
   },
   "failures": {
     "chain_refused": "The Operator pack didn’t accept this change; the reasons are listed under Check",
