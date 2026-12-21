@@ -22,7 +22,7 @@ export interface GameClip {
   tracks: readonly GameTrack[];
 }
 
-export type GameClipId = "watchIn" | "watchOut" | "watchLoop" | "keyboardBtnHover" | "quickmenuIn" | "missionIn" | "missionOut" | "missionCellIn" | "missionCellSelect" | "missionTrackLoop" | "missionInfoIn" | "missionCompleteIn" | "snsBasicIn" | "snsBasicOut" | "snsFriendIn" | "snsFriendOut" | "snsCellIn" | "snsCellSelectIn" | "snsCellSelectLoop" | "snsDialogChange" | "snsLoadingIn" | "snsEmptyIn" | "prtsIn" | "prtsInSettle" | "prtsOut" | "prtsBigCardHover" | "prtsCardHover" | "wikiGroupIn" | "wikiGroupOut" | "wikiCellIn" | "wikiCellSelect" | "wikiCellDeselect" | "wikiItemIn" | "settingIn" | "settingOut" | "settingChange" | "toggleToLeft" | "toggleToRight" | "charInfoIn" | "charInfoOut" | "charBasicIn" | "charBasicSwitch" | "charListIn" | "charMenuSelectIn" | "charMenuSelectOut" | "charMenuHover" | "charHeadSelect" | "charMarkIn" | "charMarkLoop" | "charRightIn" | "charRightOut" | "charGyroOut" | "charListOut" | "charListNewIn" | "charListNewOut" | "charRowIn" | "guideMediaIn" | "guideMediaOut" | "guideArrowHover" | "popupIn" | "popupOut" | "toastIn" | "toastOut" | "systemToastIn" | "tabSelectIn" | "tabSelectOut";
+export type GameClipId = "watchIn" | "watchOut" | "watchLoop" | "keyboardBtnHover" | "quickmenuIn" | "missionIn" | "missionOut" | "missionCellIn" | "missionCellSelect" | "missionTrackLoop" | "missionInfoIn" | "missionCompleteIn" | "snsBasicIn" | "snsBasicOut" | "snsFriendIn" | "snsFriendOut" | "snsCellIn" | "snsCellSelectIn" | "snsCellSelectLoop" | "snsDialogChange" | "snsLoadingIn" | "snsEmptyIn" | "prtsIn" | "prtsInSettle" | "prtsOut" | "prtsBigCardHover" | "prtsCardHover" | "wikiGroupIn" | "wikiGroupOut" | "wikiCellIn" | "wikiCellSelect" | "wikiCellDeselect" | "wikiItemIn" | "settingIn" | "settingOut" | "settingChange" | "toggleToLeft" | "toggleToRight" | "charInfoIn" | "charInfoOut" | "charBasicIn" | "charBasicSwitch" | "charListIn" | "charMenuSelectIn" | "charMenuSelectOut" | "charMenuHover" | "charHeadSelect" | "charMarkIn" | "charMarkLoop" | "charRightIn" | "charRightOut" | "charGyroOut" | "charListOut" | "charListNewIn" | "charListNewOut" | "charRowIn" | "guideMediaIn" | "guideMediaOut" | "guideArrowHover" | "popupIn" | "popupOut" | "toastIn" | "toastOut" | "systemToastIn" | "tabSelectIn" | "tabSelectOut" | "mailIn" | "mailOut" | "mailContentIn" | "mailCellIn";
 
 export const gameClips: Record<GameClipId, GameClip> = {
   watchIn: {
@@ -3823,6 +3823,226 @@ export const gameClips: Record<GameClipId, GameClip> = {
       ] },
       { key: "name", property: "translate", keyframes: [
         { offset: 0, value: "0px 5px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
+        { offset: 1, value: "0px 0px", easing: "linear" },
+      ] },
+    ],
+  },
+  mailIn: {
+    duration: 416.7, loop: false,
+    tracks: [
+      { key: "action", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.99992, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "action", property: "translate", keyframes: [
+        { offset: 0, value: "40px 0px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
+        { offset: 0.99992, value: "0px 0px", easing: "linear" },
+        { offset: 1, value: "0px 0px", easing: "linear" },
+      ] },
+      { key: "attach", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.99992, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "attach", property: "translate", keyframes: [
+        { offset: 0, value: "40px 0px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
+        { offset: 0.99992, value: "0px 0px", easing: "linear" },
+        { offset: 1, value: "0px 0px", easing: "linear" },
+      ] },
+      { key: "deco", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.07999, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.15999, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.23998, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "detail", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.99992, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "detail", property: "translate", keyframes: [
+        { offset: 0, value: "40px 0px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
+        { offset: 0.99992, value: "0px 0px", easing: "linear" },
+        { offset: 1, value: "0px 0px", easing: "linear" },
+      ] },
+      { key: "head", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.99992, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "head", property: "translate", keyframes: [
+        { offset: 0, value: "40px 0px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
+        { offset: 0.99992, value: "0px 0px", easing: "linear" },
+        { offset: 1, value: "0px 0px", easing: "linear" },
+      ] },
+      { key: "list", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.39997, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "listBtns", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "linear" },
+        { offset: 0.39997, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.99992, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "listBtns", property: "translate", keyframes: [
+        { offset: 0, value: "0px 10px", easing: "linear" },
+        { offset: 0.39997, value: "0px 10px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
+        { offset: 0.99992, value: "0px 0px", easing: "linear" },
+        { offset: 1, value: "0px 0px", easing: "linear" },
+      ] },
+      { key: "title", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.99992, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "title", property: "translate", keyframes: [
+        { offset: 0, value: "0px -25px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
+        { offset: 0.99992, value: "0px 0px", easing: "linear" },
+        { offset: 1, value: "0px 0px", easing: "linear" },
+      ] },
+    ],
+  },
+  mailOut: {
+    duration: 166.7, loop: false,
+    tracks: [
+      { key: "action", property: "opacity", keyframes: [
+        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.9998, value: 0, easing: "linear" },
+        { offset: 1, value: 0, easing: "linear" },
+      ] },
+      { key: "action", property: "translate", keyframes: [
+        { offset: 0, value: "0px 0px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
+        { offset: 0.9998, value: "40px 0px", easing: "linear" },
+        { offset: 1, value: "40px 0px", easing: "linear" },
+      ] },
+      { key: "attach", property: "opacity", keyframes: [
+        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.9998, value: 0, easing: "linear" },
+        { offset: 1, value: 0, easing: "linear" },
+      ] },
+      { key: "attach", property: "translate", keyframes: [
+        { offset: 0, value: "0px 0px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
+        { offset: 0.9998, value: "40px 0px", easing: "linear" },
+        { offset: 1, value: "40px 0px", easing: "linear" },
+      ] },
+      { key: "deco", property: "opacity", keyframes: [
+        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.19996, value: 0, easing: "linear" },
+        { offset: 1, value: 0, easing: "linear" },
+      ] },
+      { key: "detail", property: "opacity", keyframes: [
+        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.9998, value: 0, easing: "linear" },
+        { offset: 1, value: 0, easing: "linear" },
+      ] },
+      { key: "detail", property: "translate", keyframes: [
+        { offset: 0, value: "0px 0px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
+        { offset: 0.9998, value: "40px 0px", easing: "linear" },
+        { offset: 1, value: "40px 0px", easing: "linear" },
+      ] },
+      { key: "head", property: "opacity", keyframes: [
+        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.9998, value: 0, easing: "linear" },
+        { offset: 1, value: 0, easing: "linear" },
+      ] },
+      { key: "head", property: "translate", keyframes: [
+        { offset: 0, value: "0px 0px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
+        { offset: 0.9998, value: "40px 0px", easing: "linear" },
+        { offset: 1, value: "40px 0px", easing: "linear" },
+      ] },
+      { key: "list", property: "opacity", keyframes: [
+        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.9998, value: 0, easing: "linear" },
+        { offset: 1, value: 0, easing: "linear" },
+      ] },
+      { key: "listBtns", property: "opacity", keyframes: [
+        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.9998, value: 0, easing: "linear" },
+        { offset: 1, value: 0, easing: "linear" },
+      ] },
+      { key: "listBtns", property: "translate", keyframes: [
+        { offset: 0, value: "0px 0px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
+        { offset: 0.9998, value: "0px 10px", easing: "linear" },
+        { offset: 1, value: "0px 10px", easing: "linear" },
+      ] },
+      { key: "title", property: "opacity", keyframes: [
+        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.9998, value: 0, easing: "linear" },
+        { offset: 1, value: 0, easing: "linear" },
+      ] },
+      { key: "title", property: "translate", keyframes: [
+        { offset: 0, value: "0px 0px", easing: "cubic-bezier(1, 0, 0.667, 1)" },
+        { offset: 0.9998, value: "0px -25px", easing: "linear" },
+        { offset: 1, value: "0px -25px", easing: "linear" },
+      ] },
+    ],
+  },
+  mailContentIn: {
+    duration: 666.7, loop: false,
+    tracks: [
+      { key: "action", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "linear" },
+        { offset: 0.37498, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.99995, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "action", property: "translate", keyframes: [
+        { offset: 0, value: "15px 0px", easing: "linear" },
+        { offset: 0.37498, value: "15px 0px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
+        { offset: 0.99995, value: "0px 0px", easing: "linear" },
+        { offset: 1, value: "0px 0px", easing: "linear" },
+      ] },
+      { key: "attach", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "linear" },
+        { offset: 0.24999, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.87496, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "attach", property: "translate", keyframes: [
+        { offset: 0, value: "15px 0px", easing: "linear" },
+        { offset: 0.24999, value: "15px 0px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
+        { offset: 0.87496, value: "0px 0px", easing: "linear" },
+        { offset: 1, value: "0px 0px", easing: "linear" },
+      ] },
+      { key: "detail", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "linear" },
+        { offset: 0.12499, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.74996, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "detail", property: "translate", keyframes: [
+        { offset: 0, value: "15px 0px", easing: "linear" },
+        { offset: 0.12499, value: "15px 0px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
+        { offset: 0.74996, value: "0px 0px", easing: "linear" },
+        { offset: 1, value: "0px 0px", easing: "linear" },
+      ] },
+      { key: "head", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.62497, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "head", property: "translate", keyframes: [
+        { offset: 0, value: "15px 0px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
+        { offset: 0.62497, value: "0px 0px", easing: "linear" },
+        { offset: 1, value: "0px 0px", easing: "linear" },
+      ] },
+    ],
+  },
+  mailCellIn: {
+    duration: 416.7, loop: false,
+    tracks: [
+      { key: "cell", property: "opacity", keyframes: [
+        { offset: 0, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.99992, value: 1, easing: "linear" },
+        { offset: 1, value: 1, easing: "linear" },
+      ] },
+      { key: "cell", property: "translate", keyframes: [
+        { offset: 0, value: "-10px 0px", easing: "cubic-bezier(0.333, 0, 0, 1)" },
+        { offset: 0.99992, value: "0px 0px", easing: "linear" },
         { offset: 1, value: "0px 0px", easing: "linear" },
       ] },
     ],
