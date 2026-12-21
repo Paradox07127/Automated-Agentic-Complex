@@ -8,6 +8,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { BUILTIN_NOTICES, codexEntry, mergeCodex, searchCodex } from '../../src/features/codex/data';
 import { openHelp } from '../../src/features/help';
 import { HelpPanel } from '../../src/features/help/HelpPanel';
+import { recentErrors } from '../../src/features/help/TroubleTab';
 import { GuideActions } from '../../src/features/message/GuideActions';
 import { navRoute, type NavTarget } from '../../src/shell/nav';
 
@@ -54,7 +55,7 @@ const E = (code: string, at: number): ErrorRecordRow => ({
 
 describe('公告 window', () => {
   it('a recent error opens on its own paper; its fix button closes the window and goes to the row', async () => {
-    vi.spyOn(bridge.logs, 'errors').mockResolvedValue({ records: [E('auth_expired', 10)] });
+    vi.spyOn(bridge.logs, 'errors').mockResolvedValue({ records: [E('auth_expired', Date.now())] });
     show({ tab: 'trouble' });
     fireEvent.click(await screen.findByRole('button', { name: /打开内核设置/ }));
     expect(window.location.hash).toBe(at({ page: 'settings', group: 'kernel', item: 'kcur' }));
@@ -120,6 +121,12 @@ describe('公告 window', () => {
     expect(of('voice')).toMatchObject({ body: 'in the app', more: true });
     expect(of('hotkeys').more).toBe(true);
     expect(of('permissions').body).not.toContain('features.md');
+  });
+
+  it('刚刚的报错 leaves out what is older than a day', () => {
+    const at = Date.now();
+    const row = (code: string, hours: number) => ({ code, at: at - hours * 3_600_000 }) as ErrorRecordRow;
+    expect(recentErrors([row('old', 25), row('new', 23)]).map((r) => r.code)).toEqual(['new']);
   });
 
   it('merges a synced bundle on top of the built-in texts', () => {

@@ -12,12 +12,13 @@ import styles from './HelpPanel.module.css';
 import { EntryStrips, FootKey, GroupRow, Paper, Strip, type HelpActions } from './parts';
 
 const RECENT = 5;
+const DAY_MS = 86_400_000;
 
-/** The newest record of each code, newest first, at most 5. */
+/** The newest record of each code in the last day, newest first, at most 5. */
 export function recentErrors(records: readonly ErrorRecordRow[]): ErrorRecordRow[] {
   const seen = new Set<string>();
   const out: ErrorRecordRow[] = [];
-  for (const r of [...records].sort((a, b) => b.at - a.at)) {
+  for (const r of records.filter((x) => Date.now() - x.at < DAY_MS).sort((a, b) => b.at - a.at)) {
     if (seen.has(r.code)) continue;
     seen.add(r.code);
     out.push(r);
