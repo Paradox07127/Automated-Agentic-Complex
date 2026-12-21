@@ -414,6 +414,20 @@ def main(argv=None):
         print(f'LAND REFUSED: uncommitted changes to tracked files in {worktree}; commit them first:\n{dirty}',
               end='', file=sys.stderr)
         return 4
+    # .git/info/exclude ignores by file name, so a new file can match it and silently stay out of the commit;
+    # one beside tracked files with its suffix is almost always such a miss (a build directory has no tracked files).
+    # A file the main checkout also has (AGENTS.md copied into every worktree) is ignored on purpose.
+    tracked = {(str(Path(name).parent), Path(name).suffix)
+               for name in git(worktree, 'ls-files', '-z').stdout.split('\0') if name}
+    missed = [name for name in git(worktree, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard',
+                                   '--directory').stdout.split('\0')
+              if name and not name.endswith('/') and Path(name).suffix
+              and (str(Path(name).parent), Path(name).suffix) in tracked and not (main_checkout / name).exists()]
+    if missed:
+        print(f'LAND REFUSED: git ignores these new files beside tracked files of their kind in {worktree}; '
+              f'commit them with `git add -f` or delete them:\n' + ''.join(f'{name}\n' for name in missed),
+              end='', file=sys.stderr)
+        return 4
     rebase = git(worktree, 'rebase', 'main')
     if rebase.returncode:
         files = git(worktree, 'diff', '--name-only', '--diff-filter=U').stdout.split()

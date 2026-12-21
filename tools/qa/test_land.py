@@ -237,6 +237,23 @@ class LandTest(unittest.TestCase):
         self.assertEqual(self.calls(), [])
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
 
+    def test_an_ignored_file_beside_tracked_files_of_its_kind_is_refused(self):
+        # .git/info/exclude ignores by name: a new schemas/chatgpt-auth.json once stayed out of its commit.
+        self.write(self.main, '.git/info/exclude', 'secret.json\nbuild/\n')
+        self.write(self.wt, 'schemas/a.json', '{}\n')
+        self.commit(self.wt, 'schemas')
+        self.write(self.wt, 'schemas/secret.json', '{}\n')
+        self.write(self.wt, 'build/out.json', '{}\n')
+        self.write(self.main, '.git/info/exclude', 'secret.json\nbuild/\nlocal.json\n')
+        self.write(self.main, 'schemas/local.json', '{}\n')
+        self.write(self.wt, 'schemas/local.json', '{}\n')
+        result = self.land()
+        self.assertEqual(result.returncode, 4)
+        self.assertIn('schemas/secret.json', result.stderr)
+        self.assertNotIn('build/out.json', result.stderr)
+        self.assertNotIn('schemas/local.json', result.stderr)
+        self.assertEqual(self.calls(), [])
+
     def test_a_pass_without_a_dev_receipt_for_the_commit_is_not_merged(self):
         # gate_guard's Bash hook does not see land.py's merge, so land.py applies its receipt rule itself.
         (self.ctl / 'no-receipt').touch()
