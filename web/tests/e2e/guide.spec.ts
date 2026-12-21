@@ -6,8 +6,8 @@ import words from '../../../protocol/i18n/zh-Hans/guide.json' with { type: 'json
 const said = (tour: string, n: number): string => (words.tours as Record<string, Record<string, string>>)[tour]![String(n)]!.replaceAll('{{ta}}', '她');
 
 // Page tours (fake bridge, `guide=new`: no tour seen yet): every step of every tour opens with its anchor on the page and its
-// card inside the window; a renamed or removed `data-guide` fails here. 跳过 keeps the tour shut; 重看本页导览 in the help
-// window opens it again. A manual entry's 教我用 runs its strong tour on the tour's page, to its end or to Esc.
+// card inside the window; a renamed or removed `data-guide` fails here. 跳过 keeps the tour shut; 重看本页导览 in the
+// 公告 window opens it again. A manual entry's 带我用 runs its strong tour on the tour's page, to its end or to Esc.
 
 /** The URL that shows every step of a tour: 无可用模型 for 对话's third step, 屏幕感知 on for 记忆's 回顾. */
 const QUERY: Record<string, string> = { chat: 'guide=new&demo=nomodel', memory: 'guide=new&plugins=screen_awareness' };
@@ -42,7 +42,7 @@ for (const tour of TOURS.filter((t) => t.kind === 'weak')) {
   });
 }
 
-test('跳过 keeps the tour shut on the next visit; the help window opens it again', async ({ page }) => {
+test('跳过 keeps the tour shut on the next visit; 重看本页导览 opens it again', async ({ page }) => {
   await open(page, 'chat', 'guide=new');
   const card = page.locator('[data-guide-card="chat"]');
   await expect(card).toBeVisible({ timeout: 15_000 });
@@ -55,14 +55,15 @@ test('跳过 keeps the tour shut on the next visit; the help window opens it aga
   await page.waitForTimeout(1500);
   await expect(card).toHaveCount(0);
   await page.evaluate(() => void window.dispatchEvent(new Event('agentic-complex:help-open')));
-  await page.getByRole('dialog', { name: '帮助' }).getByRole('button', { name: '重看本页导览' }).click();
+  await page.getByRole('dialog', { name: '公告' }).getByRole('tab', { name: /使用手册/ }).click();
+  await page.getByRole('dialog', { name: '公告' }).getByRole('button', { name: '重看本页导览' }).click();
   await expect(card).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(card).toHaveCount(0);
   await expect(page.locator('main[data-route-id="chat"]')).toBeVisible();
 });
 
-/** The manual entry whose 让她带我操作 starts each strong tour. */
+/** The manual entry whose 带我用 starts each strong tour. */
 const ENTRY: Record<string, string> = {
   'teach-voice': 'voice',
   'teach-reading': 'screen-reading',
@@ -81,20 +82,18 @@ const TURN_ON: Record<string, number> = { 'teach-model': 0, 'teach-reading': 0, 
 const targetOf = (page: Page, id: string) =>
   page.locator(`[data-guide="${id}"]`).filter({ visible: true }).or(page.locator(`[data-nav-target="${id}"]:not(:has([data-guide="${id}"]))`).filter({ visible: true })).first();
 
-/** From 主页, opens the unified Codex notice modal and launches the entry's strong tour. */
+/** From 主页, opens the entry in the 公告 window and starts the entry's strong tour. */
 async function teach(page: Page, tour: string) {
   await open(page, 'home', 'still=1');
   await expect(page.locator('main[data-route-id="home"]')).toBeVisible();
-  await page.getByRole('button', { name: /^公告/ }).click();
-  const panel = page.getByRole('dialog', { name: '帮助' });
-  await panel.getByRole('tab', { name: /使用手册/ }).click();
-  await panel.locator(`[data-entry="${ENTRY[tour]}"]`).click();
-  await panel.getByRole('button', { name: '让她带我操作' }).click();
+  await page.evaluate((entryId) => void window.dispatchEvent(new CustomEvent('agentic-complex:help-open', { detail: { entryId } })), ENTRY[tour]);
+  const panel = page.getByRole('dialog', { name: '公告' });
+  await panel.getByRole('button', { name: '带我用' }).click();
   await expect(panel).toHaveCount(0);
 }
 
 for (const tour of STRONG) {
-  test(`${tour.id}: 教我用 opens it on its page; each step's target or 下一步 moves on, its card stays in the window`, async ({ page }) => {
+  test(`${tour.id}: 带我用 opens it on its page; each step's target or 下一步 moves on, its card stays in the window`, async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 600 });
     await teach(page, tour.id);
     await expect(page.locator(`main[data-route-id="${tour.page}"]`)).toBeVisible();

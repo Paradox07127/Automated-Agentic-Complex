@@ -20,7 +20,7 @@ from tool_gateway.registry import tool, tool_error
 
 VALID_PLUGIN_IDS = frozenset(entry["id"] for entry in PLUGINS)
 VALID_PAGES = frozenset(("home", "chat", "overview", "tasks", "memory", "character", "diag", "settings", "features"))
-VALID_CODEX_TABS = frozenset(("start", "showcase", "manual", "guides", "notice"))
+VALID_CODEX_TABS = frozenset(("notice", "manual", "trouble"))
 VALID_ACTION_KINDS = frozenset(("open_page", "start_tour", "open_codex", "ask_followup"))
 VALID_VOICE_PROVIDERS = ("breeze_cpp", "breeze_api", "gsv_cpp", "gsv_api", "openai_speech", "gsv_remote")
 SAFE_SCALAR_SETTINGS = frozenset(("voice_provider", "companion_mode", "quiet_enabled", "reply_language", "mute"))
@@ -69,10 +69,11 @@ def tool_definitions():
             "tour_id": {"type": "string", "minLength": 1, "maxLength": 64,
                         "description": "Interactive tour id, e.g. teach-model, teach-voice, teach-import, teach-reading."},
             "doc_id": {"type": "string", "minLength": 1, "maxLength": 128,
-                       "description": "Manual document id from app_docs_search to open in the codex."},
+                       "description": "Manual document id from app_docs_search; opens the article in the app."},
             "guide_id": {"type": "string", "minLength": 1, "maxLength": 128,
-                         "description": "Deployment/tuning guide id (e.g. tts-deploy, motion-import, browser-extension) to open in the codex."},
-            "tab": {"type": "string", "enum": ["start", "showcase", "manual", "guides", "notice"]},
+                         "description": "Deployment/tuning guide id (e.g. tts-deploy, motion-import, browser-extension); opens the guide on the website."},
+            "tab": {"type": "string", "enum": ["notice", "manual", "trouble"],
+                    "description": "Tab of the announcement window: notice (news), manual, or trouble (recent errors and common problems)."},
             "prompt": {"type": "string", "minLength": 1, "maxLength": 300,
                        "description": "Suggested follow-up user message for ask_followup."},
         },
@@ -116,7 +117,7 @@ def tool_definitions():
         tool(
             "app_guide_action",
             "Attach 1 to 4 clickable UI action cards below your reply so the user can jump to a settings/features page "
-            "(open_page), launch a guided tour (start_tour), open a codex article (open_codex), or send a follow-up (ask_followup).",
+            "(open_page), launch a guided tour (start_tour), open a manual article, a guide or the announcement window (open_codex), or send a follow-up (ask_followup).",
             {
                 "actions": {"type": "array", "minItems": 1, "maxItems": MAX_ACTIONS_PER_TURN, "items": action_schema},
             },

@@ -176,11 +176,11 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
                   {t('features:help.teach')}
                 </Btn>
               )}
-              <Btn size="sm" variant="secondary" icon="help" onClick={() => openHelp({ tab: 'manual', entryId: showcase.docId })}>
-                {t('features:help.title')}
+              <Btn size="sm" variant="secondary" icon="help" onClick={() => openHelp({ entryId: showcase.docId })}>
+                {t('features:help.tabs.manual')}
               </Btn>
               {showcase.guideId && (
-                <Btn size="sm" variant="secondary" onClick={() => openHelp({ tab: 'guides', guideId: showcase.guideId })}>
+                <Btn size="sm" variant="secondary" onClick={() => openHelp({ guideId: showcase.guideId! })}>
                   部署指南
                 </Btn>
               )}

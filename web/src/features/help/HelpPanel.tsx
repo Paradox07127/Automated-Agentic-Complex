@@ -1,3 +1,235 @@
-// In-app Help & System Notice: unified Endfield-style embedded Codex modal (replaces the old plain-text drawer).
-export { CodexModal as HelpPanel, recentErrors } from '../codex/CodexModal';
-export type { CodexTab as HelpTab } from '../codex/types';
+// The 公告 window: notices, the manual and what to do about errors, over the page the user is on.
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { getBridge } from '../../bridge';
+import { get, post } from '../../bridge/agentd';
+import { useReleaseMail } from '../../data/releaseMail';
+import { gameClips } from '../../design/gameClips.generated';
+import { fillKeys } from '../../guide/engine';
+import { useSavedSettings } from '../../shell/hotkeys';
+import { navigate } from '../../shell/nav';
+import { isTyping, OverlayPortal, pickTracks, useExitFade, useGameClip, useOverlayFocus } from '../../ui';
+import { CloseKey, Diamond } from '../../ui/game';
+import { mergeCodex, type MergedCodex } from '../codex/data';
+import type { CodexOpenDetail, CodexRemoteBundle, CodexTab } from '../codex/types';
+import styles from './HelpPanel.module.css';
+import { EntryPaper, ManualList, TROUBLE } from './ManualTab';
+import { NoticeList, noticeMail, NoticePaper } from './NoticeTab';
+import { OPEN_HELP, openWeb } from './open';
+import type { HelpActions } from './parts';
+import { errorId, ErrorPaper, recentErrors, TroubleList, type TroubleGroup } from './TroubleTab';
+
+const TABS: readonly CodexTab[] = ['notice', 'manual', 'trouble'];
+
+const WINDOW_IN = pickTracks(gameClips.popupIn, ['blur', 'body']);
+const WINDOW_OUT = pickTracks(gameClips.popupOut, ['popup']);
+
+/** Where the window stands; kept while it is closed. A group left out is the one of the article shown, null is none. */
+interface Place {
+  tab: CodexTab;
+  notice?: string;
+  entry?: string;
+  group?: string | null;
+  query: string;
+  /** A manual entry's id, or an error's (errorId). */
+  problem?: string;
+  problemGroup?: TroubleGroup | null;
+}
+
+/** `prev` moved to what `openHelp` asked for. */
+function placeFor(prev: Place, { tab, entryId }: CodexOpenDetail, codex: MergedCodex): Place {
+  const next = { ...prev, query: '' };
+  if (entryId) {
+    return codex.entries.find((e) => e.id === entryId)?.group === TROUBLE
+      ? { ...next, tab: 'trouble', problem: entryId, problemGroup: undefined }
+      : { ...next, tab: 'manual', entry: entryId, group: undefined };
+  }
+  return { ...next, tab: TABS.find((x) => x === tab) ?? prev.tab };
+}
+
+export function HelpPanel({ page, startOpen = false, initialDetail }: { page: string | undefined; startOpen?: boolean; initialDetail?: CodexOpenDetail | null }) {
+  const [remote, setRemote] = useState<CodexRemoteBundle | null>(null);
+  const codex = useMemo(() => mergeCodex(remote), [remote]);
+  const [open, setOpen] = useState(startOpen);
+  const [place, setPlace] = useState<Place>(() => placeFor({ tab: 'notice', query: '' }, initialDetail ?? {}, codex));
+
+  useEffect(() => {
+    const onOpen = (ev: Event) => {
+      setPlace((p) => placeFor(p, (ev as CustomEvent<CodexOpenDetail | undefined>).detail ?? {}, codex));
+      setOpen(true);
+    };
+    window.addEventListener(OPEN_HELP, onOpen);
+    return () => window.removeEventListener(OPEN_HELP, onOpen);
+  }, [codex]);
+
+  useEffect(() => {
+    if (!open) return;
+    const take = (r: { bundle?: unknown }) => {
+      if (r.bundle) setRemote(r.bundle as CodexRemoteBundle);
+    };
+    // Offline or refused, the texts built in stay.
+    void get<{ bundle?: unknown }>('/codex/updates')
+      .then(take, () => {})
+      .then(() => post<{ bundle?: unknown }>('/codex/sync', { force: false }))
+      .then(take, () => {});
+  }, [open]);
+
+  if (!open) return null;
+  return (
+    <OverlayPortal>
+      <HelpWindow page={page} codex={codex} place={place} onPlace={(to) => setPlace((p) => ({ ...p, ...to }))} onClose={() => setOpen(false)} />
+    </OverlayPortal>
+  );
+}
+
+interface HelpWindowProps {
+  page: string | undefined;
+  codex: MergedCodex;
+  place: Place;
+  onPlace: (to: Partial<Place>) => void;
+  onClose: () => void;
+}
+
+function HelpWindow({ page, codex, place, onPlace, onClose }: HelpWindowProps) {
+  const { t } = useTranslation(['features', 'common', 'guide']);
+  const root = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const trap = useOverlayFocus(panel, onClose);
+  useGameClip(WINDOW_IN, root, { autoplay: true });
+  useExitFade(root, WINDOW_OUT);
+
+  const saved = useSavedSettings();
+  const { read, markRead } = useReleaseMail();
+  const errQ = useQuery({ queryKey: ['diag', 'errors'], queryFn: () => getBridge().logs.errors() });
+  const errors = errQ.data ? recentErrors(errQ.data.records) : [];
+
+  const { tab } = place;
+  const notice = codex.notices.find((n) => n.id === place.notice) ?? codex.notices[0];
+  // A search on 使用手册 finds 排障's articles too, and opens them there.
+  const entry = codex.entries.find((e) => e.id === place.entry) ?? codex.entries[0];
+  const common = codex.entries.filter((e) => e.group === TROUBLE);
+  const chosen = common.find((e) => e.id === place.problem);
+  const error = chosen ? undefined : (errors.find((r) => errorId(r) === place.problem) ?? errors[0]);
+  // While the records are on their way neither shows, so the paper does not change under the reader.
+  const problem = chosen ?? (error || errQ.isPending ? undefined : common[0]);
+
+  // Focus starts on the article shown; after a change of tab it stays on the tabs, or goes to the article when its row went away.
+  const shown = useRef(tab);
+  const focusArticle = () => (list.current?.querySelector<HTMLElement>('[aria-current]') ?? panel.current)?.focus();
+  useEffect(focusArticle, []);
+  useEffect(() => {
+    if (shown.current === tab) return;
+    shown.current = tab;
+    if (document.activeElement?.getAttribute('role') === 'tab') panel.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    else if (!list.current?.parentElement?.contains(document.activeElement)) focusArticle();
+  }, [tab]);
+
+  const goTab = (to: CodexTab) => onPlace({ tab: to, query: '' });
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    trap(e);
+    if (e.defaultPrevented || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const typing = isTyping(e.target);
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !typing) {
+      const to = TABS[TABS.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : -1)];
+      if (!to) return;
+      e.preventDefault();
+      goTab(to);
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !(e.target as Element).closest('[data-scroll]')) {
+      const strips = [...(list.current?.querySelectorAll<HTMLElement>('[data-strip]') ?? [])];
+      const to = strips[strips.findIndex((s) => s.hasAttribute('aria-current')) + (e.key === 'ArrowDown' ? 1 : -1)];
+      e.preventDefault();
+      if (!to) return;
+      to.click();
+      if (typing) to.scrollIntoView({ block: 'nearest' });
+      else to.focus();
+    }
+  };
+
+  const leave: HelpActions['leave'] = (then) => {
+    onClose();
+    then();
+  };
+  const actions: HelpActions = {
+    leave,
+    isEntry: (id) => codex.entries.some((e) => e.id === id),
+    onEntry: (id) => onPlace(placeFor(place, { entryId: id }, codex)),
+    onApp: (target) => leave(() => navigate(target)),
+    onWeb: openWeb,
+    keyLabel: (id) => {
+      const text = fillKeys(`{key:${id}}`, saved);
+      return text === t('guide:key') ? t('help.keys.none') : text;
+    },
+  };
+
+  return (
+    <div ref={root} className={styles.scrim} data-g="popup">
+      <span className={styles.veil} data-g="blur" data-part="veil" aria-hidden="true" onMouseDown={onClose} />
+      <div ref={panel} className={styles.window} role="dialog" aria-modal="true" aria-label={t('help.title')} tabIndex={-1} data-g="body" onKeyDown={onKey}>
+        <header className={styles.head} data-part="head">
+          <i className={styles.contour} />
+          <i className={styles.pixels} />
+          <i className={styles.latin} aria-hidden="true">
+            {'// AGENTIC COMPLEX'}
+          </i>
+          <div className={styles.tabs} role="tablist" aria-label={t('help.tabsLabel')}>
+            {TABS.map((id) => (
+              <button key={id} type="button" role="tab" className={styles.tab} aria-selected={id === tab} data-tab={id} onClick={() => goTab(id)}>
+                <i className={styles.icon} />
+                <span>{t(`help.tabs.${id}`)}</span>
+                {id === 'trouble' && errors.length > 0 && (
+                  <em role="img" aria-label={t('help.errorCount', { count: errors.length })}>
+                    {errors.length}
+                  </em>
+                )}
+                {id === 'notice' && codex.notices.some((n) => !read.has(noticeMail(n))) && (
+                  <span className={styles.dot} role="img" aria-label={t('help.unread')}>
+                    <Diamond size={9} />
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          <span className={styles.close}>
+            <CloseKey box={{ width: 48, height: 48 }} label={t('common:actions.close')} onClick={onClose} />
+          </span>
+        </header>
+        <div className={styles.main}>
+          <div key={tab} ref={list} className={styles.list} data-tab={tab}>
+            {tab === 'notice' && <NoticeList notices={codex.notices} current={notice} read={read} onPick={(id) => onPlace({ notice: id })} />}
+            {tab === 'manual' && (
+              <ManualList
+                codex={codex}
+                current={entry?.id}
+                group={place.group === undefined ? entry?.group : place.group}
+                query={place.query}
+                onQuery={(query) => onPlace({ query })}
+                onGroup={(group) => onPlace({ group })}
+                onPick={(id) => onPlace({ entry: id, group: place.query ? undefined : place.group })}
+              />
+            )}
+            {tab === 'trouble' && (
+              <TroubleList
+                errors={errors}
+                none={errQ.isError ? 'errorsUnread' : errQ.data && errors.length === 0 ? 'noErrors' : undefined}
+                common={common}
+                current={error ? errorId(error) : problem?.id}
+                group={place.problemGroup === undefined ? (problem ? 'common' : 'recent') : place.problemGroup}
+                onGroup={(problemGroup) => onPlace({ problemGroup })}
+                onPick={(id) => onPlace({ problem: id })}
+              />
+            )}
+          </div>
+          <div className={styles.paper}>
+            {tab === 'notice' && notice && <NoticePaper key={notice.id} current={notice} markRead={markRead} actions={actions} />}
+            {tab === 'manual' && entry && <EntryPaper key={entry.id} entry={entry} page={page} actions={actions} />}
+            {tab === 'trouble' && error && <ErrorPaper key={error.code} record={error} actions={actions} />}
+            {tab === 'trouble' && problem && <EntryPaper key={problem.id} entry={problem} page={page} actions={actions} />}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

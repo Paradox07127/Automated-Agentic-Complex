@@ -173,7 +173,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
                 <Btn size="sm" variant="secondary" disabled={off} onClick={() => applyLocalPreset('LM Studio', 'http://127.0.0.1:1234/v1')}>
                   填入 LM Studio
                 </Btn>
-                <Btn size="sm" variant="text" onClick={() => openHelp({ tab: 'guides', guideId: 'local-models' })}>
+                <Btn size="sm" variant="text" onClick={() => openHelp({ guideId: 'local-models' })}>
                   接入指南
                 </Btn>
               </>

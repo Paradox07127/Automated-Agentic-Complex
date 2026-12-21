@@ -25,7 +25,7 @@ export interface GuideStep {
 /**
  * `weak`: opens by itself on the page's first visit, dims without taking clicks, at most 3 steps; a step whose target is not on
  * screen is passed over. `strong`: lets only the framed target take clicks, at most 4 steps, `title` names the feature at its start;
- * it opens only from a manual entry's 教我用 and is never marked seen.
+ * it opens only from a manual entry's 带我用 and is never marked seen.
  */
 export interface GuideTour {
   id: string;

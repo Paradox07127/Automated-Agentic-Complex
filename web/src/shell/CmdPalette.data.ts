@@ -13,7 +13,7 @@ import { pageTitle, type NavTarget, type PageId } from './nav';
 import { getPlugins, usePlugins, type PluginState } from './plugins';
 import type { ActionInput, PluginAction } from './pluginTable';
 import { kernelOff, offReason, PLUGIN_OPEN, pluginBlock, routeBlock, unmetRequires, type Blocked } from './switches';
-import { searchCodex } from '../features/codex/data';
+import { CODEX_GROUPS, groupLabel, searchCodex } from '../features/codex/data';
 import type { CodexOpenDetail } from '../features/codex/types';
 import type { IconName } from '../ui/Icon';
 import type { KitGlyphName } from '../ui/game/KitGlyph';
@@ -304,19 +304,19 @@ export function paletteItems(
     ? [
         ...codexMatches.guides.slice(0, 2).map((g) => ({
           key: `codex-guide-${g.id}`,
-          group: t('features:help.title'),
+          group: t('features:help.tabs.manual'),
           label: g.title,
           icon: 'help' as const,
           hint: g.subtitle,
-          run: { kind: 'codex' as const, detail: { tab: 'guides' as const, guideId: g.id } },
+          run: { kind: 'codex' as const, detail: { guideId: g.id } },
         })),
         ...codexMatches.entries.slice(0, 4).map((e) => ({
           key: `codex-entry-${e.id}`,
-          group: t('features:help.title'),
+          group: t('features:help.tabs.manual'),
           label: e.title,
           icon: 'help' as const,
-          hint: t('features:help.tabs.manual'),
-          run: { kind: 'codex' as const, detail: { tab: 'manual' as const, entryId: e.id } },
+          hint: CODEX_GROUPS.filter((g) => g.id === e.group).map(groupLabel).join(''),
+          run: { kind: 'codex' as const, detail: { entryId: e.id } },
         })),
       ]
     : [];

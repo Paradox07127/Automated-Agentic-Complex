@@ -15,10 +15,10 @@ import { pageTour, TOURS, type GuideTour } from './tours';
 export const loadGuideRun = () => import('./GuideRun');
 const GuideRun = lazy(() => loadGuideRun().then((m) => ({ default: m.GuideRun })));
 
-/** Window event the top bar's 「?」 sends: the open page's tour again. */
+/** Window event 重看本页导览 in the 公告 window sends: the open page's tour again. */
 export const REPLAY_GUIDE = 'guide:replay';
 
-/** Window event a manual entry's 教我用 sends; its detail is a strong tour's id. */
+/** Window event a manual entry's 带我用 sends; its detail is a strong tour's id. */
 const START_GUIDE = 'guide:start';
 
 /** Goes to the strong tour's `start` and runs it there once its first target is on screen. */
@@ -52,7 +52,7 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
   const [run, setRun] = useState<{ tour: GuideTour; saved: Readonly<Record<string, unknown>> } | null>(null);
   // The tour that ended on this visit of the page: a `demo=guide` still opens it once.
   const [endedHere, setEndedHere] = useState<string | null>(null);
-  // The strong tour 教我用 asked for, until it opens or the user goes to another page.
+  // The strong tour 带我用 asked for, until it opens or the user goes to another page.
   const [asked, setAsked] = useState<GuideTour | null>(null);
   const current = useRef(page);
   current.current = page;

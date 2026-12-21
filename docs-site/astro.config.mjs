@@ -5,6 +5,7 @@ import { defineConfig } from 'astro/config';
 import { BASE, DOCS, GITHUB, SITE, pageFiles, pageId } from './src/docs.mjs';
 
 const MANUAL_EN = {
+  start: 'First Steps',
   her: 'Meet Her',
   basics: 'Basics',
   talk: 'Chat & Voice',

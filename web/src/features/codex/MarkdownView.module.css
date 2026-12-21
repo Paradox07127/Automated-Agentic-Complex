@@ -1,0 +1,152 @@
+/* A docs text on the 公告 window's paper: 15 px, in the paper's own ink. */
+.body {
+  color: inherit;
+  font: var(--ef-fw-regular) 15px / 1.72 var(--ef-font-sans);
+  overflow-wrap: anywhere;
+}
+
+.body p,
+.body ul,
+.body ol,
+.body h3 {
+  margin: 0 0 11px;
+}
+
+.body ul,
+.body ol {
+  padding-left: 22px;
+}
+
+.body li {
+  margin: 0 0 5px;
+}
+
+.body h3 {
+  margin: 6px 0;
+  font-size: var(--ef-fs-16);
+  font-weight: var(--ef-fw-semibold);
+}
+
+.body strong {
+  font-weight: var(--ef-fw-semibold);
+}
+
+.code {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  font: inherit;
+}
+
+.key {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: 4px;
+  background: #2a2a2b;
+  color: #fff;
+  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 22px var(--ef-font-sans);
+  white-space: nowrap;
+}
+
+/* A link: bold, on a yellow line; under the pointer a yellow plate. */
+.jump {
+  display: inline;
+  padding: 0 1px;
+  border: 0;
+  border-bottom: 1.5px solid #fdd000;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--ef-fw-semibold);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.jump:hover {
+  background: #fdee00;
+  color: #111;
+}
+
+.jump:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.callout {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-left: 3px solid #fdd000;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+.callout[data-tone='warn'] {
+  border-left-color: #ff7600;
+}
+
+.callout p:last-child {
+  margin-bottom: 0;
+}
+
+.block {
+  margin: 0 0 14px;
+  background: #1f1f20;
+  color: #ededed;
+}
+
+.blockHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  padding: 0 12px;
+  border-bottom: 1px solid #ffffff26;
+  color: #c6c6c6;
+  font-size: var(--ef-fs-caption);
+}
+
+.blockHead button {
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.blockHead button:hover {
+  color: #fff;
+}
+
+.block pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font: var(--ef-t-mono);
+}
+
+.table {
+  margin: 0 0 14px;
+  overflow-x: auto;
+}
+
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ef-fs-13h);
+  line-height: 1.55;
+}
+
+.table th,
+.table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  background: #2a2a2b;
+  color: #ededed;
+  font-weight: var(--ef-fw-medium);
+}

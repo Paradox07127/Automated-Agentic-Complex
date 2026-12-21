@@ -16,6 +16,12 @@
 | `{key:hk_wheel}` | 打开快捷轮盘 | ⌃⌥R | Ctrl+Alt+R |
 | `{key:hk_cmdk}` | 搜索 | ⌘K | Ctrl+K |
 
+## 新手上路
+
+- [第一次使用](start/first-steps.md)
+- [快捷键一览](start/hotkeys.md)
+- [功能权限一览](start/permissions.md)
+
 ## 认识她
 
 - [拖动她、让她走动](her/move.md)
@@ -91,6 +97,7 @@
 
 手册和公告只写一份，应用和文档网站读同一个文件。
 
-- 地址以 `app:` 开头的链接打开应用内的页面，在网站上显示成加粗的文字。
+- 地址以 `app:` 开头的链接打开应用内的页面，在网站上显示成加粗的文字。写法是 `app:<页面>[/<位置>]`：`app:settings/<分组>/<设置行>`、`app:features/<设置行>`（功能的开关是 `plugins.<功能>`）、`app:character/<页签>`、`app:memory/<页签>`、`app:tasks/<页签>`。
+- 手册文件以它的 `id` 命名，放在分组同名的目录里，网站的地址由这两个名字组成。
 - 单独一行的 `<!-- web -->` 之后的内容只在网站上显示，应用只显示它前面的部分。
 - 公告放在 `docs/notices/<yyyy-mm-dd>-<英文短名>.md`。头部每行一个 `键: 值`：`id`、`tag`（`SYSTEM`、`GUIDE` 或 `RELEASE`）、`date`（和文件名里的日期相同）、`title`、`titleEn`，以及可选的 `banner`、`bannerEn`（配图上的一句短话）。头部后面先写中文正文，再写单独一行的 `<!-- en -->`，然后写英文正文；两种正文的第一段都用作摘要。

@@ -4082,25 +4082,50 @@ export interface Resources {
       }
     },
     "help": {
-      "title": "帮助",
-      "tabsLabel": "帮助页签",
+      "title": "公告",
+      "tabsLabel": "公告页签",
       "tabs": {
-        "page": "本页",
-        "manual": "手册",
+        "notice": "公告",
+        "manual": "使用手册",
         "trouble": "排障"
       },
+      "unread": "有未读公告",
+      "errorCount": "{{count}} 条报错",
+      "search": "搜索手册",
+      "searchEmpty": "没有找到，换个词试试",
+      "setUp": "让{{ta}}帮我配置",
+      "teach": "带我用",
+      "go": "去设置",
       "replay": "重看本页导览",
-      "pageEmpty": "当前页面无导览或手册条目",
-      "browse": "浏览手册",
-      "back": "返回手册",
-      "go": "带我去",
-      "teach": "教我用",
       "on": "已开启",
       "off": "已关闭",
-      "recent": "最近的错误",
-      "noErrors": "近期无错误记录",
-      "errorsUnread": "无法读取错误记录",
-      "common": "常见问题"
+      "setUpMessage": "帮我配置「{{title}}」：先看手册里的这一篇和现在的状态，再一步一步带我设好。",
+      "noEngine": "先在 AI 引擎里连上模型，才能让{{ta}}帮忙",
+      "sendFailed": "没有发出去，请在对话页再说一次",
+      "moreOnWeb": "在文档网站看全文",
+      "webFailed": "没能打开浏览器",
+      "recent": "刚刚的报错",
+      "noErrors": "最近没有报错",
+      "errorsUnread": "读不到报错记录",
+      "common": "常见问题",
+      "codeCopied": "已复制",
+      "keys": {
+        "global": "全局快捷键",
+        "window": "主窗口里的快捷键",
+        "action": "操作",
+        "key": "按键",
+        "none": "未设快捷键",
+        "tabs": "切换当前页的页签",
+        "back": "返回上一级或关闭弹窗"
+      },
+      "perms": {
+        "feature": "功能",
+        "now": "现在",
+        "needs": "系统权限",
+        "cost": "花费",
+        "optional": "{{name}}（可选）",
+        "none": "不需要"
+      }
     }
   };
   "game": {

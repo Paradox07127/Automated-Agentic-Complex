@@ -27,7 +27,7 @@ import styles from './Layout.module.css';
 /** Window event a page dispatches to open the ⌘K palette. */
 export const OPEN_PALETTE = 'ac:open-palette';
 
-// The help panel loads on its first use, or earlier when 主页 is idle.
+// The 公告 window loads on its first use, or earlier when 主页 is idle.
 const loadHelp = () => import('../features/help/HelpPanel');
 const HelpPanel = lazy(() => loadHelp().then((m) => ({ default: m.HelpPanel })));
 
@@ -133,7 +133,7 @@ export function Layout() {
 
   useEffect(() => setPalette(demo === 'palette'), [demo]);
 
-  // The help codex modal listens itself once it is mounted.
+  // The 公告 window listens itself once it is mounted.
   useEffect(() => {
     if (help) return;
     const onHelp = (ev: Event) => setHelp((ev as CustomEvent<CodexOpenDetail | undefined>).detail ?? {});

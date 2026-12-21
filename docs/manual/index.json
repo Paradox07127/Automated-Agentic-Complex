@@ -1,5 +1,6 @@
 {
   "groups": [
+    { "id": "start", "label": "新手上路" },
     { "id": "her", "label": "认识她" },
     { "id": "basics", "label": "基本操作" },
     { "id": "talk", "label": "对话与声音" },

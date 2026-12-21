@@ -2,30 +2,30 @@
 id: notice-zero-deploy
 tag: GUIDE
 date: 2026-12-20
-title: 新手必看：80% 的核心陪伴功能无需本地部署或微调
-titleEn: Quick Note: 80% of Core Features Need Zero Local Deployment
+title: 80% 的功能不用自己部署
+titleEn: 80% of the features need no server
 banner: 不用搭服务器，装好就能玩
 bannerEn: No server to set up
 ---
 
 日常对话、本机 Breeze 语音、角色换装、桌面互动、MMD 跳舞、21 点打牌、屏幕识读都不需要自己搭服务器。
 
-很多功能标有「需自建服务」（如文本生成动作、视频动捕、自建 GPT-SoVITS 声线训练），它们是面向有独立显卡且喜欢折腾的进阶玩法，**不开启完全不影响核心陪伴体验**。
+标着「需自建服务」的功能（文字生成动作、远程视频动捕、自建 GPT-SoVITS 声线）是给有独立显卡、又喜欢折腾的人准备的，**不开它们，别的功能照常用**。
 
-- **零配置即用**：桌面触碰与窗沿互动、切换角色与外观、导入 MMD 舞蹈、和她打 21 点。
-- **只需一个模型账号（或本机 Ollama）**：AI 对话、自动记忆、屏幕识读与「指着教」、派发任务、每日简报。
-- **开箱本机语音**：默认内置 Breeze 引擎，在「功能 › 语音」点一次下载（约 3.6 GB）或导入本地 `.gguf` 即可发声，无需自建服务器。
+- **打开就能用**：桌面触碰和窗边互动、切换角色与外观、[舞蹈](app:character/mmd)、[和她打牌](app:features/plugins.card_game)。
+- **只要一个模型账号，或者电脑上的 Ollama**：AI 对话、记忆、屏幕识读和指着教、派发任务、每日简报。在[设置 › AI 引擎](app:settings/kernel)里连上。
+- **本机语音**：默认用内置的 Breeze，在[功能 › 语音](app:features/voiceProvider)下载一次（约 3.6 GB）或导入本地的 `.gguf` 就能出声。
 
 部署指南：[本地模型与外部内核快速接入](../guides/local-models.md)
 
 <!-- en -->
 
-Chat, built-in Breeze voice, outfits, desktop window play, MMD dance, card games, and screen reading work without hosting any external service.
+Chat, the built-in Breeze voice, outfits, window play on the desktop, MMD dances, the card game and screen reading all work without a server of your own.
 
-Features marked **Self-Hosted** (motion generation, video mocap, custom GPT-SoVITS training) are optional advanced extensions—**leaving them off does not affect core companionship**.
+Features marked as self-hosted (motions from text, remote motion capture, your own GPT-SoVITS voices) are for people with a dedicated graphics card who like to tinker. **Leave them off and everything else works as usual.**
 
-- **Ready out of the box**: Desktop touch & window play, character/outfit switching, MMD dance playback, 21-point card game.
-- **Model account (or local Ollama) only**: AI chat, memory, screen reading & pointer guidance, tasks, daily briefs.
-- **Built-in local voice**: Breeze runs locally—click Download once (~3.6 GB) or import a local `.gguf` under Features › Voice, no server needed.
+- **Works right away**: touching her on the desktop and window play, switching characters and outfits, [Dance](app:character/mmd), the [card game](app:features/plugins.card_game).
+- **One model account, or Ollama on your computer**: AI chat, memory, screen reading and pointing things out, tasks, daily briefs. Connect it in [Settings › AI Engine](app:settings/kernel).
+- **Local voice**: Breeze is built in. Download its model once (about 3.6 GB) or import your own `.gguf` in [Features › Voice](app:features/voiceProvider).
 
-Deployment guide: [Local Models & External Kernel Quick Setup](../guides/local-models.en.md)
+Setup guide: [Local Models & External Kernel Quick Setup](../guides/local-models.en.md)

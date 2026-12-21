@@ -14,7 +14,7 @@ export interface WireGuideAction {
   tour_id?: string;
   doc_id?: string;
   guide_id?: string;
-  tab?: 'start' | 'showcase' | 'manual' | 'guides' | 'notice';
+  tab?: string;
   prompt?: string;
 }
 

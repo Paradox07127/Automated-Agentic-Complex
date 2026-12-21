@@ -13,7 +13,8 @@ export interface GuideActionItem {
   tour_id?: string;
   doc_id?: string;
   guide_id?: string;
-  tab?: CodexTab;
+  /** A stored message can hold a tab that is gone; the window then stays on the one it was on. */
+  tab?: CodexTab | (string & {});
   prompt?: string;
 }
 
@@ -35,7 +36,7 @@ export function GuideActions({ actions }: { actions: readonly GuideActionItem[] 
       startTour(a.tour_id);
     } else if (a.kind === 'open_codex') {
       openHelp({
-        ...(a.tab ? { tab: a.tab } : {}),
+        ...(a.tab ? { tab: a.tab as CodexTab } : {}),
         ...(a.doc_id ? { entryId: a.doc_id } : {}),
         ...(a.guide_id ? { guideId: a.guide_id } : {}),
       });

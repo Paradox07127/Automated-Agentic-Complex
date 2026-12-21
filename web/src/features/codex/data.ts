@@ -2,10 +2,10 @@
 // and protocol/plugins/plugins.generated.mts. The website (docs-site/) reads the same files on its own.
 import manualIndex from '../../../../docs/manual/index.json' with { type: 'json' };
 import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
+import { language } from '../../i18n';
 import type { NavTarget } from '../../shell/nav';
 import type {
   CodexEntry,
-  CodexGoal,
   CodexGroup,
   CodexGuide,
   CodexNotice,
@@ -26,6 +26,7 @@ import extGuideEn from '../../../../docs/guides/browser-extension.en.md?raw';
 const MANUAL_KEYS = new Set(['id', 'group', 'title', 'order', 'plugin', 'target', 'tour', 'related']);
 
 const GROUP_EN: Record<string, string> = {
+  start: 'First Steps',
   her: 'Meet Her',
   basics: 'Basics',
   talk: 'Chat & Voice',
@@ -38,7 +39,6 @@ const GROUP_EN: Record<string, string> = {
 };
 
 interface ManualSource {
-  file: string;
   head: Record<string, string>;
   body: string;
 }
@@ -57,7 +57,9 @@ function parseManual(file: string, text: string): ManualSource {
     if (key in head) throw new Error(`${file}: key ${key} twice`);
     head[key] = m[2]!.trim();
   }
-  return { file, head, body: lines.slice(end + 1).join('\n') };
+  // The website's address of the page has the file's name in it, the app's link to it the id.
+  if (!file.endsWith(`/${head.id}.md`)) throw new Error(`${file}: the file is not named after its id`);
+  return { head, body: lines.slice(end + 1).join('\n') };
 }
 
 export const CODEX_GROUPS: readonly CodexGroup[] = manualIndex.groups.map((g) => ({
@@ -70,6 +72,12 @@ const manualFiles = import.meta.glob<string>('../../../../docs/manual/*/*.md', {
   import: 'default',
   eager: true,
 });
+
+/** The part of a manual text the app shows: what stands before its `<!-- web -->` line, and whether the website has more. */
+function inApp(text: string): Pick<CodexEntry, 'body' | 'more'> {
+  const [body = '', ...rest] = text.split(/^<!-- web -->$/m);
+  return { body: body.trim(), ...(rest.length ? { more: true } : {}) };
+}
 
 function entryOf({ head, body }: ManualSource): CodexEntry {
   return {
@@ -84,9 +92,12 @@ function entryOf({ head, body }: ManualSource): CodexEntry {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean),
-    body: body.trim(),
+    ...inApp(body),
   };
 }
+
+/** A group's name in the interface's language; Japanese reads the English one. */
+export const groupLabel = (g: CodexGroup): string => (language() !== 'zh-Hans' && g.labelEn) || g.label;
 
 const groupAt = (id: string) => CODEX_GROUPS.findIndex((g) => g.id === id);
 
@@ -97,62 +108,39 @@ export const BUILTIN_ENTRIES: readonly CodexEntry[] = Object.entries(manualFiles
 export const BUILTIN_GUIDES: readonly CodexGuide[] = [
   {
     id: 'local-models',
-    code: 'DEP-01',
     title: '本地模型与外部内核快速接入',
     titleEn: 'Local Models & External Kernels',
     subtitle: 'Ollama / LM Studio 一键预设，或直接复用 Claude Code / Codex',
     subtitleEn: 'Ollama / LM Studio one-click presets, or reuse Claude Code / Codex',
-    tier: 'account',
-    hardware: '16 GB 内存 / 8 GB 显存起（7B+ 本地模型）',
-    hardwareEn: '16 GB RAM / 8 GB VRAM+ for 7B+ local models',
     bodyZh: localGuideZh.trim(),
     bodyEn: localGuideEn.trim(),
-    target: { page: 'settings', group: 'kernel', item: 'svc' },
-    tour: 'teach-model',
   },
   {
     id: 'tts-deploy',
-    code: 'DEP-02',
     title: '语音服务部署与声线微调指南',
     titleEn: 'Voice Service Deployment & Voicepacks',
     subtitle: '自建 GPT-SoVITS 口型同步服务、声线包上传与直连/SSH 接入',
     subtitleEn: 'Self-hosted GPT-SoVITS lip-sync service, voicepacks, and SSH/LAN connection',
-    tier: 'self_host',
-    hardware: '独立显卡（8 GB+ VRAM，推荐 CUDA）或使用内置本机 Breeze 引擎',
-    hardwareEn: 'Dedicated GPU (8 GB+ VRAM, CUDA) or use the built-in local Breeze engine',
     bodyZh: ttsGuideZh.trim(),
     bodyEn: ttsGuideEn.trim(),
-    target: { page: 'features', item: 'voiceProvider' },
-    tour: 'teach-voice',
   },
   {
     id: 'motion-import',
-    code: 'DEP-03',
     title: '外部动作、舞蹈工程与 MMD 导入',
     titleEn: 'External Motions & MMD Dance Import',
     subtitle: 'VMD / BVH / glTF / VRMA / FBX 重定向与整包舞蹈舞台播放',
     subtitleEn: 'VMD, BVH, glTF, VRMA, FBX retargeting and full MMD stage playback',
-    tier: 'ready',
-    hardware: '无需额外部署；本机直接导入与重定向',
-    hardwareEn: 'No extra server needed; imports and retargets locally',
     bodyZh: motionGuideZh.trim(),
     bodyEn: motionGuideEn.trim(),
-    target: { page: 'character', pane: 'mmd' },
-    tour: 'teach-dance',
   },
   {
     id: 'browser-extension',
-    code: 'DEP-04',
     title: '浏览器扩展安装与隐私过滤',
     titleEn: 'Browser Extension & Privacy Rules',
     subtitle: '让角色知道你在浏览什么网页（可选正文），自带域名黑名单',
     subtitleEn: 'Share active tab context (optional page text) with built-in domain filtering',
-    tier: 'ready',
-    hardware: 'Chrome / Edge / Chromium 浏览器（MV3 扩展）',
-    hardwareEn: 'Chrome, Edge, or Chromium browser (MV3 extension)',
     bodyZh: extGuideZh.trim(),
     bodyEn: extGuideEn.trim(),
-    target: { page: 'features', item: 'plugins.screen_awareness' },
   },
 ];
 
@@ -203,213 +191,80 @@ export const BUILTIN_NOTICES: readonly CodexNotice[] = Object.entries(noticeFile
   .map(([path, text]) => parseNotice(path, text))
   .sort((a, b) => b.date.localeCompare(a.date));
 
-interface ShowcaseMeta {
-  code: string;
-  goal: Exclude<CodexGoal, 'all'>;
-  docId: string;
-  guideId?: string;
-  tour?: string;
-  target: NavTarget;
-  title: string;
-  titleEn: string;
-  tagline: string;
-  taglineEn: string;
-  triggers: readonly string[];
-  triggersEn: readonly string[];
-}
+type ShowcaseMeta = Pick<CodexShowcaseItem, 'goal' | 'docId' | 'guideId' | 'tour'>;
 
 const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
   light_ai: {
-    code: 'CAP-01',
     goal: 'companion',
     docId: 'ai-chat',
     guideId: 'local-models',
     tour: 'teach-model',
-    target: { page: 'features', item: 'plugins.light_ai' },
-    title: 'AI 对话与长期记忆',
-    titleEn: 'AI Chat & Memory',
-    tagline: '和她随时聊天、记下你的偏好与约定、主动陪伴或陪你专注',
-    taglineEn: 'Chat anytime, remember your preferences, and stay quietly by your side',
-    triggers: ['打开对话页', '快速输入 {key:hk_quick}', '快捷轮盘 {key:hk_wheel}'],
-    triggersEn: ['Chat page', 'Quick input {key:hk_quick}', 'Quick wheel {key:hk_wheel}'],
   },
   voice: {
-    code: 'CAP-02',
     goal: 'companion',
     docId: 'voice',
     guideId: 'tts-deploy',
     tour: 'teach-voice',
-    target: { page: 'features', item: 'plugins.voice' },
-    title: '语音对话与本机声线',
-    titleEn: 'Voice & Local Speech',
-    tagline: '按住说话就能对话，她带口型同步开口回答（内置本机 Breeze，也支持自建语音）',
-    taglineEn: 'Hold to talk with lip-synced voice replies via built-in Breeze or custom TTS',
-    triggers: ['按住说话 {key:hk_ptt}', '对话页麦克风', '角色页声线试听'],
-    triggersEn: ['Push-to-talk {key:hk_ptt}', 'Chat mic button', 'Character voice pane'],
   },
   dance: {
-    code: 'CAP-03',
     goal: 'creative',
     docId: 'mmd',
     guideId: 'motion-import',
     tour: 'teach-dance',
-    target: { page: 'character', pane: 'mmd' },
-    title: '舞蹈与外部动作导入',
-    titleEn: 'Dance & Motion Import',
-    tagline: '导入 VMD / MMD 工程、BVH / VRMA / FBX，带衣物物理实时在桌面或舞台起舞',
-    taglineEn: 'Import VMD/MMD, BVH, VRMA, or FBX with real-time garment physics',
-    triggers: ['角色页 › 舞蹈', '直接拖入 VMD/音乐文件', '快捷轮盘'],
-    triggersEn: ['Character › Dance', 'Drag & drop VMD/audio', 'Quick wheel'],
   },
   card_game: {
-    code: 'CAP-04',
     goal: 'creative',
     docId: 'card-game',
     tour: 'teach-cardgame',
-    target: { page: 'features', item: 'plugins.card_game' },
-    title: '和她打 21 点牌局',
-    titleEn: 'Desktop Card Game',
-    tagline: '在桌面展开实景牌桌，与她一起玩带商店增强和道具的 21 点对局',
-    taglineEn: 'Play an on-desktop 21-point tabletop match with shop upgrades and items',
-    triggers: ['快捷轮盘 › 玩法 › 打牌'],
-    triggersEn: ['Quick wheel › Play › Card Game'],
   },
   screen_reading: {
-    code: 'CAP-05',
     goal: 'screen',
     docId: 'screen-reading',
     tour: 'teach-reading',
-    target: { page: 'features', item: 'plugins.screen_reading' },
-    title: '屏幕识读与指着教你',
-    titleEn: 'Screen Reading & Pointer Guide',
-    tagline: '只在你叫她看时读当前窗口或选中文字，并能在屏幕上画框指着一步步教你',
-    taglineEn: 'Reads the current window on demand and highlights UI elements to guide you',
-    triggers: ['屏幕识读 {key:hk_look}', '读选中文字 {key:hk_sel}', '按住说话问「这里怎么弄」'],
-    triggersEn: ['Look at screen {key:hk_look}', 'Read selection {key:hk_sel}', 'Hold to talk & ask'],
   },
   screen_live: {
-    code: 'CAP-06',
     goal: 'screen',
     docId: 'screen-live',
     tour: 'teach-live',
-    target: { page: 'features', item: 'plugins.screen_live' },
-    title: '实时桌面协作',
-    titleEn: 'Live Desktop Collaboration',
-    tagline: '连续看你的屏幕并实时语音互动，适合边做设计/文档/游戏边实时搭把手',
-    taglineEn: 'Continuous live screen view with real-time duplex voice collaboration',
-    triggers: ['快捷轮盘 › 玩法 › 协作', '悬停打开协作栏（共享中）'],
-    triggersEn: ['Quick wheel › Play › Live Collab', 'Hover bar during session'],
   },
   screen_awareness: {
-    code: 'CAP-07',
     goal: 'screen',
     docId: 'screen-awareness',
     guideId: 'browser-extension',
-    target: { page: 'features', item: 'plugins.screen_awareness' },
-    title: '屏幕感知与专注节奏',
-    titleEn: 'Screen Awareness',
-    tagline: '本机低打扰感知你在忙什么，卡壳时轻声提醒，支持排除名单与隐私脱敏',
-    taglineEn: 'Privacy-first local activity awareness with exclusion lists and redaction',
-    triggers: ['记忆页 › 时间线', '隐私与数据 › 排除名单'],
-    triggersEn: ['Memory › Timeline', 'Privacy › Exclusions'],
   },
   daily_brief: {
-    code: 'CAP-08',
     goal: 'screen',
     docId: 'daily-brief',
-    target: { page: 'features', item: 'plugins.daily_brief' },
-    title: '每日简报与回顾',
-    titleEn: 'Daily Brief',
-    tagline: '把一天做过的事和待办整理成清晰时间段回顾，不再忘掉做到哪了',
-    taglineEn: 'Summarizes your daily sessions, projects, and unfinished threads',
-    triggers: ['主页 › 每日简报', '打开简报 {key:hk_page_overview}'],
-    triggersEn: ['Home › Daily Brief', 'Open brief {key:hk_page_overview}'],
   },
   personal_agent: {
-    code: 'CAP-09',
     goal: 'screen',
     docId: 'dispatch-tasks',
-    target: { page: 'features', item: 'plugins.personal_agent' },
-    title: '派发后台任务与定时任务',
-    titleEn: 'Background & Scheduled Tasks',
-    tagline: '给她授权目录后，把整理文件、写报告、定时汇总等独立任务交给她后台完成',
-    taglineEn: 'Delegate scoped file work, reports, and recurring schedules in background threads',
-    triggers: ['任务页', '新建任务 {key:hk_new}', '把文件直接拖给她'],
-    triggersEn: ['Tasks page', 'New task {key:hk_new}', 'Drag a file onto her'],
   },
   computer_use: {
-    code: 'CAP-10',
     goal: 'screen',
     docId: 'computer-use',
-    target: { page: 'features', item: 'plugins.computer_use' },
-    title: '电脑操作（替你动手）',
-    titleEn: 'Computer Use',
-    tagline: '在她先指给你看的基础上，经你允许代为点击、输入或完成重复步骤，随时一动即停',
-    taglineEn: 'Acts on desktop controls with visual pointer previews and instant user takeover',
-    triggers: ['开启后在对话里让她代办', '顶栏控制横幅随时一键停止'],
-    triggersEn: ['Ask in chat once enabled', 'Top banner instant stop'],
   },
   harness_bridge: {
-    code: 'CAP-11',
     goal: 'coding',
     docId: 'other-kernels',
     guideId: 'local-models',
     tour: 'teach-kernel',
-    target: { page: 'settings', group: 'kernel', item: 'kernel' },
-    title: '外部内核接入（Claude / Codex）',
-    titleEn: 'External Kernel Bridge',
-    tagline: '直接用你电脑上已登录的 Claude Code、Codex 或兼容 ACP 智能体驱动角色',
-    taglineEn: 'Drive the character with your locally installed Claude Code, Codex, or ACP agent',
-    triggers: ['设置 › AI 引擎 › 更换内核'],
-    triggersEn: ['Settings › AI Engine › Switch Kernel'],
   },
   coding_sessions: {
-    code: 'CAP-12',
     goal: 'coding',
     docId: 'coding-sessions',
-    target: { page: 'features', item: 'plugins.coding_sessions' },
-    title: '智能体会话与审批联动',
-    titleEn: 'Coding Sessions & Approvals',
-    tagline: '监听外部 Claude Code / Codex 会话进度，等审批或跑完时在桌面提醒并替你汇报',
-    taglineEn: 'Tracks external coding sessions and surfaces approvals or completions on desktop',
-    triggers: ['任务页 › 外部会话分组', '桌面通知条'],
-    triggersEn: ['Tasks › External sessions', 'Desktop notice bar'],
   },
   external_access: {
-    code: 'CAP-13',
     goal: 'coding',
     docId: 'external-agents',
-    target: { page: 'features', item: 'plugins.external_access' },
-    title: '外部智能体与接口接入',
-    titleEn: 'External Agent Access',
-    tagline: '开放受控审批接口，让其他本地脚本或外部工作流向角色发送事件与协作请求',
-    taglineEn: 'Controlled local integration endpoints with approval gating for external tools',
-    triggers: ['功能 › 外部智能体接入'],
-    triggersEn: ['Features › External Access'],
   },
   motion_generation: {
-    code: 'CAP-14',
     goal: 'creative',
     docId: 'motion-generation',
-    target: { page: 'features', item: 'plugins.motion_generation' },
-    title: '文本动作生成',
-    titleEn: 'Text-to-Motion Generation',
-    tagline: '输入一句中文/英文描述即可生成角色新动作并试播（需外接独立显卡动作生成服务）',
-    taglineEn: 'Generate new character motions from text prompts via a self-hosted motion server',
-    triggers: ['角色页 › 动作 › 生成', '快捷轮盘'],
-    triggersEn: ['Character › Motions › Generate', 'Quick wheel'],
   },
   motion_capture: {
-    code: 'CAP-15',
     goal: 'creative',
     docId: 'motion-capture',
-    target: { page: 'features', item: 'plugins.motion_capture' },
-    title: '视频动捕提取动作',
-    titleEn: 'Video Motion Capture',
-    tagline: '上传一段人物视频提取骨骼动作应用到角色身上（需外接视频动捕服务）',
-    taglineEn: 'Extract character animations from video clips via a self-hosted mocap server',
-    triggers: ['角色页 › 舞蹈 › 动捕', '快捷轮盘'],
-    triggersEn: ['Character › Dance › Mocap', 'Quick wheel'],
   },
 };
 
@@ -421,38 +276,13 @@ export function setupTierOf(pluginId: PluginId): SetupTier {
   return 'account';
 }
 
-export const SHOWCASE_ITEMS: readonly CodexShowcaseItem[] = PLUGINS.map((p) => {
-  const meta = SHOWCASE_META[p.id as PluginId];
-  return {
-    id: p.id as PluginId,
-    code: meta.code,
-    section: p.section,
-    goal: meta.goal,
-    tier: setupTierOf(p.id as PluginId),
-    defaultOn: p.default,
-    requires: p.requires,
-    permissions: p.permissions,
-    requiredServices: p.required_services,
-    cost: p.cost,
-    docId: meta.docId,
-    ...(meta.guideId ? { guideId: meta.guideId } : {}),
-    ...(meta.tour ? { tour: meta.tour } : {}),
-    target: meta.target,
-    title: meta.title,
-    titleEn: meta.titleEn,
-    tagline: meta.tagline,
-    taglineEn: meta.taglineEn,
-    triggers: meta.triggers,
-    triggersEn: meta.triggersEn,
-  };
-});
+export const SHOWCASE_ITEMS: readonly CodexShowcaseItem[] = PLUGINS.map((p) => ({ id: p.id, tier: setupTierOf(p.id), ...SHOWCASE_META[p.id] }));
 
 export interface MergedCodex {
   version: string;
   entries: readonly CodexEntry[];
   guides: readonly CodexGuide[];
   notices: readonly CodexNotice[];
-  showcase: readonly CodexShowcaseItem[];
 }
 
 /** Merges an optional online-synced remote bundle on top of the offline built-in bundle. */
@@ -463,14 +293,13 @@ export function mergeCodex(remote?: CodexRemoteBundle | null): MergedCodex {
       entries: BUILTIN_ENTRIES,
       guides: BUILTIN_GUIDES,
       notices: BUILTIN_NOTICES,
-      showcase: SHOWCASE_ITEMS,
     };
   }
   const entryMap = new Map(BUILTIN_ENTRIES.map((e) => [e.id, e]));
   for (const patch of remote.entries ?? []) {
     const prev = entryMap.get(patch.id);
     if (prev) {
-      entryMap.set(patch.id, { ...prev, ...patch, related: patch.related ?? prev.related });
+      entryMap.set(patch.id, { ...prev, ...patch, ...(patch.body ? inApp(patch.body) : {}), related: patch.related ?? prev.related });
     } else if (patch.title && patch.body && patch.group) {
       entryMap.set(patch.id, {
         id: patch.id,
@@ -481,7 +310,7 @@ export function mergeCodex(remote?: CodexRemoteBundle | null): MergedCodex {
         ...(patch.target ? { target: patch.target } : {}),
         ...(patch.tour ? { tour: patch.tour } : {}),
         related: patch.related ?? [],
-        body: patch.body,
+        ...inApp(patch.body),
       });
     }
   }
@@ -502,7 +331,6 @@ export function mergeCodex(remote?: CodexRemoteBundle | null): MergedCodex {
     entries: [...entryMap.values()].sort((a, b) => groupAt(a.group) - groupAt(b.group) || a.order - b.order),
     guides: [...guideMap.values()],
     notices,
-    showcase: SHOWCASE_ITEMS,
   };
 }
 
@@ -510,19 +338,13 @@ const BY_ID = new Map(BUILTIN_ENTRIES.map((e) => [e.id, e]));
 
 export const codexEntry = (id: string): CodexEntry | undefined => BY_ID.get(id);
 
-export const codexGroupEntries = (group: string, entries: readonly CodexEntry[] = BUILTIN_ENTRIES): CodexEntry[] =>
-  entries.filter((e) => e.group === group);
-
-export const codexPageEntries = (page: string | undefined, entries: readonly CodexEntry[] = BUILTIN_ENTRIES): CodexEntry[] =>
-  entries.filter((e) => e.target?.page === page);
-
-/** Scores and returns matching entries & guides for instant search (Codex search bar + Cmd+K). */
+/** Entries and guides that match, best first (the manual's search field and ⌘K). */
 export function searchCodex(
   query: string,
   codex: MergedCodex = mergeCodex(null),
-): { entries: CodexEntry[]; guides: CodexGuide[]; showcase: CodexShowcaseItem[] } {
+): { entries: CodexEntry[]; guides: CodexGuide[] } {
   const q = query.trim().toLowerCase();
-  if (!q) return { entries: [...codex.entries], guides: [...codex.guides], showcase: [...codex.showcase] };
+  if (!q) return { entries: [...codex.entries], guides: [...codex.guides] };
   const tokens = q.split(/\s+/).filter(Boolean);
   const scoreText = (title: string, body: string): number => {
     const t = title.toLowerCase();
@@ -547,10 +369,5 @@ export function searchCodex(
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s)
     .map((x) => x.g);
-  const showcase = codex.showcase
-    .map((it) => ({ it, s: scoreText(`${it.title} ${it.titleEn}`, `${it.tagline} ${it.taglineEn} ${it.id} ${it.code}`) }))
-    .filter((x) => x.s > 0)
-    .sort((a, b) => b.s - a.s)
-    .map((x) => x.it);
-  return { entries, guides, showcase };
+  return { entries, guides };
 }

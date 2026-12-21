@@ -49,7 +49,7 @@ interface FixActionsProps {
   /** 所在处已有同样作用的按钮时不再放的修法 */
   omit?: readonly FailureActionId[];
   /** nav 修法跳转前调用，比如关掉盖在页面上的抽屉 */
-  onNav?: () => void;
+  onNav?: (() => void) | undefined;
   /** 给了就用这些修法代替码表里这个码的（角色在「让角色看看」里挑的） */
   ids?: readonly FailureActionId[];
 }
@@ -101,7 +101,7 @@ export function FixCard({ code, detail, onNav }: FixCardProps) {
     <div className={styles.card} data-stub="FixCard" data-code={code}>
       <p className={styles.reason}>{w.reason}</p>
       {w.next && <p className={styles.next}>{w.next}</p>}
-      <LookPanel code={code} detail={detail} actions={<FixActions code={code} onNav={onNav} />} />
+      <LookPanel code={code} detail={detail} onNav={onNav} actions={<FixActions code={code} onNav={onNav} />} />
       {raw && (
         <Fold label={t('actions.details')}>
           <pre className={styles.raw} data-selectable="">

@@ -77,10 +77,12 @@ interface LookPanelProps {
   detail?: string | undefined;
   /** The card's fix buttons, in the row the look button joins. */
   actions: ReactNode;
+  /** Called before any of its buttons leads away. */
+  onNav?: (() => void) | undefined;
 }
 
 /** 「让角色看看」: a preview of what she will be sent, the user's picks, then her answer with fixes from the action table. */
-export function LookPanel({ code, detail, actions }: LookPanelProps) {
+export function LookPanel({ code, detail, actions, onNav }: LookPanelProps) {
   const { t } = useTranslation(['features', 'common']);
   const plugins = usePlugins();
   const [cap, setCap] = useState<Gate | null>(null);
@@ -147,6 +149,11 @@ export function LookPanel({ code, detail, actions }: LookPanelProps) {
       return { ...p, off };
     });
 
+  const goPlugin = () => {
+    onNav?.();
+    navigate({ page: 'settings', group: 'perm', item: 'plugins.light_ai' });
+  };
+
   const label = (id: string) => ((ITEM_IDS as readonly string[]).includes(id) ? t(`fix.look.items.${id as (typeof ITEM_IDS)[number]}`) : id);
 
   return (
@@ -159,7 +166,7 @@ export function LookPanel({ code, detail, actions }: LookPanelProps) {
         {gate.kind === 'off' && (
           <span className={styles.why} data-look="off">
             <span>{t('fix.look.off')}</span>
-            <Btn size="sm" go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'plugins.light_ai' })}>
+            <Btn size="sm" go onClick={goPlugin}>
               {t('common:actions.turnOnInSettings')}
             </Btn>
           </span>
@@ -170,7 +177,7 @@ export function LookPanel({ code, detail, actions }: LookPanelProps) {
             <FixActions code="offline" ids={['restart_backend']} />
           </span>
         )}
-        {gate.kind === 'cap' && <Why code={gate.code} />}
+        {gate.kind === 'cap' && <Why code={gate.code} onNav={onNav} />}
       </div>
       {step.s === 'preview' && (
         <div className={styles.panel} data-look="preview">
@@ -210,14 +217,14 @@ export function LookPanel({ code, detail, actions }: LookPanelProps) {
             <p className={styles.say} data-selectable="">
               {step.text}
             </p>
-            <FixActions code={code} ids={step.actions} />
+            <FixActions code={code} ids={step.actions} onNav={onNav} />
           </div>
         </div>
       )}
       {step.s === 'failed' && (
         <div className={styles.panel} data-look="failed">
           <div className={styles.row}>
-            <Why code={step.code} />
+            <Why code={step.code} onNav={onNav} />
             <Btn size="sm" onClick={step.retry}>
               {t('common:actions.retry')}
             </Btn>
@@ -232,12 +239,12 @@ export function LookPanel({ code, detail, actions }: LookPanelProps) {
 }
 
 /** Why the model cannot answer: the error table's words and fixes, else the kernel's runtime words with 打开内核设置. */
-function Why({ code }: { code: string }) {
+function Why({ code, onNav }: { code: string; onNav: (() => void) | undefined }) {
   const runtime = failureEntry(code) ? undefined : RUNTIME_ERROR[code];
   return (
     <span className={styles.why} data-look="off">
       <span>{runtime ? runtime.label : failureWords({ code }).reason}</span>
-      {runtime ? <FixActions code={code} ids={['open_kernel']} /> : <FixActions code={code} />}
+      <FixActions code={code} onNav={onNav} {...(runtime ? { ids: ['open_kernel'] as const } : {})} />
     </span>
   );
 }
