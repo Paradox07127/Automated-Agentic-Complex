@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 
 from infra.platform import set_private_mode
 
@@ -21,10 +22,23 @@ def atomic_write_text(path, text, mode=None):
             stream.write(text)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        _replace_retrying(temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
+
+
+def _replace_retrying(source, destination):
+    """os.replace, tried up to 5 times 100 ms apart while refused: on Windows a scanner, indexer or another process
+    can hold the file for a moment (as the shell's writeAtomic retries its rename)."""
+    for attempt in range(1, 6):
+        try:
+            os.replace(source, destination)
+            return
+        except PermissionError:
+            if attempt == 5:
+                raise
+            time.sleep(0.1)
 
 
 def atomic_write_json(path, obj, mode=None, newline=False, **dump_kwargs):

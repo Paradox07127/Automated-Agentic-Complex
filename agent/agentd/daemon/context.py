@@ -263,7 +263,7 @@ class ContextMixin:
         if scene["on_mind"]:
             mind = scene["on_mind"]
             text += (f"; recently typed: \"{mind['text']}\" ({SOURCES[mind['source']]}, "
-                     (f"{minutes} min ago" if (minutes := round((self.attention.clock() - mind['ts']) / 60)) else "just now") + ")")
+                     + (f"{minutes} min ago" if (minutes := round((self.attention.clock() - mind['ts']) / 60)) else "just now") + ")")
         text += f"; stuck on: \"{scene['blocker']}\"" if scene["blocker"] else ""
         if scene["mode"] == "relaxing":
             relax_note = "The user is relaxing: keep to light topics and don't bring up work, code or to-dos; answer as usual if they ask about work."

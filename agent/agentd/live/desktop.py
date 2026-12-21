@@ -56,9 +56,9 @@ _HEAVY_TEXT = re.compile(
 _ACK = re.compile(r"^\W*(?:是|好|はい|确认|确定|继续|確認|続行|完成|完了|同意|接受|実行|执行|了解|承諾)|"
                   r"(?<![a-z])(?:ok|okay|confirm|yes|continue|proceed|finish|done|accept|agree)(?![a-z])", re.I)
 _ACCESS_KEY = re.compile(r"\s*[(（]&?[a-z][)）]|&&|&(?=\S)", re.I)
-# The placeholders Electron's redactText and the egress policy write, such as [邮箱已遮蔽] and [已遮蔽:邮箱]: the text
-# under one may have been cut.
-_REDACTED = re.compile(r"\[(?:[^\[\]\n]{0,8}已遮蔽|已遮蔽:[^\[\]\n]{0,8})\]")
+# The placeholders Electron's redactText and the egress policy write, such as [已遮蔽:邮箱]: the text under one may
+# have been cut. The tree is a live read, so it never holds the older [邮箱已遮蔽] form.
+_REDACTED = re.compile(r"\[已遮蔽:[^\[\]\n]{0,8}\]")
 _PRESSED = _PRESS | {"AXTab", "AXDisclosureTriangle", "AXIncrementor"}
 _ROWS = {"AXRow", "AXCell", "AXOutlineRow"}
 _CLICKED = _PRESSED | {"AXComboBox", "AXTextField", "AXSearchField", "AXTextArea", "AXSlider", "AXStaticText", "AXImage", "AXHeading"}

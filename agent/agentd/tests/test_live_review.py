@@ -592,7 +592,7 @@ FIFTH = [
     ("codex#5", click("→"), "click the arrow",
      native("0 window App\n\t1 button →, Description: Message\u2028Send now", WIN, ARROW), True),
     ("codex#6", click("→"), "click the arrow",
-     native("0 window App\n\t1 button →, Description: Selected: " + ", ".join(["[邮箱已遮蔽]"] * 8), WIN, ARROW), True),
+     native("0 window App\n\t1 button →, Description: Selected: " + ", ".join(["[已遮蔽:邮箱]"] * 8), WIN, ARROW), True),
     ("codex#7", Command("double", (400, 300, "arrow"), 1, 1), "double click the arrow",
      native("0 window App\n\t1 group Next\n\t\t2 image arrow", WIN, ("1", "AXGroup", box(360, 280, 80, 40), PRESS),
             ("2", "AXImage", box(380, 290, 40, 20), ())), True),

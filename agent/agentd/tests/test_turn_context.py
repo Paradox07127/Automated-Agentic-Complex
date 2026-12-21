@@ -53,7 +53,7 @@ class TurnContextTests(unittest.TestCase):
         self.server.speech = SimpleNamespace(interrupted=lambda: 'prev-line', language=None,
                                              engine=SimpleNamespace(provider='gsv_remote'))
         self.server.attention = SimpleNamespace(
-            idle_s=lambda: 0, summary=lambda *a: {'active_s': 0, 'items': []}, afk_runs=lambda *a: [],
+            idle_s=lambda: 0, summary=lambda *a: {'active_s': 0, 'items': []}, afk_runs=lambda *a: [], clock=lambda: 1000.0,
             latest_selection=lambda: None, current_page=lambda: None, recent_page=lambda: None)
         observed = {
             'available': True, 'character_id': 'aster', 'processing_character_id': 'aster',
@@ -71,7 +71,8 @@ class TurnContextTests(unittest.TestCase):
         with patch.object(self.c.observations, 'context', lambda: observed), \
                 patch.object(self.server, 'activity', lambda: {
                     'activity': 'idle', 'confidence': 0.8, 'subject': None, 'facts': [],
-                    'mode': 'relaxing', 'state': 'idle', 'thread': None, 'on_mind': None,
+                    'mode': 'relaxing', 'state': 'idle', 'thread': None,
+                    'on_mind': {'text': '发版脚本', 'source': 'search', 'ts': 700.0},
                     'blocker': None, 'now': None, 'corrected': False,
                 }):
             self.index += 1
@@ -86,6 +87,7 @@ class TurnContextTests(unittest.TestCase):
                           'This message replies to your line'):
             self.assertNotIn(directive, material)
             self.assertIn(directive, after)
+        self.assertIn('; recently typed: "发版脚本" (a search box, 5 min ago)', material)
         for quoted in ('"报告用途？"', '要我把周报发给你吗'):  # stored text is material, never a directive
             self.assertIn(quoted, material)
             self.assertNotIn(quoted, after)
