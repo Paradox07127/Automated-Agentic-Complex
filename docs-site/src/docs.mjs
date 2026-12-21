@@ -65,6 +65,7 @@ function linkUrl(rel, href, hash) {
   const target = resolve(DOCS, dirname(rel), decodeURI(href));
   if (!existsSync(target)) throw new Error(`docs/${rel}: link to a missing file: ${href}`);
   const to = relative(DOCS, target).split(sep).join('/');
+  if (to.startsWith('images/')) return { url: `${BASE}/${to}` };
   if (to.startsWith('../') || !to.endsWith('.md') || isNotice(to)) {
     return { url: `${GITHUB}/blob/main/${relative(REPO, target).split(sep).join('/')}${hash}` };
   }

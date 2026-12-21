@@ -23,6 +23,8 @@ export function appTarget(href: string): NavTarget {
 const docsUrl = (path: string): string => `${ids.urls.docs_site}/${language() === 'zh-Hans' ? '' : 'en/'}${path}`;
 
 export const entryUrl = (e: Pick<CodexEntry, 'group' | 'id'>): string => docsUrl(`manual/${e.group}/${e.id}/`);
+/** A picture of docs/images on the website. */
+export const imageWebUrl = (name: string): string => `${ids.urls.docs_site}/images/${name}`;
 export const guideUrl = (id: string): string => docsUrl(`guides/${id}/`);
 
 /** The website's page of a relative link to a file under docs/ (`../../troubleshooting.md#…`); an http(s) address stays; null for any other. */

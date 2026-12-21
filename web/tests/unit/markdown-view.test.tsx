@@ -1,10 +1,12 @@
-import { cleanup, render } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
 import { MarkdownView } from '../../src/features/codex/MarkdownView';
+
+vi.mock('../../src/features/codex/images', () => ({ imageUrl: (name: string) => (name === 'home.webp' ? 'built/home.webp' : undefined) }));
 
 afterEach(cleanup);
 
-const place = { isEntry: () => false, onEntry: () => {}, onApp: () => {}, onWeb: () => {}, keyLabel: (id: string) => id };
+const place = { isEntry: () => false, onEntry: () => {}, onApp: () => {}, onWeb: vi.fn(), keyLabel: (id: string) => id };
 const show = (text: string) => render(<MarkdownView text={text} place={place} />).container.firstElementChild!;
 
 it('a heading keeps its level', () => {
@@ -35,4 +37,14 @@ it('a table column keeps its alignment, and a line of dashes divides', () => {
   const root = show('| a | b | c |\n|---|:-:|--:|\n| 1 | 2 | 3 |\n\n---\n\nend');
   expect([...root.querySelectorAll('td')].map((e) => e.style.textAlign)).toEqual(['', 'center', 'right']);
   expect(root.querySelector('hr')).not.toBeNull();
+});
+
+it('a picture of docs/images shows; one this build lacks becomes a link to it on the website', () => {
+  const root = show('![Home](../../images/home.webp)\n\n![New page](../../images/new.webp)');
+  const [img] = root.querySelectorAll('img');
+  expect([img!.getAttribute('src'), img!.alt, root.querySelectorAll('img').length]).toEqual(['built/home.webp', 'Home', 1]);
+  const link = root.querySelector('a')!;
+  expect(link.textContent).toContain('New page');
+  fireEvent.click(link);
+  expect(place.onWeb).toHaveBeenCalledWith(expect.stringMatching(/^https:.*\/images\/new\.webp$/));
 });

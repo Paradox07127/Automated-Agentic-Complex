@@ -8,7 +8,7 @@ export interface NoteSection {
   /** null: a heading of the note's own, shown as `title`. */
   kind: NoteKind | null;
   title: string;
-  /** One entry of the section's list each, inline Markdown (`inline`). */
+  /** One entry of the section's list each: its text (`inline`), then on lines of their own its sub-entries. A table is one entry. */
   items: string[];
 }
 
@@ -62,6 +62,7 @@ function blocks(body: string): Block[] {
   let skip = 0;
   let english = false;
   let open = false;
+  let table = false;
   const section = (title: string, items: string[]) =>
     void out.push({ kind: KINDS.find(([, re]) => re.test(title))?.[0] ?? null, title, items, lines: [], chinese: !english });
   for (const line of text.split('\n')) {
@@ -77,14 +78,26 @@ function blocks(body: string): Block[] {
       open = false;
       continue;
     }
-    // A table's line, or a bullet whose picture was dropped.
-    if (skip > 0 || line.startsWith('|') || /^\s*[-*+]\s*$/.test(line)) continue;
+    // The second is a bullet whose picture was dropped.
+    if (skip > 0 || /^\s*[-*+]\s*$/.test(line)) continue;
     const at = out.at(-1)!;
+    if (line.startsWith('|')) {
+      if (table) at.items.push(`${at.items.pop()}\n${line.trim()}`);
+      else at.items.push(line.trim());
+      table = true;
+      open = false;
+      continue;
+    }
+    table = false;
     const entry = /^ ?(?:[-*+]|\d+[.)])\s+(.+)$/.exec(line);
+    const sub = /^\s{2,}[-*+]\s+(.+)$/.exec(line);
     const words = line.trim();
     const runIn = open ? null : RUN_IN.exec(words);
     if (entry) {
       at.items.push(entry[1]!.trim());
+      open = true;
+    } else if (sub && at.items.length > 0) {
+      at.items.push(`${at.items.pop()}\n- ${sub[1]!.trim()}`);
       open = true;
     } else if (words === '') {
       open = false;
@@ -98,6 +111,9 @@ function blocks(body: string): Block[] {
   for (const b of out) b.chinese &&= isChinese([b.title, ...b.items, ...b.lines].join(' '));
   return out;
 }
+
+/** How many of a section's entries are changes: a table is not one. */
+export const changes = (items: readonly string[]): number => items.filter((i) => !i.startsWith('|')).length;
 
 /** `name` is the release's own; `lang` picks the language, English where the note lacks it, else whatever it has. */
 export function readNote(body: string, name: string, lang: UiLanguage): Note {
@@ -115,7 +131,7 @@ export function readNote(body: string, name: string, lang: UiLanguage): Note {
   return {
     title: given || leads.map(plain).join(picked[0]?.chinese ? '、' : ', ') || name,
     sections: picked.map(({ kind, title, items }) => ({ kind, title, items })),
-    count: listed.length > 0 ? picked.reduce((n, b) => n + (b.kind === 'known' || ADVICE.test(b.title) ? 0 : b.items.length), 0) : 0,
+    count: listed.length > 0 ? picked.reduce((n, b) => n + (b.kind === 'known' || ADVICE.test(b.title) ? 0 : changes(b.items)), 0) : 0,
   };
 }
 

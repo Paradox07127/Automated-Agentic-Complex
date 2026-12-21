@@ -83,6 +83,13 @@ describe('readNote', () => {
     expect(note.count).toBe(4);
   });
 
+  it('keeps sub-entries under their entry and a table whole; a table is not a change', () => {
+    const body = "## What's new\n\n- **Voice:** new\n  engine.\n  - on Mac\n  - on Windows\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- Dance.\n";
+    const note = readNote(body, 'App 1.4', 'en');
+    expect(note.sections[0]!.items).toEqual(['**Voice:** new engine.\n- on Mac\n- on Windows', '| a | b |\n|---|---|\n| 1 | 2 |', 'Dance.']);
+    expect(note.count).toBe(2);
+  });
+
   it('takes the title from the mail comment by language, English where it has none, else the release name', () => {
     const body = `${BOTH}\n<!-- mail: 界面重画 | Redrawn -->`;
     expect(['zh-Hans', 'en', 'ja'].map((l) => readNote(body, 'App 1.2', l as 'en').title)).toEqual(['界面重画', 'Redrawn', 'Redrawn']);

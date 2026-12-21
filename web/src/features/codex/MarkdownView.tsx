@@ -1,10 +1,11 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { NavTarget } from '../../shell/nav';
-import { appTarget, webUrlOf } from './links';
+import { imageUrl } from './images';
+import { appTarget, imageWebUrl, webUrlOf } from './links';
 import styles from './MarkdownView.module.css';
 
-const INLINE = /(`[^`\n]+`)|\*\*([^*\n]+?)\*\*|\[([^\]\n]+)\]\(([^)\s]+)\)|\{key:([\w.]+)\}|~~([^~\n]+)~~|\*(?=\S)([^*\n]+?)(?<=\S)\*|<br ?\/?>/g;
+const INLINE = /(`[^`\n]+`)|\*\*([^*\n]+?)\*\*|\[([^\]\n]+)\]\(([^)\s]+)\)|\{key:([\w.]+)\}|~~([^~\n]+)~~|!\[([^\]\n]*)\]\((?:\.\.\/)+images\/([\w.-]+)\)|\*(?=\S)([^*\n]+?)(?<=\S)\*|<br ?\/?>/g;
 /** A list entry: its indent, its number when it has one, its text. */
 const ENTRY = /^(\s*)(?:[-*]|(\d+)\.)\s+(.*)$/;
 const RULE = /^(?:-{3,}|\*{3,})$/;
@@ -41,7 +42,10 @@ function link(label: string, href: string, place: MarkdownPlace): ReactNode {
     );
   }
   const url = webUrlOf(href);
-  if (!url) return label;
+  return url ? webLink(label, url, place) : label;
+}
+
+function webLink(label: string, url: string, place: MarkdownPlace): ReactNode {
   return (
     <a
       className={styles.jump}
@@ -56,11 +60,17 @@ function link(label: string, href: string, place: MarkdownPlace): ReactNode {
   );
 }
 
+/** A picture; the website's text can name one that is newer than this build, which is then a link to it. */
+function image(alt: string, name: string, place: MarkdownPlace): ReactNode {
+  const src = imageUrl(name);
+  return src ? <img className={styles.image} src={src} alt={alt} /> : webLink(`${alt} ↗`, imageWebUrl(name), place);
+}
+
 function inline(text: string, place: MarkdownPlace): ReactNode[] {
   const out: ReactNode[] = [];
   let at = 0;
   for (const m of text.matchAll(INLINE)) {
-    const [whole, code, bold, label, href, key, struck, soft] = m;
+    const [whole, code, bold, label, href, key, struck, alt, picture, soft] = m;
     if (m.index > at) out.push(text.slice(at, m.index));
     at = m.index + whole.length;
     out.push(
@@ -71,6 +81,8 @@ function inline(text: string, place: MarkdownPlace): ReactNode[] {
           <strong>{inline(bold, place)}</strong>
         ) : key != null ? (
           <kbd className={styles.key}>{place.keyLabel(key)}</kbd>
+        ) : picture != null ? (
+          image(alt!, picture, place)
         ) : struck != null ? (
           <del>{inline(struck, place)}</del>
         ) : soft != null ? (
@@ -280,7 +292,7 @@ function BlockView({ block: b, place }: { block: Block; place: MarkdownPlace }) 
 }
 
 /** A docs text: three sizes of heading, paragraphs, nested lists, tables, code, callouts, dividers, bold, italic, struck, `code`,
- *  `{key:…}`, `<br>` and links. */
+ *  `{key:…}`, `<br>`, links and the pictures of docs/images. */
 export function MarkdownView({ text, place }: { text: string; place: MarkdownPlace }) {
   return (
     <div className={styles.body} data-selectable="">

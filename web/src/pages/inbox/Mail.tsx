@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ReleaseMailItem } from '../../data/releaseMail';
+import { MarkdownView } from '../../features/codex/MarkdownView';
+import { navigate } from '../../shell/nav';
 import { isoToMs } from '../../domain/units';
-import { inline, type Inline, type Note } from './notes';
+import { changes, inline, type Inline, type Note } from './notes';
 import { timeText } from './when';
 import styles from './Mail.module.css';
 
@@ -45,13 +47,11 @@ export function Mail({ mail, channel, onOpen }: MailProps) {
               {(s.kind || s.title) && (
                 <h3>
                   {s.kind ? t(`section.${s.kind}`) : <Text parts={inline(s.title)} onOpen={onOpen} />}
-                  <small>{s.items.length}</small>
+                  <small>{changes(s.items)}</small>
                 </h3>
               )}
               {s.items.map((item, n) => (
-                <p key={n}>
-                  <Text parts={inline(item)} onOpen={onOpen} />
-                </p>
+                <Entry key={n} text={item} onOpen={onOpen} />
               ))}
             </section>
           ))}
@@ -67,6 +67,25 @@ export function Mail({ mail, channel, onOpen }: MailProps) {
         </button>
       </div>
     </section>
+  );
+}
+
+/** One entry: its text, and its sub-entries or table under it. */
+function Entry({ text, onOpen }: { text: string; onOpen: (url: string) => void }) {
+  const [first = '', ...under] = text.startsWith('|') ? ['', text] : text.split('\n');
+  return (
+    <>
+      {first && (
+        <p>
+          <Text parts={inline(first)} onOpen={onOpen} />
+        </p>
+      )}
+      {under.length > 0 && (
+        <div className={styles.under}>
+          <MarkdownView text={under.join('\n')} place={{ isEntry: () => false, onEntry: () => {}, onApp: navigate, onWeb: onOpen, keyLabel: (id) => id }} />
+        </div>
+      )}
+    </>
   );
 }
 

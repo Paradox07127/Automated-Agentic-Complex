@@ -183,6 +183,15 @@
   font-weight: var(--ef-fw-semibold);
 }
 
+.under {
+  margin: 0 0 var(--ef-sp-6);
+}
+
+.under > div {
+  font-size: var(--ef-fs-text);
+  line-height: 1.62;
+}
+
 .text code {
   padding: 0 var(--ef-sp-4);
   border-radius: var(--ef-r-g3);

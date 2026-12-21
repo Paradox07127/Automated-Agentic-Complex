@@ -78,6 +78,14 @@
   white-space: nowrap;
 }
 
+.image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 4px 0;
+  border-radius: 4px;
+}
+
 /* A link: bold, on a yellow line; under the pointer a yellow plate. */
 .jump {
   display: inline;
