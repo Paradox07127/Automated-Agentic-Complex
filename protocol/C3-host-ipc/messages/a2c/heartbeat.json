@@ -13,6 +13,16 @@
     },
     "click_through": {
       "type": "boolean"
+    },
+    "frames": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "render": {
+      "enum": [
+        "active",
+        "idle"
+      ]
     }
   },
   "required": [
@@ -26,7 +36,9 @@
       "v": 1,
       "type": "heartbeat",
       "seq": 0,
-      "click_through": true
+      "click_through": true,
+      "frames": 0,
+      "render": "idle"
     }
   ]
 }

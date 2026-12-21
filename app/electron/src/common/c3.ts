@@ -1,8 +1,8 @@
 // C3 as the Companion speaks it: the NDJSON framing, the messages this shell reads
 // and sends, the Companion's hello and the heartbeat watchdog. Sockets and processes are src/main's.
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
-import type { A2c } from './c3.generated.ts';
-import { finite, isObject } from './json.ts';
+import type { A2c, C2a } from './c3.generated.ts';
+import { isObject } from './json.ts';
 import { current } from './settings.ts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
@@ -10,12 +10,11 @@ import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 export const MAX_LINE = 65536;
 export const PROTOCOL = 1;
 
-/** Every message has `v` 1 and a `type`; unknown fields are kept and ignored. */
+/** A line as decodeLine reads it, before its definition is checked: `v` 1 and a `type`; unknown fields are kept and ignored. */
 export interface C3Message { v: 1; type: string; [field: string]: unknown }
 
-/** `fallback`: the character it was launched with and did not load, `character` being the one it loaded instead.
- *  Both renderers put `build.renderer`; its definition does not list it yet. */
-export type AvatarHello = A2c['hello'] & { build?: { renderer?: string } };
+/** `fallback`: the character it was launched with and did not load, `character` being the one it loaded instead. */
+export type AvatarHello = A2c['hello'];
 
 /** A failure as every layer passes it (protocol/errors/README.md): `code` from protocol/errors/errors.json, `detail` the
  *  original text for diagnosis. */
@@ -43,8 +42,7 @@ export function helloFallback(hello: AvatarHello): (Failure & { requested: strin
   return f && failure ? { requested: f.requested, ...failure } : null;
 }
 
-/** `frames` and `render` come from the Windows renderer only; its definition does not list them yet. */
-export type Heartbeat = A2c['heartbeat'] & { frames?: number; render?: string };
+export type Heartbeat = A2c['heartbeat'];
 export type Stats = A2c['stats'];
 export type Actions = A2c['actions'];
 export type ActionRow = Actions['actions'][number];
@@ -60,7 +58,7 @@ export const COMPANION_CAPABILITIES = ['capsules_global', 'watchdog', 'actions',
 const encoder = new TextEncoder();
 
 /** The message as one line with its `\n`; throws when it would exceed MAX_LINE bytes. */
-export function encodeLine(message: C3Message): string {
+export function encodeLine(message: { type: string }): string {
   const line = `${JSON.stringify(message)}\n`;
   if (encoder.encode(line).length > MAX_LINE) throw new Error(`C3 line over ${MAX_LINE} bytes: ${message.type}`);
   return line;
@@ -123,16 +121,20 @@ export class LineFramer {
 }
 
 /** `traceEpoch` goes on the line when `capabilities` lists `trace`. */
-export function companionHello(pid: number, build: Record<string, string>, capabilities: string[] = COMPANION_CAPABILITIES,
-  traceEpoch?: number): C3Message {
-  const hello: C3Message = { v: 1, type: 'hello', role: 'companion', pid, protocol: PROTOCOL, capabilities, build };
+export function companionHello(pid: number, build: CompanionBuild, capabilities: string[] = COMPANION_CAPABILITIES,
+  traceEpoch?: number): C2a['hello'] {
+  const hello: C2a['hello'] = { v: 1, type: 'hello', role: 'companion', pid, protocol: PROTOCOL, capabilities, build };
   if (capabilities.includes('trace')) hello.trace_epoch = traceEpoch;
   return hello;
 }
 
+export type CompanionBuild = NonNullable<C2a['hello']['build']>;
+/** config.json `render_fps` as `fps_tier.user_fps`. */
+export type UserFps = NonNullable<C2a['fps_tier']['user_fps']>;
+
 /** `paused` 0 while hidden or paused, else `interactive` 60; `user_fps` and `battery_low` cap it. */
-export function fpsTier(o: { paused: boolean; userFps: number; batteryLow: boolean }): C3Message {
-  const tier = o.paused ? { tier: 'paused', fps: 0 } : { tier: 'interactive', fps: 60 };
+export function fpsTier(o: { paused: boolean; userFps: UserFps; batteryLow: boolean }): C2a['fps_tier'] {
+  const tier = o.paused ? { tier: 'paused' as const, fps: 0 } : { tier: 'interactive' as const, fps: 60 };
   return { v: 1, type: 'fps_tier', ...tier, user_fps: o.userFps, battery_low: o.batteryLow };
 }
 
@@ -169,8 +171,8 @@ export class Watchdog {
   /** Returns 'resumed' when it ends a stale gap that was logged. */
   heartbeat(h: Heartbeat, now: number): WatchdogVerdict {
     this.last = { at: now, clickThrough: h.click_through };
-    if (Number.isInteger(h.frames) && (h.render === 'active' || h.render === 'idle')) {
-      const frames = h.frames as number, active = h.render === 'active';
+    if (h.frames !== undefined && h.render !== undefined) {
+      const frames = h.frames, active = h.render === 'active';
       if (frames > this.frames || (active && !this.active)) this.progressAt = now;
       this.frames = Math.max(this.frames, frames);
       this.active = active;
@@ -211,15 +213,9 @@ export class Watchdog {
 export interface Capsule { ax: number; ay: number; bx: number; by: number; r: number }
 export interface Box { x: number; y: number; w: number; h: number }
 
-/** The well-formed items of `hit_capsules.capsules`; the others are dropped. */
-export function readCapsules(list: unknown): Capsule[] {
-  if (!Array.isArray(list)) return [];
-  return list.flatMap((item: Record<string, unknown> | null) => {
-    const a = item?.a, b = item?.b;
-    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== 2 || b.length !== 2 || ![...a, ...b, item!.r].every(finite)) return [];
-    return [{ ax: a[0] as number, ay: a[1] as number, bx: b[0] as number, by: b[1] as number, r: item!.r as number }];
-  });
-}
+/** `hit_capsules.capsules` as segments. */
+export const capsulesOf = (m: A2c['hit_capsules']): Capsule[] =>
+  m.capsules.map(({ a, b, r }) => ({ ax: a[0], ay: a[1], bx: b[0], by: b[1], r }));
 
 /** True when `p` lies within `r + grow` of a capsule's segment. */
 export function capsuleHit(p: { x: number; y: number }, capsules: readonly Capsule[], grow = 0): boolean {
@@ -314,14 +310,11 @@ export type BodyAction = Body<A2c['body_action']>;
 
 /** The largest coordinate either side accepts. */
 export const MAX_COORDINATE = 100000;
-type Fields = Record<string, unknown>;
 
 /** The `behavior_capabilities` of an `actions` list without `error`, behavior ids to null or an unavailable reason;
  *  null when the list has none. */
-export function behaviorCapabilities(m: Fields): Record<string, string | null> | null {
-  const table = m.behavior_capabilities;
-  return m.error === undefined && isObject(table) ? table as Record<string, string | null> : null;
-}
+export const behaviorCapabilities = (m: Actions): Record<string, string | null> | null =>
+  m.error === undefined ? m.behavior_capabilities ?? null : null;
 
 /** `speech_cancelled.reason` as agentd's `/speech/cancel` reason. */
 export const SPEECH_CANCEL_REASONS: Record<string, string> = { client_cancel: 'client_cancel', playback_failed: 'error' };

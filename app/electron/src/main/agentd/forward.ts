@@ -4,7 +4,8 @@
 // `POST /behavior/user_play`, motion requests to `POST /motions/generate`, her reactions and drags to
 // `POST /interaction/record`.
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { BodyAction, BodyState, ReactionTrigger } from '../../common/c3.ts';
+import type { Body, BodyAction, BodyState, ReactionTrigger } from '../../common/c3.ts';
+import type { A2c } from '../../common/c3.generated.ts';
 import { sleep } from '../../common/sleep.ts';
 import { markNow, type Mark } from '../../common/turn-marks.ts';
 
@@ -233,22 +234,22 @@ export function agentdForwarding(o: ForwardPorts) {
     });
   };
   return {
-    onTrace: (events: Event[]) => { if (!stopped) trace.add(events); },
+    onTrace: (events: A2c['trace']['events']) => { if (!stopped) trace.add(events); },
     /** TurnMarks' emit: a `ui.*` mark of a line the shell handed to agentd. */
     mark: (kind: string, traceId: string, turnId: string, generation: number, at: Mark) => { if (!stopped) trace.emit(kind, traceId, turnId, generation, at); },
-    onBehaviorReceipt: (body: Event) => {
+    onBehaviorReceipt: (body: Body<A2c['behavior_receipt']>) => {
       enqueue(true, async () => {
         const { status } = await o.post('/behavior/receipts', body);
         if (status !== 200) o.log(`behavior receipt forward behavior_id=${String(body.behavior_id ?? '')} status=${status}`);
       });
     },
-    onMotionState: (body: Event) => {
+    onMotionState: (body: Body<A2c['motion_state']>) => {
       enqueue(false, async () => {
         const { status } = await o.post('/behavior/motion_state', body);
         if (status !== 204) o.log(`motion_state forward behavior_id=${String(body.behavior_id)} phase=${String(body.phase)} status=${status}`);
       });
     },
-    onUnitState: (body: Event) => {
+    onUnitState: (body: Body<A2c['unit_state']>) => {
       enqueue(false, async () => {
         const { status } = await o.post('/behavior/unit_states', body);
         if (status !== 200) o.log(`unit_state forward behavior_id=${String(body.behavior_id)} phase=${String(body.phase)} status=${status}`);
@@ -282,7 +283,7 @@ export function agentdForwarding(o: ForwardPorts) {
         if (status !== 204) o.log(`user_play forward playing=${playing} status=${status}`);
       });
     },
-    onMotionRequest: (body: Event) => {
+    onMotionRequest: (body: Body<A2c['motion_request']>) => {
       if (stopped) return;
       void o.post('/motions/generate', body).then(({ status }) => {
         if (status !== 202) o.log(`motion request forward request_id=${String(body.request_id ?? '')} status=${status}`);

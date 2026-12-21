@@ -123,7 +123,7 @@ test('avatar.onStats: cpuPercent is the renderer process\'s share of one core ×
 
 test('over C3: click-through all pins cursor.hit false', { skip: UNIX_LINK }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'capture-l-'));
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }) });
   await link.start();
   const f = fixture(linkAvatarHost(link, () => true));

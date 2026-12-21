@@ -22,7 +22,7 @@ async function linked(answer: (m: C3Message, n: number) => Record<string, unknow
     return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
   } });
   const dir = mkdtempSync(join(tmpdir(), 'c3-up-'));
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), timeScale: waitsOut === undefined ? 1 : WAIT_OUT_SCALE,
     onBehaviorReceipt: forwarding.onBehaviorReceipt, onMotionState: forwarding.onMotionState, onUserPlay: forwarding.onUserPlay });
   await link.start();

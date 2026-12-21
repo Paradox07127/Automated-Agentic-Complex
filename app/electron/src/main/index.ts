@@ -16,7 +16,7 @@ import type { Rect as HelperRect } from '../common/attention.ts';
 import { boot, BridgeFailure, handle, type Handler, type Reply, type Surface } from '../common/bridge.ts';
 import { BRIDGE_BOOT, BRIDGE_INVOKE, FILES_ADOPT, FILES_PASTE, FILES_RELEASE, LANGUAGE_CHANNEL } from '../common/channels.ts';
 import { i18n, setCharacterGender } from '../common/i18n.ts';
-import { type ActionPlayed, boxContains } from '../common/c3.ts';
+import { type ActionPlayed, boxContains, type UserFps } from '../common/c3.ts';
 import { DesktopPlay, mainDesktopAction } from '../common/desktop-action.ts';
 import { avatarHovered } from '../common/desktop-hover.ts';
 import { sessionsRoute } from '../common/stack-cards.ts';
@@ -397,7 +397,7 @@ const drops = config && new DropHandover({
 });
 const hostLink = config && new HostLink({
   path: transport === 'pipe' ? hostPipePath(config.supportDir) : hostSocketPath(config.supportDir, process.getuid?.() ?? 0),
-  transport, pid: process.pid, build: { shell: 'electron', version: app.getVersion(), git: (typeof AAC_BUILD_GIT === 'string' && AAC_BUILD_GIT) || 'unknown' },
+  transport, pid: process.pid, build: { version: app.getVersion(), git: (typeof AAC_BUILD_GIT === 'string' && AAC_BUILD_GIT) || 'unknown' },
   defaultCharacter: () => activatingRendererRole ?? (childCharacter(config) || null),
   cursor: () => c3Cursor(cursorSpace ??= c3Space(screen), screen.getCursorScreenPoint()),
   // Annotated: `watchers` is made from this link, so its type cannot come from here.
@@ -419,7 +419,7 @@ const hostLink = config && new HostLink({
   onPresentationState: (s) => weather?.state(s),
   fps: () => {
     const s = settingsNow();
-    return { userFps: Number(s.render_fps), batteryLow: s.battery_low_fps as boolean };
+    return { userFps: Number(s.render_fps) as UserFps, batteryLow: s.battery_low_fps as boolean };
   },
   log: (line) => appendLog(config!.supportDir, 'hostlink', `HOSTLINK ${line}`),
   remembered: config ? rememberedLooks(config.supportDir, configPath) : undefined,

@@ -91,7 +91,7 @@ export interface DesktopOptions {
   /** The command layer's two, 复位浮窗, the sessions page, 去处理 and 未读 are the assembly's own. */
   actions: Omit<DesktopActionPorts, 'quickInput' | 'resetBoxes' | 'openStack' | 'openUnread'>;
   /** HostLink.sendPresent; false when it did not go out. */
-  present(token: string, side: string, phase: 'open' | 'close'): boolean;
+  present(token: string, side: 'left' | 'right', phase: 'open' | 'close'): boolean;
   playSound(): void;
   openMain(route: string): void;
   /** The pages' navigation, edit menu and error log guards. */

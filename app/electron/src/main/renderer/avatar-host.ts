@@ -38,9 +38,9 @@ export function linkAvatarHost(link: AvatarLink, setHidden: (hidden: boolean) =>
     send: (m) => link.send(m), on: (listener) => link.on(listener),
     get clickThroughAll() { return link.clickThroughAll; }, get speaking() { return link.speaking; },
     ...(captureDir === undefined ? {} : {
-      capture: async (background: string) => {
+      capture: async () => {
         mkdirSync(captureDir, { recursive: true });
-        const shot = await link.capture(background);
+        const shot = await link.capture();
         shell.captureSaved?.(shot.file);
         return shot;
       },

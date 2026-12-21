@@ -4,6 +4,8 @@ import { agentdForwarding, TRACE_FORWARD } from '../src/main/agentd/forward.ts';
 import { currentCharacterOf, handleSettingsChanged, pagesRoot, savedDevModeReader, webMissing } from '../src/main/wiring.ts';
 
 const flush = () => new Promise((r) => setImmediate(r));
+const EVENT = { v: 1, producer: 'avatar', producer_epoch: 1, seq: 1, kind: 'k' } as const;
+const MOTION_REQUEST = { request_id: 'm1', behavior_id: 'b1', seconds: 1, kind: 'turn', geometry: { yaw: 0 } } as const;
 
 test('while agentd is not running no trace post goes out and nothing is logged; once it runs the held events go, failures logged once', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
@@ -18,7 +20,7 @@ test('while agentd is not running no trace post goes out and nothing is logged; 
     }
   };
   try {
-    fw.onTrace([{ kind: 'k' }]);
+    fw.onTrace([EVENT]);
     await advance(5000);
     assert.deepEqual([posts.length, lines], [0, []]);
     // Running but not answering: retried, logged at the first failure only.
@@ -28,7 +30,7 @@ test('while agentd is not running no trace post goes out and nothing is logged; 
     assert.deepEqual(lines, ['trace forward events=1 status=0']);
     status = 200;
     await advance(600);
-    assert.deepEqual(posts.at(-1), { events: [{ kind: 'k' }] });
+    assert.deepEqual(posts.at(-1), { events: [EVENT] });
     assert.deepEqual(lines, ['trace forward events=1 status=0', 'trace forward events=1 status=200']);
   } finally {
     fw.stop();
@@ -50,21 +52,21 @@ test('trace, behavior receipts in their order and motion requests reach agentd o
     log: (line) => lines.push(line),
   });
   try {
-    fw.onBehaviorReceipt({ behavior_id: 'b1', phase: 'started' });
-    fw.onBehaviorReceipt({ behavior_id: 'b2', phase: 'started' });
+    fw.onBehaviorReceipt({ behavior_id: 'b1', phase: 'running', reason: null, at_ms: 1, turn_generation: 1 });
+    fw.onBehaviorReceipt({ behavior_id: 'b2', phase: 'running', reason: null, at_ms: 1, turn_generation: 1 });
     await flush();
     assert.deepEqual(posts.map(([p]) => p), ['/behavior/receipts']);
     release!();
     await flush();
     await flush();
     assert.deepEqual(posts.map(([p, b]) => `${p} ${(b as { behavior_id: string }).behavior_id}`), ['/behavior/receipts b1', '/behavior/receipts b2']);
-    fw.onMotionRequest({ request_id: 'm1' });
+    fw.onMotionRequest(MOTION_REQUEST);
     await flush();
-    assert.deepEqual(posts.at(-1), ['/motions/generate', { request_id: 'm1' }]);
+    assert.deepEqual(posts.at(-1), ['/motions/generate', MOTION_REQUEST]);
     assert.ok(lines.includes('motion request forward request_id=m1 status=500'), lines.join('\n'));
-    fw.onTrace([{ kind: 'k' }]);
+    fw.onTrace([EVENT]);
     await new Promise((r) => setTimeout(r, TRACE_FORWARD.flushAfter * 1000 + 150));
-    assert.deepEqual(posts.at(-1), ['/trace/events', { events: [{ kind: 'k' }] }]);
+    assert.deepEqual(posts.at(-1), ['/trace/events', { events: [EVENT] }]);
     assert.ok(lines.includes('trace forward events=1 rejected=1 error=bad_kind'), lines.join('\n'));
   } finally {
     fw.stop();

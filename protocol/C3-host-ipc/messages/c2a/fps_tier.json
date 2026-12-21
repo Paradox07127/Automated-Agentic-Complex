@@ -16,6 +16,17 @@
     "fps": {
       "type": "integer"
     },
+    "user_fps": {
+      "enum": [
+        30,
+        45,
+        60,
+        120
+      ]
+    },
+    "battery_low": {
+      "type": "boolean"
+    },
     "req": {
       "$ref": "../req.json"
     }
@@ -26,6 +37,14 @@
     "tier",
     "fps"
   ],
+  "dependentRequired": {
+    "user_fps": [
+      "battery_low"
+    ],
+    "battery_low": [
+      "user_fps"
+    ]
+  },
   "anyOf": [
     {
       "properties": {
@@ -53,7 +72,9 @@
       "v": 1,
       "type": "fps_tier",
       "tier": "interactive",
-      "fps": 60
+      "fps": 60,
+      "user_fps": 60,
+      "battery_low": true
     }
   ]
 }

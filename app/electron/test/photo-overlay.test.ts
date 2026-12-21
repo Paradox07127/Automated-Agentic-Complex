@@ -55,11 +55,7 @@ class Target implements PhotoTarget {
   companionCapabilities = ['render_live', 'photo', 'capture'];
   listeners = new Set<(e: LinkEvent) => void>();
   shot: () => Promise<{ file: string; width: number; height: number }> = async () => ({ file: 'Endfield-si-20261120-101010.png', width: 1080, height: 1920 });
-  backgrounds: string[] = [];
-  capture?: (background: string) => Promise<{ file: string; width: number; height: number }> = (background) => {
-    this.backgrounds.push(background);
-    return this.shot();
-  };
+  capture?: () => Promise<{ file: string; width: number; height: number }> = () => this.shot();
   on(l: (e: LinkEvent) => void) {
     this.listeners.add(l);
     return () => { this.listeners.delete(l); };
@@ -174,7 +170,7 @@ test('Esc, a press outside the bar, a page that is gone or hung and a lost rende
 
 test('over C3: photo.capture sends `capture` and answers her `captured`; the overlay sends no photo state', { skip: UNIX_LINK }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'photo-l-'));
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }), offers: CAPTURE_OFFERS });
   await link.start();
   const saved: string[] = [];

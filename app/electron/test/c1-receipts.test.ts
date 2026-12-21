@@ -40,7 +40,7 @@ test('every receipt in the C1 fixtures reaches agentd unchanged; the link drop m
       return { status: 200, body: null };
     } });
     const dir = mkdtempSync(join(tmpdir(), 'c1-r-')), log: string[] = [];
-    const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+    const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { git: 't', version: 't' },
       fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), onBehaviorReceipt: forwarding.onBehaviorReceipt });
     await link.start();
     try {

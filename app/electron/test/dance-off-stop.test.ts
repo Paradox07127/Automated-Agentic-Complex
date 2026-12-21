@@ -25,7 +25,7 @@ async function desk(run: (o: { a: FakeAvatar; call(op: string, ...args: unknown[
   const dir = mkdtempSync(join(tmpdir(), 'dance-off-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ plugins: { dance: true },
     motion_playlist: { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 } }));
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: false }), log: () => {} });
   await link.start();
   link.rendererStarted();

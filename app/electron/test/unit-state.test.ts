@@ -5,7 +5,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { decodeLine } from '../src/common/c3.ts';
+import { type Body, decodeLine } from '../src/common/c3.ts';
+import type { A2c } from '../src/common/c3.generated.ts';
 import { agentdForwarding } from '../src/main/agentd/forward.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
@@ -19,7 +20,7 @@ const strip = ({ v: _v, type: _type, ...body }: Record<string, unknown>) => body
 async function linked(capabilities: string[], run: (a: FakeAvatar, got: [string, unknown][], log: string[]) => Promise<void>) {
   const got: [string, unknown][] = [], log: string[] = [];
   const dir = mkdtempSync(join(tmpdir(), 'c3-us-'));
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l),
     onBehaviorReceipt: (b) => got.push(['receipt', b]), onUnitState: (b) => got.push(['unit_state', b]) });
   await link.start();
@@ -53,12 +54,13 @@ test('agentd gets each unit_state at POST /behavior/unit_states, after the recei
     posted.push([path, body]);
     return { status: 200, body: null };
   } });
-  const state = strip(lines.find((m) => m.type === 'unit_state')!);
+  const receipt = { behavior_id: 'b1', phase: 'running' as const, reason: null, at_ms: 1, turn_generation: 1 };
+  const state = strip(lines.find((m) => m.type === 'unit_state')!) as Body<A2c['unit_state']>;
   try {
-    forwarding.onBehaviorReceipt({ behavior_id: 'b1', phase: 'running' });
+    forwarding.onBehaviorReceipt(receipt);
     forwarding.onUnitState(state);
     assert.ok(await until(2, () => posted.length === 2), log.join(' | '));
-    assert.deepEqual(posted, [['/behavior/receipts', { behavior_id: 'b1', phase: 'running' }], ['/behavior/unit_states', state]]);
+    assert.deepEqual(posted, [['/behavior/receipts', receipt], ['/behavior/unit_states', state]]);
   } finally {
     forwarding.stop();
   }

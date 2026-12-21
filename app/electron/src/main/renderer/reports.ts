@@ -2,7 +2,8 @@
 // receipts, her behavior capabilities and whether she is shown, config.json's behavior switches and state switch each time agentd
 // runs, and her character's motion settings from config.json; with the touch switches from config.json and her
 // `motion.stroke` for the stack.
-import { behaviorCapabilities, touchSettings } from '../../common/c3.ts';
+import { type Body, behaviorCapabilities, touchSettings } from '../../common/c3.ts';
+import type { A2c } from '../../common/c3.generated.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { storedSwitches } from '../../common/looks.ts';
 import { loadOverrides, sentOverrides } from '../../common/motion-overrides.ts';
@@ -156,7 +157,7 @@ export function rendererReports(o: ReportPorts) {
   // The link's own connection_lost receipt has no utterance_id: an open speech's comes from its started.
   const utterances = new Map<string, UtterancePlayback>();
   const speechUtterance = new Map<string, string>();
-  const notePlayback = (body: Record<string, unknown>) => {
+  const notePlayback = (body: Body<A2c['playback']>) => {
     const speech = String(body.speech_id ?? ''), next = PLAYBACK[String(body.state)];
     const utterance = typeof body.utterance_id === 'string' ? body.utterance_id : speechUtterance.get(speech);
     if (utterance === undefined || next === undefined) return;
@@ -182,7 +183,7 @@ export function rendererReports(o: ReportPorts) {
         void status('POST', '/speech/cancel', { reason, speech_id: speechId })
           .then((answer) => o.log(`speech_cancel id=${speechId} reason=${reason} status=${answer}`));
       },
-      onPlayback: (body: Record<string, unknown>) => {
+      onPlayback: (body: Body<A2c['playback']>) => {
         notePlayback(body);
         void status('POST', '/speech/playback', body).then((answer) => {
           if (answer !== 200) o.log(`playback forward speech_id=${String(body.speech_id ?? '')} status=${answer}`);
@@ -210,14 +211,14 @@ export function rendererReports(o: ReportPorts) {
       }
       if (e.kind === 'hello') dispatchesUnit = e.hello.capabilities.includes('dispatch_unit');
       if (e.kind !== 'message' || e.message.type !== 'actions') return;
-      if (e.message.error === undefined && typeof e.message.character === 'string') {
+      if (e.message.error === undefined) {
         character = e.message.character;
         deliverMotion();
       }
       const capabilities = behaviorCapabilities(e.message);
       if (capabilities === null) return;
       // C3's table is the renderer's sixteen keys; that it flies a unit is in its hello.
-      latest = { character: e.message.character as string, capabilities: dispatchesUnit ? { ...capabilities, dispatch_unit: null } : capabilities };
+      latest = { character: e.message.character, capabilities: dispatchesUnit ? { ...capabilities, dispatch_unit: null } : capabilities };
       deliver();
     },
     visibility: (hidden: boolean, reason: string) => {

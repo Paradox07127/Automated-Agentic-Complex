@@ -80,7 +80,7 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
         opened();
         const link = this.o.link;
         if (!link.capture) throw new BridgeFailure('not_implemented', 'photo.capture');
-        const { file } = await link.capture('transparent');
+        const { file } = await link.capture();
         if (this.state) this.shot = file;
         return { file };
       },

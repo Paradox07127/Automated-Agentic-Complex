@@ -3,7 +3,8 @@
 // the user plays on her.
 import { DESKTOP_ACTIONS, type DesktopActionName } from '../../../../protocol/ui-bridge/desktop.mts';
 import { BridgeFailure, type Handler } from './bridge.ts';
-import type { ActionPlayed, C3Message } from './c3.ts';
+import type { ActionPlayed } from './c3.ts';
+import type { C2a } from './c3.generated.ts';
 import { i18n } from './i18n.ts';
 import { utf8Bytes } from './json.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
@@ -268,7 +269,7 @@ export class DesktopPlay {
 
   /** `stop_action` for the play through `send`; nothing while none plays. Throws when her renderer, by its listed
    *  `capabilities`, cannot stop it or the link did not take it. */
-  stop(send: (m: C3Message) => boolean, capabilities: readonly string[]): void {
+  stop(send: (m: C2a['stop_action']) => boolean, capabilities: readonly string[]): void {
     if (this.play === null) return;
     if (!capabilities.includes('action_loop') || !send({ v: 1, type: 'stop_action', play_id: this.play.playId })) {
       throw new Error(i18n.t('appCommon:desktopAction.cannotStop'));

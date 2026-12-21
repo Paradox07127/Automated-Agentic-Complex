@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Display, Rectangle } from 'electron';
 import type { C3Message } from '../src/common/c3.ts';
+import type { A2cMessage } from '../src/common/c3.generated.ts';
 import { KEEP_CLEAR, keepClearId, type KeepClearKind, type KeepClearRect, KeepClearState } from '../src/common/keepclear.ts';
 import { defaultAnchor, type DisplayKey, launchDisplay, type Point, type Rect, type ScreenInfo } from '../src/common/placement.ts';
 import { flushLogs } from '../src/main/log.ts';
@@ -103,7 +104,7 @@ class FakeLink implements PlacementLink {
     return () => this.listeners.delete(listener);
   }
   emit(e: LinkEvent): void { for (const l of this.listeners) l(e); }
-  message(m: Record<string, unknown>): void { this.emit({ kind: 'message', message: { v: 1, ...m } as C3Message }); }
+  message(m: Record<string, unknown>): void { this.emit({ kind: 'message', message: { v: 1, ...m } as A2cMessage }); }
   hello(): void { this.emit({ kind: 'hello', hello: { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities: [] } }); }
   send(m: C3Message): boolean { this.sent.push(m); return true; }
   /** What the next set_placement is answered; `ok` without one. */

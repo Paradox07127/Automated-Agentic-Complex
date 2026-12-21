@@ -143,13 +143,20 @@ export interface A2c {
     truncated?: boolean;
     items: Array<{ kind: 'file' | 'url' | 'text'; path?: string; url?: string; text?: string }>;
   };
-  heartbeat: { v: 1; type: 'heartbeat'; seq: number; click_through: boolean };
+  heartbeat: {
+    v: 1;
+    type: 'heartbeat';
+    seq: number;
+    click_through: boolean;
+    frames?: number;
+    render?: 'active' | 'idle';
+  };
   hello: {
     v: 1;
     type: 'hello';
     pid: number;
     protocol: 1;
-    build?: { git: string; version?: string; plugin?: string };
+    build?: { git: string; version?: string; plugin?: string; renderer?: string };
     capabilities: string[];
     role: 'avatar';
     character?: string;
@@ -388,7 +395,15 @@ export interface C2a {
     frame?: { x: number; y: number; w: number; h: number };
   };
   cursor: { v: 1; type: 'cursor'; x: number; y: number; inside: boolean; hit: boolean };
-  fps_tier: { v: 1; type: 'fps_tier'; tier: 'interactive' | 'paused'; fps: number; req?: number };
+  fps_tier: {
+    v: 1;
+    type: 'fps_tier';
+    tier: 'interactive' | 'paused';
+    fps: number;
+    user_fps?: 30 | 45 | 60 | 120;
+    battery_low?: boolean;
+    req?: number;
+  };
   get_actions: { v: 1; type: 'get_actions' };
   get_presentation: { v: 1; type: 'get_presentation'; req: number; character: string };
   hello: {
@@ -623,8 +638,8 @@ const A2C: Record<string, Shape> = {
   'click': {"type":"object","required":["v","type","button","count","x","y"],"properties":{"v":{"const":1},"type":{"const":"click"},"button":{"enum":["left","right"]},"count":{"enum":[1,2]},"x":{"type":"number"},"y":{"type":"number"},"region":{"enum":["head_top","head","face","cheek_l","cheek_r","hair","accessory","chest","waist","arm","hand_l","hand_r","leg","skirt","body"]}},"anyOf":[{"properties":{"button":{"const":"left"}}},{"properties":{"count":{"const":1}}}]},
   'drag': {"type":"object","required":["v","type","phase"],"properties":{"v":{"const":1},"type":{"const":"drag"},"phase":{"enum":["begin","move","end"]},"x":{"type":"number"},"y":{"type":"number"},"grab":{"type":"object","required":["x","y"],"properties":{"x":{"type":"number"},"y":{"type":"number"}}},"vx":{"type":"number"},"vy":{"type":"number"}},"anyOf":[{"properties":{"phase":{"enum":["begin","end"]}}},{"required":["x"]}]},
   'drop': {"type":"object","required":["v","type","x","y","items"],"properties":{"v":{"const":1},"type":{"const":"drop"},"x":{"type":"number"},"y":{"type":"number"},"truncated":{"type":"boolean"},"items":{"type":"array","items":{"type":"object","required":["kind"],"properties":{"kind":{"enum":["file","url","text"]},"path":{"type":"string"},"url":{"type":"string"},"text":{"type":"string"}},"anyOf":[{"type":"object","required":["kind","path"],"properties":{"kind":{"const":"file"},"path":{}}},{"type":"object","required":["kind","url"],"properties":{"kind":{"const":"url"},"url":{}}},{"type":"object","required":["kind","text"],"properties":{"kind":{"const":"text"},"text":{}}}]}}}},
-  'heartbeat': {"type":"object","required":["v","type","seq","click_through"],"properties":{"v":{"const":1},"type":{"const":"heartbeat"},"seq":{"type":"integer"},"click_through":{"type":"boolean"}}},
-  'hello': {"type":"object","required":["v","type","role","pid","protocol","capabilities"],"properties":{"v":{"const":1},"type":{"const":"hello"},"pid":{"type":"integer"},"protocol":{"const":1},"build":{"type":"object","required":["git"],"properties":{"git":{"type":"string"},"version":{"type":"string"},"plugin":{"type":"string"}}},"capabilities":{"type":"array","items":{"type":"string"}},"role":{"const":"avatar"},"character":{"type":"string"},"appearance":{"type":"string"},"appearances":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"kind":{"enum":["original","imported"]},"desc":{"type":"string"}}}},"layers":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"appearances":{"type":"array","items":{"type":"string"}}}}},"hidden_layers":{"type":"array","items":{"type":"string"}},"fallback":{"type":"object","required":["requested","code"],"properties":{"requested":{"type":"string"},"code":{"type":"string"},"detail":{"type":"string"}}}}},
+  'heartbeat': {"type":"object","required":["v","type","seq","click_through"],"properties":{"v":{"const":1},"type":{"const":"heartbeat"},"seq":{"type":"integer"},"click_through":{"type":"boolean"},"frames":{"type":"integer"},"render":{"enum":["active","idle"]}}},
+  'hello': {"type":"object","required":["v","type","role","pid","protocol","capabilities"],"properties":{"v":{"const":1},"type":{"const":"hello"},"pid":{"type":"integer"},"protocol":{"const":1},"build":{"type":"object","required":["git"],"properties":{"git":{"type":"string"},"version":{"type":"string"},"plugin":{"type":"string"},"renderer":{"type":"string"}}},"capabilities":{"type":"array","items":{"type":"string"}},"role":{"const":"avatar"},"character":{"type":"string"},"appearance":{"type":"string"},"appearances":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"kind":{"enum":["original","imported"]},"desc":{"type":"string"}}}},"layers":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"appearances":{"type":"array","items":{"type":"string"}}}}},"hidden_layers":{"type":"array","items":{"type":"string"}},"fallback":{"type":"object","required":["requested","code"],"properties":{"requested":{"type":"string"},"code":{"type":"string"},"detail":{"type":"string"}}}}},
   'hit_capsules': {"type":"object","required":["v","type","frame","capsules"],"properties":{"v":{"const":1},"type":{"const":"hit_capsules"},"frame":{"type":"integer"},"space":{"enum":["window","global"]},"pose_revision":{"type":"integer"},"submitted_frame":{"type":"integer"},"capsules":{"type":"array","items":{"type":"object","required":["a","b","r"],"properties":{"a":{"type":"array","items":{"type":"number"}},"b":{"type":"array","items":{"type":"number"}},"r":{"type":"number"}}}},"visual":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"},{"type":"number"}]},"head":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"}]},"stand":{"type":"array","prefixItems":[{"type":"number"},{"type":"number"},{"type":"number"},{"type":"number"}]}}},
   'layers_change_failed': {"type":"object","required":["v","type","hidden","reason"],"properties":{"v":{"const":1},"type":{"const":"layers_change_failed"},"hidden":{"type":"array","items":{"type":"string"}},"reason":{"enum":["superseded","switching","unknown_layer","load_failed"]}}},
   'layers_changed': {"type":"object","required":["v","type","hidden"],"properties":{"v":{"const":1},"type":{"const":"layers_changed"},"hidden":{"type":"array","items":{"type":"string"}}}},

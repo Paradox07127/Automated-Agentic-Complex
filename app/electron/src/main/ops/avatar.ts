@@ -7,8 +7,9 @@ import { i18n } from '../../common/i18n.ts';
 import type { ChildState } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import {
-  type ActionPlayed, type ActionRow, type Actions, type AvatarHello, type C3Message, type MotionOverridesReceipt, type Stats,
+  type ActionPlayed, type ActionRow, type Actions, type AvatarHello, type MotionOverridesReceipt, type Stats,
 } from '../../common/c3.ts';
+import type { A2c, C2a, C2aMessage } from '../../common/c3.generated.ts';
 import { decodePlaylist, motionID, type Playlist, SPEEDS } from '../../common/character.ts';
 import { isObject } from '../../common/json.ts';
 import {
@@ -23,7 +24,7 @@ import { PlaylistPlayer } from '../../common/playlist.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import { configStore } from '../config-store.ts';
 import {
-  ActionFailure, type ActionProgress, type CommandResult, LINK_TIMING, type LinkEvent, type MotionOverrides, type TransportOp,
+  ActionFailure, type ActionProgress, type ActionSpeed, type CommandResult, LINK_TIMING, type LinkEvent, type MotionOverrides, type TransportOp,
 } from '../renderer/link.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { watch } from './events.ts';
@@ -43,24 +44,24 @@ export interface AvatarHost {
   readonly layers: LayerOption[];
   readonly hiddenLayers: string[];
   readonly lastStats: Stats | null;
-  readonly lastPipeline: C3Message | null;
-  readonly lastPlacement: C3Message | null;
+  readonly lastPipeline: A2c['pipeline'] | null;
+  readonly lastPlacement: A2c['placement'] | null;
   setVisible(visible: boolean): boolean;
   stopSpeech(): boolean;
   actions(character: string): Promise<Actions>;
-  playAction(character: string, id: string, speed: number, loop: boolean): Promise<void>;
+  playAction(character: string, id: string, speed: ActionSpeed, loop: boolean): Promise<void>;
   stopAction(): void;
   /** HostLink's own, for the motion settings, `play_chain` and the playlist; without them those ops are `not_implemented`. */
   setMotionOverrides?(character: string, overrides: MotionOverrides): Promise<MotionOverridesReceipt>;
-  playChain?(playId: string, character: string, start: string, speed?: number, onResult?: (r: CommandResult) => void): boolean;
-  send?(m: C3Message): boolean;
+  playChain?(playId: string, character: string, start: string, speed?: ActionSpeed, onResult?: (r: CommandResult) => void): boolean;
+  send?(m: C2aMessage): boolean;
   on?(listener: (e: LinkEvent) => void): () => void;
   /** HostLink.clickThroughAll (临时全部点穿), reported by `avatar.state`. */
   readonly clickThroughAll?: boolean;
   /** HostLink.speaking, reported by `avatar.state`. */
   readonly speaking?: boolean;
   /** HostLink.capture: her `captured` file name and size; without it `photo.capture` is `not_implemented`. */
-  capture?(background: string): Promise<{ file: string; width: number; height: number }>;
+  capture?(): Promise<{ file: string; width: number; height: number }>;
   /** HostLink.controlAction and actionProgress. */
   controlAction(op: TransportOp, at?: number): Promise<void>;
   readonly actionProgress?: ActionProgress | null;
@@ -255,7 +256,8 @@ function playlistOf(ctx: OpsContext): PlaylistHost | null {
       const character = link.currentCharacter;
       if (character === null || !listed(link).includes('actions')) return null;
       const playId = randomUUID();
-      const m: C3Message = { v: 1, type: 'play_action', play_id: playId, character, id, speed };
+      // decodePlaylist keeps only SPEEDS.
+      const m: C2a['play_action'] = { v: 1, type: 'play_action', play_id: playId, character, id, speed: speed as ActionSpeed };
       if (loop && supportsLoop()) m.loop = true;
       return send(m) ? playId : null;
     },
@@ -475,7 +477,7 @@ export function avatarOps(ctx: OpsContext): Ops {
         throw new BridgeFailure('invalid_args', 'action id, speed 0.5, 1 or 2, and {loop?}');
       }
       return bridged(async () => {
-        await host().playAction(current(), id, speed, loop);
+        await host().playAction(current(), id, speed as ActionSpeed, loop);
         return null;
       });
     },
@@ -609,7 +611,7 @@ export function avatarOps(ctx: OpsContext): Ops {
           const m = e.message as ActionPlayed;
           finish(m.phase === 'rejected' ? chainRejected(m.reason ?? '') : null);
         });
-        if (!link.playChain!(playId, character, start, speed, (r) => { if (!r.ok) finish(chainRefused(r.reason)); })) {
+        if (!link.playChain!(playId, character, start, speed as ActionSpeed, (r) => { if (!r.ok) finish(chainRefused(r.reason)); })) {
           finish(new BridgeFailure('not_implemented', UNLISTED()));
         }
       });

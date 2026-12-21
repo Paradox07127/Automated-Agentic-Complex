@@ -214,7 +214,7 @@ test('a text-only character or none leaves the renderer stopped', async () => {
 test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout, the next connection and a too-long line', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'l-'));
   const lines: string[] = [], events: LinkEvent[] = [];
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l) });
   link.on((e) => events.push(e));
   await link.start();
@@ -231,7 +231,7 @@ test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout
       capabilities: ['heartbeat', 'ack', 'actions', 'action_loop'], build: { git: 'abc', renderer: 'metal' } });
     assert.ok(await until(2, () => avatar!.got.length >= 2), `${avatar.types()}`);
     assert.deepEqual(avatar.got[0], { v: 1, type: 'hello', role: 'companion', pid: 4242, protocol: 1,
-      capabilities: ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings'], build: { version: 't' } });
+      capabilities: ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings'], build: { git: 't', version: 't' } });
     assert.deepEqual({ ...avatar.got[1], req: 0 }, { v: 1, type: 'fps_tier', tier: 'interactive', fps: 60, user_fps: 60, battery_low: true, req: 0 });
     assert.ok(link.connected);
     assert.ok(!events.some((e) => e.kind === 'message' && e.message.type === 'heartbeat'), 'the heartbeat before hello is dropped');
@@ -304,7 +304,7 @@ test('host link: hello handshake, fps_tier, avatar ops over C3, watchdog timeout
 test('host link: a main-loop stall that delays the watchdog tick resets its clocks instead of killing a live renderer', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'l-'));
   const lines: string[] = [], events: LinkEvent[] = [];
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l) });
   link.on((e) => events.push(e));
   await link.start();
@@ -340,7 +340,7 @@ test('host link: a main-loop stall that delays the watchdog tick resets its cloc
 
 test("host link: a set_character the renderer does not answer within C3's 20 s is switch_timeout", async () => {
   const dir = mkdtempSync(join(tmpdir(), 'h-'));
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, timeScale: WAIT_OUT_SCALE });
   await link.start();
   link.rendererStarted();
@@ -368,11 +368,11 @@ test('host link: a socket that cannot be listened on is pipe_in_use when another
     return this;
   });
   try {
-    const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 1, build: {}, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
+    const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 1, build: { git: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
     await link.start();
     assert.deepEqual(link.startFailure, { code: 'pipe_in_use', detail: 'listen EADDRINUSE: address already in use /x/avatar.sock' });
     listen.mock.restore();
-    const long = new HostLink({ path: join(dir, 'x'.repeat(120)), transport: 'unix', pid: 1, build: {}, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
+    const long = new HostLink({ path: join(dir, 'x'.repeat(120)), transport: 'unix', pid: 1, build: { git: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
     await long.start();
     assert.equal(long.startFailure?.code, 'link_start_failed');
     assert.match(long.startFailure?.detail ?? '', /socket 路径超过 103 字节/);
@@ -439,7 +439,7 @@ test('pipe link: dials until the renderer\'s pipe is there, handshakes, keeps th
   const dir = mkdtempSync(join(tmpdir(), 'p-'));
   const path = process.platform === 'win32' ? `\\\\.\\pipe\\e6b-test-${process.pid}-${Date.now()}` : join(dir, 'avatar.pipe');
   const lines: string[] = [], events: LinkEvent[] = [];
-  const link = new HostLink({ path, transport: 'pipe', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ path, transport: 'pipe', pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l) });
   link.on((e) => events.push(e));
   let pid = 700;
@@ -461,7 +461,7 @@ test('pipe link: dials until the renderer\'s pipe is there, handshakes, keeps th
     assert.equal(link.lastPipeline?.renderer, 'd3d11');
     assert.ok(await until(1, () => (renderer.got[0]?.length ?? 0) >= 2));
     assert.deepEqual(renderer.got[0]![0], { v: 1, type: 'hello', role: 'companion', pid: 4242, protocol: 1,
-      capabilities: ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings'], build: { version: 't' } });
+      capabilities: ['capsules_global', 'watchdog', 'actions', 'keep_clear', 'action_loop', 'layers', 'mod_settings'], build: { git: 't', version: 't' } });
     assert.equal(renderer.got[0]![1]!.type, 'fps_tier');
     // Heartbeats keep the watchdog quiet.
     await sleep(1200);
@@ -497,7 +497,7 @@ test('pipe link: dials only while the supervisor\'s renderer runs, not before it
   // Each connection is closed at once: the link dials again every LINK_TIMING.reconnect for as long as it dials.
   const pipe = createServer((socket) => { dials += 1; socket.destroy(); });
   await new Promise<void>((resolve) => pipe.listen(path, resolve));
-  const link = new HostLink({ path, transport: 'pipe', pid: 4242, build: {}, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
+  const link = new HostLink({ path, transport: 'pipe', pid: 4242, build: { git: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
   const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster', link,
     captureDir: s.dir, prefix: s.prefix });
   try {
@@ -551,7 +551,7 @@ test('HostLink.setSuspended pauses watchdog ticks during sleep and resets watchd
   const dir = mkdtempSync(join(tmpdir(), 'link-suspend-'));
   const events: LinkEvent[] = [];
   const link = new HostLink({
-    ...linkEnd(dir), pid: 4242, build: { version: 't' },
+    ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: false }),
     log: () => {},
   });

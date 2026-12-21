@@ -58,7 +58,7 @@ async function withTable(capabilities: string[], body: (t: {
 }) => Promise<void>, props = true): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'tbl-')), log: string[] = [], notified: string[] = [];
   const propsFile = join(dir, 'props', 'cardtable.acchar');
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }),
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }),
     log: (l) => log.push(l), offers: ['room_switch'] });
   let main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
   const others: ScreenInfo[] = [];

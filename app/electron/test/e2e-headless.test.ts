@@ -161,7 +161,7 @@ class Stack {
   async superviseRenderer(): Promise<void> {
     const support = this.config.supportDir;
     const log = (line: string) => writeFileSync(join(this.dir, 'hostlink.log'), `${line}\n`, { flag: 'a' });
-    this.link = new HostLink({ path: hostSocketPath(support, process.getuid!()), transport: 'unix', pid: process.pid, build: { version: 'e2e' },
+    this.link = new HostLink({ path: hostSocketPath(support, process.getuid!()), transport: 'unix', pid: process.pid, build: { git: 'e2e', version: 'e2e' },
       fps: () => ({ userFps: 60, batteryLow: true }), log, remembered: rememberedLooks(support, this.configPath) });
     const link = this.link;
     // One display whose C3 coordinates are the placement space, as on a Mac.
@@ -481,7 +481,7 @@ if (process.platform === 'win32') test('Windows: the real efw.exe (offscreen) st
       agentd_state_dir: join(dir, 'state') }));
     const config = loadConfig(configPath);
     const log = (line: string) => writeFileSync(join(dir, 'hostlink.log'), `${line}\n`, { flag: 'a' });
-    const link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { version: 'e2e' },
+    const link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { git: 'e2e', version: 'e2e' },
       fps: () => ({ userFps: 60, batteryLow: true }), log });
     const states: string[] = [];
     const renderer = new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), character: () => character, link,
@@ -519,7 +519,7 @@ if (process.platform === 'win32') test('Windows: from character_catalog alone th
       python: process.execPath, agentd_port: 1, support_dir: support, agentd_state_dir: join(dir, 'state') }));
     const config = loadConfig(configPath);
     const character = config.character;
-    const link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { version: 'e2e' },
+    const link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { git: 'e2e', version: 'e2e' },
       fps: () => ({ userFps: 60, batteryLow: true }), log: (line) => writeFileSync(join(dir, 'hostlink.log'), `${line}\n`, { flag: 'a' }) });
     const states: string[] = [];
     // Session 0 has no desktop to show her on.
@@ -563,7 +563,7 @@ const { RendererSupervisor } = await import(${SRC('main/renderer/supervisor.ts')
 const [configPath, launcherScript, watcherScript, sleeperPid, pidsPath] = process.argv.slice(2);
 const config = loadConfig(configPath);
 const agentd = new AgentdSupervisor({ config, launcherScript, character: launchCharacter(config, undefined), privacyConfigPath: configPath });
-const link = new HostLink({ path: hostSocketPath(config.supportDir, process.getuid()), transport: 'unix', pid: process.pid, build: { version: 'e2e' },
+const link = new HostLink({ path: hostSocketPath(config.supportDir, process.getuid()), transport: 'unix', pid: process.pid, build: { git: 'e2e', version: 'e2e' },
   fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} });
 await link.start();
 const renderer = new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), character: () => launchCharacter(config, undefined), link,
@@ -660,7 +660,7 @@ if (process.platform === 'win32') test('[shutdown] Windows: agentd, the real efw
     stack.init({ catalog: EFW_LIBRARY_FULL, config: { avatar_executable: EFW } });
     const character = stack.config.character;
     const support = stack.support, states: string[] = [], helperStates: string[] = [];
-    const link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { version: 'e2e' },
+    const link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { git: 'e2e', version: 'e2e' },
       fps: () => ({ userFps: 60, batteryLow: true }), log: (line) => writeFileSync(join(stack.dir, 'hostlink.log'), `${line}\n`, { flag: 'a' }) });
     const renderer = new RendererSupervisor({ config: stack.config, settings: () => ({}), state: () => ({}), character: () => character, link,
       captureDir: join(stack.dir, 'captures'), platform: 'windows', prefix: ['--offscreen'], onStatus: (s) => states.push(stateText(s)) });
@@ -717,7 +717,7 @@ if (process.platform === 'win32') test('Windows: the switch sends the real efw.e
     const first = config.character;
     const second = entries.find((c) => c.id !== first)!.id;
     const log = (line: string) => writeFileSync(join(stack.dir, 'hostlink.log'), `${line}\n`, { flag: 'a' });
-    const link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { version: 'e2e' },
+    const link = new HostLink({ path: hostPipePath(support), transport: 'pipe', pid: process.pid, build: { git: 'e2e', version: 'e2e' },
       fps: () => ({ userFps: 60, batteryLow: true }), log });
     const states: string[] = [];
     const renderer = new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), character: () => launchCharacter(config, lastCharacter(support)),

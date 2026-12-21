@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle } from '../src/common/bridge.ts';
 import type { ActionRow, Actions, AvatarHello, C3Message, MotionOverridesReceipt } from '../src/common/c3.ts';
+import type { A2c } from '../src/common/c3.generated.ts';
 import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
@@ -39,7 +40,7 @@ class FakeLink implements AvatarHost {
     adjusted: [{ kind: 'pool', key: 'session.thinking', reason: 'stance_mismatch' }], truncated: false });
   /** What playChain's `ack` says, and the `action_played` that follows an ok one. */
   chainAck: CommandResult = { ok: true };
-  chainPlayed: { phase: string; reason: string | null } | null = { phase: 'started', reason: null };
+  chainPlayed: { phase: A2c['action_played']['phase']; reason: string | null } | null = { phase: 'started', reason: null };
   private listeners = new Set<(e: LinkEvent) => void>();
 
   constructor(capabilities = ALL) {
@@ -79,7 +80,7 @@ class FakeLink implements AvatarHost {
   emit(e: LinkEvent): void {
     for (const l of [...this.listeners]) l(e);
   }
-  played(playId: string, phase: string, reason: string | null = null): void {
+  played(playId: string, phase: A2c['action_played']['phase'], reason: string | null = null): void {
     this.emit({ kind: 'message', message: { v: 1, type: 'action_played', play_id: playId, id: 'x', phase, reason } });
   }
   /** The `play_id` of the last `play_action` sent. */

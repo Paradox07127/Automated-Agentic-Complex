@@ -2,7 +2,8 @@
 // over C3, remembers them in the support dir's files, sends `set_placement`, and gives the launch its
 // `--agentic-complex-placement`. Platform-free: the displays and C3's coordinates come through `space`.
 import { type ResizeStart, resizeStart } from '../../common/avatar-resize.ts';
-import { type C3Message, type Capsule, capsuleHit, MAX_COORDINATE } from '../../common/c3.ts';
+import { type Capsule, capsuleHit, MAX_COORDINATE } from '../../common/c3.ts';
+import type { A2cMessage, C2aMessage } from '../../common/c3.generated.ts';
 import { finite } from '../../common/json.ts';
 import { capsuleBounds, KeepClearState, type KeepClearRect } from '../../common/keepclear.ts';
 import {
@@ -19,7 +20,7 @@ export interface PlacementLink {
   readonly currentCharacter: string | null;
   readonly hidden: boolean;
   on(listener: (e: LinkEvent) => void): () => void;
-  send(m: C3Message): boolean;
+  send(m: C2aMessage): boolean;
   sendSetPlacement(p: { x?: number; y?: number; scale?: number; ground?: number }, onResult?: (r: CommandResult) => void): boolean;
 }
 
@@ -263,7 +264,7 @@ export class AvatarPlacer {
     }
   }
 
-  private message(m: C3Message): void {
+  private message(m: A2cMessage): void {
     switch (m.type) {
       case 'window_frame': {
         const f = m.frame as Record<string, unknown> | undefined;

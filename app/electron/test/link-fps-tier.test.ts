@@ -13,7 +13,7 @@ const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to th
 
 test('hidden or paused she gets paused 0, shown or resumed interactive 60; a drag sends nothing', { skip: UNIX_LINK }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'fps-'));
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 45, batteryLow: true }), log: () => {} });
   await link.start();
   const a = new FakeAvatar(link);

@@ -9,16 +9,17 @@ import { dirname } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { MAX_SOCKET_PATH, runEndpoint } from '../../common/agentd.ts';
 import {
-  type Actions, type AvatarHello, type BodyAction, type BodyState, type Box, boxContains, type C3Message,
-  type Capsule, capsuleHit, capsulesBox, COMPANION_CAPABILITIES, companionHello, CURSOR,
+  type Actions, type AvatarHello, type BodyAction, type BodyState, type Box, boxContains, type CompanionBuild,
+  type Capsule, capsuleHit, capsulesBox, capsulesOf, COMPANION_CAPABILITIES, companionHello, CURSOR,
   CursorKinematics, decodeLine, type Body, detailOf, encodeLine, type Failure, failureOf, helloFallback, type MotionOverridesReceipt,
-  type PointerState, readCapsules, type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
-  fpsTier, LineFramer, MAX_LINE, type Stats, Watchdog,
+  type PointerState, type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
+  fpsTier, LineFramer, MAX_LINE, type Stats, type UserFps, Watchdog,
 } from '../../common/c3.ts';
-import { type A2c, type A2cMessage, a2cProblem, isA2c } from '../../common/c3.generated.ts';
+import { type A2c, type A2cMessage, a2cProblem, type C2a, type C2aMessage, isA2c } from '../../common/c3.generated.ts';
 import { type AppearanceOption, type LayerOption, type ModReceipt, type ModValues, type SwitchReply } from '../../common/looks.ts';
 import { type ErrorInput, LineLimiter } from '../../common/error-record.ts';
 import { readPlacement } from '../../common/placement.ts';
+import type { SurfaceUpdate, SurfaceWindow } from '../../common/surfaces.ts';
 import type { CharacterEvent } from '../../common/switch.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
@@ -40,7 +41,7 @@ export function previewPipePath(supportDir: string, pid: number): string {
 
 export type LinkEvent =
   | { kind: 'hello'; hello: AvatarHello }
-  | { kind: 'message'; message: C3Message }
+  | { kind: 'message'; message: A2cMessage }
   | { kind: 'lost'; reason: string }
   | { kind: 'watchdog'; pid: number; reason: string }
   | { kind: 'character'; event: CharacterEvent }
@@ -123,10 +124,10 @@ export interface CameraGesture { phase: 'began' | 'changed' | 'ended'; dx: numbe
 export interface TouchSettings { regions: boolean; pat: boolean; pinch: boolean; greet: boolean }
 /** The `ack` of a command, or `timeout` / `disconnected`. */
 export type CommandResult = { ok: true } | { ok: false; reason: string };
-/** A 「桌面表面」 window item, sent as given. */
-export interface SurfaceWindow { window_id: number; generation: number; display_id: number; frame: Box; order: number;
-  edges: { side: string; segments: [number, number][] }[]; above?: Box[] }
-export type SurfaceUpdate = { track_id: string; state: 'tracking'; window: SurfaceWindow } | { track_id: string; state: 'gone'; reason: string };
+/** `play_action` and `play_chain` speeds. */
+export type ActionSpeed = C2a['play_action']['speed'];
+/** A message that takes a `req`, without it: command() numbers it. */
+type Command = { [K in keyof C2a]: 'req' extends keyof C2a[K] ? Omit<C2a[K], 'req'> : never }[keyof C2a];
 export interface MotionOverrides { chains: Record<string, boolean>; pools: Record<string, { clip: string; weight: number }[]>;
   blend_in: Record<string, number> }
 /** The capabilities this shell lists only when its caller says it sends their messages. */
@@ -153,9 +154,9 @@ export interface LinkOptions {
   path: string;
   transport: 'unix' | 'pipe';
   pid: number;
-  build: Record<string, string>;
+  build: CompanionBuild;
   /** config.json `render_fps`, `battery_low_fps`, read at each `fps_tier` (the hello, a saved setting, hiding, showing, a pause). */
-  fps(): { userFps: number; batteryLow: boolean };
+  fps(): { userFps: UserFps; batteryLow: boolean };
   log(line: string): void;
   /** Her window came to the front: a renderer that is not hidden said hello, or acked a `set_visible` true. */
   onAvatarShown?(): void;
@@ -173,26 +174,26 @@ export interface LinkOptions {
   traceEpoch?(): number;
   /** Each lists its capability: the events of a `trace`, a `behavior_receipt` and a `motion_request`,
    *  without `v` and `type`, for agentd. */
-  onTrace?(events: Record<string, unknown>[]): void;
-  onBehaviorReceipt?(receipt: Record<string, unknown>): void;
+  onTrace?(events: A2c['trace']['events']): void;
+  onBehaviorReceipt?(receipt: Body<A2c['behavior_receipt']>): void;
   /** Each `motion_state` without `v` and `type`, when both hellos list `behavior_receipt`. */
-  onMotionState?(state: Record<string, unknown>): void;
+  onMotionState?(state: Body<A2c['motion_state']>): void;
   /** Each `body_state` and `body_action` without `v` and `type`, under the same rules as `motion_state`. */
   onBodyState?(state: BodyState): void;
   onBodyAction?(action: BodyAction): void;
   /** Each `unit_state` without `v` and `type`, as `motion_state`, from an avatar whose hello lists `dispatch_unit`. */
-  onUnitState?(state: Record<string, unknown>): void;
+  onUnitState?(state: Body<A2c['unit_state']>): void;
   /** True before the user's `play_action`: agentd gives her body up; false once no user play is asked for or plays. */
   onUserPlay?(playing: boolean): void;
-  onMotionRequest?(request: Record<string, unknown>): void;
+  onMotionRequest?(request: Body<A2c['motion_request']>): void;
   /** Each of these receives its messages that carry the fields it reads; the ones that list a capability do so only when given: `presentation`,
    *  `drop`, `poses`, `camera_gesture`, and `surfaces`, `opacity`, `layering` for onSurfaceTrack. */
   onClick?(e: ClickEvent): void;
-  onPresentationState?(state: Record<string, unknown>): void;
+  onPresentationState?(state: Body<A2c['presentation_state']>): void;
   /** `reason` is agentd's `/speech/cancel` one. */
   onSpeechCancelled?(speechId: string, reason: string): void;
   /** Each `playback` without `v` and `type`; at a drop, `interrupted` `connection_lost` for each speech still open. */
-  onPlayback?(body: Record<string, unknown>): void;
+  onPlayback?(body: Body<A2c['playback']>): void;
   onSurfaceTrack?(e: SurfaceTrackEvent): void;
   onDrop?(d: DropEvent): void;
   /** A drag of hers began (each `drag` `begin`). */
@@ -232,7 +233,7 @@ class Connection {
   /** Request IDs are numbered per connection. */
   nextReq = 1;
   /** This renderer's last valid `placement` and `stats`. */
-  placement: C3Message | null = null;
+  placement: A2c['placement'] | null = null;
   stats: Stats | null = null;
   frame: Box | null = null;
   windowNumber: number | null = null;
@@ -249,7 +250,7 @@ class Connection {
   passThrough: Box[] = [];
   /** When the last `camera.live` sample went out, and the newest one waiting for its turn. */
   cameraLiveAt = -Infinity;
-  cameraLivePending: C3Message | null = null;
+  cameraLivePending: C2a['set_render'] | null = null;
   traceEpoch = 0;
   /** Receive times of the last LINK_LIMITS.traceRate `trace` and receiptRate forwarded receipts, `motion_state` and
    *  `body_action`, and receiptRate `body_state`. */
@@ -259,7 +260,7 @@ class Connection {
   /** `turn_generation` of each behavior whose last receipt was not terminal. */
   readonly openBehaviors = new Map<string, number>();
   /** The last `playback` of each speech `started` and not yet ended. */
-  readonly openSpeech = new Map<string, { clause_id: unknown; sample: number; rate: number }>();
+  readonly openSpeech = new Map<string, { clause_id: string | null; sample: number; rate: number }>();
   lastCursor: { x: number; y: number; inside: boolean; hit: boolean } | null = null;
   lastCursorAt = -Infinity;
   lastPoint: { x: number; y: number } | null = null;
@@ -305,7 +306,7 @@ export class HostLink {
   private _listening = false;
   private _startFailure: Failure | null = null;
   private readonly acks = new Map<number, { type: string; timer: ReturnType<typeof setTimeout>;
-    done?: (r: CommandResult, ack: C3Message | null) => void }>();
+    done?: (r: CommandResult, ack: A2c['ack'] | null) => void }>();
   /** Open until the reply that follows their `ack`. */
   private readonly captures = new Map<number, { acked: boolean; resolve(r: { file: string; width: number; height: number }): void;
     reject(e: Error): void }>();
@@ -326,7 +327,7 @@ export class HostLink {
   private lastTraceEpoch = 0;
   private character: string | null = null;
   private appearance: string | null = null;
-  private pipeline: C3Message | null = null;
+  private pipeline: A2c['pipeline'] | null = null;
   /** The last list without an error per character; dropped with the link. */
   private latestActions = new Map<string, Actions>();
   private listWaiters = new Set<{ character: string; notReady: boolean; resolve(a: Actions): void; reject(e: Error): void }>();
@@ -383,8 +384,8 @@ export class HostLink {
     this._actingThrough = on;
   }
   get lastStats(): Stats | null { return this.conn?.hello != null ? this.conn.stats : null; }
-  get lastPipeline(): C3Message | null { return this.pipeline; }
-  get lastPlacement(): C3Message | null { return this.conn?.hello != null ? this.conn.placement : null; }
+  get lastPipeline(): A2c['pipeline'] | null { return this.pipeline; }
+  get lastPlacement(): A2c['placement'] | null { return this.conn?.hello != null ? this.conn.placement : null; }
   /** Her window's last `window_frame` in global points; null without one. */
   get avatarFrame(): Box | null { return this.conn?.hello != null ? this.conn.frame : null; }
   get avatarWindowNumber(): number | null { return this.conn?.hello != null ? this.conn.windowNumber : null; }
@@ -599,7 +600,7 @@ export class HostLink {
         break;
       }
       case 'hit_capsules':
-        c.capsules = readCapsules(m.capsules);
+        c.capsules = capsulesOf(m);
         c.capsulesGlobal = m.space === 'global';
         c.capsulesAt = now();
         break;
@@ -661,7 +662,7 @@ export class HostLink {
   }
 
   /** Logs `rejected type=… why=…` for a problem, once a minute per type and why on a connection; true when there is none. */
-  private accepted(m: C3Message, why: string | null): boolean {
+  private accepted(m: { type: string }, why: string | null): boolean {
     if (why === null) return true;
     const text = `type=${m.type} why=${why}`;
     const line = this.conn ? this.conn.lines.pass(`rejected ${text}`, `rejected ${text}`, Date.now()) : `rejected ${text}`;
@@ -1125,7 +1126,7 @@ export class HostLink {
 
   /** Lines wait while the socket is backed up; a newer `cursor`, `pointer`, `surfaces` or
    *  `surface` of one track replaces the waiting one, and over LINK_LIMITS.outputBytes waiting closes the connection. */
-  private write(c: Connection, m: C3Message): boolean {
+  private write(c: Connection, m: C2aMessage): boolean {
     let line: string;
     try {
       line = encodeLine(m);
@@ -1134,7 +1135,7 @@ export class HostLink {
       return false;
     }
     const key = ['cursor', 'pointer', 'surfaces', 'window_play'].includes(m.type) ? m.type
-      : m.type === 'surface' && typeof m.track_id === 'string' ? `surface:${m.track_id}` : null;
+      : m.type === 'surface' ? `surface:${m.track_id}` : null;
     if (key !== null) {
       for (const queued of c.out.filter((q) => q.key === key)) c.outBytes -= queued.bytes;
       c.out = c.out.filter((q) => q.key !== key);
@@ -1148,7 +1149,7 @@ export class HostLink {
     c.outBytes += bytes;
     this.flush(c);
     if (m.type === 'set_action_switches' || m.type === 'set_motion_overrides') {
-      this.options.onMotionSettings?.(m.character as string);
+      this.options.onMotionSettings?.(m.character);
     }
     return true;
   }
@@ -1163,7 +1164,7 @@ export class HostLink {
 
   /** A missing ack after `wait` s is logged and `done` gets `timeout`. `done` gets the `ack` and its message, or
    *  `disconnected` when the link drops. */
-  private command(c: Connection, m: C3Message, done?: (r: CommandResult, ack: C3Message | null) => void, wait: number = LINK_TIMING.ack): boolean {
+  private command(c: Connection, m: Command, done?: (r: CommandResult, ack: A2c['ack'] | null) => void, wait: number = LINK_TIMING.ack): boolean {
     const req = c.nextReq++;
     const timer = this.after(wait, () => {
       this.acks.delete(req);
@@ -1343,7 +1344,7 @@ export class HostLink {
   }
 
   /** Sends to the handshaken avatar; false without one. */
-  send(m: C3Message): boolean {
+  send(m: C2aMessage): boolean {
     const c = this.conn;
     return c?.hello != null && this.write(c, m);
   }
@@ -1355,7 +1356,7 @@ export class HostLink {
 
   /** `turnGeneration` goes on the line only when she lists `turn_generation`. */
   stopSpeech(turnGeneration?: number): boolean {
-    const m: C3Message = { v: 1, type: 'stop_speech', reason: 'barge_in' };
+    const m: C2a['stop_speech'] = { v: 1, type: 'stop_speech', reason: 'barge_in' };
     if (turnGeneration !== undefined && this.capabilities.includes('turn_generation')) m.turn_generation = turnGeneration;
     return this.send(m);
   }
@@ -1378,7 +1379,7 @@ export class HostLink {
     const c = this.conn;
     if ((p.x === undefined) !== (p.y === undefined) || (p.x === undefined && p.scale === undefined && p.ground === undefined)) return false;
     if (c?.hello == null || !c.capabilities.includes('placement')) return false;
-    const m: C3Message = { v: 1, type: 'set_placement' };
+    const m: Omit<C2a['set_placement'], 'req'> = { v: 1, type: 'set_placement' };
     if (p.x !== undefined) Object.assign(m, { x: p.x, y: p.y });
     if (p.scale !== undefined) m.scale = p.scale;
     if (p.ground !== undefined) m.ground = p.ground;
@@ -1471,7 +1472,7 @@ export class HostLink {
     const c = this.listing('action_transport');
     if (c === null) return Promise.reject(unsupported());
     if (this.playing === null) return Promise.reject(new ActionFailure('not_playing', i18n.t('appMain:link.notPlaying')));
-    const m: C3Message = { v: 1, type: 'control_action', play_id: this.playing, op };
+    const m: Omit<C2a['control_action'], 'req'> = { v: 1, type: 'control_action', play_id: this.playing, op };
     if (op === 'seek') m.at_s = at;
     return new Promise((resolve, reject) => {
       const refused = new ActionFailure('failed', i18n.t('appMain:link.notDone'));
@@ -1505,7 +1506,7 @@ export class HostLink {
   /** Resolves once the avatar reports `started`; `loop` goes on the line only when it lists `action_loop`. The
    *  user's play comes first: agentd gives her body up before it, and a `busy` answer, a sit or walk still ending, is
    *  asked again until LINK_TIMING.playBusy is over. */
-  async playAction(character: string, id: string, speed: number, loop: boolean): Promise<void> {
+  async playAction(character: string, id: string, speed: ActionSpeed, loop: boolean): Promise<void> {
     await this.linked();
     if (!this.capabilities.includes('actions')) throw unsupported();
     if (loop && !this.capabilities.includes('action_loop')) throw unsupported();
@@ -1527,9 +1528,9 @@ export class HostLink {
     }
   }
 
-  private sendPlay(character: string, id: string, speed: number, loop: boolean): Promise<void> {
+  private sendPlay(character: string, id: string, speed: ActionSpeed, loop: boolean): Promise<void> {
     const playId = `e-${process.pid}-${Date.now().toString(36)}-${++this.playCounter}`;
-    const m: C3Message = { v: 1, type: 'play_action', play_id: playId, character, id, speed };
+    const m: C2a['play_action'] = { v: 1, type: 'play_action', play_id: playId, character, id, speed };
     if (loop) m.loop = true;
     if (!this.send(m)) throw unsupported();
     this.playing = playId;
@@ -1551,7 +1552,7 @@ export class HostLink {
   sendSetCharacter(id: string, appearance: string | null): boolean {
     const c = this.conn;
     if (c?.hello == null) return false;
-    const m: C3Message = { v: 1, type: 'set_character', id };
+    const m: C2a['set_character'] = { v: 1, type: 'set_character', id };
     if (appearance !== null) m.appearance = appearance;
     const hidden = c.capabilities.includes('layers') ? this.options.remembered?.hiddenLayers(id) : null;
     if (hidden) m.hidden_layers = hidden;
@@ -1689,7 +1690,7 @@ export class HostLink {
   }
 
   /** `open` before a panel shows beside her, `close` with the same token as it goes. */
-  sendPresent(token: string, side: string, phase: string): boolean {
+  sendPresent(token: string, side: C2a['present']['side'], phase: C2a['present']['phase']): boolean {
     const c = this.conn;
     return c?.hello != null && this.write(c, { v: 1, type: 'present', token, side, phase });
   }
@@ -1719,17 +1720,18 @@ export class HostLink {
   sendSetRender(payload: Record<string, unknown>, onResult?: (r: CommandResult) => void): boolean {
     const c = this.listing('render_live');
     if (c === null) return false;
-    const m: C3Message = { ...payload, v: 1, type: 'set_render' };
-    if (typeof m.camera === 'object' && m.camera !== null) {
-      const camera = { ...(m.camera as Record<string, unknown>) };
+    // The payload's groups come from settings (camera-model.ts), which build them untyped.
+    const m = { ...payload, v: 1, type: 'set_render' } as Omit<C2a['set_render'], 'req'>;
+    if (m.camera !== undefined) {
+      const camera = { ...m.camera };
       if (!this.both(c, 'camera_free')) {
-        for (const key of ['zoom', 'sway', 'closeup', 'live']) delete camera[key];
+        for (const key of ['zoom', 'sway', 'closeup', 'live'] as const) delete camera[key];
         if (typeof camera.yaw === 'number') camera.yaw = Math.min(Math.max(camera.yaw, -90), 90);
       }
       if (!this.both(c, 'camera_track')) delete camera.track;
       if (!this.both(c, 'camera_bust')) delete camera.framing;
       if (!this.both(c, 'camera_lens')) {
-        for (const key of ['distance', 'fov', 'head', 'size', 'rise', 'cover', 'edge']) delete camera[key];
+        for (const key of ['distance', 'fov', 'head', 'size', 'rise', 'cover', 'edge'] as const) delete camera[key];
       }
       if (Object.keys(camera).length === 0) return false;
       m.camera = camera;
@@ -1749,9 +1751,8 @@ export class HostLink {
   sendCameraLive(yaw: number, pitch: number, zoom?: number, lens?: { distance: number; fov: number; head?: number; size?: number; rise?: number; cover?: boolean }): boolean {
     const c = this.listing('render_live', 'camera_free');
     if (c === null) return false;
-    const camera: Record<string, unknown> = { yaw, pitch, ...(zoom !== undefined && { zoom }), live: true };
-    if (lens !== undefined && this.both(c, 'camera_lens')) Object.assign(camera, lens);
-    const m: C3Message = { v: 1, type: 'set_render', camera };
+    const camera = { yaw, pitch, ...(zoom !== undefined && { zoom }), live: true, ...(lens !== undefined && this.both(c, 'camera_lens') && lens) };
+    const m: C2a['set_render'] = { v: 1, type: 'set_render', camera };
     const wait = LINK_TIMING.cameraLive - (now() - c.cameraLiveAt);
     if (c.cameraLivePending === null && wait <= 0) {
       c.cameraLiveAt = now();
@@ -1787,14 +1788,14 @@ export class HostLink {
    *  both sides list `room_switch`; `onResult` as command's within LINK_TIMING.room, with the ack, whose open carries her
    *  seat. */
   sendRoom(r: { open: string; station: string; stage: 'band' } | { close: true },
-    onResult?: (r: CommandResult, ack: C3Message | null) => void): boolean {
+    onResult?: (r: CommandResult, ack: A2c['ack'] | null) => void): boolean {
     const c = this.listing('room_switch');
     return c !== null && this.command(c, { v: 1, type: 'room', ...r }, onResult, LINK_TIMING.room);
   }
 
   /** `set_presentation`: `input` holds `weather`, `expression`, `face_effect`, `facial_animation`,
    *  `valid_for_seconds`; the answer comes as onPresentationState. */
-  sendSetPresentation(req: number, character: string, input: Record<string, unknown>): boolean {
+  sendSetPresentation(req: number, character: string, input: Omit<C2a['set_presentation'], 'v' | 'type' | 'req' | 'character'>): boolean {
     const c = this.listing('presentation');
     if (c === null || !Number.isInteger(req) || req < 0 || character === '') return false;
     return this.write(c, { ...input, v: 1, type: 'set_presentation', req, character });
@@ -1808,7 +1809,7 @@ export class HostLink {
       return Promise.reject(new ActionFailure('failed', i18n.t('appMain:shared.motionsUnsupported')));
     }
     const req = c.nextReq;
-    const m: C3Message = { v: 1, type: 'set_motion_overrides', req, character, chains: overrides.chains, pools: overrides.pools,
+    const m: C2a['set_motion_overrides'] = { v: 1, type: 'set_motion_overrides', req, character, chains: overrides.chains, pools: overrides.pools,
       blend_in: overrides.blend_in };
     if (Buffer.byteLength(JSON.stringify(m)) + 1 > MAX_LINE) {
       this.options.log(`set_motion_overrides character=${character} not sent: over ${MAX_LINE} bytes`);
@@ -1831,21 +1832,21 @@ export class HostLink {
 
   /** The chain from `start` once; `speed` goes on the line when given. `onResult` gets its `ack` as command's;
    *  `action_played` with `chain` follows an ok one. */
-  playChain(playId: string, character: string, start: string, speed?: number, onResult?: (r: CommandResult) => void): boolean {
+  playChain(playId: string, character: string, start: string, speed?: ActionSpeed, onResult?: (r: CommandResult) => void): boolean {
     const c = this.listing('play_chain');
     if (c === null || !c.capabilities.includes('actions')) return false;
-    const m: C3Message = { v: 1, type: 'play_chain', play_id: playId, character, start };
+    const m: Omit<C2a['play_chain'], 'req'> = { v: 1, type: 'play_chain', play_id: playId, character, start };
     if (speed !== undefined) m.speed = speed;
     return this.command(c, m, onResult);
   }
 
   /** Resolves with the file name and pixel size of her `captured`, which follows the `ack` of the same `req`,
    *  within LINK_TIMING.capture. Fails with code `unsupported`, `busy`, `failed` or `timeout`. */
-  capture(background = 'transparent'): Promise<{ file: string; width: number; height: number }> {
+  capture(): Promise<{ file: string; width: number; height: number }> {
     const c = this.listing('capture');
     if (c === null) return Promise.reject(new ActionFailure('unsupported', 'unsupported'));
     const req = c.nextReq;
-    const m: C3Message = { v: 1, type: 'capture', req, background };
+    const m: C2a['capture'] = { v: 1, type: 'capture', req, background: 'transparent' };
     c.nextReq += 1;
     return new Promise((resolve, reject) => {
       const timer = this.after(LINK_TIMING.capture, () => {

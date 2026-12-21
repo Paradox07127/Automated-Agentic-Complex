@@ -3,13 +3,14 @@
 // `HelperY` says otherwise) unless a field says CG (the helper's: main display's top-left origin, y down).
 import type { HelperY } from './attention.ts';
 import { type Box, boxContains, boxGrow, boxIntersection, boxUnion } from './c3.ts';
+import type { C2a } from './c3.generated.ts';
 import { finite, isObject } from './json.ts';
 import { maxX, maxY } from './placement.ts';
 
-/** A 「桌面表面」 window item; `above` only on the attached track; `dock` only on the Dock or taskbar's. */
-export interface SurfaceWindow { window_id: number; generation: number; display_id: number; frame: Box; order: number;
-  edges: { side: string; segments: [number, number][] }[]; above?: Box[]; dock?: true }
-export type SurfaceUpdate = { track_id: string; state: 'tracking'; window: SurfaceWindow } | { track_id: string; state: 'gone'; reason: string };
+/** A 「桌面表面」 window item; `above` only on the attached track. */
+export type SurfaceWindow = NonNullable<C2a['surface']['window']>;
+export type SurfaceUpdate = { track_id: string; state: 'tracking'; window: SurfaceWindow }
+  | { track_id: string; state: 'gone'; reason: NonNullable<C2a['surface']['reason']> };
 
 type Range = [number, number];
 type Point = { x: number; y: number };
@@ -111,7 +112,7 @@ const keepsDown = (y: HelperY) => y(1, 0, 0) > y(0, 0, 0);
 
 /** The uncovered parts of the top, left and right edges of `f`; `down`: global y points down, so the top line is `f.y`. */
 function surfaceEdges(f: Box, covers: Box[], screens: Box[], down = false): SurfaceWindow['edges'] {
-  const lines: [string, number, Range, boolean][] = [
+  const lines: [SurfaceWindow['edges'][number]['side'], number, Range, boolean][] = [
     ['top', down ? f.y : maxY(f), [f.x, maxX(f)], true], ['left', f.x, [f.y, maxY(f)], false], ['right', maxX(f), [f.y, maxY(f)], false]];
   return lines.flatMap(([side, at, span, horizontal]) => {
     // The parts of the line on some display, minus every rect in front that reaches the line.
@@ -195,7 +196,7 @@ export class DesktopSurfaces {
     const chrome = input.screens.flatMap((s) => outsideVisible(s.frame, s.visible));
     const frames = input.screens.map((s) => s.frame);
     const docks: SurfaceWindow[] = seat && her ? [{ window_id: DOCK_WINDOW_ID, generation: this.generations.get(DOCK_WINDOW_ID) ?? 1,
-      display_id: her.displayId, frame: seat, order: 0, edges: surfaceEdges(seat, [], frames, down).filter((e) => e.side === 'top'), dock: true }] : [];
+      display_id: her.displayId, frame: seat, order: 0, edges: surfaceEdges(seat, [], frames, down).filter((e) => e.side === 'top') }] : [];
     this.all = [...docks, ...kept.map((k, i) => ({
       window_id: k.raw.id, generation: this.generations.get(k.raw.id) ?? 1, display_id: k.display, frame: k.frame, order: docks.length + i,
       edges: surfaceEdges(k.frame, [...kept.slice(0, i).map((x) => x.frame), ...chrome], frames, down),
@@ -225,7 +226,7 @@ export const TRACKING = { snapshotInterval: 0.5, trackInterval: 1 / 30, seatInte
 /** One line SurfaceTracking hands out. */
 export type SurfaceMessage = { kind: 'surfaces'; seq: number; windows: SurfaceWindow[] } | { kind: 'surface'; update: SurfaceUpdate };
 
-const gone = (trackId: string, reason: string): SurfaceMessage => ({ kind: 'surface', update: { track_id: trackId, state: 'gone', reason } });
+const gone = (trackId: string, reason: NonNullable<C2a['surface']['reason']>): SurfaceMessage => ({ kind: 'surface', update: { track_id: trackId, state: 'gone', reason } });
 const sameWindow = (a: SurfaceWindow, b: SurfaceWindow) => JSON.stringify(a) === JSON.stringify(b);
 
 interface Track { id: string; windowId: number; generation: number; last: SurfaceWindow; sentAt: number; above: Box[] | null }

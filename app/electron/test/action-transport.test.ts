@@ -13,7 +13,7 @@ import { until } from './wait.ts';
 async function linked(capabilities: string[], run: (link: HostLink, a: FakeAvatar, events: LinkEvent[], log: string[]) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), 'c3-at-'));
   const log: string[] = [], events: LinkEvent[] = [];
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), offers: [...MOTION_OFFERS] });
   link.on((e) => { if (e.kind === 'actionProgress') events.push(e); });
   await link.start();

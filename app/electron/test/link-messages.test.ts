@@ -25,7 +25,7 @@ const OFFERS: OfferedCapability[] = ['pass_through', ...MOTION_OFFERS, ...CAPTUR
 
 async function withLink(extra: Partial<LinkOptions>, body: (link: HostLink, lines: string[]) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'l-')), lines: string[] = [];
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => lines.push(l), ...extra });
   await link.start();
   link.rendererStarted();

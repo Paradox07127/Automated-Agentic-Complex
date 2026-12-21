@@ -8,14 +8,14 @@ import {
 } from '../../common/window-scene.ts';
 import type { AttentionSample, HelperY } from '../../common/attention.ts';
 import {
-  type Box, type Capsule, boxContains, boxGrow, boxIntersection, boxUnion, capsulesBox, CURSOR, MAX_COORDINATE, readCapsules,
+  type Box, type Capsule, boxContains, boxGrow, boxIntersection, boxUnion, capsulesBox, capsulesOf, CURSOR, MAX_COORDINATE,
 } from '../../common/c3.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import {
-  COVER, CoverState, DesktopSurfaces, firstInteractive, nearCapsules, PassThroughCache, readHitChain, readScreens, readWindows,
-  type SurfaceInput, type SurfaceMessage, type SurfaceScreen, type SurfaceWindow, SurfaceTracking, TRACKING,
+  COVER, CoverState, DesktopSurfaces, DOCK_WINDOW_ID, firstInteractive, nearCapsules, PassThroughCache, readHitChain, readScreens, readWindows,
+  type SurfaceInput, type SurfaceMessage, type SurfaceScreen, type SurfaceUpdate, type SurfaceWindow, SurfaceTracking, TRACKING,
 } from '../../common/surfaces.ts';
-import type { LinkEvent, SurfaceTrackEvent, SurfaceUpdate } from '../renderer/link.ts';
+import type { LinkEvent, SurfaceTrackEvent } from '../renderer/link.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 import type { HelperOp } from '../helper/ops.generated.ts';
 
@@ -293,7 +293,7 @@ export class SurfaceSource {
     if (e.kind !== 'message' || !c) return;
     const m = e.message;
     if (m.type === 'hit_capsules') {
-      c.capsules = readCapsules(m.capsules);
+      c.capsules = capsulesOf(m);
       c.capsulesGlobal = m.space === 'global';
       const box = (a: unknown): Box | null => Array.isArray(a) && a.length === 4 &&
         a.every(n => Number.isFinite(n) && Math.abs(n) <= MAX_COORDINATE) && a[2] > 0 && a[3] > 0
@@ -397,7 +397,7 @@ export class SurfaceSource {
       c.press = p;
       c.pressMoved = false;
       c.pressedId = p !== null && boxContains(boxGrow(body, body.h), p)
-        ? c.coverSurfaces.all.find((w) => !w.dock && onFrame(w.frame, p))?.window_id ?? null : null;
+        ? c.coverSurfaces.all.find((w) => w.window_id !== DOCK_WINDOW_ID && onFrame(w.frame, p))?.window_id ?? null : null;
     }
     const w = c.pressedId === null ? null : c.coverSurfaces.all.find((x) => x.window_id === c.pressedId) ?? null;
     if (w !== null && c.coverSurfaces.changed.has(w.window_id)) c.pressMoved = true;
@@ -443,7 +443,7 @@ export class SurfaceSource {
     const y = this.ports.helperY;
     const pressed = play ? this.pressedWindow(c, body) : null;
     // The Dock is a seat only: no window agentd covers her with, masks or pushes.
-    const listed = c.coverSurfaces.all.filter((w) => !w.dock);
+    const listed = c.coverSurfaces.all.filter((w) => w.window_id !== DOCK_WINDOW_ID);
     const windows = sceneWindows(listed, body, visual);
     return {
       display_id: c.displayId, y_down: y(1, 0, 0) > y(0, 0, 0), play, body, visual, her,

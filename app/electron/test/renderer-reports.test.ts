@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import type { A2c } from '../src/common/c3.generated.ts';
 import { storedSwitches } from '../src/common/looks.ts';
 import { CAMERA_OFFERS } from '../src/main/camera/shell.ts';
 import { CAPTURE_OFFERS, MOTION_OFFERS } from '../src/main/renderer/avatar-host.ts';
@@ -42,15 +43,15 @@ function setup(f: { status?: (method: string, path: string) => number; running?:
   };
   return { reports: rendererReports(ports), calls, strokes, waits, state, delivered, logs };
 }
-const ACTIONS = { v: 1, type: 'actions', character: 'aster', actions: [], switches: {} } as const;
-const actions = (capabilities: unknown, extra: Record<string, unknown> = {}) =>
+const ACTIONS: A2c['actions'] = { v: 1, type: 'actions', character: 'aster', actions: [], switches: {} };
+const actions = (capabilities: Record<string, string | null>, extra: Partial<A2c['actions']> = {}) =>
   ({ kind: 'message' as const, message: { ...ACTIONS, behavior_capabilities: capabilities, ...extra } });
 
 test('each utterance\'s playback for the bubble: started plays, ended ends, interrupted or failed stops; a receipt without utterance_id goes by its speech', () => {
   let changed = 0;
   const reports = rendererReports({ agentd: { request: async () => ({ status: 200, body: Buffer.from('{}') }) }, agentdRunning: () => true, settings: () => ({}),
     log: () => {}, companionLog: () => {}, stroke: () => {}, playbackChanged: () => { changed += 1; } });
-  const clause = (speech: string, state: string, extra: Record<string, unknown> = {}) =>
+  const clause = (speech: string, state: A2c['playback']['state'], extra: Partial<A2c['playback']> = {}) =>
     reports.options.onPlayback({ speech_id: speech, clause_id: `u1.c${speech}`, state, sample: 0, rate: 48000, ...extra });
   assert.deepEqual(reports.playback(), {});
   clause('0', 'started', { utterance_id: 'u1' });
@@ -114,7 +115,7 @@ test('hiding and showing go to PUT /avatar/visibility in order while agentd runs
 test('through the link: hello lists touch and sends the switches, and each message reaches agentd', { skip: UNIX_LINK }, async () => {
   const { reports, calls, state, strokes } = setup({ settings: { head_pat: false } });
   const dir = mkdtempSync(join(tmpdir(), 'rep-'));
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, ...reports.options });
   link.on(reports.linkEvent);
   await link.start();
@@ -186,7 +187,7 @@ test('a character_changed wait ends with the link; the next agentd run puts noth
 test('through the link: each set_action_switches and set_motion_overrides also reaches agentd', { skip: UNIX_LINK }, async () => {
   const { reports, calls, state } = setup({ settings: structuredClone(PREFS) });
   const dir = mkdtempSync(join(tmpdir(), 'rep-'));
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { version: 't' },
+  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, offers: [...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS],
     remembered: { hiddenLayers: () => null, modSettings: () => ({}), switches: (c) => storedSwitches(state.settings, c) }, ...reports.options });
   await link.start();

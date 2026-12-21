@@ -4,7 +4,7 @@
 // All of them read the user's windows or input, so `--no-attention` starts none of them.
 import { type ActivityPolicy, DEFAULT_POLICY } from '../../common/activity.ts';
 import type { AttentionSample, ReflexState } from '../../common/attention.ts';
-import { type Box, type Capsule, capsuleHit, capsulesBox, readCapsules } from '../../common/c3.ts';
+import { type Box, type Capsule, capsuleHit, capsulesBox, capsulesOf } from '../../common/c3.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { ControlTargets, gap, KEEP_CLEAR, type KeepClearRect, NearClickCells, NearClickCount } from '../../common/keepclear.ts';
 import type { Rect } from '../../common/placement.ts';
@@ -181,7 +181,7 @@ export function shellWatchers(o: WatcherOptions): ShellWatchers | null {
       syncClock();
       syncMouseDemand();
     } else if (e.kind === 'message' && avatar && e.message.type === 'hit_capsules') {
-      avatar.list = readCapsules(e.message.capsules);
+      avatar.list = capsulesOf(e.message);
       avatar.capsules = capsulesBox(avatar.list);
       avatar.global = e.message.space === 'global';
       syncClock();

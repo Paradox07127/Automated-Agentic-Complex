@@ -24,7 +24,7 @@ async function linked(capabilities: string[], run: (a: FakeAvatar, posted: [stri
     return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
   } });
   const dir = mkdtempSync(join(tmpdir(), 'c3-ms-'));
-  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l),
     onBehaviorReceipt: forwarding.onBehaviorReceipt, onMotionState: forwarding.onMotionState, onBodyState: forwarding.onBodyState,
     onBodyAction: forwarding.onBodyAction, ...extra });
@@ -110,7 +110,7 @@ test('a body_state still waiting in the queue when the renderer link is lost is 
     return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
   } });
   try {
-    fw.onBehaviorReceipt({ behavior_id: 'b1', phase: 'running' });
+    fw.onBehaviorReceipt({ behavior_id: 'b1', phase: 'running', reason: null, at_ms: 1, turn_generation: 1 });
     fw.onBodyState({ rev: 7, at_ms: 1, holder: 'drag', blocks: [],
       places: { floor_seat: false, window_tops: [], edges: [], walk: { left_pt: 0, right_pt: 100, free_left: 0, free_right: 0 } } });
     assert.ok(await until(1, () => release !== null));
@@ -132,7 +132,7 @@ test('a body_action still waiting in the queue when the renderer link is lost is
     return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
   } });
   try {
-    fw.onBehaviorReceipt({ behavior_id: 'b1', phase: 'running' });
+    fw.onBehaviorReceipt({ behavior_id: 'b1', phase: 'running', reason: null, at_ms: 1, turn_generation: 1 });
     fw.onBodyAction({ at_ms: 2, kind: 'walk', phase: 'ended', behavior_id: 'b1', window_id: null, reason: null, from_x: 1, to_x: 2 });
     assert.ok(await until(1, () => release !== null));
     fw.linkLost();
@@ -153,12 +153,12 @@ test('forwarding caps its pending queue, dropping oldest non-critical state upda
     return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
   } });
   try {
-    fw.onBehaviorReceipt({ behavior_id: 'first', phase: 'running' });
+    fw.onBehaviorReceipt({ behavior_id: 'first', phase: 'running', reason: null, at_ms: 1, turn_generation: 1 });
     assert.ok(await until(1, () => releaseFirst !== null));
     // Flood beyond MAX_FORWARD_QUEUE with non-critical motion_state updates and one critical receipt.
-    fw.onBehaviorReceipt({ behavior_id: 'keep-me', phase: 'completed' });
+    fw.onBehaviorReceipt({ behavior_id: 'keep-me', phase: 'completed', reason: null, at_ms: 1, turn_generation: 1 });
     for (let i = 0; i < MAX_FORWARD_QUEUE + 50; i += 1) {
-      fw.onMotionState({ behavior_id: `m-${i}`, phase: 'tick' });
+      fw.onMotionState({ origin: 'agent', behavior_id: `m-${i}`, phase: 'cycle_end', resting: false, busy: false, clip: 'idle' });
     }
     releaseFirst!();
     assert.ok(await until(2, () => posted.length === 1 + MAX_FORWARD_QUEUE));
@@ -181,12 +181,12 @@ test('forwarding caps its pending queue, dropping oldest non-critical state upda
     if (afterStop.length === 1) await new Promise<void>((r) => { releaseStop = r; });
     return { status: 200, body: null };
   } });
-  fw2.onBehaviorReceipt({ behavior_id: 'a', phase: 'running' });
+  fw2.onBehaviorReceipt({ behavior_id: 'a', phase: 'running', reason: null, at_ms: 1, turn_generation: 1 });
   assert.ok(await until(1, () => releaseStop !== null));
-  fw2.onBehaviorReceipt({ behavior_id: 'b', phase: 'running' });
-  fw2.onMotionState({ behavior_id: 'c', phase: 'started' });
+  fw2.onBehaviorReceipt({ behavior_id: 'b', phase: 'running', reason: null, at_ms: 1, turn_generation: 1 });
+  fw2.onMotionState({ origin: 'agent', behavior_id: 'c', phase: 'started', resting: false, busy: false, clip: 'idle' });
   fw2.stop();
-  fw2.onBehaviorReceipt({ behavior_id: 'd', phase: 'running' });
+  fw2.onBehaviorReceipt({ behavior_id: 'd', phase: 'running', reason: null, at_ms: 1, turn_generation: 1 });
   releaseStop!();
   await sleep(20);
   assert.deepEqual(afterStop, ['/behavior/receipts']);
