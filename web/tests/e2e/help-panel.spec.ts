@@ -70,6 +70,6 @@ test('the keyboard alone: arrows change tab and article, Esc closes and focus go
   await expect(panel(page)).toHaveCount(0);
   await expect(back).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText('快捷键一览');
+  await expect(panel(page).getByRole('tab', { name: /公告/ })).toHaveAttribute('aria-selected', 'true');
   await expect(strip).toBeFocused();
 });
