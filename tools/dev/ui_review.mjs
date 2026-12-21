@@ -24,6 +24,7 @@ const clients = new Set();
 let session = null;
 let page = null;
 let frame = null;
+let browser = null;
 
 const pages = (browser) => browser.contexts().flatMap((c) => c.pages());
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,7 +32,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function attach() {
   for (;;) {
     try {
-      const browser = await chromium.connectOverCDP(CDP);
+      if (!browser) {
+        browser = await chromium.connectOverCDP(CDP);
+        browser.on('disconnected', () => { browser = null; });
+      }
       let main = pages(browser).find((p) => p.url().includes('main.html'));
       if (!main) {
         await pages(browser).find((p) => p.url().includes('stack.html'))?.evaluate(() => window.agenticComplex.window.openMain('home'));
@@ -111,11 +115,13 @@ const server = createServer(async (req, res) => {
       const id = await save(await body(req));
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ id }));
     } else if (req.method === 'GET' && url.pathname === '/notes') {
-      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(await list()));
+      const notes = await list();
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(notes));
     } else if (req.method === 'GET' && url.pathname.startsWith('/shot/')) {
       const [, , id, file] = url.pathname.split('/');
       if (!/^\d{8}-\d{6}$/.test(id) || file !== 'marked.jpg') throw new Error('bad path');
-      res.writeHead(200, { 'content-type': 'image/jpeg' }).end(await readFile(join(OUT, id, file)));
+      const shot = await readFile(join(OUT, id, file));
+      res.writeHead(200, { 'content-type': 'image/jpeg' }).end(shot);
     } else {
       res.writeHead(404).end();
     }
