@@ -150,7 +150,8 @@ class Rainbow {
     });
     gl.uniform3fv(at.baseColor, linear3(card.baseColor));
     gl.uniform3fv(at.rankColor, linear3(card.rankColor));
-    gl.uniform3fv(at.tint, linear3(look.tint));
+    // An [HDR] property in the game's shader: Unity uploads its value as it is.
+    gl.uniform3fv(at.tint, look.tint);
     gl.uniform4fv(at.lutST, look.lutST);
     gl.uniform4fv(at.noiseST, look.noiseST);
     gl.uniform1i(at.face, card.suit ? 1 : 0);
