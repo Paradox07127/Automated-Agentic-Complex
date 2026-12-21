@@ -37,7 +37,7 @@ _DOC_CATEGORIES = frozenset(("manual", "guides", "troubleshooting"))
 _TOP_KEYS = frozenset(("version", "updated_at", "notices", "entries", "guides"))
 _NOTICE_KEYS = frozenset((
     "id", "title", "titleEn", "summary", "summaryEn", "body", "bodyEn",
-    "level", "tag", "date", "min_version", "max_version", "docId", "guideId", "target", "url",
+    "banner", "bannerEn", "level", "tag", "date", "min_version", "max_version", "docId", "guideId", "target", "url",
 ))
 _ENTRY_KEYS = frozenset(("id", "title", "body", "group", "category", "order", "plugin", "target", "tour", "related", "keywords"))
 _GUIDE_KEYS = frozenset((
@@ -162,7 +162,8 @@ def validate_bundle(data):
         for key in ("date", "min_version", "max_version", "docId", "guideId"):
             if key in item and item[key] is not None and not _safe_str(item[key], 128):
                 raise ValueError(f"invalid_notice_{key}")
-        for key, limit in (("titleEn", MAX_TITLE_CHARS), ("summary", 500), ("summaryEn", 500), ("bodyEn", 4000)):
+        for key, limit in (("titleEn", MAX_TITLE_CHARS), ("summary", 500), ("summaryEn", 500), ("bodyEn", 4000),
+                           ("banner", MAX_TITLE_CHARS), ("bannerEn", MAX_TITLE_CHARS)):
             if key in item and item[key] is not None and not _safe_str(item[key], limit):
                 raise ValueError(f"invalid_notice_{key}")
         if "url" in item and item["url"] is not None:

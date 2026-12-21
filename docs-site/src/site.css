@@ -1,0 +1,26 @@
+/* The product's yellow (`--ef-accent` in web/src/design/tokens.css), where text on it or in it keeps WCAG AA contrast. */
+:root[data-theme='dark'] {
+  --sl-color-accent-low: #2b2900;
+  --sl-color-accent: #fff100;
+  --sl-color-accent-high: #fff100;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #fffbb3;
+  --sl-color-accent: #161616;
+  --sl-color-accent-high: #161616;
+  --sl-color-text-accent: #161616;
+}
+
+:root[data-theme='light'] .sidebar-content a[aria-current='page'] {
+  background-color: #fff100;
+  color: #161616;
+}
+
+.sl-markdown-content kbd {
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.25rem;
+  padding: 0.05rem 0.35rem;
+  font: inherit;
+  font-size: var(--sl-text-code-sm);
+}

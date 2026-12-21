@@ -53,6 +53,9 @@ export interface CodexNotice {
   summaryEn?: string;
   body: string;
   bodyEn?: string;
+  /** Short line on the notice's picture. */
+  banner?: string;
+  bannerEn?: string;
   docId?: string;
   guideId?: string;
 }

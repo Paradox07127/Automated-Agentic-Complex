@@ -1,5 +1,5 @@
-// Unified Codex data layer: single source of truth reading directly from docs/manual, docs/guides, docs/troubleshooting.md,
-// and protocol/plugins/plugins.generated.mts. Powers both the standalone GitHub Pages site and the App's embedded Game Notice Modal.
+// Unified Codex data layer: single source of truth reading directly from docs/manual, docs/guides, docs/notices, docs/troubleshooting.md,
+// and protocol/plugins/plugins.generated.mts. The website (docs-site/) reads the same files on its own.
 import manualIndex from '../../../../docs/manual/index.json' with { type: 'json' };
 import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import type { NavTarget } from '../../shell/nav';
@@ -156,48 +156,52 @@ export const BUILTIN_GUIDES: readonly CodexGuide[] = [
   },
 ];
 
-export const BUILTIN_NOTICES: readonly CodexNotice[] = [
-  {
-    id: 'notice-welcome',
-    tag: 'SYSTEM',
-    date: '2026-12-20',
-    title: '终端指南与角色自助配置上线',
-    titleEn: 'Terminal Codex & Character Self-Guided Setup',
-    summary: '不用翻遍设置页：直接问角色「你都会干嘛 / 帮我配置 XX / 为什么没声音」，她会自动查手册和状态并给出直达按钮。',
-    summaryEn: 'No need to hunt through settings: ask the character what she can do, how to configure a feature, or why something failed—she checks live status and guides you step by step.',
-    body:
-      '## 三个最省心的用法\n\n' +
-      '1. **直接问她**：在聊天里说「你还有哪些功能」「帮我开屏幕识读」「怎么接本地 Ollama」「刚刚为什么没声音」，她会直接查实时状态与文档，并在回复底部给出可点击的直达按钮。\n' +
-      '2. **看「功能图鉴」**：上方切换到「功能图鉴」页签，所有 15 项能力按使用目标分组，一眼分清哪些开箱即用、哪些需要账号或自建服务。\n' +
-      '3. **按 `⌘K` / `Ctrl+K` 全局直达**：输入「打牌」「跳舞」「声音」「Claude」「隐私」等任意自然语言关键词，直接跳转到对应功能或手册。',
-    bodyEn:
-      '## Three Effortless Ways to Explore\n\n' +
-      '1. **Just ask her**: Ask "what else can you do?", "help me turn on screen reading", "how do I connect Ollama?", or "why is there no voice?"—she inspects live status and attaches clickable action buttons.\n' +
-      '2. **Browse Feature Showcase**: Switch to the Showcase tab above to filter all 15 capabilities by goal and see setup requirements at a glance.\n' +
-      '3. **Press `⌘K` / `Ctrl+K`**: Search in plain words ("card game", "dance", "voice", "Claude", "privacy") to jump straight to any guide or setting.',
-    docId: 'ai-chat',
-  },
-  {
-    id: 'notice-zero-deploy',
-    tag: 'GUIDE',
-    date: '2026-12-20',
-    title: '新手必看：80% 的核心陪伴功能无需本地部署或微调',
-    titleEn: 'Quick Note: 80% of Core Features Need Zero Local Deployment',
-    summary: '日常对话、本机 Breeze 语音、角色换装、桌面互动、MMD 跳舞、21 点打牌、屏幕识读都不需要自己搭服务器。',
-    summaryEn: 'Chat, built-in Breeze voice, outfits, desktop window play, MMD dance, card games, and screen reading work without hosting any external service.',
-    body:
-      '很多功能标有「需自建服务」（如文本生成动作、视频动捕、自建 GPT-SoVITS 声线训练），它们是面向有独立显卡且喜欢折腾的进阶玩法，**不开启完全不影响核心陪伴体验**。\n\n' +
-      '- **零配置即用**：桌面触碰与窗沿互动、切换角色与外观、导入 MMD 舞蹈、和她打 21 点。\n' +
-      '- **只需一个模型账号（或本机 Ollama）**：AI 对话、自动记忆、屏幕识读与「指着教」、派发任务、每日简报。\n' +
-      '- **开箱本机语音**：默认内置 Breeze 引擎，在「功能 › 语音」点一次下载（约 3.6 GB）或导入本地 `.gguf` 即可发声，无需自建服务器。',
-    bodyEn:
-      'Features marked **Self-Hosted** (motion generation, video mocap, custom GPT-SoVITS training) are optional advanced extensions—**leaving them off does not affect core companionship**.\n\n' +
-      '- **Ready out of the box**: Desktop touch & window play, character/outfit switching, MMD dance playback, 21-point card game.\n' +
-      '- **Model account (or local Ollama) only**: AI chat, memory, screen reading & pointer guidance, tasks, daily briefs.\n' +
-      '- **Built-in local voice**: Breeze runs locally—click Download once (~3.6 GB) or import a local `.gguf` under Features › Voice, no server needed.',
-    guideId: 'local-models',
-  },
-];
+const NOTICE_TAGS: readonly CodexNotice['tag'][] = ['RELEASE', 'GUIDE', 'SYSTEM'];
+
+/** One announcement: a head of `key: value` lines, the Chinese text, `<!-- en -->`, the English text; a text's first paragraph is its summary. */
+function parseNotice(file: string, text: string): CodexNotice {
+  const parts = /^---\n([\s\S]*?)\n---\n([\s\S]*?)\n<!-- en -->\n([\s\S]*)$/.exec(text);
+  if (!parts) throw new Error(`${file}: needs a head, a Chinese text, <!-- en --> and an English text`);
+  const head = Object.fromEntries(
+    parts[1]!.split('\n').map((line) => {
+      const at = line.indexOf(': ');
+      return [line.slice(0, at), line.slice(at + 2).trim()];
+    }),
+  );
+  const { id, date, title, titleEn, banner, bannerEn } = head;
+  const tag = NOTICE_TAGS.find((t) => t === head.tag);
+  if (!id || !tag || !date || !title || !titleEn) throw new Error(`${file}: needs id, tag, date, title and titleEn`);
+  const read = (body: string) => {
+    const [summary = '', ...rest] = body.trim().split('\n\n');
+    return { summary, body: rest.join('\n\n') || summary };
+  };
+  const zh = read(parts[2]!);
+  const en = read(parts[3]!);
+  return {
+    id,
+    tag,
+    date,
+    title,
+    titleEn,
+    summary: zh.summary,
+    summaryEn: en.summary,
+    body: zh.body,
+    bodyEn: en.body,
+    ...(banner ? { banner } : {}),
+    ...(bannerEn ? { bannerEn } : {}),
+  };
+}
+
+const noticeFiles = import.meta.glob<string>('../../../../docs/notices/*.md', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+
+/** Newest first. */
+export const BUILTIN_NOTICES: readonly CodexNotice[] = Object.entries(noticeFiles)
+  .map(([path, text]) => parseNotice(path, text))
+  .sort((a, b) => b.date.localeCompare(a.date));
 
 interface ShowcaseMeta {
   code: string;

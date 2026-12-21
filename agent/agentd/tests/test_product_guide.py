@@ -1,6 +1,8 @@
 """Tests for product guide tools, offline/online codex sync, HTTP routes, redaction, and safe config proposals."""
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -201,6 +203,18 @@ class CodexSyncTests(unittest.TestCase):
             self.assertFalse(res2["ok"])
             self.assertEqual(res2["reason"], "bundle_too_large")
             self.assertFalse((Path(tmp) / "codex-cache.json").exists())
+
+
+@unittest.skipUnless(shutil.which("node"), "the docs site's scripts run on node")
+class DocsBundleTests(unittest.TestCase):
+    def test_every_notice_file_reaches_a_bundle_the_app_accepts(self):
+        root = Path(__file__).resolve().parents[3]
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["node", str(root / "docs-site/scripts/emit-bundle.mjs"), tmp], check=True, capture_output=True)
+            bundle = validate_bundle(json.loads((Path(tmp) / "codex-bundle.json").read_text(encoding="utf-8")))
+        self.assertEqual(len(bundle["notices"]), len(list((root / "docs" / "notices").glob("*.md"))))
+        self.assertGreater(len(bundle["entries"]), 10)
+        self.assertGreater(len(bundle["guides"]), 0)
 
 
 class ProductGuideDocsAndValidationTests(unittest.TestCase):
@@ -544,14 +558,6 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
         self.assertTrue(synced["updated"])
         self.assertEqual(synced["cached_version"], "2026.12.20-r1")
         self.assertEqual(synced["bundle"]["version"], "2026.12.20-r1")
-
-        # Validate the real built dist-docs codex-bundle.json if present in the worktree.
-        dist_bundle = Path(__file__).resolve().parents[3] / "web" / "dist-docs" / "codex-bundle.json"
-        if dist_bundle.is_file():
-            validated = validate_bundle(json.loads(dist_bundle.read_text(encoding="utf-8")))
-            self.assertTrue(validated["version"])
-            self.assertGreater(len(validated["entries"]), 10)
-            self.assertGreater(len(validated["guides"]), 0)
 
         status, updated = self.request("GET", "/codex/updates")
         self.assertEqual(status, 200)
