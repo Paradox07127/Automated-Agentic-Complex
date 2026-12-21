@@ -22,4 +22,4 @@ The app has 15 features, each with its own switch on the Features page. Only AI 
 | [Motion Generation](manual/character/motion-generation.md) | Write one sentence and get a new motion for her | A motion generation service you host, usually on a computer with a dedicated GPU | Off |
 | [Video Motion Capture](manual/character/motion-capture.md) | Takes the motion from a video of a person and has her follow it | A motion capture service, on your computer or on one with a GPU | Off |
 
-Most switches take effect after the background service restarts; the page shows a button for it.
+After you change a switch, the background service restarts by itself about 2 seconds later and applies it.

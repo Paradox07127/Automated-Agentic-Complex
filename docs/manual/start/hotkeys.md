@@ -1,44 +1,69 @@
 ---
 id: hotkeys
 group: start
-title: 快捷键一览
+title: 快捷键
 order: 2
 target: {"page":"settings","group":"keys"}
 related: first-steps, wheel, quick-input, voice
 ---
 
-不用背快捷键：常用的操作，鼠标停在她身上就有按键；跳舞、打牌这些玩法在她身上点右键就能找到。下面是全部快捷键，想更快时再用。
-
-全局快捷键在任何应用里都有效，可以在[设置 › 快捷键](app:settings/keys)改成别的或清除；说话用的在[功能 › 语音](app:features/hk_ptt)改，屏幕识读用的在[功能 › 屏幕识读](app:features/hk_look)改。
-
-<!-- web -->
+常用的操作都能用鼠标完成：停在她身上有按键，右键点她有轮盘。想更快时再用快捷键。
 
 ## 全局快捷键
 
-| 操作 | 默认按键 |
-| --- | --- |
-| 按住说话 | {key:hk_ptt} |
-| 点一下开始或结束说话 | {key:hk_talk} |
-| 打开快速输入 | {key:hk_quick} |
-| 让她读最前面的窗口并回答 | {key:hk_look} |
-| 读选中的文字 | {key:hk_sel} |
-| 打开快捷轮盘 | {key:hk_wheel} |
-| 显示或隐藏她 | {key:hk_hide} |
-| 切换鼠标穿透 | {key:hk_pass} |
+在任何应用里都有效。
+
+| 操作 | 按键 | 在哪改 |
+| --- | --- | --- |
+| 打开快速输入 | {key:hk_quick} | [设置 › 快捷键](app:settings/keys/hk_quick) |
+| 显示或隐藏角色 | {key:hk_hide} | [设置 › 快捷键](app:settings/keys/hk_hide) |
+| 打开快捷轮盘 | {key:hk_wheel} | [设置 › 快捷键](app:settings/keys/hk_wheel) |
+| 切换全局鼠标穿透 | {key:hk_pass} | [设置 › 快捷键](app:settings/keys/hk_pass) |
+| 按住语音输入 | {key:hk_ptt} | [功能 › 语音](app:features/hk_ptt) |
+| 点按语音输入 | {key:hk_talk} | [功能 › 语音](app:features/hk_talk) |
+| 触发屏幕识读 | {key:hk_look} | [功能 › 屏幕识读](app:features/hk_look) |
+| 读取当前选中文本 | {key:hk_sel} | [功能 › 屏幕识读](app:features/hk_sel) |
+
+语音和屏幕识读的键，要对应的功能开着才有用。
 
 ## 主窗口里的快捷键
 
+这些键固定，不能改。Windows 上把 ⌘ 换成 Ctrl。
+
 | 操作 | 按键 |
 | --- | --- |
-| 搜索 | {key:hk_cmdk} |
-| 派发任务 | ⌘N（Windows 上是 Ctrl+N） |
-| 主页 | ⌘0（Windows 上是 Ctrl+0） |
-| 每日简报 | ⌘1（Windows 上是 Ctrl+1） |
-| 对话 | ⌘2（Windows 上是 Ctrl+2） |
-| 记忆 | ⌘3（Windows 上是 Ctrl+3） |
-| 角色 | ⌘4（Windows 上是 Ctrl+4） |
-| 任务 | ⌘5（Windows 上是 Ctrl+5） |
-| 功能 | ⌘6（Windows 上是 Ctrl+6） |
-| 设置 | ⌘,（Windows 上是 Ctrl+,） |
-| 切换当前页的页签 | Q 和 E |
-| 返回上一级或关闭弹窗 | Esc |
+| 搜索页面、功能和手册 | {key:hk_cmdk} |
+| 主页、每日简报、对话、记忆 | ⌘0、⌘1、⌘2、⌘3 |
+| 角色、任务、功能 | ⌘4、⌘5、⌘6 |
+| 设置 | ⌘, |
+| 在设置里搜索 | ⌘F |
+| 派发任务 | ⌘N |
+| 换到上一个或下一个页签 | Q、E |
+| 回上一级 | Esc |
+
+按住 ⌘ 时，界面上会显示各个位置对应的键。正在输入框里打字时，Q、E 和 Esc 不会切换页面。
+
+## 改一个快捷键
+
+1. 找到那一行，点「更改」。
+2. 在 15 秒内按下新的组合。按 Esc 取消。
+
+看到「已更改」就好了，马上生效；改错了可以点「撤销」。点「清除」则不再占用这个键。
+
+组合里要有 ⌃、⌥ 或 ⌘（Windows 是 Ctrl、Alt 或 Win），再加一个字母、数字或空格；也可以单独用 F1 到 F12。只有「按住语音输入」能单独用右侧的 Option 或 Ctrl。
+
+> [!NOTE]
+> 在 Mac 上，用单独的右 Option 说话要给「输入监控」权限。换成普通组合键就不需要。
+
+想全部改回来，在[设置 › 快捷键](app:settings/keys)左下角点「恢复这一页的默认值」。它只管这一页的 4 个键，语音和屏幕识读的键要自己改回去。
+
+## 常见问题
+
+| 提示 | 怎么办 |
+| --- | --- |
+| 已被「…」占用 | 和应用里另一个键重复了，换一个，或先清除那一个 |
+| 和 macOS「切换输入法」冲突 | 点旁边给出的替代组合 |
+| 未能注册，可能已被其他应用占用 | 换一个组合，或在那个应用里让出这个键 |
+| 未检测到有效按键 | 点「更改」后 15 秒内没有按，再来一次 |
+
+**按数字键没反应**：那一页的功能全都关着。到[功能](app:features)页打开。

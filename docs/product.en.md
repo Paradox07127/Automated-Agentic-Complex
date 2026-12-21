@@ -15,7 +15,7 @@ The top navigation bar switches between **Briefing** (`每日简报`, `⌘1`), *
 
 ## Modular Plug-ins & Settings Layout
 
-Agentic Complex uses modular capability switches. Only **Light AI (Chat & Memory)** and **Voice** are enabled by default; all heavier features start off, do zero background polling or model calls while disabled, and keep only their switch in Settings, with the rows beneath folded into one line until the switch is on; their keys on the home page, page tabs and the menu bar console are drawn with a padlock, and a click goes to the switch. Changing a plug-in switch takes effect after restarting the background service.
+Agentic Complex uses modular capability switches. Only **AI Chat**, **Voice** and **Dance** are enabled by default; all heavier features start off, do zero background polling or model calls while disabled, and keep only their switch in Settings, with the rows beneath folded into one line until the switch is on; their keys on the home page, page tabs and the menu bar console are drawn with a padlock, and a click goes to the switch. After you change a plug-in switch, the background service restarts by itself and applies it.
 
 ### All 15 Plug-ins
 
@@ -68,9 +68,9 @@ Only troubleshooting rows show in developer mode alone: the AI Engine troublesho
 Configure the active AI Engine under **Settings › AI Engine**:
 
 - **Pi** (default, bundled Node SDK runtime): configure providers under **Settings › AI Engine › 账号**, supporting **Anthropic API**, **DeepSeek**, **Grok / xAI**, **OpenAI API**, **OpenAI-compatible APIs** (including keyless local loopback servers, also manageable under **Settings › AI Engine**), Pi's offline provider catalog, and **ChatGPT subscriptions**.
-- **Local Codex / Claude Code / ACP agents** (requires **External AI Engines**): executables are auto-detected, or chosen manually in developer mode; accounts reuse each CLI's own login by default (Codex can also use API credentials).
+- **Local Codex / Claude Code / ACP agents** (requires **External AI Engines**): executables are auto-detected, or chosen manually in developer mode; accounts reuse each CLI's own login by default; Claude Code and Codex can also sign in inside the app, and Codex can use API credentials. Turning **External AI Engines** on or off for the first time needs a restart of the background service.
 
-With **Developer mode** and **External AI Engines** both enabled, **Settings › AI Engine › 模型** unlocks per-purpose routing to assign distinct AI Engines, models, and reasoning efforts for **chat**, **background tasks**, **proactive judge**, **screen understanding**, **memory & journal**, and **computer control**. Reply language is configured globally under **Settings › General › Language** (follow conversation / Simplified Chinese / English / Japanese / AI Engine default).
+With **Developer mode** enabled, **Settings › AI Engine › 模型** unlocks per-purpose routing to assign distinct AI Engines, models, and reasoning efforts for **chat**, **background tasks**, **proactive judge**, **screen understanding**, **memory & journal**, and **computer control** (any engine other than Pi needs **External AI Engines**). Reply language is configured globally under **Settings › General › Language** (follow conversation / Simplified Chinese / English / Japanese / AI Engine default).
 
 Persona and performance come from the character package; history, tasks, memory, tool calls, and authorizations stay in the app across AI Engine switches. See [Character AI Engines](architecture/agentd.en.md#character-ai-engines).
 
@@ -86,7 +86,7 @@ Configure online access under **Settings › AI Engine › Allow the Operator On
 
 Background observation, daily/weekly briefings, proactive speech, background tasks, and computer use trigger recurring model requests:
 
-- Set daily cost and token caps for all model calls under **Settings › AI Engine › 用量上限**; when using Pi, **Settings › AI Engine › Pi 运行** also offers the per-run cost cap.
+- Set daily cost and token caps for all model calls under **Settings › AI Engine › 用量上限**; when using Pi, **Settings › AI Engine › 运行** also offers the per-run cost cap. Models without a published price count at an estimated one.
 - Review today's call counts, verifiable estimated costs, and turn context sizes in **Diagnostics** (developer mode).
 - Route lighter jobs (proactive judge, screen understanding) to smaller models or lower reasoning effort, and turn off unused plug-ins.
 
@@ -98,10 +98,10 @@ Background observation, daily/weekly briefings, proactive speech, background tas
 
 ## Companionship & Awareness
 
-- **Screen awareness** (off by default): once enabled in **Features › Screen Awareness**, records foreground apps, windows, and activity summaries locally per your switches and permissions; can be paused for 1 hour at any time. Local foreground state also drives desktop character animations without sending data externally.
-- **Filter modes**: **Settings › Privacy & Data › 遮蔽与排除** supports **allow-list mode** (default: filter by app name, bundle ID, or domain) and **exclude mode** (plus window-title regex). Incognito/private browser windows and secure/password inputs are never read.
+- **Screen awareness** (off by default): once enabled in **Features › Screen Awareness**, records foreground apps, windows, and activity summaries locally per your switches and permissions; can be paused for 1 hour at any time. Local foreground state also drives desktop character animations. While it is on, each chat turn sends the model your kind of activity, today's computer time and the names of your 5 most used apps; window text, web pages and typed text are sent only when turned on separately.
+- **Filter modes**: **Settings › Privacy & Data › 遮蔽与排除** supports **exclude mode** (default: by app name, app ID, domain, or window-title regex) and **allow-list mode** (reads only the listed apps and websites; the exclusions still apply). The contents of private browser windows and password inputs are not read, except by live video motion capture.
 - **Daily & weekly briefs** (off by default): when **Daily Brief** is on, summarizes the previous day or completed week at your configured time (to the minute) on the **Briefing** page.
-- **Proactive interaction & Do Not Disturb**: under **Features › 主动交互**, pick **Only When Asked** or one proactive level (Balanced, Frequent) for her to speak up on her own; with a level picked, set minute-precision quiet-hour ranges. Built-in break/water reminders can be muted per category from the bubble menu. To turn on Do Not Disturb, click her on the desktop and pick **DND** on her wheel: 30 min, 1 hour, until 7 AM or a custom length pauses observation and shows reminders silently, persisting across backend restarts until the end time; **In a Meeting** keeps reminders active for screen sharing until you end it; **Pause Observing** pauses observation only, for an hour. While it is on, that slot reads **End DND**. Per-event notification delivery is configured under **Settings › General › Notifications**.
+- **Proactive interaction & Do Not Disturb**: under **Features › AI Chat › 主动交互**, pick **Only When Asked** or one proactive level (Balanced, Frequent) for her to speak up on her own; with a level picked, set minute-precision quiet-hour ranges. Built-in break/water reminders can be muted per category from the bubble menu. To turn on Do Not Disturb, click her on the desktop and pick **DND** on her wheel: 30 min, 1 hour, until 7 AM or a custom length pauses observation and shows reminders silently, persisting across backend restarts until the end time; **In a Meeting** keeps reminders active for screen sharing until you end it; **Pause Observing** pauses observation only, for an hour. While it is on, that slot reads **End DND**. Per-event notification delivery is configured under **Settings › General › Notifications**.
 - **Agent sessions** (off by default): turning on **Agent Sessions** in **Features** reads local Claude Code and Codex logs to show progress and waiting states; installing one optional sync hook from a terminal enables desktop approval of Claude Code permission prompts (Codex stays in Codex); that one switch covers both reading sessions and desktop approval. Turning it off first asks you to confirm deleting the stored session content. Sessions dispatched by the app surface approval cards and completion notices.
 - **On-demand screen reading** (off by default): `⌃⌥S` / `Ctrl+Alt+S` pulls selected text (or clipboard) into quick input; `⌃⌥L` / `Ctrl+Alt+L` reads the current screen (screenshot attachments obey a daily quota).
 - **Browser extension**: optional Chrome MV3 extension reporting regular tab status; page text and selection require a separate opt-in toggle. See [Browser extension guide](guides/browser-extension.en.md).
@@ -141,18 +141,18 @@ Renderable packages supply 3D models and motion assets; text-only packages still
 
 ### Push-to-Talk (Voice Input)
 
-- **macOS**: hold right `Option` to speak and release to send (runs locally via Apple Speech frameworks).
+- **macOS**: hold right `Option` to speak and release to send (runs locally via Apple Speech frameworks). It needs macOS 26 or later, the system speech model downloaded on first use, and the Microphone, Speech Recognition and Input Monitoring permissions.
 - **Windows**: hold right `Ctrl` to speak and release to send (runs locally via SenseVoice + sherpa-onnx; prompts for consent before downloading on first use, not bundled in the installer).
-- Recognition and reply language follow **Settings › General › Language**. Starting to speak interrupts any active character speech; if recording cannot start, the desktop shows why.
+- To talk without holding a key, set one for tap-to-talk in **Features › Voice** (none is set by default): tap to start, tap again to send. Recognition and reply language follow **Settings › General › Language**. Starting to speak interrupts any active character speech; if recording cannot start, the desktop shows why.
 
 ### Speech Synthesis (Voice Output)
 
 Replies are spoken by the provider chosen under **Features › Voice**, shared across all characters and automatically switching to each character's voice:
 
-- **Breeze (default)**: clones the character's voice from a reference clip on this machine; it speaks Chinese and English, not Japanese, has an emotion strength per character, and can let her now and then make inline sounds such as a laugh or a sigh. The first use needs a speech model downloaded in **Settings › Features › Voice** (about 3.6 GB for the default; never downloaded by itself; a local `.gguf` file can be imported instead); the default model takes about 3.8 GB of memory (macOS) or 4.7 GB of graphics memory (Windows) while running. Each character's reference clip is chosen, or your own uploaded, in the voice tab of the character page.
+- **Breeze (default)**: clones the character's voice from a reference clip on this machine; it speaks Chinese and English, not Japanese, has an emotion strength per character, and can let her now and then make inline sounds such as a laugh or a sigh. The first use needs a speech model downloaded in **Features › Voice** (about 3.6 GB for the default; never downloaded by itself; a local `.gguf` file can be imported instead); the default model takes about 3.8 GB of memory (macOS) or 4.7 GB of graphics memory (Windows) while running. Each character's reference clip is chosen, or your own uploaded, in the voice tab of the character page.
 - **Built-in GPT-SoVITS engine (`gsv.cpp`)**: likewise synthesizes locally from the voice model inside a character package (`v5turbo` fast / `v5dev` detailed modes). Asks before downloading the ~2.6 GB shared base model on first use, or imports the files offline from a local folder.
 - **External / self-hosted TTS services**: connects to standard GPT-SoVITS `/tts` APIs, OpenAI-compatible `/v1/audio/speech` endpoints, or the self-hosted NVIDIA GPU lip-sync TTS service ([Deploying the voice service](guides/tts-deploy.en.md)) via direct URL, SSH tunnel (with optional on-demand start script), or local command.
-- **Volume & downloadable components**: adjust global speech volume and text-only mode in **Features › Voice**, per-character loudness compensation in **Character › Voice › Voice Style**, and optional downloadable engine/runtime/weight components in **Settings › About › 组件**.
+- **Volume & downloadable components**: adjust global speech volume and text-only mode in **Features › Voice**, per-character loudness compensation in **Character › Voice › Voice Style**, the voice models and the shared base model in the model section of **Features › Voice**, and the other optional components in **Settings › About › 组件**.
 - **No silent fallback**: when speech cannot play, replies appear as text only with the exact reason stated under **Features › Voice**—never falling back silently to OS text-to-speech.
 
 ---

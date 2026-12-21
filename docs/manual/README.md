@@ -19,26 +19,28 @@
 ## 新手上路
 
 - [第一次使用](start/first-steps.md)
-- [快捷键一览](start/hotkeys.md)
-- [功能权限一览](start/permissions.md)
+- [快捷键](start/hotkeys.md)
+- [功能和系统权限](start/permissions.md)
+- [安装、更新和卸载](start/install.md)
 
 ## 认识她
 
-- [拖动她、让她走动](her/move.md)
+- [拖动她、调大小](her/move.md)
 - [点她、摸头和其他触碰](her/touch.md)
 - [快捷轮盘](her/wheel.md)
 - [快速输入](her/quick-input.md)
 - [显示或隐藏她](her/hide.md)
 - [鼠标穿透](her/click-through.md)
-- [夜里和你离开时她会睡](her/sleep.md)
+- [她什么时候会睡](her/sleep.md)
 - [把文件、文字或链接拖给她](her/drop-file.md)
 - [和她打牌](her/card-game.md)
 
 ## 基本操作
 
-- [搜索](basics/settings-search.md)
+- [搜索和恢复默认](basics/settings-search.md)
 - [开机启动](basics/launch-at-login.md)
-- [每日用量上限](basics/usage-cap.md)
+- [花费和每日上限](basics/usage-cap.md)
+- [菜单栏图标](basics/menu-icon.md)
 
 ## 对话与声音
 
@@ -47,13 +49,13 @@
 - [Breeze 语音：模型、声线和情绪](talk/breeze-voice.md)
 - [回复语言](talk/reply-language.md)
 - [提醒](talk/reminders.md)
-- [记忆页：看她记住了什么](talk/memory.md)
+- [记忆：看她记住了什么](talk/memory.md)
 - [陪你专注](talk/focus.md)
 
 ## 角色与外观
 
 - [切换角色](character/switch-character.md)
-- [导入角色包](character/import-pack.md)
+- [导入和管理角色包](character/import-pack.md)
 - [外观与动作表](character/look-and-motion.md)
 - [舞蹈](character/mmd.md)
 - [动作生成](character/motion-generation.md)
@@ -82,7 +84,7 @@
 ## 隐私与数据
 
 - [排除名单与脱敏](privacy/filters.md)
-- [保留与删除本地数据](privacy/local-data.md)
+- [本地数据：存在哪、怎么删](privacy/local-data.md)
 
 ## 排障
 

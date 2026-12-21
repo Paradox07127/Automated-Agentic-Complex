@@ -1,14 +1,74 @@
 ---
 id: local-data
 group: privacy
-title: 保留与删除本地数据
+title: 本地数据：存在哪、怎么删
 order: 2
 target: {"page":"settings","group":"privacy","item":"delall"}
-related: filters, copy-diagnostics
+related: filters, memory, copy-diagnostics, install
 ---
 
-她的记忆、对话和活动记录都存在你自己的电脑上。[设置 › 隐私与数据](app:settings/privacy)的最后是这些数据的去留：先是[数据保留](app:settings/privacy/archive)，可以选运行记录保留多久，也可以打开数据文件夹看看。
+你和她的对话、她的记忆和活动记录都存在你自己的电脑上，没有云端副本。
 
-再往下是「数据清理」：「清除最近 15 分钟、1 小时或今天的观察记录」与「清空全部活动与观察记录」位于 [功能 › 屏幕感知](app:features/delrecent) 中（此处提供快捷跳转，仅在屏幕感知开启时可用）；[删除所有本地数据](app:settings/privacy/delall)会清掉对话、记忆与记录（设置项和模型密钥会保留）。每次删除前都会再问你一次，删除后无法恢复。
+> [!NOTE]
+> 你和她说的话要发给你选的模型服务，她才能回答。发出去的部分按那家服务商的规定保存，在这里删不掉。用本机模型时，什么都不发出去。
 
-「恢复默认设置」在[设置 › 关于 › 排障](app:settings/about/reset)里，只把交流、功能、隐私、快捷键与外观设置改回默认，模型账号、角色设定和已有记忆不受影响。
+## 留多久
+
+对话和记忆一直留着，直到你删。看屏幕得到的东西，过期自己删：
+
+| 内容 | 留多久 |
+| --- | --- |
+| 截图 | 2 小时 |
+| 从屏幕读到的文字、操作时间线 | 24 小时 |
+| 每个应用用了多久 | 7 天 |
+| 日报和周报 | 30 天 |
+
+运行记录和日志默认一直保留，可以在[历史记录保留时长](app:settings/privacy/archive)里改成 7 天或 30 天。
+
+## 删除
+
+| 想删什么 | 在哪删 |
+| --- | --- |
+| 最近看到的屏幕内容 | [功能 › 屏幕感知 › 清除最近观察记录](app:features/delrecent)，选 15 分钟、1 小时或今日 |
+| 全部活动记录 | [功能 › 屏幕感知 › 清空活动记录](app:features/delact) |
+| 某一条记忆，或全部记忆 | [记忆](app:memory)页 |
+| 所有内容 | [删除所有本地数据](app:settings/privacy/delall) |
+
+**删除所有本地数据**，点之前看清楚：
+
+| 会删掉 | 会留下 |
+| --- | --- |
+| 全部对话和记忆 | 设置、名单、API Key 和登录 |
+| 任务、提醒、日报和活动记录 | 角色、外观和舞蹈 |
+| 生成和捕捉的动作 | 下载的语音模型 |
+| 你授权过的文件夹，要重新授权 | 她已经写好交给你的文件 |
+
+正在运行的任务会停下。
+
+> [!WARNING]
+> 删除后不能恢复。想留一份记忆，先在[记忆](app:memory)页的「管理」里导出。
+
+## 存在哪里
+
+| 内容 | Mac | Windows |
+| --- | --- | --- |
+| 对话、记忆、活动记录 | `~/Library/Application Support/AgenticComplex/agentd/` | `%LOCALAPPDATA%\Agentic Complex\agentd\` |
+| 设置、日志、角色和舞蹈 | `~/Library/Application Support/local.agenticcomplex.companion/` | `%APPDATA%\Agentic Complex\` |
+| 语音模型 | `~/Library/Application Support/AgenticComplex/` | `%LOCALAPPDATA%\Agentic Complex\` |
+| API Key 和登录 | 系统的「钥匙串」，名称是 Agentic Complex | 加密保存，只有你的 Windows 账户能读 |
+
+[数据文件夹](app:settings/privacy/datadir)旁的「打开」，打开的是第二行那个，里面没有对话和记忆。
+
+除了 API Key 和登录，其他文件没有加密。能用你这个电脑账户的人和程序都读得到，备份软件也会带走它们。
+
+## 不聊天时，它会连到哪里
+
+- **检查更新**：启动后和之后每 6 小时，连 GitHub。在[自动检查更新](app:settings/about/update)里关。
+- **信箱和公告**：打开主页、信箱或公告窗时，从 GitHub 和文档网站取。
+- **下载模型**：你点了下载才会开始。
+
+它们不带你的账号和内容。应用没有使用统计，也不会上报崩溃。
+
+## 清得干干净净
+
+卸载应用不会删除数据。先「删除所有本地数据」，[卸载](../start/install.md)后再删掉上表里的文件夹。Mac 上在「钥匙串访问」里搜索 Agentic Complex，把找到的条目删掉。

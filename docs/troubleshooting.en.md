@@ -86,17 +86,17 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 
 ### Voice
 
-- `speech_failed`: a line got no audio. Press 测试 under **Features › Voice** to see whether the voice service answers.
+- `speech_failed`: a line got no audio. Read the voice state in **Features › Voice**; with an external voice service, press 测试连接 there to see whether it answers.
 - `tts_token_missing`: the voice service has an address but no token; enter it in the same place.
 - The local voice engines write to `breeze_cpp/logs/server.out` (Breeze; emptied at the next start once over 1 MiB) and `gsv_cpp/logs/` (the built-in GPT-SoVITS) in the backend state directory; connections to an external voice service (ssh forwarding, local command) go to `services.log`. Deploying one is in [Deploying the voice service](guides/tts-deploy.en.md).
 - With Breeze, the voice state's reason codes (`connections.tts.reason` in `/diag/state`, shown in the UI as "不支持: …" or "启动失败: …") and what to do:
   - `not_configured:breeze_cpp` (Breeze voice engine isn't set up properly): the app has no `voice.breeze` component.
   - `breeze_model_absent` (No Breeze voice model yet): download or import one in Features › Voice. A model is never downloaded by itself.
-  - Model download failed: the reason is shown in **Settings › Features › Voice** and is not a voice reason code. `download` means the file did not arrive whole, and pressing download again resumes from what is on disk; `disk_space` means too little free disk space; `error:<exception type>` is any other error, the exception's type name after the colon.
+  - Model download failed: the reason is shown in **Features › Voice** and is not a voice reason code. `download` means the file did not arrive whole, and pressing download again resumes from what is on disk; `disk_space` means too little free disk space; `error:<exception type>` is any other error, the exception's type name after the colon.
   - `sha_mismatch`: after the download the sha256 is computed once and differs from the catalog's, and the file has been deleted. Download again; if it still differs, switch the download source `voice_model_source` in settings to the other one. An imported `.gguf` is not checked.
-  - Not enough memory: there is no reason code of its own. When the model does not fit in memory or graphics memory `breeze-server` exits, and the reason is `engine_failed:server_exited: <exit code>`, or `engine_failed:crash_loop: …` after 5 crashes in a row (shown as "Voice engine error"); `breeze_cpp/logs/server.out` has the detail. Choose a smaller model in **Settings › Features › Voice**, where each model shows its estimated memory. On Windows, while local motion generation runs, a card with at most 8.5 GiB unloads Breeze's model first; lines in that time wait for it to come back, and fail as `engine_not_ready` if it does not.
+  - Not enough memory: there is no reason code of its own. When the model does not fit in memory or graphics memory `breeze-server` exits, and the reason is `engine_failed:server_exited: <exit code>`, or `engine_failed:crash_loop: …` after 5 crashes in a row (shown as "Voice engine error"); `breeze_cpp/logs/server.out` has the detail. Choose a smaller model in **Features › Voice**, where each model shows its estimated memory. On Windows, while local motion generation runs, a card with at most 8.5 GiB unloads Breeze's model first; lines in that time wait for it to come back, and fail as `engine_not_ready` if it does not.
   - `unsupported:no_reference` (This Operator has no reference audio yet): the character package has no reference clip in this voice's language and the user uploaded none. Upload one in the voice tab of the character page.
-  - `unsupported:language_unsupported` (Breeze can't speak this language yet): Breeze speaks `zh` and `en` only, so a Japanese voice does not work. Switch to GPT-SoVITS in **Settings › Features › Voice**.
+  - `unsupported:language_unsupported` (Breeze can't speak this language yet): Breeze speaks `zh` and `en` only, so a Japanese voice does not work. Switch to GPT-SoVITS in **Features › Voice**.
 
 ### System permissions
 
@@ -109,7 +109,7 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 - `page_exception`: a page threw; the `message` carries the route and `detail` the failing component or source position. Switch to another page and back; if it repeats, copy diagnostics and open an issue.
 - `op_failed`: an op a page called failed; the `message` is `<op> <code>`.
 - `host_message_rejected`: the renderer sent a message against the protocol and the shell dropped it; once in a while is harmless.
-- `crash_loop`: a child process crashed 5 times within 300 seconds and the shell stopped restarting it; read its log, then reopen the app.
+- `crash_loop`: a child process crashed 5 times within 300 seconds, and the shell now restarts it once a minute; if it stays down, read its log, then reopen the app.
 
 ## Error codes
 

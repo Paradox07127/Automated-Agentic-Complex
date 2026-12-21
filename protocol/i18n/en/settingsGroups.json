@@ -338,7 +338,7 @@
     },
     "retention": "Data Retention",
     "archiveDesc": "How long run records and status logs are kept (the 7-day trend charts use this data)",
-    "datadirDesc": "Where memories, chats and activity records are stored on this computer",
+    "datadirDesc": "Where settings, logs and character files are stored on this computer",
     "folderOpened": "Opened the data folder",
     "folderUnsupported": "Opening the data folder isn’t supported here",
     "cleanup": "Data Cleanup",
@@ -719,7 +719,7 @@
       "info": "Uses the system time zone. Pick a time your computer is usually on: if it’s off then, the report is written when it next starts that day or later. Reports use the model and count toward model usage."
     },
     "maskSection": "Masking and Exclusions",
-    "maskInfo": "The front app’s name and window state are always read on this computer to decide the Operator’s actions and never sent out; private browsing windows are never read.",
+    "maskInfo": "While Screen Awareness is on, chats carry the names and times of today’s 5 most used apps; excluded apps are left out. The contents of private windows are not read, except the picture you choose for video motion capture.",
     "masked": "Masked this launch: <list/>; screenshot pixels aren’t masked",
     "maskDesc": "Keys, email addresses and phone numbers; screenshot pixels aren’t masked"
   },

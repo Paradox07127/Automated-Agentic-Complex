@@ -4,11 +4,33 @@ group: her
 title: 显示或隐藏她
 order: 5
 target: {"page":"settings","group":"keys","item":"hk_hide"}
-related: click-through, avatar-missing
+related: menu-icon, click-through, avatar-missing
 ---
 
-按 {key:hk_hide} 让她从桌面上消失，再按一次她就回来。快捷轮盘正下方的「隐藏」也能让她消失，之后在 Agentic Complex 菜单里点「显示」叫她回来。
+按 {key:hk_hide} 让她消失，再按一次叫她回来。
 
-打开[设置 › 通用 › 桌面显示](app:settings/general/capHide)里的「屏幕录制或共享时隐藏」后，在 Mac 上，你一开始录屏或共享屏幕她就会自动藏起来，按 {key:hk_hide} 再让她出来。在 Windows 上，她在你自己的屏幕上照常显示，只是截屏和共享出去的画面里没有她。
+不记得按键时：
 
-找不到她时，先按一次 {key:hk_hide} 试试；或者点菜单栏图标，在控制台里她的那张卡上点「显示」。
+- **藏起来**：右键点她，选「隐藏」。
+- **叫回来**：左键点菜单栏（Windows 是任务栏右下角）的应用图标，在她的卡片上点「显示」。右键菜单里没有这一项。
+
+## 藏起来以后
+
+- 她不会自己回来，直到你叫她，或重新打开应用。
+- 不看屏幕，不主动搭话，不整理记忆。
+- 你用对话页问她，她照样回答，也照样出声。
+- 到点的提醒改用系统通知，要打开着[使用系统通知](app:settings/general/sysnotify)。
+
+## 录屏和共享屏幕时
+
+[录屏或共享屏幕时把她藏起来](app:settings/general/capHide)默认开着，两个系统的效果不一样：
+
+| Mac | Windows |
+| --- | --- |
+| 一开始录，她就消失；录完自己回来 | 你照样看得见她，但录下来和共享出去的画面里没有她 |
+
+想把她也录进去，关掉这个开关。Mac 上也可以录的时候按 {key:hk_hide} 叫她出来，她会留着。
+
+有全屏的应用时，她让到后面，不算隐藏，退出全屏就能看见。
+
+找不到她时，看[角色不显示](../trouble/avatar-missing.md)。

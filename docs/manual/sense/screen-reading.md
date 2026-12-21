@@ -29,7 +29,7 @@ related: quick-input, screen-awareness
 ## 打开它
 
 1. 在[功能 › 屏幕识读](app:features/plugins.screen_reading)点「开启」。它默认关着。
-2. 点「重启后台服务」。
+2. 等几秒。后台服务会自己重启，重启完就生效了。
 3. 在 Mac 上，到[设置 › 隐私与数据 › 系统权限](app:settings/privacy/perms)，找到「辅助功能」，点「打开系统设置」，允许 Agentic Complex。回来点「重新检测」。
 
 ![打开以后，这里可以改截图开关和两个快捷键](../../images/screen-reading-settings.webp)
@@ -113,7 +113,7 @@ related: quick-input, screen-awareness
 
 ## 常见问题
 
-**按 {key:hk_look} 什么都没发生**：先看功能页上是不是写着「重启后生效」，再到[功能 › 屏幕识读](app:features/hk_look)看按键有没有改过，或被别的程序占用。
+**按 {key:hk_look} 什么都没发生**：刚打开功能的话，等几秒让后台服务重启完。再到[功能 › 屏幕识读](app:features/hk_look)看按键有没有改过，或被别的程序占用。
 
 **写着「屏幕识读未完成」**：后面就是原因。
 
@@ -132,7 +132,7 @@ related: quick-input, screen-awareness
 
 **她指不出位置**：先看是不是浏览器，再看 Mac 的「辅助功能」给了没有。
 
-**开了却没反应**：功能页上写着「重启后生效」时，要先重启后台服务。
+**开了却没反应**：功能页上写着「重启后生效」时，后台服务还没重启完，等几秒；一直这样，就点「立即重启后台服务」。
 
 ## 接下来
 
