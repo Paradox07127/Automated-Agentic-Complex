@@ -1,0 +1,105 @@
+{
+  "type": "object",
+  "properties": {
+    "behavior_id": {
+      "type": "string"
+    },
+    "phase": {
+      "enum": [
+        "prepared",
+        "rejected",
+        "running",
+        "completed",
+        "blocked",
+        "cancelled",
+        "expired"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "detail": {
+      "type": "string",
+      "minLength": 1
+    },
+    "at_ms": {
+      "type": "integer"
+    },
+    "turn_generation": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "behavior_id",
+    "phase",
+    "at_ms",
+    "turn_generation"
+  ],
+  "anyOf": [
+    {
+      "properties": {
+        "phase": {
+          "enum": [
+            "prepared",
+            "running",
+            "completed",
+            "cancelled",
+            "expired"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "rejected"
+        },
+        "reason": {
+          "enum": [
+            "stale",
+            "busy",
+            "unsupported",
+            "switch_off",
+            "target_gone"
+          ]
+        }
+      },
+      "required": [
+        "reason"
+      ]
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "blocked"
+        },
+        "reason": {
+          "enum": [
+            "target_gone",
+            "no_room",
+            "path_blocked",
+            "no_unit",
+            "other_screen",
+            "occluded"
+          ]
+        }
+      },
+      "required": [
+        "reason"
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "behavior_id": "b-e1-1",
+      "phase": "prepared",
+      "reason": null,
+      "at_ms": 1760900000040,
+      "turn_generation": 3
+    }
+  ]
+}

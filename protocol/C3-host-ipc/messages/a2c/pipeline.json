@@ -1,0 +1,344 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "pipeline"
+    },
+    "renderer": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "character": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "appearance": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "appearance_fallback": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "requested": {
+          "type": "string",
+          "minLength": 1,
+          "maxBytes": 256
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxBytes": 256
+        }
+      },
+      "required": [
+        "requested",
+        "reason"
+      ]
+    },
+    "render": {
+      "type": "object",
+      "properties": {
+        "ssaa": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "shadow_resolution": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outline": {
+          "enum": [
+            "original",
+            "subtle",
+            "contrast"
+          ]
+        },
+        "unsupported": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxBytes": 256
+          }
+        },
+        "camera": {
+          "type": "object",
+          "properties": {
+            "yaw": {
+              "type": "number"
+            },
+            "pitch": {
+              "type": "number"
+            },
+            "zoom": {
+              "type": "number"
+            },
+            "sway": {
+              "type": "boolean"
+            },
+            "closeup": {
+              "enum": [
+                "off",
+                "active",
+                "deferred"
+              ]
+            },
+            "closeup_zoom": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "track": {
+              "enum": [
+                "off",
+                "stage"
+              ]
+            },
+            "stage": {
+              "type": "boolean"
+            },
+            "framing": {
+              "enum": [
+                "full",
+                "bust"
+              ]
+            },
+            "distance": {
+              "type": "number",
+              "x-capability": "camera_lens"
+            },
+            "fov": {
+              "type": "number",
+              "x-capability": "camera_lens"
+            },
+            "head": {
+              "type": "number",
+              "x-capability": "camera_lens"
+            },
+            "size": {
+              "type": "number",
+              "x-capability": "camera_lens"
+            },
+            "rise": {
+              "type": "number",
+              "x-capability": "camera_lens"
+            },
+            "edge": {
+              "enum": [
+                "auto",
+                "fade",
+                "cut"
+              ],
+              "x-capability": "camera_lens"
+            },
+            "cover": {
+              "type": "boolean",
+              "x-capability": "camera_lens"
+            },
+            "face": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "x-capability": "camera_lens"
+            }
+          },
+          "additionalProperties": false
+        },
+        "light": {
+          "type": "object",
+          "properties": {
+            "yaw": {
+              "type": "number"
+            },
+            "pitch": {
+              "type": "number"
+            },
+            "strength": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
+        },
+        "facing": {
+          "enum": [
+            "auto",
+            "front",
+            "side",
+            "back"
+          ]
+        },
+        "grounding": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "enum": [
+                "off",
+                "contact",
+                "cast"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "dof": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "enum": [
+                "off",
+                "closeup"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "photo": {
+          "type": "object",
+          "properties": {
+            "active": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "ssaa",
+        "shadow_resolution",
+        "outline",
+        "unsupported"
+      ]
+    },
+    "fps": {
+      "type": "object",
+      "properties": {
+        "requested": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "target": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "requested",
+        "target"
+      ]
+    },
+    "suspended": {
+      "enum": [
+        null,
+        "system_sleep",
+        "screen_sleep",
+        "session_inactive",
+        "switching"
+      ]
+    },
+    "gpu": {
+      "type": "object",
+      "properties": {
+        "allocated_mb": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "allocated_mb"
+      ]
+    },
+    "frames": {
+      "type": "object",
+      "properties": {
+        "submitted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "completed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "submitted",
+        "completed"
+      ]
+    },
+    "clip": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxBytes": 256
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "renderer",
+    "character",
+    "appearance",
+    "appearance_fallback",
+    "render",
+    "fps",
+    "suspended",
+    "gpu",
+    "frames",
+    "clip",
+    "error"
+  ],
+  "x-capability": "pipeline",
+  "examples": [
+    {
+      "v": 1,
+      "type": "pipeline",
+      "renderer": "metal",
+      "character": "birch",
+      "appearance": "default",
+      "appearance_fallback": null,
+      "render": {
+        "ssaa": 2,
+        "shadow_resolution": 1024,
+        "outline": "original",
+        "unsupported": []
+      },
+      "fps": {
+        "requested": 60,
+        "target": 60
+      },
+      "suspended": null,
+      "gpu": {
+        "allocated_mb": 812.4
+      },
+      "frames": {
+        "submitted": 1,
+        "completed": 0
+      },
+      "clip": "idle_loop",
+      "error": null
+    }
+  ]
+}

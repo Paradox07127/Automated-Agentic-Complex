@@ -1,0 +1,151 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "motion_overrides"
+    },
+    "req": {
+      "$ref": "../req.json"
+    },
+    "character": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "applied": {
+      "type": "object",
+      "properties": {
+        "chains": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 512
+        },
+        "pools": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "blend_in": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 512
+        }
+      },
+      "required": [
+        "chains",
+        "pools",
+        "blend_in"
+      ],
+      "additionalProperties": false
+    },
+    "adjusted": {
+      "type": "array",
+      "maxItems": 1088,
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "chain",
+              "pool",
+              "blend_in"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxBytes": 128
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxBytes": 256
+          }
+        },
+        "required": [
+          "kind",
+          "key",
+          "reason"
+        ],
+        "anyOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "chain"
+              },
+              "reason": {
+                "enum": [
+                  "unknown_chain",
+                  "required"
+                ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "pool"
+              },
+              "reason": {
+                "enum": [
+                  "unknown_pool",
+                  "unknown_clip",
+                  "excluded_family",
+                  "no_return",
+                  "stance_mismatch"
+                ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "blend_in"
+              },
+              "reason": {
+                "enum": [
+                  "unknown_clip"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "truncated": {
+      "const": true
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "req",
+    "character",
+    "applied",
+    "adjusted"
+  ],
+  "x-capability": "motion_overrides",
+  "examples": [
+    {
+      "v": 1,
+      "type": "motion_overrides",
+      "req": 4,
+      "character": "birch",
+      "applied": {
+        "chains": 2,
+        "pools": 1,
+        "blend_in": 2
+      },
+      "adjusted": [
+        {
+          "kind": "pool",
+          "key": "rest.sleep@sit",
+          "reason": "stance_mismatch"
+        }
+      ]
+    }
+  ]
+}

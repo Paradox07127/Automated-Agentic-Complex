@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "layers_changed"
+    },
+    "hidden": {
+      "$ref": "../hidden_layers.json"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "hidden"
+  ],
+  "x-capability": "layers",
+  "examples": [
+    {
+      "v": 1,
+      "type": "layers_changed",
+      "hidden": []
+    }
+  ]
+}

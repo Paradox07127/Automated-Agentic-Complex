@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "set_opacity"
+    },
+    "opacity": {
+      "type": "number",
+      "minimum": 0.2,
+      "maximum": 1
+    },
+    "duration_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2000
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "opacity",
+    "duration_ms"
+  ],
+  "x-capability": "opacity",
+  "examples": [
+    {
+      "v": 1,
+      "type": "set_opacity",
+      "opacity": 0.35,
+      "duration_ms": 333
+    }
+  ]
+}

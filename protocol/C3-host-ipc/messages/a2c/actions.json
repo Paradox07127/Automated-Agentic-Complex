@@ -1,0 +1,162 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "actions"
+    },
+    "character": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "behavior_capabilities": {
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "maxBytes": 64
+      },
+      "additionalProperties": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1,
+        "maxBytes": 512
+      }
+    },
+    "actions": {
+      "type": "array",
+      "maxItems": 192,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxBytes": 64
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxBytes": 256
+          },
+          "trigger": {
+            "type": "string",
+            "minLength": 1,
+            "maxBytes": 256
+          },
+          "section": {
+            "enum": [
+              "talk",
+              "react",
+              "idle",
+              "move",
+              "touch",
+              "battle"
+            ]
+          },
+          "duration": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "exclusiveMinimum": 0
+          },
+          "required_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxBytes": 256
+          },
+          "missing": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxBytes": 256
+          },
+          "media": {
+            "type": "object",
+            "properties": {
+              "bgm": {
+                "type": "boolean"
+              },
+              "face": {
+                "type": "boolean"
+              },
+              "camera": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "bgm",
+              "face",
+              "camera"
+            ],
+            "additionalProperties": false,
+            "x-capability": "motion_media"
+          },
+          "pose": {
+            "enum": [
+              "stand",
+              "akimbo",
+              "sit",
+              "floor",
+              "lie"
+            ],
+            "x-capability": "poses"
+          },
+          "default_enabled": {
+            "const": false
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "trigger",
+          "section",
+          "duration",
+          "required_reason",
+          "missing"
+        ]
+      }
+    },
+    "switches": {
+      "$ref": "../switches.json"
+    },
+    "error": {
+      "enum": [
+        "not_ready",
+        "too_large"
+      ]
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "character",
+    "actions",
+    "switches"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "actions",
+      "character": "aster",
+      "actions": [],
+      "switches": {},
+      "behavior_capabilities": {
+        "short_walk": null,
+        "sit@window": "当前角色未配置 window_top 坐姿与接触点"
+      }
+    }
+  ]
+}

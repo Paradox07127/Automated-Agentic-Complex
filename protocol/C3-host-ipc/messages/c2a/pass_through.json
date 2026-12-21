@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "pass_through"
+    },
+    "rects": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "$ref": "../rect.json"
+      }
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "rects"
+  ],
+  "x-capability": "pass_through",
+  "examples": [
+    {
+      "v": 1,
+      "type": "pass_through",
+      "rects": [
+        {
+          "x": 1060,
+          "y": 180,
+          "w": 240,
+          "h": 40
+        }
+      ]
+    }
+  ]
+}

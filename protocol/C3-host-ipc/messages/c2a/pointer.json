@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "pointer"
+    },
+    "speed": {
+      "type": "number",
+      "minimum": 0
+    },
+    "hover_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "near": {
+      "type": "boolean"
+    },
+    "shake": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "speed",
+    "hover_ms",
+    "near",
+    "shake"
+  ],
+  "x-capability": "pointer",
+  "examples": [
+    {
+      "v": 1,
+      "type": "pointer",
+      "speed": 0,
+      "hover_ms": 0,
+      "near": true,
+      "shake": false
+    }
+  ]
+}

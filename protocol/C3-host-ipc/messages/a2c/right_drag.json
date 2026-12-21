@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "right_drag"
+    },
+    "phase": {
+      "enum": [
+        "down",
+        "move",
+        "up"
+      ]
+    },
+    "x": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "y": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "phase",
+    "x",
+    "y"
+  ],
+  "additionalProperties": false,
+  "x-capability": "right_drag",
+  "examples": [
+    {
+      "v": 1,
+      "type": "right_drag",
+      "phase": "down",
+      "x": 812.5,
+      "y": 410
+    }
+  ]
+}

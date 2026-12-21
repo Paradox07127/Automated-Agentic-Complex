@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "moving"
+    },
+    "moving": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "moving"
+  ],
+  "additionalProperties": false,
+  "x-capability": "moving",
+  "examples": [
+    {
+      "v": 1,
+      "type": "moving",
+      "moving": true
+    }
+  ]
+}

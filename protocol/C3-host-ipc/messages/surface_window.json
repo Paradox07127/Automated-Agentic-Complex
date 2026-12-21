@@ -1,0 +1,67 @@
+{
+  "type": "object",
+  "properties": {
+    "window_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "display_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "frame": {
+      "$ref": "rect.json"
+    },
+    "order": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "edges": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "properties": {
+          "side": {
+            "enum": [
+              "top",
+              "left",
+              "right"
+            ]
+          },
+          "segments": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -100000,
+                "maximum": 100000
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        },
+        "required": [
+          "side",
+          "segments"
+        ]
+      }
+    }
+  },
+  "required": [
+    "window_id",
+    "generation",
+    "display_id",
+    "frame",
+    "order",
+    "edges"
+  ]
+}

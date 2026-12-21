@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 TOOLS = Path(__file__).resolve().parent
-GENERATORS = ("gen_plugins.py", "gen_settings.py", "gen_routes.py", "gen_c12.py", "gen_event_pools.py", "gen_errors.py", "gen_voice_reasons.py", "gen_outfit_reasons.py")
+GENERATORS = ("gen_plugins.py", "gen_settings.py", "gen_routes.py", "gen_c12.py", "gen_event_pools.py", "gen_errors.py", "gen_voice_reasons.py", "gen_outfit_reasons.py", "gen_messages.py")
 
 
 def main(argv):

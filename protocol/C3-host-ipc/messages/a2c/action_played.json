@@ -1,0 +1,107 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "action_played"
+    },
+    "play_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "phase": {
+      "enum": [
+        "started",
+        "completed",
+        "interrupted",
+        "rejected"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxBytes": 256
+    },
+    "chain": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 128,
+      "x-capability": "play_chain"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "play_id",
+    "id",
+    "phase",
+    "reason"
+  ],
+  "anyOf": [
+    {
+      "properties": {
+        "phase": {
+          "enum": [
+            "started",
+            "completed"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "rejected"
+        },
+        "reason": {
+          "enum": [
+            "missing",
+            "unknown_action",
+            "not_playable",
+            "wrong_character",
+            "releasing",
+            "switching",
+            "busy"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "interrupted"
+        },
+        "reason": {
+          "enum": [
+            "character_switch",
+            "superseded",
+            "behavior",
+            "drag",
+            "connection_lost",
+            "stopped"
+          ]
+        }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "action_played",
+      "play_id": "e-4242-mmd-1",
+      "id": "mmd_dance",
+      "phase": "started",
+      "reason": null
+    }
+  ]
+}

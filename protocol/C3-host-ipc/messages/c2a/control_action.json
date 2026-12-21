@@ -1,0 +1,71 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "control_action"
+    },
+    "req": {
+      "$ref": "../req.json"
+    },
+    "play_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "op": {
+      "enum": [
+        "pause",
+        "resume",
+        "seek"
+      ]
+    },
+    "at_s": {
+      "type": "number",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "req",
+    "play_id",
+    "op"
+  ],
+  "additionalProperties": false,
+  "anyOf": [
+    {
+      "properties": {
+        "op": {
+          "const": "seek"
+        }
+      },
+      "required": [
+        "at_s"
+      ]
+    },
+    {
+      "properties": {
+        "op": {
+          "enum": [
+            "pause",
+            "resume"
+          ]
+        },
+        "at_s": false
+      }
+    }
+  ],
+  "x-capability": "action_transport",
+  "examples": [
+    {
+      "v": 1,
+      "type": "control_action",
+      "req": 3,
+      "play_id": "e-4242-mmd-1",
+      "op": "pause"
+    }
+  ]
+}

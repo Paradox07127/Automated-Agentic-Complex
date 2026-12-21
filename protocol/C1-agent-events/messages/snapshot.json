@@ -1,0 +1,151 @@
+{
+  "type": "object",
+  "properties": {
+    "seq": {
+      "type": "integer"
+    },
+    "turn_generation": {
+      "type": "integer"
+    },
+    "behaviors": {
+      "type": "array",
+      "items": {
+        "$ref": "behavior.json"
+      }
+    },
+    "behavior": false,
+    "reactions": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "click",
+          "pat",
+          "pinch",
+          "drag_lift",
+          "drop",
+          "attention_left",
+          "attention_right",
+          "point_at",
+          "present",
+          "hover",
+          "click_head",
+          "click_cheek",
+          "click_hand",
+          "click_repeat",
+          "pinch_annoyed"
+        ]
+      },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "clip": {
+              "type": "string",
+              "minLength": 1,
+              "maxBytes": 64
+            },
+            "weight": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "layer": {
+              "enum": [
+                "base",
+                "overlay"
+              ]
+            },
+            "chain": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxBytes": 64
+              }
+            },
+            "hold": {
+              "type": "string",
+              "minLength": 1,
+              "maxBytes": 64
+            },
+            "hold_s": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "minLength": 1,
+                "maxBytes": 64
+              },
+              "additionalProperties": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "stroke_s": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "minLength": 1,
+                "maxBytes": 64
+              },
+              "additionalProperties": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          },
+          "required": [
+            "clip",
+            "weight",
+            "layer"
+          ]
+        }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "enum": [
+            "offstage",
+            "quiet",
+            "normal",
+            "engaged"
+          ]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "level",
+        "revision"
+      ]
+    },
+    "consumed": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxBytes": 64
+      }
+    }
+  },
+  "required": [
+    "seq",
+    "turn_generation",
+    "behaviors"
+  ],
+  "examples": [
+    {
+      "epoch": 1,
+      "seq": 2,
+      "turn_generation": 3,
+      "behaviors": []
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "touch_settings"
+    },
+    "regions": {
+      "type": "boolean"
+    },
+    "pat": {
+      "type": "boolean"
+    },
+    "pinch": {
+      "type": "boolean"
+    },
+    "greet": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "regions",
+    "pat",
+    "pinch",
+    "greet"
+  ],
+  "x-capability": "touch",
+  "examples": [
+    {
+      "v": 1,
+      "type": "touch_settings",
+      "regions": true,
+      "pat": true,
+      "pinch": false,
+      "greet": true
+    }
+  ]
+}

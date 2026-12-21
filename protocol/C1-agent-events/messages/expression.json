@@ -1,0 +1,54 @@
+{
+  "type": "object",
+  "properties": {
+    "seq": {
+      "type": "integer"
+    },
+    "turn_generation": {
+      "type": "integer"
+    },
+    "tag": {
+      "enum": [
+        "happy",
+        "laugh",
+        "sad",
+        "surprised",
+        "think",
+        "puzzled",
+        "confident",
+        "smug",
+        "relaxed"
+      ]
+    },
+    "hold_s": {
+      "type": "number",
+      "minimum": 0.2,
+      "maximum": 10
+    },
+    "fade_s": {
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 2
+    },
+    "trace_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "seq",
+    "turn_generation",
+    "tag",
+    "hold_s",
+    "trace_id"
+  ],
+  "examples": [
+    {
+      "seq": 1,
+      "tag": "relaxed",
+      "hold_s": 2.0,
+      "fade_s": 0.2,
+      "turn_generation": 3,
+      "trace_id": "t-40"
+    }
+  ]
+}

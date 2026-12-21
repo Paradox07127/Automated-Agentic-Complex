@@ -8,8 +8,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "agent" / "agentd"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from route_registry import REGISTRY  # noqa: E402
+from ts_types import ts_str, ts_type  # noqa: E402
 
 ROUTES_JSON = ROOT / "protocol" / "ui-bridge" / "routes.json"
 TS_ROUTES = ROOT / "web" / "src" / "bridge" / "agentd-routes.generated.ts"
@@ -34,54 +36,6 @@ def render_routes_json():
     return "[\n" + ",\n".join(lines) + "\n]\n"
 
 
-def _ts_str(text):
-    return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
-
-
-def _ts_literal(value):
-    return _ts_str(value) if isinstance(value, str) else json.dumps(value)
-
-
-def _ts_type(schema, indent):
-    """The TS type of a schema in the subset protocol/C6-agentd-api/schemas/README.md lists."""
-    if "anyOf" in schema:
-        return " | ".join(dict.fromkeys(_ts_type(branch, indent) for branch in schema["anyOf"]))
-    if "const" in schema:
-        return _ts_literal(schema["const"])
-    if "enum" in schema:
-        return " | ".join(_ts_literal(value) for value in schema["enum"])
-    kinds = schema.get("type")
-    if kinds is None:
-        return "unknown"
-    kinds = [kinds] if isinstance(kinds, str) else kinds
-    text = " | ".join(_ts_kind(kind, schema, indent) for kind in kinds if kind != "null")
-    return (text + " | null" if text else "null") if "null" in kinds else text
-
-
-def _ts_kind(kind, schema, indent):
-    if kind == "array":
-        item = _ts_type(schema["items"], indent) if "items" in schema else "unknown"
-        return item + "[]" if re.fullmatch(r"\w+", item) else f"Array<{item}>"
-    if kind == "object":
-        if "properties" in schema:
-            return _ts_object(schema, indent)
-        extra = schema.get("additionalProperties")
-        return f"Record<string, {_ts_type(extra, indent) if isinstance(extra, dict) else 'unknown'}>"
-    return {"string": "string", "number": "number", "integer": "number", "boolean": "boolean"}[kind]
-
-
-def _ts_object(schema, indent):
-    fields = []
-    for key, item in schema["properties"].items():
-        name = key if re.fullmatch(r"[A-Za-z_$][\w$]*", key) else _ts_str(key)
-        optional = "" if key in schema.get("required", ()) else "?"
-        fields.append(f"{name}{optional}: {_ts_type(item, indent + '  ')}")
-    inline = "{ " + "; ".join(fields) + " }"
-    if len(indent) + len(inline) <= 110 and "\n" not in inline:
-        return inline
-    return "{\n" + "".join(f"{indent}  {f};\n" for f in fields) + indent + "}"
-
-
 def _schema(name):
     return json.loads((SCHEMAS / name).read_text(encoding="utf-8"))
 
@@ -100,12 +54,12 @@ def _ts_schemas(part, suffix, comment):
         if name not in names:
             names[name] = _type_name(name, suffix)
             schema = _schema(name)
-            body = _ts_type(schema, "")
+            body = ts_type(schema, "")
             out += ["", f"/** protocol/C6-agentd-api/schemas/{name} */",
                     f"export interface {names[name]} {body}" if body.startswith("{") and "anyOf" not in _schema(name) else
                     f"export type {names[name]} = {body};"]
         for t in r.templates or (r.path,):
-            entries.append(f"  {_ts_str(f'{r.method} {t}')}: {names[name]};")
+            entries.append(f"  {ts_str(f'{r.method} {t}')}: {names[name]};")
     return out + ["", comment, f"export interface Agentd{suffix}s {{"] + entries + ["}"]
 
 
@@ -118,10 +72,10 @@ def render_ts_routes():
         "import type { Surface } from './protocol';",
         "",
         "/** routes.json `class`. */",
-        "export type AgentdRouteClass = " + " | ".join(_ts_str(c) for c in classes) + ";",
+        "export type AgentdRouteClass = " + " | ".join(ts_str(c) for c in classes) + ";",
         "",
         "export interface AgentdRoute {",
-        "  readonly method: " + " | ".join(_ts_str(m) for m in methods) + ";",
+        "  readonly method: " + " | ".join(ts_str(m) for m in methods) + ";",
         "  /** A literal path, or a `^…$` pattern the whole path must match. */",
         "  readonly path: string;",
         "  /** The path with `:name` segments; one per alternation of a pattern. */",
@@ -143,13 +97,13 @@ def render_ts_routes():
     for r in REGISTRY:
         path = r.path if isinstance(r.path, str) else r.path.pattern
         templates = r.templates or (path,)
-        out.append(f"  {{ method: {_ts_str(r.method)}, path: {_ts_str(path)}, templates: [{', '.join(map(_ts_str, templates))}],"
-                   f" class: {_ts_str(r.ui_class)}, surfaces: [{', '.join(map(_ts_str, r.surfaces))}]"
-                   + (f", plugin: {_ts_str(r.plugin)}" if r.plugin
-                      else f", plugins: [{', '.join(map(_ts_str, r.shared_plugins))}]" if r.shared_plugins else "")
-                   + (f", request: {_ts_str(r.request)}" if r.request else "")
-                   + (f", response: {_ts_str(r.response)}" if r.response else "")
-                   + (f", noBody: [{', '.join(map(_ts_str, r.no_body))}]" if r.no_body else "") + " },")
+        out.append(f"  {{ method: {ts_str(r.method)}, path: {ts_str(path)}, templates: [{', '.join(map(ts_str, templates))}],"
+                   f" class: {ts_str(r.ui_class)}, surfaces: [{', '.join(map(ts_str, r.surfaces))}]"
+                   + (f", plugin: {ts_str(r.plugin)}" if r.plugin
+                      else f", plugins: [{', '.join(map(ts_str, r.shared_plugins))}]" if r.shared_plugins else "")
+                   + (f", request: {ts_str(r.request)}" if r.request else "")
+                   + (f", response: {ts_str(r.response)}" if r.response else "")
+                   + (f", noBody: [{', '.join(map(ts_str, r.no_body))}]" if r.no_body else "") + " },")
     out.append("];")
     return "\n".join(out + _ts_schemas("response", "Response", "/** The response type of each route with a response schema. */")
                      + _ts_schemas("request", "Request", "/** The body type of each route with a request schema. */") + [""])

@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "heartbeat"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "click_through": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "seq",
+    "click_through"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "heartbeat",
+      "seq": 0,
+      "click_through": true
+    }
+  ]
+}

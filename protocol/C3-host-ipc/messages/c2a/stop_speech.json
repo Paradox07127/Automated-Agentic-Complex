@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "stop_speech"
+    },
+    "reason": {
+      "const": "barge_in"
+    },
+    "turn_generation": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "reason"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "stop_speech",
+      "reason": "barge_in",
+      "turn_generation": 4
+    }
+  ]
+}

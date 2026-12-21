@@ -1,0 +1,78 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "mod_settings"
+    },
+    "req": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "character": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "appearance": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "values": {
+      "$ref": "../mod_values.json"
+    },
+    "adjusted": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "maxBytes": 32
+          },
+          "reason": {
+            "enum": [
+              "defaulted",
+              "unsupported"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "req",
+    "character",
+    "appearance",
+    "values"
+  ],
+  "x-capability": "mod_settings",
+  "examples": [
+    {
+      "v": 1,
+      "type": "mod_settings",
+      "req": null,
+      "character": "birch",
+      "appearance": "mod_1a2b3c4d",
+      "values": {
+        "coat": 0,
+        "color": 0
+      }
+    }
+  ]
+}

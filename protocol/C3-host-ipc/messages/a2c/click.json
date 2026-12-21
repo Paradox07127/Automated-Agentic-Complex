@@ -1,0 +1,84 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "click"
+    },
+    "button": {
+      "enum": [
+        "left",
+        "right"
+      ]
+    },
+    "count": {
+      "enum": [
+        1,
+        2
+      ]
+    },
+    "x": {
+      "type": "number"
+    },
+    "y": {
+      "type": "number"
+    },
+    "region": {
+      "enum": [
+        "head_top",
+        "head",
+        "face",
+        "cheek_l",
+        "cheek_r",
+        "hair",
+        "accessory",
+        "chest",
+        "waist",
+        "arm",
+        "hand_l",
+        "hand_r",
+        "leg",
+        "skirt",
+        "body"
+      ],
+      "x-capability": "touch"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "button",
+    "count",
+    "x",
+    "y"
+  ],
+  "anyOf": [
+    {
+      "properties": {
+        "button": {
+          "const": "left"
+        }
+      }
+    },
+    {
+      "properties": {
+        "count": {
+          "const": 1
+        }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "click",
+      "button": "left",
+      "count": 1,
+      "x": 212,
+      "y": 540,
+      "region": "cheek_l"
+    }
+  ]
+}

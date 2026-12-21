@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "appearance_changed"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "id"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "appearance_changed",
+      "id": "toppotential"
+    }
+  ]
+}

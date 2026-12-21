@@ -1,0 +1,85 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "ack"
+    },
+    "req": {
+      "$ref": "../req.json"
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "enum": [
+            "invalid",
+            "busy",
+            "unsupported",
+            "failed"
+          ]
+        },
+        {
+          "const": "unknown_station",
+          "x-capability": "room_switch"
+        }
+      ]
+    },
+    "head": {
+      "$ref": "../room_rect.json",
+      "x-capability": "room_switch"
+    },
+    "hand": {
+      "$ref": "../room_rect.json",
+      "x-capability": "room_switch"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "req",
+    "ok"
+  ],
+  "dependentRequired": {
+    "head": [
+      "hand"
+    ],
+    "hand": [
+      "head"
+    ]
+  },
+  "anyOf": [
+    {
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "error": false
+      }
+    },
+    {
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "head": false,
+        "hand": false
+      },
+      "required": [
+        "error"
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "ack",
+      "req": 3,
+      "ok": true
+    }
+  ]
+}

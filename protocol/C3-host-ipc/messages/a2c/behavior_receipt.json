@@ -1,0 +1,91 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "behavior_receipt"
+    },
+    "behavior_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "phase": {
+      "enum": [
+        "prepared",
+        "rejected",
+        "running",
+        "completed",
+        "blocked",
+        "cancelled",
+        "expired"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxBytes": 256
+    },
+    "at_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "turn_generation": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "detail": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "behavior_id",
+    "phase",
+    "reason",
+    "at_ms",
+    "turn_generation"
+  ],
+  "anyOf": [
+    {
+      "properties": {
+        "phase": {
+          "enum": [
+            "prepared",
+            "running",
+            "completed",
+            "cancelled",
+            "expired"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxBytes": 256
+        }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "behavior_receipt",
+      "behavior_id": "b-1763700000-4",
+      "phase": "running",
+      "reason": null,
+      "at_ms": 1763700001000,
+      "turn_generation": 5
+    }
+  ]
+}

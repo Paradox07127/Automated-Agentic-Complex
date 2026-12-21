@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "x": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "y": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "w": {
+      "type": "number",
+      "maximum": 100000,
+      "exclusiveMinimum": 0
+    },
+    "h": {
+      "type": "number",
+      "maximum": 100000,
+      "exclusiveMinimum": 0
+    }
+  },
+  "required": [
+    "x",
+    "y",
+    "w",
+    "h"
+  ]
+}

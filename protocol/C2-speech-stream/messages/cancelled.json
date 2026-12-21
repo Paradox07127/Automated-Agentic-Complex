@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "properties": {
+    "event": {
+      "const": "cancelled"
+    },
+    "session_epoch": {
+      "type": "string"
+    },
+    "turn_id": {
+      "type": "string"
+    },
+    "speech_id": {
+      "type": "string"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reason": {
+      "type": "string"
+    },
+    "last_sample_sent": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "event",
+    "session_epoch",
+    "turn_id",
+    "speech_id",
+    "seq",
+    "reason",
+    "last_sample_sent"
+  ],
+  "examples": [
+    {
+      "event": "cancelled",
+      "session_epoch": "E1",
+      "turn_id": "T1",
+      "speech_id": "S1",
+      "seq": 3,
+      "reason": "client_cancel",
+      "last_sample_sent": 20000
+    }
+  ]
+}

@@ -1,0 +1,227 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "body_state"
+    },
+    "rev": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "at_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "facing_yaw": {
+      "type": "number"
+    },
+    "holder": {
+      "enum": [
+        null,
+        "agent",
+        "local",
+        "user",
+        "drag",
+        "pose",
+        "give_way",
+        "seat",
+        "window_seat",
+        "edge",
+        "walk",
+        "turn"
+      ]
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "local_holds",
+          "body_locked:pose",
+          "body_locked:give_way",
+          "user_plays",
+          "framing_fixed",
+          "framing_locked",
+          "dragging"
+        ]
+      }
+    },
+    "places": {
+      "type": "object",
+      "properties": {
+        "floor_seat": {
+          "type": "boolean"
+        },
+        "window_tops": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "window_id": {
+                "type": "integer"
+              },
+              "generation": {
+                "type": "integer"
+              },
+              "why": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxBytes": 256
+              },
+              "sit": {
+                "type": "boolean"
+              },
+              "climb": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "window_id",
+              "generation",
+              "why",
+              "sit",
+              "climb"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "window_id": {
+                "type": "integer"
+              },
+              "generation": {
+                "type": "integer"
+              },
+              "why": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxBytes": 256
+              },
+              "reach": {
+                "type": "boolean"
+              },
+              "side": {
+                "enum": [
+                  "left",
+                  "right"
+                ]
+              }
+            },
+            "required": [
+              "window_id",
+              "generation",
+              "why",
+              "reach",
+              "side"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "walk": {
+          "type": "object",
+          "properties": {
+            "left_pt": {
+              "type": "number"
+            },
+            "right_pt": {
+              "type": "number"
+            },
+            "free_left": {
+              "type": "number"
+            },
+            "free_right": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "left_pt",
+            "right_pt",
+            "free_left",
+            "free_right"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "floor_seat",
+        "window_tops",
+        "edges",
+        "walk"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "rev",
+    "at_ms",
+    "holder",
+    "blocks",
+    "places"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "v": 1,
+      "type": "body_state",
+      "rev": 1,
+      "at_ms": 1763700000000,
+      "holder": null,
+      "blocks": [],
+      "places": {
+        "floor_seat": true,
+        "window_tops": [
+          {
+            "window_id": 7,
+            "generation": 2,
+            "sit": true,
+            "climb": true,
+            "why": null
+          },
+          {
+            "window_id": 9,
+            "generation": 1,
+            "sit": false,
+            "climb": false,
+            "why": "out_of_reach"
+          }
+        ],
+        "edges": [
+          {
+            "window_id": 7,
+            "generation": 2,
+            "side": "left",
+            "reach": true,
+            "why": null
+          },
+          {
+            "window_id": 7,
+            "generation": 2,
+            "side": "right",
+            "reach": false,
+            "why": "no_side_room"
+          }
+        ],
+        "walk": {
+          "left_pt": 40,
+          "right_pt": 1470.5,
+          "free_left": 312,
+          "free_right": 96.25
+        }
+      }
+    }
+  ]
+}

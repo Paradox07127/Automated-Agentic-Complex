@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "maxProperties": 192,
+  "propertyNames": {
+    "type": "string",
+    "minLength": 1,
+    "maxBytes": 64
+  },
+  "additionalProperties": {
+    "type": "boolean"
+  }
+}

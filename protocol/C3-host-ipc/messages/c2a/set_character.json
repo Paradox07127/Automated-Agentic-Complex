@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "set_character"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "appearance": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "hidden_layers": {
+      "$ref": "../hidden_layers.json"
+    },
+    "mod_settings": {
+      "$ref": "../mod_table.json",
+      "x-capability": "mod_settings"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "id"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "set_character",
+      "id": "birch",
+      "appearance": "default",
+      "hidden_layers": [
+        "coat"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,196 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "set_presentation"
+    },
+    "req": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "character": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "weather": {
+      "type": "object",
+      "properties": {
+        "condition": {
+          "enum": [
+            "clear",
+            "rain",
+            "snow"
+          ]
+        },
+        "intensity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "wetness": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "snow": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "condition",
+        "intensity"
+      ],
+      "anyOf": [
+        {
+          "properties": {
+            "condition": {
+              "enum": [
+                "rain",
+                "snow"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "intensity": {
+              "type": "number",
+              "maximum": 0
+            }
+          }
+        }
+      ]
+    },
+    "expression": {
+      "type": "object",
+      "properties": {
+        "pose": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxBytes": 256
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "pose"
+      ]
+    },
+    "face_effect": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "blend": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "index",
+        "blend"
+      ]
+    },
+    "facial_animation": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxBytes": 64
+        },
+        "rate": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "valid_for_seconds": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 3600
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "req",
+    "character"
+  ],
+  "anyOf": [
+    {
+      "required": [
+        "weather"
+      ]
+    },
+    {
+      "required": [
+        "expression"
+      ]
+    },
+    {
+      "required": [
+        "face_effect"
+      ]
+    },
+    {
+      "required": [
+        "facial_animation"
+      ]
+    }
+  ],
+  "x-capability": "presentation",
+  "examples": [
+    {
+      "v": 1,
+      "type": "set_presentation",
+      "req": 8,
+      "character": "aster",
+      "weather": {
+        "condition": "rain",
+        "intensity": 0.6,
+        "wetness": 0.4,
+        "snow": null
+      },
+      "expression": {
+        "pose": "smile",
+        "weight": 1
+      },
+      "valid_for_seconds": 600
+    }
+  ]
+}

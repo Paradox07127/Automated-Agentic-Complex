@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "appearance_change_failed"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "reason": {
+      "enum": [
+        "superseded",
+        "switching",
+        "unknown_appearance",
+        "load_failed"
+      ]
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "id",
+    "reason"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "appearance_change_failed",
+      "id": "toppotential",
+      "reason": "switching"
+    }
+  ]
+}

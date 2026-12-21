@@ -1,0 +1,65 @@
+{
+  "type": "object",
+  "properties": {
+    "seq": {
+      "type": "integer"
+    },
+    "turn_generation": {
+      "type": "integer"
+    },
+    "line_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "trace_id": {
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "started",
+        "ended"
+      ]
+    },
+    "hold_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3000
+    }
+  },
+  "required": [
+    "seq",
+    "turn_generation",
+    "line_id",
+    "trace_id",
+    "state"
+  ],
+  "anyOf": [
+    {
+      "properties": {
+        "state": {
+          "const": "started"
+        },
+        "hold_ms": false
+      }
+    },
+    {
+      "properties": {
+        "state": {
+          "const": "ended"
+        }
+      },
+      "required": [
+        "hold_ms"
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "seq": 1,
+      "line_id": "l-20",
+      "turn_generation": 5,
+      "trace_id": "t-20",
+      "state": "started"
+    }
+  ]
+}

@@ -1,0 +1,196 @@
+{
+  "type": "object",
+  "properties": {
+    "event": {
+      "const": "speech.begin"
+    },
+    "session_epoch": {
+      "type": "string"
+    },
+    "turn_id": {
+      "type": "string"
+    },
+    "speech_id": {
+      "type": "string"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "schema": {
+      "enum": [
+        "endfield-speech-timeline-v1",
+        "endfield-speech-timeline-v2"
+      ]
+    },
+    "clock": {
+      "type": "object",
+      "properties": {
+        "unit": {
+          "type": "string"
+        },
+        "sample_rate": {
+          "const": 48000
+        },
+        "origin": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "sample_rate"
+      ]
+    },
+    "format": {
+      "type": "string"
+    },
+    "channels": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "lang": {
+      "enum": [
+        "zh",
+        "ja",
+        "en"
+      ]
+    },
+    "engine": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider": {
+          "type": "string"
+        },
+        "voice_fingerprint": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "expires_at_ms": {
+      "type": "integer"
+    },
+    "gain": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "utterance_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "clause_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "clause_index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "spoken_text_revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "voice_profile_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "interrupt_policy": {
+      "enum": [
+        "immediate",
+        "clause_end"
+      ]
+    },
+    "turn_generation": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "trace_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    }
+  },
+  "required": [
+    "event",
+    "session_epoch",
+    "turn_id",
+    "speech_id",
+    "seq",
+    "schema",
+    "clock",
+    "format",
+    "channels",
+    "lang",
+    "engine",
+    "expires_at_ms"
+  ],
+  "anyOf": [
+    {
+      "properties": {
+        "schema": {
+          "const": "endfield-speech-timeline-v1"
+        }
+      }
+    },
+    {
+      "properties": {
+        "schema": {
+          "const": "endfield-speech-timeline-v2"
+        }
+      },
+      "required": [
+        "utterance_id",
+        "clause_id",
+        "clause_index",
+        "spoken_text_revision",
+        "voice_profile_id",
+        "interrupt_policy",
+        "turn_generation",
+        "trace_id"
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "event": "speech.begin",
+      "session_epoch": "E1",
+      "turn_id": "T1",
+      "speech_id": "S1",
+      "seq": 0,
+      "schema": "endfield-speech-timeline-v2",
+      "clock": {
+        "unit": "sample",
+        "sample_rate": 48000,
+        "origin": "first_pcm_sample"
+      },
+      "format": "pcm_s16le",
+      "channels": 1,
+      "lang": "zh",
+      "engine": {
+        "kind": "gsv",
+        "gpt_sovits_commit": "1b47ca07",
+        "variant": "v5dev",
+        "voice_fingerprint": "000000000000000000000000000000000000000000000000000000000000000a"
+      },
+      "expires_at_ms": 1792400000000,
+      "utterance_id": "U1",
+      "clause_id": "U1.c0",
+      "clause_index": 0,
+      "spoken_text_revision": 1,
+      "voice_profile_id": "voice_a.zh.default",
+      "interrupt_policy": "immediate",
+      "turn_generation": 3,
+      "trace_id": "7d0c2f1e-5a3b-4c6d-8e9f-0a1b2c3d4e5f"
+    }
+  ]
+}

@@ -1,0 +1,136 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "hello"
+    },
+    "pid": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "protocol": {
+      "const": 1
+    },
+    "build": {
+      "type": "object",
+      "properties": {
+        "git": {
+          "type": "string",
+          "minLength": 1,
+          "maxBytes": 256
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxBytes": 256
+        },
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "maxBytes": 256
+        }
+      },
+      "required": [
+        "git"
+      ]
+    },
+    "capabilities": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxBytes": 256
+      }
+    },
+    "role": {
+      "const": "avatar"
+    },
+    "character": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "appearance": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "appearances": {
+      "$ref": "../appearances.json"
+    },
+    "layers": {
+      "$ref": "../layers.json"
+    },
+    "hidden_layers": {
+      "$ref": "../hidden_layers.json"
+    },
+    "fallback": {
+      "type": "object",
+      "properties": {
+        "requested": {
+          "type": "string",
+          "minLength": 1,
+          "maxBytes": 64
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxBytes": 64
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "requested",
+        "code"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "role",
+    "pid",
+    "protocol",
+    "capabilities"
+  ],
+  "dependentRequired": {
+    "appearance": [
+      "appearances"
+    ],
+    "appearances": [
+      "appearance"
+    ],
+    "layers": [
+      "hidden_layers"
+    ],
+    "hidden_layers": [
+      "layers"
+    ]
+  },
+  "examples": [
+    {
+      "v": 1,
+      "type": "hello",
+      "role": "avatar",
+      "pid": 4711,
+      "protocol": 1,
+      "character": "aster",
+      "capabilities": [
+        "ack",
+        "actions",
+        "action_loop",
+        "action_transport"
+      ]
+    }
+  ]
+}

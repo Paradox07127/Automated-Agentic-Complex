@@ -4,12 +4,19 @@ import json
 
 import support  # noqa: F401  (puts agentd on sys.path)
 from c1 import (ENDED, EXIT_RECEIPTS, MOTION_STATE_KEYS, MOTION_STATE_PHASES, ORIGINS, PAYLOADS, REACTION_TRIGGERS,  # noqa: E402
-                USER_PHASES, _int, _str_or_none, check_message, contends)
+                USER_PHASES, check_message, contends)
 
 WITHIN = ("sit", "climb_window_top")  # behaviors a base clip perform may play within
 ENDED_TRIGGERS = ("pat", "present")  # triggers a player fixture's local step may end
 PLAYER_KEYS = {"name", "character", "steps", "expect"}  # and the optional poses
 
+
+def _int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _str_or_none(value):
+    return value is None or isinstance(value, str) and value != ""
 
 def _receipt_fits(receipt, behavior, renewal, last_phase):
     """Problems with a receipt against the behavior it answers."""

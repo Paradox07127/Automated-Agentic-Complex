@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "motion.stroke"
+    },
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "clip": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "token",
+    "clip"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "motion.stroke",
+      "token": "present-7f3a",
+      "clip": "A_clip_birch_customized_state_snap_start"
+    }
+  ]
+}

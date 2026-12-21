@@ -11,8 +11,8 @@ import { HostLink, LINK_LIMITS, type LinkOptions } from '../src/main/renderer/li
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
-const PENDING = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples/pending');
-const lines = (file: string) => readFileSync(join(PENDING, file), 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => decodeLine(l)!);
+const EXAMPLES = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples');
+const lines = (file: string) => readFileSync(join(EXAMPLES, file), 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => decodeLine(l)!);
 const strip = ({ v: _v, type: _type, ...body }: Record<string, unknown>) => body;
 
 /** A link forwarding to a fake agentd that records each POST; `capabilities` are her hello's. */
@@ -44,7 +44,7 @@ async function linked(capabilities: string[], run: (a: FakeAvatar, posted: [stri
 }
 
 test('body_state and body_action lines reach their routes unchanged and in order with receipts', async () => {
-  const sent = readFileSync(join(PENDING, '../avatar-to-companion-v29.ndjson'), 'utf8').split('\n').filter((l) => l.trim() !== '')
+  const sent = readFileSync(join(EXAMPLES, 'avatar-to-companion-v29.ndjson'), 'utf8').split('\n').filter((l) => l.trim() !== '')
     .map((l) => decodeLine(l)!).filter((m) => m.type !== 'hello');
   const route: Record<string, string> = { behavior_receipt: '/behavior/receipts', body_state: '/behavior/body_state', body_action: '/behavior/body_action' };
   assert.deepEqual(new Set(sent.map((m) => m.type)), new Set(Object.keys(route)));

@@ -1,0 +1,71 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "set_placement"
+    },
+    "x": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "y": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "scale": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 2
+    },
+    "ground": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "req": {
+      "$ref": "../req.json"
+    }
+  },
+  "required": [
+    "v",
+    "type"
+  ],
+  "dependentRequired": {
+    "x": [
+      "y"
+    ],
+    "y": [
+      "x"
+    ]
+  },
+  "anyOf": [
+    {
+      "required": [
+        "x"
+      ]
+    },
+    {
+      "required": [
+        "scale"
+      ]
+    },
+    {
+      "required": [
+        "ground"
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "set_placement",
+      "scale": 1.25,
+      "req": 6
+    }
+  ]
+}

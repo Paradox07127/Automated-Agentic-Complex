@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "reaction"
+    },
+    "trigger": {
+      "enum": [
+        "pat",
+        "pinch",
+        "greet"
+      ]
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "trigger"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "v": 1,
+      "type": "reaction",
+      "trigger": "pat"
+    }
+  ]
+}

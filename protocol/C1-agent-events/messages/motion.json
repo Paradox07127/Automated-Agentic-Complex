@@ -1,0 +1,96 @@
+{
+  "type": "object",
+  "properties": {
+    "seq": {
+      "type": "integer"
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^mr-[0-9a-f]{16}$"
+    },
+    "behavior_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "motion": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^gm-[0-9a-f]{16}$"
+        },
+        "package": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$",
+          "maxBytes": 64
+        },
+        "length_s": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 10
+        }
+      },
+      "required": [
+        "id",
+        "package",
+        "length_s"
+      ]
+    },
+    "reason": {
+      "enum": [
+        "timeout",
+        "no_service",
+        "busy",
+        "failed",
+        "game_backend"
+      ]
+    }
+  },
+  "required": [
+    "seq",
+    "request_id",
+    "behavior_id",
+    "ok"
+  ],
+  "anyOf": [
+    {
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "reason": false
+      },
+      "required": [
+        "motion"
+      ]
+    },
+    {
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "motion": false
+      },
+      "required": [
+        "reason"
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "seq": 1,
+      "request_id": "mr-0123456789abcdef",
+      "behavior_id": "b-1762250000-7",
+      "ok": true,
+      "motion": {
+        "id": "gm-3f9a0c41d27e65b8",
+        "package": "birch@1.0.0",
+        "length_s": 3.0
+      }
+    }
+  ]
+}

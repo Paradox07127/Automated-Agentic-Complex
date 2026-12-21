@@ -1,0 +1,61 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "captured_looks"
+    },
+    "req": {
+      "$ref": "../req.json"
+    },
+    "character": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "written": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxBytes": 256
+      }
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "req",
+    "character",
+    "width",
+    "height",
+    "written"
+  ],
+  "x-capability": "capture_looks",
+  "examples": [
+    {
+      "v": 1,
+      "type": "captured_looks",
+      "req": 3,
+      "character": "birch",
+      "width": 276,
+      "height": 256,
+      "written": [
+        "default",
+        "summer"
+      ]
+    }
+  ]
+}

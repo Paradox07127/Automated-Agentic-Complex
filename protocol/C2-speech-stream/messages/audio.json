@@ -1,0 +1,60 @@
+{
+  "type": "object",
+  "properties": {
+    "event": {
+      "const": "audio"
+    },
+    "session_epoch": {
+      "type": "string"
+    },
+    "turn_id": {
+      "type": "string"
+    },
+    "speech_id": {
+      "type": "string"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "segment_index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "start_sample": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "samples": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "pcm_base64": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "event",
+    "session_epoch",
+    "turn_id",
+    "speech_id",
+    "seq",
+    "segment_index",
+    "start_sample",
+    "samples",
+    "pcm_base64"
+  ],
+  "examples": [
+    {
+      "event": "audio",
+      "session_epoch": "E1",
+      "turn_id": "T1",
+      "speech_id": "S1",
+      "seq": 2,
+      "segment_index": 0,
+      "start_sample": 0,
+      "samples": 44800,
+      "pcm_base64": "AAAA"
+    }
+  ]
+}

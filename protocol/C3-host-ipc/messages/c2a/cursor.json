@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "cursor"
+    },
+    "x": {
+      "type": "number"
+    },
+    "y": {
+      "type": "number"
+    },
+    "inside": {
+      "type": "boolean"
+    },
+    "hit": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "x",
+    "y",
+    "inside",
+    "hit"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "cursor",
+      "x": 1185.0,
+      "y": 200.0,
+      "inside": true,
+      "hit": true
+    }
+  ]
+}

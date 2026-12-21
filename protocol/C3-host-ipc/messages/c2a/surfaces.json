@@ -1,0 +1,101 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "surfaces"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "windows": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "../surface_window.json"
+      }
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "seq",
+    "windows"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "surfaces",
+      "seq": 0,
+      "windows": [
+        {
+          "window_id": 4021,
+          "generation": 1,
+          "display_id": 1,
+          "frame": {
+            "x": 100,
+            "y": 400,
+            "w": 400,
+            "h": 500
+          },
+          "order": 0,
+          "edges": [
+            {
+              "side": "top",
+              "segments": [
+                [
+                  100,
+                  500
+                ]
+              ]
+            },
+            {
+              "side": "left",
+              "segments": [
+                [
+                  400,
+                  875
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "window_id": 3990,
+          "generation": 2,
+          "display_id": 1,
+          "frame": {
+            "x": 300,
+            "y": 200,
+            "w": 800,
+            "h": 600
+          },
+          "order": 1,
+          "edges": [
+            {
+              "side": "top",
+              "segments": [
+                [
+                  500,
+                  1100
+                ]
+              ]
+            },
+            {
+              "side": "right",
+              "segments": [
+                [
+                  200,
+                  800
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

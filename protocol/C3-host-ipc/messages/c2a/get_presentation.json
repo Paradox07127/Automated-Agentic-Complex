@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "get_presentation"
+    },
+    "req": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "character": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "req",
+    "character"
+  ],
+  "x-capability": "presentation",
+  "examples": [
+    {
+      "v": 1,
+      "type": "get_presentation",
+      "req": 7,
+      "character": "aster"
+    }
+  ]
+}

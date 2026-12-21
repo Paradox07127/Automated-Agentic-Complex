@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "speech_cancelled"
+    },
+    "speech_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "reason": {
+      "enum": [
+        "client_cancel",
+        "playback_failed"
+      ]
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "speech_id",
+    "reason"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "speech_cancelled",
+      "speech_id": "s1",
+      "reason": "client_cancel"
+    }
+  ]
+}

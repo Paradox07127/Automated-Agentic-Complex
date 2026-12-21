@@ -1,0 +1,259 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "set_render"
+    },
+    "req": {
+      "$ref": "../req.json"
+    },
+    "camera": {
+      "type": "object",
+      "properties": {
+        "yaw": {
+          "type": "number",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            },
+            {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180,
+              "x-capability": "camera_free"
+            }
+          ]
+        },
+        "pitch": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 30
+        },
+        "zoom": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 4,
+          "x-capability": "camera_free"
+        },
+        "sway": {
+          "type": "boolean",
+          "x-capability": "camera_free"
+        },
+        "closeup": {
+          "type": "boolean",
+          "x-capability": "camera_free"
+        },
+        "live": {
+          "type": "boolean",
+          "x-capability": "camera_free"
+        },
+        "track": {
+          "enum": [
+            "off",
+            "stage"
+          ],
+          "x-capability": "camera_track"
+        },
+        "framing": {
+          "enum": [
+            "full",
+            "bust"
+          ],
+          "x-capability": "camera_bust"
+        },
+        "distance": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 3,
+          "x-capability": "camera_lens"
+        },
+        "fov": {
+          "type": "number",
+          "minimum": 20,
+          "maximum": 60,
+          "x-capability": "camera_lens"
+        },
+        "head": {
+          "type": "number",
+          "minimum": 0.4,
+          "maximum": 0.75,
+          "x-capability": "camera_lens"
+        },
+        "size": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2,
+          "x-capability": "camera_lens"
+        },
+        "rise": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.7,
+          "x-capability": "camera_lens"
+        },
+        "edge": {
+          "enum": [
+            "auto",
+            "fade",
+            "cut"
+          ],
+          "x-capability": "camera_lens"
+        },
+        "cover": {
+          "type": "boolean",
+          "x-capability": "camera_lens"
+        }
+      },
+      "additionalProperties": false
+    },
+    "light": {
+      "type": "object",
+      "properties": {
+        "yaw": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "pitch": {
+          "type": "number",
+          "minimum": -60,
+          "maximum": 60
+        },
+        "strength": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 2
+        }
+      },
+      "additionalProperties": false
+    },
+    "outline": {
+      "enum": [
+        "original",
+        "subtle",
+        "contrast"
+      ]
+    },
+    "facing": {
+      "enum": [
+        "auto",
+        "front",
+        "side",
+        "back"
+      ]
+    },
+    "grounding": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "off",
+            "contact",
+            "cast"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "dof": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "off",
+            "closeup"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "x-capability": "photo"
+    },
+    "photo": {
+      "type": "object",
+      "properties": {
+        "active": {
+          "type": "boolean"
+        },
+        "aperture": {
+          "type": "number",
+          "minimum": 1.4,
+          "maximum": 32
+        },
+        "focus": {
+          "anyOf": [
+            {
+              "const": "auto"
+            },
+            {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 10
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "x-capability": "photo"
+    }
+  },
+  "required": [
+    "v",
+    "type"
+  ],
+  "additionalProperties": false,
+  "anyOf": [
+    {
+      "required": [
+        "camera"
+      ]
+    },
+    {
+      "required": [
+        "light"
+      ]
+    },
+    {
+      "required": [
+        "outline"
+      ]
+    },
+    {
+      "required": [
+        "facing"
+      ]
+    },
+    {
+      "required": [
+        "grounding"
+      ]
+    },
+    {
+      "required": [
+        "dof"
+      ]
+    },
+    {
+      "required": [
+        "photo"
+      ]
+    }
+  ],
+  "x-capability": "render_live",
+  "examples": [
+    {
+      "v": 1,
+      "type": "set_render",
+      "req": 5,
+      "camera": {
+        "framing": "bust",
+        "distance": 1,
+        "fov": 35
+      }
+    }
+  ]
+}

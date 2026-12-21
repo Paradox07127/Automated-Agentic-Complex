@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "stop_action"
+    },
+    "play_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "play_id"
+  ],
+  "additionalProperties": false,
+  "x-capability": "action_loop",
+  "examples": [
+    {
+      "v": 1,
+      "type": "stop_action",
+      "play_id": "p-1"
+    }
+  ]
+}

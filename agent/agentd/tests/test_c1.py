@@ -26,6 +26,15 @@ class FixtureTest(unittest.TestCase):
             with self.subTest(path.name):
                 self.assertEqual(c1_files.check_file(json.loads(path.read_text(encoding="utf-8"))), [])
 
+    def test_every_definition_has_examples_that_fit_it(self):
+        self.assertTrue(c1.C1_MESSAGES)
+        for path in sorted((FIXTURES.parent / "messages").glob("*.json")):
+            examples = json.loads(path.read_text(encoding="utf-8")).get("examples")
+            with self.subTest(path.name):
+                self.assertTrue(examples)
+                for example in examples:
+                    self.assertEqual(c1.check_message({**example, "event": path.stem}), [])
+
 
 class MessageTest(unittest.TestCase):
     def test_a_snapshot_never_resumes_an_ended_behavior(self):

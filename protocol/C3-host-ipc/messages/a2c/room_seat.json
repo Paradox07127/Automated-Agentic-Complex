@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "room_seat"
+    },
+    "head": {
+      "$ref": "../room_rect.json"
+    },
+    "hand": {
+      "$ref": "../room_rect.json"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "head",
+    "hand"
+  ],
+  "x-capability": "room_switch",
+  "examples": [
+    {
+      "v": 1,
+      "type": "room_seat",
+      "head": {
+        "x": 770.5,
+        "y": 451.0,
+        "width": 61.5,
+        "height": 66.0
+      },
+      "hand": {
+        "x": 703.5,
+        "y": 609.0,
+        "width": 214.5,
+        "height": 58.0
+      }
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "keep_clear"
+    },
+    "id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "kind": {
+      "enum": [
+        "text_input",
+        "caret",
+        "control",
+        "dialog",
+        "banner",
+        "ime",
+        "near_clicks",
+        "video",
+        "game"
+      ]
+    },
+    "rects": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "../rect.json"
+      }
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "id"
+  ],
+  "anyOf": [
+    {
+      "properties": {
+        "id": {
+          "type": "null"
+        },
+        "kind": false,
+        "rects": false
+      }
+    },
+    {
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "rects"
+      ]
+    }
+  ],
+  "x-capability": "keep_clear",
+  "examples": [
+    {
+      "v": 1,
+      "type": "keep_clear",
+      "id": "kc-7f3a01",
+      "kind": "text_input",
+      "rects": [
+        {
+          "x": 1060,
+          "y": 180,
+          "w": 240,
+          "h": 40
+        },
+        {
+          "x": 1182,
+          "y": 186,
+          "w": 2,
+          "h": 28
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "type": "object",
+  "properties": {
+    "seq": {
+      "type": "integer"
+    },
+    "turn_generation": {
+      "type": "integer"
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "user",
+            "own_hand",
+            "room_point"
+          ]
+        },
+        "point": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -10,
+            "maximum": 10
+          }
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "anyOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "room_point"
+            }
+          },
+          "required": [
+            "point"
+          ]
+        },
+        {
+          "properties": {
+            "point": false
+          }
+        }
+      ]
+    },
+    "duration_s": {
+      "type": "number",
+      "minimum": 0.2,
+      "maximum": 30
+    },
+    "trace_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "seq",
+    "turn_generation",
+    "target",
+    "duration_s",
+    "trace_id"
+  ],
+  "examples": [
+    {
+      "seq": 2,
+      "target": {
+        "kind": "user"
+      },
+      "duration_s": 2.0,
+      "turn_generation": 3,
+      "trace_id": "t-40"
+    }
+  ]
+}

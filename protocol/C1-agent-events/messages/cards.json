@@ -1,0 +1,245 @@
+{
+  "type": "object",
+  "properties": {
+    "seq": {
+      "type": "integer"
+    },
+    "turn_generation": {
+      "type": "integer"
+    },
+    "cards": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(?:[shdc](?:[1-9]|1[0-3])|u(?:[0-9]|[1-5][0-9]|6[0-3]))$",
+            "maxBytes": 3
+          },
+          "face": {
+            "enum": [
+              "up",
+              "down"
+            ]
+          },
+          "place": {
+            "enum": [
+              "deck_her",
+              "deck_user",
+              "hand_her",
+              "hand_user",
+              "gone"
+            ]
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 63
+          },
+          "enh": {
+            "enum": [
+              null,
+              "colorful",
+              "gold",
+              "rewind",
+              "kingdom"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "face",
+          "place",
+          "order"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "deal": {
+      "type": "null"
+    },
+    "busted": {
+      "type": "object",
+      "properties": {
+        "her": {
+          "type": "boolean"
+        },
+        "user": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "her",
+        "user"
+      ],
+      "additionalProperties": false
+    },
+    "trace_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "seq",
+    "turn_generation",
+    "cards",
+    "deal",
+    "busted",
+    "trace_id"
+  ],
+  "examples": [
+    {
+      "seq": 1,
+      "cards": [
+        {
+          "id": "u0",
+          "face": "down",
+          "place": "deck_her",
+          "order": 0,
+          "enh": null
+        },
+        {
+          "id": "u1",
+          "face": "down",
+          "place": "deck_her",
+          "order": 1,
+          "enh": null
+        },
+        {
+          "id": "u2",
+          "face": "down",
+          "place": "deck_her",
+          "order": 2,
+          "enh": null
+        },
+        {
+          "id": "u3",
+          "face": "down",
+          "place": "deck_her",
+          "order": 3,
+          "enh": null
+        },
+        {
+          "id": "u4",
+          "face": "down",
+          "place": "deck_her",
+          "order": 4,
+          "enh": null
+        },
+        {
+          "id": "u5",
+          "face": "down",
+          "place": "deck_her",
+          "order": 5,
+          "enh": null
+        },
+        {
+          "id": "u6",
+          "face": "down",
+          "place": "deck_her",
+          "order": 6,
+          "enh": null
+        },
+        {
+          "id": "u7",
+          "face": "down",
+          "place": "deck_her",
+          "order": 7,
+          "enh": null
+        },
+        {
+          "id": "u8",
+          "face": "down",
+          "place": "deck_her",
+          "order": 8,
+          "enh": null
+        },
+        {
+          "id": "u9",
+          "face": "down",
+          "place": "deck_her",
+          "order": 9,
+          "enh": null
+        },
+        {
+          "id": "u10",
+          "face": "down",
+          "place": "deck_user",
+          "order": 0,
+          "enh": null
+        },
+        {
+          "id": "u11",
+          "face": "down",
+          "place": "deck_user",
+          "order": 1,
+          "enh": null
+        },
+        {
+          "id": "u12",
+          "face": "down",
+          "place": "deck_user",
+          "order": 2,
+          "enh": "gold"
+        },
+        {
+          "id": "u13",
+          "face": "down",
+          "place": "deck_user",
+          "order": 3,
+          "enh": null
+        },
+        {
+          "id": "u14",
+          "face": "down",
+          "place": "deck_user",
+          "order": 4,
+          "enh": null
+        },
+        {
+          "id": "u15",
+          "face": "down",
+          "place": "deck_user",
+          "order": 5,
+          "enh": null
+        },
+        {
+          "id": "u16",
+          "face": "down",
+          "place": "deck_user",
+          "order": 6,
+          "enh": null
+        },
+        {
+          "id": "u17",
+          "face": "down",
+          "place": "deck_user",
+          "order": 7,
+          "enh": null
+        },
+        {
+          "id": "u18",
+          "face": "down",
+          "place": "deck_user",
+          "order": 8,
+          "enh": null
+        },
+        {
+          "id": "u19",
+          "face": "down",
+          "place": "deck_user",
+          "order": 9,
+          "enh": null
+        }
+      ],
+      "deal": null,
+      "busted": {
+        "her": false,
+        "user": false
+      },
+      "turn_generation": 3,
+      "trace_id": "t-50"
+    }
+  ]
+}

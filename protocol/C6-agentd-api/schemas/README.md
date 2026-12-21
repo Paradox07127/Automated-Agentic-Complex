@@ -17,6 +17,18 @@ A schema uses only this subset of JSON Schema (`agent/agentd/infra/schema.py` re
 | `const` | the value is exactly this |
 | `anyOf` | the value fits at least one of these schemas (unions) |
 | `examples` | at least one real value, at the top level; tests check that each fits |
+| `minimum` `maximum` `exclusiveMinimum` | a number's bounds |
+| `minLength` `maxLength` | a string's length in characters |
+| `maxBytes` | (this project's) a string's length in UTF-8 bytes, without a NUL: the renderer keeps it as a C string of that size |
+| `pattern` | a regular expression the string matches somewhere (anchor it with `^…$`); write only what Python's `re` and ECMAScript read alike |
+| `minItems` `maxItems` `uniqueItems` | an array's length, and that no two items are equal |
+| `prefixItems` | the schemas of an array's first items in order (a tuple), `items` the rest |
+| `maxProperties` `propertyNames` | a map's size, and the schema every key fits |
+| `dependentRequired` | `{"a": ["b"]}`: an object with `a` has `b` too |
+| `x-capability` | (this project's) a capability the sender's hello must list when its message holds this place |
+| `$ref` | a JSON file relative to the one naming it, read by `schema.load` in its place; keywords beside it replace its own, but `properties` and `required` join it |
 
-A schema with none of these keywords (`{}`) accepts any value.
+A schema with none of these keywords (`{}`) accepts any value; the schema `false` accepts none, which as a property's schema
+says the key is absent.
+The message definitions of C3, C1 and C2 (`protocol/<contract>/messages/`) use the same subset.
 Routes that have no schema yet are listed in `../undeclared.json`; a new route needs its schemas instead of a line there.

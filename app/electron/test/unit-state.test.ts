@@ -11,7 +11,7 @@ import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { until } from './wait.ts';
 
-const EXAMPLE = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples/pending/avatar-to-companion-unit-state.ndjson');
+const EXAMPLE = resolve(import.meta.dirname, '../../../protocol/C3-host-ipc/examples/avatar-to-companion-unit-state.ndjson');
 const lines = readFileSync(EXAMPLE, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => decodeLine(l)!);
 const strip = ({ v: _v, type: _type, ...body }: Record<string, unknown>) => body;
 

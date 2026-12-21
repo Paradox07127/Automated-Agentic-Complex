@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "propertyNames": {
+    "type": "string",
+    "minLength": 1,
+    "maxBytes": 64
+  },
+  "additionalProperties": {
+    "$ref": "mod_values.json"
+  }
+}

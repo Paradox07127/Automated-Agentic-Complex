@@ -1,0 +1,126 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "drag"
+    },
+    "phase": {
+      "enum": [
+        "begin",
+        "move",
+        "end"
+      ]
+    },
+    "x": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "y": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "grab": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ]
+    },
+    "vx": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "vy": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "phase"
+  ],
+  "dependentRequired": {
+    "x": [
+      "y",
+      "grab",
+      "vx",
+      "vy"
+    ],
+    "y": [
+      "x",
+      "grab",
+      "vx",
+      "vy"
+    ],
+    "grab": [
+      "x",
+      "y",
+      "vx",
+      "vy"
+    ],
+    "vx": [
+      "x",
+      "y",
+      "grab",
+      "vy"
+    ],
+    "vy": [
+      "x",
+      "y",
+      "grab",
+      "vx"
+    ]
+  },
+  "anyOf": [
+    {
+      "properties": {
+        "phase": {
+          "enum": [
+            "begin",
+            "end"
+          ]
+        }
+      }
+    },
+    {
+      "required": [
+        "x"
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "drag",
+      "phase": "begin",
+      "x": 1185.0,
+      "y": 200.0,
+      "grab": {
+        "x": 5.0,
+        "y": 200.0
+      },
+      "vx": 0.0,
+      "vy": 0.0
+    }
+  ]
+}

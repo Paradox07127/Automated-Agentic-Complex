@@ -1,0 +1,67 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "covered"
+    },
+    "window_id": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "frame": {
+      "$ref": "../rect.json"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "window_id"
+  ],
+  "anyOf": [
+    {
+      "properties": {
+        "window_id": {
+          "type": "null"
+        },
+        "generation": false,
+        "frame": false
+      }
+    },
+    {
+      "properties": {
+        "window_id": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "generation",
+        "frame"
+      ]
+    }
+  ],
+  "x-capability": "opacity",
+  "examples": [
+    {
+      "v": 1,
+      "type": "covered",
+      "window_id": 4021,
+      "generation": 1,
+      "frame": {
+        "x": 100,
+        "y": 400,
+        "w": 400,
+        "h": 500
+      }
+    }
+  ]
+}

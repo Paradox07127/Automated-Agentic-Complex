@@ -1,0 +1,49 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "set_mod_settings"
+    },
+    "req": {
+      "$ref": "../req.json"
+    },
+    "character": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "appearance": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "values": {
+      "$ref": "../mod_values.json"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "req",
+    "character",
+    "appearance",
+    "values"
+  ],
+  "x-capability": "mod_settings",
+  "examples": [
+    {
+      "v": 1,
+      "type": "set_mod_settings",
+      "req": 1,
+      "character": "birch",
+      "appearance": "mod_1a2b3c4d",
+      "values": {
+        "coat": 1,
+        "color": 2
+      }
+    }
+  ]
+}

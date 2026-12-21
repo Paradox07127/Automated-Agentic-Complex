@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "properties": {
+    "seq": {
+      "type": "integer"
+    },
+    "turn_generation": {
+      "type": "integer"
+    },
+    "display_session": {
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "done",
+        "error"
+      ]
+    },
+    "occurrence_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    }
+  },
+  "required": [
+    "seq",
+    "turn_generation",
+    "display_session",
+    "state"
+  ],
+  "examples": [
+    {
+      "seq": 41,
+      "display_session": "codex:7f3a",
+      "state": "done",
+      "turn_generation": 3,
+      "occurrence_id": "focus-codex:7f3a-done-2"
+    }
+  ]
+}

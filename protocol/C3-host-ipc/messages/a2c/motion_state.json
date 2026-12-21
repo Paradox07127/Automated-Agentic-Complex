@@ -1,0 +1,105 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "motion_state"
+    },
+    "origin": {
+      "enum": [
+        "agent",
+        "local",
+        "user"
+      ]
+    },
+    "behavior_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "phase": {
+      "enum": [
+        "started",
+        "cycle_end",
+        "ended",
+        "expired",
+        "rejected"
+      ]
+    },
+    "resting": {
+      "type": "boolean"
+    },
+    "busy": {
+      "type": "boolean"
+    },
+    "clip": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "origin",
+    "behavior_id",
+    "phase",
+    "resting",
+    "busy",
+    "clip"
+  ],
+  "anyOf": [
+    {
+      "properties": {
+        "origin": {
+          "const": "agent"
+        },
+        "behavior_id": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "properties": {
+        "origin": {
+          "const": "local"
+        }
+      }
+    },
+    {
+      "properties": {
+        "origin": {
+          "const": "user"
+        },
+        "behavior_id": {
+          "type": "null"
+        },
+        "phase": {
+          "enum": [
+            "started",
+            "ended",
+            "expired",
+            "rejected"
+          ]
+        }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "motion_state",
+      "behavior_id": "b-1763700000-1",
+      "origin": "agent",
+      "phase": "started",
+      "resting": true,
+      "busy": false,
+      "clip": "idle_stand_a"
+    }
+  ]
+}

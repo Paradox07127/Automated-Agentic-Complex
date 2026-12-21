@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "pose_state"
+    },
+    "character": {
+      "type": "string",
+      "maxBytes": 256
+    },
+    "id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxBytes": 64
+    },
+    "locked": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "character",
+    "id",
+    "locked"
+  ],
+  "x-capability": "poses",
+  "examples": [
+    {
+      "v": 1,
+      "type": "pose_state",
+      "character": "aster",
+      "id": "pose_sit_chair",
+      "locked": true
+    }
+  ]
+}

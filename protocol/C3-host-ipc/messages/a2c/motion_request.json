@@ -1,0 +1,309 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "motion_request"
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^mr-[0-9a-f]{16}$"
+    },
+    "behavior_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "seconds": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "kind": {
+      "enum": [
+        "turn",
+        "walk",
+        "window_loop",
+        "sit_enter",
+        "sit_loop",
+        "sit_exit",
+        "lean"
+      ]
+    },
+    "geometry": {
+      "type": "object",
+      "properties": {
+        "yaw": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "to": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -100000,
+            "maximum": 100000
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "end_yaw": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "hips": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -100000,
+            "maximum": 100000
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "seat": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -100000,
+            "maximum": 100000
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "hand": {
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "grip": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -100000,
+            "maximum": 100000
+          },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      }
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "request_id",
+    "behavior_id",
+    "seconds",
+    "kind",
+    "geometry"
+  ],
+  "anyOf": [
+    {
+      "properties": {
+        "kind": {
+          "const": "turn"
+        },
+        "geometry": {
+          "properties": {
+            "yaw": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            }
+          },
+          "required": [
+            "yaw"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "walk"
+        },
+        "geometry": {
+          "properties": {
+            "to": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -100000,
+                "maximum": 100000
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "end_yaw": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            }
+          },
+          "required": [
+            "to",
+            "end_yaw"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "window_loop"
+        },
+        "geometry": {
+          "properties": {
+            "hips": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -100000,
+                "maximum": 100000
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "hips"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "sit_enter"
+        },
+        "geometry": {
+          "properties": {
+            "seat": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -100000,
+                "maximum": 100000
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "seat"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "sit_loop"
+        },
+        "geometry": {
+          "properties": {
+            "seat": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -100000,
+                "maximum": 100000
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "seat"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "sit_exit"
+        },
+        "geometry": {
+          "properties": {
+            "seat": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -100000,
+                "maximum": 100000
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "seat"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "lean"
+        },
+        "geometry": {
+          "properties": {
+            "hand": {
+              "enum": [
+                "left",
+                "right"
+              ]
+            },
+            "grip": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -100000,
+                "maximum": 100000
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "hand",
+            "grip"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  ],
+  "x-capability": "motion_requests",
+  "examples": [
+    {
+      "v": 1,
+      "type": "motion_request",
+      "request_id": "mr-0123456789abcdef",
+      "behavior_id": "b-1762250000-7",
+      "kind": "walk",
+      "seconds": 3.0,
+      "geometry": {
+        "to": [
+          -1.2,
+          0.0
+        ],
+        "end_yaw": 0
+      }
+    }
+  ]
+}

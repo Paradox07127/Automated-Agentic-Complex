@@ -1,0 +1,83 @@
+{
+  "type": "object",
+  "properties": {
+    "seq": {
+      "type": "integer"
+    },
+    "turn_generation": {
+      "type": "integer"
+    },
+    "behavior_id": {
+      "type": "string"
+    },
+    "reason": {
+      "enum": [
+        "replaced",
+        "switch_off",
+        "fullscreen",
+        "covered",
+        "turn_cancelled",
+        "expired",
+        "exit",
+        "character_switch"
+      ]
+    },
+    "condition": {
+      "enum": [
+        "speech_start",
+        "speech_end",
+        "session_state",
+        "focus_change",
+        "user_typing",
+        "request_end"
+      ]
+    },
+    "mode": {
+      "enum": [
+        "abort",
+        "fade_out"
+      ]
+    },
+    "fade_s": {
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 2
+    }
+  },
+  "required": [
+    "seq",
+    "turn_generation",
+    "behavior_id",
+    "reason"
+  ],
+  "anyOf": [
+    {
+      "properties": {
+        "reason": {
+          "const": "exit"
+        }
+      },
+      "required": [
+        "condition"
+      ]
+    },
+    {
+      "properties": {
+        "condition": false
+      }
+    }
+  ],
+  "dependentRequired": {
+    "fade_s": [
+      "mode"
+    ]
+  },
+  "examples": [
+    {
+      "seq": 2,
+      "behavior_id": "b-e1-1",
+      "reason": "switch_off",
+      "turn_generation": 3
+    }
+  ]
+}

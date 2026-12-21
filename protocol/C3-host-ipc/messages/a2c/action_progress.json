@@ -1,0 +1,47 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "action_progress"
+    },
+    "play_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "t_s": {
+      "type": "number",
+      "minimum": 0
+    },
+    "duration_s": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "paused": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "play_id",
+    "t_s",
+    "duration_s",
+    "paused"
+  ],
+  "additionalProperties": false,
+  "x-capability": "action_transport",
+  "examples": [
+    {
+      "v": 1,
+      "type": "action_progress",
+      "play_id": "e-4242-mmd-1",
+      "t_s": 0,
+      "duration_s": 184.2,
+      "paused": false
+    }
+  ]
+}

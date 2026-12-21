@@ -1,0 +1,55 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "play_chain"
+    },
+    "req": {
+      "$ref": "../req.json"
+    },
+    "play_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "character": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "start": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 128
+    },
+    "speed": {
+      "enum": [
+        0.5,
+        1,
+        2
+      ]
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "req",
+    "play_id",
+    "character",
+    "start"
+  ],
+  "x-capability": "play_chain",
+  "examples": [
+    {
+      "v": 1,
+      "type": "play_chain",
+      "req": 6,
+      "play_id": "pc-1",
+      "character": "birch",
+      "start": "A_clip_birch_customized_state_think_start"
+    }
+  ]
+}

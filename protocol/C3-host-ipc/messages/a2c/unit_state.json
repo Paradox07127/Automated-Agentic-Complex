@@ -1,0 +1,59 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "unit_state"
+    },
+    "behavior_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "phase": {
+      "enum": [
+        "arrived",
+        "acted"
+      ]
+    },
+    "at_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "point": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": -100000,
+        "maximum": 100000
+      },
+      "minItems": 2,
+      "maxItems": 2
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "behavior_id",
+    "phase",
+    "at_ms",
+    "point"
+  ],
+  "additionalProperties": false,
+  "x-capability": "dispatch_unit",
+  "examples": [
+    {
+      "v": 1,
+      "type": "unit_state",
+      "behavior_id": "b-u1-1",
+      "phase": "arrived",
+      "at_ms": 1763700000900,
+      "point": [
+        812.5,
+        344
+      ]
+    }
+  ]
+}

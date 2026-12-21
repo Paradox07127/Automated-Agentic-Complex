@@ -1,0 +1,58 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "placement"
+    },
+    "x": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "y": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "scale": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 2
+    },
+    "display_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "reason": {
+      "enum": [
+        "start",
+        "drag",
+        "behavior",
+        "set_placement"
+      ]
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "x",
+    "y",
+    "scale",
+    "display_id",
+    "reason"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "placement",
+      "x": 1200.0,
+      "y": 40.0,
+      "scale": 1.0,
+      "display_id": 1,
+      "reason": "start"
+    }
+  ]
+}

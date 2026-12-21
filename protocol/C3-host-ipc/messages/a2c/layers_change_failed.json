@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "layers_change_failed"
+    },
+    "hidden": {
+      "$ref": "../hidden_layers.json"
+    },
+    "reason": {
+      "enum": [
+        "superseded",
+        "switching",
+        "unknown_layer",
+        "load_failed"
+      ]
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "hidden",
+    "reason"
+  ],
+  "x-capability": "layers",
+  "examples": [
+    {
+      "v": 1,
+      "type": "layers_change_failed",
+      "hidden": [
+        "cape"
+      ],
+      "reason": "superseded"
+    }
+  ]
+}

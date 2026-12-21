@@ -1,0 +1,51 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "camera_gesture"
+    },
+    "phase": {
+      "enum": [
+        "began",
+        "changed",
+        "ended"
+      ]
+    },
+    "dx": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "dy": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "zoom": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "phase",
+    "dx",
+    "dy",
+    "zoom"
+  ],
+  "x-capability": "camera_gesture",
+  "examples": [
+    {
+      "v": 1,
+      "type": "camera_gesture",
+      "phase": "began",
+      "dx": 0,
+      "dy": 0,
+      "zoom": 1
+    }
+  ]
+}

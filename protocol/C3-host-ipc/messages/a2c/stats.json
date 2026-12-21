@@ -1,0 +1,74 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "stats"
+    },
+    "fps": {
+      "type": "number",
+      "minimum": 0
+    },
+    "frame_ms_p95": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "exclusiveMinimum": 0
+    },
+    "gpu_ms": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "exclusiveMinimum": 0
+    },
+    "gpu_load": {
+      "enum": [
+        null,
+        "background",
+        "settings"
+      ]
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "fps",
+    "frame_ms_p95",
+    "gpu_ms",
+    "gpu_load"
+  ],
+  "anyOf": [
+    {
+      "properties": {
+        "fps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    {
+      "properties": {
+        "frame_ms_p95": {
+          "type": "null"
+        },
+        "gpu_load": {
+          "type": "null"
+        }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "stats",
+      "fps": 59.0,
+      "frame_ms_p95": 17.6,
+      "gpu_ms": 2.4,
+      "gpu_load": null
+    }
+  ]
+}

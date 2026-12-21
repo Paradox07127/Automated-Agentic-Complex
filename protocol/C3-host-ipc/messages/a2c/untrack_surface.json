@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "untrack_surface"
+    },
+    "track_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "track_id"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "untrack_surface",
+      "track_id": "s-1"
+    }
+  ]
+}

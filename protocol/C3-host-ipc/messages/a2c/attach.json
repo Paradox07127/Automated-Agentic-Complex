@@ -1,0 +1,32 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "attach"
+    },
+    "track_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxBytes": 64
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "track_id"
+  ],
+  "x-capability": "layering",
+  "examples": [
+    {
+      "v": 1,
+      "type": "attach",
+      "track_id": "s-1"
+    }
+  ]
+}

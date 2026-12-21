@@ -1,0 +1,564 @@
+{
+  "type": "object",
+  "properties": {
+    "seq": {
+      "type": "integer"
+    },
+    "behavior_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "enum": [
+        "idle",
+        "observe",
+        "short_walk",
+        "sit",
+        "hold_window_edge",
+        "climb_window_top",
+        "attend_session",
+        "accompany",
+        "listen",
+        "think",
+        "face",
+        "perform",
+        "dispatch_unit"
+      ]
+    },
+    "target": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "window",
+            "session",
+            "point",
+            "rect",
+            "object",
+            "edge",
+            "step",
+            "user"
+          ]
+        },
+        "window_id": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "side": {
+          "enum": [
+            "left",
+            "right",
+            "nearest",
+            null
+          ]
+        },
+        "display_session": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "h": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "display_id": {
+          "type": "integer"
+        },
+        "object_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "strides": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "returns": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "window"
+            },
+            "window_id": {
+              "type": "integer"
+            },
+            "side": {
+              "enum": [
+                "left",
+                "right",
+                null
+              ]
+            }
+          },
+          "required": [
+            "window_id"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "session"
+            },
+            "display_session": {
+              "type": "string"
+            },
+            "window_id": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "display_session",
+            "window_id"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "point"
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "display_id": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "display_id"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "rect"
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "w": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "h": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "display_id": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "w",
+            "h",
+            "display_id"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "object"
+            },
+            "object_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1
+            }
+          },
+          "required": [
+            "object_id"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "edge"
+            },
+            "side": {
+              "enum": [
+                "nearest",
+                "left",
+                "right"
+              ]
+            }
+          },
+          "required": [
+            "side"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "step"
+            },
+            "side": {
+              "enum": [
+                "left",
+                "right"
+              ]
+            },
+            "strides": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "returns": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "side",
+            "strides",
+            "returns"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "user"
+            }
+          },
+          "required": []
+        }
+      ]
+    },
+    "variant": {
+      "enum": [
+        "still",
+        "read",
+        "tea",
+        "ground",
+        "rest",
+        null
+      ]
+    },
+    "trigger": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "enum": [
+            "tick",
+            "session",
+            "user",
+            "speech",
+            "receipt",
+            "agent",
+            "decision"
+          ]
+        },
+        "event": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        }
+      },
+      "required": [
+        "source"
+      ]
+    },
+    "display_session": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "turn_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "turn_generation": {
+      "type": "integer"
+    },
+    "priority": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3
+    },
+    "expires_at_ms": {
+      "type": "integer"
+    },
+    "intensity": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "channels": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "voice",
+          "mouth",
+          "eyes",
+          "head",
+          "left_hand",
+          "right_hand",
+          "full_body",
+          "contact",
+          "companion"
+        ]
+      }
+    },
+    "exit": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "focus_change",
+          "session_state",
+          "speech_start",
+          "speech_end",
+          "user_typing",
+          "target_gone",
+          "user_drag",
+          "request_end"
+        ]
+      }
+    },
+    "replaces": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "trace_id": {
+      "type": "string"
+    },
+    "facing_yaw": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": -180,
+      "maximum": 180
+    },
+    "motion": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^gm-[0-9a-f]{16}$"
+        },
+        "package": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$",
+          "maxBytes": 64
+        },
+        "length_s": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 10
+        }
+      },
+      "required": [
+        "id",
+        "package",
+        "length_s"
+      ]
+    },
+    "action": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxBytes": 64
+        },
+        "length_s": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 10
+        }
+      },
+      "required": [
+        "id",
+        "length_s"
+      ]
+    },
+    "clip": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxBytes": 64
+        },
+        "chain": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxBytes": 64
+          }
+        },
+        "hold": {
+          "type": "string",
+          "minLength": 1,
+          "maxBytes": 64
+        },
+        "hold_s": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxBytes": 64
+          },
+          "additionalProperties": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "release": {
+          "enum": [
+            "cycle_end",
+            "now"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "dependentRequired": {
+        "hold": [
+          "chain"
+        ],
+        "hold_s": [
+          "chain"
+        ],
+        "release": [
+          "chain"
+        ]
+      }
+    },
+    "layer": {
+      "enum": [
+        "base",
+        "overlay"
+      ]
+    },
+    "start": {
+      "enum": [
+        "now",
+        "sync",
+        "cycle_end",
+        "after_exit"
+      ]
+    },
+    "blend_s": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2
+    },
+    "loop": {
+      "type": "boolean"
+    },
+    "ttl_s": {
+      "type": "number"
+    },
+    "within": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "act": {
+      "enum": [
+        "point",
+        "press",
+        "hover"
+      ]
+    },
+    "hold_s": {
+      "type": "number"
+    },
+    "returns": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "seq",
+    "behavior_id",
+    "type",
+    "target",
+    "trigger",
+    "turn_generation",
+    "priority",
+    "expires_at_ms",
+    "intensity",
+    "channels",
+    "exit",
+    "trace_id"
+  ],
+  "examples": [
+    {
+      "seq": 1,
+      "behavior_id": "b-e1-1",
+      "type": "idle",
+      "target": null,
+      "trigger": {
+        "source": "tick",
+        "event": null
+      },
+      "display_session": null,
+      "turn_id": null,
+      "turn_generation": 3,
+      "priority": 0,
+      "expires_at_ms": 1760900061000,
+      "intensity": 0.6,
+      "channels": [
+        "full_body"
+      ],
+      "exit": [
+        "speech_start"
+      ],
+      "replaces": null,
+      "trace_id": "t-1"
+    }
+  ]
+}

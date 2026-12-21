@@ -1,0 +1,87 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "hello"
+    },
+    "pid": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "protocol": {
+      "const": 1
+    },
+    "build": {
+      "type": "object",
+      "properties": {
+        "git": {
+          "type": "string",
+          "minLength": 1,
+          "maxBytes": 256
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxBytes": 256
+        },
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "maxBytes": 256
+        }
+      },
+      "required": [
+        "git"
+      ]
+    },
+    "capabilities": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxBytes": 256
+      }
+    },
+    "role": {
+      "const": "companion"
+    },
+    "trace_epoch": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "role",
+    "pid",
+    "protocol",
+    "capabilities"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "hello",
+      "role": "companion",
+      "pid": 4242,
+      "protocol": 1,
+      "capabilities": [
+        "capsules_global",
+        "watchdog",
+        "actions",
+        "keep_clear",
+        "action_loop",
+        "layers",
+        "mod_settings",
+        "motion_overrides",
+        "play_chain",
+        "action_transport"
+      ]
+    }
+  ]
+}

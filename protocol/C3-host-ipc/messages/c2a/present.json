@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "present"
+    },
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "side": {
+      "enum": [
+        "left",
+        "right"
+      ]
+    },
+    "phase": {
+      "enum": [
+        "open",
+        "close"
+      ]
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "token",
+    "side",
+    "phase"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "present",
+      "token": "present-7f3a",
+      "side": "right",
+      "phase": "open"
+    }
+  ]
+}

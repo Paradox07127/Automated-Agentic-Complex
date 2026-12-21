@@ -1,0 +1,103 @@
+{
+  "type": "object",
+  "properties": {
+    "seq": {
+      "type": "integer"
+    },
+    "turn_generation": {
+      "type": "integer"
+    },
+    "intent": {
+      "type": "string"
+    },
+    "emotion": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "line_id": {
+      "type": "string"
+    },
+    "trace_id": {
+      "type": "string"
+    },
+    "utterance_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "clause_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "spoken_text_revision": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    }
+  },
+  "required": [
+    "seq",
+    "turn_generation",
+    "intent",
+    "emotion",
+    "line_id",
+    "trace_id",
+    "spoken_text_revision"
+  ],
+  "anyOf": [
+    {
+      "properties": {
+        "utterance_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "clause_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "spoken_text_revision": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "utterance_id",
+        "clause_id"
+      ]
+    },
+    {
+      "properties": {
+        "utterance_id": {
+          "type": "null"
+        },
+        "clause_id": {
+          "type": "null"
+        },
+        "spoken_text_revision": {
+          "type": "null"
+        }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "seq": 1,
+      "line_id": "l-12",
+      "utterance_id": "u-4",
+      "clause_id": "c-4-1",
+      "spoken_text_revision": 1,
+      "intent": "greet",
+      "emotion": "happy",
+      "turn_generation": 3,
+      "trace_id": "t-12"
+    }
+  ]
+}

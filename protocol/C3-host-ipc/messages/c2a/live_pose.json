@@ -1,0 +1,126 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "live_pose"
+    },
+    "active": {
+      "type": "boolean"
+    },
+    "req": false,
+    "hips_node": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "hips_pos": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": -20,
+        "maximum": 20
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "bones": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "integer",
+            "minimum": 0
+          },
+          {
+            "type": "number",
+            "minimum": -1.05,
+            "maximum": 1.05
+          },
+          {
+            "type": "number",
+            "minimum": -1.05,
+            "maximum": 1.05
+          },
+          {
+            "type": "number",
+            "minimum": -1.05,
+            "maximum": 1.05
+          },
+          {
+            "type": "number",
+            "minimum": -1.05,
+            "maximum": 1.05
+          }
+        ],
+        "minItems": 5,
+        "maxItems": 5
+      }
+    },
+    "face": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxBytes": 256
+          },
+          {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2
+      }
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "active"
+  ],
+  "x-capability": "live_pose",
+  "examples": [
+    {
+      "v": 1,
+      "type": "live_pose",
+      "active": true,
+      "hips_node": 2,
+      "hips_pos": [
+        0,
+        0.92,
+        0.01
+      ],
+      "bones": [
+        [
+          3,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          5,
+          0.1,
+          0,
+          0,
+          0.995
+        ]
+      ],
+      "face": [
+        [
+          "mouth_open",
+          0.4
+        ]
+      ]
+    }
+  ]
+}

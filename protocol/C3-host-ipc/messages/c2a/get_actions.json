@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "get_actions"
+    }
+  },
+  "required": [
+    "v",
+    "type"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "get_actions"
+    }
+  ]
+}

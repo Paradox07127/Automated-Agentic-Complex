@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "set_action_switches"
+    },
+    "character": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "switches": {
+      "$ref": "../switches.json"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "character",
+    "switches"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "set_action_switches",
+      "character": "aster",
+      "switches": {
+        "talk_nod": false,
+        "idle_breathe": false,
+        "react_wave": true,
+        "move_sit": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "set_pose"
+    },
+    "req": {
+      "$ref": "../req.json"
+    },
+    "character": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "lock": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "req",
+    "character",
+    "id",
+    "lock"
+  ],
+  "x-capability": "poses",
+  "examples": [
+    {
+      "v": 1,
+      "type": "set_pose",
+      "req": 21,
+      "character": "aster",
+      "id": "pose_sit_chair",
+      "lock": true
+    }
+  ]
+}

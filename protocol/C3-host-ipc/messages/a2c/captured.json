@@ -1,0 +1,47 @@
+{
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "captured"
+    },
+    "req": {
+      "$ref": "../req.json"
+    },
+    "file": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256,
+      "pattern": "^[^/]*$"
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "req",
+    "file",
+    "width",
+    "height"
+  ],
+  "x-capability": "capture",
+  "examples": [
+    {
+      "v": 1,
+      "type": "captured",
+      "req": 12,
+      "file": "Agentic Complex-birch-20261116-143005.png",
+      "width": 1080,
+      "height": 1920
+    }
+  ]
+}
