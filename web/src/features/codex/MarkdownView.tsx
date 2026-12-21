@@ -4,9 +4,10 @@ import type { NavTarget } from '../../shell/nav';
 import { appTarget, webUrlOf } from './links';
 import styles from './MarkdownView.module.css';
 
-const INLINE = /(`[^`\n]+`)|\*\*([^*\n]+?)\*\*|\[([^\]\n]+)\]\(([^)\s]+)\)|\{key:([\w.]+)\}/g;
-const BULLET = /^[-*]\s+/;
-const NUMBERED = /^\d+\.\s+/;
+const INLINE = /(`[^`\n]+`)|\*\*([^*\n]+?)\*\*|\[([^\]\n]+)\]\(([^)\s]+)\)|\{key:([\w.]+)\}|~~([^~\n]+)~~|\*(?=\S)([^*\n]+?)(?<=\S)\*|<br ?\/?>/g;
+/** A list entry: its indent, its number when it has one, its text. */
+const ENTRY = /^(\s*)(?:[-*]|(\d+)\.)\s+(.*)$/;
+const RULE = /^(?:-{3,}|\*{3,})$/;
 const HEADING = /^(#{1,4})\s+(.*)$/;
 const FENCE = /^```([a-zA-Z0-9_-]*)\s*$/;
 const QUOTE = /^>\s?(.*)$/;
@@ -59,7 +60,7 @@ function inline(text: string, place: MarkdownPlace): ReactNode[] {
   const out: ReactNode[] = [];
   let at = 0;
   for (const m of text.matchAll(INLINE)) {
-    const [whole, code, bold, label, href, key] = m;
+    const [whole, code, bold, label, href, key, struck, soft] = m;
     if (m.index > at) out.push(text.slice(at, m.index));
     at = m.index + whole.length;
     out.push(
@@ -70,8 +71,14 @@ function inline(text: string, place: MarkdownPlace): ReactNode[] {
           <strong>{inline(bold, place)}</strong>
         ) : key != null ? (
           <kbd className={styles.key}>{place.keyLabel(key)}</kbd>
+        ) : struck != null ? (
+          <del>{inline(struck, place)}</del>
+        ) : soft != null ? (
+          <em>{inline(soft, place)}</em>
+        ) : label != null ? (
+          link(label, href!, place)
         ) : (
-          link(label!, href!, place)
+          <br />
         )}
       </Fragment>,
     );
@@ -105,12 +112,14 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
 }
 
 type Block =
-  | { kind: 'h'; text: string }
+  /** `level` counts from the text's `##`: 0, 1, 2. */
+  | { kind: 'h'; level: 0 | 1 | 2; text: string }
+  | { kind: 'rule' }
   | { kind: 'p'; text: string }
   | { kind: 'callout'; tone: 'note' | 'tip' | 'warn'; lines: string[] }
-  | { kind: 'ul' | 'ol'; items: string[] }
+  | { kind: 'ul' | 'ol'; start: number; items: Block[][] }
   | { kind: 'code'; lang: string; code: string }
-  | { kind: 'table'; head: string[]; rows: string[][] };
+  | { kind: 'table'; align: Array<'center' | 'right' | undefined>; head: string[]; rows: string[][] };
 
 function parseCells(line: string): string[] {
   return line
@@ -122,7 +131,37 @@ function parseCells(line: string): string[] {
 
 function isSepRow(line: string): boolean {
   const cells = parseCells(line);
-  return cells.length >= 2 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+  return cells.length >= 2 && cells.every((c) => /^:?-+:?$/.test(c));
+}
+
+const indentOf = (line: string) => line.length - line.trimStart().length;
+
+/** The list that starts at `lines[from]`, and the line after it. What stands deeper than an entry's mark belongs to the entry. */
+function parseList(lines: readonly string[], from: number): { list: Block; next: number } {
+  const [, lead, number] = ENTRY.exec(lines[from]!)!;
+  const depth = lead!.length;
+  const items: string[][] = [];
+  let i = from;
+  for (; i < lines.length; i += 1) {
+    const line = lines[i]!;
+    if (!line) {
+      // A blank line ends the list unless an entry or an entry's own text follows.
+      const after = lines.slice(i).find(Boolean);
+      const mark = after && ENTRY.exec(after);
+      if (!after || (indentOf(after) <= depth && !(mark && mark[1]!.length === depth && !mark[2] === !number))) break;
+      items.at(-1)!.push('');
+      continue;
+    }
+    const mark = ENTRY.exec(line);
+    if (indentOf(line) > depth) items.at(-1)!.push(line);
+    else if (mark && indentOf(line) === depth && !mark[2] === !number) items.push([mark[3]!]);
+    else break;
+  }
+  const blocks = items.map(([first, ...rest]) => {
+    const own = Math.min(...rest.filter(Boolean).map(indentOf));
+    return parseBlocks([first, ...rest.map((l) => l.slice(own))].join('\n'));
+  });
+  return { list: { kind: number ? 'ol' : 'ul', start: Number(number ?? 1), items: blocks }, next: i };
 }
 
 function parseBlocks(src: string): Block[] {
@@ -150,7 +189,12 @@ function parseBlocks(src: string): Block[] {
     }
     const heading = HEADING.exec(line);
     if (heading) {
-      out.push({ kind: 'h', text: heading[2]! });
+      out.push({ kind: 'h', level: Math.max(0, heading[1]!.length - 2) as 0 | 1 | 2, text: heading[2]! });
+      i += 1;
+      continue;
+    }
+    if (RULE.test(line)) {
+      out.push({ kind: 'rule' });
       i += 1;
       continue;
     }
@@ -166,16 +210,15 @@ function parseBlocks(src: string): Block[] {
       continue;
     }
     if (line.includes('|') && i + 1 < lines.length && isSepRow(lines[i + 1]!)) {
+      const align = parseCells(lines[i + 1]!).map((c) => (c.endsWith(':') ? (c.startsWith(':') ? 'center' : 'right') : undefined));
       i += 2;
-      out.push({ kind: 'table', head: parseCells(line), rows: run(/\|/).map(parseCells) });
+      out.push({ kind: 'table', align, head: parseCells(line), rows: run(/\|/).map(parseCells) });
       continue;
     }
-    if (BULLET.test(line)) {
-      out.push({ kind: 'ul', items: run(BULLET).map((l) => l.replace(BULLET, '')) });
-      continue;
-    }
-    if (NUMBERED.test(line)) {
-      out.push({ kind: 'ol', items: run(NUMBERED).map((l) => l.replace(NUMBERED, '')) });
+    if (ENTRY.test(line)) {
+      const { list, next } = parseList(lines, i);
+      out.push(list);
+      i = next;
       continue;
     }
     i += 1;
@@ -184,42 +227,66 @@ function parseBlocks(src: string): Block[] {
   return out;
 }
 
-/** A docs text: headings, paragraphs, lists, tables, code, callouts, bold, `code`, `{key:…}` and links. */
+const HEADINGS = ['h3', 'h4', 'h5'] as const;
+
+function BlockView({ block: b, place }: { block: Block; place: MarkdownPlace }) {
+  switch (b.kind) {
+    case 'h': {
+      const Heading = HEADINGS[b.level];
+      return <Heading>{inline(b.text, place)}</Heading>;
+    }
+    case 'p':
+      return <p>{inline(b.text, place)}</p>;
+    case 'rule':
+      return <hr />;
+    case 'code':
+      return <CodeBlock lang={b.lang} code={b.code} />;
+    case 'callout':
+      return (
+        <aside className={styles.callout} data-tone={b.tone}>
+          {b.lines.map((line, j) => (
+            <p key={j}>{inline(line, place)}</p>
+          ))}
+        </aside>
+      );
+    case 'table':
+      return (
+        <div className={styles.table}>
+          <table>
+            <thead>
+              <tr>{b.head.map((cell, j) => <th key={j} style={{ textAlign: b.align[j] }}>{inline(cell, place)}</th>)}</tr>
+            </thead>
+            <tbody>
+              {b.rows.map((row, r) => (
+                <tr key={r}>{row.map((cell, j) => <td key={j} style={{ textAlign: b.align[j] }}>{inline(cell, place)}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    default: {
+      const List = b.kind;
+      return (
+        <List {...(b.start > 1 ? { start: b.start } : {})}>
+          {b.items.map((blocks, j) => (
+            <li key={j}>
+              {blocks.map((x, k) => (k === 0 && x.kind === 'p' ? <Fragment key={k}>{inline(x.text, place)}</Fragment> : <BlockView key={k} block={x} place={place} />))}
+            </li>
+          ))}
+        </List>
+      );
+    }
+  }
+}
+
+/** A docs text: three sizes of heading, paragraphs, nested lists, tables, code, callouts, dividers, bold, italic, struck, `code`,
+ *  `{key:…}`, `<br>` and links. */
 export function MarkdownView({ text, place }: { text: string; place: MarkdownPlace }) {
   return (
     <div className={styles.body} data-selectable="">
-      {parseBlocks(text).map((b, i) => {
-        if (b.kind === 'h') return <h3 key={i}>{inline(b.text, place)}</h3>;
-        if (b.kind === 'p') return <p key={i}>{inline(b.text, place)}</p>;
-        if (b.kind === 'code') return <CodeBlock key={i} lang={b.lang} code={b.code} />;
-        if (b.kind === 'callout') {
-          return (
-            <aside key={i} className={styles.callout} data-tone={b.tone}>
-              {b.lines.map((line, j) => (
-                <p key={j}>{inline(line, place)}</p>
-              ))}
-            </aside>
-          );
-        }
-        if (b.kind === 'table') {
-          return (
-            <div key={i} className={styles.table}>
-              <table>
-                <thead>
-                  <tr>{b.head.map((cell, j) => <th key={j}>{inline(cell, place)}</th>)}</tr>
-                </thead>
-                <tbody>
-                  {b.rows.map((row, r) => (
-                    <tr key={r}>{row.map((cell, j) => <td key={j}>{inline(cell, place)}</td>)}</tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          );
-        }
-        const List = b.kind;
-        return <List key={i}>{b.items.map((item, j) => <li key={j}>{inline(item, place)}</li>)}</List>;
-      })}
+      {parseBlocks(text).map((b, i) => (
+        <BlockView key={i} block={b} place={place} />
+      ))}
     </div>
   );
 }

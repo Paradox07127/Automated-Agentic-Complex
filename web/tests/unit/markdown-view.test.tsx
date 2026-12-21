@@ -1,0 +1,38 @@
+import { cleanup, render } from '@testing-library/react';
+import { afterEach, expect, it } from 'vitest';
+import { MarkdownView } from '../../src/features/codex/MarkdownView';
+
+afterEach(cleanup);
+
+const place = { isEntry: () => false, onEntry: () => {}, onApp: () => {}, onWeb: () => {}, keyLabel: (id: string) => id };
+const show = (text: string) => render(<MarkdownView text={text} place={place} />).container.firstElementChild!;
+
+it('a heading keeps its level', () => {
+  expect([...show('## A\n\n### B\n\n#### C').children].map((e) => e.tagName)).toEqual(['H3', 'H4', 'H5']);
+});
+
+it('a list holds sub-lists, further paragraphs and code; blank lines between entries do not split it', () => {
+  const root = show('1. one\n   - in *one*\n   - more\n\n   second paragraph\n\n2. two\n\n   ```bash\n   run\n   ```\n\nafter');
+  expect([...root.children].map((e) => e.tagName)).toEqual(['OL', 'P']);
+  const [one, two] = root.querySelectorAll('ol > li');
+  expect([...one!.querySelectorAll(':scope > ul > li')].map((e) => e.textContent)).toEqual(['in one', 'more']);
+  expect(one!.querySelector(':scope > p')?.textContent).toBe('second paragraph');
+  expect(two!.querySelector('pre')?.textContent).toBe('run');
+});
+
+it('a numbered list starts at its first number', () => {
+  expect(show('3. three\n4. four').querySelector('ol')?.start).toBe(3);
+});
+
+it('italic, struck and broken text, and no italic from a lone or spaced star', () => {
+  const root = show('*soft* ~~gone~~ a<br>b, 2 * 3 * 4, **bold**');
+  expect([root.querySelector('em')?.textContent, root.querySelector('del')?.textContent, root.querySelectorAll('br').length]).toEqual(['soft', 'gone', 1]);
+  expect(root.querySelectorAll('em')).toHaveLength(1);
+  expect(root.textContent).toContain('2 * 3 * 4');
+});
+
+it('a table column keeps its alignment, and a line of dashes divides', () => {
+  const root = show('| a | b | c |\n|---|:-:|--:|\n| 1 | 2 | 3 |\n\n---\n\nend');
+  expect([...root.querySelectorAll('td')].map((e) => e.style.textAlign)).toEqual(['', 'center', 'right']);
+  expect(root.querySelector('hr')).not.toBeNull();
+});

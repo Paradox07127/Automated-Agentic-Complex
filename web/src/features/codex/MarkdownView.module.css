@@ -7,8 +7,7 @@
 
 .body p,
 .body ul,
-.body ol,
-.body h3 {
+.body ol {
   margin: 0 0 11px;
 }
 
@@ -21,10 +20,41 @@
   margin: 0 0 5px;
 }
 
-.body h3 {
-  margin: 6px 0;
-  font-size: var(--ef-fs-16);
+.body li > ul,
+.body li > ol,
+.body li > p {
+  margin: 5px 0;
+}
+
+.body h3,
+.body h4,
+.body h5 {
+  margin: 14px 0 6px;
   font-weight: var(--ef-fw-semibold);
+  line-height: 1.4;
+}
+
+.body h3 {
+  font-size: 19px;
+}
+
+.body h4 {
+  font-size: 17px;
+}
+
+.body h5 {
+  font-size: inherit;
+}
+
+.body > :first-child {
+  margin-top: 0;
+}
+
+.body hr {
+  height: 1px;
+  margin: 16px 0;
+  border: 0;
+  background: color-mix(in srgb, currentColor 22%, transparent);
 }
 
 .body strong {
