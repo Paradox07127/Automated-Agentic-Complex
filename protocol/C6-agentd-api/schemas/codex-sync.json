@@ -58,126 +58,6 @@
         "builtin",
         "cache"
       ]
-    },
-    "bundle": {
-      "anyOf": [
-        {
-          "type": "null"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "version": {
-              "type": "string"
-            },
-            "updated_at": {
-              "type": "string"
-            },
-            "notices": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "title": {
-                    "type": "string"
-                  },
-                  "body": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "title",
-                  "body"
-                ]
-              }
-            },
-            "entries": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "title": {
-                    "type": "string"
-                  },
-                  "category": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "title",
-                  "category"
-                ]
-              }
-            },
-            "guides": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "title": {
-                    "type": "string"
-                  },
-                  "category": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "title",
-                  "category"
-                ]
-              }
-            }
-          },
-          "required": [
-            "version",
-            "updated_at",
-            "notices",
-            "entries",
-            "guides"
-          ],
-          "additionalProperties": false
-        }
-      ]
-    },
-    "bundle_meta": {
-      "type": "object",
-      "properties": {
-        "version": {
-          "type": "string"
-        },
-        "updated_at": {
-          "type": "string"
-        },
-        "notices_count": {
-          "type": "number"
-        },
-        "entries_count": {
-          "type": "number"
-        },
-        "guides_count": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "version",
-        "updated_at",
-        "notices_count",
-        "entries_count",
-        "guides_count"
-      ],
-      "additionalProperties": false
     }
   },
   "required": [
@@ -205,42 +85,7 @@
         }
       ],
       "has_update": false,
-      "source": "cache",
-      "bundle": {
-        "version": "2026.12.1",
-        "updated_at": "2026-12-01",
-        "notices": [
-          {
-            "id": "n1",
-            "title": "新版图鉴",
-            "body": "补了三篇条目。",
-            "level": "info"
-          }
-        ],
-        "entries": [
-          {
-            "id": "voice-setup",
-            "title": "语音设置",
-            "body": "打开设置。",
-            "category": "manual"
-          }
-        ],
-        "guides": [
-          {
-            "id": "first-run",
-            "title": "第一次使用",
-            "body": "跟着向导走。",
-            "category": "guides"
-          }
-        ]
-      },
-      "bundle_meta": {
-        "version": "2026.12.1",
-        "updated_at": "2026-12-01",
-        "notices_count": 1,
-        "entries_count": 1,
-        "guides_count": 1
-      }
+      "source": "cache"
     },
     {
       "ok": true,
@@ -258,35 +103,7 @@
         }
       ],
       "has_update": false,
-      "source": "cache",
-      "bundle": {
-        "version": "2026.12.1",
-        "updated_at": "2026-12-01",
-        "notices": [
-          {
-            "id": "n1",
-            "title": "新版图鉴",
-            "body": "补了三篇条目。",
-            "level": "info"
-          }
-        ],
-        "entries": [
-          {
-            "id": "voice-setup",
-            "title": "语音设置",
-            "body": "打开设置。",
-            "category": "manual"
-          }
-        ],
-        "guides": [
-          {
-            "id": "first-run",
-            "title": "第一次使用",
-            "body": "跟着向导走。",
-            "category": "guides"
-          }
-        ]
-      }
+      "source": "cache"
     }
   ]
 }

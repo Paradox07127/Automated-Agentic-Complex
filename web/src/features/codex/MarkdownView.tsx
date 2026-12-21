@@ -2,7 +2,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { NavTarget } from '../../shell/nav';
 import { imageUrl } from './images';
-import { appTarget, imageWebUrl, webUrlOf } from './links';
+import { appTarget, imageWebUrl, leads, webUrlOf } from './links';
 import styles from './MarkdownView.module.css';
 
 const INLINE = /(`[^`\n]+`)|\*\*([^*\n]+?)\*\*|\[([^\]\n]+)\]\(([^)\s]+)\)|\{key:([\w.]+)\}|~~([^~\n]+)~~|!\[([^\]\n]*)\]\((?:\.\.\/)+images\/([\w.-]+)\)|\*(?=\S)([^*\n]+?)(?<=\S)\*|<br ?\/?>/g;
@@ -27,8 +27,10 @@ export interface MarkdownPlace {
 
 function link(label: string, href: string, place: MarkdownPlace): ReactNode {
   if (href.startsWith('app:')) {
+    const target = appTarget(href);
+    if (!leads(target)) return label;
     return (
-      <button type="button" className={styles.jump} data-app-link={href} onClick={() => place.onApp(appTarget(href))}>
+      <button type="button" className={styles.jump} data-app-link={href} onClick={() => place.onApp(target)}>
         {label}
       </button>
     );

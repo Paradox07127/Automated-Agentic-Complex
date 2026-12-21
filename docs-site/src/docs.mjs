@@ -124,10 +124,13 @@ export function readNotices() {
         const [summary, ...rest] = text.trim().split('\n\n');
         return { summary, body: rest.join('\n\n') || summary };
       });
-      const { id, tag, date, title, titleEn, banner, bannerEn } = head;
+      const { id, tag, date, title, titleEn, banner, bannerEn, min_version, max_version } = head;
       if (!id || !title || !titleEn || !NOTICE_TAGS.includes(tag)) throw new Error(`docs/${rel}: needs id, tag, title and titleEn`);
       if (!name.startsWith(`${date}-`)) throw new Error(`docs/${rel}: date differs from the file name`);
       if (texts.length !== 2 || !texts.every((text) => text.summary)) throw new Error(`docs/${rel}: needs a Chinese and an English text`);
+      for (const version of [min_version, max_version]) {
+        if (version && !/^\d+\.\d+\.\d+(-\d+\.\d+)?$/.test(version)) throw new Error(`docs/${rel}: ${version} is no app version`);
+      }
       const [zh, en] = texts;
       return {
         id, tag, date, title, titleEn,
@@ -135,6 +138,8 @@ export function readNotices() {
         body: zh.body, bodyEn: en.body,
         ...(banner ? { banner } : {}),
         ...(bannerEn ? { bannerEn } : {}),
+        ...(min_version ? { min_version } : {}),
+        ...(max_version ? { max_version } : {}),
       };
     })
     .sort((a, b) => b.date.localeCompare(a.date));

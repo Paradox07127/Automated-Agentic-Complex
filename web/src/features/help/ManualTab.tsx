@@ -8,7 +8,7 @@ import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, Empty, SearchField } from '../../ui';
-import { CODEX_GROUPS, groupLabel, searchCodex, type MergedCodex } from '../codex/data';
+import { CODEX_GROUPS, groupLabel, searchCodex, type Codex } from '../codex/data';
 import { entryUrl } from '../codex/links';
 import { MarkdownView } from '../codex/MarkdownView';
 import type { CodexEntry } from '../codex/types';
@@ -23,7 +23,7 @@ export const TROUBLE = 'trouble';
 const FIRST_STEPS = 'first-steps';
 
 interface ManualListProps {
-  codex: MergedCodex;
+  codex: Codex;
   current: string | undefined;
   /** The open group; null while all are shut. */
   group: string | null | undefined;

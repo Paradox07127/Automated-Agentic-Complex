@@ -1,11 +1,11 @@
-"""GET /codex/updates and POST /codex/sync: offline-first product codex cache status and on-demand online sync."""
+"""GET /codex/updates and POST /codex/sync: the saved notices of the website and their on-demand online sync."""
 from brain.codex_sync import get_codex_sync
 
 
 def route(h, method, path):
     codex = get_codex_sync(h.server)
     if method == "GET" and path == "/codex/updates":
-        h.json(200, codex.updates_payload())
+        h.json(200, codex.status())
         return True
     if method == "POST" and path == "/codex/sync":
         if h._unread_body:

@@ -18,10 +18,8 @@ from api.handler import Handler  # noqa: E402
 from brain.codex_sync import CodexSync  # noqa: E402
 
 TRACE = "5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e"  # the trace test_c6_fixtures seeds
-BUNDLE = {"version": "2026.12.1", "updated_at": "2026-12-01",
-          "notices": [{"id": "n1", "title": "新版图鉴", "body": "补了三篇条目。", "level": "info"}],
-          "entries": [{"id": "voice-setup", "title": "语音设置", "body": "打开设置。"}],
-          "guides": [{"id": "first-run", "title": "第一次使用", "body": "跟着向导走。"}]}
+BUNDLE = {"version": "2026.12.1",
+          "notices": [{"id": "n1", "title": "新版图鉴", "body": "补了三篇条目。", "level": "info"}]}
 
 
 class IP1bSchemaTest(unittest.TestCase):

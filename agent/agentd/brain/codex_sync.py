@@ -1,5 +1,4 @@
-"""Offline-first product codex corpus, validated cache merge, and on-demand online sync."""
-from datetime import datetime
+"""The product docs shipped with this build, and the website's notices with a validated cache and on-demand sync."""
 import json
 import os
 from pathlib import Path
@@ -19,8 +18,6 @@ COOLDOWN_S = 6 * 3600
 MANIFEST_MAX_BYTES = 128 * 1024
 BUNDLE_MAX_BYTES = 2 * 1024 * 1024
 MAX_NOTICES = 50
-MAX_ENTRIES = 500
-MAX_GUIDES = 200
 MAX_BODY_CHARS = 64_000
 MAX_TITLE_CHARS = 200
 
@@ -30,20 +27,11 @@ _SCRIPT_PATTERN = re.compile(
 )
 _HEADING_RE = re.compile(r"^#\s+(.+?)\s*$", re.M)
 _FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?", re.S)
-_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$")
 _NOTICE_LEVELS = frozenset(("info", "warning", "tip"))
 _NOTICE_TAGS = frozenset(("RELEASE", "GUIDE", "SYSTEM"))
-_SETUP_TIERS = frozenset(("ready", "account", "self_host"))
-_DOC_CATEGORIES = frozenset(("manual", "guides", "troubleshooting"))
-_TOP_KEYS = frozenset(("version", "updated_at", "notices", "entries", "guides"))
 _NOTICE_KEYS = frozenset((
     "id", "title", "titleEn", "summary", "summaryEn", "body", "bodyEn",
     "banner", "bannerEn", "level", "tag", "date", "min_version", "max_version", "docId", "guideId", "target", "url",
-))
-_ENTRY_KEYS = frozenset(("id", "title", "body", "group", "category", "order", "plugin", "target", "tour", "related", "keywords"))
-_GUIDE_KEYS = frozenset((
-    "id", "code", "title", "titleEn", "subtitle", "subtitleEn", "tier", "hardware", "hardwareEn",
-    "body", "bodyZh", "bodyEn", "category", "summary", "plugin", "target", "tour", "related", "keywords",
 ))
 _TARGET_KEYS = frozenset(("page", "group", "pane", "item", "tab", "view", "focus"))
 
@@ -113,11 +101,6 @@ def _safe_str(value, max_len=MAX_BODY_CHARS, *, allow_empty=True):
     return True
 
 
-def _safe_str_list(value, *, max_items=32, max_len=128):
-    return (isinstance(value, list) and len(value) <= max_items
-            and all(_safe_str(item, max_len, allow_empty=False) for item in value))
-
-
 def _safe_target(value):
     if value is None:
         return True
@@ -129,28 +112,20 @@ def _safe_target(value):
 
 
 def validate_bundle(data):
-    """Strictly validate an online codex bundle JSON object; raises ValueError on invalid structure or unsafe content."""
-    if not isinstance(data, dict) or not set(data) <= _TOP_KEYS:
-        raise ValueError("invalid_bundle_keys")
+    """The version and notices of an online bundle, without the keys only a newer app knows; raises ValueError on invalid
+    structure or unsafe content."""
+    if not isinstance(data, dict):
+        raise ValueError("invalid_bundle")
     version = data.get("version")
     if not _safe_str(version, 64, allow_empty=False):
         raise ValueError("invalid_bundle_version")
-    updated_at = data.get("updated_at", "")
-    if updated_at is not None and not _safe_str(updated_at, 64):
-        raise ValueError("invalid_bundle_updated_at")
     notices = data.get("notices", [])
-    entries = data.get("entries", [])
-    guides = data.get("guides", [])
     if not isinstance(notices, list) or len(notices) > MAX_NOTICES:
         raise ValueError("invalid_bundle_notices")
-    if not isinstance(entries, list) or len(entries) > MAX_ENTRIES:
-        raise ValueError("invalid_bundle_entries")
-    if not isinstance(guides, list) or len(guides) > MAX_GUIDES:
-        raise ValueError("invalid_bundle_guides")
 
     clean_notices = []
     for item in notices:
-        if not isinstance(item, dict) or not set(item) <= _NOTICE_KEYS:
+        if not isinstance(item, dict):
             raise ValueError("invalid_notice_item")
         if not (_safe_str(item.get("id"), 64, allow_empty=False)
                 and _safe_str(item.get("title"), MAX_TITLE_CHARS, allow_empty=False)
@@ -173,69 +148,9 @@ def validate_bundle(data):
                 raise ValueError("invalid_notice_url")
         if not _safe_target(item.get("target")):
             raise ValueError("invalid_notice_target")
-        clean_notices.append(dict(item))
+        clean_notices.append({key: item[key] for key in item if key in _NOTICE_KEYS})
 
-    clean_entries = []
-    for item in entries:
-        if not isinstance(item, dict) or not set(item) <= _ENTRY_KEYS:
-            raise ValueError("invalid_entry_item")
-        if not (_safe_str(item.get("id"), 128, allow_empty=False) and _SLUG_RE.fullmatch(item["id"])
-                and _safe_str(item.get("title"), MAX_TITLE_CHARS, allow_empty=False)
-                and _safe_str(item.get("body"), MAX_BODY_CHARS, allow_empty=False)):
-            raise ValueError("invalid_entry_fields")
-        category = item.get("category", "manual")
-        if category not in _DOC_CATEGORIES:
-            raise ValueError("invalid_entry_category")
-        if "order" in item and item["order"] is not None and type(item["order"]) is not int:
-            raise ValueError("invalid_entry_order")
-        for key in ("group", "plugin", "tour"):
-            if key in item and item[key] is not None and not _safe_str(item[key], 64):
-                raise ValueError(f"invalid_entry_{key}")
-        if not _safe_target(item.get("target")):
-            raise ValueError("invalid_entry_target")
-        for key in ("related", "keywords"):
-            if key in item and item[key] is not None and not _safe_str_list(item[key]):
-                raise ValueError(f"invalid_entry_{key}")
-        clean_entries.append({**item, "category": category})
-
-    clean_guides = []
-    for item in guides:
-        if not isinstance(item, dict) or not set(item) <= _GUIDE_KEYS:
-            raise ValueError("invalid_guide_item")
-        has_body = any(isinstance(item.get(k), str) and item[k].strip() for k in ("body", "bodyZh", "bodyEn"))
-        if not (_safe_str(item.get("id"), 128, allow_empty=False) and _SLUG_RE.fullmatch(item["id"])
-                and _safe_str(item.get("title"), MAX_TITLE_CHARS, allow_empty=False)
-                and has_body):
-            raise ValueError("invalid_guide_fields")
-        for key in ("body", "bodyZh", "bodyEn"):
-            if key in item and item[key] is not None and not _safe_str(item[key], MAX_BODY_CHARS):
-                raise ValueError(f"invalid_guide_{key}")
-        category = item.get("category", "guides")
-        if category not in _DOC_CATEGORIES:
-            raise ValueError("invalid_guide_category")
-        if "tier" in item and item["tier"] is not None and item["tier"] not in _SETUP_TIERS:
-            raise ValueError("invalid_guide_tier")
-        for key, limit in (("code", 32), ("titleEn", MAX_TITLE_CHARS), ("subtitle", 300), ("subtitleEn", 300),
-                           ("hardware", 200), ("hardwareEn", 200), ("summary", 500)):
-            if key in item and item[key] is not None and not _safe_str(item[key], limit):
-                raise ValueError(f"invalid_guide_{key}")
-        for key in ("plugin", "tour"):
-            if key in item and item[key] is not None and not _safe_str(item[key], 64):
-                raise ValueError(f"invalid_guide_{key}")
-        if not _safe_target(item.get("target")):
-            raise ValueError("invalid_guide_target")
-        for key in ("related", "keywords"):
-            if key in item and item[key] is not None and not _safe_str_list(item[key]):
-                raise ValueError(f"invalid_guide_{key}")
-        clean_guides.append({**item, "category": category})
-
-    return {
-        "version": version.strip(),
-        "updated_at": (updated_at or "").strip(),
-        "notices": clean_notices,
-        "entries": clean_entries,
-        "guides": clean_guides,
-    }
+    return {"version": version.strip(), "notices": clean_notices}
 
 
 def _parse_frontmatter(raw):
@@ -403,7 +318,7 @@ def _http_fetch(url, max_bytes, timeout):
 
 
 class CodexSync:
-    """Offline-first codex corpus manager with explicit on-demand online sync."""
+    """The built-in docs, and the website's notices with explicit on-demand online sync."""
 
     def __init__(self, state_dir, docs_url=None, *, docs_dir=None, clock=time.time, fetcher=None):
         self.state_dir = Path(state_dir) if state_dir is not None else None
@@ -415,7 +330,6 @@ class CodexSync:
         self._checked_at = None  # epoch seconds of last sync attempt
         self._remote_version = None
         self._builtin_cache = None
-        self._builtin_at = 0.0  # epoch seconds, set with _builtin_cache
 
     @property
     def cache_path(self):
@@ -429,83 +343,16 @@ class CodexSync:
             raw = path.read_bytes()
             if len(raw) > BUNDLE_MAX_BYTES:
                 return None
-            return self._current(validate_bundle(json.loads(raw.decode("utf-8"))))
+            return validate_bundle(json.loads(raw.decode("utf-8")))
         except (OSError, ValueError, UnicodeError):
             return None
 
-    def _builtin(self):
-        if self._builtin_cache is None:
-            self._builtin_cache = load_builtin_corpus(self.docs_dir)
-            root = resolve_docs_dir(self.docs_dir)
-            self._builtin_at = max((path.stat().st_mtime for path in root.rglob("*.md")), default=0.0)
-        return self._builtin_cache
-
-    def _current(self, bundle):
-        """The bundle without its texts when the website was built before the docs shipped here; its notices always count."""
-        self._builtin()
-        try:
-            built_at = datetime.fromisoformat(bundle["updated_at"]).timestamp()
-        except ValueError:
-            built_at = 0.0
-        return bundle if built_at > self._builtin_at else {**bundle, "entries": [], "guides": []}
-
-    def corpus(self):
-        """Return the merged offline-first corpus: valid cached online bundle overlaid on built-in docs."""
-        with self._lock:
-            base = self._builtin()
-            cached = self._read_cache()
-        entries_by_id = {doc["id"]: dict(doc) for doc in base["entries"]}
-        guides_by_id = {doc["id"]: dict(doc) for doc in base["guides"]}
-        notices = []
-        source = "builtin"
-        version = None
-        if cached is not None:
-            source = "cache"
-            version = cached["version"]
-            notices = list(cached["notices"])
-            for entry in cached["entries"]:
-                prev = entries_by_id.get(entry["id"], {})
-                entries_by_id[entry["id"]] = {
-                    "group": prev.get("group", "general"),
-                    "order": prev.get("order", 999),
-                    "plugin": prev.get("plugin"),
-                    "target": prev.get("target"),
-                    "tour": prev.get("tour"),
-                    "related": prev.get("related", []),
-                    "keywords": prev.get("keywords", []),
-                    **entry,
-                    "source": "cache",
-                }
-            for guide in cached["guides"]:
-                prev = guides_by_id.get(guide["id"], {})
-                combined_body = guide.get("body") or "\n\n".join(
-                    part for part in (guide.get("bodyZh"), guide.get("bodyEn")) if part
-                )
-                guides_by_id[guide["id"]] = {
-                    "group": prev.get("group", guide.get("category", "guides")),
-                    "order": prev.get("order", 999),
-                    "plugin": prev.get("plugin"),
-                    "target": prev.get("target"),
-                    "tour": prev.get("tour"),
-                    "related": prev.get("related", []),
-                    "keywords": prev.get("keywords", []),
-                    **guide,
-                    "body": combined_body,
-                    "source": "cache",
-                }
-        return {
-            "groups": list(base["groups"]),
-            "entries": list(entries_by_id.values()),
-            "guides": list(guides_by_id.values()),
-            "notices": notices,
-            "source": source,
-            "version": version,
-        }
-
     def all_docs(self):
-        """Flat list of all docs (manual entries + guides + troubleshooting) in the merged corpus."""
-        merged = self.corpus()
-        return [*merged["entries"], *merged["guides"]]
+        """Flat list of all docs (manual entries + guides + troubleshooting) shipped with this build."""
+        with self._lock:
+            if self._builtin_cache is None:
+                self._builtin_cache = load_builtin_corpus(self.docs_dir)
+            return [*self._builtin_cache["entries"], *self._builtin_cache["guides"]]
 
     def status(self):
         """Offline status snapshot; never performs network I/O."""
@@ -522,19 +369,12 @@ class CodexSync:
                 "source": "cache" if cached is not None else "builtin",
             }
 
-    def updates_payload(self):
-        """Response payload for GET /codex/updates (offline, instant)."""
-        with self._lock:
-            cached = self._read_cache()
-            info = self.status()
-            return {**info, "bundle": cached}
-
     def sync(self, force=False, timeout=5.0):
         """On-demand online sync with 6-hour cooldown unless force=True. Never raises on network failure."""
         with self._lock:
             now = self._clock()
             if not force and self._checked_at is not None and (now - self._checked_at) < COOLDOWN_S:
-                return {"ok": True, "updated": False, "skipped": True, "reason": "cooldown", **self.updates_payload()}
+                return {"ok": True, "updated": False, "skipped": True, "reason": "cooldown", **self.status()}
             cached = self._read_cache()
             cached_version = cached["version"] if cached is not None else None
 
@@ -561,20 +401,7 @@ class CodexSync:
             self._remote_version = remote_version
 
         if cached_version == remote_version and cached is not None:
-            return {
-                "ok": True,
-                "updated": False,
-                "skipped": False,
-                **self.status(),
-                "bundle": cached,
-                "bundle_meta": {
-                    "version": cached["version"],
-                    "updated_at": cached["updated_at"],
-                    "notices_count": len(cached["notices"]),
-                    "entries_count": len(cached["entries"]),
-                    "guides_count": len(cached["guides"]),
-                },
-            }
+            return {"ok": True, "updated": False, "skipped": False, **self.status()}
 
         bundle_url = f"{self.docs_url}/codex-bundle.json"
         try:
@@ -599,22 +426,7 @@ class CodexSync:
 
         with self._lock:
             self._remote_version = validated["version"]
-            validated = self._current(validated)
-            info = self.status()
-        return {
-            "ok": True,
-            "updated": True,
-            "skipped": False,
-            **info,
-            "bundle": validated,
-            "bundle_meta": {
-                "version": validated["version"],
-                "updated_at": validated["updated_at"],
-                "notices_count": len(validated["notices"]),
-                "entries_count": len(validated["entries"]),
-                "guides_count": len(validated["guides"]),
-            },
-        }
+        return {"ok": True, "updated": True, "skipped": False, **self.status()}
 
 
 def get_codex_sync(server):

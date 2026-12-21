@@ -10,7 +10,7 @@ import { useSavedSettings } from '../../shell/hotkeys';
 import { navigate } from '../../shell/nav';
 import { isTyping, OverlayPortal, pickTracks, useExitFade, useGameClip, useOverlayFocus } from '../../ui';
 import { CloseKey, Diamond } from '../../ui/game';
-import type { MergedCodex } from '../codex/data';
+import type { Codex } from '../codex/data';
 import type { CodexOpenDetail, CodexTab } from '../codex/types';
 import styles from './HelpPanel.module.css';
 import { EntryPaper, ManualList, TROUBLE } from './ManualTab';
@@ -37,7 +37,7 @@ interface Place {
 }
 
 /** `prev` moved to what `openHelp` asked for. */
-function placeFor(prev: Place, { tab, entryId }: CodexOpenDetail, codex: MergedCodex): Place {
+function placeFor(prev: Place, { tab, entryId }: CodexOpenDetail, codex: Codex): Place {
   const next = { ...prev, query: '' };
   if (entryId) {
     return codex.entries.find((e) => e.id === entryId)?.group === TROUBLE
@@ -76,7 +76,7 @@ export function HelpPanel({ page, startOpen = false, initialDetail }: { page: st
 
 interface HelpWindowProps {
   page: string | undefined;
-  codex: MergedCodex;
+  codex: Codex;
   place: Place;
   onPlace: (to: Partial<Place>) => void;
   onClose: () => void;

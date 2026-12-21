@@ -643,13 +643,6 @@ export interface CodexUpdatesResponse {
   notices: Array<{ id: string; title: string; body: string }>;
   has_update: boolean;
   source: 'builtin' | 'cache';
-  bundle: null | {
-    version: string;
-    updated_at: string;
-    notices: Array<{ id: string; title: string; body: string }>;
-    entries: Array<{ id: string; title: string; category: string }>;
-    guides: Array<{ id: string; title: string; category: string }>;
-  };
 }
 
 /** protocol/C6-agentd-api/schemas/release-mail.json */
@@ -3805,14 +3798,6 @@ export interface CodexSyncResponse {
   notices: Array<{ id: string; title: string; body: string }>;
   has_update: boolean;
   source: 'builtin' | 'cache';
-  bundle?: null | {
-    version: string;
-    updated_at: string;
-    notices: Array<{ id: string; title: string; body: string }>;
-    entries: Array<{ id: string; title: string; category: string }>;
-    guides: Array<{ id: string; title: string; category: string }>;
-  };
-  bundle_meta?: { version: string; updated_at: string; notices_count: number; entries_count: number; guides_count: number };
 }
 
 /** protocol/C6-agentd-api/schemas/release-mail-sync.json */

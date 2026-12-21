@@ -1,4 +1,4 @@
-// Writes manifest.json, codex-bundle.json (the app's online sync), llms.txt and llms-full.txt into the built site.
+// Writes manifest.json, codex-bundle.json (the app's notices), llms.txt and llms-full.txt into the built site.
 // Usage: node scripts/emit-bundle.mjs [output directory]
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -16,10 +16,6 @@ function manualEntry(rel) {
     group: head.group,
     title: head.title,
     order: Number(head.order ?? 0),
-    ...(head.plugin ? { plugin: head.plugin } : {}),
-    ...(head.target ? { target: JSON.parse(head.target) } : {}),
-    ...(head.tour ? { tour: head.tour } : {}),
-    related: (head.related ?? '').split(',').map((s) => s.trim()).filter(Boolean),
     body,
   };
 }
@@ -31,10 +27,8 @@ const manual = groups.flatMap((g) =>
     .map((file) => manualEntry(`manual/${g.id}/${file}`))
     .sort((a, b) => a.order - b.order),
 );
-// The app shows a page only up to its web-only part.
-const entries = manual.map((e) => ({ ...e, body: e.body.split(WEB_ONLY)[0].trim() }));
 
-const guide = (id, title) => ({ id, title, bodyZh: readDoc(`guides/${id}.md`).body, bodyEn: readDoc(`guides/${id}.en.md`).body });
+const guide = (id, title) => ({ id, title, body: readDoc(`guides/${id}.md`).body });
 const guides = [
   guide('local-models', '本地模型与外部内核快速接入'),
   guide('tts-deploy', '语音服务部署与声线微调指南'),
@@ -43,19 +37,16 @@ const guides = [
 ];
 const notices = readNotices();
 
-const payloadCore = { notices, entries, guides };
-const hash = createHash('sha256').update(JSON.stringify(payloadCore)).digest('hex').slice(0, 10);
+const hash = createHash('sha256').update(JSON.stringify(notices)).digest('hex').slice(0, 10);
 const updatedAt = new Date().toISOString();
 const version = `${updatedAt.slice(0, 10).replace(/-/g, '')}.${hash.slice(0, 6)}`;
 
-const bundleJson = JSON.stringify({ version, updated_at: updatedAt, ...payloadCore });
+const bundleJson = JSON.stringify({ version, updated_at: updatedAt, notices });
 const manifest = {
   version,
   updated_at: updatedAt,
   bundle_url: './codex-bundle.json',
   bundle_bytes: Buffer.byteLength(bundleJson, 'utf8'),
-  entry_count: entries.length,
-  guide_count: guides.length,
   notices: notices.map(({ id, tag, date, title, summary }) => ({ id, tag, date, title, summary })),
 };
 
@@ -66,7 +57,7 @@ const llmsLines = [
   '',
   '## Feature Manual',
   ...groups.flatMap((g) => {
-    const items = entries.filter((e) => e.group === g.id);
+    const items = manual.filter((e) => e.group === g.id);
     if (!items.length) return [];
     return [`### ${g.label}`, ...items.map((e) => `- ${e.title} (id: ${e.id})`)];
   }),
@@ -81,7 +72,7 @@ const fullParts = [
   `Version: ${version}`,
   '',
   ...manual.map((e) => `## ${e.title} (${e.id})\n\n${e.body.replace(WEB_ONLY, '')}`),
-  ...guides.map((g) => `## Guide: ${g.title} (${g.id})\n\n${g.bodyZh}`),
+  ...guides.map((g) => `## Guide: ${g.title} (${g.id})\n\n${g.body}`),
 ];
 
 mkdirSync(OUT, { recursive: true });
@@ -91,4 +82,4 @@ writeFileSync(join(OUT, 'llms.txt'), llmsLines.join('\n') + '\n', 'utf8');
 writeFileSync(join(OUT, 'llms-full.txt'), fullParts.join('\n\n---\n\n') + '\n', 'utf8');
 writeFileSync(join(OUT, '.nojekyll'), '', 'utf8');
 
-console.log(`DOCS-BUNDLE ok version=${version} entries=${entries.length} notices=${notices.length} bundle=${(Buffer.byteLength(bundleJson, 'utf8') / 1024).toFixed(1)}KB`);
+console.log(`DOCS-BUNDLE ok version=${version} notices=${notices.length} bundle=${(Buffer.byteLength(bundleJson, 'utf8') / 1024).toFixed(1)}KB`);

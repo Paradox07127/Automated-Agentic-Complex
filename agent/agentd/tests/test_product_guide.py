@@ -1,5 +1,4 @@
 """Tests for product guide tools, offline/online codex sync, HTTP routes, redaction, and safe config proposals."""
-from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -72,39 +71,19 @@ class CodexSyncTests(unittest.TestCase):
             self.assertEqual(status["notices"], [])
             self.assertFalse(status["has_update"])
 
-            corpus = sync.corpus()
-            self.assertGreater(len(corpus["groups"]), 0)
-            self.assertGreater(len(corpus["entries"]), 10)
-            self.assertGreater(len(corpus["guides"]), 3)
             ids = {d["id"] for d in sync.all_docs()}
             self.assertIn("ai-chat", ids)
             self.assertIn("breeze-voice", ids)
             self.assertIn("troubleshooting", ids)
 
-    def test_online_sync_merge_cooldown_and_offline_fallback(self):
+    def test_online_sync_cooldown_and_offline_fallback(self):
         with tempfile.TemporaryDirectory() as tmp:
             now = [1_750_000_000.0]
             bundle = {
                 "version": "2026.12.20",
                 "updated_at": "2100-01-01T00:00:00Z",
                 "notices": [{"id": "n1", "title": "新版本指南", "body": "支持实时图鉴同步。", "level": "tip"}],
-                "entries": [{
-                    "id": "ai-chat",
-                    "title": "AI 对话（已更新）",
-                    "group": "talk",
-                    "body": "这是在线更新后的 AI 对话说明。",
-                    "keywords": ["模型", "同步测试"],
-                }, {
-                    "id": "online-extra",
-                    "title": "云端补充条目",
-                    "group": "basics",
-                    "body": "只在在线缓存中出现的新条目。",
-                }],
-                "guides": [{
-                    "id": "guide:online-tip",
-                    "title": "在线配置指南",
-                    "body": "详细在线配置步骤。",
-                }],
+                "entries": [{"id": "ai-chat", "title": "AI 对话（已更新）", "group": "talk", "body": "较新应用的说明。"}],
             }
             calls = []
 
@@ -125,13 +104,8 @@ class CodexSyncTests(unittest.TestCase):
             self.assertEqual(len(res["notices"]), 1)
             self.assertTrue((Path(tmp) / "codex-cache.json").is_file())
 
-            # Merged corpus overrides ai-chat and adds online-extra while keeping other built-ins.
-            docs = {d["id"]: d for d in sync.all_docs()}
-            self.assertEqual(docs["ai-chat"]["title"], "AI 对话（已更新）")
-            self.assertEqual(docs["ai-chat"]["source"], "cache")
-            self.assertIn("online-extra", docs)
-            self.assertIn("guide:online-tip", docs)
-            self.assertIn("move", docs)
+            # The website's texts are of the newest app; this build keeps reading its own.
+            self.assertEqual([d["title"] for d in sync.all_docs() if d["id"] == "ai-chat"], ["AI 对话"])
 
             # Within 6-hour cooldown, sync(force=False) skips network without error.
             before_calls = len(calls)
@@ -156,50 +130,26 @@ class CodexSyncTests(unittest.TestCase):
             self.assertEqual(offline["cached_version"], "2026.12.20")
             self.assertEqual(offline["source"], "cache")
 
-    def test_a_bundle_older_than_the_built_in_docs_brings_only_its_notices(self):
-        bundle = {
-            "version": "1", "updated_at": "2026-12-20T12:00:00.000Z",
-            "notices": [{"id": "n1", "title": "News", "body": "News."}],
-            "entries": [{"id": "voice", "title": "Old", "group": "talk", "body": "Old text."}],
-            "guides": [],
-        }
-        with tempfile.TemporaryDirectory() as tmp:
-            page = Path(tmp) / "docs" / "manual" / "talk" / "voice.md"
-            page.parent.mkdir(parents=True)
-            page.write_text("---\nid: voice\ngroup: talk\ntitle: New\n---\n\nNew text.\n", encoding="utf-8")
-            fetch = lambda url, *_: json.dumps({"version": "1"} if url.endswith("manifest.json") else bundle).encode("utf-8")
-            built = datetime.fromisoformat("2026-12-20T12:00:00+00:00").timestamp()
-            for age, title in ((60, "New"), (-60, "Old")):
-                os.utime(page, (built + age, built + age))
-                sync = CodexSync(tmp, docs_dir=Path(tmp) / "docs", fetcher=fetch)
-                for got in (sync.sync(force=True)["bundle"], sync.updates_payload()["bundle"]):
-                    self.assertEqual([len(got["notices"]), len(got["entries"])], [1, int(title == "Old")])
-                self.assertEqual([d["title"] for d in sync.all_docs()], [title])
-                (Path(tmp) / "codex-cache.json").unlink()
+    def test_a_newer_websites_unknown_keys_are_left_out(self):
+        notice = {"id": "n1", "title": "News", "body": "News.", "min_version": "0.3.0"}
+        bundle = validate_bundle({"version": "1", "later": [], "notices": [{**notice, "later": True}]})
+        self.assertEqual(bundle, {"version": "1", "notices": [notice]})
 
     def test_schema_and_size_validation_rejects_bad_or_scripted_bundles(self):
-        with self.assertRaises(ValueError):
-            validate_bundle({"version": "1", "unexpected": True})
         with self.assertRaises(ValueError):
             validate_bundle({
                 "version": "1",
                 "notices": [{"id": "n1", "title": "Bad", "body": "<script>alert(1)</script>"}],
-                "entries": [],
-                "guides": [],
             })
         with self.assertRaises(ValueError):
             validate_bundle({
                 "version": "1",
                 "notices": [{"id": "n1", "title": "Bad", "body": "click", "url": "javascript:alert(1)"}],
-                "entries": [],
-                "guides": [],
             })
         with self.assertRaises(ValueError):
             validate_bundle({
                 "version": "1",
-                "notices": [],
-                "entries": [{"id": "bad", "title": "T", "body": "ok", "target": {"page": "settings", "evil": "x"}}],
-                "guides": [],
+                "notices": [{"id": "bad", "title": "T", "body": "ok", "target": {"page": "settings", "evil": "x"}}],
             })
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -236,8 +186,6 @@ class DocsBundleTests(unittest.TestCase):
             subprocess.run(["node", str(root / "docs-site/scripts/emit-bundle.mjs"), tmp], check=True, capture_output=True)
             bundle = validate_bundle(json.loads((Path(tmp) / "codex-bundle.json").read_text(encoding="utf-8")))
         self.assertEqual(len(bundle["notices"]), len(list((root / "docs" / "notices").glob("*.md"))))
-        self.assertGreater(len(bundle["entries"]), 10)
-        self.assertGreater(len(bundle["guides"]), 0)
 
 
 class ProductGuideDocsAndValidationTests(unittest.TestCase):
@@ -564,8 +512,6 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
             "version": "2026.12.20-r1",
             "updated_at": "2026-12-20T18:00:00Z",
             "notices": [{"id": "n-route", "title": "路由测试公告", "body": "已同步", "level": "info"}],
-            "entries": [],
-            "guides": [],
         }
 
         def fake_fetch(url, max_bytes, timeout):
@@ -578,19 +524,17 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
         status, body = self.request("GET", "/codex/updates")
         self.assertEqual(status, 200)
         self.assertEqual(body["source"], "builtin")
-        self.assertIsNone(body["bundle"])
+        self.assertEqual(body["notices"], [])
 
         status, synced = self.request("POST", "/codex/sync", {"force": True})
         self.assertEqual(status, 200)
         self.assertTrue(synced["ok"])
         self.assertTrue(synced["updated"])
         self.assertEqual(synced["cached_version"], "2026.12.20-r1")
-        self.assertEqual(synced["bundle"]["version"], "2026.12.20-r1")
 
         status, updated = self.request("GET", "/codex/updates")
         self.assertEqual(status, 200)
         self.assertEqual(updated["source"], "cache")
-        self.assertEqual(updated["bundle"]["version"], "2026.12.20-r1")
         self.assertEqual(len(updated["notices"]), 1)
 
     def test_stage_docs_packages_offline_docs(self):

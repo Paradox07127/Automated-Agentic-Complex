@@ -9,7 +9,6 @@ import type {
   CodexGroup,
   CodexGuide,
   CodexNotice,
-  CodexRemoteBundle,
   CodexShowcaseItem,
   SetupTier,
 } from './types';
@@ -156,7 +155,7 @@ function parseNotice(file: string, text: string): CodexNotice {
       return [line.slice(0, at), line.slice(at + 2).trim()];
     }),
   );
-  const { id, date, title, titleEn, banner, bannerEn } = head;
+  const { id, date, title, titleEn, banner, bannerEn, min_version, max_version } = head;
   const tag = NOTICE_TAGS.find((t) => t === head.tag);
   if (!id || !tag || !date || !title || !titleEn) throw new Error(`${file}: needs id, tag, date, title and titleEn`);
   const read = (body: string) => {
@@ -177,6 +176,8 @@ function parseNotice(file: string, text: string): CodexNotice {
     bodyEn: en.body,
     ...(banner ? { banner } : {}),
     ...(bannerEn ? { bannerEn } : {}),
+    ...(min_version ? { min_version } : {}),
+    ...(max_version ? { max_version } : {}),
   };
 }
 
@@ -278,60 +279,16 @@ export function setupTierOf(pluginId: PluginId): SetupTier {
 
 export const SHOWCASE_ITEMS: readonly CodexShowcaseItem[] = PLUGINS.map((p) => ({ id: p.id, tier: setupTierOf(p.id), ...SHOWCASE_META[p.id] }));
 
-export interface MergedCodex {
-  version: string;
+export interface Codex {
   entries: readonly CodexEntry[];
   guides: readonly CodexGuide[];
   notices: readonly CodexNotice[];
 }
 
-/** Merges an optional online-synced remote bundle on top of the offline built-in bundle. */
-export function mergeCodex(remote?: CodexRemoteBundle | null): MergedCodex {
-  if (!remote) {
-    return {
-      version: 'builtin',
-      entries: BUILTIN_ENTRIES,
-      guides: BUILTIN_GUIDES,
-      notices: BUILTIN_NOTICES,
-    };
-  }
-  const entryMap = new Map(BUILTIN_ENTRIES.map((e) => [e.id, e]));
-  for (const patch of remote.entries ?? []) {
-    const prev = entryMap.get(patch.id);
-    if (prev) {
-      entryMap.set(patch.id, { ...prev, ...patch, ...(patch.body ? inApp(patch.body) : {}), related: patch.related ?? prev.related });
-    } else if (patch.title && patch.body && patch.group) {
-      entryMap.set(patch.id, {
-        id: patch.id,
-        group: patch.group,
-        title: patch.title,
-        order: patch.order ?? 99,
-        ...(patch.plugin ? { plugin: patch.plugin } : {}),
-        ...(patch.target ? { target: patch.target } : {}),
-        ...(patch.tour ? { tour: patch.tour } : {}),
-        related: patch.related ?? [],
-        ...inApp(patch.body),
-      });
-    }
-  }
-  const guideMap = new Map(BUILTIN_GUIDES.map((g) => [g.id, g]));
-  for (const patch of remote.guides ?? []) {
-    const prev = guideMap.get(patch.id);
-    if (prev) guideMap.set(patch.id, { ...prev, ...patch });
-  }
-  const seenNotice = new Set<string>();
-  const notices: CodexNotice[] = [];
-  for (const n of [...BUILTIN_NOTICES, ...(remote.notices ?? [])]) {
-    if (seenNotice.has(n.id)) continue;
-    seenNotice.add(n.id);
-    notices.push(n);
-  }
-  return {
-    version: remote.version || 'online',
-    entries: [...entryMap.values()].sort((a, b) => groupAt(a.group) - groupAt(b.group) || a.order - b.order),
-    guides: [...guideMap.values()],
-    notices: notices.sort((a, b) => b.date.localeCompare(a.date)),
-  };
+/** The built-in texts, which are those of this build, and the built-in notices with the website's. */
+export function codexWith(online: readonly CodexNotice[] = []): Codex {
+  const notices = new Map([...online, ...BUILTIN_NOTICES].map((n) => [n.id, n]));
+  return { entries: BUILTIN_ENTRIES, guides: BUILTIN_GUIDES, notices: [...notices.values()].sort((a, b) => b.date.localeCompare(a.date)) };
 }
 
 const BY_ID = new Map(BUILTIN_ENTRIES.map((e) => [e.id, e]));
@@ -341,7 +298,7 @@ export const codexEntry = (id: string): CodexEntry | undefined => BY_ID.get(id);
 /** Entries and guides that match, best first (the manual's search field and ⌘K). */
 export function searchCodex(
   query: string,
-  codex: MergedCodex = mergeCodex(null),
+  codex: Codex = codexWith(),
 ): { entries: CodexEntry[]; guides: CodexGuide[] } {
   const q = query.trim().toLowerCase();
   if (!q) return { entries: [...codex.entries], guides: [...codex.guides] };

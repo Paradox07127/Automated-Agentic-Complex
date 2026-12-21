@@ -53,6 +53,9 @@ export interface CodexNotice {
   /** Short line on the notice's picture. */
   banner?: string;
   bannerEn?: string;
+  /** The first and last app version it is for, `<x.y.z>` or `<x.y.z>-<date>.<count>`. */
+  min_version?: string;
+  max_version?: string;
 }
 
 export interface CodexShowcaseItem {
@@ -65,14 +68,6 @@ export interface CodexShowcaseItem {
   guideId?: string;
   /** Optional strong tour id. */
   tour?: string;
-}
-
-export interface CodexRemoteBundle {
-  version: string;
-  updated_at?: string;
-  notices?: CodexNotice[];
-  entries?: Array<Partial<CodexEntry> & { id: string }>;
-  guides?: Array<Partial<CodexGuide> & { id: string }>;
 }
 
 export interface CodexOpenDetail {

@@ -4,8 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../bridge';
 import { get, post } from '../bridge/agentd';
 import type { CodexUpdatesResponse, ReleaseMailResponse, ReleaseMailSyncResponse } from '../bridge/agentd-routes.generated';
-import { mergeCodex } from '../features/codex/data';
-import type { CodexNotice, CodexRemoteBundle } from '../features/codex/types';
+import { codexWith } from '../features/codex/data';
+import type { CodexNotice } from '../features/codex/types';
 import { useSavedSettingsRead } from '../shell/hotkeys';
 
 /** The one cache entry for `GET /release-mail`. */
@@ -23,15 +23,23 @@ export type ReleaseMailItem = ReleaseMailResponse['releases'][number] & {
   newer: boolean;
 };
 
-/** The numbers of `<x.y.z>-<date>.<count>`; null for any other version. */
-const numbers = (version: string) => /^(\d+)\.(\d+)\.(\d+)-(\d+)\.(\d+)$/.exec(version)?.slice(1).map(Number) ?? null;
+/** The numbers of `<x.y.z>` or `<x.y.z>-<date>.<count>`; null for any other version. */
+const numbers = (version: string) => /^(\d+)\.(\d+)\.(\d+)(?:-(\d+)\.(\d+))?$/.exec(version)?.slice(1).filter(Boolean).map(Number) ?? null;
 
-function isNewer(version: string, running: string): boolean {
+/** Above 0 when `version` is newer than the running one, below 0 when older; an `<x.y.z>` alone covers all its builds. 0 when either is unreadable. */
+function compare(version: string, running: string): number {
   const a = numbers(version);
   const b = numbers(running);
-  if (!a || !b) return false;
+  if (!a || !b) return 0;
   const at = a.findIndex((n, i) => n !== b[i]);
-  return at >= 0 && a[at]! > b[at]!;
+  return at < 0 ? 0 : a[at]! - (b[at] ?? 0);
+}
+
+/** The running build's version: null for a run without a build, undefined while it is read. */
+function useRunning(): string | null | undefined {
+  const { data: app, isPending } = useQuery({ queryKey: ['diag', 'app'], queryFn: () => getBridge().app.info(), staleTime: Number.POSITIVE_INFINITY });
+  if (isPending) return undefined;
+  return app?.build ? `${app.version}-${app.build}` : null;
 }
 
 const union = (a: readonly string[], b: readonly string[]) => [...new Set([...a, ...b])];
@@ -41,16 +49,15 @@ const union = (a: readonly string[], b: readonly string[]) => [...new Set([...a,
 export function useReleaseMail() {
   const qc = useQueryClient();
   const { data: mail, status: mailStatus } = useQuery({ queryKey: RELEASE_MAIL_KEY, queryFn: () => get<ReleaseMailResponse>('/release-mail') });
-  const { data: app, isPending: appPending } = useQuery({ queryKey: ['diag', 'app'], queryFn: () => getBridge().app.info(), staleTime: Number.POSITIVE_INFINITY });
+  const running = useRunning();
   const saved = useSavedSettingsRead();
   const beta = saved.data?.updateChannel === 'beta';
   // Which mails are this user's is known only with the running build and the channel.
-  const status = appPending || saved.isPending ? 'pending' : mailStatus;
-  const running = app?.build ? `${app.version}-${app.build}` : null;
+  const status = running === undefined || saved.isPending ? 'pending' : mailStatus;
 
   const mails = useMemo(
     () => (status === 'pending' ? [] : (mail?.releases ?? [])).map((r): ReleaseMailItem => ({
-      ...r, id: `release:${r.tag}`, current: r.version === running, newer: running !== null && isNewer(r.version, running),
+      ...r, id: `release:${r.tag}`, current: r.version === running, newer: !!running && compare(r.version, running) > 0,
     })).filter((m) => !m.prerelease || beta || m.current),
     [status, mail?.releases, running, beta],
   );
@@ -82,17 +89,22 @@ export function useReleaseMail() {
   return { status, mails, read, unread: mails.filter((m) => !read.has(m.id)).length, checkedAt: mail?.checked_at ?? null, sync, markRead };
 }
 
-/** The texts and notices built in, with the saved online ones; `sync` asks the website (agentd at most every 6 hours) and rejects when agentd does not answer. */
+/** This build's texts, and the notices for its version: the built-in and the website's saved ones. `sync` asks the website
+ *  (agentd at most every 6 hours) and rejects when agentd does not answer. */
 export function useCodex() {
   const qc = useQueryClient();
+  const running = useRunning();
   const { status, data } = useQuery({ queryKey: CODEX_UPDATES_KEY, queryFn: () => get<CodexUpdatesResponse>('/codex/updates') });
-  const bundle = data?.bundle as CodexRemoteBundle | null | undefined;
-  const codex = useMemo(() => mergeCodex(bundle), [bundle]);
+  const codex = useMemo(() => {
+    const all = codexWith(data?.notices as CodexNotice[] | undefined);
+    if (!running) return all;
+    return { ...all, notices: all.notices.filter((n) => compare(n.min_version ?? running, running) <= 0 && compare(n.max_version ?? running, running) >= 0) };
+  }, [data?.notices, running]);
   const sync = useCallback(async () => {
     const { updated } = await post<{ updated?: boolean }>('/codex/sync', { force: false });
     if (updated) await qc.invalidateQueries({ queryKey: CODEX_UPDATES_KEY });
   }, [qc]);
-  return { status, codex, sync };
+  return { status: running === undefined ? 'pending' : status, codex, sync };
 }
 
 /** The notices the user has not read; empty until both reads are in. */

@@ -5,7 +5,7 @@ import ids from '../../../protocol/ids.json' with { type: 'json' };
 import type { ErrorRecordRow } from '../../src/bridge/logs';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { BUILTIN_NOTICES, codexEntry, mergeCodex, searchCodex } from '../../src/features/codex/data';
+import { BUILTIN_NOTICES, codexEntry } from '../../src/features/codex/data';
 import { openHelp } from '../../src/features/help';
 import { HelpPanel } from '../../src/features/help/HelpPanel';
 import { recentErrors } from '../../src/features/help/TroubleTab';
@@ -109,36 +109,16 @@ describe('公告 window', () => {
     expect(within(tab(/公告/)).queryByRole('img')).toBeNull();
   });
 
-  it('the text after <!-- web --> is absent from built-in and synced entries, which keep the flag', () => {
-    const { entries } = mergeCodex({
-      version: '1',
-      entries: [
-        { id: 'voice', body: 'in the app\n\n<!-- web -->\n\nonly on the web' },
-        { id: 'hotkeys', title: 'cut before it was sent', body: 'in the app' },
-      ],
-    });
-    const of = (id: string) => entries.find((e) => e.id === id)!;
-    expect(of('voice')).toMatchObject({ body: 'in the app', more: true });
-    expect(of('hotkeys').more).toBe(true);
-    expect(of('permissions').body).not.toContain('features.md');
+  it('the text after <!-- web --> is not in an entry, which says there is more', () => {
+    const voice = codexEntry('voice')!;
+    expect(voice.more).toBe(true);
+    expect(voice.body).not.toContain('api_v2.py');
   });
 
   it('刚刚的报错 leaves out what is older than a day', () => {
     const at = Date.now();
     const row = (code: string, hours: number) => ({ code, at: at - hours * 3_600_000 }) as ErrorRecordRow;
     expect(recentErrors([row('old', 25), row('new', 23)]).map((r) => r.code)).toEqual(['new']);
-  });
-
-  it('merges a synced bundle on top of the built-in texts', () => {
-    const merged = mergeCodex({
-      version: '20261221.abc123',
-      notices: [{ id: 'notice-remote-1', tag: 'RELEASE', date: '2026-12-21', title: '远程公告测试', summary: '测试联网同步', body: '正文内容' }],
-      entries: [{ id: 'ai-chat', title: 'AI 对话（远程更新）' }],
-    });
-    expect(merged.version).toBe('20261221.abc123');
-    expect(merged.notices[0]?.id).toBe('notice-remote-1');
-    expect(merged.entries.find((e) => e.id === 'ai-chat')?.title).toBe('AI 对话（远程更新）');
-    expect(searchCodex('Ollama', merged).guides.some((g) => g.id === 'local-models')).toBe(true);
   });
 
   it('a reply’s cards: a page, a guide on the website, and a tab the window no longer has', () => {

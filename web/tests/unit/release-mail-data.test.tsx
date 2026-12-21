@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { ReleaseMailResponse } from '../../src/bridge/agentd-routes.generated';
 import { createQueryClient } from '../../src/data/queryClient';
-import { useReleaseMail } from '../../src/data/releaseMail';
+import { useCodex, useReleaseMail } from '../../src/data/releaseMail';
 
 afterEach(() => {
   cleanup();
@@ -69,4 +69,21 @@ it('counts a mail read before agentd answers', async () => {
   posted();
   await act(() => marked);
   expect(hook.result.current.unread).toBe(1);
+});
+
+it('shows a notice only on the versions it names', async () => {
+  const bridge = getBridge();
+  const info = await bridge.app.info();
+  vi.spyOn(bridge.app, 'info').mockResolvedValue({ ...info, version: '0.2.0', build: '20261220.42050' });
+  const online = (id: string, range: object) => ({ id, tag: 'SYSTEM', date: '2100-01-01', title: id, summary: id, body: id, ...range });
+  const notices = [
+    online('all', {}), online('later', { min_version: '0.3.0' }), online('later-build', { min_version: '0.2.0-20261221.1' }),
+    online('gone', { max_version: '0.1.9' }), online('this', { min_version: '0.2.0', max_version: '0.2.0' }),
+  ];
+  vi.spyOn(bridge.agentd, 'request').mockResolvedValue({ status: 200, body: { notices } as never });
+  const client = createQueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const { result } = renderHook(() => useCodex(), { wrapper });
+  await waitFor(() => expect(result.current.status).toBe('success'));
+  expect(result.current.codex.notices.filter((n) => n.date === '2100-01-01').map((n) => n.id)).toEqual(['all', 'this']);
 });

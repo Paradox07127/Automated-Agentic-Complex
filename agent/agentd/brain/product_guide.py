@@ -87,7 +87,7 @@ def tool_definitions():
         ),
         tool(
             "app_docs_search",
-            "Search the built-in and synced product manual, setup guides and troubleshooting docs (supports Chinese and English). "
+            "Search the built-in product manual, setup guides and troubleshooting docs (supports Chinese and English). "
             "Returns matching doc IDs, titles, targets, tours and short excerpts.",
             {
                 "query": {"type": "string", "minLength": 1, "maxLength": 200},

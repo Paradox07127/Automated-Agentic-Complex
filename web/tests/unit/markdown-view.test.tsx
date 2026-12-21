@@ -48,3 +48,9 @@ it('a picture of docs/images shows; one this build lacks becomes a link to it on
   fireEvent.click(link);
   expect(place.onWeb).toHaveBeenCalledWith(expect.stringMatching(/^https:.*\/images\/new\.webp$/));
 });
+
+it('an app: link to a place this build lacks is plain text', () => {
+  const root = show('[Volume](app:features/voice_volume) [Later](app:features/not_here) [Page](app:nowhere) [Group](app:settings/nowhere/mask)');
+  expect([...root.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Volume']);
+  expect(root.textContent).toBe('Volume Later Page Group');
+});
