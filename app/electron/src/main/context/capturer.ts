@@ -11,7 +11,7 @@ import {
   type AgentdReply, allowsAutomaticText, allowsOCR, allowsRequest, axObservation, type CaptureFailure,
   captureFailure, captureTargetChange, CaptureTriggers, ContextConsent, type ContextPolicy, type ContextResult, contextImageBody,
   contextTextBodies, decideSelection, decodeWindows, type FeedRequest, feedRequest, firstClipItem, frontWindow, imageFailureBody,
-  imageResult, lookRefusal, type LookResult, lookResult, namedWindow, type Observation, ocrObservation, OwnCapture,
+  imageResult, lookRefusal, type LookResult, lookResult, type LookTarget, namedWindow, type Observation, ocrObservation, OwnCapture,
   resultText, scalarCount, SELECTION_LIMIT, selectionBlockReason, type SelectionDecision, textResult, windowNow, windowReadPlan,
 } from '../../common/screen-context.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
@@ -244,9 +244,16 @@ export class ContextCapturer {
   }
 
   private async askLook(): Promise<LookResult> {
+    const target = await this.lookTarget();
+    if ('why' in target) return { kind: 'refused', why: target.why };
+    return lookResult(await this.ports.say({ text: i18n.t('appCommon:look.ask'), source: 'text', look: true, look_window: target.window }), target.title);
+  }
+
+  /** The window in front now, or the nearest one behind a window of ours. */
+  async lookTarget(): Promise<LookTarget> {
     const r = await this.ports.helper.request('attention.sample', { include_media: false });
     const raw = r.ok ? decodeAttention(r.result) : null;
-    if (raw === null || raw.secureInput) return { kind: 'refused', why: 'secure_input' };
+    if (raw === null || raw.secureInput) return { why: 'secure_input' };
     const list = await this.ports.helper.request('windows.list', { layer0_only: true, include_titles: true });
     const windows = list.ok ? decodeWindows(list.result) : [], own = this.ports.ownPids();
     const behind = raw.front !== null && own.includes(raw.front.pid);
@@ -254,16 +261,15 @@ export class ContextCapturer {
       ? windows.find((w) => !own.includes(w.pid) && w.bounds.width >= LOOK_MIN_SIDE && w.bounds.height >= LOOK_MIN_SIDE)?.windowId
       : raw.front?.window?.windowId;
     const listed = windows.find((w) => w.windowId === windowId);
-    if (windowId === undefined || listed === undefined) return { kind: 'refused', why: 'no_focus' };
+    if (windowId === undefined || listed === undefined) return { why: 'no_focus' };
     // Only a beat with screen awareness on asks a browser whether its front window is private.
     const known = behind || !this.ports.aware() || !mayBePrivate(listed.appId) || this.sample?.front?.windowId === windowId;
     const w = windowNow(windows, windowId, known ? this.sample : await this.nextSample(), false)!.window;
     const why = lookRefusal(w, { rules: this.ports.blacklist(), ownPids: own, axTrusted: await this.axTrusted(),
       allowImages: this.ports.policy().allowImages, paused: this.ports.user().paused });
-    if (why !== null) return { kind: 'refused', why };
+    if (why !== null) return { why };
     const { app, bundleId, title } = w.window;
-    return lookResult(await this.ports.say({ text: i18n.t('appCommon:look.ask'), source: 'text', look: true,
-      look_window: { window_id: windowId, pid: listed.pid, app, bundle_id: bundleId, title } }), title || app || i18n.t('appMain:context.frontWindow'));
+    return { title: title || app || i18n.t('appMain:context.frontWindow'), window: { window_id: windowId, pid: listed.pid, app, bundle_id: bundleId, title } };
   }
 
   /** For `hotkey_selection`: the front app's selected text, else the clipboard's, after the secure

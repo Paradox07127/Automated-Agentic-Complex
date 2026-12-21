@@ -394,6 +394,10 @@ export type ContextResult =
 export type LookWhy = 'secure_input' | 'no_focus' | 'blacklisted' | 'incognito' | 'browser_unknown' | 'browser' | 'ax_permission' | 'paused';
 
 /** `asked`: she answers about the window named `title`; `rejected`: agentd's `/say` refusal. */
+/** The window 屏幕识读 reads, as `/say`'s `look_window`, and its name for the user; or why it may not be read. */
+export type LookTarget = { why: LookWhy }
+  | { title: string; window: { window_id: number; pid: number; app: string | null; bundle_id: string | null; title: string | null } };
+
 export type LookResult =
   | { kind: 'asked'; lineId: string; title: string } | { kind: 'refused'; why: LookWhy }
   | { kind: 'rejected'; status: number; error: string; runtime: string | null } | { kind: 'failed' };

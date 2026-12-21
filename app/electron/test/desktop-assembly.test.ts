@@ -53,7 +53,7 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
   mouseDowns?: (listener: () => void) => () => void; feed?: EventSource; makeWindow?: (kind: string) => void;
   toDip?: (f: Rect) => Rectangle; screens?: () => ScreenInfo[]; hovered?: boolean; talk?: (phase: 'start' | 'stop') => void;
   unread?: DesktopOptions['unread']; dockChanged?: () => void; ringOpened?: () => void; state?: () => Record<string, unknown>; body?: Rect;
-  hidden?: () => boolean } = {}) {
+  hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ hotkey_quick_input: 'control+option+k' }));
   shortcuts.length = 0;
@@ -95,6 +95,7 @@ function setup(extra: string[], o: { present?: boolean; request?: AgentdApi['tex
     unregister: () => {},
     baseOps: new Map(),
     request: o.request ?? (async () => ({ status: 503, body: '{}' })),
+    lookTarget: o.lookTarget ?? (async () => ({ why: 'no_focus' })),
     feed: o.feed ?? null,
     sample: () => ({ now: performance.now() / 1000, body: o.body ?? { x: 600, y: 100, w: 200, h: 400 }, bodyAt: performance.now() / 1000, visual: null,
       placement: null, dragging: false }),
@@ -526,4 +527,27 @@ test('desktop assembly shares one 30 Hz clock across hover and panels, shares on
     globalThis.clearInterval = realClear;
   }
   assert.equal(ticks.size, 0);
+});
+
+test('desktop.say: 附上当前窗口 names the window 屏幕识读 would read; a refused one sends nothing and says why', async () => {
+  const said: unknown[] = [];
+  let target: Awaited<ReturnType<DesktopOptions['lookTarget']>> = { title: 'notes.txt',
+    window: { window_id: 640, pid: 702, app: 'TextEdit', bundle_id: 'com.apple.TextEdit', title: 'notes.txt' } };
+  const s = setup([], { lookTarget: async () => target, request: async (_m, path, body) => {
+    if (path !== '/say') return { status: 503, body: '{}' };
+    said.push(body);
+    return { status: 202, body: JSON.stringify({ line_id: 'l1' }) };
+  } });
+  s.desktop.start();
+  s.desktop.open('input');
+  const send = (attachWindow: boolean) => s.call('/cmd', 'desktop.say', [{ text: '这是什么', attachWindow }]);
+  assert.deepEqual(await send(true), { ok: true });
+  assert.deepEqual(said, [{ text: '这是什么', source: 'text', look: true,
+    look_window: { window_id: 640, pid: 702, app: 'TextEdit', bundle_id: 'com.apple.TextEdit', title: 'notes.txt' } }]);
+  target = { why: 'blacklisted' };
+  assert.deepEqual(await send(true), { ok: false, reason: 'rejected', detail: '前台窗口位于排除名单内' });
+  assert.equal(said.length, 1);
+  assert.deepEqual(await send(false), { ok: true });
+  assert.deepEqual(said[1], { text: '这是什么', source: 'text' });
+  s.done();
 });

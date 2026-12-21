@@ -4,6 +4,7 @@
 import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
 import { BridgeFailure } from './bridge.ts';
 import type { AgentdApi } from './c6.ts';
+import type { LookTarget } from './screen-context.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 
@@ -13,7 +14,7 @@ export interface SayRequest {
   readUrl?: string;
 }
 
-export type SayResult = { ok: true } | { ok: false; reason: 'agentd' } | { ok: false; reason: 'kernel' | 'rejected'; status: number; code?: string };
+export type SayResult = { ok: true } | { ok: false; reason: 'agentd' } | { ok: false; reason: 'rejected'; detail: string } | { ok: false; reason: 'kernel' | 'rejected'; status: number; code?: string };
 
 const SURFACES = new Set(['quick_input', 'bubble_reply', 'thought_offer']);
 const ARGS = '{text, attachWindow, noMemory?, scopeId?, surface?, quote?, replyTo?, lookWindow?, readUrl?}';
@@ -57,12 +58,15 @@ export function parseSay(arg: unknown): SayRequest {
   return out;
 }
 
+/** The window an `attachWindow` line goes with. */
+type AttachedWindow = Extract<LookTarget, { window: unknown }>['window'];
+
 /** postSay's body. */
-function sayBody(r: SayRequest): Record<string, unknown> {
+function sayBody(r: SayRequest, attached?: AttachedWindow): Record<string, unknown> {
   const body: Record<string, unknown> = { text: r.text, source: 'text' };
   if (r.noMemory) body.no_memory = true;
   if (r.lookWindow) body.look_window = { window_id: r.lookWindow.windowId, pid: r.lookWindow.pid };
-  else if (r.attachWindow) body.look = true;
+  else if (attached) Object.assign(body, { look: true, look_window: attached });
   if (r.scopeId !== undefined) body.scope_id = r.scopeId;
   if (r.surface !== undefined) body.surface = r.surface;
   if (r.quote) body.quote = { text: r.quote.text, app: r.quote.app };
@@ -93,10 +97,11 @@ export async function postSay(request: AgentdApi['text'], body: Record<string, u
   }
 }
 
-/** Sends `r`; `log` gets the `QUICKINPUT web say` line, `marks` the line agentd took. */
-export async function say(r: SayRequest, request: AgentdApi['text'], log: (line: string) => void, marks?: TurnMarks): Promise<SayResult> {
+/** Sends `r` with the window `attached`; `log` gets the `QUICKINPUT web say` line, `marks` the line agentd took. */
+export async function say(r: SayRequest, request: AgentdApi['text'], log: (line: string) => void, marks?: TurnMarks,
+  attached?: AttachedWindow): Promise<SayResult> {
   const submitted = markNow();
-  const { status, body } = await postSay(request, sayBody(r));
+  const { status, body } = await postSay(request, sayBody(r, attached));
   marks?.acceptedBody(status, body, submitted);
   log(`QUICKINPUT web say chars=${[...r.text].length} attach=${r.attachWindow} no_memory=${r.noMemory} status=${status}`);
   if (status === 0) return { ok: false, reason: 'agentd' };

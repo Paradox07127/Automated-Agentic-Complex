@@ -1781,6 +1781,10 @@ function startDesktop(): void {
     unregister: (id) => pages.delete(id),
     baseOps: surfaceOps('stack'),
     request: client.text.bind(client),
+    lookTarget: async () => {
+      if (!context) throw new BridgeFailure('offline', i18n.t('appMain:app.lookUnavailable'));
+      return context.lookTarget();
+    },
     ...(turnMarks && { marks: turnMarks }),
     feed: feedSource,
     mouseDowns: (listener) => watchers?.onMouseDown(listener) ?? (() => {}),

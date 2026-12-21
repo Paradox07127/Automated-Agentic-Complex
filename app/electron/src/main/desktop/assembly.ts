@@ -17,6 +17,7 @@ import { GlobalHotkeys, HOTKEY_IDS } from '../../common/desktop-hotkey.ts';
 import { current } from '../../common/settings.ts';
 import { type Bust, CHEST, type CmdMode, type PanelKind } from '../../common/desktop-layout.ts';
 import { parseSay, say } from '../../common/desktop-say.ts';
+import type { LookTarget } from '../../common/screen-context.ts';
 import { parseJson } from '../../common/json.ts';
 import { unreadItem } from '../../common/menus.ts';
 import type { Cancel, EventSource, PageSession, StreamEvent } from '../../common/page.ts';
@@ -61,6 +62,8 @@ export interface DesktopOptions {
   /** The stack surface's ops every panel has (agentd, feed, avatar, …). */
   baseOps: ReadonlyMap<string, Handler<PageSession>>;
   request: AgentdApi['text'];
+  /** The window 附上当前窗口 sends with a line. */
+  lookTarget(): Promise<LookTarget>;
   /** Gets the lines agentd took from `desktop.say`. */
   marks?: TurnMarks;
   /** The system notifications of agentd's cards. */
@@ -838,8 +841,15 @@ export class DesktopAssembly {
         else p.releaseKey();
         return null;
       }],
-      ['desktop.say', ([request]) => {
-        return say(parseSay(request), this.o.request, this.o.log, this.o.marks);
+      ['desktop.say', async ([request]) => {
+        const r = parseSay(request);
+        if (!r.attachWindow || r.lookWindow) return say(r, this.o.request, this.o.log, this.o.marks);
+        const target = await this.o.lookTarget();
+        if ('why' in target) {
+          this.o.log(`QUICKINPUT web say attach refused(${target.why})`);
+          return { ok: false, reason: 'rejected', detail: i18n.t(`appCommon:look.why.${target.why}`) };
+        }
+        return say(r, this.o.request, this.o.log, this.o.marks, target.window);
       }],
       ['window.openMain', ([route]) => {
         if (typeof route !== 'string') throw new BridgeFailure('invalid_args', 'a route');
