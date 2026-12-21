@@ -1,7 +1,11 @@
-import type { RuntimeChildState, RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
+import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import type { RuntimeChildState, RuntimeService, RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { voiceShort } from '../../domain/voiceState';
 import i18next from '../../i18n';
+import { useDevMode } from '../../shell/devMode';
+import { useGo, type NavTarget } from '../../shell/nav';
+import { usePlugins } from '../../shell/plugins';
 import { StatusLamp, StatusRow } from '../../ui/game';
 import type { Box } from './geometry';
 
@@ -40,10 +44,44 @@ function backend(state: RuntimeChildState | undefined, conn: Conn): [Lamp, strin
   return conn !== 'ok' || !state ? [CONN[conn][0], i18next.t(CONN[conn][1])] : processState(state);
 }
 
-/** The components the shell runs, each with its state, across the top of the watch; without app.runtime, 后台 alone. */
+/** A plug-in's service: not set up, an address that took or refused a connection, or the process the shell runs for it. */
+function service(s: RuntimeService): [Lamp, string] {
+  if (s.mode === 'off') return ['paused', i18next.t('common:status.notSetUp')];
+  if (s.mode === 'url') {
+    if (s.reachable === null) return ['idle', i18next.t('common:status.loading')];
+    return s.reachable ? ['ok', i18next.t('common:status.connected')] : ['failed', i18next.t('common:status.cantConnect')];
+  }
+  return s.state ? processState(s.state.kind) : ['idle', i18next.t('common:status.loading')];
+}
+
+/** The plug-ins other than 语音 (a tab of its own) that run on a service, each with the service its card sets. */
+const SERVICE_PLUGINS = PLUGINS.flatMap((p) => (p.id === 'voice' ? [] : p.required_services.slice(0, 1).map((svc) => ({ id: p.id, svc }))));
+
+/** The components the shell runs, each with its state, across the top of the watch, then each plug-in on that runs on a
+ *  service; without app.runtime, 后台 alone. A tab goes where its state is set: 语音 and the services to their settings,
+ *  后台 and 角色 to their 诊断 row in 开发者模式 only, as the console's cells do. */
 export function Status({ box, conn }: { box: Box; conn: Conn }) {
   const [rt] = useRuntimeSnapshot();
-  const rows: Array<[string, [Lamp, string]]> = [[i18next.t('home:status.backend'), backend(rt?.processes.agentd.state, conn)]];
-  if (rt) rows.push([i18next.t('common:nav.operator'), processState(rt.processes.avatar.state)], [i18next.t('plugins:voice'), [TTS_LAMP[rt.tts.state], voiceShort(rt.tts.state, rt.tts.reason)]]);
-  return <StatusRow box={box} items={rows.map(([name, [tone, state]]) => ({ name, failed: tone === 'failed', state: <StatusLamp size="sm" state={tone} label={state} /> }))} />;
+  const plugins = usePlugins();
+  const dev = useDevMode();
+  const go = useGo();
+  const rows: Array<[string, [Lamp, string], NavTarget | null]> = [[i18next.t('home:status.backend'), backend(rt?.processes.agentd.state, conn), dev ? { page: 'diag', item: 'agentd' } : null]];
+  if (rt) {
+    rows.push(
+      [i18next.t('common:nav.operator'), processState(rt.processes.avatar.state), dev ? { page: 'diag', item: 'avatar' } : null],
+      [i18next.t('plugins:voice'), [TTS_LAMP[rt.tts.state], voiceShort(rt.tts.state, rt.tts.reason)], { page: 'features', item: 'tts' }],
+    );
+    for (const p of SERVICE_PLUGINS) if (plugins[p.id]) rows.push([i18next.t(`plugins:${p.id}`), service(rt.services[p.svc]), { page: 'features', item: `svc_${p.svc}` }]);
+  }
+  return (
+    <StatusRow
+      box={box}
+      items={rows.map(([name, [tone, state], to]) => ({
+        name,
+        failed: tone === 'failed',
+        state: <StatusLamp size="sm" state={tone} label={state} />,
+        ...(to ? { onClick: () => go(to) } : {}),
+      }))}
+    />
+  );
 }
