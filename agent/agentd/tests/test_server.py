@@ -2324,6 +2324,26 @@ class ObservationControlTest(FeedServerCase):
                 self.assertIsNone(self.server.observation_state()["paused_until"])
                 self.assertFalse(self.server.polls_paused())
 
+    def test_each_switch_change_and_quiets_end_go_out_as_one_observation_event(self):
+        events = lambda: [{k: v for k, v in i["data"].items() if k != "seq"}  # noqa: E731
+                          for i in self.server.feed.since(seq) if i.get("event") == "observation"]
+        seq = self.server.feed.seq
+        self.assertEqual(self.request("PUT", "/observation/meeting", {"on": True})[0], 200)
+        self.assertEqual(events(), [self.server.observation_state()])
+        self.assertTrue(events()[0]["meeting"])
+        seq = self.server.feed.seq
+        self.assertEqual(self.request("PUT", "/observation/quiet", {"until": self.now + 1800})[0], 200)
+        self.assertEqual(len(events()), 1)
+        self.assertIsNotNone(events()[0]["quiet_until"])
+        self.assertEqual(events()[0]["paused_until"], events()[0]["quiet_until"])
+        seq = self.server.feed.seq
+        self.now += 1800
+        self.server.observation_paused()
+        self.assertEqual(events(), [{"paused_until": None, "quiet_until": None, "meeting": True, "off": False}])
+        seq = self.server.feed.seq
+        self.assertEqual(self.request("PUT", "/observation/paused", {"minutes": 0})[0], 200)
+        self.assertEqual(len(events()), 1)
+
     def test_pause_stores_nothing_refuses_looks_and_ends_by_itself(self):
         beats = []
         self.server.proactive = SimpleNamespace(beat=beats.append)

@@ -1,5 +1,5 @@
-// The shell's observation state (src/common/desktop-action.ts, src/main/ops/observation.ts): agentd's `GET /state` `observation`, quiet set through `PUT /observation/quiet`,
-// the pause through `PUT /observation/paused`, and `desktop.onState`'s `quietUntil` and `meeting`. agentd is a fake.
+// The shell's observation state (src/common/desktop-action.ts, src/main/ops/observation.ts): agentd's `GET /state` `observation`, its `/feed`
+// `observation` event, the pause through `PUT /observation/paused`, and `desktop.onState`'s `quietUntil` and `meeting`. agentd is a fake.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
@@ -70,7 +70,7 @@ function held() {
   };
 }
 
-test('a /state read that lands after a newer read or a write leaves their state', async () => {
+test('a /state read that lands after a newer read or an observation event leaves their state', async () => {
   const a = held();
   const o = new ObservationControl({ request: a.request, now: () => 0 });
   const older = o.load(), newer = o.load();
@@ -80,28 +80,27 @@ test('a /state read that lands after a newer read or a write leaves their state'
   await older;
   assert.equal(o.state.meeting, true);
   const stale = o.load();
-  const wrote = o.wrote('/observation/meeting', { meeting: false });
+  o.receive({ event: 'observation', id: '7', data: JSON.stringify({ seq: 7, paused_until: null, quiet_until: null, meeting: false, off: false }) });
   a.out[2]!.answer(200, { observation: { meeting: true } });
   await stale;
-  assert.equal(o.state.meeting, false, 'the write agentd took after the read went out');
-  a.out[3]!.answer(200, { observation: { meeting: false } });
-  await wrote;
+  assert.equal(o.state.meeting, false, 'the event agentd sent after the read went out');
 });
 
-test('a page\'s write agentd took is kept from its reply at once, tells changed, and holds when the /state read after it fails', async () => {
-  for (const [route, body, field, value] of [
-    ['/observation/quiet', { quiet_until: QUIET }, 'quietUntil', Date.parse(QUIET)],
-    ['/observation/meeting', { meeting: true }, 'meeting', true],
-    ['/observation/paused', { paused_until: PAUSED }, 'pausedUntil', Date.parse(PAUSED)],
-  ] as const) {
-    let changed = 0;
-    const o = new ObservationControl({ request: agentd({ 'GET /state': { status: 503, body: {} } }).request, now: () => 0, changed: () => { changed += 1; } });
-    const read = o.wrote(route, body);
-    assert.equal(o.state[field], value, route);
-    assert.equal(changed, 1, route);
-    await read;
-    assert.equal(o.state[field], value, route);
-  }
+test('an observation event, from any source, is kept at once without a request, tells changed, and tells paused while paused or in a meeting', () => {
+  const a = agentd({});
+  let changed = 0, paused = 0;
+  const o = new ObservationControl({ request: a.request, now: () => 0, changed: () => { changed += 1; }, paused: () => { paused += 1; } });
+  const event = (data: string) => o.receive({ event: 'observation', id: '1', data });
+  event(JSON.stringify({ seq: 1, paused_until: QUIET, quiet_until: QUIET, meeting: true, off: false }));
+  assert.deepEqual(o.state, { pausedUntil: Date.parse(QUIET), meeting: true, off: false, quietUntil: Date.parse(QUIET) });
+  assert.deepEqual([changed, paused], [1, 1]);
+  event(JSON.stringify({ seq: 2, paused_until: null, quiet_until: null, meeting: false, off: false }));
+  assert.equal(o.quietUntil(), null);
+  assert.deepEqual([changed, paused], [2, 1]);
+  event('not json');
+  o.receive({ event: 'inbox', id: '3', data: JSON.stringify({ meeting: true }) });
+  assert.equal(o.state.meeting, false);
+  assert.deepEqual([changed, a.calls.length], [2, 0]);
 });
 
 test('the settings page pauses, sets meeting and quiet, edits the blacklist and clears attention through agentd.request; the stack only meeting and quiet', () => {

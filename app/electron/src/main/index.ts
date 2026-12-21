@@ -1116,6 +1116,7 @@ const observation = agentdClient === null ? null : (() => {
     },
   });
 })();
+store?.subscribe((e) => observation?.receive(e));
 /** agentd's observation state read again. */
 function refreshObservation(): void {
   void observation?.load();
@@ -1430,7 +1431,6 @@ function opsContext(surface: Surface): OpsContext {
     dropped: drops && drops.dropped,
     // Only the main window's messages are marked.
     turnMarks: surface === 'main' ? turnMarks : null,
-    observationChanged: (route, body) => { void observation?.wrote(route, body); },
     dockOpen: () => desktop?.holdsWalks ?? false, reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
     library: config && {
       catalog: config.characterCatalog, launched,

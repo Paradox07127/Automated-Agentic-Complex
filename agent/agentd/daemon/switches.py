@@ -168,6 +168,10 @@ class SwitchesMixin:
 
     def set_meeting(self, on):
         """PUT /observation/meeting: pauses observation like PUT /observation/paused until it is turned off."""
+        self._set_meeting(on)
+        self._observation_changed()
+
+    def _set_meeting(self, on):
         until = self.quiet_until if self.quiet_until is not None and not self._quiet_meeting else math.inf
         if on != self.gate.meeting_manual:
             self._trace("meeting.changed", new_trace_id(), attrs={"on": on})
@@ -185,6 +189,10 @@ class SwitchesMixin:
 
     def set_paused_until(self, until):
         """PUT /observation/paused: the end, and quiet's end, are saved too, so a restart keeps both (see load_pause)."""
+        self._set_paused_until(until)
+        self._observation_changed()
+
+    def _set_paused_until(self, until):
         if until != self.paused_until:
             self._trace("pause.changed", new_trace_id(), attrs={"until": None if until is None else wall(until)})
         self._pauses = self._spans(self._pauses, until)
@@ -207,9 +215,10 @@ class SwitchesMixin:
             if self.quiet_until is None:
                 self._quiet_meeting = self.gate.meeting_manual
             self.quiet_until = until
-            self.set_meeting(True)
-            self.set_paused_until(until)
+            self._set_meeting(True)
+            self._set_paused_until(until)
             self.refresh_quiet()
+            self._observation_changed()
         elif self.quiet_until is not None:
             self._end_quiet()
 
@@ -219,9 +228,14 @@ class SwitchesMixin:
 
     def _end_quiet(self):
         self.quiet_until = None
-        self.set_meeting(self._quiet_meeting)
-        self.set_paused_until(None)
+        self._set_meeting(self._quiet_meeting)
+        self._set_paused_until(None)
         self.refresh_quiet()
+        self._observation_changed()
+
+    def _observation_changed(self):
+        """The /feed `observation` event, body observation_state(), after each change of quiet, meeting or the pause."""
+        self.feed.publish("observation", self.observation_state())
 
     def refresh_quiet(self):
         """Registry.quiet's only writer: the stage is offstage or quiet, or quiet (DND) holds."""
@@ -272,7 +286,7 @@ class SwitchesMixin:
             self.set_paused_until(float(saved))
 
     def observation_state(self):
-        """GET /state and /diag/state: {"paused_until", "quiet_until": ISO or None, "meeting": the manual switch,
+        """GET /state, /diag/state and the /feed `observation` event: {"paused_until", "quiet_until": ISO or None, "meeting": the manual switch,
         "off": screen awareness disabled}."""
         self._quiet_due()
         until = self.paused_until

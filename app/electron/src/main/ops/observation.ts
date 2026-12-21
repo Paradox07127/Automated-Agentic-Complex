@@ -1,13 +1,13 @@
 // The observation state: agentd's
-// `GET /state` `observation`, read when agentd is ready, as her wheel opens, after each change and when an end passes, for
-// `desktop.onState`'s `quietUntil`, `meeting` and `pausedUntil`. The pages set quiet and meeting, and the settings page the
-// pause and the blacklist, through `agentd.request`, whose reply comes here; her wheel's pause and resume come here, as agentd
-// keeps that route from the desktop panels.
+// `GET /state` `observation`, read when agentd is ready, as her wheel opens and when an end passes, and the `/feed` `observation`
+// event agentd sends at each change of quiet, meeting or the pause, whoever made it, for `desktop.onState`'s `quietUntil`,
+// `meeting` and `pausedUntil`. Her wheel's pause and resume come here, as agentd keeps that route from the desktop panels.
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { AgentdApi } from '../../common/c6.ts';
 import { observationState, type ObservationState, parseWall } from '../../common/desktop-action.ts';
-import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
+import { parseJson } from '../../common/json.ts';
+import type { StreamEvent } from '../../common/page.ts';
 
 interface ObservationPorts {
   request: AgentdApi['json'];
@@ -15,7 +15,7 @@ interface ObservationPorts {
   now(): number;
   /** A read found observation paused or in a meeting, which turns agentd's screen intake off. */
   paused?(): void;
-  /** The state changed: a read, a write agentd took, or an end that passed. */
+  /** The state changed: a read, an `observation` event, a write agentd took, or an end that passed. */
   changed?(): void;
   /** Runs `fn` after `ms`; the function returned cancels it. Absent, an end that passes shows at the next read. */
   after?(ms: number, fn: () => void): () => void;
@@ -24,7 +24,7 @@ interface ObservationPorts {
 export class ObservationControl {
   readonly state: ObservationState = { pausedUntil: null, meeting: false, off: false, quietUntil: null };
   private readonly ports: ObservationPorts;
-  /** +1 at each read sent and each write kept: a read answers only while it is the newest. */
+  /** +1 at each read sent and each state kept: a read answers only while it is the newest. */
   private turn = 0;
   private cancelEnd: (() => void) | undefined;
 
@@ -60,21 +60,14 @@ export class ObservationControl {
       return;
     }
     const s = reply.status === 200 ? observationState(reply.body) : null;
-    if (!s || mine !== this.turn) return;
-    this.keep(s);
-    if (s.meeting || (s.pausedUntil !== null && s.pausedUntil > this.ports.now())) this.ports.paused?.();
+    if (s && mine === this.turn) this.take(s);
   }
 
-  /** A page's write agentd took (`agentd.request`): the reply's field now, then `/state` read again, as agentd changes meeting
-   *  and pause with quiet. */
-  async wrote(route: string, body: unknown): Promise<void> {
-    const o = asObject(body);
-    if (o !== null) {
-      if (route === '/observation/quiet') this.keep({ quietUntil: parseWall(o.quiet_until) });
-      else if (route === '/observation/meeting' && typeof o.meeting === 'boolean') this.keep({ meeting: o.meeting });
-      else if (route === '/observation/paused') this.keep({ pausedUntil: parseWall(o.paused_until) });
-    }
-    await this.load();
+  /** A `/feed` event: an `observation` is taken over any read still out. */
+  receive(e: StreamEvent): void {
+    if (e.event !== 'observation') return;
+    const s = observationState({ observation: parseJson(e.data) });
+    if (s) this.take(s);
   }
 
   /** Pauses observation for `minutes`, 0 resumes it, then reads `/state` again; resolves with the end agentd keeps. */
@@ -93,6 +86,12 @@ export class ObservationControl {
   async resume(): Promise<void> {
     const until = await this.pause(0);
     if (until !== null && until > this.ports.now()) throw new BridgeFailure('unconfirmed', 'paused_until');
+  }
+
+  /** The whole state agentd gave; paused or in a meeting, agentd's screen intake is off. */
+  private take(s: ObservationState): void {
+    this.keep(s);
+    if (s.meeting || (s.pausedUntil !== null && s.pausedUntil > this.ports.now())) this.ports.paused?.();
   }
 
   /** Takes `next` over any read still out, tells `changed` when it changed something, and waits for the next end. */

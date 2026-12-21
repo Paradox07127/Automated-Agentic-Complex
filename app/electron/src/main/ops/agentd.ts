@@ -7,8 +7,6 @@ import type { Ops, OpsContext } from './context.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 
-/** The writes that change agentd's observation state, which the shell keeps for her wheel and the menu bar icon. */
-const OBSERVATION_WRITES = new Set(['/observation/quiet', '/observation/meeting', '/observation/paused']);
 // agentd's IDEMPOTENCY_KEY_MAX bytes; printable ASCII, so no key can end the header line.
 const IDEMPOTENCY_KEY = /^[\x21-\x7e]{1,128}$/u;
 
@@ -102,7 +100,6 @@ export function agentdOps(ctx: OpsContext): Ops {
         ctx.turnMarks?.acceptedBody(status, asObject(json),
           submittedAt);
       }
-      if (checked.method === 'PUT' && OBSERVATION_WRITES.has(route) && status >= 200 && status < 300) ctx.observationChanged?.(route, json);
       const reply: Record<string, unknown> = { status, body: json };
       if (status < 200 || status >= 300) reply.error = agentdError(status, json);
       return reply;
