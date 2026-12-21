@@ -9,7 +9,7 @@ import { DEV_MODE_KEY, devModeOn } from '../common/menus.ts';
 import type { StreamEvent } from '../common/page.ts';
 import type { Point, Rect } from '../common/placement.ts';
 import { readWindows } from '../common/surfaces.ts';
-import type { HelperAnswer } from '../common/push-to-talk.ts';
+import type { HelperPort } from '../common/push-to-talk.ts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { AnnotationStyle } from '../../../../protocol/ui-bridge/annotations.mts';
 
@@ -29,7 +29,7 @@ function avatarPointRect(bounds: Box, mainHeight: number, frame: Box, y: HelperY
  *  `windows.list`, at null without the helper, that window or her frame; every nudge is logged. */
 export async function handleNudge(e: StreamEvent,
   link: { readonly avatarFrame: Box | null; sendPointAt(nudgeId: string, rect: Box | null): boolean } | null,
-  helper: { request(op: string): Promise<HelperAnswer> } | null, place: { helperY: HelperY; mainHeight(): number },
+  helper: HelperPort | null, place: { helperY: HelperY; mainHeight(): number },
   log: (line: string) => void): Promise<void> {
   if (e.event !== 'nudge') return;
   let n: Record<string, unknown>;

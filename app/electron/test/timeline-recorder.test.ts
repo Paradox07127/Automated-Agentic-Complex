@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import type { TimelinePolicy, TimelineRecord } from '../src/common/timeline.ts';
 import { TimelineRecorder, type TimelinePorts } from '../src/main/timeline/recorder.ts';
 import { settle } from './wait.ts';
@@ -11,9 +11,9 @@ import { settle } from './wait.ts';
 const NO_RULES = parseBlacklist({ mode: 'deny' });
 const ON: TimelinePolicy = { allowActions: true, allowWindowText: true, allowTypedText: true, redact: false };
 
-const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const err = (code: string): HelperAnswer => ({ ok: false, error: { code, message: '' } });
-type Answer = HelperAnswer | ((params: Record<string, unknown>) => HelperAnswer | Promise<HelperAnswer>);
+const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
+const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
+type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 
 const FULL = 'window "notes.txt"\n  button "Save"';
 const tree = (mode: string, id: string, text = mode === 'no_change' ? '' : `${mode} ${id}`) =>
@@ -179,8 +179,8 @@ test('a tree read due while the screen is asleep is not made; the action goes wi
 });
 
 test('a tree answer that comes after the window changed is dropped; its click goes without one', async () => {
-  const pending = later<HelperAnswer>();
-  const answers: (HelperAnswer | Promise<HelperAnswer>)[] = [tree('full', 't1', FULL), pending.promise, tree('full', 'n1', 'notes tree')];
+  const pending = later<FakeAnswer>();
+  const answers: (FakeAnswer | Promise<FakeAnswer>)[] = [tree('full', 't1', FULL), pending.promise, tree('full', 'n1', 'notes tree')];
   const t = setup({ helper: { 'ax.window_tree': () => answers.shift()! } });
   await t.start();
   await t.run(1000);
@@ -211,8 +211,8 @@ test('allowWindowText off: the window and the click are recorded and no tree is 
 
 test('a tree read that returns after a switch to a blocked tab in the same window is not posted under the allowed tab', async () => {
   const SAFARI = { app: 'Safari', bundleId: 'com.apple.Safari', pid: 702, windowId: 640, title: 'Docs', urlHost: 'docs.example' };
-  const pending = later<HelperAnswer>();
-  const answers: (HelperAnswer | Promise<HelperAnswer>)[] = [tree('full', 't1', FULL), pending.promise];
+  const pending = later<FakeAnswer>();
+  const answers: (FakeAnswer | Promise<FakeAnswer>)[] = [tree('full', 't1', FULL), pending.promise];
   const t = setup({ helper: { 'ax.window_tree': () => answers.shift()! },
     blacklist: parseBlacklist({ mode: 'deny', domains: ['bank.example'] }) });
   await t.start(sample({ front: SAFARI }));
@@ -241,8 +241,8 @@ test('an action whose own window is not the sampled one is not recorded and read
 });
 
 test('a tree is kept only when a sample after the read still shows its window without secure input', async () => {
-  const pending = [later<HelperAnswer>(), later<HelperAnswer>()];
-  const answers: (HelperAnswer | Promise<HelperAnswer>)[] = [tree('full', 't1', FULL), pending[0]!.promise, pending[1]!.promise];
+  const pending = [later<FakeAnswer>(), later<FakeAnswer>()];
+  const answers: (FakeAnswer | Promise<FakeAnswer>)[] = [tree('full', 't1', FULL), pending[0]!.promise, pending[1]!.promise];
   const t = setup({ helper: { 'ax.window_tree': () => answers.shift()! } });
   await t.start();
   await t.run(1000);

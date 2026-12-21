@@ -10,6 +10,7 @@ import type { HelperAnswer, HelperError } from '../../common/push-to-talk.ts';
 import { windowsFolders } from '../platform/index.ts';
 import { desktopSessionsDir, jumpActivation } from '../platform/jump.ts';
 import type { OpsContext } from './context.ts';
+import type { HelperOp } from '../helper/ops.generated.ts';
 
 export const JUMPED = 'jumped';
 const DESKTOP_BUNDLE = 'com.anthropic.claudefordesktop';
@@ -69,10 +70,10 @@ function helperFailure(op: string, error: HelperError): Error {
 }
 
 /** The reply when it is a result or one of the `allowed` errors; any other error throws `helperFailure`. */
-async function helperReply(ctx: OpsContext, op: string, params: Record<string, unknown>): Promise<Extract<HelperAnswer, { ok: true }>>;
-async function helperReply(ctx: OpsContext, op: string, params: Record<string, unknown>, allowed: string[]): Promise<HelperAnswer>;
-async function helperReply(ctx: OpsContext, op: string, params: Record<string, unknown>, allowed: string[] = []): Promise<HelperAnswer> {
-  const reply: HelperAnswer = ctx.helper ? await ctx.helper.request(op, params) : { ok: false, error: { code: 'helper_exited', message: 'no helper' } };
+async function helperReply<K extends HelperOp>(ctx: OpsContext, op: K, params: Record<string, unknown>): Promise<Extract<HelperAnswer<K>, { ok: true }>>;
+async function helperReply<K extends HelperOp>(ctx: OpsContext, op: K, params: Record<string, unknown>, allowed: string[]): Promise<HelperAnswer<K>>;
+async function helperReply<K extends HelperOp>(ctx: OpsContext, op: K, params: Record<string, unknown>, allowed: string[] = []): Promise<HelperAnswer<K>> {
+  const reply: HelperAnswer<K> = ctx.helper ? await ctx.helper.request(op, params) : { ok: false, error: { code: 'helper_exited', message: 'no helper' } };
   if (reply.ok || allowed.includes(reply.error.code)) return reply;
   ctx.log(`helper ${op} failed code=${reply.error.code} message=${reply.error.message}`);
   throw helperFailure(op, reply.error);

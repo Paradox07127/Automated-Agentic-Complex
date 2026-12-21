@@ -6,15 +6,15 @@ type WorkspaceListener = (data: Record<string, unknown>) => void;
 export class WorkspaceWatch {
   private readonly helperRef: HelperPort;
   private readonly listeners = new Set<WorkspaceListener>();
-  private lastOk: HelperAnswer | null = null;
-  private pending: Promise<HelperAnswer> | null = null;
+  private lastOk: HelperAnswer<'workspace.watch'> | null = null;
+  private pending: Promise<HelperAnswer<'workspace.watch'>> | null = null;
 
   constructor(helper: HelperPort) {
     this.helperRef = helper;
   }
 
   /** Ensures `workspace.watch` is registered once on the helper; retries on subsequent calls if a prior attempt failed. */
-  ensure(): Promise<HelperAnswer> {
+  ensure(): Promise<HelperAnswer<'workspace.watch'>> {
     if (this.lastOk !== null) return Promise.resolve(this.lastOk);
     if (this.pending !== null) return this.pending;
     const req = this.helperRef.request('workspace.watch', { enabled: true }).then((r) => {

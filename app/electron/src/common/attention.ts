@@ -535,7 +535,7 @@ export function browserAsks(bundleId: string | null): boolean {
 /** An app that is not mayBePrivate is known not incognito; another browser, a packaged app,
  *  or a tab that could not be read (no Automation grant, an error), is unknown. `reply` is the `browser.front_tab` answer,
  *  null when not asked. */
-export function browserState(bundleId: string | null, reply: HelperAnswer | null): { host: string | null; incognito: boolean | null } {
+export function browserState(bundleId: string | null, reply: HelperAnswer<'browser.front_tab'> | null): { host: string | null; incognito: boolean | null } {
   if (!mayBePrivate(bundleId)) return { host: null, incognito: false };
   if (reply === null || !reply.ok) return { host: null, incognito: null };
   return { host: normalHost(str(reply.result.url_host)), incognito: bool(reply.result.incognito) };

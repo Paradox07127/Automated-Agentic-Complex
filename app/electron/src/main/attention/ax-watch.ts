@@ -1,5 +1,5 @@
 // Shared `ax.watch` multiplexer so ActivityRecorder and ContextCapturer reuse a single helper AXObserver per PID.
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 
 interface AxWatchSubscriber {
   pid: number | null;
@@ -10,27 +10,23 @@ interface AxWatchSubscriber {
   onNotification(data: Record<string, unknown>): void;
 }
 
-interface AxWatchHelper {
-  request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer>;
-}
-
 const WATCH_ID = 'shared';
 
 export class AxWatchMux {
-  private readonly helperRef: AxWatchHelper;
+  private readonly helperRef: HelperPort;
   private readonly subscribers = new Map<string, AxWatchSubscriber>();
   private watchedKey: string | null = null;
   /** undefined: not known since the helper went, whose next run may get the last watch back from the supervisor. */
   private watchedPid: number | null | undefined = null;
-  private lastAnswer: HelperAnswer | null = null;
-  private pending: Promise<HelperAnswer> | null = null;
+  private lastAnswer: HelperAnswer<'ax.watch'> | null = null;
+  private pending: Promise<HelperAnswer<'ax.watch'>> | null = null;
   private paused = false;
 
-  constructor(helper: AxWatchHelper) {
+  constructor(helper: HelperPort) {
     this.helperRef = helper;
   }
 
-  async set(id: string, sub: AxWatchSubscriber | null): Promise<HelperAnswer | null> {
+  async set(id: string, sub: AxWatchSubscriber | null): Promise<HelperAnswer<'ax.watch'> | null> {
     if (sub === null || sub.pid === null) this.subscribers.delete(id);
     else this.subscribers.set(id, sub);
     return this.sync();
@@ -58,7 +54,7 @@ export class AxWatchMux {
     }
   }
 
-  private async sync(): Promise<HelperAnswer | null> {
+  private async sync(): Promise<HelperAnswer<'ax.watch'> | null> {
     const active = [...this.subscribers.values()].filter((s) => s.pid !== null);
     if (active.length === 0 || this.paused) {
       if (this.watchedPid === null) return null;

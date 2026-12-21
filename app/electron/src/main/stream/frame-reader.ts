@@ -1,10 +1,9 @@
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperPort } from '../../common/push-to-talk.ts';
 
 import { measureBars } from './bars.ts';
 import type { DecodePixels } from './changes.ts';
 
 interface Picture { width: number; height: number; data: string }
-interface Helper { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> }
 
 /** No recapture. Only explicit read requests for a recently offered, already masked JPEG may use the helper. */
 export class FrameReader {
@@ -32,7 +31,7 @@ export class FrameReader {
     return measureBars(decode(source), source.width, source.height);
   }
 
-  async read(helper: Helper, seq: number, token: string, allowed: () => boolean): Promise<unknown[] | null> {
+  async read(helper: HelperPort, seq: number, token: string, allowed: () => boolean): Promise<unknown[] | null> {
     if (!token || this.last === token) return null;
     const source = this.recent.get(seq), version = this.version;
     if (!source || this.running || !allowed()) return [];
@@ -42,7 +41,7 @@ export class FrameReader {
       const { data, width, height } = source;
       const answer = await helper.request('ocr.recognize', { image: { format: 'jpeg', width, height, data } });
       if (version !== this.version || !allowed()) return null;
-      if (!answer.ok || !Array.isArray(answer.result.lines) || answer.result.lines.length > 800) return [];
+      if (!answer.ok || answer.result.lines.length > 800) return [];
       return answer.result.lines.map(({ text, bounds }) => ({ text, bounds }));
     } catch {
       return [];

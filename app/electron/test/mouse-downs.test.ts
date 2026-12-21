@@ -1,10 +1,10 @@
 // The mouse-down source over the helper's `input.watch` (src/main/attention/mouse-downs.ts), on a fake helper.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import { MouseDowns } from '../src/main/attention/mouse-downs.ts';
 
-function setup(answer: HelperAnswer = { ok: true, result: { watching: true } }) {
+function setup(answer: FakeAnswer = { ok: true, result: { watching: true } }) {
   const requests: [string, Record<string, unknown>][] = [];
   const logs: string[] = [];
   let cursor = { x: 10, y: 20 }, now = 5;

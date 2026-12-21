@@ -8,13 +8,13 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { controlEndpoint } from '../src/common/agentd.ts';
 import { DEFAULT_PLUGINS } from '../src/common/plugins.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { shellControl } from '../src/main/control/shell.ts';
 import { shellPlatform } from '../src/main/platform/index.ts';
 import { settle } from './wait.ts';
 
-const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
+const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
 
 function setup(o: { argv?: string[]; config?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'control-'));

@@ -7,16 +7,16 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { type AttentionSample } from '../src/common/attention.ts';
 import { DEFAULT_PLUGINS, shellPlan } from '../src/common/plugins.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
 import { shellContext } from '../src/main/context/shell.ts';
 import { settle } from './wait.ts';
 
-const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const err = (code: string): HelperAnswer => ({ ok: false, error: { code, message: '' } });
-type Answer = HelperAnswer | ((params: Record<string, unknown>) => HelperAnswer | Promise<HelperAnswer>);
+const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
+const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
+type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 
 /** TextEdit's window 640 in front. */
 function sample(): AttentionSample {
@@ -54,7 +54,7 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
     'capture.window': ok({ image: { format: 'jpeg', width: 800, height: 600, data: 'SlBFRw==' }, scale: 2 }),
     ...o.helper,
   };
-  const request = async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
+  const request = async (op: string, params: Record<string, unknown> = {}): Promise<FakeAnswer> => {
     requests.push([op, params]);
     const a = answers[op];
     if (a === undefined) return err('unsupported');

@@ -2,7 +2,7 @@
 // decodes each display's key frames and composes, masks and samples them as it does Chromium's display tracks.
 import type { Rect } from '../../common/attention.ts';
 import { PUSHED_FEED, type MediaReader, type SourceTile, type VideoPicture } from '../../common/capture.ts';
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperPort } from '../../common/push-to-talk.ts';
 
 interface DisplayPage extends MediaReader {
   /** Draws one display's key frame on its feed, or ends the feed (null); resolves once it is drawn. */
@@ -11,7 +11,7 @@ interface DisplayPage extends MediaReader {
 
 interface Ports {
   page: DisplayPage;
-  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
+  helper: HelperPort;
   /** Each display's CGDirectDisplayID and its bounds in capture coordinates. */
   screens(): { id: number; bounds: Rect }[];
   log(line: string): void;

@@ -13,7 +13,7 @@ import { type KeyInput } from '../src/common/desktop-hotkey.ts';
 import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import { HotkeyRecorder } from '../src/main/hotkeys/record.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { settingsOps } from '../src/main/ops/settings.ts';
@@ -34,7 +34,7 @@ function window() {
   return { contents, press };
 }
 
-function setup(o: { modifiers?: HelperAnswer; noWindow?: boolean; platform?: 'mac' | 'windows' } = {}) {
+function setup(o: { modifiers?: FakeAnswer; noWindow?: boolean; platform?: 'mac' | 'windows' } = {}) {
   const w = window();
   const timers: { ms: number; fn: () => void; cancelled: boolean }[] = [];
   const asked: string[] = [];

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ActivityPolicy } from '../src/common/activity.ts';
 import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import { ActivityRecorder, type ActivityPorts } from '../src/main/activity/recorder.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
@@ -13,9 +13,9 @@ import { settle } from './wait.ts';
 // Deny mode with no rules: every window but our own is read.
 const NO_RULES = parseBlacklist({ mode: 'deny' });
 
-const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const err = (code: string): HelperAnswer => ({ ok: false, error: { code, message: '' } });
-type Answer = HelperAnswer | ((params: Record<string, unknown>) => HelperAnswer | Promise<HelperAnswer>);
+const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
+const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
+type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 
 const TEXTEDIT = { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit' };
 const NOTIFICATIONS = ['focus', 'selection', 'title', 'value', 'window'];
@@ -59,7 +59,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }),
     ...o.helper,
   };
-  const request = async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
+  const request = async (op: string, params: Record<string, unknown> = {}): Promise<FakeAnswer> => {
     requests.push([op, params]);
     const a = helper[op];
     if (a === undefined) return err('unsupported');

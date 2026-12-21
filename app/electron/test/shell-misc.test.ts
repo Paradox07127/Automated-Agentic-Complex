@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AvatarVisibility, HIDE_EXPIRY_MS } from '../src/common/visibility-reason.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import { processUsageReader } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { ProcessHistory, supervisorOps } from '../src/main/ops/supervisor.ts';
@@ -15,7 +15,7 @@ function state(ctx: Partial<OpsContext>) {
 }
 
 test('the helper CPU reader forgets a pid the helper no longer lists or fails for', async () => {
-  let reply: HelperAnswer = { ok: true, result: { usage: [{ pid: 7, cpu_time_ns: 2e9, resident_bytes: 1 }] } };
+  let reply: FakeAnswer = { ok: true, result: { usage: [{ pid: 7, cpu_time_ns: 2e9, resident_bytes: 1 }] } };
   const cpuSeconds = processUsageReader({ request: async () => reply }).cpuSeconds;
   cpuSeconds(7);
   await new Promise((r) => setImmediate(r));

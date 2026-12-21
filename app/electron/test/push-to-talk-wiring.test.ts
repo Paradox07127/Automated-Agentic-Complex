@@ -45,7 +45,7 @@ process.stdin.on('data', (chunk) => {
     } else if (op === 'speech.model') {
       send({ id, ok: true, result: { state: 'ready', bytes: null, source: 'apple' } });
     } else if (op === 'mic.start') {
-      send({ id, ok: true, result: { session: params.session, locale: params.locale, sample_rate: 48000 } });
+      send({ id, ok: true, result: { session: params.session, locale: params.locale, sample_rate: 48000, device: null } });
       event('mic.level', { session: params.session, rms: 0.05 });
       event('speech.partial', { session: params.session, text: '明天 下午' });
       setTimeout(() => event('ptt.up', {}), 400);

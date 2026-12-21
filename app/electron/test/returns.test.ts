@@ -24,6 +24,7 @@ import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { generatedClipDir } from '../src/main/ops/preview.ts';
 import { writeLibrary } from './character-package.ts';
 import { ProcessHistory } from '../src/main/ops/supervisor.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 
 const RETURNS = new URL('../../../protocol/ui-bridge/returns/', import.meta.url);
 
@@ -278,7 +279,7 @@ function context(surface: Surface): OpsContext {
         : script === 'character_tool.py' ? Promise.resolve(characterTool(args)) : motionTool(args)),
       rosterChanged: () => {},
     },
-    helper: { request: async (op) => (HELPER[op] ? { ok: true, result: HELPER[op] } : { ok: false, error: { code: 'unsupported', message: op } }) },
+    helper: { request: async (op: string): Promise<FakeAnswer> => (HELPER[op] ? { ok: true, result: HELPER[op] } : { ok: false, error: { code: 'unsupported', message: op } }) },
     // No terminal runs: osascript stands answered.
     commands: { executable: () => null, run: async (file, args) => { calls.push(`run ${file} ${args.length}`); return { ok: true, stdout: '' }; } },
     confirm: async () => true,

@@ -123,7 +123,7 @@ test('payload: the mouse window is hidden when blacklisted or when it is the hid
 // ---- Privacy: incognito and browsers
 
 test('browserState: the url_host is put in agentd\'s normal form, the lower-case A-label without the root dot', () => {
-  const host = (url_host: unknown) => browserState('chrome.exe', { ok: true, result: { url_host, incognito: false } }).host;
+  const host = (url_host: string) => browserState('chrome.exe', { ok: true, result: { url_host, incognito: false } }).host;
   // The Windows helper reads the address bar, which shows an IDN in Unicode.
   assert.equal(host('München.de'), 'xn--mnchen-3ya.de');
   assert.equal(host('Example.COM.'), 'example.com');

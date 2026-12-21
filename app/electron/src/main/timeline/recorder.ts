@@ -5,13 +5,13 @@ import { type ActivityEvent, captureWindow } from '../../common/activity.ts';
 import type { AttentionSample, AttentionWindow, BlacklistRules, Rect } from '../../common/attention.ts';
 import { BoundedQueue } from '../../common/bounded-queue.ts';
 import { type CaptureWindow, captureBlockReason, readGate, type ReadRefusal } from '../../common/capture-rules.ts';
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import {
   filterRecord, type TimelineKind, type TimelinePolicy, type TimelineRecord, type TimelineTree, toTarget,
 } from '../../common/timeline.ts';
 
 export interface TimelinePorts {
-  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
+  helper: HelperPort;
   /** `POST /context/timeline`; the HTTP status, 0 when agentd could not be reached. */
   post(body: { records: TimelineRecord[] }): Promise<number>;
   /** `<agentd_state_dir>/blacklist.json`'s rules now. */
@@ -93,7 +93,7 @@ export class TimelineRecorder {
   private reading = false;
   /** The answer of the read for `inflight`, held until a sample taken `after` it; `readClean` while every sample since the
    *  read began showed the batch's window at `readBounds`, the bounds the helper read the window at. */
-  private held: { reply: HelperAnswer; windowRead: boolean; after: number } | null = null;
+  private held: { reply: HelperAnswer<'ax.window_tree'>; windowRead: boolean; after: number } | null = null;
   private readClean = true;
   private readBounds: Rect | null = null;
   private windowPending: Pending | null = null;
@@ -325,7 +325,7 @@ export class TimelineRecorder {
   /** The tree goes on the last record of the batch; the helper diffs against it next only when agentd gets it and it is
    *  complete. An action batch's first no_change puts its first-read actions back to wait for one more read instead; true
    *  then. A null `reply`, no tree read for the batch's window, sends the batch without one. */
-  private carry(batch: Pending[], reply: HelperAnswer | null, windowRead: boolean): boolean {
+  private carry(batch: Pending[], reply: HelperAnswer<'ax.window_tree'> | null, windowRead: boolean): boolean {
     if (reply?.ok && reply.result.mode === 'no_change' && !windowRead && batch.some((p) => !p.retried)) {
       for (const p of batch) if (p.retried) this.enqueue(p);
       this.waiting.unshift(...batch.filter((p) => !p.retried).map((p) => ({ ...p, retried: true })));
@@ -349,7 +349,7 @@ export class TimelineRecorder {
       // Until agentd takes this tree, a diff would have no base there.
       this.treeId = null;
       // A truncated tree misses lines a diff against it would give as added.
-      this.unsent = reply?.ok && typeof reply.result.tree_id === 'string' && reply.result.truncated === false
+      this.unsent = reply?.ok && !reply.result.truncated
         ? { record: kept, treeId: reply.result.tree_id } : null;
     }
     return false;

@@ -4,10 +4,9 @@
 // Windows: C3 uses physical pixels, y down; the placement space is those pixels with y negated.
 // Both branches are pure over the `screen` passed in; platform/index.ts picks one by shellPlatform().
 import type { Display, Rectangle } from 'electron';
-import { isObject } from '../../common/json.ts';
 import { boxContains } from '../../common/c3.ts';
 import type { Point, Rect, ScreenInfo } from '../../common/placement.ts';
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperPort } from '../../common/push-to-talk.ts';
 
 /** What this needs of Electron's `screen`; `dipToScreenRect` exists on Windows only. */
 export interface ElectronScreen {
@@ -36,7 +35,7 @@ export interface PlacementSpace {
 
 /** Windows: the helper's `screens.list` `stable_key` of each display, its monitor's device path, by its frame in C3. */
 export class DisplayKeys {
-  private readonly request: (op: string) => Promise<HelperAnswer>;
+  private readonly request: HelperPort['request'];
   private readonly log: (line: string) => void;
   private keys: { frame: Rect; key: string }[] = [];
   private answered = false;
@@ -44,7 +43,7 @@ export class DisplayKeys {
   /** ready's `late` after its wait gave up, until a read answers. */
   private late: (() => void) | null = null;
 
-  constructor(request: (op: string) => Promise<HelperAnswer>, log: (line: string) => void) {
+  constructor(request: HelperPort['request'], log: (line: string) => void) {
     this.request = request;
     this.log = log;
   }
@@ -62,11 +61,11 @@ export class DisplayKeys {
       this.log(`PLACEMENT screens.list failed code=${r.error.code}: the display keys stay as they were`);
       return;
     }
-    const list = Array.isArray(r.result.screens) ? r.result.screens.filter(isObject) : [];
+    const list = r.result.screens;
     this.keys = list.flatMap((s) => {
       const f = s.frame;
-      if (!isObject(f) || ![f.x, f.y, f.width, f.height].every(Number.isFinite) || typeof s.stable_key !== 'string' || s.stable_key === '') return [];
-      return [{ frame: { x: f.x as number, y: f.y as number, w: f.width as number, h: f.height as number }, key: s.stable_key }];
+      if (![f.x, f.y, f.width, f.height].every(Number.isFinite) || !s.stable_key) return [];
+      return [{ frame: { x: f.x, y: f.y, w: f.width, h: f.height }, key: s.stable_key }];
     });
     if (this.keys.length < list.length) this.log(`PLACEMENT ${list.length - this.keys.length} of ${list.length} displays have no stable key`);
     this.answered = true;

@@ -13,12 +13,16 @@ import { markNow, type TurnMarks } from './turn-marks.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
+import type { HelperOp, HelperResults } from '../main/helper/ops.generated.ts';
 
 export interface HelperError { code: string; message: string; retryable?: boolean }
-/** A helper reply as `HelperSupervisor.request` gives it. */
-export type HelperAnswer = { ok: true; result: Record<string, unknown> } | { ok: false; error: HelperError };
+export type HelperFailure = { ok: false; error: HelperError };
+/** A helper reply to op as `HelperSupervisor.request` gives it: its result fits op's in ops.json, checked on arrival. */
+export type HelperAnswer<K extends HelperOp> = { ok: true; result: HelperResults[K] } | HelperFailure;
 /** The platform helper as its users ask it (`HelperSupervisor.request`). */
-export interface HelperPort { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> }
+export interface HelperPort {
+  request<K extends HelperOp>(op: K, params?: Record<string, unknown>, signal?: AbortSignal, watcher?: string): Promise<HelperAnswer<K>>;
+}
 
 /** `elapsed` in seconds, `levels` 0–1, newest last. `downloadAsk` is the recognition model's `speech.model` answer: its
  *  size in bytes (null when the system decides it) and where it comes from (a host, or `apple`). */
@@ -83,8 +87,7 @@ interface PushToTalkPorts {
   onDockEnd?(): void;
   onAvailability?(): void;
   /** `hello` is the running helper's last hello answer, null while none runs. */
-  helper: { request(op: string, params?: Record<string, unknown>, signal?: AbortSignal): Promise<HelperAnswer>;
-    readonly hello: Record<string, unknown> | null };
+  helper: HelperPort & { readonly hello: Record<string, unknown> | null };
   agentd: AgentdApi['text'];
   /** The T1 marks of the line `/say` took. */
   marks?: TurnMarks;

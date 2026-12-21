@@ -16,6 +16,7 @@ import { shellAttention } from '../src/main/attention/shell.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { until } from './wait.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 
 /** TextEdit in front of one 1440×900 display. */
 const FAKE = String.raw`
@@ -42,7 +43,7 @@ process.stdin.on('data', (chunk) => {
           window: { window_id: 640, pid: 702, bounds: { x: 200, y: 120, width: 900, height: 600 }, title: 'notes.txt', app_name: 'TextEdit', app_id: 'com.apple.TextEdit' } },
         mouse_window: null, focus_role: null, focus_native_role: null, focus_window_role: null, focus_window_native_role: null,
         focus_window_subrole: null, camera_active: false, mic_active: false, audio_clients: [], input_counters: null, input_idles: null,
-        video_pids: [], front_gpu_busy: null, capture_indicator: false } });
+        video_pids: [], front_gpu_busy: null, capture_indicator: false, screen_mode: 'windowed' } });
     } else if (op === 'screens.list') {
       send({ id, ok: true, result: { screens: [{ display_id: 1, frame: { x: 0, y: 0, width: 1440, height: 900 },
         visible: { x: 0, y: 25, width: 1440, height: 875 }, scale: 2, primary: true }] } });
@@ -122,7 +123,7 @@ test('redact_sensitive is read from the saved settings at each beat, as the sens
   writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
   const posts: Record<string, unknown>[] = [];
   const saved: Record<string, unknown> = { redact_sensitive: false };
-  const helper = { request: async (op: string) => {
+  const helper = { request: async (op: string): Promise<FakeAnswer> => {
     if (op === 'attention.sample') {
       return { ok: true as const, result: { ts: Date.now() / 1000, idle_s: 1, locked: false, secure_input: false, mouse_window: null,
         front: { pid: 702, name: 'Mail', app_id: 'com.apple.mail',

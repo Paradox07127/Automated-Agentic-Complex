@@ -8,6 +8,7 @@ import { exitCause, running, spawnWithLog, stopChild } from '../child.ts';
 import { appendLog, logPath, prepareLogs, recordError } from '../log.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { HelperConnection, type HelperEvent, localError, PROTOCOL } from './client.ts';
+import type { HelperOp } from './ops.generated.ts';
 
 /** Seconds. */
 const HELPER_TIMING = {
@@ -65,7 +66,7 @@ export class HelperSupervisor {
   private stopping: Promise<void> | undefined;
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   /** The watches in effect, replayed after a restart; `seq` drops an answer that a later request to the same watch overtook. */
-  private readonly watches = new Map<string, { op: string; params: Record<string, unknown> }>();
+  private readonly watches = new Map<string, { op: HelperOp; params: Record<string, unknown> }>();
   private readonly watchSeq = new Map<string, number>();
   /** Who wants `input.watch` on: the helper has one input watch for all of them. */
   private readonly inputWatchers = new Set<string>();
@@ -97,11 +98,13 @@ export class HelperSupervisor {
 
   /** A request to the running helper; `helper_exited` while none runs. `signal`'s abort cancels it (HelperConnection.request).
    *  `input.watch` is on while any `watcher` wants it: a stop is sent only for the last one; each enable carries `own_pids`. */
-  request(op: string, params: Record<string, unknown> = {}, signal?: AbortSignal, watcher = ''): Promise<HelperAnswer> {
+  request<K extends HelperOp>(op: K, params: Record<string, unknown> = {}, signal?: AbortSignal, watcher = ''): Promise<HelperAnswer<K>> {
     if (op === 'input.watch') {
       if (params.enabled === true) this.inputWatchers.add(watcher);
       else this.inputWatchers.delete(watcher);
-      if (params.enabled !== true && this.inputWatchers.size > 0) return Promise.resolve({ ok: true, result: { watching: true } });
+      if (params.enabled !== true && this.inputWatchers.size > 0) {
+        return Promise.resolve({ ok: true, result: { watching: true } } as HelperAnswer<'input.watch'> as HelperAnswer<K>);
+      }
       if (params.enabled === true) params = this.withOwnPids(params);
     } else this.resendOwnPids();
     const watch = watchOf(op, params);
@@ -203,8 +206,8 @@ export class HelperSupervisor {
       return;
     }
     this.helloResult = reply.result;
-    connection.helloEvents = Array.isArray(reply.result.events) ? reply.result.events.map(String) : [];
-    this.log(`helper hello platform=${String(reply.result.platform)} version=${String(reply.result.helper_version)} pid=${String(reply.result.pid)}`);
+    connection.helloEvents = reply.result.events;
+    this.log(`helper hello platform=${reply.result.platform} version=${reply.result.helper_version} pid=${reply.result.pid}`);
     this.replayWatches(connection);
     this.setState({ kind: 'running' });
   }

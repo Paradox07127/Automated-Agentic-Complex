@@ -5,6 +5,7 @@ import { stateText } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { SlotState } from '../../common/runtime.ts';
 import type { Ops, OpsContext } from './context.ts';
+import type { HelperResults } from '../helper/ops.generated.ts';
 import { SERVICE_IDS, type ServiceId } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** `restart` runs at once; `restartSoon` runs it once calls to `restartSoon` pause for `ms`. A `restart` drops a pending
@@ -55,12 +56,7 @@ function supervised(ctx: UsagePorts): [ProcessChild, SlotState, number | undefin
 
 export interface ProcessReading { at: number; cpuPercent: number | null; memoryMB: number | null }
 
-interface NativeUsage {
-  at_ns: number; cpu_busy_ns: number; cpu_total_ns: number; memory_total_bytes: number; memory_used_bytes: number;
-  gpu: { busy_percent: number | null; app_percent: number | null; memory_total_bytes: number | null; memory_used_bytes: number | null } | null;
-  usage: { pid: number; root_pid: number; parent_pid: number; name: string; cpu_time_ns: number; memory_bytes: number;
-    gpu_percent: number | null; gpu_memory_bytes: number | null }[];
-}
+type NativeUsage = HelperResults['system.usage'];
 
 const HISTORY_EVERY_MS = 10_000;
 const HISTORY_KEEP = 180;
@@ -91,7 +87,7 @@ export class ProcessHistory {
     for (const [child, , pid] of supervised(ctx)) if (pid !== undefined && !roots.has(pid)) roots.set(pid, child);
     this.pending = ctx.helper.request('system.usage', { pids: [...roots.keys()] }).then((reply) => {
       if (!reply.ok) throw new BridgeFailure('failed', reply.error.code);
-      return this.record(reply.result as unknown as NativeUsage, roots);
+      return this.record(reply.result, roots);
     }).catch((error: unknown) => {
       this.latest.clear();
       this.previous = undefined;

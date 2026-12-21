@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type AttentionSample, type AttentionWindow, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import { type AgentdReply, type ContextPolicy, contextPolicy } from '../src/common/screen-context.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
@@ -14,9 +14,9 @@ import { settle } from './wait.ts';
 // Deny mode with no rules: every window but our own is read.
 const NO_RULES = parseBlacklist({ mode: 'deny' });
 
-const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const err = (code: string): HelperAnswer => ({ ok: false, error: { code, message: '' } });
-type Answer = HelperAnswer | ((params: Record<string, unknown>) => HelperAnswer | Promise<HelperAnswer>);
+const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
+const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
+type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 
 const win = (over: Partial<AttentionWindow> = {}): AttentionWindow => ({
   app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, title: 'notes.txt', urlHost: null, ...over,
@@ -72,7 +72,7 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
       lines: [{ text: 'seen', bounds: { x: 0.1, y: 0.1, width: 0.2, height: 0.1 }, confidence: 1 }] }),
     ...o.helper,
   };
-  const request = async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
+  const request = async (op: string, params: Record<string, unknown> = {}): Promise<FakeAnswer> => {
     requests.push([op, params]);
     const a = helper[op];
     if (a === undefined) return err('unsupported');
@@ -251,8 +251,8 @@ test('manual reading cannot resume a pending window lookup after consent is revo
   const s = setup({ policy: ALL_ON });
   s.c.start('manual');
   await s.beat();
-  let resume!: (result: HelperAnswer) => void;
-  s.helper['windows.list'] = () => new Promise<HelperAnswer>(done => { resume = done; });
+  let resume!: (result: FakeAnswer) => void;
+  s.helper['windows.list'] = () => new Promise<FakeAnswer>(done => { resume = done; });
   await s.request('text', 640, 'look_window');
   s.state.policy = contextPolicy({});
   await s.beat();
@@ -437,7 +437,7 @@ test('requests: a pause during the window lookup or a read drops the request bef
   for (const [mode, reason, read] of [['image', 'judge', 'capture.window'], ['ocr', 'judge', 'ocr.recognize'], ['text', 'judge', 'ax.window_text'],
     ['text', 'look_window', 'ax.window_text']]) {
     const s = await running({ policy: ALL_ON });
-    const answer = s.helper[read!] as HelperAnswer;
+    const answer = s.helper[read!] as FakeAnswer;
     s.helper[read!] = () => { s.state.user = PAUSED; return answer; };
     await s.request(mode!, 640, reason, 'r2');
     await s.beat();
@@ -456,7 +456,7 @@ test('automatic: a scheduled read does not fire and a read in flight is not post
   await s.advance(5000);
   assert.equal(s.reads(), 0, 'scheduled read');
   s.state.user = NO_ANSWER;
-  let release: (a: HelperAnswer) => void = () => {};
+  let release: (a: FakeAnswer) => void = () => {};
   s.helper['ax.window_text'] = () => new Promise((resolve) => { release = resolve; });
   await s.beat(sample({ front: win({ windowId: 641, title: 'other.txt' }) }));
   assert.equal(s.reads(), 1);

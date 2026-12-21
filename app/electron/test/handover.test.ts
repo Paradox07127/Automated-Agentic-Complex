@@ -14,13 +14,14 @@ import { dragRelease } from '../src/main/handover/window.ts';
 import { importDroppedMotion } from '../src/main/ops/character.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { settle } from './wait.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 
 /** A fake helper answering each op from `answers`; every request is kept. */
-function fakeHelper(answers: Record<string, { ok: true; result: Record<string, unknown> } | { ok: false; error: { code: string; message: string } }>) {
+function fakeHelper(answers: Record<string, FakeAnswer>) {
   const asked: { op: string; params: Record<string, unknown> | undefined }[] = [];
   return {
     asked,
-    request: async (op: string, params?: Record<string, unknown>) => {
+    request: async (op: string, params?: Record<string, unknown>): Promise<FakeAnswer> => {
       asked.push({ op, params });
       const answer = answers[op];
       if (!answer) throw new Error(`unexpected op ${op}`);

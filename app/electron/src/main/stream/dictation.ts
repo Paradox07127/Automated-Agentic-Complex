@@ -1,9 +1,9 @@
 // Recognition stays in the system helper. Only the isolated panel gets partials, levels and the final draft.
-import { END_SILENCE_MS, normalizeTranscript, NO_SPEECH_MS, voiceLevel, type HelperAnswer } from '../../common/push-to-talk.ts';
+import { END_SILENCE_MS, normalizeTranscript, NO_SPEECH_MS, voiceLevel, type HelperPort } from '../../common/push-to-talk.ts';
 import type { DraftEvent } from '../../common/capture.ts';
 
 export interface DictationPorts {
-  request(op: string, data?: Record<string, unknown>, signal?: AbortSignal): Promise<HelperAnswer>;
+  request: HelperPort['request'];
   locale(): Promise<string>;
   device(): string;
   missing(locale: string, model: Record<string, unknown>): void;
@@ -94,7 +94,7 @@ export class PanelDictation {
     try {
       const r = await this.ports.request('mic.stop', { session: t.session });
       if (this.take !== t) return;
-      if (!r.ok || typeof r.result.text !== 'string') return this.fail(t, 'asrError');
+      if (!r.ok) return this.fail(t, 'asrError');
       if (r.result.text.trim().length > 2000) return this.fail(t, 'longDraft');
       const text = normalizeTranscript(r.result.text);
       if (!text) return this.fail(t, 'transcription_failed');

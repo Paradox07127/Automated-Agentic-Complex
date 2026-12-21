@@ -7,13 +7,13 @@ import {
 } from '../../common/activity.ts';
 import { type AttentionSample, type BlacklistRules, hides } from '../../common/attention.ts';
 import { BoundedQueue } from '../../common/bounded-queue.ts';
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface ActivityPorts {
-  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
+  helper: HelperPort;
   /** Shared `ax.watch` mux. */
   axWatch: AxWatchMux;
   /** Shared `workspace.watch` broadcaster. */
@@ -147,10 +147,8 @@ export class ActivityRecorder {
     const generation = ++this.generation;
     const reply = await this.ports.helper.request('attention.sample', {});
     if (generation !== this.generation) return;
-    const f = reply.ok && typeof reply.result.front === 'object' && reply.result.front !== null
-      ? reply.result.front as Record<string, unknown> : null;
-    const front = f && typeof f.pid === 'number'
-      ? { pid: f.pid, name: typeof f.name === 'string' ? f.name : null, bundleId: typeof f.app_id === 'string' ? f.app_id : null } : null;
+    const f = reply.ok ? reply.result.front : null;
+    const front = f ? { pid: f.pid, name: f.name, bundleId: f.app_id } : null;
     await this.attach(front, generation);
   }
 
@@ -291,7 +289,7 @@ export class ActivityRecorder {
   }
 
   /** `selected` is share_typed_text, which the selected text and the value are read for. */
-  private requestWatch(front: Front, selected: boolean): Promise<HelperAnswer> {
+  private requestWatch(front: Front, selected: boolean): Promise<HelperAnswer<'ax.watch'>> {
     return this.ports.axWatch.set(WATCH_ID, {
       pid: front.pid,
       notifications: NOTIFICATIONS,

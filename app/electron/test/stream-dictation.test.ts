@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { DraftEvent } from '../src/common/capture.ts';
-import { type HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import { PanelDictation } from '../src/main/stream/dictation.ts';
 import { settle } from './wait.ts';
 
-function setup(overrides: Record<string, () => Promise<HelperAnswer>> = {}) {
+function setup(overrides: Record<string, () => Promise<FakeAnswer>> = {}) {
   const requests: { op: string; data: Record<string, unknown> }[] = [];
   const sent: DraftEvent[] = [];
   const missing: string[] = [];
@@ -59,7 +59,7 @@ test('local recognition does not request permission for a remote speech service'
 });
 
 test('closing during setup or recognition drops late results and releases only the old microphone', async () => {
-  const open = Promise.withResolvers<HelperAnswer>(), stop = Promise.withResolvers<HelperAnswer>();
+  const open = Promise.withResolvers<FakeAnswer>(), stop = Promise.withResolvers<FakeAnswer>();
   const { d, requests, sent } = setup({ 'mic.start': () => open.promise, 'mic.stop': () => stop.promise });
   const started = d.start('old');
   await settle();

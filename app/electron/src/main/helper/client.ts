@@ -2,7 +2,8 @@
 // and the helper's events, the per-op timeouts with `cancel`, and the checks that make the helper count as broken.
 import spec from '../../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import { isObject } from '../../common/json.ts';
-import type { HelperAnswer, HelperError } from '../../common/push-to-talk.ts';
+import type { HelperAnswer, HelperError, HelperFailure } from '../../common/push-to-talk.ts';
+import { isHelperResult, type HelperOp } from './ops.generated.ts';
 
 export const PROTOCOL = spec.protocol;
 export const MAX_LINE_BYTES = spec.max_line_bytes;
@@ -17,9 +18,12 @@ export function timeoutMs(op: string): number {
 }
 
 /** The main process's own errors, which never come from the helper. */
-export function localError(code: 'helper_exited' | 'helper_timeout' | 'protocol_error', message: string): HelperAnswer {
+export function localError(code: 'helper_exited' | 'helper_timeout' | 'protocol_error', message: string): HelperFailure {
   return { ok: false, error: { code, message } };
 }
+
+/** An answer as it came, before its op's type is known. */
+type Reply = { ok: true; result: Record<string, unknown> } | HelperFailure;
 
 /** The same op this many times in a row without an answer in time: the helper is stuck. */
 const STUCK_TIMEOUTS = 3;
@@ -39,7 +43,7 @@ export class HelperConnection {
   private lastId = 0;
   /** The last event's seq; the helper counts from 1. */
   private lastSeq = 0;
-  private readonly pending = new Map<number, { op: string; resolve: (r: HelperAnswer) => void; timer: ReturnType<typeof setTimeout> }>();
+  private readonly pending = new Map<number, { op: string; resolve: (r: Reply) => void; timer: ReturnType<typeof setTimeout> }>();
   /** Requests that timed out or were given up; their late answers are dropped. */
   private readonly abandoned = new Set<number>();
   private readonly timeouts = new Map<string, number>();
@@ -63,15 +67,16 @@ export class HelperConnection {
   }
 
   /** `signal`'s abort sends `cancel` for this request; the request still settles with the helper's own answer to it. */
-  request(op: string, params: Record<string, unknown> = {}, signal?: AbortSignal): Promise<HelperAnswer> {
+  request<K extends HelperOp>(op: K, params: Record<string, unknown> = {}, signal?: AbortSignal): Promise<HelperAnswer<K>> {
     if (this.broken) return Promise.resolve(localError('helper_exited', 'the helper is not running'));
     const id = ++this.lastId;
     const line = `${JSON.stringify({ v: PROTOCOL, id, op, params })}\n`;
     // The helper ends itself on a longer line, so the request goes no further than here.
     if (Buffer.byteLength(line) > MAX_LINE_BYTES) {
-      return Promise.resolve<HelperAnswer>({ ok: false, error: { code: 'bad_request', message: 'the request is longer than max_line_bytes' } });
+      return Promise.resolve({ ok: false, error: { code: 'bad_request', message: 'the request is longer than max_line_bytes' } });
     }
-    return new Promise((resolve) => {
+    // answer() lets through only a result that fits op's.
+    return new Promise<Reply>((resolve) => {
       const timer = setTimeout(() => this.timedOut(id), timeoutMs(op) * (op === 'hello' ? 1 : this.options.timeScale ?? 1));
       const cancel = () => void this.request('cancel', { target: id });
       signal?.addEventListener('abort', cancel, { once: true });
@@ -80,7 +85,7 @@ export class HelperConnection {
         resolve(r);
       } });
       this.options.write(line);
-    });
+    }) as Promise<HelperAnswer<K>>;
   }
 
   /** stdout bytes as they come; each chunk is scanned once, and a line's parts are joined only once it ends. */
@@ -103,7 +108,7 @@ export class HelperConnection {
   }
 
   /** Answers every request in flight with `reply` and takes no more: the helper is gone. */
-  close(reply: HelperAnswer): void {
+  close(reply: HelperFailure): void {
     this.broken = true;
     for (const [id, p] of this.pending) {
       clearTimeout(p.timer);
@@ -141,9 +146,11 @@ export class HelperConnection {
       if (this.abandoned.delete(id)) return;
       return this.fail('an answer to no request in flight');
     }
-    let reply: HelperAnswer;
-    if (message.ok === true && isObject(message.result)) reply = { ok: true, result: message.result };
-    else if (message.ok === false && isObject(message.error) && typeof message.error.code === 'string') {
+    let reply: Reply;
+    if (message.ok === true && isObject(message.result)) {
+      reply = isHelperResult(p.op, message.result) ? { ok: true, result: message.result }
+        : localError('protocol_error', `the ${p.op} result does not fit ops.json`);
+    } else if (message.ok === false && isObject(message.error) && typeof message.error.code === 'string') {
       reply = { ok: false, error: message.error as unknown as HelperError };
     } else return this.fail('an answer without result or error');
     clearTimeout(p.timer);

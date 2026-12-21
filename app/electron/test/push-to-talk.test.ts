@@ -2,14 +2,14 @@
 // and a fake agentd. Nothing here reaches a microphone, a hot key or a permission prompt.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { END_SILENCE_MS, type HelperAnswer, NO_SPEECH_MS, PushToTalk, replyLocale, type VoiceHint,
-  type SharedVoicePress } from '../src/common/push-to-talk.ts';
+import { END_SILENCE_MS, NO_SPEECH_MS, PushToTalk, replyLocale, type VoiceHint, type SharedVoicePress } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import { i18n } from '../src/common/i18n.ts';
 import { TurnMarks } from '../src/common/turn-marks.ts';
 import { settle } from './wait.ts';
 
-const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const err = (code: string): HelperAnswer => ({ ok: false, error: { code, message: '' } });
+const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
+const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
 
 /** A hint as a phase; a download has none. */
 function pushToTalkState(hint: VoiceHint | null): { phase: string; partial?: string; error?: string } | null {
@@ -24,7 +24,7 @@ function pushToTalkState(hint: VoiceHint | null): { phase: string; partial?: str
   }
 }
 
-type Answer = HelperAnswer | ((params: Record<string, unknown>) => HelperAnswer | Promise<HelperAnswer>);
+type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 type AgentdAnswer = { status: number; body: unknown } | 'down' | (() => Promise<{ status: number; body: unknown }>)
   | (() => { status: number; body: unknown });
 
@@ -252,7 +252,7 @@ test('a release before the locale is read opens no microphone and shows 按住�
 });
 
 test('a release while speech.model is read opens no microphone and shows 按住不到 0.3 秒 like a quick tap', async () => {
-  const model = later<HelperAnswer>();
+  const model = later<FakeAnswer>();
   const s = setup({ helper: { 'speech.model': () => model.promise } });
   await s.up();
   await s.hold(500);
@@ -360,7 +360,7 @@ test('按一下说话: Esc drops the recording, sends nothing and takes the hint
   assert.deepEqual(s.escape.calls, ['hold', 'release']);
   assert.ok(s.logs.includes('VOICE tap cancelled'));
 
-  let started = later<HelperAnswer>();
+  let started = later<FakeAnswer>();
   const early = setup({ helper: { 'mic.start': () => started.promise } });
   await early.up();
   early.ptt.tap();
@@ -419,7 +419,7 @@ test('mic.lost ends a hold or a 按一下说话 recording without sending it and
 });
 
 test('a release while the microphone starts stops it once it runs; a press again before that keeps it going', async () => {
-  let started = later<HelperAnswer>();
+  let started = later<FakeAnswer>();
   const s = setup({ helper: { 'mic.start': () => started.promise } });
   await s.up();
   await s.hold(500);
@@ -429,7 +429,7 @@ test('a release while the microphone starts stops it once it runs; a press again
   assert.ok(s.ops().includes('mic.stop'), 'stopped as soon as it started');
   assert.equal(s.posts.at(-1)![0], 'POST /say');
 
-  started = later<HelperAnswer>();
+  started = later<FakeAnswer>();
   const again = setup({ helper: { 'mic.start': () => started.promise } });
   await again.up();
   await again.hold(300);
@@ -575,7 +575,7 @@ test('voice turned off takes the download ask or its failure away, and its 下�
 
 test('voice turned off during the download cancels it: neither its progress nor its answer shows a card', async () => {
   for (const off of ['agentd', 'helper'] as const) {
-    const fetched = later<HelperAnswer>();
+    const fetched = later<FakeAnswer>();
     const s = setup({ helper: { 'speech.model': MISSING, 'speech.fetch': () => fetched.promise } });
     await s.up();
     await s.hold(800);

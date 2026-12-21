@@ -1,4 +1,6 @@
 """Checks JSON values against the schema subset protocol/C6-agentd-api/schemas/README.md lists."""
+import base64
+import binascii
 import json
 import re
 from pathlib import Path
@@ -15,7 +17,7 @@ KINDS = {
 KEYWORDS = frozenset(("type", "properties", "required", "additionalProperties", "items", "enum", "const", "anyOf",
                       "examples", "minimum", "maximum", "exclusiveMinimum", "minLength", "maxLength", "maxBytes", "pattern",
                       "minItems", "maxItems", "uniqueItems", "prefixItems", "maxProperties", "propertyNames",
-                      "dependentRequired", "x-capability"))
+                      "dependentRequired", "x-capability", "contentEncoding"))
 
 
 def load(path):
@@ -143,6 +145,11 @@ def _string_problems(schema, value, path):
             yield path, f"longer than {schema['maxBytes']} bytes"
     if "pattern" in schema and not re.search(schema["pattern"], value):
         yield path, f"does not match {schema['pattern']}"
+    if schema.get("contentEncoding") == "base64":
+        try:
+            base64.b64decode(value, validate=True)
+        except (binascii.Error, ValueError):
+            yield path, "not base64"
 
 
 def needs(schema, value):

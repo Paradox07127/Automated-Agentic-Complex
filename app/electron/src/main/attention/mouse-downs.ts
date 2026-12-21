@@ -1,11 +1,11 @@
 // The user's mouse presses anywhere: the helper's `input.watch` sends an `input.activity` of kind `mouse_down` for each press, which carries no position, so the pointer is read
 // when it arrives. It reads presses of every button. A `mouse_up` for each release makes `buttonsDown`
 // (HostLink.buttonsDown); a helper that has sent none (Windows for now) leaves it false.
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperPort } from '../../common/push-to-talk.ts';
 
 export interface MouseDownPorts {
   /** `watcher`: HelperSupervisor.request's, whose `input.watch` stays on while another watcher wants it. */
-  helper: { request(op: string, params?: Record<string, unknown>, signal?: AbortSignal, watcher?: string): Promise<HelperAnswer> };
+  helper: HelperPort;
   /** The pointer in C3 global points. */
   cursor(): { x: number; y: number };
   /** Seconds. */

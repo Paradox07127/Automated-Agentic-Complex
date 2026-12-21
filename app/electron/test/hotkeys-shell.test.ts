@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import type { AttentionSample } from '../src/common/attention.ts';
 import type { CmdMode } from '../src/common/desktop-layout.ts';
 import { type SelectionCommand } from '../src/common/desktop-hotkey.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import { StackSource } from '../src/common/stack-source.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
@@ -17,7 +17,7 @@ import { lookReceipt, shellContext } from '../src/main/context/shell.ts';
 import { shellHotkeys } from '../src/main/hotkeys/shell.ts';
 import { settle } from './wait.ts';
 
-const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
+const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
 
 /** globalShortcut: refuses the accelerators in `refuse`, keeps each registered press. */
 class Shortcut {
@@ -65,7 +65,7 @@ function setup(o: { argv?: string[]; capturer?: boolean; settings?: Record<strin
   const stack = new StackSource({ request: async () => ({ status: 404, body: '' }), avatarHidden: () => false,
     frontFullscreen: () => false, playSound: () => {} });
   const helper = {
-    request: async (op: string): Promise<HelperAnswer> => {
+    request: async (op: string): Promise<FakeAnswer> => {
       requests.push(op);
       if (op === 'attention.sample') return ok({ secure_input: o.secure ?? false, front: { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit',
         window: { window_id: 640, pid: 702, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'notes.txt' } } });

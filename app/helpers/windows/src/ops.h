@@ -44,7 +44,6 @@ std::shared_ptr<Request> this_request();
 // is taken down. Every other op commits as it starts.
 bool commit(Request& request);
 
-using Field = c12_generated::Field;
 // One op of protocol/C12-platform-helper/ops.json, from the generated table.
 using OpSpec = c12_generated::Op;
 
@@ -52,7 +51,7 @@ using OpSpec = c12_generated::Op;
 inline bool on_windows(const OpSpec& op) { return op.platforms != c12_generated::Platforms::mac; }
 inline bool on_windows(const c12_generated::Event& event) { return event.platforms != c12_generated::Platforms::mac; }
 const OpSpec* find_op(const std::string& name);
-// Empty when params fit the op (validate.py's rules), else the first problem.
+// Empty when params fit the op's ops.json params, else the first problem.
 std::string params_error(const OpSpec& op, const json::Value& params);
 
 // The handler of an op this helper implements, else nullptr (ops_win32.cpp).

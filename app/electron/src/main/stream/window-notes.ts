@@ -24,7 +24,7 @@ async function identity(p: LiveStreamPorts, view: WindowImage) {
     p.helper.request('apps.running', { pid }), p.helper.request('windows.list', { include_titles: true }),
     p.helper.request('ax.focused'),
   ]);
-  if (!app.ok || !list.ok || !active.ok || !Array.isArray(list.result.windows)) return null;
+  if (!app.ok || !list.ok || !active.ok) return null;
   const process = decodeApps(app.result).filter(a => a.pid === pid);
   if (process.length !== 1 || !process[0].launchedAt || !process[0].appId || mayBePrivate(process[0].appId)) return null;
   const windows = decodeWindows(list.result);

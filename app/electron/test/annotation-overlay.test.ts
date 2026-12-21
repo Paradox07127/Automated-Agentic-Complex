@@ -8,7 +8,7 @@ import { type Annotation, parseAnnotations } from '../src/common/annotations.ts'
 import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
 import { annotationFeed, AnnotationOverlayWindow, type GoneReason } from '../src/main/annotation-overlay.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 
 type Handler = (...args: never[]) => void;
 
@@ -42,7 +42,7 @@ const BOX = read([{ id: 'a1', kind: 'box', rect: { x: 100, y: 125, width: 200, h
 const ON_WINDOW = read([{ id: 'w1', kind: 'ring', rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 7 }]);
 
 /** `screens`: the displays, MAIN by default; `listed`: windows.list's answer in place of the windows set. */
-function overlayWith(o: { screens?: ScreenInfo[]; listed?: () => Promise<HelperAnswer> } = {}) {
+function overlayWith(o: { screens?: ScreenInfo[]; listed?: () => Promise<FakeAnswer> } = {}) {
   const calls: string[] = [];
   const handlers = new Map<string, Handler>();
   let made = 0;
@@ -64,7 +64,7 @@ function overlayWith(o: { screens?: ScreenInfo[]; listed?: () => Promise<HelperA
     fromC3: (b) => b, screens: () => o.screens ?? [MAIN], cursor: () => cursor,
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
     figure: () => ({ x: 700, y: 300, w: 180, h: 280 }),
-    helper: { request: async (op: string, params?: Record<string, unknown>): Promise<HelperAnswer> => {
+    helper: { request: async (op: string, params?: Record<string, unknown>): Promise<FakeAnswer> => {
       requests.push({ op, params });
       return o.listed ? o.listed() : { ok: true, result: { windows } };
     } },

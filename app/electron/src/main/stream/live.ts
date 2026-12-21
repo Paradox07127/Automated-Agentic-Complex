@@ -11,7 +11,7 @@ import { type AttentionSample, type BlacklistRules, browserState, decodeRect, ma
 import type { AgentdApi } from '../../common/c6.ts';
 import { type PanelRequest, RESPONDING_PHASES } from '../../common/capture.ts';
 import { captureBlockReason, readGate } from '../../common/capture-rules.ts';
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperPort } from '../../common/push-to-talk.ts';
 import { type AgentdReply, OwnCapture } from '../../common/screen-context.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
@@ -25,7 +25,7 @@ export interface LiveStreamPorts {
   panelFocused(): boolean;
   allowText(): boolean;
   notice(code: string, request?: PanelRequest): void;
-  helper: { request(op: string, params?: Record<string, unknown>, signal?: AbortSignal, watcher?: string): Promise<HelperAnswer> };
+  helper: HelperPort;
   agentd: Pick<AgentdApi, 'json'>;
   /** Subscribes to agentd's `/feed` events and to its reloads after a gap or reset; returns the unsubscribe. */
   feed(onEvent: (e: { event: string; data: string }) => void, onReload: () => void): () => void;

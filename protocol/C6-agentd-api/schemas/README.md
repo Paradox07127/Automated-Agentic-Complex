@@ -20,13 +20,14 @@ A schema uses only this subset of JSON Schema (`agent/agentd/infra/schema.py` re
 | `minimum` `maximum` `exclusiveMinimum` | a number's bounds |
 | `minLength` `maxLength` | a string's length in characters |
 | `maxBytes` | (this project's) a string's length in UTF-8 bytes, without a NUL: the renderer keeps it as a C string of that size |
+| `contentEncoding` | `base64`: the string is standard base64, padded |
 | `pattern` | a regular expression the string matches somewhere (anchor it with `^…$`); write only what Python's `re` and ECMAScript read alike |
 | `minItems` `maxItems` `uniqueItems` | an array's length, and that no two items are equal |
 | `prefixItems` | the schemas of an array's first items in order (a tuple), `items` the rest |
 | `maxProperties` `propertyNames` | a map's size, and the schema every key fits |
 | `dependentRequired` | `{"a": ["b"]}`: an object with `a` has `b` too |
 | `x-capability` | (this project's) a capability the sender's hello must list when its message holds this place |
-| `$ref` | a JSON file relative to the one naming it, read by `schema.load` in its place; keywords beside it replace its own, but `properties` and `required` join it |
+| `$ref` | a JSON file relative to the one naming it, read by `schema.load` in its place; keywords beside it replace its own, but `properties` and `required` join it. C12's `ops.json` refers to its own `types` as `#/types/<name>` |
 
 A schema with none of these keywords (`{}`) accepts any value; the schema `false` accepts none, which as a property's schema
 says the key is absent.

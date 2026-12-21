@@ -12,7 +12,7 @@ import type { AgentStore } from '../agentd/store.ts';
 import type { ComponentInUse } from '../components.ts';
 import type { ServiceActionResult } from '../services/supervisor.ts';
 import type { GrantGuide } from '../grant/guide.ts';
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperPort } from '../../common/push-to-talk.ts';
 import type { CharacterHold, CharacterSwitch } from '../../common/switch.ts';
 import type { TurnMarks } from '../../common/turn-marks.ts';
 import type { AvatarHost, AvatarPlacement, LooksHost } from './avatar.ts';
@@ -101,7 +101,7 @@ export interface OpsContext {
     setActive(active: boolean): void;
   } | null;
   /** The C12 platform helper (`HelperSupervisor.request`): `helper_exited` while none runs; null or absent without one. */
-  helper?: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> } | null;
+  helper?: HelperPort | null;
   /** The files dropped on her by their card handles (DropHandover.dropped); null or absent for none. */
   dropped?: ReadonlyMap<string, string> | null;
   /** The T1 marks of the main window's conversation messages; null or

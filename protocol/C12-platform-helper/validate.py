@@ -1,34 +1,17 @@
-"""Check one C12 platform-helper NDJSON session (both directions, in order) against ops.json. Exit 0 when valid."""
-import base64
-import binascii
+"""Check one C12 platform-helper NDJSON session (both directions, in order) against ops.json. Exit 0 when valid.
+
+params, result, event data and types are schemas in the subset protocol/C6-agentd-api/schemas/README.md lists; a
+{"$ref": "#/types/<name>"} stands for that type."""
 import json
 import os
-import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SCALARS = {
-    "any": lambda v: True,
-    "str": lambda v: isinstance(v, str),
-    "str+": lambda v: isinstance(v, str) and bool(v),
-    "int": lambda v: isinstance(v, int) and not isinstance(v, bool),
-    "int+": lambda v: isinstance(v, int) and not isinstance(v, bool) and v > 0,
-    "uint": lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 0,
-    "num": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
-    "bool": lambda v: isinstance(v, bool),
-    "obj": lambda v: isinstance(v, dict),
-    "b64": lambda v: isinstance(v, str) and _is_base64(v),
-}
-ENUM = re.compile(r"^enum\(([^()]+)\)$")
-ARRAY = re.compile(r"^arr<(.+)>$")
+sys.path.insert(0, os.path.join(HERE, "..", "..", "agent", "agentd"))
 
+from infra import schema  # noqa: E402
 
-def _is_base64(text):
-    try:
-        base64.b64decode(text, validate=True)
-    except (binascii.Error, ValueError):
-        return False
-    return True
+TYPE_REF = "#/types/"
 
 
 def load_spec(path=os.path.join(HERE, "ops.json")):
@@ -36,77 +19,68 @@ def load_spec(path=os.path.join(HERE, "ops.json")):
         return json.load(f)
 
 
-def type_error(value, kind, types, path):
-    """None when `value` has type `kind`, else the path and the expected type."""
-    if kind.endswith("?"):
-        if value is None:
-            return None
-        kind = kind[:-1]
-    if kind in SCALARS:
-        return None if SCALARS[kind](value) else f"{path} not {kind}"
-    enum = ENUM.match(kind)
-    if enum:
-        return None if isinstance(value, str) and value in enum.group(1).split("|") else f"{path} not {kind}"
-    array = ARRAY.match(kind)
-    if array:
-        if not isinstance(value, list):
-            return f"{path} not {kind}"
-        for i, item in enumerate(value):
-            err = type_error(item, array.group(1), types, f"{path}[{i}]")
-            if err:
-                return err
-        return None
-    if kind in types:
-        if not isinstance(value, dict):
-            return f"{path} not {kind}"
-        return fields_error(value, types[kind].get("fields", {}), types[kind].get("optional", {}), types, path)
-    return f"{path}: unknown type {kind}"
+def expand(node, types):
+    """node with each {"$ref": "#/types/<name>"} replaced by that type, as schema.load joins a file's."""
+    if isinstance(node, list):
+        return [expand(item, types) for item in node]
+    if not isinstance(node, dict):
+        return node
+    node = {k: v if k in ("enum", "const", "examples") else expand(v, types) for k, v in node.items()}
+    ref = node.pop("$ref", None)
+    if ref is None:
+        return node
+    merged = dict(expand(types[ref[len(TYPE_REF):]], types))
+    for key, value in node.items():
+        if key == "properties":
+            merged[key] = {**merged.get(key, {}), **value}
+        elif key == "required":
+            merged[key] = list(dict.fromkeys([*merged.get(key, []), *value]))
+        else:
+            merged[key] = value
+    return merged
 
 
-def fields_error(value, required, optional, types, path):
-    for key, kind in required.items():
-        if key not in value:
-            return f"{path}.{key} missing"
-        err = type_error(value[key], kind, types, f"{path}.{key}")
-        if err:
-            return err
-    for key, kind in optional.items():
-        if key in value:
-            err = type_error(value[key], kind, types, f"{path}.{key}")
-            if err:
-                return err
+def fits(definition, value, path, types):
+    """None when value fits definition, else the first place it does not."""
+    for where, what in schema.problems(expand(definition, types), value):
+        return f"{path}.{where}: {what}" if where else f"{path}: {what}"
     return None
+
+
+def schema_error(node, types, path):
+    """None when node uses only the subset and names only known types, else the first problem."""
+    if not isinstance(node, dict):
+        return None
+    unknown = set(node) - schema.KEYWORDS - {"$ref"}
+    if unknown:
+        return f"{path}: keywords outside the subset: {sorted(unknown)}"
+    ref = node.get("$ref")
+    if ref is not None and (not ref.startswith(TYPE_REF) or ref[len(TYPE_REF):] not in types):
+        return f"{path}: unknown type {ref}"
+    children = [(f"{path}.{key}", child) for key, child in node.get("properties", {}).items()]
+    children += [(f"{path}.{key}", node[key]) for key in ("items", "additionalProperties", "propertyNames") if key in node]
+    children += [(f"{path}.{key}[{i}]", child) for key in ("anyOf", "prefixItems") for i, child in enumerate(node.get(key, ()))]
+    return next((e for e in (schema_error(child, types, where) for where, child in children) if e), None)
 
 
 def check_spec(spec):
     """None when ops.json is internally consistent, else the first problem."""
     types, groups, platforms = spec["types"], spec["groups"], set(spec["platforms"])
-
-    def kinds(fields):
-        return [kind for kind in fields.values()]
-
-    def known(kind):
-        kind = kind.rstrip("?")
-        array = ARRAY.match(kind)
-        if array:
-            return known(array.group(1))
-        return kind in SCALARS or bool(ENUM.match(kind)) or kind in types
-
     for name, shape in types.items():
-        for kind in kinds(shape.get("fields", {})) + kinds(shape.get("optional", {})):
-            if not known(kind):
-                return f"type {name}: unknown type {kind}"
+        problem = schema_error(shape, types, f"type {name}")
+        if problem:
+            return problem
     for name, op in spec["ops"].items():
         if op.get("group") not in groups:
             return f"op {name}: unknown group"
         if not op.get("platforms") or not set(op["platforms"]) <= platforms:
             return f"op {name}: platforms"
-        for section in ("params", "params_optional", "result", "result_optional"):
-            for kind in kinds(op.get(section, {})):
-                if not known(kind):
-                    return f"op {name}: unknown type {kind}"
+        for section in ("params", "result"):
+            problem = schema_error(op[section], types, f"op {name}.{section}")
+            if problem:
+                return problem
         for key in op.get("params_one_of", []):
-            if key not in op.get("params_optional", {}):
+            if key not in op["params"].get("properties", {}) or key in op["params"].get("required", []):
                 return f"op {name}: params_one_of key {key} is not an optional param"
         for event in op.get("events", []):
             opened = spec["events"].get(event, {})
@@ -122,12 +96,12 @@ def check_spec(spec):
         for op in event.get("after", []) + event.get("during", []):
             if name not in spec["ops"].get(op, {}).get("events", []):
                 return f"event {name}: op {op} does not list it"
-        for kind in kinds(event.get("data", {})) + kinds(event.get("data_optional", {})):
-            if not known(kind):
-                return f"event {name}: unknown type {kind}"
-    act = spec["ops"]["control.act"]["params_optional"]
-    keys = set(ENUM.match(act["key"]).group(1).split("|"))
-    modifiers = set(ENUM.match(ARRAY.match(act["modifiers"]).group(1)).group(1).split("|"))
+        problem = schema_error(event["data"], types, f"event {name}.data")
+        if problem:
+            return problem
+    act = spec["ops"]["control.act"]["params"]["properties"]
+    keys = set(act["key"]["enum"])
+    modifiers = set(act["modifiers"]["items"]["enum"])
     if set(spec["refused_keys"]) != platforms:
         return "refused_keys: one list per platform"
     for platform, combos in spec["refused_keys"].items():
@@ -167,7 +141,7 @@ def check(lines, spec=None):
         if kinds[0] == "op":
             op = msg["op"]
             rid = msg.get("id")
-            if not SCALARS["int+"](rid) or rid <= last_id:
+            if not schema.KINDS["integer"](rid) or rid <= last_id:
                 return f"line {n}: id must be a positive integer above every earlier id"
             last_id = rid
             if hello is None and op != "hello":
@@ -178,7 +152,7 @@ def check(lines, spec=None):
             if not isinstance(params, dict):
                 return f"line {n}: params missing or not an object"
             spec_op = ops[op]
-            err = fields_error(params, spec_op.get("params", {}), spec_op.get("params_optional", {}), types, f"{op}.params")
+            err = fits(spec_op["params"], params, f"{op}.params", types)
             if err:
                 return f"line {n}: {err}"
             one_of = spec_op.get("params_one_of")
@@ -197,8 +171,7 @@ def check(lines, spec=None):
                 return f"line {n}: helper answered before hello"
             spec_op = ops[op]
             if msg["ok"] is True:
-                err = fields_error(msg.get("result"), spec_op.get("result", {}), spec_op.get("result_optional", {}), types,
-                                   f"{op}.result") if isinstance(msg.get("result"), dict) else f"{op}.result not obj"
+                err = fits(spec_op["result"], msg.get("result"), f"{op}.result", types)
                 if err:
                     return f"line {n}: {err}"
                 if op == "hello":
@@ -226,7 +199,7 @@ def check(lines, spec=None):
             if name not in events:
                 return f"line {n}: unknown event {name!r}"
             seq = msg.get("seq")
-            if not SCALARS["int+"](seq) or seq <= last_seq:
+            if not schema.KINDS["integer"](seq) or seq <= last_seq:
                 return f"line {n}: seq must increase"
             last_seq = seq
             during = set(events[name].get("during", []))
@@ -234,9 +207,7 @@ def check(lines, spec=None):
                 return f"line {n}: {name} outside a pending {' or '.join(sorted(during))}"
             if not during and not enabled & set(events[name]["after"]):
                 return f"line {n}: {name} before a successful {' or '.join(events[name]['after'])}"
-            data = msg.get("data")
-            err = fields_error(data, events[name]["data"], events[name].get("data_optional", {}), types,
-                               f"{name}.data") if isinstance(data, dict) else f"{name}.data not obj"
+            err = fits(events[name]["data"], msg.get("data"), f"{name}.data", types)
             if err:
                 return f"line {n}: {err}"
     if hello is None:

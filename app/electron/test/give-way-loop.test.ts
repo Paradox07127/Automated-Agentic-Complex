@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appKitY, type AttentionSample, helperY, type ReflexState } from '../src/common/attention.ts';
 import type { KeepClearRect } from '../src/common/keepclear.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import { GiveWay, type GiveWayPorts } from '../src/main/give-way/loop.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { settle } from './wait.ts';
 
-const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const err = (code: string): HelperAnswer => ({ ok: false, error: { code, message: '' } });
-type Answer = HelperAnswer | ((params: Record<string, unknown>) => HelperAnswer | Promise<HelperAnswer>);
+const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
+const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
+type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 const r = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
 
 const SCREENS = ok({ screens: [{ display_id: 1, frame: r(0, 0, 1440, 900), visible: r(0, 25, 1440, 875), scale: 2, primary: true }] });
@@ -33,7 +33,7 @@ function setup(o: { helper?: Record<string, Answer> } = {}) {
     'screens.list': SCREENS, 'workspace.watch': (p) => ok({ watching: p.enabled }), 'ax.focused': ok({ focus: FIELD }),
     'ax.dialog_buttons': ok({ buttons: [] }), 'ax.overlays': ok({ banners: [], ime: [] }), ...o.helper,
   };
-  const request = async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
+  const request = async (op: string, params: Record<string, unknown> = {}): Promise<FakeAnswer> => {
     requests.push([op, params]);
     const a = helper[op];
     if (a === undefined) return err('unsupported');
@@ -92,7 +92,7 @@ test('each feed read asks the focus, its app\'s dialog buttons and the overlays,
 
 test('responses from the old helper or foreground window cannot start a dialog read', async () => {
   for (const change of ['restart', 'front_app', 'space', 'geometry', 'hide', 'pause']) {
-    const slow = later<HelperAnswer>();
+    const slow = later<FakeAnswer>();
     const t = setup({ helper: { 'ax.focused': () => slow.promise } });
     let paused = false;
     t.ports.systemPaused = () => paused;

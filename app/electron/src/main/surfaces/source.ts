@@ -10,13 +10,14 @@ import type { AttentionSample, HelperY } from '../../common/attention.ts';
 import {
   type Box, type Capsule, boxContains, boxGrow, boxIntersection, boxUnion, capsulesBox, CURSOR, MAX_COORDINATE, readCapsules,
 } from '../../common/c3.ts';
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import {
   COVER, CoverState, DesktopSurfaces, firstInteractive, nearCapsules, PassThroughCache, readHitChain, readScreens, readWindows,
   type SurfaceInput, type SurfaceMessage, type SurfaceScreen, type SurfaceWindow, SurfaceTracking, TRACKING,
 } from '../../common/surfaces.ts';
 import type { LinkEvent, SurfaceTrackEvent, SurfaceUpdate } from '../renderer/link.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
+import type { HelperOp } from '../helper/ops.generated.ts';
 
 /** The link's tick. */
 const TICK_MS = 1000 / 60;
@@ -40,7 +41,7 @@ export interface SurfaceLink {
 }
 
 export interface SurfacePorts {
-  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
+  helper: HelperPort;
   /** Shared `workspace.watch` broadcaster. */
   workspace: WorkspaceWatch;
   link: SurfaceLink;
@@ -220,8 +221,8 @@ export class SurfaceSource {
       return;
     }
     this.workspaceWatched = true;
-    if (!this.frontWatched && (Number.isInteger(r.result.front_pid) || r.result.front_pid === null)) {
-      this.frontPid = r.result.front_pid as number | null;
+    if (!this.frontWatched && r.result.front_pid !== undefined) {
+      this.frontPid = r.result.front_pid;
       this.frontWatched = true;
       this.changed();
     }
@@ -646,7 +647,7 @@ export class SurfaceSource {
       mainHeight: screens.mainHeight, frontPid: this.frontPid, helperY: this.ports.helperY };
   }
 
-  private answered(op: string, r: HelperAnswer): r is { ok: true; result: Record<string, unknown> } {
+  private answered<K extends HelperOp>(op: K, r: HelperAnswer<K>): r is Extract<HelperAnswer<K>, { ok: true }> {
     if (r.ok) {
       this.failed = null;
       return true;

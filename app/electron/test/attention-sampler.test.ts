@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { appKitY, type AttentionSample, type BlacklistRules, EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { AttentionSampler, type AttentionPorts, NO_ANSWER } from '../src/main/attention/sampler.ts';
@@ -16,9 +16,9 @@ import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 // Deny mode with no rules: every window but our own is read.
 const NO_RULES = parseBlacklist({ mode: 'deny' });
 
-const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const err = (code: string): HelperAnswer => ({ ok: false, error: { code, message: '' } });
-type Answer = HelperAnswer | ((params: Record<string, unknown>) => HelperAnswer | Promise<HelperAnswer>);
+const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
+const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
+type Answer = FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer | Promise<FakeAnswer>);
 
 /** `attention.sample`: TextEdit in front on a 1440×900 display. */
 function sampleResult(over: Record<string, unknown> = {}): Record<string, unknown> {
@@ -64,7 +64,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     'attention.sample': ok(sampleResult()), 'screens.list': SCREENS, 'presence.watch': (p) => ok({ watching: p.enabled }),
     ...o.helper,
   };
-  const request = async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
+  const request = async (op: string, params: Record<string, unknown> = {}): Promise<FakeAnswer> => {
     requests.push([op, params]);
     const a = helper[op];
     if (a === undefined) return err('unsupported');

@@ -5,7 +5,7 @@ import {
   gateLine, helperEdge, InputActivity, type HelperY, type PresenceEdge, PresenceEdges, type RawAttention, type Rect, Reflex,
   type ReflexState,
 } from '../../common/attention.ts';
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import type { AxWatchMux } from './ax-watch.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 
@@ -49,7 +49,7 @@ function decodeAnswer(v: unknown): UserAnswer | null {
 }
 
 export interface AttentionPorts {
-  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
+  helper: HelperPort;
   /** `POST /context/attention`; the HTTP status, 0 when agentd could not be reached. */
   post(body: Record<string, unknown>): Promise<number>;
   workspace: WorkspaceWatch;
@@ -139,7 +139,7 @@ export class AttentionSampler {
   private videoRect: Rect | null = null;
   private videoActive = false;
   private cachedScreens: Record<string, unknown>[] | null = null;
-  private cachedTab: { key: string; at: number; reply: HelperAnswer } | null = null;
+  private cachedTab: { key: string; at: number; reply: HelperAnswer<'browser.front_tab'> } | null = null;
 
   constructor(ports: AttentionPorts) {
     this.ports = ports;
@@ -352,10 +352,10 @@ export class AttentionSampler {
     try {
       const reply = await this.ports.helper.request('attention.sample', { signals_only: true, include_media: false });
       if (!reply.ok || sentAt - this.edgeAt < SETTLE_MS) return;
-      const idle = typeof reply.result.idle_s === 'number' ? reply.result.idle_s : null;
+      const idle = reply.result.idle_s;
       // Until the next input the idle time only grows, whichever clock the helper counts it on.
       const input = idle !== null && this.polledIdle !== null && idle < this.polledIdle;
-      const lock = this.lockRead(reply.result.locked === true, sentAt, 'poll');
+      const lock = this.lockRead(reply.result.locked, sentAt, 'poll');
       if (lock !== null) this.presence(lock, lock, 'poll');
       if (input && this.sleepState.asleep) {
         this.ports.log('ATTENTION pause cleared reason=input');
@@ -518,9 +518,7 @@ export class AttentionSampler {
         }),
       needScreens ? this.ports.helper.request('screens.list') : Promise.resolve(null),
     ]);
-    if (screens?.ok && Array.isArray(screens.result.screens)) {
-      this.cachedScreens = screens.result.screens as Record<string, unknown>[];
-    }
+    if (screens?.ok) this.cachedScreens = screens.result.screens;
     const frames = front?.window ? (this.cachedScreens ?? []) : [];
     const displays = frames.map((s) => decodeRect(s?.frame)).filter((r): r is Rect => r !== null);
     const main = frames.find((s) => s?.primary === true);

@@ -45,7 +45,9 @@ process.stdin.on('data', (chunk) => {
     else if (op === 'apps.running') process.exit(1);
     else if (op === 'ax.watch' && params.pid === 999) send({ id, ok: false, error: { code: 'process_gone', message: 'gone' } });
     else if (op === 'ax.focused' || op === 'capture.window') send({ id, ok: false, error: { code: 'permission_denied', message: 'no grant' } });
-    else if (op.endsWith('.watch') || op === 'ptt.register') send({ id, ok: true, result: {} });
+    else if (op === 'ptt.register') send({ id, ok: true, result: { registered: true } });
+    else if (op === 'ax.watch') send({ id, ok: true, result: { watching: params.pid != null, pid: params.pid ?? null } });
+    else if (op.endsWith('.watch')) send({ id, ok: true, result: { watching: params.enabled === true } });
     else if (op === 'cancel') {
       const was = running.delete(params.target);
       if (was) send({ id: params.target, ok: false, error: { code: 'cancelled', message: 'cancelled' } });

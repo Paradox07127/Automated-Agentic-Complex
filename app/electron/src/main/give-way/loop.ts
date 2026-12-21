@@ -6,6 +6,7 @@ import type { KeepClearRect } from '../../common/keepclear.ts';
 import type { Point } from '../../common/placement.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
+import type { HelperOp } from '../helper/ops.generated.ts';
 
 export interface GiveWayPorts {
   helper: HelperPort;
@@ -141,7 +142,7 @@ export class GiveWay {
   }
 
   /** Logs a failed op once until it answers again; true when it answered. */
-  private answered(op: string, r: HelperAnswer): r is { ok: true; result: Record<string, unknown> } {
+  private answered<K extends HelperOp>(op: K, r: HelperAnswer<K>): r is Extract<HelperAnswer<K>, { ok: true }> {
     if (r.ok) {
       this.failed.delete(op);
       return true;
@@ -155,8 +156,8 @@ export class GiveWay {
     const request = ++this.screenRequest;
     const r = await this.ports.helper.request('screens.list', {});
     if (!this.running || request !== this.screenRequest) return;
-    if (!this.answered('screens.list', r) || !Array.isArray(r.result.screens)) return;
-    const main = (r.result.screens as Record<string, unknown>[]).find((s) => s?.primary === true);
+    if (!this.answered('screens.list', r)) return;
+    const main = r.result.screens.find((s) => s.primary);
     this.mainHeight = decodeRect(main?.frame)?.height ?? null;
   }
 

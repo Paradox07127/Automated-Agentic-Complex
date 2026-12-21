@@ -5,6 +5,7 @@ import { mainDesktopAction } from '../src/common/desktop-action.ts';
 import { checkRequest, RouteTable } from '../src/common/routes.ts';
 import { collaborationEntry } from '../src/main/stream/entry.ts';
 import { settle } from './wait.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 
 function setup(f: { consented?: boolean; accept?: boolean } = {}) {
   const calls: unknown[] = [];
@@ -17,7 +18,7 @@ function setup(f: { consented?: boolean; accept?: boolean } = {}) {
       return { status: 200, body: {} };
     } },
     enabled: () => s.enabled, paused: () => false, focus: () => { calls.push('focus'); return true; },
-    permissions: async () => {
+    permissions: async (): Promise<FakeAnswer> => {
       await s.hold;
       return { ok: true, result: { accessibility: 'notApplicable', screenRecording: s.grant ? 'granted' : 'denied' } };
     },

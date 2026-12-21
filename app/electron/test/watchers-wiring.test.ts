@@ -9,7 +9,7 @@ import { after, test } from 'node:test';
 import type { AttentionSample } from '../src/common/attention.ts';
 import type { Box } from '../src/common/c3.ts';
 import { DEFAULT_PLUGINS, shellPlan, type Subsystem } from '../src/common/plugins.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
@@ -21,11 +21,11 @@ import { placementSpace } from '../src/main/platform/screens.ts';
 import type { LinkEvent } from '../src/main/renderer/link.ts';
 import { settle } from './wait.ts';
 
-const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
+const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
 const r = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
 
 /** TextEdit in front with a 300×24 field focused, one 1440×900 display. */
-const HELPER: Record<string, HelperAnswer> = {
+const HELPER: Record<string, FakeAnswer> = {
   'workspace.watch': ok({ watching: true }),
   'screens.list': ok({ screens: [{ display_id: 1, frame: r(0, 0, 1440, 900), visible: r(0, 25, 1440, 875), scale: 2, primary: true }] }),
   'windows.list': ok({ windows: [{ window_id: 640, pid: 702, layer: 0, alpha: 1, bounds: r(200, 120, 900, 600) }] }),
@@ -54,7 +54,7 @@ after(() => rmSync(OPEN_STATE, { recursive: true, force: true }));
 const AWARE = shellPlan({ ...DEFAULT_PLUGINS, screen_awareness: true });
 
 function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; platform?: 'mac' | 'windows'; frontFullscreen?: boolean;
-  helper?: Record<string, HelperAnswer>; plan?: ReadonlySet<Subsystem>;
+  helper?: Record<string, FakeAnswer>; plan?: ReadonlySet<Subsystem>;
   user?: Partial<UserAnswer> | null; unitAt?: (p: { x: number; y: number }) => number } = {}) {
   let clock = 0;
   /** The sampler's last `/user/coarse` answer; null before agentd's first. */
@@ -72,7 +72,7 @@ function setup(o: { argv?: string[]; saved?: Record<string, unknown> | null; pla
   let hidden = false;
   let systemPaused = false;
   let cursorReads = 0;
-  const helper = { request: async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
+  const helper = { request: async (op: string, params: Record<string, unknown> = {}): Promise<FakeAnswer> => {
     requests.push([op, params]);
     return answers[op] ?? { ok: false, error: { code: 'unsupported' } };
   } };

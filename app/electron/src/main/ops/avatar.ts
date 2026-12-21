@@ -20,7 +20,7 @@ import {
 } from '../../common/motion-overrides.ts';
 import type { Cancel, EventSource, StreamEvent } from '../../common/page.ts';
 import { PlaylistPlayer } from '../../common/playlist.ts';
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperPort } from '../../common/push-to-talk.ts';
 import { configStore } from '../config-store.ts';
 import {
   ActionFailure, type ActionProgress, type CommandResult, LINK_TIMING, type LinkEvent, type MotionOverrides, type TransportOp,
@@ -144,7 +144,7 @@ class CpuSampler {
  * Each read returns the last answered value for `pid` and refreshes in the background, avoiding synchronous `ps` spawns.
  */
 export function processUsageReader(
-  helper: { request(op: string, params: Record<string, unknown>): Promise<HelperAnswer> },
+  helper: HelperPort,
 ): { cpuSeconds(pid: number): number | null; residentMB(pid: number): number | null } {
   const last = new Map<number, { cpuSeconds: number | null; residentMB: number | null }>();
   const inFlight = new Set<number>();
@@ -152,15 +152,14 @@ export function processUsageReader(
     if (inFlight.has(pid)) return;
     inFlight.add(pid);
     void helper.request('process.usage', { pids: [pid] }).then((r) => {
-      const usage = r.ok && Array.isArray(r.result.usage) ? r.result.usage as Record<string, unknown>[] : [];
-      const row = usage.find((u) => u.pid === pid);
-      if (!row || (typeof row.cpu_time_ns !== 'number' && typeof row.resident_bytes !== 'number')) {
+      const row = r.ok ? r.result.usage.find((u) => u.pid === pid) : undefined;
+      if (!row) {
         last.delete(pid);
         return;
       }
       last.set(pid, {
-        cpuSeconds: typeof row.cpu_time_ns === 'number' ? row.cpu_time_ns / 1e9 : null,
-        residentMB: typeof row.resident_bytes === 'number' ? row.resident_bytes / (1024 * 1024) : null,
+        cpuSeconds: row.cpu_time_ns / 1e9,
+        residentMB: row.resident_bytes / (1024 * 1024),
       });
     }).finally(() => {
       inFlight.delete(pid);

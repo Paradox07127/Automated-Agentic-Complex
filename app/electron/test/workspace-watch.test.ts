@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { DEFAULT_PLUGINS, shellPlan } from '../src/common/plugins.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { NO_ANSWER } from '../src/main/attention/sampler.ts';
@@ -12,8 +12,8 @@ import { shellRecorders, shellWatchers } from '../src/main/attention/watchers.ts
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
 import { settle } from './wait.ts';
 
-const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const err = (code: string): HelperAnswer => ({ ok: false, error: { code, message: '' } });
+const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
+const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
 
 const STATE_DIR = mkdtempSync(join(tmpdir(), 'ws-watch-'));
 writeFileSync(join(STATE_DIR, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
@@ -21,7 +21,7 @@ after(() => rmSync(STATE_DIR, { recursive: true, force: true }));
 
 test('shellWatchers and shellRecorders share one workspace.watch registration and fan out workspace.changed events', async () => {
   const requests: [string, Record<string, unknown>][] = [];
-  const answers: Record<string, HelperAnswer> = {
+  const answers: Record<string, FakeAnswer> = {
     'workspace.watch': ok({ watching: true, front_pid: 702 }),
     'screens.list': ok({ screens: [{ display_id: 1, frame: { x: 0, y: 0, width: 1440, height: 900 }, visible: { x: 0, y: 25, width: 1440, height: 875 }, scale: 2, primary: true }] }),
     'windows.list': ok({ windows: [] }),

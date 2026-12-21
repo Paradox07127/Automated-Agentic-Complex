@@ -12,7 +12,7 @@ import { IDS } from '../../common/config.ts';
 import type { PanelKind } from '../../common/desktop-layout.ts';
 import { i18n } from '../../common/i18n.ts';
 import type { Rect } from '../../common/placement.ts';
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperPort } from '../../common/push-to-talk.ts';
 import type { PipeAddon } from '../preview/pipe.ts';
 import type { MacAddon } from '../preview/window.ts';
 import { dipRect, DisplayKeys, type ElectronScreen, type PlacementSpace, placementSpace } from './screens.ts';
@@ -388,7 +388,7 @@ export function c3Space(screen: ElectronScreen, keys?: DisplayKeys): PlacementSp
 }
 
 /** Windows's display keys over the helper's `request`; null on macOS, whose display ids outlast a restart. */
-export function displayKeys(request: (op: string) => Promise<HelperAnswer>, log: (line: string) => void): DisplayKeys | null {
+export function displayKeys(request: HelperPort['request'], log: (line: string) => void): DisplayKeys | null {
   return shellPlatform() === 'windows' ? new DisplayKeys(request, log) : null;
 }
 

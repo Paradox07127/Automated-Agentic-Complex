@@ -275,8 +275,7 @@ export function settingsOps(ctx: OpsContext): Ops {
         ctx.log(`helper mic.devices failed code=${reply.error.code}`);
         return [];
       }
-      return (reply.result.devices as { id: string; name: string; default: boolean }[])
-        .map((d) => ({ id: d.id, name: d.name, isDefault: d.default }));
+      return reply.result.devices.map((d) => ({ id: d.id, name: d.name, isDefault: d.default }));
     },
     /** The page's key caps of the next hot key pressed, or null; not saved. */
     'settings.recordHotkey': async ([id], page) => {

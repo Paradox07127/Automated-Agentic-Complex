@@ -14,16 +14,17 @@ import {
   observedElements, observedTree, okResponse, PID_MAX, POINT_ACTIONS, requestedInteger, safeText, sameFrame, sameRead, sameTarget, SETTLE_BUSY_MAX_MS,
   SETTLE_MAX_MS, AX_RETRY_MS, SETTLE_STEP_MS, showsBusy, SNAPSHOT, targetJSON, USER_QUIET_MS, validSession, WINDOW_ID_MAX,
 } from '../../common/computer-control.ts';
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperPort } from '../../common/push-to-talk.ts';
 import { PushSource } from '../../common/push.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
 import { writeAtomic } from '../files.ts';
 import { shellPlatform, windowsFolders } from '../platform/index.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import type { HelperOp, HelperResults } from '../helper/ops.generated.ts';
 
 export interface ControlPorts {
   /** `signal`'s abort sends C12 `cancel` for the request in flight; `watcher`: HelperSupervisor.request's. */
-  helper: { request(op: string, params?: Record<string, unknown>, signal?: AbortSignal, watcher?: string): Promise<HelperAnswer> };
+  helper: HelperPort;
   /** `control.listen`'s endpoint (common/agentd.ts `controlEndpoint`). */
   endpoint: string;
   sharedCrop?(target: ControlTarget): Promise<string | null>;
@@ -478,7 +479,7 @@ export class ControlHost {
     const result: Record<string, unknown> = { snapshot_id: snapshotId, target: targetJSON(target), tree, mode, lines, truncated, elements,
       focused, selected_text, pointer, expires_in_s: SNAPSHOT.seconds };
     if (streaming) {
-      for (const field of ['ax_startup_ms', 'ax_tree_ms']) {
+      for (const field of ['ax_startup_ms', 'ax_tree_ms'] as const) {
         if (typeof r[field] === 'number' && Number.isFinite(r[field])) result[field] = r[field];
       }
     }
@@ -811,10 +812,10 @@ export class ControlHost {
   /** A modifier key is held, or the helper does not say it is not. */
   private async modifiersHeld(signal: AbortSignal): Promise<boolean> {
     const keys = await this.call('input.modifiers', {}, signal);
-    return ['shift', 'control', 'meta', 'alt'].some(k => keys[k] !== false);
+    return (['shift', 'control', 'meta', 'alt'] as const).some(k => keys[k] !== false);
   }
 
-  private async call(op: string, params: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  private async call<K extends HelperOp>(op: K, params: Record<string, unknown>, signal?: AbortSignal): Promise<HelperResults[K]> {
     throwIfAborted(signal);
     const r = await this.ports.helper.request(op, params, signal);
     // The helper may have acted before the cancel reached it; an interrupted request's success is not one.

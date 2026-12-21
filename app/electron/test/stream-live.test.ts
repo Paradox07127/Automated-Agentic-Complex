@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import { type AttentionSample, parseBlacklist } from '../src/common/attention.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import { LiveStream, type LiveStreamPorts } from '../src/main/stream/live.ts';
 import type { DesktopFrame } from '../src/main/stream/frames.ts';
 import { settle } from './wait.ts';
@@ -37,7 +37,7 @@ function harness(o: { measurePage?: LiveStreamPorts['measurePage']; frames?: Liv
   const h = {
     state: o.state ?? ON as Record<string, unknown>,
     pending: null as Promise<void> | null,
-    answers: {} as Record<string, (params: Record<string, unknown>) => HelperAnswer>,
+    answers: {} as Record<string, (params: Record<string, unknown>) => FakeAnswer>,
     gets: 0,
     subscribed: 0,
     feed: null as ((e: { event: string; data: string }) => void) | null,
@@ -503,11 +503,11 @@ test('a session reconnecting its model connection stays on with its panel', asyn
   assert.deepEqual(phases, ['sharing', 'reconnecting', 'sharing']);
 });
 
-const barFocus = (pid = OWN, app = pid): HelperAnswer => ({ ok: true, result: { focus: { pid, role: 'AXTextArea' }, app_pid: app } });
+const barFocus = (pid = OWN, app = pid): FakeAnswer => ({ ok: true, result: { focus: { pid, role: 'AXTextArea' }, app_pid: app } });
 
 /** An `acting` notice while the panel is focused (`panel`) and the helper answers `answers`: the inputs posted, whether
  *  the view was invalidated and whether the stream stopped. */
-async function actingWith(panel: boolean, answers: Record<string, (params: Record<string, unknown>) => HelperAnswer>) {
+async function actingWith(panel: boolean, answers: Record<string, (params: Record<string, unknown>) => FakeAnswer>) {
   const { h, stream } = await streaming({ state: { ...ON, watch_input: true } });
   const invalidated = h.invalidated.length;
   h.panel = panel;
@@ -520,8 +520,8 @@ async function actingWith(panel: boolean, answers: Record<string, (params: Recor
 }
 
 test('an acting notice is not armed and drops the view under secure input, an unverified bar focus or an unclear focus', async () => {
-  const signals = (o: Record<string, unknown>) => (): HelperAnswer => ({ ok: true, result: { focus_clear: true, locked: false, secure_input: false, ...o } });
-  const cases: [boolean, Record<string, () => HelperAnswer>][] = [
+  const signals = (o: Record<string, unknown>) => (): FakeAnswer => ({ ok: true, result: { focus_clear: true, locked: false, secure_input: false, ...o } });
+  const cases: [boolean, Record<string, () => FakeAnswer>][] = [
     [true, { 'ax.focused': () => barFocus(), 'attention.sample': signals({ secure_input: true }) }],
     [true, { 'ax.focused': () => barFocus(702) }],
     // The app and its focused element are two reads: both must be this app.
@@ -677,9 +677,9 @@ test('a desktop picture whose focus check outlasts its request is not posted und
   const { share, frames } = desktopShare();
   const state = { ...ON, receiving: true, scope: 'desktop' };
   const { h, stream } = await streaming({ state, frames });
-  const probe = Promise.withResolvers<HelperAnswer>();
+  const probe = Promise.withResolvers<FakeAnswer>();
   h.panel = true;
-  h.answers['ax.focused'] = (() => probe.promise) as unknown as () => HelperAnswer;
+  h.answers['ax.focused'] = (() => probe.promise) as unknown as () => FakeAnswer;
   const picture = { data: 'OLD', width: 4, height: 3, at: 1500, change: 0.4 };
   const sent = share.send!({ picture, captureMs: 1, screens: [BOUNDS], bounds: BOUNDS, target: null, left: null });
   await settle();

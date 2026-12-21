@@ -8,23 +8,23 @@ import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import type { AgentdClient } from '../src/main/agentd/client.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { type RunResult } from '../src/main/ops/jump.ts';
 import { windowsTerminalLaunch, windowsTerminalPaths } from '../src/main/platform/index.ts';
 import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
-const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const err = (code: string): HelperAnswer => ({ ok: false, error: { code, message: code } });
+const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
+const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: code } });
 
 /** Answers each op from its table entry; an op without one answers `unsupported`, as a helper that lacks it. */
 class FakeHelper {
   readonly requests: [string, Record<string, unknown>][] = [];
-  private readonly table: Record<string, HelperAnswer | ((params: Record<string, unknown>) => HelperAnswer)>;
-  constructor(table: Record<string, HelperAnswer | ((params: Record<string, unknown>) => HelperAnswer)>) {
+  private readonly table: Record<string, FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer)>;
+  constructor(table: Record<string, FakeAnswer | ((params: Record<string, unknown>) => FakeAnswer)>) {
     this.table = table;
   }
-  async request(op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> {
+  async request(op: string, params: Record<string, unknown> = {}): Promise<FakeAnswer> {
     this.requests.push([op, params]);
     const entry = this.table[op];
     if (entry === undefined) return err('unsupported');
@@ -167,7 +167,7 @@ test('open.jumpToSession on Windows brings the window of the session\'s console 
   const { call } = setup({ helper, sessions, platform: 'windows' });
   for (const id of ['wt', 'conhost', 'vscode']) assert.equal(value(await call('open.jumpToSession', [id])), null, id);
   assert.deepEqual(helper.requests, [['console.focus', { pid: 51 }], ['console.focus', { pid: 52 }], ['console.focus', { pid: 53 }]]);
-  const text = async (reply: HelperAnswer) =>
+  const text = async (reply: FakeAnswer) =>
     failure(await setup({ helper: new FakeHelper({ 'console.focus': reply }), sessions, platform: 'windows' }).call('open.jumpToSession', ['wt'])).detail;
   assert.equal(await text(ok({ window: 'terminal', pid: 900, activated: true, tab_selected: false })), '已切换至终端窗口，但未能定位到会话所在的标签页');
   assert.equal(await text(ok({ window: 'console', pid: 51, activated: false, tab_selected: null })), 'Windows 未允许将会话窗口切换至前台，请在任务栏中手动点击该窗口');

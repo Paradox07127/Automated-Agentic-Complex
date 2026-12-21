@@ -11,10 +11,13 @@ def _ts_literal(value):
     return ts_str(value) if isinstance(value, str) else json.dumps(value)
 
 
-def ts_type(schema, indent):
-    """The TS type of a schema."""
+def ts_type(schema, indent, refs=None):
+    """The TS type of a schema; refs names the TS type a {"$ref": …} stands for."""
+    if "$ref" in schema:
+        name = refs(schema["$ref"])
+        return name + " | null" if "null" in schema.get("type", ()) else name
     if "anyOf" in schema:
-        return " | ".join(dict.fromkeys(ts_type(branch, indent) for branch in schema["anyOf"]))
+        return " | ".join(dict.fromkeys(ts_type(branch, indent, refs) for branch in schema["anyOf"]))
     if "const" in schema:
         return _ts_literal(schema["const"])
     if "enum" in schema:
@@ -23,28 +26,28 @@ def ts_type(schema, indent):
     if kinds is None:
         return "unknown"
     kinds = [kinds] if isinstance(kinds, str) else kinds
-    text = " | ".join(_ts_kind(kind, schema, indent) for kind in kinds if kind != "null")
+    text = " | ".join(_ts_kind(kind, schema, indent, refs) for kind in kinds if kind != "null")
     return (text + " | null" if text else "null") if "null" in kinds else text
 
 
-def _ts_kind(kind, schema, indent):
+def _ts_kind(kind, schema, indent, refs):
     if kind == "array":
-        item = ts_type(schema["items"], indent) if "items" in schema else "unknown"
+        item = ts_type(schema["items"], indent, refs) if "items" in schema else "unknown"
         return item + "[]" if re.fullmatch(r"\w+", item) else f"Array<{item}>"
     if kind == "object":
         if "properties" in schema:
-            return _ts_object(schema, indent)
+            return _ts_object(schema, indent, refs)
         extra = schema.get("additionalProperties")
-        return f"Record<string, {ts_type(extra, indent) if isinstance(extra, dict) else 'unknown'}>"
+        return f"Record<string, {ts_type(extra, indent, refs) if isinstance(extra, dict) else 'unknown'}>"
     return {"string": "string", "number": "number", "integer": "number", "boolean": "boolean"}[kind]
 
 
-def _ts_object(schema, indent):
+def _ts_object(schema, indent, refs):
     fields = []
     for key, item in schema["properties"].items():
         name = key if re.fullmatch(r"[A-Za-z_$][\w$]*", key) else ts_str(key)
         optional = "" if key in schema.get("required", ()) else "?"
-        fields.append(f"{name}{optional}: {ts_type(item, indent + '  ')}")
+        fields.append(f"{name}{optional}: {ts_type(item, indent + '  ', refs)}")
     inline = "{ " + "; ".join(fields) + " }"
     if len(indent) + len(inline) <= 110 and "\n" not in inline:
         return inline

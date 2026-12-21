@@ -355,7 +355,7 @@ def check_answer(checks, name, request, got, hello, helper, trusted):
                       f'{name} reads four flags', f'result {result}')
     elif op == 'attention.sample':
         front = result.get('front') or {}
-        checks.expect(set(result) == set(win.SPEC['ops'][op]['result']) and abs(result.get('ts', 0) - time.time()) < 60
+        checks.expect(set(result) == set(win.SPEC['ops'][op]['result']['required']) and abs(result.get('ts', 0) - time.time()) < 60
                       and isinstance(result.get('locked'), bool) and isinstance(result.get('secure_input'), bool)
                       and (result.get('input_counters') is not None) == bool(params.get('include_input'))
                       and (result.get('audio_clients') is None or params.get('include_audio'))

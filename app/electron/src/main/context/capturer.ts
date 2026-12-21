@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { type AttentionSample, type BlacklistRules, decodeAttention, type Rect } from '../../common/attention.ts';
 import { type CaptureWindow, captureBlockReason, readGate } from '../../common/capture-rules.ts';
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import {
   type AgentdReply, allowsAutomaticText, allowsOCR, allowsRequest, axObservation, type CaptureFailure,
   captureFailure, captureTargetChange, CaptureTriggers, ContextConsent, type ContextPolicy, type ContextResult, contextImageBody,
@@ -17,7 +17,7 @@ import type { AxWatchMux } from '../attention/ax-watch.ts';
 import type { UserAnswer } from '../attention/sampler.ts';
 
 export interface ContextPorts {
-  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
+  helper: HelperPort;
   /** Shared `ax.watch` mux so ContextCapturer reuses ActivityRecorder's AXObserver. */
   axWatch: AxWatchMux;
   /** A POST to agentd; status 0 when agentd could not be reached. */
@@ -255,7 +255,7 @@ export class ContextCapturer {
       async () => {
         if (pid === null) return null;
         const r = await this.ports.helper.request('ax.selected_text', { pid });
-        return r.ok && typeof r.result.text === 'string' ? r.result.text : null;
+        return r.ok ? r.result.text : null;
       },
       async () => {
         const again = await this.frontNow();
@@ -306,7 +306,7 @@ export class ContextCapturer {
     this.watchResult(pid, r);
   }
 
-  private watchResult(pid: number | null, r: HelperAnswer | null): void {
+  private watchResult(pid: number | null, r: HelperAnswer<'ax.watch'> | null): void {
     if (r === null || pid === null || this.observedPid !== pid) return;
     if (!r.ok) {
       this.ports.log(`CAPTURE ax.watch failed pid=${pid} code=${r.error.code}`);
@@ -476,7 +476,7 @@ export class ContextCapturer {
   }
 
   /** A capture of ours (screenshot or OCR) lights the capture indicator, which the attention sampler must not count. */
-  private async capture(op: string, params: Record<string, unknown>): Promise<HelperAnswer> {
+  private async capture<K extends 'capture.window' | 'ocr.recognize'>(op: K, params: Record<string, unknown>): Promise<HelperAnswer<K>> {
     this.own.note(1, this.ports.now());
     try {
       return await this.ports.helper.request(op, params);
@@ -588,8 +588,8 @@ export class ContextCapturer {
         return;
       }
       if (generation !== this.consent.generation || !this.policy.allowImages) return;
-      const image = shot.result.image as Record<string, unknown> | undefined;
-      const jpeg = image?.format === 'jpeg' && typeof image.data === 'string' ? image.data : null;
+      const image = shot.result.image;
+      const jpeg = image.format === 'jpeg' ? image.data : null;
       if (jpeg === null) {
         this.ports.log(`CAPTURE request_failed id=${id} mode=image error=jpeg_encode`);
         this.reportFailure(request, window, 'capture_failed');

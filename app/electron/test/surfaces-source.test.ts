@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { appKitY, type AttentionSample, type HelperY, helperY } from '../src/common/attention.ts';
 import type { Box } from '../src/common/c3.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import type { SurfaceWindow } from '../src/common/surfaces.ts';
 import type { LinkEvent, SurfaceUpdate } from '../src/main/renderer/link.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
@@ -12,7 +12,7 @@ import { type SurfaceLink, SurfaceSource } from '../src/main/surfaces/source.ts'
 import { restDecision, type WindowDecision, type WindowPose, type WindowScene } from '../src/common/window-scene.ts';
 import { settle } from './wait.ts';
 
-const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
+const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
 /** A `screen`: 1440×900 with a 25 pt menu bar. */
 const SCREENS = ok({ screens: [{ display_id: 1, frame: { x: 0, y: 0, width: 1440, height: 900 }, visible: { x: 0, y: 25, width: 1440, height: 875 }, scale: 2, primary: true }] });
 type W = { id: number; pid?: number; x: number; y: number; w: number; h: number; alpha?: number };
@@ -24,7 +24,7 @@ type Sent = { type: 'surfaces'; seq: number; windows: SurfaceWindow[] } | { type
 /** agentd's reply to a scene: a partial decision over rest, or a status. */
 type Decide = (scene: WindowScene) => Partial<WindowDecision> | number;
 
-function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; watch?: HelperAnswer } = {}) {
+function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; watch?: FakeAnswer } = {}) {
   let clock = 1000;
   let stay = false;
   let fire: (() => void) | null = null;
@@ -32,7 +32,7 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
   let screens = SCREENS;
   let chain: Record<string, unknown>[] = [];
   /** While set, each `windows.list` waits here for `release`. */
-  let held: ((a: HelperAnswer) => void)[] | null = null;
+  let held: ((a: FakeAnswer) => void)[] | null = null;
   const requests: [string, Record<string, unknown>][] = [];
   const sent: Sent[] = [];
   const logs: string[] = [];
@@ -68,11 +68,11 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
   /** While set, each scene post waits here for `answer`. */
   let posts: (() => void)[] | null = null;
   const helper = {
-    request: async (op: string, params: Record<string, unknown> = {}): Promise<HelperAnswer> => {
+    request: async (op: string, params: Record<string, unknown> = {}): Promise<FakeAnswer> => {
       requests.push([op, params]);
       if (op === 'screens.list') return screens;
       if (op === 'windows.list' && o.fail) return { ok: false, error: { code: o.fail, message: '' } };
-      if (op === 'windows.list') return held ? new Promise<HelperAnswer>((r) => held!.push(r)) : windows(windowList);
+      if (op === 'windows.list') return held ? new Promise<FakeAnswer>((r) => held!.push(r)) : windows(windowList);
       if (op === 'workspace.watch') return o.watch ?? ok({ watching: true });
       if (op === 'ax.hit_chain') return ok({ pid: 702, chain });
       return { ok: false, error: { code: 'unsupported', message: '' } };
@@ -104,7 +104,7 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
   /** The helper's `workspace.changed`, as index.ts hands it to the shared watch. */
   const changed = (data: Record<string, unknown>) => workspace.event('workspace.changed', data);
   return { source, changed, sent, logs, requests, ops, hello, message, step, emit, exclusions, scenes, get cursorMoves() { return cursorMoves; },
-    setWindows: (l: W[]) => { windowList = l; }, setScreens: (a: HelperAnswer) => { screens = a; },
+    setWindows: (l: W[]) => { windowList = l; }, setScreens: (a: FakeAnswer) => { screens = a; },
     /** The windows change and the next attention sample shows it, as the front window's AX geometry notification brings. */
     moved: (l: W[]) => {
       windowList = l;

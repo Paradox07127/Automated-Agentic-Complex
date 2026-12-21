@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { parseBlacklist, type AttentionSample } from '../src/common/attention.ts';
 import { type RenderRequest, project } from '../src/common/capture.ts';
 import { FrameHub, type DesktopFrame } from '../src/main/stream/frames.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 
 const left = { x: -1280, y: 100, width: 1280, height: 800 };
 const right = { x: 0, y: 0, width: 1920, height: 1080 };
@@ -33,7 +34,7 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
     cursorScreen: () => h.cursor,
     displays: async () => h.displays,
     screens: async () => { h.screenReads++; return h.screens; },
-    helper: { request: async op => {
+    helper: { request: async (op: string): Promise<FakeAnswer> => {
       if (op === 'windows.list') {
         const windows = [...h.windows];
         h.onList();

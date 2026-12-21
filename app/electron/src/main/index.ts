@@ -108,6 +108,7 @@ import { helperStatus, readGrant } from './ops/permissions.ts';
 import { saveSettings, settingsOps } from './ops/settings.ts';
 import { coalescedRestart, ProcessHistory, processState } from './ops/supervisor.ts';
 import { activeToolCount, runAgentdTool, stopTools as stopRunningTools } from './ops/tools.ts';
+import type { HelperOp } from './helper/ops.generated.ts';
 import { HelperSupervisor } from './helper/supervisor.ts';
 import { WorkspaceWatch } from './helper/workspace.ts';
 import {
@@ -2220,7 +2221,7 @@ void app.whenReady().then(async () => {
   startDesktop();
   // Only macOS has privacy lists to drop the app into (platform/index.ts grantPrompts).
   if (helper && serve && grantPrompts()) {
-    const ask = async (op: string, params: Record<string, unknown> = {}) => {
+    const ask = async <K extends HelperOp>(op: K, params: Record<string, unknown> = {}) => {
       const r = await helper.request(op, params);
       return r.ok ? r.result : null;
     };
@@ -2239,8 +2240,7 @@ void app.whenReady().then(async () => {
       cursor: () => screen.getCursorScreenPoint(),
       workArea: (r) => screen.getDisplayMatching(r).workArea,
       settingsWindow: async () => {
-        const list = (await ask('windows.list', { layer0_only: true, include_titles: true }))?.windows as
-          Array<{ app_id?: string | null; bounds: Rectangle }> | undefined;
+        const list = (await ask('windows.list', { layer0_only: true, include_titles: true }))?.windows;
         // Front to back; the front one is the window the user works in. Its sheets and the panel list are smaller windows.
         const at = list?.findIndex((w) => w.app_id === 'com.apple.systempreferences' && w.bounds.width >= 320 && w.bounds.height >= 240) ?? -1;
         return at < 0 ? null : { bounds: list![at]!.bounds, front: at === 0 };

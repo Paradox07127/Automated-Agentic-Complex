@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
-import type { HelperAnswer } from '../src/common/push-to-talk.ts';
+import type { FakeAnswer } from './fake-helper.ts';
 import type { StreamEvent } from '../src/common/page.ts';
 import { controlEndpoint } from '../src/common/agentd.ts';
 import { controlTokenPath } from '../src/common/computer-control.ts';
@@ -17,13 +17,14 @@ import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
 import { flushLogs } from '../src/main/log.ts';
 import { shellPlatform } from '../src/main/platform/index.ts';
 import { settle, until } from './wait.ts';
+import type { HelperOp } from '../src/main/helper/ops.generated.ts';
 
 // Deny mode with no rules: every window but our own is read.
 const NO_RULES = parseBlacklist({ mode: 'deny' });
 
-const ok = (result: Record<string, unknown>): HelperAnswer => ({ ok: true, result });
-const err = (code: string): HelperAnswer => ({ ok: false, error: { code, message: '' } });
-type Answer = HelperAnswer | ((params: Record<string, unknown>, signal?: AbortSignal, watcher?: string) => HelperAnswer | Promise<HelperAnswer>);
+const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
+const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: '' } });
+type Answer = FakeAnswer | ((params: Record<string, unknown>, signal?: AbortSignal, watcher?: string) => FakeAnswer | Promise<FakeAnswer>);
 type Reply = { id: unknown; result?: Record<string, unknown>; error?: { code: string; message: string; dispatched?: boolean } };
 
 const OWN = 50;
@@ -51,7 +52,7 @@ process.stdin.on('data', (chunk) => {
   for (let n = buffer.indexOf('\n'); n !== -1; n = buffer.indexOf('\n')) {
     const { id, op, params } = JSON.parse(buffer.slice(0, n));
     buffer = buffer.slice(n + 1);
-    if (op === 'hello') send({ id, ok: true, result: { protocol: 1, platform: 'macos', ops: [], events: [] } });
+    if (op === 'hello') send({ id, ok: true, result: { protocol: 1, platform: 'macos', helper_version: 'fake', os_version: 'x', arch: 'arm64', pid: process.pid, ops: [], events: [] } });
     else if (op === 'input.watch') { on = params.enabled === true; send({ id, ok: true, result: { watching: on } }); }
     else if (op === 'watching') send({ id, ok: true, result: { watching: on } });
     else if (op === 'shutdown') { send({ id, ok: true, result: {} }); process.exit(0); }
@@ -454,10 +455,10 @@ test('act: within USER_QUIET_MS of the user\'s last key, click or scroll nothing
 });
 
 /** A setup whose helper records the fake clock at each control.observe and control.act; the keyboard focus is in `focus`. */
-async function timed(focus: HelperAnswer = ok({ focus: null, app_pid: TARGET.pid })) {
+async function timed(focus: FakeAnswer = ok({ focus: null, app_pid: TARGET.pid })) {
   const h = await setup({ helper: { 'ax.focused': focus } });
   const observeAt: number[] = [], actAt: number[] = [];
-  const read = h.helper['control.observe'] as (p: Record<string, unknown>) => HelperAnswer;
+  const read = h.helper['control.observe'] as (p: Record<string, unknown>) => FakeAnswer;
   h.helper['control.observe'] = (p) => { observeAt.push(h.clock); return read(p); };
   h.helper['control.act'] = () => { actAt.push(h.clock); return ok({ effect: 'unverifiable' }); };
   return { h, observeAt, actAt };
@@ -481,7 +482,7 @@ test('a typed act that waited for the user\'s typing finds another control focus
   const { h } = await timed();
   try {
     const id = await h.observe();
-    const read = h.helper['control.observe'] as (p: Record<string, unknown>) => HelperAnswer;
+    const read = h.helper['control.observe'] as (p: Record<string, unknown>) => FakeAnswer;
     h.helper['control.observe'] = (p) => {
       const r = read(p) as { ok: true; result: Record<string, unknown> };
       return ok({ ...r.result, focused: 'e2' });
@@ -504,7 +505,7 @@ test('the user goes back to the bar while the target is read again: user_typing,
   try {
     const id = await h.observe();
     barUntil(h, h.clock + 600);
-    const read = h.helper['control.observe'] as (p: Record<string, unknown>) => HelperAnswer;
+    const read = h.helper['control.observe'] as (p: Record<string, unknown>) => FakeAnswer;
     h.helper['control.observe'] = (p) => { h.hooks.onSleep = () => {}; h.state.panel = true; return read(p); };
     const r = await h.ask('desktop_act', { snapshot_id: id, action: 'key', key: 'return' });
     assert.deepEqual([r.error?.code, r.error?.dispatched], ['user_typing', false], JSON.stringify(r));
@@ -531,7 +532,7 @@ test('an act whose checks outlast agentd\'s wait for it is not sent', async () =
   try {
     const id = await h.observe();
     h.host.event('input.activity', { kind: 'key', own: true });
-    const read = h.helper['control.observe'] as (p: Record<string, unknown>) => HelperAnswer;
+    const read = h.helper['control.observe'] as (p: Record<string, unknown>) => FakeAnswer;
     h.helper['control.observe'] = async (p) => {
       h.helper['control.observe'] = read;
       await h.advance(5000);
@@ -872,7 +873,8 @@ test('an acting session holds the input monitor: another watcher stopping (the c
   writeFileSync(join(dir, 'helper.cjs'), WATCHING_HELPER);
   const supervisor = new HelperSupervisor({ executable: process.execPath, prefix: [join(dir, 'helper.cjs')], supportDir: dir, clientVersion: 'test' });
   const watching = async () => {
-    const r = await supervisor.request('watching');
+    // An op of the fake helper's own, outside ops.json.
+    const r: FakeAnswer = await supervisor.request('watching' as HelperOp);
     return r.ok && r.result.watching === true;
   };
   supervisor.start();
@@ -1019,7 +1021,7 @@ for (const method of ['desktop_cancel', 'desktop_release']) {
     let release: () => void = () => {};
     const h = await setup();
     try {
-      const id = await h.observe(), listed = h.helper['windows.list'] as (p: Record<string, unknown>) => HelperAnswer;
+      const id = await h.observe(), listed = h.helper['windows.list'] as (p: Record<string, unknown>) => FakeAnswer;
       h.helper['windows.list'] = (p) => new Promise((resolve) => { release = () => resolve(listed(p)); });
       const before = h.sent('windows.list').length;
       const acting = h.ask('desktop_act', { snapshot_id: id, ...PRESS });

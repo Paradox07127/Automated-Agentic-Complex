@@ -9,7 +9,7 @@ import type { AgentdApi } from '../../common/c6.ts';
 import { ControlTargets, gap, KEEP_CLEAR, type KeepClearRect, NearClickCells, NearClickCount } from '../../common/keepclear.ts';
 import type { Rect } from '../../common/placement.ts';
 import type { Subsystem } from '../../common/plugins.ts';
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperPort } from '../../common/push-to-talk.ts';
 import { every } from '../../common/sleep.ts';
 import { DEFAULT_TIMELINE_POLICY, type TimelinePolicy } from '../../common/timeline.ts';
 import { ActivityRecorder } from '../activity/recorder.ts';
@@ -37,7 +37,7 @@ export function surfaceLinkOptions(argv: readonly string[], track: (e: SurfaceTr
 export interface WatcherOptions {
   argv: readonly string[];
   platform: 'mac' | 'windows';
-  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
+  helper: HelperPort;
   /** Shared `workspace.watch` broadcaster. */
   workspace: WorkspaceWatch;
   link: SurfaceLink & { readonly lastCursorHit: boolean };

@@ -12,7 +12,7 @@ interface Ports {
   enabled(): boolean;
   paused(): boolean;
   focus(): boolean;
-  permissions(): Promise<HelperAnswer>;
+  permissions(): Promise<HelperAnswer<'permissions.status'>>;
   /** The saved `live_scope`. */
   scope(): Scope;
   /** The user accepted the first-start notice once. */

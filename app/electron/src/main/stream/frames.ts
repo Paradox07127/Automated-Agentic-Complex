@@ -4,7 +4,7 @@ import { browserState, mayBePrivate, type AttentionSample, type BlacklistRules, 
 import { contains, extent, overlaps, type MediaReader, type Picture, type SourceTile, type VideoPicture } from '../../common/capture.ts';
 import { readGate } from '../../common/capture-rules.ts';
 import type { ControlTarget } from '../../common/computer-control.ts';
-import type { HelperAnswer } from '../../common/push-to-talk.ts';
+import type { HelperPort } from '../../common/push-to-talk.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
 import { sameBounds } from './window-notes.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
@@ -25,7 +25,7 @@ interface Ports {
   /** Chromium's whole-screen sources (`screen:` ids), which motion picks from. */
   screens(): Promise<SourceTile[]>;
   cursorScreen(): Rect;
-  helper: { request(op: string, params?: Record<string, unknown>): Promise<HelperAnswer> };
+  helper: HelperPort;
   blacklist(): BlacklistRules;
   ownPids(): readonly number[];
   /** The shell's dedicated text-free drawing canvas. No other overlay qualifies. */
@@ -101,8 +101,7 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
   const sample = p.front();
   // The panel took or gave back the focus during the reads: neither check answers for now; the caller reads again.
   if (barFocused !== p.panelFocused()) throw Object.assign(new Error('paused'), { refocused: true });
-  if (!sample || p.paused() || sample.locked || sample.asleep || sample.secureInput || !signals || !list.ok
-    || !Array.isArray(list.result.windows)) throw new Error('paused');
+  if (!sample || p.paused() || sample.locked || sample.asleep || sample.secureInput || !signals || !list.ok) throw new Error('paused');
   const listed = decodeWindows(list.result);
   if (!listed.length || listed.length !== list.result.windows.length) throw new Error('paused');
   const drawing = p.drawing(), surface = p.avatar(), own = p.ownPids();

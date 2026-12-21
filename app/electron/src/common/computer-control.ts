@@ -209,15 +209,14 @@ function scrollDelta(v: unknown): number {
   return Math.max(-600, Math.min(600, n));
 }
 
-const choices = (kind: string): readonly string[] => /enum\(([^)]*)\)/.exec(kind)![1].split('|');
-const ACT = spec.ops['control.act'];
+const ACT = spec.ops['control.act'].params.properties;
 /** `desktop_act`'s actions, control.act's: both helpers send their mouse and key input tagged so their input watch skips it. */
-export const ACTIONS = choices(ACT.params.action);
+export const ACTIONS: readonly string[] = ACT.action.enum;
 /** The actions at a point of the window, which need the window where it was observed. */
 export const POINT_ACTIONS: readonly string[] = ['click', 'scroll', 'right_click', 'double_click', 'drag'];
 /** `key`'s key names and modifiers. Which combinations the helpers refuse is ops.json's `refused_keys`. */
-export const KEYS = choices(ACT.params_optional.key);
-export const MODIFIERS = choices(ACT.params_optional.modifiers);
+export const KEYS: readonly string[] = ACT.key.enum;
+export const MODIFIERS: readonly string[] = ACT.modifiers.items.enum;
 /** After an act the window is read at once and then every `SETTLE_STEP_MS` until two reads in a row match, for at most
  *  `SETTLE_MAX_MS`, or `SETTLE_BUSY_MAX_MS` while the last read shows a busy indicator (`showsBusy`). */
 export const SETTLE_STEP_MS = 300;
@@ -406,7 +405,7 @@ export function chooseApp(apps: readonly RunningApp[], pid: number | null, bundl
 export type ControlReadState = Extract<ReadState, { purpose: 'control' }>;
 
 /** The screen as `attention.sample` gives it; a helper that does not answer counts as secure input. */
-export function controlScreen(r: HelperAnswer): { secureInput: boolean; locked: boolean } {
+export function controlScreen(r: HelperAnswer<'attention.sample'>): { secureInput: boolean; locked: boolean } {
   return { secureInput: !r.ok || r.result.secure_input !== false || typeof r.result.locked !== 'boolean', locked: r.ok && r.result.locked === true };
 }
 
