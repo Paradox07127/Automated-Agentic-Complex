@@ -10,12 +10,13 @@ GPT-SoVITS 语音服务是独立于 Agentic Complex.app 的可选服务。应用
 
 ## 准备权重
 
-共用底模需要自行准备；仓库和镜像不包含它们，也不自动下载。角色的声线是声线包，装好服务后再上传（见下文「安装声线」）：
+共用底模需要自行准备；仓库和镜像不包含它们，也不自动下载。`pretrained_models`、`G2PWModel` 和 `nltk_data` 的压缩包在 [XXXXRT/GPT-SoVITS-Pretrained](https://huggingface.co/XXXXRT/GPT-SoVITS-Pretrained)；里面没有 `gsv-v5-pretrained`，要从 [lj1995/GPT-SoVITS](https://huggingface.co/lj1995/GPT-SoVITS/tree/main/gsv-v5-pretrained) 另外下载，放进 `pretrained_models/`。角色的声线是声线包，装好服务后再上传（见下文「安装声线」）：
 
 ```text
 <root>/
   weights/
     pretrained_models/          # GPT-SoVITS 的底模、hubert、roberta，含 gsv-v5-pretrained/s2Gv5turbo.pth
+    G2PWModel/                  # 中文多音字模型
     models/nltk_data/
     tools/frontend_lexicon.py  # 仅启用 game_lexicon 的声音需要
   state/
@@ -47,17 +48,17 @@ curl -X PUT -H "Authorization: Bearer $(cat <root>/state/tts-token)" --data-bina
 bash voice/tts-service/deploy/deploy.sh --root /srv/agentic-complex-tts --port 9888
 ```
 
-`--root` 必须是当前用户可写的数据目录；`--port` 是主机端口。用非 root 服务账户执行。脚本创建 `weights/`、`state/` 和 `output/`，随后构建镜像并启动 Compose 服务。容器使用运行脚本的 UID/GID，令牌文件因此仍属于服务进程用户。
+`--root` 必须是当前用户可写的数据目录；`--port` 是主机端口。用非 root 服务账户执行。脚本创建 `weights/`、`state/`、`voices/` 和 `output/`，随后构建镜像并启动 Compose 服务。容器使用运行脚本的 UID/GID，令牌文件因此仍属于服务进程用户。
 
 令牌不存在时，脚本用 `secrets.token_urlsafe(32)` 创建 `<root>/state/tts-token`，权限为 0600；已有文件保持不变。输出只显示文件位置，不显示令牌内容。你在本机打开这个文件，把令牌填进 Agentic Complex。保留这个 `state` 目录，重启服务就不需要更换令牌。服务启动时拒绝缺失、空白、权限过宽、所有者不符或是符号链接的令牌文件。
 
 ## 从 Agentic Complex 连接
 
-在「功能 › 语音」里设置 TTS 的接法，再在同一处的语音服务里填「令牌」，点「测试连接」。`GET /health` 不需要令牌；合成请求带 `Authorization: Bearer <token>`。接法有四种：关、地址、SSH、本机。字段和校验见[外壳](../architecture/shell.md#外置服务)。
+在「功能 › 语音」的「语音接口」里选「口型同步接口」，选好「运行方式」，填好地址后点底部的「应用」；再填「令牌」，点「测试连接」。`GET /health` 不需要令牌；合成请求带 `Authorization: Bearer <token>`。运行方式有三种：地址、SSH、本机命令。字段和校验见[外壳](../architecture/shell.md#外置服务)。
 
-### 同一台机器：本机或地址
+### 同一台机器：本机命令或地址
 
-服务和 Agentic Complex 在同一台机器上时，选「地址」，填 `http://127.0.0.1:<port>`。也可以选「本机」，由 Agentic Complex 运行启动命令，填同样的回环地址。
+服务和 Agentic Complex 在同一台机器上时，选「地址」，填 `http://127.0.0.1:<port>`。也可以选「本机命令」，由 Agentic Complex 运行启动命令，填同样的回环地址。
 
 ### SSH
 
@@ -90,7 +91,7 @@ case "$1" in
 esac
 ```
 
-保存带脚本的记录时，Agentic Complex 先弹确认框，说明脚本将在哪台主机上执行。
+保存带脚本的记录或「本机命令」时，Agentic Complex 先弹确认框，说明将在哪台主机上执行什么。
 
 ### 局域网直连
 

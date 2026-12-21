@@ -16,6 +16,7 @@ You supply the shared base models yourself. Neither the repository nor the image
 <root>/
   weights/
     pretrained_models/          # GPT-SoVITS base models, hubert, roberta, including gsv-v5-pretrained/s2Gv5turbo.pth
+    G2PWModel/                  # the polyphone model for Chinese
     models/nltk_data/
     tools/frontend_lexicon.py  # only for voices with game_lexicon enabled
   state/
@@ -47,17 +48,17 @@ Run from the repository root (or from another directory with the script's full p
 bash voice/tts-service/deploy/deploy.sh --root /srv/agentic-complex-tts --port 9888
 ```
 
-`--root` must be a data directory the current user can write; `--port` is the host port. Run it as the non-root service account. The script creates `weights/`, `state/` and `output/`, then builds the image and starts the Compose service. The container runs with the UID/GID of the user who ran the script, so the token file stays owned by the service process user.
+`--root` must be a data directory the current user can write; `--port` is the host port. Run it as the non-root service account. The script creates `weights/`, `state/`, `voices/` and `output/`, then builds the image and starts the Compose service. The container runs with the UID/GID of the user who ran the script, so the token file stays owned by the service process user.
 
 When no token exists, the script creates `<root>/state/tts-token` with `secrets.token_urlsafe(32)` and mode 0600; an existing file is left unchanged. The output shows only the file location, not the token. Open the file on that machine and enter the token in Agentic Complex. Keep this `state` directory, and restarting the service needs no new token. At startup the service refuses a token file that is missing, blank, too permissive, owned by another user, or a symlink.
 
 ## Connecting from Agentic Complex
 
-In Features › Voice, set how TTS connects; then, in the voice service there, fill in 令牌 (Token) and click 测试连接 (Test connection). `GET /health` needs no token; synthesis requests carry `Authorization: Bearer <token>`. There are four connections: off, address, SSH, local. For the fields and validation, see the [shell](../architecture/shell.en.md#external-services).
+In Features › Voice, set 语音接口 (Voice interface) to 口型同步接口 (Lip-sync interface), pick a 运行方式 (Run mode), fill in the address and click 应用 (Apply) at the bottom; then fill in 令牌 (Token) and click 测试连接 (Test connection). `GET /health` needs no token; synthesis requests carry `Authorization: Bearer <token>`. There are three run modes: address, SSH, local command. For the fields and validation, see the [shell](../architecture/shell.en.md#external-services).
 
 ### Same machine: local or address
 
-When the service and Agentic Complex are on the same machine, choose Address and enter `http://127.0.0.1:<port>`. You can also choose Local, where Agentic Complex runs the start command, with the same loopback address.
+When the service and Agentic Complex are on the same machine, choose Address and enter `http://127.0.0.1:<port>`. You can also choose local command, where Agentic Complex runs the start command, with the same loopback address.
 
 ### SSH
 
@@ -90,7 +91,7 @@ case "$1" in
 esac
 ```
 
-When you save a record with a script, Agentic Complex first asks for confirmation, naming the host the script will run on.
+When you save a record with a script or a local command, Agentic Complex first asks for confirmation, saying what will run on which host.
 
 ### Direct LAN connection
 

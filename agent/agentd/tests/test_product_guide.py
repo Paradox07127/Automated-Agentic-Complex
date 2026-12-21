@@ -260,7 +260,12 @@ class ProductGuideDocsAndValidationTests(unittest.TestCase):
             self.assertEqual(doc["plugin"], "light_ai")
             self.assertEqual(doc["tour"], "teach-model")
             self.assertEqual(doc["target"], {"page": "features", "item": "plugins.light_ai"})
-            self.assertFalse(doc["truncated"])
+            # A long article is cut, so the reply names the sections she can read one at a time.
+            self.assertTrue(doc["truncated"])
+            self.assertIn("常见问题", doc["sections"])
+            faq = read_doc(codex, "ai-chat", section="常见问题")
+            self.assertFalse(faq["truncated"])
+            self.assertTrue(faq["body"].startswith("## 常见问题"))
 
             # Truncation + section extraction on troubleshooting.md
             full_t = read_doc(codex, "troubleshooting", max_chars=600)

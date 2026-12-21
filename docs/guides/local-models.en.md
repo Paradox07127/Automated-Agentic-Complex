@@ -21,12 +21,12 @@ ollama serve
 ```
 
 3. Open **Settings › AI Engine**, choose **Compatible API** in Step ②, and click the one-click **Ollama** preset (`http://127.0.0.1:11434/v1`, local keyless mode).
-4. Click **Apply** at the bottom, click **Refresh List** to pick your model, and run **Test Connection**.
+4. Click **Apply** at the bottom (the backend restarts by itself), click **Refresh List** to pick your model, click **Apply** again, and run **Test Connection**. The test does not check tool calling, so also say something to the character.
 
 ## Option 2: LM Studio
 
 1. Download a model in LM Studio and start **Local Server** on default port `1234`.
-2. In **Settings › AI Engine**, choose **Compatible API**, click the **LM Studio** preset (`http://127.0.0.1:1234/v1`), apply, refresh models, and test.
+2. In **Settings › AI Engine**, choose **Compatible API**, click the **LM Studio** preset (`http://127.0.0.1:1234/v1`), apply, refresh the models and pick one, apply again, and test.
 
 ## Option 3: Reuse Local Claude Code / Codex / ACP
 
@@ -34,4 +34,4 @@ If **Claude Code**, **Codex**, or an ACP agent is already installed and signed i
 
 1. Open **Settings › AI Engine** and click **Switch Kernel** in Step ①.
 2. Select the external kernel and apply (turning on the External Kernel Bridge plug-in the first time requires a backend restart; switching kernels afterward applies live).
-3. Choose **Reuse local CLI login** or sign in directly inside the app.
+3. For Claude Code and Codex, choose **Reuse local CLI login** or sign in inside the app; an ACP agent signs in its own way.

@@ -82,7 +82,7 @@ describe('公告 window', () => {
   it('an entry opens straight from openHelp, and an app: link in its text closes the window and goes there', () => {
     show({ entryId: 'voice' });
     expect(tab(/使用手册/).getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(button(/^功能 › 语音 › 语音音量$/));
+    fireEvent.click(button(/^语音音量$/));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(window.location.hash).toBe(at({ page: 'features', item: 'voice_volume' }));
   });

@@ -98,7 +98,8 @@ def tool_definitions():
         ),
         tool(
             "app_docs_read",
-            "Read a full document or specific markdown section from the product manual, guides or troubleshooting docs by doc_id.",
+            "Read a full document or specific markdown section from the product manual, guides or troubleshooting docs by doc_id. "
+            "When truncated is true, read the part you need by one of the names in sections.",
             {
                 "doc_id": {"type": "string", "minLength": 1, "maxLength": 128},
                 "section": {"type": "string", "minLength": 1, "maxLength": 128},
@@ -364,6 +365,7 @@ def read_doc(codex_sync, doc_id, section=None, max_chars=3500):
         "related": list(doc.get("related") or []),
         "body": body[:max_chars],
         "truncated": truncated,
+        "sections": [match.group(2).strip() for match in _HEADING_RE.finditer(body)] if truncated else [],
     }
 
 
