@@ -112,6 +112,11 @@ print('complete long body and email redaction verified')
                     self.assertEqual(masked, prefix + f"[已遮蔽:{labels[kind]}]")
                     self.assertEqual(counts, {key: int(key == kind) for key in labels})
 
+    def test_a_uuid_whose_first_digits_pass_the_card_check_is_kept(self):
+        from brain.egress import redact
+        value = "21808263-4061-4375-b1eb-fe27eea55af9"
+        self.assertEqual(redact(f"run {value} ended")[0], f"run {value} ended")
+
     def test_named_secret_values_and_basic_credentials(self):
         from brain.egress import redact
         cases = {

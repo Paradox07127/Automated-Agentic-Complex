@@ -27,8 +27,9 @@ _KEY = re.compile(
 )
 _EMAIL = re.compile(r"(?<![A-Za-z0-9.!#$%&'*+/=?^_`{|}~-])[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
                     r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+")
+_UUID = r"[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}"
 _PHONE = re.compile(
-    r"(?P<uuid>[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})|"
+    rf"(?P<uuid>{_UUID})|"
     r"(?P<hex32>(?<![0-9A-Za-z_])[0-9A-Fa-f]{32}(?![0-9A-Za-z_]))|"
     r"(?<![0-9A-Za-z_+])(?:\+[0-9](?:[ -]*[0-9]){7,14}|"
     r"(?:86[ -]*)?1[3-9](?:[ -]*[0-9]){9})(?:(?:x|ext)[0-9]+)?(?![0-9A-Za-z_])"
@@ -39,7 +40,7 @@ _PRIVATE_KEY = re.compile(r"-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY-----[\s\S]*?
 _ID_CARD = re.compile(r"(?<![0-9A-Za-z_])[1-9][0-9]{16}[0-9Xx](?![0-9A-Za-z_])")
 _SSN = re.compile(r"(?<![0-9A-Za-z_-])(?!000|666|9)[0-9]{3}-(?!00)[0-9]{2}-(?!0000)[0-9]{4}(?![0-9A-Za-z_-])")
 # Card numbers start with 2-6, so millisecond timestamps (1…) and mobiles with 86 do not reach the Luhn check.
-_CARD = re.compile(r"(?<![0-9A-Za-z_+-])[2-6](?:[ -]?[0-9]){12,18}(?![0-9A-Za-z_])")
+_CARD = re.compile(rf"(?<![0-9A-Za-z_+-])(?!{_UUID})[2-6](?:[ -]?[0-9]){{12,18}}(?![0-9A-Za-z_])")
 _ID_WEIGHTS = (7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2)
 KINDS = ("key", "email", "phone", "private_key", "card", "id_card", "ssn")
 

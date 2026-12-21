@@ -134,6 +134,16 @@ class ConversationLeaseTests(unittest.TestCase):
         self.assertFalse(self.leases.release('run-a', 'run_end'))
         self.assertEqual((self.leases._held, self.timers.made), ({}, []))
 
+    def test_a_cancelled_turn_keeps_the_grant_of_a_run_that_already_ended(self):
+        calls = fake_bridge(self)
+        self.run_once('run-a', 'conv-1')
+        self.leases.release_all('turn_cancelled')
+        self.assertEqual({k: c.session_id for k, c in self.leases._held.items()}, {'conv-1': 'character:conv-1'})
+        self.leases.enter(SessionKey('character', 'run-b', 'conv-1'))
+        self.leases.release_all('turn_cancelled')
+        until(self, lambda: len(calls) == 2, timeout=3)
+        self.assertEqual((calls[1], {k: c.session_id for k, c in self.leases._held.items()}), (('character:conv-1', 'desktop_cancel'), {}))
+
     def test_run_without_conversation_preserves_busy_conversation(self):
         calls = fake_bridge(self, refuse={'desktop_status':'desktop_busy'})
         a = SessionKey('character', 'run-a', 'conv-1')

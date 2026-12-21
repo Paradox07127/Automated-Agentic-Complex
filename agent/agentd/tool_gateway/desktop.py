@@ -279,9 +279,11 @@ class DesktopLeases:
         return True
 
     def release_all(self, reason):
+        """A cancelled turn leaves the leases no run uses any more to their idle timers."""
         with self._lock:
             self._task_runs.clear()
-            held = [(self._owner.get(lease, lease), *self._take(lease)) for lease in list(self._held)]
+            held = [(self._owner.get(lease, lease), *self._take(lease)) for lease in list(self._held)
+                    if reason != "turn_cancelled" or lease not in self._idle]
         for run_id, client, done in held:
             self._revoke(run_id, client, reason, done)
 
