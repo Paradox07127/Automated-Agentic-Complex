@@ -75,9 +75,13 @@ export interface WireScope {
   roots: Array<{ path: string }>;
   output: { path: string };
   created_at: number;
-  expires_at: number;
+  /** Null: in force until revoked (an added folder). */
+  expires_at: number | null;
   revoked: boolean;
 }
+
+/** In force: not revoked, and not past its expiry when it has one. */
+export const scopeLive = (s: WireScope, nowMs: number) => !s.revoked && (s.expires_at === null || s.expires_at * 1000 > nowMs);
 
 /** The `/diag/state` blocks this page reads; the diag stream's `state` event carries the same object. */
 export interface WireDiagSlice {

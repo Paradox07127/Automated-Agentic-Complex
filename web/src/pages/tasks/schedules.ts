@@ -11,7 +11,7 @@ import { fromSchedule, weekdayLabel, type Schedule, type ScheduleTrigger, type W
 import i18next from '../../i18n';
 import type { DemoState } from '../../shell/demo';
 import type { PushToast } from '../../shell/toast';
-import type { WireScope } from '../settings/wire';
+import { scopeLive, type WireScope } from '../settings/wire';
 
 /** Why a schedule could not run or be saved, for the codes that name a fix. */
 export function scheduleError(code: string | null): string | null {
@@ -64,8 +64,8 @@ export function useContextOptions(enabled: boolean) {
         scopes:
           scopes.status === 'fulfilled'
             ? scopes.value.scopes
-                .filter((s) => !s.revoked && s.expires_at * 1000 > appNow())
-                .map((s): Choice & { expires: number } => ({ id: s.scope_id, label: [...s.roots, ...(s.files ?? [])].map((e) => e.path).join('、') || s.output.path, expires: s.expires_at * 1000 }))
+                .filter((s) => scopeLive(s, appNow()))
+                .map((s): Choice & { expires: number | null } => ({ id: s.scope_id, label: [...s.roots, ...(s.files ?? [])].map((e) => e.path).join('、') || s.output.path, expires: s.expires_at === null ? null : s.expires_at * 1000 }))
             : null,
         conversations:
           conversations.status === 'fulfilled'

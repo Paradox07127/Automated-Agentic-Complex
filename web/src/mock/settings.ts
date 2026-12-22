@@ -234,7 +234,7 @@ const SCOPES: WireScope[] = [
     roots: [{ path: '/Users/lin/Documents/周报' }],
     output: { path: '/Users/lin/Documents/demo-app 产物' },
     created_at: atS(9, 10),
-    expires_at: atS(9, 10) + 86_400,
+    expires_at: null,
     revoked: false,
   },
 ];

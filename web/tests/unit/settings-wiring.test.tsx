@@ -468,11 +468,11 @@ describe('资料范围 with picked handles', () => {
     const root = { handle: 'h-root', displayName: '周报' };
     const out = { handle: 'h-out', displayName: '产物' };
     vi.spyOn(window.agenticComplex!.files, 'pickFolder').mockResolvedValueOnce(root).mockResolvedValueOnce(out);
-    // With a shell bridge the page reads the real clock; keep the fixture scope unexpired.
-    d.scopes = d.scopes.map((x) => ({ ...x, expires_at: Date.now() / 1000 + 3600 }));
     render(<Harness d={d}><ActGroup /></Harness>);
     await click(screen.getByRole('button', { name: '添加文件夹' }));
     expect(sent('POST', '/agent/scopes')).toEqual({ roots: [root], output_root: out });
+    // An added folder has no expiry (agentd answers null).
+    expect(screen.getByText('撤销前有效')).toBeTruthy();
     await click(screen.getByRole('button', { name: '撤销授权' }));
     // agentd's revoke stops every run and clears what the continuous observation and the memory journal hold, not only this scope's.
     const ask = screen.getByRole('dialog').textContent;

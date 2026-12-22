@@ -80,6 +80,18 @@ describe('tasks page: the editor choices read apart', () => {
     expect((within(form).getByLabelText('授权资料') as HTMLSelectElement).selectedOptions[0]?.textContent).toBe('原选项当前不可用');
     bottom.remove();
   });
+
+  it('offers an added folder, which has no expiry, as 授权资料', async () => {
+    const folder = { scope_id: 'scope-f', revision: 1, kind: 'directory', roots: [{ path: '/work/reports' }], files: [], output: { path: '/work/out' }, created_at: 1, expires_at: null, revoked: false };
+    install((path) => (path === '/agent/scopes' ? Promise.resolve({ status: 200, body: { scopes: [folder] } }) : undefined));
+    const bottom = document.body.appendChild(document.createElement('div'));
+    mountTasks('&tab=sched&sel=schedule-1', bottom);
+    await within(await list()).findByText('日报');
+    fireEvent.click(within(acts()).getByRole('button', { name: '编辑' }));
+    const form = await screen.findByRole('form', { name: /编辑定时任务/ });
+    await waitFor(() => expect([...(within(form).getByLabelText('授权资料') as HTMLSelectElement).options].map((o) => o.value)).toContain('scope-f'));
+    bottom.remove();
+  });
 });
 
 describe('tasks page: new tasks are told in the chat', () => {

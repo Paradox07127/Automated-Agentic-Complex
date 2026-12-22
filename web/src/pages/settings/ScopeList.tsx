@@ -8,7 +8,7 @@ import { useSettings } from './ctx';
 import { Btn, Pill } from '../../ui';
 import { labelOf } from './registry';
 import { Slab } from './Slab';
-import type { WireScope } from './wire';
+import { scopeLive, type WireScope } from './wire';
 import styles from './groups.module.css';
 
 /** 她能读的文件夹: agentd scopes (folders the role may read, where it writes), the default one, revoke. Folders come as picked handles. */
@@ -19,7 +19,7 @@ export function ScopeList() {
   const bridge = getBridge();
   const [adding, setAdding] = useState(false);
   const now = clock();
-  const live = (scopes ?? []).filter((s) => !s.revoked && secToMs(s.expires_at) > now);
+  const live = (scopes ?? []).filter((s) => scopeLive(s, now));
   const current = model.vals.scope;
   const fail = (what: string) => (e: unknown) => model.notify({ message: t('lists.failed', { what, reason: failure(e).text }), severity: 'danger', persistent: true });
 
@@ -40,9 +40,9 @@ export function ScopeList() {
         return model.notify({ message: failure(e).text, severity: 'warning' });
       }
       if (!out) return model.notify({ message: t('scope.noOutput') });
-      await createScope(root, out).then((s) => {
+      await createScope(root, out).then(() => {
         reload('scopes');
-        model.notify({ message: t('scope.granted', { name: root.displayName, duration: formatDuration(secToMs(s.expires_at - s.created_at)) }), severity: 'success' });
+        model.notify({ message: t('scope.granted', { name: root.displayName }), severity: 'success' });
       }, fail(t('scope.grantFailed', { name: root.displayName })));
     } finally {
       setAdding(false);
@@ -85,7 +85,7 @@ export function ScopeList() {
             <code className={styles.grow} title={`${s.roots.map((r) => r.path).join(t('listSep'))} → ${s.output.path}\n${t('scope.outputTo', { path: s.output.path })}`}>
               {s.roots.map((r) => r.path).join(t('listSep'))} → {s.output.path}
             </code>
-            <span className={styles.t2}>{t('scope.left', { duration: formatDuration(Math.max(0, secToMs(s.expires_at) - now)) })}</span>
+            <span className={styles.t2}>{s.expires_at === null ? t('scope.untilRevoked') : t('scope.left', { duration: formatDuration(Math.max(0, secToMs(s.expires_at) - now)) })}</span>
             {current === s.scope_id ? (
               <b className={styles.t2}>{t('scope.default')}</b>
             ) : (

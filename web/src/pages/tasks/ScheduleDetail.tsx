@@ -13,7 +13,7 @@ interface ScheduleDetailProps {
   s: Schedule;
   now: number;
   /** Undefined while still reading; null when the read failed. */
-  scopes: ReadonlyArray<Choice & { expires: number }> | null | undefined;
+  scopes: ReadonlyArray<Choice & { expires: number | null }> | null | undefined;
   /** Reads the scopes again. */
   onRetry: () => void;
   convTitle: (id: string) => string | null;
@@ -33,7 +33,7 @@ export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, o
   const unread = !!s.scope_id && scopes === null;
   const tr = s.trigger;
   const tool = tr.kind === 'session_done' ? toolLabel(tr.target) : '';
-  const expires = scope ? new Date(scope.expires) : null;
+  const expires = scope?.expires != null ? new Date(scope.expires) : null;
   return (
     <>
       <div className={styles.head}>
