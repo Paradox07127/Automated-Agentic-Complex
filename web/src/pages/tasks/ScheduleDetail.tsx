@@ -1,5 +1,6 @@
 // One schedule (MissionInfoNode): ON/OFF, the trigger on the location line, the last run; her proposal as a paper, the
 // failed last run as a red band, the next run as the TimerNode band, the instruction and what it uses.
+import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { Schedule } from '../../domain/schedules';
 import type { TaskStatus } from '../../domain/states';
@@ -19,7 +20,8 @@ interface ScheduleDetailProps {
   /** Reads the scopes again. */
   onRetry: () => void;
   convTitle: (id: string) => string | null;
-  onToggle: (on: boolean) => void;
+  /** Resolves with null when the write failed. */
+  onToggle: (on: boolean) => Promise<unknown>;
   onEdit: () => void;
   onDecline: () => void;
   onOpenJob: (taskId: string) => void;
@@ -38,6 +40,12 @@ export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, o
   const tr = s.trigger;
   const tool = tr.kind === 'session_done' ? toolLabel(tr.target) : '';
   const expires = scope?.expires != null ? new Date(scope.expires) : null;
+  // Stays busy after a write that went through: the paper goes once the schedules are read again.
+  const [enabling, setEnabling] = useState(false);
+  const enable = async () => {
+    setEnabling(true);
+    if ((await onToggle(true)) === null) setEnabling(false);
+  };
   return (
     <>
       <div className={styles.head}>
@@ -80,7 +88,7 @@ export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, o
           <div className={paper.paper} data-depth="" data-theme="light">
             <p>{scope ? t('schedule.proposal.bodyScope', { scope: scope.label }) : t('schedule.proposal.body')}</p>
             <div className={paper.btns}>
-              <Btn size="sm" variant="primary" onClick={() => onToggle(true)}>
+              <Btn size="sm" variant="primary" loading={enabling} onClick={() => void enable()}>
                 {t('schedule.proposal.enable')}
               </Btn>
               <Btn size="sm" variant="secondary" onClick={onDecline}>

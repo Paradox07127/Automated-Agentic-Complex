@@ -271,6 +271,11 @@
       "edit": "Edit Scheduled Task",
       "new": "New Scheduled Task"
     },
+    "micro": {
+      "dispatch": "Dispatch",
+      "new": "New Schedule",
+      "edit": "Edit Schedule"
+    },
     "meta": {
       "repeat": "Once saved, it runs on schedule; turn it off anytime with its switch",
       "now": "Once assigned, follow its progress under In Progress"

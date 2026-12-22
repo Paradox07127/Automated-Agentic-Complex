@@ -48,7 +48,7 @@ export function Steps({ steps, decision, folded = false }: StepsProps) {
             <div className={styles.g} title={s.detail ?? undefined}>
               {s.wait && decision ? t('steps.lead', { text: s.text }) : s.text}
               {s.wait && decision && <em>{decision.note}</em>}
-              <small className={styles.at}>{cur && total ? t('steps.at', { n: Math.min(n, total), total }) : t(WORD[s.status])}</small>
+              <small className={styles.at}>{cur && n <= total ? t('steps.at', { n, total }) : t(WORD[s.status])}</small>
             </div>
             {s.wait && decision && <div className={styles.papers}>{decision.papers}</div>}
           </div>

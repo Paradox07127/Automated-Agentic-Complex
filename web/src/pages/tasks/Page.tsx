@@ -408,7 +408,7 @@ export function TasksPage() {
       scopes={opts.data?.scopes}
       onRetry={retryOpts}
       convTitle={convTitle}
-      onToggle={(on) => void writes.toggle(schedule, on)}
+      onToggle={(on) => writes.toggle(schedule, on)}
       onEdit={() => open(draftFromSchedule(schedule))}
       onDecline={() => setDel(schedule.schedule_id)}
       onOpenJob={(id) => put({ tab: undefined, sel: id })}

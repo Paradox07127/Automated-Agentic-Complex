@@ -91,7 +91,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
       <div className={detail.head}>
         <div className={styles.kind}>
           <i aria-hidden="true" />
-          <MicroLabel>{d.scheduleId ? 'Edit Schedule' : repeat ? 'New Schedule' : 'Dispatch'}</MicroLabel>
+          <MicroLabel>{d.scheduleId ? t('editor.micro.edit') : repeat ? t('editor.micro.new') : t('editor.micro.dispatch')}</MicroLabel>
         </div>
         <div className={detail.trow}>
           <h2>{title}</h2>

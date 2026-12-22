@@ -89,6 +89,25 @@ describe('tasks page 定时 tab', () => {
     await waitFor(() => expect(sent(spy, 'PUT', '/schedules/schedule-1')).toEqual([['PUT', '/schedules/schedule-1', { enabled: false }, undefined]]));
   });
 
+  it('holds the proposal enable key busy while its write is on the way, so a second click sends nothing', async () => {
+    const spy = install();
+    spy.mockRestore();
+    const agentd = window.agenticComplex!.agentd;
+    const read = agentd.request.bind(agentd);
+    const held = vi.spyOn(agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) => (method === 'PUT' ? new Promise(() => {}) : read(method as 'GET', path, body))) as typeof read);
+    mountTasks('&sel=schedule-2');
+    await within(await list()).findByText('每周五整理周报');
+    const enable = await within(detail()).findByRole('button', { name: '启用' });
+    await act(async () => {
+      fireEvent.click(enable);
+    });
+    expect(enable.getAttribute('aria-busy')).toBe('true');
+    await act(async () => {
+      fireEvent.click(enable);
+    });
+    expect(sent(held, 'PUT', '/schedules/schedule-2')).toHaveLength(1);
+  });
+
   it('edits trigger and instruction via PUT /schedules/:id', async () => {
     const spy = install();
     const bottom = bar();
@@ -278,7 +297,7 @@ describe('ScheduleDetail last run', () => {
   it('says how the last run ended beside its time', () => {
     const s = fromSchedule({ ...FIXTURE, last_run_at: Math.floor(NOW / 1000) - 60, last_job_id: 'job-7' });
     const noop = () => {};
-    render(<ScheduleDetail s={s} now={NOW} scopes={[]} onRetry={noop} convTitle={() => null} onToggle={noop} onEdit={noop} onDecline={noop} onOpenJob={noop} onGoChat={noop} lastStatus="needs_review" />);
+    render(<ScheduleDetail s={s} now={NOW} scopes={[]} onRetry={noop} convTitle={() => null} onToggle={async () => null} onEdit={noop} onDecline={noop} onOpenJob={noop} onGoChat={noop} lastStatus="needs_review" />);
     expect(screen.getByText(/^上次/).closest('span')?.textContent).toContain('待复核');
   });
 });
