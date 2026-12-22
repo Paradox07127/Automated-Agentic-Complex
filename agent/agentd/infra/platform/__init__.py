@@ -137,6 +137,7 @@ MODEL_MEMORY = "win_vram_gib" if sys.platform == "win32" else "mac_ram_gib"
 NODE_EXE = "node.exe" if sys.platform == "win32" else "bin/node"
 PROGRAM_DIR_VARS = ("ProgramFiles", "ProgramFiles(x86)") if sys.platform == "win32" else ()
 HOOK_SHELL = "powershell" if sys.platform == "win32" else "sh"
+CODEX_SHELL_POSIX = sys.platform != "win32"  # False: Codex runs commands in PowerShell or cmd, where a backslash is no escape
 PIPE_PREFIX = "\\\\.\\pipe\\"
 
 

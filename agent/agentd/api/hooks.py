@@ -6,7 +6,7 @@ import socket
 import time
 
 from infra import plugins
-from sessions.events import command_text
+from sessions.events import approval_targets
 from sessions.own import CLAUDE_ASK
 from tool_gateway.policy import POLICY
 
@@ -86,8 +86,7 @@ class HooksMixin:
                                   # an own session's ask rule outranks a session allow rule: that tool asks again
                                   session_scope=None if own and event.tool_name in CLAUDE_ASK[own.mode]
                                   else session_scope(event.suggestions),
-                                  targets=[command] if (command := command_text(body.get("tool_input"))) is not None
-                                  else None, cwd=event.cwd)
+                                  targets=approval_targets(event.tool_name, body.get("tool_input")), cwd=event.cwd)
             event.request_id = request.request_id
             registry.ingest(event)
         self.server.presence_feed.poke()

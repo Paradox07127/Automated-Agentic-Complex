@@ -4,11 +4,13 @@ import hashlib
 import itertools
 import json
 import math
-from pathlib import PurePath
+from pathlib import PurePath, PureWindowsPath
 import re
 import shlex
 import time
 from urllib.parse import urlsplit
+
+from infra.platform import CODEX_SHELL_POSIX
 
 _seq = itertools.count(1)
 
@@ -100,8 +102,19 @@ def _clip(text, limit):
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
-def command_text(tool_input):
-    """The whole command, an argv list joined as the shell would read it; None when there is none."""
+def approval_targets(tool_name, tool_input):
+    """What an approval card judges whole: the command, else a file tool's path; None judges the card summary."""
+    target = command_text(tool_input, tool_name)
+    if target is None and isinstance(tool_input, dict) and tool_name and tool_name.lower() in _FILE_TOOLS:
+        target = _text(tool_input, "file_path") or _text(tool_input, "notebook_path")
+    return [target] if target is not None else None
+
+
+def command_text(tool_input, tool_name=None):
+    """The whole command, an argv list joined as the shell would read it; None when there is none.
+    A file tool has none: its path is what it acts on, whatever other fields its input carries."""
+    if tool_name and tool_name.lower() in _FILE_TOOLS:
+        return None
     value = _command_field(tool_input) if isinstance(tool_input, dict) else None
     if isinstance(value, str) and value:
         return value
@@ -115,14 +128,14 @@ def _command_field(tool_input):
     return tool_input.get("command", tool_input.get("cmd"))
 
 
-def tool_summary(tool_input):
+def tool_summary(tool_input, tool_name=None):
     """Command, else file path, else the start of the JSON input."""
-    return _clip(*_summary(tool_input))
+    return _clip(*_summary(tool_input, tool_name))
 
 
-def _summary(tool_input):
+def _summary(tool_input, tool_name=None):
     if isinstance(tool_input, dict):
-        command = command_text(tool_input)
+        command = command_text(tool_input, tool_name)
         if command is not None:
             return command, TEXT_MAX
         for field in ("file_path", "notebook_path"):
@@ -132,15 +145,16 @@ def _summary(tool_input):
     return json.dumps(tool_input, ensure_ascii=False), JSON_MAX
 
 
-def _program(command):
+def _program(command, posix):
     """The first word of a shell command that is not a VAR=value assignment, as a base name; None without one."""
     try:
-        words = shlex.split(command)
+        # PowerShell and cmd keep a backslash, which a POSIX shell reads as an escape
+        words = shlex.split(command, posix=posix)
     except ValueError:  # an unclosed quote
         words = command.split()
     for word in words:
         if not _ASSIGNMENT.match(word):
-            return PurePath(word).name or None
+            return (PurePath(word) if posix else PureWindowsPath(word.strip("\"'"))).name or None
     return None
 
 
@@ -161,8 +175,11 @@ def tool_target(tool_name, tool_input):
         if description:
             return _clip(description, TARGET_MAX)
         command = _command_field(tool_input) if command_text(tool_input) else None
-        # An argv list runs its first item as is; a string goes through a shell first.
-        program = PurePath(command[0]).name if isinstance(command, list) else _program(command) if command else None
+        # An argv list runs its first item as is; a string goes through a shell first, Claude Code's Bash a POSIX
+        # one (Git Bash on Windows).
+        posix = lowered == "bash" or CODEX_SHELL_POSIX
+        program = (PurePath(command[0]).name if isinstance(command, list)
+                   else _program(command, posix=posix) if command else None)
         return _clip(program, TARGET_MAX) if program else None
     if lowered in _FILE_TOOLS:
         path = _text(tool_input, "file_path") or _text(tool_input, "notebook_path")
@@ -219,7 +236,7 @@ def _build(source, payload, kind, now):
         raise ValueError("missing_session_id")
     agent_id = _text(payload, "agent_id")
     tool_name = _text(payload, "tool_name")
-    summary, limit = _summary(payload["tool_input"]) if "tool_input" in payload else (None, TEXT_MAX)
+    summary, limit = _summary(payload["tool_input"], tool_name) if "tool_input" in payload else (None, TEXT_MAX)
     tool_input = payload.get("tool_input")
     content = None
     suffix = ""

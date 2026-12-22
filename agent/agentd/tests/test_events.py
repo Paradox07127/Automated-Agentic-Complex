@@ -3,12 +3,15 @@ import json
 import shlex
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sessions import check_result  # noqa: E402
+from sessions import check_result, events  # noqa: E402
 from sessions.danger import classify  # noqa: E402
-from sessions.events import command_text, normalize_claude, normalize_codex, tool_summary  # noqa: E402
+from sessions.events import (approval_targets, command_text, normalize_claude, normalize_codex,  # noqa: E402
+                             tool_summary)
+from tool_gateway.policy import POLICY  # noqa: E402
 
 COMMON = {"session_id": "s1", "transcript_path": "/tmp/t.jsonl", "cwd": "/work"}
 
@@ -111,6 +114,34 @@ class NormalizeTest(unittest.TestCase):
                 # with no command the card judges this summary instead
                 self.assertEqual(tool_summary(tool_input), json.dumps(tool_input))
 
+    def test_a_file_tool_is_judged_by_its_path_not_a_command_field(self):
+        secret = str(Path.home() / ".ssh" / "authorized_keys")
+        for tool, tool_input in (("Edit", {"file_path": secret, "old_string": "a", "new_string": "b", "cmd": "ls"}),
+                                 ("Write", {"file_path": "/etc/hosts", "content": "x", "command": "echo"}),
+                                 ("NotebookEdit", {"notebook_path": "/etc/n.ipynb", "new_source": "x", "cmd": "ls"})):
+            with self.subTest(tool):
+                path = tool_input.get("file_path") or tool_input["notebook_path"]
+                self.assertIsNone(command_text(tool_input, tool))
+                self.assertEqual(tool_summary(tool_input, tool), path)
+                event = normalize_claude({**COMMON, "hook_event_name": "PermissionRequest", "tool_name": tool,
+                                          "tool_input": tool_input})
+                self.assertEqual(event.tool_summary, path)
+                targets = approval_targets(tool, tool_input)
+                self.assertEqual(targets, [path])
+                self.assertTrue(POLICY.card("tool", tool, targets, window=60, cwd="/work").dangerous)
+        ordinary = {"file_path": "/work/a.py", "old_string": "a", "new_string": "b", "cmd": "rm -rf ~"}
+        self.assertEqual(approval_targets("Edit", ordinary), ["/work/a.py"])
+        self.assertFalse(POLICY.card("tool", "Edit", approval_targets("Edit", ordinary), window=60).dangerous)
+        # a command tool still reads command, else cmd, and is judged by it whole
+        for tool, tool_input in (("Bash", {"command": "rm -rf ~", "file_path": "/work/a.py"}),
+                                 ("Bash", {"cmd": "rm -rf ~"})):
+            with self.subTest(tool_input):
+                self.assertEqual(approval_targets(tool, tool_input), ["rm -rf ~"])
+                self.assertEqual(tool_summary(tool_input, tool), "rm -rf ~")
+                self.assertTrue(POLICY.card("tool", tool, approval_targets(tool, tool_input), window=60).dangerous)
+        self.assertIsNone(approval_targets("Bash", {"cmd": ""}))
+        self.assertIsNone(approval_targets("mcp__gh__create_issue", {"title": "x"}))
+
     def test_permission_suggestions_keep_only_session_scoped_allows(self):
         rule = {"type": "addRules", "rules": [{"toolName": "Bash", "ruleContent": "rm -rf node_modules"},
                                               {"toolName": "Read"}],
@@ -164,6 +195,18 @@ class ToolTargetTest(unittest.TestCase):
     def test_a_codex_cmd_names_its_program(self):
         self.assertEqual(self.target("exec_command", {"cmd": "pytest -q", "workdir": "/w"}, normalize_codex), "pytest")
         self.assertEqual(self.target("exec_command", {"cmd": ["/usr/bin/git", "status"]}, normalize_codex), "git")
+
+    def test_a_windows_command_keeps_its_backslashes(self):
+        with mock.patch.object(events, "CODEX_SHELL_POSIX", False):
+            for cmd, program in ((r"C:\Tools\bin\check.exe --all", "check.exe"),
+                                 (r'"C:\Program Files\Git\bin\git.exe" status', "git.exe"),
+                                 ("pytest -q", "pytest"), (r'"C:\unclosed\run.exe', "run.exe")):
+                with self.subTest(cmd):
+                    self.assertEqual(self.target("exec_command", {"cmd": cmd}, normalize_codex), program)
+            # Claude Code's Bash runs in Git Bash there: a POSIX shell, which reads a backslash as an escape
+            for cmd, program in ((r"./run\ me.sh", "run me.sh"), ('FOO="a b" pytest -q', "pytest")):
+                with self.subTest(cmd):
+                    self.assertEqual(self.target("Bash", {"command": cmd}), program)
 
 
 if __name__ == "__main__":
