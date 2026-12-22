@@ -87,3 +87,40 @@ test('three service error toasts stack inside a 600 px high window', async ({ pa
   // The host starts 30 px down and keeps 15 px between toasts.
   expect(30 + 3 * height + 2 * 15).toBeLessThanOrEqual(600);
 });
+
+test('a damaged package keeps 卸载… off its 重新导入 key in a narrow ja window', async ({ page }) => {
+  await open(page, 925, 600, 'main.html#/character?still=1&pane=manage&pkg=damaged&lang=ja');
+  const row = page.locator('li[data-bad]');
+  await row.hover();
+  const reimport = (await row.getByText('再インポート', { exact: true }).boundingBox())!;
+  const remove = (await row.getByText('アンインストール…', { exact: true }).boundingBox())!;
+  expect(remove.x + remove.width <= reimport.x || remove.x >= reimport.x + reimport.width).toBe(true);
+});
+
+test('a dossier row key in en stays clear of its text', async ({ page }) => {
+  await open(page, 900, 600, 'main.html#/character?still=1&pane=persona&lang=en');
+  const rows = page.locator('[data-stub="DocRow"]');
+  await expect(rows.first()).toBeVisible();
+  const runs = await rows.evaluateAll((els) =>
+    els.flatMap((e) => {
+      const [k, v] = [...e.children] as HTMLElement[];
+      const range = document.createRange();
+      range.selectNodeContents(k!);
+      return range.getBoundingClientRect().right > v!.getBoundingClientRect().left ? [k!.textContent] : [];
+    }),
+  );
+  expect(runs).toEqual([]);
+});
+
+test('a long catchphrase stays inside its card with its ··· key', async ({ page }) => {
+  await open(page, 900, 600, 'tests/fixtures/catalog/index.html#?c=DocList&d=phrases&still=1');
+  const list = page.locator('[data-stub="DocList"]');
+  await expect(list).toBeVisible();
+  const over = await list.evaluate((el) => {
+    (el.parentElement as HTMLElement).style.width = '300px';
+    el.querySelector('[data-stub="PhraseRow"] b')!.textContent = '说'.repeat(60);
+    const more = el.querySelector('[data-stub="PhraseRow"] button')!.getBoundingClientRect();
+    return more.right - (el.parentElement as HTMLElement).getBoundingClientRect().right;
+  });
+  expect(over).toBeLessThanOrEqual(0);
+});

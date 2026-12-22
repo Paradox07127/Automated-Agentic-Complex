@@ -112,9 +112,11 @@ export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
   const away = tabs.filter((_, i) => !shown(i));
   const vis = tabs.map((_, i) => i).filter(shown);
   const index = sel >= 0 && shown(sel) ? sel : (vis[0] ?? 0);
+  if (menu && away.length === 0) setMenu(false);
 
   useEffect(() => {
     if (!menu) return;
+    moreBox.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
     const out = (e: MouseEvent) => !moreBox.current?.contains(e.target as Node) && setMenu(false);
     const esc = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -171,6 +173,15 @@ export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
     refs.current[j]?.focus();
   };
 
+  const onMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const keys = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    const i = keys.indexOf(document.activeElement as HTMLButtonElement);
+    const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: keys.length - 1 }[e.key];
+    if (to == null) return;
+    e.preventDefault();
+    keys[(to + keys.length) % keys.length]?.focus();
+  };
+
   return (
     <div className={styles.root} data-stub="GameTabs">
       <div ref={head} className={styles.head}>
@@ -216,7 +227,7 @@ export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
             <Icon name="chevd" size={14} />
           </button>
           {menu && away.length > 0 && (
-            <div className={styles.menu} role="menu" aria-label={label}>
+            <div className={styles.menu} role="menu" aria-label={label} onKeyDown={onMenuKeyDown}>
               {away.map((t) => (
                 <button
                   key={t.id}
@@ -228,6 +239,9 @@ export function GameTabs({ tabs, value, label, onChange }: GameTabsProps) {
                   onClick={() => {
                     setMenu(false);
                     setCurrent(t.id);
+                    // The picked tab is hidden until the bar is refitted around it.
+                    const j = tabs.indexOf(t);
+                    requestAnimationFrame(() => refs.current[j]?.focus());
                   }}
                 >
                   <GlyphOrIcon name={t.dormant ? 'lock' : t.icon} size={16} />

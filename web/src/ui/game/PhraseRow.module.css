@@ -16,11 +16,16 @@
 }
 
 .pp b {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   font-weight: var(--ef-fw-medium);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .pp small {
+  flex: none;
   margin-left: auto;
   padding-left: var(--ef-sp-10);
   border-left: var(--ef-lw-hair) solid var(--ef-k-b18);

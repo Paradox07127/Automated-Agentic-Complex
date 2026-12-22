@@ -173,6 +173,8 @@ function UserCard({ user, on }: { user: UserPlugin; on: (id: string) => boolean 
     const alts = r.split('|');
     const lit = alts.filter(on);
     const label = t('settings:featureBoard.needOn', { name: (lit.length ? lit : alts).map((x) => nameOf(x)).join(t('settings:featureBoard.listOr')) });
+    // agentd adds the engine requirement next to one the manifest already names.
+    if (facts.some((f) => f.label === label)) continue;
     facts.push(lit.length ? { label, tone: 'ok' } : { label, tone: 'need', onClick: () => goRow(pluginKey(alts[0] as PluginId)) });
   }
   const sends = user.outbound.filter((k) => k !== 'kernel' || user.outbound.length === 1).map((k) => t(`userPlugins:outbound.${k as 'kernel'}`));

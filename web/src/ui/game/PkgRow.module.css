@@ -76,11 +76,11 @@
   text-align: left;
 }
 
-button.who:not([disabled]) {
+button.who:not([aria-disabled='true']) {
   cursor: pointer;
 }
 
-button.who:not([disabled]):hover .nm b {
+button.who:not([aria-disabled='true']):hover .nm b {
   color: var(--ef-accent);
 }
 
@@ -242,10 +242,12 @@ button.who:not([disabled]):hover .nm b {
   visibility: hidden;
 }
 
-/* A damaged package keeps 重新导入 in its tags: its keys float over the empty contents column instead (64 + 140 + 112 + 3 gaps). */
+/* A damaged package keeps 重新导入 in its tags: its keys end at the empty contents column's right edge instead, which a narrow
+   row moves left with the shrunk columns, and reach left over its 「—」 version when wider. */
 .row[data-bad] .acts {
-  right: auto;
-  left: calc(316px + 3 * var(--ef-sp-12));
+  /* An absolutely positioned item's auto end line would be the row's padding edge. */
+  grid-column: 4 / 5;
+  right: 0;
 }
 
 /* Multi-select: the box sits outside the row's left edge. */

@@ -167,6 +167,17 @@ describe('功能 canvas from GET /plugins', () => {
     expect(within(await screen.findByRole('complementary')).getByText(said)).toBeTruthy();
   });
 
+  it('shows one 要开 tag when agentd adds the engine requirement next to the plug-in\'s own', async () => {
+    const both: MockRoute = { method: 'GET', path: '/plugins', handler: () => ({ status: 200, body: pluginsBody({ light_ai: true }, null, false, [{ ...USER_PLUGIN, requires: ['light_ai', 'light_ai|harness_bridge', 'screen_reading'] }]) }) };
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: [both] });
+    pluginsOn('light_ai', 'screen_reading');
+    await mount('&view=list');
+    await waitFor(() => expect(document.querySelector(`[data-plugin="${USER_PLUGIN.id}"]`)).not.toBeNull());
+    const tags = [...document.querySelector(`[data-plugin="${USER_PLUGIN.id}"]`)!.querySelectorAll('span, button')].filter((e) => e.children.length === 0 && e.textContent!.startsWith('要开：')).map((e) => e.textContent);
+    expect(tags.length).toBeGreaterThan(0);
+    expect(tags).toEqual([...new Set(tags)]);
+  });
+
   it('takes a built-in\'s section from the table, not from a list of its own', async () => {
     // agentd moving 打牌 into 屏幕感知 moves its node there.
     const moved: MockRoute = { method: 'GET', path: '/plugins', handler: () => {

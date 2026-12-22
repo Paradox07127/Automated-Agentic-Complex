@@ -24,13 +24,20 @@
 }
 
 .head {
-  display: block;
+  display: grid;
+  place-items: center;
   width: 100%;
   height: 100%;
   overflow: hidden;
   border-radius: var(--ef-r-2);
   background: var(--ef-k-grey88);
+  color: var(--ef-hud-ink);
   box-shadow: 0 0 0 var(--ef-lw-hair) var(--ef-k-w55);
+}
+
+/* The kit draws the user's friend icon instead. */
+:global(html[data-kit]) .head[data-me] > svg {
+  display: none;
 }
 
 .head img {

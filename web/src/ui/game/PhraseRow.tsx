@@ -26,7 +26,7 @@ export function PhraseRow({ text, when, onMore, add, onAdd }: PhraseRowProps) {
     );
   return (
     <div className={styles.pp} data-stub="PhraseRow" data-depth="">
-      <b>{text}</b>
+      <b title={text}>{text}</b>
       {when != null && <small>{when}</small>}
       {onMore && (
         <span className={styles.more}>

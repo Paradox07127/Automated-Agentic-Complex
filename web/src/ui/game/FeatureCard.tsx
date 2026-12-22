@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { InfoTip } from '../InfoTip';
 import styles from './FeatureCard.module.css';
 
@@ -38,6 +38,22 @@ export interface FeatureCardProps {
 }
 
 export function FeatureCard({ title, titleId, info, control, desc, facts, action, on, ...rest }: FeatureCardProps) {
+  const factsBox = useRef<HTMLSpanElement>(null);
+  const shape = facts.map((f) => f.label).join('|');
+  // A tag wrapped onto the cut-off second line is hidden, which also takes it out of the Tab order.
+  useLayoutEffect(() => {
+    const box = factsBox.current;
+    if (!box) return;
+    const fit = () => {
+      const tags = [...box.children] as HTMLElement[];
+      const top = tags[0]?.offsetTop ?? 0;
+      for (const tag of tags) tag.style.visibility = tag.offsetTop > top ? 'hidden' : '';
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [shape]);
   return (
     <div className={styles.card} data-stub="FeatureCard" data-on={on || undefined} role="group" aria-labelledby={titleId} {...rest}>
       <div className={styles.head}>
@@ -49,7 +65,7 @@ export function FeatureCard({ title, titleId, info, control, desc, facts, action
       </div>
       <p className={styles.desc}>{desc}</p>
       <div className={styles.foot}>
-        <span className={styles.facts}>
+        <span ref={factsBox} className={styles.facts}>
           {facts.map((f) =>
             f.onClick ? (
               <button key={f.label} type="button" className={styles.fact} data-tone={f.tone} title={f.title} onClick={f.onClick}>

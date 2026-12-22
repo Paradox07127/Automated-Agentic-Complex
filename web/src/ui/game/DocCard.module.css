@@ -29,6 +29,8 @@
 
 .list {
   display: grid;
+  /* A long catchphrase ends in … instead of widening the list past its card. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ef-sp-6);
   min-width: 0;
   padding: var(--ef-sp-12) var(--ef-sp-12) var(--ef-sp-14) var(--ef-sp-16);

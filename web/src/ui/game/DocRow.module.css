@@ -4,7 +4,8 @@
 .row {
   position: relative;
   display: grid;
-  grid-template-columns: 70px minmax(0, 1fr) 64px;
+  /* A key longer than 70 px (en, part of zh) widens its own row's key column rather than running into the text. */
+  grid-template-columns: minmax(70px, max-content) minmax(0, 1fr) 64px;
   align-items: start;
   gap: var(--ef-sp-12);
   padding: var(--ef-sp-11) var(--ef-sp-10) var(--ef-sp-11) var(--ef-sp-16);

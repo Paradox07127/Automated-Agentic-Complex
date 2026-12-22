@@ -101,7 +101,15 @@ export function PkgRow({ head, mark, name, en, version, sub, own, tags, size, ac
       ) : (
         <>
           {open ? (
-            <button type="button" className={styles.who} data-target={open.target || undefined} disabled={open.disabled} title={open.title} onClick={open.onClick}>
+            // aria-disabled, not disabled: focus on it is what shows the row's keys to the keyboard.
+            <button
+              type="button"
+              className={styles.who}
+              data-target={open.target || undefined}
+              aria-disabled={open.disabled || undefined}
+              title={open.title}
+              onClick={open.disabled ? undefined : open.onClick}
+            >
               {who}
             </button>
           ) : (

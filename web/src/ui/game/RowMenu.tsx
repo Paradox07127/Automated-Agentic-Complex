@@ -28,7 +28,9 @@ export function RowMenu({ label, items, onClose }: RowMenuProps) {
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // A rerun (StrictMode) finds focus already on the first item; with nothing focused there is no opener.
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && at !== document.body && !box.current?.contains(at)) opener.current = at;
     box.current?.querySelector<HTMLButtonElement>('button')?.focus();
     const out = (e: MouseEvent) => {
       const at = e.target as Node;

@@ -48,6 +48,7 @@ export function MailNote({ title, kind, time, lead, quote, text, original, textL
           aria-label={textLabel}
           onChange={(e) => onText(e.currentTarget.value.replace(/\n/g, ' '))}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
             if (e.key === 'Enter') e.preventDefault();
             else if (e.key === 'Escape' && text !== original) {
               e.preventDefault();

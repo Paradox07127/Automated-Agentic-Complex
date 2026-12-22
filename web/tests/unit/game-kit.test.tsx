@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GameSeg, GameTabs, LoadBar, Stepper, YellowKey } from '../../src/ui/game';
+import { StrictMode, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ChatLine, FeatureCard, FitCell, GameSeg, GameTabs, LoadBar, MailNote, NewsBanner, PkgRow, RowMenu, Stepper, YellowKey } from '../../src/ui/game';
 import { isDisabled } from './dom';
 
 afterEach(cleanup);
@@ -27,6 +28,208 @@ describe('GameTabs', () => {
     expect(onChange).toHaveBeenLastCalledWith('mod');
     key(tab('外观'), 'End');
     expect(onChange).toHaveBeenLastCalledWith('mod');
+  });
+
+  describe('the 「+N」 menu', () => {
+    // Every tab and the 「+N」 key are 100 px wide; the bar is `avail` wide.
+    let avail = 150;
+    const resized: Array<() => void> = [];
+    beforeEach(() => {
+      avail = 150;
+      resized.length = 0;
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(cb: () => void) {
+          resized.push(cb);
+        }
+        observe() {}
+        disconnect() {}
+      });
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => avail);
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: 100 } as DOMRect);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+    function Tabs() {
+      const [v, setV] = useState('look');
+      return <GameTabs label="外观页签" tabs={tabs} value={v} onChange={setV} />;
+    }
+
+    it('opens with focus on its first item, moves with ↑↓ Home End, and a pick leaves focus on the picked tab', async () => {
+      render(<Tabs />);
+      act(() => void fireEvent.click(screen.getByRole('button', { name: /2/ })));
+      const items = screen.getAllByRole('menuitem');
+      expect(document.activeElement).toBe(items[0]);
+      key(items[0]!, 'ArrowDown');
+      expect(document.activeElement).toBe(items[1]);
+      key(items[1]!, 'Home');
+      expect(document.activeElement).toBe(items[0]);
+      key(items[0]!, 'End');
+      expect(document.activeElement).toBe(items[1]);
+      act(() => void fireEvent.click(items[1]!));
+      await act(() => new Promise((r) => requestAnimationFrame(r)));
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: '模组设置' }));
+    });
+
+    it('closes when the bar grows to hold every tab, so Esc reaches the top bar and narrowing again does not reopen it', () => {
+      render(<Tabs />);
+      act(() => void fireEvent.click(screen.getByRole('button', { name: /2/ })));
+      expect(screen.getByRole('menu')).toBeTruthy();
+      avail = 1000;
+      act(() => resized.forEach((cb) => cb()));
+      const esc = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      document.dispatchEvent(esc);
+      expect(esc.defaultPrevented).toBe(false);
+      avail = 150;
+      act(() => resized.forEach((cb) => cb()));
+      expect(screen.queryByRole('menu')).toBeNull();
+    });
+  });
+});
+
+describe('RowMenu', () => {
+  function Row() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen((v) => !v)}>
+          ···
+        </button>
+        {open && <RowMenu label="菜单" items={[{ label: '恢复默认', onSelect: () => undefined }]} onClose={() => setOpen(false)} />}
+      </>
+    );
+  }
+
+  it('under StrictMode the ··· that opened it still closes it, and Esc gives focus back to it', () => {
+    render(
+      <StrictMode>
+        <Row />
+      </StrictMode>,
+    );
+    const more = screen.getByRole('button', { name: '···' });
+    more.focus();
+    act(() => void fireEvent.click(more));
+    expect(document.activeElement).toBe(screen.getByRole('menuitem'));
+    act(() => {
+      fireEvent.mouseDown(more);
+      fireEvent.click(more);
+    });
+    expect(screen.queryByRole('menu')).toBeNull();
+    more.focus();
+    act(() => void fireEvent.click(more));
+    key(screen.getByRole('menuitem'), 'Escape');
+    expect(document.activeElement).toBe(more);
+  });
+
+  it('opened with nothing focused, a click elsewhere closes it', () => {
+    const onClose = vi.fn();
+    render(
+      <>
+        <p>别处</p>
+        <RowMenu label="菜单" items={[{ label: '恢复默认', onSelect: () => undefined }]} onClose={onClose} />
+      </>,
+    );
+    act(() => void fireEvent.mouseDown(screen.getByText('别处')));
+    expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe('FeatureCard', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('a fact tag wrapped onto the cut-off second line is out of the Tab order', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.textContent === '⌘K' ? 24 : 0;
+    });
+    render(
+      <FeatureCard
+        title="截图翻译"
+        titleId="f"
+        info="i"
+        control={null}
+        desc="d"
+        on
+        facts={[
+          { label: '屏幕录制 · 未授权', tone: 'need', onClick: () => undefined },
+          { label: '⌘K', onClick: () => undefined },
+        ]}
+      />,
+    );
+    expect(getComputedStyle(screen.getByRole('button', { name: '屏幕录制 · 未授权' })).visibility).not.toBe('hidden');
+    expect(getComputedStyle(screen.getByText('⌘K')).visibility).toBe('hidden');
+  });
+});
+
+describe('NewsBanner', () => {
+  it('keeps the item shown when a new one arrives in front, so a click opens the one aimed at', () => {
+    const go = { a: vi.fn(), b: vi.fn(), c: vi.fn() };
+    const news = (k: keyof typeof go) => ({ kind: '公告', title: `标题 ${k}`, at: '10:00', go: go[k] });
+    const box = { x: 0, y: 0, width: 300, height: 70 };
+    const { rerender } = render(<NewsBanner box={box} still items={[news('a'), news('b')]} />);
+    act(() => void fireEvent.click(screen.getByRole('button', { name: /下一条|Next/ })));
+    rerender(<NewsBanner box={box} still items={[news('c'), news('a'), news('b')]} />);
+    act(() => void fireEvent.click(screen.getByRole('button', { name: /标题/ })));
+    expect(go.b).toHaveBeenCalled();
+    expect(go.a).not.toHaveBeenCalled();
+  });
+});
+
+describe('ChatLine', () => {
+  it('draws a person icon for the user, and for her when her head art is missing or does not load', () => {
+    const { container } = render(
+      <>
+        <ChatLine kind="me">帮我补上吧</ChatLine>
+        <ChatLine head="/missing.png">好</ChatLine>
+        <ChatLine>在</ChatLine>
+      </>,
+    );
+    act(() => void fireEvent.error(container.querySelector('[data-head] img')!));
+    expect([...container.querySelectorAll('[data-head]')].map((h) => h.querySelector('svg') != null)).toEqual([true, true, true]);
+  });
+});
+
+describe('FitCell', () => {
+  afterEach(() => {
+    delete (Element.prototype as Partial<Element>).animate;
+  });
+
+  it('plays its entrance on the cell', () => {
+    const run = vi.fn(() => ({ play() {}, pause() {}, finish() {}, cancel() {}, finished: Promise.resolve() }) as unknown as Animation);
+    Element.prototype.animate = run;
+    render(<FitCell label="常服" source="own" i={2} />);
+    expect(run.mock.contexts).toContain(screen.getByRole('button', { name: '常服' }));
+  });
+});
+
+describe('PkgRow', () => {
+  it('a package that cannot be switched to now keeps its name key focusable, so the keyboard reaches its row keys', () => {
+    const onClick = vi.fn();
+    render(
+      <ul>
+        <PkgRow name="佩丽卡" version="1.0.3" size="411 MB" open={{ onClick, disabled: true, title: '角色未运行' }} acts={<button type="button">导出</button>} />
+      </ul>,
+    );
+    const who = screen.getByRole('button', { name: /佩丽卡/ });
+    expect(isDisabled(who)).toBe(true);
+    who.focus();
+    expect(document.activeElement).toBe(who);
+    act(() => void fireEvent.click(who));
+    expect(onClick).not.toHaveBeenCalled();
+  });
+});
+
+describe('MailNote', () => {
+  it('Esc that cancels an input-method candidate keeps the edited sentence', () => {
+    const onText = vi.fn();
+    render(<MailNote title="t" kind="k" time="1" lead="l" quote={{ title: 'q', body: 'b' }} text="改过的句子ni" original="原句" textLabel="句子" onText={onText} />);
+    const box = screen.getByRole('textbox', { name: '句子' });
+    act(() => void fireEvent.keyDown(box, { key: 'Escape', isComposing: true }));
+    act(() => void fireEvent.keyDown(box, { key: 'Escape', keyCode: 229 }));
+    expect(onText).not.toHaveBeenCalled();
+    key(box, 'Escape');
+    expect(onText).toHaveBeenCalledWith('原句');
   });
 });
 

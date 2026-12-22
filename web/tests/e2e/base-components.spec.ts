@@ -25,3 +25,14 @@ test('GameWheel: a two-word English slot name reads in full', async ({ page }) =
   });
   expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 });
+
+test('AlertTip: the app\'s reduce-motion switch skips its entrance', async ({ page }) => {
+  await page.goto('tests/fixtures/catalog/index.html#?c=AlertTip&d=default');
+  const tip = page.locator('[data-stub="AlertTip"]').first();
+  await expect(tip).toBeVisible();
+  const name = await tip.evaluate((el) => {
+    document.documentElement.setAttribute('data-reduce-motion', '');
+    return getComputedStyle(el).animationName;
+  });
+  expect(name).toBe('none');
+});

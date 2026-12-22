@@ -93,3 +93,7 @@
 :global(.still) .alert {
   animation: none;
 }
+
+:global([data-reduce-motion]) .alert {
+  animation: none;
+}

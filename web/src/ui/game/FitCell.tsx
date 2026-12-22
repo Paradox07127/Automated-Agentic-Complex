@@ -34,7 +34,7 @@ export function FitCell({ label, thumb, source, mark, pressed = false, pending, 
   const [failed, setFailed] = useState<string>();
   const src = thumb !== failed ? thumb : undefined;
   return (
-    <button ref={ref} type="button" className={styles.cell} data-stub="FitCell" data-source={source} aria-pressed={pressed} onClick={onClick}>
+    <button ref={ref} type="button" className={styles.cell} data-g="cell" data-stub="FitCell" data-source={source} aria-pressed={pressed} onClick={onClick}>
       <span className={styles.th}>{src ? <img src={src} alt="" onError={() => setFailed(src)} /> : <CharacterArt kind="portrait" w={150} h={128} />}</span>
       <b className={styles.nm} title={label}>
         {label}

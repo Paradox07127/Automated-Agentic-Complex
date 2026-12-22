@@ -69,6 +69,14 @@ export function NewsBanner({ box, items, still = false, count, onReadAll }: News
     const t = window.setInterval(() => setI((v) => v + 1), NEWS_MS);
     return () => window.clearInterval(t);
   }, [still, held, shown, items.length, turned]);
+  // A new item arrives in front and moves the rest down: the one shown stays, so a click still opens the item aimed at.
+  const [seen, setSeen] = useState(items);
+  if (items !== seen) {
+    setSeen(items);
+    const was = seen[((i % seen.length) + seen.length) % seen.length];
+    const j = was ? items.findIndex((x) => x.kind === was.kind && x.title === was.title && x.at === was.at) : -1;
+    if (j >= 0) setI(j);
+  }
   const n = Math.max(items.length, 1);
   const at0 = ((i % n) + n) % n;
   const item = items[at0];
