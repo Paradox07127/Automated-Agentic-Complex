@@ -32,8 +32,9 @@ const SAMPLED = 1_800_000_000;
 const THOUGHT = { id: 't1', text: '测试又红了，像是同一个超时。', offer: '帮我看看', reply: '好，帮我看看', reason: 'error', at: SAMPLED, session_id: null };
 const RUNNING = { state: 'running_tool', run_id: 'r1', since: SAMPLED - 4 * 60 - 5, doing: '在跑 swift test', intention: '我在跑测试。', activity: '执行工具' };
 
-/** BubbleRoot on the fake bridge, with presence, cards, `/feed` and commands pushed by the test. */
-function mountBubble(hash = '#/bubble') {
+/** BubbleRoot on the fake bridge, with presence, cards, `/feed` and commands pushed by the test; `opening` goes to the first
+ *  `/feed` subscriber alone, as the shell replays what woke the bubble. */
+function mountBubble(hash = '#/bubble', opening: StreamEvent[] = []) {
   const bridge: AgenticComplexBridge = createFakeBridge({ surface: 'stack', still: true });
   window.agenticComplex = bridge;
   window.location.hash = hash;
@@ -51,6 +52,7 @@ function mountBubble(hash = '#/bubble') {
   });
   vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb) => {
     feed.add(cb);
+    for (const e of opening.splice(0)) cb(e);
     return () => feed.delete(cb);
   });
   vi.spyOn(bridge.desktop, 'onCommand').mockImplementation((cb) => {
@@ -116,6 +118,12 @@ describe('the bubble', () => {
     });
     expect(say).toHaveBeenCalledTimes(1);
     expect(say).toHaveBeenCalledWith({ text: '把测试结果整理成三条', attachWindow: false, surface: 'quick_input' });
+  });
+
+  it('shows the line that woke it, whose events came before the page was up', async () => {
+    const data = JSON.stringify({ line_id: 'w1', text_delta: '测试过了。', final: true, cancelled: false, error: null, lane: 'character', reason: null });
+    mountBubble('#/bubble', [{ event: 'line', id: 'w1', data }]);
+    await waitFor(() => expect(said('测试过了。')).not.toBeNull());
   });
 
   it('a thought shown once does not come back on a new page', async () => {

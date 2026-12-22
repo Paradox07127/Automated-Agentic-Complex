@@ -413,9 +413,13 @@ export function featureRows(p: PluginId): string[] {
   return [...new Set([...(CARD_ROWS[p] ?? []), ...elsewhere])];
 }
 
-/** The plug-in whose card on 功能 holds a row or is that switch; null for a row of 设置. */
-export function cardOf(id: string): PluginId | null {
-  return CARD_OWNER.get(rowOf(id)) ?? null;
+/** The plug-in whose card on 功能 holds a row or is that switch; null for a row of 设置. Of a row on two cards (ROW_ALSO), the
+ *  second while it alone is `on`. */
+export function cardOf(id: string, on?: (id: PluginId) => boolean): PluginId | null {
+  const row = rowOf(id);
+  const owner = CARD_OWNER.get(row) ?? null;
+  const also = ROW_ALSO[row];
+  return on && owner && also && !on(owner) && on(also) ? also : owner;
 }
 
 export function groupOf(id: string): GroupId | null {

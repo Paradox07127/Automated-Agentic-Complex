@@ -30,10 +30,9 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-function mount(search = '', still = true) {
+function mount(search = '', still = true, client = createQueryClient()) {
   const root = createRootRoute({ component: HomePage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=${still ? 1 : 0}${search}`] }) });
-  const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
@@ -175,6 +174,34 @@ describe('home with the plug-ins at their defaults', () => {
     fireEvent.click(screen.getByRole('button', { name: /^提醒：.+ \S+$/ }));
     expect(window.location.hash).toBe('#/features?item=plugins.daily_brief&focus=set-plugins.daily_brief');
     expect(screen.queryByRole('button', { name: '提醒' })).toBeNull();
+  });
+});
+
+describe('home update check', () => {
+  it('asks the network only once a settings read of this visit says 自动检查更新 is on', async () => {
+    const bridge = getBridge();
+    const snapshot = await bridge.settings.read();
+    const request = vi.spyOn(bridge.agentd, 'request');
+    const syncs = () => request.mock.calls.map(([, path]) => path).filter((path) => path === '/release-mail/sync' || path === '/codex/sync');
+    const visit = async (update: boolean) => {
+      let answer = () => {};
+      vi.spyOn(bridge.settings, 'read').mockReturnValue(new Promise((resolve) => {
+        answer = () => resolve({ ...snapshot, saved: { ...snapshot.saved, update } });
+      }));
+      const client = createQueryClient();
+      // As an earlier visit left it.
+      client.setQueryData(['saved-settings'], { ...snapshot.saved, update: true });
+      mount('', true, client);
+      await screen.findByRole('button', { name: '退出 Agentic Complex' });
+      expect(syncs()).toEqual([]);
+      await act(async () => answer());
+      await vi.waitFor(() => expect(client.isFetching({ queryKey: ['saved-settings'] })).toBe(0));
+    };
+    await visit(false);
+    expect(syncs()).toEqual([]);
+    cleanup();
+    await visit(true);
+    await vi.waitFor(() => expect(syncs().sort()).toEqual(['/codex/sync', '/release-mail/sync']));
   });
 });
 

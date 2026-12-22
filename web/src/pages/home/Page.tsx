@@ -15,7 +15,7 @@ import { doing as doingWord, stateWord } from '../../features/character/labels';
 import { openHelp } from '../../features/help';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
-import { useSavedSettings } from '../../shell/hotkeys';
+import { useSavedSettingsRead } from '../../shell/hotkeys';
 import { look, openQuickInput, stopSpeech, useDesktopOff } from '../../shell/desktopOps';
 import { OPEN_PALETTE } from '../../shell/Layout';
 import { pageTitle, useGo, type PageId } from '../../shell/nav';
@@ -216,7 +216,9 @@ export function HomePage() {
   const { unread: mails, sync } = useReleaseMail();
   const { sync: syncNotices } = useCodex();
   // New versions' mails and notices are fetched once a visit, and only while 自动检查更新 is on.
-  const lookForUpdates = useSavedSettings().update === true;
+  const saved = useSavedSettingsRead();
+  // The cached settings of an earlier visit may predate its being turned off.
+  const lookForUpdates = saved.isSuccess && saved.isFetchedAfterMount && saved.data.update === true;
   useEffect(() => {
     if (!lookForUpdates) return;
     // agentd not answering leaves what is saved; 信箱 says so.

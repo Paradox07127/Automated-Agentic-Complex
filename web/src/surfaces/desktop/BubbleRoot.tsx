@@ -129,7 +129,6 @@ export function BubbleRoot() {
   const pushed = usePresence();
   const presence = useMemo(() => bubblePresence(pushed, demo), [pushed, demo]);
   const view = useMemo(() => readPresence(presence), [presence]);
-  const cards = useBubbleCards(demoCards, plugins.personal_agent);
   const input = useQuickInput(demoLog);
   const { notice, unfold, again, setAgain } = useCommands();
   // Feedback stays attached to the originating line as the bubble content changes.
@@ -149,6 +148,8 @@ export function BubbleRoot() {
   // agentd's `speak` already leaves out a character without a voice profile and 静音.
   const voiceOn = state?.tts !== 'off' && state?.tts !== 'unreachable';
   const { bar, side, before, dispatch, preparing, heldForVoice } = useSpeech(demoLine, still, hovered || subHover.hovered, state?.playback ?? NO_PLAYBACK, voiceOn);
+  // After useSpeech: the shell replays the events that woke the bubble to the first `/feed` subscriber alone.
+  const cards = useBubbleCards(demoCards, plugins.personal_agent);
   const commOpen = input.open != null;
   // 对话气泡 off: her lines and thoughts draw nothing here, and her own go unread once finished.
   const quiet = state?.showBubble === false;

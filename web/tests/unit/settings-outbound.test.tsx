@@ -4,12 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import type { WireRuntimePublic } from '../../src/domain/wire';
+import { PERMISSIONS } from '../../src/mock/fixtures';
 import { demoNative, routes } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { runtimeView, type RuntimeView } from '../../src/pages/settings/ctx';
 import type { Native } from '../../src/pages/settings/native';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
 import type { ModelInit } from '../../src/pages/settings/model';
+import type { PermRow } from '../../src/pages/settings/perms';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
 
@@ -100,6 +102,24 @@ describe(' 观察: 外部数据流向', () => {
       </Harness>,
     );
     expect(out().some((t) => t.startsWith('窗口标题和文字'))).toBe(false);
+  });
+
+  it('sends both screenshot readings where the system has no screen recording permission, and keeps an unread one unknown', () => {
+    const shots = (state: PermRow['state']) => {
+      render(
+        <SettingsHost native={native} runtime={runtimeView(wire)} init={{ draft: { shot: true, bgshot: true } }} perms={PERMISSIONS.map((p) => (p.kind === 'screenRecording' ? { ...p, state } : p))}>
+          <SeeGroup />
+        </SettingsHost>,
+      );
+      const nodes = within(plate()).getAllByRole('button', { name: /^(截图|后台截图)/ });
+      const said = nodes.map((b) => (/：送到/.test(b.getAttribute('aria-label')!) ? 'sent' : b.textContent!.includes('未读取') ? 'unread' : 'off'));
+      cleanup();
+      return said;
+    };
+    expect(shots('unsupported')).toEqual(['sent', 'sent']);
+    expect(shots('denied')).toEqual(['off', 'off']);
+    expect(shots('loading')).toEqual(['unread', 'unread']);
+    expect(shots('unread')).toEqual(['unread', 'unread']);
   });
 
   it('says Pi on a local service without a key keeps the model service on this computer', () => {

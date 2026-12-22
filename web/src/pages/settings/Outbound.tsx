@@ -73,7 +73,9 @@ function useSources(): Source[] {
     const value = model.value(id);
     return typeof value === 'boolean' ? value : null;
   };
-  const shot = perms.find((p) => p.kind === 'screenRecording')?.state;
+  const recording = perms.find((p) => p.kind === 'screenRecording')?.state;
+  // Windows has no such permission: `unsupported` holds nothing back.
+  const shot = recording == null || recording === 'loading' || recording === 'unread' ? null : recording === 'granted' || recording === 'unsupported';
   const grain = model.value('grain');
   const windowText = typeof grain === 'string' ? grain !== 'status' : null;
   // A setting's data is collected only while the plug-in owning its row runs.
@@ -87,8 +89,8 @@ function useSources(): Source[] {
     { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(typeof grain === 'string' && { detail: GRAIN_DETAIL[grain] }), on: read('wintext', 'wintext', windowText) },
     { kind: 'web', label: label('web'), row: 'web', on: read('web', 'web') },
     { kind: 'typing', label: label('typing'), row: 'typing', on: read('typing', 'typing') },
-    { kind: 'shot', label: label('shot'), row: 'shot', ...(used && { detail: i18next.t('settings:outbound.shotsToday', { used: used.used, limit: used.limit }) }), on: read('shot', 'shot', shot ? shot === 'granted' : null) },
-    { kind: 'bgshot', label: label('bgshot'), row: 'bgshot', on: read('bgshot', 'bgshot', shot ? shot === 'granted' : null) },
+    { kind: 'shot', label: label('shot'), row: 'shot', ...(used && { detail: i18next.t('settings:outbound.shotsToday', { used: used.used, limit: used.limit }) }), on: read('shot', 'shot', shot) },
+    { kind: 'bgshot', label: label('bgshot'), row: 'bgshot', on: read('bgshot', 'bgshot', shot) },
     { kind: 'agent_sessions', label: label('agentSessions'), row: 'plugins.coding_sessions', on: read('agent_sessions', 'agent_sessions') },
     { kind: 'tts', label: label('tts'), row: 'plugins.voice', on: sending('tts', plugins) },
     ...(['motion', 'mocap'] as const).filter((k) => sending(k, plugins)).map((k) => ({ kind: k, label: label(k), row: k === 'motion' ? 'plugins.motion_generation' : 'plugins.motion_capture', on: true })),

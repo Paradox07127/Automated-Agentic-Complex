@@ -202,7 +202,12 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initia
     turn.current++;
     setSending(true);
     let failed: SayFailure | null = null;
-    const target = a.inputs.includes('screenshot') ? await lookTarget() : null;
+    // An attached window goes unchecked here, as a line about it does: agentd and the shell check it before the capture.
+    const target = !a.inputs.includes('screenshot')
+      ? null
+      : attachment?.kind === 'window'
+        ? { window: { window_id: attachment.windowId, pid: attachment.pid, app: attachment.app, title: attachment.title } }
+        : await lookTarget();
     if (target && 'why' in target) failed = { ok: false, reason: 'rejected', detail: target.why };
     else {
       try {

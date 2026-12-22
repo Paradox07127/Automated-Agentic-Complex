@@ -54,6 +54,22 @@ describe('功能 canvas', () => {
     expect((await window.agenticComplex!.settings.read()).saved.shot).toBe(false);
   });
 
+  it('opens a link to 附带截图 on the card that is on, else on 屏幕识读, and stays on it when it is turned off there', async () => {
+    const opened = async () => {
+      await screen.findByRole('complementary');
+      return ['screen_reading', 'computer_use'].filter((id) => node(id)!.getAttribute('aria-pressed') === 'true');
+    };
+    for (const [on, card] of [[[], 'screen_reading'], [['screen_reading', 'computer_use'], 'screen_reading'], [['computer_use'], 'computer_use']] as const) {
+      pluginsOn('light_ai', ...on);
+      await mount('&item=shot');
+      await waitFor(async () => expect(await opened()).toEqual([card]));
+      if (card === 'screen_reading') cleanup();
+    }
+    await act(async () => void fireEvent.click(within(side()).getByRole('button', { name: '关闭' })));
+    await waitFor(async () => expect((await window.agenticComplex!.settings.read()).saved[pluginKey('computer_use')]).toBe(false));
+    expect(await opened()).toEqual(['computer_use']);
+  });
+
   it('turns a locked feature on together with its prerequisite', async () => {
     setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), false])));
     await mount('&item=plugins.external_access');

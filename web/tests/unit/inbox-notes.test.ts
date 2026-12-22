@@ -62,6 +62,12 @@ describe('readNote', () => {
     expect(readNote(BOTH, 'App 1.2', 'ja')).toEqual(en);
   });
 
+  it('judges a section on the words shown, not on its links\' addresses', () => {
+    const body = "## 新功能\n\n- 新界面。\n\n## 修复\n\n- 修复崩溃（[#12](https://github.com/some-owner/agentic-complex/issues/12)）\n\n## What's new\n\n- New interface.\n\n## Fixes\n\n- A crash.\n";
+    const kinds = (lang: 'zh-Hans' | 'en') => readNote(body, 'App 1.5', lang).sections.map((s) => s.title);
+    expect([kinds('zh-Hans'), kinds('en')]).toEqual([['新功能', '修复'], ["What's new", 'Fixes']]);
+  });
+
   it('shows an English note to everyone, without its download section, tables, images and comments', () => {
     const note = readNote(ENGLISH, 'App 1.1', 'zh-Hans');
     expect(note.sections).toEqual([

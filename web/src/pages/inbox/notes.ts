@@ -108,7 +108,7 @@ function blocks(body: string): Block[] {
     } else if (!/^[-*_]{3,}$/.test(words)) at.lines.push(words);
   }
   // From What's new on a note is English; before it, either.
-  for (const b of out) b.chinese &&= isChinese([b.title, ...b.items, ...b.lines].join(' '));
+  for (const b of out) b.chinese &&= isChinese([b.title, ...b.items, ...b.lines].map(plain).join(' '));
   return out;
 }
 

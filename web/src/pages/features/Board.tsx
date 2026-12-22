@@ -104,7 +104,7 @@ export function FeatureBoard() {
   }, [goal]);
 
   // A link to a plug-in or one of its rows picks its node; otherwise the first one.
-  const linked = item ? (byId.get(item)?.user ? item : cardOf(item)) : null;
+  const linked = item ? (byId.get(item)?.user ? item : cardOf(item, on)) : null;
   const [picked, setPicked] = useState<{ from: string | null; id: string | null } | null>(null);
   // A pick holds until the next link, to another row of the same card too.
   const sel = picked && picked.from === (item ?? null) ? picked.id : (linked ?? graph.nodes[0]?.id ?? null);
@@ -262,7 +262,8 @@ export function FeatureBoard() {
           </span>
         </div>
         {picks && (
-          <aside className={styles.side} aria-label={nameOf(picks, byId.get(picks)?.user)} data-guide="features-detail">
+          // A click in the details picks their node: a switch turned there does not move a link's row to its other card.
+          <aside className={styles.side} aria-label={nameOf(picks, byId.get(picks)?.user)} data-guide="features-detail" onClickCapture={() => pick(picks)}>
             {byId.get(picks)?.user ? (
               <PluginDetail key={picks} entry={byId.get(picks) as FeatureEntry & { user: NonNullable<FeatureEntry['user']> }} graph={graph} items={items} on={on} onPick={pick} onRemoved={() => pick(null)} />
             ) : (
