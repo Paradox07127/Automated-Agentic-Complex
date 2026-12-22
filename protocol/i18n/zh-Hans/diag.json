@@ -316,7 +316,7 @@
       "go": "设置 › AI 引擎"
     },
     "avatar": {
-      "name": "桌面角色",
+      "name": "角色画面",
       "subPid": "角色画面进程 │ pid {{pid}}",
       "overBudget_other": "近 60 秒 P95 超出预算 {{count}} 秒",
       "steady": "帧率稳定",

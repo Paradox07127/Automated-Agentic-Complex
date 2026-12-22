@@ -95,7 +95,7 @@
     "keyTooShort": "API key is too short and was not saved",
     "keySaved": "API key saved",
     "keyFailed": "Could not save API key: {{reason}}",
-    "keyStoredWin": "Stored only in your system Credential Manager and never shown again",
+    "keyStoredWin": "Encrypted and stored only on this PC for your Windows account, and never shown again",
     "keyStoredMac": "Stored only in your system Keychain and never shown again",
     "keyNotSaved": "Not saved yet",
     "replace": "Replace",

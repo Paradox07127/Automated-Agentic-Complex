@@ -2522,7 +2522,7 @@ export interface Resources {
         "go": "设置 › AI 引擎"
       },
       "avatar": {
-        "name": "桌面角色",
+        "name": "角色画面",
         "subPid": "角色画面进程 │ pid {{pid}}",
         "overBudget_other": "近 60 秒 P95 超出预算 {{count}} 秒",
         "steady": "帧率稳定",
@@ -6005,7 +6005,7 @@ export interface Resources {
       "keyTooShort": "API Key 长度过短，未保存",
       "keySaved": "API Key 已保存",
       "keyFailed": "未能保存 API Key：{{reason}}",
-      "keyStoredWin": "仅保存在本机系统凭据存储中，不会显示",
+      "keyStoredWin": "加密后只保存在本机，仅当前 Windows 用户能解开，不会显示",
       "keyStoredMac": "仅保存在本机系统钥匙串中，不会显示",
       "keyNotSaved": "尚未保存",
       "replace": "更换",
@@ -6173,7 +6173,7 @@ export interface Resources {
       "emptyDay": "当日无异常记录",
       "kind": {
         "task": "任务",
-        "run": "角色进程",
+        "run": "AI 引擎运行",
         "turn": "对话",
         "session": "智能体会话"
       },

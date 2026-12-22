@@ -343,7 +343,7 @@
       "go": "Settings › AI Engine"
     },
     "avatar": {
-      "name": "Desktop Operator",
+      "name": "Operator view",
       "subPid": "Operator view process │ pid {{pid}}",
       "overBudget_one": "P95 over budget for {{count}} second of the last 60",
       "overBudget_other": "P95 over budget for {{count}} seconds of the last 60",

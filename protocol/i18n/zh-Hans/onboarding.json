@@ -95,7 +95,7 @@
     "keyTooShort": "API Key 长度过短，未保存",
     "keySaved": "API Key 已保存",
     "keyFailed": "未能保存 API Key：{{reason}}",
-    "keyStoredWin": "仅保存在本机系统凭据存储中，不会显示",
+    "keyStoredWin": "加密后只保存在本机，仅当前 Windows 用户能解开，不会显示",
     "keyStoredMac": "仅保存在本机系统钥匙串中，不会显示",
     "keyNotSaved": "尚未保存",
     "replace": "更换",

@@ -36,7 +36,7 @@
     "emptyDay": "No errors this day",
     "kind": {
       "task": "Task",
-      "run": "Operator Process",
+      "run": "AI engine run",
       "turn": "Chat",
       "session": "Agent Session"
     },

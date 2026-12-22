@@ -19,9 +19,9 @@ In `<app data directory>/logs/`:
 
 | File | Written by | Content |
 |---|---|---|
-| `companion.log` | shell | The shell's log: child processes starting and stopping, the link to the renderer, bridge ops |
+| `companion.log` | shell | The shell's log: child processes starting and stopping, the link to the Operator view, bridge ops |
 | `agentd.log` | backend (agentd) | agentd's stdout and stderr |
-| `avatar.log` | renderer | The renderer's output; before a non-zero exit its last line is `error: <code>: <detail>` |
+| `avatar.log` | Operator view | The Operator view's output; before a non-zero exit its last line is `error: <code>: <detail>` |
 | `helper.log` | platform helper | The helper's stderr |
 | `services.log` | shell | External services (voice, motion, motion capture, model API): ssh forwarding and local commands |
 | `error.jsonl` | shell | Every error the shell sees, one per line, in the format below |
@@ -45,7 +45,7 @@ Each line of `error.jsonl` and `agentd-error.jsonl` is one JSON object:
 | `component` | The part that wrote it. `error.jsonl`: `shell`, `renderer-link`, `bridge`, `page`, `agentd`, `host`, `helper`, `tts`; `agentd-error.jsonl`: `agentd` |
 | `code` | The error code; see the table at the end of this page |
 | `message` | One English line, at most 300 characters; what each code writes is in `ERROR_CODES` of `app/electron/src/common/error-record.ts` and the module docstring of `agent/agentd/daemon/error_record.py` |
-| `detail` | Optional raw detail (exception, exit cause, the renderer's `error:` line), at most 500 characters |
+| `detail` | Optional raw detail (exception, exit cause, the Operator view's `error:` line), at most 500 characters |
 | `turn_id`, `trace_id` | Optional: the conversation turn that failed, the key into `trace_events` |
 | `req` | Optional: the op or route (`<METHOD> <path>`) that failed |
 | `count` | How many occurrences the line stands for. Repeats of the same `component`, `code` and `message` within a minute fold into one line with a count |
@@ -64,15 +64,15 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 
 ## Copying diagnostics
 
-**Settings › 关于 › 复制诊断信息** (copy diagnostics) puts plain text on the clipboard: version and build, platform, the state of each child process (agentd, renderer, external services), the count and latest time of each code in `error.jsonl`, and the number of error lines in `companion.log` and `agentd.log`. It holds no conversation text or memory. Attach it to an issue together with excerpts of the relevant logs. The 日志目录 row beside it opens `<app data directory>/logs`; that row shows only in developer mode, so turn on 开发者模式 in the same group first.
+**Settings › 关于 › 复制诊断信息** (copy diagnostics) puts plain text on the clipboard: version and build, platform, the state of each child process (agentd, the Operator view, external services), the count and latest time of each code in `error.jsonl`, and the number of error lines in `companion.log` and `agentd.log`. It holds no conversation text or memory. Attach it to an issue together with excerpts of the relevant logs. The 日志目录 row beside it opens `<app data directory>/logs`; that row shows only in developer mode, so turn on 开发者模式 in the same group first.
 
 ## Troubleshooting by component
 
 ### Character packages and the picture
 
-- No character, text only: a build from source has no renderer; that is expected (see [Contributing](../CONTRIBUTING.md)). In a release, read the last `error: <code>: <detail>` line of `avatar.log`, then `host_exit` in `error.jsonl`.
+- No character, text only: a build from source has no Operator view; that is expected (see [Contributing](../CONTRIBUTING.md)). In a release, read the last `error: <code>: <detail>` line of `avatar.log`, then `host_exit` in `error.jsonl`.
 - Codes such as `pack_*`, `invalid_*` and `missing_*` mean the package itself is incomplete or malformed: import it again in the import pane of the 角色 page; if it still fails, use a complete package.
-- `gpu_unavailable`: update the graphics driver; on Windows the renderer needs a driver with Vulkan.
+- `gpu_unavailable`: update the graphics driver; on Windows the Operator view needs a driver with Vulkan.
 - When the live preview fails (`preview_*`), retry first; for `preview_adapter_mismatch`, assign the app one GPU in the system's graphics settings.
 - A failed character switch (`switch_failed`) has the `message` `<from> -> <to> <code>`; look that code up below.
 
@@ -108,7 +108,7 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 
 - `page_exception`: a page threw; the `message` carries the route and `detail` the failing component or source position. Switch to another page and back; if it repeats, copy diagnostics and open an issue.
 - `op_failed`: an op a page called failed; the `message` is `<op> <code>`.
-- `host_message_rejected`: the renderer sent a message against the protocol and the shell dropped it; once in a while is harmless.
+- `host_message_rejected`: the Operator view sent a message against the protocol and the shell dropped it; once in a while is harmless.
 - `crash_loop`: a child process crashed 5 times within 300 seconds, and the shell now restarts it once a minute; if it stays down, read its log, then reopen the app.
 
 ## Error codes

@@ -95,7 +95,7 @@
     "keyTooShort": "API キーが短すぎるため保存されませんでした",
     "keySaved": "API キーを保存しました",
     "keyFailed": "API キーを保存できませんでした：{{reason}}",
-    "keyStoredWin": "この PC の資格情報マネージャーにのみ保存され、再表示されません",
+    "keyStoredWin": "暗号化してこの PC にのみ保存され（現在の Windows ユーザーのみ復号可）、再表示されません",
     "keyStoredMac": "この Mac のキーチェーンにのみ保存され、再表示されません",
     "keyNotSaved": "未保存",
     "replace": "変更",
