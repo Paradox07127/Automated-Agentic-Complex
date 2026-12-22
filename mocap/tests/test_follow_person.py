@@ -1,4 +1,5 @@
 """Which person live frames follow when several are in the picture, with a fake detector instead of the real models."""
+import io
 import itertools
 from pathlib import Path
 import sys
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from mocap.backend_instant import InstantHmrBackend  # noqa: E402
+from mocap.backend_instant import WHOLE, InstantHmrBackend, _decode_video_frames  # noqa: E402
 
 SIZE = 416
 DANCER = (100, 100, 60, 140)  # centre x, centre y, width, height
@@ -36,7 +37,8 @@ def _backend():
         return {'mhr_params': np.zeros((1, 4)), 'shape_params': np.zeros((1, 4)), 'cam_trans': np.zeros((1, 3))}
     be._det = types.SimpleNamespace(get_inputs=lambda: [types.SimpleNamespace(name='images')], run=detect)
     be._det_size, be._grid, be._strides = SIZE, np.zeros((8, 2)), np.ones((8, 1))
-    be._cv2 = types.SimpleNamespace(resize=lambda img, size: np.zeros((size[1], size[0], 3)))
+    be._cv2 = types.SimpleNamespace(resize=lambda img, size, interpolation=None: np.zeros((size[1], size[0]) + img.shape[2:]),
+                                    INTER_AREA=None)
     be._hmr = types.SimpleNamespace(focal_px=lambda h, w: 100.0, body=types.SimpleNamespace(
         run=lambda names, feeds, opts: [np.zeros((1, 70, 3), np.float32)]))
     be._fit_body = fit
@@ -95,9 +97,120 @@ class FollowPersonTests(unittest.TestCase):
 
     def test_takes_whoever_is_there_at_once_after_a_cut_to_another_camera(self):
         self.show((DANCER, 0.9))
-        self.be.scene = ((MIRROR, 0.9),)
+        # A faint box where the dancer stood is no longer them.
+        self.be.scene = (((105, 100, 60, 140), 0.08), (MIRROR, 0.9))
         answer = self.be.step_frame(np.full((SIZE, SIZE, 3), 120, np.uint8), include_face=False, dt=1 / 30)
         self.assertTrue(answer['detected_person'] and answer['new_person'])
+        x0, _, x1, _ = self.be.fitted[-1]
+        self.assertAlmostEqual((x0 + x1) / 2, MIRROR[0], delta=1)
+
+    def test_a_box_wholly_below_the_picture_is_nobody(self):
+        self.show((DANCER, 0.9))
+        answer, _ = self.show(((300, 600, 40, 40), 0.06))
+        self.assertFalse(answer['detected_person'])
+
+    def test_of_one_person_s_boxes_one_whose_middle_is_outside_the_video_is_not_taken(self):
+        self.be.scene = (((195, 100, 60, 140), 0.5), ((205, 100, 60, 140), 0.9))
+        box = self.be._detect_person(np.zeros((SIZE, SIZE, 3), np.uint8), None, np.array([0, 0, 200, SIZE]), lambda b: 1.0)
+        self.assertAlmostEqual((box[0] + box[2]) / 2, 195, delta=1)
+
+    def test_the_video_is_found_beside_a_wider_banner_that_also_moves(self):
+        banner, video = [0, 0, 1000, 60, 0], [400, 300, 200, 200, 0]
+        for parts, expected in (([banner, video], [0.4, 0.375, 0.6, 0.625]), ([banner], None)):
+            stats = np.array([[0, 0, 1000, 800, 0]] + parts)
+            self.be._cv2 = types.SimpleNamespace(absdiff=lambda a, b: np.abs(a.astype(int) - b), MORPH_CLOSE=None,
+                                                 morphologyEx=lambda img, op, k: img,
+                                                 connectedComponentsWithStats=lambda img, s=stats: (len(s), None, s, None))
+            box, _ = self.be._find_video(np.zeros((800, 1000), np.uint8), np.ones((800, 1000), np.uint8))
+            if expected is None:
+                self.assertIsNone(box)
+            else:
+                self.assertIsNotNone(box)
+                np.testing.assert_allclose(box, expected)
+
+    def test_finding_the_video_keeps_the_person_who_moves_in_it(self):
+        self.be._cv2.COLOR_BGR2YCrCb = None
+        self.be._cv2.cvtColor = lambda bgr, code: bgr
+        self.be._look_for_video = types.MethodType(InstantHmrBackend._look_for_video, self.be)
+        for mover, expected in ((DANCER, [0]), (MIRROR, None)):
+            self.be.reset_stream()
+            self.be.fitted.clear()
+            x, y, w, h = mover
+            change = np.zeros((SIZE, SIZE), np.uint8)
+            change[y - h // 2:y + h // 2, x - w // 2:x + w // 2] = 50
+            self.be._find_video = lambda before, now, c=change: (np.array(WHOLE), c)
+            new = [self.show((DANCER, 0.9), (MIRROR, 0.9))[0]['new_person'] for _ in range(20)]
+            firsts = [i for i, first in enumerate(new) if first]
+            if expected is not None:
+                self.assertEqual(firsts, expected)
+            else:
+                self.assertEqual(len(firsts), 2)
+                x0, _, x1, _ = self.be.fitted[-1]
+                self.assertAlmostEqual((x0 + x1) / 2, MIRROR[0], delta=1)
+
+    def test_a_large_picture_keeps_small_motion_buffers_and_still_follows_the_mover(self):
+        k, side = 3, 3 * SIZE
+        self.be._cv2.COLOR_BGR2YCrCb, self.be._cv2.INTER_AREA = None, None
+        self.be._cv2.cvtColor = lambda bgr, code: bgr
+        self.be._cv2.resize = lambda img, size, interpolation=None: img[
+            (np.arange(size[1]) * img.shape[0] // size[1])[:, None], np.arange(size[0]) * img.shape[1] // size[0]]
+        self.be._look_for_video = types.MethodType(InstantHmrBackend._look_for_video, self.be)
+        self.be._find_video = lambda before, now: (np.array(WHOLE), np.zeros(now.shape, np.uint8))
+        # On the right, where the large picture's pixels lie outside the small one.
+        dancer, onlooker = (300, 100, 60, 140), (335, 100, 60, 140)
+        for i in range(6):
+            self.be.scene = ((dancer, 0.9),) if i == 0 else ((onlooker, 0.9), (dancer, 0.2))
+            picture = np.zeros((side, side, 3), np.uint8)
+            picture[30 * k:170 * k, 270 * k:304 * k] = 90 * (i % 2)
+            self.be.step_frame(picture, include_face=False, dt=1 / 30)
+        st = self.be._streams['default']
+        self.assertLessEqual(max(st['whole'][1].shape), 480)
+        self.assertLessEqual(max(st['person']['shown'][1].shape), 480)
+        x0, _, x1, _ = self.be.fitted[-1]
+        self.assertAlmostEqual((x0 + x1) / 2, dancer[0] * k, delta=k)
+
+    def test_a_clip_of_one_picture_is_too_short(self):
+        for pictures, too_short in ((1, True), (2, False)):
+            reads = iter([(True, np.zeros((8, 8, 3), np.uint8))] * pictures)
+            capture = types.SimpleNamespace(isOpened=lambda: True, get=lambda prop: 10.0, release=lambda: None,
+                                            read=lambda: next(reads, (False, None)))
+            cv2 = types.SimpleNamespace(VideoCapture=lambda path: capture, CAP_PROP_FPS=5)
+            with unittest.mock.patch.dict(sys.modules, {'cv2': cv2}):
+                if too_short:
+                    with self.assertRaisesRegex(ValueError, 'video_too_short'):
+                        list(_decode_video_frames('clip.mp4'))
+                else:
+                    self.assertEqual(len(list(_decode_video_frames('clip.mp4'))), 6)
+
+    def clip(self, *scenes, joints=None):
+        """Analyses a clip whose frames show `scenes`; returns its npz."""
+        def frames(path, **_):
+            for scene in scenes:
+                self.be.scene = scene
+                yield np.zeros((SIZE, SIZE, 3), np.uint8)
+        if joints is not None:
+            self.be._hmr.body.run = lambda names, feeds, opts: [joints]
+        with unittest.mock.patch('mocap.backend_instant._decode_video_frames', frames):
+            res = self.be.analyze('clip.mp4', include_hands=False, include_face=False)
+        return np.load(io.BytesIO(res['npz']), allow_pickle=False)
+
+    def test_a_clip_looks_once_a_frame_while_nobody_is_followed(self):
+        detect, calls = self.be._det.run, []
+        self.be._det.run = lambda names, feeds: calls.append(1) or detect(names, feeds)
+        self.clip((), (), ())
+        self.assertEqual(len(calls), 3)
+
+    def test_a_clip_still_follows_a_faint_person_missed_in_one_frame(self):
+        self.clip(((DANCER, 0.9),), (), (((110, 100, 60, 140), 0.1),))
+        x0, _, x1, _ = self.be.fitted[-1]
+        self.assertGreater((x0 + x1) / 2, DANCER[0] + 2)  # smoothed towards the faint box at 110
+
+    def test_feet_above_the_hips_in_a_clip_touch_no_floor(self):
+        for ankles_y, contact in ((0.8, 1.0), (-0.8, 0.0)):  # camera space: y down
+            joints = np.zeros((1, 70, 3), np.float32)
+            joints[0, [13, 14], 1] = ankles_y
+            npz = self.clip(*[((DANCER, 0.9),)] * 8, joints=joints)
+            np.testing.assert_array_equal(npz['foot_contacts'], np.full((8, 4), contact))
 
     def test_after_a_cut_what_moved_before_it_no_longer_counts(self):
         before = np.zeros((SIZE, SIZE))
@@ -175,13 +288,16 @@ class FollowPersonTests(unittest.TestCase):
         self.be._cv2.cvtColor = lambda bgr, code: bgr
         self.be._look_for_video = types.MethodType(InstantHmrBackend._look_for_video, self.be)
         other = np.array([0.0, 0.0, 0.2, 0.2])
-        for changes, expected in (([video, thumbs, None, None], video), ([video, thumbs, other, None], video),
-                                  ([video, thumbs, thumbs], thumbs)):
+        for changes, expected in (([thumbs], None), ([video, video, thumbs, None, None], video),
+                                  ([video, video, thumbs, other, None], video), ([video, video, thumbs, thumbs], thumbs)):
             self.be.reset_stream()
             seen = iter(changes)
             self.be._find_video = lambda before, now: (next(seen, None), np.ones((SIZE, SIZE)))
             self.show(seconds=3)
-            np.testing.assert_allclose(self.be._streams['default']['video'], expected)
+            if expected is None:
+                self.assertIsNone(self.be._streams['default']['video'])
+            else:
+                np.testing.assert_allclose(self.be._streams['default']['video'], expected)
 
     def test_the_part_asked_for_next_holds_the_person_and_answers_for_the_whole_picture(self):
         self.be.video = {'video': np.array([0.0, 0.0, 1.0, 1.0]), 'whole': (0.0, None)}

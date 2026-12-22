@@ -24,6 +24,7 @@ VIDEO_GAP = 0.2  # seconds between the two whole pictures that show where the vi
 VIDEO_SIDE = 0.10  # of the window's; what changes in a smaller part is no video but a cursor or a counter
 SAME_VIDEO = 0.50
 VIDEO_CHECK = 2.0  # seconds until the video is looked for again
+MOTION_SIDE = 480  # longer side, in pixels, of the pictures kept to find the video and who moves; body and face use the full one
 WHOLE = (0.0, 0.0, 1.0, 1.0)  # left, top, right and bottom, as fractions of the whole picture
 
 
@@ -62,7 +63,7 @@ def _decode_video_frames(video_path, target_fps=DEFAULT_FPS, max_seconds=15.0):
                 yield bgr
     finally:
         cap.release()
-    if count < 2:
+    if count < 2 or frame_idx < 2:  # one source frame repeated is still a still picture
         raise ValueError('video_too_short')
 
 
@@ -235,6 +236,9 @@ class InstantHmrBackend:
         center = (pred[found, :2] + self._grid[found]) * self._strides[found] / scale
         half = np.exp(pred[found, 2:4]) * self._strides[found] / scale / 2
         boxes = np.clip(np.hstack([center - half, center + half]), 0, [w, h, w, h])
+        # A box in the grey below a wide picture is clipped to no area, and NaN of a broken one compares false.
+        kept = ((boxes[:, 2:] - boxes[:, :2]) > 1).all(axis=1)
+        found, boxes = found[kept], boxes[kept]
         rank = np.array([weigh(box) for box in boxes])
         if last is None:
             rank = scores[found] * rank
@@ -245,7 +249,7 @@ class InstantHmrBackend:
         rank = rank * self._inside(boxes, video)
         if not rank.any():
             return None
-        same = self._bbox_iou(boxes[rank.argmax()], boxes) >= SAME_IOU
+        same = (self._bbox_iou(boxes[rank.argmax()], boxes) >= SAME_IOU) & (rank > 0)
         return boxes[np.where(same, scores[found], 0).argmax()]
 
     @staticmethod
@@ -328,19 +332,22 @@ class InstantHmrBackend:
         size, origin = self._scale(bgr, region)
         if person and (t - person['seen'] > LOST_SECONDS or not self._inside(person['raw'][None], video)[0]):
             person.clear()
-        shown, before = (tuple(region), bgr[..., 1].astype(np.int16)), person.get('shown')
+        shown, before = (tuple(region), self._shrink(bgr[..., 1]).astype(np.int16)), person.get('shown')
         if person:
             same = before[0] == shown[0] and before[1].shape == shown[1].shape
             moved = np.abs(shown[1] - before[1]) if same else np.ones(shown[1].shape)
             person['shown'] = shown
-
-            def weigh(box):
-                x0, y0, x1, y1 = box.astype(int)
-                return moved[y0:y1 + 1, x0:x1 + 1].mean()
-            raw = self._detect_person(bgr, person['raw'] * size - origin, video * size - origin, weigh)
-            if raw is None and moved.mean() > CUT:
+            if moved.mean() > CUT:
+                # Another camera: whoever stands where the person stood is somebody new.
                 person.clear()
                 st['change'] = None  # of the camera before
+            else:
+                to_moved = np.tile(np.divide(moved.shape[::-1], bgr.shape[1::-1]), 2)
+
+                def weigh(box):
+                    x0, y0, x1, y1 = (box * to_moved).astype(int)
+                    return moved[y0:y1 + 1, x0:x1 + 1].mean()
+                raw = self._detect_person(bgr, person['raw'] * size - origin, video * size - origin, weigh)
         if not person:
             raw = self._detect_person(bgr, None, video * size - origin, lambda box: self._movement((box + origin) / size, st['change']))
         if raw is None:
@@ -352,6 +359,14 @@ class InstantHmrBackend:
             bbox = 0.45 * raw + 0.55 * person['bbox']
         person.update(raw=raw, bbox=bbox, seen=t, shown=shown)
         return True
+
+    def _shrink(self, gray):
+        """`gray` with its longer side at most MOTION_SIDE."""
+        h, w = gray.shape[:2]
+        if max(h, w) <= MOTION_SIDE:
+            return gray
+        k = MOTION_SIDE / max(h, w)
+        return self._cv2.resize(gray, (max(1, round(w * k)), max(1, round(h * k))), interpolation=self._cv2.INTER_AREA)
 
     @staticmethod
     def _movement(box, change):
@@ -398,12 +413,11 @@ class InstantHmrBackend:
         changed = (change > 1).astype(np.uint8)
         changed = self._cv2.morphologyEx(changed, self._cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
         n, _, stats, _ = self._cv2.connectedComponentsWithStats(changed)
-        if n < 2:
-            return None, None
-        x, y, w, h = max(stats[1:, :4].tolist(), key=lambda s: s[2] * s[3])
         height, width = luma.shape
-        if w < VIDEO_SIDE * width or h < VIDEO_SIDE * height:
+        parts = [s for s in stats[1:, :4].tolist() if s[2] >= VIDEO_SIDE * width and s[3] >= VIDEO_SIDE * height]
+        if not parts:
             return None, None
+        x, y, w, h = max(parts, key=lambda s: s[2] * s[3])
         return np.array([x / width, y / height, (x + w) / width, (y + h) / height]), change
 
     @staticmethod
@@ -437,9 +451,11 @@ class InstantHmrBackend:
 
         with closing(_decode_video_frames(video_path, target_fps=fps, max_seconds=max_seconds)) as frames:
             for i, bgr in enumerate(frames):
-                if not self._find_person(bgr, st, i * dt):
+                if not self._find_person(bgr, st, i * dt) and st['person']:
+                    kept = dict(st['person'])
                     st['person'].clear()  # each frame gets a pose, so whoever else is there is better than an empty place
-                    self._find_person(bgr, st, i * dt)
+                    if not self._find_person(bgr, st, i * dt):
+                        st['person'].update(kept)
                 box = st['person'].get('bbox', box)
                 xyz_rh, cam_xy = self._frame_joints(bgr, box, pose_filter, i * dt)
                 seq_xyz.append(xyz_rh)
@@ -461,8 +477,9 @@ class InstantHmrBackend:
         min_foot_y = float(np.percentile(np.minimum(joints3d[:, 13, 1], joints3d[:, 14, 1]), 15))
         vl = np.linalg.norm(np.diff(joints3d[:, 13], axis=0, prepend=joints3d[:1, 13]), axis=-1) * fps
         vr = np.linalg.norm(np.diff(joints3d[:, 14], axis=0, prepend=joints3d[:1, 14]), axis=-1) * fps
-        cl = self._hysteresis_contacts(vl, joints3d[:, 13, 1], min_foot_y)
-        cr = self._hysteresis_contacts(vr, joints3d[:, 14, 1], min_foot_y)
+        hips_y = joints3d[:, [9, 10], 1].mean(axis=1)  # feet above them are upside down
+        cl = self._hysteresis_contacts(vl, joints3d[:, 13, 1], min_foot_y) * (joints3d[:, 13, 1] <= hips_y)
+        cr = self._hysteresis_contacts(vr, joints3d[:, 14, 1], min_foot_y) * (joints3d[:, 14, 1] <= hips_y)
         contacts[:, 0] = cl
         contacts[:, 1] = cl
         contacts[:, 2] = cr
@@ -500,7 +517,7 @@ class InstantHmrBackend:
 
     def _look_for_video(self, st, bgr):
         """Takes a whole picture into st['video'], the box of the video in it, None until known."""
-        luma = self._cv2.cvtColor(bgr, self._cv2.COLOR_BGR2YCrCb)[..., 0]
+        luma = self._shrink(self._cv2.cvtColor(bgr, self._cv2.COLOR_BGR2YCrCb)[..., 0])
         t, before = st['whole'] or (None, None)
         if before is None or before.shape != luma.shape:
             st.update(video=None, change=None, doubt=None)
@@ -510,16 +527,20 @@ class InstantHmrBackend:
             found, change = self._find_video(before, luma)
             # A page may repaint a still picture once; a video that has moved is found there again at the next look.
             known = [box for box in (st['video'], st['doubt']) if box is not None]
-            sure = found is not None and (st['video'] is None or self._bbox_iou(found, np.array(known)).max() >= SAME_VIDEO)
+            sure = found is not None and bool(known) and self._bbox_iou(found, np.array(known)).max() >= SAME_VIDEO
             st['doubt'] = None if sure else found
             if not sure:
                 st['person'].pop('outdone', None)
             else:
-                if st['video'] is None:
-                    st['person'].clear()  # taken before it was known who moves
+                person, first = st['person'], st['video'] is None
                 st.update(video=found, change=change)
-                person = st['person']
-                if person:
+                if person and first:
+                    # Taken before it was known who moves: kept only when they are the one who moves most.
+                    size, _ = self._scale(bgr, WHOLE)
+                    mover = self._detect_person(bgr, None, found * size, lambda box: self._movement(box / size, change))
+                    if mover is None or self._bbox_iou(person['raw'], mover[None] / size)[0] < FOLLOWED_IOU:
+                        person.clear()
+                elif person:
                     # Two checks in a row: a dancer may stand still for a moment, an onlooker taken by mistake stays still.
                     person['outdone'] = person.get('outdone', 0) + 1 if self._outdone(bgr, person, found, change) else 0
                     if person['outdone'] >= 2:
