@@ -152,12 +152,12 @@ enum WindowText {
         }
         let maxScalars = focusedLevel ? C12Ops.Limits.axWindowTextFocusedMaxScalars : C12Ops.Limits.axWindowTextMaxScalars
         let lines: [TreeLine], kept: [TreeNode], focused: Int?
-        var truncated = false, uncertain = false, reasons: [String] = []
+        var truncated = false, uncertain = false, focusKept = false, reasons: [String] = []
         if focusedLevel {
             guard let line = focusedLine(focus, in: window, frame: frame, reader: reader, maxScalars: maxScalars) else { return AX.timeout(AX.text) }
             let walked = line.walk
             (lines, kept, focused) = (walked.lines, walked.nodes.map(\.node), walked.lines.isEmpty ? nil : 0)
-            (truncated, uncertain) = (walked.truncated, line.uncertain)
+            (truncated, uncertain, focusKept) = (walked.truncated, line.uncertain, !walked.lines.isEmpty)
             if truncated { reasons.append("char_budget") }
         } else {
             let walked = Control.walk(window, pid: pid, bounds: frame, focus: focus, pointer: nil, values: .whole, limit: AX.text,
@@ -166,14 +166,16 @@ enum WindowText {
             if walked.skipped && walked.tree.lines.isEmpty { return AX.timeout(AX.text) }
             (lines, kept, focused) = (walked.tree.lines, walked.tree.nodes.map(\.node), focus.flatMap { walked.tree.ids[$0] })
             (truncated, reasons) = coverage(walked)
+            focusKept = walked.focusKept
         }
         let after = AXReader(pid: pid, limit: AX.probe, deadline: Date().addingTimeInterval(Control.afterSeconds))
         let selection = focused == nil ? nil : focus.flatMap { focus in
             self.selection(readable: {
                 let failures = after.failures
                 let v = after.attributes(focus, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
-                return Control.readsSelection(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String,
-                                              description: v[3] as? String, timedOut: after.timedOut, failed: after.failures > failures)
+                return Control.readsSelection(focusKept: focusKept, role: v[0] as? String, subrole: v[1] as? String,
+                                              title: v[2] as? String, description: v[3] as? String, timedOut: after.timedOut,
+                                              failed: after.failures > failures)
             }, read: { after.string(focus, kAXSelectedTextAttribute) })
         }
         let (text, cut, shown) = self.text(lines, selection: selection, maxScalars: maxScalars)

@@ -25,6 +25,114 @@ private final class Fake: Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
 }
 
+/// The values an element's role, subrole, title and description take in the password checks below.
+private enum Sensing {
+    static let values: [[String?]] = [["AXTextField", "AXStaticText", "AXGroup", "AXSecureTextField", nil],
+                                      [nil, "AXSearchField", "AXSecureTextField", "AXCloseButton"],
+                                      [nil, "Name", "Password"], [nil, "who", "请输入密码"]]
+
+    /// A password control by these values: a secure role or subrole, or a field one types in named as one.
+    static func secret(_ a: [String?]) -> Bool {
+        if a[0] == "AXSecureTextField" || a[1] == "AXSecureTextField" { return true }
+        let typedIn = a[0] == "AXTextField" || a[1] == "AXSearchField"
+        return typedIn && (a[2]?.hasPrefix("Password") == true || a[3]?.hasPrefix("请输入密码") == true)
+    }
+
+    /// What was read (`attrs`) rules out a password control: after an AX error (`failed`) an attribute read as none may
+    /// hold any value.
+    static func ruledOut(_ attrs: [String?], failed: Bool) -> Bool {
+        guard failed else { return !secret(attrs) }
+        var completions: [[String?]] = [[]]
+        for (k, value) in attrs.enumerated() {
+            completions = completions.flatMap { done in (value == nil ? values[k] : [value]).map { done + [$0] } }
+        }
+        return !completions.contains(where: secret)
+    }
+
+    static func error(_ status: AXError) -> AnyObject {
+        var status = status
+        return AXValueCreate(.axError, &status)!
+    }
+}
+
+/// An element of a made-up window as a batched AX read sees it: what it is (`truth`: role, subrole, title, description),
+/// the attributes the read failed on (`errors`), and whether the read of its frame failed (`elsewhere`).
+private final class Probe: Hashable {
+    let id: Int
+    let truth: [String?]
+    let errors: [Bool]
+    let elsewhere: Bool
+    let frame: CGRect?
+    let children: [Probe]
+    private(set) weak var parent: Probe?
+
+    init(_ id: Int, _ truth: [String?], errors: [Bool], elsewhere: Bool, frame: CGRect?, _ children: [Probe] = []) {
+        self.id = id
+        self.truth = truth
+        self.errors = errors
+        self.elsewhere = elsewhere
+        self.frame = frame
+        self.children = children
+        for child in children { child.parent = self }
+    }
+
+    static func == (a: Probe, b: Probe) -> Bool { a === b }
+    func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+
+    var value: String { "value<\(id)>" }
+    /// The read of its role, subrole, title or description gave an AX error.
+    var erred: Bool { errors.contains(true) }
+    var texts: [String] { truth.dropFirst(2).compactMap { $0 } + [value] }
+
+    /// One read through `WindowTree.node`, each batch through `AXReader.values`: the role, subrole, title and description,
+    /// the node it makes of them with these children, and whether an AX error hit the roles and names.
+    func read() -> (attrs: [String?], got: (node: TreeNode, children: [Probe])?, failed: Bool) {
+        let names = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute]
+        var origin = frame?.origin ?? .zero, size = frame?.size ?? .zero
+        let position = AXValueCreate(.cgPoint, &origin)!, extent = AXValueCreate(.cgSize, &size)!
+        var attrs: [String?] = []
+        let read = WindowTree.node(read: { asked in
+            let reader = AXReader(pid: 999_999, limit: AX.probe)
+            let items = asked.map { name -> AnyObject in
+                if let k = names.firstIndex(of: name) {
+                    if errors[k] { return Sensing.error(k % 2 == 0 ? .failure : .illegalArgument) }
+                    return truth[k].map { $0 as CFString } ?? Sensing.error(k % 2 == 0 ? .noValue : .attributeUnsupported)
+                }
+                guard name == kAXPositionAttribute || name == kAXSizeAttribute else { return Sensing.error(.noValue) }
+                if elsewhere { return Sensing.error(.failure) }
+                return frame == nil ? Sensing.error(.noValue) : name == kAXPositionAttribute ? position : extent
+            }
+            let values = reader.values(items, count: items.count)
+            if asked.first == kAXRoleAttribute { attrs = values.prefix(4).map { $0 as? String } }
+            return (values, reader.failures > 0)
+        }, values: .whole, value: { _ in self.value as CFString }, ranged: { _, _ in nil })
+        return (attrs, read.got.map { ($0.node, children) }, read.failed)
+    }
+
+    var dump: String {
+        let marks = errors.enumerated().filter(\.element).map { "\($0.offset)" }.joined(separator: ",")
+        return "\(id):\(truth.map { $0 ?? "-" }.joined(separator: "/")) errors[\(marks)]\(elsewhere ? "+" : "")"
+            + (frame.map { " \($0.minX),\($0.minY)" } ?? " noframe") + (children.isEmpty ? "" : " (" + children.map(\.dump).joined(separator: " ") + ")")
+    }
+}
+
+/// SplitMix64, so that a failing seed replays.
+private struct Seeded {
+    var state: UInt64
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+
+    mutating func below(_ n: Int) -> Int { Int(next() % UInt64(n)) }
+    mutating func chance(_ percent: Int) -> Bool { below(100) < percent }
+    mutating func pick<T>(_ items: [T]) -> T { items[below(items.count)] }
+}
+
 final class ControlTests: XCTestCase {
     private let target = ControlTarget(pid: 42, appId: "com.example.app", windowId: 7,
                                        bounds: CGRect(x: 100, y: 50, width: 300, height: 200), launchedAt: 1)
@@ -89,14 +197,227 @@ final class ControlTests: XCTestCase {
         XCTAssertNotEqual(second.add(target, [:], lines: [], text: true, now: 100, lifetime: 15), id)
     }
 
-    func testPasswordFieldsAndElementsOutsideTheWindowAreLeftOutWithTheirChildren() {
-        let root = window([
-            Fake(TreeNode(role: "AXTextField", subrole: "AXSecureTextField", frame: at(120, 60)),
-                 [Fake(TreeNode(role: "AXStaticText", value: "hunter2", frame: at(120, 60)))]),
-            Fake(TreeNode(role: "AXGroup", title: "Off", frame: at(900, 900)), [Fake(TreeNode(role: "AXButton", title: "Far"))]),
-            Fake(TreeNode(role: "AXButton", title: "Here", frame: at(120, 120))),
-        ])
-        XCTAssertEqual(answer(walk(root))["tree"] as? String, "0 window notes.txt\n\t1 button Here")
+    /// `Control.walk` over probes: each element kept by `Control.keep`; `walked` has its lines.
+    private func walk(_ root: Probe, focus: Probe? = nil) -> (tree: TreeWalk<Probe>, walked: HelperCore.Control.Walked) {
+        var walked = Control.Walked(tree: TreeWalk())
+        let tree = WindowTree.outline(root, read: { probe -> (node: TreeNode, children: [Probe])? in
+            Control.keep(probe, read: { probe in
+                let read = probe.read()
+                return (read.got, read.failed, false)
+            }, bounds: self.target.bounds, actions: { _ in [] }, timedOut: { false }, isFocus: { $0 === focus }, into: &walked)
+        }, focus: { $0 === focus }, pointer: { _ in false }, maxLines: C12Ops.Limits.controlObserveMaxLines,
+           maxScalars: C12Ops.Limits.controlObserveMaxScalars, text: Control.lineText, stop: { false })
+        walked.tree = TreeWalk(lines: tree.lines, truncated: tree.truncated)
+        return (tree, walked)
+    }
+
+    /// `ax.window_text`'s focused line of `focus` (`WindowText.focusedLine`): reached from `root` through kept parents.
+    private func focusedLine(_ focus: Probe, from root: Probe) -> TreeNode? {
+        func kept(_ probe: Probe) -> TreeNode? {
+            let read = probe.read()
+            return WindowText.kept(read.got, failed: read.failed, in: target.bounds)
+        }
+        return WindowText.reached(focus, from: root, parent: { $0.parent }, kept: { kept($0) != nil }) ? kept(focus) : nil
+    }
+
+    /// control.observe reads the selection of `focus` from a walk that held it as the focus.
+    private func selects(_ focus: Probe, in tree: TreeWalk<Probe>, _ walked: HelperCore.Control.Walked, timedOut: Bool = false) -> Bool {
+        let read = focus.read()
+        return Control.line(of: focus, in: tree.ids, parent: { $0.parent }) != nil
+            && Control.readsSelection(focusKept: walked.focusKept, role: read.attrs[0], subrole: read.attrs[1], title: read.attrs[2],
+                                      description: read.attrs[3], timedOut: timedOut, failed: read.failed)
+    }
+
+    /// Whether a key for `element` went out once the keyboard focus moved from it to `moved`; a password field is what
+    /// control.act's keyboard steps take for one.
+    private func keyWent(into element: Probe, landing moved: Probe) -> Bool {
+        let was = Control.secureInputOn
+        Control.secureInputOn = { false }
+        defer { Control.secureInputOn = was }
+        var focus: Probe?, went = false
+        let steps = Control.KeyboardSteps<Probe>(
+            focus: { .success(nil) }, insertable: { _ in false }, insert: { _ in .success([:]) }, forward: { nil },
+            moveFocus: { _ in focus = moved }, focused: { focus }, parent: { $0.parent },
+            secure: { probe in
+                let v = probe.read()
+                return v.attrs[0] == nil
+                    || AXRules.isSecure(role: v.attrs[0], subrole: v.attrs[1], title: v.attrs[2], description: v.attrs[3])
+                    || !Control.vouched(role: v.attrs[0], subrole: v.attrs[1], title: v.attrs[2], description: v.attrs[3], failed: v.failed)
+            },
+            post: {
+                went = true
+                return nil
+            })
+        _ = Control.keyboard("key", "", element, steps, liveRequest)
+        return went
+    }
+
+    /// Every element of the values in `Sensing` (5 roles × 4 subroles × 3 titles × 3 descriptions) under every pattern of AX
+    /// errors in its batched read (2⁴, with the read of its frame failing or not): 5760 reads. A password control, or one
+    /// whose read cannot rule one out, gives no line, label, value or selection, nor its children's lines, makes the
+    /// window's picture sensitive and takes no keys, nor does an element whose role did not come back; every other element
+    /// gives them.
+    func testNoReadOfAnElementLetsAPasswordControlOrOneAnErrorMayHideGiveTextAPictureOrKeys() {
+        var truths: [[String?]] = [[]]
+        for values in Sensing.values { truths = truths.flatMap { done in values.map { done + [$0] } } }
+        var cases = 0
+        for truth in truths {
+            for mask in 0..<16 {
+                for elsewhere in [false, true] {
+                    cases += 1
+                    let errors = (0..<4).map { mask >> $0 & 1 == 1 }
+                    let child = Probe(2, ["AXStaticText", nil, nil, nil], errors: [false, false, false, false], elsewhere: false, frame: at(120, 60))
+                    let node = Probe(1, truth, errors: errors, elsewhere: elsewhere, frame: at(120, 60), [child])
+                    let root = Probe(0, ["AXWindow", nil, "notes.txt", nil], errors: [false, false, false, false], elsewhere: false,
+                                     frame: target.bounds, [node])
+                    let read = node.read(), a = read.attrs
+                    let ruledOut = Sensing.ruledOut(a, failed: node.erred)
+                    let kept = a[0] != nil && ruledOut, sensitive = (a[0] != nil || node.erred) && !ruledOut
+                    let label = "\(node.dump) read as \(a.map { $0 ?? "-" }) erred \(node.erred)"
+
+                    let (tree, walked) = walk(root, focus: node)
+                    let text = tree.lines.map(\.text).joined(separator: "\n")
+                    if kept {
+                        XCTAssertTrue(text.contains(child.value), "the walk left out what is under \(label)")
+                        if let name = a[2] ?? a[3] { XCTAssertTrue(text.contains(name), "the walk left out \(label)") }
+                        if ["AXStaticText", "AXTextField"].contains(a[0]) { XCTAssertTrue(text.contains(node.value), "the value of \(label)") }
+                    } else {
+                        XCTAssertEqual((node.texts + child.texts).filter(text.contains), [], "\(label) gave its text: \(text)")
+                    }
+                    XCTAssertEqual(walked.imageSensitive, sensitive, "the picture of a window with \(label)")
+                    XCTAssertEqual(WindowTree.answer(walked, window: "w", previous: nil)["secure"] as? Bool, sensitive, "the tree of \(label)")
+                    XCTAssertEqual(focusedLine(node, from: root) != nil, kept, "the focused line of \(label)")
+                    XCTAssertEqual(focusedLine(child, from: root) != nil, kept, "the focused line under \(label)")
+                    XCTAssertEqual(selects(node, in: tree, walked), kept && !node.erred, "the selection of \(label)")
+                    XCTAssertFalse(selects(node, in: tree, walked, timedOut: true), "the selection of \(label) after a timeout")
+                    let under = walk(root, focus: child)
+                    XCTAssertEqual(selects(child, in: under.tree, under.walked), kept, "the selection under \(label)")
+                    XCTAssertEqual(keyWent(into: root, landing: node), kept, "a key into \(label)")
+                    XCTAssertEqual(keyWent(into: root, landing: child), kept, "a key under \(label)")
+
+                    var ran: [String] = []
+                    let info = AXWatch.elementJSON(role: a[0], subrole: a[1], title: a[2], description: a[3], placeholder: "hint", key: "9",
+                                                   window: (title: "Login", doc: nil), valueLength: { ran.append("length"); return 7 },
+                                                   selected: { ran.append("selection"); return "chosen" },
+                                                   value: { ran.append("value"); return node.value }, secureInput: false, failed: read.failed)
+                    XCTAssertEqual(ran, kept ? ["length", "selection", "value"] : [], "what ax_element read of \(label)")
+                    XCTAssertEqual(info["label"] is NSNull, !kept, "the label of \(label)")
+                    XCTAssertEqual(info["value_length"] as? Int, kept ? 7 : nil, "the value's length of \(label)")
+                    XCTAssertEqual(info["value"] as? String, kept ? node.value : nil, "the value of \(label)")
+                    XCTAssertEqual(info["selected_text"] as? String, kept ? "chosen" : nil, "the selection of \(label)")
+                    if !kept { XCTAssertTrue(info["value"] is NSNull && info["value_length"] is NSNull && info["selected_text"] == nil, label) }
+                    XCTAssertEqual(info["window_title"] as? String, "Login")
+                    XCTAssertEqual(info["element_key"] as? String, "9")
+                }
+            }
+        }
+        XCTAssertEqual(cases, 5 * 4 * 3 * 3 * 16 * 2)
+    }
+
+    /// Random windows (seeds 1…1000, up to 3 levels of up to 3 children, AX errors and frames outside the window at random).
+    /// No line holds a text of an element the walk cannot vouch for or of one under it, each element it vouches for keeps
+    /// its name, the picture is sensitive whenever the walk read an element it cannot vouch for, a selection is read only
+    /// of a focus the walk kept, also when the line budget cut its line, and keys go only where no such element is between the focus and the element they are for.
+    func testNoWalkOfAWindowGivesTextAPictureOrKeysOfAPasswordControlOrWhatIsUnderIt() {
+        for seed in UInt64(1)...1000 {
+            var random = Seeded(state: seed), made = 0
+            func make(_ depth: Int) -> Probe {
+                let id = made
+                made += 1
+                let base: [String?] = depth == 0 && random.chance(70) ? ["AXWindow", nil, nil, nil] : Sensing.values.map { random.pick($0) }
+                let truth = base.enumerated().map { k, value in k < 2 ? value : value.map { "\($0)<\(id)>" } }
+                let errors = (0..<4).map { _ in random.chance(12) }, elsewhere = random.chance(8)
+                let frame: CGRect? = depth == 0 ? target.bounds : random.chance(80) ? at(120, 60) : random.chance(60) ? at(900, 900) : nil
+                let children = (0..<(depth < 3 ? random.below(4) : 0)).map { _ in make(depth + 1) }
+                return Probe(id, truth, errors: errors, elsewhere: elsewhere, frame: frame, children)
+            }
+            let root = make(0)
+            var all: [Probe] = [], kept: Set<Probe> = [], unsafe = false
+            func visit(_ probe: Probe, reached: Bool) {
+                all.append(probe)
+                let read = probe.read(), safe = Sensing.ruledOut(read.attrs, failed: probe.erred)
+                let inside = probe.elsewhere || probe.frame.map { $0.isEmpty || target.bounds.intersects($0) } ?? true
+                if reached && read.attrs[0] != nil && safe && inside { kept.insert(probe) }
+                if reached && (read.attrs[0] != nil || probe.erred) && !safe { unsafe = true }
+                for child in probe.children { visit(child, reached: kept.contains(probe)) }
+            }
+            visit(root, reached: true)
+            let label = "seed \(seed): \(root.dump)"
+
+            let (tree, walked) = walk(root)
+            let text = tree.lines.map(\.text).joined(separator: "\n")
+            for probe in all {
+                if kept.contains(probe) {
+                    let a = probe.read().attrs
+                    if let name = a[2] ?? a[3] { XCTAssertTrue(text.contains(name), "\(label): left out \(probe.id)") }
+                } else {
+                    XCTAssertEqual(probe.texts.filter(text.contains), [], "\(label): \(probe.id) gave its text")
+                }
+            }
+            XCTAssertTrue(tree.nodes.allSatisfy { kept.contains($0.element) }, label)
+            XCTAssertEqual(walked.imageSensitive, unsafe || tree.lines.isEmpty, "\(label): the picture")
+
+            for _ in 0..<4 {
+                let focus = random.pick(all), failed = focus.erred, seen = walk(root, focus: focus)
+                XCTAssertEqual(selects(focus, in: seen.tree, seen.walked), kept.contains(focus) && !failed,
+                               "\(label): the selection of \(focus.id)")
+                XCTAssertEqual(focusedLine(focus, from: root) != nil, focus !== root && kept.contains(focus),
+                               "\(label): the focused line of \(focus.id)")
+            }
+            guard !kept.isEmpty else { continue }
+            let element = random.pick(all.filter(kept.contains))
+            var under: [Probe] = [element]
+            var k = 0
+            while k < under.count {
+                under += under[k].children
+                k += 1
+            }
+            let moved = random.pick(under)
+            var safeWay = true
+            var node: Probe? = moved
+            while let current = node, current !== element {
+                let read = current.read()
+                safeWay = safeWay && read.attrs[0] != nil && Sensing.ruledOut(read.attrs, failed: current.erred)
+                node = current.parent
+            }
+            XCTAssertEqual(keyWent(into: element, landing: moved), safeWay, "\(label): a key for \(element.id) landing in \(moved.id)")
+        }
+
+        // Windows over the line budget, a random element and its text last: a focus the walk kept past the cut gives its
+        // selection, one under an element the walk left out gives none.
+        var cutKept = 0, cutUnder = 0
+        for seed in UInt64(1)...40 {
+            var random = Seeded(state: seed), made = 0
+            func plain(_ role: String, _ children: [Probe] = []) -> Probe {
+                made += 1
+                return Probe(made, [role, nil, "\(role)<\(made)>", nil], errors: [false, false, false, false], elsewhere: false,
+                             frame: at(120, 60), children)
+            }
+            let truth = Sensing.values.enumerated().map { k, values in k < 2 ? random.pick(values) : random.pick(values).map { "\($0)<0>" } }
+            let leaf = plain("AXStaticText")
+            let suspect = Probe(0, truth, errors: (0..<4).map { _ in random.chance(10) }, elsewhere: random.chance(5),
+                                frame: at(120, 60), [leaf])
+            let sections = (0..<8).map { s in
+                plain("AXGroup", (0..<10).map { k in
+                    plain("AXGroup", (0..<10).map { _ in plain("AXStaticText") } + (s == 7 && k == 9 ? [suspect] : []))
+                })
+            }
+            let root = Probe(-1, ["AXWindow", nil, "notes.txt", nil], errors: [false, false, false, false], elsewhere: false,
+                             frame: target.bounds, sections)
+            let focus = random.chance(50) ? suspect : leaf
+            let read = suspect.read()
+            let held = read.attrs[0] != nil && Sensing.ruledOut(read.attrs, failed: suspect.erred)
+            let expected = focus === suspect ? held && !suspect.erred : held
+            let label = "seed \(seed): focus \(focus.id) at the end, after \(suspect.dump)"
+
+            let (tree, walked) = walk(root, focus: focus)
+            XCTAssertTrue(tree.truncated && tree.lines.count <= C12Ops.Limits.controlObserveMaxLines, label)
+            XCTAssertNil(tree.ids[focus], "\(label): the focus line was not cut")
+            XCTAssertEqual(selects(focus, in: tree, walked), expected, "\(label): the selection")
+            if expected { cutKept += 1 } else if focus === leaf { cutUnder += 1 }
+        }
+        XCTAssertGreaterThan(cutKept, 0, "no window kept a focus past the cut")
+        XCTAssertGreaterThan(cutUnder, 0, "no window had its focus past the cut under a left-out element")
     }
 
     func testWithoutTextTheLinesHaveNoNamesOrValues() {
@@ -208,71 +529,6 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(code, "secure_input")
     }
 
-    func testTheSelectionIsReadOnlyAfterTheFocusRoleWasRead() {
-        XCTAssertFalse(Control.readsSelection(role: nil, subrole: nil, title: nil, description: nil, timedOut: false, failed: false),
-                       "a focus whose attributes did not come back was read")
-        XCTAssertFalse(Control.readsSelection(role: "AXTextField", subrole: nil, title: "Name", description: nil, timedOut: true,
-                                              failed: false))
-        XCTAssertTrue(Control.readsSelection(role: "AXTextField", subrole: nil, title: "Name", description: nil, timedOut: false,
-                                             failed: false))
-        XCTAssertFalse(Control.readsSelection(role: "AXTextField", subrole: "AXSecureTextField", title: "Name", description: nil,
-                                              timedOut: false, failed: false))
-    }
-
-    func testAnAttributeThatFailsToReadMayHideAPasswordControl() throws {
-        func item(_ status: AXError) throws -> AnyObject {
-            var status = status
-            return try XCTUnwrap(AXValueCreate(.axError, &status))
-        }
-        // A text field's role, subrole, title and description from one batched read, and whether an item failed.
-        func read(subrole: AnyObject, title: AnyObject = "Name" as CFString) throws -> (node: TreeNode, failed: Bool) {
-            let reader = AXReader(pid: 999_999, limit: AX.probe)
-            let v = reader.values(["AXTextField" as CFString, subrole, title, try item(.noValue)], count: 4)
-            return (TreeNode(role: try XCTUnwrap(v[0] as? String), subrole: v[1] as? String, title: v[2] as? String,
-                             description: v[3] as? String), reader.failures > 0)
-        }
-        func selects(_ read: (node: TreeNode, failed: Bool)) -> Bool {
-            Control.readsSelection(role: read.node.role, subrole: read.node.subrole, title: read.node.title,
-                                   description: read.node.description, timedOut: false, failed: read.failed)
-        }
-        func kept(_ read: (node: TreeNode, failed: Bool)) -> (node: String?, uncertain: Bool) {
-            let vouched = Control.vouched((node: read.node, children: [Int]()), failed: read.failed)
-            return (vouched.got.map { "\($0.node)" }, vouched.uncertain)
-        }
-        // Whether the read decides it for the element control.act, control.read, a key or a click would go to.
-        func decides(_ read: (node: TreeNode, failed: Bool)) -> Bool {
-            Control.vouched(role: read.node.role, subrole: read.node.subrole, title: read.node.title,
-                            description: read.node.description, failed: read.failed)
-        }
-
-        let failed = try read(subrole: try item(.failure))
-        XCTAssertTrue(failed.failed)
-        XCTAssertFalse(decides(failed), "a text field whose subrole failed to read was taken for no password control")
-        XCTAssertFalse(Control.vouched(role: nil, subrole: "AXCloseButton", title: nil, description: nil, failed: true),
-                       "an element whose role failed to read was taken for no password control")
-        XCTAssertFalse(selects(failed), "the selection of a focus whose subrole failed to read was read")
-        XCTAssertNil(kept(failed).node, "a text field whose subrole failed to read was walked")
-        XCTAssertTrue(kept(failed).uncertain, "a walk that left out a text field after an AX error vouched for the image")
-        XCTAssertNil(kept(try read(subrole: "AXSearchField" as CFString, title: try item(.failure))).node,
-                     "a search field whose title failed to read was walked")
-
-        for read in [try read(subrole: try item(.noValue)), try read(subrole: try item(.attributeUnsupported)),
-                     try read(subrole: "AXSearchField" as CFString)] {
-            XCTAssertFalse(read.failed)
-            XCTAssertTrue(decides(read))
-            XCTAssertTrue(selects(read))
-            XCTAssertEqual(kept(read).node, "\(read.node)")
-            XCTAssertFalse(kept(read).uncertain)
-        }
-        XCTAssertTrue(Control.vouched(role: "AXButton", subrole: "AXCloseButton", title: nil, description: nil, failed: true))
-        let button = TreeNode(role: "AXButton", subrole: "AXCloseButton")
-        XCTAssertEqual(Control.vouched((node: button, children: [Int]()), failed: true).got.map { "\($0.node)" }, "\(button)",
-                       "a button whose roles rule out a password control was left out after an error elsewhere")
-        let gone = Control.vouched(nil as (node: TreeNode, children: [Int])?, failed: true)
-        XCTAssertTrue(gone.got == nil && gone.uncertain)
-        XCTAssertFalse(Control.vouched(nil as (node: TreeNode, children: [Int])?, failed: false).uncertain)
-    }
-
     func testOnlyAnErrorThatMayHideAPasswordControlLeavesANodeOrWhatIsUnderItOut() {
         let child = AXUIElementCreateApplication(999_999)
         // What the walk keeps of a made-up element whose `failing` attributes fail to read, and how many items it walks.
@@ -354,14 +610,6 @@ final class ControlTests: XCTestCase {
                        "an element whose role did not come back was taken for no password control")
         XCTAssertFalse(Control.vouched(role: "", subrole: nil, title: nil, description: nil, failed: false))
         XCTAssertTrue(Control.vouched(role: "AXTextField", subrole: nil, title: "Name", description: nil, failed: false))
-    }
-
-    func testAnEmptyOrUncertainWalkCannotVouchForTheImage() {
-        let line = TreeLine(depth: 0, id: 0, head: "AXWindow notes.txt", tail: "")
-        XCTAssertFalse(Control.Walked(tree: TreeWalk(lines: [line])).imageSensitive)
-        XCTAssertTrue(Control.Walked(tree: TreeWalk()).imageSensitive, "an empty walk vouched for the image")
-        XCTAssertTrue(Control.Walked(tree: TreeWalk(lines: [line]), uncertain: true).imageSensitive,
-                      "a walk that left out a subtree after an AX error vouched for the image")
     }
 
     /// `Foreground` with `inFront` answering `front` (given how many raises were made) and raises counted.

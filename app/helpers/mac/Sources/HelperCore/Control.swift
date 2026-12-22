@@ -504,8 +504,8 @@ enum Control {
         if text, focused != nil, let focus {
             let failures = after.failures
             let v = after.attributes(focus, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
-            if readsSelection(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
-                              timedOut: after.timedOut, failed: after.failures > failures) {
+            if readsSelection(focusKept: read.focusKept, role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String,
+                              description: v[3] as? String, timedOut: after.timedOut, failed: after.failures > failures) {
                 if let chosen = after.string(focus, kAXSelectedTextAttribute), !chosen.isEmpty {
                     selected = WindowTree.cut(chosen, C12Ops.Limits.controlObserveSelectedTextScalars)
                 }
@@ -564,15 +564,18 @@ enum Control {
         var secure = false
         /// A node or what is under it left out after an AX error.
         var uncertain = false
+        /// The walk kept the focus element itself, though the line budget may have cut its line.
+        var focusKept = false
 
         var imageSensitive: Bool { secure || skipped || stopped || tree.truncated || uncertain || tree.lines.isEmpty }
     }
 
-    /// The focused element's selection may be read: its sensitivity was read without an AX error (`failed`) and it is no
-    /// password control.
-    static func readsSelection(role: String?, subrole: String?, title: String?, description: String?, timedOut: Bool,
-                               failed: Bool) -> Bool {
-        guard let role, !role.isEmpty, !timedOut, !failed else { return false }
+    /// The focused element's selection may be read: the walk kept the element itself (`focusKept`), so no password control
+    /// or element left out after an AX error is above it, its sensitivity was read again without an AX error (`failed`) and
+    /// it is no password control.
+    static func readsSelection(focusKept: Bool, role: String?, subrole: String?, title: String?, description: String?,
+                               timedOut: Bool, failed: Bool) -> Bool {
+        guard focusKept, let role, !role.isEmpty, !timedOut, !failed else { return false }
         return !AXRules.isSecure(role: role, subrole: subrole, title: title, description: description)
     }
 
@@ -591,8 +594,8 @@ enum Control {
 
     /// `vouched` of a `WindowTree.checked` read: a kept node whose items failed to read (`lost`) has what is under it left
     /// out, which is uncertain too.
-    static func vouched(_ read: (got: (node: TreeNode, children: [AXUIElement])?, failed: Bool, lost: Bool))
-        -> (got: (node: TreeNode, children: [AXUIElement])?, uncertain: Bool) {
+    static func vouched<Node>(_ read: (got: (node: TreeNode, children: [Node])?, failed: Bool, lost: Bool))
+        -> (got: (node: TreeNode, children: [Node])?, uncertain: Bool) {
         let (got, uncertain) = vouched(read.got, failed: read.failed)
         return (got, uncertain || got != nil && read.lost)
     }
@@ -611,6 +614,25 @@ enum Control {
     /// password control.
     static func failed(_ reader: AXReader, since failures: Int) -> Bool { reader.failures > failures || reader.timedOut }
 
+    /// What `walk` keeps of one element, `read` as `WindowTree.checked` reads it: the node `vouched` and `keeps` keep, with
+    /// its `actions`, none when a read of it timed out (`timedOut`). Notes in `walked` what was left out and whether the
+    /// element kept is the focus (`isFocus`).
+    static func keep<Node>(_ element: Node, read: (Node) -> (got: (node: TreeNode, children: [Node])?, failed: Bool, lost: Bool),
+                           bounds: CGRect?, actions: (Node) -> [String], timedOut: () -> Bool, isFocus: (Node) -> Bool,
+                           into walked: inout Walked) -> (node: TreeNode, children: [Node])? {
+        let (got, unsure) = vouched(read(element))
+        walked.uncertain = walked.uncertain || unsure
+        walked.secure = walked.secure || got?.node.secure == true
+        var item = got.flatMap { keeps($0.node, in: bounds) ? $0 : nil }
+        item?.node.actions = actions(element)
+        if timedOut() {
+            walked.skipped = true
+            return nil
+        }
+        if item != nil, isFocus(element) { walked.focusKept = true }
+        return item
+    }
+
     /// A window as `control.observe`, `ax.window_tree` and `ax.window_text` read it: `WindowTree.outline` over each
     /// element once with its actions and its value as `values` says, password controls and elements wholly outside
     /// `bounds` left out with what is under them. A subtree that times out is left out; the walk goes on with a reader
@@ -619,30 +641,25 @@ enum Control {
                      values: TreeValues, limit: Float, deadline: Date, maxLines: Int, maxScalars: Int, text: TreeText,
                      cancelled: () -> Bool) -> Walked {
         var reader = AXReader(pid: pid, limit: limit, deadline: deadline)
-        var skipped = false, stopped = false, secure = false, uncertain = false, visited: [CFHashCode: [AXUIElement]] = [:]
+        var walked = Walked(tree: TreeWalk()), visited: [CFHashCode: [AXUIElement]] = [:]
+        let isFocus = { (element: AXUIElement) in focus.map { CFEqual($0, element) } ?? false }
         let tree = WindowTree.outline(window, read: { element -> (node: TreeNode, children: [AXUIElement])? in
             // Distinct elements may share a hash; only an equal one is a cycle.
             let hash = CFHash(element)
             if visited[hash, default: []].contains(where: { CFEqual($0, element) }) { return nil }
             visited[hash, default: []].append(element)
-            let (got, unsure) = vouched(WindowTree.checked(element, reader, values: values))
-            uncertain = uncertain || unsure
-            secure = secure || got?.node.secure == true
-            var item = got.flatMap { keeps($0.node, in: bounds) ? $0 : nil }
-            item?.node.actions = actions(actionNames(element, reader))
-            if reader.timedOut {
-                skipped = true
-                reader = AXReader(pid: pid, limit: limit, deadline: deadline)
-                return nil
-            }
+            let item = keep(element, read: { WindowTree.checked($0, reader, values: values) }, bounds: bounds,
+                            actions: { actions(actionNames($0, reader)) }, timedOut: { reader.timedOut }, isFocus: isFocus,
+                            into: &walked)
+            if reader.timedOut { reader = AXReader(pid: pid, limit: limit, deadline: deadline) }
             return item
-        }, focus: { element in focus.map { CFEqual($0, element) } ?? false },
-           pointer: { element in pointer.map { CFEqual($0, element) } ?? false },
+        }, focus: isFocus, pointer: { element in pointer.map { CFEqual($0, element) } ?? false },
            maxLines: maxLines, maxScalars: maxScalars, text: text, stop: {
-            stopped = stopped || reader.expired || cancelled()
-            return stopped
+            walked.stopped = walked.stopped || reader.expired || cancelled()
+            return walked.stopped
         })
-        return Walked(tree: tree, skipped: skipped, stopped: stopped, secure: secure, uncertain: uncertain)
+        walked.tree = tree
+        return walked
     }
 
     /// What an observation answers of its walk, apart from the snapshot id, the selection and the image: the whole tree,

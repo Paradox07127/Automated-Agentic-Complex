@@ -74,14 +74,6 @@ final class WindowTreeTests: XCTestCase {
         }
     }
 
-    func testPasswordControlsAreLeftOutWithWhatIsUnderThem() {
-        let walked = walk(window([FakeNode(TreeNode(role: "AXTextField", subrole: "AXSecureTextField", value: "hunter2"),
-                                           [FakeNode(TreeNode(role: "AXStaticText", value: "hunter2"))]),
-                                  FakeNode(TreeNode(role: "AXTextField", title: "Password", value: "hunter2")),
-                                  FakeNode(TreeNode(role: "AXTextField", title: "Name", value: "Ada"))]))
-        XCTAssertEqual(walked.lines.map(\.text), ["0 window notes.txt", "\t1 text field Name, Value: Ada"])
-    }
-
     func testTheLineScalarAndTimeLimitsTruncate() {
         let root = window([FakeNode(TreeNode(role: "AXButton", title: "A")), FakeNode(TreeNode(role: "AXButton", title: "B"))])
         let lines = walk(root, maxLines: 2)
