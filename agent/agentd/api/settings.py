@@ -80,10 +80,14 @@ class SettingsMixin:
             raise ValueError(error)
         kernel = config["backend"]
         provider = agent._pi_connection(config)["provider"] if kernel == "pi" else None
-        session = agent._session_factory([], config, actor_id="test-" + uuid.uuid4().hex, native_tools=False)
+        # A chat offers tools, so the test offers one too: a model or API without tool calls fails here, not in chat.
+        tool = {"name": "connection_check", "description": "Returns {\"ok\": true}. Reads, writes and fetches nothing. No arguments.",
+                "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}}
+        session = agent._session_factory([tool], config, actor_id="test-" + uuid.uuid4().hex, native_tools=False)
         result = {}
         try:
-            for event in session.stream(prompt, system_prompt="只返回一个 JSON 对象。", timeout=120):
+            for event in session.stream(prompt, system_prompt="只返回一个 JSON 对象。", timeout=120,
+                                        tool_handler=lambda name, args, **_: {"ok": True}):
                 if event.get("type") == "result":
                     result = event
                 elif event.get("type") == "error":

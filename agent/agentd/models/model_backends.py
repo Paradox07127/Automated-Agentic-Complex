@@ -69,12 +69,13 @@ class ModelSettings:
         self.directory = Path(directory)
         self.path = model_settings(self.directory)
         self.lock = threading.RLock()
-        self.data, self.error = self._load(start=True)
+        self.data, self.error, self.broken = self._load(start=True)
         self.auth = ChatGPTAuth(directory, secrets)
 
     def _load(self, start=False):
-        """start: the read at agentd's start, before a moved --llm-url clears the compatible key."""
-        error, stored = None, None
+        """(data, error, broken): error is the file's own, broken the providers whose own entry did not read.
+        start: the read at agentd's start, before a moved --llm-url clears the compatible key."""
+        error, stored, broken = None, None, set()
         try:
             stored = read_json(self.path, None)
         except (ModelError, ValueError) as failure:
@@ -91,8 +92,8 @@ class ModelSettings:
                     fields = (*config, "key_refs", "key_url")
                     saved = backends.get(provider, {})
                     if not isinstance(saved, dict) or not isinstance(saved.get("key_refs", {}), dict):
-                        # This entry stays at its defaults; the others load, so a later save keeps them.
-                        error = error or "settings_unreadable"
+                        # This entry stays at its defaults and only its provider is off; the others load and stay usable.
+                        broken.add(provider)
                         continue
                     config.update({field: saved[field] for field in fields if field in saved})
                     if "key_refs" in config:
@@ -107,14 +108,18 @@ class ModelSettings:
         # A key for these services only ever goes to the service's own address.
         data["backends"]["chatgpt"]["base_url"] = RESOURCE
         data["backends"]["deepseek"]["base_url"] = DEEPSEEK_BASE_URL
-        return data, error
+        return data, error, broken
 
     def _recover(self):
         with self.lock:
             if self.error:
-                data, error = self._load()
+                data, error, broken = self._load()
                 if error is None:
-                    self.data, self.error = data, None
+                    self.data, self.error, self.broken = data, None, broken
+
+    def _unreadable(self):
+        """The code that keeps the saved provider from use: the file's own error, or its entry not reading."""
+        return self.error or ("settings_unreadable" if self.data["provider"] in self.broken else None)
 
     def _key(self, provider, config):
         if provider == "compatible" and config.get("key_url") != self.llm_url:
@@ -139,7 +144,7 @@ class ModelSettings:
         data = self.snapshot()
         for config in data["backends"].values():
             config["has_key"] = bool(config.pop("api_key", None))
-        return {**data, "chatgpt": self.auth.state(), "error": self.error}
+        return {**data, "chatgpt": self.auth.state(), "error": self._unreadable()}
 
     def save(self, body):
         """A body with `api_key` or `clear_key` and none of the connection's fields (`pi_provider` picks Pi's catalog slot; unknown
@@ -233,7 +238,7 @@ class ModelSettings:
                     config["key_refs"].pop(slot)
                 atomic_write_json(self.path, updated, ensure_ascii=False)
             self.data = updated
-            self.error = None
+            self.error, self.broken = None, set()
         return self.public()
 
     def clear_key(self, slot):
@@ -245,14 +250,14 @@ class ModelSettings:
                 return
             with setting_secret(self.secrets, refs.pop(slot), "provider-", b""):
                 atomic_write_json(self.path, updated, ensure_ascii=False)
-            self.data = updated
+            self.data, self.broken = updated, set()
 
     def connection(self):
         """(provider, config, key) of the saved provider."""
         self._recover()
-        if self.error:
-            raise ModelError(self.error)
         with self.lock:
+            if self._unreadable():
+                raise ModelError(self._unreadable())
             provider = self.data["provider"]
             config = self.data["backends"][provider].copy()
             key = self._key(provider, config)
@@ -286,9 +291,9 @@ class ModelSettings:
         """{providers, models} of the saved service. Pi's providers: `pi_models(Pi provider id or None)`, the SDK's
         offline catalog. A compatible API or ChatGPT: its own /models, without Pi's providers or model capabilities."""
         self._recover()
-        if self.error:
-            raise ModelError(self.error)
         with self.lock:
+            if self._unreadable():
+                raise ModelError(self._unreadable())
             data = self.data
         if data["provider"] not in LISTS_OWN_MODELS:
             pi = data["backends"]["pi_catalog"]["pi_provider"] or None if data["provider"] == "pi_catalog" else data["provider"]

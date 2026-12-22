@@ -151,10 +151,10 @@ class ModelsTest(unittest.TestCase):
         self.settings.save({"provider": "openai", "base_url": "https://third.example/v1", "api_key": "new-key"})
         self.assertEqual(self.settings.connection()[2], "new-key")
 
-    def test_a_malformed_saved_entry_leaves_agentd_running_with_model_calls_off(self):
-        for stored in ({"backends": {"deepseek": 5}}, {"backends": {"deepseek": ["model"]}},
-                       {"backends": {"deepseek": "model"}}, {"provider": "unknown"},
-                       {"backends": {"openai": {"key_refs": ["provider-x"]}}}):
+    def test_a_malformed_entry_of_the_saved_provider_leaves_agentd_running_with_model_calls_off(self):
+        for stored in ({"provider": "deepseek", "backends": {"deepseek": 5}}, {"provider": "deepseek", "backends": {"deepseek": ["model"]}},
+                       {"provider": "deepseek", "backends": {"deepseek": "model"}}, {"provider": "unknown"},
+                       {"provider": "openai", "backends": {"openai": {"key_refs": ["provider-x"]}}}):
             with self.subTest(stored=stored):
                 atomic_write_json(self.settings.path, stored)
                 loaded = ModelSettings(self.tmp.name, self.settings.secrets)
@@ -171,12 +171,18 @@ class ModelsTest(unittest.TestCase):
                 if broken is None:
                     stored["provider"] = "unknown"
                 else:
+                    stored["provider"] = "openai"
                     stored["backends"].update(broken)
                 atomic_write_json(self.settings.path, stored)
                 loaded = ModelSettings(self.tmp.name, self.settings.secrets)
                 self.addCleanup(loaded.auth.cancel)
-                self.assertEqual(loaded.error, "settings_unreadable")
                 self.assertTrue(loaded.public()["backends"]["openai"]["has_key"])
+                if broken is None:
+                    self.assertEqual(loaded.error, "settings_unreadable")
+                else:
+                    # Another provider's bad entry leaves the saved one in use.
+                    self.assertEqual((loaded.public()["error"], loaded.connection()[0::2]), (None, ("openai", "secret-key")))
+                    self.assertEqual(loaded.catalog(lambda provider: provider), "openai")
                 loaded.save({"provider": "deepseek", "model": "deepseek-pro"})
                 reread = ModelSettings(self.tmp.name, self.settings.secrets)
                 self.addCleanup(reread.auth.cancel)
@@ -491,8 +497,10 @@ class ModelEndpointsTest(unittest.TestCase):
 
             class Session:
                 def stream(self, prompt, **options):
+                    handlers.append(options.get("tool_handler"))
                     yield {"type": "result", "success": True, "model": "kernel-model"}
                 def close(self): pass
+            handlers = []
             server.character_agent = NS(
                 semantic=NS(usage=None), settings=NS(snapshot=lambda: main), route_error=lambda config: None,
                 _session_factory=lambda definitions, config, **options: used.append((definitions, config, options)) or Session(),
@@ -518,7 +526,10 @@ class ModelEndpointsTest(unittest.TestCase):
                                         "tokens": None, "cost_usd": None}))
                 self.assertIsInstance(data["elapsed_ms"], int)
                 [(definitions, config, options)] = used
-                self.assertEqual((definitions, options["native_tools"]), ([], False))
+                # One tool the chat's tool calls need too; it reads, writes and fetches nothing.
+                [tool] = definitions
+                self.assertEqual((tool["input_schema"]["properties"], options["native_tools"]), ({}, False))
+                self.assertEqual(handlers[0](tool["name"], {}), {"ok": True})
                 self.assertEqual({key: config[key] for key in ("backend", "model", "_turn_effort")},
                                  {"backend": "codex", "model": "kernel-model", "_turn_effort": "high"})
                 with patch.object(server.character_agent, "route_error", lambda config: "product_login_required"):
