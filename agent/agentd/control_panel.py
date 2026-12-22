@@ -149,7 +149,7 @@ def route(h, method, path):
                     reload = started and intent['character'] == server.character
                     if started:
                         deleted = set(intent['run_ids'])
-                        server.diag.discard(lambda item: item['data'].get('turn_id') in deleted)
+                        server.diag.redact(lambda item: None if item['data'].get('turn_id') in deleted else item)
                         # As clear_history: open streams read on, and a line's end stays with its words blanked.
                         def scrub(item):
                             data = item['data']
@@ -162,6 +162,8 @@ def route(h, method, path):
                         server.feed.publish('conversation', {'action': 'deleted', 'conversation_id': ident})
                     if reload:
                         server.fence_conversation()
+                if started:
+                    server.stack_view.forget_runs(set(intent['run_ids']), server.feed)
                 if reload:
                     server.cancel_turn('client_cancel')
                     server.reload_conversation()

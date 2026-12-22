@@ -16,7 +16,9 @@ from sessions.own import OwnSession, SessionManager
 from infra.store import open_store
 from character_agent.services.store import RunStore
 from traces.trace_store import TraceStore
+from daemon.stack_view import StackView
 import test_server
+import test_stack_view
 
 
 def history_rows(history):
@@ -270,6 +272,62 @@ class ControlPanelTest(test_server.FeedServerCase):
         self.assertNotIn('deleted', json.dumps([i['data'] for i in replay if i['event'] != 'conversation']))
         self.assertEqual([(i['data']['final'], i['data']['text_delta']) for i in replay
                           if i['event'] == 'line' and i['data']['line_id'] == 'turn-gone'], [(True, '')])
+
+    def test_deleting_a_topic_takes_its_delivery_cards_off_the_stack_and_keeps_the_others(self):
+        gone = self.conversations()[0]['id']
+        self.record('gone')
+        code, kept = self.request('POST', '/conversations', {})
+        self.assertEqual(code, 201)
+        self.record('kept')
+        sources = test_stack_view.Sources()
+        rows = sources.rows['tasks'] = [test_stack_view.produced('gone-card'), test_stack_view.produced('kept-card')]
+        for row, run in zip(rows, ('turn-gone', 'turn-kept')):
+            row['delivery']['run_id'] = run
+        rows[1]['delivery']['summary'] = '另一份'
+        settings = {'modes': dict(test_stack_view.MODES), 'system': False, 'hidden': False}
+        view = self.server.stack_view = StackView(self.server.feed.publish, sources, lambda: settings)
+        view.refresh()
+        epoch = self.server.feed.stream_epoch
+        conn, response = self.open_feed()
+        self.addCleanup(conn.close)
+        self.next_item(response)  # the stream frame
+        item = [c for c in self.conversations() if c['id'] == gone][0]
+        self.assertEqual(self.request('DELETE', '/conversations/' + gone, {'expected_version': item['revision']}), (200, {'deleted': True}))
+        self.server.feed.publish('line', {'line_id': 'turn-kept', 'conversation_id': kept['id'], 'text_delta': 'kept words', 'final': True})
+        seen = {}
+        while 'line' not in seen:
+            event = self.next_event(response)
+            seen[event['event']] = json.loads(event['data'])
+        self.assertIn('conversation', seen)
+        self.assertEqual([c['id'] for c in seen.get('stack', {'cards': [{'id': 'no stack event'}]})['cards']], ['d-kept-card'])
+        self.assertEqual(self.server.feed.stream_epoch, epoch)
+        self.assertEqual([c['id'] for c in view.view()['cards']], ['d-kept-card'])
+        self.assertNotIn('写好了', json.dumps([view.view(), self.server.feed.since(0)], ensure_ascii=False))
+
+    def test_deleting_a_topic_keeps_an_open_diag_stream_and_leaves_its_turns_out_of_the_replay(self):
+        gone = self.conversations()[0]['id']
+        self.record('gone')
+        code, kept = self.request('POST', '/conversations', {})
+        self.assertEqual(code, 201)
+        self.server.diag.publish('trace', {'turn_id': 'turn-gone', 'detail': 'deleted words'})
+        self.server.diag.publish('trace', {'turn_id': 'turn-kept', 'detail': 'kept words'})
+        epoch = self.server.diag.stream_epoch
+        conn = test_server.http.client.HTTPConnection('127.0.0.1', self.port, timeout=test_server.support.HANG)
+        self.addCleanup(conn.close)
+        conn.request('GET', '/diag/stream', headers={'Authorization': f'Bearer {test_server.UI}'})
+        response = conn.getresponse()
+        self.assertEqual(self.next_item(response)['event'], 'state')
+        item = [c for c in self.conversations() if c['id'] == gone][0]
+        self.assertEqual(self.request('DELETE', '/conversations/' + gone, {'expected_version': item['revision']}), (200, {'deleted': True}))
+        self.server.diag.publish('trace', {'turn_id': 'turn-after', 'detail': 'after words'})
+        event = self.next_item(response)
+        while event['event'] != 'trace':  # a `state` may come between
+            event = self.next_item(response)
+        self.assertEqual(json.loads(event['data'])['detail'], 'after words')
+        self.assertEqual(self.server.diag.stream_epoch, epoch)
+        replay = json.dumps(self.server.diag.since(0))
+        self.assertNotIn('deleted words', replay)
+        self.assertIn('kept words', replay)
 
     def test_failed_intent_write_keeps_the_conversation_and_fts_visible(self):
         self.record()
