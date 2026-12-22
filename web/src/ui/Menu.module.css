@@ -16,6 +16,12 @@
   pointer-events: none;
 }
 
+/* Clear of the trigger's focus ring. */
+.wrap[data-narrowed]:has(> :focus-visible)::after {
+  top: -5px;
+  right: -5px;
+}
+
 /* look="bar": the top bar's page name, a flat dark capsule. */
 .trigger {
   --bg: var(--ef-chip);

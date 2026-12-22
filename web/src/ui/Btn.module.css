@@ -101,9 +101,11 @@
   display: inline-flex;
 }
 
+/* CJK ink sits high in its line box; the top padding centres the ink on the face. */
 .label {
   display: inline-flex;
   align-items: center;
+  padding-top: var(--ef-sp-4);
 }
 
 /* Suffix icon: 28 at the right end of a long capsule. Without the sprites a disc in the ink colour, the glyph cut out. */

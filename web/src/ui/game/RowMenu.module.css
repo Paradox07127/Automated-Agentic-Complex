@@ -29,6 +29,10 @@
   background: color-mix(in srgb, var(--ef-k-pp-text) 8%, var(--ef-btn-light));
 }
 
+.menu > button:active:not([aria-disabled]) {
+  background: color-mix(in srgb, var(--ef-k-pp-text) 16%, var(--ef-btn-light));
+}
+
 .menu > button:focus-visible {
   outline: var(--ef-lw-focus) solid var(--ef-focus);
   outline-offset: -2px;

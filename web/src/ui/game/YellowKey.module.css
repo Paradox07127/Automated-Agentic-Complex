@@ -59,9 +59,9 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  width: var(--yk-w, 96px);
+  min-width: var(--yk-w, 96px);
   height: var(--yk-th);
-  padding: calc(var(--yk-th) * 0.12) 11px;
+  padding: calc(var(--yk-th) * 0.12) var(--ef-sp-14);
   border-radius: calc(var(--yk-th) * 0.22);
   background: linear-gradient(165deg, var(--yk-top), var(--yk-mid) 50%, var(--yk-low));
 }
@@ -128,7 +128,7 @@
 
 .tall .cap {
   position: absolute;
-  right: 11px;
+  right: var(--ef-sp-14);
   bottom: calc(var(--yk-th) * 0.12);
 }
 

@@ -33,14 +33,14 @@
   line-height: var(--ef-lh-caption);
 }
 
-/* The pointer finds the key anywhere in the 24 px square around it. */
+/* The pointer finds the key anywhere in the 24 px square around it; hover lights that whole square. */
 .more > button::after {
   content: '';
   position: absolute;
   inset: min(0px, calc(50% - 12px));
 }
 
-.more > button:hover {
+.more > button:hover::after {
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
 

@@ -16,7 +16,7 @@ export function ChainKey({ label, onClick, disabledReason }: ChainKeyProps) {
         <span className={styles.ic} aria-hidden="true">
           <Icon name="hub" size={20} />
         </span>
-        {label}
+        <span className={styles.label}>{label}</span>
         <i className={styles.ex} aria-hidden="true" />
       </button>
     </span>

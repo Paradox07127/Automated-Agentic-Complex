@@ -26,6 +26,15 @@
   background: var(--ef-kit-cnt);
 }
 
+.key > button:active:not(:disabled) {
+  translate: 0 1px;
+}
+
+/* CJK ink sits high in its line box; the top padding centres the ink on the face. */
+.label {
+  padding-top: var(--ef-sp-2);
+}
+
 .key > button:focus-visible {
   outline: var(--ef-lw-focus) solid var(--ef-accent);
   outline-offset: var(--ef-sp-2);
