@@ -63,8 +63,9 @@ def cli_argv(cli, config):
         blocked = ("AskUserQuestion", "ExitPlanMode", *WEB_DISALLOWED[config.get("web_access", "off")])
         argv += ["--disallowedTools", ",".join(blocked)]
     else:
-        # The server serves only the init's tools.
-        argv += ["--tools", "", "--strict-mcp-config",
+        # The server serves only the init's tools. --setting-sources does not reach plugins CLAUDE_CODE_PLUGIN_DIRS loads;
+        # --safe-mode keeps their hooks, skills, commands and agents off.
+        argv += ["--tools", "", "--strict-mcp-config", "--safe-mode",
                  "--permission-mode", "dontAsk", "--permission-prompts", "none", "--setting-sources", "",
                  "--no-session-persistence", "--no-chrome", "--disable-slash-commands", "--allowedTools", "mcp__" + SERVER]
     if config.get("model"):
@@ -262,7 +263,8 @@ class ClaudeRunner(BridgedRunner):
                 return
             tools = message.get("tools") if isinstance(message.get("tools"), list) else []
             expected = ISOLATED_CLI_TOOLS | {TOOL_PREFIX + name for name in self.allowed_names}
-            if any(name not in expected for name in tools):
+            # Its built-in agents and plugins are always listed; agents need a tool it has not got.
+            if any(name not in expected for name in tools) or message.get("slash_commands") or message.get("skills"):
                 self.refuse_inventory()
                 return
             self.inventory_verified = set(tools) == expected
@@ -283,7 +285,8 @@ class ClaudeRunner(BridgedRunner):
             run["done"].set_result(message)
 
     def refuse_inventory(self):
-        """A restricted CLI listed a tool beyond the bridge's: it ends, and the init or run waiting on it fails."""
+        """A restricted CLI listed a tool beyond the bridge's, a slash command or a skill: it ends, and the init or run
+        waiting on it fails."""
         self.inventory_refused = True
         self.client.abort(TOOL_INVENTORY_MISMATCH)
         run = self.active

@@ -47,10 +47,11 @@ def control_requests(log):
 class RunnerProcess:
     """One claude_runner process; every frame in both directions is kept in order in `lines`."""
 
-    def __init__(self, test, script="normal", model="", extra_tools="", **config):
+    def __init__(self, test, script="normal", model="", extra_tools="", init_fields="", **config):
         self.dir = tempfile.TemporaryDirectory()
         test.addCleanup(self.dir.cleanup)
-        cli, self.log = fake_cli(self.dir.name, script, FAKE_CLAUDE_EXTRA_TOOLS=extra_tools)
+        cli, self.log = fake_cli(self.dir.name, script, FAKE_CLAUDE_EXTRA_TOOLS=extra_tools,
+                                 FAKE_CLAUDE_INIT_FIELDS=init_fields)
         self.lines, self.frames = [], queue.Queue()
         self.proc = subprocess.Popen([sys.executable, "-I", "-B", str(RUNNER)], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -114,7 +115,9 @@ class ClaudeRunnerTest(unittest.TestCase):
         for flag, value in (("--tools", ""), ("--setting-sources", ""), ("--allowedTools", "mcp__agentic_complex"),
                             ("--permission-mode", "dontAsk")):
             self.assertEqual(argv[argv.index(flag) + 1], value, flag)
-        self.assertIn("--strict-mcp-config", argv)
+        # --setting-sources does not reach a plugin the environment loads; safe mode keeps its hooks, skills and commands off.
+        for flag in ("--strict-mcp-config", "--safe-mode", "--disable-slash-commands"):
+            self.assertIn(flag, argv)
         self.assertNotIn("--permission-prompt-tool", argv)
 
     def test_native_claude_asks_through_the_question_card_not_its_own_question_tools(self):
@@ -126,6 +129,8 @@ class ClaudeRunnerTest(unittest.TestCase):
             argv = cli_argv("/fixture/claude", {"native_tools": True, "web_access": web})
             self.assertEqual(argv.count("--disallowedTools"), 1)
             self.assertEqual(set(argv[argv.index("--disallowedTools") + 1].split(",")), expected, web)
+            # The user's own Claude setup stays on with native tools.
+            self.assertNotIn("--safe-mode", argv)
         self.assertNotIn("--disallowedTools", cli_argv("/fixture/claude", {"native_tools": False}))
 
     def test_turn_streams_text_calls_an_endfield_tool_and_validates_as_c8(self):
@@ -147,7 +152,8 @@ class ClaudeRunnerTest(unittest.TestCase):
                             ("--permission-mode", "dontAsk"), ("--permission-prompts", "none"),
                             ("--input-format", "stream-json"), ("--output-format", "stream-json")):
             self.assertEqual(argv[argv.index(flag) + 1], value, flag)
-        for flag in ("-p", "--strict-mcp-config", "--include-partial-messages", "--verbose", "--no-session-persistence"):
+        for flag in ("-p", "--strict-mcp-config", "--include-partial-messages", "--verbose", "--no-session-persistence",
+                     "--safe-mode"):
             self.assertIn(flag, argv)
         self.assertFalse([a for a in argv if a.startswith(("--model", "--effort", "--system-prompt"))])
 
@@ -187,19 +193,23 @@ class ClaudeRunnerTest(unittest.TestCase):
         self.assertIsNone(c8.check(runner.lines))
 
     def test_a_turn_whose_cli_lists_a_tool_of_its_own_ends_with_the_cli_before_any_output(self):
-        runner = RunnerProcess(self, extra_tools="Bash")
-        runner.next("ready")
-        [cli_start] = cli_log(runner.log, "argv")
-        runner.query("run-1")
-        error, seen = runner.next("error")
-        self.assertEqual((error["run_id"], error["code"]), ("run-1", "tool_inventory_mismatch"))
-        self.assertEqual(runner.proc.wait(10), 0)
-        rest = list(iter(runner.frames.get, None))
-        self.assertEqual([f["type"] for f in seen + rest], ["error"])
-        deadline = time.monotonic() + 10
-        while support.exists(cli_start["pid"]) and time.monotonic() < deadline:
-            time.sleep(.02)
-        self.assertFalse(support.exists(cli_start["pid"]), "the CLI ends with the turn")
+        # A slash command or skill the CLI lists runs a plugin's code or instructions in the turn.
+        for extra_tools, init_fields in (("Bash", ""), ("", '{"slash_commands": ["reflect"]}'),
+                                         ("", '{"skills": ["review"]}')):
+            with self.subTest(extra_tools=extra_tools, init_fields=init_fields):
+                runner = RunnerProcess(self, extra_tools=extra_tools, init_fields=init_fields)
+                runner.next("ready")
+                [cli_start] = cli_log(runner.log, "argv")
+                runner.query("run-1")
+                error, seen = runner.next("error")
+                self.assertEqual((error["run_id"], error["code"]), ("run-1", "tool_inventory_mismatch"))
+                self.assertEqual(runner.proc.wait(10), 0)
+                rest = list(iter(runner.frames.get, None))
+                self.assertEqual([f["type"] for f in seen + rest], ["error"])
+                deadline = time.monotonic() + 10
+                while support.exists(cli_start["pid"]) and time.monotonic() < deadline:
+                    time.sleep(.02)
+                self.assertFalse(support.exists(cli_start["pid"]), "the CLI ends with the turn")
 
     def test_a_native_permission_prompt_goes_to_the_approval_card(self):
         for option_id, behavior in (("allow_once", "allow"), ("reject_once", "deny")):

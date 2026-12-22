@@ -2,8 +2,9 @@
 """Scripted stand-in for `claude -p --input-format stream-json --output-format stream-json`; stdout is stream-json only.
 
 It answers control requests; mcp_set_servers starts its agentic_complex server and sends system/init (model
-claude-fake-1, the MCP tools) before its reply. Each turn starts with system/init again, as the real CLI's does, its
-tools the MCP tools plus FAKE_CLAUDE_EXTRA_TOOLS comma-separated. FAKE_CLAUDE_SCRIPT picks the turn:
+claude-fake-1, the MCP tools, the built-in agents and plugin the real CLI lists) before its reply. Each turn starts with
+system/init again, as the real CLI's does, its tools the MCP tools plus FAKE_CLAUDE_EXTRA_TOOLS comma-separated, and the
+JSON object FAKE_CLAUDE_INIT_FIELDS over its other fields. FAKE_CLAUDE_SCRIPT picks the turn:
 normal  streams "Hello ", calls the first MCP tool as toolu_1, streams "world", then a result with usage and cost;
 auth    the CLI's authentication_failed notice and an is_error result;
 rate    the CLI's rate_limit notice and an is_error result with api_error_status 429;
@@ -24,6 +25,7 @@ import threading
 SCRIPT = os.environ.get("FAKE_CLAUDE_SCRIPT", "normal")
 LOG = os.environ.get("FAKE_CLAUDE_LOG")
 EXTRA_TOOLS = [name for name in os.environ.get("FAKE_CLAUDE_EXTRA_TOOLS", "").split(",") if name]
+INIT_FIELDS = json.loads(os.environ.get("FAKE_CLAUDE_INIT_FIELDS") or "{}")
 SESSION = "11111111-2222-3333-4444-555555555555"
 write_lock = threading.Lock()
 state = {"mcp": None, "tools": [], "costs": 0.0, "hooks": None, "replies": queue.Queue()}
@@ -99,14 +101,16 @@ def result(**fields):
           "modelUsage": {"claude-fake-1": {"inputTokens": 12, "outputTokens": 8}}, **fields})
 
 
-def init(extra=()):
+def init(extra=(), **fields):
     send({"type": "system", "subtype": "init", "cwd": os.getcwd(), "model": "claude-fake-1", "permissionMode": "dontAsk",
           "tools": ["mcp__agentic_complex__" + t["name"] for t in state["tools"]] + list(extra),
-          "mcp_servers": [{"name": "agentic_complex", "status": "connected"}], "apiKeySource": "none"})
+          "mcp_servers": [{"name": "agentic_complex", "status": "connected"}], "apiKeySource": "none",
+          "slash_commands": [], "skills": [], "agents": ["general-purpose", "Explore"],
+          "plugins": [{"name": "cc-plugin-agents-md", "path": "builtin", "source": "cc-plugin-agents-md@builtin"}], **fields})
 
 
 def turn(prompt):
-    init(EXTRA_TOOLS)
+    init(EXTRA_TOOLS, **INIT_FIELDS)
     if SCRIPT == "normal":
         text_message("msg_1", "Hello ", stop=False)
         name = state["tools"][0]["name"] if state["tools"] else "missing"
