@@ -231,7 +231,7 @@ index f242e5c..fbb179d 100644
 -    #[test]
 -    fn format_disk_space_uses_byte_units() {
 -        assert_eq!(super::format_disk_space(832_980_000), "832.98 MB");
-+    let shortcuts = windows::ensure_setup_shortcuts(&locator, options.desktop);
++    let shortcuts = windows::ensure_setup_shortcuts(&locator, options.desktop, options.shortcut_owner(&locator.get_manifest()));
 +    if let Err(error) = shortcuts {
 +        warn!("The program was installed; shortcut creation failed: {}", error);
 +        if !dialogs::get_silent() {
@@ -295,12 +295,13 @@ diff --git a/src/bins/src/windows/shortcuts.rs b/src/bins/src/windows/shortcuts.
 index f0e7e39..0b3d0ae 100644
 --- a/src/bins/src/windows/shortcuts.rs
 +++ b/src/bins/src/windows/shortcuts.rs
-@@ -51,6 +51,58 @@ unsafe fn create_instance<T: Interface>(clsid: &GUID) -> Result<T> {
+@@ -51,6 +51,59 @@ unsafe fn create_instance<T: Interface>(clsid: &GUID) -> Result<T> {
      Ok(CoCreateInstance(clsid, None, CLSCTX_ALL)?)
  }
 
-+/// Creates missing entries and gives existing ones the app's AppUserModelID. The desktop checkbox belongs to this installation, not the package/update manifest.
-+pub fn ensure_setup_shortcuts(app: &VelopackLocator, desktop: bool) -> Result<()> {
++/// Creates missing entries and points existing ones of this program, as `owns` tells by their target, at this installation.
++/// The desktop checkbox belongs to this installation, not the package/update manifest.
++pub fn ensure_setup_shortcuts(app: &VelopackLocator, desktop: bool, owns: impl Fn(&Path) -> bool + Send + 'static) -> Result<()> {
 +    let app = app.clone();
 +    unsafe {
 +        unsafe_run_delegate_in_com_context(move || {
@@ -311,26 +312,26 @@ index f0e7e39..0b3d0ae 100644
 +            let work_dir = app.get_current_bin_dir();
 +            let target = root.join(format!("{title}.exe"));
 +            let aumid = app.get_manifest_shortcut_aumid();
-+            let locations = if desktop {
-+                ShortcutLocationFlags::START_MENU_ROOT | ShortcutLocationFlags::DESKTOP
-+            } else {
-+                ShortcutLocationFlags::START_MENU_ROOT
-+            };
++            let locations = ShortcutLocationFlags::START_MENU_ROOT | ShortcutLocationFlags::DESKTOP;
 +            let mut failed = vec![];
 +            for location in locations.iter() {
++                // With the desktop box unchecked, a desktop shortcut of this program is updated, and no other is made, refused or
++                // reported, also one that cannot be read.
++                let wanted = desktop || location != ShortcutLocationFlags::DESKTOP;
 +                let result = (|| -> Result<()> {
 +                    let path = get_path_for_shortcut_location(&app_id, &title, &authors, location)?;
-+                    if path.try_exists()? {
-+                        let mut existing = Lnk::open_write(&path)?;
-+                        let existing_target = existing.get_target_path()?;
-+                        if existing_target.starts_with(&root) {
-+                            existing.set_aumid(aumid.as_deref())?;
-+                            existing.save()?;
-+                            return Ok(());
++                    let mut link = if path.try_exists()? {
++                        match Lnk::open_write(&path).and_then(|existing| Ok((existing.get_target_path()?, existing))) {
++                            Ok((existing_target, existing)) if owns(&existing_target) => existing,
++                            _ if !wanted => return Ok(()),
++                            Err(error) => return Err(error),
++                            Ok(_) => bail!("A different shortcut already uses the name {}", path.display()),
 +                        }
-+                        bail!("A different shortcut already uses the name {}", path.display());
-+                    }
-+                    let mut link = Lnk::create_new()?;
++                    } else if wanted {
++                        Lnk::create_new()?
++                    } else {
++                        return Ok(());
++                    };
 +                    let target = if target.is_file() { target.clone() } else { app.get_main_exe_path() };
 +                    link.set_target_path(&target)?;
 +                    link.set_working_directory(&work_dir)?;

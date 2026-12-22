@@ -8,7 +8,7 @@ use std::{
     path::{Component, Path, PathBuf, Prefix},
 };
 use velopack::{
-    bundle::{BundleZip, Manifest},
+    bundle::{read_manifest_from_string, BundleZip, Manifest},
     locator::{auto_locate_app_manifest, LocationContext, VelopackLocator},
     wide_strings::wide_to_os_string,
 };
@@ -43,7 +43,18 @@ pub struct InstallOptions {
     pub desktop: bool,
     /// The root holds this program, whole or damaged: it moves aside before the new files go in.
     pub replace: bool,
+    /// The registered folder the program leaves for root. Its shortcuts are this program's.
+    pub old_root: Option<PathBuf>,
     _lock: File,
+}
+
+impl InstallOptions {
+    /// Tells whether a shortcut's target is this program, in root or in the old root.
+    pub fn shortcut_owner(&self, app: &Manifest) -> impl Fn(&Path) -> bool + Send + 'static {
+        let targets: Vec<PathBuf> = [Some(&self.root), self.old_root.as_ref()].into_iter().flatten()
+            .flat_map(|root| [root.join(format!("{}.exe", app.title)), root.join("current").join(&app.main_exe)]).collect();
+        move |target| targets.iter().any(|own| same_path(own, target))
+    }
 }
 
 fn words<'a>(english: &'a str, chinese: &'a str) -> &'a str {
@@ -136,13 +147,17 @@ fn existing_ancestor(root: &Path) -> Result<PathBuf> {
             Err(e) => return Err(e.into()),
         }
     }
-    let existing = existing.context("The installation drive is unavailable.")?;
+    let existing = existing.context(words("The installation drive is unavailable.", "安装所在的磁盘不可用。"))?;
     let resolved = existing.canonicalize()?;
     let resolved = OsString::from_wide(&resolved.as_os_str().encode_wide().skip(4).collect::<Vec<_>>());
     if !same_path(&existing, Path::new(&resolved)) {
         bail!("{}", words("Choose the full folder name, without aliases.", "请选择完整的文件夹路径。"));
     }
     Ok(existing)
+}
+
+fn too_long(root: &Path, longest: usize) -> bool {
+    root.as_os_str().encode_wide().count() + "\\current\\".len() + longest > MAX_INSTALLED_PATH
 }
 
 fn validate_root(root: &Path, default: &Path, title: &str, longest: usize) -> Result<PathBuf> {
@@ -155,7 +170,7 @@ fn validate_root(root: &Path, default: &Path, title: &str, longest: usize) -> Re
         bail!("{}", words("Choose a folder on a local fixed drive.", "请选择本机固定磁盘上的文件夹。"));
     }
     let existing = existing_ancestor(root)?;
-    let drive = root.ancestors().last().context("The installation drive is unavailable.")?;
+    let drive = root.ancestors().last().context(words("The installation drive is unavailable.", "安装所在的磁盘不可用。"))?;
     let drive = wide(drive);
     if unsafe { GetDriveTypeW(PCWSTR(drive.as_ptr())) } != DRIVE_FIXED {
         bail!("{}", words("Choose a folder on a local fixed drive.", "请选择本机固定磁盘上的文件夹。"));
@@ -174,7 +189,7 @@ fn validate_root(root: &Path, default: &Path, title: &str, longest: usize) -> Re
         bail!("{}", words("Choose a folder outside system, app data and sync folders.",
                           "请选择系统目录、应用数据目录及同步目录以外的文件夹。"));
     }
-    if root.as_os_str().encode_wide().count() + "\\current\\".len() + longest > MAX_INSTALLED_PATH {
+    if too_long(root, longest) {
         bail!("{}", words("This location is too long. Choose a shorter path.", "此位置的路径太长。请选择更短的路径。"));
     }
     Ok(existing)
@@ -214,20 +229,68 @@ fn owned_install(root: &Path, id: &str) -> Result<Option<VelopackLocator>> {
         "此文件夹已有文件。请选择空文件夹，或通过 Windows 设置卸载已有安装。"), root.display()))
 }
 
-/// Whether the folder is missing or holds only what an install leaves in it. Anything else there is the user's and stays.
-fn only_ours(root: &Path, app: &Manifest) -> Result<bool> {
+/// The entries of the folder that an install does not leave in it: other names, and its names with another type or as links,
+/// which are marked. Anything else there is the user's and stays.
+fn foreign_entries(root: &Path, app: &Manifest) -> Result<Vec<String>> {
     let entries = match fs::read_dir(root) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
         Err(e) => return Err(e.into()),
     };
+    let mut foreign = vec![];
     for entry in entries {
-        let name = entry?.file_name();
-        if !["current", "packages", "staging", "Update.exe", &app.main_exe].iter().any(|ours| name.eq_ignore_ascii_case(ours)) {
-            return Ok(false);
+        let entry = entry?;
+        let (name, metadata) = (entry.file_name(), entry.metadata()?);
+        let named = |names: &[&str]| names.iter().any(|ours| name.eq_ignore_ascii_case(ours));
+        let (folder, file) = (named(&["current", "packages", "staging"]), named(&["Update.exe", &app.main_exe]));
+        let link = metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0;
+        if link || !(metadata.is_dir() && folder || metadata.is_file() && file) {
+            let name = name.to_string_lossy();
+            foreign.push(if link { format!("{name} ({})", words("link", "链接")) }
+                else if metadata.is_dir() && file { format!("{name} ({})", words("folder, expected a file", "文件夹，应为文件")) }
+                else if !metadata.is_dir() && folder { format!("{name} ({})", words("file, expected a folder", "文件，应为文件夹")) }
+                else { name.into_owned() });
         }
     }
-    Ok(true)
+    Ok(foreign)
+}
+
+fn only_ours(root: &Path, app: &Manifest) -> Result<bool> {
+    Ok(foreign_entries(root, app)?.is_empty())
+}
+
+/// Moving the folder aside and deleting it would take the user's files with it.
+fn refuse_foreign(root: &Path, app: &Manifest) -> Result<()> {
+    let foreign = foreign_entries(root, app)?;
+    if !foreign.is_empty() {
+        const SHOWN: usize = 10;
+        let mut names = foreign[..foreign.len().min(SHOWN)].join("\n");
+        if foreign.len() > SHOWN {
+            names.push_str(&format!("\n{} {} {}", words("and", "以及另外"), foreign.len() - SHOWN, words("more", "项")));
+        }
+        bail!("{}\n{}\n{names}", words(
+            "The program folder holds files or links that Setup did not put there. Move them out of it and retry.",
+            "程序文件夹里有不是安装程序放入的文件或链接。请将它们移出后重试。"), root.display());
+    }
+    Ok(())
+}
+
+/// Whether the folder without a working program is what Velopack leaves of this one: nothing, its manifest, or its updater.
+fn damaged_install(root: &Path, app: &Manifest) -> Result<bool> {
+    let written = fs::read_to_string(root.join("current").join("sq.version")).ok()
+        .and_then(|xml| read_manifest_from_string(&xml).ok());
+    let velopack = match &written {
+        Some(found) => found.id == app.id,
+        None => !root.exists() || fs::symlink_metadata(root.join("Update.exe")).is_ok_and(|m| m.is_file()),
+    };
+    if velopack {
+        if let Some(found) = written.filter(|found| found.version > app.version) {
+            bail!("{}{}\n{}", words("A newer version is installed: ", "已安装更高版本："), found.version,
+                  words("Run the Setup of that version or newer.", "请运行该版本或更高版本的安装程序。"));
+        }
+        refuse_foreign(root, app)?;
+    }
+    Ok(velopack)
 }
 
 /// Removes the old program folders an earlier Setup moved aside beside root and could not delete then, because a file
@@ -250,15 +313,36 @@ pub fn remove_old_roots(root: &Path, app: &Manifest) {
     }
 }
 
+fn drive_gone(path: &Path) -> bool {
+    !path.ancestors().last().is_some_and(Path::exists)
+}
+
+/// What the dialogs and the log say of a registered folder on a drive that is gone.
+fn left_behind(registered: Option<&PathBuf>) -> Option<String> {
+    registered.filter(|path| drive_gone(path)).map(|path| format!("{}\n{}", words(
+        "The earlier location is unavailable and was left as it is. Its shortcuts will open the new copy.",
+        "原安装位置不可用，已保持原样。原有快捷方式将改为打开新安装。"), path.display()))
+}
+
 fn initial_root(app: &Manifest, default: &Path, registered: Option<PathBuf>, requested: Option<&PathBuf>, longest: usize)
     -> Result<(PathBuf, Option<VelopackLocator>, bool)>
 {
+    // A registration on a drive that is gone, or too long for this version without a working program there, is stale: the
+    // install writes a new one.
+    if registered.as_ref().is_some_and(|path| !drive_gone(path) && too_long(path, longest) && matching_install(path, &app.id).is_some()) {
+        bail!("{}", words("This version needs a shorter location. Uninstall it in Windows Settings, then run Setup again.",
+                          "此版本需要更短的安装位置。请在 Windows 设置中卸载后再运行安装程序。"));
+    }
+    let registered = registered.filter(|path| !drive_gone(path) && !too_long(path, longest));
     if let Some(registered) = registered {
         validate_root(&registered, default, &app.title, longest)?;
-        // A registered folder without a working program is repaired: its own uninstaller fails too. One that holds other files
-        // is left alone, and the program goes to a new place.
+        // A registered folder without a working program is repaired: its own uninstaller fails too. One that Velopack did not
+        // write is left alone, and the program goes to a new place.
         let previous = matching_install(&registered, &app.id);
-        let damaged = previous.is_none() && only_ours(&registered, app)?;
+        if previous.is_some() {
+            refuse_foreign(&registered, app)?;
+        }
+        let damaged = previous.is_none() && damaged_install(&registered, app)?;
         let ours = damaged || previous.is_some();
         if ours && !same_path(&registered, default) && matching_install(default, &app.id).is_some() {
             bail!("{}", words("Two installation folders were found. Resolve this in Windows Settings before continuing.",
@@ -273,6 +357,7 @@ fn initial_root(app: &Manifest, default: &Path, registered: Option<PathBuf>, req
     }
     if let Some(previous) = matching_install(default, &app.id) {
         validate_root(default, default, &app.title, longest)?;
+        refuse_foreign(default, app)?;
         if requested.is_some_and(|path| !same_path(path, default)) {
             bail!("{}", words("Uninstall the current copy before changing its location.", "更换位置前请先卸载当前安装。"));
         }
@@ -281,9 +366,21 @@ fn initial_root(app: &Manifest, default: &Path, registered: Option<PathBuf>, req
     let root = requested.map_or_else(|| default.to_owned(), Clone::clone);
     let previous = if requested.is_some() {
         validate_root(&root, default, &app.title, longest)?;
-        owned_install(&root, &app.id)?
+        let previous = owned_install(&root, &app.id)?;
+        if previous.is_some() {
+            refuse_foreign(&root, app)?;
+        }
+        previous
     } else { None };
     Ok((root, previous, false))
+}
+
+/// Whether the root still holds what the plan found there before the prompts.
+fn unchanged(root: &Path, app: &Manifest, previous: Option<&VelopackLocator>, damaged: bool) -> Result<bool> {
+    Ok(if damaged { matching_install(root, &app.id).is_none() && damaged_install(root, app)? } else {
+        owned_install(root, &app.id)?.as_ref().map(VelopackLocator::get_manifest_version)
+            == previous.map(VelopackLocator::get_manifest_version)
+    })
 }
 
 fn check_space_and_access(root: &Path, existing: &Path, needed: u64) -> Result<()> {
@@ -314,7 +411,12 @@ pub fn plan(pkg: &BundleZip, app: &Manifest, requested: Option<&PathBuf>) -> Res
     let longest = pkg.get_file_names()?.iter()
         .filter_map(|name| name.splitn(3, ['/', '\\']).nth(2))
         .map(|name| name.encode_utf16().count()).max().unwrap_or(0);
-    let (mut root, previous, damaged) = initial_root(app, &default, read_registration(&app.id)?, requested, longest)?;
+    let registered = read_registration(&app.id)?;
+    let (mut root, previous, damaged) = initial_root(app, &default, registered.clone(), requested, longest)?;
+    let left = left_behind(registered.as_ref()).map(|note| format!("\n\n{note}")).unwrap_or_default();
+    if !left.is_empty() {
+        warn!("{}", left.trim());
+    }
     let (compressed, extracted) = pkg.calculate_size();
     let needed = compressed + extracted + 50_000_000;
     let mut desktop = false;
@@ -329,7 +431,7 @@ pub fn plan(pkg: &BundleZip, app: &Manifest, requested: Option<&PathBuf>) -> Res
                 std::cmp::Ordering::Equal => (words("This version is already installed", "已安装此版本"), Some(words("Repair", "修复"))),
                 std::cmp::Ordering::Greater => (words("A newer version is installed", "已安装更高版本"), None),
             };
-            let body = format!("{}: {current}\n{}: {}\n{}: {}",
+            let body = format!("{}: {current}\n{}: {}\n{}: {}{left}",
                 words("Installed version", "已安装版本"), words("Setup version", "安装包版本"), app.version,
                 words("Program location", "程序位置"), root.display());
             let open = (OPEN, words("Open Agentic Complex", "打开 Agentic Complex"));
@@ -355,7 +457,7 @@ pub fn plan(pkg: &BundleZip, app: &Manifest, requested: Option<&PathBuf>) -> Res
         let mut problem = owned_install(&root, &app.id).err().map(|error| error.to_string());
         loop {
             let heading = format!("{} {}", words("Install", "安装"), app.title);
-            let mut body = format!("{}: {}\n{}: {}\n{}: {} MB", words("Version", "版本"), app.version,
+            let mut body = format!("{}: {}\n{}: {}\n{}: {} MB{left}", words("Version", "版本"), app.version,
                 words("Program location", "程序位置"), root.display(),
                 words("Required space", "所需空间"), needed.div_ceil(1_000_000));
             if let Some(message) = problem.take() { body.push_str(&format!("\n\n{message}")); }
@@ -372,7 +474,9 @@ pub fn plan(pkg: &BundleZip, app: &Manifest, requested: Option<&PathBuf>) -> Res
                         }
                         check_space_and_access(&root, &existing, needed)
                     });
-                    match check { Ok(()) => return Ok(Some(InstallOptions { root, desktop, replace: false, _lock: lock })),
+                    match check { Ok(()) => return Ok(Some(InstallOptions {
+                                      old_root: registered.filter(|path| !same_path(path, &root)), root, desktop,
+                                      replace: false, _lock: lock })),
                                   Err(error) => problem = Some(error.to_string()) }
                 }
                 BROWSE => match browse() {
@@ -398,15 +502,14 @@ pub fn plan(pkg: &BundleZip, app: &Manifest, requested: Option<&PathBuf>) -> Res
     }
     let existing = validate_root(&root, &default, &app.title, longest)?;
     check_space_and_access(&root, &existing, needed)?;
-    let unchanged = if damaged { only_ours(&root, app)? } else {
-        owned_install(&root, &app.id)?.as_ref().map(VelopackLocator::get_manifest_version)
-            == previous.as_ref().map(VelopackLocator::get_manifest_version)
-    };
-    if !unchanged {
+    if !unchanged(&root, app, previous.as_ref(), damaged)? {
         bail!("{}", words("The installation changed. Close Setup and retry.", "安装状态已变化。请关闭安装程序后重试。"));
     }
     let replace = previous.is_some() || damaged && root.exists();
-    Ok(Some(InstallOptions { root, desktop, replace, _lock: lock }))
+    if replace {
+        refuse_foreign(&root, app)?;
+    }
+    Ok(Some(InstallOptions { old_root: registered.filter(|path| !same_path(path, &root)), root, desktop, replace, _lock: lock }))
 }
 
 #[cfg(test)]
@@ -425,21 +528,156 @@ mod tests {
         let missing = damaged(Some(root.clone()));
         fs::create_dir_all(root.join("Current")).unwrap();
         fs::write(root.join("Agentic Complex.exe"), "").unwrap();
+        fs::write(root.join("Update.exe"), "").unwrap();
         let partial = damaged(Some(root.clone()));
         let unregistered = initial_root(&app, &root, None, Some(&root), 100);
         fs::write(root.join("notes.txt"), "mine").unwrap();
-        let shared = damaged(Some(root.clone()));
+        let shared = initial_root(&app, &root, Some(root.clone()), None, 100);
         let refused = owned_install(&root, &app.id).err().map(|error| error.to_string());
+        fs::remove_file(root.join("Update.exe")).unwrap();
         let elsewhere = initial_root(&app, &root, Some(root.clone()), Some(&root.with_extension("new")), 100);
         let kept = fs::read_to_string(root.join("notes.txt"));
         fs::remove_dir_all(&root).unwrap();
         assert!(missing.unwrap());
         assert!(partial.unwrap());
         assert!(unregistered.is_err());
-        assert!(!shared.unwrap());
+        assert!(listed(&shared, "notes.txt"));
         assert!(refused.unwrap().contains(root.to_str().unwrap()));
         assert!(same_path(&elsewhere.unwrap().0, &root.with_extension("new")));
         assert_eq!(kept.unwrap(), "mine");
+    }
+
+    fn write_install(root: &Path, version: &str) {
+        fs::create_dir_all(root.join("current")).unwrap();
+        fs::write(root.join("current").join("sq.version"), format!("<package><metadata><id>AgenticComplex</id>\
+            <version>{version}</version><mainExe>Agentic Complex.exe</mainExe></metadata></package>")).unwrap();
+        fs::write(root.join("Update.exe"), "").unwrap();
+    }
+
+    fn listed(result: &Result<(PathBuf, Option<VelopackLocator>, bool)>, start: &str) -> bool {
+        result.as_ref().err().is_some_and(|error| error.to_string().lines().any(|line| line.starts_with(start)))
+    }
+
+    #[test]
+    fn a_folder_holding_anything_an_install_does_not_leave_is_not_replaced() {
+        let parent = env::temp_dir().join(format!("setup-foreign-{}", shared::random_string(16)));
+        let app = Manifest { id: "AgenticComplex".into(), title: "Agentic Complex".into(), main_exe: "Agentic Complex.exe".into(),
+                             version: semver::Version::new(1, 0, 0), ..Default::default() };
+        let (whole, file, linked, unproven, target) = (parent.join("whole"), parent.join("file"), parent.join("linked"),
+                                                       parent.join("unproven"), parent.join("target"));
+        let many = parent.join("many");
+        write_install(&many, "1.0.0");
+        for index in 0..12 {
+            fs::write(many.join(format!("mine-{index}.txt")), "mine").unwrap();
+        }
+        write_install(&whole, "1.0.0");
+        fs::write(whole.join("notes.txt"), "mine").unwrap();
+        for dir in [&file, &linked, &unproven.join("packages"), &target] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        fs::write(file.join("current"), "").unwrap();
+        fs::write(file.join("Update.exe"), "").unwrap();
+        fs::write(linked.join("Update.exe"), "").unwrap();
+        fs::write(target.join("mine.txt"), "mine").unwrap();
+        let junction = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(linked.join("packages")).arg(&target)
+            .output().unwrap();
+        fs::write(unproven.join("packages").join("mine.txt"), "mine").unwrap();
+        let located = |root: &PathBuf| initial_root(&app, root, Some(root.clone()), None, 100);
+        let (whole_result, file_result, linked_result) = (located(&whole), located(&file), located(&linked));
+        let many_lines: Vec<String> = located(&many).err().map(|error| error.to_string().lines().map(str::to_owned).collect())
+            .unwrap_or_default();
+        let unproven_result = located(&unproven).map(|(path, previous, damaged)| same_path(&path, &unproven) && previous.is_none() && damaged);
+        let unproven_refused = owned_install(&unproven, &app.id).is_err();
+        let kept = [whole.join("notes.txt"), target.join("mine.txt"), unproven.join("packages").join("mine.txt")]
+            .map(|path| fs::read_to_string(path).is_ok_and(|text| text == "mine"));
+        let _ = fs::remove_dir(linked.join("packages"));
+        fs::remove_dir_all(&parent).unwrap();
+        assert!(junction.status.success());
+        assert!(listed(&whole_result, "notes.txt"));
+        assert!(listed(&file_result, "current ("));
+        assert!(listed(&linked_result, "packages ("));
+        assert_eq!(many_lines.len(), 2 + 10 + 1);
+        assert!(many_lines[2..12].iter().all(|line| line.starts_with("mine-")) && many_lines[12].contains(" 2 "));
+        assert!(!unproven_result.unwrap() && unproven_refused);
+        assert_eq!(kept, [true; 3]);
+    }
+
+    #[test]
+    fn a_damaged_newer_version_is_not_replaced_by_an_older_one() {
+        let root = env::temp_dir().join(format!("setup-newer-{}", shared::random_string(16)));
+        let app = Manifest { id: "AgenticComplex".into(), title: "Agentic Complex".into(), main_exe: "Agentic Complex.exe".into(),
+                             version: semver::Version::new(1, 0, 0), ..Default::default() };
+        write_install(&root, "2.0.0");
+        fs::remove_file(root.join("Update.exe")).unwrap();
+        let newer = initial_root(&app, &root, Some(root.clone()), None, 100).map(|(_, _, damaged)| damaged);
+        write_install(&root, "1.0.0");
+        fs::remove_file(root.join("Update.exe")).unwrap();
+        let same = initial_root(&app, &root, Some(root.clone()), None, 100).map(|(_, _, damaged)| damaged);
+        let kept = root.join("current").join("sq.version").is_file();
+        fs::remove_dir_all(&root).unwrap();
+        assert!(newer.err().is_some_and(|error| error.to_string().contains("2.0.0")));
+        assert!(same.unwrap());
+        assert!(kept);
+    }
+
+    #[test]
+    fn a_damaged_install_that_works_again_or_got_newer_is_not_repaired() {
+        let root = env::temp_dir().join(format!("setup-recheck-{}", shared::random_string(16)));
+        let app = Manifest { id: "AgenticComplex".into(), title: "Agentic Complex".into(), main_exe: "Agentic Complex.exe".into(),
+                             version: semver::Version::new(1, 0, 0), ..Default::default() };
+        fs::create_dir_all(root.join("current")).unwrap();
+        fs::write(root.join("Update.exe"), "").unwrap();
+        let damaged = initial_root(&app, &root, Some(root.clone()), None, 100).map(|(_, _, damaged)| damaged);
+        let still = unchanged(&root, &app, None, true);
+        write_install(&root, "1.0.0");
+        let working = unchanged(&root, &app, None, true);
+        write_install(&root, "2.0.0");
+        fs::remove_file(root.join("Update.exe")).unwrap();
+        let newer = unchanged(&root, &app, None, true);
+        fs::remove_dir_all(&root).unwrap();
+        assert!(damaged.unwrap() && still.unwrap());
+        assert!(!working.unwrap());
+        assert!(newer.is_err());
+    }
+
+    #[test]
+    fn a_registration_on_a_missing_drive_or_under_too_long_a_path_is_stale() {
+        let root = env::temp_dir().join(format!("setup-stale-{}", shared::random_string(16)));
+        let app = Manifest { id: "AgenticComplex".into(), title: "Agentic Complex".into(), main_exe: "Agentic Complex.exe".into(),
+                             ..Default::default() };
+        let drive = (b'D'..=b'Z').rev().map(|letter| PathBuf::from(format!("{}:\\", letter as char))).find(|drive| !drive.exists());
+        let gone = initial_root(&app, &root, Some(drive.clone().unwrap().join("AgenticComplex")), None, 30);
+        let long = initial_root(&app, &root, Some(root.join("x".repeat(220))), None, 30);
+        let working = root.with_extension("working");
+        write_install(&working, "1.0.0");
+        let working_long = initial_root(&app, &root, Some(working.clone()), None, 250);
+        let note = left_behind(Some(&drive.unwrap().join("AgenticComplex")));
+        let present = left_behind(Some(&working));
+        fs::remove_dir_all(&working).unwrap();
+        for result in [gone, long] {
+            let (path, previous, damaged) = result.unwrap();
+            assert!(same_path(&path, &root) && previous.is_none() && !damaged);
+        }
+        assert!(working_long.is_err());
+        assert!(note.is_some_and(|note| note.ends_with("AgenticComplex")) && present.is_none());
+    }
+
+    #[test]
+    fn shortcuts_to_the_program_here_or_in_the_folder_registered_before_are_its_own() {
+        let lock = env::temp_dir().join(format!("setup-shortcuts-{}", shared::random_string(16)));
+        let app = Manifest { title: "Agentic Complex".into(), main_exe: "Agentic Complex.exe".into(), ..Default::default() };
+        let (root, old) = (PathBuf::from("D:\\Programs\\AgenticComplex"), PathBuf::from("E:\\Old\\AgenticComplex"));
+        let options = InstallOptions { root: root.clone(), desktop: false, replace: false, old_root: Some(old.clone()),
+                                       _lock: File::create(&lock).unwrap() };
+        let owns = options.shortcut_owner(&app);
+        let owned = [root.join("Agentic Complex.exe"), PathBuf::from("d:\\programs\\agenticcomplex\\CURRENT\\agentic complex.exe"),
+                     old.join("Agentic Complex.exe"), old.join("current").join("Agentic Complex.exe")].map(|target| owns(&target));
+        let others = [root.join("current").join("other.exe"), root.join("Update.exe"),
+                      root.with_extension("new").join("Agentic Complex.exe")].map(|target| owns(&target));
+        drop(options);
+        fs::remove_file(&lock).unwrap();
+        assert_eq!(owned, [true; 4]);
+        assert_eq!(others, [false; 3]);
     }
 
     #[test]

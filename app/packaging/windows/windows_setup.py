@@ -99,6 +99,12 @@ def build_locked(cache):
     subprocess.run([str(cargo), '+' + RUST_VERSION, 'build', '--locked', '--release', '--target', TARGET,
                     '-p', 'velopack_bins', '--bin', 'setup', '--features', 'windows'],
                    cwd=checkout, env=env, check=True, timeout=1200)
+    # The tests make folders in TEMP, and Setup refuses most folders under LocalAppData, where TEMP usually is.
+    test_temp = cache / 'test-temp'
+    test_temp.mkdir(exist_ok=True)
+    subprocess.run([str(cargo), '+' + RUST_VERSION, 'test', '--locked', '--target', TARGET,
+                    '-p', 'velopack_bins', '--lib', '--features', 'windows', 'setup_options'],
+                   cwd=checkout, env=dict(env, TEMP=str(test_temp), TMP=str(test_temp)), check=True, timeout=1200)
     temporary_output = output.with_suffix('.tmp')
     shutil.copy2(cache / 'target-msvc' / TARGET / 'release/setup.exe', temporary_output)
     temporary_output.replace(output)
