@@ -27,7 +27,7 @@ related: voice, breeze-voice, model-offline, copy-diagnostics
 | 当前角色未包含声音模型 | 这个角色不能用 GPT-SoVITS，换回 Breeze |
 | 服务暂不可用、连接断开或响应超时 | 你自己部署的服务没开。检查它，再点「重新连接」 |
 
-**写着正常，过一会儿又失败**：多半是内存或显存不够，应用没有专门的提示。在[语音模型](app:features/voiceModelSource)里换成「精简」，或关掉占显存的程序。
+**写着正常，过一会儿又失败**：多半是内存或显存不够，应用没有专门的提示。打开[语音模型](app:features/voiceModelSource)，在列表上方找到「精简」那一行，点「下载」，下好后点「使用」；或关掉占显存的程序。
 
 ## 有时候有，有时候没有
 

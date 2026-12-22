@@ -34,6 +34,8 @@ related: filters, memory, copy-diagnostics, install
 | 某一条记忆，或全部记忆 | [记忆](app:memory)页 |
 | 所有内容 | [删除所有本地数据](app:settings/privacy/delall) |
 
+前两行要[屏幕感知](app:features/plugins.screen_awareness)开着才能点。它关着时，先点「开启」，再回来删。
+
 **删除所有本地数据**，点之前看清楚：
 
 | 会删掉 | 会留下 |
@@ -42,6 +44,7 @@ related: filters, memory, copy-diagnostics, install
 | 任务、提醒、日报和活动记录，桌面上的卡片和未读 | 角色、外观和舞蹈 |
 | 生成和捕捉的动作 | 下载的语音模型 |
 | 你授权过的文件夹，要重新授权 | 她已经写好交给你的文件 |
+| 运行记录和日志 | |
 
 正在运行的任务会停下。
 

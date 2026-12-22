@@ -51,7 +51,7 @@ related: move, wheel, picture, window-play
 | [镜头角度](app:settings/render/rnd.yaw) | 拖动圆点，左右一整圈，上下各 20°。双击回到正面 | 正面 |
 | [镜头缩放](app:settings/render/rnd.zoom) | 100% 到 400%，越大越近 | 100% |
 | [呼吸微动](app:settings/render/rnd.sway) | 放大到看不见脚以后，画面缓慢地轻轻浮动 | 关 |
-| [自动近景切换](app:settings/render/rnd.closeup) | 你在主窗口打开每日简报里的一项待处理时，镜头推近；离开约 3 秒后恢复 | 关 |
+| [自动近景切换](app:settings/render/rnd.closeup) | 选「总览任务进行时」后，主窗口停在每日简报的进行中任务上时（双击她打开的就是这里），镜头推近；离开约 3 秒后恢复 | 关 |
 
 「镜头」标题右边的「调整镜头」按钮，打开的就是上一节的面板。
 
