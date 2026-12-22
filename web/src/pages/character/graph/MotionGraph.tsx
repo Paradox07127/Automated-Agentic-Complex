@@ -326,6 +326,17 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
           </span>
         )}
         <span className={styles.sp} />
+        {g.chains_edited && (
+          <Btn
+            variant="ghost"
+            size="sm"
+            disabled={edit.n > 0 || lock != null}
+            {...(lock ? { disabledReason: lock } : edit.n > 0 ? { disabledReason: t('graph.restore.unsaved') } : {})}
+            onClick={edit.restore}
+          >
+            {t('graph.restore.button')}
+          </Btn>
+        )}
         <span className={styles.chk}>
           <Btn variant="secondary" size="sm" pressed={side === 'check'} onClick={() => setSide(side === 'check' ? 'inspect' : 'check')}>
             {t('graph.check')}

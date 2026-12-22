@@ -239,6 +239,10 @@ test('avatar.motionChain.apply holds the switch while the tool runs and the rend
   const applied = { ok: true, character: 'si', version: '1.2.43' };
   const f = fixture({ tool: () => ({ last: JSON.stringify(applied), status: 0, stderr: '' }) });
   try {
+    assert.deepEqual(await f.call('avatar.motionChain.apply', { ...PROPOSAL, edits: [...PROPOSAL.edits, { op: 'restore' }] }),
+      err('invalid_args', '{schema, character, package_key, edits: 1+ of set, replace, insert or blend, or a lone restore}'));
+    assert.deepEqual(await f.call('avatar.motionChain.apply', { ...PROPOSAL, edits: [{ op: 'restore' }] }), applied);
+    f.tool.length = f.calls.length = 0;
     assert.deepEqual(await f.call('avatar.motionChain.apply', PROPOSAL), applied);
     assert.equal(f.tool[0]!.includes('--check'), false);
     assert.deepEqual(f.calls, ['tool held=true', 'restartAvatar held=true']);

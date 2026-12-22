@@ -13,7 +13,7 @@ import { ToastHost } from '../../src/shell/toast';
 
 const noop = () => {};
 const src = (file: string) => ({ source: `/picked/${file}`, file });
-const none = { installedImports: { outfits: 0, motions: 0 } };
+const none = { installedImports: { outfits: 0, motions: 0 }, chainsLost: false };
 const CANDIDATES: PackageCandidate[] = [
   { index: 0, ...src('aurora'), id: 'aurora', name: '新角色', incomingVersion: '1.0.0', installedVersion: null, relation: 'new', ...none },
   { index: 1, ...src('si'), id: 'si', name: '较新', incomingVersion: '1.2.2', installedVersion: '1.2.1', relation: 'newer', ...none },
@@ -77,6 +77,15 @@ describe('the import confirm', () => {
     expect(row(3).textContent).not.toContain('你导入的');
     fireEvent.click(screen.getByRole('switch', { name: '覆盖已安装版本：较新' }));
     expect(row(1).textContent).not.toContain('你导入的');
+  });
+
+  it('warns that the changed motion chains do not come along, while 覆盖 is on', async () => {
+    await confirm([{ ...CANDIDATES[1]!, chainsLost: true } as PackageCandidate, CANDIDATES[2]!]);
+    expect(row(1).textContent).toContain('动作编排里替换、插入和保持的改动会丢失');
+    fireEvent.click(screen.getByRole('switch', { name: '覆盖已安装版本：较旧' }));
+    expect(row(2).textContent).not.toContain('动作编排');
+    fireEvent.click(screen.getByRole('switch', { name: '覆盖已安装版本：较新' }));
+    expect(row(1).textContent).not.toContain('动作编排');
   });
 });
 

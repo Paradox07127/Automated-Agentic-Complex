@@ -466,7 +466,7 @@ function batch(f: Fixture) {
   const x = join(f.dir, 'x.acchar'), notes = join(f.dir, 'notes.txt');
   const sources = [join(dir, 'a.acchar'), join(dir, 'b'), join(dir, 'd.acchar'), x, notes];
   const row = (id: string, name: string, incoming: string, installed: string | null, relation: string, outfits = 0) =>
-    ({ id, name, incoming_version: incoming, installed_version: installed, relation, installed_imports: { outfits, motions: 0 } });
+    ({ id, name, incoming_version: incoming, installed_version: installed, relation, installed_imports: { outfits, motions: 0 }, chains_lost: outfits > 0 });
   const rows = [row('aster', '阿斯特', '1.0.0', null, 'new'), row('si', '斯', '1.2.116', '1.2.105', 'newer', 2),
     row('cedar', '陈', '1.0.0', '1.0.0', 'same'), row('birch', '桦', '0.9.0', '1.0.0', 'older'), { error: 'unsupported_package_file' }];
   const listed: Record<string, unknown>[] = rows.map((r, i) => ({ source: sources[i], ...r }));

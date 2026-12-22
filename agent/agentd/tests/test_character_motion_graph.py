@@ -55,6 +55,10 @@ class MotionGraphRouteTest(BindingCase):
                              (401, {"error": "unauthorized"}))
         self.assertEqual(self.request("GET", "/characters/fixture/motion-graph", token=support.UI)[0], 200)
 
+    def test_it_tells_whether_the_user_changed_the_chains(self):
+        self.install(GRAPH)
+        self.assertIs(self.request("GET", "/characters/fixture/motion-graph")[1]["chains_edited"], False)
+
 
 if __name__ == "__main__":
     unittest.main()

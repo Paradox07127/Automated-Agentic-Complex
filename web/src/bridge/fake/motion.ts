@@ -18,6 +18,7 @@ const fakeMotionChain = (): MotionChainOps => ({
     const clips = new Set(MOTION_GRAPH.clips.map((c) => c.name));
     const chains: Record<string, unknown[]> = MOTION_GRAPH.chains;
     const problems = p.edits.flatMap((e, edit) => {
+      if (e.op === 'restore') return [];
       if (!clips.has(e.clip)) return [{ edit, reason: `unknown_clip:${e.clip}` }];
       if (e.op !== 'replace' && e.op !== 'insert') return [];
       const n = chains[e.chain]?.length ?? 0;

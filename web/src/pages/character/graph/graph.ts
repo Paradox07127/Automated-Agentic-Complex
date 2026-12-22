@@ -84,6 +84,8 @@ export interface MotionGraph {
   poses?: Record<string, GraphPose>;
   /** The installed pack's `<id>@<version>#<overlay revision>`, which a structure proposal names. */
   package_key?: string;
+  /** The user's structure edits changed what a clip leads on to or how long it holds. */
+  chains_edited?: boolean;
 }
 
 /** The blend in seconds of a pack that names no `crossfade_s`. */

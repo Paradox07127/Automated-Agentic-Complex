@@ -1080,6 +1080,7 @@ export interface Resources {
       "install_other": "导入 {{count}} 个",
       "intro": "已完成所选角色包校验，请逐项确认是否覆盖已安装的角色。",
       "list": "角色包",
+      "chainsLost": "动作编排里替换、插入和保持的改动会丢失，需重新设置",
       "noteJoin": "；",
       "repair": "修复已安装角色包",
       "replace": "覆盖已安装版本",
@@ -5411,6 +5412,14 @@ export interface Resources {
         "title": "放弃未保存的改动？",
         "note_other": "还有 {{count}} 处更改尚未保存，离开后将丢失。",
         "confirm": "放弃并返回"
+      },
+      "restore": {
+        "button": "恢复角色包原样",
+        "title": "恢复角色包原样？",
+        "note": "替换、插入和保持的改动会全部撤掉，且无法找回。权重、触发、进入混合和开关不变，你导入的动作也会保留。",
+        "confirm": "恢复",
+        "done": "动作链已恢复为角色包原样",
+        "unsaved": "请先保存或撤销当前修改"
       },
       "rebuild": {
         "title": "保存并重建角色包",

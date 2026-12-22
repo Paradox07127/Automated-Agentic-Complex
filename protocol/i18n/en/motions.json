@@ -370,6 +370,14 @@
       "note_one": "{{count}} change is not saved and will be lost.",
       "confirm": "Discard and go back"
     },
+    "restore": {
+      "button": "Restore Original Chains",
+      "title": "Restore the pack’s original chains?",
+      "note": "Everything you replaced, inserted or gave a new hold goes back and can’t be recovered. Weights, triggers, blend-ins and switches stay, and so do the motions you imported.",
+      "confirm": "Restore",
+      "done": "The motion chains are back to the pack’s originals",
+      "unsaved": "Save or undo your changes first"
+    },
     "rebuild": {
       "title": "Save and rebuild the Operator pack",
       "changes_one": "Changes {{count}} chain: {{names}}",

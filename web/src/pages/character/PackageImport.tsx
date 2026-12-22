@@ -73,7 +73,8 @@ function PackageDialog({ candidates, onInstall, onCancel }: PackageDialogProps) 
         {candidates.map((c) => {
           const name = 'error' in c ? c.file : c.name;
           const kept = replaceable(c) && replace[c.index] === true && !('error' in c) ? importsNote(c.installedImports) : null;
-          const why = 'error' in c ? null : [note(c.relation), kept].filter(Boolean).join(t('packages.noteJoin'));
+          const lost = replaceable(c) && replace[c.index] === true && !('error' in c) && c.chainsLost ? t('packages.chainsLost') : null;
+          const why = 'error' in c ? null : [note(c.relation), kept, lost].filter(Boolean).join(t('packages.noteJoin'));
           const action = 'error' in c ? '' : c.relation === 'damaged' ? t('packages.repair') : t('packages.replace');
           return (
             <li key={c.index} className={styles.row} data-package={c.index} data-relation={'error' in c ? 'error' : c.relation}>

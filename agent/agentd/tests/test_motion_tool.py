@@ -207,6 +207,36 @@ class MotionToolTests(unittest.TestCase):
                 self.assertIn("upgrade_base_changed", errors.getvalue())
                 self.assertTrue((library.package(character).root / ("race-%d.json" % n)).is_file())
 
+    def test_restore_takes_back_the_structure_edits_and_keeps_the_imports(self):
+        from unittest import mock
+        import motion_tool
+        from support import pack
+        library, motion = self.installed()
+        action = motion("import", "--source", self.vmd())["action"]["id"]
+        def documents():
+            overlay = library.package("fixture").overlay
+            return {path.relative_to(overlay).as_posix(): json.loads(path.read_bytes()) for path in overlay.rglob("*.json")}
+        imported, proposal = documents(), self.root / "proposal.json"
+        clip = next(row["clips"][0] for row in imported["animation/actions.json"]["actions"] if row["id"] == action)
+        chain_edit = motion_tool.motion_import(".chain_edit")
+        def chain(*edits):
+            proposal.write_text(json.dumps(dict(schema=chain_edit.SCHEMA, character="fixture",
+                package_key=library.package("fixture").key_text, edits=list(edits))), encoding="utf-8")
+            argv = ["motion_tool.py", "chain", "--library", library.root, "--character", "fixture", "--proposal", proposal]
+            with mock.patch.object(chain_edit, "pack_graph", lambda *a, **k: dict(chains={})), mock.patch.object(sys, "argv", [str(a) for a in argv]):
+                self.assertEqual(motion_tool.main(), 0)
+        newer = self.root / "newer"
+        motion_fixture(newer); definition = json.loads((newer / "character.json").read_bytes())
+        (newer / "character.json").write_text(json.dumps(dict(definition, version="9.0.0")), encoding="utf-8")
+        newer, same = pack(newer), library.package("fixture").path
+        flags = lambda: (library.package("fixture").chains_edited(), library.check(newer)["chains_lost"], library.check(same)["chains_lost"])  # noqa: E731
+        self.assertEqual(flags(), (False, False, False))
+        chain(dict(op="set", clip="idle", next=clip))
+        self.assertEqual(flags(), (True, True, False))
+        chain(dict(op="restore"))
+        self.assertEqual(flags(), (False, False, False))
+        self.assertEqual(documents(), imported)
+
     def test_windows_decodes_music_with_the_music_tool_and_an_aiff_as_a_wav(self):
         """prepare_music on Windows runs music-decode (Media Foundation), which reads no AIFF, as AAC_MUSIC_TOOL names it."""
         import os

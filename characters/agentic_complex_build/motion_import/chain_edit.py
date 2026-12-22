@@ -2,7 +2,9 @@
 
 An edit rewrites a clip's intent-motion-map next, exit or hold_seconds, or its blend-times blend_in_s. A chain is a
 motion-graph chains key and the clips the graph shows from it (shown_chain); replace and insert at index i (>= 1) rewrite the next
-of its clip i-1, a held loop's exit, and lead the placed clip on to what followed. No change breaks a rule
+of its clip i-1, a held loop's exit, and lead the placed clip on to what followed. restore, the only edit of its proposal, puts
+every clip's next, exit and hold and every action row's required_clips and duration back as the package ships them, and an
+imported clip's as its import wrote them (no link, one cycle); it is not checked. No change breaks a rule
 the renderer loads the map by. No walk the edits change, from any clip, repeats a clip along next, else exit. Each chain the edits
 change, from a clip nothing leads to, a pooled clip or an action row's clip, is checked as the builder checks its own: it comes
 to rest in the stance it starts in; a new link keeps the stance; a pooled standing chain passes check_families; an action row's clip stays
@@ -14,7 +16,7 @@ import math
 from pathlib import Path
 
 from character import pack_rows
-from character_library import PackageError, need, read_json
+from character_library import CHAIN_LINKS, MOTION_MAP, PackageError, need, read_json
 from ..motion_families import chain_timing, check_families, pooled, walk_exits
 from ..motion_graph import FILE as GRAPH, chain_of, pack_graph, policy_chain, write_graph
 from ..pose_family import SCHEMA as POSE_FAMILIES
@@ -96,6 +98,20 @@ def apply(edit, entries, blends, clips, returns, keys, game_clips=()):
         elif not held(clip, entries): entries.setdefault(clip, {}).pop('next', None)
 
 
+def put_back(row, shipped, fields):
+    for field in fields:
+        row.pop(field, None)
+        if field in shipped: row[field] = shipped[field]
+
+
+def restore_links(entries, shipped):
+    """entries, shipped: the intent-motion-map clips now and in the package file."""
+    for clip in list(entries):
+        put_back(entries[clip], shipped.get(clip, {}), CHAIN_LINKS)
+        # A row an edit made for a clip the package has none for.
+        if not entries[clip] and clip not in shipped: del entries[clip]
+
+
 def problems_of(mapping, before, metadata, families, actions, returns, clips, graphs):
     """The reasons the changed chains of mapping (its clips against before) break."""
     entries, found = mapping['clips'], []
@@ -168,19 +184,27 @@ def plan(package, proposal):
     edited, blends = copy.deepcopy(mapping), copy.deepcopy(blending)
     game_clips = {c['name'] for c in old.get('clips', []) if c.get('origin') == 'game'}
     problems = []
-    for i, edit in enumerate(proposal['edits']):
+    restoring = proposal['edits'] == [dict(op='restore')]
+    if restoring: restore_links(edited['clips'], package.shipped(MOTION_MAP)['clips'])
+    for i, edit in enumerate([] if restoring else proposal['edits']):
         try: apply(edit, edited['clips'], blends['clips'], clips, returns, old['chains'], game_clips=game_clips)
         except PackageError as error: problems.append(dict(edit=i, reason=str(error)))
     if problems: return dict(problems=problems, graph_changes=NO_CHANGES, documents={}, graph=None)
     new = graph_of(edited, blends)
-    problems = [dict(edit=None, reason=r) for r in problems_of(edited, mapping['clips'], metadata, families, actions, returns, clips, (old, new))]
+    problems = [] if restoring else [dict(edit=None, reason=r) for r in problems_of(edited, mapping['clips'], metadata, families, actions, returns, clips, (old, new))]
     before, after = old['chains'], new['chains']
     changes = dict(chains_added=sorted(set(after) - set(before)), chains_removed=sorted(set(before) - set(after)),
                    chains_changed=sorted(k for k in set(before) & set(after) if before[k] != after[k]))
     retimed = copy.deepcopy(acted)
-    for row in [row for document in retimed.values() for row in document['actions'] if len(row.get('clips') or []) == 1]:
-        chain = shown_chain(row['clips'][0], edited['clips'], returns)
-        if chain != shown_chain(row['clips'][0], mapping['clips'], returns): row.update(chain_timing(chain, {c: clips[c]['length'] for c in chain}))
+    if restoring:
+        for name, document in retimed.items():
+            shipped = {row['id']: row for row in package.shipped(name)['actions']}
+            for row in document['actions']:
+                put_back(row, shipped.get(row['id']) or dict(duration=clips[row['clips'][0]]['length']), ('required_clips', 'duration'))
+    else:
+        for row in [row for document in retimed.values() for row in document['actions'] if len(row.get('clips') or []) == 1]:
+            chain = shown_chain(row['clips'][0], edited['clips'], returns)
+            if chain != shown_chain(row['clips'][0], mapping['clips'], returns): row.update(chain_timing(chain, {c: clips[c]['length'] for c in chain}))
     documents = {k: v for k, v, o in [('animation/intent-motion-map.json', edited, mapping), ('interaction/blend-times.json', blends, blending)]
                  + [(k, retimed[k], acted[k]) for k in acted] if v != o}
     return dict(problems=problems, graph_changes=changes, documents=documents, graph=new if previous is not None else None)

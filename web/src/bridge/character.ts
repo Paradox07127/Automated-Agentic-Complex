@@ -56,10 +56,11 @@ export type CharacterSwitchResult = { ok: true } | { ok: false; stage: 'prepare'
 export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content' | 'damaged';
 
 /** One package a check found; `error` (character_tool's reason) when it could not be read. `file` is the picked path's name.
- *  `installedImports` counts the user's live outfit and motion imports in the installed package of its id. */
+ *  `installedImports` counts the user's live outfit and motion imports in the installed package of its id; `chainsLost`: the
+ *  user changed that package's motion chains, and this version starts from its own. */
 export type PackageCandidate = { index: number; source: string; file: string } & (
   | { id: string; name: string; incomingVersion: string; installedVersion: string | null; relation: PackageRelation;
-    installedImports: { outfits: number; motions: number } }
+    installedImports: { outfits: number; motions: number }; chainsLost: boolean }
   | { error: string }
 );
 

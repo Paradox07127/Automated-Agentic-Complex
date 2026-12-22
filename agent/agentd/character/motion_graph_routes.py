@@ -1,4 +1,5 @@
-"""GET /characters/<id>/motion-graph: the installed pack's animation/motion-graph.json plus the package's key_text.
+"""GET /characters/<id>/motion-graph: the installed pack's animation/motion-graph.json plus the package's key_text and
+chains_edited.
 GET /characters/<id>/motion-groups: an installed character's proposed pool members (motion.groups.propose)."""
 from character_library import PackageError, read_json
 from motion.chooser import Pack
@@ -20,7 +21,7 @@ def route(h, method, path):
         return True
     document = _graph(h, package)
     if document is not None:
-        h.json(200, dict(document, package_key=package.key_text))
+        h.json(200, dict(document, package_key=package.key_text, chains_edited=package.chains_edited()))
     return True
 
 

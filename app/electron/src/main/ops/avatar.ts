@@ -413,7 +413,7 @@ export function avatarOps(ctx: OpsContext): Ops {
 
   const motionChain = (check: boolean) => async ([value]: unknown[]) => {
     const proposal = chainProposal(value);
-    if (proposal === null) throw new BridgeFailure('invalid_args', '{schema, character, package_key, edits: 1+ of set, replace, insert or blend}');
+    if (proposal === null) throw new BridgeFailure('invalid_args', '{schema, character, package_key, edits: 1+ of set, replace, insert or blend, or a lone restore}');
     const link = ctx.avatar, sw = ctx.switcher;
     if (!ctx.library?.catalog || !link || !sw) throw new BridgeFailure('failed', NO_LINK());
     if (check) return runChain(proposal, characterOrFail(), true);

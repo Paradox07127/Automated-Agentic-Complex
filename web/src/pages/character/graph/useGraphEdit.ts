@@ -108,6 +108,25 @@ export function useGraphEdit(d: GraphEditDeps) {
     if (f.problems.length > 0) deps.current.onRefused();
   };
 
+  /** 恢复角色包原样, once the user agrees. */
+  const restore = () =>
+    d.ask({
+      title: i18next.t('motions:graph.restore.title'),
+      note: `${i18next.t('motions:graph.restore.note')}\n${i18next.t('motions:editBar.confirmWait')}`,
+      danger: true,
+      confirmLabel: i18next.t('motions:graph.restore.confirm'),
+      onConfirm: () => {
+        setBusy('apply');
+        void getBridge()
+          .avatar.motionChain.apply({ schema: CHAIN_SCHEMA, character: d.character, package_key: d.packageKey!, edits: [{ op: 'restore' }] })
+          .then(() => {
+            deps.current.toast(i18next.t('motions:graph.restore.done'));
+            deps.current.onApplied();
+          }, refuse)
+          .finally(() => setBusy(null));
+      },
+    });
+
   const apply = (edits: ChainEdit[]) => {
     setBusy('apply');
     void getBridge()
@@ -211,6 +230,7 @@ export function useGraphEdit(d: GraphEditDeps) {
       last.current = null;
       setH({ past: [...h.past, now], now: h.future[0]!, future: h.future.slice(1) });
     },
+    restore,
     save: async () => {
       const edits = now.edits;
       if (Object.values(now.over).some((x) => Object.keys(x).length > 0) && !(await saveOverrides(d.stored, now))) return;

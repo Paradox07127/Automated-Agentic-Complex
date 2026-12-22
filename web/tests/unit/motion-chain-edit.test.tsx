@@ -179,4 +179,32 @@ describe('动作编排 › 改结构', () => {
     focusManager.setFocused(undefined);
     request.mockRestore();
   });
+
+  it('offers 恢复角色包原样 for changed chains only, holds it while edits wait, and reads the graph again after it', async () => {
+    const apply = vi.spyOn(bridge.avatar.motionChain, 'apply');
+    const real = bridge.agentd.request.bind(bridge.agentd);
+    const answer = { edited: false };
+    const request = vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
+      const r = await real(method, path, body);
+      return String(path).endsWith('/motion-graph') ? ({ ...r, body: { ...(r.body as object), chains_edited: answer.edited } } as typeof r) : r;
+    });
+    const button = () => screen.queryByRole('button', { name: '恢复角色包原样' });
+    await editPonder();
+    expect(button()).toBeNull();
+    cleanup();
+    answer.edited = true;
+    await editPonder();
+    await pick(node(PONDER_END));
+    await openFold('替换或前插');
+    await click(within(cand(FIDGET)).getByRole('button', { name: '替换' }));
+    expect(isDisabled(button()!)).toBe(true);
+    await click(screen.getByRole('button', { name: '撤销' }));
+    answer.edited = false;
+    await click(button()!);
+    expect(ask.mock.lastCall![0]).toMatchObject({ title: '恢复角色包原样？', danger: true });
+    expect(apply).toHaveBeenCalledExactlyOnceWith({ schema: 'endfield-motion-chain-proposal/v1', character: 'si', package_key: KEY, edits: [{ op: 'restore' }] });
+    await waitFor(() => expect(button()).toBeNull());
+    expect(toast).toHaveBeenLastCalledWith('动作链已恢复为角色包原样');
+    request.mockRestore();
+  });
 });

@@ -220,13 +220,13 @@ function fakePackageImport(progressed: ReturnType<typeof fakeImports>['progresse
   const none = { outfits: 0, motions: 0 };
   const candidates: PackageCandidate[] = [
     { index: 0, source: `${folder}/aurora.acchar`, file: 'aurora.acchar', id: 'aurora', name: '示例丁_character_package_exported_from_the_mod_workbench_v2.3.1_with_all_motions_and_outfits',
-      incomingVersion: '1.0.0', installedVersion: null, relation: 'new', installedImports: none },
+      incomingVersion: '1.0.0', installedVersion: null, relation: 'new', installedImports: none, chainsLost: false },
     { index: 1, source: `${folder}/si.acchar`, file: 'si.acchar', id: 'si', name: '祀', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer',
-      installedImports: { outfits: 2, motions: 2 } },
+      installedImports: { outfits: 2, motions: 2 }, chainsLost: true },
     { index: 2, source: `${folder}/cedar.acchar`, file: 'cedar.acchar', id: 'cedar', name: '陈千语',
-      incomingVersion: '1.1.0', installedVersion: '1.1.0', relation: 'same', installedImports: { outfits: 1, motions: 1 } },
+      incomingVersion: '1.1.0', installedVersion: '1.1.0', relation: 'same', installedImports: { outfits: 1, motions: 1 }, chainsLost: false },
     { index: 3, source: `${folder}/voice_a.acchar`, file: 'voice_a.acchar', id: 'voice_a', name: '佩丽卡',
-      incomingVersion: '1.0.1', installedVersion: '1.0.3', relation: 'older', installedImports: none },
+      incomingVersion: '1.0.1', installedVersion: '1.0.3', relation: 'older', installedImports: none, chainsLost: false },
     { index: 4, source: `${folder}/notes.acchar`, file: 'notes.acchar', error: 'missing_character_definition' },
   ];
   let token: string | null = null;

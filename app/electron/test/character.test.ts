@@ -95,7 +95,7 @@ const NO_IMPORTS = { outfits: 0, motions: 0 };
 
 /** character_tool's check of `source`: a new si. */
 const checked = (source: string): ToolResult => ({ status: 0, stderr: '', last: JSON.stringify([{ source, id: 'si', name: '斯',
-  incoming_version: '1.2.2', installed_version: null, relation: 'new', installed_imports: { outfits: 0, motions: 0 } }]) });
+  incoming_version: '1.2.2', installed_version: null, relation: 'new', installed_imports: { outfits: 0, motions: 0 }, chains_lost: false }]) });
 
 /** `character.importPackage`'s check of the picked package, then the install of what it found. */
 async function importPicked(call: ReturnType<typeof setUp>): Promise<unknown> {

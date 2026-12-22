@@ -12,11 +12,13 @@ const key = (v: unknown) => bytesIn(v, 1, 128);
 const sameKeys = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).sort().join(',') === [...keys].sort().join(',');
 
 /** Exactly `{schema, character, package_key, edits}` (`package_key` 1–200 bytes, agentd's `<id>@<version>#<overlay revision>`),
- *  and each edit with exactly its op's keys and types (`index` ≥ 1, `hold` ≥ 0, `seconds` 0–2); null otherwise. Whether its clips and chains exist is the tool's. */
+ *  and edits that are a lone `restore` or each have exactly their op's keys and types (`index` ≥ 1, `hold` ≥ 0, `seconds` 0–2); null otherwise. Whether its clips and chains exist is the tool's. */
 export function chainProposal(value: unknown): Record<string, unknown> | null {
   if (!isObject(value) || !sameKeys(value, ['schema', 'character', 'package_key', 'edits']) || value.schema !== CHAIN_SCHEMA
     || !bytesIn(value.character, 1, 64) || !bytesIn(value.package_key, 1, 200)
     || !Array.isArray(value.edits) || value.edits.length === 0) return null;
+  const [only] = value.edits;
+  if (value.edits.length === 1 && isObject(only) && only.op === 'restore' && sameKeys(only, ['op'])) return value;
   for (const e of value.edits) {
     if (!isObject(e) || !editHolds(e)) return null;
   }

@@ -81,6 +81,11 @@ def unpacked(name):
     return name.startswith(UNPACKED)
 
 
+MOTION_MAP = "animation/intent-motion-map.json"
+# The fields of a clip's row there that a structure edit (chain_edit) rewrites: what follows it and how long a loop holds.
+CHAIN_LINKS = ("next", "exit", "hold_seconds")
+
+
 class PackageError(ValueError):
     pass
 
@@ -452,6 +457,16 @@ class Package:
         """The package key the wire carries: <id>@<version>#<overlay revision>, the overlay's mtime in ns, 0 without one."""
         return f"{self.id}@{self.version}#{self.key[3] or 0}"
 
+    def shipped(self, name):
+        """The JSON document name as the package file holds it, without the overlay's."""
+        return read_json(PackagePath(self.root._archive, None) / name)
+
+    def chains_edited(self):
+        """Whether the user's structure edits changed a clip's CHAIN_LINKS; an import adds its clips without any."""
+        if self.overlay is None or not self.overlay.joinpath(*MOTION_MAP.split("/")).is_file(): return False
+        rows, shipped = read_json(self.root / MOTION_MAP)["clips"], self.shipped(MOTION_MAP)["clips"]
+        return any(row.get(field) != shipped.get(clip, {}).get(field) for clip, row in rows.items() for field in CHAIN_LINKS)
+
     def has_overlay(self): return self.overlay is not None and self.overlay.is_dir()
 
     def resolve(self, ref):
@@ -717,7 +732,8 @@ class Library:
     def check(self, source):
         """What installing the package file at source would do, read from its character.json alone; nothing is written.
         relation is new, newer, older, same, same_version_different_content or damaged to the installed package;
-        installed_imports holds its import_counts, none for no or a damaged package."""
+        installed_imports holds its import_counts, none for no or a damaged package; chains_lost: the installed package's
+        chains_edited would not come along, since another version starts from its own chains."""
         source = Path(source)
         need(source.is_file() and source.suffix.lower() == SUFFIX, "unsupported_package_file")
         try: archive = container.Package(source)
@@ -738,7 +754,8 @@ class Library:
         installed_version = entry["version"] if entry is not None else None
         outfits, motions = self.import_counts(installed) if installed is not None else (0, 0)
         return dict(id=character, name=name, incoming_version=incoming,
-                    installed_version=installed_version, relation=relation, installed_imports=dict(outfits=outfits, motions=motions))
+                    installed_version=installed_version, relation=relation, installed_imports=dict(outfits=outfits, motions=motions),
+                    chains_lost=installed is not None and installed.version != incoming and installed.chains_edited())
 
     def import_counts(self, package):
         """(outfits, motions): the user's live imports of package's character in this library; a shared MMD dance counts once

@@ -7,12 +7,17 @@ export type ChainEdit =
   | { op: 'insert'; chain: string; index: number; clip: string }
   | { op: 'blend'; clip: string; seconds: number };
 
+/** Puts every chain back as the pack ships it, keeping the imports; the only edit of its proposal. */
+export interface ChainRestore {
+  op: 'restore';
+}
+
 /** `package_key` is agentd's `<id>@<version>#<overlay revision>` of the installed pack the edits were made against. */
 export interface ChainProposal {
   schema: 'endfield-motion-chain-proposal/v1';
   character: string;
   package_key: string;
-  edits: ChainEdit[];
+  edits: ChainEdit[] | [ChainRestore];
 }
 
 /** `edit` is the index into `edits`; null for the whole proposal or a chain. `reason` may carry `:<clip>` or `:<a>><b>`. */
