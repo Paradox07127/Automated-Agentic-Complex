@@ -512,6 +512,25 @@ def desired_state(kind, goal):
     return not any(_OFF.search(s) for s in named or clauses)
 
 
+_ON = re.compile(r"打开|开启|启用|勾选|オン|\b(?:turn on|switch on|enable|check|on)\b", re.I)
+_CLICK_WORDS = re.compile(r"点|按|クリック|押|\b(?:click|press|tap)\b", re.I)
+
+
+def switch_wanted(label, state, goal):
+    """The state the clause naming the switch asks for; a bare click or toggle there flips it."""
+    clauses = re.split(r",|，|;|；|、|\band\b|并|然后", outside(goal), flags=re.I)
+    named = [re.sub(r"\b(?:click|press|tap) on\b", "click", s, flags=re.I) for s in clauses
+             if format_at(label, s) is not None]
+    own = named or clauses
+    if any(_OFF.search(s) or re.search(r"\boff\b", s, re.I) for s in own):
+        return False
+    if any(re.search(r"切换|\btoggle\b", s, re.I) for s in own):
+        return not state
+    if any(_ON.search(s) for s in own):
+        return True
+    return not state if any(_CLICK_WORDS.search(s) for s in named) else True
+
+
 def format_controls(view, kind):
     return [c for c in controls(view) if c.role in _TOGGLES and formatting(c.label) == kind]
 
@@ -842,7 +861,7 @@ def resolve(command, frame, view, goal):
                 state = toggled(button)
                 if state is None:
                     raise Refused("ambiguous")
-                desired = not state if re.search(r"切换|\btoggle\b", outside(goal), re.I) else not _OFF.search(outside(goal))
+                desired = switch_wanted(button.label, state, goal)
             satisfied = desired is not None and toggled(button) == desired
             review = not light(view, tree, button, goal, (text,), press=op == "click" and button.pressable) or \
                 bool(loose) and button not in loose

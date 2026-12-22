@@ -124,6 +124,31 @@ class StreamParsing(unittest.TestCase):
         self.assertEqual(quoted_values('Type "Bob". And "Smith" is the title'), ("Bob",))
         self.assertFalse(literal("Last", 'Type "Bob" into "First" and "Last"'))
 
+    def test_each_switch_takes_on_or_off_from_its_own_clause(self):
+        def press(goal, name, wifi="1", bluetooth="1", dark="1"):
+            view = dict(elements=[control(str(i), "AXSwitch", i * 50) for i in range(1, 4)],
+                        tree=f"1 switch Wi-Fi, Value: {wifi}\n2 switch Bluetooth, Value: {bluetooth}\n"
+                             f"3 switch Dark mode, Value: {dark}")
+            action = resolve(Command("click", (name,), 1, 1), dict(width=800, height=520, bounds=BOUNDS), view, goal)
+            return action.switch, action.already
+        both = "Turn on Wi-Fi and turn off Bluetooth"
+        self.assertEqual(press(both, "Wi-Fi"), (True, True))
+        self.assertEqual(press(both, "Bluetooth"), (False, False))
+        self.assertEqual(press(both, "Wi-Fi", wifi="0"), (True, False))
+        self.assertEqual(press(both, "Bluetooth", bluetooth="0"), (False, True))
+        self.assertEqual(press("关闭 Wi-Fi 然后打开 Bluetooth", "Wi-Fi"), (False, False))
+        self.assertEqual(press("关闭 Wi-Fi 然后打开 Bluetooth", "Bluetooth"), (True, True))
+        self.assertEqual(press("Turn Wi-Fi off", "Wi-Fi"), (False, False))
+        self.assertEqual(press("Turn Wi-Fi on", "Wi-Fi"), (True, True))
+        self.assertEqual(press("Toggle Wi-Fi and turn off Bluetooth", "Bluetooth", bluetooth="0"), (False, True))
+        self.assertEqual(press("Toggle Wi-Fi and turn off Bluetooth", "Wi-Fi"), (False, False))
+        # Clicking a named switch asks for it to flip; naming the wanted state does not.
+        self.assertEqual(press("Click Dark mode", "Dark mode"), (False, False))
+        self.assertEqual(press("Click on Dark mode", "Dark mode", dark="0"), (True, False))
+        self.assertEqual(press("点 Dark mode", "Dark mode"), (False, False))
+        self.assertEqual(press("Turn on Dark mode", "Dark mode"), (True, True))
+        self.assertEqual(press("Click Dark mode on", "Dark mode"), (True, True))
+
     def test_rebuilt_editor_selection_needs_both_unchanged_context_and_new_text(self):
         def view(i, value, selection):
             return dict(focused=i, elements=[control(i, "AXTextArea", 12)],
