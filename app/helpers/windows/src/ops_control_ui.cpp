@@ -1123,6 +1123,11 @@ bool splice(IUIAutomationElement* element, const std::wstring& text, Reads& read
         all.compare(lead.size(), picked.size(), picked) != 0) {
         return false;
     }
+    BSTR again = nullptr;
+    if (!reads.ok(value->get_CurrentValue(&again)) || uia::take_wide(again) != all) {
+        out = reads.timed_out ? late(true) : target_changed();
+        return true;
+    }
     std::wstring next = lead + text + all.substr(lead.size() + picked.size());
     BSTR written = SysAllocStringLen(next.data(), static_cast<UINT>(next.size()));
     if (!written) {

@@ -230,6 +230,26 @@ fn only_ours(root: &Path, app: &Manifest) -> Result<bool> {
     Ok(true)
 }
 
+/// Removes the old program folders an earlier Setup moved aside beside root and could not delete then, because a file
+/// in them was held: real folders named `<root's name>.<16 letters or digits>` that hold only what an install leaves.
+pub fn remove_old_roots(root: &Path, app: &Manifest) {
+    let (Some(parent), Some(base)) = (root.parent(), root.file_name().and_then(OsStr::to_str)) else { return };
+    let Ok(entries) = fs::read_dir(parent) else { return };
+    for path in entries.flatten().map(|entry| entry.path()) {
+        let name = path.file_name().and_then(OsStr::to_str).unwrap_or_default();
+        let old = name.len() == base.len() + 17 && name.is_char_boundary(base.len())
+            && name[..base.len()].eq_ignore_ascii_case(base) && name.as_bytes()[base.len()] == b'.'
+            && name.bytes().skip(base.len() + 1).all(|b| b.is_ascii_alphanumeric())
+            && fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir() && m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0)
+            && only_ours(&path, app).unwrap_or(false);
+        if old {
+            if let Err(error) = shared::retry_io(|| remove_dir_all::remove_dir_all(&path)) {
+                warn!("Failed to remove old program directory {:?}: {}", path, error);
+            }
+        }
+    }
+}
+
 fn initial_root(app: &Manifest, default: &Path, registered: Option<PathBuf>, requested: Option<&PathBuf>, longest: usize)
     -> Result<(PathBuf, Option<VelopackLocator>, bool)>
 {
@@ -420,5 +440,37 @@ mod tests {
         assert!(refused.unwrap().contains(root.to_str().unwrap()));
         assert!(same_path(&elsewhere.unwrap().0, &root.with_extension("new")));
         assert_eq!(kept.unwrap(), "mine");
+    }
+
+    #[test]
+    fn only_old_program_folders_beside_the_root_are_removed() {
+        let parent = env::temp_dir().join(format!("setup-old-roots-{}", shared::random_string(16)));
+        let app = Manifest { main_exe: "Agentic Complex.exe".into(), ..Default::default() };
+        let old_name = |base: &str| parent.join(format!("{base}.{}", shared::random_string(16)));
+        let root = parent.join("AgenticComplex");
+        let (old, mine, linked, target) = (old_name("AgenticComplex"), old_name("AgenticComplex"),
+                                           old_name("AgenticComplex"), parent.join("target"));
+        let dotted = (parent.join("X.Y"), old_name("X"));
+        let others = [root.clone(), root.with_extension("new"), old_name("Other"), dotted.0.clone(), dotted.1.clone()];
+        for dir in others.iter().chain([&old, &mine, &target]) {
+            fs::create_dir_all(dir.join("current")).unwrap();
+        }
+        fs::write(old.join("Update.exe"), "").unwrap();
+        fs::write(mine.join("notes.txt"), "mine").unwrap();
+        let junction = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&linked).arg(&target)
+            .output().unwrap();
+        remove_old_roots(&root, &app);
+        remove_old_roots(&dotted.0, &app);
+        let gone = !old.exists();
+        let kept: Vec<bool> = others.iter().chain([&mine]).map(|dir| dir.join("current").is_dir()).collect();
+        let notes = fs::read_to_string(mine.join("notes.txt"));
+        let (link_kept, target_kept) = (fs::symlink_metadata(&linked).is_ok(), target.join("current").is_dir());
+        let _ = fs::remove_dir(&linked);
+        fs::remove_dir_all(&parent).unwrap();
+        assert!(junction.status.success());
+        assert!(gone);
+        assert_eq!(kept, [true; 6]);
+        assert_eq!(notes.unwrap(), "mine");
+        assert!(link_kept && target_kept);
     }
 }

@@ -695,12 +695,12 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                 if (lost(*d3d, hr)) reset_d3d_device(d3d);
                 return stream_ended(s, "failed");
             }
+            fresh = !grew;
             if (!grew) {
                 FILETIME now{};
                 GetSystemTimePreciseAsFileTime(&now);
                 captured_at = win32::unix_seconds(now);
                 captured = std::chrono::steady_clock::now();
-                fresh = true;
             }
             resized = grew || content.Width != size.Width || content.Height != size.Height;
             size = content;

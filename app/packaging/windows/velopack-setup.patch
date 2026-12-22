@@ -17,7 +17,7 @@ index f242e5c..fbb179d 100644
 +++ b/src/bins/src/commands/install.rs
 @@ -1,16 +1,17 @@
 +#[path = "setup_options.rs"]
-+mod setup_options;
++pub(super) mod setup_options;
 +
  use crate::setup_errors::SetupError;
  use crate::{dialogs, shared, windows};
@@ -82,7 +82,7 @@ index f242e5c..fbb179d 100644
      // does this app support this OS / architecture?
      if !app.os_min_version.is_empty() && !windows::is_os_version_or_greater(&app.os_min_version)? {
          return Err(SetupError::OsVersionRequired {
-@@ -89,108 +52,105 @@ pub fn install(pkg: &mut BundleZip, install_to: Option<&PathBuf>, start_args: Op
+@@ -89,108 +52,106 @@ pub fn install(pkg: &mut BundleZip, install_to: Option<&PathBuf>, start_args: Op
          .into());
      }
 
@@ -210,6 +210,7 @@ index f242e5c..fbb179d 100644
          }
 -        install_result?;
      }
++    setup_options::remove_old_roots(root_path, &locator.get_manifest());
 -
 -    Ok(())
 -}
@@ -279,6 +280,17 @@ index f242e5c..fbb179d 100644
 -
      Ok(())
  }
+diff --git a/src/bins/src/commands/uninstall.rs b/src/bins/src/commands/uninstall.rs
+--- a/src/bins/src/commands/uninstall.rs
++++ b/src/bins/src/commands/uninstall.rs
+@@ -28,6 +28,7 @@ pub fn uninstall(locator: &VelopackLocator, delete_self: bool) -> Result<()> {
+
+     info!("Removing directory '{:?}'", root_path);
+     let _ = remove_dir_all::remove_dir_contents(&root_path);
++    super::install::setup_options::remove_old_roots(&root_path, &locator.get_manifest());
+
+     let temp_dir = std::env::temp_dir();
+     let temp_dir = temp_dir.join(format!("velopack_{}", locator.get_manifest_id()));
 diff --git a/src/bins/src/windows/shortcuts.rs b/src/bins/src/windows/shortcuts.rs
 index f0e7e39..0b3d0ae 100644
 --- a/src/bins/src/windows/shortcuts.rs

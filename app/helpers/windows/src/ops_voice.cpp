@@ -859,6 +859,7 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
                                       &result.device);
                 }
                 if (FAILED(hr) && !endpoint_found) result = {"no_audio_device", "there is no default audio input device"};
+                if (SUCCEEDED(hr)) hr = client->Start();
                 if (SUCCEEDED(hr) && !follow()) result = {"internal", "cannot watch the default audio input"};
             }
             if (FAILED(hr) && result.code.empty()) {
@@ -879,7 +880,6 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
                 std::lock_guard<std::mutex> hold(s->lock);
                 s->started_ms = GetTickCount64();
             }
-            hr = client->Start();
             constexpr DWORD kReopenDelaysMs[] = {0, 150, 300};
             constexpr int kMaxEmptyReopens = 3;
             int reopens_without_audio = 0;
