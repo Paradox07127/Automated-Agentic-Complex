@@ -1,6 +1,6 @@
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GameWheel, type GameWheelItem } from '../../src/ui/game';
+import { AlertTip, CommFloat, GameWheel, type GameWheelItem } from '../../src/ui/game';
 
 afterEach(() => {
   cleanup();
@@ -50,5 +50,78 @@ describe('GameWheel forwarded press', () => {
     send({ phase: 'up', x: 70, y: 70, ms: 400 });
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onRun).not.toHaveBeenCalled();
+  });
+
+  it('a release on a slot whose item turned into another with the same id runs nothing', () => {
+    const onRun = vi.fn();
+    const onClose = vi.fn();
+    const dances = (first: string): GameWheelItem[] => [{ id: 'dance', label: first, icon: 'play' }, ...ITEMS.slice(1)];
+    const view = render(<GameWheel items={dances('舞 A')} center={CENTER} label="快捷轮盘" onRun={onRun} onClose={onClose} press={{ phase: 'move', x: 0, y: -80 }} />);
+    act(() => void view.rerender(<GameWheel items={dances('舞 B')} center={CENTER} label="快捷轮盘" onRun={onRun} onClose={onClose} press={{ phase: 'move', x: 0, y: -80 }} />));
+    act(() => void view.rerender(<GameWheel items={dances('舞 B')} center={CENTER} label="快捷轮盘" onRun={onRun} onClose={onClose} press={{ phase: 'up', x: 0, y: -80, ms: 400 }} />));
+    expect(onRun).not.toHaveBeenCalled();
+  });
+
+  it('a release in the centre of a lower level goes back to the level above', () => {
+    const onRun = vi.fn();
+    const onClose = vi.fn();
+    const onBack = vi.fn();
+    const at = (press: Press) => <GameWheel items={ITEMS} center={CENTER} label="快捷轮盘" level="dance" onRun={onRun} onBack={onBack} onClose={onClose} press={press} />;
+    const view = render(at({ phase: 'move', x: 0, y: -80 }));
+    act(() => void view.rerender(at({ phase: 'move', x: 3, y: 2 })));
+    act(() => void view.rerender(at({ phase: 'up', x: 3, y: 2, ms: 600 })));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onRun).not.toHaveBeenCalled();
+  });
+});
+
+describe('AlertTip', () => {
+  it('reads out the reason along with the station name', () => {
+    render(
+      <AlertTip label="异常工位：解读" onClick={() => {}}>
+        解读失败：模型没有返回 · 3 分钟前
+      </AlertTip>,
+    );
+    const tip = screen.getByRole('button', { name: '异常工位：解读' });
+    const described = tip.getAttribute('aria-describedby');
+    expect(described && document.getElementById(described)?.textContent).toBe('解读失败：模型没有返回 · 3 分钟前');
+  });
+});
+
+describe('CommFloat', () => {
+  it('reports the close key, which rides out past the window edge, as a clickable region of its own', () => {
+    render(
+      <CommFloat name="示例乙" close={<button type="button">关闭</button>}>
+        消息
+      </CommFloat>,
+    );
+    const key = screen.getByRole('button', { name: '关闭' });
+    const region = key.closest('[data-region]');
+    expect(region).not.toBeNull();
+    expect(region).not.toBe(key.closest('[data-stub="CommFloat"]'));
+  });
+
+  it('a name too long for the title band can be read in full on hover', () => {
+    const name = '一个导入时起得很长很长的角色名字，长到标题带上放不下';
+    render(<CommFloat name={name}>消息</CommFloat>);
+    expect(screen.getByTitle(name).textContent).toBe(name);
+  });
+});
+
+describe('GameWheel pointer', () => {
+  it('a click past the wheel closes it without running the slot in that direction', () => {
+    const onRun = vi.fn();
+    const onClose = vi.fn();
+    render(<GameWheel items={ITEMS} center={CENTER} label="快捷轮盘" onRun={onRun} onClose={onClose} />);
+    fireEvent.pointerDown(window, { button: 0, clientX: 300, clientY: -10 });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onRun).not.toHaveBeenCalled();
+    fireEvent.pointerDown(window, { button: 0, clientX: 178, clientY: 0 });
+    expect(onRun).toHaveBeenCalledWith('quiet', 2);
+    // The far end of a long slot name, past the icons but inside the shade, still runs that slot.
+    fireEvent.pointerDown(window, { button: 0, clientX: 0, clientY: 240 });
+    expect(onRun).toHaveBeenLastCalledWith('home', 4);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

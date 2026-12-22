@@ -30,10 +30,18 @@
   height: 30px;
   overflow: hidden;
   padding-left: var(--ef-sp-12);
+  /* Room for the dot block, so a long name ends in an ellipsis before it. */
+  padding-right: calc(96px + var(--ef-sp-8));
   border-radius: var(--ef-r-window) var(--ef-r-window) 0 0;
   background: var(--ef-k-conv-on);
   font: var(--ef-fw-regular) var(--ef-fs-text) / 1 var(--ef-font-sans);
   white-space: nowrap;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .radio {

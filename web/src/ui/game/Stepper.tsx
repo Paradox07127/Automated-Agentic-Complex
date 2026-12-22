@@ -77,7 +77,8 @@ function NumberStepper({ label, value, min, max, step, big = step, changed, disa
   };
   // A typed value can sit off the grid: round toward `dir` so the first step lands on the next grid point that way.
   const by = (dir: number) => (e: PressEvent | KeyboardEvent) => {
-    const k = Number(((value + dir * (e.shiftKey ? big : step)) / step).toFixed(6));
+    const from = text !== null && text.trim() !== '' && Number.isFinite(Number(text)) ? Number(text) : value;
+    const k = Number(((from + dir * (e.shiftKey ? big : step)) / step).toFixed(6));
     put((dir > 0 ? Math.floor(k) : Math.ceil(k)) * step);
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -136,7 +137,7 @@ function ListStepper({ label, options, value, defaultValue, disabled, compact, o
     if (!r || !l) return null;
     return { ...placePopup(r, r.width, l.scrollHeight, 'left', LIST_MAX), width: r.width };
   }, []);
-  const { inline, layer, portal } = usePopupLayer(open, root, place);
+  const { inline, layer, ready, portal } = usePopupLayer(open, root, place);
 
   useEffect(() => {
     if (!openState) return;
@@ -151,6 +152,15 @@ function ListStepper({ label, options, value, defaultValue, disabled, compact, o
   useEffect(() => {
     if (openState) list.current?.focus();
   }, [openState]);
+
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
+
+  useEffect(() => {
+    // Only once placed: before that the list sits at the page's foot, and revealing it would scroll the page.
+    if (open && ready) list.current?.children[active]?.scrollIntoView({ block: 'nearest' });
+  }, [open, ready, active]);
 
   const go = (k: number) => {
     const o = options[k];

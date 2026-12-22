@@ -29,7 +29,9 @@ export function CommFloat({ name, speaking = false, close, children, foot, wide,
   return (
     <section ref={ref} className={styles.win} data-stub="CommFloat" data-wide={wide || undefined} data-theme="dark" data-depth="" {...rest}>
       <div className={styles.hd} data-g={g?.head} data-drag="">
-        {name}
+        <span className={styles.name} title={name}>
+          {name}
+        </span>
         <i className={styles.radio} data-speaking={speaking || undefined} aria-hidden="true" />
       </div>
       <div className={styles.bd} data-g={g?.body}>
@@ -41,7 +43,12 @@ export function CommFloat({ name, speaking = false, close, children, foot, wide,
           <div className={styles.ft}>{foot}</div>
         </>
       )}
-      {close && <span className={styles.cls}>{close}</span>}
+      {/* Half of the key is outside the window's own region: without its own, a click there goes to the app below. */}
+      {close && (
+        <span className={styles.cls} data-region="">
+          {close}
+        </span>
+      )}
     </section>
   );
 }
