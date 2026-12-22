@@ -1,0 +1,210 @@
+---
+id: ai-chat
+group: talk
+title: AI Chat
+order: 1
+plugin: light_ai
+target: {"page":"settings","group":"kernel"}
+tour: teach-model
+related: voice, reply-language, other-kernels, model-offline
+---
+
+Let the Operator chat with you, remember what you told her, and speak up when the moment is right. She has no model of her own, so connect one first: your ChatGPT account, an API key from a model provider, Ollama or LM Studio on this computer, or Claude Code or Codex if they are already installed.
+
+Once it is connected, press {key:hk_quick} and type to talk to her.
+
+## Before you start
+
+- **Import an Operator**: without an Operator, the AI Engine stays not ready. See [Import an Operator Pack](../character/import-pack.md).
+- **“AI Chat” is on**: the switch is in [Features › AI Chat](app:features/plugins.light_ai). It is on by default.
+- **Choose which model to use**:
+
+| Your situation | Choose | Cost |
+| --- | --- | --- |
+| You have a ChatGPT account | ChatGPT Subscription | Uses your account’s own quota |
+| You have an API key | Anthropic, OpenAI, DeepSeek, Grok and others | Pay the provider for what you use |
+| You want to work offline, or not pay | Compatible API, with Ollama or LM Studio | No model cost; the computer needs at least 16 GB of memory or 8 GB of graphics memory |
+| Claude Code or Codex is signed in on this computer | Change AI Engine | Uses their existing account |
+
+## Connect a model
+
+Everything is done in [Settings › AI Engine](app:settings/kernel). A row of steps sits at the top of the page: **Who Answers → Account → Model**. A step marked “Action needed” says what is still missing. Click the button in that step to go where you need to change it.
+
+![The steps at the top of Settings › AI Engine, all three marked “Done”](../../images/ai-engine-steps.webp)
+
+> [!NOTE]
+> Most changes on this page take effect only after you click “Apply” at the bottom. The API key and the usage limits are the exception: they are saved as soon as you enter them.
+
+### Use a ChatGPT account
+
+1. Under “Account”, choose “ChatGPT Subscription” and click “Connect ChatGPT”. A sign-in page opens in your browser. Sign in and come back to the app. The account in use is shown here.
+2. Under “Model”, choose a model and click “Apply”. ChatGPT has no default model, so you cannot skip this step.
+3. Click “Test” next to [Test Connection](app:settings/kernel/mtest).
+
+### Use an API key
+
+1. Under “Account”, choose your provider and click “Apply”.
+2. Paste the key into “API Key” and click “Save”. The key is stored in the system keychain or credential store and is not shown again.
+   If you do not see your provider, open “Other providers in Pi's catalog”, for example OpenRouter, Groq or Mistral.
+3. Anthropic and DeepSeek have a default model, so you can test right away. For other providers, choose a model first, then click “Apply”.
+4. Click “Test”.
+
+### Use Ollama or LM Studio on this computer
+
+First check that your computer is up to it. 7B–9B models need 16 GB of memory (a Mac with Apple silicon) or a separate graphics card with 8 GB of memory. 14B–32B models need 32 GB of memory or 16–24 GB of graphics memory. Local voice also uses memory. When you use both, switch the voice model to “Compact”.
+
+1. Install a local model app: download Ollama from [ollama.com](https://ollama.com) or LM Studio from [lmstudio.ai](https://lmstudio.ai), and install it like any other app.
+2. Download a model that **supports tool calls**, and keep the service running. With Ollama, run this in a terminal:
+
+   ```bash
+   ollama pull qwen3
+   ollama serve
+   ```
+
+   `qwen3` is about 5 GB. The download takes a few minutes to half an hour, depending on your network. With LM Studio, download a model from its search, then click Start Server on the Local Server page.
+3. Under “Account”, choose “Compatible API”, click “Use Ollama” or “Use LM Studio”, then click “Apply”. The background service restarts by itself. Wait a few seconds.
+4. Under “Model”, click “Refresh List”, choose the model, and click “Apply” once more.
+5. Click “Test”, then say something to her. The first time a model loads, the first reply may take from ten-odd seconds to a minute.
+
+> [!WARNING]
+> “Test Connection” only checks that the app can connect. It does not check tool calls. If the test passes but chat shows an error, the model most likely does not support tool calls. Switch to another model.
+
+### Use Claude Code or Codex
+
+1. Sign in from a terminal first: `claude auth login` for Claude Code, `codex login` for Codex.
+2. Under “Who Answers”, open “Change AI Engine”, choose it, and click “Apply”.
+3. The first time you switch, the background service restarts by itself. Wait a few seconds.
+
+They have no “Test Connection”. Say something to her and you will know whether it works. For more, see [External AI Engines](../tasks/other-kernels.md).
+
+### How to tell it is connected
+
+All three steps say “Done”, the test row says “Connected” with the time it took, and she replies to you.
+
+## Talk to her
+
+| What you want | How |
+| --- | --- |
+| Say something quickly | Press {key:hk_quick}. Enter sends, Shift+Enter starts a new line, Esc closes (your draft is kept) |
+| Open the input box with the mouse | Hold the pointer over her for 0.3 seconds and click “Say something to the Operator” |
+| Talk out loud | Hold {key:hk_ptt}. See [Voice](voice.md) |
+| Long messages, or past chats | Open the “Chat” page in the main window |
+
+Quick Input takes at most 2000 characters at a time. The Chat page takes at most 8000.
+
+**On the Chat page**:
+
+- Each Operator has a tab. Topics are listed on the left. What you say to her on the desktop also goes into the topic marked “Default”.
+- Right-click a topic to pin, rename, archive or delete it. Archiving can be undone; deleting cannot. When you have many topics, use “Search topics” at the top.
+- When you send a message to an Operator who is not on the desktop, the app first asks whether to switch to that Operator. Click “Switch and Send”. The message is sent once the switch is done.
+- Right-click a message to copy it, or quote it to ask a follow-up. For a reply that used memories, you can also see which ones.
+- If you ask something while she is busy with a task, the answer is marked “Side”. She only answers. She does not change files, and the task goes on as before.
+- When you click a web address in a reply, you see the full address first. It opens in your browser only after you confirm.
+- To stop a reply that is still being written, click “⋯” to the right of the title and choose “Stop”. You can also type or say “stop”.
+- “＋” adds files and images. Turn on [Features › Tasks & Schedules](app:features) first; it is off by default. Each image can be at most 5 MiB.
+- “Include Read My Screen” under “＋” also sends her the window behind the main window. [Read My Screen](app:features/plugins.screen_reading) must be on. When the window has no text to read, [Attach Screenshots](app:features/shot) must be on as well. When the window cannot be read, the message is not sent, and the reason appears next to the input box.
+
+**When you do not know how to do something, just ask her**, for example “Turn on Read My Screen for me” or “Why was there no sound just now?”. She checks the manual and the current state, then gives you buttons you can click. Before she changes a setting, she always shows a confirmation card first.
+
+## Let her speak up, or keep her quiet
+
+Choose in [Features › AI Chat › Proactive Interaction](app:features/speakWhen):
+
+- **Only When Asked**: she speaks only when you talk to her. Task results and reminders still arrive.
+- **Balanced** (default): she says something now and then, when you come back after being away, when you have used the computer for a long time, or when you seem stuck in one place.
+- **Frequent**: she speaks up more often.
+
+To notice these moments, she needs [Screen Awareness](app:features/plugins.screen_awareness) on. It is off by default, so right after you install the app she will hardly ever speak up by herself. She does not speak up while you are in a meeting, typing, watching something full screen, or when you have hidden her.
+
+## Common settings
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| [Thinking Level](app:settings/kernel/think) | Higher means she thinks longer, and it costs more. Only for models that support it | Model default |
+| [Daily Spending Limit](app:settings/kernel/capUsd) | Once reached, the background calls she starts by herself stop. **Your own chats with her are not blocked** | No limit |
+| [Daily Token Limit](app:settings/kernel/capTokens) | The same, counted in tokens | No limit |
+| [Allow the Operator Online](app:settings/kernel/webAccess) | Whether she can search the web and read pages | Search Only |
+| [Allow the Operator to Ask You via Question Cards](app:settings/kernel/k_ask) | When key information is missing, she first asks you with a card. When you turn it off, background tasks waiting for your answer are canceled | On |
+| [Reply Language](app:settings/general/replyLang) | See [Reply Language](reply-language.md) | Follow the Chat |
+| [Do Not Disturb Hours](app:features/quiet_hours) | She does not speak up during these hours | Off |
+
+With the app’s built-in Pi engine, web search also needs a search service (Brave, Tavily, Exa or SearXNG) set up under “Allow the Operator Online”. Claude Code and Codex have their own search.
+
+## Data and cost
+
+- What you say, her persona and related memories are sent to the model you chose. Text that looks like a key is masked before it is sent.
+- Chats and memories are stored only on your computer. They stay when you change the model or the AI Engine.
+- The last step of the step row shows today’s cost. Models with no public price (local models, Codex and others) are counted at an estimate. **This is not a real bill.**
+- When you turn off “AI Chat”, she no longer replies and no longer records new chats. After you change this switch, the background service restarts by itself. Wait a few seconds for it to take effect.
+
+## Common questions
+
+**The model service didn’t accept the content or settings of this request**: this usually means the model does not support tool calls. Switch to a model that does.
+
+**No model selected**: except for Anthropic and DeepSeek, you must choose a model yourself. Then click “Apply”.
+
+**“Local, No Key Needed” works only with Compatible API**: this happens when the sign-in method is still “Local, No Key Needed” but the provider is not “Compatible API”. Choose “Compatible API” again first, then choose the provider you want and click “Apply”. When you change the provider, the method switches back to “API Key” by itself.
+
+**Unable to connect to the required network service**: check your network. With a local model, check that Ollama or LM Studio is running. After you change the system proxy, restart the background service.
+
+**This request is too long for the model to read**: start a new topic, or raise the model’s context length.
+
+**The Operator’s chat context isn’t ready yet**: there is no Operator yet. Import one and let her appear on the desktop.
+
+**An external AI Engine says “Not signed in”**: sign in from a terminal, then click “Check Again”.
+
+For other cases, see [The Model Won’t Connect](../trouble/model-offline.md).
+
+## Next
+
+- [Voice](voice.md): hear her talk, and talk to her.
+- [Read My Screen](../sense/screen-reading.md): point at something on the screen and ask her.
+- [Memory page](memory.md): see what she remembers, and change or delete it.
+
+<!-- web -->
+
+## Host your own model service
+
+“Compatible API” connects to any service that offers the OpenAI `chat/completions` format. The address ends at `/v1`.
+
+| Where the service runs | Address | API Key |
+| --- | --- | --- |
+| Ollama on this computer | `http://127.0.0.1:11434/v1` | Choose “No Key Needed” |
+| LM Studio on this computer | `http://127.0.0.1:1234/v1` | Choose “No Key Needed” |
+| Another computer on your local network | `http://192.168.x.x:11434/v1` | Required, at least 8 characters. If the service does not check it, enter anything |
+| The internet | `https://<domain>/v1` | Enter the service’s key |
+
+`http://` works only for this computer, the local network, `.local` and Tailscale addresses. Every other address must use `https://`. The address cannot contain a user name, a password or `?` parameters.
+
+### Ollama
+
+```bash
+ollama pull qwen3
+OLLAMA_CONTEXT_LENGTH=64000 ollama serve
+```
+
+Ollama decides from your graphics memory how much it can read by default. With less than 24 GB of graphics memory it is only 4k, and her persona and tool descriptions may not fit. The command above sets it to 64000. If you use the Ollama app, change it in that app’s own settings. If that much does not fit, lower it, or use a smaller model.
+
+Then, in [Settings › AI Engine](app:settings/kernel), under “Model › More”, set “Context Length” to the same number. This only tells the app how much the service can read. It does not change Ollama for you. If her answers keep stopping halfway, raise [Max Output](app:settings/kernel/maxOut) in the same place.
+
+First check that the service is running and the model is there:
+
+```bash
+curl http://127.0.0.1:11434/v1/models
+```
+
+### Let the app start or connect to the service
+
+Under “Self-Hosted Model API (Compatible API)”, choose how to connect:
+
+| How to connect | When to use it | What to fill in |
+| --- | --- | --- |
+| Address | The service runs by itself and the app only connects | Address |
+| Local | You want the app to start the service and restart it if it crashes | Start command, working folder, `http://127.0.0.1:<port>/v1` |
+| SSH | The service runs on another computer and you do not want to open a port to others | SSH host, local address; start script optional |
+
+With SSH, you must be able to sign in to that computer without a password, and both sides use the same port.
+
+### Can the model see pictures?
+
+Compatible API sends only text by default. If the model can see pictures, turn on “Image Input” under “Model › More”.

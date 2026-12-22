@@ -1,0 +1,157 @@
+---
+id: screen-reading
+group: sense
+title: Read My Screen
+order: 2
+plugin: screen_reading
+target: {"page":"features","item":"plugins.screen_reading"}
+tour: teach-reading
+related: quick-input, screen-awareness
+---
+
+Point at something on your screen and ask the Operator about it: what a button does, what a paragraph means, where a setting is changed. She can read the text and buttons in your front window, and she can draw a box on the screen to show you where to look.
+
+The quickest way: bring the window to the front and press {key:hk_look} once. She reads it and tells you what is in the window. To ask something specific, hold {key:hk_ptt} and ask.
+
+> [!WARNING]
+> What she reads is sent to the model you chose in [AI Chat](../talk/ai-chat.md). Add apps you do not want her to see to the [Exclude List](../privacy/filters.md) first.
+
+## Before you start
+
+- She must be able to reply to you first. See [AI Chat](../talk/ai-chat.md). To ask by voice, also set up [Voice](../talk/voice.md).
+- A Mac needs system permissions. Windows does not:
+
+| Permission (macOS only) | What it is for | Needed? |
+| --- | --- | --- |
+| Screen Recording | Captures the window as a picture for her | **Required** |
+| Accessibility | Reads text and buttons in the window, reads selected text, draws boxes to show you | Optional. Without it, turn on “Attach Screenshots” and she looks at screenshots only |
+
+## Turn it on
+
+1. In [Features › Read My Screen](app:features/plugins.screen_reading), click “Turn On”. It is off by default.
+2. Wait a few seconds. The background service restarts by itself, and the feature works once it has restarted.
+3. On a Mac, go to [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms), find “Screen Recording”, click “Open System Settings” and allow Agentic Complex. To let her read text and buttons and draw boxes, allow “Accessibility” the same way. Come back and click “Check Again”.
+
+![Once it is on, the screenshot switch and the two hotkeys are here](../../images/screen-reading-settings.webp)
+
+**Try it**: open an app that is not a browser, bring it to the front and press {key:hk_look} once. When she tells you what is in the window, you are set.
+
+## How to ask her
+
+### Press once to let her look
+
+All of the ways below do the same thing. She reads the window once and tells you in a few sentences what is in it and what to watch for. You can then ask more:
+
+- Press {key:hk_look}.
+- Hold the pointer over her for 0.3 seconds and click “Let the Operator see the screen”.
+- In the main window, click “Read My Screen” on [Home](app:home), or press {key:hk_cmdk} and search for “Read My Screen”. In this case she reads the front-most window **behind** the main window.
+
+Each press sends one request to your model. When a window cannot be read, the reason appears on screen and no request is sent.
+
+### Hold to talk and ask directly
+
+While you hold {key:hk_ptt} and talk, she sees your front window by herself. You do not need to say “look at the screen”. When she mentions a button, she draws a box around it. The box disappears about 6 seconds after she finishes.
+
+### Ask about selected text
+
+1. Select some text and press {key:hk_sel}.
+2. The input box opens and shows what you selected.
+3. Click “Explain”, “Translate”, “Fix Errors”, “Remember” or “Remind”, or type your own question.
+
+When nothing is selected, the text on the clipboard is used. At most about 1900 characters are taken at once. The rest is cut off.
+
+### Type a question about an app
+
+Name the app in the chat, for example “Look at my Notes window and make me an outline”. If you only say “look at my screen”, she does not know which window you mean.
+
+### Let her guide you step by step
+
+Say “Walk me through changing the font size to 24”. She boxes the place to click and waits for **you to click it yourself**. When you get it right, she points to the next step. She does not click for you. To have her do it, use [Computer Control](../tasks/computer-use.md).
+
+To stop, say or type “stop”.
+
+## Let her look at screenshots
+
+Some windows give no text or buttons to read, such as some games and videos. For these she needs a screenshot:
+
+1. Turn on [Attach Screenshots](app:features/shot).
+2. On a Mac, grant the “Screen Recording” permission.
+
+Then press {key:hk_look} as usual. When there is no text to read, she looks at a screenshot instead. Looking at a picture sends one more request.
+
+To ask while she looks, press {key:hk_quick}, turn on “Attach Current Window” and ask. She reads the same window as with {key:hk_look}. When the window cannot be read, the message is not sent, the reason appears below the input box, and what you typed stays.
+
+This switch covers every time you ask her to look: the hotkeys, asking her in chat to look at a window, and having her [control the computer](../tasks/computer-use.md). When it is off, she reads only text and buttons. Screenshots she takes by herself in the background are a separate switch, in [Screen Awareness](screen-awareness.md).
+
+> [!WARNING]
+> Turning off “Attach Screenshots” asks you first. Once you confirm, the activity summaries and memories made from screenshots are deleted, and all screen observation records and every daily and weekly report already written are deleted too. This cannot be undone.
+
+A screenshot holds one window, not the whole screen. Read My Screen takes at most 200 screenshots in 24 hours. With Screen Awareness on the limit is 1500, counted together with its background screenshots. When text can be read, no screenshot is taken and nothing is counted. Screenshots for looking at a window in chat and for controlling the computer do not count.
+
+The model you chose must be able to see pictures. With a compatible API, also turn on “Image Input” under “Model › More” in [Settings › AI Engine](app:settings/kernel).
+
+## What she cannot read
+
+| Case | Can she use it? |
+| --- | --- |
+| Buttons and page structure in a browser | No, and she cannot draw boxes there |
+| Selected text and page screenshots in a browser | Only in Chrome (and Edge on Windows), and only with Screen Awareness on. Not in Safari: copy the text and paste it to her |
+| Chat apps such as WeChat, QQ and Telegram, password managers, some banking and payment sites | On the Exclude List by default |
+| Private windows, password fields | Never read |
+
+## When she looks
+
+- She does not look by herself. She looks once only when you use one of the ways above. Hold to talk counts too: **each time you hold to talk, she reads the front window**, even while she is hidden.
+- Content copied from a password manager is not read.
+- Email addresses, phone numbers and keys in the window are masked before they are sent to the model. **Text in screenshots is not masked**, and text you select and send yourself has only keys masked.
+- Screenshots are stored on your computer. Pictures stay 2 hours, and the text recognized from them stays 24 hours.
+- There is no extra charge. It counts as usage of the model you chose.
+
+How it differs from the other features:
+
+| Feature | When she looks | Does she act? |
+| --- | --- | --- |
+| **Read My Screen** | The one time you ask | No, she only draws boxes |
+| [Screen Awareness](screen-awareness.md) | All the time, in the background | No |
+| [Live Desktop Collaboration](screen-live.md) | From when you start sharing until you end it | Can |
+| [Computer Control](../tasks/computer-use.md) | When you ask her to act | Yes |
+
+## Common questions
+
+**Nothing happens when I press {key:hk_look}**: if you just turned the feature on, wait a few seconds for the background service to restart. Then check in [Features › Read My Screen](app:features/hk_look) whether the key was changed or is taken by another program.
+
+**It says “Read My Screen didn’t finish”**: the reason follows.
+
+| It says | What to do |
+| --- | --- |
+| No usable front window found | The front app has no open window. Click the window you want her to see and try again |
+| Allow Accessibility, or turn on “Attach Screenshots” | Grant “Accessibility” as in step 3 of “Turn it on” above, or turn on [Attach Screenshots](app:features/shot) |
+| A browser window needs “Attach Screenshots” on | Turn on [Attach Screenshots](app:features/shot) |
+| The front window is on the exclusion list | This app is on the [Exclude List](../privacy/filters.md) |
+| The front window is a private browser window | Private windows are never read |
+| Screen watching is paused | She is hidden, or in DND or a meeting. No screenshots are taken then. Windows whose text can be read are not affected |
+| Secure input is on | You are typing a password. Leave the password field and try again |
+| Couldn’t tell whether this browser window is private | In Chrome (and Edge on Windows), turn on Screen Awareness and press the hotkey on the desktop. In other browsers, copy the text and paste it to her |
+
+**She says she cannot see the window**: the window has no text she can read. Turn on [Attach Screenshots](app:features/shot) and try again.
+
+**She cannot point to a place**: first check whether it is a browser, then whether “Accessibility” is granted on the Mac.
+
+**It is on but does nothing**: if the Features page says “After restart”, the background service has not finished restarting. Wait a few seconds. If it stays that way, click “Restart Background Now”.
+
+## Next
+
+- [Quick Input](../her/quick-input.md): type a question to her and attach the window.
+- [Exclude List and Redaction](../privacy/filters.md): which apps she may not see.
+- [Computer Control](../tasks/computer-use.md): let her click for you.
+
+<!-- web -->
+
+## Use a model you host yourself
+
+Read My Screen needs no separate service. It uses the same model as chat.
+
+- Reading text, drawing boxes and guiding step by step: a text model that supports tool calls is enough.
+- Looking at screenshots: the model itself must see pictures, and “Image Input” must be on.
+
+For how to connect a local model, see [AI Chat › Host your own model service](../talk/ai-chat.md). To keep content on your computer, choose Ollama or LM Studio on this machine: window text and screenshots are then processed only here.

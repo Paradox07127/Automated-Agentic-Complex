@@ -1,0 +1,42 @@
+---
+id: avatar-missing
+group: trouble
+title: The Operator Doesn’t Appear
+order: 4
+target: {"page":"character","pane":"manage"}
+related: hide, import-pack, click-through, copy-diagnostics
+---
+
+When you cannot see her on the desktop, try these from the top down until she appears.
+
+1. **She is hidden**: press {key:hk_hide}, or left-click the app icon in the menu bar (on Windows, at the bottom right of the taskbar) and click “Show” on her card. On a Mac, she hides while you record or share the screen, and comes back by herself when you stop.
+2. **She is off the screen**: right-click the app icon and choose “Reset Operator Position”.
+3. **She is not running properly**: right-click the app icon and choose “Restart Background Service and Operator”.
+4. **No Operator is installed yet**: open [Operator › Manage Operators](app:character/manage) and click “Import…”.
+
+## See what the Operator page says
+
+Open the [Operator](app:character) page. The view in the middle says why:
+
+| It says | What to do |
+| --- | --- |
+| No Operator: pick one or re-import | [Import an Operator Pack](../character/import-pack.md) |
+| The Operator is hidden; live preview is paused | Click “Show Operator” |
+| The Operator process isn’t running; retrying in N s | Wait for it to try again by itself, or click “Restart Operator Process” |
+| The Operator process isn’t running; live preview is paused | Click “Restart Operator Process” |
+| The Operator pack is damaged; re-import it to fix it | In “Manage Operators”, click “Re-import” |
+
+## The desktop says “The Operator didn't load”
+
+| Reason | What to do |
+| --- | --- |
+| This computer’s graphics card can’t run the Operator renderer right now | Update the graphics driver, then open the app again |
+| The Operator renderer didn’t finish starting in time | Click “Restart” |
+| This process crashed 5 times within 300 seconds | The app tries again by itself every minute. If it never recovers, open the app again |
+| The Operator connection channel is in use by another process | Two copies of the app are open on this computer. Quit the other one |
+
+## You can see her, but cannot click her
+
+When click-through is on, clicks pass through her. Press {key:hk_pass} to turn it off.
+
+If it still does not work, [copy diagnostic info](copy-diagnostics.md) and ask for help. When only this one Operator does not appear, the Operator pack is most likely the problem. Try another Operator first. For all error descriptions, see [Troubleshooting › Operator Packs and Display](../../troubleshooting.md#角色包与画面).

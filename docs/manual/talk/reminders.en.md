@@ -1,0 +1,60 @@
+---
+id: reminders
+group: talk
+title: Reminders
+order: 5
+plugin: light_ai
+target: {"page":"settings","group":"general","item":"n_remind"}
+related: ai-chat, quick-input, focus, dispatch-tasks
+---
+
+She tells you when it is time. Just tell her; there is no separate reminders page.
+
+## Set a reminder
+
+1. In chat or Quick Input, say “Remind me to drink water in 25 minutes”.
+2. She turns it into a clock time, confirms it in her reply, and reminds you at that minute. So “in N minutes” can be off from exactly N minutes by less than a minute. When it is not clear, she asks you first.
+
+Other ways to say it:
+
+- “Remind me about the meeting at 9 tomorrow morning”
+- “Remind me to take my medicine at 8 every morning”
+- “Remind me to leave work at 6 pm on weekdays”
+- “Remind me when Claude is done”
+
+Select some text, press {key:hk_sel} and click “Remind”. You can choose in 10 minutes, in 1 hour, or 9 tomorrow.
+
+Reminders repeat only every day or on weekdays, and can be set up to one year ahead. For weekly or monthly things, use [scheduled tasks](../tasks/dispatch-tasks.md).
+
+## See, change, cancel
+
+Ask her “What reminders do I have?” and she lists them. To cancel or change a time, just say so: “Move the meeting one to 10”, “Cancel the water reminder”.
+
+> [!NOTE]
+> For a reminder that repeats every day, “Snooze 10 minutes” changes only this time. Every other day keeps the original time. To change the time for every day, say “From now on, make it 9”.
+
+## When it is time
+
+| At that moment | How she reminds you |
+| --- | --- |
+| Normally | The reminder appears in a bubble with a sound; with voice on, she also says it |
+| DND is on | Bubble only |
+| She is hidden, or an app is full screen | A system notification; [Use System Notifications](app:settings/general/sysnotify) must be on |
+| The screen is locked | She does not say it. The sound follows your “Notifications” settings. The bubble and “Messages” show it as usual, and you see it after you unlock |
+| She is dancing | She reminds you when the dance ends |
+| The computer is asleep | Less than 10 minutes late: it wakes and reminds you at once. More than 10 minutes: it counts as missed, and after waking the bubble shows “Missed reminder” and the time it was set for |
+
+> [!WARNING]
+> When the app is not running, reminders do not go off. More than 10 minutes late counts as missed. The next time you open the app, the bubble shows “Missed reminder” and the time it was set for. You can also see it in “Messages” by left-clicking the app icon in the menu bar (on Windows, at the bottom right of the taskbar). For anything important, also set a system alarm.
+
+## Change how reminders reach you
+
+In “Notifications” under [Settings › General](app:settings/general/n_remind), the “Reminder” row can be set to “Card and Sound” or “Card Only”.
+
+Choose “No Alert” for complete silence: at the time there is no bubble, no sound and no system notification, and she says nothing. Only an entry is left in “Messages” mentioned above. The reminder itself still exists. If you do not want a reminder, just ask her to cancel it.
+
+## Common questions
+
+**It did not go off**: ask her “What reminders do I have?” to see whether it was really set, then check whether the app was running at the time.
+
+**AI Chat is off**: reminders already set still go off, but you cannot set new ones.

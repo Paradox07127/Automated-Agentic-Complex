@@ -1,0 +1,91 @@
+---
+id: daily-brief
+group: sense
+title: Daily Report
+order: 4
+plugin: daily_brief
+target: {"page":"features","item":"plugins.daily_brief"}
+related: screen-awareness, coding-sessions, review, usage-cap
+---
+
+The Operator writes a daily report every day and a weekly report every week. They tell you what you did the day or week before, and what you could do next. The same page also shows the record of your day with her. It is off by default.
+
+## Turn it on
+
+1. In [Features › Daily Report](app:features/plugins.daily_brief), click “Turn On” and wait a few seconds.
+2. Open “Details” below the card. It holds “Enable Weekly Report” and “Report Time”. Set [Report Time](app:features/briefHour) to an hour when your computer is usually on. The default is 09:00.
+3. Open [Daily Report](app:overview) in the main window. When the lower right says something like “Written at 09:00”, you are set.
+
+> [!TIP]
+> By default the daily report covers your conversations and background tasks. For it to also cover what you do on the computer, turn on [Screen Awareness](app:features/plugins.screen_awareness) as well, and under it [Read Window Text](app:features/wintext) or [Record Action Timeline](app:features/actions). This content is sent to the model you chose. See [Screen Awareness](screen-awareness.md).
+
+## When it writes
+
+| Kind | Period covered | When |
+| --- | --- | --- |
+| Daily report | The day before | Every day at the set time |
+| Weekly report | Last Monday to Sunday | At the set time in a new week |
+
+The weekly report is on by default. If you do not want it, turn off [Enable Weekly Report](app:features/brief_weekly).
+
+If the app is not open at the set time, it writes the report when you open the app later that day. If the app is not opened at all that day, that day’s daily report is not written later. A weekly report can still be written later in the same week.
+
+She does not write at these times, and writes once they are over:
+
+- She is hidden, or in DND, a meeting, or paused observing
+- “Auto Record” on the [Memory](app:memory) page is off
+- She is busy with another task
+
+## Get one now
+
+1. On the [Daily Report](app:overview) page, click “All Reports ›”.
+2. Click “Write Now”.
+
+It writes the daily report for **the day before**. It appears in the list once written. Today’s report has to wait until tomorrow.
+
+## Read a daily report
+
+The observation report is at the lower right of the page. Today’s page shows yesterday’s report. Open it to see “Observed Details”, “Recurring Problems” and “Suggested Next Steps”. Each suggestion states what it is based on. What she is not sure of is under “Uncertain Points”.
+
+The suggestions are for reference only. She does not act on them by herself and does not save them as memories. A daily report is written from samples. It is not a full record of use.
+
+To stop seeing a report, click “Don’t Show Again”. It will not be written automatically again.
+
+## What else is on this page
+
+At the top, choose “Day”, “7 Days” or “30 Days”. The arrows next to it change the date.
+
+| Area | What it shows |
+| --- | --- |
+| Numbers at the top | On Desktop time, how many things she said, tasks completed, errors, new memories, model cost. Some can be opened |
+| By Hour | How long you used the computer each hour, split into Work, Talk, Fun and Other. The dashed line is the average of the same hour over the previous 7 days. With Screen Awareness off, it shows how long she sat, stood and walked each hour instead |
+| Operator | How long she sat, stood and walked, how many things she said, how many times she was clicked |
+| Motions | Which motions she played |
+| Apps | Which apps you used. Needs [Screen Awareness](app:features/plugins.screen_awareness) on. To see websites, turn on [Allow Reading Web Page Text](app:features/web) |
+| What Happened | Tasks, reminders, conversations, errors and more, in time order. Click one to open it |
+
+When you choose “7 Days” or “30 Days”, the middle shows the “Talk Calendar” instead. The darker the color, the more you talked that day. Click a cell to open that day. Hatching means no record.
+
+App use records are kept only 7 days, so a 30-day view has app data only for the last 7 days.
+
+## Cost and retention
+
+Each report calls the model once, and once or twice more when the format is wrong. This counts toward the [daily limit](../basics/usage-cap.md). With no material, the model is not called.
+
+Daily and weekly reports are kept at most 30 days, or shorter when [History Retention](app:settings/privacy/archive) is set shorter. When you [clear observation records](screen-awareness.md), the daily and weekly reports that used those records are withdrawn, and you can write them again.
+
+## Turn it off
+
+In [Features › Daily Report](app:features/plugins.daily_brief), turn the switch off and wait a few seconds. This page and [Projects](review.md) both stop working.
+
+## Common questions
+
+**It says “No observation report for this day”**: that day had no material such as chats and tasks, or the app was not open. See “When it writes” above.
+
+**It says “Nothing to report for this period”**: she did not record enough to write a report. Talk with her a bit more, or turn on Screen Awareness.
+
+**It says “Failed to write”**: the reason follows. She tries again by herself after 1 hour, or you can click “Retry This One”.
+
+**It says “Usage limit reached”**: raise the [daily limit](../basics/usage-cap.md), or wait until tomorrow. It is written later by itself within 7 days.
+
+**A daily report suddenly disappeared**: you cleared observation records it used, turned off an option of Screen Awareness, or changed the Exclude List. Once the material it used is gone, the report is withdrawn too.

@@ -1,0 +1,45 @@
+---
+id: model-offline
+group: trouble
+title: The Model Won’t Connect
+order: 3
+target: {"page":"settings","group":"kernel","item":"kcur"}
+related: ai-chat, usage-cap, other-kernels, copy-diagnostics
+---
+
+When she does not answer, or her bubble says something went wrong, first look at the step row, then match the message below.
+
+## First see which step it stops at
+
+1. Open [Settings › AI Engine](app:settings/kernel/kcur).
+2. At the top are three steps: “Who Answers”, “Account” and “Model”. The step marked “Action needed” is where the problem is. It says why, and has a button that takes you to fix it.
+3. When all three say “Done”: with the built-in Pi, open “Model” and click “Test” next to “Test Connection”. Other engines such as Claude Code and Codex do not have this. Just say something to her and see whether it gets through.
+
+After you change the account or the model, click “Apply” at the bottom for it to take effect.
+
+## Match the message
+
+| Message | What to do |
+| --- | --- |
+| API key not entered, or the model service doesn’t accept the current API Key | Paste it again under “Account” and click “Save” |
+| Sign-in expired | Sign in again |
+| No model selected, or the model service can’t find the selected model | Click “Refresh List”, choose a model again, then click “Apply” |
+| The model account is out of balance or has used up its quota | Top up with the provider, or switch to another account |
+| Too many messages were sent to the model, or the model service is too busy right now | Wait a while, then click “Retry” |
+| Unable to connect to the required network service | Check your network. With Ollama or LM Studio, check that it is running |
+| This request is too long for the model to read | Start a new topic. With a local model, raise its context length |
+| The model service didn’t accept the content or settings of this request | The model most likely does not support tool calls. Switch to one that does |
+
+## Special cases
+
+**The test passes, but chat shows an error**: “Test Connection” does not check tool calls, and chat needs them. Switch to a model that supports tool calls. See [AI Chat](../talk/ai-chat.md).
+
+**You changed the system proxy**: the app reads the proxy once when it starts. After you change it, right-click the app icon in the menu bar (on Windows, at the bottom right of the taskbar) and choose “Restart Background Service and Operator”.
+
+**With Claude Code or Codex**: when it stops at “Account”, the step shows the sign-in command, and you can click “Run in Terminal”. After you sign in, come back and click “Check Again”.
+
+**It says “The background service isn’t running”**: click “Restart Background Service”. If it never starts, open the app again.
+
+**She just does not speak up by herself**: this is not a fault. Check which level [Proactive Interaction](app:features/speakWhen) is set to, and whether today’s [daily limit](../basics/usage-cap.md) has been reached.
+
+If it still does not work, [copy diagnostic info](copy-diagnostics.md). For all error descriptions, see [Troubleshooting › Chat and Models](../../troubleshooting.md#对话与模型).

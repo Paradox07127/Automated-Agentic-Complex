@@ -1,0 +1,155 @@
+---
+id: external-agents
+group: tasks
+title: External Agent Access
+order: 3
+plugin: external_access
+target: {"page":"features","item":"plugins.external_access"}
+related: other-kernels, screen-awareness, memory, reminders
+---
+
+Let other agents on your computer, such as Claude Code and Codex, talk to the Operator and ask her to remind you. It is off by default.
+
+For example, when Claude Code finishes a long task, it can have her come over and tell you. This is the reverse of [External AI Engines](other-kernels.md): there, Claude Code is her brain; here, other programs come to her.
+
+## What they can do
+
+| What | Details | Needs your OK? |
+| --- | --- | --- |
+| Have her pass on a message | She says it in her own words, using your model quota | No |
+| Have her read a line as written | Word for word, at most 200 characters | No |
+| Have her do a motion | Only from the motions she knows, at most 6 seconds | No |
+| Suggest a reminder | A card appears, and the reminder is saved only if you allow it. If nobody answers within 10 minutes, it is dropped | Yes |
+| Check whether a reminder was accepted | Only for reminders it suggested itself | No |
+| Search what she remembers about you | At most 10 results at a time | No |
+| Suggest something to remember | It goes to “To Confirm” on the [Memory](../talk/memory.md) page first | Yes |
+| Look up which apps you used recently | See below | No |
+
+They cannot read your chats with her, control your computer, or change settings.
+
+When she is in DND, muted, or hidden by you, messages passed on are not spoken. They become a card instead.
+
+> [!WARNING]
+> Once it is on, connected programs can look up two things **directly**, without asking you again:
+>
+> - What she remembers about you.
+> - Which apps you used in the last 24 hours, for how long, and their **window titles and website domains**. This is available only when both [Screen Awareness](app:features/plugins.screen_awareness) and [Record Action Timeline](app:features/actions) are on.
+>
+> Window titles can contain file names, email subjects or chat contacts. Once read, they go with that program to its own model.
+
+What is never given out: what you type, the keys you press, and the body text of windows and web pages. Apps and websites on the [Exclude List](../privacy/filters.md) and private windows do not appear either. While observing is paused, nothing can be looked up.
+
+If you do not want them to see window titles, turn off [Record Action Timeline](app:features/actions). Everything else still works.
+
+## Turn it on
+
+1. First turn on [AI Chat](app:features/plugins.light_ai) or [External AI Engines](app:features/plugins.harness_bridge).
+2. Turn on [Features › External Agent Access](app:features/plugins.external_access) and wait a few seconds.
+3. Connect your agent. This step runs a command in a terminal. The command is in the second half of this page on the documentation site.
+4. Restart that agent and tell it: “Have my desktop character say hello to me”.
+
+When she speaks, or a card appears next to her, it is connected.
+
+No system permissions are needed.
+
+## Disconnect
+
+Turn off [External Agent Access](app:features/plugins.external_access). A few seconds later, no program can connect, and the entry written into the settings of Claude Code, Codex and others is removed by itself.
+
+> [!NOTE]
+> You cannot disconnect only one program. While it is on, any program running under your user account can connect.
+
+## Common questions
+
+**It says it cannot connect**: the app must be running, and this switch must be on. Right after you turn it on, wait a few seconds, then restart that agent.
+
+**It says the motion was not done**: she does no motions while she is hidden or in DND, or while you are in a meeting or watching something full screen.
+
+**It says app usage cannot be found**: “Screen Awareness” or “Record Action Timeline” is not on, or observing is paused.
+
+**A suggested memory does not show up**: if you rejected the same content before, it is turned down at once. When “Auto Record” is off, no new ones are taken either.
+
+**Can I trust the source on the card**: the source name is what that program says about itself. Take it only as a hint. Read reminders and memories before you agree.
+
+<!-- web -->
+
+## Connect an agent
+
+When you turn the feature on, the app puts a command-line program in place. When you turn the feature off, it is deleted.
+
+| System | Location |
+| --- | --- |
+| macOS | `~/Library/Application Support/local.agenticcomplex.companion/bin/agentic-complex` |
+| Windows | `%APPDATA%\local.agenticcomplex.companion\bin\agentic-complex.cmd` |
+
+It can set up the user settings of four kinds of agents for you. Run it without `--write` first to see only what it would change.
+
+macOS:
+
+```bash
+AC="$HOME/Library/Application Support/local.agenticcomplex.companion/bin/agentic-complex"
+"$AC" install-mcp --client claude
+"$AC" install-mcp --client claude --write
+```
+
+Windows (PowerShell):
+
+```powershell
+$AC = "$env:APPDATA\local.agenticcomplex.companion\bin\agentic-complex.cmd"
+& $AC install-mcp --client claude
+& $AC install-mcp --client claude --write
+```
+
+When the output of the last command contains `"written": true`, it is written.
+
+| Agent | `--client` | File it changes |
+| --- | --- | --- |
+| Claude Code | `claude` | `~/.claude.json`, written through `claude mcp add-json` |
+| Codex | `codex` | `~/.codex/config.toml` |
+| Gemini CLI | `gemini` | `~/.gemini/settings.json` |
+| Cursor | `cursor` | `~/.cursor/mcp.json` |
+
+After it is written, restart that agent.
+
+### Connect other agents
+
+Any program that supports MCP servers over stdio can connect. For the command, write the full path above. For the arguments, write `mcp`:
+
+```json
+{
+  "mcpServers": {
+    "agentic-complex": {
+      "command": "/Users/<your user name>/Library/Application Support/local.agenticcomplex.companion/bin/agentic-complex",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+On Windows, write `cmd` for `command`, and for `args` write `/c`, the full path of `agentic-complex.cmd`, and `mcp`, in that order.
+
+If you add an entry by hand, name it `agentic-complex` and write the path and arguments as above. Then turning the feature off removes it from Claude Code, Codex, Gemini CLI and Cursor by itself. In other programs, remove it yourself.
+
+### Use it in scripts
+
+The same program also works as a plain command, for example to have her tell you when a build is done:
+
+```bash
+make && "$AC" --source build character-notify "Build finished with no errors"
+```
+
+`--source` is the source name shown on the card. Put it before the subcommand.
+
+| Subcommand | What it does | Arguments |
+| --- | --- | --- |
+| `character-notify` | Passes on a message in her own words | The content, at most 2000 characters |
+| `character-say` | Reads a line as written | The content, at most 200 characters |
+| `character-motions` | Lists the motions she can do | None |
+| `character-motion` | Does a motion | The motion name; `--seconds` 1–6, default 3 |
+| `reminder-propose` | Suggests a reminder | The content, at most 200 characters; the time, written as `2026-12-24T09:00` in this computer’s time, within 366 days |
+| `reminder-status` | Checks what happened to a reminder | The number returned when it was suggested |
+| `memory-search` | Searches memories | Keywords; `--limit` at most 10, default 5 |
+| `memory-propose` | Suggests something to remember | The content, at most 500 characters; `--kind` can be `fact`, `preference` or `experience` |
+| `timeline-query` | Looks up app usage | `--since`, `--until`, written as `2026-12-24T09:00`; default is the last hour, at most 24 hours at a time |
+
+`timeline-query` gives the time spent in each app per 10-minute block. In each block, an app carries at most 3 window titles and 3 domains.
