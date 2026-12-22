@@ -2,8 +2,8 @@
 """Scripted stand-in for `claude -p --input-format stream-json --output-format stream-json`; stdout is stream-json only.
 
 It answers control requests; mcp_set_servers starts its agentic_complex server and sends system/init (model
-claude-fake-1, the MCP tools, plus FAKE_CLAUDE_EXTRA_TOOLS comma-separated) before its reply. FAKE_CLAUDE_SCRIPT picks
-the turn:
+claude-fake-1, the MCP tools) before its reply. Each turn starts with system/init again, as the real CLI's does, its
+tools the MCP tools plus FAKE_CLAUDE_EXTRA_TOOLS comma-separated. FAKE_CLAUDE_SCRIPT picks the turn:
 normal  streams "Hello ", calls the first MCP tool as toolu_1, streams "world", then a result with usage and cost;
 auth    the CLI's authentication_failed notice and an is_error result;
 rate    the CLI's rate_limit notice and an is_error result with api_error_status 429;
@@ -99,7 +99,14 @@ def result(**fields):
           "modelUsage": {"claude-fake-1": {"inputTokens": 12, "outputTokens": 8}}, **fields})
 
 
+def init(extra=()):
+    send({"type": "system", "subtype": "init", "cwd": os.getcwd(), "model": "claude-fake-1", "permissionMode": "dontAsk",
+          "tools": ["mcp__agentic_complex__" + t["name"] for t in state["tools"]] + list(extra),
+          "mcp_servers": [{"name": "agentic_complex", "status": "connected"}], "apiKeySource": "none"})
+
+
 def turn(prompt):
+    init(EXTRA_TOOLS)
     if SCRIPT == "normal":
         text_message("msg_1", "Hello ", stop=False)
         name = state["tools"][0]["name"] if state["tools"] else "missing"
@@ -168,10 +175,7 @@ def main():
                 state["mcp"].call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                                  "clientInfo": {"name": "fake-claude", "version": "0.1.0"}})
                 state["tools"] = state["mcp"].call("tools/list")["result"]["tools"]
-                send({"type": "system", "subtype": "init", "cwd": os.getcwd(), "model": "claude-fake-1",
-                      "permissionMode": "dontAsk",
-                      "tools": ["mcp__agentic_complex__" + t["name"] for t in state["tools"]] + EXTRA_TOOLS,
-                      "mcp_servers": [{"name": "agentic_complex", "status": "connected"}], "apiKeySource": "none"})
+                init()
                 response = {"added": ["agentic_complex"], "removed": [], "errors": {}}
             send({"type": "control_response", "response": {"subtype": "success", "request_id": message["request_id"],
                                                            "response": response}})

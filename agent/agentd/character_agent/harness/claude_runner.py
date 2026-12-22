@@ -13,7 +13,6 @@ The CLI owns its login.
 import asyncio
 from collections import OrderedDict, deque
 import json
-import logging
 import os
 from pathlib import Path
 import secrets
@@ -37,6 +36,9 @@ MAX_SEEN_TOOL_IDS = 4096
 CLI_EXITED = "claude_cli_exited"
 CLI_ENV = {"CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
 ISOLATED_ENV = {"ENABLE_TOOL_SEARCH": "false"}
+# Claude Code 2.1.354 started with cli_argv's restricted flags listed only the bridge's tools in a real turn's system/init.
+ISOLATED_CLI_TOOLS = frozenset()
+TOOL_INVENTORY_MISMATCH = "tool_inventory_mismatch"
 PERMISSION_TOOL = "agentic_complex_permission"
 # --permission-prompt-tool is called with {tool_name, input, tool_use_id} and answers one text block of
 # {"behavior": "allow"} or {"behavior": "deny", "message": ...}.
@@ -108,7 +110,17 @@ class ClaudeCli(StdioChild):
         finally:
             self.pending.pop(request_id, None)
 
+    def abort(self, failure):
+        """Ends the CLI's tree; what it still sends is dropped and every pending or later request fails with failure."""
+        self.closed = failure
+        for future in self.pending.values():
+            if not future.done():
+                future.set_exception(RunnerFailure(failure))
+        self.end_tree()
+
     def dispatch(self, message):
+        if self.closed:
+            return
         kind = message.get("type")
         if kind == "control_response":
             response = message.get("response") if isinstance(message.get("response"), dict) else {}
@@ -139,6 +151,7 @@ class ClaudeRunner(BridgedRunner):
         self.session_id = None
         self.model = ""
         self.inventory_verified = False
+        self.inventory_refused = False
         # (tool name, canonical args) -> tool_use ids the CLI announced and has not yet called through the bridge.
         self.tool_ids = {}
         self.seen_tool_ids = OrderedDict()
@@ -248,11 +261,10 @@ class ClaudeRunner(BridgedRunner):
             if self.native:
                 return
             tools = message.get("tools") if isinstance(message.get("tools"), list) else []
-            expected = {TOOL_PREFIX + name for name in self.allowed_names}
-            # MCP tools may still be connecting at init; warn on unexpected CLI/meta tools rather than failing closed.
-            unexpected = [name for name in tools if name not in expected]
-            if unexpected:
-                logging.getLogger(__name__).warning("claude_unexpected_tools: %s", ", ".join(map(str, unexpected)))
+            expected = ISOLATED_CLI_TOOLS | {TOOL_PREFIX + name for name in self.allowed_names}
+            if any(name not in expected for name in tools):
+                self.refuse_inventory()
+                return
             self.inventory_verified = set(tools) == expected
             return
         if self.abandoned and kind in ("stream_event", "assistant", "result"):
@@ -269,6 +281,15 @@ class ClaudeRunner(BridgedRunner):
             self.assistant(run, message["message"], message.get("error"))
         elif kind == "result" and not run["done"].done():
             run["done"].set_result(message)
+
+    def refuse_inventory(self):
+        """A restricted CLI listed a tool beyond the bridge's: it ends, and the init or run waiting on it fails."""
+        self.inventory_refused = True
+        self.client.abort(TOOL_INVENTORY_MISMATCH)
+        run = self.active
+        if run and "done" in run and not run["done"].done():
+            self.cancel_active(run["id"])
+            run["done"].set_exception(RunnerFailure(TOOL_INVENTORY_MISMATCH))
 
     def stream_event(self, run, event):
         kind = event.get("type")
@@ -326,7 +347,8 @@ class ClaudeRunner(BridgedRunner):
                        "phase": "final", "status": "completed"})
 
     def cli_exited(self, code):
-        if self.shutdown:
+        # After refuse_inventory the init or run it failed reports the failure.
+        if self.shutdown or self.inventory_refused:
             return
         if not self.ready_sent:
             # A prewarmed CLI that ends before its first init takes the runner with it, so the next query starts both.

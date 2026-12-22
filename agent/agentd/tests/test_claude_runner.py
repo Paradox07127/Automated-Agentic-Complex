@@ -186,6 +186,21 @@ class ClaudeRunnerTest(unittest.TestCase):
         self.assertEqual(runner.close(), 0)
         self.assertIsNone(c8.check(runner.lines))
 
+    def test_a_turn_whose_cli_lists_a_tool_of_its_own_ends_with_the_cli_before_any_output(self):
+        runner = RunnerProcess(self, extra_tools="Bash")
+        runner.next("ready")
+        [cli_start] = cli_log(runner.log, "argv")
+        runner.query("run-1")
+        error, seen = runner.next("error")
+        self.assertEqual((error["run_id"], error["code"]), ("run-1", "tool_inventory_mismatch"))
+        self.assertEqual(runner.proc.wait(10), 0)
+        rest = list(iter(runner.frames.get, None))
+        self.assertEqual([f["type"] for f in seen + rest], ["error"])
+        deadline = time.monotonic() + 10
+        while support.exists(cli_start["pid"]) and time.monotonic() < deadline:
+            time.sleep(.02)
+        self.assertFalse(support.exists(cli_start["pid"]), "the CLI ends with the turn")
+
     def test_a_native_permission_prompt_goes_to_the_approval_card(self):
         for option_id, behavior in (("allow_once", "allow"), ("reject_once", "deny")):
             with self.subTest(option_id=option_id):
