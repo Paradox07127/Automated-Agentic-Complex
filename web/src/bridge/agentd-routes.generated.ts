@@ -1030,6 +1030,7 @@ export interface AgentSnapshotResponse {
       trigger: unknown;
       seen_at: unknown;
       handled_at: unknown;
+      series_at?: number | null;
     }>;
   } | null;
   approvals: {
@@ -2375,6 +2376,7 @@ export interface CommitmentsResponse {
     trigger: unknown;
     seen_at: unknown;
     handled_at: unknown;
+    series_at?: number | null;
   }>;
 }
 
@@ -4128,6 +4130,7 @@ export interface CommitmentResponse {
     trigger: unknown;
     seen_at: unknown;
     handled_at: unknown;
+    series_at?: number | null;
   };
 }
 

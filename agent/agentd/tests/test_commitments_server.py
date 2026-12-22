@@ -259,6 +259,24 @@ class CommitmentServerTest(unittest.TestCase):
                          (item["id"], "armed", local(25, 8), item["revision"] + 2))
         self.assertEqual(self.changes()[-1], {"action": "rescheduled", "commitment": again})
 
+    def test_a_snoozed_daily_reminder_keeps_its_own_time_in_the_answer_until_it_goes_on(self):
+        item = self.server.commitments.add("吃药", self.now, repeat="daily")
+        self.server.muted = True
+        self.server._commitments_due()
+        status, body = self.request("POST", f"/commitments/{item['id']}/snooze", {"minutes": 15})
+        self.assertEqual(status, 200)
+        snoozed = body["commitment"]
+        # series_at: the series' next own time, tomorrow at the hour the user set.
+        self.assertEqual((snoozed["due_at"], snoozed["series_at"]), (self.now + 900, item["due_at"] + 86400))
+        status, body = self.request("GET", "/commitments")
+        self.assertEqual((status, body["commitments"]), (200, [snoozed]))
+        self.server.muted = False
+        self.now += 900
+        self.server._commitments_due()
+        [again] = self.server.commitments.list()
+        self.assertEqual((again["state"], again["due_at"], again["series_at"]), ("armed", item["due_at"] + 86400, None))
+        self.assertEqual(self.changes()[-1], {"action": "rescheduled", "commitment": again})
+
     def test_a_reminder_a_restart_missed_is_said_once(self):
         due_at = self.now - 700
         late = self.server.commitments.add("喝水", due_at)

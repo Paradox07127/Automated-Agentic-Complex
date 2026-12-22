@@ -194,7 +194,8 @@ FAILURE_TEXT = (
                         'server error', 'model is down', 'bad gateway')),
     # The runner or the CLI it drives ended mid-run: not the network, whatever its code says.
     ('runner_disconnected', ('runner_disconnected', 'codex_exited', 'claude_cli_exited', 'acp_agent_exited')),
-    ('network', ('network', 'connection', 'disconnected', 'econn', 'dns')),
+    ('network', ('network', 'connection', 'disconnected', 'econn', 'dns', 'other side closed', 'fetch failed',
+                 'premature close', 'socket hang up')),
     ('tool_failed', ('tool_failed', 'tool failed', 'tool_error', 'tool error')),
     ('request_rejected', ('invalid_request', 'invalid request', 'invalid_argument', 'invalid parameter',
                           'invalidparameter', 'invalid format', '参数有误')),
@@ -230,6 +231,8 @@ FAILURE_MESSAGES = {
 RETRYABLE = frozenset({'rate_limited', 'provider_overloaded', 'provider_error', 'network', 'timeout'})
 # A refused connect to this machine (Node's "connect ECONNREFUSED <address>:<port>"): its model service is not running.
 LOCAL_REFUSED = re.compile(r"(?:econnrefused|connection refused)\W+(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[?::1\]?|localhost)(?![\w.])")
+# Node fetch's whole message for a body the connection cut; "terminated" inside other text is no network word.
+STREAM_TERMINATED = re.compile(r"(?:\w*error: )?terminated")
 
 
 # Credentials a provider or gateway may echo in its error text: bearer tokens, `key=value` pairs and keys by their
@@ -265,6 +268,7 @@ def classify_failure(reason=None, errors=None, status=None, codex_info=None, aut
         code = None
     code = code or ('local_model_offline' if LOCAL_REFUSED.search(text) else None) or \
         next((name for name, parts in FAILURE_TEXT if any(part in text for part in parts)), None) or \
+        ('network' if any(STREAM_TERMINATED.fullmatch(str(value).strip().lower()) for value in errors or []) else None) or \
         FAILURE_STATUS.get(status) or ('provider_error' if status is not None and status >= 500 else 'unknown')
     if code == 'auth_expired' and auth_source == 'api_key':
         code = 'credentials_rejected'

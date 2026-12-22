@@ -12,7 +12,7 @@ TRANSITIONS = {"armed": ("armed", "triggered", "fulfilled", "missed", "cancelled
                "triggered": ("armed", "fulfilled", "missed", "cancelled"), "fulfilled": ("armed",),
                "missed": (), "cancelled": ()}
 COLUMNS = ("id", "text", "due_at", "state", "created_at", "created_line", "delivered_line", "updated_at", "revision",
-           "repeat", "trigger", "seen_at", "handled_at")
+           "repeat", "trigger", "seen_at", "handled_at", "series_at")
 SELECT = f"SELECT {', '.join(COLUMNS)} FROM commitments"
 
 ASK = "提醒我"
@@ -216,7 +216,7 @@ class Commitments:
             else occurrence(series, item["repeat"], now)
         item = self._move(item["id"], "armed", now, delivered_line=delivered_line, due_at=due_at)
         self.db.execute("UPDATE commitments SET series_at = NULL WHERE id = ?", (item["id"],))
-        return item
+        return {**item, "series_at": None}
 
     def _receipt(self, request_key, request, item=None):
         if request_key is None:

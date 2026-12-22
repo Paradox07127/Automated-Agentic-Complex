@@ -282,6 +282,28 @@ class VmdImportTests(unittest.TestCase):
         doc=json.loads((stage/report['camera']['file']).read_text(encoding='utf-8'))
         self.assertEqual((doc['frames'],doc['cuts']),(76,[46]));self.assertAlmostEqual(doc['distance'][15],0.0)
         self.assertEqual(report['bgm']['source_start_seconds'],-.5)
+    def testABodyOnlyDanceHasAMotionMediaTrackForTheStagePreview(self):
+        body=self.root/'body.vmd'
+        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',30,(0,0,0),(0,0,0,1))]),body)
+        package=self.package()
+        stage,report=self.imported(package,body)
+        media=json.loads((stage/'animation/motion-media.json').read_text(encoding='utf-8'))
+        self.assertEqual((media['schema'],media['tracks']),
+                         ('endfield-motion-media/v1',[dict(action=report['action'],clip=report['clip'],length=report['duration'])]))
+        pack=json.loads((stage/package.native_entry['presentation']['file']).read_text(encoding='utf-8'))
+        self.assertIn(dict(file='animation/motion-media.json'),pack['animation']['data'])
+
+    def testAClipThatIsNoDanceAndHasNoMusicFaceOrCameraGetsNoMotionMediaTrack(self):
+        """The other importers install through install_clips too; the host loads a bounded number of media tracks."""
+        from unittest import mock
+        from agentic_complex_build import import_vmd
+        body=self.root/'body.vmd'
+        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',30,(0,0,0),(0,0,0,1))]),body)
+        install=import_vmd.install_clips
+        plain=lambda package,stage,clips,*rest:install(package,stage,[{k:v for k,v in c.items() if k!='dance'} for c in clips],*rest)
+        with mock.patch.object(import_vmd,'install_clips',plain):stage,_=self.imported(self.package(),body)
+        self.assertFalse((stage/'animation/motion-media.json').exists())
+
     def testFaceInputsNeedNoSchemaAndThePaletteMayLackBlink(self):
         from agentic_complex_build.import_vmd import package_face
         # A palette at the fixed name the presentation does not list.

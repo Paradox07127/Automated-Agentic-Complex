@@ -479,7 +479,7 @@ def import_motion(package, vmd_path, stage, source_model=None, duration=None, st
                     rig_package=rig_package,coordinate_boundary='MMD mirrorZ -> calibrated RH -> Unity mirrorX',
                     **({'source_fps': src_fps} if source_fps is not None else {}),
                     **({'preroll_seconds': preroll_seconds} if preroll_frames > 0 else {}))
-    clip=dict(name=name,action=action,title=title or Path(vmd_path).stem,trigger='导入 VMD · 手动播放',q=q,t=t,provenance=provenance,
+    clip=dict(dance=True,name=name,action=action,title=title or Path(vmd_path).stem,trigger='导入 VMD · 手动播放',q=q,t=t,provenance=provenance,
               sample_rate=sample_rate,tangent_mode=tangent_mode,
               bgm=dict(source=bgm,start=(start if bgm_start is None else bgm_start)-preroll_seconds,file=identity+'.wav') if bgm else None)
     if camera_vmd:
@@ -586,8 +586,8 @@ def install_clips(package,stage,clips,report_name,report):
     (metadata, music info); returns that document.
 
     A clip holds name, action, title, trigger, q/t in Unity coordinates (F×N×4, F×N×3), the curve provenance and
-    bgm (None or source/start/file), and optionally face (its facial-animation document and mapping summary) and camera (its
-    camera document)."""
+    bgm (None or source/start/file), and optionally face (its facial-animation document and mapping summary), camera (its
+    camera document) and dance (true: the stage preview plays it, so it gets a motion-media track even without the three)."""
     from .mmd.native_rig import package_humanoid
     root,stage=package.root,Path(stage)
     humanoid=package_humanoid(package)
@@ -620,7 +620,7 @@ def install_clips(package,stage,clips,report_name,report):
         camera=clip.get('camera')
         if camera:
             camera_name='animation/camera/'+name+'.json';write_json(stage/camera_name,camera)
-        if bgm or face or camera:
+        if bgm or face or camera or clip.get('dance'):
             media=load_media(root)
             track=dict(action=action,clip=name,length=metadata['length'])
             if bgm:

@@ -84,6 +84,19 @@ class FailureClassTests(unittest.TestCase):
             with self.subTest(errors=errors):
                 self.assertEqual(classify_failure('model_error', errors, status)['retryable'], retryable)
 
+    def test_a_stream_the_network_cut_midway_is_a_retryable_network_failure(self):
+        # Node's fetch (undici) words for a connection that closed under a streaming reply.
+        for text in ('terminated', 'TypeError: terminated', 'SocketError: other side closed', 'fetch failed',
+                     'Premature close', 'socket hang up'):
+            with self.subTest(text=text):
+                failure = classify_failure('error', [text])
+                self.assertEqual((failure['code'], failure['retryable']), ('network', True))
+        # A run stopped or killed on this machine keeps its class: a stopped turn is never retried by itself.
+        for reason, errors in (('cancelled', []), ('run_cancelled', []), ('error', ['Run terminated by the user']),
+                               ('error', ['process terminated by signal 15']), ('error', ['用户终止了'])):
+            with self.subTest(reason=reason, errors=errors):
+                self.assertEqual(classify_failure(reason, errors)['code'], 'unknown')
+
     def test_a_model_without_tools_and_a_local_service_that_is_off_say_what_to_change(self):
         self.assertIn('不支持工具调用', classify_failure('model_error', ['400 x does not support tools'], 400)['public_message'])
         self.assertIn('本机的模型服务没有运行',

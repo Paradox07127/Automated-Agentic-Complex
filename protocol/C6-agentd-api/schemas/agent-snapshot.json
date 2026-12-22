@@ -1097,7 +1097,13 @@
               },
               "trigger": {},
               "seen_at": {},
-              "handled_at": {}
+              "handled_at": {},
+              "series_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
             },
             "required": [
               "id",
