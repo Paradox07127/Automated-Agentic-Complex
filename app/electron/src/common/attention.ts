@@ -197,8 +197,12 @@ export function hides(rules: BlacklistRules, w: AttentionWindow, ownPids: readon
 
 // agentd's patterns (brain/egress.py) are Python's: \w, \b and \d are Unicode-aware there, so they are spelled out here.
 const W = String.raw`[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}‌‍]`;
-const D = String.raw`\p{Nd}`;
-const SECRET_KEY = String.raw`(["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|token|passwd|password|secret|authorization)["']?\s*[:=]\s*)`;
+// A secret, private, access or API key name may carry more parts: `SECRET_KEY`, `api_key_v2`, `secretKey`.
+// A part is an uppercase run then a lowercase one, so a long name splits only one way.
+const NAME_PART = String.raw`(?:(?:[_-]|(?-i:(?<=[a-z0-9])(?=[A-Z])))(?-i:[A-Z]+[a-z0-9]*|[a-z0-9]+))`;
+const SECRET_KEY = String.raw`(["']?(?:(?:client[_-]?secret|secret|private[_-]?key|access[_-]?key|api[_-]?key)${NAME_PART}*|access[_-]?token|refresh[_-]?token|token|passwd|password|authorization)["']?\s*[:=]\s*)`;
+const UUID = '[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}';
+const ID_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
 const SECRET_MARKERS = ['key', 'token', 'passwd', 'password', 'secret', 'authorization'];
 const BASIC_VALUE = /^[A-Za-z0-9+/]{4,}={0,2}$/u;
 const BEARER_VALUE = /^(?=[A-Za-z0-9._~+/-]*?(?:[0-9]|[._~+/-][A-Za-z0-9]))[A-Za-z0-9._~+/-]+=*$/u;
@@ -220,18 +224,63 @@ function credential(match: string, auth: string | undefined, scheme: string, val
   return shaped ? '[已遮蔽:密钥]' : match;
 }
 
-const REDACTIONS: { markers: string[]; expression: RegExp; replacement: string | typeof credential }[] = [
+function luhn(digits: string): boolean {
+  const total = [...digits].reverse().reduce((sum, d, i) => {
+    const value = Number(d) * (i % 2 ? 2 : 1);
+    return sum + (value > 9 ? value - 9 : value);
+  }, 0);
+  return total % 10 === 0;
+}
+
+/** GB 11643: the 18th character is the weighted sum of the first 17 digits mod 11, mapped through 10X98765432. */
+function idCheck(value: string): boolean {
+  return '10X98765432'[ID_WEIGHTS.reduce((sum, w, i) => sum + Number(value[i]) * w, 0) % 11] === value[17]!.toUpperCase();
+}
+
+function checked(label: string, valid: (value: string) => boolean): (match: string) => string {
+  return (match) => (valid(match) ? `[已遮蔽:${label}]` : match);
+}
+
+function phone(match: string, uuid: string | undefined, hex32: string | undefined, offset: number, text: string): string {
+  if (uuid !== undefined || hex32 !== undefined) return match;
+  // In a unified diff a line of `+digits` is an added line, not a phone number.
+  if (/^\+[0-9]+$/u.test(match) && text[offset - 1] === '\n' && /^@@ -[0-9]/mu.test(text)) return match;
+  return '[已遮蔽:电话]';
+}
+
+const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+const REDACTIONS: { markers: string[]; expression: RegExp; replacement: string | ((...args: never[]) => string) }[] = [
+  // A block cut before its END line is masked to the end of the text.
+  { markers: ['-----begin '], expression: /-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY-----[\s\S]*?(?:-----END \1PRIVATE KEY-----|$)/gu,
+    replacement: '[已遮蔽:私钥]' },
   { markers: ['bearer', 'basic'],
     expression: new RegExp(String.raw`((?<!${W})["']?authorization["']?\s*[:=]\s*)?(?<!${W})(bearer|basic)\s+([^\s,;"'<>]+)`, 'giu'),
     replacement: credential },
   // A capture may end inside a quoted value or its final escape: redact through the end of the input then.
   { markers: SECRET_MARKERS, expression: new RegExp(String.raw`${SECRET_KEY}(?:"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)|'(?:\\[\s\S]|[^'\\])*(?:'|\\?$))`, 'giu'), replacement: '$1[已遮蔽:密钥]' },
+  // An Authorization scheme other than Bearer or Basic (`Token`, `Digest`, `Negotiate`) is masked with its credential to the end of the line.
+  { markers: ['authorization'],
+    expression: new RegExp(String.raw`((?<!${W})["']?authorization["']?\s*[:=]\s*)(?!(?:bearer|basic)\s|\[已遮蔽:密钥\])[^\s,;"'}]+(?:[ \t]+[^\r\n]*)?`, 'giu'),
+    replacement: '$1[已遮蔽:密钥]' },
   { markers: SECRET_MARKERS, expression: new RegExp(String.raw`${SECRET_KEY}[^\s,;"'}]+`, 'giu'), replacement: '$1[已遮蔽:密钥]' },
-  { markers: ['sk-', 'gh'], expression: new RegExp(String.raw`(?<!${W})(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9_]{8,})`, 'gu'), replacement: '[已遮蔽:密钥]' },
+  { markers: ['sk-', 'gh', 'github_pat_', 'akia', 'xox', 'eyj'],
+    expression: new RegExp(String.raw`(?<!${W})(?:sk-[A-Za-z0-9_-]{8,}|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|AKIA[A-Z0-9]{16}(?![A-Za-z0-9])|`
+      + String.raw`xox[abprs]-[A-Za-z0-9-]+|eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)`, 'gu'),
+    replacement: '[已遮蔽:密钥]' },
   { markers: ['@'], expression: /[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}/gu, replacement: '[已遮蔽:邮箱]' },
-  { markers: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
-    expression: new RegExp(String.raw`(?<!${W})(?!${D}{4}-${D}{2}-${D}{2}(?:(?!${W})|T))\+?(?:${D}[ ()-]*){9,14}${D}(?!${W})`, 'gu'),
-    replacement: '[已遮蔽:电话]' },
+  // Before the phone rule, which would take a run of 11 digits inside a longer number.
+  { markers: DIGITS, expression: /(?<![0-9A-Za-z_])[1-9][0-9]{16}[0-9Xx](?![0-9A-Za-z_])/gu, replacement: checked('身份证', idCheck) },
+  { markers: DIGITS, expression: /(?<![0-9A-Za-z_-])(?!000|666|9)[0-9]{3}-(?!00)[0-9]{2}-(?!0000)[0-9]{4}(?![0-9A-Za-z_-])/gu,
+    replacement: '[已遮蔽:社会安全号]' },
+  // Card numbers start with 2-6, so millisecond timestamps (1…) and mobiles with 86 do not reach the Luhn check.
+  { markers: DIGITS, expression: new RegExp(String.raw`(?<![0-9A-Za-z_+-])(?!${UUID})[2-6](?:[ -]?[0-9]){12,18}(?![0-9A-Za-z_])`, 'gu'),
+    replacement: checked('银行卡', (value) => luhn(value.replace(/[ -]/gu, ''))) },
+  // Only `+` numbers and Chinese mobiles are phones; a UUID or 32-digit hex keeps its digits.
+  { markers: DIGITS,
+    expression: new RegExp(String.raw`(${UUID})|((?<![0-9A-Za-z_])[0-9A-Fa-f]{32}(?![0-9A-Za-z_]))|(?<![0-9A-Za-z_+])`
+      + String.raw`(?:\+[0-9](?:[ ()-]*[0-9]){7,14}|(?:86[ -]*)?1[3-9](?:[ -]*[0-9]){9})(?:(?:x|ext)[0-9]+)?(?![0-9A-Za-z_])`, 'gu'),
+    replacement: phone },
 ];
 
 /** A rule runs only when its literal marker is in the text. */

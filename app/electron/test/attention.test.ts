@@ -202,6 +202,32 @@ test('redactText: credentials, secret values, API keys, emails and phones; the s
     ['Authorization: Basic concepts', 'concepts']]) assert.ok(!redactText(given!).includes(secret!), given);
 });
 
+test('redactText: the kinds agentd masks are masked here too, from the vectors of its egress tests', () => {
+  const key = '[已遮蔽:密钥]';
+  for (const [given, sent] of [
+    ['SECRET_KEY=abcd1234efgh', `SECRET_KEY=${key}`], ['PRIVATE_KEY=abc', `PRIVATE_KEY=${key}`],
+    ['export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', `export AWS_SECRET_ACCESS_KEY=${key}`],
+    ['api_key_v2=abc123', `api_key_v2=${key}`], ['csrf_token=abc123', `csrf_token=${key}`],
+    ['secretKey=abc', `secretKey=${key}`], ['authToken=abc123xyz', `authToken=${key}`], ['appSecret=hunter22', `appSecret=${key}`],
+    ['{"botToken":"123:ABCdef"}', `{"botToken":${key}}`],
+    ['Authorization: Token abc', `Authorization: ${key}`], ['Authorization: Negotiate YIIabc', `Authorization: ${key}`],
+    ['Authorization: Digest username="a", response="6629fae4"\nnext', `Authorization: ${key}\nnext`],
+    ['Authorization: Bearer abc.def rest', `Authorization: ${key} rest`],
+    ['-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJBAK+/=\nabcDEF==\n-----END RSA PRIVATE KEY-----\nEND', '[已遮蔽:私钥]\nEND'],
+    ['-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n', '[已遮蔽:私钥]'],
+    ['id AKIA1234567890ABCDEF end', `id ${key} end`], ['xoxb-123-abc', key], ['xoxp-123-abc', key],
+    ['eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature', key], ['github_pat_abcdef', key], ['ghp_abcdef', key],
+    ['卡 4111 1111 1111 1111，身份证 11010519491231002X，SSN 123-45-6789，手机 13800138000，86-138-0013-8000',
+      '卡 [已遮蔽:银行卡]，身份证 [已遮蔽:身份证]，SSN [已遮蔽:社会安全号]，手机 [已遮蔽:电话]，[已遮蔽:电话]'],
+    ['+12345678', '[已遮蔽:电话]'], ['+123456789012345', '[已遮蔽:电话]'],
+    ['94ecc1f3-7678-4a0b-9736-c15881642072 13800138000', '94ecc1f3-7678-4a0b-9736-c15881642072 [已遮蔽:电话]'],
+  ]) assert.equal(redactText(given!), sent, given);
+  // Only `+` numbers and Chinese mobiles are phones; long digit runs, version numbers and failed checks stay.
+  for (const kept of ['Meeting 10 20 30 40 50', 'token_count=5', 'secretary: Alice', '12345678901234567890', '991380013800099',
+    '1.2.3', 'sk-short', '+1234567', '+1234567890123456', '4111 1111 1111 1112', 'run 21808263-4061-4375-b1eb-fe27eea55af9 ended',
+    '@@ -1,2 +1,2 @@\n+13800138000']) assert.equal(redactText(kept), kept, kept);
+});
+
 // ---- Scene: fullscreen, video, GPU
 
 test('Reflex: Windows keeps the helper\'s y (C3 in physical pixels, y down)', () => {
