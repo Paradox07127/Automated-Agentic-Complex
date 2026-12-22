@@ -18,6 +18,8 @@
   },
   "readBanner": {
     "disconnected": "The background service isn’t running: chats and tasks show the last cached data",
+    "restarting": "The background service stopped and restarts by itself in about {{seconds}} s: chats and tasks show the last cached data",
+    "restartingLater": "The background service kept crashing, so it’s paused and restarts by itself in about a minute: chats and tasks show the last cached data",
     "openDiag": "Open Diagnostics →",
     "readFailed": "Couldn’t load the chat history",
     "errorCode": "Error code",
@@ -126,7 +128,8 @@
     "thinking": "{{name}} is writing a reply",
     "thinkingLong": "{{name}} is still writing a reply. A slow or on-device model can take a minute or more; the reply appears here when it’s ready.",
     "asks_one": "See it on Tasks │ {{count}} waits for your answer",
-    "asks_other": "See them on Tasks │ {{count}} wait for your answer"
+    "asks_other": "See them on Tasks │ {{count}} wait for your answer",
+    "textOnly": "Text only: no voice model yet │ Download one in Features › Voice"
   },
   "examples": {
     "morning": "Good morning!",

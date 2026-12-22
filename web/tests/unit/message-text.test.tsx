@@ -51,14 +51,14 @@ describe('MessageText', () => {
     }
   });
 
-  it('never moves an open link confirm to the next link that streams in', () => {
+  it('keeps an open link confirm on its link while the next paragraph streams in', () => {
     const { rerender } = render(<MessageText text={'Intro\n\nhttps://first.dev'} streaming />);
     fireEvent.click(screen.getByRole('link', { name: 'https://first.dev' }));
     expect(screen.getByRole('dialog').textContent).toContain('first.dev');
     rerender(<MessageText text={'Intro\n\nhttps://first.dev\n\nhttps://second.dev'} streaming />);
-    const dialog = screen.queryByRole('dialog');
-    if (dialog) expect(dialog.textContent).toContain('first.dev');
-    expect(dialog?.textContent ?? '').not.toContain('second.dev');
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('first.dev');
+    expect(dialog.textContent).not.toContain('second.dev');
   });
 
   it('keeps an address inside a still open code block as text while streaming', () => {

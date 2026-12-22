@@ -26,7 +26,7 @@ const props: ComposerProps = {
 /** The fake bridge with `desktop.action` recorded and `pips.voice` as given. */
 function shell(voice: DesktopState['pips']['voice'] = 'on') {
   const base = createFakeBridge({ surface: 'main', still: true });
-  const action = vi.fn(async () => {});
+  const action = vi.fn(async (_name: string, _arg?: string) => {});
   const onState: typeof base.desktop.onState = (cb) => base.desktop.onState((s) => cb({ ...s, pips: { ...s.pips, voice } }));
   window.agenticComplex = { ...base, desktop: { ...base.desktop, action, onState } };
   return action;
@@ -110,6 +110,43 @@ describe('语音输入 in the chat input bar', () => {
     expect(opts?.action?.label).toBe('复制诊断信息');
     opts?.action?.onClick?.();
     await waitFor(() => expect(appAction).toHaveBeenCalledWith('copy_diagnostics'));
+  });
+
+  it('a press the shell refused says why, not that the cause is unknown', async () => {
+    vi.mocked(toast).mockClear();
+    const action = shell();
+    action.mockImplementation(async (_name: string, phase?: string) => {
+      if (phase === 'start') throw Object.assign(new Error('declined'), { code: 'declined', detail: '语音识别模型仍在下载，下载完成后再按住说话' });
+    });
+    render(<Composer {...props} />);
+    await waitFor(() => expect(mic().getAttribute('aria-disabled')).toBeNull());
+    fireEvent.pointerDown(mic(), { button: 0, pointerId: 1 });
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(toast).mock.calls[0]![0]).toBe('语音识别模型仍在下载，下载完成后再按住说话');
+    expect(mic().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('a release the shell refused says why nothing was sent; a sent one or a refusal with nothing to say stays quiet', async () => {
+    vi.mocked(toast).mockClear();
+    const action = shell();
+    let why: string | null = '按住时长不足 0.3 秒';
+    action.mockImplementation(async (_name: string, phase?: string) => {
+      if (phase === 'stop' && why !== null) throw Object.assign(new Error('declined'), { code: 'declined', detail: why });
+    });
+    render(<Composer {...props} />);
+    await waitFor(() => expect(mic().getAttribute('aria-disabled')).toBeNull());
+    fireEvent.pointerDown(mic(), { button: 0, pointerId: 1 });
+    fireEvent.pointerUp(mic(), { button: 0, pointerId: 1 });
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(toast).mock.calls[0]![0]).toBe('按住时长不足 0.3 秒');
+    for (const next of [null, '']) {
+      why = next;
+      fireEvent.pointerDown(mic(), { button: 0, pointerId: 1 });
+      fireEvent.pointerUp(mic(), { button: 0, pointerId: 1 });
+    }
+    expect(action).toHaveBeenCalledTimes(6);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(toast).toHaveBeenCalledTimes(1);
   });
 
   it('with the voice plug-in off says so, does not talk, and a click opens its card on 功能', async () => {

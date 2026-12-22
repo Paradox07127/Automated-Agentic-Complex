@@ -43,6 +43,8 @@ interface LiveTailProps extends Omit<MessageMenuProps, 'onQuote'> {
   onRetry: (reply: LiveReply) => Promise<SendResult>;
   /** A line of this topic is being sent: 重试 waits for it. */
   sending: boolean;
+  /** 语音 is on without a voice model: the last reply, once ended, says it came as text only. */
+  textOnly?: boolean;
 }
 
 /** How long she may think before the band says a slow model can take longer, in ms. */
@@ -77,7 +79,7 @@ function Thinking({ headUrl, roleName, since }: { headUrl: string | undefined; r
 }
 
 /** The end of the stream: each line sent here with its live reply, then the run end (end line) and a gap note (system band). */
-export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, sending, onQuote, ...menu }: LiveTailProps) {
+export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, sending, onQuote, textOnly, ...menu }: LiveTailProps) {
   const { t } = useTranslation(['chat', 'common', 'domain']);
   const dev = useDevMode();
   // Lines whose 重试 is going ('going') or went ('sent'): each is sent again once; a retry the user called off ('kept') may be asked again.
@@ -89,7 +91,7 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
   };
   return (
     <>
-      {replies.map((r) => {
+      {replies.map((r, i) => {
         const text = r.text || unmarked(r.items, r.final);
         const failed = !r.cancelled && r.error ? failedOf(r) : null;
         const next = failed?.code ? nextOf(failed.code, dev) : undefined;
@@ -104,7 +106,7 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
             ) : r.side ? (
               <SideMessage fresh at={r.at} text={text} streaming={!r.final} roleName={roleName} headUrl={headUrl} frontTitle={frontTitle} onFront={onFront} onQueue={() => onQueue(r.said)} queueOff={queueOff} {...menu} {...quote('reply')} />
             ) : (
-              !thinking && (text || !r.final) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} guideActions={r.guide_actions as TextMessageProps['guideActions']} {...menu} {...quote('reply')} />
+              !thinking && (text || !r.final) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} textOnly={!!textOnly && i === replies.length - 1 && r.final && !r.error && !r.cancelled && text.trim() !== ''} guideActions={r.guide_actions as TextMessageProps['guideActions']} {...menu} {...quote('reply')} />
             )}
             {thinking && <Thinking headUrl={headUrl} roleName={roleName} since={r.at} />}
             {r.cancelled && <p className={styles.note}>■ {t('common:status.canceled')}</p>}

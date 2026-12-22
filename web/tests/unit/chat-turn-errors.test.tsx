@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
+import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { MockRoute } from '../../src/mock';
 import { NOW } from '../../src/mock/fixtures';
@@ -135,6 +136,92 @@ describe('a failed chat turn says why and what to do next', () => {
     expect(within(thread).queryByText(/■ 失败/)).toBeNull();
     fireEvent.click(within(thread).getByRole('button', { name: '检查 API Key' }));
     expect(window.location.hash).toContain('item=apikey');
+  });
+
+  it('a failed line read back before the error log has its record keeps its own reason, never the unknown-cause one', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    let ended = false;
+    const at = NOW / 1000 - 5;
+    const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: ended ? [
+      { id: 1, event_id: 'e1', source: 'text', character_id: 'aster', persona_revision: null, started_at: at, ended_at: at + 2, conversation_id: C1, turn_id: 'line-1', user_text: '你好', reply: '', state: 'failed' },
+    ] : [] } }) };
+    const say: MockRoute = { method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 202, body: { line_id: 'line-1', generation: 43, run_id: 'run-1', runtime: 'codex' } }) };
+    const base = createFakeBridge({ surface: 'main', still: true, routes: [stored, say] });
+    let onEvent: ((e: StreamEvent) => void) | null = null;
+    // agentd writes the turn's error record after the line ends: the first reads of the log do not have it yet.
+    window.agenticComplex = { ...base, logs: { ...base.logs, errors: async () => ({ records: [] }) }, feed: { subscribe: (e) => ((onEvent = e), () => {}) } };
+    const emit = (event: string, data: unknown) => act(() => onEvent?.({ event, id: null, data: JSON.stringify(data) }));
+    const root = createRootRoute({ component: ChatPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const thread = await screen.findByRole('region', { name: '消息' });
+    const unknown = /这次没有回复完，模型服务也没有给出/;
+    let seen = false;
+    const watch = new MutationObserver(() => (seen ||= unknown.test(thread.textContent ?? '')));
+    watch.observe(thread, { subtree: true, childList: true, characterData: true });
+    await within(thread).findByRole('textbox', { name: '消息' });
+    await send(thread, '你好', 1);
+    ended = true;
+    fail(emit, 1, 'network', { code: 'network', retryable: true, public_message: '-' });
+    await waitFor(() => expect(thread.querySelector('[data-live="line-1"]')).toBeNull());
+    expect(await within(thread).findByText(/连不上需要的网络服务/)).toBeTruthy();
+    watch.disconnect();
+    expect(seen).toBe(false);
+  });
+
+  it('a reply cut off by the background service stopping ends at once with 重试, and the page says when the service restarts', async () => {
+    const emit = bridge();
+    const native = window.agenticComplex!;
+    const pushes: Array<(s: RuntimeSnapshot) => void> = [];
+    window.agenticComplex = { ...native, app: { ...native.app, onRuntime: (cb) => (pushes.push(cb), () => {}) } };
+    const thread = await mount();
+    const row = await send(thread, '你好', 1);
+    emit('line', { line_id: 'line-1', text_delta: '半截回复', final: false, conversation_id: C1, run_id: 'run-1' });
+    await within(row).findByText(/半截回复/);
+    expect(row.querySelector('[aria-live="polite"]')).toBeTruthy();
+    const snap = await native.app.runtime();
+    const agentd = { ...snap.processes.agentd, state: 'backoff' as const, pid: null, backoff: 8, code: 'agentd_exit' };
+    act(() => pushes.forEach((cb) => cb({ ...snap, processes: { ...snap.processes, agentd } })));
+    expect(await within(row).findByText(/后台服务已停止，本轮回复未完成/)).toBeTruthy();
+    expect(within(row).getByRole('button', { name: '重试' })).toBeTruthy();
+    expect(row.querySelector('[aria-live="polite"]')).toBeNull();
+    expect(within(thread).getByText(/后台服务已停止，约 8 秒后自动重启/)).toBeTruthy();
+  });
+
+  it('a stored turn whose model lacks tool calls, or whose local model service is off, leads to the settings row that fixes it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const at = NOW / 1000 - 60;
+    const turn = { id: 1, event_id: 'e1', source: 'text', character_id: 'aster', persona_revision: null, started_at: at, ended_at: at + 2, conversation_id: C1, reply: '', state: 'failed' };
+    const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: [
+      { ...turn, turn_id: 'line-tools', user_text: '早上好' },
+      { ...turn, id: 2, event_id: 'e2', turn_id: 'line-local', user_text: '在吗' },
+    ] } }) };
+    const base = createFakeBridge({ surface: 'main', still: true, routes: [stored] });
+    const record = { source: 'agentd' as const, component: 'provider', message: 'text turn failed', trace_id: null, req: null, count: 1, detail: null };
+    const errors = async () => ({ records: [
+      { ...record, at: NOW - 60_000, code: 'model_tools_unsupported', turn_id: 'line-tools' },
+      { ...record, at: NOW - 50_000, code: 'local_model_offline', turn_id: 'line-local' },
+    ] });
+    window.agenticComplex = { ...base, logs: { ...base.logs, errors }, feed: { subscribe: () => () => {} } };
+    const root = createRootRoute({ component: ChatPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const thread = await screen.findByRole('region', { name: '消息' });
+    await within(thread).findByText(/当前选的模型不支持工具调用/);
+    fireEvent.click(within(thread).getByRole('button', { name: '换个模型' }));
+    expect(window.location.hash).toContain('item=chatModel');
+    fireEvent.click(within(thread).getByRole('button', { name: '去测试连接' }));
+    expect(window.location.hash).toContain('item=mtest');
   });
 
   it('a failed turn read back from the conversation offers the retry its reason asks for', async () => {

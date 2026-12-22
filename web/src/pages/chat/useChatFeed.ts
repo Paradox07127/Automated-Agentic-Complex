@@ -71,9 +71,15 @@ const EARLY_LINES = 12;
 const ALLOWED_ROWS = 100;
 /** The error of a line that was open when agentd restarted; the desktop bubble's `LOST`. */
 const LOST = 'feed_lost';
+/** The error of a line that was open when the shell found agentd stopped (backoff or failed). */
+const STOPPED = 'backend_stopped';
 
-/** `/feed` for one conversation: live replies, the latest run end, and whether live text has gaps. */
-export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
+/** Ends an open line as failed with `code`, which 重试 may send again. */
+const endWith = (code: string) => (r: LiveReply): LiveReply => (r.final ? r : { ...r, final: true, error: code, failure: { code, public_message: null, retryable: true, detail: null } });
+
+/** `/feed` for one conversation: live replies, the latest run end, and whether live text has gaps. `down`: agentd is not
+ *  running, so no open line will end on its own. */
+export function useChatFeed(conv: string | null, handlers: FeedHandlers, down = false) {
   const [replies, setReplies] = useState<LiveReply[]>([]);
   const [runEnd, setRunEnd] = useState<RunEnd | null>(null);
   /** The replies still streaming when the feed last lost events, by `key ?? line_id` (a 202 changes `line_id`, not that). */
@@ -163,12 +169,17 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
     };
     // After a reset no open line ever ends; live.current is set at once so that lost() sees none still coming.
     const ended = () => {
-      const end = (r: LiveReply): LiveReply => (r.final ? r : { ...r, final: true, error: LOST, failure: { code: LOST, public_message: null, retryable: true, detail: null } });
-      live.current = live.current.map(end);
-      setReplies((rs) => rs.map(end));
+      live.current = live.current.map(endWith(LOST));
+      setReplies((rs) => rs.map(endWith(LOST)));
     };
     return getBridge().feed.subscribe(onEvent, lost);
   }, []);
+
+  useEffect(() => {
+    if (!down) return;
+    live.current = live.current.map(endWith(STOPPED));
+    setReplies((rs) => rs.map(endWith(STOPPED)));
+  }, [down]);
 
   const add = useCallback((r: Omit<LiveReply, 'text' | 'items' | 'final' | 'error' | 'cancelled'>) => {
     pendingSends.current.add(r.line_id);

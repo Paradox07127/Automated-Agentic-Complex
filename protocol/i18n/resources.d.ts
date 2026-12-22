@@ -1822,6 +1822,8 @@ export interface Resources {
     },
     "readBanner": {
       "disconnected": "后台服务未运行：当前显示上次读取的对话与任务缓存",
+      "restarting": "后台服务已停止，约 {{seconds}} 秒后自动重启：当前显示上次读取的对话与任务缓存",
+      "restartingLater": "后台服务短时间内反复崩溃，已暂停，约一分钟后自动重启：当前显示上次读取的对话与任务缓存",
       "openDiag": "查看诊断 →",
       "readFailed": "对话记录读取失败",
       "errorCode": "错误码",
@@ -1923,7 +1925,8 @@ export interface Resources {
       "incomplete": "实时输出曾中断，回复完成后将显示完整内容",
       "thinking": "{{name}} 正在写回复",
       "thinkingLong": "{{name}} 还在写回复。较慢的模型或本机模型可能要一分钟以上，写好后会显示在这里。",
-      "asks_other": "去任务页看 · 等你回答 {{count}} 件"
+      "asks_other": "去任务页看 · 等你回答 {{count}} 件",
+      "textOnly": "只有文字：还没有语音模型 │ 去「功能 › 语音」下载"
     },
     "examples": {
       "morning": "早上好呀",
@@ -2929,7 +2932,8 @@ export interface Resources {
         "interrupted": "任务已中断",
         "cancelled": "已取消",
         "feed_lost": "后台服务已重启，本轮回复未完成。可点「重试」再发一次",
-        "not_stopped": "后台服务没能及时停下这一轮回复，请再点一次「停止」"
+        "not_stopped": "后台服务没能及时停下这一轮回复，请再点一次「停止」",
+        "backend_stopped": "后台服务已停止，本轮回复未完成。等它重新运行后，可点「重试」再发一次"
       },
       "byStatus": {
         "notSent": "应用未能完成该请求",
@@ -3123,6 +3127,8 @@ export interface Resources {
       "signIn": "前往登录",
       "checkKey": "检查 API Key",
       "viewUsage": "查看用量",
+      "changeModel": "换个模型",
+      "testConnection": "去测试连接",
       "noReply": "未返回回复",
       "empty": "这次没有回答：模型这次没有返回任何内容。请再发一次；反复出现时，在「设置 › AI 引擎」换个模型。"
     },

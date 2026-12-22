@@ -11,6 +11,8 @@ export const NEXT: Readonly<Record<string, { readonly label: string; readonly to
   native_login_required: { get label() { return i18next.t('domain:reply.signIn'); }, to: { page: 'settings', group: 'kernel', item: 'kcur' } },
   credentials_rejected: { get label() { return i18next.t('domain:reply.checkKey'); }, to: { page: 'settings', group: 'kernel', item: 'apikey' } },
   quota_exhausted: { get label() { return i18next.t('domain:reply.viewUsage'); }, to: { page: 'settings', group: 'kernel', item: 'capUsd' } },
+  model_tools_unsupported: { get label() { return i18next.t('domain:reply.changeModel'); }, to: { page: 'settings', group: 'kernel', item: 'chatModel' } },
+  local_model_offline: { get label() { return i18next.t('domain:reply.testConnection'); }, to: { page: 'settings', group: 'kernel', item: 'mtest' } },
 };
 
 /** Why a reply failed (failureReason over its run's failure and its line's error); detail is the model service's own

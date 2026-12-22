@@ -5,7 +5,9 @@ import type { ActiveRun, Conversation, Question, Task, WireTurn } from '../../do
 import { resumeOf, StopConfirm } from '../../features/task';
 import { getBridge } from '../../bridge';
 import { appNow } from '../../bridge/clock';
-import { storedFailure } from '../../domain/replyFailure';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
+import { codeText } from '../../domain/errorText';
+import { failedOf, storedFailure } from '../../domain/replyFailure';
 import { pronounOf } from '../../i18n';
 import { stopSpeech } from '../../shell/desktopOps';
 import { useToast } from '../../shell/toast';
@@ -93,7 +95,8 @@ export function ChatPage() {
   const turns = useTurns(live ? conv : null);
   const { query: tasksQ, refetch: refetchTasks } = useChatTasks(conv, live);
   const { query: runtime, recheck: recheckRuntime } = useRuntime(demo === 'kernel', live);
-  const lookOff = pluginBlock('screen_reading', usePlugins())?.reason ?? null;
+  const plugins = usePlugins();
+  const lookOff = pluginBlock('screen_reading', plugins)?.reason ?? null;
   const traceRows = useTraceRows(live, src);
   const facts = useTurnFacts(live, src);
   const [stopAsk, setStopAsk] = useState<{ target: StopTarget; task: Task | null; title: string } | null>(null);
@@ -117,7 +120,12 @@ export function ChatPage() {
     reloadTurns();
     refetchTasks();
   };
-  const feed = useChatFeed(conv, { turns: () => reloadTurns(true), tasks: () => refetchTasks(), reload: reloadAll });
+  const [shell] = useRuntimeSnapshot();
+  const agentd = shell?.processes.agentd;
+  const textOnly = plugins.voice && shell?.tts.state === 'off' && shell.tts.reason === 'breeze_model_absent';
+  // Backoff and failed last until agentd starts again; a quick restart's lines end with the feed's reset.
+  const agentdDown = agentd?.state === 'backoff' || agentd?.state === 'failed' ? agentd : null;
+  const feed = useChatFeed(conv, { turns: () => reloadTurns(true), tasks: () => refetchTasks(), reload: reloadAll }, agentdDown != null);
 
   useEffect(() => {
     setPicked(q.get('conv'));
@@ -166,10 +174,17 @@ export function ChatPage() {
     readFor.current = failedKey;
     if (failedKey !== '') void qc.invalidateQueries({ queryKey: ['diag', 'errors'], exact: true });
   }, [failedKey]);
+  // A line's own failure code outlives its live reply: agentd may write the turn's log record after the turn shows.
+  const liveCodes = useRef(new Map<string, string>());
+  for (const r of feed.replies) {
+    const code = r.final && !r.cancelled && r.error ? failedOf(r).code : null;
+    if (code) liveCodes.current.set(r.line_id, code);
+  }
   // The model service's own text is raw (addresses, status, JSON): only developer mode shows it.
   const failureOf = (turnId: string) => {
-    if (errorLog.isPending) return null;
-    const f = errorLog.data && storedFailure(errorLog.data.records, turnId);
+    const live = liveCodes.current.get(turnId);
+    const f = (errorLog.data && storedFailure(errorLog.data.records, turnId)) || (live ? { reason: codeText(live)!, code: live, detail: null } : null);
+    if (!f && errorLog.isPending) return null;
     const turn = history ? undefined : wire.find((w) => w.turn_id === turnId);
     // Other sources store her cue as user_text, which he never said.
     const said = turn && (turn.source === 'text' || turn.source === 'voice') ? turn.user_text : undefined;
@@ -284,7 +299,7 @@ export function ChatPage() {
   // Only a thread that shows a writable input takes files; elsewhere a drop is left alone.
   const takesFiles = writable && !history;
   const traceProps = dev ? { onOpenTrace: (turn: string) => navigate({ page: 'diag', tab: 'turns', turn }) } : {};
-  const tail = <LiveTail replies={replies} roleName={roleName} {...headUrl} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} {...(history ? {} : { onQuote: quoteLive })} {...traceProps} />;
+  const tail = <LiveTail replies={replies} roleName={roleName} {...headUrl} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} textOnly={textOnly} {...(history ? {} : { onQuote: quoteLive })} {...traceProps} />;
   let body;
   if (state === 'loading' || (!noChar && ((convs.isPending && !off) || (live && conv != null && turns.query.isPending && replies.length === 0)))) body = <Skel rows={6} />;
   else if (noChar)
@@ -322,6 +337,7 @@ export function ChatPage() {
           memsOf={memsOf}
           failureOf={failureOf}
           selectedTurn={aim}
+          textOnly={textOnly && replies.length === 0}
           {...(history ? {} : { onQuote: quoteLine })}
           {...traceProps}
           {...(!history && state == null && replies.length === 0 && turns.query.data != null ? { onExample: (text: string) => setDraft({ text, topic: slot }) } : {})}
@@ -363,7 +379,7 @@ export function ChatPage() {
           setDropped({ files: [...e.dataTransfer.files], topic: slot });
         }}>{motion.node}
         {current && !empty && state == null && <SnsHead title={current.title} meta={t('head.meta', { name: roleName, count: current.turn_count })} menu={<MoreMenu label={t('topics.manage', { title: current.title })} items={[...(stopsRun || stopsSpeech ? [{ kind: 'item', label: t('common:actions.stop'), onSelect: onStop } as const, { kind: 'sep' } as const] : []), ...manage(current)]} />} />}
-        {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={convs.data.offline} readAt={convs.dataUpdatedAt} onRetry={reloadAll} />}
+        {convs.data && state !== 'empty' && <ChatReadBanner errors={[convs.error, turns.query.error, tasksQ.error]} disconnected={convs.data.offline} agentd={agentdDown} readAt={convs.dataUpdatedAt} onRetry={reloadAll} />}
         {fresh && replies.length === 0 ? (
           <ChatEmpty still={still}>
             <Examples onPick={(text) => setDraft({ text, topic: slot })} />

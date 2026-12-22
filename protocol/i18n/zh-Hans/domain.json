@@ -87,7 +87,8 @@
       "interrupted": "任务已中断",
       "cancelled": "已取消",
       "feed_lost": "后台服务已重启，本轮回复未完成。可点「重试」再发一次",
-      "not_stopped": "后台服务没能及时停下这一轮回复，请再点一次「停止」"
+      "not_stopped": "后台服务没能及时停下这一轮回复，请再点一次「停止」",
+      "backend_stopped": "后台服务已停止，本轮回复未完成。等它重新运行后，可点「重试」再发一次"
     },
     "byStatus": {
       "notSent": "应用未能完成该请求",
@@ -281,6 +282,8 @@
     "signIn": "前往登录",
     "checkKey": "检查 API Key",
     "viewUsage": "查看用量",
+    "changeModel": "换个模型",
+    "testConnection": "去测试连接",
     "noReply": "未返回回复",
     "empty": "这次没有回答：模型这次没有返回任何内容。请再发一次；反复出现时，在「设置 › AI 引擎」换个模型。"
   },

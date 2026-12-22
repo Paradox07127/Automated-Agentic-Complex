@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { toast } from '../../shell/toast';
@@ -48,46 +48,41 @@ export function LinkConfirm({ url, onClose }: { url: URL; onClose: () => void })
   );
 }
 
+/** Opens the confirm card of the message around a link; the message holds the card, so a link redrawn while a reply streams keeps it open. */
+export const ConfirmCtx = createContext<(url: URL) => void>(() => undefined);
+
 /** An address the confirm card guards, as `webUrl` parsed it. */
 function useConfirm(url: URL) {
-  const [open, setOpen] = useState(false);
+  const confirm = useContext(ConfirmCtx);
   const onClick = (e: { preventDefault: () => void }) => {
     e.preventDefault();
-    setOpen(true);
+    confirm(url);
   };
   // A middle click would otherwise open the address without the card.
   const onAuxClick = (e: { button: number; preventDefault: () => void }) => {
     if (e.button === 1) onClick(e);
   };
-  return { onClick, onAuxClick, card: open ? <LinkConfirm url={url} onClose={() => setOpen(false)} /> : null };
+  return { onClick, onAuxClick };
 }
 
 /** An inline link in a message. */
 export function MessageLink({ url, children }: { url: URL; children: ReactNode }) {
-  const { onClick, onAuxClick, card } = useConfirm(url);
-  return (
-    <>
-      <a href={url.href} className={styles.link} onClick={onClick} onAuxClick={onAuxClick}>{children}</a>
-      {card}
-    </>
-  );
+  const { onClick, onAuxClick } = useConfirm(url);
+  return <a href={url.href} className={styles.link} onClick={onClick} onAuxClick={onAuxClick}>{children}</a>;
 }
 
 /** A bare address on its own line: host and path only, no fetched title. */
 export function LinkCard({ url }: { url: URL }) {
-  const { onClick, onAuxClick, card } = useConfirm(url);
+  const { onClick, onAuxClick } = useConfirm(url);
   return (
-    <>
-      <a href={url.href} className={styles.lnk} onClick={onClick} onAuxClick={onAuxClick}>
-        <span className={styles.fav} aria-hidden="true">{url.hostname.charAt(0).toUpperCase()}</span>
-        <span className={styles.lnkText}>
-          <b>{url.host}</b>
-          <small>{`${url.pathname}${url.search}`}</small>
-        </span>
-        <Icon name="g-link" size={20} />
-      </a>
-      {card}
-    </>
+    <a href={url.href} className={styles.lnk} onClick={onClick} onAuxClick={onAuxClick}>
+      <span className={styles.fav} aria-hidden="true">{url.hostname.charAt(0).toUpperCase()}</span>
+      <span className={styles.lnkText}>
+        <b>{url.host}</b>
+        <small>{`${url.pathname}${url.search}`}</small>
+      </span>
+      <Icon name="g-link" size={20} />
+    </a>
   );
 }
 

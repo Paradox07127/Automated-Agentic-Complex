@@ -87,7 +87,8 @@
       "interrupted": "Task interrupted",
       "cancelled": "Canceled",
       "feed_lost": "The background service restarted; this reply didn't finish. Select Retry to send it again",
-      "not_stopped": "The background service couldn't stop this reply in time. Select Stop again"
+      "not_stopped": "The background service couldn't stop this reply in time. Select Stop again",
+      "backend_stopped": "The background service stopped; this reply didn't finish. Once it's running again, select Retry to send it again"
     },
     "byStatus": {
       "notSent": "The app couldn’t complete this request",
@@ -285,6 +286,8 @@
     "signIn": "Sign In",
     "checkKey": "Check the API Key",
     "viewUsage": "View Usage",
+    "changeModel": "Change Model",
+    "testConnection": "Go Test the Connection",
     "noReply": "No reply was returned",
     "empty": "No answer this time: the model returned no content. Send your message again; if it keeps happening, switch models in Settings › AI Engine."
   },

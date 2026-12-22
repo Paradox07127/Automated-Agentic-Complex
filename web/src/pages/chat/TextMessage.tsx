@@ -41,6 +41,8 @@ export interface TextMessageProps extends MessageMenuProps {
   guideActions?: readonly GuideActionItem[];
   /** The turn's turn_id, for the right-click menu. */
   turnId?: string | undefined;
+  /** Her latest reply while 语音 is on without a voice model: a line under it says so and leads to 功能 › 语音. */
+  textOnly?: boolean;
 }
 
 /** Who and when, for screen readers; the page shows time only as lines between messages. */
@@ -53,7 +55,7 @@ export function Who({ name, at, via }: { name: string; at: number; via?: string 
 }
 
 /** User line (his bubble on the right) or her reply (her bubble beside her head on the left), with 「新增记忆 n 条」 below; the memories it used open from its menu. */
-export function TextMessage({ mine, at, text, roleName, latest, state, failure, source, streaming, selected, mems, learned = [], guideActions = [], headUrl, first = true, fresh, turnId, ...menuProps }: TextMessageProps) {
+export function TextMessage({ mine, at, text, roleName, latest, state, failure, source, streaming, selected, mems, learned = [], guideActions = [], headUrl, first = true, fresh, turnId, textOnly, ...menuProps }: TextMessageProps) {
   const { t } = useTranslation(['chat', 'common', 'domain']);
   const via = source ? turnSource(source) : undefined;
   const ended = (state ? turnState(state) : undefined) ?? (!mine && state === 'completed' && !text.trim() && !guideActions.length ? t('domain:reply.empty') : undefined);
@@ -82,11 +84,18 @@ export function TextMessage({ mine, at, text, roleName, latest, state, failure, 
         )}
         {failure?.detail && <p className={`${styles.ended} ${styles.cause}`}>{failure.detail}</p>}
       </ChatLine>
-      {!mine && learned.length > 0 && (
+      {!mine && (learned.length > 0 || textOnly) && (
         <span className={styles.foot}>
-          <Btn variant="ghost" size="sm" go onClick={() => navigate({ page: 'memory', view: 'about', sel: learned[0]?.id ?? '' })}>
-            {t('memTags.learned', { count: learned.length })}
-          </Btn>
+          {learned.length > 0 && (
+            <Btn variant="ghost" size="sm" go onClick={() => navigate({ page: 'memory', view: 'about', sel: learned[0]?.id ?? '' })}>
+              {t('memTags.learned', { count: learned.length })}
+            </Btn>
+          )}
+          {textOnly && (
+            <Btn variant="ghost" size="sm" go onClick={() => navigate({ page: 'features', item: 'tts' })}>
+              {t('stream.textOnly')}
+            </Btn>
+          )}
         </span>
       )}
       {menu}

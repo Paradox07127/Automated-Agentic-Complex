@@ -5,7 +5,7 @@ import { getBridge, type DesktopState, type PickedHandle } from '../../bridge';
 import type { DroppedHandle } from '../../bridge/adopt';
 import { post, seg } from '../../bridge/agentd';
 import type { RuntimeInfo } from '../../domain';
-import { codeText } from '../../domain/errorText';
+import { bridgeFailure, codeText } from '../../domain/errorText';
 import { FixActions, OPS } from '../../features/fix';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -146,10 +146,14 @@ function MicKey() {
     if (holding.current === (phase === 'start')) return;
     holding.current = phase === 'start';
     setHeld(holding.current);
-    void getBridge().desktop.action('talk', phase).catch(() => {
+    void getBridge().desktop.action('talk', phase).catch((e: unknown) => {
       holding.current = false;
       setHeld(false);
-      if (phase === 'start') {
+      // `declined` carries the shell's own sentence for why nothing was sent; empty when there is nothing to say.
+      const { code, detail } = bridgeFailure(e);
+      if (code === 'declined') {
+        if (detail) toast(detail, { severity: 'warning' });
+      } else if (phase === 'start') {
         toast(t('chat:actions.voiceFailed'), {
           severity: 'warning',
           action: { label: t('features:fix.actions.copy_diagnostics'), onClick: () => void OPS['app.action copy_diagnostics']!().then(({ message, ...opts }) => toast(message, opts)) },

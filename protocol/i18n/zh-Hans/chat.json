@@ -18,6 +18,8 @@
   },
   "readBanner": {
     "disconnected": "后台服务未运行：当前显示上次读取的对话与任务缓存",
+    "restarting": "后台服务已停止，约 {{seconds}} 秒后自动重启：当前显示上次读取的对话与任务缓存",
+    "restartingLater": "后台服务短时间内反复崩溃，已暂停，约一分钟后自动重启：当前显示上次读取的对话与任务缓存",
     "openDiag": "查看诊断 →",
     "readFailed": "对话记录读取失败",
     "errorCode": "错误码",
@@ -119,7 +121,8 @@
     "incomplete": "实时输出曾中断，回复完成后将显示完整内容",
     "thinking": "{{name}} 正在写回复",
     "thinkingLong": "{{name}} 还在写回复。较慢的模型或本机模型可能要一分钟以上，写好后会显示在这里。",
-    "asks_other": "去任务页看 · 等你回答 {{count}} 件"
+    "asks_other": "去任务页看 · 等你回答 {{count}} 件",
+    "textOnly": "只有文字：还没有语音模型 │ 去「功能 › 语音」下载"
   },
   "examples": {
     "morning": "早上好呀",

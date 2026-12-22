@@ -1,7 +1,7 @@
-import { memo, useMemo, type ReactNode } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import { unmasked } from '../../i18n/unmask';
 import { MessageCode } from './MessageCode';
-import { LinkCard, MessageImage, MessageLink, webUrl } from './LinkConfirm';
+import { ConfirmCtx, LinkCard, LinkConfirm, MessageImage, MessageLink, webUrl } from './LinkConfirm';
 import styles from './Message.module.css';
 
 /** A bare web address; it stops before full-width punctuation and brackets. */
@@ -269,10 +269,14 @@ export const MessageText = memo(function MessageText({ text, streaming }: { text
   const head = cut < 0 ? null : norm.slice(0, cut);
   const settled = useMemo(() => (head == null ? [] : blocks(head, true, false)), [head]);
   const whole = useMemo(() => (streaming ? null : blocks(norm, true, true)), [norm, streaming]);
+  const [confirm, setConfirm] = useState<URL | null>(null);
   return (
-    <div className={styles.text} aria-live={streaming ? 'polite' : undefined}>
-      {whole ?? (cut < 0 ? arriving(norm, true, 0) : [...settled, ...arriving(norm.slice(cut), true, cut)])}
-      {streaming && <span className={styles.cursor} aria-hidden="true" />}
-    </div>
+    <ConfirmCtx.Provider value={setConfirm}>
+      <div className={styles.text} aria-live={streaming ? 'polite' : undefined}>
+        {whole ?? (cut < 0 ? arriving(norm, true, 0) : [...settled, ...arriving(norm.slice(cut), true, cut)])}
+        {streaming && <span className={styles.cursor} aria-hidden="true" />}
+        {confirm && <LinkConfirm url={confirm} onClose={() => setConfirm(null)} />}
+      </div>
+    </ConfirmCtx.Provider>
   );
 });

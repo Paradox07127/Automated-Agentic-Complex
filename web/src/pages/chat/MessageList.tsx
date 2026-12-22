@@ -87,6 +87,7 @@ interface AiRowProps {
   headUrl?: string | undefined;
   first: boolean;
   latest: boolean;
+  textOnly: boolean;
   state?: string | undefined;
   failure: TextMessageProps['failure'];
   source?: string | undefined;
@@ -107,6 +108,7 @@ function sameAiRowProps(a: AiRowProps, b: AiRowProps): boolean {
     a.headUrl === b.headUrl &&
     a.first === b.first &&
     a.latest === b.latest &&
+    a.textOnly === b.textOnly &&
     a.state === b.state &&
     a.source === b.source &&
     a.turnId === b.turnId &&
@@ -120,7 +122,7 @@ function sameAiRowProps(a: AiRowProps, b: AiRowProps): boolean {
   );
 }
 
-const AiRow = memo(function AiRow({ at, text, roleName, headUrl, first, latest, state, failure, source, mems, learned, guideActions, turnId, selected, onOpenTrace, onQuote }: AiRowProps) {
+const AiRow = memo(function AiRow({ at, text, roleName, headUrl, first, latest, textOnly, state, failure, source, mems, learned, guideActions, turnId, selected, onOpenTrace, onQuote }: AiRowProps) {
   const quote = useMemo(
     () => (onQuote ? (t: string) => onQuote(t, { kind: 'ai', at, ...(turnId ? { turn_id: turnId } : {}) }) : undefined),
     [onQuote, at, turnId],
@@ -134,6 +136,7 @@ const AiRow = memo(function AiRow({ at, text, roleName, headUrl, first, latest, 
       headUrl={headUrl}
       first={first}
       latest={latest}
+      textOnly={textOnly}
       state={state}
       failure={failure}
       source={source}
@@ -219,6 +222,8 @@ export interface MessageListProps extends Omit<MessageMenuProps, 'onQuote'> {
   selectedTurn?: string | null;
   /** An empty conversation offers example questions; a click puts one in the composer. Absent offers none. */
   onExample?: (text: string) => void;
+  /** 语音 is on without a voice model: her latest reply here says it came as text only. */
+  textOnly?: boolean;
 }
 
 /** The conversation stream; every entry kind of `Message` maps to one component, with a time line after a long quiet. */
@@ -302,6 +307,7 @@ export function MessageList(p: MessageListProps) {
             headUrl={other ? undefined : headUrl}
             first={first[i]!}
             latest={i === lastReply}
+            textOnly={!!p.textOnly && i === lastReply && m.text.trim() !== ''}
             state={m.state}
             failure={m.state === 'failed' && m.turn_id ? p.failureOf?.(m.turn_id) : null}
             source={m.source}
@@ -324,7 +330,7 @@ export function MessageList(p: MessageListProps) {
         return (
           <div className={msg.msg} data-kind="asks">
             <span className={msg.foot}>
-              <Btn variant="ghost" size="sm" tail="chev" onClick={() => navigate(r.job_id ? { page: 'tasks', sel: `job:${r.job_id}` } : { page: 'tasks' })}>
+              <Btn variant="ghost" size="sm" tail="chev" onClick={() => navigate({ page: 'tasks', sel: r.job_id ? `job:${r.job_id}` : r.id })}>
                 {t('stream.asks', { count: requests.length })}
               </Btn>
             </span>
