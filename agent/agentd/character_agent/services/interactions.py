@@ -250,12 +250,12 @@ class InteractionService:
         if live:live[0].set()
         self.emit({'request_id':ident,'kind':row['kind'],'state':'dismissed'})
 
-    def retire_questions(self, job_id):
+    def retire_questions(self, job_id, *, keep_run=None):
         """Closes the job's questions still waiting for an answer or for their resume: the job went on without them, or
-        ended."""
+        ended. keep_run: the run the job went on in, whose questions stay."""
         with self.lock:
             ids=[r[0] for r in self.db.execute("SELECT request_id FROM character_interactions WHERE kind='question' "
-                "AND state IN ('pending','answered') AND json_extract(data,'$.job_id')=?",(job_id,))]
+                "AND state IN ('pending','answered') AND json_extract(data,'$.job_id')=? AND run_id IS NOT ?",(job_id,keep_run))]
             self.db.executemany("UPDATE character_interactions SET state='dismissed',revision=revision+1,generation=generation+1,"
                 "data=NULL,answer=NULL WHERE request_id=?",[(ident,) for ident in ids])
             self.db.commit()

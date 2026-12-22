@@ -137,10 +137,10 @@ class UsageMeter:
         # the day's totals only feed the near-cap headline
         watch = self.on_near_cap is not None and (limits["daily_budget_usd"] is not None or limits["daily_token_cap"] is not None)
         caps = (limits["daily_budget_usd"], limits["daily_token_cap"])
-        changed, self._caps = self._caps not in (None, caps), caps
         estimate = (sum(tokens[:3]) * rate["input"] + tokens[3] * rate["output"]) / 1e6 if unpriced else 0.0
         day = self._day()
         with self.lock:
+            changed = self._caps not in (None, caps)
             self.db.execute("BEGIN IMMEDIATE")
             try:
                 before = self._total()[0] if watch else None
@@ -175,6 +175,8 @@ class UsageMeter:
             except BaseException:
                 self.db.rollback()
                 raise
+            # Only a recorded call has seen the caps: a refused one leaves the change for the next.
+            self._caps = caps
         if watch:
             headline = self._near_cap(before, after, changed)
             if headline is not None:

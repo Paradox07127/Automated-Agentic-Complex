@@ -114,13 +114,18 @@ def _create(path, data):
         stream.write(data); stream.flush(); os.fsync(stream.fileno())
 
 
-def _replace(source, target):
+def _replace(source, target, digest):
     # Windows refuses to replace a file another process holds open; such holds are usually brief.
     for attempt in range(10):
         try: return os.replace(source, target)
         except PermissionError:
             if attempt == 9: raise
             time.sleep(0.05)
+            # The holder may have saved over target while it held it.
+            try: changed = _hash(_raw(target)) != digest
+            except PermissionError: changed = False
+            except OSError: changed = True
+            if changed: raise WorkspaceError('artifact_changed')
 
 
 def _read(root, relative):
@@ -344,16 +349,20 @@ class WorkspaceService:
 
     def create_output_scope(self):
         """A scope with none of the user's material, only an output directory of the app's own: for work given no
-        folder. It is no grant of the user's, so list_scopes leaves it out."""
+        folder. It is no grant of the user's, so list_scopes leaves it out. Its directory is made by the first write."""
         scope_id = secrets.token_hex(16)
         output = self.directory / 'job-outputs' / scope_id
-        output.mkdir(parents=True, exist_ok=True, mode=0o700)
-        data = {'scope_id': scope_id, 'revision': 1, 'kind': 'output', 'roots': [], 'files': [],
+        data ={'scope_id': scope_id, 'revision': 1, 'kind': 'output', 'roots': [], 'files': [],
                 'output': {'path': str(output.resolve())}, 'created_at': self.clock(), 'expires_at': None}
         with self.lock:
             self.db.execute('INSERT INTO scopes(id,data) VALUES (?,?)', (scope_id, dump(data)))
             self.db.commit()
         return data
+
+    def discard_output_scope(self, scope_id):
+        """Removes an output scope no job came to hold."""
+        with self.lock:
+            self.db.execute("DELETE FROM scopes WHERE id=? AND json_extract(data,'$.kind')='output'", (scope_id,)); self.db.commit()
 
     def get_scope(self, scope_id):
         with self.lock:
@@ -383,7 +392,8 @@ class WorkspaceService:
         scope = self.get_scope(scope_id)
         if scope['revoked']: raise WorkspaceError('scope_revoked')
         if scope.get('expires_at') is not None and self.clock() >= scope['expires_at']: raise WorkspaceError('scope_expired')
-        for directory in [*_directories(scope), scope['output']['path']]:
+        # The app's own output directory may not be made yet.
+        for directory in [*_directories(scope), *(() if scope.get('kind') == 'output' else (scope['output']['path'],))]:
             if not Path(directory).is_dir(): raise WorkspaceError('scope_changed', 'Selected directory is unavailable')
         return scope
 
@@ -458,8 +468,11 @@ class WorkspaceService:
                     if data_now['current_sha256'] != receipt['sha256']:
                         raise WorkspaceError('artifact_changed')
                     return receipt
-                raise WorkspaceError('effect_unknown', 'Reconcile the prepared effect before retrying')
-            old = self._artifact(run_id, path)
+                if previous['state'] != 'failed':
+                    raise WorkspaceError('effect_unknown', 'Reconcile the prepared effect before retrying')
+                # A failed effect never wrote the target: try it again.
+                self.db.execute('DELETE FROM effects WHERE id=?', (effect_id,)); self.db.commit()
+            old =self._artifact(run_id, path)
             if old and old['scope_id'] != scope_id: raise WorkspaceError('scope_conflict')
             output = scope['output']
             relative = self._run_path(run_id, path)
@@ -484,7 +497,9 @@ class WorkspaceService:
                        'scope_id': scope_id, 'path': path, 'sha256': digest, 'version': version,
                        'validation': None, 'self_checked': False,
                        'effect_id': effect_id, 'absolute_path': str(Path(output['path']) / relative)}
-            try: target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            try:
+                if scope.get('kind') == 'output': Path(output['path']).mkdir(parents=True, exist_ok=True, mode=0o700)
+                target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             except OSError as error: raise WorkspaceError('path_not_allowed', 'A path component is unavailable') from error
             temp = target.parent / ('.agentic-complex-' + secrets.token_hex(12))
             prepared = committed = False
@@ -503,7 +518,7 @@ class WorkspaceService:
                                 (effect_id, run_id, operation, 'prepared', dump(receipt))); self.db.commit()
                 prepared = True
                 if old:
-                    _replace(temp, target); committed = True
+                    _replace(temp, target, old['sha256']); committed = True
                 else:
                     # link is atomic and fails if an unowned target appeared after our check.
                     try:
@@ -623,7 +638,7 @@ class WorkspaceService:
             scopes = {row['id']: json.loads(row['data']) for row in self.db.execute('SELECT id,data FROM scopes')}
             written = [(row['scope_id'], row['path'], row['version'], row['sha256'])
                        for row in self.db.execute('SELECT * FROM artifacts WHERE run_id=?', (run_id,))]
-            for row in self.db.execute("SELECT receipt FROM effects WHERE run_id=? AND state!='committed'", (run_id,)):
+            for row in self.db.execute("SELECT receipt FROM effects WHERE run_id=? AND state='prepared'", (run_id,)):
                 receipt = json.loads(row['receipt'])
                 written.append((receipt['scope_id'], receipt['path'], receipt['version'], None))
             for scope_id, relative, version, digest in written:
@@ -676,7 +691,13 @@ class WorkspaceService:
             if not artifacts: checks.append({'check': 'artifacts_present', 'ok': False})
             unknown = self.db.execute('SELECT 1 FROM effects WHERE run_id=? AND state=?', (run_id, 'prepared')).fetchone()
             checks.append({'check': 'effects_reconciled', 'ok': not bool(unknown)})
-            expected = self.db.execute('SELECT data FROM expectations WHERE run_id=?', (run_id,)).fetchone()
+            versions = {a['path']: a['version'] for a in artifacts}
+            for row in self.db.execute('SELECT receipt FROM effects WHERE run_id=? AND state=?', (run_id, 'failed')):
+                receipt = json.loads(row['receipt'])
+                # A refused write no later write of that path has gone past.
+                if versions.get(receipt['path'], 0) < receipt['version']:
+                    checks.append({'check': 'write_committed', 'path': receipt['path'], 'ok': False})
+            expected =self.db.execute('SELECT data FROM expectations WHERE run_id=?', (run_id,)).fetchone()
             if expected:
                 actual = {a['path'] for a in artifacts}
                 for a in json.loads(expected[0])['artifacts']:

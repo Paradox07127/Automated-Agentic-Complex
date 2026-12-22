@@ -210,6 +210,22 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual((listed['task:character-kept']['title'], listed['task:character-kept']['redacted']), ('Visible request', False))
         self.assertNotIn('PRIVATE REQUEST TEXT', json.dumps([listed, self.request('GET', '/agent/deliveries')[1]]))
 
+    def test_a_fresh_attempt_after_a_taken_back_one_is_delivered_but_one_continuing_it_is_not(self):
+        job, _ = self.produce_job()
+        self.runs.redact_items([job['run_id']])
+        fresh, delivery = self.produce_job(existing=job)
+        self.assertIsNotNone(delivery)
+        [task] = self.service.tasks_page()['tasks']
+        self.assertEqual((task['run_id'], task['redacted'], task['delivery']['delivery_id']),
+                         (fresh['run_id'], False, delivery['delivery_id']))
+        # A later run that went on from the taken-back run's checkpoint carries its words.
+        self.service.decide(delivery['canonical_task_id'], delivery['delivery_id'], 'reject', **self.version(delivery))
+        continued, _ = self.produce_job(existing={**self.jobs.get(job['job_id']), 'task_id': fresh['task_id']})
+        self.runs.checkpoint(continued['run_id'], continued['task_id'], {'source_run_id': fresh['run_id']})
+        self.runs.checkpoint(fresh['run_id'], fresh['task_id'], {'source_run_id': job['run_id']})
+        [task] = self.service.tasks_page()['tasks']
+        self.assertEqual((task['run_id'], task['redacted']), (continued['run_id'], True))
+
     def test_conversation_forget_preserves_other_delivery_and_removes_owned_steps_mapping(self):
         one, first = self.produce_job(conversation='one')
         _, second = self.produce_job(conversation='two')

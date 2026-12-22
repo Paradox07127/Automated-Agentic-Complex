@@ -147,15 +147,21 @@ class PendingPresenceTests(unittest.TestCase):
         first, second = (snapshot(self.server, now=self.now)['pending']['approvals'][0]['since'] for _ in range(2))
         self.assertEqual(first, second)
 
-    def test_pending_results_include_one_older_than_the_newest_hundred(self):
-        from character_agent.services.deliveries import _page
-        rows = [{'delivery_id': 'd%03d' % i, 'generation': 1, 'revision': 1, 'title': 'Result', 'produced_at': self.now - i,
-                 'state': 'viewed' if i == 100 else 'accepted', 'canonical_task_id': 't%03d' % i} for i in range(101)]
-        self.server.character_agent.deliveries = SimpleNamespace(list=lambda cursor=None, limit=50, character_id=None: dict(
-            zip(('deliveries', 'next_cursor'), _page(rows, cursor, limit, ['deliveries', None, character_id],
-                                                     lambda row: (-row['produced_at'], row['delivery_id'])))))
-        value = snapshot(self.server, now=self.now)['pending']
-        self.assertEqual([r['id'] for r in value['results']], ['d100'])
+    def test_pending_results_come_from_one_query_and_include_one_older_than_the_newest_hundred(self):
+        from character_agent.services.deliveries import DeliveryService
+        self.server.character_agent.deliveries = DeliveryService(Memory(self.db), self.store, self.server.tasks, self.jobs,
+                                                                 validate_scope=lambda scope_id: None)
+        with self.db:
+            self.db.executemany('INSERT INTO personal_deliveries(delivery_id,canonical_task_id,run_id,character_id,generation,state,'
+                'outcome,verification_source,title,payload,produced_at) VALUES(?,?,?,?,1,?,?,?,?,?,?)',
+                [('d%03d' % i, 't%03d' % i, 'r%03d' % i, 'aster', 'viewed' if i == 200 else 'accepted', 'succeeded',
+                  'unverified', 'Result', '{}', self.now - i) for i in range(250)])
+        queries = []
+        self.db.set_trace_callback(lambda sql: queries.append(sql) if 'personal_deliveries' in sql else None)
+        try: value = snapshot(self.server, now=self.now)['pending']
+        finally: self.db.set_trace_callback(None)
+        self.assertEqual([r['id'] for r in value['results']], ['d200'])
+        self.assertEqual(len(queries), 1)
 
     def test_pending_tasks_include_jobs_that_wait_for_the_user(self):
         states = {}

@@ -114,12 +114,20 @@ class DeliveryService:
             where, args = [], []
             for key, value in (('conversation_id', conversation_id), ('character_id', character_id)):
                 if value is not None: where.append(key + '=?'); args.append(value)
-            ids = self.db.execute('SELECT delivery_id FROM personal_deliveries' +
-                (' WHERE ' + ' AND '.join(where) if where else ''), args).fetchall()
-            rows = [self._row(row[0]) for row in ids]
+            cursor_rows = self.db.execute('SELECT * FROM personal_deliveries' +
+                (' WHERE ' + ' AND '.join(where) if where else ''), args)
+            rows = [_delivery(cursor_rows, row) for row in cursor_rows.fetchall()]
         values, next_cursor = _page(rows, cursor, limit, ['deliveries', conversation_id, character_id],
                                     lambda row: (-row['produced_at'], row['delivery_id']))
         return {'deliveries': values, 'next_cursor': next_cursor}
+
+    def pending(self, *, character_id=None):
+        """The deliveries still waiting on the user's decision, newest first."""
+        with self.lock:
+            cursor = self.db.execute("SELECT * FROM personal_deliveries WHERE state IN ('produced','presented','viewed') AND redacted=0" +
+                (' AND character_id=?' if character_id is not None else '') + ' ORDER BY produced_at DESC, delivery_id',
+                () if character_id is None else (character_id,))
+            return [_delivery(cursor, row) for row in cursor.fetchall()]
 
     def _job_rows(self):
         from character_agent.services.jobs import job_record
@@ -182,11 +190,22 @@ class DeliveryService:
             owned = {run_id for run_id, job_id in job_runs.items() if job_id == value['job_id']} if value['job_id'] else \
                 {run['run_id'] for run in task_runs.get(value['task_id'], ())}
             # A run whose words were taken back may have no delivery row to carry the redaction.
-            taken_back = any(runs[run_id]['delivery_revoked'] for run_id in owned | {value['run_id']} if run_id in runs)
+            taken_back = any(runs[run_id]['delivery_revoked'] for run_id in owned | {value['run_id']} if run_id in runs) \
+                and self._continues_taken_back(value['run_id'], runs)
             value['redacted'] = bool(delivery and delivery['redacted']) or taken_back
             # A revoked folder hides what the delivery held, not the task's name (integration._cancel keeps it too).
             if taken_back: value['title'] = ''
         return values, runs, job_runs
+
+    def _continues_taken_back(self, run_id, runs):
+        """Whether run_id, or a run it went on from by its checkpoint, had its words taken back; an attempt started
+        afresh after one was does not carry it."""
+        seen = set()
+        while run_id in runs and run_id not in seen:
+            if runs[run_id]['delivery_revoked']: return True
+            seen.add(run_id)
+            run_id = (self.runs.load_checkpoint(run_id=run_id) or {}).get('source_run_id')
+        return False
 
     def _sources(self, rows):
         """Fills source_run_id of _canonical() task rows from their latest run's checkpoint."""

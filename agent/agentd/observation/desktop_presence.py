@@ -315,16 +315,10 @@ def snapshot(server, now=None):
             pending['tasks'].append({'id': row['job_id'], 'generation': row['generation'],
                 'title': row['title'], 'since': row['created_at'], 'state': row['state']})
     deliveries = getattr(controller, 'deliveries', None)
-    page = {'next_cursor': None}
-    while deliveries:
-        page = deliveries.list(cursor=page['next_cursor'], limit=100, character_id=character_id)
-        for row in page['deliveries']:
-            if row['state'] in ('produced', 'presented', 'viewed') and not row.get('redacted'):
-                pending['results'].append({'id':row['delivery_id'], 'generation':row['generation'],
-                    'revision':row['revision'], 'title':row['title'], 'since':row['produced_at'],
-                    'state':row['state'], 'canonical_task_id':row['canonical_task_id']})
-        if page['next_cursor'] is None:
-            break
+    for row in deliveries.pending(character_id=character_id) if deliveries else ():
+        pending['results'].append({'id':row['delivery_id'], 'generation':row['generation'],
+            'revision':row['revision'], 'title':row['title'], 'since':row['produced_at'],
+            'state':row['state'], 'canonical_task_id':row['canonical_task_id']})
     waiting = [row['since'] for row in pending['questions'] + pending['approvals']]
     for kind, rows in list(pending.items()):
         rows.sort(key=lambda row: -row['since'])

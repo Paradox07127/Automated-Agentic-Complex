@@ -123,6 +123,31 @@ class BriefTests(unittest.TestCase):
         self.server.share_page_text = True
         self.assertIsNone(self.service.get(report['id']))
 
+    def test_a_damaged_saved_scope_starts_and_keeps_no_brief_it_cannot_vouch_for(self):
+        self.ready(); self.segment(); report = self.generate()
+        for raw in ('{damaged', '[1]', '["signature", [1]]'):
+            with self.subTest(raw=raw):
+                with self.db:
+                    self.db.execute("UPDATE observation_briefs SET state='completed' WHERE id=?", (report['id'],))
+                    self.db.execute("INSERT OR REPLACE INTO memory_settings(key,value) VALUES('observation_brief_scope',?)", (raw,))
+                self.service = ObservationBriefs(self.c, clock=lambda: self.now)
+                self.assertEqual(self.db.execute('SELECT state FROM observation_briefs WHERE id=?', (report['id'],)).fetchone()[0],
+                                 'invalidated')
+                self.assertNotEqual(self.server.memory.setting('observation_brief_scope'), raw)
+
+    def test_a_brief_dismissed_while_its_sources_change_stays_dismissed(self):
+        self.ready(); self.segment(); report = self.generate(); kept = self.segment('seg-kept', date='2026-10-29')
+        self.reply = self.findings(kept); other = self.service.run_once('daily', '2026-10-29')
+        invalidate, published = self.service._invalidate, []
+        def dismissed_meanwhile(ids):
+            self.service.dismiss(report['id']); invalidate(ids)
+        with patch.object(self.service, '_invalidate', side_effect=dismissed_meanwhile), \
+                patch.object(self.server.feed, 'publish', side_effect=lambda kind, value: published.append(value)):
+            self.service.forget_episodes([self._seg_ids['seg-one']])
+        states = dict(self.db.execute('SELECT id,state FROM observation_briefs').fetchall())
+        self.assertEqual((states[report['id']], states[other['id']]), ('dismissed', 'completed'))
+        self.assertNotIn({'id': report['id'], 'state': 'invalidated'}, published)
+
     def test_quota_refusals_do_not_spend_retries_and_backlog_yields_to_current_period(self):
         self.ready(); self.segment(); latest_src = self.segment('latest', date='2026-10-31')
         self.service.configure({'weekly': False})

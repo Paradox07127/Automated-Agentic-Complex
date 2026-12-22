@@ -79,8 +79,28 @@ class WorkspaceTests(WorkspaceCase):
             self.assertRaises(PermissionError, lambda: self.write('second', expected_version=first['version']))
         self.assertEqual(self.effect_states(), ['committed', 'failed'])
         self.assertEqual(Path(first['absolute_path']).read_text(encoding='utf-8'), 'first')
-        reconciled = [c for c in self.service.verify_run('run')['checks'] if c['check'] == 'effects_reconciled']
+        verified = self.service.verify_run('run')
+        reconciled = [c for c in verified['checks'] if c['check'] == 'effects_reconciled']
         self.assertEqual(reconciled, [{'check': 'effects_reconciled', 'ok': True}])
+        # The draft on disk still verifies, but the version the run meant to write never landed.
+        self.assertIn({'check': 'write_committed', 'path': 'out/report.md', 'ok': False}, verified['checks'])
+        self.assertFalse(verified['ok'])
+        self.assertEqual([(f['op'], f['added']) for f in self.service.run_files('run')], [('write', 1)])
+        self.assertEqual(self.write('second', expected_version=first['version'])['version'], 2)
+        self.assertEqual(self.effect_states(), ['committed', 'committed'])
+        self.assertTrue(self.service.verify_run('run')['ok'])
+
+    def test_an_overwrite_waiting_on_a_held_file_keeps_what_the_user_saved_meanwhile(self):
+        first = self.write('first'); target = Path(first['absolute_path']); replace = os.replace
+        def held(source, destination):
+            if target.read_text(encoding='utf-8') == 'first':
+                target.write_text('saved by the user', encoding='utf-8'); raise PermissionError('in use')
+            return replace(source, destination)
+        with patch('character_agent.services.workspace.os.replace', side_effect=held), \
+                patch('character_agent.services.workspace.time.sleep'):
+            self.assertCode('artifact_changed', lambda: self.write('second', expected_version=first['version']))
+        self.assertEqual(target.read_text(encoding='utf-8'), 'saved by the user')
+        self.assertEqual(self.effect_states(), ['committed', 'failed'])
 
     def test_a_first_write_beaten_by_an_unowned_file_settles_its_effect_as_failed(self):
         with patch('character_agent.services.workspace.os.link', side_effect=FileExistsError('appeared')):
@@ -88,6 +108,10 @@ class WorkspaceTests(WorkspaceCase):
         self.assertEqual(self.effect_states(), ['failed'])
         reconciled = [c for c in self.service.verify_run('run')['checks'] if c['check'] == 'effects_reconciled']
         self.assertEqual(reconciled, [{'check': 'effects_reconciled', 'ok': True}])
+        self.assertEqual(self.service.run_files('run'), [])
+        # The refused write never touched the file, so the same write can be tried again.
+        self.assertEqual(self.write('first')['version'], 1)
+        self.assertEqual(self.effect_states(), ['committed'])
 
     def test_revert_writes_the_previous_version_back_as_a_new_version(self):
         first = self.write('first')

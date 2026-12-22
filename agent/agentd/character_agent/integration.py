@@ -108,6 +108,10 @@ class KernelNotReady(ValueError):
         self.code, self.runtime = code, runtime
 
 
+class NoPiConnection(ValueError):
+    """The saved model connection gives pi none; the code says why."""
+
+
 class CharacterAgentController:
     def __init__(self, server, state_dir, *, python=None, session_factory=None, credential=None, harness_sites=None,
                  secrets=None):
@@ -212,14 +216,21 @@ class CharacterAgentController:
         self.deliveries = DeliveryService(server.memory, self.store, server.tasks, self.jobs.store,
             emit=lambda event: server.feed.publish("delivery", event), validate_scope=self.workspace.validate_scope) if self.jobs else None
         if self.jobs:
+            # The jobs a later shutdown stops are the ones stopped since this start.
+            server.memory.set_setting('personal_agent_started_at', repr(self.jobs.store.clock()))
             self._recover_jobs()
             self._recover_deliveries()
         elif server.memory is not None:
-            # personal_agent is off: switching it takes a restart, which stopped the jobs then running.
             store = JobStore(server.memory)
-            store.retag_last_shutdown('plugin_off')
+            # Only the user's own switch stops jobs as plugin_off: switching it takes a restart, which stopped the jobs then
+            # running. Off for want of another plug-in, they were stopped as by any restart.
+            reason = 'process_restarted' if plugins.switched('personal_agent') else 'plugin_off'
+            started = server.memory.setting('personal_agent_started_at')
+            if reason == 'plugin_off' and started is not None:
+                store.retag_last_shutdown('plugin_off', since=float(started))
             for job in store.list(states=('running',), limit=None):
-                self._recover_job(job, store, 'plugin_off')
+                # As _recover_jobs: a job still leased may yet be settled by the process holding it.
+                if not store.leased(job['job_id']): self._recover_job(job, store, reason)
         self._runner_cleanup_stop = threading.Event()
         def clean_idle():
             try: purge_idle_runner_actors(runner_root, stopped=self._runner_cleanup_stop.is_set)
@@ -333,12 +344,6 @@ class CharacterAgentController:
         if config['backend'] not in HARNESSES: raise ValueError('unsupported_harness')
         _, epoch = self.server.sync_privacy()
         if not valid() or self.server.resetting or self.server.closing: raise ValueError('run_cancelled')
-        # A job given no folder writes its files to the app's own folder; one that continues a run keeps that run's scope.
-        if not scope_id and not resume_run_id: scope_id = self.workspace.create_output_scope()['scope_id']
-        payload = {'user_request': user_request, 'instruction': instruction, 'scope_id': scope_id,
-                   'config': config, 'character_id': character_id or self.server.character, 'consent_epoch': epoch,
-                   'source_run_id': source_run_id, 'expected_outputs': expected_outputs}
-        if resume_run_id: payload['resume_run_id'] = resume_run_id
         require_conversation = conversation_id is not _INFER_CONVERSATION and conversation_id is not None
         if conversation_id is _INFER_CONVERSATION:
             source = self.store.get(source_run_id) if source_run_id else None
@@ -346,8 +351,18 @@ class CharacterAgentController:
             require_conversation = conversation_deletion.is_conversation_id(conversation_id)
             if not valid():
                 raise ValueError('run_cancelled')
-        job = self.jobs.store.submit(title, payload, goal_id, conversation_id=conversation_id, source_turn_id=source_run_id,
-                                     require_conversation=require_conversation)
+        # A job given no folder writes its files to the app's own folder; one that continues a run keeps that run's scope.
+        own = None if scope_id or resume_run_id else self.workspace.create_output_scope()['scope_id']
+        payload = {'user_request': user_request, 'instruction': instruction, 'scope_id': scope_id or own,
+                   'config': config, 'character_id': character_id or self.server.character, 'consent_epoch': epoch,
+                   'source_run_id': source_run_id, 'expected_outputs': expected_outputs}
+        if resume_run_id: payload['resume_run_id'] = resume_run_id
+        try:
+            job = self.jobs.store.submit(title, payload, goal_id, conversation_id=conversation_id, source_turn_id=source_run_id,
+                                         require_conversation=require_conversation)
+        except BaseException:
+            if own: self.workspace.discard_output_scope(own)
+            raise
         self.jobs.start(); return job
 
     def _job_tasks(self):
@@ -514,8 +529,8 @@ class CharacterAgentController:
         if config and config['backend'] not in HARNESSES: raise ValueError('unsupported_harness')
         _, epoch = self.server.sync_privacy()
         value = self.jobs.store.resume(ident, text=text, config=config, consent_epoch=epoch, start_fresh=start_fresh)
-        # The job goes on without the answers its earlier runs still wait for.
-        self.interactions.retire_questions(ident)
+        # The job goes on without the answers its earlier runs still wait for; a worker may have started its new run already.
+        self.interactions.retire_questions(ident, keep_run=value['run_id'])
         self.jobs.start(); return value
 
     def update_goal(self, ident, revision, state):
@@ -599,7 +614,7 @@ class CharacterAgentController:
             try:
                 self._pi_route(RuntimeSettings.validate({}))
             except ValueError as failure:
-                pi = str(failure) != "pi_connection_missing"
+                pi = not isinstance(failure, NoPiConnection) and str(failure) != "pi_connection_missing"
         if not pi:
             rows = self.installed_runtimes(wait=wait)
             if not rows and not wait: return False
@@ -1382,13 +1397,14 @@ class CharacterAgentController:
         from infra.secrets import ModelError
         models = self.server.models
         if models is None:
-            raise ValueError("pi_connection_missing")
+            raise NoPiConnection("pi_connection_missing")
         try:
             provider, backend, key = models.connection()
         except ModelError as error:
             if str(error) == "secret_store_unavailable":
                 raise ValueError(str(error)) from error
-            raise ValueError("pi_connection_missing") from None
+            # Why the saved connection is no use (settings_unreadable, auth_expired, ...); a missing key is no connection.
+            raise NoPiConnection("pi_connection_missing" if str(error) == "missing_api_key" else str(error)) from None
         return self._pi_mapped(config, provider, backend, key), key, backend.get("model", "")
 
     def _pi_mapped(self, config, provider, backend, key):
@@ -1410,9 +1426,9 @@ class CharacterAgentController:
         elif provider == "pi_catalog" and backend["pi_provider"]:
             value = {"provider": backend["pi_provider"], "auth_source": "api_key", "base_url": ""}
         else:
-            raise ValueError("pi_connection_missing")
+            raise NoPiConnection("pi_connection_missing")
         if value["auth_source"] != "none" and not key:
-            raise ValueError("pi_connection_missing")
+            raise NoPiConnection("pi_connection_missing")
         return value
 
     def _pi_connection(self, config):

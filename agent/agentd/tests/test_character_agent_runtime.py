@@ -244,6 +244,9 @@ class RuntimeTests(unittest.TestCase):
         first = self.run_agent(expected_outputs=self.expected())
         plan = lambda run: next(item['steps'] for item in self.runtime.store.items(run) if item['kind'] == 'plan')
         self.assertEqual(plan('run-1'), [{'text': 'report.md', 'status': 'completed'}])
+        # The write marks its step in progress before the check completes it.
+        self.assertEqual([event['steps'][0]['status'] for event in self.events if event.get('type') == 'plan' and event['run_id'] == 'run-1'],
+                         ['pending', 'in_progress', 'completed'])
         identity = self.runtime.conversation_id
         self.runtime.close()
         old_store = self.runtime.store

@@ -572,6 +572,19 @@ class IntegrationTests(IntegrationFixture):
         # The app's own folder is no grant of the user's.
         self.assertEqual(self.request('GET', '/agent/scopes')[1]['scopes'], [])
 
+    def test_a_job_given_no_folder_makes_its_output_folder_only_when_it_writes(self):
+        workspace = self.controller.workspace
+        scopes = lambda: workspace.db.execute('SELECT COUNT(*) FROM scopes').fetchone()[0]
+        with patch.object(self.controller.jobs.store, 'submit', side_effect=ValueError('background_queue_full')):
+            with self.assertRaisesRegex(ValueError, 'background_queue_full'):
+                self.controller.submit_job('答复', '回答一个问题', '回答一个问题')
+        self.assertEqual(scopes(), 0)
+        self.script = chat
+        row = self.settled(self.controller.submit_job('答复', '回答一个问题', '回答一个问题'))
+        self.assertEqual(row['state'], 'needs_review', row)
+        scope_id = self.controller.jobs.store.get(row['job_id'], private=True)['payload']['scope_id']
+        self.assertFalse(Path(workspace.get_scope(scope_id)['output']['path']).exists())
+
     def test_a_job_stopped_by_turning_its_feature_off_says_so(self):
         release = threading.Event(); self.addCleanup(release.set)
         def work(session, prompt, options):
@@ -583,15 +596,34 @@ class IntegrationTests(IntegrationFixture):
         until(self, lambda: jobs.store.get(job['job_id'])['state'] == 'running', timeout=3)
         jobs.close()  # the restart that applies the switch
         self.assertEqual(jobs.store.get(job['job_id'])['result']['reason'], 'shutdown')
-        with patch.dict(plugins.resolved, {'personal_agent': False}):
-            CharacterAgentController(self.server, self.root, session_factory=self.factory).close()
-        self.assertEqual(jobs.store.get(job['job_id'])['result']['reason'], 'plugin_off')
-        # One the restart could not settle is still running when the app comes back without the feature.
+        reason = lambda ident: (jobs.store.get(ident)['state'], jobs.store.get(ident)['result']['reason'])
+        def start_off(switched):
+            with patch.dict(plugins.switches, {'personal_agent': switched}), patch.dict(plugins.resolved, {'personal_agent': False}):
+                CharacterAgentController(self.server, self.root, session_factory=self.factory).close()
+        # Off only for want of another plug-in, the restart stopped it as any restart does.
+        start_off(True)
+        self.assertEqual(reason(job['job_id']), ('interrupted', 'shutdown'))
+        start_off(False)
+        self.assertEqual(reason(job['job_id']), ('interrupted', 'plugin_off'))
+        # One an earlier exit stopped, with the feature on since then until a restart that stopped no job turned it off.
+        earlier = jobs.store.submit('更早', {'user_request': '核查'})
+        jobs.store.settle(earlier['job_id'], 'interrupted', {'reason': 'shutdown'}, from_states=('queued',))
+        CharacterAgentController(self.server, self.root, session_factory=self.factory).close()
+        start_off(False)
+        self.assertEqual(reason(earlier['job_id']), ('interrupted', 'shutdown'))
+        # One the restart could not settle is still running when the app comes back without the feature; one still
+        # leased waits for its owner.
         lost = jobs.store.submit('另一件', {'user_request': '核查'}); jobs.store.claim('crashed-owner')
-        with patch.dict(plugins.resolved, {'personal_agent': False}):
-            CharacterAgentController(self.server, self.root, session_factory=self.factory).close()
-        self.assertEqual((jobs.store.get(lost['job_id'])['state'], jobs.store.get(lost['job_id'])['result']['reason']),
-                         ('interrupted', 'plugin_off'))
+        held = jobs.store.submit('还在跑', {'user_request': '核查'}); jobs.store.claim('live-owner')
+        with jobs.store.lock, jobs.store.db:
+            jobs.store.db.execute('UPDATE personal_job_leases SET expires_at=0 WHERE job_id=?', (lost['job_id'],))
+        start_off(False)
+        self.assertEqual(reason(lost['job_id']), ('interrupted', 'plugin_off'))
+        self.assertEqual(jobs.store.get(held['job_id'])['state'], 'running')
+        with jobs.store.lock, jobs.store.db:
+            jobs.store.db.execute('UPDATE personal_job_leases SET expires_at=0')
+        start_off(True)
+        self.assertEqual(reason(held['job_id']), ('interrupted', 'process_restarted'))
 
     def test_a_job_whose_run_never_began_settles_failed_with_its_error(self):
         from character_agent.runtime import AgentReply
@@ -1205,10 +1237,13 @@ class ScopedCancelTests(unittest.TestCase):
         self.assertTrue(any(row['run_id'] == retry['run_id'] for row in self.c.interactions.list()))
 
     def test_continuing_with_a_note_closes_the_question_the_job_left_open(self):
+        release = threading.Event(); self.addCleanup(release.set)
         def factory(definitions):
             def work(session, prompt, options):
                 if '补充' not in prompt:
                     yield from session.use(options, 'ask_user', {'questions': [{'id': 'q', 'question': '用途？'}]})
+                else:
+                    release.wait(HANG)
                 yield from chat(session, prompt, options)
             return FakeSession(work)
         self.c.session_factory_override = factory
@@ -1216,9 +1251,34 @@ class ScopedCancelTests(unittest.TestCase):
         self.wait(lambda: self.c.jobs.store.get(job['job_id'])['state'] == 'waiting_user')
         [card] = self.c.interactions.list()
         self.c.resume_job(job['job_id'], text='补充：给董事会看')
+        # Closed by the continuing itself, not by the job's end.
+        self.assertIn(self.c.jobs.store.get(job['job_id'])['state'], ('queued', 'running'))
+        self.assertEqual(self.c.interactions.get(card['request_id'])['state'], 'dismissed')
+        release.set()
         self.wait(lambda: self.c.jobs.store.get(job['job_id'])['state'] == 'needs_review')
         self.assertEqual(self.c.interactions.list(), [])
+
+    def test_continuing_keeps_the_question_its_own_run_asks_first(self):
+        def factory(definitions):
+            def work(session, prompt, options):
+                yield from session.use(options, 'ask_user', {'questions': [{'id': 'q', 'question': '给谁看？' if '补充' in prompt else '用途？'}]})
+                yield from chat(session, prompt, options)
+            return FakeSession(work)
+        self.c.session_factory_override = factory
+        job = self.c.submit_job('report', 'prepare report', 'prepare report')
+        self.wait(lambda: self.c.jobs.store.get(job['job_id'])['state'] == 'waiting_user')
+        [card] = self.c.interactions.list()
+        retire = self.c.interactions.retire_questions
+        def late(*args, **kwargs):
+            # A worker already running picks the continued job up, and its run asks before the old question closes.
+            self.c.jobs.start()
+            self.wait(lambda: len(self.c.interactions.list()) == 2)
+            return retire(*args, **kwargs)
+        with patch.object(self.c.interactions, 'retire_questions', side_effect=late):
+            value = self.c.resume_job(job['job_id'], text='补充：给董事会看')
         self.assertEqual(self.c.interactions.get(card['request_id'])['state'], 'dismissed')
+        self.assertEqual([row['run_id'] for row in self.c.interactions.list()], [value['run_id']])
+        self.assertEqual(self.c.jobs.store.get(job['job_id'])['state'], 'waiting_user')
 
     def test_answer_does_not_resume_another_conversations_question(self):
         active = self.server.history.conversations.active

@@ -140,6 +140,19 @@ class SavedProviderTests(PiConnectionCase):
         with self.assertRaisesRegex(ValueError, "pi_connection_missing"):
             self.controller._pi_route(self.config())
 
+    def test_pi_route_says_why_a_saved_connection_does_not_read(self):
+        self.use("openai", api_key="fake-openai-key", model="gpt-5.5")
+        self.models.broken.add("openai")
+        with self.assertRaisesRegex(ValueError, "^settings_unreadable$"):
+            self.controller._pi_route(self.config())
+        # Pi is no choice to keep then, as with no connection at all: a logged-in Codex is taken.
+        codex = {"backend": "codex", "entry_supported": True, "authenticated": True}
+        with patch.object(self.controller, "available_backends", return_value=[{"id": "pi", "available": True}]), \
+                patch.object(self.controller, "installed_runtimes", return_value=[codex]), \
+                patch.object(self.controller.settings, "apply_default") as chosen:
+            self.controller._auto_select(refresh=True)
+        self.assertEqual(chosen.call_args.args[0]["backend"], "codex")
+
 
 class SessionTests(PiConnectionCase):
     def test_every_query_carries_the_current_token_and_nothing_reads_pi_login(self):

@@ -124,7 +124,11 @@ class ObservationBriefs:
         # The consent counter is process-local: completed briefs carry over only under the scope they were written in.
         raw = self.memory.setting('observation_brief_scope')
         if raw is None: return
-        stored, written = json.loads(raw)
+        try:
+            stored, written = json.loads(raw)
+            if type(written) is not int: raise ValueError(written)
+        except (ValueError, TypeError):
+            stored = written = None  # a damaged record vouches for no scope
         with self.server.consent.lock:
             signature, epoch = self._scope()
             if not self.server.consent.known(): return  # no switch is known to be off; a start that reads compares
@@ -378,8 +382,10 @@ class ObservationBriefs:
 
     def _invalidate(self, ids):
         with self.lock:
-            for ident in ids:
-                self.db.execute("UPDATE observation_briefs SET state='invalidated',body=NULL,dependencies=NULL WHERE id=?", (ident,))
+            # A brief dismissed or retried since it was picked keeps its newer state.
+            ids = [ident for ident in ids if self.db.execute(
+                "UPDATE observation_briefs SET state='invalidated',body=NULL,dependencies=NULL WHERE id=? AND state='completed'",
+                (ident,)).rowcount]
             self.db.commit()
         for ident in ids:
             self.server.feed.publish('observation_brief',{'id':ident,'state':'invalidated'})

@@ -1,4 +1,5 @@
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import time
@@ -71,6 +72,25 @@ class UsageMeterTest(unittest.TestCase):
         meter.record(MODEL, "mouth", usage(3000, 0))
         caps["daily_token_cap"] = 2000
         meter.record(MODEL, "mouth", usage(10, 0))
+        meter.record(MODEL, "mouth", usage(10, 0))
+        self.assertEqual(said, ["今日 Token 3k / 2k，已到上限的 150%"])
+
+    def test_a_cap_change_still_warns_after_the_call_that_saw_it_failed_to_record(self):
+        caps, said = {}, []
+        meter = self.meter()
+        meter.limits = lambda: {**NO_LIMITS, **caps}
+        meter.on_near_cap = said.append
+        meter.record(MODEL, "mouth", usage(3000, 0))
+        caps["daily_token_cap"] = 2000
+        db = meter.db
+        class Refusing:
+            def __getattr__(self, name): return getattr(db, name)
+            def execute(self, sql, *args):
+                if sql.startswith("INSERT INTO model_usage"): raise sqlite3.OperationalError("disk I/O error")
+                return db.execute(sql, *args)
+        meter.db = Refusing()
+        self.assertRaises(sqlite3.OperationalError, meter.record, MODEL, "mouth", usage(10, 0))
+        meter.db = db
         meter.record(MODEL, "mouth", usage(10, 0))
         self.assertEqual(said, ["今日 Token 3k / 2k，已到上限的 150%"])
 
