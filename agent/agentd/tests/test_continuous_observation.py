@@ -85,6 +85,35 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(self.o.get(ident)['text'],''.join(parts));self.assertEqual(len(self.o.latest()),1)
         with self.assertRaises(ValueError): self.o.ingest_text({**body,'snapshot_page':4,'text':'bad'})
 
+    def test_a_transport_page_left_past_the_text_retention_joins_no_later_snapshot(self):
+        self.ready();now=time.time();self.o.clock=lambda:now
+        body={'app':'Xcode','bundle_id':'fixture.editor','window_id':7,'pid':1,'source':'ax',
+            'snapshot_pages':2,'snapshot_id':'1','coverage':{'status':'complete','scope':'window'}}
+        self.o.ingest_text({**body,'snapshot_page':0,'text':'STALE HALF '})
+        self.o.clock=lambda:now+TEXT_KEEP_S+3600;self.o.prune()
+        # A later helper process numbers its snapshots from 1 again.
+        self.assertTrue(self.o.get(self.o.ingest_text({**body,'snapshot_page':1,'text':'second half'}))['metadata']['transport_page'])
+        self.assertEqual(self.o.latest(),[])
+        ident=self.o.ingest_text({**body,'snapshot_page':0,'text':'first half, '})
+        self.assertEqual(self.o.get(ident)['text'],'first half, second half')
+
+    def test_pages_read_before_a_character_or_consent_change_are_not_joined_after_it(self):
+        for name,change in (('character',lambda:setattr(self.server,'character','birch')),
+                            ('consent',lambda:setattr(self.server.consent,'epoch',self.server.consent.epoch+1))):
+            with self.subTest(change=name):
+                self.ready();self.server.character='aster'
+                body={'app':'Xcode','bundle_id':'fixture.editor','window_id':7,'pid':1,'source':'ax',
+                    'snapshot_pages':2,'snapshot_id':name,'coverage':{'status':'complete','scope':'window'}}
+                self.o.ingest_text({**body,'snapshot_page':0,'text':'Offer letter: '})
+                ingest=self.o.ingest
+                def changed_before_join(origin,text='',**kwargs):
+                    if not kwargs['source_key'].startswith('page:'): change()
+                    return ingest(origin,text,**kwargs)
+                with patch.object(self.o,'ingest',changed_before_join):
+                    self.assertIsNone(self.o.ingest_text({**body,'snapshot_page':1,'text':'salary 98k'}))
+                self.assertEqual(self.db.execute("SELECT count(*) FROM observation_frames f JOIN observation_content c ON c.hash=f.content_hash WHERE c.text LIKE 'Offer letter: salary%'").fetchone()[0],0)
+                self.o.clear()
+
     def test_hidden_the_loop_interprets_nothing_and_shown_it_reads_the_waiting_frame(self):
         self.ready();self.reply=self.finding(self.source())
         with patch('character_agent.services.observation.threading.Thread') as thread: self.o.start()
@@ -272,6 +301,25 @@ class ObservationTests(unittest.TestCase):
         self.o.restore_report_consents()
         self.assertEqual(len(service.list()),2)
         self.assertEqual(self.pipeline.sources(),[])
+
+    def test_a_restart_keeps_the_briefs_of_a_character_that_is_not_current(self):
+        self.server.character='birch';self.ready();self.reply=self.finding(self.source());self.o.run_once()
+        service=self.c.observation_briefs;service.clock=lambda:time.time()+8*86400
+        date=time.strftime('%Y-%m-%d');sources,_,_=service.sources(*window('daily',date,'America/New_York')[1:],'America/New_York')
+        item=next(s for s in sources if s['kind']=='work_event')
+        self.reply={'observed_details':[{'detail':'编译失败，测试未知','evidence':[{'source_id':item['source_id'],'quote':'编译失败'}]}],
+            'recurring_problems':[],'next_steps':[],'unknowns':['测试结果未知']}
+        for period in ('daily','weekly'): self.assertEqual(service.run_once(period,date)['state'],'completed')
+        def restart_as_aster():
+            self.server.character='aster';self.server.consent.epoch+=5
+            self.c.observation_briefs=briefs=ObservationBriefs(self.c,clock=service.clock)
+            self.c.observations=self.o=ObservationService(self.c)
+            self.o.restore_report_consents();self.server.character='birch'
+            return briefs
+        self.assertEqual(len(restart_as_aster().list()),2)
+        # A work event changed while agentd was down still takes its briefs with it.
+        with self.db: self.db.execute("UPDATE observation_work_events SET body=json_set(body,'$.summary','改过的摘要')")
+        self.assertEqual(restart_as_aster().list(),[])
 
     def test_an_update_keeps_a_store_whose_grants_stand_and_a_lost_grant_or_other_level_empties_it(self):
         self.ready()

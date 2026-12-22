@@ -437,12 +437,14 @@ class ObservationService:
         briefs=self.controller.observation_briefs
         if briefs is None: return
         # ObservationBriefs carried the briefs' consent over; the work events' rebased dependencies changed their stored hashes.
+        # Every character's work events were rebased, so every character's briefs are, each read as its character.
         with self.lock:
-            reports=self.db.execute("SELECT id,dependencies FROM observation_briefs WHERE state='completed' AND character_id=? AND consent_epoch=?",(self.character,self.server.consent.snapshot()[1])).fetchall()
-        for ident,raw in reports:
+            reports=self.db.execute("SELECT id,character_id,dependencies FROM observation_briefs WHERE state='completed' AND consent_epoch=?",(self.server.consent.snapshot()[1],)).fetchall()
+        for ident,character,raw in reports:
             deps=json.loads(raw);valid=True
             for dep in deps:
-                source=briefs._source(dep['kind'],dep['id'])
+                if dep['kind']!='work_event': continue  # its stored hash did not change
+                source=briefs._source(dep['kind'],dep['id'],service=self.scoped(character))
                 if source is None or digest({**source,'stored_hash':dep['stored_hash']})!=dep['hash']: valid=False;break
                 dep.update(hash=digest(source),stored_hash=source['stored_hash'])
             if valid:
@@ -463,6 +465,8 @@ class ObservationService:
         key=digest(['window',body.get('bundle_id'),body.get('process_generation') or body.get('pid'),body.get('window_id')])
         if count==1: return self.ingest(origin,body['text'],metadata=meta,source_key=key)
         if not isinstance(snapshot,str) or len(snapshot)>128: raise ValueError('invalid_observation_snapshot')
+        # The pages are read as this character under this consent; a change before the joined frame commits drops it.
+        character,epoch=self.character,self.server.consent.snapshot()[1]
         meta['transport_page']=True
         # Snapshot ids restart in each helper process, so a page is keyed by its window too.
         keys=dump(['page:'+key+':'+snapshot+':'+str(i) for i in range(count)])
@@ -474,7 +478,8 @@ class ObservationService:
         pages={r['metadata']['snapshot_page']:r for r in rows if r['metadata']['snapshot_pages']==count}
         if len(pages)==count:
             meta.pop('transport_page');meta['snapshot_page']=0
-            ident=self.ingest(origin,''.join(pages[i]['text'] for i in range(count)),metadata=meta,source_key=key)
+            ident=self.ingest(origin,''.join(pages[i]['text'] for i in range(count)),metadata=meta,source_key=key,
+                capture_valid=lambda:self.character==character and self.server.consent.snapshot()[1]==epoch)
             with self.lock, self.db:
                 hashes=[r[0] for r in self.db.execute('SELECT content_hash FROM observation_frames WHERE id IN (SELECT value FROM json_each(?))',(dump(ids),))]
                 self.db.execute('DELETE FROM observation_frames WHERE id IN (SELECT value FROM json_each(?))',(dump(ids),))
@@ -1188,7 +1193,10 @@ class ObservationService:
                 rows=self.db.execute('SELECT rowid,at,json(metadata) FROM observation_frames INDEXED BY observation_frame_expiry WHERE (at,rowid)>(?,?) AND at<? ORDER BY at,rowid LIMIT ?',
                     (*self.stripped,cutoff,PRUNE_BATCH)).fetchall()
                 for rowid,_,raw in rows:
-                    meta=json.loads(raw);kept={k:meta[k] for k in KEPT_METADATA if k in meta}
+                    meta=json.loads(raw)
+                    # A page never joined by now is dropped: stripped, it no longer tells its snapshot and place.
+                    if meta.get('transport_page'): self.db.execute('DELETE FROM observation_frames WHERE rowid=?',(rowid,));continue
+                    kept={k:meta[k] for k in KEPT_METADATA if k in meta}
                     if isinstance(meta.get('nodes'),list): kept.update(nodes_sha256=digest(meta['nodes']),nodes_count=len(meta['nodes']))
                     if kept!=meta: self.db.execute('UPDATE observation_frames SET metadata=? WHERE rowid=?',(dump(kept),rowid))
                 if rows: self.stripped=(rows[-1][1],rows[-1][0])

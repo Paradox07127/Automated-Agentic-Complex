@@ -171,10 +171,11 @@ class ObservationBriefs:
         return not self.stopped.is_set() and not self.server.closing and not self.server.resetting \
             and not self.server.observation_paused_now()
 
-    def _source(self, kind, ident):
+    def _source(self, kind, ident, service=None):
+        """service: the observation scope a work event is read as; the current character's by default."""
         with self.lock: before = self._stored_hash(kind,ident)
         if kind=='work_event':
-            service=self.controller.observations
+            service=service or self.controller.observations
             row=service.get(ident) if service else None
             if row is None: return None
             body=json.loads(row['text'])
