@@ -15,7 +15,8 @@ from live import editor, provider, sites, tables
 from live.commands import Command, Lines
 from live.desktop import Refused, check_intent, same_document_after_edit
 from live.effects import Effects
-from live.intent import classify, destination
+from live.intent import classify, destination, stops
+from live.language import forbids_action
 from live.routes import _input
 from traces.trace_store import TraceStore
 
@@ -59,6 +60,27 @@ class ConsentAndEffects(unittest.TestCase):
                     check_intent(Command(op, args, 1, 1), text)
         self.assertNotEqual(classify("禁止发送或保存。"), "act")
         self.assertNotEqual(classify("不要点 Next，禁止保存或发送。"), "act")
+
+    def test_a_stop_or_cancel_button_named_by_voice_is_a_click_and_the_bare_word_still_stops(self):
+        for text, button in (("Click Cancel", "Cancel"), ("Click the Stop button", "Stop"),
+                             ("Press Cancel in the dialog", "Cancel"), ("Press the Stop button", "Stop"),
+                             ("Click cancel, then stop", "cancel"), ("点击取消", "取消"), ("按停止", "停止"),
+                             ("キャンセルをクリックして", "キャンセル")):
+            with self.subTest(text=text):
+                self.assertEqual(classify(text), "act")
+                self.assertFalse(forbids_action(text))
+                check_intent(Command("click", (button,), 1, 1), text)
+        for text in ("Stop", "stop", "Cancel that", "停", "停下", "やめて", "ストップ"):
+            with self.subTest(text=text):
+                self.assertTrue(stops(text))
+                self.assertNotEqual(classify(text), "act")
+        for text in ("Stop", "Cancel", "Cancel that", "停下", "やめて", "don't click anything", "Don't click Cancel",
+                     "Stop, click Cancel", "Click Cancel and stop"):
+            with self.subTest(text=text):
+                self.assertTrue(forbids_action(text))
+                self.assertNotEqual(classify(text), "act")
+        for text in ("取消", "キャンセル"):
+            self.assertNotEqual(classify(text), "act", text)
 
     def test_missing_effect_cannot_be_called_complete(self):
         s = self.fixture()

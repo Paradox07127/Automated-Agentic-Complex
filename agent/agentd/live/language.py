@@ -51,7 +51,9 @@ _NO = re.compile(
     r"(?<![识分区辨级类特])别(?!名)|不要|不用(?:你|帮我|替我)*(?:点|按|操作|动手|做|弄|管)|不用了|先不|不许|不必|禁止|暂不|"
     r"取消操作|我自己|我来[吧做点操作]|停下|住手|仅仅|"
     r"只(?:用|说|讲|告诉|看|指|教|解释|展示|演示)|"
-    r"\b(?:do not|don['’]?t|never|stop|cancel|just show|only explain|only tell|myself)\b|"
+    r"\b(?:do not|don['’]?t|never|just show|only explain|only tell|myself)\b|"
+    # A Stop or Cancel button to click is not a prohibition.
+    r"(?<!click )(?<!press )(?<!click the )(?<!press the )\b(?:stop|cancel)\b(?!\s+button)|"
     r"しないで|やめて|自分で|しなくて|だけ", re.I)
 _SAVE = re.compile(r"(?<!自动)保存(?!为|草稿|设置项|間隔)|(?<!auto)\bsave\b(?!\s+as\b)|存盘", re.I)
 _CHANGED = re.compile(r"替换|改成|改为|填入|填写|写入|输入|插入|修改|编辑(?!器)|更新|変更|"
