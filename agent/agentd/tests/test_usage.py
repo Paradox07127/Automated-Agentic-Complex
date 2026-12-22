@@ -94,13 +94,6 @@ class UsageMeterTest(unittest.TestCase):
         meter.record(MODEL, "mouth", usage(10, 0))
         self.assertEqual(said, ["今日 Token 3k / 2k，已到上限的 150%"])
 
-    def test_connection_tests_spend_no_background_allowance(self):
-        meter = self.meter()
-        for _ in range(HOUR_CAP):
-            meter.record("gateway-model", "review", usage(1, 0), provider="compatible", counted=False)
-        self.assertTrue(meter.admit("memory_extract"))
-        self.assertEqual(meter.today()["by_call"]["review"]["calls"], HOUR_CAP)
-
     def test_unpriced_calls_are_estimated_at_the_configured_rate(self):
         from models.usage import UNPRICED_USD_PER_MTOK
         meter = self.meter()

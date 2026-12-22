@@ -10,6 +10,8 @@ a feature switched off leaves behind (every plug-in is on here)."""
 from contextlib import closing
 import http.client
 import json
+import mmap
+import os
 from pathlib import Path
 import random
 import re
@@ -155,7 +157,7 @@ class World:
         for path in sorted(self.root.rglob("*")):
             if path.is_file():
                 name = path.relative_to(self.root).as_posix()
-                data = path.read_bytes()
+                data = read_all(path)
                 places[f"bytes:{name}"] = data.decode("latin-1")
                 if data[:16] == b"SQLite format 3\x00":
                     places.update(tables(path, name))
@@ -165,6 +167,19 @@ class World:
         places["diag"] = json.dumps(self.server.diag.since(0), ensure_ascii=False, default=str)
         places["mouth window"] = json.dumps(self.server.mouth.history, ensure_ascii=False, default=str)
         return places
+
+
+def read_all(path):
+    """Every byte of path. A -shm file through a mapped view, as SQLite reads it: on Windows SQLite holds exclusive
+    byte-range locks in it while the server writes, which fail a read() of those bytes but not a mapping. Other files
+    by read(): SQLite cannot truncate a WAL file someone has mapped."""
+    if not path.name.endswith("-shm"):
+        return path.read_bytes()
+    with path.open("rb") as file:
+        if not os.fstat(file.fileno()).st_size:
+            return b""
+        with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as view:
+            return view[:]
 
 
 def tables(path, name):

@@ -99,9 +99,8 @@ class UsageMeter:
         self.language = lambda: None  # the reply language code of that headline; None takes the Chinese one
 
     def record(self, model, call, usage, status="completed", local=False, *, provider=None, channel=None, attempt_id=None,
-               cost_usd=None, cost_source=None, counted=True):
-        """Add one call to the day's row and to its per-channel details. counted False: a background purpose's call
-        the user started, such as a connection test, which spends none of the background allowance."""
+               cost_usd=None, cost_source=None):
+        """Add one call to the day's row and to its per-channel details."""
         model = getattr(usage, "model", model)
         provider = provider or getattr(usage, "provider", None) or "unknown"
         channel = channel or getattr(usage, "channel", None) or {"anthropic": "anthropic_api", "openai": "openai_api",
@@ -168,7 +167,7 @@ class UsageMeter:
                     + ", ".join(f"{name} = {name} + excluded.{name}" for name in (*TOKENS, "cost_usd")),
                     (day, model, call, *tokens, price if price is not None else 0.0,
                      json.dumps(details, separators=(",", ":"))))
-                if call in BACKGROUND and not local and attempt_id is None and counted:
+                if call in BACKGROUND and not local and attempt_id is None:
                     self.db.execute("INSERT INTO semantic_attempts(purpose,outcome,at,day,counted,conversation) VALUES(?,?,?,?,1,0)",
                                     (call, "succeeded" if status == "completed" else status, self.clock(), day))
                 after = self._total()[0] if watch else None
