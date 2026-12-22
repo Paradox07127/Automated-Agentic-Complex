@@ -70,7 +70,7 @@ const shortTitle = (title: string): string => title.split(/[：:]/)[0]!;
 /** Manual entries as numbered strips. */
 export function EntryStrips({ entries, current, onPick }: { entries: readonly CodexEntry[]; current: string | undefined; onPick: (id: string) => void }) {
   return entries.map((e, i) => (
-    <Strip key={e.id} index={i} on={e.id === current} top={pad2(i + 1)} bottom={`/ ${pad2(entries.length)}`} title={shortTitle(e.title)} onPick={() => onPick(e.id)} />
+    <Strip key={e.id} index={i} on={e.id === current} top={pad2(i + 1)} bottom={pad2(entries.length)} title={shortTitle(e.title)} onPick={() => onPick(e.id)} />
   ));
 }
 

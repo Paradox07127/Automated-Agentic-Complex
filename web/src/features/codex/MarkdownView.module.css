@@ -1,14 +1,29 @@
-/* A docs text on the 公告 window's paper: 15 px, in the paper's own ink. */
+/* A docs text on the 公告 window's paper: 15 px, in the paper's own ink. What stands under a heading is set in by one step. */
 .body {
+  --step: 16px;
+
   color: inherit;
-  font: var(--ef-fw-regular) 15px / 1.72 var(--ef-font-sans);
+  font: var(--ef-fw-regular) 15px / 1.75 var(--ef-font-sans);
   overflow-wrap: anywhere;
+}
+
+.section {
+  margin-top: 26px;
+}
+
+.section .section {
+  margin-top: 18px;
+}
+
+.section > :not(:first-child) {
+  margin-left: var(--step);
 }
 
 .body p,
 .body ul,
 .body ol {
-  margin: 0 0 11px;
+  margin-top: 0;
+  margin-bottom: 12px;
 }
 
 .body ul,
@@ -17,37 +32,65 @@
 }
 
 .body li {
-  margin: 0 0 5px;
+  margin: 0 0 6px;
+  padding-left: 2px;
+}
+
+.body li::marker {
+  color: color-mix(in srgb, currentColor 62%, transparent);
+  font-variant-numeric: tabular-nums;
 }
 
 .body li > ul,
 .body li > ol,
 .body li > p {
-  margin: 5px 0;
+  margin: 6px 0;
 }
 
 .body h3,
 .body h4,
 .body h5 {
-  margin: 14px 0 6px;
   font-weight: var(--ef-fw-semibold);
   line-height: 1.4;
 }
 
 .body h3 {
-  font-size: 19px;
+  position: relative;
+  margin: 0 0 12px;
+  padding: 0 0 7px var(--step);
+  border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  font-size: 18px;
+}
+
+/* The section's mark, in the space its text is set in by. */
+.body h3::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: 0;
+  width: 5px;
+  height: 16px;
+  background: #fdee00;
 }
 
 .body h4 {
-  font-size: 17px;
+  margin: 0 0 8px;
+  font-size: 16px;
 }
 
 .body h5 {
+  margin: 0 0 6px;
+  color: color-mix(in srgb, currentColor 78%, transparent);
   font-size: inherit;
 }
 
 .body > :first-child {
   margin-top: 0;
+}
+
+.body > :last-child,
+.section > :last-child {
+  margin-bottom: 0;
 }
 
 .body hr {
@@ -82,7 +125,7 @@
   display: block;
   max-width: 100%;
   height: auto;
-  margin: 4px 0;
+  margin: 6px 0 4px;
   border-radius: 4px;
 }
 
@@ -112,7 +155,8 @@
 }
 
 .callout {
-  margin: 0 0 14px;
+  margin-top: 0;
+  margin-bottom: 14px;
   padding: 10px 14px;
   border-left: 3px solid #fdd000;
   background: color-mix(in srgb, currentColor 7%, transparent);
@@ -127,7 +171,8 @@
 }
 
 .block {
-  margin: 0 0 14px;
+  margin-top: 0;
+  margin-bottom: 14px;
   background: #1f1f20;
   color: #ededed;
 }
@@ -164,7 +209,8 @@
 }
 
 .table {
-  margin: 0 0 14px;
+  margin-top: 0;
+  margin-bottom: 14px;
   overflow-x: auto;
 }
 
@@ -177,7 +223,7 @@
 
 .table th,
 .table td {
-  padding: 6px 10px;
+  padding: 7px 12px;
   border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent);
   text-align: left;
   vertical-align: top;
@@ -187,4 +233,10 @@
   background: #2a2a2b;
   color: #ededed;
   font-weight: var(--ef-fw-medium);
+}
+
+@media (max-width: 900px) {
+  .body {
+    --step: 12px;
+  }
 }

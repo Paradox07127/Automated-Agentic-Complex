@@ -9,8 +9,10 @@ afterEach(cleanup);
 const place = { isEntry: () => false, onEntry: () => {}, onApp: () => {}, onWeb: vi.fn(), keyLabel: (id: string) => id };
 const show = (text: string) => render(<MarkdownView text={text} place={place} />).container.firstElementChild!;
 
-it('a heading keeps its level', () => {
-  expect([...show('## A\n\n### B\n\n#### C').children].map((e) => e.tagName)).toEqual(['H3', 'H4', 'H5']);
+it('a heading keeps its level and holds what stands under it, up to the next heading of its level or above', () => {
+  const root = show('start\n\n## A\n\na\n\n### B\n\nb\n\n#### C\n\n## D\n\nd');
+  const outline = (e: Element): unknown[] => [...e.children].map((x) => (x.tagName === 'SECTION' ? outline(x) : `${x.tagName} ${x.textContent}`));
+  expect(outline(root)).toEqual(['P start', ['H3 A', 'P a', ['H4 B', 'P b', ['H5 C']]], ['H3 D', 'P d']]);
 });
 
 it('a list holds sub-lists, further paragraphs and code; blank lines between entries do not split it', () => {

@@ -24,3 +24,51 @@
   font: inherit;
   font-size: var(--sl-text-code-sm);
 }
+
+/* Headings step down evenly from the page title to the text, and what stands under one is set close to it. */
+:root {
+  --sl-text-h1: 2rem;
+  --sl-text-h2: 1.5rem;
+  --sl-text-h3: 1.2rem;
+  --sl-text-h4: 1.05rem;
+  --sl-line-height: 1.8;
+  --sl-line-height-headings: 1.4;
+}
+
+.sl-markdown-content .sl-heading-wrapper.level-h2 {
+  margin-top: 2.5rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--sl-color-hairline-light);
+}
+
+.sl-markdown-content .sl-heading-wrapper.level-h3 {
+  margin-top: 1.75rem;
+}
+
+.sl-markdown-content .sl-heading-wrapper + * {
+  margin-top: 0.75rem;
+}
+
+.sl-markdown-content :is(ul, ol) {
+  padding-inline-start: 1.5rem;
+}
+
+.sl-markdown-content li + li {
+  margin-top: 0.4rem;
+}
+
+.sl-markdown-content li::marker {
+  color: var(--sl-color-gray-3);
+}
+
+.sl-markdown-content table {
+  display: table;
+  width: 100%;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+
+.sl-markdown-content :is(th, td) {
+  padding: 0.55rem 0.9rem 0.55rem 0;
+  vertical-align: top;
+}

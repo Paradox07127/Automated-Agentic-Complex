@@ -8,7 +8,7 @@ import { gameClips } from '../../design/gameClips.generated';
 import { fillKeys } from '../../guide/engine';
 import { useSavedSettings } from '../../shell/hotkeys';
 import { navigate } from '../../shell/nav';
-import { isTyping, OverlayPortal, pickTracks, useExitFade, useGameClip, useOverlayFocus } from '../../ui';
+import { isTyping, OverlayPortal, pickTracks, SearchField, useExitFade, useGameClip, useOverlayFocus } from '../../ui';
 import { CloseKey, Diamond } from '../../ui/game';
 import type { Codex } from '../codex/data';
 import type { CodexOpenDetail, CodexTab } from '../codex/types';
@@ -188,30 +188,36 @@ function HelpWindow({ page, codex, place, onPlace, onClose }: HelpWindowProps) {
           </span>
         </header>
         <div className={styles.main}>
-          <div key={tab} ref={list} className={styles.list} data-tab={tab}>
-            {tab === 'notice' && <NoticeList notices={codex.notices} current={notice} read={read} onPick={(id) => onPlace({ notice: id })} />}
+          <div key={tab} ref={list} className={styles.column}>
             {tab === 'manual' && (
-              <ManualList
-                codex={codex}
-                current={entry?.id}
-                group={place.group === undefined ? entry?.group : place.group}
-                query={place.query}
-                onQuery={(query) => onPlace({ query })}
-                onGroup={(group) => onPlace({ group })}
-                onPick={(id) => onPlace({ entry: id, group: place.query ? undefined : place.group })}
-              />
+              <div className={styles.search}>
+                <SearchField look="capsule" value={place.query} label={t('help.search')} placeholder={t('help.search')} onChange={(query) => onPlace({ query })} />
+              </div>
             )}
-            {tab === 'trouble' && (
-              <TroubleList
-                errors={errors}
-                none={errQ.isError ? 'errorsUnread' : errQ.data && errors.length === 0 ? 'noErrors' : undefined}
-                common={common}
-                current={error ? errorId(error) : problem?.id}
-                group={place.problemGroup === undefined ? (problem ? 'common' : 'recent') : place.problemGroup}
-                onGroup={(problemGroup) => onPlace({ problemGroup })}
-                onPick={(id) => onPlace({ problem: id })}
-              />
-            )}
+            <div className={styles.list} data-tab={tab}>
+              {tab === 'notice' && <NoticeList notices={codex.notices} current={notice} read={read} onPick={(id) => onPlace({ notice: id })} />}
+              {tab === 'manual' && (
+                <ManualList
+                  codex={codex}
+                  current={entry?.id}
+                  group={place.group === undefined ? entry?.group : place.group}
+                  query={place.query}
+                  onGroup={(group) => onPlace({ group })}
+                  onPick={(id) => onPlace({ entry: id, group: place.query ? undefined : place.group })}
+                />
+              )}
+              {tab === 'trouble' && (
+                <TroubleList
+                  errors={errors}
+                  none={errQ.isError ? 'errorsUnread' : errQ.data && errors.length === 0 ? 'noErrors' : undefined}
+                  common={common}
+                  current={error ? errorId(error) : problem?.id}
+                  group={place.problemGroup === undefined ? (problem ? 'common' : 'recent') : place.problemGroup}
+                  onGroup={(problemGroup) => onPlace({ problemGroup })}
+                  onPick={(id) => onPlace({ problem: id })}
+                />
+              )}
+            </div>
           </div>
           <div className={styles.paper}>
             {tab === 'notice' && notice && <NoticePaper key={notice.id} current={notice} markRead={markRead} actions={actions} />}

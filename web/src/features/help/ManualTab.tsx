@@ -7,7 +7,7 @@ import { ONBOARDING_ROW } from '../../shell/CmdPalette.data';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
-import { Btn, Empty, SearchField } from '../../ui';
+import { Btn, Empty } from '../../ui';
 import { CODEX_GROUPS, groupLabel, searchCodex, type Codex } from '../codex/data';
 import { entryUrl } from '../codex/links';
 import { MarkdownView } from '../codex/MarkdownView';
@@ -28,19 +28,15 @@ interface ManualListProps {
   /** The open group; null while all are shut. */
   group: string | null | undefined;
   query: string;
-  onQuery: (q: string) => void;
   onGroup: (id: string | null) => void;
   onPick: (id: string) => void;
 }
 
-export function ManualList({ codex, current, group, query, onQuery, onGroup, onPick }: ManualListProps) {
+export function ManualList({ codex, current, group, query, onGroup, onPick }: ManualListProps) {
   const { t } = useTranslation('features');
   const found = query.trim() ? searchCodex(query, codex).entries : null;
   return (
     <>
-      <div className={styles.search}>
-        <SearchField look="capsule" value={query} label={t('help.search')} placeholder={t('help.search')} onChange={onQuery} />
-      </div>
       {found && (found.length ? <EntryStrips entries={found} current={current} onPick={onPick} /> : <Empty inline title={t('help.searchEmpty')} />)}
       {!found &&
         CODEX_GROUPS.filter((g) => g.id !== TROUBLE).map((g) => {

@@ -293,14 +293,37 @@ function BlockView({ block: b, place }: { block: Block; place: MarkdownPlace }) 
   }
 }
 
+/** Blocks `from` on, each heading with what stands under it as a section, until a heading of `above` or a higher level. */
+function sections(blocks: readonly Block[], place: MarkdownPlace, from = 0, above = -1): { views: ReactNode[]; next: number } {
+  const views: ReactNode[] = [];
+  let i = from;
+  while (i < blocks.length) {
+    const b = blocks[i]!;
+    const view = <BlockView key={i} block={b} place={place} />;
+    if (b.kind !== 'h') {
+      views.push(view);
+      i += 1;
+      continue;
+    }
+    if (b.level <= above) break;
+    const under = sections(blocks, place, i + 1, b.level);
+    views.push(
+      <section key={i} className={styles.section}>
+        {view}
+        {under.views}
+      </section>,
+    );
+    i = under.next;
+  }
+  return { views, next: i };
+}
+
 /** A docs text: three sizes of heading, paragraphs, nested lists, tables, code, callouts, dividers, bold, italic, struck, `code`,
  *  `{key:…}`, `<br>`, links and the pictures of docs/images. */
 export function MarkdownView({ text, place }: { text: string; place: MarkdownPlace }) {
   return (
     <div className={styles.body} data-selectable="">
-      {parseBlocks(text).map((b, i) => (
-        <BlockView key={i} block={b} place={place} />
-      ))}
+      {sections(parseBlocks(text), place).views}
     </div>
   );
 }

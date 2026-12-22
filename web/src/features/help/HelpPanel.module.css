@@ -231,7 +231,8 @@
   --icon: url('/game-ui/kit/ui_main_menu_notice_btn.png');
 }
 
-/* List: it reaches 34 px over the paper, so the chosen strip's point and the NEW tags are not cut by its scrolling. */
+/* List: it reaches 34 px over the paper, so the chosen strip's point and the NEW tags are not cut by its scrolling. The
+   manual's search stands above what scrolls. */
 .main {
   display: grid;
   grid-template-columns: 252px minmax(0, 1fr);
@@ -239,21 +240,28 @@
   padding: 28px 40px 30px 32px;
 }
 
-.list {
+.column {
   --strip: 236px;
 
   position: relative;
   z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: 10px;
   min-height: 0;
   margin: -10px -34px 0 -6px;
+  pointer-events: none;
+}
+
+.list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
   padding: 10px 34px 30px 6px;
   overflow: hidden auto;
   scrollbar-width: none;
-  scroll-padding: 60px 0 40px;
-  pointer-events: none;
+  scroll-padding: 10px 0 40px;
   -webkit-mask: linear-gradient(#000 calc(100% - 30px), transparent);
   mask: linear-gradient(#000 calc(100% - 30px), transparent);
 }
@@ -509,7 +517,7 @@
   font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-num);
 }
 
-/* The search capsule, dark on the grey ground; it stays while the list scrolls. */
+/* The search capsule, dark on the grey ground. */
 .search {
   --ef-kit-input: #1f1f20;
   --ef-kit-input-ink: #fff;
@@ -520,12 +528,12 @@
   --ef-shadow-kit-key: inset 0 0 0 1px #ffffff38;
   --ef-focus: #fdee00;
 
-  position: sticky;
-  top: 0;
-  z-index: 5;
   flex: none;
   width: var(--strip);
+  margin: 10px 0 0 6px;
+  pointer-events: auto;
 }
+
 
 /* An empty line of the list, light on the grey ground. */
 .list [data-stub='Empty'] {
@@ -837,7 +845,7 @@
     padding: 18px 18px 18px 14px;
   }
 
-  .list {
+  .column {
     --strip: 184px;
   }
 
