@@ -12,7 +12,6 @@
     "cardEnh": "{{card}}, {{enh}}",
     "cardTemp": "{{card}}, temporary",
     "hp": "Carrot points {{hp}}/{{max}}",
-    "seat": "The Operator's seat",
     "plate": "Player info of {{name}}"
   },
   "suit": {

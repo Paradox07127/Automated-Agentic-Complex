@@ -18,11 +18,6 @@
     "label": "开发者"
   },
   "effectTag": {
-    "backend": {
-      "name": "后台",
-      "title": "修改后须重启后台服务生效",
-      "pendingTitle": "已保存，重启后台服务后生效"
-    },
     "character": {
       "name": "角色",
       "title": "修改后须重启角色生效",

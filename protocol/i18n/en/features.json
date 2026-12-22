@@ -1,7 +1,6 @@
 {
   "shared": {
     "moreActions": "More Actions",
-    "moreActionsFor": "More actions: {{name}}",
     "unverified": "▲ Not verified",
     "listSep": ", ",
     "clauseSep": "; "
@@ -85,14 +84,9 @@
       "reasonPlaceholder": "Optional reason for denying; Enter denies, Esc closes"
     },
     "receipt": {
-      "approved": "Approved",
-      "denied": "Denied",
       "expired": "Timed out │ Request expired",
-      "failed": "Couldn’t deliver the decision",
-      "elsewhere": "Handled elsewhere",
       "expiredHook": "Timed out │ Back to the terminal",
       "consequence": "Result: {{note}}",
-      "elsewhereNote": "This request was handled elsewhere; nothing more to do",
       "goTerminal": "Go to Terminal ↗"
     },
     "receiptText": {
@@ -126,42 +120,6 @@
   },
   "delivery": {
     "artifacts": "Outputs",
-    "accepted": "Accepted",
-    "rejected": "Rejected",
-    "chain": {
-      "label": "Delivery status",
-      "steps": {
-        "produced": "Made",
-        "presented": "Delivered",
-        "viewed": "Seen",
-        "decided": "Decided"
-      },
-      "tips": {
-        "produced": "The Operator wrote the outputs",
-        "presented": "The delivery first showed up on screen",
-        "viewed": "You opened the task details or drawer (not the outputs themselves)",
-        "decided": "Accepted or rejected"
-      },
-      "decidedAt": "{{verdict}} {{time}}",
-      "notReached": "Not yet",
-      "waiting": "Waiting {{duration}}"
-    },
-    "verify": {
-      "auto": "✓ Auto-checked",
-      "failed": "▲ Check or run failed",
-      "autoTip": "Passed automatic checks before delivery",
-      "failedTip": "The run or output checks failed; it needs more fixing",
-      "manualTip": "Not auto-checked yet; look at the results before you decide"
-    },
-    "selfcheck": {
-      "passed": "passed checks",
-      "failed": "check failed",
-      "attempted": "self-checked",
-      "attemptedNoResult": "self-checked, result not recorded",
-      "notChecked": "not self-checked",
-      "passedLabel": "{{n}}/{{total}} outputs passed checks",
-      "attemptedLabel": "{{n}}/{{total}} outputs self-checked"
-    },
     "check": {
       "artifact_current": "File content changed",
       "nonempty": "File is empty",
@@ -183,24 +141,7 @@
       "scope_changed": "Authorized folder changed"
     },
     "checkFailed": "Check failed",
-    "checkWithField": "{{check}} ({{field}})",
-    "checkLine": "{{name}}: {{problems}}",
-    "checksFailedLabel": "Output checks failed",
-    "checksFailed": "The outputs failed their checks. Add what’s needed, then continue fixing.",
-    "list": {
-      "reveal": "Show in Finder",
-      "copyPath": "Copy Path",
-      "opened": "Outputs <frac/> opened",
-      "tableLabel": "Outputs; press Return to open",
-      "colName": "Name",
-      "colSeen": "Seen",
-      "colActions": "Actions",
-      "seen": "Seen"
-    },
-    "versions": {
-      "label": "Versions",
-      "undecided": "Undecided"
-    }
+    "checkWithField": "{{check}} ({{field}})"
   },
   "kernel": {
     "label": "{{name}} readiness",

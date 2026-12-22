@@ -142,6 +142,8 @@ describe('overview writes', () => {
 });
 
 describe('overview feed', () => {
+  // The overview's one subscription carries no cursor: the bridge has none to resume from.
+  const subscribed = (feed: { mock: { calls: unknown[][] } }) => expect(feed.mock.calls).toEqual([[expect.any(Function), expect.any(Function)]]);
   function live(hold?: (path: string) => Promise<void> | null, scope?: OverviewScope, client = createQueryClient()) {
     const spy = serve([], hold);
     let emit: (e: StreamEvent) => void = () => {};
@@ -168,14 +170,13 @@ describe('overview feed', () => {
     const { hook, feed } = live(undefined, { snapshot: false, running: true, brief: false }, client);
     await waitFor(() => expect(hook.result.current.reads.running.data).toBeDefined());
     expect(hook.result.current.brief).toBeUndefined();
-    // The shared runtime entry's notice follower (data/runtime.ts) subscribes without a snapshot cursor.
-    expect(feed.mock.calls.filter(([, , afterSeq]) => afterSeq !== undefined)).toEqual([]);
+    expect(feed).not.toHaveBeenCalled();
   });
 
-  it('subscribes after the snapshot cursor <stream_epoch>-<seq> and lays plans and tools over the live runs', async () => {
+  it('subscribes once the snapshot is read and lays plans and tools over the live runs', async () => {
     const { hook, feed, send } = live();
     await waitFor(() => expect(hook.result.current.q.data).toBeDefined());
-    await waitFor(() => expect(feed).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), '7c1e0a42-18422'));
+    await waitFor(() => subscribed(feed));
     send('plan', { run_id: 'run-8d03', revision: 3, title: '周报', status: 'in_progress', steps: [{ text: '按项目重写', status: 'completed' }, { text: '生成统计表', status: 'in_progress' }] });
     const item = { run_id: 'run-8d03', item_id: 'i1', kind: 'tool_call', phase: null, name: 'Bash · python 统计', summary: null, parent_item_id: null, conversation_id: 'conv-1', generation: 1, item_seq: 4, at: 1 };
     send('agent_item', { ...item, status: 'started' });
@@ -196,7 +197,7 @@ describe('overview feed', () => {
 
   it('drops a run’s plan once the reads no longer list the run', async () => {
     const { hook, feed, send } = live();
-    await waitFor(() => expect(feed).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), '7c1e0a42-18422'));
+    await waitFor(() => subscribed(feed));
     send('plan', { run_id: 'run-8d03', revision: 3, title: '周报', steps: [{ text: '按项目重写', status: 'in_progress' }] });
     expect(hook.result.current.activeRuns[T1]!.plan?.revision).toBe(3);
     const base = createDispatcher([...exampleRoutes, ...mockRoutes, ...WIRE_SIDE]);
@@ -215,7 +216,7 @@ describe('overview feed', () => {
 
   it('keeps showing a tool call of the run that is still open after another one of it completes', async () => {
     const { hook, feed, send } = live();
-    await waitFor(() => expect(feed).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), '7c1e0a42-18422'));
+    await waitFor(() => subscribed(feed));
     const item = { run_id: 'run-8d03', kind: 'tool_call', phase: null, summary: null, parent_item_id: null, conversation_id: 'conv-1', generation: 1, at: 1 };
     send('agent_item', { ...item, item_id: 'a', item_seq: 1, name: 'Read', status: 'started' });
     send('agent_item', { ...item, item_id: 'b', item_seq: 2, name: 'Bash', status: 'started' });

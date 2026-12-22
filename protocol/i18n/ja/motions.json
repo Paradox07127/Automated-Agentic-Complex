@@ -29,13 +29,6 @@
     },
     "noPlay": "このバージョンではデスクトップでの再生に対応していません",
     "noPackageKey": "オペレーターパックのバージョンを読み取れないため、チェックも適用もできません",
-    "standby": {
-      "stand": "立ち待機",
-      "sit": "座り待機",
-      "floor": "床座り待機",
-      "boss": "ボス待機",
-      "other": "{{stance}}待機"
-    },
     "readGraphFailed": "モーショングラフを読み込めませんでした：{{reason}}",
     "noGraph": "このオペレーターパックにはまだモーショングラフがありません。オペレーターパックを再ビルドしてください",
     "readGroupsFailed": "モーションプールを読み込めませんでした：{{reason}}",
@@ -302,10 +295,6 @@
       "generated": "生成クリップ"
     },
     "gameKeeps": "ゲームのクリップはゲーム本来のタイミングのままです",
-    "badge": {
-      "imported": "取込",
-      "generated": "生成"
-    },
     "segOf": "第 {{n}} 段・全 {{count}} 段・{{name}}",
     "segLabel": "{{name}}、{{role}}、{{length}}",
     "clip": "クリップ",
@@ -316,12 +305,9 @@
     "blendUnset": "未設定",
     "joints": "つなぎ",
     "joint": "つなぎ",
-    "from": "「{{name}}」から",
-    "to": "「{{name}}」へ",
     "swap": "置き換え・前に挿入",
     "insertBefore": "前に挿入",
     "follow": "後ろにつなげる",
-    "chain": "チェーン │ {{name}}",
     "weightIn": "「{{pool}}」で「{{name}}」を抽選する重み",
     "gap": "つなぎ不足",
     "gapNote": "つなぎを追加するまでは、ここで「{{name}}」へ滑らかにつながらず、オペレーターの姿勢が跳びます。",

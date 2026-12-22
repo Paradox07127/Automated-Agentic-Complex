@@ -45,6 +45,15 @@ const PAGE_KEYS = [
   ['settings', 'settings', '⌘,'],
 ] as const;
 
+/** The main window's fixed keys by row id; the guide's and the manual's `{key:…}` read them from here. */
+export const FIXED_KEYS: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(PAGE_KEYS.map(([id, , key]) => [`hk_page_${id}`, key])),
+  hk_cmdk: '⌘K',
+  hk_new: '⌘N',
+  hk_find: '⌘F',
+  hk_esc: 'Esc',
+};
+
 /** A combo as key caps: each modifier its own cap, the key after them one cap; Windows text splits on +. */
 export function capsOf(text: string): string[] {
   if (text.includes('+')) return text.split('+').map((k) => k.trim()).filter(Boolean);
@@ -160,12 +169,12 @@ export function KeysGroup() {
   const rec = useHotkeyRecorder();
   const noHotkeys = !caps.hotkeys;
   const fixed: Array<[id: string, title: string, key: string]> = [
-    ...PAGE_KEYS.map(([id, name, key]): [string, string, string] => [`hk_page_${id}`, i18next.t(`common:nav.${name}`), key]),
-    ['hk_cmdk', labelOf('hk_cmdk'), '⌘K'],
+    ...PAGE_KEYS.map(([id, name]): [string, string, string] => [`hk_page_${id}`, i18next.t(`common:nav.${name}`), FIXED_KEYS[`hk_page_${id}`]!]),
+    ['hk_cmdk', labelOf('hk_cmdk'), FIXED_KEYS.hk_cmdk!],
     // ⌘N opens the tasks page's editor; the row shows while personal_agent is on.
-    ['hk_new', t('common:actions.assignTask'), '⌘N'],
-    ['hk_find', t('keys.findSettings'), '⌘F'],
-    ['hk_esc', t('keys.backHome'), 'Esc'],
+    ['hk_new', t('common:actions.assignTask'), FIXED_KEYS.hk_new!],
+    ['hk_find', t('keys.findSettings'), FIXED_KEYS.hk_find!],
+    ['hk_esc', t('keys.backHome'), FIXED_KEYS.hk_esc!],
   ];
 
   return (

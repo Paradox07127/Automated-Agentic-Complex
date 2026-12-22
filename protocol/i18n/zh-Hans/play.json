@@ -12,7 +12,6 @@
     "cardEnh": "{{card}}，{{enh}}",
     "cardTemp": "{{card}}，临时",
     "hp": "萝卜点 {{hp}}/{{max}}",
-    "seat": "{{ta}}的位置",
     "plate": "{{name}}的玩家信息"
   },
   "suit": {

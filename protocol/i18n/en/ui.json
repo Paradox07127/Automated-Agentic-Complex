@@ -18,11 +18,6 @@
     "label": "Developer"
   },
   "effectTag": {
-    "backend": {
-      "name": "Service",
-      "title": "Changes take effect after the background service restarts",
-      "pendingTitle": "Saved. Takes effect after the background service restarts"
-    },
     "character": {
       "name": "Operator",
       "title": "Changes take effect after the Operator restarts",

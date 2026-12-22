@@ -1,6 +1,7 @@
 // Lists page stylesheets that draw a shared part themselves (a key, a row, a dialog, tabs, a title, a tag, a card) instead of
 // using src/ui, and counts hard-coded px in padding, gap and margin. Prints counts and the first 20 of each kind;
-// `--json <path>` writes everything; `--strict` exits 1 on any drawn part, else the exit is 0.
+// `--json <path>` writes everything; `--strict` exits 1 on any drawn part, else the exit is 0. A rule listed (file + selector)
+// in check-shared-parts.exceptions.json, which no shared part can draw without changing its colour or shape, is not counted.
 // A rule draws a part when the class names of its subject (the last compound of a selector, ::before/::after skipped) hold
 // one of the part's WORDS (camelCase split, read right to left, so `cardHead` is a title) and it sets what the part's test
 // in DRAWS asks for. A subject with no such word that is a `button` element is a key.
@@ -231,9 +232,11 @@ function* walk(dir) {
 }
 
 /** Checks the stylesheets under `srcDir`'s page directories and lists the shared parts by use. */
-export function run(srcDir) {
+export function run(srcDir, exceptions = []) {
   const root = dirname(srcDir);
   const drawn = [];
+  const excepted = [];
+  const listed = new Set(exceptions.map((x) => `${x.file}\n${x.selector}`));
   const padding = { total: 0, byFile: {}, items: [] };
   const gap = { total: 0, items: [] };
   const margin = { total: 0, items: [] };
@@ -248,7 +251,7 @@ export function run(srcDir) {
           const part = partOf(sel);
           const basis = part && DRAWS[part.kind](rule.decls);
           if (!basis) continue;
-          drawn.push({ file, line: rule.line, selector: sel, kind: part.kind, class: CLASS[part.kind], basis: `${part.by}: ${[...new Set(basis.map((x) => `${x.prop}: ${x.value}`))].join('; ')}`, fix: FIX[part.kind] });
+          (listed.has(`${file}\n${sel}`) ? excepted : drawn).push({ file, line: rule.line, selector: sel, kind: part.kind, class: CLASS[part.kind], basis: `${part.by}: ${[...new Set(basis.map((x) => `${x.prop}: ${x.value}`))].join('; ')}`, fix: FIX[part.kind] });
           break;
         }
         for (const x of fixedPx(rule.decls, (p) => /^padding(-|$)/.test(p))) {
@@ -280,6 +283,7 @@ export function run(srcDir) {
   return {
     files,
     drawn,
+    excepted,
     summary: { byClass, byKind, files: { any: filesWith(), 1: filesWith(1), 2: filesWith(2), 3: filesWith(3) } },
     padding,
     gap,
@@ -292,7 +296,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const args = process.argv.slice(2);
   const jsonAt = args.indexOf('--json');
   const strict = args.includes('--strict');
-  const r = run(fileURLToPath(new URL('../src', import.meta.url)));
+  const exceptions = JSON.parse(readFileSync(new URL('./check-shared-parts.exceptions.json', import.meta.url), 'utf8'));
+  const r = run(fileURLToPath(new URL('../src', import.meta.url)), exceptions);
   const names = { 1: '1 自绘按键', 2: '2 自绘行', 3: '3 自绘对话框/页签/标题/标签/卡片' };
   for (const c of [1, 2, 3]) {
     const list = r.drawn.filter((x) => x.class === c);
@@ -310,6 +315,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     writeFileSync(args[jsonAt + 1], JSON.stringify(r, null, 1), 'utf8');
   }
   const n = r.summary.byClass[1] + r.summary.byClass[2] + r.summary.byClass[3];
-  console.log(`\nCHECK-PARTS ${n} drawn part(s) in ${r.summary.files.any} of ${r.files} file(s)${strict && n > 0 ? ' fail' : ''}`);
+  console.log(`\nCHECK-PARTS ${n} drawn part(s) in ${r.summary.files.any} of ${r.files} file(s), ${r.excepted.length} on the exception list${strict && n > 0 ? ' fail' : ''}`);
   process.exit(strict && n > 0 ? 1 : 0);
 }

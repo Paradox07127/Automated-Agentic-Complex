@@ -50,7 +50,7 @@ function parseJson<T>(raw: string): T | null {
 }
 
 /** Plans and the current tool per run, from the feed (agentd's run rows carry neither); `lost` after a feed reset or gap.
- *  `seq` is the snapshot's feed cursor; each new snapshot subscribes after its own. `runs`, the live runs' ids one per line, keeps
+ *  `seq` is the snapshot's feed cursor; each new snapshot subscribes again. `runs`, the live runs' ids one per line, keeps
  *  only their plans. */
 function useLive(seq: string | null, reload: (reset?: boolean) => void, lostAtStart: boolean, runs: string) {
   const [plans, setPlans] = useState<Record<string, Plan>>({});
@@ -84,7 +84,6 @@ function useLive(seq: string | null, reload: (reset?: boolean) => void, lostAtSt
         setLost(true);
         again.current(true);
       },
-      seq,
     );
   }, [seq]);
 

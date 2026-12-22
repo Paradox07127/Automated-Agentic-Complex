@@ -29,13 +29,6 @@
     },
     "noPlay": "当前版本暂不支持桌面播放",
     "noPackageKey": "无法读取角色包版本信息，无法校验或应用更改",
-    "standby": {
-      "stand": "站姿待机",
-      "sit": "坐姿待机",
-      "floor": "席地待机",
-      "boss": "Boss 待机",
-      "other": "{{stance}}待机"
-    },
     "readGraphFailed": "读取动作图失败：{{reason}}",
     "noGraph": "该角色包尚未生成动作图，请重新构建角色包",
     "readGroupsFailed": "读取动作池失败：{{reason}}",
@@ -302,10 +295,6 @@
       "generated": "生成片段"
     },
     "gameKeeps": "游戏片段按游戏原本的时间播放",
-    "badge": {
-      "imported": "导入",
-      "generated": "生成"
-    },
     "segOf": "第 {{n}} 段 · 共 {{count}} 段 · {{name}}",
     "segLabel": "{{name}}，{{role}}，{{length}}",
     "clip": "片段",
@@ -316,12 +305,9 @@
     "blendUnset": "未设置",
     "joints": "衔接",
     "joint": "衔接",
-    "from": "来自「{{name}}」",
-    "to": "衔接「{{name}}」",
     "swap": "替换或前插",
     "insertBefore": "前插",
     "follow": "可衔接片段",
-    "chain": "所属动作链 │ {{name}}",
     "weightIn": "「{{pool}}」中「{{name}}」的抽取权重",
     "gap": "缺过渡",
     "gapNote": "补齐过渡前，{{ta}}衔接至「{{name}}」时将直接跳切。",

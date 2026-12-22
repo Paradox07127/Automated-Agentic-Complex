@@ -11,8 +11,7 @@
   },
   "charTabs": {
     "label": "オペレーター",
-    "onDesk": "{{name}}、デスクトップに表示中",
-    "add": "オペレーターをインポート"
+    "onDesk": "{{name}}、デスクトップに表示中"
   },
   "head": {
     "meta": "{{name}} │ {{count}} ターン"

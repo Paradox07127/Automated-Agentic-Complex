@@ -2,6 +2,7 @@
 import { hotkeyText, keyText } from '../bridge/platformText';
 import { clamp } from '../../../protocol/ui-bridge/values.mts';
 import i18next from '../i18n';
+import { FIXED_KEYS } from '../pages/settings/groups/Keys';
 import type { GuideStep, GuideTour } from './tours';
 
 export interface Box {
@@ -63,20 +64,6 @@ export function canOpen(tour: GuideTour): boolean {
   const first = tour.steps.find((s) => s.target != null);
   return first == null || stepShown(first);
 }
-
-const FIXED_KEYS: Readonly<Record<string, string>> = {
-  hk_cmdk: '⌘K',
-  hk_new: '⌘N',
-  hk_find: '⌘F',
-  hk_page_home: '⌘0',
-  hk_page_overview: '⌘1',
-  hk_page_chat: '⌘2',
-  hk_page_memory: '⌘3',
-  hk_page_character: '⌘4',
-  hk_page_tasks: '⌘5',
-  hk_page_features: '⌘6',
-  hk_page_settings: '⌘,',
-};
 
 /** `{key:<setting id>}` as the key saved for that setting (or fixed window shortcut), written as the 快捷键 page writes it. */
 export function fillKeys(text: string, saved: Readonly<Record<string, unknown>>): string {

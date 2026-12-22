@@ -326,6 +326,16 @@ describe('hot keys', () => {
     }
   });
 
+  it("names every fixed main-window key in the guide's text as 按键 shows it", () => {
+    const { container } = render(<Harness d={d}><KeysGroup /></Harness>);
+    const rows = [...container.querySelectorAll('#set-hk_main [data-row]')];
+    expect(rows.length).toBeGreaterThan(8);
+    for (const row of rows) {
+      const id = row.getAttribute('data-row')!;
+      expect(capsOf(fillKeys(`{key:${id}}`, {})), id).toEqual([...row.querySelectorAll('kbd')].map((k) => k.textContent));
+    }
+  });
+
   it("keeps in view a key's failed registration where the page moves descriptions to its foot line", () => {
     const failed = '快捷键「⌃⌥H」未能注册，可能已被其他应用占用，请更换';
     const native = { ...d.native, statuses: { ...d.native.statuses, hk_hide: failed } };

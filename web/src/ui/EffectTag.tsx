@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import styles from './EffectTag.module.css';
 
-/** 生效标签：「⟳后台」「⟳角色」平时是灰底直角签；pending 时换黄块并写「重启后生效」。 */
+/** 生效标签：「⟳角色」平时是灰底直角签；pending 时换黄块并写「重启后生效」。 */
 export interface EffectTagProps {
   /** 生效需要重启的对象 */
-  target: 'backend' | 'character';
+  target: 'character';
   /** 已保存未生效 */
   pending?: boolean;
 }

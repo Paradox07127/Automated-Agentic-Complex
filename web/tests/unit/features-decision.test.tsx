@@ -1,9 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApprovalCard } from '../../src/features/approval';
-import { ArtifactList } from '../../src/features/delivery';
-import { APPROVALS, DELIVERIES, pick } from '../../src/mock/fixtures';
-import { A1, A2, DLV_T1_V2 } from '../../src/mock/fixtures/ids';
+import { APPROVALS, pick } from '../../src/mock/fixtures';
+import { A1, A2 } from '../../src/mock/fixtures/ids';
 
 afterEach(cleanup);
 
@@ -39,20 +38,5 @@ describe('ApprovalCard', () => {
       sh.mockRestore();
       ch.mockRestore();
     }
-  });
-});
-
-describe('delivery', () => {
-  const v2 = pick(DELIVERIES, DLV_T1_V2);
-
-  it('lists artifacts as table rows with one ⋯ each; Enter on a row opens it by its absolute path', () => {
-    const onOpen = vi.fn();
-    const { container } = render(<ArtifactList artifacts={v2.artifacts} canReveal onOpen={onOpen} />);
-    const rows = container.querySelectorAll('tbody tr');
-    expect(rows).toHaveLength(v2.artifacts.length);
-    expect(screen.getAllByRole('button', { name: /更多操作/ })).toHaveLength(v2.artifacts.length);
-    expect(screen.queryByText('在 Finder 中显示')).toBeNull();
-    fireEvent.keyDown(rows[1] as HTMLElement, { key: 'Enter' });
-    expect(onOpen).toHaveBeenCalledWith(v2.artifacts[1]?.absolute_path);
   });
 });

@@ -1,7 +1,6 @@
 {
   "shared": {
     "moreActions": "更多操作",
-    "moreActionsFor": "更多操作：{{name}}",
     "unverified": "▲ 未验证",
     "listSep": "、",
     "clauseSep": "；"
@@ -85,14 +84,9 @@
       "reasonPlaceholder": "可填写拒绝理由（回车确认拒绝，Esc 收起）"
     },
     "receipt": {
-      "approved": "已批准",
-      "denied": "已拒绝",
       "expired": "已超时 │ 请求已失效",
-      "failed": "未能送达处理结果",
-      "elsewhere": "已在其他位置处理",
       "expiredHook": "已超时 │ 已交回终端处理",
       "consequence": "后果：{{note}}",
-      "elsewhereNote": "该请求已在其他位置处理，无需重复操作",
       "goTerminal": "前往终端 ↗"
     },
     "receiptText": {
@@ -126,42 +120,6 @@
   },
   "delivery": {
     "artifacts": "产物",
-    "accepted": "已接受",
-    "rejected": "已驳回",
-    "chain": {
-      "label": "交付状态",
-      "steps": {
-        "produced": "产出",
-        "presented": "送达",
-        "viewed": "已查看详情",
-        "decided": "决定"
-      },
-      "tips": {
-        "produced": "{{ta}}已生成产物",
-        "presented": "交付第一次出现在界面上",
-        "viewed": "已打开任务详情或抽屉（不代表已打开产物文件）",
-        "decided": "接受或驳回"
-      },
-      "decidedAt": "{{verdict}} {{time}}",
-      "notReached": "未到达",
-      "waiting": "等待 {{duration}}"
-    },
-    "verify": {
-      "auto": "✓ 已自动检查",
-      "failed": "▲ 检查或执行失败",
-      "autoTip": "交付前已通过自动检查",
-      "failedTip": "执行或产物检查失败，需要继续修复",
-      "manualTip": "尚未通过自动检查，请你查看结果后再决定"
-    },
-    "selfcheck": {
-      "passed": "检查通过",
-      "failed": "检查失败",
-      "attempted": "尝试自检",
-      "attemptedNoResult": "尝试自检，结果未记录",
-      "notChecked": "未自检",
-      "passedLabel": "{{n}}/{{total}} 个产物检查通过",
-      "attemptedLabel": "{{n}}/{{total}} 个产物尝试自检"
-    },
     "check": {
       "artifact_current": "文件内容已变化",
       "nonempty": "文件为空",
@@ -183,24 +141,7 @@
       "scope_changed": "授权目录已变化"
     },
     "checkFailed": "检查未通过",
-    "checkWithField": "{{check}}（{{field}}）",
-    "checkLine": "{{name}}：{{problems}}",
-    "checksFailedLabel": "产物检查失败",
-    "checksFailed": "产物检查未通过，请补充要求后继续修复。",
-    "list": {
-      "reveal": "在 Finder 中显示",
-      "copyPath": "复制路径",
-      "opened": "产物 <frac/> 打开过",
-      "tableLabel": "产物，回车打开",
-      "colName": "名称",
-      "colSeen": "已查看",
-      "colActions": "操作",
-      "seen": "已查看"
-    },
-    "versions": {
-      "label": "版本链",
-      "undecided": "待决定"
-    }
+    "checkWithField": "{{check}}（{{field}}）"
   },
   "kernel": {
     "label": "{{name}} 就绪状态",

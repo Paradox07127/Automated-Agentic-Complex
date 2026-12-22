@@ -1,44 +1,13 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { effectiveState, fromDelivery, fromTaskRow } from '../../src/domain';
-import { ArtifactList } from '../../src/features/delivery';
 import { RejectBox } from '../../src/features/task';
-import { DELIVERIES, pick } from '../../src/mock/fixtures';
-import { DLV_T1_V2 } from '../../src/mock/fixtures/ids';
 import { WIRE_TASK_ROWS } from '../../src/mock/fixtures/wire/work';
 import { Artifacts } from '../../src/pages/tasks/Artifacts';
 import { deriveView, emptyLocal } from '../../src/pages/tasks/model';
 import { FAILED_CHECKS } from './taskDetailMount';
 
 afterEach(cleanup);
-
-const v2 = pick(DELIVERIES, DLV_T1_V2);
-
-describe('delivery views', () => {
-  // open.artifact takes an absolute path only; the relative one names no file.
-  it('Enter, a click and 打开 in ⋯ open an artifact by its absolute path', () => {
-    const onOpen = vi.fn();
-    render(<ArtifactList artifacts={v2.artifacts} onOpen={onOpen} />);
-    const row = screen.getByLabelText('产物，回车打开').querySelector('tbody tr')!;
-    fireEvent.keyDown(row, { key: 'Enter' });
-    fireEvent.click(row.querySelector('td')!);
-    fireEvent.click(screen.getAllByRole('button', { name: /^更多操作：/ })[0]!);
-    fireEvent.click(screen.getByRole('menuitem', { name: /^打开/ }));
-    const abs = v2.artifacts[0]!.absolute_path;
-    expect(abs.startsWith('/')).toBe(true);
-    expect(onOpen.mock.calls).toEqual([[abs], [abs], [abs]]);
-  });
-
-  it('复制路径 in ⋯ copies without opening the artifact', () => {
-    const onOpen = vi.fn();
-    const onCopyPath = vi.fn();
-    render(<ArtifactList artifacts={v2.artifacts} onOpen={onOpen} onCopyPath={onCopyPath} />);
-    fireEvent.click(screen.getAllByRole('button', { name: /^更多操作：/ })[0]!);
-    fireEvent.click(screen.getByRole('menuitem', { name: '复制路径' }));
-    expect(onCopyPath).toHaveBeenCalledWith(v2.artifacts[0]!.absolute_path);
-    expect(onOpen).not.toHaveBeenCalled();
-  });
-});
 
 describe('reject and drawer', () => {
   it('驳回并继续 stays disabled until a requirement is written', () => {

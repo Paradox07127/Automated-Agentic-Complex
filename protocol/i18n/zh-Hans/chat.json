@@ -11,8 +11,7 @@
   },
   "charTabs": {
     "label": "角色",
-    "onDesk": "{{name}}，在桌面",
-    "add": "导入角色"
+    "onDesk": "{{name}}，在桌面"
   },
   "head": {
     "meta": "{{name}} · {{count}} 轮"

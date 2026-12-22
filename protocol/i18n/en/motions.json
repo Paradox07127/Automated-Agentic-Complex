@@ -29,13 +29,6 @@
     },
     "noPlay": "Playing on the desktop isn’t supported in this version",
     "noPackageKey": "Can’t read the Operator pack’s version, so changes can’t be checked or applied",
-    "standby": {
-      "stand": "Standing Idle",
-      "sit": "Sitting Idle",
-      "floor": "Floor-Sitting Idle",
-      "boss": "Boss Idle",
-      "other": "{{stance}} Idle"
-    },
     "readGraphFailed": "Couldn’t read the motion graph: {{reason}}",
     "noGraph": "This Operator pack has no motion graph yet. Rebuild the Operator pack.",
     "readGroupsFailed": "Couldn’t read the motion pools: {{reason}}",
@@ -308,10 +301,6 @@
       "generated": "Generated"
     },
     "gameKeeps": "Game clips keep the game’s timing",
-    "badge": {
-      "imported": "Imported",
-      "generated": "Generated"
-    },
     "segOf": "Part {{n}} of {{count}} │ {{name}}",
     "segLabel": "{{name}}, {{role}}, {{length}}",
     "clip": "Clip",
@@ -322,12 +311,9 @@
     "blendUnset": "Not set",
     "joints": "Joints",
     "joint": "Joint",
-    "from": "In from “{{name}}”",
-    "to": "On to “{{name}}”",
     "swap": "Swap or insert before",
     "insertBefore": "Insert before",
     "follow": "Can follow",
-    "chain": "Chain │ {{name}}",
     "weightIn": "Weight of “{{name}}” in “{{pool}}”",
     "gap": "Missing transition",
     "gapNote": "Until a transition is added, the Operator will jump directly to “{{name}}”.",

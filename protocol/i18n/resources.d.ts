@@ -1815,8 +1815,7 @@ export interface Resources {
     },
     "charTabs": {
       "label": "角色",
-      "onDesk": "{{name}}，在桌面",
-      "add": "导入角色"
+      "onDesk": "{{name}}，在桌面"
     },
     "head": {
       "meta": "{{name}} · {{count}} 轮"
@@ -3628,7 +3627,6 @@ export interface Resources {
   "features": {
     "shared": {
       "moreActions": "更多操作",
-      "moreActionsFor": "更多操作：{{name}}",
       "unverified": "▲ 未验证",
       "listSep": "、",
       "clauseSep": "；"
@@ -3712,14 +3710,9 @@ export interface Resources {
         "reasonPlaceholder": "可填写拒绝理由（回车确认拒绝，Esc 收起）"
       },
       "receipt": {
-        "approved": "已批准",
-        "denied": "已拒绝",
         "expired": "已超时 │ 请求已失效",
-        "failed": "未能送达处理结果",
-        "elsewhere": "已在其他位置处理",
         "expiredHook": "已超时 │ 已交回终端处理",
         "consequence": "后果：{{note}}",
-        "elsewhereNote": "该请求已在其他位置处理，无需重复操作",
         "goTerminal": "前往终端 ↗"
       },
       "receiptText": {
@@ -3753,42 +3746,6 @@ export interface Resources {
     },
     "delivery": {
       "artifacts": "产物",
-      "accepted": "已接受",
-      "rejected": "已驳回",
-      "chain": {
-        "label": "交付状态",
-        "steps": {
-          "produced": "产出",
-          "presented": "送达",
-          "viewed": "已查看详情",
-          "decided": "决定"
-        },
-        "tips": {
-          "produced": "{{ta}}已生成产物",
-          "presented": "交付第一次出现在界面上",
-          "viewed": "已打开任务详情或抽屉（不代表已打开产物文件）",
-          "decided": "接受或驳回"
-        },
-        "decidedAt": "{{verdict}} {{time}}",
-        "notReached": "未到达",
-        "waiting": "等待 {{duration}}"
-      },
-      "verify": {
-        "auto": "✓ 已自动检查",
-        "failed": "▲ 检查或执行失败",
-        "autoTip": "交付前已通过自动检查",
-        "failedTip": "执行或产物检查失败，需要继续修复",
-        "manualTip": "尚未通过自动检查，请你查看结果后再决定"
-      },
-      "selfcheck": {
-        "passed": "检查通过",
-        "failed": "检查失败",
-        "attempted": "尝试自检",
-        "attemptedNoResult": "尝试自检，结果未记录",
-        "notChecked": "未自检",
-        "passedLabel": "{{n}}/{{total}} 个产物检查通过",
-        "attemptedLabel": "{{n}}/{{total}} 个产物尝试自检"
-      },
       "check": {
         "artifact_current": "文件内容已变化",
         "nonempty": "文件为空",
@@ -3810,24 +3767,7 @@ export interface Resources {
         "scope_changed": "授权目录已变化"
       },
       "checkFailed": "检查未通过",
-      "checkWithField": "{{check}}（{{field}}）",
-      "checkLine": "{{name}}：{{problems}}",
-      "checksFailedLabel": "产物检查失败",
-      "checksFailed": "产物检查未通过，请补充要求后继续修复。",
-      "list": {
-        "reveal": "在 Finder 中显示",
-        "copyPath": "复制路径",
-        "opened": "产物 <frac/> 打开过",
-        "tableLabel": "产物，回车打开",
-        "colName": "名称",
-        "colSeen": "已查看",
-        "colActions": "操作",
-        "seen": "已查看"
-      },
-      "versions": {
-        "label": "版本链",
-        "undecided": "待决定"
-      }
+      "checkWithField": "{{check}}（{{field}}）"
     },
     "kernel": {
       "label": "{{name}} 就绪状态",
@@ -5323,13 +5263,6 @@ export interface Resources {
       },
       "noPlay": "当前版本暂不支持桌面播放",
       "noPackageKey": "无法读取角色包版本信息，无法校验或应用更改",
-      "standby": {
-        "stand": "站姿待机",
-        "sit": "坐姿待机",
-        "floor": "席地待机",
-        "boss": "Boss 待机",
-        "other": "{{stance}}待机"
-      },
       "readGraphFailed": "读取动作图失败：{{reason}}",
       "noGraph": "该角色包尚未生成动作图，请重新构建角色包",
       "readGroupsFailed": "读取动作池失败：{{reason}}",
@@ -5596,10 +5529,6 @@ export interface Resources {
         "generated": "生成片段"
       },
       "gameKeeps": "游戏片段按游戏原本的时间播放",
-      "badge": {
-        "imported": "导入",
-        "generated": "生成"
-      },
       "segOf": "第 {{n}} 段 · 共 {{count}} 段 · {{name}}",
       "segLabel": "{{name}}，{{role}}，{{length}}",
       "clip": "片段",
@@ -5610,12 +5539,9 @@ export interface Resources {
       "blendUnset": "未设置",
       "joints": "衔接",
       "joint": "衔接",
-      "from": "来自「{{name}}」",
-      "to": "衔接「{{name}}」",
       "swap": "替换或前插",
       "insertBefore": "前插",
       "follow": "可衔接片段",
-      "chain": "所属动作链 │ {{name}}",
       "weightIn": "「{{pool}}」中「{{name}}」的抽取权重",
       "gap": "缺过渡",
       "gapNote": "补齐过渡前，{{ta}}衔接至「{{name}}」时将直接跳切。",
@@ -6915,7 +6841,6 @@ export interface Resources {
       "cardEnh": "{{card}}，{{enh}}",
       "cardTemp": "{{card}}，临时",
       "hp": "萝卜点 {{hp}}/{{max}}",
-      "seat": "{{ta}}的位置",
       "plate": "{{name}}的玩家信息"
     },
     "suit": {
@@ -11372,11 +11297,6 @@ export interface Resources {
       "label": "开发者"
     },
     "effectTag": {
-      "backend": {
-        "name": "后台",
-        "title": "修改后须重启后台服务生效",
-        "pendingTitle": "已保存，重启后台服务后生效"
-      },
       "character": {
         "name": "角色",
         "title": "修改后须重启角色生效",

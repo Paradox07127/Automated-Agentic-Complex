@@ -220,7 +220,7 @@ export interface AgenticComplexBridge {
     connection(): Promise<AgentdConnection>;
   };
   feed: {
-    subscribe(onEvent: (e: StreamEvent) => void, onReload: () => void, afterSeq?: string): Unsubscribe;
+    subscribe(onEvent: (e: StreamEvent) => void, onReload: () => void): Unsubscribe;
   };
   diag: {
     subscribe(onEvent: (e: StreamEvent) => void, onReload: () => void): Unsubscribe;

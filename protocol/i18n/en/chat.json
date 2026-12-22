@@ -11,8 +11,7 @@
   },
   "charTabs": {
     "label": "Operators",
-    "onDesk": "{{name}}, on the desktop",
-    "add": "Import Operator"
+    "onDesk": "{{name}}, on the desktop"
   },
   "head": {
     "meta": "{{name}} │ Turns: {{count}}"

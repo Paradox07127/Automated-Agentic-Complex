@@ -12,7 +12,6 @@
     "cardEnh": "{{card}}、{{enh}}",
     "cardTemp": "{{card}}、一時",
     "hp": "ニンジンポイント {{hp}}/{{max}}",
-    "seat": "オペレーターの席",
     "plate": "{{name}}のプレイヤー情報"
   },
   "suit": {

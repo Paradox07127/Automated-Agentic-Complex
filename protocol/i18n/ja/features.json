@@ -1,7 +1,6 @@
 {
   "shared": {
     "moreActions": "その他の操作",
-    "moreActionsFor": "その他の操作：{{name}}",
     "unverified": "▲ 未検証",
     "listSep": "、",
     "clauseSep": "；"
@@ -85,14 +84,9 @@
       "reasonPlaceholder": "拒否の理由（任意）。Enter で拒否、Esc で閉じる"
     },
     "receipt": {
-      "approved": "承認済み",
-      "denied": "拒否済み",
       "expired": "タイムアウト │ リクエストは無効です",
-      "failed": "決定を届けられませんでした",
-      "elsewhere": "別の場所で処理済み",
       "expiredHook": "タイムアウト │ ターミナルに戻しました",
       "consequence": "結果：{{note}}",
-      "elsewhereNote": "このリクエストは別の場所で処理済みです。操作は不要です",
       "goTerminal": "ターミナルへ ↗"
     },
     "receiptText": {
@@ -126,42 +120,6 @@
   },
   "delivery": {
     "artifacts": "成果物",
-    "accepted": "受け入れ済み",
-    "rejected": "差し戻し済み",
-    "chain": {
-      "label": "納品状況",
-      "steps": {
-        "produced": "作成",
-        "presented": "届け済み",
-        "viewed": "詳細確認",
-        "decided": "決定"
-      },
-      "tips": {
-        "produced": "オペレーターが成果物を書き出しました",
-        "presented": "納品が初めて画面に表示されました",
-        "viewed": "タスク詳細かドロワーを開きました（成果物を開いたとは限りません）",
-        "decided": "受け入れまたは差し戻し"
-      },
-      "decidedAt": "{{verdict}} {{time}}",
-      "notReached": "未到達",
-      "waiting": "{{duration}} 待機中"
-    },
-    "verify": {
-      "auto": "✓ 自動チェック済み",
-      "failed": "▲ チェックまたは実行に失敗",
-      "autoTip": "納品前に自動チェックを通過しました",
-      "failedTip": "実行または成果物チェックに失敗しました。引き続き修正が必要です",
-      "manualTip": "自動チェックをまだ通過していません。結果を確認してから決めてください"
-    },
-    "selfcheck": {
-      "passed": "チェック通過",
-      "failed": "チェック失敗",
-      "attempted": "自己確認済み",
-      "attemptedNoResult": "自己確認済み、結果は未記録",
-      "notChecked": "自己確認なし",
-      "passedLabel": "{{n}}/{{total}} 件の成果物がチェック通過",
-      "attemptedLabel": "{{n}}/{{total}} 件の成果物を自己確認"
-    },
     "check": {
       "artifact_current": "ファイルの内容が変わりました",
       "nonempty": "ファイルが空です",
@@ -183,24 +141,7 @@
       "scope_changed": "許可したフォルダーが変わりました"
     },
     "checkFailed": "チェック不合格",
-    "checkWithField": "{{check}}（{{field}}）",
-    "checkLine": "{{name}}：{{problems}}",
-    "checksFailedLabel": "成果物チェック失敗",
-    "checksFailed": "成果物がチェックを通過しませんでした。要望を追加して修正を続けてください。",
-    "list": {
-      "reveal": "Finder で表示",
-      "copyPath": "パスをコピー",
-      "opened": "成果物 <frac/> 件を開きました",
-      "tableLabel": "成果物（Return で開く）",
-      "colName": "名前",
-      "colSeen": "確認済み",
-      "colActions": "操作",
-      "seen": "確認済み"
-    },
-    "versions": {
-      "label": "バージョン",
-      "undecided": "決定待ち"
-    }
+    "checkWithField": "{{check}}（{{field}}）"
   },
   "kernel": {
     "label": "{{name}} の準備状況",
