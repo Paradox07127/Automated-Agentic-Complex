@@ -129,7 +129,12 @@ export function Fold({ id, label, count, info, open: given, onToggle, rule = tru
         )}
         {/* A button cannot sit inside the toggle, so the ⓘ follows it. */}
         {info != null && <InfoTip>{info}</InfoTip>}
-        {right != null && <span className={styles.right}>{right}</span>}
+        {right != null && (
+          // The row stays dark on a light page, except the compact one.
+          <span className={styles.right} data-theme={compact ? undefined : 'dark'}>
+            {right}
+          </span>
+        )}
       </div>
       {shown && (
         <Body id={bodyId} className={styles.body}>

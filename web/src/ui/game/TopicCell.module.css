@@ -153,3 +153,12 @@
   margin-left: var(--ef-sp-4);
   background: var(--ef-k-w22);
 }
+
+:global([data-theme='light']) .group,
+:global([data-theme='light']) .group em {
+  color: var(--ef-text-2);
+}
+
+:global([data-theme='light']) .group i {
+  background: var(--ef-k-b28);
+}

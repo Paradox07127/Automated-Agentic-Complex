@@ -297,7 +297,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
               </>
             )}
             <span role="status">
-              <StatusLamp state={lamp[0]} label={lamp[1]} onDark />
+              <StatusLamp state={lamp[0]} label={lamp[1]} />
             </span>
           </span>
         }

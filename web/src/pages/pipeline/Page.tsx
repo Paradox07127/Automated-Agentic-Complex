@@ -336,7 +336,7 @@ export function PipelineView() {
                 </span>
               </>
             )}
-            <StatusLamp state={offline ? 'broken' : 'ok'} label={offline ? t('common:status.disconnected') : t('page.live')} onDark />
+            <StatusLamp state={offline ? 'broken' : 'ok'} label={offline ? t('common:status.disconnected') : t('page.live')} />
           </span>
         }
       />

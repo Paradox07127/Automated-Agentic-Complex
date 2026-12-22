@@ -1,8 +1,9 @@
 /* Group title (.g-sec): a 33 px line, a 4×15 bar 12 px in, the title 21 px in at 13 px bold, a hairline that stops 50 px
-   short of the end where deco_mission_end sits, white at half strength. White on dark (pure white), ink on a light page. */
+   short of the end where deco_mission_end sits, white at half strength. White on dark (pure white), ink on light, by the ground it is on: a panel that stays
+   dark on a light page has data-theme="dark". */
 .head {
-  --sec-ink: var(--ef-hud-ink);
-  --sec-rule: var(--ef-k-w40);
+  --sec-ink: var(--ef-sec-ink);
+  --sec-rule: var(--ef-sec-rule);
   --sec-bar: var(--ef-accent);
   position: relative;
   display: flex;
@@ -13,11 +14,6 @@
   color: var(--ef-text-2);
   font-size: var(--ef-fs-body);
   line-height: 1.45;
-}
-
-:global([data-theme='light']) .head {
-  --sec-ink: var(--ef-k-ink-dark);
-  --sec-rule: var(--ef-k-b28);
 }
 
 .head[data-hue='yellow'] {

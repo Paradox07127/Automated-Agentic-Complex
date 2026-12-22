@@ -395,6 +395,8 @@
   --ef-kit-input-ink: #333333;
   --ef-kit-input-hint: #8A8A8A;
   --ef-kit-time-ink: rgba(255,255,255,.6);
+  --ef-sec-ink: var(--ef-hud-ink);
+  --ef-sec-rule: var(--ef-k-w40);
   --ef-kit-tab-hover: rgba(255,255,255,.18);
   --ef-kit-tab-ink: #FFFFFF;
   --ef-kit-tab-strip: rgba(250,249,249,.1);
@@ -834,7 +836,9 @@
   --ef-kit-input: #F2F1EF;
   --ef-kit-input-ink: #333333;
   --ef-kit-input-hint: #8A8A8A;
-  --ef-kit-time-ink: rgba(255,255,255,.6);
+  --ef-kit-time-ink: rgba(0,0,0,.6);
+  --ef-sec-ink: var(--ef-k-ink-dark);
+  --ef-sec-rule: var(--ef-k-b28);
   --ef-kit-tab-hover: rgba(0,0,0,.12);
   --ef-kit-tab-ink: #161616;
   --ef-kit-tab-strip: rgba(0,0,0,.05);
@@ -977,7 +981,6 @@
   --ef-k-w07: rgba(255,255,255,.07);
   --ef-k-w06: rgba(255,255,255,.063);
   --ef-k-b12: rgba(0,0,0,.12);
-  --ef-k-b13: rgba(0,0,0,.133);
   --ef-k-gd: #131313;
   --ef-k-gd-mid: #262626;
   --ef-k-gd-edge: #101010;
