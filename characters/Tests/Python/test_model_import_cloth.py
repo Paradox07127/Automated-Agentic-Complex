@@ -10,7 +10,7 @@ from agentic_complex_build.model_import.model import Bone, Collider, Constraint,
 
 
 class Work:
-    def __init__(self):self.files, self.pack = {}, dict(interaction=dict(data=[]))
+    def __init__(self):self.files, self.pack, self.palette = {}, dict(interaction=dict(data=[])), dict(meshes=[])
     def write(self, name, doc):self.files[name] = doc
 
 

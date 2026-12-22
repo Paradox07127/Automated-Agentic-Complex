@@ -28,6 +28,10 @@ ROUND = ('Skirt', 'Coat')
 GRAVITY, FALLOFF = {'Bust': 0., 'Skirt': 5., 'Coat': 5.}, {'Skirt': .7, 'Coat': .7}
 # Of a file's colliders the ones that cover the most of the body stay.
 COLLIDERS = 32
+# The solver's settleFrames: cloth that starts on a body already sitting goes there from the pose it was made in, for its bones have no curves.
+SETTLE = 15
+# The bars that stand for a seat are this thick, of its height.
+SEAT = .13
 # Part of the body -> (its nodes' slots, the ends of its capsule).
 LIMBS = {'pelvis': (('hips',), 'hips', 'spine'), 'chest': (('spine', 'chest', 'upperChest'), 'spine', 'neck')}
 for _s in SIDES:
@@ -251,7 +255,8 @@ def surface(group, joined, radius, model, fit):
         for mine, other in zip(rows, rows[1:]+rows[:1] if joined == 'SequentialLoopMesh' else rows[1:]):
             for i in range(1, min(len(mine), len(other))):pairs += [(a, b) for x, y in ((i, i), (i, i-1), (i-1, i)) for a in mine[x] for b in other[y]]
         for a, b in pairs:
-            for t in (.25, .5, .75):points.append(fit.heads[a]+t*(fit.heads[b]-fit.heads[a])); sizes.append(size(a)+t*(size(b)-size(a)))
+            # What touches an edge close by its held end throws the other one far out.
+            for t in (0, .1, .25, .5, .75):points.append(fit.heads[a]+t*(fit.heads[b]-fit.heads[a])); sizes.append(size(a)+t*(size(b)-size(a)))
     return np.array(points), np.array(sizes), length
 
 
@@ -272,6 +277,24 @@ def touched(group, kind, joined, team, model, fit, moves, files, own, hem):
     # Whichever way a bone lies on the ground, what it carries stays above; as the model was made nothing touches.
     wide = max(hem.get(b, 0) for t in group for b in (t.first, *t.bones))-min(team['radius'])
     return mine, max(np.floor(min(wide, .2, float((points[:, 1]-sizes).min()))*200)/200, 0)
+
+
+def seats(work, fit):
+    """[(the Shape of a bar, the clips it is there in)]: bars from side to side of each seat, side by side under the surface she sits on."""
+    out = []; node = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}
+    for m in work.palette['meshes']:
+        if not m['mesh'].startswith('S_prop_') or not m.get('visible_with_clips') or len(m['bones']) != 1:continue
+        bone, = m['bones']; on = node[bone['source_transform_id']]; draws = [d for d in work.source['draws'] if d['mesh'] == m['mesh']]
+        points = np.frombuffer(work.read_blob(next(a for a in draws[0]['attributes'] if a['source_channel'] == 0)), '<f4').reshape(-1, 3)
+        points = (fit.bind[on]@np.array(bone['bindpose_row_major'], float).reshape(4, 4)@np.c_[points, np.ones(len(points))].T).T[:, :3]
+        faces = points[np.concatenate([np.frombuffer(work.read_blob(d['indices']), {2: '<u2', 4: '<u4'}[d['index_component_bytes']]) for d in draws])].reshape(-1, 3, 3)
+        # The board and the cushion have the widest level faces, the back and the legs none; she sits on the highest of them.
+        normal = np.cross(faces[:, 1]-faces[:, 0], faces[:, 2]-faces[:, 0]); size = np.linalg.norm(normal, axis=1); y = faces[..., 1].mean(1); tall = points[:, 1].max(); level = (abs(normal[:, 1]) > .9*size) & (y > .2*tall) & (y < .8*tall)
+        if not level.any():continue
+        area, edges = np.histogram(y[level], 50, (0, tall), weights=size[level]); high = edges[np.flatnonzero(area >= .5*area.max())[-1]+1]; near = abs(y-high) < .06*tall; surface = np.median(y[level & near]); top = faces[near & (abs(normal[:, 1]) > .5*size)].reshape(-1, 3); low, far = top.min(0), top.max(0); r = SEAT*high
+        for z in np.linspace(low[2]+r, far[2]-r, max(int(np.ceil((far[2]-low[2]-2*r)/(1.2*r)))+1, 2)):
+            out.append((Shape(on, (low[0]+r, surface-r, z), (far[0]-r, surface-r, z), (r, r), 'seat'), m['visible_with_clips']))
+    return out
 
 
 def drivers(model, fit, moves):
@@ -332,7 +355,7 @@ def write(work, model, fit):
     """Write interaction/actor-cloth.json into the package copy `work`; a model without springs has none."""
     all_trees, moves = trees(model, fit)
     if not moves:model.left_out += ['constraint:'+model.bones[c.bone].name for c in model.constraints]; return
-    points, nodes = body(model, fit, moves); own = limbs(fit, points, nodes); files = the_files(model, fit, points); hem = hems(model, fit); colliders, seen, teams, count = [], {}, [], {}
+    points, nodes = body(model, fit, moves); own = limbs(fit, points, nodes); chair = seats(work, fit); files = the_files(model, fit, points); hem = hems(model, fit); colliders, seen, teams, count = [], {}, [], {}
     def listed(key, made):
         """The number of the collider with this key, made and added when it is new."""
         if key not in seen:seen[key] = len(colliders); colliders.append(dict(made, name='%s_%d' % (made['name'], len(colliders))))
@@ -340,7 +363,8 @@ def write(work, model, fit):
     for kind, group, joined, team in grouped(model, fit, all_trees, moves):
         used, floor = touched(group, kind, joined, team, model, fit, moves, files, own, hem); at = [listed((s.node, *exact((*s.start, *s.end, *s.radii))), dict(s.document(fit), name=s.limb or 'file')) for s in used]
         if floor is not None:at.append(listed(floor, dict(type='BeyondBonePlaneCollider', name='ground', enabled=True, bone='Root', offsets=[], center=[0, floor, 0], size=[0, 0, 0])))
+        if kind in ROUND:at += [listed(('seat', *exact(s.start)), dict(s.document(fit), name=s.limb, clips=clips)) for s, clips in chair]
         count[kind] = count.get(kind, 0)+1; teams.append(record(f'VRM_{kind}_{count[kind]}', group, kind, joined, team, at, model, fit))
     ribbons, rebinds = drivers(model, fit, moves)
-    work.write(FILE, dict(schema='actor-cloth/v1', teams=teams, colliders=colliders, ribbonDrivers=ribbons, attachmentRebinds=rebinds, followDampers=[], extensions=dict(lengthLimit=1.05)))
+    work.write(FILE, dict(schema='actor-cloth/v1', teams=teams, colliders=colliders, ribbonDrivers=ribbons, attachmentRebinds=rebinds, followDampers=[], extensions=dict(lengthLimit=1.05, settleFrames=SETTLE)))
     work.pack['interaction']['data'].append(dict(file=FILE))
