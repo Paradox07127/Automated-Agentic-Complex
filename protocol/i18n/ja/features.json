@@ -56,7 +56,8 @@
       "find_delete": "ファイルを一括検索して削除",
       "git_force_push": "Git ブランチを強制プッシュ",
       "git_discard": "未コミットの Git 変更を破棄",
-      "sensitive_path": "システム・鍵・設定ファイルを変更"
+      "sensitive_path": "システム・鍵・設定ファイルを変更",
+      "unparsable": "コマンドを解析できず、何をするか判断できない"
     },
     "dangerRuleGeneric": "危険ルールに該当",
     "ruleLine": "危険ルールに該当：{{rule}}",
@@ -108,8 +109,8 @@
       "cancel": "リクエストをキャンセル"
     },
     "cmdTruncated": "▲ コマンドは途中までです：元は <num>{{length}}</num> 文字で、上の部分だけが届きました",
+    "contentTruncated": "▲ 内容は途中までです：元は <num>{{length}}</num> 文字で、上の部分だけが届きました",
     "diff": {
-      "title": "差分プレビュー",
       "content": "内容プレビュー"
     },
     "wait": {
@@ -117,17 +118,12 @@
       "text": "{{duration}} 待機"
     },
     "receiptText": {
-      "allowed": "許可済み",
       "approved": "承認済み",
       "approvedSession": "承認済み（このセッションの同種の操作）",
-      "answeredAllow": "回答済み：許可",
-      "answeredAllowChat": "回答済み：この会話ではすべて許可",
       "denied": "拒否済み",
-      "answeredDeny": "回答済み：拒否",
       "cancelledRequest": "このリクエストを取り消しました",
       "expired": "期限切れ",
-      "elsewhere": "別の場所で処理済み",
-      "elsewhereOther": "別の場所で処理済み"
+      "elsewhere": "別の場所で処理済み"
     }
   },
   "delivery": {

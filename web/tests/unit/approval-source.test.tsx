@@ -54,6 +54,11 @@ describe('what a grant or a dispatch covers', () => {
     expect(voice.container.textContent).toContain('让 Codex 修一下构建');
     expect(voice.container.textContent).toContain('指定的目录');
   });
+
+  it('a dispatch card shows its prompt once', () => {
+    const { container } = render(<ApprovalCard approval={{ ...dispatchCard(), tool: 'codex', cmd: '修好构建', content_preview: undefined }} />);
+    expect(container.textContent!.split('修好构建')).toHaveLength(2);
+  });
 });
 
 describe('expired receipt by card kind', () => {

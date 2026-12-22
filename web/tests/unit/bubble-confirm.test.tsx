@@ -2,6 +2,7 @@ import { act as flush, cleanup, fireEvent, render, screen, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse, AgenticComplexBridge, StackPayload } from '../../src/bridge/protocol';
+import { DOUBLE_CLICK_MS } from '../../src/features/approval/ApprovalCard';
 import i18next from '../../src/i18n';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { stubMatchMedia } from './mediaStub';
@@ -85,6 +86,8 @@ describe('the bubble approval card: a dangerous 批准', () => {
     fireEvent.click(allowButton());
     expect(b.decisions()).toEqual([]);
     expect(allowButton().textContent).toContain('确认批准');
+    // A second click within DOUBLE_CLICK_MS is the rest of a double click and confirms nothing.
+    await flush(() => new Promise((r) => setTimeout(r, DOUBLE_CLICK_MS)));
     await flush(async () => fireEvent.click(allowButton()));
     expect(b.decisions()).toEqual([['/approvals/a1/decision', { decision: 'allow', generation: 1 }]]);
   });

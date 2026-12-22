@@ -3659,7 +3659,8 @@ export interface Resources {
         "find_delete": "批量查找并删除文件",
         "git_force_push": "强制推送 Git 分支",
         "git_discard": "丢弃未提交的 Git 改动",
-        "sensitive_path": "修改系统、密钥或配置文件"
+        "sensitive_path": "修改系统、密钥或配置文件",
+        "unparsable": "命令无法解析，看不出它会做什么"
       },
       "dangerRuleGeneric": "命中危险规则",
       "ruleLine": "命中危险规则：{{rule}}",
@@ -3711,8 +3712,8 @@ export interface Resources {
         "cancel": "取消请求"
       },
       "cmdTruncated": "▲ 命令已截断：原长 <num>{{length}}</num> 字符，以上仅显示后台返回的前段内容",
+      "contentTruncated": "▲ 内容已截断：原长 <num>{{length}}</num> 字符，以上仅显示后台返回的前段内容",
       "diff": {
-        "title": "差异预览",
         "content": "内容预览"
       },
       "wait": {
@@ -3720,17 +3721,12 @@ export interface Resources {
         "text": "已等待 {{duration}}"
       },
       "receiptText": {
-        "allowed": "已允许",
         "approved": "已批准",
         "approvedSession": "已批准（本会话同类操作）",
-        "answeredAllow": "已回答：允许",
-        "answeredAllowChat": "已回答：本对话都允许",
         "denied": "已拒绝",
-        "answeredDeny": "已回答：拒绝",
         "cancelledRequest": "已取消这个请求",
         "expired": "已过期",
-        "elsewhere": "已在别处处理",
-        "elsewhereOther": "已在其他位置处理"
+        "elsewhere": "已在别处处理"
       }
     },
     "delivery": {

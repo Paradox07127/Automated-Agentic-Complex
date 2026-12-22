@@ -33,6 +33,32 @@ describe('ApprovalCard: 确认批准', () => {
     expect(onDecide).not.toHaveBeenCalled();
     expect(approveButton().textContent).toContain('确认批准');
   });
+
+  it('a double click stays at 确认批准: its second click does not confirm', () => {
+    vi.useFakeTimers();
+    const onDecide = vi.fn();
+    render(<ApprovalCard approval={pick(APPROVALS, A1)} onDecide={onDecide} />);
+    fireEvent.click(approveButton());
+    act(() => void vi.advanceTimersByTime(100));
+    fireEvent.click(approveButton());
+    expect(onDecide).not.toHaveBeenCalled();
+    expect(approveButton().textContent).toContain('确认批准');
+  });
+
+  it('stays 确认批准 for as many seconds as its countdown first shows', () => {
+    vi.useFakeTimers();
+    render(<ApprovalCard approval={pick(APPROVALS, A1)} />);
+    fireEvent.click(approveButton());
+    const shown = Number(/（(\d+) 秒）/.exec(approveButton().textContent!)![1]);
+    act(() => void vi.advanceTimersByTime(shown * 1000 - 1));
+    expect(approveButton().textContent).toContain('确认批准');
+  });
+
+  it('Enter on the focused dangerous 批准 gives one mouse-only hint', () => {
+    render(<ApprovalCard approval={pick(APPROVALS, A1)} />);
+    fireEvent.keyDown(approveButton(), { key: 'Enter' });
+    expect([...screen.queryAllByRole('alert'), ...screen.queryAllByRole('status')]).toHaveLength(1);
+  });
 });
 
 describe('useStackActions: an approval decides at agentd', () => {

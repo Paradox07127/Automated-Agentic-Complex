@@ -15,7 +15,7 @@ test('dangerous approval ignores Enter and Space and stays inside the card', asy
   for (const key of ['Enter', 'Space']) {
     await approve.focus();
     await page.keyboard.press(key);
-    await expect(card.getByRole('alert')).toContainText('只能用鼠标点');
+    await expect(card.getByRole('status')).toContainText('仅限鼠标点击');
     await expect(card).not.toHaveAttribute('data-outcome');
   }
   const [c, b] = await Promise.all([card.boundingBox(), approve.boundingBox()]);

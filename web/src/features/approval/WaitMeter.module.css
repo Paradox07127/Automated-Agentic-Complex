@@ -7,10 +7,6 @@
   white-space: nowrap;
 }
 
-.root[data-paper] {
-  color: var(--ef-paper-text-2);
-}
-
 .cells {
   display: inline-flex;
   gap: var(--ef-sp-2);
@@ -23,15 +19,8 @@
   background: var(--ef-chart-cell-empty);
 }
 
-.root[data-paper] .cells i {
-  background: var(--ef-line-strong);
-  opacity: 0.35;
-}
-
-.cells i.on,
-.root[data-paper] .cells i.on {
+.cells i.on {
   background: var(--ef-attention);
-  opacity: 1;
 }
 
 .text {

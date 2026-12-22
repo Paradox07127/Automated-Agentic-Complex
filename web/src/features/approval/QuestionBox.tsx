@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type Question } from '../../domain';
-import { Btn, OptionRow, Receipt, TextArea, useCountdown } from '../../ui';
-import { TimeLeft } from './ApprovalCard';
+import { Btn, OptionRow, Receipt, TextArea } from '../../ui';
 import { WaitMeter } from './WaitMeter';
 import styles from './QuestionBox.module.css';
 
@@ -11,7 +10,7 @@ const UNDO_S = 5;
 
 type Answers = Record<string, string[]>;
 
-/** 提问卡：每道题一组选项行 + 自由文本，1–3 题；有期限时写「剩余 N 秒」。一道题的卡点选项就回答，文字用回车提交，多道题选完点「提交回答」；答案先留 5 秒可撤销再发出。 */
+/** 提问卡：每道题一组选项行 + 自由文本，1–3 题；问题不会过期，只写已等待多久。一道题的卡点选项就回答，文字用回车提交，多道题选完点「提交回答」；答案先留 5 秒可撤销再发出。 */
 export interface QuestionBoxProps {
   /** 提问数据 */
   question: Question;
@@ -45,7 +44,6 @@ export function QuestionBox({ question, now, onAnswer, onCancel }: QuestionBoxPr
   const items = question.questions;
   const firstId = items[0]?.id ?? '';
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  const left = useCountdown(question.seconds_left, !question.resolved);
   const canSubmit = items.every((q) => answerOf(drafts[q.id]).length > 0);
   const oneTap = items.length === 1;
   const typed = (drafts[firstId]?.text.trim() ?? '') !== '';
@@ -125,7 +123,6 @@ export function QuestionBox({ question, now, onAnswer, onCancel }: QuestionBoxPr
       <div className={styles.head}>
         <h3 className={styles.title}>{question.title}</h3>
         <span className={styles.time}>
-          {question.seconds_left != null && <TimeLeft secondsLeft={left} />}
           <WaitMeter since={question.since} now={now} />
         </span>
       </div>

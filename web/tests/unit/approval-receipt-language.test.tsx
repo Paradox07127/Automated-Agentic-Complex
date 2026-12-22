@@ -14,7 +14,7 @@ afterEach(async () => {
 describe('decision receipt words', () => {
   it.each([
     ['en', '已在别处处理', 'elsewhere', english.approval.receiptText.elsewhere],
-    ['ja', '已回答：本对话都允许', 'approved', japanese.approval.receiptText.answeredAllowChat],
+    ['ja', '已批准（本会话同类操作）', 'approved', japanese.approval.receiptText.approvedSession],
   ] as const)('in %s, the receipt preserves the scope of %s', async (lang, text, kind, shown) => {
     await act(() => i18n.changeLanguage(lang));
     const { container } = render(<DecisionReceipt outcome={{ kind, at: 0, text }} origin="own" note="" />);

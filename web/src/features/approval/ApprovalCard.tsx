@@ -39,7 +39,10 @@ export interface ApprovalCardProps {
 }
 
 /** How long a dangerous 批准 stays 确认批准 waiting for the second click. */
-export const CONFIRM_MS = 3500;
+export const CONFIRM_MS = 4000;
+
+/** A second press sooner than this after the first is the rest of a double click, not a confirmation. */
+export const DOUBLE_CLICK_MS = 400;
 
 /** 「（n 秒）」 after 确认批准: whole seconds left of CONFIRM_MS since it mounted; hidden from the button's name. */
 function ConfirmLeft() {
@@ -53,11 +56,14 @@ export function useApprove(dangerous: boolean, decide: () => void) {
   const { t } = useTranslation(['features', 'common']);
   const [confirming, setConfirming] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const armedAt = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
   const press = () => {
     if (!dangerous) return decide();
+    if (confirming && performance.now() - armedAt.current < DOUBLE_CLICK_MS) return;
     clearTimeout(timer.current);
     if (!confirming) {
+      armedAt.current = performance.now();
       setConfirming(true);
       timer.current = setTimeout(() => setConfirming(false), CONFIRM_MS);
       return;
@@ -86,6 +92,8 @@ export function ApprovalCard({ approval: given, view, position, sessionReason, o
     source: view!.origin,
     cmd: view!.cmd ?? undefined,
     content_preview: view!.diff ?? undefined,
+    content_truncated: view!.diffTruncated,
+    content_len: view!.diffLen ?? undefined,
     summary_truncated: view!.truncated,
     orig_len: view!.origLen ?? undefined,
     cwd: view!.cwd,
@@ -135,7 +143,7 @@ export function ApprovalCard({ approval: given, view, position, sessionReason, o
 
   // Esc denies from anywhere in the card; ⏎ approves only when the card itself has focus; DecisionBar guards its own buttons.
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    if (!live) return;
+    if (!live || e.nativeEvent.isComposing) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -176,7 +184,6 @@ export function ApprovalCard({ approval: given, view, position, sessionReason, o
         <p className={styles.meta}>
           <span>{t('approval.dispatchTo')}</span>
           <code>{AGENT_NAME[dispatch.target] ?? dispatch.target}</code>
-          <span>{dispatch.prompt}</span>
         </p>
       )}
       {dispatch && (
@@ -206,7 +213,7 @@ export function ApprovalCard({ approval: given, view, position, sessionReason, o
   const body = (
     <>
       {approval.cmd && <CmdBlock cmd={approval.cmd} truncated={approval.summary_truncated} origLen={approval.orig_len} />}
-      {approval.content_preview && <DiffPreview preview={approval.content_preview} />}
+      {approval.content_preview && <DiffPreview preview={approval.content_preview} truncated={approval.content_truncated} origLen={approval.content_len} />}
       {dispatchMeta}
     </>
   );

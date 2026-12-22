@@ -36,12 +36,6 @@
   outline-offset: -2px;
 }
 
-.root[data-paper] .code {
-  border: 0;
-  background: var(--ef-paper-text);
-  color: var(--ef-paper);
-}
-
 .trunc {
   margin: 0;
   color: var(--ef-attention-text);

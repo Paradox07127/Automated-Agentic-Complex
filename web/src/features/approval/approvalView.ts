@@ -22,6 +22,8 @@ export interface ApprovalView {
   truncated: boolean;
   origLen: number | null;
   diff: string | null;
+  diffTruncated: boolean;
+  diffLen: number | null;
   cwd: string | null;
   /** Role approval's call preview, shown monospace. */
   previewText: string | null;
@@ -149,6 +151,8 @@ export function approvalView(card: ApprovalStackItem): ApprovalView {
       truncated: item.summary_truncated === true,
       origLen: item.orig_len ?? null,
       diff: item.content_preview ?? null,
+      diffTruncated: item.content_truncated === true,
+      diffLen: item.content_len ?? null,
       cwd: item.cwd,
       previewText: null,
       dangerous: item.dangerous,
@@ -194,6 +198,8 @@ export function approvalView(card: ApprovalStackItem): ApprovalView {
     truncated: false,
     origLen: null,
     diff: null,
+    diffTruncated: false,
+    diffLen: null,
     cwd: null,
     previewText: call ? call.call : (item.preview_text ?? null),
     // No verdict: not dangerous.
@@ -219,7 +225,7 @@ export function approvalView(card: ApprovalStackItem): ApprovalView {
 }
 
 /** The Approval fields the card reads; windows may be null for a role approval. */
-export type Fields = Pick<Approval, 'id' | 'title' | 'tool' | 'source' | 'cmd' | 'content_preview' | 'summary_truncated' | 'orig_len' | 'cwd' | 'dangerous' | 'danger_rule' | 'dispatch' | 'scope_ok' | 'session_scope' | 'since' | 'agent' | 'display_session'> & {
+export type Fields = Pick<Approval, 'id' | 'title' | 'tool' | 'source' | 'cmd' | 'content_preview' | 'content_truncated' | 'content_len' | 'summary_truncated' | 'orig_len' | 'cwd' | 'dangerous' | 'danger_rule' | 'dispatch' | 'scope_ok' | 'session_scope' | 'since' | 'agent' | 'display_session'> & {
   window_s: number | null;
   seconds_left: number | null;
 };

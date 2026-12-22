@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { VisualStateKey } from '../../domain';
 import { Btn, StatusTag } from '../../ui';
@@ -49,31 +49,19 @@ export interface DecisionBarProps {
 
 const STATE: Record<DecisionBarProps['kind'], VisualStateKey> = { approval: 'awaiting_approval', review: 'needs_review' };
 
-const isActivation = (e: KeyboardEvent<HTMLElement>) => e.key === 'Enter' || e.key === ' ';
-const onApprove = (e: KeyboardEvent<HTMLElement>) => !!(e.target as HTMLElement).closest('[data-approve]');
-
 export function DecisionBar({ kind, meta, dangerous, primary, secondary = [], onEscape, hint, inset, size }: DecisionBarProps) {
   const { t } = useTranslation('features');
-  const [blocked, setBlocked] = useState(false);
-
-  // Esc decides from anywhere in the bar; a dangerous approve swallows Enter/Space so only a click approves.
+  // Esc decides from anywhere in the bar; the dangerous approve's mouse-only Btn swallows Enter/Space and says so itself.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape' && onEscape) {
       e.preventDefault();
       e.stopPropagation();
       onEscape();
-    } else if (dangerous && isActivation(e) && onApprove(e)) {
-      e.preventDefault();
-      e.stopPropagation();
-      setBlocked(true);
     }
-  };
-  const onKeyUp = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (dangerous && isActivation(e) && onApprove(e)) e.preventDefault();
   };
 
   return (
-    <div data-stub="DecisionBar" className={styles.bar} data-kind={kind} data-dangerous={dangerous || undefined} data-inset={inset || undefined} onKeyDown={onKeyDown} onKeyUp={onKeyUp}>
+    <div data-stub="DecisionBar" className={styles.bar} data-kind={kind} data-dangerous={dangerous || undefined} data-inset={inset || undefined} onKeyDown={onKeyDown}>
       <div className={styles.what}>
         <StatusTag state={STATE[kind]} />
         {meta != null && <span className={styles.meta}>{meta}</span>}
@@ -101,7 +89,7 @@ export function DecisionBar({ kind, meta, dangerous, primary, secondary = [], on
           </Btn>
         </span>
       </div>
-      {dangerous && (hint || blocked) && (
+      {dangerous && hint && (
         <p className={styles.hint} role="alert">
           {t('approval.mouseOnly', { action: primary.label })}
         </p>

@@ -1,12 +1,16 @@
 import { useId, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { MoreLines } from '../../ui/MoreLines';
 import styles from './DiffPreview.module.css';
 
-/** 差异预览：Edit / Write 类审批的 content_preview，是 unified diff 时标题写「+N −M」，是写入的新内容时写「内容预览」；先显示前 6 行，长的给「全部 N 行」。 */
+/** 内容预览：Edit / Write 类审批的 content_preview，即写入的新内容；先显示前 6 行，长的给「全部 N 行」。后台截断过的只收到前一段，写明原长。 */
 export interface DiffPreviewProps {
-  /** unified diff 片段，或写入的新内容 */
+  /** 写入的新内容（Write 的全文、Edit 的新字符串） */
   preview: string;
+  /** 后台截断过，preview 只是前一段 */
+  truncated?: boolean;
+  /** 截断前的字符数 */
+  origLen?: number;
   /** 默认显示全部行 */
   defaultOpen?: boolean;
 }
@@ -20,45 +24,19 @@ function linesOf(preview: string): string[] {
   return lines.at(-1) === '' ? lines.slice(0, -1) : lines;
 }
 
-function lineClass(line: string): string | undefined {
-  if (line.startsWith('@@')) return styles.hunk;
-  if (line.startsWith('+')) return styles.add;
-  if (line.startsWith('-')) return styles.del;
-  return undefined;
-}
-
-/** Added and removed line counts of a unified diff snippet; null for new content (a Write's text, an Edit's new string), which has no hunk. */
-function diffCounts(preview: string): { added: number; removed: number } | null {
-  const lines = linesOf(preview);
-  if (!lines.some((l) => l.startsWith('@@'))) return null;
-  return { added: lines.filter((l) => l.startsWith('+')).length, removed: lines.filter((l) => l.startsWith('-')).length };
-}
-
-export function DiffPreview({ preview, defaultOpen = false }: DiffPreviewProps) {
+export function DiffPreview({ preview, truncated, origLen, defaultOpen = false }: DiffPreviewProps) {
   const { t } = useTranslation('features');
   const [open, setOpen] = useState(defaultOpen);
   const diffId = useId();
   const lines = linesOf(preview);
-  const counts = diffCounts(preview);
   const all = open || lines.length <= PREVIEW;
   return (
     <div data-stub="DiffPreview" className={styles.root}>
-      <span className={styles.head}>
-        {counts ? (
-          <>
-            {t('approval.diff.title')}{' '}
-            <span className="num">
-              <span className={styles.addN}>+{counts.added}</span> <span className={styles.delN}>−{counts.removed}</span>
-            </span>
-          </>
-        ) : (
-          t('approval.diff.content')
-        )}
-      </span>
+      <span className={styles.head}>{t('approval.diff.content')}</span>
       <div className={styles.box}>
         <pre id={diffId} className={styles.diff} data-selectable="">
           {(all ? lines : lines.slice(0, PREVIEW)).map((l, i) => (
-            <span key={i} className={counts ? lineClass(l) : undefined}>
+            <span key={i}>
               {l}
               {'\n'}
             </span>
@@ -66,6 +44,11 @@ export function DiffPreview({ preview, defaultOpen = false }: DiffPreviewProps) 
         </pre>
         {lines.length > PREVIEW && <MoreLines total={lines.length} open={open} controls={diffId} onToggle={() => setOpen((o) => !o)} />}
       </div>
+      {truncated && (
+        <p className={styles.trunc}>
+          <Trans t={t} i18nKey="approval.contentTruncated" values={{ length: origLen ?? '—' }} components={{ num: <span className="num" /> }} />
+        </p>
+      )}
     </div>
   );
 }

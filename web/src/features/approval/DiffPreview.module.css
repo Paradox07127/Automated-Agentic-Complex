@@ -9,19 +9,6 @@
   font: var(--ef-t-meta);
 }
 
-.head :global(.num) {
-  padding: 0 var(--ef-sp-4);
-  background: var(--ef-base);
-}
-
-.addN {
-  color: var(--ef-success-text);
-}
-
-.delN {
-  color: var(--ef-danger-text);
-}
-
 .box {
   margin: var(--ef-sp-8) 0 0;
   border: var(--ef-lw-hair) solid var(--ef-line-subtle);
@@ -39,15 +26,8 @@
   white-space: pre;
 }
 
-
-.add {
-  color: var(--ef-success-text);
-}
-
-.del {
-  color: var(--ef-danger-text);
-}
-
-.hunk {
-  color: var(--ef-text-3);
+.trunc {
+  margin: var(--ef-sp-4) 0 0;
+  color: var(--ef-attention-text);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / var(--ef-lh-meta) var(--ef-font-sans);
 }

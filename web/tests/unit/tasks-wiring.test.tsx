@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse, StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
+import { DOUBLE_CLICK_MS } from '../../src/features/approval/ApprovalCard';
 import { fromDelivery, fromGoal, type Delivery } from '../../src/domain';
 import { APPROVALS, atS, NOW, pick, QUESTIONS, TASKS, WIRE_DELIVERIES, WIRE_GOALS, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
 import { A1, A2, DLV_T1_V2, Q1, S_C07A, S_5E10, T1, T2, T3, T5, T6 } from '../../src/mock/fixtures/ids';
@@ -509,6 +510,7 @@ describe("tasks: an external coding session's approval", () => {
     expect(jump).toHaveBeenCalledWith(S_5E10);
     fireEvent.click(within(card).getByRole('button', { name: /^批准/ }));
     expect(writes(calls).some((c) => c.path.startsWith('/approvals/'))).toBe(false);
+    await act(() => new Promise((r) => setTimeout(r, DOUBLE_CLICK_MS)));
     await act(async () => fireEvent.click(within(card).getByRole('button', { name: /^确认批准/ })));
     await waitFor(() => expect(writes(calls).filter((c) => c.path === `/approvals/${A1}/decision`)).toHaveLength(1));
   });

@@ -163,6 +163,9 @@ export interface Approval extends PendingBase {
   tool: string;
   cmd?: string;
   content_preview?: string;
+  /** agentd sent only the head of the content; `content_len` is its full length in characters. */
+  content_truncated?: boolean;
+  content_len?: number;
   summary_truncated?: boolean;
   orig_len?: number;
   cwd: string | null;

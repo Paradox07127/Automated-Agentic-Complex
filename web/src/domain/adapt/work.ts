@@ -42,6 +42,7 @@ export function fromApproval(w: WireApproval, fetchedAtMs: number): Approval {
     tool,
     ...(w.tool_summary != null ? { cmd: w.tool_summary } : {}),
     ...(w.content_preview != null ? { content_preview: w.content_preview } : {}),
+    ...(w.content_preview_truncated ? { content_truncated: true, content_len: w.content_preview_length } : {}),
     summary_truncated: w.summary_truncated,
     ...(w.summary_length != null ? { orig_len: w.summary_length } : {}),
     cwd: w.cwd,

@@ -56,7 +56,8 @@
       "find_delete": "Finds and deletes files in bulk",
       "git_force_push": "Force-pushes a Git branch",
       "git_discard": "Discards uncommitted Git changes",
-      "sensitive_path": "Changes system, key or configuration files"
+      "sensitive_path": "Changes system, key or configuration files",
+      "unparsable": "The command could not be parsed, so what it does is unclear"
     },
     "dangerRuleGeneric": "Matches a danger rule",
     "ruleLine": "Matches a danger rule: {{rule}}",
@@ -108,8 +109,8 @@
       "cancel": "Cancel Request"
     },
     "cmdTruncated": "▲ Command cut short: <num>{{length}}</num> characters in full; only the part above came through",
+    "contentTruncated": "▲ Content cut short: <num>{{length}}</num> characters in full; only the part above came through",
     "diff": {
-      "title": "Changes",
       "content": "Content Preview"
     },
     "wait": {
@@ -117,17 +118,12 @@
       "text": "Waited {{duration}}"
     },
     "receiptText": {
-      "allowed": "Allowed",
       "approved": "Approved",
       "approvedSession": "Approved (same kind in this session)",
-      "answeredAllow": "Answered: Allow",
-      "answeredAllowChat": "Answered: Allow for this chat",
       "denied": "Denied",
-      "answeredDeny": "Answered: Deny",
       "cancelledRequest": "Request cancelled",
       "expired": "Expired",
-      "elsewhere": "Handled elsewhere",
-      "elsewhereOther": "Handled elsewhere"
+      "elsewhere": "Handled elsewhere"
     }
   },
   "delivery": {

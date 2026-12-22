@@ -63,8 +63,9 @@ const ledger = (over: Partial<WireLedgerTask>): WireLedgerTask => ({
 
 describe('danger rules', () => {
   it('every danger.py code has a Chinese label; an unknown one gets a generic sentence', () => {
-    for (const code of ['sudo', 'pipe_to_shell', 'rm_recursive', 'recursive_permissions', 'disk', 'find_delete', 'git_force_push', 'git_discard', 'sensitive_path']) {
+    for (const code of ['sudo', 'pipe_to_shell', 'rm_recursive', 'recursive_permissions', 'disk', 'find_delete', 'git_force_push', 'git_discard', 'sensitive_path', 'unparsable']) {
       const text = dangerRuleText(code);
+      expect(text).not.toBe(dangerRuleText('brand_new_rule'));
       expect(text).not.toContain(code);
       expect(text).toMatch(/[一-鿿]/);
     }

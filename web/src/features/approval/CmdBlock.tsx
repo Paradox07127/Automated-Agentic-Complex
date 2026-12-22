@@ -10,11 +10,9 @@ export interface CmdBlockProps {
   truncated?: boolean;
   /** 截断前的字符数 */
   origLen?: number;
-  /** 白纸卡：深底浅字 */
-  paper?: boolean;
 }
 
-export function CmdBlock({ cmd, truncated, origLen, paper }: CmdBlockProps) {
+export function CmdBlock({ cmd, truncated, origLen }: CmdBlockProps) {
   const { t } = useTranslation('features');
   const ref = useRef<HTMLPreElement>(null);
   const [open, setOpen] = useState(false);
@@ -41,7 +39,7 @@ export function CmdBlock({ cmd, truncated, origLen, paper }: CmdBlockProps) {
   }, [cmd, full]);
 
   return (
-    <div data-stub="CmdBlock" className={styles.root} data-paper={paper || undefined}>
+    <div data-stub="CmdBlock" className={styles.root}>
       <pre ref={ref} id={preId} className={styles.code} data-full={full || undefined} tabIndex={full ? 0 : undefined}>
         <code>{cmd}</code>
       </pre>

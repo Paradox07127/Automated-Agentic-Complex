@@ -37,6 +37,17 @@ describe('deny with a reason', () => {
     expect(onDecide).not.toHaveBeenCalled();
   });
 
+  it('Esc that cancels a composition in the field neither folds it nor denies', () => {
+    const onDecide = vi.fn();
+    render(<ApprovalCard approval={tool} onDecide={onDecide} />);
+    fireEvent.click(screen.getByRole('button', { name: '详情' }));
+    const field = screen.getByRole('textbox', { name: '拒绝理由' });
+    fireEvent.change(field, { target: { value: 'bu' } });
+    fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
+    expect(screen.getByRole('textbox', { name: '拒绝理由' })).toBeTruthy();
+    expect(onDecide).not.toHaveBeenCalled();
+  });
+
   it('the body carries the reason only with a deny that has one', () => {
     expect(approvalDecision(tool, 'deny', undefined, ' 换个目录 ')).toEqual({ generation: tool.generation, decision: 'deny', message: '换个目录' });
     expect(approvalDecision(tool, 'deny', undefined, '  ')).toEqual({ generation: tool.generation, decision: 'deny' });
