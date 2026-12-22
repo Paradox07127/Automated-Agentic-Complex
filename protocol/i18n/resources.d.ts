@@ -32,11 +32,11 @@ export interface Resources {
       "typeError": "字段 {{path}} 类型错误",
       "notHttp": "字段 {{path}} 不是 http(s) 地址",
       "notHttps": "字段 {{path}} 须为 https 地址或本机 http 地址",
-      "voiceProvider": "字段 {{path}} 不是 gsv_cpp、breeze_cpp、breeze_api、gsv_api、openai_speech 或 gsv_remote",
+      "voiceProvider": "已保存的「语音接口」不是可选的选项。请在「设置 › 功能」重新选择「语音接口」",
       "gsvVariant": "字段 {{path}} 不是 v5turbo 或 v5dev",
       "missingField": "缺少字段 {{key}}",
       "badJson": "JSON 无效",
-      "catalogNeedsHost": "角色目录需要 avatar_app"
+      "catalogNeedsHost": "找不到角色画面程序，所以无法读取配置、无法显示角色。请重新安装应用后重试"
     },
     "computerControl": {
       "messages": {
@@ -2044,10 +2044,10 @@ export interface Resources {
       "invalid_text": "内容为空或超过 {{max}} 字符",
       "invalid_title": "标题长度须为 1–{{max}} 个字符",
       "native_harness_required": "当前 AI 引擎不支持排入后台任务",
-      "character_runtime_unavailable": "AI 引擎未启动",
+      "character_runtime_unavailable": "AI 引擎未启动，请到「设置 › AI 引擎」检查后重试",
       "invalid_answers": "每个问题均须作答",
       "invalid_approval": "审批仅支持允许或拒绝",
-      "approval_expired": "审批已过期",
+      "approval_expired": "审批已过期，操作未执行；如仍需要，请重新发起",
       "not_implemented": "当前平台暂不支持",
       "switching": "正在切换角色，请稍后重试",
       "no_pending_approval": "当前无待处理的审批",
@@ -2056,7 +2056,7 @@ export interface Resources {
       "scope_revoked": "工作目录授权已撤销",
       "scope_expired": "工作目录授权已过期",
       "unknown_scope": "工作目录授权不存在",
-      "idempotency_conflict": "相同请求已使用不同内容提交",
+      "idempotency_conflict": "这条请求与之前发送的不一致，未执行。请重新发起",
       "character_not_present": "角色当前未在桌面显示",
       "switch_refused": "未能切换角色出场",
       "switch_timeout": "切换角色超时，尚未完成加载",
@@ -6518,7 +6518,8 @@ export interface Resources {
     }
   };
   "pipeline": {
-    "codeParen": "（{{code}}）",
+    "stateWhy": "{{state}}：{{why}}",
+    "reasonUnknown": "原因未知，可在详情里复制原始记录",
     "station": {
       "obs": "观察",
       "interp": "理解",
@@ -6819,7 +6820,7 @@ export interface Resources {
         "context_changed": "隐私设置已变更",
         "memory_changed": "关联记忆已更正或删除",
         "history_cleared": "聊天记录已清除",
-        "other": "已过保留期"
+        "other": "原因未知"
       },
       "userInput": "本轮用户陈述",
       "proposals": "提炼候选项",
@@ -6869,7 +6870,7 @@ export interface Resources {
       "alert": {
         "mem": "整理失败：{{state}}",
         "interp": "理解失败：{{why}}",
-        "noReason": "未说明原因",
+        "noReason": "原因未知",
         "obs": "截图额度已用尽，当前仅读取窗口文本"
       },
       "unread": {
@@ -11118,12 +11119,12 @@ export interface Resources {
         "degraded": "已降级"
       },
       "phase": {
-        "accepted": "宿主已接受",
+        "accepted": "角色画面已接受",
         "running": "执行中",
-        "completed": "宿主已完成",
+        "completed": "角色画面已完成",
         "cancelled": "已取消",
         "interrupted": "已中断",
-        "rejected": "宿主已拒绝",
+        "rejected": "角色画面已拒绝",
         "blocked": "无法执行"
       }
     },
@@ -11148,7 +11149,7 @@ export interface Resources {
         },
         "stage": "舞台",
         "decide": "决定",
-        "body": "渲染器",
+        "body": "角色画面",
         "speech": "语音"
       },
       "stage": {
@@ -11218,9 +11219,9 @@ export interface Resources {
     "logs": {
       "source": {
         "agentd": "后台服务",
-        "companion": "应用宿主",
+        "companion": "应用主程序",
         "avatar": "角色",
-        "helper": "辅助程序",
+        "helper": "系统辅助",
         "services": "外部服务",
         "voice": "语音引擎",
         "voiceText": "语音文本前端",
@@ -11237,7 +11238,7 @@ export interface Resources {
       "view": {
         "readFailed": "无法读取日志",
         "noApi": "当前版本还不能读取日志。请把应用更新到最新版本。",
-        "hostSilent": "应用没有响应，无法读取日志。请稍后重试或重启应用。",
+        "hostSilent": "原因未知，应用没有读出日志。请稍后重试；仍失败时请重启应用。",
         "noMatch": "无包含「{{q}}」的日志行",
         "noneFiltered": "当前筛选条件下无日志",
         "clearFilters": "清除筛选",

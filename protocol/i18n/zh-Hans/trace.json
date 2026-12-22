@@ -152,12 +152,12 @@
       "degraded": "已降级"
     },
     "phase": {
-      "accepted": "宿主已接受",
+      "accepted": "角色画面已接受",
       "running": "执行中",
-      "completed": "宿主已完成",
+      "completed": "角色画面已完成",
       "cancelled": "已取消",
       "interrupted": "已中断",
-      "rejected": "宿主已拒绝",
+      "rejected": "角色画面已拒绝",
       "blocked": "无法执行"
     }
   },
@@ -182,7 +182,7 @@
       },
       "stage": "舞台",
       "decide": "决定",
-      "body": "渲染器",
+      "body": "角色画面",
       "speech": "语音"
     },
     "stage": {
@@ -252,9 +252,9 @@
   "logs": {
     "source": {
       "agentd": "后台服务",
-      "companion": "应用宿主",
+      "companion": "应用主程序",
       "avatar": "角色",
-      "helper": "辅助程序",
+      "helper": "系统辅助",
       "services": "外部服务",
       "voice": "语音引擎",
       "voiceText": "语音文本前端",
@@ -271,7 +271,7 @@
     "view": {
       "readFailed": "无法读取日志",
       "noApi": "当前版本还不能读取日志。请把应用更新到最新版本。",
-      "hostSilent": "应用没有响应，无法读取日志。请稍后重试或重启应用。",
+      "hostSilent": "原因未知，应用没有读出日志。请稍后重试；仍失败时请重启应用。",
       "noMatch": "无包含「{{q}}」的日志行",
       "noneFiltered": "当前筛选条件下无日志",
       "clearFilters": "清除筛选",

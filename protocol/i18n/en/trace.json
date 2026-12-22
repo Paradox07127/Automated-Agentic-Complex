@@ -159,12 +159,12 @@
       "degraded": "Degraded"
     },
     "phase": {
-      "accepted": "Host accepted",
+      "accepted": "Operator view accepted",
       "running": "Working",
-      "completed": "Host finished",
+      "completed": "Operator view finished",
       "cancelled": "Canceled",
       "interrupted": "Interrupted",
-      "rejected": "Host rejected",
+      "rejected": "Operator view rejected",
       "blocked": "Cannot run"
     }
   },
@@ -189,7 +189,7 @@
       },
       "stage": "Stage",
       "decide": "Decide",
-      "body": "Renderer",
+      "body": "Operator view",
       "speech": "Voice"
     },
     "stage": {
@@ -263,9 +263,9 @@
   "logs": {
     "source": {
       "agentd": "Service",
-      "companion": "App Host",
+      "companion": "Main app",
       "avatar": "Operator",
-      "helper": "Helper",
+      "helper": "System helper",
       "services": "External Services",
       "voice": "Voice Engine",
       "voiceText": "Voice Text Frontend",
@@ -283,7 +283,7 @@
     "view": {
       "readFailed": "Can’t read logs",
       "noApi": "This version can’t read logs yet. Update the app to the latest version.",
-      "hostSilent": "The app isn’t responding, so logs can’t be read. Try again later or restart the app.",
+      "hostSilent": "Reason unknown: the app couldn’t read the logs. Try again later; if it still fails, restart the app.",
       "noMatch": "No log lines contain “{{q}}”",
       "noneFiltered": "No logs match the current filters",
       "clearFilters": "Clear Filters",
@@ -321,7 +321,7 @@
     "copiedLines_other": "Copied {{count}} lines",
     "readFailed": "Read Failed",
     "live": "Live",
-    "agentdDown": "Service Disconnected",
+    "agentdDown": "Background service not running",
     "noEvents": "No trace events were kept for this turn",
     "pickTurn": "Select a turn to see its steps",
     "turnHere": "A turn’s steps appear here",

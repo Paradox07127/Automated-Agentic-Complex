@@ -12,7 +12,7 @@ import { useToast } from '../../shell/toast';
 import { ErrBar, KV, SecHead, Sheet, Skel } from '../../ui';
 import { StatusLamp } from '../../ui/game';
 import { lastReason, purposeLabel, purposeOf, type WireRunDetail } from './data';
-import { BACKEND, isBad, runLamp, runState } from './labels';
+import { BACKEND, isBad, reasonText, runLamp, runState } from './labels';
 import styles from './RunSheet.module.css';
 
 /** The words for a known id, else undefined. */
@@ -76,7 +76,7 @@ export function RunSheet({ id, onClose }: { id: string | null; onClose: () => vo
               { key: t('sheet.kv.record'), value: r.run_id, mono: true },
             ]}
           />
-          {bad && <ErrBar message={`${runState(r.state) ?? t('common:status.failed')}${code ? t('codeParen', { code }) : ''}`} />}
+          {bad && <ErrBar message={code ? t('stateWhy', { state: runState(r.state) ?? t('common:status.failed'), why: reasonText(code) }) : (runState(r.state) ?? t('common:status.failed'))} />}
           {r.detail == null ? (
             <p className={styles.note}>{t('sheet.redacted', { why: known(REDACTED, r.redacted_reason ?? '', (k) => t(`sheet.redactedWhy.${k}`)) ?? t('sheet.redactedWhy.other') })}</p>
           ) : (

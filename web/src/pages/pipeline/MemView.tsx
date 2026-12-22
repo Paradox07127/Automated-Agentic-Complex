@@ -5,7 +5,7 @@ import { Btn, ErrBar } from '../../ui';
 import { GameTable, StatusLamp, type GameTableRow } from '../../ui/game';
 import { purposeLabel, type Change, type Digest, type Run } from './data';
 import { None, Panel, Reads } from './Detail';
-import { isBad, runLamp, runState } from './labels';
+import { isBad, reasonText, runLamp, runState } from './labels';
 import { median } from './model';
 import styles from './Views.module.css';
 
@@ -119,8 +119,7 @@ export function MemView({ runs, digest, unread, onRetry, today, picked, selected
         res: <StatusLamp {...runLamp(r.state)} />,
         what: bad ? (
           <span className={styles.bad}>
-            {runState(r.state)}
-            {d?.code ? t('codeParen', { code: d.code }) : ''}
+            {d?.code ? t('stateWhy', { state: runState(r.state) ?? '', why: reasonText(d.code) }) : runState(r.state)}
           </span>
         ) : changes.length > 0 ? (
           <Ops changes={changes} />

@@ -1,5 +1,6 @@
 {
-  "codeParen": "（{{code}}）",
+  "stateWhy": "{{state}}：{{why}}",
+  "reasonUnknown": "原因未知，可在详情里复制原始记录",
   "station": {
     "obs": "观察",
     "interp": "理解",
@@ -300,7 +301,7 @@
       "context_changed": "隐私设置已变更",
       "memory_changed": "关联记忆已更正或删除",
       "history_cleared": "聊天记录已清除",
-      "other": "已过保留期"
+      "other": "原因未知"
     },
     "userInput": "本轮用户陈述",
     "proposals": "提炼候选项",
@@ -350,7 +351,7 @@
     "alert": {
       "mem": "整理失败：{{state}}",
       "interp": "理解失败：{{why}}",
-      "noReason": "未说明原因",
+      "noReason": "原因未知",
       "obs": "截图额度已用尽，当前仅读取窗口文本"
     },
     "unread": {

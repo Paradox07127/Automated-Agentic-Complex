@@ -62,6 +62,28 @@ it('shows a read failure once the poll keeps failing, and keeps the lines a rota
   }
 });
 
+it('a first read that fails shows the shell’s own sentence, never the raw bridge text', async () => {
+  const bridge = createFakeBridge({ surface: 'main', still: true, routes: [] });
+  window.agenticComplex = bridge;
+  vi.spyOn(bridge.logs, 'sources').mockResolvedValue({ sources: [], dirs: { support: '', web: '' } });
+  const read = vi.spyOn(bridge.logs, 'read').mockRejectedValue(Object.assign(new Error("internal: EACCES: permission denied, open '/Users/me/agentd.log'"), { code: 'internal' }));
+  const hook = renderHook(() => useLogs(true, false));
+  let again: ReturnType<typeof renderHook<ReturnType<typeof useLogs>, unknown>> | undefined;
+  try {
+    await act(async () => {});
+    expect(hook.result.current.status).toBe('error');
+    expect(hook.result.current.error).toBeNull();
+    read.mockRejectedValue(Object.assign(new Error('failed: 找不到应用数据目录'), { code: 'failed', detail: '找不到应用数据目录' }));
+    again = renderHook(() => useLogs(true, false));
+    await act(async () => {});
+    expect(again.result.current.error).toBe('找不到应用数据目录');
+  } finally {
+    hook.unmount();
+    again?.unmount();
+    delete window.agenticComplex;
+  }
+});
+
 it('stops reading when no view needs logs or while the window is hidden, and resumes the prior cursor', async () => {
   vi.useFakeTimers();
   const bridge = createFakeBridge({ surface: 'main', still: true, routes: [] });

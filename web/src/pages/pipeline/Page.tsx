@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { AgentdCallError } from '../../bridge/agentd';
+import { readReasonText } from '../../domain/errorText';
 import { keyText } from '../../bridge/platformText';
 import { DIAG_STATE_KEY, useDiagState } from '../../data/diag';
 import { FACTS_KEY, useMemory } from '../../data/memory';
@@ -26,7 +27,7 @@ import { useActions } from '../observe/useActions';
 import { INTERP_POLL_MS, RUN_KEY, RUNS_KEY, useInterp, useRuns } from './data';
 import { DetailHead } from './Detail';
 import { InterpView } from './InterpView';
-import { obsResult, runError, runState } from './labels';
+import { obsResult, reasonText, runError, runState } from './labels';
 import { Line, type CardRead } from './Line';
 import { MemView } from './MemView';
 import { interpState, isStation, lineWord, memState, obsState, phaseOf, STATIONS, storeState, troubled, type StationId, type StationState, type States } from './model';
@@ -209,8 +210,7 @@ export function PipelineView() {
           at: 'mem',
           text: (
             <>
-              <span className="num">{formatClock(lastExtract.at)}</span> {t('page.alert.mem', { state: runState(lastExtract.state) ?? '' })}
-              {lastCode ? t('codeParen', { code: lastCode }) : ''}
+              <span className="num">{formatClock(lastExtract.at)}</span> {t('page.alert.mem', { state: lastCode ? reasonText(lastCode) : (runState(lastExtract.state) ?? '') })}
             </>
           ),
           onClick: () => {
@@ -293,7 +293,7 @@ export function PipelineView() {
     if (st.phase === 'loading') return <Skel rows={5} />;
     if (!on[sel]) return <ErrBar tone="warning" message={t('page.pluginOff', { plugin: pluginOf(sel) })} />;
     if (sel === 'interp' && !interpListed) return <ErrBar tone="warning" message={t('page.interpUnlisted', { plugin: t('plugins:daily_brief') })} />;
-    if (sel === 'obs') return diagData ? <ObsView diag={diagData} readAt={diag.dataUpdatedAt || now} selected={row} onSelect={setRow} /> : <ErrBar message={t('page.unread.obs')} onRetry={retry} />;
+    if (sel === 'obs') return diagData ? <ObsView diag={diagData} readAt={diag.dataUpdatedAt || now} selected={row} onSelect={setRow} /> : <ErrBar message={t('page.unread.obs')} detail={readReasonText(diag.error)} onRetry={retry} />;
     if (sel === 'interp')
       return interpData ? (
         <InterpView
@@ -309,18 +309,18 @@ export function PipelineView() {
           onClear={act.clearItems}
         />
       ) : (
-        <ErrBar message={t('page.unread.interp')} onRetry={retry} />
+        <ErrBar message={t('page.unread.interp')} detail={readReasonText(interp.error)} onRetry={retry} />
       );
     if (sel === 'mem')
       return runData ? (
         <MemView runs={runData} digest={runs.digest} unread={runs.unread} onRetry={retry} today={today} picked={params.get('run')} selected={row} onSelect={setRow} onRecord={setSheet} onChat={() => go({ page: 'chat' })} />
       ) : (
-        <ErrBar message={t('page.unread.mem')} onRetry={retry} />
+        <ErrBar message={t('page.unread.mem')} detail={readReasonText(runs.error ?? runs.today.error)} onRetry={retry} />
       );
     return facts ? (
       <StoreView bySource={bySource} added={added} since={now - 13 * DAY} selected={row} onSelect={setRow} onSource={(src) => go({ page: 'memory', view: 'about', src })} />
     ) : (
-      <ErrBar message={t('page.unread.store')} onRetry={retry} />
+      <ErrBar message={t('page.unread.store')} detail={readReasonText(mem.error)} onRetry={retry} />
     );
   };
 

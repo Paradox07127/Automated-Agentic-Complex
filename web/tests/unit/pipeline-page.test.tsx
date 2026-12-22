@@ -192,6 +192,31 @@ describe('管线页签', () => {
     expect(label.parentElement?.textContent).toBe('16224 小时内剩余截图额度');
   });
 
+  it('a failed batch says its reason in words, never its raw reason code, in the row, the alert and the record', async () => {
+    const reason = { list_0: 'timeout', list_1: 'mystery_fault' } as Record<string, string>;
+    serve([listRow(0, 'memory_extract', 'failed'), listRow(1, 'memory_extract', 'failed')], [sumRow('list-0', 'memory_extract', 'failed', 1), sumRow('list-1', 'memory_extract', 'failed', 2)], {
+      detail: (id) => ({ status: 200, body: { run_id: id, backend: 'codex', model: 'm', started_at: 0, finished_at: 1, state: 'failed', prompt_version: 'memory_extract-v2', redacted_reason: null, detail: null, events: [{ seq: 1, at: 0, event: 'failed', reason: reason[id.replace('-', '_')] }] } }),
+    });
+    mountAt(PipelineView, '&station=mem&run=list-1');
+    const table = await screen.findByRole('group', { name: '整理记录' }, T);
+    await waitFor(() => expect(table.textContent).toContain('这次请求等了太久仍无响应，已经超时'), T);
+    expect(table.textContent).toContain('原因未知，可在详情里复制原始记录');
+    const sheet = await screen.findByRole('dialog', { name: '生成记录' }, T);
+    await waitFor(() => expect(sheet.textContent).toContain('原因未知'), T);
+    expect(document.body.textContent).toContain('整理失败：这次请求等了太久仍无响应，已经超时');
+    expect(document.body.textContent).not.toMatch(/timeout|mystery_fault/);
+  });
+
+  it('a station whose read failed says why under 无法读取…, beside 重试', async () => {
+    const real = getBridge().agentd.request.bind(getBridge().agentd);
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation((async (method: string, path: string, body?: unknown) =>
+      method === 'GET' && path.startsWith('/diag/state') ? { status: 500, body: null } : real(method as 'GET', path, body)) as Request);
+    mountAt(PipelineView, '&station=obs');
+    const detail = await screen.findByText('无法读取观察状态', undefined, T);
+    const bar = detail.closest('[role="alert"], [role="status"]') ?? detail.parentElement!.parentElement!;
+    expect(bar.textContent).toContain('后台服务处理出错（500）');
+  });
+
   it('a batch whose record cannot be read says so instead of writing 0', async () => {
     serve([listRow(0, 'memory_extract', 'committed')], [sumRow('list-0', 'memory_extract', 'committed', 1)], { detail: () => ({ status: 500, body: null }) });
     mountAt(PipelineView);

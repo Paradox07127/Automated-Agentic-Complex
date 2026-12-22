@@ -285,7 +285,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
       no={no}
       turn={turn}
       st={detailSt}
-      error={selRow ? ev.error : exact.error}
+      error={listSt === 'error' ? rows.error : selRow ? ev.error : exact.error}
       emptyText={turnParam ? tr('page.noEvents') : all.length ? tr('page.pickTurn') : tr('page.turnHere')}
       convTitle={conv ? (convs.data?.get(conv) ?? null) : null}
       related={related}

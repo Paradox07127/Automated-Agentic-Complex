@@ -1,5 +1,6 @@
 {
-  "codeParen": " ({{code}})",
+  "stateWhy": "{{state}}: {{why}}",
+  "reasonUnknown": "Reason unknown; you can copy the raw record from the details",
   "station": {
     "obs": "Observe",
     "interp": "Interpret",
@@ -177,7 +178,7 @@
       "left": "Screenshots Left in 24 Hours",
       "reserved": "Reserved (Pending)",
       "released": "Released (Unused, Returned)",
-      "switch": "Observation"
+      "switch": "Observation switch"
     },
     "recent": "Recent Requests",
     "recentTip": "The background service keeps only the latest records; details stay in memory and are cleared when the service restarts",
@@ -305,7 +306,7 @@
       "context_changed": "privacy settings changed",
       "memory_changed": "a linked memory was corrected or deleted",
       "history_cleared": "chat history cleared",
-      "other": "retention period passed"
+      "other": "reason unknown"
     },
     "userInput": "User’s Words This Turn",
     "proposals": "Candidates",
@@ -360,7 +361,7 @@
     "alert": {
       "mem": "Consolidation failed: {{state}}",
       "interp": "Interpretation failed: {{why}}",
-      "noReason": "no reason given",
+      "noReason": "reason unknown",
       "obs": "Screenshot quota used up; reading window text only for now"
     },
     "unread": {

@@ -212,7 +212,7 @@ describe(' 运行记录 经过', () => {
     ];
     const motion = buildTurn({ row: ROW, events }).steps.find((s) => s.id === 'motion')!;
     expect(motion.st).toBe('fail');
-    expect(motion.sum.map((p) => p.t).join('')).toBe('face │ 宿主已拒绝');
+    expect(motion.sum.map((p) => p.t).join('')).toBe('face │ 角色画面已拒绝');
   });
 
   it('动作 cut short names the behavior that was cut, not the first one', () => {

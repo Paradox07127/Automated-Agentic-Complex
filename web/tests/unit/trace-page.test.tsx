@@ -50,7 +50,7 @@ describe(' 运行记录 page', () => {
     expect(around.textContent).toBe('仅显示该轮前后');
   });
 
-  it('when the turn list could not be read, 重试 in the detail reads the list again', async () => {
+  it('when the turn list could not be read, the detail says why and its 重试 reads the list again', async () => {
     let lists = 0;
     const route = { method: 'GET' as const, path: '/trace/turns', handler: ({ query }: { query: URLSearchParams }) => {
       if (query.get('turn_id') != null || query.get('trace_id') != null) return { status: 200, body: { turns: [] } };
@@ -61,6 +61,8 @@ describe(' 运行记录 page', () => {
     mount(DiagPage, '');
     const detail = await screen.findByRole('region', { name: '本轮详情' });
     const retry = await within(detail).findByRole('button', { name: '重试' });
+    expect(detail.textContent).toContain('无法读取该轮次');
+    expect(detail.textContent).toContain('后台服务该模块暂不可用');
     expect(lists).toBe(1);
     fireEvent.click(retry);
     await waitFor(() => expect(lists).toBe(2));

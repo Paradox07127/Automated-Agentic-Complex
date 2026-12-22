@@ -1,3 +1,4 @@
+import { codeText } from '../../domain/errorText';
 import type { VisualStateKey } from '../../domain/states';
 import i18next from '../../i18n';
 
@@ -23,6 +24,9 @@ export const runState = (state: string): string | undefined => (isIn(RUN_STATES,
 export const runLamp = (state: string): { state: VisualStateKey; label: string } => ({ state: isIn(RUN_STATES, state) ? RUN_LAMP[state] : 'idle', label: runState(state) ?? i18next.t('pipeline:labels.otherState') });
 
 export const isBad = (state: string) => state === 'failed' || state === 'rejected';
+
+/** The sentence for a run's reason code; never the code itself. */
+export const reasonText = (code: string): string => codeText(code) ?? i18next.t('pipeline:reasonUnknown');
 
 /** Runtime backends (integration.py available_backends). */
 export const BACKEND: Readonly<Record<string, string>> = { claude_agent_sdk: 'Claude Agent SDK', codex: 'Codex', pi: 'Pi', acp: 'ACP', claude: 'Claude Code' };
