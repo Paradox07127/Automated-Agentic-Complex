@@ -1,12 +1,28 @@
 """What each piece of a model is: every triangle gets a kind, and every decision keeps its reason."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 
 import numpy as np
 
-KINDS = ('face', 'skin', 'eyes', 'brow', 'hair', 'cloth', 'emit', 'glass')
+from . import cutout
+
+KINDS = ('face', 'skin', 'eyes', 'brow', 'hair', 'cloth', 'emit', 'glass', 'overlay')
 # A gaze expression moves an iris by more than this (metres).
 GAZE_MOVES = 5e-4
+# A see-through layer painted on the face lies closer to it than this (metres); a lens stands off.
+ON_FACE = 4e-3
+# What a material's name says it is, in English, Japanese and Chinese; the first that matches.
+LINES = 'brow|lash|eye.?(line|lid|wing|crease)|眉|まつ|マツ|睫|アイライン|二重'
+WHITES = 'eye.?white|sclera|白目|眼白'
+ON_TOP = 'eye.?(high|light|extra|trans|shadow)|highlight|blush|cheek|makeup|freckle|ハイライト|高光|頬|ほほ|照れ|チーク|腮红'
+EYES = 'eye|iris|目|瞳|眼|虹彩'
+HAIR = 'hair|髪|髮|发丝|头发|ヘア|前发|后发|刘海'
+MOUTH = 'mouth|(?<![a-z])tongue(?!.*inset)|(?<![a-z])lips?(?![a-z])|口|舌|唇'
+FACE = '^(顔|頭|脸|臉|面部|颜)'
+SKIN = '肌|皮肤|皮膚|素体|手足|裸足'
+WORN = '_cloth|cardigan|jacket|blazer|coat|skirt|shirt|dress|pants|trousers|shoe|boot|glove|sock|clothes|button|ribbon|clip|トップス|ボトムス|スカート|シャツ|ズボン|パンツ|服|衣|裙|裤|靴|鞋|袜|帽|リボン'
+# The largest share of the model's surface that a lamp takes.
+LAMP = .02
 
 
 @dataclass
@@ -20,16 +36,21 @@ class Decision:
     reason: str
 
 
-def skin_likeness(rgb):
-    """0 to 1: how much each colour (…, 3; 0 to 255) looks like an anime character's skin."""
+def skin_likeness(rgb, pale=1.):
+    """0 to 1: how much each colour (…, 3; 0 to 255) looks like an anime character's skin; pale: under 1 for a paler one."""
     r, g, b = np.moveaxis(rgb, -1, 0); top = np.maximum(rgb.max(-1), 1); saturation = (top-rgb.min(-1))/top
     def ramp(v):return np.clip(v, 0, 1)
-    return ramp((top-120)/40)*ramp((saturation-.07)/.05)*ramp((.62-saturation)/.1)*ramp((g-b+14)/10)*ramp((r-g)/8)
+    return ramp((top-120)/40)*ramp((saturation-.07*pale)/(.05*pale))*ramp((.62-saturation)/.1)*ramp((g-b+14)/10)*ramp((r-g)/8)
 
 
 def srgb(linear):
     """0 to 1 linear light as 0 to 1 sRGB."""
     linear = np.asarray(linear, float); return np.where(linear <= .0031308, 12.92*linear, 1.055*np.maximum(linear, 1e-9)**(1/2.4)-.055)
+
+
+def linear(srgb):
+    """0 to 1 sRGB as 0 to 1 linear light."""
+    return np.where(srgb <= .04045, srgb/12.92, ((srgb+.055)/1.055)**2.4)
 
 
 def base_color(material):
@@ -57,9 +78,44 @@ def components(mesh):
     return np.unique(root[t[:, 0]], return_inverse=True)[1].reshape(-1), (count[edge.reshape(-1)] == 1).reshape(3, -1).any(0)
 
 
-def glows(material):
-    """Whether a material adds light of its own: files name black textures and textures times nothing too."""
-    return bool(material.emission_factor.any()) and (material.emission is None or bool((material.emission[..., :3] > 8).any()))
+def areas(mesh):
+    """Twice each triangle's area."""
+    p = mesh.positions[mesh.triangles]; return np.linalg.norm(np.cross(p[:, 1]-p[:, 0], p[:, 2]-p[:, 0]), axis=1)
+
+
+def shone(material):
+    """The (height, width, 3) picture of a material's light, 0 to 255 sRGB."""
+    glow = srgb(material.emission_factor); return np.tile(glow*255, (8, 8, 1)) if material.emission is None else material.emission[..., :3]*glow
+
+
+def lit(material):
+    """A material whose light is part of its colour."""
+    color, glow = base_color(material), shone(material); h, w = np.maximum(color.shape[:2], glow.shape[:2])
+    def sized(a):return a[np.ix_(np.arange(h)*len(a)//h, np.arange(w)*a.shape[1]//w)]
+    # What is too bright keeps its hue.
+    both = linear(sized(color)/255)+linear(sized(glow)/255); out = np.full((h, w, 4), 255, np.uint8); out[..., :3] = np.rint(255*srgb(both/np.maximum(both.max(-1, keepdims=True), 1)))
+    if material.color is not None:out[..., 3] = sized(material.color)[..., 3]
+    return replace(material, color=out, factor=np.array([1, 1, 1, material.factor[3]]))
+
+
+def settled(model):
+    """The model's materials, of which only what glows keeps its light: a picture with a few bright spots, and a small bright piece that is
+    no skin. A picture that lights the whole surface is part of its colour; one colour all over is what exporters write for none."""
+    used, out = {}, []
+    for mesh in model.meshes:used.setdefault(mesh.material, []).append((mesh, areas(mesh)))
+    size = {i: sum(a.sum() for _, a in rows) for i, rows in used.items()}; whole = sum(size.values())
+    def same(i):
+        """The surface under material i's one colour of light."""
+        m = model.materials[i]; return size[i] if m.emission is not None else sum(size[j] for j in used if model.materials[j].emission is None and np.array_equal(model.materials[j].emission_factor, m.emission_factor))
+    for i, m in enumerate(model.materials):
+        if m.emission_factor.any():
+            picture = shone(m); rows = used.get(i, ()); area = np.concatenate([[0], *(a for _, a in rows)]); light = np.concatenate([[0], *(sampled(picture, mesh).max(-1) for mesh, _ in rows)])
+            spots = m.emission is not None and area[light > 8].sum() <= .5*area.sum() and (light > 64).any()
+            if not (spots or i in used and same(i) <= LAMP*whole and np.median(light[1:]) > 64 and
+                    np.median(np.concatenate([skin_likeness(sampled(base_color(m), mesh)) for mesh, _ in rows])) < .5):
+                m = replace(lit(m) if area[light > 8].sum() > .5*area.sum() and m.emission is not None else m, emission=None, emission_factor=np.zeros(3))
+        out.append(m)
+    return out
 
 
 def head_bones(model):
@@ -69,36 +125,53 @@ def head_bones(model):
     return under
 
 
+def on_face(model, mesh, under_head):
+    """Whether a see-through mesh of the head is part of the face: an expression moves it, or it lies on the solid surface."""
+    if any(len(at) for at, _ in mesh.morphs.values()):return True
+    solid = [m.positions[(m.weights*under_head[m.joints]).sum(1) > .9] for m in model.meshes if model.materials[m.material].alpha != 'blend' and 'hair' not in model.materials[m.material].name.lower()]
+    solid = np.concatenate([np.zeros((0, 3)), *solid]); mine = mesh.positions[::len(mesh.positions)//200+1]
+    return len(solid) > 0 and float(np.median([np.linalg.norm(solid-p, axis=1).min() for p in mine])) < ON_FACE
+
+
 def decide(model):
-    """A Decision per mesh that is drawn: by the material's name and type first, then by the skin colour of each connected piece."""
-    under_head, out = head_bones(model), []
+    """A Decision per mesh that is drawn: by the material's name, place and type first, then by the skin colour of each connected piece."""
+    under_head, materials, out = head_bones(model), settled(model), []
     for i, mesh in enumerate(model.meshes):
         # An expression's prop that waits shrunk to a point.
         if not len(mesh.triangles) or np.ptp(mesh.positions, axis=0).max() < .001:continue
-        material = model.materials[mesh.material]; name = material.name.lower(); n = len(mesh.triangles)
-        p = mesh.positions[mesh.triangles]; area = np.linalg.norm(np.cross(p[:, 1]-p[:, 0], p[:, 2]-p[:, 0]), axis=1)
+        material = materials[mesh.material]; name = material.name.lower(); n = len(mesh.triangles)
+        area, layer = areas(mesh), material.alpha == 'blend'
         piece, open_edge = components(mesh); total = np.maximum(np.bincount(piece, area), 1e-12)
         def share(flag):return (np.bincount(piece, area*flag)/total)[piece]
         on_head = (mesh.weights*under_head[mesh.joints]).sum(1).mean() > .9
         def skin():return share(skin_likeness(sampled(base_color(material), mesh)) > .5)
-        if material.alpha == 'blend' or 'glass' in name:kinds, reason = 'glass', 'see-through material'
-        elif re.search('brow|lash|eyeline|eyelid', name):kinds, reason = 'brow', 'material name'
-        elif re.search('eye.?white|sclera', name):kinds, reason = 'face', 'material name'
-        elif re.search('eye|iris', name):kinds, reason = 'eyes', 'material name'
-        elif 'hair' in name:kinds, reason = 'hair', 'material name'
-        elif re.search('teeth', name):kinds, reason = 'cloth', 'material name'
-        elif re.search('mouth|tongue|(?<![a-z])lips?(?![a-z])', name):kinds, reason = 'face', 'material name'
-        elif glows(material) or 'emit' in name:kinds, reason = 'emit', 'it glows'
+        # The body's skin material with stockings painted on it is one piece.
+        some = .1 if 'skin' in name else .55
+        if 'glass' in name:kinds, reason = 'glass', 'material name'
+        elif re.search(LINES, name):kinds, reason = 'overlay' if layer else 'brow', 'material name'
+        elif re.search(WHITES, name):kinds, reason = 'face', 'material name'
+        elif layer and re.search(ON_TOP, name):kinds, reason = 'overlay', 'material name'
+        elif re.search(EYES, name):kinds, reason = 'eyes', 'material name'
+        elif re.search(HAIR, name):kinds, reason = 'hair', 'material name'
+        elif re.search('teeth|歯|牙', name):kinds, reason = 'cloth', 'material name'
+        elif re.search(MOUTH, name):kinds, reason = 'overlay' if layer else 'face', 'material name'
+        elif layer and on_head and on_face(model, mesh, under_head):kinds, reason = 'overlay', 'see-through layer on the face'
+        elif layer:kinds, reason = 'glass', 'see-through material'
+        elif material.emission_factor.any() or 'emit' in name:kinds, reason = np.where(skin() > .55, 'face' if mesh.morphs and on_head else 'skin', 'emit'), 'it glows'
+        elif re.search(WORN, name) and 'skin' not in name:kinds, reason = 'cloth', 'material name'
+        elif re.search(SKIN, name):kinds, reason = 'skin', 'material name'
+        elif re.search(FACE, name) and on_head:kinds, reason = 'face', 'material name'
         elif mesh.morphs and on_head:kinds, reason = np.where(skin() > .35, 'face', 'cloth'), 'expression mesh, split by skin colour'
         elif not material.toon:kinds, reason = 'cloth', 'realistic material'
-        else:kinds, reason = np.where(skin() > .55, 'skin', 'cloth'), 'split by skin colour'
+        else:kinds, reason = np.where(skin() > some, 'skin', 'cloth'), 'split by skin colour'
         kinds = np.broadcast_to(kinds, n).copy()
         moves = mesh.gaze[mesh.triangles].min(1) > GAZE_MOVES
         if moves.any():
             iris = share(moves) > .9; reason += ', irises by gaze'
             # An eye material's lashes and lids do not move with the gaze.
-            if (kinds == 'eyes').all():kinds = np.where(iris, 'eyes', 'brow')
+            if (kinds == 'eyes').all():kinds = np.where(iris, 'eyes', np.where(share(sampled(base_color(material), mesh).mean(-1) > 150) > .5, 'face', 'brow'))
             else:kinds = np.where(iris & np.isin(kinds, ('face', 'cloth')), 'eyes', kinds)
+        if cutout.alpha(material) is not None and not np.isin(kinds, ('glass', 'overlay')).all():reason += ', cut out by its alpha'
         sheet = material.two_sided & (share(open_edge) > 0) & (kinds != 'face')
         out.append(Decision(i, np.array([KINDS.index(k) for k in kinds]), sheet, reason))
     return out

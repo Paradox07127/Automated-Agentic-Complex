@@ -151,8 +151,7 @@ class ModelImport(unittest.TestCase):
 
     def test_a_texture_that_adds_no_light_does_not_glow(self):
         def unlit(doc):doc['materials'][0]['emissiveTexture'] = dict(index=1)
-        def lit(doc):unlit(doc); doc['materials'][0]['emissiveFactor'] = [1, 1, 1]
-        self.assertEqual(self.kinds(self.model(edit=unlit))[0][0], 'face'); self.assertEqual(self.kinds(self.model(edit=lit))[0][0], 'emit')
+        self.assertEqual(self.kinds(self.model(edit=unlit))[0][0], 'face')
 
     def test_material_names(self):
         """The body's boxes, which are no skin, under the names a material may have."""

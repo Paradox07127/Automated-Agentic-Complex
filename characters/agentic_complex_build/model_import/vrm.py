@@ -63,7 +63,7 @@ def materials(source):
         out.append(Material(m.get('name', f'material{i}'), pixels(pbr.get('baseColorTexture')), np.array(pbr.get('baseColorFactor', (1, 1, 1, 1)), float),
                             'VRMC_materials_mtoon' in m.get('extensions', {}) or legacy.get(i, {}).get('shader') == 'VRM/MToon',
                             pbr.get('metallicFactor', 1), pbr.get('roughnessFactor', 1), pixels(pbr.get('metallicRoughnessTexture')), pixels(m.get('normalTexture')), pixels(m.get('emissiveTexture')),
-                            np.clip(m.get('emissiveFactor', (0, 0, 0)), 0, 1), m.get('alphaMode', 'OPAQUE').lower(), m.get('alphaCutoff', .5),
+                            np.clip(np.multiply(m.get('emissiveFactor', (0, 0, 0)), m.get('extensions', {}).get('KHR_materials_emissive_strength', {}).get('emissiveStrength', 1)), 0, 1), m.get('alphaMode', 'OPAQUE').lower(), m.get('alphaCutoff', .5),
                             m.get('extensions', {}).get('VRMC_materials_mtoon', {}).get('renderQueueOffsetNumber', legacy.get(i, {}).get('renderQueue', 0)), m.get('doubleSided', False)))
     return out
 

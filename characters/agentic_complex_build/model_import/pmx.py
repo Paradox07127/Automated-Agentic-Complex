@@ -25,6 +25,8 @@ LIGHT = 154/255
 # The fall of its physics, 98 units/s², as the speed a spring gains in 1/60 s.
 FALL = 98*UNIT/60
 CUTOFF = .5
+# The least share of a surface half clear that makes it a layer over another.
+SOFT = .25
 # Where a triangle's texture is looked at for holes: barycentric points inside it.
 INSIDE = np.array([(a, b, 7-a-b) for a in range(1, 6) for b in range(1, 7-a)])/7
 # A blink moves the lids at least this share of the way in an expression that closes the eyes; an expression that moves the vowels'
@@ -444,10 +446,11 @@ def material(file, i, source, member, decoded, left_out):
     return Material(name, pixels, np.append(linear, alpha), True, 0., 1., None, None, None, np.zeros(3), 'blend' if alpha < 1 else 'opaque', CUTOFF, i, both)
 
 
-def holes(material, uvs, triangles):
-    """Whether the texture is see-through somewhere on the triangles."""
+def seen_through(material, uvs, triangles):
+    """How the texture is see-through on the triangles: MikuMikuDance blends every one, so a soft edge counts as a hole's."""
     h, w = material.color.shape[:2]; at = np.einsum('ki,nij->nkj', INSIDE, uvs[triangles]).reshape(-1, 2) % 1
-    return bool((material.color[(at[:, 1]*h).astype(int).clip(0, h-1), (at[:, 0]*w).astype(int).clip(0, w-1), 3] < 255*CUTOFF).any())
+    alpha = material.color[(at[:, 1]*h).astype(int).clip(0, h-1), (at[:, 0]*w).astype(int).clip(0, w-1), 3]
+    return 'blend' if ((alpha > 12) & (alpha < 243)).mean() > SOFT else 'mask' if (alpha < 255*CUTOFF).any() else 'opaque'
 
 
 def model(source, member):
@@ -469,7 +472,7 @@ def model(source, member):
         # An effect that only a material morph shows.
         if m.factor[3] <= 0:left_out.append('hidden_material:'+name); continue
         if not len(triangles):continue
-        if m.alpha == 'opaque' and m.color is not None and holes(m, file.uvs, triangles):m.alpha = 'mask'
+        if m.alpha == 'opaque' and m.color is not None:m.alpha = seen_through(m, file.uvs, triangles)
         used, local = np.unique(triangles, return_inverse=True); local = local.reshape(-1, 3); p, normal = positions[used], normals[used].copy()
         lost = np.linalg.norm(normal, axis=1) < 1e-6
         if lost.any():

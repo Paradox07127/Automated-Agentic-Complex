@@ -9,12 +9,13 @@ import re
 import numpy as np
 
 from ..outfit_compose import TextureBlob
+from . import cutout
 from .images import halved
-from .parts import KINDS, base_color, sampled, skin_likeness, srgb
+from .parts import KINDS, areas, base_color, sampled, settled, shone, skin_likeness
 
 # The name part of the borrowed mesh of each kind.
 BORROWED = {'face': '_face_', 'skin': '_body_', 'eyes': '_iris_', 'brow': 'brow_', 'hair': '_hair_', 'cloth': '_cloth_', 'emit': '_cloth_',
-            'glass': '_cloth_'}
+            'glass': '_cloth_', 'overlay': '_cloth_'}
 SEE_THROUGH = 3000
 # The game's lit skin on the face texture, sRGB: the median of the characters' own.
 SKIN = np.array([208., 185, 173])
@@ -53,19 +54,24 @@ def borrowed(source):
         return (samples(d, '_EmissionMap') != (kind == 'emit'), kind == 'cloth' and not both(d))
     out = {}
     for kind, name in BORROWED.items():
-        found = [d for d in lit if name in d['mesh'] and (d['queue'] >= SEE_THROUGH) == (kind == 'glass') and (kind != 'emit' or samples(d, '_EmissionMap'))]
+        found = [d for d in lit if name in d['mesh'] and (d['queue'] >= SEE_THROUGH) == (kind in ('glass', 'overlay')) and (kind != 'emit' or samples(d, '_EmissionMap'))]
         if not found:continue
         best = min(found, key=lambda d: rank(kind, d)); out[kind] = best['mesh'], both(best)
+    # Cloth with holes: cloth that cuts itself by its colour's alpha, in its shadow too, else cloth that cutout.write cuts.
+    solid = {d['mesh'] for d in lit if d['queue'] != cutout.CLIPPED}; found = [d for d in lit if '_cloth_' in d['mesh'] and d['mesh'] not in solid]
+    if found:best = min(found, key=lambda d: rank('cloth', d)); out['cut'] = best['mesh'], both(best)
+    elif 'cloth' in out:out['cut'] = out['cloth']
     return out
 
 
-def texture(pixels, color):
-    """The TextureBlob of (height, width, 3 or 4) pixels from 0 to 255, stored bottom row first as Unity does, with its mips."""
+def texture(pixels, color, holes=None):
+    """The TextureBlob of (height, width, 3 or 4) pixels from 0 to 255, stored bottom row first as Unity does, with its mips. holes: the
+    channel that cuts it out; every mip leaves as much of it standing as the first."""
     pixels = np.asarray(pixels, np.float32)
     if pixels.shape[2] == 3:pixels = np.concatenate([pixels, np.full((*pixels.shape[:2], 1), 255, np.float32)], -1)
-    level, raw, mips = pixels[::-1], b'', []
+    level, raw, mips = pixels[::-1], b'', []; share = None if holes is None else (level[..., holes] >= cutout.HALF).mean()
     while True:
-        h, w = level.shape[:2]; data = np.rint(level.clip(0, 255)).astype(np.uint8).tobytes()
+        h, w = level.shape[:2]; data = np.rint((level if holes is None or not mips else cutout.covered(level, holes, share)).clip(0, 255)).astype(np.uint8).tobytes()
         mips.append(dict(level=len(mips), width=w, height=h, offset=len(raw), size=len(data))); raw += data
         if h == w == 1:break
         level = halved(level)
@@ -103,38 +109,55 @@ def surface(material, a):
     return out
 
 
-def levels(model, decisions):
-    """(her skin's median colour, None without skin; the brightness of her white cloth)."""
-    skins, face, cloth = [], [], []
+def paleness(rows):
+    """skin_likeness's `pale` for the skin among (colours, areas) rows: her own skin counts as skin in full."""
+    colors, area = (np.concatenate(c) for c in zip(*rows)) if rows else (np.zeros((0, 3)), np.zeros(0)); mine = skin_likeness(colors, .4) > 0; colors, area = colors[mine], area[mine]
+    if not len(area) or not area.sum():return 1.
+    saturation = 1-colors.min(-1)/np.maximum(colors.max(-1), 1); order = np.argsort(saturation); middle = saturation[order][np.searchsorted(np.cumsum(area[order]), area.sum()/2)]
+    return min(1., .75*float(middle)/.12)
+
+
+def levels(model, materials, decisions):
+    """(her skin's median colour, None without skin; skin_likeness's `pale` for it; the brightness of her white cloth)."""
+    skins, face, cloth, rows = [], [], [], []
     for d in decisions:
-        mesh = model.meshes[d.mesh]; colors = sampled(base_color(model.materials[mesh.material]), mesh); likely = skin_likeness(colors) > .6
+        mesh = model.meshes[d.mesh]; colors = sampled(base_color(materials[mesh.material]), mesh); mine = np.isin(d.kinds, (KINDS.index('face'), KINDS.index('skin')))
+        rows.append((colors, areas(mesh), mine, d.kinds == KINDS.index('face')))
+    pale = paleness([(c[f], a[f]) for c, a, _, f in rows] if any(f.any() for *_, f in rows) else [(c[m], a[m]) for c, a, m, _ in rows])
+    for d, (colors, *_) in zip(decisions, rows):
+        likely = skin_likeness(colors, pale) > .6
         # One colour for the whole body keeps the parts matching: the face's when it has one.
         on_face = d.kinds == KINDS.index('face')
         face.append(colors[likely & on_face]); skins.append(colors[likely & (on_face | (d.kinds == KINDS.index('skin')))])
         cloth.append(colors[(d.kinds == KINDS.index('cloth')) & ~likely].mean(-1))
     face, skins, cloth = np.concatenate(face), np.concatenate(skins), np.concatenate(cloth)
     skin = np.median(face, 0) if len(face) else np.median(skins, 0) if len(skins) else None
-    return skin, max(190., float(np.percentile(cloth, 96))) if len(cloth) else 255.
+    return skin, pale, max(190., float(np.percentile(cloth, 96))) if len(cloth) else 255.
 
 
-def textures(material, kind, skin, white):
-    """Slot name -> TextureBlob of one part."""
-    a = base_color(material).astype(np.float32); out = {'_BumpMap': solid(FLAT_NORMAL), **{k: solid(*v) for k, v in {**PAINTED, **NEUTRAL.get(kind, {})}.items()}}
+def textures(material, kind, skin, pale, white):
+    """Slot name -> TextureBlob of one part; skin, pale, white: levels()."""
+    a = base_color(material).astype(np.float32); alpha = cutout.alpha(material)
+    if alpha is not None:a = cutout.filled(a, alpha >= cutout.HALF)
+    out = {'_BumpMap': solid(FLAT_NORMAL), **{k: solid(*v) for k, v in {**PAINTED, **NEUTRAL.get(kind, {})}.items()}}
     if kind in ('face', 'skin'):
-        k = skin_likeness(a)[..., None] if skin is not None else 0
+        k = skin_likeness(a, pale)[..., None] if skin is not None else 0
         out['_BaseMap'] = texture(a*(1-k)+a*np.clip(SKIN/skin, .6, 1.35)*k if skin is not None else a, True)
     # The alpha of an iris texture is how much it glows.
     elif kind == 'eyes':out['_BaseMap'] = texture(np.concatenate([a*.82, np.full((*a.shape[:2], 1), 10, np.float32)], -1), True)
     elif kind == 'brow':out['_BaseMap'] = texture(a*.9, True)
-    elif kind == 'hair':out['_BaseMap'], out['_MetallicGlossMap'] = texture(12+muted(a)*.86, True), solid((0, 200, 248, HAIR_RAMP))
-    elif kind == 'glass':
+    elif kind == 'hair':
+        out['_BaseMap'], out['_MetallicGlossMap'] = texture(12+muted(a)*.86, True), solid((0, 200, 248, HAIR_RAMP))
+        # The hair's own programs drop what this mask leaves out.
+        if alpha is not None:out['_HairBrowMask'] = texture(np.repeat(alpha[..., None], 4, -1), False, 0)
+    elif kind in ('glass', 'overlay'):
         alpha = np.full((*a.shape[:2], 1), 255, np.float32) if material.color is None else material.color[..., 3:].astype(np.float32)
-        out['_BaseMap'], out['_MetallicGlossMap'] = texture(np.concatenate([a, alpha*material.factor[3]], -1), True), solid((0, 255, 235, CLOTH_RAMP))
+        out['_BaseMap'], out['_MetallicGlossMap'] = texture(np.concatenate([a if kind == 'glass' else a*.9, alpha*material.factor[3]], -1), True), solid((0, 255, 235 if kind == 'glass' else 0, CLOTH_RAMP))
     else:
-        out['_BaseMap'], out['_MetallicGlossMap'] = texture(BLACK+muted(a)*((WHITE-BLACK)/white), True), texture(surface(material, a), False)
-        if kind == 'emit':
-            glow = srgb(material.emission_factor)
-            out['_EmissionMap'] = texture(np.tile(glow*255, (8, 8, 1)) if material.emission is None else material.emission[..., :3]*glow, True)
+        cloth = BLACK+muted(a)*((WHITE-BLACK)/white)
+        out['_BaseMap'] = texture(np.concatenate([cloth, alpha[..., None]], -1), True, 3) if kind == 'cut' else texture(cloth, True)
+        out['_MetallicGlossMap'] = texture(surface(material, a), False)
+        if kind == 'emit':out['_EmissionMap'] = texture(shone(material), True)
     if material.normal is not None and kind not in ('eyes', 'face'):
         # glTF's normal maps point up the image, as Unity's do once the rows are turned over.
         out['_BumpMap'] = texture(material.normal, False)
@@ -148,11 +171,13 @@ def painted_hair():
 
 
 def parts(model, decisions):
-    """The model's Parts, their textures converted."""
-    skin, white = levels(model, decisions); out = {}
+    """The model's Parts, their textures converted, in the order they are drawn; lifts the see-through layers off the face."""
+    materials = settled(model); measured = levels(model, materials, decisions); out = {}
     for d in decisions:
         material = model.meshes[d.mesh].material
         for k in np.unique(d.kinds):
-            part = out.setdefault((KINDS[k], material), Part(f'{KINDS[k]}{material}', KINDS[k], material)); part.pieces.append((d.mesh, d.kinds == k, d.sheet))
-    for part in out.values():part.textures = textures(model.materials[part.material], part.kind, skin, white)
-    return list(out.values())
+            kind = 'cut' if KINDS[k] == 'cloth' and cutout.alpha(materials[material]) is not None else KINDS[k]
+            part = out.setdefault((kind, material), Part(f'{kind}{material}', kind, material)); part.pieces.append((d.mesh, d.kinds == k, d.sheet))
+    for part in out.values():part.textures = textures(materials[part.material], part.kind, *measured)
+    layers = sorted((p for p in out.values() if p.kind == 'overlay'), key=lambda p: materials[p.material].order); cutout.lift(model, layers)
+    return layers+[p for p in out.values() if p.kind != 'overlay']
