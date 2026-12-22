@@ -25,7 +25,7 @@ import fsutil
 from infra import plugins, service_ensure
 from infra.platform import new_group_options, plain_text
 from infra.localtime import ms_between
-from motion import catalog
+from motion import catalog, stage as stages
 from motion.provider import HttpMotionProvider, ServiceError
 from character.director import ONE_SHOT_WAIT
 from observation.spatial import POLL  # still() is asked as often as Spatial's ticks would ask it
@@ -35,12 +35,13 @@ LOG = logging.getLogger(__name__)
 PERFORM_BUDGET = 4.0  # s from a reply's marker to the publish; the clause's authored gesture plays meanwhile
 REQUEST_BUDGET = 2.5  # s: the host plays the pack's clip once a requested motion is this late
 RETARGET_RESERVE = 0.3  # s kept for retarget and store after generate: a 3 m walk's retarget takes ~0.2 s
-MAX_TRAVEL_M = 0.25  # a perform whose hips end farther than this from where they began was a walk: not published
 MIN_TOE_CM = -3.0  # a perform whose source toes sink deeper than this below Kimodo's ground: not published
-MIN_PELVIS_M = 0.45  # a standing perform whose target pelvis drops below this is collapsed/fallen: not published
+MIN_PELVIS_M = 0.45  # a walk, turn or lean whose target pelvis drops below this is collapsed/fallen: not published
+LOW_END = 0.85  # of her standing pelvis height: a perform that ends lower gets RISE after it, since nothing else stands her up
+RISE = ("A person stands up straight.", 2.0)
+TRIES = 3  # generates of one perform at most, the budget allowing
 # deg per frame: 1800°/s at 30 fps, faster than any bone turns in the game's own clips; a motion past it twitches
 MAX_SKIN_STEP_DEG = 60.0
-_LOW_POSE_RE = re.compile(r"\b(?:sit(?:s|ting)?|kneel(?:s|ing)?|crouch(?:es|ing)?|squat(?:s|ting)?|lie(?:s)?|lying|floor|ground|crawl(?:s|ing)?)\b", re.IGNORECASE)
 PRIORITY = 1
 HOST_WAIT = 6.0  # s an offered library row's files stay: the host waits up to 5 s for them before it plays
 RECEIPT_WAIT = 1.0  # s the user's play of a library motion waits for the renderer's first receipt of it
@@ -85,12 +86,14 @@ class Performer:
     def __init__(self, settings, publish, package, cache_dir, *, offer,
                  trace=lambda kind, trace_id, **fields: None, client: HttpMotionProvider | None = None, store=None, retarget=live_retarget,
                  clock=time.monotonic, perform_budget=PERFORM_BUDGET, request_budget=REQUEST_BUDGET,
-                 service_url=None, ensurer=None):
+                 service_url=None, ensurer=None, stage=lambda: None):
         """settings: MotionSettings; publish(event, data): the /events publish, for `motion` answers; offer(spec) ->
         (admitted, reason): Spatial.offer, which sends each perform behavior; package() -> the current character's
         installed Package; trace(kind, trace_id, attrs=...): the trace step sink;
         retarget(package, cache_dir) -> a LiveRetarget; service_url: --motion-url, None when the service is off;
-        ensurer: the ServiceEnsurer that starts the service before each use, or None."""
+        ensurer: the ServiceEnsurer that starts the service before each use, or None; stage() -> motion.stage's stage she
+        stands on, None while the renderer reports none, which keeps her motions in place."""
+        self.stage = stage
         self.settings, self.publish, self.package, self.cache_dir = settings, publish, package, cache_dir
         self.service_url, self.ensurer = service_url, ensurer
         self.offer = offer
@@ -220,7 +223,8 @@ class Performer:
         when the library has none and the parts go to generation."""
         began = self.clock()
         package = self._current()
-        chosen = None if package is None else self.tried.choose((package.id, package.version), prompt_key(written(parts)))
+        chosen = None if package is None else self.tried.choose((package.id, package.version), prompt_key(written(parts)),
+                                                                    self._fits)
         if chosen is None:
             return False
         row, variants = chosen
@@ -239,6 +243,10 @@ class Performer:
         if variants < VARIANTS and "prompt" in texts:
             self._vary(parts)
         return True
+
+    def _fits(self, path):
+        stage = self.stage()
+        return stage is not None and stages.fits(stage, path)
 
     def _count(self, library, motion_id):
         """A library motion's perform spec's receipt: its row's play counts once the renderer runs it; a run before
@@ -277,15 +285,47 @@ class Performer:
         cleared, url, token = self._cleared, self.service_url, self.settings.token()
         package = self.package()
         retarget, model = self._retarget_for(package, url, token)
-        npz = self._background_generate(lambda: self.client.generate(
-            url, token, asked(parts), seed=secrets.randbelow(2**31 - 1), timeout=TRY_BUDGET, **self.settings.parameters))
-        motion_id, meta, keys, _, length = _retargeted(retarget, npz, model)
-        if _failed_checks(meta["curve_provenance"]["quality"], written(parts), "perform"):
+        motion_id, meta, keys, tracks, length, checks, _ = self._made(
+            parts, retarget, model, lambda sent, seed, constraints: self._background_generate(lambda: self.client.generate(
+                url, token, sent, seed=seed, constraints=constraints, timeout=TRY_BUDGET, **self.settings.parameters)),
+            lambda: TRY_BUDGET)
+        if checks:
             raise ServiceError("quality")
-        if not self._put_row(cleared, package, motion_id, json.dumps(meta).encode(), keys, prompt=written(parts),
+        if not self._put_row(cleared, package, motion_id, json.dumps(meta).encode(), keys, tracks, prompt=written(parts),
                              source=source, length_s=length, checks=[]):
             raise ServiceError("reset")
         return motion_id
+
+    def _made(self, parts, retarget, model, generate, left):
+        """parts generated and retargeted until it passes, at most TRIES times and only while left() seconds allow another:
+        (motion_id, meta, keys, tracks, length, checks, attempts), the last one's when none passed. generate(parts, seed,
+        constraints) -> npz. A motion that leaves the stage is asked for again with an end on it, one that ends low with
+        RISE after it, any other with a new seed."""
+        sent, seed, constraints = asked(parts), secrets.randbelow(2**31 - 1), None
+        for attempt in range(1, TRIES + 1):
+            began = self.clock()
+            motion_id, meta, keys, tracks, length = _retargeted(retarget, generate(sent, seed, constraints), model)
+            took = self.clock() - began
+            quality, stage = meta["curve_provenance"]["quality"], self.stage()
+            checks = _failed_checks(quality, "perform")
+            if tracks is not None and (stage is None or not stages.fits(stage, tracks["path"])):
+                checks.append("stage")
+            if quality["pelvis_end"] < LOW_END:
+                checks.append("low_end")
+            made = motion_id, meta, keys, tracks, length, checks, attempt
+            if not checks or left() < 1.2 * took:
+                return made
+            if "stage" in checks:
+                end = None if stage is None else stages.end_for(stage, tracks["path"], " ".join(p for p, _ in sent))
+                if end is None or constraints is not None:
+                    return made
+                x, _, z = retarget.to_soma([end["x"], 0.0, end["z"]])
+                constraints = {"root": [_root(0), {"t": sum(s for _, s in sent), "x": x, "z": z}]}
+            elif "low_end" in checks and RISE not in sent and sum(s for _, s in sent) + RISE[1] <= catalog.MAX_LENGTH:
+                sent = [*sent, RISE]
+            else:
+                seed = secrets.randbelow(2**31 - 1)
+        return made
 
     def _background_generate(self, call):
         """call() once no perform, host request or other generate is under way, waiting at most TRY_BUDGET (ServiceError
@@ -315,12 +355,12 @@ class Performer:
                 self._sending -= 1
                 self._service.notify_all()
 
-    def _put_row(self, cleared, package, motion_id, meta_bytes, keys_bytes, **row):
+    def _put_row(self, cleared, package, motion_id, meta_bytes, keys_bytes, tracks, **row):
         """tried.put of a motion begun when _cleared was cleared; False, putting nothing, once clear_library ran since."""
         with self._lock:
             if self._cleared != cleared:
                 return False
-            self.tried.put((package.id, package.version), motion_id, meta_bytes, keys_bytes, **row)
+            self.tried.put((package.id, package.version), motion_id, meta_bytes, keys_bytes, tracks, **row)
             return True
 
     def clear_library(self):
@@ -519,9 +559,13 @@ class Performer:
         if self.clock() - began > budget:
             raise ServiceError("timeout")
 
-    def _generate_timeout(self, began, budget):
+    def _generate_left(self, began, budget):
         """The service's share of the budget left: what remains less RETARGET_RESERVE."""
-        left = budget - (self.clock() - began) - RETARGET_RESERVE
+        return budget - (self.clock() - began) - RETARGET_RESERVE
+
+    def _generate_timeout(self, began, budget):
+        """_generate_left, ServiceError timeout when nothing is left."""
+        left = self._generate_left(began, budget)
         if left <= 0:
             raise ServiceError("timeout")
         return left
@@ -648,27 +692,21 @@ class Performer:
             retarget, model = self._retarget_for(package, url, token)
             stage = "generate"
             began = self.clock()
-            for seed in (None, secrets.randbelow(2**31 - 1)):
-                stage = "generate"
-                npz = self._foreground_generate(lambda: TRY_BUDGET - (self.clock() - began), lambda timeout: self.client.generate(
-                    url, token, asked([(prompt, seconds)]), seed=seed, timeout=timeout, **self.settings.parameters))
-                stage = "retarget"
-                motion_id, meta, keys, _, length = _retargeted(retarget, npz, model)
-                checks = _failed_checks(meta["curve_provenance"]["quality"], prompt, "perform")
-                if "skin" not in checks:
-                    break
-                if TRY_BUDGET - (self.clock() - began) <= RETARGET_RESERVE + 0.5:
-                    raise ServiceError("retarget_failed")
-            else:  # a stretched or twitching motion is not shown even by hand
+            motion_id, meta, keys, tracks, length, checks, _ = self._made(
+                [(prompt, seconds)], retarget, model, lambda sent, seed, constraints: self._foreground_generate(
+                    lambda: TRY_BUDGET - (self.clock() - began), lambda timeout: self.client.generate(
+                        url, token, sent, seed=seed, constraints=constraints, timeout=timeout, **self.settings.parameters)),
+                lambda: TRY_BUDGET - (self.clock() - began))
+            if "skin" in checks:  # a stretched or twitching motion is not shown even by hand
                 raise ServiceError("retarget_failed")
         except Exception as error:
             if not isinstance(error, ServiceError):
                 raise ServiceError(f"{stage}_failed") from error
             raise
         meta_bytes = json.dumps(meta).encode()
-        self.store.put(motion_id, meta_bytes, keys)
+        self.store.put(motion_id, meta_bytes, keys, _document(tracks))
         # kept even when it fails the other checks: the user may play it by hand, chat and her ambient motions never do
-        self._put_row(cleared, package, motion_id, meta_bytes, keys, prompt=prompt, source="try",
+        self._put_row(cleared, package, motion_id, meta_bytes, keys, tracks, prompt=prompt, source="try",
                       length_s=length, checks=checks)
         return {"id": motion_id, "package": retarget.rig_package, "length_s": length}
 
@@ -684,43 +722,33 @@ class Performer:
             retarget, model = self._retarget_for(package, url, token)
             self._in_time(began, self.perform_budget)
             stage = "generate"
-            attempt = 0
-            while True:
-                stage = "generate"
-                called = self.clock()
-                seed = secrets.randbelow(2**31 - 1) if attempt > 0 else None
+            called = self.clock()
+
+            def generate(sent, seed, constraints):
                 npz = self._foreground_generate(lambda: self._generate_timeout(began, self.perform_budget),
-                                                lambda timeout: self.client.generate(url, token, asked(parts), timeout=timeout,
-                                                                                     seed=seed, **self.settings.parameters))
-                generated = self.clock()
+                                                lambda timeout: self.client.generate(
+                                                    url, token, sent, seed=seed, constraints=constraints, timeout=timeout,
+                                                    **self.settings.parameters))
                 self._in_time(began, self.perform_budget)
-                stage = "retarget"
-                motion_id, meta, keys, _, length = _retargeted(retarget, npz, model)
-                retargeted = self.clock()
-                self._in_time(began, self.perform_budget)
-                quality = meta["curve_provenance"]["quality"]
-                checks = _failed_checks(quality, written(parts), "perform")
-                if not checks:
-                    break
-                if attempt == 0 and (began + self.perform_budget - self.clock()) > RETARGET_RESERVE + 0.5:
-                    attempt += 1
-                    continue
-                attrs = {"reason": "quality", "checks": checks, "removed_travel_m": quality["removed_travel_m"],
-                         "toe_min_cm": quality["toe_min_cm"], **_skin_attrs(quality),
-                         "total_ms": ms_between(began, self.clock())}
-                if "target_toe_min_cm" in quality:
-                    attrs["target_toe_min_cm"] = quality["target_toe_min_cm"]
-                if "pelvis_min_m" in quality:
-                    attrs["pelvis_min_m"] = quality["pelvis_min_m"]
-                self.trace("motion.fallback", trace_id, attrs=attrs, texts=texts)
+                return npz
+            motion_id, meta, keys, tracks, length, checks, tries = self._made(
+                parts, retarget, model, generate, lambda: self._generate_left(began, self.perform_budget))
+            self._in_time(began, self.perform_budget)
+            quality = meta["curve_provenance"]["quality"]
+            if checks:
+                self.trace("motion.fallback", trace_id, texts=texts, attrs={
+                    "reason": "quality", "checks": checks, "toe_min_cm": quality["toe_min_cm"],
+                    "target_toe_min_cm": quality["target_toe_min_cm"], "pelvis_end": quality["pelvis_end"],
+                    **_skin_attrs(quality), "total_ms": ms_between(began, self.clock())})
                 return
             meta_bytes = json.dumps(meta).encode()
             spec = _perform_spec(f"b-{motion_id}", "motion",
                                  {"id": motion_id, "package": retarget.rig_package, "length_s": length}, generation, trace_id)
             if "prompt" in texts:
                 spec["receipt"] = self._count((package.id, package.version), motion_id)
-            self.store.put(motion_id, meta_bytes, keys)
+            self.store.put(motion_id, meta_bytes, keys, _document(tracks))
             # an offer that raises may have published already: its files stay until the store evicts them
+            offered = self.clock()
             admitted, refused = self.offer(spec)  # stale when the turn moved while it generated
             if not admitted:
                 self.store.delete(motion_id)
@@ -735,7 +763,7 @@ class Performer:
             return
         if "prompt" in texts:
             try:
-                self._put_row(cleared, package, motion_id, meta_bytes, keys, prompt=written(parts), source="chat",
+                self._put_row(cleared, package, motion_id, meta_bytes, keys, tracks, prompt=written(parts), source="chat",
                               length_s=length, checks=[])
                 with self._lock:
                     if motion_id in self._ran:
@@ -744,11 +772,9 @@ class Performer:
             except OSError as error:  # it went out: only its reuse is lost, and the worker thread must go on
                 LOG.warning("motion library write failed: %r", error)
         pub_attrs = {"motion_id": motion_id, "behavior_id": spec["behavior_id"],
-                     "generate_ms": ms_between(called, generated), "retarget_ms": ms_between(generated, retargeted),
+                     "made_ms": ms_between(called, offered), "tries": tries,
                      "skin_offset_ratio": quality["skin_offset_ratio"], "skin_step_deg": quality["skin_step_deg"],
                      "total_ms": ms_between(began, self.clock())}
-        if attempt > 0:
-            pub_attrs["retried"] = True
         self.trace("motion.published", trace_id, attrs=pub_attrs, texts=texts)
 
     def _generate(self, body, began):
@@ -790,7 +816,7 @@ class Performer:
             retargeted = self.clock()
             self._in_time(began, self.request_budget)
             quality = meta["curve_provenance"]["quality"]
-            checks = _failed_checks(quality, prompt, body["kind"])
+            checks = _failed_checks(quality, body["kind"])
             if checks:  # no second try: the host's budget has no room for one
                 checked = {**checked, "checks": checks, **_skin_attrs(quality)}
                 raise ServiceError("quality")
@@ -813,6 +839,7 @@ class Performer:
 KEPT = 16
 
 
+PATH_STEP = 6  # a row keeps every so manieth point of its motion's path, 5 a second
 LIBRARY_LOOSE = 10  # rows not kept by the user; the oldest made goes first
 LIBRARY_KEPT = 200  # rows the user kept; one more is refused
 VARIANTS = 3  # rows of one key a reuse tops up to in the background
@@ -893,7 +920,7 @@ class TriedStore:
             self._offered = {key: at for key, at in self._offered.items() if now - at <= HOST_WAIT}
             self._offered[motion_id] = now
 
-    def put(self, package, motion_id, meta_bytes, keys_bytes, *, prompt, source, length_s, checks):
+    def put(self, package, motion_id, meta_bytes, keys_bytes, tracks=None, *, prompt, source, length_s, checks):
         """checks: the quality checks it fails, as _failed_checks names them."""
         folder = self._dir(package)
         with self._lock:
@@ -901,9 +928,12 @@ class TriedStore:
             clip.mkdir(parents=True, exist_ok=True)
             (clip / "meta.json").write_bytes(meta_bytes)
             (clip / "keys.bin").write_bytes(keys_bytes)
+            if tracks is not None:
+                (clip / "tracks.json").write_bytes(_document(tracks))
             index = self._index(folder) + [{
                 "id": motion_id, "prompt": prompt, "key": prompt_key(prompt), "source": source, "length_s": length_s,
-                "checks": checks, "created": time.time(), "played": None, "plays": 0, "kept": False}]
+                "checks": checks, "created": time.time(), "played": None, "plays": 0, "kept": False,
+                "path": None if tracks is None else tracks["path"][::PATH_STEP] + tracks["path"][-1:]}]
             self._drop(folder, index, self._excess(index))
             for other in folder.parent.iterdir():  # her other package versions' rows nothing plays any more
                 if other != folder and other.is_dir():
@@ -921,15 +951,16 @@ class TriedStore:
             shutil.rmtree(folder / motion, ignore_errors=True)
 
     def get(self, package, motion_id):
-        """(meta_bytes, keys_bytes, None, created) as MotionStore.get, or None."""
+        """(meta_bytes, keys_bytes, tracks_bytes, created) as MotionStore.get, or None."""
         folder = self._dir(package)
         with self._lock:
             row = next((r for r in self._index(folder) if r["id"] == motion_id), None)
             if row is None:
                 return None
             try:
+                tracks = None if row.get("path") is None else (folder / motion_id / "tracks.json").read_bytes()
                 return (folder / motion_id / "meta.json").read_bytes(), (folder / motion_id / "keys.bin").read_bytes(), \
-                    None, row["created"]
+                    tracks, row["created"]
             except OSError:
                 return None
 
@@ -946,11 +977,12 @@ class TriedStore:
         with self._lock:
             return self._index(self._dir(package))
 
-    def choose(self, package, key):
-        """(the row of key that passes the checks played longest ago, a never played one first; how many such rows key
+    def choose(self, package, key, fits=lambda path: True):
+        """(the row of key that passes the checks and whose path, when it has one, fits, the one played longest ago, a never played one first; how many such rows key
         has), or None."""
         with self._lock:
-            rows = [row for row in self._index(self._dir(package)) if row["key"] == key and key and row["checks"] == []]
+            rows = [row for row in self._index(self._dir(package)) if row["key"] == key and key and row["checks"] == []
+                    and (row.get("path") is None or fits(row["path"]))]
         if not rows:
             return None
         return min(rows, key=lambda row: (row["played"] is not None, _last_played(row))), len(rows)
@@ -1000,7 +1032,7 @@ class MotionStore:
         self._lock = threading.Lock()
 
     def put(self, motion_id, meta_bytes, keys_bytes, tracks_bytes=None):
-        """tracks_bytes: None for a perform."""
+        """tracks_bytes: None for a perform that stays in place."""
         with self._lock:
             self._motions[motion_id] = (meta_bytes, keys_bytes, tracks_bytes, time.time())
             while len(self._motions) > self.kept:
@@ -1043,28 +1075,30 @@ def _number(value):
     return isinstance(value, int) and not isinstance(value, bool) or isinstance(value, float) and math.isfinite(value)
 
 
-def _failed_checks(quality, prompt, kind="perform"):
+def _failed_checks(quality, kind):
     """The quality checks a retarget of kind fails; [] to publish it. Every kind checks skin (secondary bones past the
-    character's own envelope, or a bone turning faster than MAX_SKIN_STEP_DEG a frame); a perform also travel, floor
-    and pelvis; walk, turn and lean floor and pelvis, their travel being meant; window_loop and the sits skin only."""
+    character's own envelope, or a bone turning faster than MAX_SKIN_STEP_DEG a frame); a perform, walk, turn and lean also
+    floor; the last three pelvis."""
     failures = [("skin", quality["skin_offset_ratio"] > 1 or quality["skin_step_deg"] > MAX_SKIN_STEP_DEG)]
     if kind in ("perform", "walk", "turn", "lean"):
-        toe_min = quality["toe_min_cm"]
-        if "target_toe_min_cm" in quality:
-            toe_min = min(toe_min, quality["target_toe_min_cm"])
-        if kind == "perform":
-            failures.append(("travel", quality["removed_travel_m"] > MAX_TRAVEL_M))
-        failures.append(("floor", toe_min < MIN_TOE_CM))
-        if "pelvis_min_m" in quality:
-            failures.append(("pelvis", quality["pelvis_min_m"] < MIN_PELVIS_M and not _LOW_POSE_RE.search(prompt)))
+        failures.append(("floor", min(quality["toe_min_cm"], quality["target_toe_min_cm"]) < MIN_TOE_CM))
+    if kind in ("walk", "turn", "lean"):
+        failures.append(("pelvis", quality["pelvis_min_m"] < MIN_PELVIS_M))
     return [name for name, failed in failures if failed]
+
+
+def _document(tracks):
+    return None if tracks is None else json.dumps(tracks).encode()
 
 
 def _retargeted(retarget, npz, model, *args, **kwargs):
     """(motion_id, meta, keys, tracks, length) of retarget.clip of npz under a new gm- id; ServiceError retarget_failed
     for a length C1 does not play."""
     motion_id = "gm-" + secrets.token_hex(8)
-    meta, keys, tracks = retarget.clip(npz, motion_id, *args, model=model, **kwargs)
+    try:
+        meta, keys, tracks = retarget.clip(npz, motion_id, *args, model=model, **kwargs)
+    except Exception as error:
+        raise ServiceError("retarget_failed") from error
     length = meta.get("length")
     if not _number(length) or not catalog.MIN_LENGTH <= length <= catalog.MAX_LENGTH:
         raise ServiceError("retarget_failed")

@@ -225,7 +225,7 @@ class LiveRetarget:
         rotations, positions = self.rig.unity_pose(q, t)  # mirror Unity back to the rig solver's coordinates
         target_world = self.rig.fk(rotations, positions, fk_nodes)
         pelvis_min_m = float(target_world[:, hips, 1, 3].min())
-        pelvis_end_m = float(target_world[-FPS//2:, hips, 1, 3].mean())
+        pelvis_end = float(target_world[-FPS//2:, hips, 1, 3].mean()/self.rig.rest[hips, 1, 3])
         target_toe_min_cm = float(target_world[:, toe_nodes, 1, 3].min()*100.0)
         window_seated = None
         if kind in ('window_loop', 'sit_loop') and geometry is not None:
@@ -257,7 +257,7 @@ class LiveRetarget:
         provenance = dict(kind=KIND, slot=0, model=model, foot_lock=True, rig_package=self.rig_package,
                           coordinate_boundary='SOMA-30 Y-up RH -> calibrated RH -> Unity mirrorX', removed_travel_m=removed,
                           quality=dict(removed_travel_m=removed, toe_min_cm=toe_min, hips_excursion_m=excursion,
-                                       pelvis_min_m=pelvis_min_m, pelvis_end_m=pelvis_end_m, target_toe_min_cm=target_toe_min_cm,
+                                       pelvis_min_m=pelvis_min_m, pelvis_end=pelvis_end, target_toe_min_cm=target_toe_min_cm,
                                        **skin_quality(self.secondary, self.rig_doc, q, t, loop=kind in ('window_loop', 'sit_loop'))),
                           calibration=self.convert.calibration, reference_clip=self.convert.reference_clip,
                           hips='rotation' if ret.hips_from_rotation else 'basis', style_ik=style_ik,

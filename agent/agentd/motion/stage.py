@@ -1,0 +1,38 @@
+"""Whether a generated motion that goes somewhere stays on the desktop stage from where she stands, and where to send one
+that would leave it. stage, from the renderer's body_state: {x (metres right of the middle of her display), depth (metres
+behind the front line), near, far (the depths she may stand at), width (the ground's width at depth 0, metres), z0 (the
+camera's distance to depth 0)}; the ground she sees widens with depth as z0 + depth. A path [[x, z], ...] is the motion's
+travel in metres from where it starts, +x her right and +z her front as she faces the viewer: her right is screen left."""
+import math
+import re
+
+SIDE_MARGIN_M = 0.25  # her torso's half width
+SHORTEST = 0.4  # the least share of its own way a motion is shortened to
+TURNS = (0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180)  # degrees a way is turned by, the first that fits
+# Words that say which way she goes: such a motion is shortened only, never turned.
+_DIRECTED = re.compile(r"\b(?:left|right|back|backwards?|away|toward|towards|closer|sideways|side)\b", re.IGNORECASE)
+
+
+def inside(stage, x, z):
+    depth = stage["depth"] - z
+    half = stage["width"] / 2 * (stage["z0"] + depth) / stage["z0"] - SIDE_MARGIN_M
+    return stage["near"] - 1e-6 <= depth <= stage["far"] + 1e-6 and abs(stage["x"] - x) <= half
+
+
+def fits(stage, path):
+    """Whether every point of path is on the stage, or no farther off it than where she stands."""
+    return all(inside(stage, x, z) for x, z in path) or not inside(stage, 0, 0) and max(math.hypot(x, z) for x, z in path) < 0.1
+
+
+def end_for(stage, path, text):
+    """{x, z, turned (degrees toward her right)}: the end nearest path's own, turned and shortened, whose straight way stays
+    on the stage; None when there is none. text: what the motion was asked as."""
+    x, z = path[-1]
+    turns = TURNS[:1] if _DIRECTED.search(text) else TURNS
+    for turned in turns:
+        c, s = math.cos(math.radians(turned)), math.sin(math.radians(turned))
+        tx, tz = x * c + z * s, -x * s + z * c
+        for share in (1.0, 0.8, 0.6, SHORTEST):
+            if all(inside(stage, tx * share * k / 10, tz * share * k / 10) for k in range(1, 11)):
+                return {"x": tx * share, "z": tz * share, "turned": turned}
+    return None

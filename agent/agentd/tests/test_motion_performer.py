@@ -103,8 +103,10 @@ class FakeEnsurer:
 
 
 class FakeRetarget:
-    quality = {"removed_travel_m": 0.02, "toe_min_cm": 1.3, "hips_excursion_m": 0.05,
+    quality = {"removed_travel_m": 0.02, "toe_min_cm": 1.3, "target_toe_min_cm": 1.3, "hips_excursion_m": 0.05,
+               "pelvis_min_m": 0.9, "pelvis_end": 1.0,
                "skin_offset_ratio": 0.4, "skin_step_deg": 12.0, "skin_node": "Bip001 Ponytail1"}
+    path = None  # a perform's, when it goes somewhere
     SKIN = {"skin_offset_ratio": 0.4, "skin_step_deg": 12.0, "skin_node": "Bip001 Ponytail1"}
 
     def __init__(self, package, cache_dir):
@@ -117,8 +119,9 @@ class FakeRetarget:
     def clip(self, npz_bytes, motion_id, kind="perform", geometry=None, *, model):
         self.geometry = geometry
         keys = b"EFKEY001" + npz_bytes
-        tracks = None if kind == "perform" else {"schema": "endfield-generated-tracks/v1", "id": motion_id,
-                                                 "kind": kind, "rate_hz": 30, "loop": False}
+        tracks = {"schema": "endfield-generated-tracks/v1", "id": motion_id, "kind": kind, "rate_hz": 30, "loop": False}
+        if kind == "perform":
+            tracks = None if self.path is None else {**tracks, "path": self.path, "yaw": [0.0] * len(self.path)}
         return ({"schema": "metal-actor-clip-v1", "name": motion_id, "length": 3.0, "frame_rate": 30, "loop": False,
                  "curves": [], "curve_provenance": {"model": model, "quality": dict(self.quality)},
                  "keys": {"file": f"{motion_id}.keys"}}, keys, tracks)
@@ -185,8 +188,8 @@ class PerformerTest(MotionCase):
         self.assertTrue(wait_for(lambda: self.traced))
         kind, trace_id, attrs = self.traced[0]
         self.assertEqual((kind, trace_id), ("motion.published", "trace-1"))
-        self.assertEqual(attrs["generate_ms"], 400)
-        self.assertLessEqual({"generate_ms", "retarget_ms", "total_ms"}, set(attrs))
+        self.assertEqual((attrs["made_ms"], attrs["tries"]), (400, 1))
+        self.assertIn("total_ms", attrs)
         self.assertEqual(self.client.calls, [(SERVICE_URL, "service-secret", [("A person waves her right hand happily.", 3.0)])])
         [behavior] = self.behaviors()
         self.assertEqual(c1.check_message(behavior), [])
@@ -264,16 +267,16 @@ class PerformerTest(MotionCase):
     def test_a_motion_whose_toes_sink_below_the_ground_publishes_nothing(self):
         self.assertEqual(self.quality_case(toe_min_cm=-7.0),
                          [("motion.fallback", "trace-1", {"reason": "quality", "checks": ["floor"],
-                                                          "removed_travel_m": 0.02, "toe_min_cm": -7.0,
-                                                          **FakeRetarget.SKIN, "total_ms": 800})])
+                                                          "toe_min_cm": -7.0, "target_toe_min_cm": 1.3, "pelvis_end": 1.0,
+                                                          **FakeRetarget.SKIN, "total_ms": 1200})])
         self.assertEqual(self.behaviors(), [])
 
     def test_a_motion_whose_secondary_bones_fly_off_is_tried_again_then_falls_back(self):
         traced = self.quality_case(skin_offset_ratio=3.5, skin_node="Bip001 Hair2")
         self.assertEqual(traced, [("motion.fallback", "trace-1", {
-            "reason": "quality", "checks": ["skin"], "removed_travel_m": 0.02, "toe_min_cm": 1.3,
-            "skin_offset_ratio": 3.5, "skin_step_deg": 12.0, "skin_node": "Bip001 Hair2", "total_ms": 800})])
-        self.assertEqual(len(self.client.calls), 2)
+            "reason": "quality", "checks": ["skin"], "toe_min_cm": 1.3, "target_toe_min_cm": 1.3, "pelvis_end": 1.0,
+            "skin_offset_ratio": 3.5, "skin_step_deg": 12.0, "skin_node": "Bip001 Hair2", "total_ms": 1200})])
+        self.assertEqual(len(self.client.calls), 3)
         self.assertEqual(self.behaviors(), [])
         self.assertEqual(len(self.server.motion.store._motions), 0)
 
@@ -481,49 +484,58 @@ class MotionTurnTest(MotionCase):
         self.assertEqual(self.warms, [])
 
 
-class QualityAndConstraintTest(MotionCase):
-    """Unpinned ends, target-rig pelvis/floor quality gates and retry once."""
+class MadeTest(MotionCase):
+    """What a motion that cannot be played as it came is asked for again with."""
+    STAGE = {"x": 0.0, "depth": 1.0, "near": 0.0, "far": 4.9, "width": 3.8, "z0": 3.07}
 
-    def _setup_capable(self, qualities):
-        class CapableClient(FakeClient):
-            def __init__(self, clock):
-                super().__init__(clock, delay=0.2)
-                self.kwargs = []
+    def made(self, *takes):
+        """(what was traced, each generate's (parts, constraints, seed)) of one marker whose takes come out as the retarget's
+        {path, quality fields}."""
+        asked, takes = [], list(takes)
 
-            def capabilities(self, url):
-                return {"keyframes": True, "max_seconds": 10.0, "fps": 30}
-
+        class Client(FakeClient):
             def generate(self, url, token, parts, seed=None, constraints=None, timeout=None, **parameters):
-                self.kwargs.append({"seed": seed, "constraints": constraints})
-                return super().generate(url, token, parts, timeout=timeout, **parameters)
+                asked.append((parts, constraints, seed))
+                return super().generate(url, token, parts, timeout=timeout)
 
-        class CapableRetarget(FakeRetarget):
+        class Retarget(FakeRetarget):
+            def to_soma(self, value):
+                return [value[0] * -2, value[1] * 2, value[2] * 2]
+
             def clip(self, npz_bytes, motion_id, kind="perform", geometry=None, *, model):
-                self.quality = dict(FakeRetarget.quality, **qualities.pop(0))
+                take = takes.pop(0)
+                self.path, self.quality = take.pop("path", None), {**FakeRetarget.quality, **take}
                 return super().clip(npz_bytes, motion_id, kind=kind, geometry=geometry, model=model)
 
-        self.client = CapableClient(self.clock)
+        self.client = Client(self.clock)
         self.server.motion = Performer(self.settings, self.server.registry.publish_event,
                                        lambda: fixture_package(self.state / "pkg"), self.state / "cache",
                                        offer=self.server.spatial.offer, trace=self.trace,
-                                       client=self.client, retarget=CapableRetarget, clock=self.clock,
-                                       service_url=SERVICE_URL)
-        return self.server.motion
-
-    def test_acts_are_asked_for_without_pinned_ends_and_retry_recovers_collapsed_pelvis(self):
-        performer = self._setup_capable([
-            {"pelvis_min_m": 0.2},
-            {"pelvis_min_m": 0.85, "target_toe_min_cm": 0.5},
-        ])
-        performer.start([("waves her right hand", 2.0)], 4, "trace-1")
+                                       client=self.client, retarget=Retarget, clock=self.clock,
+                                       service_url=SERVICE_URL, stage=lambda: self.STAGE)
+        self.server.motion.start([("walks forward", 3.0)], 4, "trace-1")
         self.assertTrue(wait_for(lambda: self.traced))
-        self.assertEqual(self.traced[0][:2], ("motion.published", "trace-1"))
-        self.assertTrue(self.traced[0][2]["retried"])
-        self.assertEqual(len(self.client.kwargs), 2)
-        self.assertIsNone(self.client.kwargs[0]["seed"])
-        self.assertIsNotNone(self.client.kwargs[1]["seed"])
-        # A standing keyframe at an end flattens a dance or a waddle; the renderer blends her in and out.
-        self.assertEqual([call["constraints"] for call in self.client.kwargs], [None, None])
+        return self.traced[0], asked
+
+    def test_one_that_leaves_the_stage_gets_an_end_on_it(self):
+        (kind, _, attrs), asked = self.made({"path": [[0.0, 0.0], [0.0, 4.0]]}, {"path": [[0.0, 0.0], [1.6, 0.0]]})
+        self.assertEqual((kind, attrs["tries"], [a[0] for a in asked]),
+                         ("motion.published", 2, [[("A person walks forward.", 3.0)]] * 2))
+        self.assertIsNone(asked[0][1])
+        start, end = asked[1][1]["root"]
+        self.assertEqual((start["t"], end["t"], round(end["z"] / 2, 3) <= 1.0), (0, 3.0, True))
+        self.assertEqual(asked[0][2], asked[1][2])
+        motion_id = attrs["motion_id"]
+        self.assertEqual(json.loads(self.server.motion.clip(motion_id)[2])["path"], [[0.0, 0.0], [1.6, 0.0]])
+
+    def test_one_that_ends_low_is_followed_by_getting_up(self):
+        (kind, _, _), asked = self.made({"pelvis_end": 0.5, "pelvis_min_m": 0.4}, {"pelvis_min_m": 0.4})
+        self.assertEqual((kind, asked[1][0]), ("motion.published", [("A person walks forward.", 3.0),
+                                                                    ("A person stands up straight.", 2.0)]))
+
+    def test_one_that_never_passes_is_not_played(self):
+        (kind, _, attrs), asked = self.made(*[{"skin_step_deg": 90.0} for _ in range(3)])
+        self.assertEqual((kind, attrs["checks"], len({seed for *_, seed in asked})), ("motion.fallback", ["skin"], 3))
 
 
 if __name__ == "__main__":
