@@ -25,16 +25,19 @@ MESH = np.array([[1., 0, 0], [0, 0, -1], [0, 1, 0]])
 KEPT = ('S_prop_', 'desktop-weather-')
 # Documents about the base's own cloth, face, weapons and outfits.
 DROPPED = ('actor-cloth.json', 'animated-shader-properties.json', 'efmi-lod1-bones.json', 'weapon-presentations.json', 'weapon-visibility-events.json',
-           'touch-reactions.json', 'mod-settings.json', 'hit-capsules.json', 'hand-poses.json', 'composites.json', 'stage.json', 'source-animator-parameters.json')
+           'touch-reactions.json', 'mod-settings.json', 'hit-capsules.json', 'hand-poses.json', 'composites.json', 'stage.json', 'source-animator-parameters.json',
+           'cloth-layers.json')
 # The most bones of one part: a vertex names its bone with one byte.
 BONES = 256
 # The most spheres that stand for the model's own hair, cloth and props in its shadows; a game character has about 30 in all.
 SPHERES = 24
 # The keys of the motion documents that hold lengths.
 LENGTHS = {'locomotion.json': ('walk_loop_speed_mps', 'distance_to_cut_m', 'distance_m', 'full_walk_min_m', 'short_walk_min_m'),
-           'directional-locomotion.json': ('travel', 'speed_mps', 'sole_height_range_m', 'minimum_move_m'),
+           'directional-locomotion.json': ('travel', 'speed_mps', 'sole_height_range_m', 'minimum_move_m', 'minimum_route_m'),
            'affordance-uses.json': ('height_range', 'headroom', 'min_segment'),
            'seat-anchors.json': ('pelvis', 'seat_height', 'seat_centre', 'foot_low', 'bbox_min', 'bbox_max')}
+# The bounds, in metres, the player holds directional-locomotion.json's least walk to.
+LEAST_MOVE = (.02, 1.)
 
 
 class Copy(import_outfit.Copy):
@@ -64,7 +67,7 @@ def tangents(p, normal, uv, triangles):
     for corner in (a, b, c):
         np.add.at(along, corner, (e1*d2[:, 1:]-e2*d1[:, 1:])*r); np.add.at(across, corner, (e2*d1[:, :1]-e1*d2[:, :1])*r)
     along -= normal*(along*normal).sum(1, keepdims=True); lost = np.linalg.norm(along, axis=1) < 1e-9
-    along[lost] = np.cross(normal[lost], (.3, .9, .1)); along /= np.maximum(np.linalg.norm(along, axis=1, keepdims=True), 1e-9)
+    along[lost] = np.cross(normal[lost], np.eye(3)[abs(normal[lost]).argmin(1)]); along /= np.maximum(np.linalg.norm(along, axis=1, keepdims=True), 1e-9)
     return np.concatenate([along, np.where((np.cross(normal, along)*across).sum(1) < 0, -1., 1.)[:, None]], 1)
 
 
@@ -193,11 +196,13 @@ def soles(model, fit, carriers):
         for i, n in enumerate(fit.rest):under[i] = i if i in feet else under[n['parent']] if n['parent'] >= 0 else -1
         bones = under[carriers]; share = [(m.weights*(bones[m.joints] >= 0)).sum(1) for m in model.meshes]; most = max(s.max() for s in share)
         need(most > 0, 'unsupported_model:no_foot:'+prefix)
-        # Without a vertex that is the foot's alone, those it holds most.
-        on = [s > (.9 if most > .9 else .9*most) for s in share]; mine = np.concatenate([fit.placed(m)[k] for m, k in zip(model.meshes, on)])
-        toes = np.concatenate([(m.weights*(bones[m.joints] == feet[1])).sum(1)[k] for m, k in zip(model.meshes, on)])
-        low, high = mine[:, 2].min(), mine[:, 2].max()
+        # The foot's length from the vertices it holds most of, for a shoe's front may share its weight with the shin.
+        on = [s > (.5 if most > .5 else .9*most) for s in share]; mine = np.concatenate([fit.placed(m)[k] for m, k in zip(model.meshes, on)])
+        strength = np.concatenate([s[k] for s, k in zip(share, on)]); toes = np.concatenate([(m.weights*(bones[m.joints] == feet[1])).sum(1)[k] for m, k in zip(model.meshes, on)])
+        low, high = mine[:, 2].min(), mine[:, 2].max(); need(high-low > .01, 'unsupported_model:no_foot:'+prefix)
         for k, region in enumerate((mine[:, 2] <= low+.2*(high-low), mine[:, 2] >= high-.2*(high-low))):
+            # Without a vertex of the region that is the foot's alone, those it holds most.
+            top = strength[region].max(); region &= strength > (.9 if top > .9 else .9*top)
             region &= mine[:, 1] <= mine[region, 1].min()+.003; points[2*side+k].append((feet[int(np.median(toes[region]) > .5)], np.median(mine[region], 0)))
     out = []
     for [(node, p)] in points:out.append((node, (np.linalg.inv(fit.bind[node])@np.append(p, 1))[:3].tolist()))
@@ -263,7 +268,9 @@ def retold(work, character, model, fit, contacts, names):
         base = r['file'].rsplit('/', 1)[-1]
         if not base.endswith('.json'):continue
         doc = read_json(work.root/r['file'])
-        if base in LENGTHS:doc = scaled(doc, LENGTHS[base], factor)
+        if base in LENGTHS:
+            doc = scaled(doc, LENGTHS[base], factor)
+            if 'minimum_move_m' in doc:doc['minimum_move_m'] = float(np.clip(doc['minimum_move_m'], *LEAST_MOVE))
         elif base == 'rig-profile.json':doc = profile(doc, character, fit, contacts)
         elif base == 'window-poses.json':
             for pose in doc.values():
@@ -273,9 +280,11 @@ def retold(work, character, model, fit, contacts, names):
         elif base == 'weather-particles.json':
             drawn = {d['mesh']: i for i, d in enumerate(work.source['draws'])}
             for layer in doc['layers']:layer['draw_index'] = drawn[layer['mesh']]
-        else:continue
+        elif 'character' not in doc:continue
         if 'character' in doc:doc['character'] = character
         work.write(r['file'], doc)
+    for r in work.pack['animation'].get('data', []):
+        if r['file'].endswith('.json') and 'character' in (doc := read_json(work.root/r['file'])):work.write(r['file'], dict(doc, character=character))
     lighting = read_json(work.root/work.entry['lighting']['file']); name = lighting['sphere_source']['file']
     doc = read_json(work.root/name); doc['spheres'] = shadow_spheres(doc, model, fit); work.write(name, doc); node = {n['source_id']: n['index'] for n in fit.rest if n.get('source_id')}
     return [(node[s['source_transform_id']], s['radius'], [s['local_offset'][k] for k in 'xyz']) for s in doc['spheres']]
@@ -313,7 +322,12 @@ def reached(root):
         name = queue.pop()
         if name in found:continue
         found.add(name)
-        if name.endswith('.json') and not name.startswith('persona/'):doc = read_json(root/name); queue += native_bundle.file_names(doc['components'] if name == 'character.json' else doc)
+        if name.endswith('.json') and not name.startswith('persona/'):
+            doc = read_json(root/name)
+            if name == 'character.json':doc = doc['components']; bundle = doc['render']['native_bundle']['file']
+            # The bundle's files inventory lists the base's entries, the dropped ones too.
+            elif name == bundle:doc.pop('files', None)
+            queue += native_bundle.file_names(doc)
         elif name.endswith('frame.bin'):queue += package_format.blob_names((root/name).read_bytes())
     return found
 

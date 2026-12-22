@@ -33,12 +33,18 @@ class ModelImportBuild(unittest.TestCase):
                 foot = model.humanoid[side+'Foot']; model.meshes[1].joints[on, 0] = len(model.bones); model.bones.append(Bone(side+' shoe', foot, model.bones[foot].head))
         def blended(model, feet):
             for side, on in feet.items():model.meshes[1].joints[on, 1] = model.humanoid[side+'LowerLeg']; model.meshes[1].weights[on] = .7, .3, 0, 0
+        def front_blended(model, feet):
+            mesh = model.meshes[1]
+            for side, on in feet.items():ahead = on & (mesh.positions[:, 2] > mesh.positions[on, 2].mean()); mesh.joints[ahead, 1] = model.humanoid[side+'LowerLeg']; mesh.weights[ahead] = .85, .15, 0, 0
         _, fit, plain = self.fitted(); self.assertEqual([i for i, _ in plain], [fit.slots[s+'Foot'] for s in skeleton.SIDES for _ in range(2)])
-        for edit in (shoes, blended):
+        for edit in (shoes, blended, front_blended):
             _, _, soles = self.fitted(edit); self.assertEqual([i for i, _ in soles], [i for i, _ in plain]); np.testing.assert_allclose([p for _, p in soles], [p for _, p in plain], atol=1e-6)
         def none(model, feet):
             for on in feet.values():model.meshes[1].joints[on, 0] = model.humanoid['hips']
-        with self.assertRaisesRegex(ValueError, '^unsupported_model:no_foot:left$'):self.fitted(none)
+        def flat(model, feet):
+            for on in feet.values():model.meshes[1].positions[on, 2] = 0
+        for edit in (none, flat):
+            with self.assertRaisesRegex(ValueError, '^unsupported_model:no_foot:left$'):self.fitted(edit)
 
     def test_the_profile_holds_each_sole_on_the_bone_that_carries_it(self):
         model, fit, contacts = self.fitted(); legs = {s: dict(heel_skin='the base\'s', toe_skin='the base\'s') for s in 'LR'}; out = build.profile(dict(character='c', frame={}, bones=[], legs=legs), 'her', fit, contacts)['legs']
@@ -46,6 +52,35 @@ class ModelImportBuild(unittest.TestCase):
 
     def test_the_room_a_window_seat_needs_is_as_large_as_she_is(self):
         use = dict(surface='window_top', headroom=.9, min_segment=1.1); self.assertEqual(build.scaled(use, build.LENGTHS['affordance-uses.json'], .5), dict(use, headroom=.45, min_segment=.55))
+
+    def retold(self, files):
+        """(the base's documents `files`, entry -> document, as build.retold() leaves them for the box model: entry -> what it wrote, the
+        presentation's interaction rows, the Fit)."""
+        model, fit, contacts = self.fitted(); written = {}; files = dict(files, **{'lighting.json': dict(sphere_source=dict(file='spheres.json')), 'spheres.json': dict(spheres=[])})
+        pack = {s: dict(data=[dict(file=n) for n in files if n.startswith(s+'/')]) for s in ('animation', 'interaction')}
+        with tempfile.TemporaryDirectory() as folder:
+            for name, doc in files.items():path = Path(folder)/name; path.parent.mkdir(exist_ok=True); path.write_text(json.dumps(doc), encoding='utf-8')
+            build.retold(SimpleNamespace(root=Path(folder), pack=pack, write=written.__setitem__, entry=dict(lighting=dict(file='lighting.json'))), 'her', model, fit, contacts, [])
+        return written, [r['file'] for r in pack['interaction']['data']], fit
+
+    def test_a_one_shot_step_keeps_its_route_as_long_as_its_travel(self):
+        step = dict(id='step', one_shot=True, travel=[0., .5, .8], minimum_route_m=.8)
+        for least, expected in ((.1, lambda scale: .1*scale), (.03, lambda scale: .02)):
+            written, _, fit = self.retold({'interaction/directional-locomotion.json': dict(minimum_move_m=least, profiles=[step])}); doc = written['interaction/directional-locomotion.json']; scale = float(fit.scale)
+            (profile,) = doc['profiles']; self.assertNotAlmostEqual(scale, 1); self.assertAlmostEqual(profile['travel'][-1], .8*scale)
+            self.assertLess(abs(profile['minimum_route_m']-profile['travel'][-1]), 1e-3); self.assertAlmostEqual(doc['minimum_move_m'], expected(scale))
+
+    def test_every_document_she_keeps_names_her(self):
+        written, rows, _ = self.retold({'animation/motion-graph.json': dict(character='base', poses=[]), 'interaction/emotion-profiles.json': dict(character='base'), 'interaction/actions.json': dict(actions=[]),
+                                        'interaction/cloth-layers.json': dict(character='base', data=dict(file='interaction/cloth-layers.bin')), 'interaction/source-animator-parameters.json': dict(character='base')})
+        self.assertEqual(written, {'animation/motion-graph.json': dict(character='her', poses=[]), 'interaction/emotion-profiles.json': dict(character='her'), 'spheres.json': dict(spheres=[])})
+        # The base's cloth layers are read with the animator parameters only.
+        self.assertEqual(rows, ['interaction/emotion-profiles.json', 'interaction/actions.json'])
+
+    def test_a_tangent_without_texture_directions_is_a_unit_square_to_its_normal(self):
+        for normal in ((.3, .9, .1), (1., 0, 0)):
+            normal = np.tile(normal, (3, 1))/np.linalg.norm(normal); out = build.tangents(np.eye(3), normal, np.zeros((3, 2)), np.array([[0, 1, 2]]))
+            np.testing.assert_allclose(np.linalg.norm(out[:, :3], axis=1), 1, atol=1e-6); np.testing.assert_allclose((out[:, :3]*normal).sum(1), 0, atol=1e-6)
 
     def test_only_the_expressions_her_face_shows_are_offered(self):
         def control(name, x):return dict(name=name, bones=[dict(position=dict(x=x, y=0, z=0), rotation=dict(x=0, y=0, z=0), scale=dict(x=0, y=0, z=0))])
@@ -76,7 +111,7 @@ class ModelImportBuild(unittest.TestCase):
 
     def test_what_a_model_or_a_persona_says_names_no_entry(self):
         files = {'character.json': dict(origin=dict(license=dict(extension=dict(file='LICENSE.txt'))), components=dict(persona=dict(card=dict(file='persona/card.json')), render=dict(native_bundle=dict(file='bundle.json')))),
-                 'persona/card.json': dict(knowledge=dict(file='diary.txt')), 'bundle.json': dict(source=dict(file='source.bin'))}
+                 'persona/card.json': dict(knowledge=dict(file='diary.txt')), 'bundle.json': dict(source=dict(file='source.bin'), files=[dict(file='dropped.json')])}
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder)/'persona').mkdir()
             for name, doc in files.items():(Path(folder)/name).write_text(json.dumps(doc), encoding='utf-8')

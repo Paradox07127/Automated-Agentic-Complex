@@ -230,8 +230,7 @@ class Face:
     def iris(self, k, slot):
         """(the vertices of the iris of eye k, the weight with which each vertex turns with the gaze), None when it has none."""
         if self.turned:
-            # Only the share the head carries can turn with the face's eye bones.
-            at = np.minimum((self.weights*(self.joints == self.model.humanoid[slot])).sum(1), self.most) if slot in self.model.humanoid else np.zeros(len(self.p)); mine = at > max(at.max()/2, .3)
+            at = (self.weights*(self.joints == self.model.humanoid[slot])).sum(1) if slot in self.model.humanoid else np.zeros(len(self.p)); mine = at > max(at.max()/2, .3)
         else:
             at = self.most; far = np.max([np.zeros(len(self.p)), *(np.linalg.norm(d, axis=1) for n in GAZE if (d := self.shown(n)) is not None)], 0)*(self.sides[k] > .5); mine = (far > max(far.max()/2, 5e-4))&(at > 0)
         return (np.flatnonzero(mine), np.where(mine | self.turned, np.minimum(at, self.most), 0)) if mine.any() else None

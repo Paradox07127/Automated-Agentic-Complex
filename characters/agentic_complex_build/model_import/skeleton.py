@@ -3,8 +3,11 @@
 The rig keeps its nodes and their rest rotations, so every clip's rotations, light, sphere and table that names a node still
 hold; only the places of its bones move to the model's. A clip poses it as it poses the base character, and the model's mesh is bound
 to where its own limbs point (`bind`). What a clip moves (the hips, a few helpers) moves by the ratio of the legs."""
+import re
+
 import numpy as np
 
+from ..common import need
 from ..motion_import.gltf import _quat_matrix
 from .model import bad_model
 
@@ -20,8 +23,9 @@ for _s in SIDES:
                       _s+'LowerLeg': _s+'Foot', _s+'ThumbMetacarpal': _s+'ThumbProximal', _s+'ThumbProximal': _s+'ThumbDistal'})
     for _f in FINGERS:POINTS_AT.update({_s+_f+'Proximal': _s+_f+'Intermediate', _s+_f+'Intermediate': _s+_f+'Distal'})
 UPRIGHT = ('hips', 'spine', 'chest', 'upperChest', 'neck', 'head', 'leftFoot', 'rightFoot', 'leftToes', 'rightToes')
-# The other bones a clip poses that the body needs: the twist bones and the foot helpers of the leg solver.
-HELPERS = ('Twist', '_ty_', 'Bip001', 'Root')
+# The names of the other bones a clip poses that the body needs: the biped's own with its twist bones, the foot helpers of the leg
+# solver and the roots.
+HELPERS = re.compile(r'Bip001(?:[ _].*)?|.*_ty_(?:plus|minus)|(?:.*_)?Root')
 # The source id of the model's bone 0; the game's own are random 64-bit numbers.
 OWN_IDS = 1000
 
@@ -120,7 +124,7 @@ class Fit:
                 if slot in UPRIGHT:rotation = self.old[i][:3, :3]
                 elif (child := POINTS_AT.get(slot)) in self.at and child in self.slots:
                     ahead = np.linalg.solve(self.old[i], self.old[self.slots[child]][:, 3])[:3]; wanted = self.at[child]-position
-                    rotation = swing(rotation@ahead, wanted)@rotation; stretch[i] = np.linalg.norm(wanted)/max(np.linalg.norm(ahead), 1e-6)
+                    rotation = swing(rotation@ahead, wanted)@rotation; stretch[i] = np.linalg.norm(wanted)/max(np.linalg.norm(rotation@ahead), 1e-6)
             else:
                 # A twist bone lies along its limb.
                 local = local*stretch.get(p, self.scale); position = parent[:3, :3]@local+parent[:3, 3]
@@ -137,8 +141,11 @@ class Fit:
             for b in range(len(model.bones)-1, -1, -1):
                 if needed[b] and model.bones[b].parent >= 0:needed[model.bones[b].parent] = True
             short = [s for s in model.springs if needed[s.bones[:-1]].any() and not needed[s.bones].all()]
-            if not short:break
+            # A constrained bone turns by its source's node.
+            sources = [c.source for c in model.constraints if needed[c.bone] and not needed[c.source]]
+            if not short and not sources:break
             for s in short:needed[s.bones] = True
+            needed[sources] = True
         swinging = {pair for s in model.springs if needed[s.bones[:-1]].any() for pair in zip(s.bones, s.bones[1:])}
         for b, bone in enumerate(model.bones):
             if not needed[b] or b in body or b in above:continue
@@ -150,15 +157,19 @@ class Fit:
 
     def node(self, parent, name, source, place):
         """Append a node at `place` in rig axes, unturned in the bind pose; returns its index."""
-        at = matrix(np.eye(3), place); local = np.linalg.inv(self.bind[parent])@at; size = np.linalg.norm(local[:3, :3], axis=0); i = len(self.rest)
+        at = matrix(np.eye(3), place); local = np.linalg.inv(self.bind[parent])@at; i = len(self.rest)
+        # A mirrored parent leaves a mirror, which the scale's sign holds.
+        size = np.linalg.norm(local[:3, :3], axis=0)*np.sign(np.linalg.det(local[:3, :3])); turn = local[:3, :3]/size
+        need(np.allclose(turn.T@turn, np.eye(3), atol=1e-4), 'unsupported_base:shear:'+self.rest[parent]['path'].rsplit('/', 1)[-1])
         self.rest.append(dict(index=i, parent=parent, path=self.rest[parent]['path']+'/'+name, source_id=str(source), gltf_node_index=i, position=local[:3, 3].tolist(),
-                              rotation=quaternions((local[:3, :3]/size)[None])[0].tolist(), scale=size.tolist()))
+                              rotation=quaternions(turn[None])[0].tolist(), scale=size.tolist()))
         self.bind = np.concatenate([self.bind, at[None]]); return i
 
     def carriers(self, own=None):
         """Each model bone's rig node: a body bone's slot, another's own node or its nearest ancestor's; the hips' for a bone above them.
         The eyes stay with the head."""
-        node = {**{b: self.slots[s] for s, b in self.model.humanoid.items() if s in self.slots and not s.endswith('Eye')}, **(self.own if own is None else own)}; out = []
+        node = {**{b: self.slots[s] for s, b in self.model.humanoid.items() if s in self.slots and not s.endswith('Eye')},
+                **{b: self.slots['head'] for s, b in self.model.humanoid.items() if s.endswith('Eye')}, **(self.own if own is None else own)}; out = []
         for i, bone in enumerate(self.model.bones):out.append(node.get(i, out[bone.parent] if bone.parent >= 0 else self.slots['hips']))
         return np.array(out)
 
@@ -166,6 +177,6 @@ class Fit:
         """The nodes whose curves a clip keeps: the body's and their ancestors, not the base's own hair, cloth, face and props."""
         keep = np.zeros(len(self.nodes), bool); body = set(self.slots.values())
         for i, n in enumerate(self.nodes):
-            if i in body or any(h in n['path'].rsplit('/', 1)[-1] for h in HELPERS):
+            if i in body or HELPERS.fullmatch(n['path'].rsplit('/', 1)[-1]):
                 while i >= 0 and not keep[i]:keep[i] = True; i = self.nodes[i]['parent']
         return keep

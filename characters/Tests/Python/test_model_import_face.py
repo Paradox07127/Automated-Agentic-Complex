@@ -166,10 +166,12 @@ class Faces(unittest.TestCase):
         with mock.patch.object(face, 'MANY', 400), mock.patch.object(face, 'BATCH', 1 << 14):tracemalloc.start(); big.fit(20); peak = tracemalloc.get_traced_memory()[1]; tracemalloc.stop()
         self.assertLess(peak, whole/2)
 
-    def test_an_eye_the_head_does_not_carry_has_no_gaze(self):
-        model = patch(self.model()); mesh = model.meshes[0]; model.expressions.pop('lookLeft')
+    def test_eyes_that_hang_from_the_spine_follow_the_gaze(self):
+        model = patch(self.model()); mesh = model.meshes[0]; model.expressions.pop('lookLeft'); model.look = Look(True, *[(90., 30.)]*4)
         for slot, at in (('leftEye', slice(8, 16)), ('rightEye', slice(16, 24))):mesh.joints[at] = model.humanoid[slot]; model.bones[model.humanoid[slot]].parent = model.humanoid['spine']
-        fitted(check(model)); self.assertIn('gaze', model.left_out)
+        _, _, posed, _, _ = fitted(check(model)); move = posed(**{f'eye_offset_l_{side}_ctrl': .5 for side in SIDES})[0]-posed()[0]
+        for eye in (move[8:16], move[16:]):self.assertLess(eye[:, 0].mean(), -5e-4)
+        self.assertEqual(model.left_out, [])
 
     def test_a_vertex_on_both_eyes_follows_both(self):
         model = patch(self.model()); mesh = model.meshes[0]; model.expressions.pop('lookLeft'); model.look = Look(True, *[(90., 30.)]*4)
