@@ -25,7 +25,7 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   section('behavior', 'behavior/common', ['beh.stay', 'beh.framing', 'avatar_click']),
   section('behavior', 'behavior/window', ['beh.sit', 'beh.lean', 'beh.push', 'beh.inertia']),
   section('behavior', 'behavior/touch', ['beh.touch', 'beh.pat', 'beh.pinch', 'beh.greet', 'beh.mouse']),
-  section('behavior', 'behavior/show', ['beh.watch', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.face', 'beh.mood']),
+  section('behavior', 'behavior/show', ['beh.watch', 'beh.physics', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'beh.face', 'beh.mood']),
   section('behavior', 'behavior/overlay', ['beh.rail', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint']),
   section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground',
     'rnd.lights', 'rnd.selfShadow', 'rnd.shadow', 'rnd.texture', 'rnd.sharpen']),
@@ -95,9 +95,11 @@ export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, u
   'beh.stay': bust,
   'beh.importedPhysics': firstOff('beh.physics'),
   'beh.clothLightness': firstOff('beh.physics', 'beh.importedPhysics'),
+  'beh.stepsVolume': firstOff('beh.steps'),
+  'beh.stepsGround': firstOff('beh.steps'),
 };
 
-const DESC_ROWS = ['beh.sit', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.importedPhysics', 'beh.clothLightness', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.bustEdge', 'rnd.bustCover', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen'] as const;
+const DESC_ROWS = ['beh.sit', 'beh.push', 'beh.lean', 'beh.mouse', 'beh.inertia', 'beh.importedPhysics', 'beh.clothLightness', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'beh.mood', 'avatar_click', 'rnd.dof', 'rnd.sway', 'rnd.bustEdge', 'rnd.bustCover', 'rnd.scale', 'rnd.detail', 'rnd.texLimit', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.quality', 'rnd.aa', 'rnd.texture', 'rnd.sharpen'] as const;
 
 export const rowDesc = (id: string): string | undefined =>
   (DESC_ROWS as readonly string[]).includes(id) ? i18next.t(`character:rowDesc.${id as (typeof DESC_ROWS)[number]}`) : undefined;

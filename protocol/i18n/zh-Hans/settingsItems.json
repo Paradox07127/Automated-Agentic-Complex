@@ -16,6 +16,9 @@
     "render_secondary_motion": "头发与衣物物理模拟",
     "render_imported_physics": "舞蹈与动作复刻的增强物理",
     "render_cloth_lightness": "衣物轻盈度",
+    "step_sounds": "走动声音",
+    "step_sounds_volume": "走动音量",
+    "step_sounds_ground": "地面材质",
     "speech_expressions": "语音同步表情",
     "touch_regions": "分区域触碰响应",
     "head_pat": "头部抚摸互动",
@@ -197,6 +200,10 @@
       "front": "面向用户",
       "side": "侧身 30°",
       "back": "背向（180°）"
+    },
+    "step_sounds_ground": {
+      "wood": "木地板",
+      "concrete": "混凝土"
     },
     "render_camera_auto_closeup": {
       "off": "关闭",

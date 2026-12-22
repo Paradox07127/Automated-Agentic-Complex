@@ -160,6 +160,23 @@
       },
       "additionalProperties": false
     },
+    "steps": {
+      "type": "object",
+      "properties": {
+        "gain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "ground": {
+          "enum": [
+            "wood",
+            "concrete"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "dof": {
       "type": "object",
       "properties": {
@@ -230,6 +247,11 @@
     {
       "required": [
         "grounding"
+      ]
+    },
+    {
+      "required": [
+        "steps"
       ]
     },
     {

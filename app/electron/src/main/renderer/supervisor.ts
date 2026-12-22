@@ -106,6 +106,8 @@ export function renderArguments(s: Record<string, unknown>, captureDir: string):
     '--agentic-complex-camera-yaw', camera('yaw'),
     '--agentic-complex-camera-pitch', camera('pitch'),
     '--agentic-complex-facing-mode', option('render_facing_mode'),
+    '--agentic-complex-step-sounds', flag('step_sounds') ? option('step_sounds_volume') : '0',
+    '--agentic-complex-step-ground', option('step_sounds_ground'),
     '--agentic-complex-speech-expressions', flag('speech_expressions') ? 'on' : 'off',
     ...(bust ? [] : ['--agentic-complex-camera-zoom', camera('zoom')]),
     '--agentic-complex-camera-sway', flag('render_camera_sway') ? '1' : '0',

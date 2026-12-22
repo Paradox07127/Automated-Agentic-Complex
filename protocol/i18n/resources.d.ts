@@ -862,6 +862,9 @@ export interface Resources {
         "inertia": "松开后惯性滑行一段距离",
         "importedPhysics": "播放 MMD 舞蹈、生成动作和视频动捕时，防止衣物和头发穿模，使其自然下垂并随动作摆动",
         "clothLightness": "数值越高，衣物与飘带越容易随动作扬起且滞空更久",
+        "steps": "走路、转身时播放鞋子、衣物和挂件的声音",
+        "stepsVolume": "100% 为游戏里的音量",
+        "stepsGround": "决定鞋子踩在什么地面上的声音",
         "mood": "精力较低时移动速度降低"
       },
       "avatar_click": "角色互动：触发摸头、问候等交互；快速输入：点击{{ta}}即可输入文本",
@@ -7954,7 +7957,10 @@ export interface Resources {
         "hint": "悬浮 提示 快捷键",
         "physics": "物理 头发 衣物 裙摆 摆动",
         "importedPhysics": "增强物理 舞蹈 MMD 视频动捕 生成动作 头发 衣物 碰撞 惯性 下垂 晃动",
-        "clothLightness": "衣物 轻盈 轻盈度 飘带 裙摆 飘动 物理"
+        "clothLightness": "衣物 轻盈 轻盈度 飘带 裙摆 飘动 物理",
+        "steps": "走路 脚步 脚步声 鞋子 衣物 挂件 音效 声音 静音",
+        "stepsVolume": "脚步 音量 声音大小 响度 大声 小声",
+        "stepsGround": "脚步 地板 木地板 混凝土 水泥 材质 声音"
       },
       "avatar_click": "角色互动 摸头 问候 打开快速输入 打字",
       "rnd": {
@@ -9455,6 +9461,9 @@ export interface Resources {
       "render_secondary_motion": "头发与衣物物理模拟",
       "render_imported_physics": "舞蹈与动作复刻的增强物理",
       "render_cloth_lightness": "衣物轻盈度",
+      "step_sounds": "走动声音",
+      "step_sounds_volume": "走动音量",
+      "step_sounds_ground": "地面材质",
       "speech_expressions": "语音同步表情",
       "touch_regions": "分区域触碰响应",
       "head_pat": "头部抚摸互动",
@@ -9636,6 +9645,10 @@ export interface Resources {
         "front": "面向用户",
         "side": "侧身 30°",
         "back": "背向（180°）"
+      },
+      "step_sounds_ground": {
+        "wood": "木地板",
+        "concrete": "混凝土"
       },
       "render_camera_auto_closeup": {
         "off": "关闭",

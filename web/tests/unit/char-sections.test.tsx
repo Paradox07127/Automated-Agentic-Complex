@@ -44,6 +44,15 @@ describe('SettingRows', () => {
     }
   });
 
+  it('disables the walking sounds\' volume and floor while they are off', async () => {
+    const n = await demoNative(null);
+    for (const on of [true, false]) {
+      draw({ ...n, saved: { ...n.saved, 'beh.steps': on } }, 'behavior');
+      for (const id of ['beh.stepsVolume', 'beh.stepsGround']) expect(isDisabled(document.getElementById(`set-${id}`)!)).toBe(!on);
+      cleanup();
+    }
+  });
+
   it('draws slider rows in their format and sends the value a slider rests at, once', async () => {
     const n = await demoNative(null);
     const set = vi.fn(async () => true);

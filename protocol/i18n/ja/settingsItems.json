@@ -16,6 +16,9 @@
     "render_secondary_motion": "髪と衣服の物理演算",
     "render_imported_physics": "ダンスとモーションキャプチャの物理演算強化",
     "render_cloth_lightness": "衣服の軽さ",
+    "step_sounds": "歩行音",
+    "step_sounds_volume": "歩行音の音量",
+    "step_sounds_ground": "床の材質",
     "speech_expressions": "音声に合わせた表情",
     "touch_regions": "部位ごとのタッチ反応",
     "head_pat": "なでなで",
@@ -197,6 +200,10 @@
       "front": "こちらを向く",
       "side": "斜め30°",
       "back": "後ろ向き（180°）"
+    },
+    "step_sounds_ground": {
+      "wood": "木の床",
+      "concrete": "コンクリート"
     },
     "render_camera_auto_closeup": {
       "off": "OFF",

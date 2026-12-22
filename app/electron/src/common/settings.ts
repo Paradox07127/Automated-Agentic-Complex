@@ -124,6 +124,7 @@ const CHARACTER_ROWS: [string, string][] = [
   ['rnd.batt', 'battery_low_fps'], ['rnd.outline', 'render_outline'], ['rnd.lightYaw', 'render_light_yaw'],
   ['rnd.lightPitch', 'render_light_pitch'], ['rnd.lightStrength', 'render_light_strength'],
   ['avatar_click', 'avatar_click'], ['beh.physics', 'render_secondary_motion'], ['beh.importedPhysics', 'render_imported_physics'],
+  ['beh.steps', 'step_sounds'], ['beh.stepsVolume', 'step_sounds_volume'], ['beh.stepsGround', 'step_sounds_ground'],
   ['beh.clothLightness', 'render_cloth_lightness'],
   ['rnd.dof', 'render_dof'], ['rnd.weather', 'render_weather'], ['rnd.weatherLevel', 'render_weather_intensity'],
   ['rnd.zoom', 'render_camera_zoom'], ['rnd.sway', 'render_camera_sway'], ['rnd.closeup', 'render_camera_auto_closeup'],
@@ -488,7 +489,8 @@ const AGENTD_LIVE_KEYS = ['mute', 'proactive_speech', 'interaction_preset', 'red
 const LIVE_RENDER_KEYS = ['render_outline', 'render_light_yaw', 'render_light_pitch', 'render_light_strength',
   'render_camera_yaw', 'render_camera_pitch', 'render_facing_mode', 'render_ground_shadow',
   'render_camera_zoom', 'render_camera_sway', 'render_camera_track', 'render_dof', 'bust_camera_yaw', 'bust_camera_pitch',
-  'bust_camera_distance', 'bust_camera_fov', 'bust_head', 'bust_size', 'bust_rise', 'bust_cover_taskbar', 'bust_edge'];
+  'bust_camera_distance', 'bust_camera_fov', 'bust_head', 'bust_size', 'bust_rise', 'bust_cover_taskbar', 'bust_edge',
+  'step_sounds', 'step_sounds_volume', 'step_sounds_ground'];
 
 interface SavePlan {
   /** Changed values to write, as config.json keeps them; empty when nothing changed. */

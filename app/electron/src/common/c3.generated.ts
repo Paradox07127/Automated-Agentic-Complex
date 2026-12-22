@@ -529,6 +529,7 @@ export interface C2a {
     outline?: 'original' | 'subtle' | 'contrast';
     facing?: 'auto' | 'front' | 'side' | 'back';
     grounding?: { mode?: 'off' | 'contact' | 'cast' };
+    steps?: { gain?: number; ground?: 'wood' | 'concrete' };
     dof?: { mode?: 'off' | 'closeup' };
     photo?: { active?: boolean; aperture?: number; focus?: 'auto' | number };
   };

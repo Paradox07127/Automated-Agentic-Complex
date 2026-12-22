@@ -119,6 +119,9 @@
       "inertia": "Glides on a little after you let go",
       "importedPhysics": "In MMD dances, generated motions, and video mocap, prevents clothes and hair from clipping into the body so they drape naturally and sway with motion",
       "clothLightness": "Higher lets clothes and ribbons lift more easily and float longer with motion",
+      "steps": "Plays the sounds of shoes, clothes and accessories when walking and turning",
+      "stepsVolume": "100% is the volume in the game",
+      "stepsGround": "The kind of floor the shoes sound on",
       "mood": "Moves more slowly when Energy is low"
     },
     "avatar_click": "Operator Interaction: head pats, greetings and more; Quick Input: click the Operator to type",

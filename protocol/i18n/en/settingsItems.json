@@ -16,6 +16,9 @@
     "render_secondary_motion": "Hair and Clothing Physics",
     "render_imported_physics": "Enhanced Physics for Dances and Motion Capture",
     "render_cloth_lightness": "Clothing Lightness",
+    "step_sounds": "Walking Sounds",
+    "step_sounds_volume": "Walking Sound Volume",
+    "step_sounds_ground": "Floor Material",
     "speech_expressions": "Expressions Synced with Voice",
     "touch_regions": "Per-Region Touch Responses",
     "head_pat": "Head Pat Interaction",
@@ -197,6 +200,10 @@
       "front": "Facing You",
       "side": "Turned 30°",
       "back": "Facing Away (180°)"
+    },
+    "step_sounds_ground": {
+      "wood": "Wood",
+      "concrete": "Concrete"
     },
     "render_camera_auto_closeup": {
       "off": "Off",

@@ -777,7 +777,10 @@
       "hint": "悬浮 提示 快捷键",
       "physics": "物理 头发 衣物 裙摆 摆动",
       "importedPhysics": "增强物理 舞蹈 MMD 视频动捕 生成动作 头发 衣物 碰撞 惯性 下垂 晃动",
-      "clothLightness": "衣物 轻盈 轻盈度 飘带 裙摆 飘动 物理"
+      "clothLightness": "衣物 轻盈 轻盈度 飘带 裙摆 飘动 物理",
+      "steps": "走路 脚步 脚步声 鞋子 衣物 挂件 音效 声音 静音",
+      "stepsVolume": "脚步 音量 声音大小 响度 大声 小声",
+      "stepsGround": "脚步 地板 木地板 混凝土 水泥 材质 声音"
     },
     "avatar_click": "角色互动 摸头 问候 打开快速输入 打字",
     "rnd": {

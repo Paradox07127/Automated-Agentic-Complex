@@ -789,7 +789,10 @@
       "hint": "hover hint shortcut",
       "physics": "physics hair clothing skirt sway",
       "importedPhysics": "enhanced physics dance MMD motion capture generated motion hair clothing collision inertia sway",
-      "clothLightness": "clothing lightness ribbon skirt float flutter physics"
+      "clothLightness": "clothing lightness ribbon skirt float flutter physics",
+      "steps": "walk walking footsteps steps shoes clothes accessories sound effects mute",
+      "stepsVolume": "footsteps volume loudness louder quieter sound",
+      "stepsGround": "footsteps floor ground wood concrete material sound"
     },
     "avatar_click": "operator interaction head pat greet open quick input typing",
     "rnd": {

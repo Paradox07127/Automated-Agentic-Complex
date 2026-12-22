@@ -73,6 +73,32 @@ export const SETTINGS = [
     "restart": "none"
   },
   {
+    "key": "step_sounds",
+    "kind": "toggle",
+    "default": true,
+    "restart": "none"
+  },
+  {
+    "key": "step_sounds_volume",
+    "kind": "slider",
+    "min": 0,
+    "max": 2,
+    "step": 0.05,
+    "format": "percent",
+    "default": 1,
+    "restart": "none"
+  },
+  {
+    "key": "step_sounds_ground",
+    "kind": "choice",
+    "options": [
+      "wood",
+      "concrete"
+    ],
+    "default": "wood",
+    "restart": "none"
+  },
+  {
     "key": "render_secondary_motion",
     "kind": "toggle",
     "default": true,
