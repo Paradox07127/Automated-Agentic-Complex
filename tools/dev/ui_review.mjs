@@ -93,6 +93,16 @@ async function list() {
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  // Any page in the user's browser can reach this port, by a simple request or through DNS rebinding.
+  const self = `127.0.0.1:${PORT}`;
+  if (req.headers.host !== self || (req.headers.origin !== undefined && req.headers.origin !== `http://${self}`)) {
+    res.writeHead(403).end();
+    return;
+  }
+  if (req.method === 'POST' && req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+    res.writeHead(415).end();
+    return;
+  }
   try {
     if (req.method === 'GET' && url.pathname === '/') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
