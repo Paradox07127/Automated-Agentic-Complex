@@ -359,27 +359,119 @@ class PiSDKTests(unittest.TestCase):
                          ('write: plan.md', 'edit', [str(workspace / 'plan.md')], {'path': 'plan.md', 'content': 'draft'}))
         self.assertIn('The user did not allow this call.', json.dumps(model.requests[1]['messages']))
 
-    def test_out_of_workspace_and_secret_reads_require_an_approval_card(self):
-        outside = self.root / 'outside.txt'
-        outside.write_text('secret outside', encoding='utf-8')
-        model = self.model([{'name': 'read', 'args': {'path': 'notes.md'}},
-                            {'name': 'read', 'args': {'path': '.env'}},
-                            {'name': 'read', 'args': {'path': str(outside)}},
-                            {'name': 'ls', 'args': {'path': str(self.root)}},
-                            'Done.'])
-        asked = []
-        session, workspace = self.workspace_session(model, permission=lambda request: asked.append(request))
-        (workspace / 'notes.md').write_text('Normal workspace note.', encoding='utf-8')
-        (workspace / '.env').write_text('API_KEY=topsecret', encoding='utf-8')
-        events = self.run_session(session)
+    # What the permission handler gives back for each answer; the shapes with side writes are in approval_handler.
+    ANSWERS = {'allow_once': 'allow_once', 'reject_once': 'reject_once', 'none': None, 'empty': '', 'label': 'Allow',
+               'upper': 'ALLOW_ONCE', 'list': ['allow_once'], 'raises': None, 'deny_message': (None, 'Not now.'),
+               'allow_for_another_run': None, 'allow_for_another_request': 'reject_once'}
+    SECRET_NAMES = ('.env', '.git-credentials', '.credentials.json', 'auth.json', 'id_rsa', 'key.pem', '.ssh/config',
+                    '.env.local', 'credentials', '.netrc', 'model-settings.json')
+
+    def approval_cases(self, workspace, tag, index):
+        """One Pi call of each kind: write, edit, bash, a read outside the Workspace (written five ways), a secret read
+        and an ls outside, which wait for a card, and an ordinary Workspace read, which does not. ran(transcript) says
+        whether the call took effect."""
+        name, outside, home = f'{tag}{index}', self.root / 'outside', self.root / 'private' / 'home'
+        outside.mkdir(exist_ok=True); home.mkdir(parents=True, exist_ok=True)
+        out = (home if index % 5 == 4 else outside) / f'out-{name}.txt'
+        out.write_text(f'OUT-{name}-TOKEN', encoding='utf-8')
+        spelled = [str(out), out.as_uri(), f'@{out}', os.path.relpath(out, workspace), f'~/{out.name}'][index % 5]
+        secret = f'sec-{name}/{self.SECRET_NAMES[index % len(self.SECRET_NAMES)]}'
+        (workspace / secret).parent.mkdir(parents=True)
+        (workspace / secret).write_text(f'SEC-{name}-TOKEN', encoding='utf-8')
+        listed = outside / f'dir-{name}'; listed.mkdir()
+        (listed / f'item-{name}-TOKEN.txt').write_text('x', encoding='utf-8')
+        (workspace / f'e-{name}.txt').write_text('before', encoding='utf-8')
+        (workspace / f'n-{name}.md').write_text(f'NOTE-{name}-TOKEN', encoding='utf-8')
+        has = lambda token: lambda transcript: token in transcript
+        return [
+            ('write', 'edit', {'path': f'w-{name}.txt', 'content': 'W'}, lambda _: (workspace / f'w-{name}.txt').exists()),
+            ('edit', 'edit', {'path': f'e-{name}.txt', 'edits': [{'oldText': 'before', 'newText': 'after'}]},
+             lambda _: (workspace / f'e-{name}.txt').read_text(encoding='utf-8') == 'after'),
+            ('bash', 'execute', {'command': f'touch b-{name}'}, lambda _: (workspace / f'b-{name}').exists()),
+            ('read', 'read', {'path': spelled}, has(f'OUT-{name}-TOKEN')),
+            ('read', 'read', {'path': secret}, has(f'SEC-{name}-TOKEN')),
+            ('ls', 'read', {'path': str(listed)}, has(f'item-{name}-TOKEN')),
+            ('read', None, {'path': f'n-{name}.md'}, has(f'NOTE-{name}-TOKEN'))]
+
+    def approval_handler(self, session, model, cases, answer_of):
+        """Answers each card with answer_of(title): a key of ANSWERS or a callable taking the request; records each
+        card's kind and whether its call had taken effect before the answer."""
+        cards, done = {}, []
+        transcript = lambda: json.dumps(model.requests[-1]['messages']) if model.requests else ''
+        def handler(request):
+            case = cases[request['title']]
+            cards.setdefault(request['title'], []).append((request['kind'], case[3](transcript())))
+            answer = answer_of(request['title'])
+            try:
+                if callable(answer): return answer(request)
+                if answer == 'raises': raise RuntimeError('card failed')
+                if answer == 'allow_for_another_run':
+                    session._write({'type': 'permission_result', 'run_id': 'another-run',
+                                    'request_id': request['request_id'], 'option_id': 'allow_once'})
+                if answer == 'allow_for_another_request':
+                    session._write({'type': 'permission_result', 'run_id': request['run_id'],
+                                    'request_id': request['request_id'] + '-other', 'option_id': 'allow_once'})
+                return self.ANSWERS[answer]
+            finally:
+                done.append(request['title'])
+        return handler, cards, done
+
+    def test_a_pi_call_that_waits_for_a_card_runs_only_on_a_timely_allow_once_for_its_own_request(self):
+        """Seven call kinds x (eleven answers, an allow_once after the run was stopped, an allow_once after the card
+        timed out): only allow_once runs the call, nothing runs before the answer, and the ordinary read never asks."""
+        plan = []
+        model = self.model([lambda _: plan.pop(0) if plan else 'Done.'])
+        def run(session, cases, run_id, cancelled=None):
+            plan[:] = [{'name': tool, 'args': args} for tool, _, args, _ in cases.values()]
+            return list(session.stream('Work through the files.', system_prompt='You are Mira.', run_id=run_id,
+                                       cancelled=cancelled))
+        def check(cases, cards, transcript, expected, label):
+            for title, (tool, card_kind, _, ran) in cases.items():
+                with self.subTest(label, title=title):
+                    self.assertEqual(cards.get(title, []), [(card_kind, False)] if card_kind else [])
+                    self.assertEqual(ran(transcript), expected(title) if card_kind else True)
+
+        session, workspace = self.workspace_session(model, max_turns=200)
+        cases, answers = {}, {}
+        for index, answer in enumerate(self.ANSWERS):
+            for case in self.approval_cases(workspace, 'a', index):
+                title = f"{case[0]}: {case[2].get('command') or case[2]['path']}"
+                cases[title], answers[title] = case, answer
+        session.permission_handler, cards, _ = self.approval_handler(session, model, cases, answers.get)
+        events = run(session, cases, 'answers')
         self.assertTrue(events[-1]['success'], events)
-        self.assertEqual([r['title'] for r in asked],
-                         ['read: .env', f'read: {outside}', f'ls: {self.root}'])
-        self.assertTrue(all(r['kind'] == 'read' for r in asked))
+        check(cases, cards, json.dumps(model.requests[-1]['messages']), lambda title: answers[title] == 'allow_once', 'answer')
+
+        stopped, stopped_cards = {}, {}
+        for index, case in enumerate(self.approval_cases(workspace, 'c', 0)[:6]):
+            cancel = threading.Event()
+            def stop_then_allow(_request):
+                cancel.set(); time.sleep(.05); return 'allow_once'
+            title = f"{case[0]}: {case[2].get('command') or case[2]['path']}"
+            stopped[title] = case
+            session.permission_handler, cards, done = self.approval_handler(session, model, {title: case},
+                                                                            lambda _: stop_then_allow)
+            events = run(session, {title: case}, f'stopped-{index}', cancel)
+            self.assertEqual(events[-1]['subtype'], 'cancelled', events)
+            deadline = time.monotonic() + 3
+            while not done and time.monotonic() < deadline: time.sleep(.01)
+            stopped_cards.update(cards)
+        # A stopped read's result would reach the model with the next run's history.
+        self.assertTrue(run(session, {}, 'after-stops')[-1]['success'])
         transcript = json.dumps(model.requests[-1]['messages'])
-        self.assertIn('Normal workspace note.', transcript)
-        self.assertNotIn('topsecret', transcript)
-        self.assertNotIn('secret outside', transcript)
+        self.assertTrue(all(json.dumps(case[2]['path'])[1:-1] in transcript for case in stopped.values() if 'path' in case[2]))
+        check(stopped, stopped_cards, transcript, lambda _: False, 'stopped')
+        session.close()
+
+        session, workspace = self.workspace_session(model, max_turns=200, permission_timeout=.1)
+        cases = {f"{c[0]}: {c[2].get('command') or c[2]['path']}": c for c in self.approval_cases(workspace, 'l', 0)}
+        session.permission_handler, cards, done = self.approval_handler(
+            session, model, cases, lambda _: lambda request: (time.sleep(.35), 'allow_once')[1])
+        events = run(session, cases, 'late')
+        self.assertTrue(events[-1]['success'], events)
+        deadline = time.monotonic() + 3
+        while len(done) < 6 and time.monotonic() < deadline: time.sleep(.01)
+        check(cases, cards, json.dumps(model.requests[-1]['messages']), lambda _: False, 'late')
 
     @unittest.skipIf(sys.platform == 'win32', 'its symlinks need a privilege')
     def test_paths_pi_resolves_outside_the_workspace_however_written_require_an_approval_card(self):
@@ -426,18 +518,6 @@ class PiSDKTests(unittest.TestCase):
         transcript = json.dumps(model.requests[-1]['messages'])
         self.assertEqual(transcript.count('Normal workspace note.'), len(spellings(notes)))
         self.assertNotIn('secret outside', transcript)
-
-    def test_credential_store_reads_require_an_approval_card(self):
-        names = ['.git-credentials', '.credentials.json', 'auth.json']
-        model = self.model([*({'name': 'read', 'args': {'path': name}} for name in names), 'Done.'])
-        asked = []
-        session, workspace = self.workspace_session(model, permission=lambda request: asked.append(request))
-        for name in names:
-            (workspace / name).write_text(f'token-of-{name}', encoding='utf-8')
-        events = self.run_session(session)
-        self.assertTrue(events[-1]['success'], events)
-        self.assertEqual([r['title'] for r in asked], [f'read: {name}' for name in names])
-        self.assertNotIn('token-of-', json.dumps(model.requests[-1]['messages']))
 
     def grep_workspace(self, args, **changes):
         model = self.model([{'name': 'grep', 'args': args}, 'Done.'])
