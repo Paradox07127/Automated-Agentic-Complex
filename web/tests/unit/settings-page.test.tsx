@@ -3,11 +3,13 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, afterEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import type { AgentdResponse, StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import i18n from '../../src/i18n';
 import { ToastHost } from '../../src/shell/toast';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
+import { pluginKey } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 // Every plug-in on, so each group shows all its rows.
@@ -139,6 +141,38 @@ describe(' states and navigation', () => {
     expect(paper()?.textContent).toContain('删除所有本地数据？');
     await act(async () => finish());
     expect(paper()).toBeNull();
+  });
+});
+
+describe(' 功能\'s cards', () => {
+  it('read the plug-ins again once the AI engine turns ready, so 账号未就绪 goes without reopening the page', async () => {
+    const fake = createFakeBridge({ surface: 'main', still: true });
+    let ready = false;
+    const feeds = new Set<(e: StreamEvent) => void>();
+    window.agenticComplex = {
+      ...fake,
+      feed: { subscribe: (on) => (feeds.add(on), () => void feeds.delete(on)) },
+      agentd: {
+        ...fake.agentd,
+        request: async <T,>(...args: Parameters<typeof fake.agentd.request>) => {
+          const r = await fake.agentd.request<Record<string, unknown>>(...args);
+          const path = args[1];
+          // agentd before its first runtime scan: the kernel not ready, so every model plug-in lacks its account.
+          if (path.startsWith('/character/runtime')) return { ...r, body: { ...r.body, ready, error: ready ? null : 'runtime_not_scanned' } } as AgentdResponse<T>;
+          if (path === '/plugins' && !ready) {
+            const plugins = (r.body!.plugins as Array<{ id: string }>).map((p) => (p.id === 'light_ai' ? { ...p, state: 'missing_account', account: { ready: false, error: null } } : p));
+            return { ...r, body: { ...r.body, plugins } } as AgentdResponse<T>;
+          }
+          return r as AgentdResponse<T>;
+        },
+      },
+    };
+    await mount('', FeaturesPage);
+    const card = () => document.querySelector(`[data-row="${pluginKey('light_ai')}"]`)?.textContent ?? '';
+    await waitFor(() => expect(card()).toContain('账号未就绪'));
+    ready = true;
+    act(() => feeds.forEach((on) => on({ event: 'runtime', id: null, data: JSON.stringify({ revision: 1 }) })));
+    await waitFor(() => expect(card()).not.toContain('账号未就绪'));
   });
 });
 

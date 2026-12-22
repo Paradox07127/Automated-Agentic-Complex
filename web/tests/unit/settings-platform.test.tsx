@@ -101,4 +101,20 @@ describe('settings on the Windows shell', () => {
     expect(found.getAttribute('aria-label')).toBe('搜索结果 1 项');
     expect(found.textContent).not.toContain('屏幕录制');
   });
+
+  it('finds 桌面快捷方式 in search', async () => {
+    await mount('&q=桌面快捷方式');
+    expect((await screen.findByRole('list', { name: /^搜索结果/ })).textContent).toContain('桌面快捷方式');
+  });
+});
+
+describe('settings on the macOS shell', () => {
+  beforeEach(() => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+  });
+
+  it('lists no 桌面快捷方式 in search, a row only Windows has', async () => {
+    await mount('&q=桌面快捷方式');
+    expect(await screen.findByText(/^未找到「桌面快捷方式」/)).toBeTruthy();
+  });
 });

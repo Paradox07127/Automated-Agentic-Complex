@@ -87,14 +87,17 @@ export const FeatureServices = createContext<FeatureInput['runtimeServices'] | n
 /** On the 功能 page: each band is a card in its section's grid, its rows folded under 细项. */
 export const FeatureCards = createContext(false);
 
-/** `GET /plugins`, read again when a switch is saved, the backend restarts into new switches, and the window regains focus. */
+/** `GET /plugins`, read again when a switch is saved, the backend restarts into new switches or comes back, the AI engine's
+ *  readiness changes, and the window regains focus. */
 export function usePluginsState() {
-  const { model } = useSettings();
+  const { model, agentdOff, runtime } = useSettings();
   const running = usePlugins();
   // Saved and running switches in the key: each change is a new read, shared by every card.
   const switches = PLUGINS.map((p) => `${String(model.vals[pluginKey(p.id)])}${running[p.id]}`).join();
+  // A plug-in's account is the engine's readiness, which agentd reports in `/character/runtime` and not in a plug-in event.
+  const engine = `${agentdOff}${String(runtime?.wire.ready)}${String(runtime?.wire.error)}`;
   return useQuery({
-    queryKey: [...PLUGIN_TABLE_KEY, switches],
+    queryKey: [...PLUGIN_TABLE_KEY, switches, engine],
     queryFn: readPluginTable,
     placeholderData: keepPreviousData,
   });

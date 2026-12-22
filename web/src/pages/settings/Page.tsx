@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
+import { hasDesktopShortcut } from '../../bridge/platformText';
 import { gameClips } from '../../design/gameClips.generated';
 import i18next from '../../i18n';
 import { BLACKLIST_KEY } from '../../data/blacklist';
@@ -292,6 +293,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const pi = model.value('kernel') === 'pi';
   const results = !features && q.trim()
     ? searchSettings(q).filter((r) => SHOWN_WHEN[r.id]?.(model.vals) !== false &&!(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
+      && (r.id !== 'desktopShortcut' || hasDesktopShortcut())
       && (r.section !== t('sections.permissions') || r.id === 'perms' || perms.some((p) => p.kind === r.id && p.state !== 'loading')))
     : null;
   const view = results ? 'search' : group;
