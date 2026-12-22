@@ -12,11 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.reminders import ReminderTurn  # noqa: E402
 from personal.commitments import Commitments, parse_reminder  # noqa: E402
 from infra.store import open_store  # noqa: E402
-
-
-def local(day, hour, minute=0):
-    """Unix seconds of 2026-10-<day> hour:minute in the local time zone."""
-    return time.mktime((2026, 10, day, hour, minute, 0, 0, 0, -1))
+from support import local  # noqa: E402
 
 
 class ParseReminderTest(unittest.TestCase):

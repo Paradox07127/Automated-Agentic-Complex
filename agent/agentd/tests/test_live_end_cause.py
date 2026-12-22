@@ -56,8 +56,8 @@ class DaemonEndCauseTest(unittest.TestCase):
     def end(self, ending):
         status, body = self.request("POST", "/live/start")
         self.assertEqual(status, 200, body)
-        self.request("POST", "/live/input", dict(session_id=body["session_id"], phase="text", mode="ask", text=ASKED))
-        with self.assertLogs("live.session", "INFO") as logged:
+        with self.assertLogs(None, "INFO") as logged:
+            self.request("POST", "/live/input", dict(session_id=body["session_id"], phase="text", mode="ask", text=ASKED))
             ending()
         self.assertFalse(self.server.live.state()["on"])
         self.assertEqual(self.server.live.state()["ended"], "stopped")

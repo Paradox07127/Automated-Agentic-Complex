@@ -29,10 +29,6 @@ from infra import plugins  # noqa: E402
 from observation.privacy import SPECS  # noqa: E402
 import support  # noqa: E402
 
-# what an agentd started without a config.json runs with
-DEFAULTS = {"mute": False, "proactive_speech": True, "interaction_preset": "balanced", "redact_sensitive": True,
-            "share_page_text": False, "share_window_text": False, "share_typed_text": False,
-            "share_agent_sessions": False, "share_screenshots": False, "share_background_screenshots": False, "voice_volume": 1, "ui_language": "zh-Hans"}
 NOON = datetime.datetime(2026, 11, 23, 12, 0)
 SWITCHES = {"share_page_text": "page_text", "share_window_text": "window_text", "share_typed_text": "typed_text",
             "share_agent_sessions": "agent_sessions", "share_screenshots": "screenshots",
@@ -85,10 +81,10 @@ class LiveSettingsTest(unittest.TestCase):
         self.server.privacy_config = str(path)
 
     def put(self, **changes):
-        """The shell saves config.json with these changes, then sends its change notice."""
-        settings = {**DEFAULTS, **changes}
-        self.saved(json.dumps({k: v for k, v in settings.items() if k != "ui_language"}))
-        self.assertEqual(self.notice({"ui_language": settings["ui_language"]}), (200, {"ok": True}))
+        """The shell saves config.json with these changes, the other keys left to their defaults, then sends its change
+        notice."""
+        self.saved(json.dumps(changes))
+        self.assertEqual(self.notice({"ui_language": "zh-Hans"}), (200, {"ok": True}))
 
     def state(self):
         s = self.server

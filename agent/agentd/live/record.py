@@ -24,7 +24,7 @@ MOVES = {
 
 # A step with the same identity in one of these states may have changed, or did change, the desktop.
 _SENT = (DISPATCHING, ACCEPTED, UNKNOWN, VERIFIED)
-# A native press and a pixel click on the same named control are one write.
+# A native press and an element click on the same control are one write; a click at coordinates keys on its point.
 _KINDS = {"press": "click"}
 _REASONS = {"lose": "lost", "cancel": "cancelled", "resolve_done": "resolved", "resolve_absent": "resolved"}
 

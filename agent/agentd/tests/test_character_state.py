@@ -1,7 +1,6 @@
 from pathlib import Path
 import sys
 import tempfile
-import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -9,13 +8,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character.character_state import (CharacterState,  # noqa: E402
                                        )
 from infra.store import open_store  # noqa: E402
+from support import local  # noqa: E402
 
-
-def local(hour, day=19, minute=0):
-    return time.mktime((2026, 10, day, hour, minute, 0, 0, 0, -1))
-
-
-NOON = local(12)
+NOON = local(19, 12)
 MIN = 60.0
 
 

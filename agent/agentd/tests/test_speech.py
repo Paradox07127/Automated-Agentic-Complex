@@ -610,13 +610,18 @@ class RemoteFailureTest(unittest.TestCase):
 
     def test_a_tts_host_that_does_not_answer_is_given_up_after_the_connect_timeout(self):
         relay = SpeechRelay("http://192.0.2.1:9880", epoch=1, character="voice_a", language="zh")  # TEST-NET-1
-        seen = SpeechRelayTest.failures(self, relay)
-        with mock.patch("voice.speech.CONNECT_S", 0.2):
-            started = time.monotonic()
+        seen, waited = SpeechRelayTest.failures(self, relay), []
+
+        def unanswered(address, timeout, source_address=None):
+            """A connect whose SYN no host answers, without depending on what this network does with TEST-NET-1."""
+            waited.append(timeout)
+            raise TimeoutError("timed out")
+        with mock.patch("voice.speech.CONNECT_S", 0.2), mock.patch("voice.speech.connect_tcp", unanswered):
             speech_id = relay.speak("line-1", "你好")
             self.assertTrue(wait_for(lambda: seen))
         self.assertEqual(seen, [("speech.failed", speech_id, {"reason": "unreachable"})])
-        self.assertLess(time.monotonic() - started, 5)
+        self.assertTrue(waited)
+        self.assertEqual(set(waited), {0.2})
 
 
 RATE = 24000  # Breeze PCM

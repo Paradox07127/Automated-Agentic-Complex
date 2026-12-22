@@ -15,6 +15,7 @@ import test_live_commands as fixtures  # noqa: E402
 from live import provider, router  # noqa: E402
 from live.commands import Command  # noqa: E402
 from live.desktop import Refused, check_intent  # noqa: E402
+from test_live_session import FakeRouter  # noqa: E402
 
 
 class FakeSocket:
@@ -163,29 +164,6 @@ class ProhibitionTest(unittest.TestCase):
                 check_intent(command, goal, granted=True)
 
 
-class FakeRouter:
-    """Answers each route() with the next of answers once `go` is set (None when none is left); records the calls."""
-
-    def __init__(self, *answers):
-        self.answers, self.calls = list(answers), []
-        self.go, self.answered = threading.Event(), threading.Event()
-        self.go.set()
-        self.closed = False
-
-    def route(self, text, state, timeout):
-        self.calls.append((text, state, timeout))
-        answer = self.answers[len(self.calls) - 1] if len(self.calls) <= len(self.answers) else None  # by call order
-        self.go.wait(5)
-        self.answered.set()
-        return answer
-
-    def usage(self):
-        return {"router_requests": len(self.calls), "router_input_tokens": 10 * len(self.calls)}
-
-    def close(self):
-        self.closed = True
-
-
 class SessionRoutingTest(unittest.TestCase):
     def stream(self, fake, frame=True):
         """test_live_commands' desktop stream, its session started with fake as its router."""
@@ -236,7 +214,7 @@ class SessionRoutingTest(unittest.TestCase):
         self.assertEqual(s.live.input(dict(session_id=s.session, phase="panel", mode="ask"), None)[1]["code"], "ready")
         fake.go.set()
         self.assertTrue(fake.answered.wait(2))
-        time.sleep(.1)
+        support.settle(self, "live-route")
         self.assertIsNone(s.live._live.turn)
         self.assertEqual(s.provider.texts, [])
         self.assertTrue(any(name == "live.notice" and d["code"] == "interrupted" for name, d in s.events))

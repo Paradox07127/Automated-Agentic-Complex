@@ -677,7 +677,7 @@ class DesktopStream(unittest.TestCase):
         send("commit")
         self.provider.emit(provider.Transcript("把选中的文字替换为「八月」并保存", "act", self.revision))
         self.emit("insert", "八月")
-        self.emit("key", "cmd+s")
+        self.emit("key", SHORTCUT_MODIFIER + "+s")
         self.assertIn("选区变了", self.done())
         self.assertNotIn("desktop_act", self.calls)
         self.assertNotIn("July", str(self.provider.receipts))

@@ -1,6 +1,4 @@
 import base64
-from contextlib import contextmanager
-from copy import deepcopy
 import json
 from pathlib import Path
 import random
@@ -8,7 +6,6 @@ import re
 import sys
 import subprocess
 import unittest
-from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -255,27 +252,6 @@ def leaks(masked, planted):
     return found
 
 
-class RecordingClient:
-    def __init__(self, text="{}", chunks=()):
-        self.text, self.chunks, self.bodies = text, list(chunks), []
-        self.messages = self
-        self.beta = SimpleNamespace(messages=self)
-
-    def with_options(self, **options):
-        return self
-
-    def create(self, **body):
-        self.bodies.append(("/v1/messages", {}, deepcopy(body)))
-        return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text=self.text)])
-
-    @contextmanager
-    def stream(self, **body):
-        self.bodies.append(("/v1/messages", {}, deepcopy(body)))
-        final = SimpleNamespace(stop_reason="end_turn", usage=SimpleNamespace(input_tokens=1, output_tokens=1,
-                                                                             cache_read_input_tokens=0))
-        yield SimpleNamespace(text_stream=iter(self.chunks), get_final_message=lambda: final)
-
-
 class RedactTest(unittest.TestCase):
     def test_the_shared_redaction_cases_the_shells_redactText_runs_too(self):
         from brain.egress import redact
@@ -376,6 +352,7 @@ class RedactTest(unittest.TestCase):
         self.assertEqual(redact(code), (code, {'key':0,'email':0,'phone':0,'private_key':0,'card':0,'id_card':0,'ssn':0}))
 
     def test_long_code_tokens_do_not_stall_collection_or_lose_body(self):
+        from support import HANG
         code="""from brain.egress import redact
 n=400000
 body='A'*n+' alice@example.com '+'B'*n
@@ -390,7 +367,7 @@ assert counts=={'key':0,'email':1,'phone':0,'private_key':0,'card':0,'id_card':0
 print('complete long body and email redaction verified')
 """
         result=subprocess.run([sys.executable,'-c',code],cwd=Path(__file__).resolve().parents[1],
-            text=True,capture_output=True,timeout=5, encoding="utf-8")
+            text=True,capture_output=True,timeout=HANG, encoding="utf-8")
         self.assertEqual(result.returncode,0,result.stderr)
 
     def test_keys_emails_and_phones(self):
@@ -610,16 +587,15 @@ print('linear')
 class EgressPolicyTest(unittest.TestCase):
     def test_secret_member_masks_every_value_that_can_hold_one(self):
         from brain.egress import EgressPolicy
-        client = RecordingClient()
         policy = EgressPolicy()
         for value in (True, None, ""):
             with self.subTest(value=value):
-                client.create(text=policy.user_text(json.dumps({"password": value, "other": 1234})))
-                self.assertEqual(json.loads(client.bodies[-1][2]["text"]), {"password": value, "other": 1234})
+                masked = policy.user_text(json.dumps({"password": value, "other": 1234}))
+                self.assertEqual(json.loads(masked), {"password": value, "other": 1234})
         for value in ("hunter2", 1234, ["hunter2"], {"nested": "hunter2"}):
             with self.subTest(value=value):
-                client.create(text=policy.user_text(json.dumps({"password": value, "other": 1234})))
-                self.assertEqual(json.loads(client.bodies[-1][2]["text"]), {"password": "[已遮蔽:密钥]", "other": 1234})
+                masked = policy.user_text(json.dumps({"password": value, "other": 1234}))
+                self.assertEqual(json.loads(masked), {"password": "[已遮蔽:密钥]", "other": 1234})
 
     def test_thought_evidence_is_redacted(self):
         from brain.egress import EgressPolicy

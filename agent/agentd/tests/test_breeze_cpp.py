@@ -3,10 +3,7 @@ run's token, in the voice of a reference registered once per server run, with th
 a stream cut short fails, and close() ends a blocked read. Against the real breeze-server (macOS, when it is built and
 the model and reference clip are here): it starts, speaks, restarts after a crash and leaves no process after stop()."""
 from argparse import Namespace
-import email
-import email.policy
 import hashlib
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 import os
@@ -46,103 +43,6 @@ from voice.tuning import EMPTY_BREEZE, VoiceTuning  # noqa: E402
 
 FIXTURE = REPO / "protocol" / "character-library" / "fixtures" / "voice-model-package"
 TOKEN = "fake-token"
-
-
-class FakeBreeze:
-    """A breeze-server double on a loopback port. Every route answers 401 without the token; /health says loaded;
-    POST /v1/voices registers its clip as voice v<n>; POST /v1/audio/speech streams pcm in HTTP chunks of the sizes in
-    splits, then its last chunk unless drop is set. While hold is set the stream waits after its first chunk until go.
-    requests lists each (method, path, Authorization header); voices each registration's (ref_text, clip bytes);
-    speeches each speech request's fields."""
-
-    def __init__(self, test, pcm=b"\x01\x02" * 64, splits=None):
-        self.pcm, self.splits, self.drop = pcm, splits or [len(pcm)], False
-        self.conflicts = self.refused = 0  # the next speech requests answered 409, as while a cut one still runs
-        self.requests, self.voices, self.speeches = [], [], []
-        self.hold, self.go = threading.Event(), threading.Event()
-        owner = self
-
-        class Handler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *args):
-                pass
-
-            def answer(self, status, body):
-                self.send_response(status)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def authorized(self, method):
-                header = self.headers.get("Authorization")
-                owner.requests.append((method, self.path, header))
-                if header != f"Bearer {TOKEN}":
-                    self.answer(401, b'{"error":"missing or invalid token"}')
-                    return False
-                return True
-
-            def form(self):
-                body = self.rfile.read(int(self.headers["Content-Length"]))
-                message = email.message_from_bytes(f"Content-Type: {self.headers['Content-Type']}\r\n\r\n".encode() + body,
-                                                   policy=email.policy.HTTP)
-                fields, files = {}, {}
-                for part in message.iter_parts():
-                    name = part.get_param("name", header="content-disposition")
-                    if part.get_filename() is not None:
-                        files[name] = part.get_payload(decode=True)
-                    else:
-                        fields[name] = part.get_payload(decode=True).decode("utf-8")
-                return fields, files
-
-            def do_GET(self):
-                if self.authorized("GET") and self.path == "/health":
-                    self.answer(200, b'{"status":"ok","sample_rate":24000,"loaded":true}')
-
-            def do_POST(self):
-                if not self.authorized("POST"):
-                    self.rfile.read(int(self.headers["Content-Length"]))
-                    return
-                fields, files = self.form()
-                if self.path == "/v1/voices":
-                    owner.voices.append((fields["ref_text"], files["ref_audio"]))
-                    self.answer(200, json.dumps({"id": f"v{len(owner.voices)}"}).encode())
-                    return
-                if owner.conflicts:
-                    owner.conflicts -= 1
-                    owner.refused += 1
-                    self.answer(409, b'{"error":"busy"}')
-                    return
-                owner.speeches.append(fields)
-                self.send_response(200)
-                self.send_header("Transfer-Encoding", "chunked")
-                self.send_header("X-Sample-Rate", "24000")
-                self.send_header("X-Sample-Format", "s16le")
-                self.end_headers()
-                try:
-                    at = 0
-                    for size in owner.splits:
-                        part = owner.pcm[at:at + size]
-                        at += size
-                        self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
-                        self.wfile.flush()
-                        if owner.hold.is_set():
-                            owner.go.wait(10)
-                    if owner.drop:
-                        self.close_connection = True
-                        return
-                    self.wfile.write(b"0\r\n\r\n")
-                except OSError:
-                    pass
-
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.httpd.handle_error = lambda request, address: None  # a client that leaves mid-stream
-        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
-        test.addCleanup(self.httpd.server_close)
-        test.addCleanup(self.httpd.shutdown)
-        test.addCleanup(self.go.set)
 
 
 class Ready:
@@ -199,7 +99,7 @@ class Case(unittest.TestCase):
 
 class StreamTest(Case):
     def test_every_request_carries_the_token(self):
-        server = FakeBreeze(self)
+        server = support.BreezeServer(self, TOKEN)
         engine = self.engine(server)
         self.assertEqual(self.speak(engine)[0], server.pcm)
         engine._timed_out(server.url)  # health() then asks /health
@@ -209,14 +109,14 @@ class StreamTest(Case):
         self.assertEqual({header for _, _, header in server.requests}, {f"Bearer {TOKEN}"})
 
     def test_a_stream_without_its_last_chunk_is_a_bad_stream(self):
-        server = FakeBreeze(self)
+        server = support.BreezeServer(self, TOKEN)
         server.drop = True
         with self.assertRaises(EngineError) as caught:
             self.speak(self.engine(server))
         self.assertEqual(caught.exception.code, BAD_STREAM)
 
     def test_close_ends_a_blocked_read(self):
-        server = FakeBreeze(self, splits=[64, 64])
+        server = support.BreezeServer(self, TOKEN, splits=[64, 64])
         server.hold.set()
         stream = self.engine(server).synthesize_clause(self.request())
         self.assertIsInstance(next(stream), AudioChunk)
@@ -327,7 +227,7 @@ class KeepAliveUnitTest(Case):
 
 class ConflictTest(Case):
     def test_a_server_still_busy_after_its_bound_fails_the_clause(self):
-        server = FakeBreeze(self)
+        server = support.BreezeServer(self, TOKEN)
         server.conflicts = 1000
         began = time.monotonic()
         with self.assertRaises(EngineError) as caught:
@@ -352,7 +252,7 @@ class CloseTest(Case):
     def test_a_closed_voice_never_starts_its_server_again_and_its_queued_clause_ends_quietly(self):
         from voice.providers.gsv_cpp_proc import GsvCppProcesses
         from voice.speech import SpeechRelay
-        server = FakeBreeze(self, splits=[64, 64])
+        server = support.BreezeServer(self, TOKEN, splits=[64, 64])
         server.hold.set()
         processes = self.supervised(BreezeCppProcesses("/opt/breeze-server", self.dir / "m.gguf", self.dir / "state"),
                                     server.url)
@@ -399,7 +299,7 @@ class ReferenceChoiceTest(Case):
         library = Library(self.dir / "library")
         library.install(support.pack(FIXTURE, self.dir / "voiced.acchar"))
         references = References(Repository(library.root / "current.json"), self.tuning)
-        server = FakeBreeze(self)
+        server = support.BreezeServer(self, TOKEN)
         engine = self.engine(server, references.resolver())
         request = ClauseRequest("你好。", "voiced", "zh", {}, None, int(time.time() * 1000) + 30_000, {},
                                 character="voiced", package="voiced")

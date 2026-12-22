@@ -875,7 +875,7 @@ class Turn:
         return self._reported_action(command)
 
     def _reported_action(self, command):
-        if command.op == "key" and command.args[0] in ("cmd+s", "ctrl+s"):
+        if save_key(command):
             edits = self.receipts[:-1]
             if edits and all(r["verified"] for r in edits):
                 if all("format" in r for r in edits):

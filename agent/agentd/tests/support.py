@@ -32,6 +32,10 @@ NO_LOG = SimpleNamespace(recent=lambda kind, count: [], thoughts_from=lambda pre
                          said=lambda *_: None, ignore=lambda *_: None)
 NO_SESSIONS = lambda: {"sessions": [], "outcomes": []}  # noqa: E731  a Registry.snapshot() with nothing in it
 NO_SEMANTIC = SimpleNamespace(reply=lambda: None)  # a SemanticService whose reply language is the harness's
+# Research A6: the only body keys a payload derived from an agent's session log may carry.
+A6 = {"hook_event_name", "session_id", "tool_name", "prompt", "tool_input", "tool_response", "tool_output", "result",
+      "last_assistant_message", "error_type", "error", "permission_suggestions", "session_title", "transcript_path",
+      "agent_id", "turn_id", "prompt_id", "cwd", "notification_type", "agentd_origin", "agentd_started_at"}
 # The development library: sources/<id>/ is each package's tree, packages/ the files built from them.
 DEV_LIBRARY = Path(__file__).resolve().parent / "fixtures" / "characters"
 
@@ -46,20 +50,24 @@ def pack(root, output=None):
 
 def build_dev_library():
     """Write packages/<id>/<version>.acchar of each source tree the catalog names; a file with the same bytes
-    stays, so test processes running at once leave the others' readers alone. The packages are committed: the
-    Electron tests and artifact smoke read them without running this, so commit them again after a source edit."""
+    stays and nothing is written beside it, so test processes running at once leave the others' readers alone and a
+    read-only checkout imports. The packages are committed: the Electron tests and artifact smoke read them without
+    running this, so commit them again after a source edit."""
     for entry in json.loads((DEV_LIBRARY / "current.json").read_text(encoding="utf-8"))["characters"]:
         output = DEV_LIBRARY / entry["package"]
-        output.parent.mkdir(parents=True, exist_ok=True)
-        fd, temporary = tempfile.mkstemp(prefix=".build-", suffix=".tmp", dir=output.parent)
-        os.close(fd)
-        try:
-            pack(DEV_LIBRARY / "sources" / entry["id"], temporary)
-            if not output.exists() or not filecmp.cmp(temporary, output, shallow=False):
+        with tempfile.TemporaryDirectory() as scratch:
+            built = pack(DEV_LIBRARY / "sources" / entry["id"], Path(scratch) / output.name)
+            if output.exists() and filecmp.cmp(built, output, shallow=False):
+                continue
+            output.parent.mkdir(parents=True, exist_ok=True)
+            fd, temporary = tempfile.mkstemp(prefix=".build-", suffix=".tmp", dir=output.parent)
+            os.close(fd)
+            try:
+                shutil.copyfile(built, temporary)
                 os.replace(temporary, output)
-        finally:
-            if os.path.exists(temporary):
-                os.unlink(temporary)
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
 
 
 build_dev_library()
@@ -98,6 +106,117 @@ def serve_in_thread(server):
 HANG = 60.0  # s: a bound only a hang reaches; waits for work that ends on its own use it, not a guess of how long the work takes
 
 
+class BreezeServer:
+    """A breeze-server double on a loopback port, its routes under prefix. With a token every route answers 401 without
+    it; GET /health answers health; POST /v1/voices registers its clip as voice v<n>; POST /v1/audio/speech answers 404
+    for a voice_id it does not know (always_404: for every one), else streams pcm in HTTP chunks of the sizes in splits,
+    then its last chunk unless drop is set. While hold is set the stream waits after each chunk until go. conflicts: the
+    next speech requests answered 409, as while a cut one still runs; refused counts them. forget() drops every voice,
+    as a restart does. requests lists each (method, path, Authorization header); voices each registration's (ref_text,
+    clip bytes); speeches each speech request's fields."""
+
+    def __init__(self, test, token=None, prefix="", port=0, pcm=b"\x01\x02" * 64, splits=None):
+        import email
+        import email.policy
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        self.prefix, self.pcm, self.splits, self.drop, self.always_404 = prefix, pcm, splits or [len(pcm)], False, False
+        self.health = {"status": "ok", "sample_rate": 24000, "loaded": True}
+        self.conflicts = self.refused = 0
+        self.requests, self.voices, self.speeches, self.known = [], [], [], set()
+        self.hold, self.go = threading.Event(), threading.Event()
+        owner = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                pass
+
+            def answer(self, status, body):
+                raw = json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def route(self, method):
+                """The path under prefix once the request may go on, None after an answer to it."""
+                header = self.headers.get("Authorization")
+                owner.requests.append((method, self.path, header))
+                if token is not None and header != f"Bearer {token}":
+                    return self.answer(401, {"error": "missing or invalid token"})
+                if not self.path.startswith(owner.prefix):
+                    return self.answer(404, {"error": "not found"})
+                return self.path[len(owner.prefix):]
+
+            def do_GET(self):
+                route = self.route("GET")
+                if route == "/health":
+                    self.answer(200, owner.health)
+                elif route is not None:
+                    self.answer(404, {"error": "not found"})
+
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                route = self.route("POST")
+                if route is None:
+                    return
+                message = email.message_from_bytes(f"Content-Type: {self.headers['Content-Type']}\r\n\r\n".encode() + body,
+                                                   policy=email.policy.HTTP)
+                fields, files = {}, {}
+                for part in message.iter_parts():
+                    name = part.get_param("name", header="content-disposition")
+                    if part.get_filename() is not None:
+                        files[name] = part.get_payload(decode=True)
+                    else:
+                        fields[name] = part.get_payload(decode=True).decode("utf-8")
+                if route == "/v1/voices":
+                    owner.voices.append((fields["ref_text"], files["ref_audio"]))
+                    owner.known.add(f"v{len(owner.voices)}")
+                    return self.answer(200, {"id": f"v{len(owner.voices)}"})
+                if route != "/v1/audio/speech":
+                    return self.answer(404, {"error": "not found"})
+                if owner.conflicts:
+                    owner.conflicts -= 1
+                    owner.refused += 1
+                    return self.answer(409, {"error": "busy"})
+                owner.speeches.append(fields)
+                if owner.always_404 or fields["voice_id"] not in owner.known:
+                    return self.answer(404, {"error": "unknown voice_id"})
+                self.send_response(200)
+                self.send_header("Transfer-Encoding", "chunked")
+                self.send_header("X-Sample-Rate", "24000")
+                self.send_header("X-Sample-Format", "s16le")
+                self.end_headers()
+                try:
+                    at = 0
+                    for size in owner.splits:
+                        part = owner.pcm[at:at + size]
+                        at += size
+                        self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
+                        self.wfile.flush()
+                        if owner.hold.is_set():
+                            owner.go.wait(10)
+                    if owner.drop:
+                        self.close_connection = True
+                        return
+                    self.wfile.write(b"0\r\n\r\n")
+                except OSError:
+                    pass
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        self.httpd.handle_error = lambda request, address: None  # a client that leaves mid-stream
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}{prefix}"
+        serve_in_thread(self.httpd)
+        test.addCleanup(self.httpd.server_close)
+        test.addCleanup(self.httpd.shutdown)
+        test.addCleanup(self.go.set)
+
+    def forget(self):
+        self.known.clear()
+
+
 def history_double(rows):
     """A History double whose rows end as the store's would: a row record() began, progress() and finish() update."""
     def record(**row):
@@ -106,6 +225,11 @@ def history_double(rows):
 
     return SimpleNamespace(record=record, progress=lambda index, reply, raw_reply: None,
                            finish=lambda index, **row: rows[index].update(row), conversations=SimpleNamespace(active=None))
+
+
+def local(day, hour, minute=0):
+    """Unix seconds of 2026-10-<day> hour:minute in the local time zone."""
+    return time.mktime((2026, 10, day, hour, minute, 0, 0, 0, -1))
 
 
 def wait_for(predicate, timeout=5.0, step=0.02):
@@ -126,6 +250,14 @@ def until(case, predicate, timeout=5.0, message="condition not met"):
     if not value:
         case.fail(message)
     return value
+
+
+def settle(case, *names):
+    """Waits until every thread named one of names has ended, so whatever it would still start has started."""
+    for thread in threading.enumerate():
+        if thread.name in names:
+            thread.join(HANG)
+            case.assertFalse(thread.is_alive(), thread.name)
 
 
 def environment_proxy(case):

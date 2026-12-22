@@ -6,11 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.claude_log import ClaudeLog  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
-
-# Hook payload keys a log-derived payload may carry: the A6 fields plus the event name, session and tool name.
-A6 = {"hook_event_name", "session_id", "tool_name", "prompt", "tool_input", "tool_response", "tool_output", "result",
-      "last_assistant_message", "error_type", "error", "permission_suggestions", "session_title", "transcript_path",
-      "agent_id", "turn_id", "prompt_id", "cwd", "notification_type", "agentd_origin", "agentd_started_at"}
+from support import A6  # noqa: E402
 
 SESSION = "11111111-2222-3333-4444-555555555555"
 T0_EPOCH = 1767323045.0  # 2026-01-02T03:04:05Z, the first fixture record's time

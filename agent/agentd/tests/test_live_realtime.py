@@ -474,9 +474,12 @@ class LiveWireTest(unittest.TestCase):
 
     def test_remote_error_does_not_pass_back_payload(self):
         self.begin()
-        self.reply("error", error={"code": "rate_limit_exceeded", "message": "private data"})
-        self.assertTrue(support.wait_for(lambda: self.live.state()["ended"] == "rate_limit"))
+        with self.assertLogs(None, "INFO") as logged:
+            self.reply("error", error={"code": "rate_limit_exceeded", "message": "private data"})
+            self.assertTrue(support.wait_for(lambda: self.live.state()["ended"] == "rate_limit"))
+            self.assertTrue(support.wait_for(lambda: any("live session summary" in line for line in logged.output)))
         self.assertNotIn("private data", str(self.events))
+        self.assertNotIn("private data", "\n".join(logged.output))
 
     def connected(self):
         """A bare client with its event loop drained on a thread. Returns (client, received events, drain thread)."""

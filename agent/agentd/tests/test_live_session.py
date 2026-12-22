@@ -119,23 +119,27 @@ class FakeRelay:
         return self.playing
 
 
-class Router:
-    """Answers every route() with answer once go is set; states: the state lines it was given."""
+class FakeRouter:
+    """Answers each route() with the next of answers once `go` is set (None when none is left); records the calls."""
 
-    def __init__(self, answer):
-        self.answer, self.states, self.go = answer, [], threading.Event()
+    def __init__(self, *answers):
+        self.answers, self.calls = list(answers), []
+        self.go, self.answered = threading.Event(), threading.Event()
         self.go.set()
+        self.closed = False
 
     def route(self, text, state, timeout):
-        self.states.append(state)
+        self.calls.append((text, state, timeout))
+        answer = self.answers[len(self.calls) - 1] if len(self.calls) <= len(self.answers) else None  # by call order
         self.go.wait(5)
-        return self.answer
+        self.answered.set()
+        return answer
 
     def usage(self):
-        return {}
+        return {"router_requests": len(self.calls), "router_input_tokens": 10 * len(self.calls)}
 
     def close(self):
-        pass
+        self.closed = True
 
 
 def acting(goal):
@@ -525,7 +529,7 @@ class LiveSessionTest(unittest.TestCase):
 
     def routed(self, answer):
         """The session restarted with a router that gives answer."""
-        router = Router(answer)
+        router = FakeRouter(answer)
         self.live.stop()
         self.live._router = lambda key: router
         self.live.start()
@@ -564,7 +568,7 @@ class LiveSessionTest(unittest.TestCase):
         self.assertEqual(self.draft("draft_ready")[0], 200)
         self.assertEqual(self.draft("text", text="Next", target={"pid": 42, "window_id": 9})[0], 200)
         self.assertTrue(support.wait_for(lambda: "stale_draft" in self.notices()), self.notices())
-        self.assertEqual(len(router.states), 1)
+        self.assertEqual(len(router.calls), 1)
         self.assertNotIn("acting", self.notices())
 
     def test_the_router_never_sees_a_quoted_value_of_the_request_it_cut(self):
@@ -572,16 +576,23 @@ class LiveSessionTest(unittest.TestCase):
         self.frame(1)
         self.live._live.turn = acting('fill Name with "Bob Example"')
         self.assertEqual(self.ask("What does that mean?", "auto")[0], 200)
-        self.assertTrue(support.wait_for(lambda: router.states))
-        self.assertTrue(router.states[0].startswith("operating: "), router.states)
-        self.assertNotIn("Bob Example", router.states[0])
+        self.assertTrue(support.wait_for(lambda: router.calls))
+        state = router.calls[0][1]
+        self.assertTrue(state.startswith("operating: "), state)
+        self.assertNotIn("Bob Example", state)
 
     def test_frame_refuses_secure_input_and_blacklisted_windows_server_side(self):
         import tempfile
         from observation.blacklist import Blacklist
         with tempfile.TemporaryDirectory() as tmp:
-            bl = Blacklist(Path(tmp) / "blacklist.json")
-            self.live.blacklist = bl
+            path = Path(tmp) / "blacklist.json"
+            self.live.blacklist = Blacklist(path)
+            whole = path.read_text(encoding="utf-8")
+            # A blacklist that cannot be read refuses every frame until it is whole again.
+            path.write_text("{bad", encoding="utf-8")
+            status, body = self.live.frame(1, "anBlZw==", 640, 400, 7, BOUNDS, 1765800001.0, 0.5)
+            self.assertEqual((status, body), (200, {"taken": False, "reason": "blacklisted"}))
+            path.write_text(whole, encoding="utf-8")
             # Window-level blocker callback (e.g. from attention/capture) refuses the frame.
             self.live._window_blocked = lambda wid: "blacklisted" if wid == 99 else None
             status, body = self.live.frame(2, "anBlZw==", 640, 400, 99, BOUNDS, 1765800002.0, 0.5)
@@ -628,14 +639,14 @@ class QueuedRequestTest(unittest.TestCase):
         return support.wait_for(lambda: s.live._live.turn is not None and s.live._live.turn.goal == goal)
 
     def test_a_correction_typed_while_she_acts_cuts_her_work_with_one_routing(self):
-        router = Router({"route": "act", "view": True, "when": "now"})
+        router = FakeRouter({"route": "act", "view": True, "when": "now"})
         s = self.stream(router)
         turn = self.acting(s)
         self.type(s, "换成左边那个")
         self.assertTrue(self.started(s, "换成左边那个"))
         self.assertTrue(turn.cancelled.is_set())
         self.assertEqual((s.live._live.turn.mode, s.live._live.turn.granted), ("act", True))
-        self.assertEqual(router.states, ["operating: 点击保存草稿"])
+        self.assertEqual([call[1] for call in router.calls], ["operating: 点击保存草稿"])
         self.assertFalse(s.live._live.queued)
 
     def test_a_stop_while_requests_wait_stops_her_and_starts_none_of_them(self):
@@ -650,7 +661,7 @@ class QueuedRequestTest(unittest.TestCase):
                 self.assertEqual(stop(s, turn)[0], 200)
                 self.assertTrue(turn.cancelled.is_set())
                 self.assertFalse(s.live._live.queued)
-                threading.Event().wait(.1)
+                support.settle(self, "live-commands")
                 self.assertIsNone(s.live._live.turn)
                 self.assertNotIn("这个按钮是干什么的", s.provider.texts)
 
@@ -780,7 +791,8 @@ class ReconnectTest(unittest.TestCase):
     def test_a_stop_typed_while_it_reconnects_drops_the_cut_request_and_what_came_before_it(self):
         s = self.stream()
         fresh, notices = self.reconnected_after(s, ["把标题改成你好", "停下"])
-        self.assertFalse(support.wait_for(lambda: fresh.texts, timeout=.5))
+        support.settle(self, "live-reconnect", "live-wake", "live-commands")
+        self.assertEqual(fresh.texts, [])
         self.assertEqual((notices, s.live._live.turn), (["interrupted"], None))
 
     def test_a_stop_typed_while_it_reconnects_ends_only_the_act_it_cut_before_asking(self):

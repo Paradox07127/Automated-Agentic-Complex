@@ -14,15 +14,10 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 import test_server  # noqa: E402
-from support import serve_in_thread, wait_for, HANG, NO_SEMANTIC  # noqa: E402
+from support import serve_in_thread, wait_for, HANG, NO_SEMANTIC, local  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
-
-
-def local(day, hour, minute=0):
-    """Unix seconds of 2026-10-<day> hour:minute in the local time zone."""
-    return time.mktime((2026, 10, day, hour, minute, 0, 0, 0, -1))
 
 
 class CommitmentServerTest(unittest.TestCase):
