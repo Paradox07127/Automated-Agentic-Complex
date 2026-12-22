@@ -1077,6 +1077,7 @@
     "system": "跟随系统（{{name}}）",
     "systemUnnamed": "跟随系统",
     "missing": "{{name}}（未连接，使用系统默认）",
-    "noPermission": "未授予麦克风权限，请先前往开启"
+    "noPermission": "未授予麦克风权限，请先前往开启",
+    "readFailed": "没能读取麦克风列表，下拉里只有跟随系统。请确认麦克风已连接，再打开此列表重试"
   }
 }

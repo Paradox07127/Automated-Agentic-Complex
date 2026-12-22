@@ -38,13 +38,17 @@ function MicDeviceRow() {
   const [inputs, setInputs] = useState<MicDevice[] | null>(null);
   // The names seen while the page is open, for a saved input that is then unplugged.
   const [names, setNames] = useState<Record<string, string>>({});
+  const [readFailed, setReadFailed] = useState(false);
   const reread = useCallback(() => {
     void bridge.settings.microphones().then((list) => {
       setInputs(list);
+      setReadFailed(false);
       setNames((n) => ({ ...n, ...Object.fromEntries(list.map((d) => [d.id, d.name])) }));
     }, (e) => {
       console.error('listing microphones failed', e);
-      setInputs([]);
+      // Unknown, not empty: a saved input must not read as unplugged.
+      setInputs(null);
+      setReadFailed(true);
     });
   }, [bridge]);
   useEffect(reread, [reread]);
@@ -64,7 +68,7 @@ function MicDeviceRow() {
       id="micDevice"
       title={labelOf('micDevice')}
       // The subtitle stays in view where the page moves descriptions to its foot line.
-      subtitle={denied ? <Btn variant="link" onClick={() => goRow('microphone')}>{t('micDevice.noPermission')}</Btn> : undefined}
+      subtitle={denied ? <Btn variant="link" onClick={() => goRow('microphone')}>{t('micDevice.noPermission')}</Btn> : readFailed ? t('micDevice.readFailed') : undefined}
       desc={denied ? undefined : t('micDevice.desc')}
       info={t('micDevice.info')}
       indent

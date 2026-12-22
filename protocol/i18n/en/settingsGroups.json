@@ -1082,6 +1082,7 @@
     "system": "System default ({{name}})",
     "systemUnnamed": "System default",
     "missing": "{{name}} (not connected, using system default)",
-    "noPermission": "No microphone permission; turn it on first"
+    "noPermission": "No microphone permission; turn it on first",
+    "readFailed": "Couldn’t read the list of microphones, so only System default is offered. Check that a microphone is connected, then open this list again to retry"
   }
 }

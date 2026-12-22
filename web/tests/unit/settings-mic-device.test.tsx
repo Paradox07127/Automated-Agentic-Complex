@@ -55,6 +55,18 @@ describe('功能 › 语音 › 麦克风', () => {
     await waitFor(() => expect(trigger.textContent).toBe('Yeti-Stereo-Microphone（未连接，使用系统默认）'));
   });
 
+  it('a list that cannot be read says so on the row, and a later read that works clears it', async () => {
+    const list = window.agenticComplex!.settings.microphones;
+    const read = vi.spyOn(window.agenticComplex!.settings, 'microphones').mockRejectedValue(new Error('ipc closed'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { row, trigger } = await mount();
+    await waitFor(() => expect(row.textContent).toContain('没能读取麦克风列表，下拉里只有跟随系统。请确认麦克风已连接，再打开此列表重试'));
+    expect(row.textContent).not.toContain('ipc closed');
+    read.mockImplementation(list);
+    await act(async () => fireEvent.focus(trigger));
+    await waitFor(() => expect(row.textContent).not.toContain('没能读取麦克风列表'));
+  });
+
   it('without the microphone grant the pick is off, saying why and leading to the grant', async () => {
     vi.spyOn(window.agenticComplex!.permissions, 'status').mockResolvedValue({ microphone: 'denied' });
     const { row, trigger } = await mount();
