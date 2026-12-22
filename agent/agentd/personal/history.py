@@ -74,7 +74,7 @@ class History:
         if state not in STATES:
             raise ValueError(f"unknown state {state!r}")
         event_id = str(uuid.uuid4())
-        with self.lock:
+        with self.lock, self.db:
             row_id = self.db.execute(
                 f"INSERT INTO history_turns ({', '.join(COLUMNS[1:])}, resume_run_id) VALUES ({', '.join('?' * 12)})",
                 (event_id, turn_id, source, character_id, persona_revision, user_text, reply, state,
@@ -87,7 +87,6 @@ class History:
             if source in ("text", "voice") and user_text.strip():
                 self.db.execute("UPDATE conversations SET title=?,revision=revision+1 WHERE id=? AND title='新对话'",
                                 (_title_of(user_text), conversation_id))
-            self.db.commit()
         return event_id
 
     def window(self, character_id, max_turns, names, with_ids=False):
@@ -128,7 +127,7 @@ class History:
         """Mark the turn's rows cancelled so the window leaves them out; blank: their words go too.
         Returns how many changed."""
         words = ", user_text = '', reply = '', raw_reply = NULL" if blank else ""
-        with self.lock:
+        with self.lock, self.db:
             if blank:  # a title record() took from these words goes with them
                 said = self.db.execute("SELECT t.conversation_id, h.user_text FROM history_turns h JOIN conversation_turns t"
                                        " USING (event_id) WHERE h.turn_id = ? AND h.source IN ('text', 'voice')",
@@ -139,7 +138,6 @@ class History:
                                       (turn_id,)).rowcount
             self.db.execute("DELETE FROM history_fts WHERE rowid IN (SELECT id FROM history_turns WHERE turn_id = ?)",
                             (turn_id,))
-            self.db.commit()
         return changed
 
     def interrupt(self, turn_id, heard, cut=False):
@@ -147,7 +145,7 @@ class History:
         cut: the user cut its line while the line still streamed, so its cancelled rows do too."""
         states = ("completed", "interrupted", "cancelled") if cut else ("completed", "interrupted")
         among = f"state IN ({', '.join('?' * len(states))})"
-        with self.lock:
+        with self.lock, self.db:
             rows = self.db.execute(f"SELECT id, user_text, state FROM history_turns WHERE turn_id = ? AND {among}",
                                    (turn_id, *states)).fetchall()
             changed = self.db.execute("UPDATE history_turns SET state = 'interrupted', reply = ?, raw_reply = ?"
@@ -158,13 +156,12 @@ class History:
             self.db.executemany("INSERT INTO history_fts (rowid, body) VALUES (?, ?)",  # a cancelled row has none
                                 [(row_id, _body(user_text, heard)) for row_id, user_text, state in rows
                                  if state == "cancelled"])
-            self.db.commit()
         return changed
 
     def clear(self):
         """Every conversation goes with the shared-store copies deleting it removes (Conversations.begin_delete), except
         a queued or running job's run ids and character tasks; the run ledger in runs.sqlite is the caller's."""
-        with self.lock:
+        with self.lock, self.db:
             live = "SELECT run_id FROM personal_job_runs WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE state IN ('queued','running'))"
             run_ids = [row[0] for row in self.db.execute(
                 "SELECT turn_id FROM history_turns UNION SELECT run_id FROM personal_deliveries WHERE conversation_id IS NOT NULL"
@@ -177,7 +174,6 @@ class History:
             self.db.execute("DELETE FROM history_fts")
             self.conversations._forget_journal()
             self.conversations.clear()
-            self.db.commit()
         return deleted
 
     def search(self, query, k=2, skip_recent=8, character_id=None):

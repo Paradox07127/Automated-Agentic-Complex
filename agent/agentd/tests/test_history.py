@@ -1,7 +1,9 @@
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401  (builds the dev library's package files)
@@ -102,6 +104,47 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(self.history.retract("t-resume", blank=True), 1)
         self.assertEqual([(r["state"], r["user_text"], r["reply"]) for r in history_rows(self.history)],
                          [("cancelled", "", "")])
+
+    def stored(self):
+        """Every history row, search entry and conversation title as stored."""
+        return (history_rows(self.history), self.db.execute("SELECT rowid, body FROM history_fts").fetchall(),
+                self.db.execute("SELECT id, title FROM conversations ORDER BY id").fetchall())
+
+    def test_a_line_whose_save_fails_midway_leaves_no_words_once_its_conversation_is_deleted(self):
+        conversation = self.history.conversations.active
+        # the line's row is written, then finding its conversation fails before the row is linked to it
+        with mock.patch.object(self.history.conversations, "_active",
+                               side_effect=sqlite3.OperationalError("database is locked")):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.add("我的银行卡密码是多少", "不告诉你")
+        revision = self.history.conversations.get(conversation)["revision"]
+        self.history.conversations.begin_delete(conversation, {"expected_version": revision})
+        self.assertEqual(self.db.execute("SELECT user_text FROM history_turns").fetchall(), [])
+        self.assertEqual(self.db.execute("SELECT body FROM history_fts").fetchall(), [])
+
+    def test_a_retract_interrupt_or_clear_that_fails_midway_stores_none_of_it(self):
+        self.add("天气怎么样", "今天晴")
+        before = self.stored()
+        # the conversation's title is reset, then blanking the row fails
+        self.db.execute("CREATE TEMP TRIGGER stuck BEFORE UPDATE ON history_turns BEGIN SELECT RAISE(ABORT, 'stuck'); END")
+        with self.assertRaises(sqlite3.Error):
+            self.history.retract("t-天气怎么样", blank=True)
+        self.db.execute("DROP TRIGGER stuck")
+        self.db.commit()  # another component's commit on the shared connection
+        self.assertEqual(self.stored(), before)
+        # the row keeps only what was heard, then its search entry fails
+        with mock.patch("personal.history._body", side_effect=sqlite3.OperationalError("stuck")):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.history.interrupt("t-天气怎么样", "今天")
+        self.db.commit()
+        self.assertEqual(self.stored(), before)
+        # the rows and search entries go, then forgetting the journal fails before the conversations go
+        with mock.patch.object(self.history.conversations, "_forget_journal",
+                               side_effect=sqlite3.OperationalError("stuck")):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.history.clear()
+        self.db.commit()
+        self.assertEqual(self.stored(), before)
 
     def test_store_overwrites_what_it_deletes(self):
         self.assertEqual(self.db.execute("PRAGMA secure_delete").fetchone()[0], 1)
