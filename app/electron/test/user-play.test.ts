@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { type C3Message } from '../src/common/c3.ts';
 import { agentdForwarding } from '../src/main/agentd/forward.ts';
-import { HostLink } from '../src/main/renderer/link.ts';
+import { HostLink, LINK_TIMING } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
 import { until } from './wait.ts';
 
@@ -57,6 +57,58 @@ test('a play the renderer answers busy while her sit gives way plays once her bo
     a.send({ type: 'action_played', play_id: last.play_id, id: 'wave', phase: 'completed', reason: null });
     assert.ok(await until(2, () => userPlays(posted).length === 2));
     assert.deepEqual(userPlays(posted), [{ playing: true }, { playing: false }]);
+  });
+});
+
+test('a stop while a play waits out busy ends the wait: nothing more is sent and her body is given back', async () => {
+  await linked(() => [{ phase: 'rejected', reason: 'busy' }], async (link, a, posted) => {
+    let waiting: string | null = null;
+    // Runs once the busy answer has been taken and the wait has begun, long before its retry.
+    const off = link.on((e) => {
+      if (e.kind !== 'message' || e.message.type !== 'action_played') return;
+      off();
+      setImmediate(() => {
+        waiting = link.playingAction;
+        link.stopAction();
+      });
+    });
+    await assert.rejects(link.playAction('aster', 'mmd_dance', 1, true), { code: 'stopped' });
+    assert.equal(waiting, 'mmd_dance', 'stopDances sees the dance that waits');
+    assert.equal(link.playingAction, null);
+    await new Promise((r) => setTimeout(r, LINK_TIMING.playRetry * 2000));
+    assert.equal(a.got.filter((m) => m.type === 'play_action').length, 1);
+    assert.equal(a.last('stop_action'), undefined);
+    assert.ok(await until(2, () => userPlays(posted).length === 2));
+    assert.deepEqual(userPlays(posted), [{ playing: true }, { playing: false }]);
+  });
+});
+
+test('a rejected play leaves the one she plays to stop; a play that starts replaces it, and one she ended is not kept', async () => {
+  const answers: Record<string, Record<string, unknown>[]> = { mmd_dance: [{ phase: 'started' }], wave: [{ phase: 'rejected', reason: 'not_playable' }],
+    nod: [{ phase: 'rejected', reason: 'missing' }], bow: [{ phase: 'started' }] };
+  await linked((m) => answers[m.id as string] ?? [], async (link, a, posted) => {
+    await link.playAction('aster', 'mmd_dance', 1, true);
+    const dance = a.last('play_action')!.play_id;
+    await assert.rejects(link.playAction('aster', 'wave', 1, false), { code: 'not_playable' });
+    assert.equal(link.playingAction, 'mmd_dance');
+    await assert.rejects(link.playAction('aster', 'nod', 1, false), { code: 'missing' });
+    assert.equal(link.playingAction, 'mmd_dance');
+    link.stopAction();
+    assert.ok(await until(2, () => a.last('stop_action')?.play_id === dance));
+    assert.ok(!userPlays(posted).some((b) => (b as { playing: boolean }).playing === false), 'her body stays given up while the dance plays');
+
+    await link.playAction('aster', 'bow', 1, true);
+    const bow = a.last('play_action')!.play_id;
+    a.send({ type: 'action_played', play_id: dance, id: 'mmd_dance', phase: 'interrupted', reason: 'superseded' });
+    assert.equal(link.playingAction, 'bow');
+    link.stopAction();
+    assert.ok(await until(2, () => a.last('stop_action')?.play_id === bow));
+
+    // The renderer ends the bow before it refuses the next play.
+    answers.sit = [{ play_id: bow, id: 'bow', phase: 'interrupted', reason: 'superseded' }, { phase: 'rejected', reason: 'not_playable' }];
+    await assert.rejects(link.playAction('aster', 'sit', 1, false), { code: 'not_playable' });
+    assert.equal(link.playingAction, null);
+    assert.ok(await until(2, () => (userPlays(posted).at(-1) as { playing?: boolean }).playing === false));
   });
 });
 

@@ -334,8 +334,13 @@ export class HostLink {
   /** linked() calls waiting for a hello. */
   private readonly helloWaits = new Set<(e: Error) => void>();
   private playWaiters = new Map<string, { resolve(): void; reject(e: Error): void }>();
-  /** The `play_id` playAction or playListed sent last, until a final `action_played` of it, and its action. */
+  /** The `play_id` playAction or playListed sent last, until a final `action_played` of it, and its action; `live` again when
+   *  it is rejected, and playAction's wait out of `busy` meanwhile. */
   private playing: string | null = null;
+  /** The last `playing` that reported `started`, until a final `action_played` of it. */
+  private live: { playId: string; id: string } | null = null;
+  /** playAction's wait before it asks again after `busy`; stopAction ends it. */
+  private userWait: { playId: string; stop(): void } | null = null;
   /** The play playListed sent last, sent again on `busy` until `until`; `busy` is the answer held back while it waits. */
   private listedPlay: { message: C2a['play_action']; until: number; busy: A2c['action_played'] | null;
     retry: ReturnType<typeof setTimeout> | null } | null = null;
@@ -1069,6 +1074,7 @@ export class HostLink {
       this.latestActions.clear();
       if (this.playing !== null && this.asked === 0) this.options.onUserPlay?.(false);
       this.playing = null;
+      this.live = null;
       this.setProgress(null);
       for (const w of this.listWaiters) w.reject(disconnected());
       for (const w of this.playWaiters.values()) w.reject(disconnected());
@@ -1447,7 +1453,10 @@ export class HostLink {
       });
       return false;
     }
-    if (m.play_id === this.playing && m.phase !== 'started') this.ended();
+    if (m.play_id === this.playing && m.phase === 'started') this.live = { playId: m.play_id, id: this._playingAction! };
+    else if (m.play_id === this.live?.playId && m.phase !== 'started') this.live = null;
+    if (m.play_id === this.playing && m.phase === 'rejected') this.refused();
+    else if (m.play_id === this.playing && m.phase !== 'started') this.ended();
     const waiter = this.playWaiters.get(m.play_id);
     if (!waiter) return true;
     this.playWaiters.delete(m.play_id);
@@ -1474,7 +1483,8 @@ export class HostLink {
   /** Her last progress of the play playAction sent last; null once it ended or before she reports one. */
   get actionProgress(): ActionProgress | null { return this.progress; }
 
-  /** The action of the play playAction sent last, from its sending to its final `action_played`; null otherwise. */
+  /** The action of the play playAction sent last, from its sending to its final `action_played`, or of the play she kept
+   *  when it was rejected; null otherwise. */
   get playingAction(): string | null { return this.playing === null ? null : this._playingAction; }
 
   /** Pauses, resumes or seeks to `at` seconds the play playAction sent last; resolves on her `ack` ok. */
@@ -1530,12 +1540,29 @@ export class HostLink {
         } catch (e) {
           if (!(e instanceof ActionFailure && e.code === 'busy') || Date.now() >= until) throw e;
         }
-        await new Promise((r) => this.after(LINK_TIMING.playRetry, () => r(null)));
+        await this.waitBusy(id);
       }
     } finally {
       this.asked -= 1;
       if (this.asked === 0 && this.playing === null) this.options.onUserPlay?.(false);
     }
+  }
+
+  /** playAction's LINK_TIMING.playRetry before it asks again: playingAction is `id` meanwhile, and stopAction ends the wait
+   *  with a `stopped` failure. */
+  private waitBusy(id: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const playId = this.nextPlayId();
+      const end = () => {
+        clearTimeout(timer);
+        this.userWait = null;
+        if (this.playing === playId) this.refused();
+      };
+      const timer = this.after(LINK_TIMING.playRetry, () => { end(); resolve(); });
+      this.userWait = { playId, stop: () => { end(); reject(new ActionFailure('stopped', i18n.t('appMain:collaboration.interrupted'))); } };
+      this.playing = playId;
+      this._playingAction = id;
+    });
   }
 
   /** playAction for the setlist, which follows the `action_played` messages itself: sends at once and returns the play id,
@@ -1572,6 +1599,13 @@ export class HostLink {
     this.playing = null;
     this.setProgress(null);
     if (this.asked === 0) this.options.onUserPlay?.(false);
+  }
+
+  /** `playing` did not start: the play she still plays, if any, is `playing` again. */
+  private refused(): void {
+    if (this.live === null) return this.ended();
+    this.playing = this.live.playId;
+    this._playingAction = this.live.id;
   }
 
   private nextPlayId(): string {
@@ -1699,10 +1733,11 @@ export class HostLink {
   }
 
   /** `stop_action` for the play playAction or playListed sent last, given `playId` only when it is that one; does nothing when
-   *  none is playing. A setlist play waiting out `busy` is given up instead. */
+   *  none is playing. A setlist play or playAction waiting out `busy` is given up instead. */
   stopAction(playId?: string): void {
     if (this.playing === null || (playId !== undefined && playId !== this.playing)) return;
     if (this.listedPlay?.busy?.play_id === this.playing) return this.dropRetry();
+    if (this.userWait?.playId === this.playing) return this.userWait.stop();
     if (!this.capabilities.includes('action_loop') || !this.send({ v: 1, type: 'stop_action', play_id: this.playing })) throw unsupported();
   }
 
