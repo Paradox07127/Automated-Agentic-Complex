@@ -294,6 +294,24 @@ test('whole-screen motion hides only her own windows, and neither a private wind
   } finally { hub.stopMotion(); }
 });
 
+test('the browser in front shows on the desktop only by a tab answer that names its window or names none', async () => {
+  const chrome = { pid: 12, window_id: 55, app_id: 'com.google.Chrome', app_name: 'Google Chrome', bounds: target, alpha: 1 };
+  for (const [named, shown] of [[55, true], [56, false], [null, false], [undefined, true]] as const) {
+    const { hub, h, requests } = fixture();
+    h.windows = [chrome, privateWindow];
+    h.rules = parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['secret'] });
+    h.front = { front: { windowId: 55, pid: 12, bundleId: 'com.google.Chrome' } } as AttentionSample;
+    h.browserTab = { ok: true, result: { url_host: 'example.com', incognito: false, ...named === undefined ? {} : { window_id: named } } };
+    const first = Promise.withResolvers<DesktopFrame>();
+    const stop = hub.share(60, 2560, async f => first.resolve(f), first.reject);
+    try {
+      const d = await first.promise;
+      assert.deepEqual(requests[0].masks, shown ? [left] : [target, left], `window_id ${named}`);
+      assert.deepEqual(d.target, shown ? { pid: 12, windowId: 55, bounds: target } : null, `window_id ${named}`);
+    } finally { stop(); }
+  }
+});
+
 test('motion follows any picked window, in front or behind, with no window, browser or focus check', async () => {
   const { h, hub, motions, followed } = fixture();
   h.windows = [foreground, privateWindow, { pid: 12, window_id: 55, app_id: 'com.google.Chrome', app_name: 'Google Chrome', bounds: target }];

@@ -164,7 +164,7 @@ export interface HelperResults {
     focus_clear?: boolean;
   };
   'presence.watch': { watching: boolean };
-  'browser.front_tab': { url_host: string | null; incognito: boolean | null };
+  'browser.front_tab': { url_host: string | null; incognito: boolean | null; window_id?: number | null };
   'input.modifiers': { alt: boolean; shift: boolean; control: boolean; meta: boolean };
   'input.watch': { watching: boolean };
   'input.actions': { watching: boolean };
@@ -299,7 +299,7 @@ const RESULTS: { readonly [K in HelperOp]: (v: Record<string, unknown>) => boole
   'workspace.watch': (v) => typeof v.watching === 'boolean' && (v.front_pid === undefined || (Number.isInteger(v.front_pid) || v.front_pid === null)),
   'attention.sample': (v) => typeof v.ts === 'number' && (v.front === null || isC12Front(v.front)) && (v.mouse_window === null || isC12Window(v.mouse_window)) && (typeof v.idle_s === 'number' || v.idle_s === null) && typeof v.locked === 'boolean' && (typeof v.secure_input === 'boolean' || v.secure_input === null) && (typeof v.focus_role === 'string' || v.focus_role === null) && (typeof v.focus_native_role === 'string' || v.focus_native_role === null) && (typeof v.focus_window_role === 'string' || v.focus_window_role === null) && (typeof v.focus_window_native_role === 'string' || v.focus_window_native_role === null) && (typeof v.focus_window_subrole === 'string' || v.focus_window_subrole === null) && (typeof v.camera_active === 'boolean' || v.camera_active === null) && (typeof v.mic_active === 'boolean' || v.mic_active === null) && (Array.isArray(v.audio_clients) && v.audio_clients.every((i1: unknown) => isC12AudioClient(i1)) || v.audio_clients === null) && (v.input_counters === null || isC12InputCounters(v.input_counters)) && (v.input_idles === null || isC12InputIdles(v.input_idles)) && (Array.isArray(v.video_pids) && v.video_pids.every((i1: unknown) => Number.isInteger(i1)) || v.video_pids === null) && (typeof v.front_gpu_busy === 'number' || v.front_gpu_busy === null) && (typeof v.capture_indicator === 'boolean' || v.capture_indicator === null) && (['windowed', 'fullscreen', 'exclusive', 'presentation', null] as unknown[]).includes(v.screen_mode) && (v.focus_clear === undefined || typeof v.focus_clear === 'boolean'),
   'presence.watch': (v) => typeof v.watching === 'boolean',
-  'browser.front_tab': (v) => (typeof v.url_host === 'string' || v.url_host === null) && (typeof v.incognito === 'boolean' || v.incognito === null),
+  'browser.front_tab': (v) => (typeof v.url_host === 'string' || v.url_host === null) && (typeof v.incognito === 'boolean' || v.incognito === null) && (v.window_id === undefined || (Number.isInteger(v.window_id) || v.window_id === null)),
   'input.modifiers': (v) => typeof v.alt === 'boolean' && typeof v.shift === 'boolean' && typeof v.control === 'boolean' && typeof v.meta === 'boolean',
   'input.watch': (v) => typeof v.watching === 'boolean',
   'input.actions': (v) => typeof v.watching === 'boolean',

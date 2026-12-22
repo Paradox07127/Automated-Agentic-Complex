@@ -236,7 +236,7 @@ export class LiveStream {
     const [clear, tab] = await Promise.all([panel ? barFocusSafe(this.ports.helper, this.ports.ownPids()) : focusClear(this.ports.helper), browser
       ? this.ports.helper.request('browser.front_tab', { app_id: front.bundleId }).catch(() => null) : null]);
     if (target !== this.target || target.stopped || !this.policy()) return false;
-    const current = this.front(), page = browser && browserState(front.bundleId, tab);
+    const current = this.front(), page = browser && browserState(front.bundleId, tab, target.windowId);
     // A focus check answers only for the panel focus it was taken under. The sample of a browser is frozen while the
     // panel has the focus, so a page change on the same host could not be seen: no frame of a browser then.
     if (panel !== this.ports.panelFocused() || (panel && (!clear || browser))) {

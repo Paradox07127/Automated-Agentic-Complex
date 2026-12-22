@@ -308,6 +308,33 @@ test('a browser in front whose Automation grant is undecided has the helper ask 
   assert.equal(refused.ops().includes('permissions.request'), false);
 });
 
+test('a browser tab answer counts only for the window it names or when it names none, and one kept for a window is not used for another', async () => {
+  const chromeIn = (window_id: number) => sampleResult({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome',
+    window: { window_id, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Docs' } } });
+  const sent = (t: ReturnType<typeof setup>) => (t.posts.at(-1)!.front as Record<string, unknown>).url_host;
+  for (const [named, host] of [[3, 'docs.example'], [4, undefined], [null, undefined], [undefined, 'docs.example']] as const) {
+    const t = setup({ helper: { 'attention.sample': ok(chromeIn(3)),
+      'browser.front_tab': ok({ url_host: 'docs.example', incognito: false, ...named === undefined ? {} : { window_id: named } }) } });
+    t.sampler.agentd(true);
+    await t.second();
+    assert.equal(sent(t), host, `window_id ${named}`);
+    t.sampler.agentd(false);
+  }
+  let window = 3;
+  const t = setup({ helper: { 'attention.sample': () => ok(chromeIn(window)),
+    'browser.front_tab': () => ok({ url_host: window === 3 ? 'docs.example' : 'mail.example', incognito: false }) } });
+  t.sampler.agentd(true);
+  await t.second();
+  assert.equal(sent(t), 'docs.example');
+  window = 4;
+  // A wake reads the windows again and keeps the tab answer.
+  await t.edge('display_sleep');
+  await t.edge('display_wake');
+  assert.equal(t.ops().filter((op) => op === 'browser.front_tab').length, 2);
+  assert.equal(sent(t), 'mail.example');
+  t.sampler.agentd(false);
+});
+
 test('screen awareness off: no titles, no browser tab, no audio app ids, and each beat goes to /user/coarse only', async () => {
   const chrome = sampleResult({ mic_active: true,
     front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 } } },

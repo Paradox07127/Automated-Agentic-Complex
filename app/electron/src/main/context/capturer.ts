@@ -456,13 +456,13 @@ export class ContextCapturer {
   }
 
   /** `browser.front_tab` of the listed window `windowId`'s browser, whatever screen awareness says; null when no browser
-   *  is asked about it. The answer names no window, so it stands only while that browser is the front app with `windowId`
-   *  its focused window, both before the ask and after it. */
+   *  is asked about it. The answer stands only while that browser is the front app with `windowId` its focused window, both
+   *  before the ask and after it, and only when it names `windowId` (browserState). */
   private async browserNow(windows: readonly RawWindow[], windowId: number): Promise<ReturnType<typeof browserState> | null> {
     const w = windows.find((x) => x.windowId === windowId);
     if (!w || !browserAsks(w.appId) || !await this.focusedNow(w)) return null;
     const tab = await this.ports.helper.request('browser.front_tab', { app_id: w.appId! });
-    return await this.focusedNow(w) ? browserState(w.appId, tab) : null;
+    return await this.focusedNow(w) ? browserState(w.appId, tab, w.windowId) : null;
   }
 
   /** A guarded full `attention.sample` shows `w`'s app in front with `w` its focused window. */

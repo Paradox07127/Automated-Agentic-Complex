@@ -740,10 +740,12 @@ export function browserAsks(bundleId: string | null): boolean {
 
 /** An app that is not mayBePrivate is known not incognito; another browser, a packaged app,
  *  or a tab that could not be read (no Automation grant, an error), is unknown. `reply` is the `browser.front_tab` answer,
- *  null when not asked. */
-export function browserState(bundleId: string | null, reply: HelperAnswer<'browser.front_tab'> | null): { host: string | null; incognito: boolean | null } {
+ *  null when not asked; it tells about window `windowId` only when it names that window. */
+export function browserState(bundleId: string | null, reply: HelperAnswer<'browser.front_tab'> | null, windowId: number | null): { host: string | null; incognito: boolean | null } {
   if (!mayBePrivate(bundleId)) return { host: null, incognito: false };
   if (reply === null || !reply.ok) return { host: null, incognito: null };
+  // No window_id at all is a helper that does not send it yet (Windows): taken as before until it does.
+  if (reply.result.window_id !== undefined && (windowId === null || reply.result.window_id !== windowId)) return { host: null, incognito: null };
   return { host: normalHost(str(reply.result.url_host)), incognito: bool(reply.result.incognito) };
 }
 

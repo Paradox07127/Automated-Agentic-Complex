@@ -160,7 +160,7 @@ test('payload: the mouse window is hidden when blacklisted or when it is the hid
 // ---- Privacy: incognito and browsers
 
 test('browserState: the url_host is put in agentd\'s normal form, the lower-case A-label without the root dot', () => {
-  const host = (url_host: string) => browserState('chrome.exe', { ok: true, result: { url_host, incognito: false } }).host;
+  const host = (url_host: string) => browserState('chrome.exe', { ok: true, result: { url_host, incognito: false } }, 1).host;
   // The Windows helper reads the address bar, which shows an IDN in Unicode.
   assert.equal(host('München.de'), 'xn--mnchen-3ya.de');
   assert.equal(host('Example.COM.'), 'example.com');
@@ -170,6 +170,17 @@ test('browserState: the url_host is put in agentd\'s normal form, the lower-case
     const w = { app: 'Chrome', bundleId: 'chrome.exe', pid: 1, windowId: 1, title: null, urlHost: host(h) };
     assert.equal(hides(rules, w, OWN), true, h);
   }
+});
+
+test('browserState: a tab answer tells about the window only when it names that window; one without window_id is taken', () => {
+  const state = (window_id: number | null | undefined, windowId: number | null) => browserState('com.google.Chrome',
+    { ok: true, result: { url_host: 'docs.example', incognito: false, ...window_id === undefined ? {} : { window_id } } }, windowId);
+  const unknown = { host: null, incognito: null };
+  assert.deepEqual(state(7, 7), { host: 'docs.example', incognito: false });
+  assert.deepEqual(state(8, 7), unknown, 'the tab of another window of that browser');
+  assert.deepEqual(state(null, 7), unknown, 'the helper cannot tell the window');
+  assert.deepEqual(state(7, null), unknown, 'no window asked about');
+  assert.deepEqual(state(undefined, 7), { host: 'docs.example', incognito: false }, 'a helper that sends no window_id');
 });
 
 test('composeSample: a browser window whose incognito state is not false gets no title', () => {
@@ -190,17 +201,17 @@ test('Windows: a browser by its executable name is a browser of unknown incognit
   for (const id of ['chrome.exe', 'msedge.exe', 'brave.exe', 'firefox.exe', 'arc.exe']) {
     assert.equal(isBrowser(id), true, id);
     assert.equal(browserAsks(id), id === 'chrome.exe' || id === 'msedge.exe', id);
-    assert.deepEqual(browserState(id, null), { host: null, incognito: null }, id);
+    assert.deepEqual(browserState(id, null, 1), { host: null, incognito: null }, id);
   }
   assert.equal(isBrowser('notepad.exe'), false);
-  assert.deepEqual(browserState('notepad.exe', null), { host: null, incognito: false });
+  assert.deepEqual(browserState('notepad.exe', null, 1), { host: null, incognito: false });
 });
 
 test('Windows: a packaged app is known only by its AUMID and may be a browser, so its private state is unknown and it sends no title', () => {
   const aumid = 'Contoso.Browser_8abcdefgh1234!App';
-  assert.deepEqual(browserState(aumid, null), { host: null, incognito: null });
+  assert.deepEqual(browserState(aumid, null, 3), { host: null, incognito: null });
   const s = sample(reply({ front: { pid: 9, name: 'Contoso Browser', app_id: aumid,
-    window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Private tab' } } }), { browser: browserState(aumid, null) });
+    window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Private tab' } } }), { browser: browserState(aumid, null, 3) });
   assert.equal(s.front?.title, null);
   assert.deepEqual(payload(s).front, { app: 'Contoso Browser', bundle_id: aumid });
 });

@@ -543,7 +543,7 @@ export class AttentionSampler {
     const asleep = this.sleepState.asleep;
     const screenModeDecides = screenModeDecidesFullscreen();
     const sample = composeSample(raw, {
-      browser: browserState(bundleId, tab), displays, asleep, userSpeaking, sensed, screenCaptured, screenModeDecides,
+      browser: browserState(bundleId, tab, front?.window?.windowId ?? null), displays, asleep, userSpeaking, sensed, screenCaptured, screenModeDecides,
     });
     const callMic = this.callMic.update(raw.ts, raw.micActive, raw.audioClients, ownPids);
     const coarse: CoarseContext = { displays, asleep, edge: null, userSpeaking, screenCaptured, callMic, input: sensed.input, screenModeDecides };

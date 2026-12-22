@@ -161,7 +161,7 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
   const { windows, avatar } = apart(p, listed, drawing);
   const front = sample.front;
   const tab = front?.bundleId && mayBePrivate(front.bundleId)
-    ? browserState(front.bundleId, await p.helper.request('browser.front_tab', { app_id: front.bundleId }))
+    ? browserState(front.bundleId, await p.helper.request('browser.front_tab', { app_id: front.bundleId }), front.windowId)
     : { host: null, incognito: false };
   const rules = p.blacklist(), blocked: Rect[] = [], visible: Rect[] = [], refused: number[] = [];
   let target: DesktopFrame['target'] = null;

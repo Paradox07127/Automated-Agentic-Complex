@@ -32,6 +32,31 @@ final class AttentionTests: XCTestCase {
         XCTAssertNil(Browser.tab(appId: Browser.safari, url: "about:blank", mode: nil).host)
     }
 
+    /// The tab names the CG window whose bounds and title the script read, only when exactly one of the browser's does.
+    func testBrowserTabNamesOnlyTheOneMatchingWindow() {
+        let read = Browser.front(appId: Browser.chrome, output: "https://bank.example/a, b\nnormal\n0\n25\n1440\n900\nBank, home")
+        XCTAssertEqual(read.tab.host, "bank.example")
+        XCTAssertEqual(read.tab.incognito, false)
+        XCTAssertEqual(read.window?.bounds, CGRect(x: 0, y: 25, width: 1440, height: 875))
+        XCTAssertEqual(read.window?.title, "Bank, home")
+        XCTAssertNil(Browser.front(appId: Browser.safari, output: "https://a.example/").window, "no bounds: no window")
+        XCTAssertNil(Browser.front(appId: Browser.safari, output: nil).tab.host)
+
+        let frame = CGRect(x: 0, y: 25, width: 1440, height: 875)
+        func window(_ id: Int, _ pid: Int32, _ rect: CGRect, _ title: String?, layer: Int = 0) -> Windows.Window {
+            Windows.Window(id: id, pid: pid, bounds: rect, layer: layer, alpha: 1, title: title, owner: nil)
+        }
+        let other = window(2, 10, CGRect(x: 100, y: 100, width: 800, height: 600), "Mail")
+        let named = [window(7, 10, frame, "Bank, home"), other, window(8, 20, frame, "Bank, home"), window(9, 10, frame, nil, layer: 3)]
+        XCTAssertEqual(Browser.window(frame, title: "Bank, home", in: named, pids: [10]), 7)
+        XCTAssertNil(Browser.window(frame, title: "Bank, home", in: [other], pids: [10]), "the front window is not listed")
+        let twins = [window(7, 10, frame, "Bank, home"), window(5, 10, frame, "Docs")]
+        XCTAssertEqual(Browser.window(frame, title: "Docs", in: twins, pids: [10]), 5, "the title tells same-sized windows apart")
+        let untitled = [window(7, 10, frame, nil), window(5, 10, frame, nil)]
+        XCTAssertNil(Browser.window(frame, title: "Docs", in: untitled, pids: [10]), "two could be it: none is named")
+        XCTAssertNil(Browser.window(frame, title: "Docs", in: [window(7, 10, frame, "Bank, home")], pids: [10]))
+    }
+
     /// A reading that does not answer holds one thread, and every reading of it in the meantime answers nil in time.
     func testAHungReadingHoldsOneThread() {
         let release = DispatchSemaphore(value: 0), reads = Recorder()

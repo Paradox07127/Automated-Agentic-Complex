@@ -685,6 +685,21 @@ test('with screen awareness off, a Chrome window in front and focused is judged 
   }
 });
 
+test('a Chrome window in front and focused is read only by a tab answer that names it or names no window: another window\'s tab or null is unknown', async () => {
+  for (const [windowId, target] of [[90, CHROME_TARGET], [91, { why: 'browser_unknown' }], [null, { why: 'browser_unknown' }],
+    [undefined, CHROME_TARGET]] as const) {
+    const answer = ok({ url_host: 'docs.com', incognito: false, ...windowId === undefined ? {} : { window_id: windowId } });
+    const s = setup({ policy: ALL_ON, blacklist: NO_INCOGNITO, helper: { 'attention.sample': chromeFocused(CHROME), 'windows.list': list(CHROME), 'browser.front_tab': answer } });
+    s.state.aware = false;
+    s.c.start('manual');
+    const where = `window_id ${windowId}`;
+    assert.deepEqual(await s.c.lookTarget(), target, where);
+    await s.request('image', 90, 'look');
+    assert.equal(s.ops().includes('capture.window'), target === CHROME_TARGET, where);
+    assert.equal(imagePosts(s.posts).filter((b) => 'jpeg_base64' in b).length, target === CHROME_TARGET ? 1 : 0, where);
+  }
+});
+
 test('with our own window in front, a Chrome window behind it is unknown whatever its browser answers: nothing is captured', async () => {
   for (const answer of [tab('docs.com'), tab(null, true), tab(null)]) {
     for (const aware of [false, true]) {

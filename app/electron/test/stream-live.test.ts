@@ -673,6 +673,21 @@ test('a browser tab turning private before the next sample is never forwarded', 
   stream.agentd(false);
 });
 
+test('a browser frame goes only by a tab answer that names the streamed window or names none', async () => {
+  for (const [named, sent] of [[641, true], [642, false], [null, false], [undefined, true]] as const) {
+    const { h, stream } = await streaming();
+    const front = { ...sample(641).front!, app: 'Chrome', bundleId: 'com.google.Chrome', urlHost: 'example.com' };
+    stream.sampled(sample(641, { front }));
+    await settle(5);
+    h.answers['browser.front_tab'] = () => ({ ok: true, result: { incognito: false, url_host: 'example.com', ...named === undefined ? {} : { window_id: named } } });
+    stream.event('stream.frame', frame(641));
+    await settle(5);
+    assert.equal(h.frames.length, sent ? 1 : 0, `window_id ${named}`);
+    assert.equal(h.ops().includes('stream.stop'), !sent, `window_id ${named}`);
+    stream.agentd(false);
+  }
+});
+
 test('late frame acceptance cannot restore a timed-out or revoked view and a policy edit requires fresh consent', async () => {
   const { h, stream } = await streaming({ state: { ...ON, page_text: true } });
   const gate = Promise.withResolvers<void>();

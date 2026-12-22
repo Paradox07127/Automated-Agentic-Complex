@@ -479,10 +479,11 @@
       "group": "attention",
       "platforms": ["macos", "windows"],
       "timeout_ms": 2000,
+      "description": "window_id is the window the tab was read in, the window_id windows.list gives (on macOS a CGWindowID); missing or null: the helper cannot tell which window it is, and a tab answer that does not name the window asked about tells nothing about that window.",
       "params": {"type": "object", "properties": {"app_id": {"type": "string", "minLength": 1}}, "required": ["app_id"]},
       "result": {
         "type": "object",
-        "properties": {"url_host": {"type": ["string", "null"]}, "incognito": {"type": ["boolean", "null"]}},
+        "properties": {"url_host": {"type": ["string", "null"]}, "incognito": {"type": ["boolean", "null"]}, "window_id": {"type": ["integer", "null"], "minimum": 1}},
         "required": ["url_host", "incognito"]
       },
       "errors": ["automation_denied", "automation_undetermined", "process_gone"]
