@@ -719,6 +719,25 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(snapshot()['model'], 'm2')
         self.assertEqual(controller._runtime_config['model'], 'm2')
 
+    def test_a_put_waiting_for_a_turn_keeps_a_change_saved_meanwhile(self):
+        controller = self.controller
+        self.assertEqual(controller.settings.snapshot()['web_access'], 'search')
+        cancel, waiting = controller.cancel, threading.Event()
+        def flagged_cancel(reason='cancelled', **kwargs):
+            if threading.current_thread().name == 'model': waiting.set()
+            return cancel(reason, **kwargs)
+        controller.cancel = flagged_cancel
+        self.addCleanup(vars(controller).pop, 'cancel', None)
+        # A running turn holds the turn lock, so the model change waits between its two controller locks.
+        with self.server._turn_lock:
+            first = threading.Thread(target=controller.configure, args=({'model': 'm2'},), name='model'); first.start()
+            self.assertTrue(waiting.wait(3))
+            controller.configure({'web_access': 'off'})
+        first.join(3)
+        self.assertFalse(first.is_alive())
+        saved = controller.settings.snapshot()
+        self.assertEqual((saved['model'], saved['web_access']), ('m2', 'off'))
+
     def test_voice_stops_keep_the_foreground_and_end_the_side(self):
         task = self.busy_foreground()
         generation = self.server.turn_generation

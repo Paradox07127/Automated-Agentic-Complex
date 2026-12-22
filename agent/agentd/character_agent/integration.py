@@ -991,11 +991,13 @@ class CharacterAgentController:
     def configure(self, data):
         if not isinstance(data, dict):
             raise ValueError("invalid_runtime_settings")
+        def merged(base):
+            # The executable belongs to the kernel it was picked for, as in RuntimeSettings.route.
+            carried = {"executable": None} if data.get("backend", base["backend"]) != base["backend"] else {}
+            return RuntimeSettings.validate({**base, **carried, **data})
         with self._lock:
             old = self.settings.snapshot()
-            # The executable belongs to the kernel it was picked for, as in RuntimeSettings.route.
-            carried = {"executable": None} if data.get("backend", old["backend"]) != old["backend"] else {}
-            config = RuntimeSettings.validate({**old, **carried, **data})
+            config = merged(old)
             if config["scope_id"] and self.workspace is not None:
                 self.workspace.validate_scope(config["scope_id"])
             # Unchanged, or retention (read at each cleanup) and reply language (read at each turn) only: the running
@@ -1015,6 +1017,10 @@ class CharacterAgentController:
             self.jobs.cancel_all('tools_disabled')
         self.cancel("runtime_changed")
         with self._lock:
+            # Another PUT may have saved while this one waited for the turn: apply this request onto what it saved.
+            fresh = self.settings.snapshot()
+            if fresh != old:
+                config = merged(fresh)
             if self.runtime:
                 self.runtime.close()
                 self.runtime = None
