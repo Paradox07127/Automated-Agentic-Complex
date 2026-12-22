@@ -6,7 +6,8 @@ Library layout:
   packages/<id>/<version>[-N].acchar              the package file as imported
   packages/<id>/<version>[-N].unpacked/<entry>    the entries an external process opens by path (UNPACKED)
   user/<id>/<version>/<entry>                     overlay: entries the user's imports changed or added; they win
-  user/<id>/imports/<kind>/                       the user's import records and kept sources (outfit, motion)
+  user/<id>/imports/<kind>/                       the user's import records and kept sources (outfit, motion); kind model: the
+                                                  file and choices a character of the user's own model was made from
 
 Only data is installed. Native resource/ABI/GPU checks remain the renderer's job;
 an installed package is not a claim of visual or hardware acceptance.
@@ -116,6 +117,12 @@ def package_failure(error):
 
 def version_key(version):
     return tuple(map(int, version.split(".")))
+
+
+def own_model(document):
+    """Whether the character.json document is of a character made from a model of the user's own."""
+    origin = document.get("origin")
+    return isinstance(origin, dict) and origin.get("kind") == "model"
 
 
 def package_sources(paths):
@@ -609,7 +616,8 @@ class Library:
 
     def _prune_locked(self, report):
         """Delete every package file, unpacked directory, overlay and leftover .import-*.tmp of packages/ and user/ the catalog
-        does not name; user/<id>/imports stays. A file another process holds open on Windows stays until the next prune."""
+        does not name; user/<id>/imports stays, but for the kept model source of an uninstalled character. A file another process holds open
+        on Windows stays until the next prune."""
         if not _plain_entry(self.root / self.catalog_name, stat.S_ISREG):
             return "skipped"
         current = self.snapshot()
@@ -639,6 +647,13 @@ class Library:
             if not _plain_entry(self.root / top, stat.S_ISDIR): continue
             for role in (self.root / top).iterdir():
                 if not _plain_entry(role, stat.S_ISDIR): remove(role); continue
+                if keep_imports:
+                    package = next((entry["package"] for entry in current["characters"] if entry["id"] == role.name), None)
+                    # The model source of an uninstalled character goes; the motions and outfits the user added to it stay.
+                    if package is None and (role / "imports" / "model").exists():
+                        remove(role / "imports" / "model")
+                        with suppress(OSError): (role / "imports").rmdir()
+                    if package is not None: self._settle_model(role, package, remove)
                 # A publish_overlay stopped between its two renames left the overlay in .import-*.tmp/overlay.
                 for aside in role.glob(".import-*.tmp/overlay") if keep_imports else ():
                     overlay = next((role / entry["version"] for entry in current["characters"] if entry["id"] == role.name), None)
@@ -786,18 +801,23 @@ class Library:
         if motion_index is not None: write_json(motions, motion_index)
         return failures
 
-    def install(self, source, progress=None, replace=False, repair=False):
+    def install(self, source, progress=None, replace=False, repair=False, model=None):
         # progress(stage, fraction): called as each stage begins; fraction is its share of the whole import.
         # replace: the installed package of the same ID gives way to this one, whatever its version; without it that ID is refused.
+        # model: the directory model_tool made with this package; the library keeps a copy as its imports/model, both or neither.
         # Returns the catalog snapshot and the names of the replaced package's imports that could not be carried to this one.
         progress = progress or (lambda stage, fraction: None)
         source = Path(source)
         need(source.is_file() and source.suffix.lower() == SUFFIX, "unsupported_package_file")
         progress("read", 0.0)
         package = Package(source)
-        with self._locked():
+        kept = read_json(Path(model) / "imports.json") if model is not None else None
+        with self._locked(), self._model_undone(kept):
             before = self.snapshot()
             target = next((entry for entry in before['characters'] if entry['id'] == package.id), None)
+            if kept is not None:
+                need(any(entry["id"] == kept["base"]["id"] for entry in before["characters"]), "missing_base: " + kept["base"]["id"])
+                need(kept["replaces"] is None or target is not None and target["package"] == kept["replaces"], "upgrade_base_changed")
             current, damaged = self.load_or_damage(target, before) if target is not None else (None, None)
             if repair:
                 need(damaged is not None, 'invalid_package: the selected package is no longer damaged')
@@ -812,6 +832,7 @@ class Library:
             if damaged is not None:
                 need(replace, 'character_installed_requires_replace')
             installed = self._place(package, progress, before)
+            if kept is not None: self._keep_model(installed, model, kept)
             # Another version's overlay is rebuilt from the package its imports were made on, which is damaged here.
             unbuilt = damaged is not None and target["version"] != installed.version
             progress("publish", 0.95)
@@ -836,6 +857,44 @@ class Library:
         index = self.import_index(package.id, "outfit")
         outfits = {entry["appearance"]: entry["name"] for entry in read_json(index)["imports"]} if failures and index.exists() else {}
         return snapshot, [outfits.get(record, record) if kind == "outfit" else record["title"] for (kind, record), _ in failures]
+
+    @contextmanager
+    def _model_undone(self, kept):
+        """When the block fails with the model source kept: what it placed goes and what it set aside comes back."""
+        try: yield
+        except BaseException:
+            if kept is not None:
+                with suppress(OSError, ValueError): self._prune_locked(lambda line: None)
+            raise
+
+    def _keep_model(self, installed, model, kept):
+        """Put a copy of the directory model at installed's imports/model, its index kept naming the package file it belongs to; the
+        one there before is set aside in .import-*.tmp/model, where _settle_model finds it until the next prune."""
+        role, held = self.root / "user" / installed.id, self.imports_dir(installed.id) / "model"
+        held.parent.mkdir(parents=True, exist_ok=True)
+        stage, aside = (Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=role)) / "model" for _ in range(2))
+        shutil.copytree(model, stage)
+        for path in stage.rglob("*"):
+            if path.is_file():
+                with path.open("r+b") as copied: os.fsync(copied.fileno())
+        write_json(stage / "imports.json", dict(kept, package=installed.path.relative_to(self.root).as_posix()))
+        if held.exists(): os.rename(held, aside)
+        os.rename(stage, held)
+        sync_directory(held.parent)
+
+    @staticmethod
+    def _settle_model(role, package, remove):
+        """Leave at the user directory role's imports/model the source kept with package, the package file the catalog names: one
+        an unfinished install set aside comes back, one of another package goes."""
+        def owner(folder):
+            try: return read_json(folder / "imports.json").get("package")
+            except (PackageError, AttributeError): return None
+        held = role / "imports" / "model"
+        found = owner(held)
+        if found == package: return
+        aside = next((path for path in role.glob(".import-*.tmp/model") if owner(path) == package), None)
+        if aside is not None or found is not None: remove(held)
+        if aside is not None and not held.exists(): os.rename(aside, held)
 
     def _place(self, package, progress, snapshot):
         """Copy package's file to packages/<id>/<version>[-N].acchar beside its unpacked entries, under the held

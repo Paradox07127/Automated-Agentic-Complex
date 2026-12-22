@@ -146,6 +146,11 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `character_installed_requires_replace` | import | 已装有同一角色 | 打开「覆盖」后再导入 | `open_import` |
 | `same_version_different_content` | import | 与已装角色版本相同、内容不同 | 确认要替换时打开「覆盖」后再导入 | `open_import` |
 | `alias_collision` | import | 角色别名与已装角色冲突 | 先删除冲突的角色，或换一个角色包 | `open_import` |
+| `unsupported_model` | import | 这个模型文件不能导入 | 看具体原因，修好或换一个模型文件后再导入 | `open_import` |
+| `unsupported_base` | import | 这个角色不能给模型提供动作和光照 | 在「动作和光照取自」里换一个角色 | — |
+| `missing_base` | import | 给模型提供动作和光照的角色不在角色库里 | 先导入那个角色包，或换一个角色 | `open_import` |
+| `unsupported_archive` | import | 只支持 ZIP 压缩包，或这个 ZIP 已损坏 | 请先解压，再选整个文件夹 | `open_import` |
+| `unsupported_texture` | import | 模型有一张贴图读不出来 | 把这张贴图换成 PNG 后再导入 | `open_import` |
 | `preview_adapter_mismatch` | preview | 实时预览与本窗口不在同一块显卡上，画面无法共享 | 查看日志；在系统图形设置里给 app 指定同一块显卡后重试 | `reveal_logs` |
 | `preview_first_frame_timeout` | preview | 实时预览没有按时送来第一帧画面 | 点击重试 | — |
 | `preview_pack_load_failed` | preview | 实时预览没能载入这个角色包 | 重新导入这个角色包 | `open_import` |

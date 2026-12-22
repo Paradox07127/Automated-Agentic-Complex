@@ -399,7 +399,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
 
 
 def build_turn_prompts(controller, server, trace, text, wait, refused, turn_started, cancel, line_id,
-                       source, side, resume_run_id, scope_id, setting, card, motion, embodied, mouth,
+                       source, side, resume_run_id, scope_id, setting, card, motion, embodied, own_model, mouth,
                        history, lore, unheard, egress, offered, mode):
     """Assemble system_prompt, before_input, egressed history, unheard text, context, knowledge, and directives.
     offered: the tool names this turn's run offers the model; mode: the run's tool mode (tool_gateway.registry.MODES),
@@ -411,7 +411,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     profile = knowledge.call("personal_profile", {"limit": PROFILE_LIMIT, "max_chars": PROFILE_CHARS}).get("items", [])
     sounds = server.speech is not None and server.speech.engine.provider in ("breeze_cpp", "breeze_api") \
         and saved_switch(server.privacy_config, "voice_inline_sounds")
-    system = render_persona(card, motion, phrases, embodied=embodied,
+    system = render_persona(card, motion, phrases, embodied=embodied, own_model=own_model,
                             sounds=controller.reply_language.current(setting) if sounds else None) + \
         ("" if mode == "embodied_only" else "\n\n" + PERSONAL_INSTRUCTIONS) + \
         ("\n" + SIDE_INSTRUCTIONS if side else "" if mode == "embodied_only" else "\n" + foreground_instructions(offered))

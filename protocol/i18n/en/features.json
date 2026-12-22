@@ -546,6 +546,52 @@
       "avatar": "Load Resources",
       "commit": "Ready"
     },
+    "modelImport": {
+      "missing_bone": "The model lacks {{bones}}, so it can’t move",
+      "no_skeleton": "This file has no humanoid skeleton",
+      "texture": "The format of the texture “{{file}}” isn’t supported; replace it with a PNG",
+      "archive": "Only ZIP is supported. Unpack the archive first, then select the whole folder",
+      "bad_file": "This model file is damaged or doesn’t follow its format",
+      "format": "This kind of model file can’t be imported yet",
+      "unknown_file": "Unknown kind of file. You can import Operator packs, VRM models, appearance mods, motions and dances",
+      "no_source": "This Operator’s original file wasn’t kept; import the model again",
+      "no_base": "Import an Operator pack first; your model uses its motions",
+      "not_permitted": "The author doesn’t allow changes to this model. Continue only if it’s yours or the author agrees",
+      "base": {
+        "no_material": "This Operator has no {{kind}} material",
+        "clip": "This Operator’s motions are in an old format",
+        "imported": "This Operator was made from your own model too, so it can’t lend its motions",
+        "no_body": "This Operator is text-only and has no body",
+        "damaged": "This Operator pack is damaged"
+      },
+      "kind": {
+        "face": "face",
+        "skin": "skin",
+        "eyes": "eye",
+        "brow": "eyebrow",
+        "hair": "hair",
+        "cloth": "cloth",
+        "emit": "glowing",
+        "glass": "glass"
+      },
+      "bone": {
+        "hips": "hips",
+        "spine": "spine",
+        "head": "head",
+        "leftUpperLeg": "left upper leg",
+        "rightUpperLeg": "right upper leg",
+        "leftLowerLeg": "left lower leg",
+        "rightLowerLeg": "right lower leg",
+        "leftFoot": "left foot",
+        "rightFoot": "right foot",
+        "leftUpperArm": "left upper arm",
+        "rightUpperArm": "right upper arm",
+        "leftLowerArm": "left forearm",
+        "rightLowerArm": "right forearm",
+        "leftHand": "left hand",
+        "rightHand": "right hand"
+      }
+    },
     "importStage": {
       "read": "Reading files",
       "sample": "Interpolating keyframes",
@@ -554,6 +600,9 @@
       "write": "Writing Operator Pack",
       "validate": "Validating",
       "publish": "Publishing",
+      "textures": "Converting textures",
+      "motions": "Adapting motions",
+      "package": "Packing",
       "reload": "Loading Operator"
     },
     "importRun": {

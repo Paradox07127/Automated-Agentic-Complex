@@ -543,6 +543,52 @@
       "avatar": "リソース読み込み",
       "commit": "準備完了"
     },
+    "modelImport": {
+      "missing_bone": "モデルに{{bones}}がないため、モーションを付けられません",
+      "no_skeleton": "このファイルには人型のスケルトンがありません",
+      "texture": "テクスチャ「{{file}}」の形式には対応していません。PNG に置き換えてください",
+      "archive": "対応しているのは ZIP だけです。先に展開してから、フォルダーごと選択してください",
+      "bad_file": "このモデルファイルは破損しているか、形式の仕様に合っていません",
+      "format": "この種類のモデルファイルはまだインポートできません",
+      "unknown_file": "不明な種類のファイルです。オペレーターパック、VRM、外見 MOD、モーション、ダンスをインポートできます",
+      "no_source": "このオペレーターの元ファイルが残っていません。モデルをもう一度インポートしてください",
+      "no_base": "先にオペレーターパックをインポートしてください。モデルはそのモーションを使います",
+      "not_permitted": "作者はこのモデルの改変を許可していません。自分のモデルであるか、作者の同意がある場合だけ続けてください",
+      "base": {
+        "no_material": "このオペレーターには{{kind}}のマテリアルがありません",
+        "clip": "このオペレーターのモーション形式が古すぎます",
+        "imported": "このオペレーターも自分のモデルから作られたため、取得元にはできません",
+        "no_body": "このオペレーターはテキストのみで、体がありません",
+        "damaged": "このオペレーターパックは破損しています"
+      },
+      "kind": {
+        "face": "顔",
+        "skin": "肌",
+        "eyes": "目",
+        "brow": "眉",
+        "hair": "髪",
+        "cloth": "服",
+        "emit": "発光",
+        "glass": "ガラス"
+      },
+      "bone": {
+        "hips": "腰",
+        "spine": "背骨",
+        "head": "頭",
+        "leftUpperLeg": "左太もも",
+        "rightUpperLeg": "右太もも",
+        "leftLowerLeg": "左すね",
+        "rightLowerLeg": "右すね",
+        "leftFoot": "左足",
+        "rightFoot": "右足",
+        "leftUpperArm": "左上腕",
+        "rightUpperArm": "右上腕",
+        "leftLowerArm": "左前腕",
+        "rightLowerArm": "右前腕",
+        "leftHand": "左手",
+        "rightHand": "右手"
+      }
+    },
     "importStage": {
       "read": "ファイル読み込み",
       "sample": "キーフレーム補間",
@@ -551,6 +597,9 @@
       "write": "オペレーターパック書き込み",
       "validate": "検証",
       "publish": "公開",
+      "textures": "テクスチャの変換",
+      "motions": "モーションの調整",
+      "package": "パック作成",
       "reload": "オペレーター読み込み"
     },
     "importRun": {

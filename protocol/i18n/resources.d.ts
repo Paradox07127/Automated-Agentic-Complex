@@ -3206,6 +3206,26 @@ export interface Resources {
       "reason": "角色别名与已装角色冲突",
       "next": "先删除冲突的角色，或换一个角色包"
     },
+    "unsupported_model": {
+      "reason": "这个模型文件不能导入",
+      "next": "看具体原因，修好或换一个模型文件后再导入"
+    },
+    "unsupported_base": {
+      "reason": "这个角色不能给模型提供动作和光照",
+      "next": "在「动作和光照取自」里换一个角色"
+    },
+    "missing_base": {
+      "reason": "给模型提供动作和光照的角色不在角色库里",
+      "next": "先导入那个角色包，或换一个角色"
+    },
+    "unsupported_archive": {
+      "reason": "只支持 ZIP 压缩包，或这个 ZIP 已损坏",
+      "next": "请先解压，再选整个文件夹"
+    },
+    "unsupported_texture": {
+      "reason": "模型有一张贴图读不出来",
+      "next": "把这张贴图换成 PNG 后再导入"
+    },
     "preview_adapter_mismatch": {
       "reason": "实时预览与本窗口不在同一块显卡上，画面无法共享",
       "next": "查看日志；在系统图形设置里给 app 指定同一块显卡后重试"
@@ -4024,6 +4044,52 @@ export interface Resources {
         "avatar": "加载资源",
         "commit": "就绪"
       },
+      "modelImport": {
+        "missing_bone": "模型缺少{{bones}}，没法做动作",
+        "no_skeleton": "这个文件没有人形骨架",
+        "texture": "贴图「{{file}}」的格式不支持，请换成 PNG",
+        "archive": "只支持 ZIP。请先解压，再选整个文件夹",
+        "bad_file": "这个模型文件已损坏，或写法不合规范",
+        "format": "这种模型文件还不能导入",
+        "unknown_file": "不认识这种文件。可以导入角色包、VRM、服装模组、动作和舞蹈",
+        "no_source": "没有留下这个角色的原文件，请重新导入模型",
+        "no_base": "先导入一个角色包，你的模型要用其中的动作",
+        "not_permitted": "作者不允许改动这个模型。只有它是你的，或作者同意时才继续",
+        "base": {
+          "no_material": "这个角色没有{{kind}}材质",
+          "clip": "这个角色的动作格式太旧",
+          "imported": "这个角色也是用自己的模型做的，不能再借出",
+          "no_body": "这个角色只有文字，没有身体",
+          "damaged": "这个角色包已损坏"
+        },
+        "kind": {
+          "face": "脸部",
+          "skin": "皮肤",
+          "eyes": "眼睛",
+          "brow": "眉毛",
+          "hair": "头发",
+          "cloth": "衣服",
+          "emit": "发光",
+          "glass": "玻璃"
+        },
+        "bone": {
+          "hips": "胯部",
+          "spine": "脊柱",
+          "head": "头",
+          "leftUpperLeg": "左大腿",
+          "rightUpperLeg": "右大腿",
+          "leftLowerLeg": "左小腿",
+          "rightLowerLeg": "右小腿",
+          "leftFoot": "左脚",
+          "rightFoot": "右脚",
+          "leftUpperArm": "左上臂",
+          "rightUpperArm": "右上臂",
+          "leftLowerArm": "左前臂",
+          "rightLowerArm": "右前臂",
+          "leftHand": "左手",
+          "rightHand": "右手"
+        }
+      },
       "importStage": {
         "read": "读取文件",
         "sample": "插值关键帧",
@@ -4032,6 +4098,9 @@ export interface Resources {
         "write": "写入角色包",
         "validate": "校验",
         "publish": "发布",
+        "textures": "转换贴图",
+        "motions": "调整动作",
+        "package": "打包",
         "reload": "载入角色"
       },
       "importRun": {

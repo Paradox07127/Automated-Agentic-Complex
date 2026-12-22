@@ -9,17 +9,44 @@ import zipfile
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's folder off the path
-from character_library import Library, Package, need, package_failure, package_sources, version_key
+from character import pack_rows
+from character_library import Library, Package, need, package_failure, package_sources, read_json, version_key
 
 # What a malformed package or archive raises: ValueError (PackageError among them) for what the library checks, the
 # rest for a character.json or zip member the checks do not reach.
 BAD_PACKAGE = (OSError, ValueError, zipfile.BadZipFile, zlib.error, KeyError, TypeError, AttributeError)
+# The prefix of the directories the import tools make in the scratch directory the shell gives them.
+WORK = "character-import-"
 
 
 def reason(error, where):
     """`<code>: <detail>` on one line (package_failure); where, the path the command read, is the detail of a bare code."""
     code, detail = package_failure(error)
     return f"{code}: {detail or where}"
+
+
+def contents(package, scratch):
+    """What the import window shows of package beside Library.check's row. Its pictures are written into a new directory in scratch,
+    which model_tool clean deletes; without scratch they are null."""
+    components, root = package.components, package.root
+    pack = read_json(package.resolve(package.native_entry["presentation"])) if package.render_enabled else {}
+    def rows(section, name, key):
+        path = pack_rows.find(root, pack, section, name)
+        return read_json(path)[key] if path is not None else []
+    art = {name: components["ui"][name] for name in ("head", "portrait") if name in components.get("ui", {})}
+    pictures = dict(head=None, portrait=None)
+    if scratch is not None and art:
+        scratch.mkdir(parents=True, exist_ok=True); folder = Path(tempfile.mkdtemp(prefix=WORK, dir=scratch))
+        for name, ref in art.items():
+            path = folder / (name + Path(ref["file"]).suffix); path.write_bytes(package.resolve(ref).read_bytes()); pictures[name] = str(path)
+    voice = components.get("voice") or {}
+    return dict(**pictures, profile=[{key: field.get(key) for key in ("key", "label", "value")} for field in package.game_data()["fields"]]
+                if package.game_ref is not None else [],
+                appearances=[dict(id=a["id"], name=a.get("name")) for a in pack.get("appearances", [])],
+                motions=sum(len(rows(section, "actions.json", "actions")) for section in ("animation", "interaction")),
+                expressions=sum(pose.get("adaptable") is True for pose in rows("animation", "expression-availability.json", "poses")),
+                voice_languages=sorted(voice["model"]["languages"]) if "model" in voice else [voice["language"]] if voice else [],
+                persona=package.card()["identity"], bytes=package.path.stat().st_size, origin=package.document.get("origin"))
 
 
 def compose(sources, default, output):
@@ -50,6 +77,7 @@ def main():
             sub.add_argument("--library", type=Path, required=True)
             sub.add_argument("--replace", action="store_true", help="replace the installed package of the same id, whatever its version")
             sub.add_argument('--repair', action='store_true', help='recheck that the selected installed package is damaged before replacing it')
+            sub.add_argument("--model", type=Path, help="the directory model_tool made with this package, kept in the library with it")
     sub = commands.add_parser("export", help="write the installed character's package, with the user's changes, to a new file")
     sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--output", type=Path, required=True)
@@ -60,8 +88,9 @@ def main():
     sub = commands.add_parser("remove"); sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--cleanup", nargs=2, metavar=("STATE_DIR", "INTENT"))
     sub.add_argument('--damaged', action='store_true', help='remove the damaged package of character')
-    sub = commands.add_parser("check", help="what install would do with each package among the sources (package_sources); writes nothing")
+    sub = commands.add_parser("check", help="what install would do with each package among the sources (package_sources), and what each holds")
     sub.add_argument("sources", type=Path, nargs="+"); sub.add_argument("--library", type=Path, required=True)
+    sub.add_argument("--scratch", type=Path, help="where the packages' pictures are written; without it they are left out")
     sub = commands.add_parser("unpacked", help="keep (on) or delete and stop writing (off) the .unpacked directories beside the package files")
     sub.add_argument("--library", type=Path, required=True); sub.add_argument("state", choices=("on", "off"))
     sub = commands.add_parser("compose")
@@ -72,7 +101,7 @@ def main():
     try:
         if args.command == "install":
             library = Library(args.library)
-            doc, lost = library.install(args.source, replace=args.replace, repair=args.repair,
+            doc, lost = library.install(args.source, replace=args.replace, repair=args.repair, model=args.model,
                                         progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]], not_carried_over=lost)
         elif args.command == "compose":
@@ -98,7 +127,7 @@ def main():
                 except OSError as error: sources = []; result.append(dict(source=str(picked), error=reason(error, picked)))
                 for source in [s for s in sources if s not in seen]:
                     seen.add(source)
-                    try: result.append(dict(source=str(source), **library.check(source)))
+                    try: result.append(dict(source=str(source), **library.check(source), **contents(Package(source), args.scratch)))
                     except BAD_PACKAGE as error: result.append(dict(source=str(source), error=reason(error, source)))
             # One install per character: of the versions picked, the highest, a copy of the installed one last; the rest are refused
             # here, not by the install after it.

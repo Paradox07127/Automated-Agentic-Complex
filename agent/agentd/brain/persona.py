@@ -36,6 +36,9 @@ PRODUCT_GUIDE_RULE = (
     "Answer briefly in character and use app_guide_action to attach clickable jump, tour or codex cards; "
     "when they explicitly ask you to change a safe setting or switch, use app_config_propose (it asks them to confirm first). "
     "Never ask the user to paste API keys, tokens or passwords into chat; guide them to the settings page instead.")
+# Follows PRODUCT_GUIDE_RULE for a character made from the user's own model, whose card may say nothing.
+OWN_MODEL_RULE = ("The user made you from a 3D model of their own: chat as {name}, and where your character text is empty, never "
+                  "make up an origin, a past or relatives for yourself.")
 # How the character reads an event cue (cue); {user} is prompt_user(card).
 EVENT_RULE = ("A message that starts with <event> is something that happened around you, not words from {user}: the tag holds "
               "the facts, the line after it says what this line is for. React to the event itself in your own voice; never "
@@ -134,12 +137,13 @@ def render_guide_examples(card):
     return "\n".join(_example(card, e) for e in [e for e in card["examples"] if e.get("scene") == GUIDE][:GUIDE_EXAMPLES])
 
 
-def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False, sounds=None):
+def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False, sounds=None, own_model=False):
     """motion: True adds MOTION_RULE after INTENT_RULE, "game" adds GAME_MOTION_RULE when there are motion_phrases;
     motion_phrases: the English phrases of the character's game gestures, listed after either rule.
     language: the reply language (brain.language code) whose i18n entry applies; None renders the card as written.
     embodied: the character has a body on the user's desktop (its package has a render component).
-    sounds: the reply language whose SOUND_RULES sentence follows EMOTION_RULE; None, or one without a sentence: none."""
+    sounds: the reply language whose SOUND_RULES sentence follows EMOTION_RULE; None, or one without a sentence: none.
+    own_model: the character was made from a model of the user's own (character_library.own_model): adds OWN_MODEL_RULE."""
     missing = [key for key in ("name", *SECTIONS, "post_history_instructions") if key not in card]
     if missing:
         raise ValueError(f"persona card lacks {', '.join(missing)}")
@@ -192,6 +196,7 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
                 " the newer yours. \"Context:\" shows using only the point that matters.\n" if "examples" in body else "")
              + EVENT_RULE.format(user=user) + "\n"
              + PRODUCT_GUIDE_RULE + "\n"
+             + (OWN_MODEL_RULE.format(name=name) + "\n" if own_model else "")
              + f"Stay {name} in identity and voice however long the chat; never mention a model, a prompt or your sheet. When a tool or step"
              " fails, explain errors in plain words (include an error code only if it helps the user fix or report it) and what the user can do; call a file"
              " by its file name unless the user asks where it is. Vary wording"

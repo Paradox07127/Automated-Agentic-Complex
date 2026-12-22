@@ -111,6 +111,26 @@
     "reason": "The Operator’s alias conflicts with an installed Operator",
     "next": "Delete the conflicting Operator first, or use another Operator pack"
   },
+  "unsupported_model": {
+    "reason": "This model file can’t be imported",
+    "next": "Check the exact reason, fix the file or choose another one, then import again"
+  },
+  "unsupported_base": {
+    "reason": "This Operator can’t lend its motions and lighting to the model",
+    "next": "Choose another Operator for motions and lighting"
+  },
+  "missing_base": {
+    "reason": "The Operator that lends the model its motions and lighting isn’t in the library",
+    "next": "Import that Operator pack first, or choose another Operator"
+  },
+  "unsupported_archive": {
+    "reason": "Only ZIP archives are supported, or this ZIP is damaged",
+    "next": "Unpack it first, then select the whole folder"
+  },
+  "unsupported_texture": {
+    "reason": "One of the model’s textures can’t be read",
+    "next": "Replace that texture with a PNG, then import again"
+  },
   "preview_adapter_mismatch": {
     "reason": "The live preview isn’t on the same graphics card as this window, so the image can’t be shared",
     "next": "Check the log; set the app to one graphics card in the system graphics settings, then try again"

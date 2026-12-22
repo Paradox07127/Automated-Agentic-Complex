@@ -111,6 +111,26 @@
     "reason": "角色别名与已装角色冲突",
     "next": "先删除冲突的角色，或换一个角色包"
   },
+  "unsupported_model": {
+    "reason": "这个模型文件不能导入",
+    "next": "看具体原因，修好或换一个模型文件后再导入"
+  },
+  "unsupported_base": {
+    "reason": "这个角色不能给模型提供动作和光照",
+    "next": "在「动作和光照取自」里换一个角色"
+  },
+  "missing_base": {
+    "reason": "给模型提供动作和光照的角色不在角色库里",
+    "next": "先导入那个角色包，或换一个角色"
+  },
+  "unsupported_archive": {
+    "reason": "只支持 ZIP 压缩包，或这个 ZIP 已损坏",
+    "next": "请先解压，再选整个文件夹"
+  },
+  "unsupported_texture": {
+    "reason": "模型有一张贴图读不出来",
+    "next": "把这张贴图换成 PNG 后再导入"
+  },
   "preview_adapter_mismatch": {
     "reason": "实时预览与本窗口不在同一块显卡上，画面无法共享",
     "next": "查看日志；在系统图形设置里给 app 指定同一块显卡后重试"

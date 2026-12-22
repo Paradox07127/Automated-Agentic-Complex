@@ -46,6 +46,11 @@
     {"code": "character_installed_requires_replace", "component": "import", "user_reason": "已装有同一角色", "user_next": "打开「覆盖」后再导入", "severity": "warning", "actions": ["open_import"]},
     {"code": "same_version_different_content", "component": "import", "user_reason": "与已装角色版本相同、内容不同", "user_next": "确认要替换时打开「覆盖」后再导入", "severity": "warning", "actions": ["open_import"]},
     {"code": "alias_collision", "component": "import", "user_reason": "角色别名与已装角色冲突", "user_next": "先删除冲突的角色，或换一个角色包", "severity": "error", "actions": ["open_import"]},
+    {"code": "unsupported_model", "component": "import", "user_reason": "这个模型文件不能导入", "user_next": "看具体原因，修好或换一个模型文件后再导入", "severity": "error", "actions": ["open_import"]},
+    {"code": "unsupported_base", "component": "import", "user_reason": "这个角色不能给模型提供动作和光照", "user_next": "在「动作和光照取自」里换一个角色", "severity": "error", "actions": []},
+    {"code": "missing_base", "component": "import", "user_reason": "给模型提供动作和光照的角色不在角色库里", "user_next": "先导入那个角色包，或换一个角色", "severity": "error", "actions": ["open_import"]},
+    {"code": "unsupported_archive", "component": "import", "user_reason": "只支持 ZIP 压缩包，或这个 ZIP 已损坏", "user_next": "请先解压，再选整个文件夹", "severity": "error", "actions": ["open_import"]},
+    {"code": "unsupported_texture", "component": "import", "user_reason": "模型有一张贴图读不出来", "user_next": "把这张贴图换成 PNG 后再导入", "severity": "error", "actions": ["open_import"]},
 
     {"code": "preview_adapter_mismatch", "component": "preview", "user_reason": "实时预览与本窗口不在同一块显卡上，画面无法共享", "user_next": "查看日志；在系统图形设置里给 app 指定同一块显卡后重试", "severity": "error", "actions": ["reveal_logs"]},
     {"code": "preview_first_frame_timeout", "component": "preview", "user_reason": "实时预览没有按时送来第一帧画面", "user_next": "点击重试", "severity": "error", "actions": []},

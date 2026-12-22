@@ -17,6 +17,7 @@ from brain.markers import MarkerStream, unsounded
 from brain.persona import called, localized, render_brief_persona
 from brain.product_guide import ProductGuideTurn
 from character.binding import bound, effective, motion_service_available
+from character_library import own_model
 from character_agent.services.knowledge import DERIVED, KnowledgeService
 from character_agent.services.interactions import InteractionService, QuestionTurn, approved
 from character_agent.services.memory_service import MemoryJournal
@@ -2066,7 +2067,7 @@ class CharacterAgentController:
                 self._embodied_seen = (list(mouth.history), [reply for reply in (getattr(cancel, 'answer', None),) if reply])
             card, motion = bound(server.characters.load_card(server.character), effective(server),
                                  service_available=motion_service_available(server))
-            embodied = server.characters.package(server.character).render_enabled
+            package = server.characters.package(server.character)
             lore = mouth.pick_lore(text)
         building = time.monotonic()
         if not current():
@@ -2095,7 +2096,7 @@ class CharacterAgentController:
             *(product_guide.tool_definitions() if product_guide else [])]).definitions}
         system, before_input, history, unheard, context, knowledge, directives = turn_context.build_turn_prompts(
             self, server, trace, text, wait, refused, turn_started, cancel, line_id,
-            source, side, resume_run_id, scope_id, setting, card, motion, embodied, mouth,
+            source, side, resume_run_id, scope_id, setting, card, motion, package.render_enabled, own_model(package.document), mouth,
             history, lore, unheard, egress, offered, mode)
         route_config = RuntimeSettings.route(snapshot, "chat")
         memory_session = self.memory_journal.turn(line_id, egress.user_text(text), runtime.backend, runtime.model,
