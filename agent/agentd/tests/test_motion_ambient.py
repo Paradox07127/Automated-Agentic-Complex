@@ -67,7 +67,7 @@ class TickTest(base.MotionCase):
         self.assertTrue(wait_for(lambda: len(self.ambient_traces()) == 2))
         [row] = self.rows()
         self.assertEqual((row["prompt"], row["plays"], row["played"]), (AMBIENT_PROMPTS[0], 0, None))
-        [(_, _, prompt, seconds)] = self.client.calls
+        [(_, _, [(prompt, seconds)])] = self.client.calls
         self.assertEqual(prompt, AMBIENT_PROMPTS[0])
         self.assertTrue(3.0 <= seconds <= 4.0)
         started, done = self.ambient_traces()

@@ -104,7 +104,7 @@ class Performer:
         self._retarget = retarget
         self._retargets = {}  # (Package.key, service URL) -> its LiveRetarget, fed that service's skeleton; the last one only
         self._catalog = (None, {}, [])  # (Package.key, its game gestures as catalog.load, motions() of it)
-        self._pending = None  # the next motion to run: (prompt, seconds, generation, trace_id, began, trace texts)
+        self._pending = None  # the next motion to run: (parts, generation, trace_id, began, trace texts)
         self._busy = False  # the worker thread runs
         self._varying = False  # a library variant is generated in the background
         self._recent = collections.deque(maxlen=RECENT)  # the last remembered markers' prompts, oldest first
@@ -122,30 +122,33 @@ class Performer:
     def client(self):
         return HttpMotionProvider()
 
-    def start(self, prompt, seconds, generation, trace_id, remember=True):
-        """Publishes the character's game gesture whose phrase the prompt is at once, else her library's motion of the
-        prompt's key; any other motion runs on the worker thread, one at a time, a newer one replacing one still waiting.
+    def start(self, parts, generation, trace_id, remember=True):
+        """parts: a marker's [(prompt, seconds)], done in a row as one motion. Publishes the character's game gesture whose
+        phrase a single part's prompt is at once, else her library's motion of the parts' key; any other motion runs on the
+        worker thread, one at a time, a newer one replacing one still waiting.
         remember False (「这一轮不记」): its traces leave the prompt out and the library keeps nothing of it."""
+        prompt = written(parts)
         texts = {"prompt": prompt} if remember else {}
         if remember:
             self._recent.append(prompt)
-        hit = catalog.named(prompt, seconds, self._gestures())
+        hit = catalog.named(*parts[0], self._gestures()) if len(parts) == 1 else None
         if hit is not None:
-            self._play(*hit, seconds, generation, trace_id, texts)
+            self._play(*hit, parts[0][1], generation, trace_id, texts)
             return
-        if self._reuse(prompt, seconds, generation, trace_id, texts):
+        if self._reuse(parts, generation, trace_id, texts):
             return
         with self._lock:
-            replaced, self._pending = self._pending, (prompt, seconds, generation, trace_id, self.clock(), texts)
+            replaced, self._pending = self._pending, (parts, generation, trace_id, self.clock(), texts)
             busy, self._busy = self._busy, True
         if replaced is not None:
-            self.trace("motion.fallback", replaced[3], attrs={"reason": "replaced"}, texts=replaced[5])
+            self.trace("motion.fallback", replaced[2], attrs={"reason": "replaced"}, texts=replaced[4])
         if not busy:
             threading.Thread(target=self._work, name="motion", daemon=True).start()
 
-    def gesture(self, prompt, seconds, generation, trace_id, remember=True):
-        """The game driver's start: publishes the character's game gesture whose phrase the prompt is; any other prompt
-        is dropped. Returns _play's (behavior_id, reason), or None for a dropped prompt."""
+    def gesture(self, parts, generation, trace_id, remember=True):
+        """The game driver's start: publishes the character's game gesture whose phrase the first part's prompt is; any other
+        prompt is dropped. Returns _play's (behavior_id, reason), or None for a dropped prompt."""
+        prompt, seconds = parts[0]
         hit = catalog.named(prompt, seconds, self._gestures())
         if hit is not None:
             return self._play(*hit, seconds, generation, trace_id, {"prompt": prompt} if remember else {})
@@ -212,12 +215,12 @@ class Performer:
         self.trace("motion.matched", trace_id, attrs=attrs, texts=texts)
         return spec["behavior_id"], None
 
-    def _reuse(self, prompt, seconds, generation, trace_id, texts):
-        """Offers the library's motion of the prompt's key, topping the key up to VARIANTS in the background; False
-        when the library has none and the prompt goes to generation."""
+    def _reuse(self, parts, generation, trace_id, texts):
+        """Offers the library's motion of the parts' key, topping the key up to VARIANTS in the background; False
+        when the library has none and the parts go to generation."""
         began = self.clock()
         package = self._current()
-        chosen = None if package is None else self.tried.choose((package.id, package.version), prompt_key(prompt))
+        chosen = None if package is None else self.tried.choose((package.id, package.version), prompt_key(written(parts)))
         if chosen is None:
             return False
         row, variants = chosen
@@ -234,7 +237,7 @@ class Performer:
                                                         "cached": True, "total_ms": ms_between(began, self.clock())},
                    texts=texts)
         if variants < VARIANTS and "prompt" in texts:
-            self._vary(prompt, seconds)
+            self._vary(parts)
         return True
 
     def _count(self, library, motion_id):
@@ -247,8 +250,8 @@ class Performer:
                         self._ran.add(motion_id)
         return receipt
 
-    def _vary(self, prompt, seconds):
-        """One more library motion of prompt on a thread of its own, never played: only while the plug-in is on, the
+    def _vary(self, parts):
+        """One more library motion of parts on a thread of its own, never played: only while the plug-in is on, the
         service has a URL and last answered ready, and no other motion generates."""
         ready = self.ensurer is None or self.ensurer.wait_ready(0)
         with self._lock:
@@ -256,30 +259,30 @@ class Performer:
                     or not plugins.on("motion_generation"):
                 return
             self._varying = True
-        threading.Thread(target=self._variant, args=(prompt, seconds), name="motion-variant", daemon=True).start()
+        threading.Thread(target=self._variant, args=(parts,), name="motion-variant", daemon=True).start()
 
-    def _variant(self, prompt, seconds):
+    def _variant(self, parts):
         try:
-            self._library_variant(prompt, seconds, "chat")
+            self._library_variant(parts, "chat")
         except Exception as error:  # the key's next reuse asks again
             LOG.info("motion variant failed: %s", error.reason if isinstance(error, ServiceError) else repr(error))
         finally:
             with self._lock:
                 self._varying = False
 
-    def _library_variant(self, prompt, seconds, source):
-        """One motion of prompt with a new seed, checked as a perform is and put in her library with source, never
+    def _library_variant(self, parts, source):
+        """One motion of parts with a new seed, checked as a perform is and put in her library with source, never
         played; its id. ServiceError quality for one that fails the checks, reset for one a reset cleared the library
         under."""
         cleared, url, token = self._cleared, self.service_url, self.settings.token()
         package = self.package()
         retarget, model = self._retarget_for(package, url, token)
         npz = self._background_generate(lambda: self.client.generate(
-            url, token, asked(prompt), seconds, seed=secrets.randbelow(2**31 - 1), timeout=TRY_BUDGET))
+            url, token, asked(parts), seed=secrets.randbelow(2**31 - 1), timeout=TRY_BUDGET, **self.settings.parameters))
         motion_id, meta, keys, _, length = _retargeted(retarget, npz, model)
-        if _failed_checks(meta["curve_provenance"]["quality"], asked(prompt), "perform"):
+        if _failed_checks(meta["curve_provenance"]["quality"], written(parts), "perform"):
             raise ServiceError("quality")
-        if not self._put_row(cleared, package, motion_id, json.dumps(meta).encode(), keys, prompt=prompt,
+        if not self._put_row(cleared, package, motion_id, json.dumps(meta).encode(), keys, prompt=written(parts),
                              source=source, length_s=length, checks=[]):
             raise ServiceError("reset")
         return motion_id
@@ -352,7 +355,7 @@ class Performer:
             if not still():
                 reason = "dropped"
             else:
-                motion_id = self._library_variant(prompt, seconds, source)
+                motion_id = self._library_variant([(prompt, seconds)], source)
         except Exception as error:
             reason = error.reason if isinstance(error, ServiceError) else "failed"
         finally:
@@ -607,8 +610,8 @@ class Performer:
             stage = "generate"
             called = self.clock()
             npz = self._foreground_generate(lambda: self._generate_timeout(began, TRY_BUDGET), lambda timeout:
-                                            self.client.generate(url, token, TEST_PROMPT, TEST_SECONDS, seed=TEST_SEED,
-                                                                 timeout=timeout))
+                                            self.client.generate(url, token, [(TEST_PROMPT, TEST_SECONDS)], seed=TEST_SEED,
+                                                                 timeout=timeout, **self.settings.parameters))
             stage = "retarget"
             _retargeted(retarget, npz, model)
             self._in_time(began, TRY_BUDGET)
@@ -616,6 +619,10 @@ class Performer:
             return {"ok": False, "reason": error.reason if isinstance(error, ServiceError) else f"{stage}_failed"}
         meta = {key: health[key] for key in ("model", "device") if key in health}
         return {"ok": True, "total_ms": ms_between(called, self.clock()), **meta}
+
+    def ranges(self):
+        """{name of provider.PARAMETERS: {min, max, default}} the service last declared; {} before it answered."""
+        return {} if self.service_url is None else self.client.parameters(self.service_url)
 
     def clip(self, motion_id):
         """MotionStore.get of motion_id, else the current character's tried motion of that id; None when neither has it."""
@@ -644,10 +651,10 @@ class Performer:
             for seed in (None, secrets.randbelow(2**31 - 1)):
                 stage = "generate"
                 npz = self._foreground_generate(lambda: TRY_BUDGET - (self.clock() - began), lambda timeout: self.client.generate(
-                    url, token, asked(prompt), seconds, seed=seed, timeout=timeout))
+                    url, token, asked([(prompt, seconds)]), seed=seed, timeout=timeout, **self.settings.parameters))
                 stage = "retarget"
                 motion_id, meta, keys, _, length = _retargeted(retarget, npz, model)
-                checks = _failed_checks(meta["curve_provenance"]["quality"], asked(prompt), "perform")
+                checks = _failed_checks(meta["curve_provenance"]["quality"], prompt, "perform")
                 if "skin" not in checks:
                     break
                 if TRY_BUDGET - (self.clock() - began) <= RETARGET_RESERVE + 0.5:
@@ -665,7 +672,7 @@ class Performer:
                       length_s=length, checks=checks)
         return {"id": motion_id, "package": retarget.rig_package, "length_s": length}
 
-    def _perform(self, prompt, seconds, generation, trace_id, began, texts):
+    def _perform(self, parts, generation, trace_id, began, texts):
         stage, cleared = "retarget", self._cleared
         try:
             url = self.service_url
@@ -683,8 +690,8 @@ class Performer:
                 called = self.clock()
                 seed = secrets.randbelow(2**31 - 1) if attempt > 0 else None
                 npz = self._foreground_generate(lambda: self._generate_timeout(began, self.perform_budget),
-                                                lambda timeout: self.client.generate(url, token, asked(prompt), seconds,
-                                                                                     timeout=timeout, seed=seed))
+                                                lambda timeout: self.client.generate(url, token, asked(parts), timeout=timeout,
+                                                                                     seed=seed, **self.settings.parameters))
                 generated = self.clock()
                 self._in_time(began, self.perform_budget)
                 stage = "retarget"
@@ -692,7 +699,7 @@ class Performer:
                 retargeted = self.clock()
                 self._in_time(began, self.perform_budget)
                 quality = meta["curve_provenance"]["quality"]
-                checks = _failed_checks(quality, asked(prompt), "perform")
+                checks = _failed_checks(quality, written(parts), "perform")
                 if not checks:
                     break
                 if attempt == 0 and (began + self.perform_budget - self.clock()) > RETARGET_RESERVE + 0.5:
@@ -728,7 +735,7 @@ class Performer:
             return
         if "prompt" in texts:
             try:
-                self._put_row(cleared, package, motion_id, meta_bytes, keys, prompt=prompt, source="chat",
+                self._put_row(cleared, package, motion_id, meta_bytes, keys, prompt=written(parts), source="chat",
                               length_s=length, checks=[])
                 with self._lock:
                     if motion_id in self._ran:
@@ -758,8 +765,8 @@ class Performer:
             stage = "generate"
             called = self.clock()
             npz = self._foreground_generate(lambda: self._generate_timeout(began, self.request_budget),
-                                            lambda timeout: self.client.generate(url, token, prompt, body["seconds"],
-                                                                                 constraints=constraints, timeout=timeout))
+                                            lambda timeout: self.client.generate(url, token, [(prompt, body["seconds"])], timeout=timeout,
+                                                                                 constraints=constraints, **self.settings.parameters))
             generated = self.clock()
             self._in_time(began, self.request_budget)
             headed = body["kind"] in HEADED
@@ -769,8 +776,8 @@ class Performer:
             if problems and self.request_budget - (self.clock() - began) - RETARGET_RESERVE >= 1.2 * (generated - called):
                 checked["retried"] = True
                 npz = self._foreground_generate(lambda: self._generate_timeout(began, self.request_budget),
-                                                lambda timeout: self.client.generate(url, token, prompt, body["seconds"],
-                                                                                     constraints=constraints, timeout=timeout))
+                                                lambda timeout: self.client.generate(url, token, [(prompt, body["seconds"])], timeout=timeout,
+                                                                                     constraints=constraints, **self.settings.parameters))
                 generated = self.clock()
                 self._in_time(began, self.request_budget)
                 problems = heading_problems(body["kind"], body["seconds"], constraints, retarget.heading(npz))
@@ -826,9 +833,14 @@ def prompt_key(prompt):
 _ASKED = {prompt_key(written): act.get("ask", act["en"]) for act in catalog.ACTS for written in (act["en"], *act.get("also", ()))}
 
 
-def asked(prompt):
-    """What the service is asked for prompt: the tested wording of a listed act, any other prompt as written."""
-    return _ASKED.get(prompt_key(prompt), prompt)
+def asked(parts):
+    """What the service is asked for parts: each in the tested wording of a listed act, else as written, as a sentence."""
+    return [(catalog.sentence(_ASKED.get(prompt_key(prompt), prompt)), seconds) for prompt, seconds in parts]
+
+
+def written(parts):
+    """parts as one text, for the library, the traces and the user."""
+    return " > ".join(prompt for prompt, _ in parts)
 
 
 def _last_played(row):

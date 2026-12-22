@@ -104,7 +104,7 @@ def route(h, method, path):
         else:
             h.send_bytes(found[1], "application/octet-stream")
     elif method == "GET":
-        h.json(200, motion.settings.public())
+        h.json(200, {**motion.settings.public(), "ranges": motion.ranges()})
     else:
         body = h.body_or_none()
         was = motion.settings.backend
@@ -114,5 +114,5 @@ def route(h, method, path):
             h.server.mouth.refresh_system(effective(h.server), service_available=motion_service_available(h.server))
         if status == 200:
             motion.prewarm(effective(h.server)["motion"]["driver"])
-        h.json(status, reply)
+        h.json(status, {**reply, "ranges": motion.ranges()} if status == 200 else reply)
     return True

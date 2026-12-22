@@ -33,9 +33,9 @@ from traces.trace_format import UUID  # noqa: E402
 
 
 class GeometryClient(base.FakeClient):
-    def generate(self, url, token, prompt, seconds, seed=None, constraints=None, timeout=None):
+    def generate(self, url, token, parts, seed=None, constraints=None, timeout=None, **parameters):
         self.constraints = constraints
-        return super().generate(url, token, prompt, seconds, timeout=timeout)
+        return super().generate(url, token, parts, timeout=timeout, **parameters)
 
 
 class GeometryRetarget(base.FakeRetarget):
@@ -239,9 +239,9 @@ class TestClient(base.FakeClient):
             raise self.health_error
         return {"ok": True, "format": "endfield-soma30-npz/v1", "busy": False, "model": "Kimodo", "device": "cuda"}
 
-    def generate(self, url, token, prompt, seconds, seed=None, constraints=None, timeout=None):
+    def generate(self, url, token, parts, seed=None, constraints=None, timeout=None, **parameters):
         self.seed = seed
-        return super().generate(url, token, prompt, seconds, timeout=timeout)
+        return super().generate(url, token, parts, timeout=timeout, **parameters)
 
 
 class MotionTestRouteTest(base.MotionCase):

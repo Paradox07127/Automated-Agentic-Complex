@@ -12,6 +12,21 @@
     },
     "ambient": {
       "type": "boolean"
+    },
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "integer"
+        },
+        "text_weight": {
+          "type": "number"
+        },
+        "path_weight": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "required": [
@@ -22,7 +37,10 @@
     {
       "backend": "generated",
       "token": "service-secret",
-      "ambient": false
+      "ambient": false,
+      "parameters": {
+        "steps": 8
+      }
     }
   ]
 }

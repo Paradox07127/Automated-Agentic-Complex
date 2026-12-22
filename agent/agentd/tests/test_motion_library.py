@@ -69,7 +69,7 @@ class ReuseTest(base.MotionCase):
     def test_a_known_prompt_plays_its_kept_motion_without_the_service(self):
         performer = self.performer()
         ids = seed(performer.tried, "a person waves happily", 3)
-        performer.start("She waves, happily!", 3.0, 4, "trace-1")
+        performer.start([("She waves, happily!", 3.0)], 4, "trace-1")
         self.assertEqual(self.client.calls, [])
         [(kind, trace_id, attrs)] = self.traced
         self.assertEqual((kind, trace_id, attrs["cached"]), ("motion.published", "trace-1", True))
@@ -100,9 +100,9 @@ class ReuseTest(base.MotionCase):
                 raise OSError(28, "No space left on device")
             return played(package, motion_id)
         performer.offer, performer.tried.played = running_at_once, disk_full
-        performer.start("A person bows slightly.", 3.0, 4, "trace-1")
+        performer.start([("A person bows slightly.", 3.0)], 4, "trace-1")
         self.assertTrue(base.wait_for(lambda: not performer.generating()))
-        performer.start("A person bows deeply.", 3.0, 4, "trace-2")
+        performer.start([("A person bows deeply.", 3.0)], 4, "trace-2")
         self.assertTrue(base.wait_for(lambda: len(self.traced) == 2))
         self.assertEqual([(kind, trace_id) for kind, trace_id, _ in self.traced],
                          [("motion.published", "trace-1"), ("motion.published", "trace-2")])
@@ -111,7 +111,7 @@ class ReuseTest(base.MotionCase):
         performer = self.performer()
         [reused] = seed(performer.tried, "a person waves happily")
         others = [seed(performer.tried, f"a person bows {n}")[0] for n in range(LIBRARY_LOOSE - 1)]
-        performer.start("waves happily", 3.0, 4, "trace-1")
+        performer.start([("waves happily", 3.0)], 4, "trace-1")
         self.assertTrue(base.wait_for(lambda: sum(r["key"] == "waves happily" for r in performer.tried.rows(PACKAGE)) == 2
                                       or reused not in {r["id"] for r in performer.tried.rows(PACKAGE)}))
         self.assertTrue(base.wait_for(lambda: not performer.generating()))
@@ -124,7 +124,7 @@ class ReuseTest(base.MotionCase):
 
     def test_a_turn_not_remembered_keeps_nothing(self):
         performer = self.performer()
-        performer.start("A person bows slightly.", 3.0, 4, "trace-1", False)
+        performer.start([("A person bows slightly.", 3.0)], 4, "trace-1", False)
         self.assertTrue(base.wait_for(lambda: self.traced))
         self.assertEqual(performer.tried.rows(PACKAGE), [])
 
@@ -136,7 +136,7 @@ class ReuseTest(base.MotionCase):
                 performer = self.performer(lambda: base.fixture_package(self.state / "pkg", name), **kwargs)
                 seed(performer.tried, "a person waves happily", package=("pkg", name))
                 self.traced.clear()
-                performer.start("waves happily", 3.0, 4, "trace-1")
+                performer.start([("waves happily", 3.0)], 4, "trace-1")
                 self.assertEqual(self.traced[0][2]["cached"], True)
                 threading.Event().wait(0.1)
                 self.assertEqual(self.client.calls, [])

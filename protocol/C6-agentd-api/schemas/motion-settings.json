@@ -12,24 +12,120 @@
     },
     "ambient": {
       "type": "boolean"
+    },
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "integer"
+        },
+        "text_weight": {
+          "type": "number"
+        },
+        "path_weight": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ranges": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "object",
+          "properties": {
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "default": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "min",
+            "max",
+            "default"
+          ],
+          "additionalProperties": false
+        },
+        "text_weight": {
+          "type": "object",
+          "properties": {
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "default": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "min",
+            "max",
+            "default"
+          ],
+          "additionalProperties": false
+        },
+        "path_weight": {
+          "type": "object",
+          "properties": {
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "default": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "min",
+            "max",
+            "default"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   },
   "required": [
     "backend",
     "token_set",
-    "ambient"
+    "ambient",
+    "parameters",
+    "ranges"
   ],
   "additionalProperties": false,
   "examples": [
     {
       "backend": "generated",
       "token_set": true,
-      "ambient": true
+      "ambient": true,
+      "parameters": {},
+      "ranges": {}
     },
     {
       "backend": "generated",
       "token_set": true,
-      "ambient": false
+      "ambient": false,
+      "parameters": {
+        "steps": 8,
+        "text_weight": 2.5
+      },
+      "ranges": {
+        "steps": {
+          "min": 1,
+          "max": 10,
+          "default": 8
+        }
+      }
     }
   ]
 }

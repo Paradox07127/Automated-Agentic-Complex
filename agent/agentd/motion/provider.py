@@ -20,6 +20,7 @@ SOMA_NAMES = (
 )
 FOOT_NAMES = {"LeftFoot", "LeftToeBase", "RightFoot", "RightToeBase"}
 FPS = 30
+PARAMETERS = ("steps", "text_weight", "path_weight")  # what the user may set of how the service generates
 
 
 # The existing Kimodo service also implements this wire format.
@@ -53,6 +54,7 @@ class HttpMotionProvider:
     def __init__(self):
         self._skeletons = {}  # service URL -> its skeleton document
         self._capabilities = {}  # service URL -> the capabilities its latest health declared
+        self._parameters = {}  # service URL -> the parameters its latest health declared
         self._lock = threading.Lock()
 
     def capabilities(self, url):
@@ -60,11 +62,20 @@ class HttpMotionProvider:
         with self._lock:
             return dict(self._capabilities.get(url, {}))
 
-    def generate(self, url, token, prompt, seconds, seed=None, steps=None, constraints=None, style=None, timeout=None):
-        """The npz bytes of one generated motion; constraints: the service's {root, effectors, keyframes}; timeout: s, None for
-        GENERATE_TIMEOUT. A request beyond the service's declared capabilities is refused without a call."""
+    def parameters(self, url):
+        """{steps, text_weight, path_weight: {min, max, default}}, those url's latest /v1/health declared."""
         with self._lock:
-            declared = self._capabilities.get(url, {})
+            return dict(self._parameters.get(url, {}))
+
+    def generate(self, url, token, parts, seed=None, constraints=None, style=None, timeout=None, **parameters):
+        """The npz bytes of one motion that does parts [(prompt, seconds)] in a row; constraints: the service's {root,
+        effectors, keyframes}; timeout: s, None for GENERATE_TIMEOUT; parameters: numbers for those of parameters(url), kept
+        within their range. A request beyond the service's declared capabilities is refused without a call."""
+        seconds = sum(s for _, s in parts)
+        with self._lock:
+            declared, ranges = self._capabilities.get(url, {}), self._parameters.get(url, {})
+        if len(parts) > declared.get("segments", 1):
+            raise ServiceError("unsupported_segments")
         if "max_seconds" in declared and seconds > declared["max_seconds"]:
             raise ServiceError("exceeds_max_seconds")
         if "effectors" in declared and any(e.get("joint") not in declared["effectors"]
@@ -74,9 +85,10 @@ class HttpMotionProvider:
             raise ServiceError("unsupported_keyframes")
         if "styles" in declared and style is not None and style not in declared["styles"]:
             raise ServiceError("unsupported_style")
-        body = {"prompt": prompt, "seconds": seconds}
-        body.update({k: v for k, v in (("seed", seed), ("steps", steps), ("constraints", constraints), ("style", style))
-                     if v is not None})
+        listed = [{"prompt": prompt, "seconds": s} for prompt, s in parts]
+        body = listed[0] if len(listed) == 1 else {"segments": listed}
+        body.update({k: v for k, v in (("seed", seed), ("constraints", constraints), ("style", style)) if v is not None})
+        body.update({k: min(max(v, ranges[k]["min"]), ranges[k]["max"]) for k, v in parameters.items() if k in ranges})
         raw = self._call(url, "/v1/generate", token, GENERATE_TIMEOUT if timeout is None else timeout,
                          json.dumps(body).encode(), limit=MAX_MOTION_BYTES)
         try:
@@ -140,8 +152,8 @@ class HttpMotionProvider:
         return {"ok": True, "format": WIRE_FORMAT, "busy": doc.get("busy") is True, **meta}
 
     def _health(self, url, token):
-        """GET /v1/health, which must declare WIRE_FORMAT and may declare capabilities {effectors, max_seconds, fps, keyframes, styles};
-        keeps those capabilities for generate."""
+        """GET /v1/health, which must declare WIRE_FORMAT and may declare capabilities {effectors, max_seconds, fps, keyframes, styles,
+        segments} and parameters {steps, text_weight, path_weight: {min, max, default}}; keeps both for generate."""
         doc = self._document(url, "/v1/health", token)
         if doc.get("ok") is not True:
             raise ServiceError("provider_not_ready")
@@ -151,15 +163,20 @@ class HttpMotionProvider:
         if not isinstance(declared, dict):
             raise ServiceError("invalid_motion_capabilities")
         effectors, most = declared.get("effectors", []), declared.get("max_seconds", 1)
-        keyframes, styles = declared.get("keyframes", False), declared.get("styles")
+        keyframes, styles, segments = declared.get("keyframes", False), declared.get("styles"), declared.get("segments", 1)
+        parameters = doc.get("parameters", {})
         if not (isinstance(effectors, list) and all(isinstance(e, str) for e in effectors)
                 and type(most) in (int, float) and most > 0 and declared.get("fps", FPS) == FPS
-                and type(keyframes) is bool
+                and type(keyframes) is bool and type(segments) is int and segments > 0 and isinstance(parameters, dict)
+                and all(isinstance(p, dict) and all(type(p.get(k)) in (int, float) for k in ("min", "max", "default"))
+                        for p in parameters.values())
                 and (styles is None or isinstance(styles, list) and all(isinstance(s, str) for s in styles))):
             raise ServiceError("invalid_motion_capabilities")
         with self._lock:
-            self._capabilities[url] = {k: declared[k] for k in ("effectors", "max_seconds", "keyframes", "styles")
+            self._capabilities[url] = {k: declared[k] for k in ("effectors", "max_seconds", "keyframes", "styles", "segments")
                                        if k in declared}
+            self._parameters[url] = {k: {b: parameters[k][b] for b in ("min", "max", "default")} for k in PARAMETERS
+                                     if k in parameters}
         return doc
 
     @staticmethod

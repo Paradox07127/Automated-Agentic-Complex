@@ -64,15 +64,18 @@ class FakeClient:
     def capabilities(self, url):
         return {}
 
-    def generate(self, url, token, prompt, seconds, seed=None, constraints=None, timeout=None):
-        self.calls.append((url, token, prompt, seconds))
-        self.timeout = timeout
+    def parameters(self, url):
+        return {"steps": {"min": 1, "max": 10, "default": 8}}
+
+    def generate(self, url, token, parts, seed=None, constraints=None, timeout=None, **parameters):
+        self.calls.append((url, token, parts))
+        self.timeout, self.parameters = timeout, parameters
         if self.gate is not None:
             self.gate.wait(5)
         if self.error is not None:
             raise self.error
         self.clock.t += self.delay
-        return b"NPZ " + prompt.encode()
+        return b"NPZ " + parts[0][0].encode()
 
     def health(self, url, token):
         return {"ok": True, "format": "endfield-soma30-npz/v1", "busy": False, "model": "ARDY-test"}
@@ -178,13 +181,13 @@ class PerformerTest(MotionCase):
         self.settings.update(SERVICE)
 
     def test_success_publishes_one_perform_and_serves_its_files(self):
-        self.performer().start("waves her right hand happily", 3.0, 4, "trace-1")
+        self.performer().start([("waves her right hand happily", 3.0)], 4, "trace-1")
         self.assertTrue(wait_for(lambda: self.traced))
         kind, trace_id, attrs = self.traced[0]
         self.assertEqual((kind, trace_id), ("motion.published", "trace-1"))
         self.assertEqual(attrs["generate_ms"], 400)
         self.assertLessEqual({"generate_ms", "retarget_ms", "total_ms"}, set(attrs))
-        self.assertEqual(self.client.calls, [(SERVICE_URL, "service-secret", "waves her right hand happily", 3.0)])
+        self.assertEqual(self.client.calls, [(SERVICE_URL, "service-secret", [("A person waves her right hand happily.", 3.0)])])
         [behavior] = self.behaviors()
         self.assertEqual(c1.check_message(behavior), [])
         self.assertEqual((behavior["type"], behavior["trigger"]["source"], behavior["turn_generation"],
@@ -205,13 +208,13 @@ class PerformerTest(MotionCase):
         gate = threading.Event()
         performer = self.performer(gate=gate, error=ServiceError("http_500"))
         for i in range(3):
-            performer.start(f"motion number {i}", 2.0, 4, f"trace-{i}", False)
+            performer.start([(f"motion number {i}", 2.0)], 4, f"trace-{i}", False)
         gate.set()
         self.assertTrue(wait_for(lambda: len(self.traced) == 3))
         self.assertEqual(self.texts, [{}, {}, {}])
 
     def test_a_slow_service_publishes_nothing_and_logs_a_timeout(self):
-        self.performer(delay=4.5).start("waves her right hand happily", 3.0, 4, "trace-1")
+        self.performer(delay=4.5).start([("waves her right hand happily", 3.0)], 4, "trace-1")
         self.assertTrue(wait_for(lambda: self.traced))
         self.assertEqual(self.traced[0][:2], ("motion.fallback", "trace-1"))
         self.assertEqual(self.traced[0][2]["reason"], "timeout")
@@ -219,7 +222,7 @@ class PerformerTest(MotionCase):
 
     def test_a_motion_whose_turn_moved_while_it_generated_is_not_published(self):
         gate = threading.Event()
-        self.performer(gate=gate).start("waves her right hand happily", 3.0, 4, "trace-1")
+        self.performer(gate=gate).start([("waves her right hand happily", 3.0)], 4, "trace-1")
         self.assertTrue(wait_for(lambda: self.client.calls))
         self.server.turn_generation = 5
         gate.set()
@@ -235,7 +238,7 @@ class PerformerTest(MotionCase):
             self.server.spatial.offer(spec)
             raise OSError("state store write failed")  # as Spatial._send's steps after its publish may
         performer.offer = offer
-        performer.start("waves her right hand happily", 3.0, 4, "trace-1")
+        performer.start([("waves her right hand happily", 3.0)], 4, "trace-1")
         self.assertTrue(wait_for(lambda: self.traced))
         [behavior] = self.behaviors()
         self.assertEqual(self.fetch(f"/motions/{behavior['motion']['id']}/keys")[0], 200)
@@ -243,7 +246,7 @@ class PerformerTest(MotionCase):
     def test_an_offer_from_the_motion_thread_waits_out_the_snapshot_locks(self):
         spatial, registry = self.server.spatial, self.server.registry
         with spatial._lock, registry.cv:  # as GET /events takes them for its snapshot
-            self.performer().start("waves her right hand happily", 3.0, 4, "trace-1")
+            self.performer().start([("waves her right hand happily", 3.0)], 4, "trace-1")
             self.assertTrue(wait_for(lambda: self.client.calls))
             time.sleep(0.1)
             self.assertEqual(self.traced, [])
@@ -254,7 +257,7 @@ class PerformerTest(MotionCase):
     def quality_case(self, **quality):
         performer = self.performer()
         performer._retarget = type("Retarget", (FakeRetarget,), {"quality": {**FakeRetarget.quality, **quality}})
-        performer.start("waves her right hand happily", 3.0, 4, "trace-1")
+        performer.start([("waves her right hand happily", 3.0)], 4, "trace-1")
         self.assertTrue(wait_for(lambda: self.traced))
         return self.traced
 
@@ -293,7 +296,7 @@ class MatchTest(MotionCase):
 
     def test_a_named_game_gesture_is_published_as_an_action_without_the_service(self):
         before = time.time()
-        self.server.motion.start("waves her hand", 3.0, 4, "trace-1")
+        self.server.motion.start([("waves her hand", 3.0)], 4, "trace-1")
         self.assertTrue(wait_for(lambda: self.traced))
         self.assertEqual(self.client.calls, [])
         [behavior] = self.behaviors()
@@ -311,19 +314,30 @@ class MatchTest(MotionCase):
                                                                       "length_s": action["length_s"], "seconds": 3.0})])
         self.assertEqual(self.texts, [{"prompt": "waves her hand"}])
 
-    def test_a_listed_act_is_asked_for_in_its_tested_wording_and_any_other_act_as_written(self):
+    def test_a_listed_act_is_asked_for_in_its_tested_wording_and_any_other_act_as_written_in_a_whole_sentence(self):
         self.root = PACKAGES / "birch"  # has no such gesture
         own = "swings both arms out like flippers and steps from side to side"
-        for written, asked in (("Points at herself.", "touches her own chest with her right hand"), (own, own)):
+        for written, asked in (("Points at herself.", "A person touches her own chest with her right hand."),
+                               (own, f"A person {own}."), ("The person walks like a duck.", "The person walks like a duck.")):
             with self.subTest(written=written):
                 self.client.calls.clear()
                 self.traced.clear()
                 self.texts.clear()
-                self.server.motion.start(written, 3.0, 4, "trace-1")
+                self.server.motion.start([(written, 3.0)], 4, "trace-1")
                 self.assertTrue(wait_for(lambda: self.traced and not self.server.motion.generating()))
-                self.assertEqual([call[2] for call in self.client.calls], [asked])
+                self.assertEqual([call[2] for call in self.client.calls], [[(asked, 3.0)]])
                 self.assertEqual(self.texts, [{"prompt": written}])
                 self.assertEqual(self.server.motion.library()[0]["prompt"], written)
+
+    def test_the_parts_of_one_marker_are_one_motion_made_with_the_users_parameters(self):
+        self.root = PACKAGES / "birch"
+        self.settings.update({"backend": "generated", "parameters": {"steps": 6, "text_weight": 2.5}})
+        self.server.motion.start([("waves her hand", 2.0), ("walks to the right", 3.0)], 4, "trace-1")
+        self.assertTrue(wait_for(lambda: self.traced and not self.server.motion.generating()))
+        self.assertEqual([call[2] for call in self.client.calls],
+                         [[("A person waves her hand.", 2.0), ("A person walks to the right.", 3.0)]])
+        self.assertEqual(self.client.parameters, {"steps": 6, "text_weight": 2.5})
+        self.assertEqual(self.server.motion.library()[0]["prompt"], "waves her hand > walks to the right")
 
     def test_near_misses_never_play_the_wrong_gesture(self):
         for prompt, wrong in (("points her toes and does a ballet spin", "point_forward_a"),
@@ -333,7 +347,7 @@ class MatchTest(MotionCase):
                     self.root = root
                     self.server.registry.intents.clear()
                     self.traced.clear()
-                    self.server.motion.start(prompt, 3.0, 4, "trace-1")
+                    self.server.motion.start([(prompt, 3.0)], 4, "trace-1")
                     self.assertTrue(wait_for(lambda: self.traced))
                     self.assertNotEqual((self.behaviors()[0].get("action") or {}).get("id"), wrong)
 
@@ -362,12 +376,19 @@ class SettingsRouteTest(MotionCase):
 
     @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_put_never_echoes_the_token_rejects_a_service_url_and_persists(self):
+        rest = {"parameters": {}, "ranges": {"steps": {"min": 1, "max": 10, "default": 8}}}
         self.assertEqual(self.request("GET", "/motion/settings"),
-                         (200, {"backend": "game", "token_set": False, "ambient": True}))
+                         (200, {"backend": "game", "token_set": False, "ambient": True, **rest}))
         status, saved = self.request("PUT", "/motion/settings", SERVICE)
         self.assertEqual(status, 200)
         self.assertNotIn("service-secret", json.dumps(saved))
-        self.assertEqual(saved, {"backend": "generated", "token_set": True, "ambient": True})
+        self.assertEqual(saved, {"backend": "generated", "token_set": True, "ambient": True, **rest})
+        for bad in ({"steps": 8.5}, {"steps": True}, {"speed": 1}, [8]):
+            self.assertEqual(self.request("PUT", "/motion/settings", {"backend": "generated", "parameters": bad})[0], 400)
+        chosen = {"steps": 6, "text_weight": 3}
+        self.assertEqual(self.request("PUT", "/motion/settings", {"backend": "generated", "parameters": chosen})[1]["parameters"], chosen)
+        self.assertEqual(MotionSettings(self.state, self.settings.secrets).parameters, chosen)
+        rest["parameters"] = chosen  # an update without parameters keeps them
         self.assertNotIn("service-secret", json.dumps(self.request("GET", "/motion/settings")))
         # the URL is agentd's --motion-url
         self.assertEqual(self.request("PUT", "/motion/settings", {**SERVICE, "service_url": SERVICE_URL}),
@@ -377,7 +398,7 @@ class SettingsRouteTest(MotionCase):
         self.assertEqual(self.request("PUT", "/motion/settings", SERVICE, token=EVENTS)[0], 401)
         # an update without a token keeps the saved one
         self.assertEqual(self.request("PUT", "/motion/settings", {"backend": "generated"}),
-                         (200, {"backend": "generated", "token_set": True, "ambient": True}))
+                         (200, {"backend": "generated", "token_set": True, "ambient": True, **rest}))
         reloaded = MotionSettings(self.state, self.settings.secrets)
         self.assertEqual((reloaded.backend, reloaded.token()), ("generated", "service-secret"))
         self.assertNotIn("service-secret", (self.state / "motion-settings.json").read_text(encoding="utf-8"))
@@ -446,7 +467,7 @@ class MotionTurnTest(MotionCase):
             encoding="utf-8")
         self.server.bindings = Bindings(self.state, self.server.characters, lambda: self.settings.backend)
         self.assertEqual(self.say()[1], "你好。")
-        self.assertEqual([prompt for prompt, *_ in self.starts], ["waves her right hand happily", "bows deeply"])
+        self.assertEqual([parts for parts, *_ in self.starts], [[("waves her right hand happily", 3.0)], [("bows deeply", 2.0)]])
         self.assertTrue(self.server.set_character("birch"))
         self.say()
         self.assertEqual(len(self.starts), 2)
@@ -472,9 +493,9 @@ class QualityAndConstraintTest(MotionCase):
             def capabilities(self, url):
                 return {"keyframes": True, "max_seconds": 10.0, "fps": 30}
 
-            def generate(self, url, token, prompt, seconds, seed=None, constraints=None, timeout=None):
+            def generate(self, url, token, parts, seed=None, constraints=None, timeout=None, **parameters):
                 self.kwargs.append({"seed": seed, "constraints": constraints})
-                return super().generate(url, token, prompt, seconds, timeout=timeout)
+                return super().generate(url, token, parts, timeout=timeout, **parameters)
 
         class CapableRetarget(FakeRetarget):
             def clip(self, npz_bytes, motion_id, kind="perform", geometry=None, *, model):
@@ -494,7 +515,7 @@ class QualityAndConstraintTest(MotionCase):
             {"pelvis_min_m": 0.2},
             {"pelvis_min_m": 0.85, "target_toe_min_cm": 0.5},
         ])
-        performer.start("waves her right hand", 2.0, 4, "trace-1")
+        performer.start([("waves her right hand", 2.0)], 4, "trace-1")
         self.assertTrue(wait_for(lambda: self.traced))
         self.assertEqual(self.traced[0][:2], ("motion.published", "trace-1"))
         self.assertTrue(self.traced[0][2]["retried"])

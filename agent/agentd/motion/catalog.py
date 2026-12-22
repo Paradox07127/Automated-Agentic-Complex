@@ -11,11 +11,20 @@ SECTIONS = ("talk", "react", "touch", "idle")
 MIN_LENGTH, MAX_LENGTH = c1.MOTION_LENGTH  # s: C1 bounds play.length to [0.2, 10.0]
 DEFAULT_SECONDS = 3.0
 _LEADING_PRONOUNS = ("she ", "her ")
+_SUBJECT = re.compile(r"(?:an?|the) (?:person|man|woman|girl|character)\b", re.IGNORECASE)
 _DURATION = re.compile(r"^\d+(?:\.\d+)?$")
 GROUPS = json.loads((Path(__file__).with_name("phrases.json")).read_text(encoding="utf-8"))
 # Acts tried on the motion service. en: how she writes it; ask: the wording the service does it from (absent: en); also:
 # other ways to write it; listed false: it comes out weak or not at all, so her prompt does not offer it.
 ACTS = json.loads((Path(__file__).with_name("acts.json")).read_text(encoding="utf-8"))
+
+
+def sentence(text):
+    """text, an act as she writes it, as the sentence the motion models were trained on: "A person waves her hand."."""
+    text = text.strip().rstrip(".! ")
+    if text.casefold().startswith("she "):
+        text = text[4:]
+    return f"{text if _SUBJECT.match(text) else 'A person ' + text[:1].lower() + text[1:]}."
 
 
 def load(package_root):

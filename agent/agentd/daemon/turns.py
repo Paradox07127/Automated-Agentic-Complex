@@ -777,9 +777,8 @@ class TurnsMixin:
                         driver = None if motion is None else effective(self)["motion"]["driver"]
                         if driver in ("generated", "game"):
                             play = motion.start if driver == "generated" and motion_service_available(self) else motion.gesture
-                            for entry in markers.motions[performed:]:
-                                play(entry["prompt"], entry["seconds"], generation,
-                                     trace["trace_id"], trace["remember"])
+                            for parts in markers.motions[performed:]:
+                                play(parts, generation, trace["trace_id"], trace["remember"])
                         performed = len(markers.motions)
                     marks += [(sum(map(len, spoken)) + offset, intent) for offset, intent in at]
                     felt += [(sum(map(len, spoken)) + offset, emotion) for offset, emotion in at_felt]

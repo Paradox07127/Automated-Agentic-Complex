@@ -1,4 +1,5 @@
 """Streaming parser for inline [intent:x] / [emotion:x] / [point:...] / [motion:text|seconds] markers; only whitelisted values pass (C3).
+A motion marker may hold up to MOTION_PARTS motions done in a row: [motion:text|seconds > text|seconds].
 A Markdown link [label](target) passes as its label."""
 import re
 
@@ -10,7 +11,8 @@ EMOTIONS = {"happy", "sad", "angry", "surprised", "afraid", "shy", "worried", "p
             "sulky", "disdain", "hurt", "sleepy", "calm"}
 # Longest bracket run treated as a possible marker; longer ones are plain text.
 MAX_MARKER = 64
-MAX_MOTION_MARKER = 200  # a [motion:...] marker carries an English description
+MOTION_PARTS, MOTION_TOTAL = 3, 10  # motions of one marker and the seconds they may last together
+MAX_MOTION_MARKER = 200 * MOTION_PARTS  # a [motion:...] marker carries an English description of each
 MAX_LINK_TARGET = 300  # longest "(target)" held back as a Markdown link's; a longer one stays text
 _KINDS = ("intent", "emotion", "motion", "point")
 _MARKER = re.compile(r"^(intent|emotion|motion|point):(.*)$")
@@ -72,7 +74,7 @@ class Unsounded:
 
 class MarkerStream:
     """feed(chunk) / close() -> (text, intents, points, emotions); markers are removed from the text.
-    motions: {prompt, seconds} of each valid motion marker fed so far, in order.
+    motions: the [(prompt, seconds)] of each valid motion marker fed so far, in order.
     dropped: {kind, reason} of each control marker dropped so far, in order; reason is unknown, invalid or cut_off.
     elements: (offset in all the text returned so far, element id) of each [point:#n] marker, in order."""
 
@@ -147,9 +149,11 @@ class MarkerStream:
         elif name in ("intent", "emotion"):
             self.dropped.append({"kind": name, "reason": "unknown"})
         elif name == "motion":
-            motion = _MOTION.match(value)
-            if motion and MOTION_SECONDS[0] <= float(motion.group(2)) <= MOTION_SECONDS[1]:
-                self.motions.append({"prompt": motion.group(1), "seconds": float(motion.group(2))})
+            parts = [_MOTION.match(part.strip()) for part in value.split(">")]
+            found = [(part.group(1).strip(), float(part.group(2))) for part in parts if part]
+            if len(found) == len(parts) <= MOTION_PARTS and sum(s for _, s in found) <= MOTION_TOTAL \
+                    and all(MOTION_SECONDS[0] <= s <= MOTION_SECONDS[1] for _, s in found):
+                self.motions.append(found)
             else:
                 self.dropped.append({"kind": name, "reason": "invalid"})
         elif name == "point":

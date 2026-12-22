@@ -140,7 +140,7 @@ def _motion(h, body):
     refused = "hidden" if not server.avatar["visible"] else server.gate.user_reason()
     if refused is not None:
         return h.json(200, {"accepted": False, "reason": refused})
-    played = motion.gesture(phrase, seconds, server.turn_generation, new_trace_id(), remember=False)
+    played = motion.gesture([(phrase, seconds)], server.turn_generation, new_trace_id(), remember=False)
     if played is None:
         return h.json(404, {"error": "unknown_phrase"})
     behavior_id, refused = played

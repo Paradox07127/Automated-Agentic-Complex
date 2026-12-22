@@ -64,9 +64,9 @@ class ProviderTest(unittest.TestCase):
         self.assertEqual(self.client.health(self.url, self.token)["model"], "independent adapter")
         self.assertEqual(self.client.skeleton(self.url, self.token), self.state["skeleton"])
         geometry = {"root": [{"t": 0, "x": 0, "z": 0}]}
-        result = self.client.generate(self.url, self.token, "A person holds a rail", 2, seed=0, constraints=geometry)
+        result = self.client.generate(self.url, self.token, [("A person holds a rail", 2)], seed=0, constraints=geometry)
         self.assertEqual(result, self.state["generate"])
-        self.client.generate(self.url, self.token, "A person sits down", 2)
+        self.client.generate(self.url, self.token, [("A person sits down", 2)])
         self.assertEqual(self.requests, [{"prompt": "A person holds a rail", "seconds": 2, "seed": 0, "constraints": geometry},
                                          {"prompt": "A person sits down", "seconds": 2}])
 
@@ -82,20 +82,33 @@ class ProviderTest(unittest.TestCase):
             self.client.skeleton(self.url, self.token)
         self.state["generate"] = b"not a ZIP file"
         with self.assertRaisesRegex(ServiceError, "invalid_motion_format"):
-            self.client.generate(self.url, self.token, "a person sits", 2)
+            self.client.generate(self.url, self.token, [("a person sits", 2)])
 
     def test_generate_requests_beyond_the_declared_capabilities_are_refused_locally(self):
         self.state["health"]["capabilities"] = {"effectors": ["RightHand", "Hips"], "max_seconds": 3, "fps": 30}
         self.client.skeleton(self.url, self.token)
         with self.assertRaisesRegex(ServiceError, "exceeds_max_seconds"):
-            self.client.generate(self.url, self.token, "A person walks", 4)
+            self.client.generate(self.url, self.token, [("A person walks", 4)])
         foot = {"effectors": [{"joint": "LeftFoot", "t": 1, "pos": [0, 0, 0]}]}
         with self.assertRaisesRegex(ServiceError, "unsupported_effector"):
-            self.client.generate(self.url, self.token, "A person kicks", 2, constraints=foot)
+            self.client.generate(self.url, self.token, [("A person kicks", 2)], constraints=foot)
         self.assertEqual(self.requests, [])
         hand = {"effectors": [{"joint": "RightHand", "t": 1, "pos": [0, 1, 0]}]}
-        self.client.generate(self.url, self.token, "A person waves", 3, constraints=hand)
+        self.client.generate(self.url, self.token, [("A person waves", 3)], constraints=hand)
         self.assertEqual(len(self.requests), 1)
+
+    def test_parts_and_parameters_reach_a_service_that_declares_them_within_its_range(self):
+        parts = [("A person waves.", 2), ("A person bows.", 3)]
+        with self.assertRaisesRegex(ServiceError, "unsupported_segments"):
+            self.client.generate(self.url, self.token, parts)
+        self.client.generate(self.url, self.token, parts[:1], steps=8)
+        self.state["health"].update(capabilities={"segments": 4}, parameters={"steps": {"min": 1, "max": 10, "default": 8}})
+        self.client.skeleton(self.url, self.token)
+        self.client.generate(self.url, self.token, parts, steps=50, text_weight=3.0)
+        self.assertEqual(self.requests, [{"prompt": "A person waves.", "seconds": 2},
+                                         {"segments": [{"prompt": "A person waves.", "seconds": 2},
+                                                       {"prompt": "A person bows.", "seconds": 3}], "steps": 10}])
+        self.assertEqual(self.client.parameters(self.url), {"steps": {"min": 1, "max": 10, "default": 8}})
 
     def test_cross_origin_redirect_has_no_token(self):
         from urllib.response import addinfourl

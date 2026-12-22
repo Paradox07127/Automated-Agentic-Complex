@@ -1752,7 +1752,17 @@ export interface ModelSettingsResponse {
 }
 
 /** protocol/C6-agentd-api/schemas/motion-settings.json */
-export interface MotionSettingsResponse { backend: 'game' | 'generated'; token_set: boolean; ambient: boolean }
+export interface MotionSettingsResponse {
+  backend: 'game' | 'generated';
+  token_set: boolean;
+  ambient: boolean;
+  parameters: { steps?: number; text_weight?: number; path_weight?: number };
+  ranges: {
+    steps?: { min: number; max: number; default: number };
+    text_weight?: { min: number; max: number; default: number };
+    path_weight?: { min: number; max: number; default: number };
+  };
+}
 
 /** protocol/C6-agentd-api/schemas/motions-library.json */
 export interface MotionsLibraryResponse {
@@ -5509,7 +5519,12 @@ export interface ObservationQuietRequestRequest { until: number | null }
 export interface ProactiveSettingsRequestRequest { companion_mode?: boolean; quiet_enabled?: boolean; quiet_ranges?: Array<number[]> }
 
 /** protocol/C6-agentd-api/schemas/motion-settings-request.json */
-export interface MotionSettingsRequestRequest { backend: 'game' | 'generated'; token?: string; ambient?: boolean }
+export interface MotionSettingsRequestRequest {
+  backend: 'game' | 'generated';
+  token?: string;
+  ambient?: boolean;
+  parameters?: { steps?: number; text_weight?: number; path_weight?: number };
+}
 
 /** protocol/C6-agentd-api/schemas/motions-library-item-request.json */
 export interface MotionsLibraryItemRequestRequest { kept: boolean }

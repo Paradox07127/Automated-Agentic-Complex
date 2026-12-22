@@ -10,7 +10,7 @@ import c1_files  # noqa: E402
 from brain.markers import MarkerStream  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parents[3] / "protocol" / "C1-agent-events" / "fixtures"
-WAVE = {"prompt": "waves her right hand happily", "seconds": 3.0}
+WAVE = [("waves her right hand happily", 3.0)]
 
 
 def run(chunks):
@@ -27,12 +27,16 @@ class MotionMarkerTest(unittest.TestCase):
         self.assertEqual(run(["你好[motion:waves her", " right hand happily|", "3]。"]), ("你好。", [], [WAVE]))
         long = "a slow bow " * 15  # 165 characters: longer than any other marker may be
         self.assertEqual(run([f"[motion:{long.strip()[:160]}|2.5]好"]),
-                         ("好", [], [{"prompt": long.strip()[:160], "seconds": 2.5}]))
+                         ("好", [], [[(long.strip()[:160], 2.5)]]))
+        self.assertEqual(run(["[motion:waves her hand|2 > walks to the right|3>bows|2]好"]),
+                         ("好", [], [[("waves her hand", 2.0), ("walks to the right", 3.0), ("bows", 2.0)]]))
 
     def test_a_bad_motion_marker_is_dropped_and_still_stripped(self):
         for marker in ("[motion:" + "a" * 161 + "|3]",  # too long a text
                        "[motion:ab|3]",  # too short a text
                        "[motion:waves her right hand|0]", "[motion:waves her right hand|7]",
+                       "[motion:waves her hand|5 > bows|6]",  # over 10 s together
+                       "[motion:waves|1 > bows|1 > jumps|1 > spins|1]", "[motion:waves her hand > bows|3]",
                        "[motion:waves her right hand|x]", "[motion:waves her right hand]",
                        "[motion:挥手|3]", "[motion:waves her right hand " + "很开心" * 20 + "|3]"):  # non-ASCII
             with self.subTest(marker=marker):
