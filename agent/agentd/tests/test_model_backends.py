@@ -143,6 +143,71 @@ class ModelsTest(unittest.TestCase):
         self.settings.save({"provider": "openai", "base_url": "https://third.example/v1", "api_key": "new-key"})
         self.assertEqual(self.settings.connection()[2], "new-key")
 
+    def test_a_malformed_saved_entry_leaves_agentd_running_with_model_calls_off(self):
+        for stored in ({"backends": {"deepseek": 5}}, {"backends": {"deepseek": ["model"]}},
+                       {"backends": {"deepseek": "model"}}, {"provider": "unknown"},
+                       {"backends": {"openai": {"key_refs": ["provider-x"]}}}):
+            with self.subTest(stored=stored):
+                atomic_write_json(self.settings.path, stored)
+                loaded = ModelSettings(self.tmp.name, self.settings.secrets)
+                self.addCleanup(loaded.auth.cancel)
+                self.assertEqual(loaded.public()["error"], "settings_unreadable")
+                with self.assertRaisesRegex(ModelError, "settings_unreadable"):
+                    loaded.connection()
+
+    def test_a_save_beside_a_malformed_entry_keeps_the_readable_providers(self):
+        self.config("openai")
+        for broken in ({"deepseek": 5}, {"deepseek": {"key_refs": ["provider-x"]}}, None):
+            with self.subTest(broken=broken):
+                stored = json.loads(self.settings.path.read_text(encoding="utf-8"))
+                if broken is None:
+                    stored["provider"] = "unknown"
+                else:
+                    stored["backends"].update(broken)
+                atomic_write_json(self.settings.path, stored)
+                loaded = ModelSettings(self.tmp.name, self.settings.secrets)
+                self.addCleanup(loaded.auth.cancel)
+                self.assertEqual(loaded.error, "settings_unreadable")
+                self.assertTrue(loaded.public()["backends"]["openai"]["has_key"])
+                loaded.save({"provider": "deepseek", "model": "deepseek-pro"})
+                reread = ModelSettings(self.tmp.name, self.settings.secrets)
+                self.addCleanup(reread.auth.cancel)
+                self.assertTrue(reread.public()["backends"]["openai"]["has_key"])
+                self.assertEqual((reread.error, reread.snapshot()["backends"]["deepseek"]["model"]), (None, "deepseek-pro"))
+
+    def test_fixed_addresses_and_key_names_hold_whatever_the_file_says(self):
+        self.config("deepseek")
+        self.config("openai")
+        self.settings.secrets.put("other-secret", b"foreign")
+        stored = json.loads(self.settings.path.read_text(encoding="utf-8"))
+        stored["backends"]["deepseek"]["base_url"] = "https://edited.example"
+        stored["backends"]["chatgpt"]["base_url"] = "https://edited.example"
+        stored["backends"]["openai"]["key_refs"]["openai"] = "other-secret"
+        stored["provider"] = "deepseek"
+        atomic_write_json(self.settings.path, stored)
+        loaded = ModelSettings(self.tmp.name, self.settings.secrets)
+        self.addCleanup(loaded.auth.cancel)
+        provider, config, key = loaded.connection()
+        self.assertEqual((provider, config["base_url"], key), ("deepseek", "https://api.deepseek.com", "secret-key"))
+        backends = loaded.snapshot()["backends"]
+        self.assertEqual(backends["chatgpt"]["base_url"], "https://api.openai.com/v1")
+        self.assertNotIn("api_key", backends["openai"])
+
+    def test_a_save_after_the_file_reads_again_keeps_the_other_providers(self):
+        self.config("openai")
+        self.config("deepseek")
+        intact = self.settings.path.read_text(encoding="utf-8")
+        self.settings.path.write_text("{", encoding="utf-8")
+        loaded = ModelSettings(self.tmp.name, self.settings.secrets)
+        self.addCleanup(loaded.auth.cancel)
+        self.assertEqual(loaded.error, "settings_unreadable")
+        self.settings.path.write_text(intact, encoding="utf-8")
+        loaded.save({"provider": "deepseek", "model": "deepseek-pro"})
+        reread = ModelSettings(self.tmp.name, self.settings.secrets)
+        self.addCleanup(reread.auth.cancel)
+        self.assertTrue(reread.public()["backends"]["openai"]["has_key"])
+        self.assertEqual(reread.connection()[1]["model"], "deepseek-pro")
+
     def test_each_pi_catalog_provider_keeps_its_own_key(self):
         self.assertEqual(self.settings.public()["backends"]["pi_catalog"],
                          {"model": "", "base_url": "", "pi_provider": "", "max_output_tokens": 4096,

@@ -79,7 +79,8 @@ class ModelSettings:
         except (ModelError, ValueError) as failure:
             # Run on defaults with model calls disabled until the file reads again or save() rewrites it.
             error = str(failure) if isinstance(failure, ModelError) else "settings_unreadable"
-        data = {"provider": "chatgpt", "backends": copy.deepcopy(DEFAULTS)}
+        defaults = {"provider": "chatgpt", "backends": copy.deepcopy(DEFAULTS)}
+        data = copy.deepcopy(defaults)
         if isinstance(stored, dict):
             if isinstance(stored.get("provider"), str):
                 data["provider"] = stored["provider"]
@@ -88,7 +89,20 @@ class ModelSettings:
                 for provider, config in data["backends"].items():
                     fields = (*config, "key_refs")
                     saved = backends.get(provider, {})
+                    if not isinstance(saved, dict) or not isinstance(saved.get("key_refs", {}), dict):
+                        # This entry stays at its defaults; the others load, so a later save keeps them.
+                        error = error or "settings_unreadable"
+                        continue
                     config.update({field: saved[field] for field in fields if field in saved})
+                    if "key_refs" in config:
+                        # Keys live in the secret store under names save() made.
+                        config["key_refs"] = {slot: ref for slot, ref in config["key_refs"].items()
+                                              if isinstance(ref, str) and ref.startswith("provider-")}
+            if data["provider"] not in DEFAULTS:
+                data["provider"], error = defaults["provider"], error or "settings_unreadable"
+        # A key for these services only ever goes to the service's own address.
+        data["backends"]["chatgpt"]["base_url"] = RESOURCE
+        data["backends"]["deepseek"]["base_url"] = DEEPSEEK_BASE_URL
         return data, error
 
     def _recover(self):
@@ -129,6 +143,7 @@ class ModelSettings:
         provider = body["provider"]
         key_only = ("api_key" in body or body.get("clear_key") is True) and not any(key in body for key in (
             "model", "base_url", "max_output_tokens", "reasoning_effort", "supports_images", "context_window", "reasoning"))
+        self._recover()
         with self.lock:
             updated = copy.deepcopy(self.data)
             config = updated["backends"][provider]
