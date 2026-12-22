@@ -5,6 +5,9 @@
     "harnessBridgeOff": "已关闭：请在「设置 › AI 引擎」选用 Codex、Claude Code 或 ACP",
     "offReason": "已关闭：请在「功能」开启「{{name}}」"
   },
+  "newTask": {
+    "blocked": "没能新建任务 │ {{reason}}"
+  },
   "desktop": {
     "unsupported": "当前平台或版本暂不支持此功能",
     "notAccepted": "后台服务未接收该请求",
@@ -40,7 +43,7 @@
       "hint": "暂停非紧急提醒，到期自动恢复",
       "words": "quiet dnd 安静 勿扰",
       "done": "已进入免打扰 30 分钟，提醒暂停",
-      "fail": "免打扰失败：{{reason}}"
+      "fail": "没能进入免打扰：{{reason}}。可以稍后重试"
     },
     "recheck": {
       "label": "重新检测内核",
@@ -50,7 +53,8 @@
       "notReady": "已重新检测：{{name}} 尚未就绪",
       "notReadyWhy": "已重新检测：{{name}} 尚未就绪 │ {{why}}",
       "ready": "已重新检测：{{name}} 已就绪",
-      "fail": "重新检测失败：{{reason}}"
+      "fail": "重新检测失败：{{reason}}",
+      "checking": "正在重新检测内核…"
     },
     "stopTask": {
       "label": "停止任务 │ {{title}}",
@@ -73,10 +77,14 @@
       "wordsOff": "off disable 关闭 停用 禁用",
       "turnedOn": "已开启「{{name}}」，重启后台服务后生效",
       "turnedOff": "已关闭「{{name}}」，重启后台服务后生效",
-      "fail": "「{{name}}」未能保存：{{reason}}"
+      "fail": "「{{name}}」没有保存：{{reason}}。可以到功能页手动开关",
+      "goCard": "去功能页"
     },
     "assign": {
       "words": "task new assign 新建 派发 任务"
+    },
+    "codex": {
+      "words": "help guide manual docs codex 帮助 指南 公告 手册 教程 说明"
     },
     "placeholder": "搜索任务、记忆、交付，或输入动作…",
     "inputLabel": "命令",

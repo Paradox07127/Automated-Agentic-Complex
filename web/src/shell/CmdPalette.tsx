@@ -10,12 +10,12 @@ import { keyText } from '../bridge/platformText';
 import { refreshRuntime, RUNTIME_KEY, useRuntimePublic } from '../data/runtime';
 import { gameClips } from '../design/gameClips.generated';
 import i18next from '../i18n';
-import { fromRuntimePublic, quiet as quietBody, runCancel, splitCanonical, type Task, type WireRuntimePublic } from '../domain';
+import { ellipsize, fromRuntimePublic, quiet as quietBody, runCancel, splitCanonical, type Task, type WireRuntimePublic } from '../domain';
 import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN } from '../domain/runtimeError';
 import { useHotkeyLabels, useSavedSettingsRead } from './hotkeys';
 import { notStopped, resumeOf, StopConfirm } from '../features/task';
 import { errText } from '../features/error';
-import { Empty, Icon, Kbd, pickTracks, Spinner, useExitFade, useGameClip } from '../ui';
+import { Empty, Icon, Kbd, pickTracks, Spinner, useExitFade, useGameClip, useOverlayFocus } from '../ui';
 import { FeatureIcon, FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
 import { isStill } from '../ui/still';
 import { paletteItems, usePaletteIndex, type PaletteItem, type PaletteRun } from './CmdPalette.data';
@@ -25,8 +25,8 @@ import { dailyOnAfter } from '../pages/settings/flip';
 import { labelOf } from '../pages/settings/registry';
 import { useDevMode } from './devMode';
 import { navigate } from './nav';
-import { pluginState, usePlugins } from './plugins';
-import { pluginSaveChanges, switchRoute } from './switches';
+import { getPlugins, pluginState, usePlugins } from './plugins';
+import { pluginBlock, pluginSaveChanges, switchRoute } from './switches';
 import type { WireCapabilities } from '../pages/diag/wire';
 import { toast } from './toast';
 import type { PageRoute } from './types';
@@ -38,12 +38,14 @@ async function quiet() {
     await put('/observation/quiet', quietBody(appNow() + 30 * 60_000));
     toast(i18next.t('shell:palette.quiet.done'));
   } catch (e) {
-    toast(i18next.t('shell:palette.quiet.fail', { reason: errText(e) }), { severity: 'danger' });
+    toast(i18next.t('shell:palette.quiet.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void quiet() } });
   }
 }
 
-/** Same read as settings › 内核 「重新检测」, then land on that row. */
+/** Lands on settings › 内核's row, then the same read as its 「重新检测」. */
 async function recheck(qc: QueryClient) {
+  navigate({ page: 'settings', group: 'kernel', item: 'kcur' });
+  toast(i18next.t('shell:palette.recheck.checking'));
   try {
     const view = fromRuntimePublic(await refreshRuntime(qc));
     const rt = view.runtimes.find((x) => x.id === view.selected);
@@ -56,17 +58,16 @@ async function recheck(qc: QueryClient) {
   } catch (e) {
     toast(i18next.t('shell:palette.recheck.fail', { reason: errText(e) }), { severity: 'danger' });
   }
-  navigate({ page: 'settings', group: 'kernel', item: 'kcur' });
 }
 
 /** The values 功能's card switch saves for a plug-in and the prerequisites `withIds` turned on with it; only 「AI 对话」 needs the
- *  kernel: the saved one, else the one agentd runs, else Pi. */
+ *  kernel: the saved one, else the one agentd runs; rejects when neither is read. */
 async function pluginChanges(qc: QueryClient, id: PluginId, on: boolean, withIds: readonly PluginId[], savedKernel: SettingValue | undefined): Promise<Record<string, SettingValue>> {
   const kernel = ![id, ...withIds].includes('light_ai')
     ? 'pi'
     : savedKernel != null
       ? String(savedKernel)
-      : await qc.fetchQuery({ queryKey: RUNTIME_KEY, queryFn: () => get<WireRuntimePublic>('/character/runtime'), staleTime: 30_000 }).then((r) => r.backend, () => 'pi');
+      : await qc.fetchQuery({ queryKey: RUNTIME_KEY, queryFn: () => get<WireRuntimePublic>('/character/runtime'), staleTime: 30_000 }).then((r) => r.backend);
   const pi = kernel === 'pi';
   return Object.assign(pluginSaveChanges(id, on, pi), ...withIds.map((p) => pluginSaveChanges(p, true, pi)));
 }
@@ -76,6 +77,8 @@ async function pluginChanges(qc: QueryClient, id: PluginId, on: boolean, withIds
 async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: readonly PluginId[], savedKernel: SettingValue | undefined) {
   const bridge = getBridge();
   const name = i18next.t(`plugins:${id}`);
+  const fail = (reason: string) =>
+    toast(i18next.t('shell:palette.plugin.fail', { name, reason }), { severity: 'danger', action: { label: i18next.t('shell:palette.plugin.goCard'), onClick: () => navigate(switchRoute(id)) } });
   try {
     if (on && [id, ...withIds].includes('voice')) {
       const slow = await get<WireCapabilities>('/capabilities?voice_speed=1').then((c) => c.voice_slow === true, () => false);
@@ -86,7 +89,7 @@ async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: r
     }
     const r = await bridge.settings.save(await pluginChanges(qc, id, on, withIds, savedKernel));
     if (r.error) {
-      toast(i18next.t('shell:palette.plugin.fail', { name, reason: saveRefused(r.error) }), { severity: 'danger' });
+      fail(saveRefused(r.error));
       return;
     }
     if (id === 'daily_brief' && on) dailyOnAfter(Promise.resolve(true), { notify: ({ message, ...opts }) => toast(message, opts) });
@@ -110,7 +113,7 @@ async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: r
           },
     );
   } catch (e) {
-    toast(i18next.t('shell:palette.plugin.fail', { name, reason: errText(e) }), { severity: 'danger' });
+    fail(errText(e));
   }
 }
 
@@ -143,20 +146,27 @@ async function ask(text: string) {
   }
 }
 
-/** 派一个任务：the query as a background job, as 任务 › 新建 sends one; the notice opens it. */
-async function dispatch(text: string) {
+/** 派一个任务：the query as a background job under a short title, as 对话 queues one; the notice opens it. */
+async function dispatch(qc: QueryClient, text: string) {
+  const title = ellipsize(text, 16);
   try {
-    const { job_id } = await post<{ job_id: string }>('/agent/jobs', { title: text, text });
-    toast(i18next.t('shell:palette.dispatch.done', { title: text }), { action: { label: i18next.t('common:actions.view'), onClick: () => navigate({ page: 'tasks', sel: `job:${job_id}` }) } });
+    const { job_id } = await post<{ job_id: string }>('/agent/jobs', { title, text });
+    void qc.invalidateQueries({ queryKey: ['cmd-palette'] });
+    toast(i18next.t('shell:palette.dispatch.done', { title }), { action: { label: i18next.t('common:actions.view'), onClick: () => navigate({ page: 'tasks', sel: `job:${job_id}` }) } });
   } catch (e) {
     toast(i18next.t('shell:palette.dispatch.fail', { reason: errText(e) }), { severity: 'danger' });
   }
 }
 
-/** A user plug-in's action from ⌘K: the query is its typed line; the main window holds no selection to hand it. */
+/** ⌘N 派发任务: the task editor; while personal_agent cannot be used the card that fixes it on 功能, saying why. */
+export function openTaskEditor() {
+  const b = pluginBlock('personal_agent', getPlugins());
+  if (b) toast(i18next.t('shell:newTask.blocked', { reason: b.reason }), { severity: 'warning' });
+  navigate(b ? b.to : { page: 'tasks', create: 'role', focus: 'task-create' });
+}
+
+/** A user plug-in's action from ⌘K, which lists it only with what it reads: the words after its name are its typed line. */
 async function runPluginAction(r: Extract<PaletteRun, { kind: 'pluginAction' }>) {
-  if (r.inputs.includes('typed') && !r.text) return toast(i18next.t('userPlugins:quick.needTyped', { name: r.name }), { severity: 'warning' });
-  if (r.inputs.includes('selection')) return toast(i18next.t('userPlugins:quick.needSelection', { name: r.name }), { severity: 'warning' });
   const target = r.inputs.includes('screenshot') ? await lookTarget() : null;
   if (target && 'why' in target) return toast(i18next.t('userPlugins:quick.failed', { reason: target.why }), { severity: 'danger' });
   try {
@@ -182,16 +192,25 @@ const optionId = (i: number) => `ef-cmd-opt-${i}`;
 const PALETTE_IN = pickTracks(gameClips.popupIn, ['blur', 'body']);
 const PALETTE_OUT = pickTracks(gameClips.popupOut, ['popup']);
 
-/** Light paper panel over a darkened, blurred veil; a press on the veil closes it. */
+/** Light paper panel over a darkened, blurred veil; a press on the veil closes it. Focus starts on its input, Esc closes it from
+ *  anywhere inside, and closing gives focus back to where it was. */
 function Popup({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   useGameClip(PALETTE_IN, root, { autoplay: !isStill() });
   useExitFade(root, PALETTE_OUT);
+  useOverlayFocus(panel, onClose);
+  // The input is its one tab stop: the arrows pick the rows, and its keys work only while it has focus.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab') return;
+    e.preventDefault();
+    panel.current?.querySelector('input')?.focus();
+  };
   return (
     <div ref={root} className={styles.scrim} data-g="popup">
       <span className={styles.veil} data-g="blur" data-part="veil" aria-hidden="true" onMouseDown={onClose} />
       {/* The panel is light paper in both themes, so its content reads light-theme tokens. */}
-      <div className={styles.panel} role="dialog" aria-label={label} data-theme="light" data-g="body">
+      <div ref={panel} className={styles.panel} role="dialog" aria-label={label} data-theme="light" data-g="body" onKeyDown={onKeyDown}>
         {children}
       </div>
     </div>
@@ -210,12 +229,13 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
   const plugins = usePlugins();
   const saved = useSavedSettingsRead().data;
   const dev = useDevMode();
-  const kernel = useRuntimePublic({ select: (r) => r.backend }).data;
+  const runtimeKernel = useRuntimePublic({ select: (r) => r.backend }).data;
+  const kernel = saved?.kernel ?? runtimeKernel;
   const qc = useQueryClient();
   const table = useQuery({ queryKey: PLUGIN_TABLE_KEY, queryFn: readPluginTable, staleTime: 10_000 });
   // Rows' hover moves the selection; the list is built again only when what it lists changes.
   const hits = useMemo(
-    () => paletteItems(query, routes, data.data, off, keys, plugins, { dev, saved: saved ? pluginState(saved as Record<string, SettingValue | undefined>) : null, pi: (kernel ?? 'pi') === 'pi' }, pluginActions(table.data)),
+    () => paletteItems(query, routes, data.data, off, keys, plugins, { dev, saved: saved ? pluginState(saved as Record<string, SettingValue | undefined>) : null, pi: kernel == null ? null : String(kernel) === 'pi' }, pluginActions(table.data)),
     [query, routes, data.data, off, keys, plugins, dev, saved, kernel, table.data],
   );
   // By key: rows the index read adds later do not move the selection off the row picked.
@@ -236,7 +256,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
     else if (r.kind === 'quiet') void quiet();
     else if (r.kind === 'plugin') void flipPlugin(qc, r.id, r.on, r.with, saved?.kernel as SettingValue | undefined);
     else if (r.kind === 'ask') void ask(r.text);
-    else if (r.kind === 'dispatch') void dispatch(r.text);
+    else if (r.kind === 'dispatch') void dispatch(qc, r.text);
     else if (r.kind === 'codex') openHelp(r.detail);
     else if (r.kind === 'pluginAction') void runPluginAction(r);
     else void recheck(qc);
@@ -258,6 +278,11 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
     } else if (e.key === 'Escape') {
       e.preventDefault();
       onClose();
+    } else if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
+      // ⌘N, shown on 派发任务's row: the palette is an open dialog, where the shell's own ⌘N does nothing.
+      e.preventDefault();
+      onClose();
+      openTaskEditor();
     }
   };
 
@@ -270,7 +295,7 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
         onCancel={onClose}
         onConfirm={() => {
           onClose();
-          void stopTask(stopping);
+          void stopTask(stopping).then(() => qc.invalidateQueries({ queryKey: ['cmd-palette'] }));
         }}
       />
     );
@@ -282,7 +307,6 @@ export function CmdPalette({ routes, onClose }: { routes: PageRoute[]; onClose: 
         <Icon name="search" size={16} />
         <input
           className={styles.input}
-          autoFocus
           value={query}
           placeholder={t('palette.placeholder')}
           aria-label={t('palette.inputLabel')}

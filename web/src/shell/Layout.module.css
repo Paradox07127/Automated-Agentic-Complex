@@ -60,6 +60,11 @@
   padding-top: 0;
 }
 
+/* The computer-use banner sits in the main's flow above the page: below the top, not under its keys and window-drag strip. */
+.main[data-under-top] > [data-stub='Banner'] {
+  margin-top: var(--shell-top-h);
+}
+
 .main[data-under-top] > .content > :not([data-page-exit]) {
   /* --under-top-pad: the page's own room above its content, on top of the top's height. */
   padding-top: calc(var(--shell-top-h) + var(--under-top-pad, 0px));

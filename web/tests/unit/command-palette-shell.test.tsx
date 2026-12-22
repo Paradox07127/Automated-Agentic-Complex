@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createDispatcher } from '../../src/bridge/fake/agentd';
@@ -15,7 +15,7 @@ import { CmdPalette, stopTask } from '../../src/shell/CmdPalette';
 import { CommandBar } from '../../src/shell/CommandBar';
 import i18next from '../../src/i18n';
 import { navRoute } from '../../src/shell/nav';
-import { loadPaletteIndex, paletteItems } from '../../src/shell/CmdPalette.data';
+import { loadPaletteIndex, paletteItems, usePaletteIndex } from '../../src/shell/CmdPalette.data';
 import { look as runLook } from '../../src/shell/desktopOps';
 import { visibleRoutes } from '../../src/shell/registry';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -114,6 +114,37 @@ describe('⌘K plug-in switches save what the feature card saves', () => {
     await waitFor(() => expect(save).toHaveBeenCalledWith({ [pluginKey('light_ai')]: true, [pluginKey('harness_bridge')]: true }));
   });
 
+  it('while the kernel it runs on cannot be read, turning AI 对话 on is greyed and saves nothing', async () => {
+    const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) =>
+      path.startsWith('/character/runtime') ? { status: 409, body: { error: 'plugin_off' }, error: { code: 'plugin_off', detail: 'plugin_off' } } : dispatch(method, path, body),
+    );
+    savedAs({ [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: false });
+    const save = saves();
+    mount();
+    search('AI 对话');
+    const flip = await screen.findByRole('option', { name: /^开启 AI 对话/ });
+    expect(flip.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => fireEvent.click(flip));
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('a refused save says so and offers the plug-in\'s card on 功能', async () => {
+    serve();
+    savedAs({ [pluginKey('voice')]: true });
+    saves({ restart: 'none', notApplied: [], error: 'write_failed' });
+    mount();
+    search('关闭 语音');
+    await act(async () => fireEvent.click(await screen.findByRole('option', { name: /^关闭 语音/ })));
+    await waitFor(() => expect(vi.mocked(pushToast)).toHaveBeenCalled());
+    const [text, opts] = vi.mocked(pushToast).mock.calls.at(-1)!;
+    expect(text).toMatch(/^「语音」没有保存：.+。可以到功能页手动开关$/);
+    expect(opts?.action?.label).toBe('去功能页');
+    act(() => opts!.action!.onClick!());
+    expect(window.location.hash).toBe(`#${navRoute({ page: 'features', item: pluginKey('voice') })}`);
+    window.location.hash = '';
+  });
+
   it('an off plug-in with an unmet prerequisite says it turns on with it and saves both', async () => {
     serve();
     savedAs({ [pluginKey('external_access')]: false, [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: false });
@@ -200,6 +231,18 @@ describe('⌘K index reads only what each page reads', () => {
     expect(reads(spy).filter((p) => p === '/agent/tasks' || p === '/tasks')).toEqual([]);
   });
 
+  it('reads 对话 again once harness_bridge turns on while AI 对话 stays off', async () => {
+    const spy = serve();
+    // 派发任务 off: its key part does not follow harness_bridge.
+    const all = (on: boolean) => ({ ...Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), true])), [pluginKey('personal_agent')]: false, [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: on });
+    setPlugins(all(false));
+    const { result } = renderHook(() => usePaletteIndex(), { wrapper: ({ children }) => <QueryClientProvider client={createQueryClient()}>{children}</QueryClientProvider> });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(reads(spy)).not.toContain('/conversations');
+    act(() => setPlugins(all(true)));
+    await waitFor(() => expect(reads(spy)).toContain('/conversations'));
+  });
+
   it('offers only her own coding sessions, which the tasks page can open', async () => {
     const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
     const other = WIRE_SESSIONS.find((s) => !s.own)!;
@@ -249,6 +292,64 @@ describe('⌘K keys and reads', () => {
     expect(action).not.toHaveBeenCalled();
     window.location.hash = '';
   });
+
+  it('with focus on a row, Tab goes back to the input and Esc closes it', async () => {
+    serve();
+    const onClose = vi.fn();
+    mount(onClose);
+    const input = screen.getByRole('combobox', { name: '命令' });
+    const row = screen.getAllByRole('option')[0]!;
+    row.focus();
+    expect(fireEvent.keyDown(row, { key: 'Tab' })).toBe(false);
+    expect(document.activeElement).toBe(input);
+    row.focus();
+    fireEvent.keyDown(row, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('重新检测内核 lands on the kernel row and says it is checking before the rescan answers', async () => {
+    const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation((method, path, body) => (path.startsWith('/character/runtime?refresh=1') ? new Promise(() => {}) : dispatch(method, path, body)));
+    mount();
+    fireEvent.change(screen.getByRole('combobox', { name: '命令' }), { target: { value: '重新检测内核' } });
+    await act(async () => fireEvent.click(await screen.findByRole('option', { name: /^重新检测内核/ })));
+    expect(window.location.hash).toBe(`#${navRoute({ page: 'settings', group: 'kernel', item: 'kcur' })}`);
+    expect(vi.mocked(pushToast).mock.calls.map((c) => c[0])).toEqual(['正在重新检测内核…']);
+    window.location.hash = '';
+  });
+
+  it('a failed 免打扰 says what to do and offers to try again', async () => {
+    const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
+    const spy = vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) =>
+      method === 'PUT' && path === '/observation/quiet' ? { status: 0, body: null, error: { code: 'offline', detail: 'connection refused' } } : dispatch(method, path, body),
+    );
+    mount();
+    fireEvent.change(screen.getByRole('combobox', { name: '命令' }), { target: { value: '免打扰' } });
+    await act(async () => fireEvent.click(await screen.findByRole('option', { name: /^免打扰 30 分钟/ })));
+    await waitFor(() => expect(vi.mocked(pushToast)).toHaveBeenCalled());
+    const [text, opts] = vi.mocked(pushToast).mock.calls.at(-1)!;
+    expect(text).toBe('没能进入免打扰：后台服务未运行。可以稍后重试');
+    expect(opts?.action?.label).toBe('重试');
+    await act(async () => opts!.action!.onClick!());
+    expect(spy.mock.calls.filter(([m, p]) => m === 'PUT' && p === '/observation/quiet')).toHaveLength(2);
+  });
+
+  it('停止语音输出 is greyed while 语音 is off', () => {
+    const plugins = { ...getPlugins(), voice: false };
+    const row = paletteItems('停止语音', visibleRoutes(true), undefined, {}, {}, plugins, { dev: false, saved: plugins, pi: true }, []).find((i) => i.key === 'stop-speech')!;
+    expect(row.run.kind).toBe('off');
+  });
+
+  it('finds 公告 by its Japanese words', async () => {
+    try {
+      await act(() => i18next.changeLanguage('ja'));
+      const keys = (q: string) => paletteItems(q, visibleRoutes(true), undefined, {}, {}, getPlugins(), { dev: false, saved: null, pi: true }, []).map((i) => i.key);
+      expect(keys('ヘルプ')).toContain('codex-open');
+      expect(keys('マニュアル')).toContain('codex-open');
+    } finally {
+      await act(() => i18next.changeLanguage('zh-Hans'));
+    }
+  });
 });
 
 describe('⌘K with a query: what it found, then 直接做', () => {
@@ -276,6 +377,18 @@ describe('⌘K with a query: what it found, then 直接做', () => {
     const [text, opts] = vi.mocked(pushToast).mock.calls.at(-1)!;
     expect(text).toBe('已派出任务「周报」');
     expect(opts?.action?.label).toBe('查看');
+  });
+
+  it('派一个任务 with a long query sends a short title and the whole text', async () => {
+    const spy = serve();
+    mount();
+    const long = '把这份周报整理成表格'.repeat(30);
+    search(long);
+    await act(async () => fireEvent.click(await option(/^派一个任务：/)));
+    await waitFor(() => expect(spy.mock.calls.some(([m, p]) => m === 'POST' && p === '/agent/jobs')).toBe(true));
+    const body = spy.mock.calls.find(([m, p]) => m === 'POST' && p === '/agent/jobs')![2] as { title: string; text: string };
+    expect(body.text).toBe(long);
+    expect([...body.title].length).toBeLessThanOrEqual(200);
   });
 
   it('直接做 rows wait behind the switch that is off, and say which', async () => {

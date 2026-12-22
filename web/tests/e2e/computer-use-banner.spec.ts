@@ -9,4 +9,7 @@ test('the computer-use banner sits above the page content with one stop button',
   const header = await page.locator('[data-shell="content"]').boundingBox();
   const box = await banner.boundingBox();
   expect(box !== null && header !== null && box.y + box.height <= header.y).toBe(true);
+  // 简报's sheet runs on under the top; the banner stays below the top's keys.
+  const top = await page.getByRole('navigation', { name: '主导航' }).boundingBox();
+  expect(box !== null && top !== null && box.y >= top.y + top.height).toBe(true);
 });

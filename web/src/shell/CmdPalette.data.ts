@@ -68,7 +68,7 @@ export async function loadPaletteIndex(): Promise<PaletteIndex> {
 
 export function usePaletteIndex() {
   const plugins = usePlugins();
-  return useQuery({ queryKey: ['cmd-palette', !pluginBlock('personal_agent', plugins), plugins.coding_sessions, plugins.light_ai], queryFn: loadPaletteIndex, staleTime: 30_000 });
+  return useQuery({ queryKey: ['cmd-palette', !pluginBlock('personal_agent', plugins), plugins.coding_sessions, plugins.light_ai, !pluginBlock('light_ai', plugins)], queryFn: loadPaletteIndex, staleTime: 30_000 });
 }
 
 export type PaletteRun =
@@ -87,7 +87,7 @@ export type PaletteRun =
   | { kind: 'dispatch'; text: string }
   /** Opens the embedded Endfield Codex & System Notice modal, optionally jumping to a specific tab/entry/guide. */
   | { kind: 'codex'; detail?: CodexOpenDetail }
-  /** A user plug-in's action, the query as its typed line. */
+  /** A user plug-in's action, the query's words after its name as its typed line. */
   | { kind: 'pluginAction'; plugin: string; action: string; name: string; inputs: readonly ActionInput[]; text: string };
 
 export interface PaletteItem {
@@ -161,7 +161,8 @@ const switchable = (id: PluginId) => id !== 'harness_bridge';
 
 /** Items in display order: pages (and, with a query, the places inside them), then search hits (only with a query), then actions;
  *  `off` says which desktop ops this shell lacks, `keys` the saved hotkeys, `plugins` which pages and actions are 已关闭, `saved`
- *  the switches config.json holds (what 开启 / 关闭 flips; null while unread), `pi` whether the kernel is Pi (which needs light_ai alone). */
+ *  the switches config.json holds (what 开启 / 关闭 flips; null while unread), `pi` whether the kernel is Pi (which needs light_ai alone;
+ *  null while the kernel is unread). */
 export function paletteItems(
   query: string,
   routes: PageRoute[],
@@ -169,7 +170,7 @@ export function paletteItems(
   off: Partial<Record<DesktopOp, string>>,
   keys: HotkeyLabels,
   plugins: PluginState,
-  { dev, saved, pi }: { dev: boolean; saved: PluginState | null; pi: boolean },
+  { dev, saved, pi }: { dev: boolean; saved: PluginState | null; pi: boolean | null },
   pluginActions: readonly PluginAction[],
 ): PaletteItem[] {
   const q = query.trim().toLowerCase();
@@ -209,8 +210,11 @@ export function paletteItems(
     if (!saved) return { label: name(id), words, ...closed(t('settings:bandRow.unread')) };
     if (saved[id]) return { label: t('shell:palette.plugin.off', { name: name(id) }), words: `${words} ${t('shell:palette.plugin.wordsOff')}`, hint: t('common:nav.features'), run: { kind: 'plugin' as const, id, on: false, with: [] } };
     const withIds = unmetRequires(id, saved).map((r) => r.split('|')[0] as PluginId);
+    const on = { label: t('shell:palette.plugin.on', { name: name(id) }), words: `${words} ${t('shell:palette.plugin.wordsOn')}` };
+    // 「AI 对话」 saves harness_bridge with it unless the kernel is Pi, so it waits for the kernel as its card on 功能 does.
+    if (pi === null && [id, ...withIds].includes('light_ai')) return { ...on, ...closed(t('settings:bandRow.unread')) };
     const hint = withIds.length ? t('settings:featureBoard.turnOnWith', { names: withIds.map(name).join(t('settings:listSep')) }) : t('common:nav.features');
-    return { label: t('shell:palette.plugin.on', { name: name(id) }), words: `${words} ${t('shell:palette.plugin.wordsOn')}`, hint, run: { kind: 'plugin' as const, id, on: true, with: withIds } };
+    return { ...on, hint, run: { kind: 'plugin' as const, id, on: true, with: withIds } };
   };
   // Each plug-in's place and switch, found by a query: its place greyed while it is off; its switch works either way.
   const features = q
@@ -225,14 +229,14 @@ export function paletteItems(
       })
     : [];
   // The kernel recheck needs the kernel's plug-ins.
-  const engineOff = kernelOff(pi, (id) => plugins[id]);
+  const engineOff = kernelOff(pi !== false, (id) => plugins[id]);
   const actions: PaletteItem[] = [
     { key: 'quick-input', group: actionGroup, label: t('shell:palette.quickInput.label'), shortcut: keys.hk_quick, words: t('shell:palette.quickInput.words'), ...desktop('quickInput', t('shell:palette.quickInput.hint'), off) },
     { key: 'look', group: actionGroup, label: t('plugins:screen_reading'), shortcut: keys.hk_look, words: t('shell:palette.look.words'), ...blocked(pluginBlock('screen_reading', plugins), () => desktop('look', t('shell:palette.look.hint'), off)) },
     { key: 'quiet', group: actionGroup, label: t('shell:palette.quiet.label'), hint: t('shell:palette.quiet.hint'), words: t('shell:palette.quiet.words'), run: { kind: 'quiet' as const } },
     { key: 'recheck', group: actionGroup, label: t('shell:palette.recheck.label'), words: t('shell:palette.recheck.words'), ...(engineOff ? closed(offReason(engineOff)) : { hint: settingPath('kernel'), run: { kind: 'recheck' as const } }) },
     { key: 'assign', group: actionGroup, label: t('common:actions.assignTask'), shortcut: '⌘N', words: t('shell:palette.assign.words'), ...blocked(pluginBlock('personal_agent', plugins), () => ({ hint: t('common:nav.tasks'), run: { kind: 'nav' as const, target: { page: 'tasks', create: 'role', focus: 'task-create' } as NavTarget } })) },
-    { key: 'codex-open', group: actionGroup, label: t('features:help.title'), hint: t('features:help.tabs.manual'), icon: 'help' as const, words: 'help guide manual docs codex 帮助 指南 公告 手册 教程 说明', run: { kind: 'codex' as const } },
+    { key: 'codex-open', group: actionGroup, label: t('features:help.title'), hint: t('features:help.tabs.manual'), icon: 'help' as const, words: t('shell:palette.codex.words'), run: { kind: 'codex' as const } },
     // Its row in 设置 › 关于 asks first: setup clears which page tours were seen.
     { key: 'onboarding', group: actionGroup, label: t('settings:rows.onb'), words: t('settings:keywords.onb'), hint: settingPath('about'), run: { kind: 'nav' as const, target: ONBOARDING_ROW } },
     ...(index?.tasks ?? []).filter(stoppable).map((task) => ({
@@ -244,18 +248,26 @@ export function paletteItems(
       run: { kind: 'stop' as const, task },
     })),
     // After the task stops, so 「停止」 still lands on a task first.
-    { key: 'stop-speech', group: actionGroup, label: t('shell:palette.stopSpeech.label'), words: t('shell:palette.stopSpeech.words'), ...desktop('stopSpeech', t('shell:palette.stopSpeech.hint'), off) },
+    { key: 'stop-speech', group: actionGroup, label: t('shell:palette.stopSpeech.label'), words: t('shell:palette.stopSpeech.words'), ...blocked(pluginBlock('voice', plugins), () => desktop('stopSpeech', t('shell:palette.stopSpeech.hint'), off)) },
     ...features,
   ]
     .filter((a) => has(`${a.label} ${a.words}`))
     .map(({ words: _words, ...a }) => a);
-  // The user plug-ins' actions, the same list as 快速输入's 「/」; one whose plug-in cannot run is greyed with why.
+  // The user plug-ins' actions, the same list and rule as 快速输入's 「/」: a query that starts with an action's name hands it the words
+  // after the name, else those whose name or plug-in holds the query, with nothing typed. One whose plug-in cannot run, or that needs a
+  // line or a selection ⌘K does not have, is greyed with why.
+  const named = pluginActions.filter((a) => q === a.label.toLowerCase() || q.startsWith(`${a.label.toLowerCase()} `));
   const pluginGroup = t('userPlugins:group');
-  const plugin: PaletteItem[] = pluginActions
-    .filter((a) => has(`${a.label} ${a.pluginName}`))
-    .map((a) => ({
+  const plugin: PaletteItem[] = (named.length ? named.map((a) => ({ a, typed: query.trim().slice(a.label.length).trim() })) : pluginActions.filter((a) => has(`${a.label} ${a.pluginName}`)).map((a) => ({ a, typed: '' })))
+    .map(({ a, typed }) => ({
       key: a.key, group: pluginGroup, label: a.label, pluginIcon: a.icon,
-      ...(a.off ? closed(a.off) : { hint: a.hint, run: { kind: 'pluginAction' as const, plugin: a.plugin, action: a.action, name: a.label, inputs: a.inputs, text: query.trim() } }),
+      ...(a.off
+        ? closed(a.off)
+        : a.inputs.includes('selection')
+          ? closed(t('userPlugins:quick.needSelection', { name: a.label }))
+          : a.inputs.includes('typed') && !typed
+            ? closed(t('userPlugins:quick.needTyped', { name: a.label }))
+            : { hint: a.hint, run: { kind: 'pluginAction' as const, plugin: a.plugin, action: a.action, name: a.label, inputs: a.inputs, text: typed } }),
     }));
   // Each user plug-in's details on the features canvas, after its actions.
   const detailGroup = t('common:nav.features');

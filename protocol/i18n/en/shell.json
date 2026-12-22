@@ -5,6 +5,9 @@
     "harnessBridgeOff": "Off: pick Codex, Claude Code or ACP in Settings › AI Engine",
     "offReason": "Off: turn on “{{name}}” in Features"
   },
+  "newTask": {
+    "blocked": "Couldn’t start a new task │ {{reason}}"
+  },
   "desktop": {
     "unsupported": "Not available on this platform or version",
     "notAccepted": "The background service did not accept the request",
@@ -40,7 +43,7 @@
       "hint": "Pause non-urgent reminders until it ends",
       "words": "quiet dnd do not disturb silence mute",
       "done": "Do Not Disturb on for 30 minutes; reminders paused",
-      "fail": "Couldn’t turn on Do Not Disturb: {{reason}}"
+      "fail": "Couldn’t turn on Do Not Disturb: {{reason}}. You can retry in a moment."
     },
     "recheck": {
       "label": "Recheck AI Engine",
@@ -50,7 +53,8 @@
       "notReady": "Rechecked: {{name}} is not ready yet",
       "notReadyWhy": "Rechecked: {{name}} is not ready yet │ {{why}}",
       "ready": "Rechecked: {{name}} is ready",
-      "fail": "Recheck failed: {{reason}}"
+      "fail": "Recheck failed: {{reason}}",
+      "checking": "Rechecking the AI engine…"
     },
     "stopTask": {
       "label": "Stop Task │ {{title}}",
@@ -73,10 +77,14 @@
       "wordsOff": "off disable",
       "turnedOn": "{{name}} is on; it takes effect after the background service restarts",
       "turnedOff": "{{name}} is off; it takes effect after the background service restarts",
-      "fail": "Couldn’t save {{name}}: {{reason}}"
+      "fail": "Couldn’t save “{{name}}”: {{reason}}. You can switch it on the Features page.",
+      "goCard": "Go to Features"
     },
     "assign": {
       "words": "task new assign dispatch create"
+    },
+    "codex": {
+      "words": "help guide manual docs codex notice tutorial"
     },
     "placeholder": "Search tasks, memory, deliveries, or type an action…",
     "inputLabel": "Command",

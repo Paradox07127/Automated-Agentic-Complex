@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Outlet, useRouterState } from '@tanstack/react-router';
 import { MODAL_ROOT_ID, overlayOpen } from '../ui';
 import { DecoLayer } from '../ui/game';
-import { CmdPalette } from './CmdPalette';
+import { CmdPalette, openTaskEditor } from './CmdPalette';
 import { CommandBar, topLook } from './CommandBar';
 import { COMPUTER_USE_DEMO, ComputerUseBanner } from './ComputerUseBanner';
 import { useDemo } from './demo';
@@ -19,7 +19,6 @@ import { GuideLayer, loadGuideRun } from '../guide/GuideLayer';
 import { getPlugins, setRunningPlugins } from './plugins';
 import { pageLoads, prefetchable, prefetchIdle, prefetchPage } from './prefetch';
 import { findRoute, useVisibleRoutes } from './registry';
-import { pluginBlock } from './switches';
 import { ToastHost } from './toast';
 import { useSystemTheme } from './useSystemTheme';
 import styles from './Layout.module.css';
@@ -172,20 +171,20 @@ export function Layout() {
     if (guide) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      // An open dialog or sheet keeps ⌘K: the palette would open under it and take its keys.
       if (e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setPalette((p) => !p);
+        setPalette((p) => !p && !overlayOpen());
         return;
       }
-      // ⌘N 派发任务 from any page; while personal_agent cannot be used it lands on the card that fixes it on 功能. The tasks page handles it
-      // first, and an open dialog or sheet keeps it.
+      // ⌘N 派发任务 from any page; while personal_agent cannot be used it lands on the card that fixes it on 功能. The tasks page and the
+      // palette handle it first, and an open dialog or sheet keeps it.
       if (e.key.toLowerCase() === 'n') {
         if (e.defaultPrevented) return;
         e.preventDefault();
         if (overlayOpen()) return;
         setPalette(false);
-        const b = pluginBlock('personal_agent', getPlugins());
-        navigate(b ? b.to : { page: 'tasks', create: 'role', focus: 'task-create' });
+        openTaskEditor();
         return;
       }
       // ⌘1–7 and ⌘, from each route's `hotkey`; a shell that reports `hotkeys` owns them in its menu.

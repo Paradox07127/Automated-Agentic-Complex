@@ -5,6 +5,9 @@
     "harnessBridgeOff": "OFF：「設定 › AIエンジン」で Codex、Claude Code または ACP を選んでください",
     "offReason": "OFF：「機能」で「{{name}}」をONにしてください"
   },
+  "newTask": {
+    "blocked": "新しいタスクを作成できません │ {{reason}}"
+  },
   "desktop": {
     "unsupported": "このプラットフォームまたはバージョンでは使用できません",
     "notAccepted": "バックグラウンドサービスがリクエストを受け付けませんでした",
@@ -40,7 +43,7 @@
       "hint": "緊急でないリマインダーを止め、終了後に自動で再開",
       "words": "quiet dnd サイレント 静か",
       "done": "30分間サイレントにしました。リマインダーは一時停止中です",
-      "fail": "サイレントにできませんでした：{{reason}}"
+      "fail": "サイレントにできませんでした：{{reason}}。しばらくしてから再試行してください"
     },
     "recheck": {
       "label": "AIエンジンを再検出",
@@ -50,7 +53,8 @@
       "notReady": "再検出しました：{{name}} はまだ準備中です",
       "notReadyWhy": "再検出しました：{{name}} はまだ準備中です │ {{why}}",
       "ready": "再検出しました：{{name}} は準備完了です",
-      "fail": "再検出に失敗しました：{{reason}}"
+      "fail": "再検出に失敗しました：{{reason}}",
+      "checking": "AIエンジンを再検出しています…"
     },
     "stopTask": {
       "label": "タスクを停止 │ {{title}}",
@@ -73,10 +77,14 @@
       "wordsOff": "off disable オフ 無効",
       "turnedOn": "「{{name}}」をONにしました。バックグラウンドサービスの再起動後に有効になります",
       "turnedOff": "「{{name}}」をOFFにしました。バックグラウンドサービスの再起動後に有効になります",
-      "fail": "「{{name}}」を保存できませんでした：{{reason}}"
+      "fail": "「{{name}}」を保存できませんでした：{{reason}}。機能ページで切り替えてください",
+      "goCard": "機能ページへ"
     },
     "assign": {
       "words": "task new assign タスク 新規 依頼"
+    },
+    "codex": {
+      "words": "help guide manual docs codex ヘルプ ガイド マニュアル お知らせ 説明 チュートリアル"
     },
     "placeholder": "タスク・記憶・納品を検索、またはアクションを入力…",
     "inputLabel": "コマンド",

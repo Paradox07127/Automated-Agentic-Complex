@@ -14,7 +14,14 @@ describe('⌘K 插件 group', () => {
     expect(groups.indexOf('插件')).toBe(groups.indexOf('直接做') + 1);
     const row = items.find((i) => i.label === '翻译截图')!;
     expect(row.hint).toBe('截图翻译 · 那一屏');
-    expect(row.run).toMatchObject({ kind: 'pluginAction', plugin: USER_PLUGIN.id, action: 'translate', text: '翻译' });
+    expect(row.run).toMatchObject({ kind: 'pluginAction', plugin: USER_PLUGIN.id, action: 'translate', text: '' });
+  });
+
+  it('a query that starts with an action\'s name hands it the words after the name; a typed action found by part of its name is greyed', () => {
+    const items = (q: string) => paletteItems(q, [], undefined, {}, {}, DEFAULT_PLUGINS, { dev: false, saved: DEFAULT_PLUGINS, pi: true }, pluginActions(table(true)));
+    expect(items('翻一句话 hello world').find((i) => i.label === '翻一句话')?.run).toMatchObject({ kind: 'pluginAction', action: 'phrase', text: 'hello world' });
+    expect(items('翻').find((i) => i.label === '翻一句话')?.run).toEqual({ kind: 'off', reason: '「翻一句话」要你在后面打一句话再发' });
+    expect(items('日语').find((i) => i.label === '日语翻译')?.run).toEqual({ kind: 'off', reason: '「日语翻译」要先选中一段文字，再打开快速输入' });
   });
 
   it('greys the actions of a plug-in that is off, with why', () => {
