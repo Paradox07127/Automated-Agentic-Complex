@@ -17,17 +17,21 @@ export function AllowList({ right }: { right: ReactNode }) {
   const ro = groupRo || agentdOff;
   const [field, setField] = useState<AllowField>('app_names');
   const [value, setValue] = useState('');
+  const [adding, setAdding] = useState(false);
   const fail = (what: string) => (e: unknown) => model.notify({ message: t('lists.failed', { what, reason: failure(e).text }), severity: 'danger', persistent: true });
 
   const entries = blacklist ? FIELD.flatMap((f) => blacklist.allow[f].map((v) => ({ field: f, value: v }))) : [];
   const add = () => {
     const v = value.trim();
-    if (!v) return;
-    void addAllow(field, v).then(() => {
-      setValue('');
-      reload('blacklist');
-      model.notify({ message: t('lists.added', { value: v }) });
-    }, fail(t('lists.addFailed', { value: v })));
+    if (!v || adding) return;
+    setAdding(true);
+    void addAllow(field, v)
+      .then(() => {
+        setValue('');
+        reload('blacklist');
+        model.notify({ message: t('lists.added', { value: v }) });
+      }, fail(t('lists.addFailed', { value: v })))
+      .finally(() => setAdding(false));
   };
   const remove = (f: AllowField, v: string) =>
     void removeAllow(f, v).then(() => {
@@ -46,9 +50,9 @@ export function AllowList({ right }: { right: ReactNode }) {
           value={value}
           disabled={ro}
           onChange={setValue}
-          onKeyDown={(e) => e.key === 'Enter' && add()}
+          onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && add()}
         />
-        <Btn disabled={ro || !value.trim()} onClick={add}>
+        <Btn loading={adding} disabled={ro || !value.trim()} onClick={add}>
           {t('lists.add')}
         </Btn>
       </div>

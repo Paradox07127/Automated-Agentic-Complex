@@ -352,6 +352,23 @@ describe('Pi account rows', () => {
     await click(screen.getByRole('button', { name: '应用' }));
     expect(sent('PUT', '/character/runtime')).toEqual({ provider: 'deepseek', auth_source: 'api_key' });
   });
+
+  it("takes the runtime model a service provider of Pi's own needs, and has no such row on the default account", async () => {
+    // Pi runs on AI 对话 alone; 外部内核接入 is off by default.
+    pluginsOn('light_ai');
+    render(<Harness d={pi({ provider: 'anthropic', model: '' })}><KernelGroup /><ApplyBar /></Harness>);
+    openSteps();
+    expect(isDisabled(row('mainModel')!)).toBe(false);
+    const input = row('mainModel')!.querySelector('input')!;
+    fireEvent.change(input, { target: { value: 'claude-sonnet-4-5' } });
+    fireEvent.blur(input);
+    await click(screen.getByRole('button', { name: '应用' }));
+    expect(sent('PUT', '/character/runtime')).toEqual({ model: 'claude-sonnet-4-5' });
+    cleanup();
+    render(<Harness d={pi({ provider: '' })}><KernelGroup /></Harness>);
+    openSteps();
+    expect(row('mainModel')).toBeNull();
+  });
 });
 
 describe("Pi's own section of 角色内核", () => {

@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
-import { asksForNotifications } from '../../../bridge/platformText';
+import { asksForNotifications, systemSettingsText } from '../../../bridge/platformText';
 import type { VisualStateKey } from '../../../domain/states';
 import i18next from '../../../i18n';
 import { useControls } from '../controls';
@@ -90,8 +90,8 @@ function PermSection({ open: linked }: { open: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const { model, caps, perms, recheckPerms } = useSettings();
   const { plugins } = usePluginsOn();
-  const users = (p: PermRow) => permUsers(p.kind, plugins, model.value('sysnotify') === true);
-  const needed = (p: PermRow) => users(p).length > 0;
+  const users = (p: PermRow, needed = false) => permUsers(p.kind, plugins, model.value('sysnotify') === true, needed);
+  const needed = (p: PermRow) => users(p, true).length > 0;
   const features = (p: PermRow) => p.features.join(t('shared.listSep'));
   const bridge = getBridge();
   /** Each row's 打开系统设置, where the guide's card flies from. */
@@ -111,9 +111,9 @@ function PermSection({ open: linked }: { open: boolean }) {
         if (s === 'granted') return void (await recheck(p));
         await recheckPerms(p.kind);
       } else await bridge.permissions.openSettings(p.kind);
-      model.notify({ message: t('act.perm.openedSettings', { name: p.label }), persistent: true });
+      model.notify({ message: t('act.perm.openedSettings', { name: p.label, settings: systemSettingsText() }), persistent: true });
     } catch {
-      model.notify({ message: t('act.perm.openFailed', { name: p.label }), severity: 'danger', persistent: true });
+      model.notify({ message: t('act.perm.openFailed', { name: p.label, settings: systemSettingsText() }), severity: 'danger', persistent: true });
     }
   };
   const recheck = async (p: PermRow) => {
@@ -126,7 +126,7 @@ function PermSection({ open: linked }: { open: boolean }) {
     try {
       s = await bridge.permissions.request(p.kind);
     } catch {
-      return model.notify({ message: t('act.perm.cantAsk', { name: p.label }), severity: 'warning', persistent: true });
+      return model.notify({ message: t('act.perm.cantAsk', { name: p.label, settings: systemSettingsText() }), severity: 'warning', persistent: true });
     }
     await recheckPerms(p.kind);
     if (s === 'granted') model.notify({ message: t('act.perm.granted', { name: p.label, features: features(p) }), severity: 'success' });
@@ -152,7 +152,7 @@ function PermSection({ open: linked }: { open: boolean }) {
       <SetRow
         id="perms"
         title={labelOf('perms')}
-        desc={missing.length ? t('act.perm.missingDesc', { features: [...new Set(missing.flatMap(users))].join(t('shared.listSep')) }) : t('act.perm.desc')}
+        desc={missing.length ? t('act.perm.missingDesc', { features: [...new Set(missing.flatMap((p) => users(p, true)))].join(t('shared.listSep')) }) : t('act.perm.desc')}
         descTone={missing.length ? 'attention' : undefined}
         control={summary}
       />

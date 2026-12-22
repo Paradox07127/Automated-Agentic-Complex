@@ -8832,7 +8832,8 @@ export interface Resources {
         "other": "测试未通过"
       },
       "testFailNote": {
-        "unreachable": "这个地址没有响应。请确认服务已启动、地址填写正确，再测试"
+        "unreachable": "这个地址没有响应。请确认服务已启动、地址填写正确，再测试",
+        "other": "原因不明。请稍后再测试；仍不通过时，在「设置 › 关于 › 复制诊断信息」复制后反馈"
       }
     },
     "about": {
@@ -8897,12 +8898,12 @@ export interface Resources {
       },
       "perm": {
         "section": "系统权限",
-        "openedSettings": "已打开系统设置 › {{name}} │ 完成授权后请返回点击「重新检测」",
-        "openFailed": "未能打开系统设置，请手动前往系统隐私设置检查「{{name}}」。",
+        "openedSettings": "已打开{{settings}} › {{name}} │ 完成授权后请返回点击「重新检测」",
+        "openFailed": "未能打开{{settings}}，请手动前往系统隐私设置检查「{{name}}」。",
         "granted": "{{name}}：已授予，{{features}} 现已可用",
         "stateNow": "{{name}}：当前状态为{{state}}",
         "stateUnread": "{{name}}：未能读取权限状态",
-        "cantAsk": "{{name}}：当前环境无法直接拉起系统授权弹窗，请前往系统设置手动开启",
+        "cantAsk": "{{name}}：当前环境无法直接拉起系统授权弹窗，请前往{{settings}}手动开启",
         "terminalMissing": "未检测到「终端」自动化授权。请先启动「终端」，然后重新点击「请求授权」。",
         "browserMissing": "未检测到运行中的 Safari 或 Chrome。请先打开浏览器，然后重新点击「请求授权」。",
         "summary": "{{granted}} 项已授予 │ {{missing}} 项未授权",

@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatTokens, type RuntimeInfo } from '../../../domain';
-import { kernelBreak, kernelNodes } from '../../../features/kernel';
+import { kernelBreak, kernelFix, kernelNodes } from '../../../features/kernel';
 import i18next from '../../../i18n';
 import { Btn, Fold, StatusTag } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
@@ -93,7 +93,8 @@ export function engineStop(vals: Vals, runtime: RuntimeView, models: WireModelSe
     const bi = kernelBreak(cur);
     if (bi >= 0) return { step: 'account', reason: breakLabel(bi) ?? i18next.t('settingsGroups:kernel.status.notReady') };
   }
-  if (pi && models) {
+  // A runtime provider of Pi's own does not use the model connection's account; agentd judges its credentials.
+  if (pi && models && !runtime.wire.provider) {
     const stop = piAccount(models, vals);
     if (stop) return stop;
   }
@@ -215,10 +216,9 @@ export function useChainFix(cur: RuntimeInfo | undefined): Pick<StepCell, 'why' 
   const { t: tr } = useTranslation(['features', 'settingsGroups', 'common']);
   const { agentdOff, runtimeChecking } = useSettings();
   const k = useKernelActions();
-  const bi = cur ? kernelBreak(cur) : -1;
-  if (!cur || bi < 0) return null;
-  const cmd = bi === 2 ? (cur.login_command ?? null) : null;
-  const reason = bi === 2 ? 'noLoginCommand' : bi === 0 ? 'notInstalled' : 'noEntry';
+  const fix = cur ? kernelFix(cur) : null;
+  if (!cur || !fix) return null;
+  const { cmd, reason } = fix;
   return {
     why: cmd ? (
       <>

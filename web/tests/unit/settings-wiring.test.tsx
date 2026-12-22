@@ -16,7 +16,10 @@ import { diagView } from '../../src/pages/settings/diag';
 import { DataSections, ResetRow } from '../../src/pages/settings/groups/Data';
 import { GeneralGroup } from '../../src/pages/settings/groups/General';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
-import { KeysGroup } from '../../src/pages/settings/groups/Keys';
+import { capsOf, KeysGroup } from '../../src/pages/settings/groups/Keys';
+import { keyText } from '../../src/bridge/platformText';
+import { fillKeys } from '../../src/guide/engine';
+import { pageRoutes } from '../../src/shell/registry';
 import { PiSections } from '../../src/pages/settings/groups/Model';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
@@ -27,6 +30,7 @@ import { AgentActSection } from '../../src/pages/settings/groups/WebAccess';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireDiagSlice, WireModelSettings, WireScope } from '../../src/pages/settings/wire';
 import { setPlugins } from '../../src/shell/plugins';
+import { SRowFootScope } from '../../src/ui';
 import { pluginsOn, pluginsReset } from './plugins';
 import { openSteps, SettingsHost, type SettingsHostProps } from './settingsHarness';
 
@@ -241,6 +245,26 @@ describe('hot keys', () => {
     expect(save).toHaveBeenCalledWith({ hk_hide: '' });
     expect(row('hk_hide').textContent).toContain('未设置');
   });
+
+  it("lists each page's own key on 按键 and in the guide's text", () => {
+    const { container } = render(<Harness d={d}><KeysGroup /></Harness>);
+    const paged = pageRoutes.filter((r) => r.hotkey);
+    expect(paged.length).toBeGreaterThan(0);
+    for (const r of paged) {
+      const caps = [...container.querySelectorAll(`[data-row="hk_page_${r.id}"] kbd`)].map((k) => k.textContent);
+      expect(caps, r.id).toEqual(capsOf(keyText(r.hotkey!)));
+      expect(fillKeys(`{key:hk_page_${r.id}}`, {}), r.id).toBe(keyText(r.hotkey!));
+    }
+  });
+
+  it("keeps in view a key's failed registration where the page moves descriptions to its foot line", () => {
+    const failed = '快捷键「⌃⌥H」未能注册，可能已被其他应用占用，请更换';
+    const native = { ...d.native, statuses: { ...d.native.statuses, hk_hide: failed } };
+    render(<SRowFootScope><Harness d={{ ...d, native }}><KeysGroup /></Harness></SRowFootScope>);
+    const shown = within(document.querySelector('[data-row="hk_hide"]') as HTMLElement).getByText(failed);
+    expect(shown.closest('[data-tone]')?.getAttribute('data-tone')).toBe('bad');
+    expect(document.getElementById('set-hk_hide-desc')?.textContent ?? '').not.toContain(failed);
+  });
 });
 
 describe('角色内核 → PUT /character/runtime patches', () => {
@@ -328,6 +352,33 @@ describe('隐私 and 数据 through agentd', () => {
     await click(screen.getByRole('button', { name: '添加' }));
     expect(sent('POST', '/blacklist')).toEqual({ list: 'allow', field: 'app_names', value: 'Xcode' });
     expect(screen.getByTestId('toast').textContent).toBe('已添加「Xcode」');
+  });
+
+  it('adds nothing on the Enter that confirms an input method candidate, in either list', () => {
+    for (const [blacklist, label] of [[d.blacklist, '要排除的内容'], [{ ...d.blacklist, mode: 'allow' as const }, '要读取的内容']] as const) {
+      render(<Harness d={{ ...d, blacklist }}><SeeGroup /><ActGroup /></Harness>);
+      const input = screen.getByLabelText(label);
+      fireEvent.change(input, { target: { value: 'weixin' } });
+      fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+      expect(sent('POST', '/blacklist'), label).toBeUndefined();
+      cleanup();
+    }
+  });
+
+  it('sends one add while the first is under way, by click or Enter, in either list', async () => {
+    for (const [blacklist, label] of [[d.blacklist, '要排除的内容'], [{ ...d.blacklist, mode: 'allow' as const }, '要读取的内容']] as const) {
+      request.mockClear();
+      request.mockImplementation((method, p, body) =>
+        method === 'POST' && p === '/blacklist' ? new Promise(() => {}) : createFakeBridge({ surface: 'main', still: true }).agentd.request(method, p, body));
+      render(<Harness d={{ ...d, blacklist }}><SeeGroup /><ActGroup /></Harness>);
+      const input = screen.getByLabelText(label);
+      fireEvent.change(input, { target: { value: 'Xcode' } });
+      await click(screen.getByRole('button', { name: '添加' }));
+      await click(screen.getByRole('button', { name: '添加' }));
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(request.mock.calls.filter((c) => c[0] === 'POST' && c[1] === '/blacklist'), label).toHaveLength(1);
+      cleanup();
+    }
   });
 
   it('says nothing is read in allow mode with an empty allow list', () => {
@@ -465,11 +516,33 @@ describe('外部语音服务', () => {
     expect(row.textContent).toContain('这个地址没有响应。请确认服务已启动、地址填写正确，再测试');
   });
 
+  it('says under the test row what to do when the failure has no known reason, and not for a reason of its own', async () => {
+    let reason = 'engine_crashed';
+    request.mockImplementation((method, p, body) =>
+      method === 'POST' && p === '/voice/test'
+        ? Promise.resolve({ status: 200, body: { ok: false, first_audio_ms: null, total_ms: null, reason } })
+        : createFakeBridge({ surface: 'main', still: true }).agentd.request(method, p, body));
+    render(<Harness d={d}><TtsSecretRows pending={false} waiting={false} service="tts" /></Harness>);
+    const row = document.querySelector('[data-row="ttsTest"]') as HTMLElement;
+    await click(screen.getByRole('button', { name: '测试' }));
+    await waitFor(() => expect(row.textContent).toContain('测试未通过'));
+    expect(row.textContent).toContain('原因不明。请稍后再测试；仍不通过时，在「设置 › 关于 › 复制诊断信息」复制后反馈');
+    reason = 'no_voice';
+    await click(screen.getByRole('button', { name: '测试' }));
+    expect(row.textContent).not.toContain('原因不明');
+  });
+
   it('adds no empty block under the test row while a restart is waited for', () => {
     render(<Harness d={d}><TtsSecretRows pending={false} waiting service="tts" /></Harness>);
     const row = document.querySelector('[data-row="ttsTest"]') as HTMLElement;
     expect(row.textContent).toContain('重启后台服务后生效');
     expect(row.querySelector('[class*="extra"]')).toBeNull();
+  });
+
+  it("does not report the running interface's saved key as the one of an interface picked for after the restart", () => {
+    const c = d.diag.connections!;
+    render(<Harness d={{ ...d, diag: { ...d.diag, connections: { ...c, tts: { ...c.tts, token_set: true } } } }}><TtsSecretRows pending={false} waiting service="tts_openai" /></Harness>);
+    expect(document.querySelector('[data-row="ttsToken"]')!.textContent).not.toContain('API Key 已保存');
   });
 });
 

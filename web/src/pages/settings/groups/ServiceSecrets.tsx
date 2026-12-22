@@ -23,12 +23,14 @@ const PARAMETERS = [
 /** POST /motion/test `reason` → what the test row says. */
 const MOTION_FAIL = ['no_service', 'ensure_failed', 'unsupported_motion_format', 'invalid_motion_skeleton', 'invalid_motion_format', 'retarget_failed'] as const;
 
+const motionOwn = (r: string): string | null => {
+  if (r === 'http_503') return i18next.t('settingsGroups:secrets.motionFail.busy');
+  const known = MOTION_FAIL.find((x) => x === r);
+  return known ? i18next.t(`settingsGroups:secrets.motionFail.${known}`) : null;
+};
+
 function motionTestFailure(reason: string | undefined): string {
-  return testFailure(reason, (r) => {
-    if (r === 'http_503') return i18next.t('settingsGroups:secrets.motionFail.busy');
-    const known = MOTION_FAIL.find((x) => x === r);
-    return known ? i18next.t(`settingsGroups:secrets.motionFail.${known}`) : null;
-  });
+  return testFailure(reason, motionOwn);
 }
 
 /** GET /mocap/health `reason` → what the test row says. */
@@ -202,7 +204,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
     const typed = token.trim();
     try {
       const r = await testMotion(typed ? { token: typed } : {});
-      setTest(r.ok ? { ok: true, text: [t('secrets.motionPassed', { ms: String(r.total_ms) }), r.model, r.device].filter(Boolean).join(' │ ') } : { ok: false, text: motionTestFailure(r.reason), note: testFailureNote(r.reason) });
+      setTest(r.ok ? { ok: true, text: [t('secrets.motionPassed', { ms: String(r.total_ms) }), r.model, r.device].filter(Boolean).join(' │ ') } : { ok: false, text: motionTestFailure(r.reason), note: testFailureNote(r.reason, motionOwn) });
     } catch (e) {
       setTest({ ok: false, text: failure(e).text });
     } finally {

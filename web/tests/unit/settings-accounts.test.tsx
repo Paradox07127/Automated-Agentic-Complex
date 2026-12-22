@@ -180,7 +180,8 @@ describe('permission rows', () => {
     render(group);
     await openPerms();
     expect(row().queryByRole('button', { name: '请求授权' })).toBeNull();
-    expect(row().getByRole('button', { name: '打开系统设置' })).toBeTruthy();
+    await click(row().getByRole('button', { name: '打开系统设置' }));
+    expect(screen.getByTestId('toast').textContent).toMatch(/^已打开系统「设置」 › /);
   });
 
   it('opens system settings when 允许 brings up no prompt, and keeps 去系统设置', async () => {
@@ -197,7 +198,7 @@ describe('permission rows', () => {
     await click(mic.getByRole('button', { name: '请求授权' }));
     expect(open).toHaveBeenCalledWith('microphone');
     expect(mic.getByRole('button', { name: '打开系统设置' })).toBeTruthy();
-    expect(screen.getByTestId('toast').textContent).toBe('已打开系统设置 › 麦克风与语音识别 │ 完成授权后请返回点击「重新检测」');
+    expect(screen.getByTestId('toast').textContent).toBe('已打开「系统设置」 › 麦克风与语音识别 │ 完成授权后请返回点击「重新检测」');
   });
 
   it('the 操作电脑 band switch in 能做 can be turned on in the native main window, and there is no second switch for it', async () => {

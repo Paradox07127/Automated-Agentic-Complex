@@ -11,6 +11,11 @@
   color: var(--ef-attention-text);
 }
 
+/* A row's subtitle in the colour of SRow's toned description. */
+.st[data-tone='bad'] {
+  color: var(--ef-danger-text);
+}
+
 .note {
   margin: 8px 0 0;
   padding: 8px 12px;

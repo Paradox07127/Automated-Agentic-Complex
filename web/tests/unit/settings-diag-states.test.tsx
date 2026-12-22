@@ -8,6 +8,7 @@ import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx
 import { CharGroup } from '../../src/pages/settings/groups/Character';
 import { searchSettings } from '../../src/pages/settings/registry';
 import { useSettingsData } from '../../src/pages/settings/useSettingsData';
+import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
 
 // Every plug-in on, so each group shows all its rows.
@@ -40,6 +41,32 @@ describe("the settings page's diag stream", () => {
     act(() => push({ event: 'state', data: JSON.stringify({ rev: 'new', seq: 7 }) }));
     await act(async () => land());
     expect(qc.getQueryData(DIAG_STATE_KEY)).toEqual({ rev: 'new' });
+  });
+});
+
+describe("the settings page's ChatGPT sign-in", () => {
+  it('reads the model settings again while the browser sign-in is open', async () => {
+    vi.useFakeTimers();
+    try {
+      const bridge = createFakeBridge({ surface: 'main', still: true });
+      const real = bridge.agentd.request.bind(bridge.agentd);
+      const request = vi.spyOn(bridge.agentd, 'request').mockImplementation(async (m, p, b) => {
+        const r = await real(m, p, b);
+        if (m !== 'GET' || p !== '/model/settings') return r;
+        const body = r.body as WireModelSettings;
+        return { ...r, body: { ...body, chatgpt: { ...body.chatgpt, pending: true } } } as never;
+      });
+      window.agenticComplex = bridge;
+      const qc = client();
+      renderHook(() => useSettingsData(null), { wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider> });
+      const reads = () => request.mock.calls.filter((c) => c[0] === 'GET' && c[1] === '/model/settings').length;
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(reads()).toBe(1);
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(reads()).toBeGreaterThan(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

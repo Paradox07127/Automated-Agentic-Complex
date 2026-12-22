@@ -23,6 +23,12 @@ describe('runtimeBody kernel switch', () => {
     expect(runtimeBody(pi, { kernel: 'pi', runsrc: 'local' })).toEqual({ runtime_source: 'local' });
   });
 
+  it('leaves the in-app login of Codex or Claude Code for the model account when Pi is picked', () => {
+    for (const backend of ['codex', 'claude'] as const)
+      expect(runtimeBody({ ...WIRE_RUNTIME, backend, auth_source: 'product_login' }, { kernel: 'pi' })).toMatchObject({ backend: 'pi', auth_source: 'api_key' });
+    expect(runtimeBody({ ...WIRE_RUNTIME, auth_source: 'existing_login' }, { kernel: 'pi' })).not.toHaveProperty('auth_source');
+  });
+
   it('gives an ACP agent the local source, its own login and no provider', () => {
     const pi = { ...WIRE_RUNTIME, backend: 'pi' as const, runtime_source: 'bundled' as const, auth_source: 'api_key' as const, provider: 'anthropic' };
     expect(runtimeBody(pi, { kernel: 'acp', acpAgent: 'claude-acp', acpLauncher: 'npx' })).toEqual({

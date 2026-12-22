@@ -123,4 +123,11 @@ describe('系统权限 a feature that is off needs', () => {
     await waitFor(() => expect(tabMark()).toBe('有需要注意的设置（自动化（浏览器）未授予，屏幕感知需要此权限）'));
     expect(document.querySelector('[data-row="browserAutomation"] [data-k="attn"]')).not.toBeNull();
   });
+
+  it('do not call one a feature that is on only asks for missing', async () => {
+    pluginsOn('harness_bridge');
+    await page();
+    expect(row('perms')!.textContent).not.toContain('未授予以下权限将导致对应功能不可用');
+    expect(row('perms')!.textContent).not.toContain('项未授权');
+  });
 });

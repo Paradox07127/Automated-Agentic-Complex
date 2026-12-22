@@ -103,7 +103,8 @@
       "other": "Test failed"
     },
     "testFailNote": {
-      "unreachable": "Nothing answered at this address. Make sure the service is running and the address is right, then test again"
+      "unreachable": "Nothing answered at this address. Make sure the service is running and the address is right, then test again",
+      "other": "The reason is unknown. Test again later; if it still fails, copy the details from Settings › About › Copy Diagnostic Info and report it"
     }
   },
   "about": {
@@ -168,12 +169,12 @@
     },
     "perm": {
       "section": "System Permissions",
-      "openedSettings": "Opened System Settings › {{name}} │ After granting access, come back and click Check Again",
-      "openFailed": "Couldn’t open System Settings. Check “{{name}}” in your system privacy settings yourself.",
+      "openedSettings": "Opened {{settings}} › {{name}} │ After granting access, come back and click Check Again",
+      "openFailed": "Couldn’t open {{settings}}. Check “{{name}}” in your system privacy settings yourself.",
       "granted": "{{name}}: granted. {{features}} can be used now",
       "stateNow": "{{name}}: currently {{state}}",
       "stateUnread": "{{name}}: couldn’t read the permission state",
-      "cantAsk": "{{name}}: the system permission prompt can’t be opened here. Turn it on in System Settings",
+      "cantAsk": "{{name}}: the system permission prompt can’t be opened here. Turn it on in {{settings}}",
       "terminalMissing": "No Terminal automation permission found. Open Terminal first, then click Request Access again.",
       "browserMissing": "No running Safari or Chrome found. Open a browser first, then click Request Access again.",
       "summary": "{{granted}} granted │ {{missing}} missing",

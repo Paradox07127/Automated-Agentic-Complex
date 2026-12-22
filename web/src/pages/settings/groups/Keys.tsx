@@ -113,8 +113,10 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
     <SetRow
       id={h.id}
       title={label}
-      desc={status ? hotkeyText(status) : clash ? inputSwitchClashText() : hotkeyText(desc)}
-      descTone={status || clash ? 'bad' : undefined}
+      // The subtitle stays in view where the page moves descriptions to its foot line.
+      subtitle={status ? <span className={styles.st} data-tone="bad" title={hotkeyText(status)}>{hotkeyText(status)}</span> : undefined}
+      desc={clash ? inputSwitchClashText() : hotkeyText(desc)}
+      descTone={clash ? 'bad' : undefined}
       control={
         <>
           <KeyCell keys={unset ? undefined : capsOf(hotkeyText(combo))} none={unset} warn={clash} recording={recording === h.id} />

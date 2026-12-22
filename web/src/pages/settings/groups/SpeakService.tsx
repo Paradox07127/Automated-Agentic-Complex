@@ -9,30 +9,40 @@ import { SERVICE_NAME } from '../servicesDraft';
 import { SetRow } from '../SetRow';
 import styles from './Services.module.css';
 
-/** A service test's `reason` → what its test row says; `own` names the reasons only that service gives, null for the rest. */
-export function testFailure(reason: string | null | undefined, own: (reason: string) => string | null): string {
+type OwnFailure = (reason: string) => string | null;
+
+/** What the test row says for `reason`, null when no rule names it. */
+function namedFailure(reason: string | null | undefined, own: OwnFailure): string | null {
   if (reason === 'http_401') return i18next.t('settingsGroups:shared.testFail.badToken');
   const mine = reason ? own(reason) : null;
   if (mine) return mine;
   const status = /^http_(\d+)$/.exec(reason ?? '')?.[1];
   if (status) return i18next.t('settingsGroups:shared.testFail.httpStatus', { status });
   if (reason === 'unreachable' || reason === 'timeout') return i18next.t(`settingsGroups:shared.testFail.${reason}`);
-  return i18next.t('settingsGroups:shared.testFail.other');
+  return null;
 }
 
-/** Why a test failed and what to do, for the note under its row when the tag alone does not say; the tag never wraps. */
-export function testFailureNote(reason: string | null | undefined): string | undefined {
-  return reason === 'unreachable' ? i18next.t('settingsGroups:shared.testFailNote.unreachable') : undefined;
+/** A service test's `reason` → what its test row says; `own` names the reasons only that service gives, null for the rest. */
+export function testFailure(reason: string | null | undefined, own: OwnFailure): string {
+  return namedFailure(reason, own) ?? i18next.t('settingsGroups:shared.testFail.other');
+}
+
+/** Why a test failed and what to do, for the note under its row when the tag alone does not say; the tag never wraps. `own` as testFailure's. */
+export function testFailureNote(reason: string | null | undefined, own: OwnFailure = () => null): string | undefined {
+  if (reason === 'unreachable') return i18next.t('settingsGroups:shared.testFailNote.unreachable');
+  return namedFailure(reason, own) ? undefined : i18next.t('settingsGroups:shared.testFailNote.other');
 }
 
 const VOICE_FAIL = ['invalid_url', 'bad_stream', 'no_voice'] as const;
 
+const voiceOwn: OwnFailure = (r) => {
+  const known = VOICE_FAIL.find((x) => x === r);
+  return known ? i18next.t(`settingsGroups:voiceTest.${known}`) : null;
+};
+
 /** POST /voice/test `reason` → what the test row says. */
 export function voiceTestFailure(reason: string | null): string {
-  return testFailure(reason, (r) => {
-    const known = VOICE_FAIL.find((x) => x === r);
-    return known ? i18next.t(`settingsGroups:voiceTest.${known}`) : null;
-  });
+  return testFailure(reason, voiceOwn);
 }
 
 /** 测试连接 of the voice provider in use, with `token` when one is on screen. `pending`: the card has a
@@ -48,7 +58,7 @@ function VoiceTestRow({ token, pending, waiting }: { token: string; pending: boo
     const typed = token.trim();
     try {
       const r = await testVoice(typed ? { token: typed } : {});
-      setTest(r.ok ? { ok: true, text: t('voiceTest.passed', { ms: String(r.first_audio_ms) }) } : { ok: false, text: voiceTestFailure(r.reason), note: testFailureNote(r.reason) });
+      setTest(r.ok ? { ok: true, text: t('voiceTest.passed', { ms: String(r.first_audio_ms) }) } : { ok: false, text: voiceTestFailure(r.reason), note: testFailureNote(r.reason, voiceOwn) });
     } catch (e) {
       setTest({ ok: false, text: e instanceof AgentdCallError && e.code === 'no_tts' ? t('voiceTest.ttsOff') : failure(e).text });
     }
@@ -109,7 +119,8 @@ export function TtsSecretRows({ pending, waiting, service }: { pending: boolean;
       <SetRow
         id="ttsToken"
         title={what}
-        desc={diag.voiceTokenSet ? (apiKey ? t('ttsSecret.apiKey.saved') : t('ttsSecret.token.saved')) : apiKey ? t('ttsSecret.apiKey.stored') : t('ttsSecret.token.stored')}
+        // diag reads the running interface's token, which is not this one's while it waits for the restart.
+        desc={diag.voiceTokenSet && !waiting ? (apiKey ? t('ttsSecret.apiKey.saved') : t('ttsSecret.token.saved')) : apiKey ? t('ttsSecret.apiKey.stored') : t('ttsSecret.token.stored')}
         info={apiKey ? t('ttsSecret.apiKey.info', { service: SERVICE_NAME[service] }) : t('ttsSecret.token.info', { service: SERVICE_NAME[service] })}
         control={
           <>

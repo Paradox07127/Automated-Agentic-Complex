@@ -463,7 +463,7 @@ const ROW_HELPER: Readonly<Record<string, HelperBit>> = {
 };
 
 /** Rows Pi has too: under Pi, which runs on light_ai alone, light_ai owns them in place of harness_bridge. */
-const KERNEL_ROWS: ReadonlySet<string> = new Set(['provider', 'routes', ...ROUTES.flatMap((p) => Object.values(routeIds(p)))]);
+const KERNEL_ROWS: ReadonlySet<string> = new Set(['provider', 'mainModel', 'routes', ...ROUTES.flatMap((p) => Object.values(routeIds(p)))]);
 
 const rowPlugin = (id: string, pi: boolean): PluginId | undefined => (pi && KERNEL_ROWS.has(id) ? 'light_ai' : ROW_PLUGIN[id]);
 

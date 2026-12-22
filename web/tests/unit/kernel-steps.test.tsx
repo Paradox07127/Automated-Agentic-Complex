@@ -62,7 +62,7 @@ describe('AI 引擎 › steps bar', () => {
   it('stops Pi at ② while its provider has no key: the reason, 去填写 to the key row, ③ waiting and disabled, only 账号 open', async () => {
     models = keyed(false);
     const goRow = vi.fn();
-    render(<Harness runtime={pi()} o={{ goRow }}><KernelGroup /></Harness>);
+    render(<Harness runtime={pi({ provider: '' })} o={{ goRow }}><KernelGroup /></Harness>);
     expect(states()).toEqual(['已完成', '待完成', '等待前置步骤']);
     const [who, account, model] = cells();
     expect(who!.textContent).toContain('Pi');
@@ -74,6 +74,12 @@ describe('AI 引擎 › steps bar', () => {
     expect(document.querySelector('[data-row="chatModel"]')).toBeNull();
     await click(within(account!).getByRole('button', { name: '前往填写' }));
     expect(goRow).toHaveBeenCalledWith('apikey');
+  });
+
+  it("leaves Pi's ② to agentd while its own service provider overrides the default account", () => {
+    models = { ...models, provider: 'chatgpt', chatgpt: { ...models.chatgpt, profiles: models.chatgpt.profiles.map((p) => ({ ...p, connected: false })) } };
+    render(<Harness runtime={pi()}><KernelGroup /></Harness>);
+    expect(states()).toEqual(['已完成', '已完成', '已完成']);
   });
 
   it('stops another kernel at ② on its sign-in node, with the chain\'s login command, 复制, 在终端运行 and 重新检测', async () => {

@@ -297,7 +297,7 @@ export function runtimeBody(w: WireRuntimePublic, changes: Vals, handles: Handle
       : patch.backend === 'codex'
         ? { runtime_source: 'local', ...(w.provider === 'openai' ? {} : { provider: '' }), ...(w.auth_source === 'local_no_auth' ? { auth_source: 'existing_login' } : {}) }
         : patch.backend
-          ? { runtime_source: 'bundled' }
+          ? { runtime_source: 'bundled', ...(w.auth_source === 'product_login' ? { auth_source: 'api_key' } : {}) }
           : {};
   for (const [key, v] of Object.entries(implied)) if (!(key in patch)) patch[key] = v;
   // Only DeepSeek Harness runs on another auth source than the agent's own login.

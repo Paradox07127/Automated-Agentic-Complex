@@ -264,6 +264,10 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
             <SetRow id="reasoning" title={labelOf('reasoning')} desc={i18next.t('settings:rowDesc.reasoning')} control={c.toggle('reasoning', labelOf('reasoning'), svcDraft, t('model.applyProviderFirst'))} />
           </Fold>
         )}
+        {/* A runtime provider of Pi's own runs the runtime's model, not the connection's above. */}
+        {String(model.value('provider') ?? '') !== '' && (
+          <SetRow id="mainModel" title={labelOf('mainModel')} desc={i18next.t('settings:rowDesc.mainModel')} control={c.text('mainModel', labelOf('mainModel'), t('shared.modelId'))} />
+        )}
         {routes}
       </StepFold>
     </>

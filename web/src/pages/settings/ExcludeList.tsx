@@ -21,19 +21,24 @@ export function ExcludeList() {
   const [field, setField] = useState<BlacklistField>('app_names');
   const [value, setValue] = useState('');
   const [purge, setPurge] = useState(false);
+  const [adding, setAdding] = useState(false);
   const fail = (what: string) => (e: unknown) => model.notify({ message: t('lists.failed', { what, reason: failure(e).text }), severity: 'danger', persistent: true });
 
   const entries = blacklist ? FIELD.flatMap((f) => (blacklist[f] ?? []).map((v) => ({ field: f, value: v }))) : [];
   const add = () => {
     const v = value.trim();
-    if (!v) return;
-    const send = () =>
-      addBlacklist(field, v, purge).then((r) => {
-        setValue('');
-        reload(purge ? 'purged' : 'blacklist');
-        const n = Object.values(r.deleted).reduce((a, b) => a + b, 0);
-        model.notify({ message: purge ? t('exclude.addedPurged', { value: v, count: n }) : t('lists.added', { value: v }) });
-      }, fail(t('lists.addFailed', { value: v })));
+    if (!v || adding) return;
+    const send = () => {
+      setAdding(true);
+      return addBlacklist(field, v, purge)
+        .then((r) => {
+          setValue('');
+          reload(purge ? 'purged' : 'blacklist');
+          const n = Object.values(r.deleted).reduce((a, b) => a + b, 0);
+          model.notify({ message: purge ? t('exclude.addedPurged', { value: v, count: n }) : t('lists.added', { value: v }) });
+        }, fail(t('lists.addFailed', { value: v })))
+        .finally(() => setAdding(false));
+    };
     if (!purge) return void send();
     model.ask({
       title: t('exclude.purgeTitle', { value: v }),
@@ -81,11 +86,11 @@ export function ExcludeList() {
           value={value}
           disabled={ro}
           onChange={setValue}
-          onKeyDown={(e) => e.key === 'Enter' && add()}
+          onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && add()}
         />
         <span className={styles.t2}>{t('exclude.purge')}</span>
         <Switch checked={purge} label={t('exclude.purge')} disabled={ro} onChange={setPurge} />
-        <Btn disabled={ro || !value.trim()} onClick={add}>
+        <Btn loading={adding} disabled={ro || !value.trim()} onClick={add}>
           {t('lists.add')}
         </Btn>
         {!ro && <Btn variant="link" onClick={restore}>{t('exclude.restore')}</Btn>}

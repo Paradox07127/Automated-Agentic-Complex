@@ -14,6 +14,8 @@ import { useAgentdConnection } from '../../data/agentdConnection';
 import { usePlugins } from '../../shell/plugins';
 
 const once = { refetchOnWindowFocus: false } as const;
+/** How often the model settings are read again while a browser sign-in is open, as the guide does. */
+const PENDING_POLL_MS = 2000;
 
 /**
  * Every read the settings page makes: the native config through the bridge, the rest from agentd. `/diag/state` is
@@ -34,7 +36,8 @@ export function useSettingsData(demo: string | null) {
   });
   const connection = useAgentdConnection();
   const runtime = useRuntimePublic({ demo });
-  const models = useQuery({ queryKey: ['settings', 'models'], queryFn: () => (fake && demo ? get<WireModelSettings>(`/model/settings?demo=${demo}`) : readModels()), enabled: plugins.light_ai, ...once });
+  const models = useQuery({ queryKey: ['settings', 'models'], queryFn: () => (fake && demo ? get<WireModelSettings>(`/model/settings?demo=${demo}`) : readModels()), enabled: plugins.light_ai, ...once,
+    refetchInterval: (q) => (q.state.data?.chatgpt.pending ? PENDING_POLL_MS : false) });
   const diag = useDiagState(once);
   const blacklist = useBlacklist(once);
   const scopes = useQuery({ queryKey: ['settings', 'scopes'], queryFn: async () => (await readScopes()).scopes, enabled: plugins.personal_agent, ...once });
