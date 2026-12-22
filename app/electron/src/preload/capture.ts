@@ -30,7 +30,10 @@ function open(id: string, fps: number): Promise<MediaStream> {
   } } as unknown as MediaStreamConstraints);
 }
 
+/** The number of the latest `sources` request; a track opened for an earlier one, which the shell gave up waiting for, is stopped. */
+let asked = 0;
 async function sources(ids: string[], fps: number, owner: number | null, motion: string | null): Promise<void> {
+  const mine = ++asked;
   if (sharing !== owner) {
     // A motion consumer may outlive sharing. Its surface cannot retain desktop content.
     video.close();
@@ -59,6 +62,7 @@ async function sources(ids: string[], fps: number, owner: number | null, motion:
       video.srcObject = stream;
       await video.play();
       if (!video.videoWidth || !stream.active) throw new Error('no_frames');
+      if (mine !== asked) throw new Error('stream_ended');
       feeds.set(id, { fps, open: () => stream.active,
         picture: () => !stream.active || stream.getVideoTracks()[0]?.muted || video.readyState < 2 ? null
           : { source: video, width: video.videoWidth, height: video.videoHeight },
@@ -75,7 +79,16 @@ async function sources(ids: string[], fps: number, owner: number | null, motion:
     followed.close();
     followed = null;
   }
-  if (motion !== null) followed ??= follow(motion, await open(motion, 60));
+  if (motion !== null && !followed) {
+    const stream = await open(motion, 60);
+    try {
+      if (mine !== asked) throw new Error('stream_ended');
+      followed = follow(motion, stream);
+    } catch (error) {
+      stream.getTracks().forEach(t => t.stop());
+      throw error;
+    }
+  }
 }
 
 // Chromium's, on tracks of a window; not in TypeScript's DOM.
@@ -148,8 +161,8 @@ function difference(pixels: Uint8ClampedArray): number {
 }
 
 const buffers = new Map<string, OffscreenCanvas>();
-/** The masks and allowed areas every purpose drew under since the oldest pushed picture was captured. */
-let covers: Cover[] = [];
+/** Per purpose, the masks and allowed areas it drew under since the oldest pushed picture was captured. */
+const covers = new Map<string, Cover[]>();
 function canvas(key: string, w: number, h: number) {
   const existing = buffers.get(key);
   if (existing && existing.width === w && existing.height === h) return existing;
@@ -172,10 +185,14 @@ async function draw(request: RenderRequest | VideoPicture): Promise<Picture | nu
     return picture;
   });
   const now = Date.now(), oldest = Math.min(now, ...[...feeds.values()].map(f => f.captured?.() ?? now));
-  covers = noteCover(covers, masks, allowed, now, oldest);
-  // A pushed picture taken before the masks moved may show what they now hide: it keeps the old masks too,
-  // also those of the desktop when control reads it without masks of its own.
-  const { at, masks: hidden, allowed: shown } = coverFor(covers, pictures.map(p => p.at), now);
+  const history = noteCover(covers.get(purpose) ?? [], masks, allowed, now, oldest);
+  covers.set(purpose, history);
+  // A pushed picture taken before the masks moved may show what they now hide: it keeps the old masks too. A control read
+  // has no masks of its own: it keeps those of the desktop when they moved since, and never adds to the desktop's history.
+  const times = pictures.map(p => p.at), own = coverFor(history, times, now), desktopHistory = covers.get('desktop') ?? [];
+  const under = purpose === 'control' && (desktopHistory.at(-1)?.since ?? -Infinity) > own.at
+    ? coverFor(desktopHistory, times, now) : { masks: [], allowed: [] };
+  const at = own.at, hidden = [...own.masks, ...under.masks], shown = [...own.allowed, ...under.allowed];
   const bounds = tiles.map(t => t.bounds);
   const area = crop ?? extent(bounds);
   const density = Math.max(...bounds.map((b, i) => Math.min(pictures[i].width / b.width, pictures[i].height / b.height)));

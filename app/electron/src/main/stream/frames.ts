@@ -93,7 +93,13 @@ interface Snapshot {
   windows: Listed;
   source: DesktopFrame['left'];
 }
-type Listed = ReturnType<typeof decodeWindows>;
+type Listed = (ReturnType<typeof decodeWindows>[number] & { opaque: boolean })[];
+
+/** `windows.list`'s windows, each `opaque` only when the helper gives its alpha as 1. */
+function listWindows(result: Record<string, unknown>): Listed {
+  const alpha = new Map((Array.isArray(result.windows) ? result.windows : []).map(v => [asObject(v)?.window_id, asObject(v)?.alpha]));
+  return decodeWindows(result).map(w => ({ ...w, opaque: alpha.get(w.windowId) === 1 }));
+}
 
 /** The listed windows but the canvas `drawing` and her surface, and her surface when the renderer confirms this exact window. */
 function apart(p: Ports, listed: Listed, drawing: number | null) {
@@ -125,9 +131,10 @@ function ownMasks(p: Ports, avatar: DesktopFrame['target']): Rect[] {
 /** What shows of `windows[i]`, one of the `refused` indexes. */
 function showing(windows: Listed, i: number, refused: number[]): Rect[] {
   // A visible window in front hides it, except in its corners, which may be rounded and show what is behind.
+  // One the helper does not give as wholly opaque (alpha 1) may show it through and hides nothing.
   let shows = [windows[i].bounds];
-  for (const [j, { bounds: v }] of windows.slice(0, i).entries()) {
-    if (refused.includes(j) || v.width <= 2 * CORNER || v.height <= 2 * CORNER) continue;
+  for (const [j, { bounds: v, opaque }] of windows.slice(0, i).entries()) {
+    if (!opaque || refused.includes(j) || v.width <= 2 * CORNER || v.height <= 2 * CORNER) continue;
     for (const cut of [{ ...v, x: v.x + CORNER, width: v.width - 2 * CORNER }, { ...v, y: v.y + CORNER, height: v.height - 2 * CORNER }]) {
       shows = shows.flatMap(r => minus(r, cut));
     }
@@ -145,7 +152,7 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
   // The panel took or gave back the focus during the reads: neither check answers for now; the caller reads again.
   if (barFocused !== p.panelFocused()) throw Object.assign(new Error('paused'), { refocused: true });
   if (!sample || p.paused() || sample.locked || sample.asleep || sample.secureInput || !signals || !list.ok) throw new Error('paused');
-  const listed = decodeWindows(list.result);
+  const listed = listWindows(list.result);
   if (!listed.length || listed.length !== list.result.windows.length) throw new Error('paused');
   const drawing = p.drawing(), own = p.ownPids();
   // Closing the click overlay can race the window list. Never exempt a stale window id,
@@ -197,7 +204,7 @@ async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retry
 async function motionMasks(p: Ports): Promise<Rect[]> {
   const list = await p.helper.request('windows.list', {});
   if (!list.ok) throw new Error('capture_failed');
-  const { windows, avatar } = apart(p, decodeWindows(list.result), p.drawing()), own = p.ownPids();
+  const { windows, avatar } = apart(p, listWindows(list.result), p.drawing()), own = p.ownPids();
   const refused = windows.flatMap((w, i) => own.includes(w.pid) ? [i] : []);
   return [...ownMasks(p, p.avatarExcluded() ? null : avatar), ...refused.flatMap(i => showing(windows, i, refused))];
 }
@@ -392,11 +399,12 @@ export class FrameHub {
     return stop;
   }
 
-  /** The live-mocap sources offered: all but our own windows, and none while observation is paused. */
+  /** The live-mocap sources offered: all but our own windows, and none while observation is paused or the screen locked. */
   async filterMotionSources<T extends { id: string }>(sources: readonly T[]): Promise<T[]> {
-    if (this.p.paused()) return [];
+    const closed = () => this.p.paused() || !!this.p.front()?.locked || !!this.p.front()?.asleep;
+    if (closed()) return [];
     const list = await this.p.helper.request('windows.list', {});
-    if (!list.ok) return [];
+    if (!list.ok || closed()) return [];
     const pids = this.p.ownPids(), own = decodeWindows(list.result).filter(w => pids.includes(w.pid)).map(w => w.windowId);
     return sources.filter(s => !own.includes(motionWindowId(s.id) ?? -1));
   }
@@ -452,11 +460,19 @@ export class FrameHub {
     if (this.p.paused()) throw new Error('paused');
     // Another consumer that came or went while the track was opening has it opened again; that one's failure is its own.
     await this.opening.catch(() => {});
-    const masks = ticket.tile ? await motionMasks(this.p) : [];
-    if (ticket !== this.motion) throw new Error('stream_ended');
-    const picture = await this.p.reader.motion({ ...request, masks, bounds: ticket.tile?.bounds ?? null });
-    if (ticket !== this.motion || this.p.paused()) throw new Error('stream_ended');
-    return picture;
+    let masks = ticket.tile ? await motionMasks(this.p) : [];
+    for (;;) {
+      if (ticket !== this.motion) throw new Error('stream_ended');
+      const picture = await this.p.reader.motion({ ...request, masks, bounds: ticket.tile?.bounds ?? null });
+      if (ticket !== this.motion || this.p.paused()) throw new Error('stream_ended');
+      if (!ticket.tile) return picture;
+      // What the masks hide may have moved before the frame was taken: a picture drawn under masks no longer in force is dropped.
+      const now = await motionMasks(this.p);
+      if (ticket !== this.motion || this.p.paused()) throw new Error('stream_ended');
+      if (JSON.stringify(now) === JSON.stringify(masks)) return picture;
+      if (request.again) throw new Error('capture_failed');
+      masks = now;
+    }
   }
 
   // Only reuse a desktop track for a completely visible foreground window. A covered,

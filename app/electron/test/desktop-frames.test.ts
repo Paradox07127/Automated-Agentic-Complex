@@ -9,7 +9,7 @@ import { type FakeAnswer, SECURE_READINGS, secureAnswers } from './fake-helper.t
 const left = { x: -1280, y: 100, width: 1280, height: 800 };
 const right = { x: 0, y: 0, width: 1920, height: 1080 };
 const target = { x: 10, y: 20, width: 960, height: 540 };
-const foreground = { pid: 10, window_id: 42, app_id: 'editor', app_name: 'Editor', bounds: target };
+const foreground = { pid: 10, window_id: 42, app_id: 'editor', app_name: 'Editor', bounds: target, alpha: 1 as number | undefined };
 const WHOLE: Part = [0, 0, 1, 1];
 const MOTION = new Uint8Array([1]);
 const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Secret', bounds: left };
@@ -17,7 +17,7 @@ const privateWindow = { pid: 11, window_id: 43, app_id: 'secret', app_name: 'Sec
 function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => typeof target | null) {
   const requests: RenderRequest[] = [], motions: MotionRequest[] = [], tracks: string[][] = [], owners: (number | null)[] = [], followed: (string | null)[] = [];
   const h = { cursor: right, panel: false, locked: false, paused: false, frame: 1, focusClear: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
-    avatar: null as DesktopFrame['target'], leftOut: [] as number[], asked: [] as number[][], onDraw: () => {}, onList: () => {}, focused: null as Record<string, unknown> | null,
+    avatar: null as DesktopFrame['target'], leftOut: [] as number[], asked: [] as number[][], onDraw: () => {}, onList: () => {}, onMotion: () => {}, focused: null as Record<string, unknown> | null,
     rules: parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }), screenReads: 0, secure: (): boolean | null => false,
     displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }], ops: [] as string[], avatarExcluded: false,
     screens: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
@@ -32,7 +32,7 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
         h.onDraw();
         return { data: req.purpose, width: 2560, height: 864, at: Date.now(), change: 1 };
       },
-      async motion(req) { motions.push(req); return { jpeg: MOTION, at: Date.now(), time: h.frame }; },
+      async motion(req) { motions.push(req); h.onMotion(); return { jpeg: MOTION, at: Date.now(), time: h.frame }; },
       dispose: () => h.stopped++,
     },
     cursorScreen: () => h.cursor,
@@ -360,6 +360,53 @@ test('a refused window behind an allowed one is masked only where it shows, left
   } finally { stop(); }
 });
 
+test('a window in front that the helper does not give as opaque leaves the refused window behind it masked whole', async () => {
+  for (const alpha of [.85, undefined]) {
+    const { h, hub, requests } = fixture();
+    const behind = { pid: 12, window_id: 44, app_id: 'other', app_name: 'Other', bounds: { x: -2, y: 38, width: 1924, height: 1042 } };
+    h.rules = parseBlacklist({ mode: 'allow', allow: { bundle_ids: ['editor'] } });
+    h.windows = [Object.assign({}, foreground, { alpha }), behind];
+    const first = Promise.withResolvers<void>();
+    const stop = hub.share(60, 2560, async () => first.resolve(), first.reject);
+    try {
+      await first.promise;
+      assert.deepEqual(requests[0].masks, [behind.bounds], `alpha ${alpha}`);
+    } finally { stop(); }
+  }
+});
+
+test('whole-screen motion drops a picture when her windows moved during the read and sends the next, drawn under where they are now', async () => {
+  const { hub, h, motions } = fixture();
+  const ownWin = { pid: process.pid, window_id: 77, app_id: 'local.agenticcomplex.companion', app_name: 'Agentic Complex', bounds: { x: 1000, y: 600, width: 400, height: 300 } };
+  h.windows = [ownWin, foreground];
+  try {
+    await hub.startMotion('screen', 'two');
+    await hub.motionFrame('screen', WHOLE);
+    assert.deepEqual(motions.map(m => m.masks), [[ownWin.bounds]], 'a window that stayed: one read');
+    const moved = { ...ownWin.bounds, x: 1200 };
+    h.onMotion = () => {
+      h.onMotion = () => {};
+      h.windows = [{ ...ownWin, bounds: moved }, foreground];
+    };
+    await hub.motionFrame('screen', WHOLE);
+    assert.deepEqual(motions.slice(1).map(m => m.masks), [[ownWin.bounds], [moved]]);
+    h.onMotion = () => { h.windows = [{ ...ownWin, bounds: { ...moved, x: h.frame++ } }, foreground]; };
+    await assert.rejects(hub.motionPreview('screen'), { message: 'capture_failed' }, 'the page\'s preview waits for no next frame');
+  } finally { hub.stopMotion(); }
+});
+
+test('the motion sources are not offered when observation pauses or the screen locks while the window list is read', async () => {
+  const raw = [{ id: 'screen:1:0', name: 'Display 1', kind: 'screen' as const, thumbnailDataUrl: 'data:image/png;base64,SCREEN' }];
+  for (const change of ['none', 'paused', 'locked', 'asleep'] as const) {
+    const { h, hub } = fixture();
+    h.onList = () => {
+      if (change === 'paused') h.paused = true;
+      else if (change !== 'none') h.front = { ...h.front, [change]: true };
+    };
+    assert.deepEqual(await hub.filterMotionSources(raw), change === 'none' ? raw : [], change);
+  }
+});
+
 test('a follow that starts while another track opens reads only once its own is open', async () => {
   const opened: (() => void)[] = [];
   const { hub, followed, motions } = fixture(() => new Promise(resolve => opened.push(resolve)));
@@ -376,7 +423,18 @@ test('a follow that starts while another track opens reads only once its own is 
   assert.equal((await picture).jpeg, MOTION);
 });
 
-test('a control crop of an older pushed picture keeps the masks the desktop drew it under', async () => {
+/** A track of the media page's fake `getUserMedia`. */
+class FakeTrack {
+  stopped = false; muted = false;
+  stop() { this.stopped = true; }
+}
+/** How the media page's next `getUserMedia` of a source answers; each track it gave, by source. */
+const media = { open: async (_id: string) => {}, tracks: [] as [string, FakeTrack][], processorFails: false };
+
+/** The media page (src/preload/capture.ts) over a fake ipcRenderer, Chromium's media and canvases; `ask` sends it one request. */
+const mediaPage = (() => {
+  let page: Promise<(request: MediaMessage) => Promise<unknown[]>> | undefined;
+  return () => page ??= (async () => {
   const handlers: ((event: unknown, n: number, request: MediaMessage) => void)[] = [];
   const replies = new Map<number, (reply: unknown[]) => void>();
   (globalThis as Record<string, unknown>).__fakeElectron = { ipcRenderer: {
@@ -385,6 +443,19 @@ test('a control crop of an older pushed picture keeps the masks the desktop drew
   registerHooks({ resolve: (specifier, context, next) => specifier === 'electron'
     ? { url: `data:text/javascript,${encodeURIComponent('export const ipcRenderer = globalThis.__fakeElectron.ipcRenderer;')}`, shortCircuit: true }
     : next(specifier, context) });
+  const getUserMedia = async (c: { video: { mandatory: { chromeMediaSourceId: string } } }) => {
+    const id = c.video.mandatory.chromeMediaSourceId, track = new FakeTrack();
+    await media.open(id);
+    media.tracks.push([id, track]);
+    return { getTracks: () => [track], getVideoTracks: () => [track], get active() { return !track.stopped; } };
+  };
+  Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getUserMedia } }, configurable: true });
+  class Processor {
+    readable = { getReader: () => ({ read: () => new Promise(() => {}), cancel: async () => {} }) };
+    constructor() { if (media.processorFails) throw new Error('no processor'); }
+  }
+  const document = { createElement: () => ({ muted: false, playsInline: false, srcObject: null, videoWidth: 100, videoHeight: 100, readyState: 4,
+    play: async () => {} }) };
   // Each encoded picture is the list of rectangles its last paint filled: the background, then the masks.
   class Canvas {
     width: number; height: number; fills: number[][] = [];
@@ -411,11 +482,18 @@ test('a control crop of an older pushed picture keeps the masks the desktop drew
     flush() { return Promise.resolve(); }
     close() { this.state = 'closed'; }
   }
-  Object.assign(globalThis, { window: { addEventListener() {} }, OffscreenCanvas: Canvas, FileReader: Reader, VideoDecoder: Decoder, EncodedVideoChunk: class {} });
+  Object.assign(globalThis, { window: { addEventListener() {} }, document, OffscreenCanvas: Canvas, FileReader: Reader, VideoDecoder: Decoder,
+    EncodedVideoChunk: class {}, MediaStreamTrackProcessor: Processor });
   const { installCapture } = await import('../src/preload/capture.ts');
   installCapture();
   let n = 0;
-  const ask = (request: MediaMessage) => new Promise<unknown[]>(resolve => { replies.set(++n, resolve); handlers[0]({}, n, request); });
+  return (request: MediaMessage) => new Promise<unknown[]>(resolve => { replies.set(++n, resolve); handlers[0]({}, n, request); });
+  })();
+})();
+const fills = (picture: unknown) => (JSON.parse(atob((picture as Picture).data)) as number[][]).slice(1);
+
+test('a control crop of an older pushed picture keeps the masks the desktop drew it under', async () => {
+  const ask = await mediaPage();
   const tile = { id: 'display:1', bounds: { x: 0, y: 0, width: 100, height: 100 } };
   await ask({ ids: [tile.id], fps: 1, sharing: 1, motion: null });
   await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now() - 1000, change: 1 } });
@@ -425,6 +503,61 @@ test('a control crop of an older pushed picture keeps the masks the desktop drew
   }
   const [control, error] = await ask({ tiles: [tile], crop: tile.bounds, masks: [], side: 2560, purpose: 'control', generation: 0 });
   assert.equal(error, undefined);
-  const fills = JSON.parse(atob((control as Picture).data)) as number[][];
-  assert.deepEqual(fills.slice(1), [[8, 8, 25, 25], [58, 8, 25, 25]], 'the picture predates both masks, so both cover it');
+  assert.deepEqual(fills(control), [[8, 8, 25, 25], [58, 8, 25, 25]], 'the picture predates both masks, so both cover it');
+});
+
+test("a control read between two desktop pictures leaves the desktop's own masks on the next pushed picture", async () => {
+  const ask = await mediaPage();
+  const tile = { id: 'display:2', bounds: { x: 0, y: 0, width: 100, height: 100 } };
+  const desktop = (masks: typeof tile.bounds[]) => ask({ tiles: [tile], crop: null, masks, side: 100, purpose: 'desktop', generation: 1, force: true });
+  await ask({ ids: [tile.id], fps: 1, sharing: 2, motion: null });
+  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now() - 1000, change: 1 } });
+  const shown = { x: 20, y: 50, width: 10, height: 10 }, moved = { x: 70, y: 50, width: 10, height: 10 };
+  await desktop([shown]);
+  await ask({ tiles: [tile], crop: tile.bounds, masks: [], side: 2560, purpose: 'control', generation: 1 });
+  // A picture taken after that read and before the window moved shows it where it was.
+  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now(), change: 1 } });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(fills((await desktop([moved]))[0]), [[18, 48, 15, 15], [68, 48, 15, 15]], 'both places stay covered');
+  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now(), change: 1 } });
+  assert.deepEqual(fills((await desktop([moved]))[0]), [[68, 48, 15, 15]], 'a picture taken after the move keeps only its mask');
+});
+
+test('a follow whose track opens after a later request is stopped and leaves the later follow, and a track whose follow fails is stopped', async () => {
+  const ask = await mediaPage();
+  await ask({ ids: [], fps: 1, sharing: null, motion: null });
+  media.tracks = [];
+  const slow = Promise.withResolvers<void>();
+  media.open = id => id === 'window:1' ? slow.promise : Promise.resolve();
+  const first = ask({ ids: [], fps: 1, sharing: null, motion: 'window:1' });
+  assert.deepEqual(await ask({ ids: [], fps: 1, sharing: null, motion: 'window:2' }), [undefined]);
+  slow.resolve();
+  assert.equal((await first)[1], 'capture_failed', 'the request the shell gave up on');
+  const track = (id: string) => media.tracks.find(([source]) => source === id)![1];
+  assert.deepEqual([track('window:1').stopped, track('window:2').stopped], [true, false]);
+  await ask({ ids: [], fps: 1, sharing: null, motion: 'window:2' });
+  assert.equal(media.tracks.length, 2, 'the later follow is the one kept');
+
+  media.processorFails = true;
+  assert.equal((await ask({ ids: [], fps: 1, sharing: null, motion: 'window:3' }))[1], 'capture_failed');
+  media.processorFails = false;
+  assert.equal(track('window:3').stopped, true);
+  assert.equal(track('window:2').stopped, true, 'following another window stops the one before');
+  await ask({ ids: [], fps: 1, sharing: null, motion: null });
+});
+
+test('a display track that opens after a later request is stopped and never drawn from', async () => {
+  const ask = await mediaPage();
+  media.tracks = [];
+  const slow = Promise.withResolvers<void>();
+  media.open = () => slow.promise;
+  const first = ask({ ids: ['screen:1'], fps: 1, sharing: 3, motion: null });
+  assert.deepEqual(await ask({ ids: [], fps: 1, sharing: 3, motion: null }), [undefined]);
+  slow.resolve();
+  assert.equal((await first)[1], 'capture_failed');
+  assert.equal(media.tracks[0][1].stopped, true);
+  media.open = async () => {};
+  assert.deepEqual(await ask({ ids: ['screen:1'], fps: 1, sharing: 3, motion: null }), [undefined]);
+  assert.equal(media.tracks[1][1].stopped, false, 'a request still waited for keeps its track');
+  await ask({ ids: [], fps: 1, sharing: null, motion: null });
 });

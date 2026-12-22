@@ -568,31 +568,40 @@ test('a capture refusal is visible to the session without forwarding native deta
   assert.equal(h.frames.length, 0);
 });
 
-test('a machine with no video encoder streams the window as JPEG frames; another start failure still ends the capture', async () => {
-  for (const code of ['no_encoder', 'capture_failed']) {
+test('a machine with no video encoder streams the window as JPEG frames, also when its video stream fails before a frame, and the turn keeps its view; another failure still ends the capture', async () => {
+  // `ended`: the start succeeds and the stream ends as failed, which is how the Windows helper finds it has no encoder.
+  for (const code of ['no_encoder', 'ended', 'ended after a frame', 'capture_failed']) {
     const closed: number[] = [];
     const { h, stream } = harness({ state: { ...ON, video: true }, frames: {
       share: () => () => {},
-      windowVideo: () => ({ image: async () => null, close: () => { closed.push(1); } }),
+      windowVideo: () => ({ image: async () => ({ data: 'DECODED', width: 4, height: 3, at: 0, change: 1 }), close: () => { closed.push(1); } }),
     } });
-    h.answers['stream.start'] = (p) => p.video === true ? { ok: false, error: { code, message: 'none' } }
+    h.answers['stream.start'] = (p) => p.video === true && !code.startsWith('ended') ? { ok: false, error: { code, message: 'none' } }
       : { ok: true, result: { window_id: p.window_id, capturer_pid: 99, replaced: false } };
     stream.helper(true);
     stream.agentd(true);
     await settle(5);
     stream.sampled(sample(640));
     await settle(5);
+    if (code === 'ended after a frame') stream.event('stream.video', { ...frame(640), avc: 'AVC1' });
+    await settle(5);
+    if (code.startsWith('ended')) stream.event('stream.ended', { window_id: 640, reason: 'failed' });
+    await settle(5);
     const starts = h.calls.filter(([op]) => op === 'stream.start').map(([, p]) => p);
     stream.event('stream.frame', frame(640));
     await settle(5);
-    if (code === 'no_encoder') {
-      assert.deepEqual(starts, [{ pid: 702, window_id: 640, max_fps: 30, video: true, max_side: 1280 }, { pid: 702, window_id: 640, max_fps: 30, max_side: 1280 }]);
+    const video = { pid: 702, window_id: 640, max_fps: 30, video: true, max_side: 1280 }, jpeg = { pid: 702, window_id: 640, max_fps: 30, max_side: 1280 };
+    if (code === 'no_encoder' || code === 'ended') {
+      assert.deepEqual(starts, [video, jpeg], code);
       assert.equal(h.ops().includes('stream.stop'), false);
-      assert.equal(h.invalidated.some((b) => (b as { error?: string }).error === 'capture_failed'), false);
+      assert.deepEqual(h.invalidated, [], `${code}: nothing retires the view of the turn going on`);
       assert.equal(h.frames.at(-1)?.jpeg_base64, 'JPEG1');
       assert.equal(closed.length, 1, 'the decoder of the video start is closed');
+    } else if (code === 'ended after a frame') {
+      assert.deepEqual(starts, [video, video], 'a stream that gave a video frame had an encoder: it starts again as video');
+      assert.equal(h.frames.at(-1)?.jpeg_base64, 'DECODED');
     } else {
-      assert.deepEqual(starts, [{ pid: 702, window_id: 640, max_fps: 30, video: true, max_side: 1280 }]);
+      assert.deepEqual(starts, [video]);
       assert.equal(h.ops().at(-1), 'stream.stop');
       assert.deepEqual(h.invalidated.at(-1), { session_id: 'session', capture_id: 'view', seq: 1, error: 'capture_failed' });
       assert.equal(h.frames.length, 0);

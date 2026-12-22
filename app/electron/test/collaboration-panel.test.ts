@@ -126,6 +126,24 @@ test('while she acts the input stays enabled and focusable, and stop reaches age
   await posted('interrupt');
 });
 
+test('while she acts beside a draft, where the status line cannot show the hint, Esc twice neither ends nor loses the draft', options, async () => {
+  const esc = () => page(`void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
+  await open();
+  const before = (await phases()).length;
+  await panel.send({ op: 'notice', code: 'acting', request: { token: 't2', label: '正在打开浏览器' } });
+  assert.ok(await until(3, () => shown('#interrupt')), 'the stop control shows');
+  await type('顺便整理成表格');
+  await esc();
+  assert.notEqual(await status(), '再按 Esc 结束', 'no hint the user cannot see stands armed');
+  await esc();
+  await sleep(150);
+  assert.equal((await phases()).slice(before).includes('end'), false, 'the collaboration goes on');
+  assert.equal(await page(`document.querySelector('#request').value`), '顺便整理成表格', 'the draft stays');
+  await click('#interrupt');
+  await posted('interrupt');
+  await type('');
+});
+
 test('hold-to-talk asks agentd for a draft and the stop button ends the session', options, async () => {
   await open();
   await page(`document.querySelector('#mic').dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, bubbles: true }))`);

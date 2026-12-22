@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, before, test } from 'node:test';
+import { after, before, mock, test } from 'node:test';
 import type { BrowserWindow } from 'electron';
 import { handle } from '../src/common/bridge.ts';
 import { PageSession } from '../src/common/page.ts';
@@ -14,12 +14,13 @@ import { PushSource } from '../src/common/push.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { hideOnClose } from '../src/main/main-window.ts';
-import { characterOps } from '../src/main/ops/character.ts';
+import { characterOps, endLiveFollows } from '../src/main/ops/character.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { generatedClipDir, type PreviewHost, previewOps } from '../src/main/ops/preview.ts';
 import { type GeneratedFiles, PreviewController, type PreviewView } from '../src/main/preview/controller.ts';
 import type { MotionLibrary } from '../src/main/preview/library.ts';
 import type { PreviewSelection } from '../src/main/preview/session.ts';
+import { FOLLOW_IDLE_MS } from '../src/main/stream/follow.ts';
 import { FakeLiveSocket } from './fake-live-socket.ts';
 
 class FakeView implements PreviewView {
@@ -408,6 +409,53 @@ test('a pose agentd sends after mocap.stopLive does not reach her; the next foll
   sockets[1].say({ detected_person: true, pose });
   assert.equal((await next).value.delivered, true);
   assert.deepEqual(poses, [{ active: false }, pose]);
+});
+
+test('a lock, pause or display change ends the live follow at once: a pose agentd sends after it does not reach her', async () => {
+  for (const end of [true, false]) {
+    const { run, sockets, poses, active, stopped } = liveOps();
+    const pose = { active: true, hips_node: 5, hips_pos: [0, 0.9, 0], bones: [] };
+    await run('mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-1' }]);
+    const waiting = run('mocap.pushFrame', [{ streamId: 'live-1' }]);
+    sockets[0].open();
+    await turn();
+    if (end) endLiveFollows();
+    sockets[0].say({ detected_person: true, pose });
+    if (end) {
+      assert.deepEqual((await waiting).value, { ok: false, streamId: 'live-1', reason: 'capture_unavailable' });
+      assert.deepEqual([stopped, poses, active, sockets[0].readyState], [['live-1'], [{ active: false }], [true, false], WebSocket.CLOSED]);
+    } else {
+      assert.equal((await waiting).value.delivered, true);
+      assert.deepEqual(poses, [pose]);
+      await run('mocap.stopLive', [{ streamId: 'live-1' }]);
+    }
+  }
+});
+
+test('a live follow agentd sends nothing on for the agentd client\'s idle timeout ends as timed out; each message starts that time again', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { run, sockets, active } = liveOps();
+    await run('mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-1' }]);
+    const first = run('mocap.pushFrame', [{ streamId: 'live-1' }]);
+    sockets[0].open();
+    await turn();
+    mock.timers.tick(FOLLOW_IDLE_MS - 1);
+    sockets[0].say({ detected_person: true });
+    assert.equal((await first).value.ok, true);
+    const second = run('mocap.pushFrame', [{ streamId: 'live-1' }]);
+    mock.timers.tick(FOLLOW_IDLE_MS - 1);
+    assert.equal(sockets[0].readyState, WebSocket.OPEN, 'a message came within the time');
+    mock.timers.tick(1);
+    assert.deepEqual((await second).value, { ok: false, streamId: 'live-1', reason: 'timeout' });
+    assert.deepEqual([sockets[0].readyState, active], [WebSocket.CLOSED, [true, false]]);
+    // A stream that never opens or answers ends the same way.
+    await run('mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-2' }]);
+    const never = run('mocap.pushFrame', [{ streamId: 'live-2' }]);
+    await turn();
+    mock.timers.tick(FOLLOW_IDLE_MS);
+    assert.deepEqual((await never).value, { ok: false, streamId: 'live-2', reason: 'timeout' });
+  } finally { mock.timers.reset(); }
 });
 
 test('the socket to agentd carries the token and no Origin', async () => {

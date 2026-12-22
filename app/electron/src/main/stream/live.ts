@@ -61,7 +61,7 @@ function streamFrame(data: Record<string, unknown>, video: boolean): Frame | nul
  *  changes. */
 type PendingFrame = Frame & { received: number; nativeMs?: number; gap: boolean };
 
-interface Target { pid: number; windowId: number; stopped: boolean; moving?: boolean }
+interface Target { pid: number; windowId: number; stopped: boolean; moving?: boolean; framed?: boolean }
 
 export class LiveStream {
   private readonly ports: LiveStreamPorts;
@@ -761,10 +761,15 @@ export class LiveStream {
   }
 
   private async startStream(want: { pid: number; windowId: number }, moving = false): Promise<void> {
-    const generation = ++this.generation;
     const target: Target = { ...want, stopped: false, moving };
     this.dropFrames(undefined, moving);
     this.target = target;
+    return this.openStream(target);
+  }
+
+  /** Starts the helper's stream of `target`, the target now. */
+  private async openStream(target: Target): Promise<void> {
+    const generation = ++this.generation;
     if (this.video) {
       this.decoder?.close();
       this.decoder = this.ports.frames?.windowVideo() ?? null;
@@ -772,27 +777,33 @@ export class LiveStream {
     // The system shows our capture as recording from its start.
     this.holdCapture(true);
     const r = await this.ports.helper.request('stream.start', {
-      pid: want.pid, window_id: want.windowId, max_fps: this.fps, ...(this.video && { video: true }), ...(this.frameSide !== null && { max_side: this.frameSide }),
+      pid: target.pid, window_id: target.windowId, max_fps: this.fps, ...(this.video && { video: true }), ...(this.frameSide !== null && { max_side: this.frameSide }),
     });
     if (generation !== this.generation) return;
     if (r.ok) {
-      this.ports.log(`LIVE stream window=${want.windowId} replaced=${r.result.replaced === true}`);
+      this.ports.log(`LIVE stream window=${target.windowId} replaced=${r.result.replaced === true}`);
       return;
     }
-    this.ports.log(`LIVE stream.start failed window=${want.windowId} code=${r.error.code}`);
+    this.ports.log(`LIVE stream.start failed window=${target.windowId} code=${r.error.code}`);
     target.stopped = true;
     this.decoder?.close();
     this.decoder = null;
     if (r.error.code === 'permission_denied') return this.withdraw('stream_permission_denied', 'permission_denied');
-    if (r.error.code === 'no_encoder' && this.video) {
-      // No H.264 encoder on this machine: JPEG frames for the rest of the session.
-      this.video = false;
-      return this.startStream(want, moving);
-    }
+    if (r.error.code === 'no_encoder' && this.video) return this.asJpeg(target);
     this.dropFrames('capture_failed');
     this.holdCapture(false);
     // A failed move can leave the last window's stream running.
     void this.ports.helper.request('stream.stop', {});
+  }
+
+  /** No H.264 encoder on this machine: JPEG frames for the rest of the session. The same target streams again, and what
+   *  agentd has of the view stays, as no frame of the failed stream reached it. */
+  private asJpeg(target: Target): Promise<void> {
+    this.video = false;
+    target.stopped = false;
+    this.decoder?.close();
+    this.decoder = null;
+    return this.openStream(target);
   }
 
   private stopStream(error?: 'permission_denied' | 'capture_failed'): void {
@@ -842,6 +853,7 @@ export class LiveStream {
     if (!this.active || !this.on || t === null || t.stopped) return;
     const frame = streamFrame(data, this.video);
     if (frame === null || frame.windowId !== t.windowId) return;
+    t.framed = true;
     const ms = data.capture_ms;
     this.latest = { ...frame, gap: this.latest !== null, received: performance.now(),
       ...(typeof ms === 'number' && ms >= 0 && Number.isFinite(ms) && { nativeMs: ms }) };
@@ -935,6 +947,11 @@ export class LiveStream {
   private ended(data: Record<string, unknown>): void {
     const t = this.target;
     if (t === null || t.stopped || data.window_id !== t.windowId) return;
+    // The Windows helper finds it has no encoder only once streaming: its video stream fails before the first frame.
+    if (this.video && !t.framed && data.reason !== 'window_gone') {
+      this.ports.log(`LIVE stream ended window=${t.windowId} reason=${String(data.reason)} before a video frame`);
+      return void this.asJpeg(t);
+    }
     this.generation += 1;
     t.stopped = true;
     this.decoder?.close();

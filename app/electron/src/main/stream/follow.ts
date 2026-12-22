@@ -25,6 +25,9 @@ interface Ports {
 export type Followed = { ok: true; picture: Picture; body: Record<string, unknown>; pose: LivePosePayload | null; delivered: boolean; latencyMs: number }
   | { ok: false; reason: string };
 
+/** How long agentd may send nothing, from the start and after each message: the agentd client's idle timeout for a request. */
+export const FOLLOW_IDLE_MS = 60_000;
+
 export class LiveFollow {
   private readonly p: Ports;
   private options: string;
@@ -33,11 +36,13 @@ export class LiveFollow {
   private result: Followed | null = null;
   private ended: Followed | null = null;
   private waiting: ((result: Followed) => void)[] = [];
+  private idle?: ReturnType<typeof setTimeout>;
 
   /** `options`: agentd's include_hands, include_face and anime_style. */
   constructor(p: Ports, options: Record<string, boolean>) {
     this.p = p;
     this.options = JSON.stringify(options);
+    this.quiet();
     p.socket.addEventListener('open', () => {
       p.socket.send(this.options);
       void this.picture([0, 0, 1, 1]);
@@ -64,11 +69,19 @@ export class LiveFollow {
   /** No pose reaches her after this. */
   end(reason: string): void {
     if (this.ended) return;
+    clearTimeout(this.idle);
     this.ended = { ok: false, reason };
     this.result = null;
     this.p.socket.close();
     this.p.ended();
     this.give(this.ended);
+  }
+
+  /** Counts the idle time from now; the count alone keeps no process running. */
+  private quiet(): void {
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => this.end('timeout'), FOLLOW_IDLE_MS);
+    this.idle.unref();
   }
 
   private give(result: Followed): void {
@@ -92,6 +105,7 @@ export class LiveFollow {
 
   private message(body: Record<string, unknown> | null): void {
     if (this.ended || !body) return;
+    this.quiet();
     if (typeof body.error === 'string') return this.end(body.error);
     if (Array.isArray(body.next)) return void this.picture(body.next as Part);
     const picture = this.sent.shift();

@@ -656,6 +656,14 @@ export function shellMmdSync(o: ShellMmdSyncOptions): { sync: MmdSync; events: P
   return { sync, events };
 }
 
+/** Each ops context's end of its live follow, for what takes the screen away from motion capture. */
+const liveFollowEnds = new Set<() => void>();
+
+/** Ends every live follow at once, as the page's stop does: no picture is taken and no pose reaches her after this. */
+export function endLiveFollows(): void {
+  for (const end of liveFollowEnds) end();
+}
+
 export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPicker): Ops {
   /** One motion_tool run on the current character at a time. */
   let held = false;
@@ -669,12 +677,13 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     ctx.mocapLive!.setActive(false);
   }
 
-  function endFollowing(): void {
+  function endFollowing(reason = 'stream_ended'): void {
     const last = following;
     following = null;
-    if (last?.follow) last.follow.end('stream_ended');
+    if (last?.follow) last.follow.end(reason);
     else if (last) releaseLive(last.streamId);
   }
+  liveFollowEnds.add(() => endFollowing('capture_unavailable'));
 
   /** The last package check, until its install or the next check. */
   let checked: { token: string; candidates: PackageCandidate[] } | null = null;

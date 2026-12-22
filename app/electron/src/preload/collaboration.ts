@@ -440,6 +440,8 @@ export function installCollaboration() {
       else {
         const text = state.textContent, style = state.hasAttribute('data-reply') ? 'reply' : state.hasAttribute('data-progress') ? 'progress' : '';
         status(labels.escapeAgain);
+        // Beside a draft the status line is cut short or hidden: a hint not seen whole never lets the next Esc end.
+        if (state.scrollWidth > state.clientWidth) return status(text, style);
         clearing = window.setTimeout(() => status(text, style), ESCAPE_AGAIN_MS);
       }
     };
