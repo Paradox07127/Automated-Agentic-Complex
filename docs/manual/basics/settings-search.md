@@ -33,7 +33,7 @@ related: hotkeys, launch-at-login
 **恢复这一页的默认值**：在设置页左下角，只改眼前这一页。「AI 引擎」没有这个按钮。
 
 > [!WARNING]
-> 在[角色与桌面](app:settings/behavior)和[画面](app:settings/render)，点了马上执行，不会再问。在「通用」页，它会同时打开开机启动。
+> 在[角色与桌面](app:settings/behavior)和[画面](app:settings/render)，会先列出要恢复的项，点「恢复默认」才执行。在「通用」页，它会同时打开开机启动。
 
 **恢复默认设置**：在[设置 › 关于](app:settings/about/reset)，点之前会列出要改什么。它不是全部设置：
 

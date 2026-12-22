@@ -26,7 +26,7 @@ Counting clockwise from the top:
 | 5 | Spot & Size › | Resize, Reset Spot, Free Roam. In upper-body framing it is **Reset Spot** directly |
 | 6 | Open Chat | Opens the Chat page in the main window. This slot is missing when **AI Chat** and **External AI Engines** are both off |
 | 7 | Give Gift | Plays her gift-receiving motion, then she says a line. Grey when the Operator has no such motion |
-| 8 | Play › | The play features you turned on: Dance, Motion Generation, Video Motion Capture, Cards, Collaborate. When none is on it is **More Features**; while you collaborate it is **Stop collaborating** |
+| 8 | Play › | Dance when on, Motion Generation and Video Motion Capture (grey with the reason when off), Cards and Collaborate when on, then **More Features**. While you collaborate this slot is **Stop collaborating** |
 
 ## Choosing Do Not Disturb
 

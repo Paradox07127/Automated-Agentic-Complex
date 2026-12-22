@@ -151,7 +151,7 @@ Both switches below need the service to be connected first.
 
 A motion in chat must be ready within 4 seconds. If it isn't, she uses one of her existing motions, so you never wait. If the same description was made before, the finished one is used.
 
-While idle, she makes at most one motion every 10 minutes, and stops once she has 4 saved. She doesn't make any when:
+While idle, she makes at most one motion every 10 minutes, and stops while 4 of the motions she made this way are not in Favorites. Favorites do not count; deleting or favoriting one makes room for another. She doesn't make any when:
 
 - The laptop isn't plugged in.
 - You are typing, in a meeting, playing a game, using a full-screen app, or away from the computer.

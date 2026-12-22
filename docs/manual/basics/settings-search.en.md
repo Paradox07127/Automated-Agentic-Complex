@@ -33,7 +33,7 @@ There are two ways, and they cover different things.
 **Restore This Page’s Defaults**: at the bottom left of the Settings page. It only changes the page in front of you. "AI Engine" has no such button.
 
 > [!WARNING]
-> On [Character & Desktop](app:settings/behavior) and [Graphics](app:settings/render), it runs as soon as you click it, without asking again. On the "General" page, it also turns on Open at Login.
+> On [Character & Desktop](app:settings/behavior) and [Graphics](app:settings/render), it first lists what will change and runs only after you click “Reset to default”. On the "General" page, it also turns on Open at Login.
 
 **Restore Default Settings**: in [Settings › About](app:settings/about/reset). Before it runs, it lists what will change. It does not cover every setting:
 

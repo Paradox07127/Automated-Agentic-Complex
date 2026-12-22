@@ -181,7 +181,7 @@ TTS（`tts` 口型同步接口、`tts_api` GPT-SoVITS 接口、`tts_openai` Open
 - 进程管理（`src/main/services/supervisor.ts` 的 `ServiceSupervisor`，每个服务一个）：`ssh` 下用 runtime.python 跑 `app/Resources/parent_watch.py`，由它拉起 `ssh -N -L 127.0.0.1:<端口>:127.0.0.1:<端口> <主机>`；`local` 下由它在 `cwd` 里运行 `command`，端口开始监听才算在运行。外壳退出时进程一起退出。
 - 端口已被占用时：`ssh` 下占着的全是本用户的 ssh 就沿用，状态是 `external`，60 s 后再查；否则状态是「端口 <端口> 被占用」。`local` 下一律是「端口 <端口> 被占用」。`cwd` 不存在时状态是「工作目录不存在 <cwd>」。
 - 崩溃后按 agentd 的退避重启。停止时先 SIGTERM，4 s 后 SIGKILL。
-- 各服务的输出都写进 `logs/services.log`。
+- 外壳管理的服务（`ssh`、`local`）的输出写进 `logs/services.log`；mocap 的 `app` 模式由 agentd 运行，输出追加到状态目录的 `mocap-run/logs/server.out`。
 - 远端脚本：`ssh` 下 `start_script` 非空时，外壳和 agentd 都经 `ssh -o BatchMode=yes -o ConnectTimeout=5 -- <主机> <脚本> ensure|stop|status` 调它。`ensure` 的第一行回 `ready <秒>` 或 `fail <原因>`；`stop` 回 `stopped` 或 `fail <原因>`；`status` 回 `running …` 或 `stopped`。
 - 保存 `ssh` 记录时，`start_script` 或 `ssh_host` 有变，外壳先弹确认框，说明脚本将在哪台主机上执行。
 - bridge op（`protocol/ui-bridge/ops.json`，实现在 `src/main/ops/services.ts`）：`services.read` 读 config.json 里的各个记录，没写的取默认值；`services.save` 存一个记录，并重启这个服务和 agentd；`services.start`、`services.stop`、`services.restart` 启停一个服务，`ssh` 下有脚本时再跑远端的 `ensure` 或 `stop`。`app.runtime` 的 `services` 给出各服务的状态。

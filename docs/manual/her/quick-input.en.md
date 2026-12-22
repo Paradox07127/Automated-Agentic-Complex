@@ -33,7 +33,7 @@ Turn on [Read My Screen](app:features/plugins.screen_reading) first. Select some
 | Option | What she does |
 | --- | --- |
 | Explain | Tells you what the text means |
-| Translate | English into Chinese, other languages into English |
+| Translate | Depends on the Display Language. English: English into Chinese, other languages into English. Japanese: Japanese into English, other languages into Japanese |
 | Fix Errors | Fixes typos and grammar mistakes |
 | Ask Operator | You write a question, and the text is added after it |
 | Remember | Saves it to her [Memory](../talk/memory.md) |
