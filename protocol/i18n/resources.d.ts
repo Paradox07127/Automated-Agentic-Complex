@@ -8214,6 +8214,7 @@ export interface Resources {
       "mocapToken": "视频 动捕 令牌 token",
       "proxy": "proxy HTTP_PROXY HTTPS_PROXY 代理服务器 网络",
       "svc_llm": "Ollama vLLM 兼容 API openai 模型服务 地址 ssh 隧道 本机 命令 启动脚本 日志 key 密钥",
+      "svc_llm_presets": "Ollama LM Studio 本地模型 本机 预设 一键 填入 无需密钥 兼容 API",
       "hk_ptt": "语音 快捷键",
       "hk_talk": "语音 快捷键 说话",
       "micDevice": "麦克风 话筒 输入设备 录音 耳机 按住说话",

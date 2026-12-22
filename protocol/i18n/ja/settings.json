@@ -744,6 +744,7 @@
     "mocapToken": "動画 モーションキャプチャ トークン token",
     "proxy": "proxy HTTP_PROXY HTTPS_PROXY プロキシサーバー ネットワーク",
     "svc_llm": "Ollama vLLM 互換API openai モデルサービス URL ssh トンネル ローカル コマンド 起動スクリプト ログ key キー",
+    "svc_llm_presets": "Ollama LM Studio ローカルモデル このパソコン プリセット 自動入力 キー不要 互換API",
     "hk_ptt": "ボイス ショートカット",
     "hk_talk": "ボイス ショートカット 話す",
     "micDevice": "マイク 入力デバイス 録音 ヘッドセット 長押し 音声入力",

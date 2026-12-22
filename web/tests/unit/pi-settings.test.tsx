@@ -13,6 +13,8 @@ import { LiveScreen } from '../../src/pages/settings/groups/LiveScreen';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { PiSections } from '../../src/pages/settings/groups/Model';
 import type { ModelInit } from '../../src/pages/settings/model';
+import { searchSettings } from '../../src/pages/settings/registry';
+import { CATALOG } from '../../src/mock/fixtures/modelSettings';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { PLUGIN_TABLE_KEY } from '../../src/shell/pluginTable';
@@ -212,6 +214,31 @@ describe('测试连接 result', () => {
     await act(async () => answer({ status: 200, body: { ok: true, kernel: 'pi', provider: 'anthropic', model: 'claude-haiku', elapsed_ms: 300, tokens: null, cost_usd: null } }));
     expect(row('mtest')?.textContent).not.toContain('正在测试连接');
   });
+
+  it("waits for a drafted kernel, runtime provider or compatible address, and clears once the runtime's provider changes", async () => {
+    const llm = JSON.stringify({ mode: 'url', url: 'http://127.0.0.1:1234/v1', ssh_host: '', start_script: '', command: '', cwd: '' });
+    for (const draft of [{ kernel: 'acp' }, { provider: 'deepseek' }, { svc_llm: llm }] as Record<string, string>[]) {
+      render(<Harness d={{ ...pi(), models: compatible('http://127.0.0.1:11434/v1') }} init={{ draft }}><PiSections /></Harness>);
+      expect(within(row('mtest')!).getByRole('button', { name: '测试' }).getAttribute('aria-disabled'), Object.keys(draft)[0]).toBe('true');
+      expect(row('mtest')!.textContent).toContain('请先应用上方更改再进行测试');
+      cleanup();
+    }
+    const ui = render(<Harness d={pi()}><PiSections /></Harness>);
+    await click(screen.getByRole('button', { name: '测试' }));
+    expect(row('mtest')?.textContent).toContain('已连通');
+    ui.rerender(<Harness d={pi({ provider: 'deepseek' })}><PiSections /></Harness>);
+    await settle();
+    expect(row('mtest')?.textContent).not.toContain('已连通');
+  });
+});
+
+describe('模型提供方 before the model settings are read', () => {
+  it('marks the choice unread, with no provider card picked and no ChatGPT sign-in', () => {
+    render(<SettingsHost native={d.native} runtime={runtimeView(pi().runtime)} models={null}><PiSections /></SettingsHost>);
+    expect(within(row('svc')!).queryAllByRole('radio')).toEqual([]);
+    expect(row('svc')!.textContent).toContain('未读取');
+    expect(row('chatgpt')).toBeNull();
+  });
 });
 
 describe('刷新列表', () => {
@@ -224,6 +251,19 @@ describe('刷新列表', () => {
     cleanup();
     render(<Harness d={d}><PiSections /></Harness>);
     expect(fetch().getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('drops a list that comes back after another provider was applied', async () => {
+    let answer: (r: { status: number; body: unknown }) => void = () => {};
+    const ui = render(<Harness d={{ ...d, models: compatible('http://127.0.0.1:11434/v1') }}><PiSections /></Harness>);
+    await settle();
+    request.mockImplementationOnce(() => new Promise((ok) => (answer = ok as typeof answer)));
+    await click(within(row('chatModel')!).getByRole('button', { name: '刷新列表' }));
+    ui.rerender(<Harness d={{ ...d, models: { ...d.models, provider: 'chatgpt' } }}><PiSections /></Harness>);
+    await settle();
+    await act(async () => answer({ status: 200, body: CATALOG }));
+    expect(within(row('chatModel')!).queryByRole('textbox')).not.toBeNull();
+    expect(screen.queryByText(/已获取模型列表/)).toBeNull();
   });
 });
 
@@ -327,6 +367,15 @@ describe('其他（Pi 目录）', () => {
     await click(within(row('apikey')!).getByRole('button', { name: '保存' }));
     expect(sent('POST', '/model/settings')).toEqual({ provider: 'pi_catalog', pi_provider: 'groq', api_key: 'gsk-0123456789' });
   });
+
+  it("does not call the key of a drafted catalog provider saved by the saved one's key", async () => {
+    render(<Harness d={other('openrouter', true)}><PiSections /></Harness>);
+    await settle();
+    expect(row('apikey')!.textContent).toContain('密钥仅保存于后台服务');
+    await click(screen.getByRole('radio', { name: /Groq/ }));
+    expect(row('apikey')!.textContent).not.toContain('密钥仅保存于后台服务');
+    expect(row('apikey')!.textContent).toContain('请先应用模型提供方的更改');
+  });
 });
 
 describe('compatible API on this machine', () => {
@@ -340,6 +389,46 @@ describe('compatible API on this machine', () => {
     expect(row('apikey')!.querySelector('input[aria-label="API Key"]')).toBeNull();
     await click(screen.getByRole('button', { name: '应用' }));
     expect(sent('PUT', '/character/runtime')).toEqual({ auth_source: 'local_no_auth' });
+  });
+
+  it('turns 无需密钥 back to API Key when another provider is picked', async () => {
+    render(<Harness d={{ ...pi({ auth_source: 'local_no_auth' }), models: compatible('http://127.0.0.1:11434/v1') }}><PiSections /><ApplyBar /></Harness>);
+    await settle();
+    await click(screen.getByRole('radio', { name: /^OpenAI API/ }));
+    await click(screen.getByRole('button', { name: '应用' }));
+    expect(sent('PUT', '/character/runtime')).toEqual({ auth_source: 'api_key' });
+    expect(sent('POST', '/model/settings')).toEqual({ provider: 'openai' });
+  });
+
+  it('keeps 无需密钥 and leaves nothing to apply after another provider and back to 兼容 API', async () => {
+    render(<Harness d={{ ...pi({ auth_source: 'local_no_auth' }), models: compatible('http://127.0.0.1:11434/v1') }}><PiSections /><ApplyBar /></Harness>);
+    await settle();
+    await click(screen.getByRole('radio', { name: /^OpenAI API/ }));
+    await click(screen.getByRole('radio', { name: /^兼容 API/ }));
+    const seg = await within(row('apikey')!).findByRole('radiogroup');
+    expect(within(seg).getByRole('radio', { name: '无需密钥' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.queryByRole('button', { name: '应用' })).toBeNull();
+  });
+
+  it('offers no key by the address drafted or applied, not by a preset undone', async () => {
+    const remote = { mode: 'url' as const, url: 'https://llm.example.com/v1', ssh_host: '', start_script: '', command: [], cwd: '' };
+    await window.agenticComplex!.services.save('llm', remote);
+    render(<Harness d={{ ...pi(), models: compatible('https://llm.example.com/v1') }}><PiSections /><ApplyBar /></Harness>);
+    await settle();
+    await click(within(row('svc_llm_presets')!).getByRole('button', { name: '填入 Ollama' }));
+    expect(within(row('apikey')!).queryByRole('radiogroup')).not.toBeNull();
+    await click(screen.getByRole('button', { name: '撤销' }));
+    expect(within(row('apikey')!).queryByRole('radiogroup')).toBeNull();
+    cleanup();
+    const local = JSON.stringify({ ...remote, url: 'http://127.0.0.1:1234/v1', command: '' });
+    render(<Harness d={{ ...pi(), models: compatible('https://llm.example.com/v1') }} init={{ draft: { svc_llm: local } }}><PiSections /><ApplyBar /></Harness>);
+    await settle();
+    await click(screen.getByRole('button', { name: '应用' }));
+    await waitFor(() => expect(within(row('apikey')!).queryByRole('radiogroup')).not.toBeNull());
+  });
+
+  it('is found by searching for the local servers it fills in', () => {
+    expect(searchSettings('LM Studio').map((r) => r.id)).toContain('svc_llm_presets');
   });
 
   it('names the local presets and the address they filled in the page language', async () => {

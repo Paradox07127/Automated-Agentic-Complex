@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatTokens } from '../../../domain';
 import i18next from '../../../i18n';
@@ -19,7 +19,7 @@ import { ChatgptRow } from './ModelChatgpt';
 import { useModelTest } from './useModelTest';
 
 const CONNECTION_DRAFTS = ['apiBase', 'chatModel', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'think'];
-const MODEL_DRAFTS = ['svc', 'piProvider', ...CONNECTION_DRAFTS, 'acct'];
+const MODEL_DRAFTS = ['svc', 'piProvider', ...CONNECTION_DRAFTS, 'acct', 'kernel', 'provider'];
 /** The compatible API's model options, folded under 更多. */
 const MORE = ['ctxWindow', 'maxOut', 'images', 'reasoning'];
 
@@ -40,8 +40,8 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
   const [catalogFailed, setCatalogFailed] = useState<string | null>(null);
   const [fetching, setFetching] = useState(false);
   const savedCfg = models ? models.backends[models.provider] : undefined;
-  const { test, testing, runTest } = useModelTest([models?.provider, savedCfg?.pi_provider, savedCfg?.has_key].join('\n'));
-  // The compatible service's address is the shell's `services.llm`.
+  const { test, testing, runTest } = useModelTest([models?.provider, savedCfg?.pi_provider, savedCfg?.has_key, model.vals.provider, model.vals.acct].join('\n'));
+  // The compatible service's address is the shell's `services.llm`: its card's draft or what 应用 saved, else as read here.
   const [llmUrl, setLlmUrl] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -55,7 +55,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
   }, []);
   const svc = String(model.value('svc') ?? models?.provider ?? 'chatgpt') as ModelProvider;
   const cfg = models?.backends[svc];
-  const drafted = MODEL_DRAFTS.some((id) => id in model.draft);
+  const drafted = MODEL_DRAFTS.some((id) => id in model.draft) || (svc === 'compatible' && 'svc_llm' in model.draft);
   // The list and the rows written at once belong to the saved service.
   const svcDraft = 'svc' in model.draft || 'piProvider' in model.draft;
   const catalog = svcDraft ? null : listed;
@@ -63,20 +63,28 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
   const levels = svc === 'compatible' ? (model.value('reasoning') === true ? COMPATIBLE_THINKING : null) : picked?.reasoning ? picked.thinking_levels : null;
   const piProvider = String(model.value('piProvider') ?? '');
   const keySlot = svc !== 'pi_catalog' || !!piProvider;
+  // Pi's catalog keeps one key, the saved catalog provider's.
+  const otherCatalog = svc === 'pi_catalog' && piProvider !== (models?.backends.pi_catalog?.pi_provider ?? '');
+  const llmCard = model.value('svc_llm');
+  const llmAt = typeof llmCard === 'string' ? (JSON.parse(llmCard) as { url: string }).url : llmUrl;
   // Pi takes a compatible API on this machine without a key.
-  const keyless = svc === 'compatible' && model.value('kernel') === 'pi' && llmUrl !== null && isLoopback(llmUrl);
+  const keyless = svc === 'compatible' && model.value('kernel') === 'pi' && llmAt !== null && isLoopback(llmAt);
   const noKey = keyless && model.value('acct') === 'local_no_auth';
 
   const took = (r: WireCatalog) => {
     setCatalog(r);
     if (r.providers?.length) setProviders(r.providers.filter((p) => !SVC.some((o) => o.value === p.id)).map((p) => ({ value: p.id, label: p.name })));
   };
+  // Bumped as the list is cleared for another service: a 刷新列表 still out then answers for the one before.
+  const listFor = useRef(0);
   const fetchCatalog = () => {
+    const asked = listFor.current;
     setFetching(true);
     void readCatalog().then((r) => {
+      if (asked !== listFor.current) return;
       took(r);
       model.notify({ message: t('shared.modelsFetched', { count: r.models.length }) });
-    }, (e: unknown) => model.notify({ message: t('shared.modelsFetchFailed', { error: failure(e).text }), severity: 'danger', persistent: true })).finally(() => setFetching(false));
+    }, (e: unknown) => asked === listFor.current && model.notify({ message: t('shared.modelsFetchFailed', { error: failure(e).text }), severity: 'danger', persistent: true })).finally(() => setFetching(false));
   };
   // Read as the page opens: Pi's offline catalog, or a signed-in ChatGPT account's own list. A compatible API's list would
   // start its service, so it waits for 刷新列表.
@@ -85,6 +93,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
   const signedIn = svc === 'chatgpt' && gptSignedIn;
   const auto = (!listsOwnModels(svc) || signedIn) && !svcDraft;
   useEffect(() => {
+    listFor.current += 1;
     setCatalog(null);
     setCatalogFailed(null);
     if (!auto) return;
@@ -110,6 +119,9 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
     if (v === svcValue) return;
     // A connection draft was made for the provider picked before.
     model.setDraft((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !CONNECTION_DRAFTS.includes(id))));
+    // agentd takes no key only for the compatible API.
+    if (v !== 'compatible' && model.value('acct') === 'local_no_auth') model.set('acct', 'api_key');
+    else if (v === 'compatible' && model.vals.acct === 'local_no_auth' && model.draft.acct === 'api_key') model.set('acct', 'local_no_auth');
     if (v.startsWith(PI)) {
       model.set('svc', 'pi_catalog');
       model.set('piProvider', v.slice(PI.length));
@@ -146,17 +158,16 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
     const preset = JSON.stringify({ mode: 'url', url, ssh_host: '', start_script: '', command: '', cwd: '' });
     model.setDraft((d) => ({ ...d, svc: 'compatible', svc_llm: preset, acct: 'local_no_auth' }));
     // The model picked names one on the server before; the new one's list comes after 刷新列表.
-    if (url !== llmUrl) model.set('chatModel', '');
-    setLlmUrl(url);
+    if (url !== llmAt) model.set('chatModel', '');
     model.notify({ message: t('engineSteps.localPreset.filled', { name, url }) });
   };
 
   return (
     <>
       <StepFold step="account">
-        <SetRow id="svc" title={labelOf('svc')} desc={i18next.t('settings:rowDesc.svc')} tall control={null}>
-          {cards(svcOpts.filter((o) => !o.value.startsWith(PI)), labelOf('svc'))}
-          {catalogOpts.length > 0 && (
+        <SetRow id="svc" title={labelOf('svc')} desc={i18next.t('settings:rowDesc.svc')} tall control={models ? null : c.unread(labelOf('svc'))}>
+          {models && cards(svcOpts.filter((o) => !o.value.startsWith(PI)), labelOf('svc'))}
+          {models && catalogOpts.length > 0 && (
             <Fold label={t('engineSteps.moreProviders')} count={catalogOpts.length} autoOpen={svcValue.startsWith(PI)}>
               {cards(catalogOpts, t('engineSteps.moreProviders'))}
             </Fold>
@@ -204,13 +215,13 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
             <SetRow
               id="apikey"
               title={labelOf('apikey')}
-              desc={keyNote(cfg?.has_key === true)}
-              descTone={!cfg?.has_key ? 'attention' : undefined}
+              desc={otherCatalog ? t('model.applyProviderFirst') : keyNote(cfg?.has_key === true)}
+              descTone={!otherCatalog && !cfg?.has_key ? 'attention' : undefined}
               control={<ApiKeyControl key={svcValue} provider={svc} disabled={!keySlot} />}
             />
           )
         )}
-        {svc === 'chatgpt' && <ChatgptRow />}
+        {svc === 'chatgpt' && models && <ChatgptRow />}
         {provider}
       </StepFold>
 

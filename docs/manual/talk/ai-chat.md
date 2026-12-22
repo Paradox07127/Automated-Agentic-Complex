@@ -143,7 +143,7 @@ related: voice, reply-language, other-kernels, model-offline
 
 **尚未选择模型**：除了 Anthropic 和 DeepSeek，都要自己选模型，选完点「应用」。
 
-**「本地无需密钥」仅支持兼容 API**：用过「填入 Ollama」以后又换成别的服务商，会这样。先选回「兼容 API」，把「无需密钥」拨到「API Key」，再选你要的服务商，一起点「应用」。
+**「本地无需密钥」仅支持兼容 API**：较早的版本里用过「填入 Ollama」以后又换成别的服务商，会这样。先选回「兼容 API」，再选你要的服务商，点「应用」；换服务商时会自动改回「API Key」。
 
 **连不上需要的网络服务**：检查网络；用本机模型时，看 Ollama 或 LM Studio 开着没有。改过系统代理后，要重启后台服务。
 

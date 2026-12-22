@@ -756,6 +756,7 @@
     "mocapToken": "video motion capture token",
     "proxy": "proxy HTTP_PROXY HTTPS_PROXY proxy server network",
     "svc_llm": "Ollama vLLM compatible API openai model service URL ssh tunnel local command start script log key",
+    "svc_llm_presets": "Ollama LM Studio local model this computer preset fill in no key compatible API",
     "hk_ptt": "voice shortcut",
     "hk_talk": "voice shortcut talk",
     "micDevice": "microphone mic input device recording headset hold to talk",

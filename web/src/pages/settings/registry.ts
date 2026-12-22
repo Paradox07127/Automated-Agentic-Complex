@@ -31,7 +31,7 @@ export const GROUP_ICON: Record<GroupId, KitGlyphName> = {
 export const GROUP_LABEL: Record<string, string> = Object.defineProperties({}, Object.fromEntries(SETTING_GROUPS.map((g) => [g.id, { get: () => g.label, enumerable: true }])));
 
 /** Rows that exist only while the kernel is Pi; search leaves them out for other kernels. */
-export const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'maxOut', 'images', 'reasoning']);
+export const PI_ONLY_ROWS: ReadonlySet<string> = new Set(['runsrc', 'piApproval', 'piTools', 'maxCost', 'svc', 'apiBase', 'chatModel', 'think', 'mtest', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'svc_llm_presets']);
 
 /** Rows of the other kernels' account and model; search leaves them out for Pi. */
 export const NOT_PI_ROWS: ReadonlySet<string> = new Set(['acct', 'kernelLogin', 'mainModel', 'mainEffort']);
@@ -197,6 +197,7 @@ const RAW: Raw[] = [
   ['svc_mocap', 'perm', 'create'],
   ['mocapToken', 'perm', 'create'],
   ['svc_llm', 'kernel', 'account'],
+  ['svc_llm_presets', 'kernel', 'account', 'settingsGroups:engineSteps.localPreset.title'],
   ['hk_ptt', 'perm', 'chat', 'settingsItems:items.voice_hotkey'],
   ['hk_talk', 'perm', 'chat', 'settingsItems:items.hotkey_talk'],
   ['hk_quick', 'keys', 'globalShortcuts', 'settingsItems:items.hotkey_quick_input'],
