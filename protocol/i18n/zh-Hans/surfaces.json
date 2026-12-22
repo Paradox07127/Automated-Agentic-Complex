@@ -212,11 +212,12 @@
       "starting": "启动中",
       "backoff": "等待重启",
       "portInUse": "另一个程序占用了它需要的端口，正在自动重试；一直不恢复请退出那个程序或重启电脑",
-      "reconnecting": "重连中"
+      "reconnecting": "重连中",
+      "helperFailed": "读取窗口、快捷键和跳转会话暂不可用，请重启应用"
     },
     "cell": {
-      "agentd": "后台",
-      "helper": "助手"
+      "agentd": "后台服务",
+      "helper": "系统联动"
     }
   },
   "ring": {

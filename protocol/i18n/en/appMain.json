@@ -203,7 +203,7 @@
       "plugin_folder": "Choose a plug-in folder"
     },
     "folder": "Choose a folder",
-    "scopeFile": "Choose a file the Operator can read (text, Office documents, images)",
+    "scopeFile": "Choose a file the Operator can read (text, code, PDF, Office documents, images)",
     "files": "Files",
     "mocapVideo": "Choose a video file for motion capture",
     "video": "Video",
@@ -253,7 +253,7 @@
     "noRoster": "The Operator tool returned no valid removal list",
     "exportFailed": "Operator Pack export failed: {{error}}",
     "exportPack": "Export Operator Pack",
-    "motionFiles": "Choose BVH, glTF/GLB, VRMA or FBX motion files; you can pick more than one. Import MMD dances on the Dance page",
+    "motionFiles": "Choose a BVH, glTF/GLB, VRMA or FBX motion file. Import MMD dances on the Dance page",
     "importOutfit": "Import Appearance Mod",
     "importOutfitMessage": "Choose an appearance folder containing mod.ini (imported to this computer only)",
     "expressionsFailed": "Couldn’t read the expressions: {{error}}",
@@ -272,7 +272,7 @@
     "cantStart": "Can’t start {{file}}",
     "timedOut": "Timed out",
     "exitCode": "Exit code {{code}}",
-    "helperFailed": "The system helper couldn’t finish {{op}} ({{code}})",
+    "helperFailed": "Couldn’t switch to that session because a system component didn’t respond. Restart the app and try again.",
     "noTmux": "tmux not found",
     "tmuxError": "tmux error: {{error}}",
     "tmuxNoClient": "The tmux session has no terminal attached",
@@ -370,8 +370,8 @@
     "layersFailed": "Outfit layer switch failed: {{reason}}"
   },
   "renderer": {
-    "noExecutableWindows": "config.json has no avatar_executable (on Windows, the path of efw.exe)",
-    "noBundleExecutable": "Info.plist lacks CFBundleExecutable",
+    "noExecutableWindows": "The Operator display component is missing. Reinstall the app",
+    "noBundleExecutable": "The Operator display component is missing. Reinstall the app",
     "runDirFailed": "Can’t create the Operator’s startup folder"
   },
   "role": {
@@ -476,7 +476,7 @@
     "window": "While collaborating, the Operator sees and operates only the current window.",
     "desktop": "While collaborating, the Operator sees all displays.",
     "display": "While collaborating, the Operator sees and operates only the display under the pointer.",
-    "cost": "Images from this scope are sent to your real-time model only when needed and incur separate API charges. Change the scope under Settings › Live Desktop Collaboration, and end anytime from the Quick Wheel or collaboration bar.",
+    "cost": "Images from this scope are sent to your real-time model only when needed and incur separate API charges. Change the scope under Settings › Features › Live Desktop Collaboration › Collaboration Scope, and end anytime from the Quick Wheel or collaboration bar.",
     "start": "Start Collaborating",
     "disabled": "Enable Live Desktop Collaboration on the Features page first.",
     "paused": "Screen reading is paused. Show the Operator and exit meeting mode or resume reading first.",

@@ -1,7 +1,7 @@
 {
   "shared": {
-    "rendererNoResponse": "The Operator renderer is not responding",
-    "processNotRunning": "The Operator process isn’t running",
+    "rendererNoResponse": "The Operator did not respond. Make sure the Operator is running on the desktop, then try again",
+    "processNotRunning": "The Operator isn’t running on the desktop; start the Operator first",
     "switching": "Switching Operator",
     "unmeasured": "N/A",
     "loopTime": "Loop {{time}}",
@@ -67,7 +67,7 @@
     "rebuild": "Rebuild",
     "confirmRebuild_one": "The Operator pack will be rebuilt with the current {{count}} change, and the Operator reloads once the build is done.",
     "confirmRebuild_other": "The Operator pack will be rebuilt with the current {{count}} changes, and the Operator reloads once the build is done.",
-    "confirmWait": "The build usually takes 1–2 minutes. Meanwhile the Operator leaves the desktop, then reloads on its own and runs the new motion chains."
+    "confirmWait": "When the build finishes, the Operator briefly leaves the desktop and reloads, then runs the new motion chains."
   },
   "strip": {
     "noBack": "Doesn’t return to a stance"
@@ -205,7 +205,7 @@
     }
   },
   "reasons": {
-    "bad_proposal": "Invalid proposal: wrong format, wrong Operator, or no changes",
+    "bad_proposal": "Invalid proposal: wrong format, wrong Operator, or no changes. Discard these changes and edit again.",
     "stale": "The Operator pack changed after editing began. Discard these changes and edit again.",
     "bad_edit": "This change has an invalid format",
     "unknown_clip": "The Operator pack has no motion clip {{x}}",
@@ -230,8 +230,8 @@
   "failures": {
     "chain_refused": "The Operator pack didn’t accept this change; the reasons are listed under Check",
     "busy": "An Operator switch or another import is still in progress. Try again later.",
-    "validate_failed": "The rebuilt Operator pack didn’t pass the renderer’s checks; the original pack is unchanged",
-    "invalid_args": "The proposal’s parameters have an invalid format",
+    "validate_failed": "The rebuilt Operator pack didn’t pass its checks, so the original pack is unchanged. Try again, and copy diagnostics if it keeps failing.",
+    "invalid_args": "This change wasn’t submitted because its content has the wrong format. Discard the current changes and edit again; if it keeps happening, copy diagnostics.",
     "not_implemented": "Changing a motion chain’s structure isn’t supported in this version"
   },
   "chainEdit": {
@@ -371,7 +371,7 @@
     "restore": {
       "button": "Restore",
       "title": "Restore the pack’s original chains?",
-      "note": "Everything you replaced, inserted or gave a new hold goes back and can’t be recovered. Weights, triggers, blend-ins and switches stay, and so do the motions you imported. The rebuild takes 1–2 minutes; meanwhile the Operator leaves the desktop.",
+      "note": "Everything you replaced, inserted or gave a new hold goes back and can’t be recovered. Weights, triggers, blend-ins and switches stay, and so do the motions you imported. When the rebuild finishes, the Operator briefly leaves the desktop and reloads.",
       "confirm": "Restore",
       "done": "The motion chains are back to the pack’s originals"
     },

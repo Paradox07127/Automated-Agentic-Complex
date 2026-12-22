@@ -10,9 +10,9 @@ const RT = { processes: { agentd: running, avatar: running }, tts: { state: 'rea
 const helper = (state: string) => statusCells(RT, { state, pid: null, backoff: null } as never, false, false).slice(3).map((c) => [c.name, c.tone, c.label]);
 
 describe('statusCells', () => {
-  it('adds 助手 for a helper that failed or whose port is taken, and leaves it off while it runs', () => {
-    expect(helper('failed(crash)')).toEqual([['助手', 'failed', '失败']]);
-    expect(helper('portInUse')).toEqual([['助手', 'failed', '另一个程序占用了它需要的端口，正在自动重试；一直不恢复请退出那个程序或重启电脑']]);
+  it('adds 系统联动 for a helper that failed or whose port is taken, and leaves it off while it runs', () => {
+    expect(helper('failed(crash)')).toEqual([['系统联动', 'failed', '读取窗口、快捷键和跳转会话暂不可用，请重启应用']]);
+    expect(helper('portInUse')).toEqual([['系统联动', 'failed', '另一个程序占用了它需要的端口，正在自动重试；一直不恢复请退出那个程序或重启电脑']]);
     expect(helper('running')).toEqual([]);
   });
 });

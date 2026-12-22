@@ -132,7 +132,7 @@
       "sign_in_required": "未登录 ChatGPT",
       "plan_usage_not_enabled": "未授权订阅额度",
       "secret_store_unavailable": "系统凭据存储无法访问",
-      "credential_permissions": "凭据文件权限须为 600",
+      "credential_permissions": "无法安全读取本地凭据文件（须为当前用户所有、只有一个链接、权限为 600）。请修正该文件，或删除后在「设置 › AI 引擎」重新登录；仍失败请复制诊断信息",
       "settings_unreadable": "无法读取配置文件",
       "no_tts": "未配置语音合成，当前仅展示文字",
       "no_llm": "角色运行环境未就绪",
@@ -166,7 +166,10 @@
       "not_configured": "未配置语音合成服务",
       "start_failed": "语音模块启动失败",
       "breeze_model_absent": "尚未安装 Breeze 语音模型",
-      "llm_service_off": "尚未填写自建模型接口（兼容 API）的服务地址"
+      "llm_service_off": "尚未填写自建模型接口（兼容 API）的服务地址",
+      "http_401": "语音合成服务拒绝了密钥，请检查 API 密钥",
+      "http_503": "语音合成服务暂时不可用，请稍后再试",
+      "connection_lost": "与语音合成服务的连接已断开，下一句会自动重试"
     },
     "reasonPrefix": {
       "notConfigured": "语音合成服务未配置完整",
@@ -197,8 +200,8 @@
     }
   },
   "actions": {
-    "notSupported": "当前版本窗口不支持",
-    "failed": "原因未知，可在「日志」查看或复制诊断信息",
+    "notSupported": "当前版本的应用不支持此操作，请更新应用",
+    "failed": "原因未知。请再试一次；仍失败请重启应用，或在「日志」查看原因",
     "restarted": "✓ 已重启 │ {{time}}",
     "restartFailedMark": "■ 重启失败",
     "restartUnseen": "■ 未检测到重启",
@@ -358,7 +361,7 @@
   "flow": {
     "section": "管道",
     "title": "轮次管道",
-    "info": "节点次数为近 1 小时轮次经过的估算值；耗时为后台服务记录的近 1 小时中位数，输入与台词不单独计时，显示为「—」，重启后台服务后重新累计。观察、解读与记忆提取次数请参见记忆管线页。",
+    "info": "节点次数为近 1 小时轮次经过的估算值。耗时为后台服务记录的近 1 小时中位数，重启后台服务后重新累计；输入、台词、会话与审批不单独计时，显示为「—」。观察、解读与记忆提取次数请参见记忆管线页。",
     "head": "近 1 小时 │ <num>{{turns}}</num> 轮 │ 失败 <bad>{{fails}}</bad>",
     "liveAt": "正在「{{node}}」",
     "turnsUnreadable": "无法读取轮次：{{why}}",

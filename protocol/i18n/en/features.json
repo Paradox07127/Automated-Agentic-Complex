@@ -393,7 +393,7 @@
       "too_long": "Motion is longer than the 360-second limit; use a shorter motion",
       "missing_bones": "The current Operator’s bones don’t fit this MMD motion; try a motion that suits this Operator",
       "busy": "Switching Operators or another import is running; try again shortly",
-      "validate_failed": "The result didn’t pass the Operator’s check, and the reason isn’t known. Try another motion file or try again later; if it keeps failing, copy the diagnostics",
+      "validate_failed": "The imported motion didn’t pass the Operator’s checks, so nothing was changed; the reason isn’t known. Try another motion file or try again later; if it keeps failing, copy the diagnostics",
       "unsupported_format": "This file format isn’t supported; try another motion file",
       "bad_source": "Can’t read the source file; make sure it’s complete and try again, or use another file",
       "no_animation": "The file has no usable motion data; try another motion file",
@@ -448,7 +448,7 @@
       "invalid_lod1_bones": "The built-in bone map is damaged. Reinstall the app or wait for an update",
       "invalid_mod_settings": "The settings made from the mod’s switches failed validation; the Operator was not changed. Try another mod or wait for a later version",
       "busy": "Another appearance import is still running; try again shortly",
-      "validate_failed": "The import didn’t pass the Operator’s check; the Operator was not changed. Try another mod or wait for a later version",
+      "validate_failed": "The import didn’t pass the Operator’s checks; the Operator was not changed. Try another mod or wait for a later version",
       "not_imported": "This appearance wasn’t imported by you"
     },
     "outfitImportUnknown": "This mod couldn’t be imported and the reason isn’t known; the Operator was not changed. Try another mod, or copy the diagnostics and report it",

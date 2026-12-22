@@ -219,11 +219,12 @@
       "starting": "Starting",
       "backoff": "Waiting to Restart",
       "portInUse": "Another program is using the port it needs. Retrying on its own; if it doesn’t recover, quit that program or restart your computer",
-      "reconnecting": "Reconnecting"
+      "reconnecting": "Reconnecting",
+      "helperFailed": "Window reading, shortcuts and session jumps are unavailable. Restart the app."
     },
     "cell": {
-      "agentd": "Service",
-      "helper": "Helper"
+      "agentd": "Background Service",
+      "helper": "System Access"
     }
   },
   "ring": {

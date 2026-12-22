@@ -76,7 +76,7 @@ type Tone = 'ok' | 'paused' | 'failed' | 'idle';
 type CellState = readonly [Tone, ProcessKey];
 type ProcessKey =
   | 'common:status.notResponding' | 'common:status.notRunning' | 'common:status.failed'
-  | `surfaces:console.process.${'running' | 'external' | 'starting' | 'backoff' | 'portInUse' | 'reconnecting'}`;
+  | `surfaces:console.process.${'running' | 'external' | 'starting' | 'backoff' | 'portInUse' | 'reconnecting' | 'helperFailed'}`;
 
 const PROCESS: Record<RuntimeChildState, CellState> = {
   running: ['ok', 'surfaces:console.process.running'],
@@ -92,7 +92,7 @@ const TTS_TONE: Record<RuntimeSnapshot['tts']['state'], Tone> = { ready: 'ok', p
 
 /** The helper's states (ProcessStateText) that are trouble; the others leave it off the row. */
 function helperCell(state: ProcessStateText): CellState | null {
-  if (state.startsWith('failed')) return ['failed', 'common:status.failed'];
+  if (state.startsWith('failed')) return ['failed', 'surfaces:console.process.helperFailed'];
   if (state === 'portInUse') return ['failed', 'surfaces:console.process.portInUse'];
   return state.startsWith('backoff') ? ['paused', 'surfaces:console.process.reconnecting'] : null;
 }
@@ -105,7 +105,7 @@ interface StatusCell {
   to?: NavTarget;
 }
 
-/** 后台, 角色 and 语音, as the home page's row; 助手 only while the platform helper is in trouble. `agentdDown` stands the
+/** 后台服务, 角色 and 语音, as the home page's row; 系统联动 only while the platform helper is in trouble. `agentdDown` stands the
  *  service in as unanswering. */
 export function statusCells(rt: RuntimeSnapshot | null, helper: ProcessState | null | undefined, agentdDown: boolean, dev: boolean): StatusCell[] {
   if (!rt) return [];

@@ -202,7 +202,7 @@ describe('diag restart', () => {
     render(<ToastHost />);
     await waitFor(() => expect(document.querySelector('[data-nav-target="proc-agentd"]')?.textContent).toContain('pid 100'));
     await menu('重启后台服务', '重启后台服务');
-    await waitFor(() => expect(screen.getByText('重启失败：原因未知，可在「日志」查看或复制诊断信息')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('重启失败：原因未知。请再试一次；仍失败请重启应用，或在「日志」查看原因')).toBeTruthy());
     expect(restart).toHaveBeenCalledTimes(1);
     expect(document.body.textContent).not.toContain('EPIPE');
   });

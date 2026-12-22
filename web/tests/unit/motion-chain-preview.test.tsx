@@ -39,4 +39,14 @@ describe('动作编排 › 在桌面上试播', () => {
     await click(playBtn());
     expect(play).toHaveBeenLastCalledWith('si', { start: 'think_a' });
   });
+
+  it('a refused play says the shell’s own reason, not that she did not respond', async () => {
+    const busy = '她正在执行其他动作';
+    vi.spyOn(bridge.avatar, 'playChain').mockRejectedValue(Object.assign(new Error('busy'), { code: 'busy', detail: busy }));
+    await mount(toast);
+    await toView('思考');
+    await pick(node(PONDER_LOOP));
+    await click(playBtn());
+    expect(toast).toHaveBeenLastCalledWith(`播放失败：${busy}`, { severity: 'danger' });
+  });
 });

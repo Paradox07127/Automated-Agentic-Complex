@@ -154,7 +154,7 @@
       "sign_in_required": "Not signed in to ChatGPT",
       "plan_usage_not_enabled": "Subscription usage not allowed",
       "secret_store_unavailable": "Can’t access the system credential store",
-      "credential_permissions": "The credential file’s permissions must be 600",
+      "credential_permissions": "The local credential file can’t be read safely (it must belong to you, have one link, and use permission 600). Fix the file, or delete it and sign in again in Settings › AI Engine; if it still fails, copy the diagnostics.",
       "settings_unreadable": "Can’t read the settings file",
       "no_tts": "No voice synthesis set up; showing text only",
       "no_llm": "The Operator’s runtime isn’t ready",
@@ -188,7 +188,10 @@
       "not_configured": "No voice synthesis service set up",
       "start_failed": "The voice module failed to start",
       "breeze_model_absent": "No Breeze voice model yet",
-      "llm_service_off": "No address is set for the Self-Hosted Model API (Compatible API)"
+      "llm_service_off": "No address is set for the Self-Hosted Model API (Compatible API)",
+      "http_401": "The speech service rejected the key; check the API key",
+      "http_503": "The speech service is temporarily unavailable; try again later",
+      "connection_lost": "The connection to the speech service dropped; the next line tries again on its own"
     },
     "reasonPrefix": {
       "notConfigured": "Voice synthesis service not fully set up",
@@ -219,8 +222,8 @@
     }
   },
   "actions": {
-    "notSupported": "This version’s window doesn’t support it",
-    "failed": "Unknown cause; check Logs or copy diagnostics",
+    "notSupported": "This version of the app can’t do this; update the app",
+    "failed": "Cause unknown. Try again; if it keeps failing, restart the app or check Logs",
     "restarted": "✓ Restarted │ {{time}}",
     "restartFailedMark": "■ Restart failed",
     "restartUnseen": "■ Restart not detected",
@@ -388,7 +391,7 @@
   "flow": {
     "section": "Pipeline",
     "title": "Turn Pipeline",
-    "info": "Node counts estimate the turns that passed through in the last hour; times are the background service’s medians for the last hour. Input and lines aren’t timed on their own and show “—”; the counts start over when the background service restarts. Observation, interpretation and memory extraction counts are on the memory pipeline page.",
+    "info": "Node counts estimate the turns that passed through in the last hour. Times are the background service’s medians for the last hour and start over when it restarts; input, lines, sessions and approvals aren’t timed on their own and show “—”. Observation, interpretation and memory extraction counts are on the memory pipeline page.",
     "head": "Last hour │ <num>{{turns}}</num> turns │ Failed <bad>{{fails}}</bad>",
     "liveAt": "At “{{node}}”",
     "turnsUnreadable": "Can’t read turns: {{why}}",

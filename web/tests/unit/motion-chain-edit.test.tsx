@@ -79,7 +79,7 @@ describe('动作编排 › 改结构', () => {
     await save();
     const edits = [{ op: 'insert', chain: PONDER, index: 1, clip: FIDGET }];
     expect(check).toHaveBeenLastCalledWith({ schema: 'endfield-motion-chain-proposal/v1', character: 'si', package_key: KEY, edits });
-    expect(ask.mock.lastCall![0].note).toContain('1–2 分钟');
+    expect(ask.mock.lastCall![0].note).toContain('会暂时离开桌面并重新加载');
     await waitFor(() => expect(apply).toHaveBeenLastCalledWith(expect.objectContaining({ edits })));
     expect(toast).toHaveBeenLastCalledWith('已应用到角色包（版本 1.2.43）');
     await waitFor(() => expect(request.mock.calls.filter((c) => String(c[1]).endsWith('/motion-graph')).length).toBeGreaterThan(reads));

@@ -483,7 +483,7 @@ export interface Resources {
         "plugin_folder": "选择插件文件夹"
       },
       "folder": "选择文件夹",
-      "scopeFile": "选择{{ta}}可以读取的文件（文本、Office 文档、图片）",
+      "scopeFile": "选择{{ta}}可以读取的文件（文本、代码、PDF、Office 文档、图片）",
       "files": "文件",
       "mocapVideo": "选择用于动作捕捉的视频文件",
       "video": "视频",
@@ -533,7 +533,7 @@ export interface Resources {
       "noRoster": "角色工具未返回有效的卸载名册",
       "exportFailed": "角色包导出失败：{{error}}",
       "exportPack": "导出角色包",
-      "motionFiles": "选择 BVH、glTF/GLB、VRMA 或 FBX 动作文件；支持多选。MMD 舞蹈请在「舞蹈」页导入",
+      "motionFiles": "选择 BVH、glTF/GLB、VRMA 或 FBX 动作文件。MMD 舞蹈请在「舞蹈」页导入",
       "importOutfit": "导入外观模组",
       "importOutfitMessage": "选择包含 mod.ini 的外观目录（仅导入至本机）",
       "expressionsFailed": "读取表情失败：{{error}}",
@@ -552,7 +552,7 @@ export interface Resources {
       "cantStart": "无法启动 {{file}}",
       "timedOut": "超时",
       "exitCode": "退出码 {{code}}",
-      "helperFailed": "系统助手未能完成 {{op}}（错误码 {{code}}）",
+      "helperFailed": "未能跳转到该会话：系统组件没有响应。请重启应用后再试",
       "noTmux": "未找到 tmux",
       "tmuxError": "tmux 出错：{{error}}",
       "tmuxNoClient": "tmux 会话未关联终端",
@@ -650,8 +650,8 @@ export interface Resources {
       "layersFailed": "服装分层切换失败：{{reason}}"
     },
     "renderer": {
-      "noExecutableWindows": "配置文件缺少 avatar_executable（Windows 需指定 efw.exe 路径）",
-      "noBundleExecutable": "Info.plist 缺少 CFBundleExecutable",
+      "noExecutableWindows": "角色显示组件缺失，请重新安装应用",
+      "noBundleExecutable": "角色显示组件缺失，请重新安装应用",
       "runDirFailed": "无法创建角色启动目录"
     },
     "role": {
@@ -755,7 +755,7 @@ export interface Resources {
       "window": "协作期间，{{ta}}仅查看并操作当前活动窗口。",
       "desktop": "协作期间，{{ta}}可查看所有屏幕画面。",
       "display": "协作期间，{{ta}}仅查看并操作指针所在的屏幕。",
-      "cost": "仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「设置 › 实时桌面协作」更改范围，并随时通过快捷轮盘或协作栏结束协作。",
+      "cost": "仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「设置 › 功能 › 实时桌面协作 › 协作范围」更改范围，并随时通过快捷轮盘或协作栏结束协作。",
       "start": "开始协作",
       "disabled": "请先在「功能」页开启实时桌面协作。",
       "paused": "屏幕读取已暂停。请先显示角色，并关闭会议模式或恢复读取后再试。",
@@ -2327,7 +2327,7 @@ export interface Resources {
         "sign_in_required": "未登录 ChatGPT",
         "plan_usage_not_enabled": "未授权订阅额度",
         "secret_store_unavailable": "系统凭据存储无法访问",
-        "credential_permissions": "凭据文件权限须为 600",
+        "credential_permissions": "无法安全读取本地凭据文件（须为当前用户所有、只有一个链接、权限为 600）。请修正该文件，或删除后在「设置 › AI 引擎」重新登录；仍失败请复制诊断信息",
         "settings_unreadable": "无法读取配置文件",
         "no_tts": "未配置语音合成，当前仅展示文字",
         "no_llm": "角色运行环境未就绪",
@@ -2361,7 +2361,10 @@ export interface Resources {
         "not_configured": "未配置语音合成服务",
         "start_failed": "语音模块启动失败",
         "breeze_model_absent": "尚未安装 Breeze 语音模型",
-        "llm_service_off": "尚未填写自建模型接口（兼容 API）的服务地址"
+        "llm_service_off": "尚未填写自建模型接口（兼容 API）的服务地址",
+        "http_401": "语音合成服务拒绝了密钥，请检查 API 密钥",
+        "http_503": "语音合成服务暂时不可用，请稍后再试",
+        "connection_lost": "与语音合成服务的连接已断开，下一句会自动重试"
       },
       "reasonPrefix": {
         "notConfigured": "语音合成服务未配置完整",
@@ -2392,8 +2395,8 @@ export interface Resources {
       }
     },
     "actions": {
-      "notSupported": "当前版本窗口不支持",
-      "failed": "原因未知，可在「日志」查看或复制诊断信息",
+      "notSupported": "当前版本的应用不支持此操作，请更新应用",
+      "failed": "原因未知。请再试一次；仍失败请重启应用，或在「日志」查看原因",
       "restarted": "✓ 已重启 │ {{time}}",
       "restartFailedMark": "■ 重启失败",
       "restartUnseen": "■ 未检测到重启",
@@ -2553,7 +2556,7 @@ export interface Resources {
     "flow": {
       "section": "管道",
       "title": "轮次管道",
-      "info": "节点次数为近 1 小时轮次经过的估算值；耗时为后台服务记录的近 1 小时中位数，输入与台词不单独计时，显示为「—」，重启后台服务后重新累计。观察、解读与记忆提取次数请参见记忆管线页。",
+      "info": "节点次数为近 1 小时轮次经过的估算值。耗时为后台服务记录的近 1 小时中位数，重启后台服务后重新累计；输入、台词、会话与审批不单独计时，显示为「—」。观察、解读与记忆提取次数请参见记忆管线页。",
       "head": "近 1 小时 │ <num>{{turns}}</num> 轮 │ 失败 <bad>{{fails}}</bad>",
       "liveAt": "正在「{{node}}」",
       "turnsUnreadable": "无法读取轮次：{{why}}",
@@ -4018,7 +4021,7 @@ export interface Resources {
         "too_long": "动作时长超过 360 秒上限，请换一个更短的动作",
         "missing_bones": "当前角色骨骼与该 MMD 动作不兼容，请换一个适合此角色的动作",
         "busy": "正在切换角色或有其他导入任务进行中，请稍后重试",
-        "validate_failed": "结果没有通过角色检查，原因未知。请换一个动作文件或稍后再试；仍失败请复制诊断信息",
+        "validate_failed": "导入的动作没有通过角色检查，未对角色做出更改，原因未知。请换一个动作文件或稍后再试；仍失败请复制诊断信息",
         "unsupported_format": "不支持该文件格式，请换一个动作文件",
         "bad_source": "无法读取源文件，请确认文件完整后重试，或换一个文件",
         "no_animation": "文件中未包含有效动作数据，请换一个动作文件",
@@ -5295,8 +5298,8 @@ export interface Resources {
   };
   "motions": {
     "shared": {
-      "rendererNoResponse": "角色渲染进程无响应",
-      "processNotRunning": "角色进程未运行",
+      "rendererNoResponse": "角色没有回应，请确认角色在桌面上运行后重试",
+      "processNotRunning": "角色未在桌面上运行，请先启动角色",
       "switching": "角色切换中",
       "unmeasured": "未测",
       "loopTime": "单次循环 {{time}}",
@@ -5359,7 +5362,7 @@ export interface Resources {
       "noChanges": "当前无修改",
       "rebuild": "重建",
       "confirmRebuild_other": "将使用当前 {{count}} 处修改重新构建角色包，并在构建完成后重新加载角色。",
-      "confirmWait": "构建过程通常需要 1–2 分钟；期间{{ta}}将暂时退出桌面，完成后自动重新加载并按新动作链运行。"
+      "confirmWait": "构建完成后{{ta}}会暂时离开桌面并重新加载，之后按新动作链运行。"
     },
     "strip": {
       "noBack": "不回站姿"
@@ -5497,7 +5500,7 @@ export interface Resources {
       }
     },
     "reasons": {
-      "bad_proposal": "提案无效：格式错误、角色不符或未包含任何修改",
+      "bad_proposal": "提案无效：格式错误、角色不符或未包含任何修改。请放弃本次修改后重新编辑",
       "stale": "角色包在编辑后已发生变更，请放弃本次修改后重新编辑",
       "bad_edit": "该处修改的格式无效",
       "unknown_clip": "角色包中不存在动作片段 {{x}}",
@@ -5522,8 +5525,8 @@ export interface Resources {
     "failures": {
       "chain_refused": "角色包未接受该项修改，具体原因列在「检查」里",
       "busy": "角色切换中或另一项导入尚未完成，请稍后再试",
-      "validate_failed": "重建后的角色包未通过渲染器校验，原角色包未作修改",
-      "invalid_args": "提案参数格式无效",
+      "validate_failed": "重建后的角色包没有通过检查，原角色包未做任何修改。请再试一次，仍失败请复制诊断信息",
+      "invalid_args": "这次修改没能提交，内容格式不对。请放弃当前修改后重新编辑；重复出现请复制诊断信息",
       "not_implemented": "当前版本暂不支持修改动作链结构"
     },
     "chainEdit": {
@@ -5658,7 +5661,7 @@ export interface Resources {
       "restore": {
         "button": "恢复原样",
         "title": "恢复角色包原样？",
-        "note": "替换、插入和保持的改动会全部撤掉，且无法找回。权重、触发、进入混合和开关不变，你导入的动作也会保留。重建需要 1–2 分钟，期间{{ta}}会暂时离开桌面。",
+        "note": "替换、插入和保持的改动会全部撤掉，且无法找回。权重、触发、进入混合和开关不变，你导入的动作也会保留。重建完成后{{ta}}会暂时离开桌面并重新加载。",
         "confirm": "恢复",
         "done": "动作链已恢复为角色包原样"
       },
@@ -10218,11 +10221,12 @@ export interface Resources {
         "starting": "启动中",
         "backoff": "等待重启",
         "portInUse": "另一个程序占用了它需要的端口，正在自动重试；一直不恢复请退出那个程序或重启电脑",
-        "reconnecting": "重连中"
+        "reconnecting": "重连中",
+        "helperFailed": "读取窗口、快捷键和跳转会话暂不可用，请重启应用"
       },
       "cell": {
-        "agentd": "后台",
-        "helper": "助手"
+        "agentd": "后台服务",
+        "helper": "系统联动"
       }
     },
     "ring": {

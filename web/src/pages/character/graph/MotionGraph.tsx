@@ -228,10 +228,12 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
       .then(
         () => toast(t('settings.playing', { name: labelOf(chainOfSel) })),
         (e: unknown) => {
-          if (bridgeFailure(e).code === 'not_implemented') {
+          // The shell writes each refusal's detail in the UI's language (motion-chain.ts chainRejected, chainRefused).
+          const f = bridgeFailure(e);
+          if (f.code === 'not_implemented') {
             setNoPlay(true);
             toast(t('settings.noPlay'), { severity: 'warning' });
-          } else toast(t('settings.playFailed', { reason: bridgeFailure(e).code === 'unknown_action' ? t('shared.noChain') : t('shared.rendererNoResponse') }), { severity: 'danger' });
+          } else toast(t('settings.playFailed', { reason: f.code === 'unknown_action' ? t('shared.noChain') : (f.detail ?? t('shared.rendererNoResponse')) }), { severity: 'danger' });
         },
       );
   };

@@ -59,6 +59,13 @@ describe('diag issues', () => {
     const [issue] = issuesOf({ items: { generation: { state: 'unavailable', reason: 'llm_service_off' } } } as unknown as WireCapabilities);
     expect(issue?.detail).toBe('尚未填写自建模型接口（兼容 API）的服务地址');
   });
+
+  it('a voice the speech service refused or dropped says why, not 其他原因', () => {
+    const detail = (reason: string) => issuesOf({ items: { voice: { state: 'degraded', reason } } } as unknown as WireCapabilities)[0]?.detail;
+    expect(detail('http_401')).toBe('语音合成服务拒绝了密钥，请检查 API 密钥');
+    expect(detail('http_503')).toBe('语音合成服务暂时不可用，请稍后再试');
+    expect(detail('connection_lost')).toBe('与语音合成服务的连接已断开，下一句会自动重试');
+  });
 });
 
 describe('settings.onChange', () => {

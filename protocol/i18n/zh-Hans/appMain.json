@@ -203,7 +203,7 @@
       "plugin_folder": "选择插件文件夹"
     },
     "folder": "选择文件夹",
-    "scopeFile": "选择{{ta}}可以读取的文件（文本、Office 文档、图片）",
+    "scopeFile": "选择{{ta}}可以读取的文件（文本、代码、PDF、Office 文档、图片）",
     "files": "文件",
     "mocapVideo": "选择用于动作捕捉的视频文件",
     "video": "视频",
@@ -253,7 +253,7 @@
     "noRoster": "角色工具未返回有效的卸载名册",
     "exportFailed": "角色包导出失败：{{error}}",
     "exportPack": "导出角色包",
-    "motionFiles": "选择 BVH、glTF/GLB、VRMA 或 FBX 动作文件；支持多选。MMD 舞蹈请在「舞蹈」页导入",
+    "motionFiles": "选择 BVH、glTF/GLB、VRMA 或 FBX 动作文件。MMD 舞蹈请在「舞蹈」页导入",
     "importOutfit": "导入外观模组",
     "importOutfitMessage": "选择包含 mod.ini 的外观目录（仅导入至本机）",
     "expressionsFailed": "读取表情失败：{{error}}",
@@ -272,7 +272,7 @@
     "cantStart": "无法启动 {{file}}",
     "timedOut": "超时",
     "exitCode": "退出码 {{code}}",
-    "helperFailed": "系统助手未能完成 {{op}}（错误码 {{code}}）",
+    "helperFailed": "未能跳转到该会话：系统组件没有响应。请重启应用后再试",
     "noTmux": "未找到 tmux",
     "tmuxError": "tmux 出错：{{error}}",
     "tmuxNoClient": "tmux 会话未关联终端",
@@ -370,8 +370,8 @@
     "layersFailed": "服装分层切换失败：{{reason}}"
   },
   "renderer": {
-    "noExecutableWindows": "配置文件缺少 avatar_executable（Windows 需指定 efw.exe 路径）",
-    "noBundleExecutable": "Info.plist 缺少 CFBundleExecutable",
+    "noExecutableWindows": "角色显示组件缺失，请重新安装应用",
+    "noBundleExecutable": "角色显示组件缺失，请重新安装应用",
     "runDirFailed": "无法创建角色启动目录"
   },
   "role": {
@@ -475,7 +475,7 @@
     "window": "协作期间，{{ta}}仅查看并操作当前活动窗口。",
     "desktop": "协作期间，{{ta}}可查看所有屏幕画面。",
     "display": "协作期间，{{ta}}仅查看并操作指针所在的屏幕。",
-    "cost": "仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「设置 › 实时桌面协作」更改范围，并随时通过快捷轮盘或协作栏结束协作。",
+    "cost": "仅在需要查看时，才会将上述范围的画面发送至所选实时模型，画面与请求按 API 用量单独计费。可在「设置 › 功能 › 实时桌面协作 › 协作范围」更改范围，并随时通过快捷轮盘或协作栏结束协作。",
     "start": "开始协作",
     "disabled": "请先在「功能」页开启实时桌面协作。",
     "paused": "屏幕读取已暂停。请先显示角色，并关闭会议模式或恢复读取后再试。",
