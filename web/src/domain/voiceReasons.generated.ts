@@ -22,7 +22,8 @@ export type VoiceNoVoiceCode =
   | 'unsupported:no_api_voice'
   | 'unsupported:no_openai_voice'
   | 'unsupported:no_reference'
-  | 'unsupported:language_unsupported';
+  | 'unsupported:language_unsupported'
+  | 'unsupported:no_character';
 
 /** Why no voice interface is set up. */
 export type VoiceNotConfiguredCode =

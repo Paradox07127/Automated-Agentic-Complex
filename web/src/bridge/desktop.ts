@@ -91,7 +91,6 @@ export interface CollaborationState {
 export interface DesktopState {
   live?: CollaborationState & { voice: boolean };
   hidden: boolean;
-  clickThroughAll: boolean;
   /** Always false in bust. */
   freeRoam: boolean;
   /** config.json `framing`; 自由活动 is for full only. */
@@ -101,8 +100,6 @@ export interface DesktopState {
   meeting?: boolean;
   /** Epoch ms observation's pause ends, quiet's too; null while observation goes on. */
   pausedUntil?: number | null;
-  /** Epoch ms her hide expires; null while she shows or the hide does not expire. */
-  hiddenUntil?: number | null;
   /** Her hover buttons: open after a rest on her, on the side native placed them; compact while she is under 200 px tall. */
   dock: DesktopDock;
   showPresence?: boolean;
@@ -117,7 +114,6 @@ export interface DesktopState {
   hotkeys: Record<string, string>;
   /** `helper`: the platform helper; null where the shell has none. */
   pips: { agentd: ProcessState; avatar: ProcessState; voice: 'on' | 'off' | 'denied'; helper?: ProcessState | null };
-  computerUseActive: boolean;
   /** The plug-ins agentd runs with, in the registry's order. */
   plugins: PluginId[];
   /** The action id the user plays on her now, from any page or panel; null while none plays. */

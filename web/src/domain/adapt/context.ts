@@ -144,6 +144,8 @@ export function fromFact(w: WireFact, nowMs: number): Fact {
     recorded_at: recorded,
     how: i18next.t(`domain:fact.source.${w.source}`),
     uses_today: w.uses_today,
+    // An agentd before use_count sends only the kept uses.
+    use_count: w.use_count ?? w.recent_uses.length,
     last_used_at: lastUsed,
     uses,
     ...(observed && w.score != null ? { score: w.score } : {}),

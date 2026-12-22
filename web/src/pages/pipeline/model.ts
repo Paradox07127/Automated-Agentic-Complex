@@ -4,7 +4,7 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { stateVisual } from '../../domain/status';
 import { isoToMsOrNull } from '../../domain/units';
 import i18next from '../../i18n';
-import { runState } from './labels';
+import { runError, runState } from './labels';
 
 export type StationId = 'obs' | 'interp' | 'mem' | 'store';
 export const STATIONS: readonly StationId[] = ['obs', 'interp', 'mem', 'store'];
@@ -74,7 +74,7 @@ export function interpState(runs: ReadonlyArray<{ at: number; outcome: string; e
   const last = runs[0];
   if (!last) return at('idle');
   if (last.outcome === 'running') return at('run', i18next.t('pipeline:model.why.interpStarted', { time: formatClock(last.at) }));
-  if (last.outcome !== 'completed') return at('fail', last.error ?? runState(last.outcome) ?? i18next.t('pipeline:model.why.interpFailed'));
+  if (last.outcome !== 'completed') return at('fail', runError(last.error) ?? runState(last.outcome) ?? i18next.t('pipeline:model.why.interpFailed'));
   return at('idle', i18next.t('pipeline:model.why.last', { time: formatClock(last.at) }));
 }
 

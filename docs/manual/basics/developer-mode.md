@@ -64,7 +64,7 @@ related: copy-diagnostics, model-offline, usage-cap, memory, local-data
 
 [记忆](app:memory/about)页多出「管线」页签。它显示她看到的内容怎样一步步变成记忆：观察、理解、整理，最后进记忆库。
 
-觉得她该记住的没记住时，看它停在哪一步，以及今天的截图额度用完没有。
+觉得她该记住的没记住时，看它停在哪一步，以及最近 24 小时的截图额度用完没有。
 
 ## 多出来的设置
 

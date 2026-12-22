@@ -246,6 +246,20 @@ describe('视频动捕', () => {
     expect(stopLive).toHaveBeenCalledWith({ streamId: start.mock.calls[0]![0].streamId });
   });
 
+  it('keeps the last frame rate when a frame comes with no time since the one before', async () => {
+    mocapService('url');
+    const { pushFrame } = liveStubs();
+    const frame = (dt: number) => ({ ok: true as const, streamId: 'live-1', preview: '', dt, latencyMs: 42, detected: true, detectedFace: false, hasHands: false, hasFace: false, faceControls: 0, delivered: true, timingMs: { analyze: 34, retarget: 2.2, total: 36.5 } });
+    pushFrame.mockResolvedValueOnce(frame(.04)).mockResolvedValueOnce(frame(0)).mockReturnValue(new Promise(() => {}));
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    await screen.findByRole('button', { name: 'Bilibili Dance' });
+    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
+    await waitFor(() => expect(pushFrame).toHaveBeenCalledTimes(3));
+    const status = await screen.findByRole('status', { name: '实时动捕状态' });
+    expect(status.textContent).toContain('25.0');
+    expect(status.textContent).not.toContain('Infinity');
+  });
+
   it('keeps a single request in flight and ignores a late result after hiding', async () => {
     mocapService('url');
     const { pushFrame, stopLive } = liveStubs();

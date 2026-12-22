@@ -63,6 +63,31 @@
       "observation_not_permitted": "Current settings don’t allow observation",
       "ax_unavailable": "This window’s text can’t be read",
       "ax_empty": "This window has no readable text"
+    },
+    "runError": {
+      "model_timeout": "Model timed out",
+      "timeout": "Model timed out",
+      "network": "Couldn’t reach the model service",
+      "rate_limited": "Too many requests",
+      "provider_overloaded": "Model service busy",
+      "provider_error": "Model service error",
+      "auth_expired": "Sign-in expired",
+      "credentials_rejected": "API key rejected",
+      "quota_exhausted": "Model quota used up",
+      "access_denied": "Account can’t use this model",
+      "context_too_long": "Content exceeds the model’s limit",
+      "model_unavailable": "Selected model not found",
+      "request_rejected": "Model service refused the request",
+      "model_tools_unsupported": "Model doesn’t support tool calls",
+      "local_model_offline": "Local model service not running",
+      "runner_disconnected": "Runner disconnected midway",
+      "refusal": "Model refused the request",
+      "tool_failed": "Tool failed",
+      "invalid_semantic_json": "Couldn’t parse the model’s result",
+      "semantic_object_required": "Model’s result in the wrong format",
+      "semantic_cancelled": "Canceled",
+      "knowledge_tool_failed": "Couldn’t read the reference data",
+      "usage_meter_failed": "Couldn’t record usage"
     }
   },
   "model": {
@@ -149,7 +174,7 @@
     "otherResult": "Other",
     "otherReason": "Unknown reason",
     "read": {
-      "left": "Screenshots Left Today",
+      "left": "Screenshots Left in 24 Hours",
       "reserved": "Reserved (Pending)",
       "released": "Released (Unused, Returned)",
       "switch": "Observation"
@@ -315,7 +340,7 @@
     "obsDots_one": "Last {{count}}: {{list}}",
     "obsDots_other": "Last {{count}}: {{list}}",
     "card": {
-      "shotQuota": "Today’s screenshot quota",
+      "shotQuota": "Screenshot quota over 24 hours",
       "shotsRecent_one": "Shots │ last {{count}}",
       "shotsRecent_other": "Shots │ last {{count}}",
       "noRequests": "No requests yet",

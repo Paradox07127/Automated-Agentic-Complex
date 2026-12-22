@@ -73,6 +73,10 @@ describe('voiceText', () => {
     expect(voiceShort('off', 'breeze_model_absent')).toBe('未下载模型');
     expect(voiceLamp({ ...absent, reason: 'not_configured:breeze_cpp' }, null)).toEqual(['broken', '不支持：Breeze 语音引擎未安装或文件不完整']);
   });
+
+  it('an empty character library says no character can be read out until one is added', () => {
+    expect(voiceLamp({ state: 'off', retryAfterS: null, reason: 'unsupported:no_character' }, null)[1]).toBe('不支持：角色库里还没有角色，添加角色后才能朗读');
+  });
 });
 
 describe('voiceSource', () => {

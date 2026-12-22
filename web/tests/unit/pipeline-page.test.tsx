@@ -182,6 +182,13 @@ describe('管线页签', () => {
     await waitFor(() => expect(sheet.textContent).toContain('用途对话中'), T);
   });
 
+  it('the screenshots left over 24 hours leave out the ones reserved and still in flight', async () => {
+    mountAt(PipelineView, '&station=obs');
+    const label = await screen.findByText('24 小时内剩余截图额度', undefined, T);
+    // The demo's budget: 37 sent and 1 reserved of 200.
+    expect(label.parentElement?.textContent).toBe('16224 小时内剩余截图额度');
+  });
+
   it('a batch whose record cannot be read says so instead of writing 0', async () => {
     serve([listRow(0, 'memory_extract', 'committed')], [sumRow('list-0', 'memory_extract', 'committed', 1)], { detail: () => ({ status: 500, body: null }) });
     mountAt(PipelineView);

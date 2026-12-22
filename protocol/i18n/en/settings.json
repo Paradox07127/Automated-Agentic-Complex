@@ -489,7 +489,7 @@
     "goOff": "{{label}}: off, go to setting",
     "goUnread": "{{label}}: not read, go to setting",
     "goNode": "{{label}}: {{state}}, go to setting",
-    "shotsToday": "Today {{used}}/{{limit}}",
+    "shotsToday": "Last 24 hours {{used}}/{{limit}}",
     "erase": {
       "recent": "Deletes screen observations from the last 15 minutes, hour or today, with their activity summaries, derived memories and the daily and weekly reports that used them; can’t be undone",
       "act": "Deletes every screen observation, the action timeline, activity summaries, derived memories, all daily and weekly reports and Trace events; can’t be undone. Left alone, screenshots are kept 2 hours, observed text 24 hours and work segments 30 days",

@@ -3024,6 +3024,7 @@ export interface Resources {
         "noOpenaiVoice": "尚未选择 OpenAI 兼容接口的音色",
         "noReference": "当前角色缺少参考音频，请在角色页「语音 › 声线」中上传",
         "languageUnsupported": "Breeze 暂不支持当前语言，可在「功能 › 语音」切换为 GPT-SoVITS",
+        "noCharacter": "角色库里还没有角色，添加角色后才能朗读",
         "pluginOff": "语音已关闭",
         "syncNoAddress": "口型同步接口未填写地址",
         "gsvEngineMissing": "GPT-SoVITS 引擎未安装或文件不完整",
@@ -6574,6 +6575,31 @@ export interface Resources {
         "observation_not_permitted": "当前设置不允许观察",
         "ax_unavailable": "该窗口读不到文字",
         "ax_empty": "该窗口没有可读文字"
+      },
+      "runError": {
+        "model_timeout": "模型响应超时",
+        "timeout": "模型响应超时",
+        "network": "连不上模型服务",
+        "rate_limited": "请求过于频繁",
+        "provider_overloaded": "模型服务繁忙",
+        "provider_error": "模型服务出错",
+        "auth_expired": "登录已过期",
+        "credentials_rejected": "API Key 被拒绝",
+        "quota_exhausted": "模型额度已用完",
+        "access_denied": "账号无权使用该模型",
+        "context_too_long": "内容超出模型上限",
+        "model_unavailable": "找不到所选模型",
+        "request_rejected": "模型服务不接受请求",
+        "model_tools_unsupported": "模型不支持工具调用",
+        "local_model_offline": "本机模型服务未运行",
+        "runner_disconnected": "运行程序中途断开",
+        "refusal": "模型拒绝了请求",
+        "tool_failed": "工具执行失败",
+        "invalid_semantic_json": "模型返回的结果无法解析",
+        "semantic_object_required": "模型返回的结果格式不对",
+        "semantic_cancelled": "已取消",
+        "knowledge_tool_failed": "读取资料失败",
+        "usage_meter_failed": "用量记录失败"
       }
     },
     "model": {
@@ -6657,7 +6683,7 @@ export interface Resources {
       "otherResult": "其他结果",
       "otherReason": "原因未知",
       "read": {
-        "left": "今日剩余截图额度",
+        "left": "24 小时内剩余截图额度",
         "reserved": "已预留（待完成）",
         "released": "已释放（未使用，已返还）",
         "switch": "观察开关"
@@ -6818,7 +6844,7 @@ export interface Resources {
       "listSep": "，",
       "obsDots_other": "最近 {{count}} 次：{{list}}",
       "card": {
-        "shotQuota": "今日截图额度",
+        "shotQuota": "24 小时内截图额度",
         "shotsRecent_other": "今日截图 │ 最近 {{count}} 次",
         "noRequests": "尚无请求",
         "interpToday": "今日理解",
@@ -7588,7 +7614,7 @@ export interface Resources {
       "goOff": "{{label}}：未开启，前往设置",
       "goUnread": "{{label}}：未读取，前往设置",
       "goNode": "{{label}}：{{state}}，前往设置",
-      "shotsToday": "今日 {{used}}/{{limit}} 张",
+      "shotsToday": "24 小时内 {{used}}/{{limit}} 张",
       "erase": {
         "recent": "删除最近 15 分钟、1 小时或今天的屏幕观察记录，连同关联的活动摘要与衍生记忆；用到这些记录的日报和周报也会删除，需重新生成；删除后无法恢复",
         "act": "删除全部屏幕观察记录、操作时间线、活动摘要、衍生记忆、全部日报和周报与 Trace 事件；删除后无法恢复。不清除时，截图保留 2 小时，观察到的文字保留 24 小时，工作片段保留 30 天",

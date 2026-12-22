@@ -26,7 +26,7 @@ import { useActions } from '../observe/useActions';
 import { INTERP_POLL_MS, RUN_KEY, RUNS_KEY, useInterp, useRuns } from './data';
 import { DetailHead } from './Detail';
 import { InterpView } from './InterpView';
-import { obsResult, runState } from './labels';
+import { obsResult, runError, runState } from './labels';
 import { Line, type CardRead } from './Line';
 import { MemView } from './MemView';
 import { interpState, isStation, lineWord, memState, obsState, phaseOf, STATIONS, storeState, troubled, type StationId, type StationState, type States } from './model';
@@ -224,7 +224,7 @@ export function PipelineView() {
             at: 'interp',
             text: (
               <>
-                <span className="num">{formatClock(interpData[0].at)}</span> {t('page.alert.interp', { why: interpData[0].error ?? runState(interpData[0].outcome) ?? t('page.alert.noReason') })}
+                <span className="num">{formatClock(interpData[0].at)}</span> {t('page.alert.interp', { why: runError(interpData[0].error) ?? runState(interpData[0].outcome) ?? t('page.alert.noReason') })}
               </>
             ),
             onClick: () => pick('interp'),

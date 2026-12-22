@@ -18,9 +18,9 @@ afterEach(() => {
 });
 
 const STATE: DesktopState = {
-  hidden: false, clickThroughAll: false, freeRoam: false, quietUntil: null, meeting: false, pausedUntil: null,
+  hidden: false, freeRoam: false, quietUntil: null, meeting: false, pausedUntil: null,
   dock: { open: false, side: 'right', compact: false }, character: null, characters: [], screens: [], hotkeys: {},
-  pips: { agentd: { state: 'running', pid: 1 }, avatar: { state: 'running', pid: 2 }, voice: 'on' }, computerUseActive: false, plugins: [],
+  pips: { agentd: { state: 'running', pid: 1 }, avatar: { state: 'running', pid: 2 }, voice: 'on' }, plugins: [],
 };
 
 it('reads the overview\'s /state again after a change that lands while its first read is still out', async () => {

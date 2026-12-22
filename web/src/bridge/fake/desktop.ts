@@ -65,14 +65,13 @@ function fakeAnchor(panel: DesktopPanel, demo: string | null): DesktopAnchor {
 /**
  * `window.onAnchor` and `desktop.*` over demo data; `mode=` picks what the cmd page opens (`at=x,y` its wheel's centre),
  * and the console page opens itself. Besides the anchor demos,
- * `demo=hidden` and `demo=passthrough` set the desktop state, `plugins=` its plug-ins as for settings, `demo=empty` leaves
+ * `demo=hidden` sets the desktop state, `plugins=` its plug-ins as for settings, `demo=empty` leaves
  * presence with no sessions or pending items; `dock=left|right|above|split|compact|split-compact|closed` sets her hover
  * buttons, open on the right by default; `demo=quiet` turns quiet on.
  */
 export function createFakeDesktop(
   query: () => URLSearchParams,
   pips: { agentd: ProcessState; avatar: ProcessState },
-  computerUseActive: () => boolean,
 ): { onAnchor: AgenticComplexBridge['window']['onAnchor']; desktop: AgenticComplexBridge['desktop'] } {
   const demo = () => query().get('demo');
   const state = (): DesktopState => {
@@ -80,10 +79,8 @@ export function createFakeDesktop(
     const live = query().get('live');
     return {
       hidden: demo() === 'hidden',
-      clickThroughAll: demo() === 'passthrough',
       freeRoam: false,
       quietUntil: demo() === 'quiet' ? Date.now() + 45 * 60_000 : null,
-      hiddenUntil: demo() === 'hidden' ? Date.now() + 30 * 60_000 : null,
       dock: {
         // The status column's shots show it beside her, so her hover buttons are closed.
         open: query().get('dock') !== 'closed' && !['busy', 'troubled', 'ritual', 'many'].includes(demo() ?? ''),
@@ -95,7 +92,6 @@ export function createFakeDesktop(
       screens: [{ id: '1', name: '内建显示器', current: true }, { id: '2', name: 'LG HDR 4K', current: false }],
       hotkeys: { hk_quick: '⌃Space', hk_ptt: '右 ⌥', hk_look: '⌃⌥L', hk_hide: '⌃⌥H', hk_pass: '⌃⌥P', hk_wheel: '⌃⌥R' },
       pips: { ...pips, voice: 'on' },
-      computerUseActive: computerUseActive(),
       ...(live && { live: { on: true, scope: query().get('scope') === 'desktop' ? 'desktop' : 'window',
         phase: live === 'review' ? 'review' : live === 'waiting' ? 'waiting' : live === 'acting' ? 'acting' : 'sharing',
         receiving: live !== 'waiting', pending: live === 'review' ? 1 : 0, fps: 30, video: false, ended: null,

@@ -14,11 +14,11 @@ afterEach(() => {
 });
 
 const STATE: DesktopState = {
-  hidden: false, clickThroughAll: false, freeRoam: false, quietUntil: null, dock: { open: true, side: 'right', compact: false },
+  hidden: false, freeRoam: false, quietUntil: null, dock: { open: true, side: 'right', compact: false },
   character: { id: 'voice_a', name: '示例甲' }, characters: [], screens: [],
   hotkeys: { hk_quick: '⌃Space', hk_ptt: '右 ⌥', hk_look: '⌃⌥L', hk_hide: '⌃⌥H' },
   pips: { agentd: { state: 'running', pid: 1 }, avatar: { state: 'running', pid: 2 }, voice: 'on' },
-  computerUseActive: false, plugins: ['light_ai', 'screen_reading'],
+  plugins: ['light_ai', 'screen_reading'],
 };
 
 function stackBridge(): AgenticComplexBridge {

@@ -46,7 +46,6 @@ function mount(hash: string) {
 
 const STATE: DesktopState = {
   hidden: false,
-  clickThroughAll: false,
   freeRoam: false,
   quietUntil: null,
   dock: { open: false, side: 'right', compact: false },
@@ -58,7 +57,6 @@ const STATE: DesktopState = {
   screens: [{ id: '1', name: '内建显示器', current: true }],
   hotkeys: {},
   pips: { agentd: { state: 'running', pid: 1 }, avatar: { state: 'running', pid: 2 }, voice: 'on' },
-  computerUseActive: false,
   plugins: ['light_ai', 'screen_reading', 'dance'],
 };
 

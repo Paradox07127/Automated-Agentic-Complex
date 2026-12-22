@@ -13,7 +13,6 @@ afterEach(() => {
 
 const STATE: DesktopState = {
   hidden: true,
-  clickThroughAll: false,
   freeRoam: false,
   quietUntil: null,
   dock: { open: false, side: 'right', compact: false },
@@ -25,7 +24,6 @@ const STATE: DesktopState = {
   screens: [{ id: '1', name: '内建显示器', current: true }],
   hotkeys: { hk_quick: '⌃Space' },
   pips: { agentd: { state: 'running', pid: 1, backoff: null }, avatar: { state: 'running', pid: 2, backoff: null }, voice: 'denied' },
-  computerUseActive: false,
   plugins: ['light_ai'],
 };
 

@@ -30,8 +30,8 @@ const REMINDER: Card = { id: 'rem-c1', kind: 'notice', variant: 'reminder', at: 
 const APPROVAL = bubbleCards('confirm')!.cards[0]!;
 
 const state = (extra: Partial<DesktopState> = {}): DesktopState => ({
-  hidden: false, clickThroughAll: false, freeRoam: false, quietUntil: null, dock: { open: false, side: 'right', compact: false }, character: null, characters: [], screens: [], hotkeys: {},
-  pips: { agentd: { state: 'running', pid: 1, backoff: null }, avatar: { state: 'running', pid: 2, backoff: null }, voice: 'on' }, computerUseActive: false, plugins: ['light_ai'], ...extra,
+  hidden: false, freeRoam: false, quietUntil: null, dock: { open: false, side: 'right', compact: false }, character: null, characters: [], screens: [], hotkeys: {},
+  pips: { agentd: { state: 'running', pid: 1, backoff: null }, avatar: { state: 'running', pid: 2, backoff: null }, voice: 'on' }, plugins: ['light_ai'], ...extra,
 });
 
 function mountBubble(desktop: Partial<DesktopState> = {}) {

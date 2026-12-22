@@ -184,6 +184,7 @@
       "noOpenaiVoice": "尚未选择 OpenAI 兼容接口的音色",
       "noReference": "当前角色缺少参考音频，请在角色页「语音 › 声线」中上传",
       "languageUnsupported": "Breeze 暂不支持当前语言，可在「功能 › 语音」切换为 GPT-SoVITS",
+      "noCharacter": "角色库里还没有角色，添加角色后才能朗读",
       "pluginOff": "语音已关闭",
       "syncNoAddress": "口型同步接口未填写地址",
       "gsvEngineMissing": "GPT-SoVITS 引擎未安装或文件不完整",

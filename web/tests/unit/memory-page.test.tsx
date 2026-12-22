@@ -7,7 +7,9 @@ import { appNow } from '../../src/bridge/clock';
 import type { StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { v31Id } from '../../src/mock/fixtures/ids';
-import { catOf, howText, plateOf } from '../../src/pages/memory/model';
+import { fromFact } from '../../src/domain/adapt/context';
+import type { WireFact } from '../../src/domain/wire';
+import { catOf, howText, plateOf, SORTERS } from '../../src/pages/memory/model';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { UNDO_MS } from '../../src/pages/memory/Votes';
 import { setDevMode } from '../../src/shell/devMode';
@@ -402,6 +404,25 @@ describe('memory › reads that fail or do not apply', () => {
     await waitFor(() => expect(lastRunTip()).toMatch(/^上次整理 \d+月\d+日 \d{2}:\d{2}$/));
   });
 
+  it('上次整理 still shows after more chat turns than one read of the runs holds', async () => {
+    const at = Math.floor(appNow() / 1000) - 3 * 86400;
+    const chats = Array.from({ length: 12 }, (_, i) => ({ run_id: `c${i}`, started_at: at + 60 + i, finished_at: at + 60 + i, state: 'completed', prompt_version: 'conversation-v2' }));
+    const extract = { run_id: 'r1', started_at: at, finished_at: at, state: 'committed', prompt_version: 'memory_extract-v2' };
+    // agentd's newest-first list, cut to `limit` after the `kinds` filter.
+    const req = vi.mocked(getBridge().agentd.request);
+    const base = req.getMockImplementation()!;
+    req.mockImplementation(((method: string, path: string, body?: unknown) => {
+      if (method !== 'GET' || !path.startsWith('/memory/runs?')) return base(method as 'GET', path, body);
+      const q = new URLSearchParams(path.split('?')[1]);
+      const kinds = q.get('kinds')?.split(',');
+      const runs = [...chats].reverse().concat(extract).filter((x) => !kinds || kinds.some((k) => x.prompt_version.startsWith(k)));
+      return Promise.resolve({ status: 200, body: { runs: runs.slice(0, Number(q.get('limit'))), paused: null } });
+    }) as typeof req);
+    mount();
+    await openAsks();
+    await waitFor(() => expect(lastRunTip()).toMatch(/^上次整理 \d+月\d+日 \d{2}:\d{2}$/));
+  });
+
   it('a quote cleared before its 48 hours says why, not that it expired', async () => {
     answer((p) => p.startsWith('/memory/runs/'), (r) => ({ ...r, body: { ...(r.body as object), detail: null, redacted_reason: 'memory_changed' } }));
     mount(`?still=1&sel=${v31Id('g2')}`);
@@ -501,4 +522,14 @@ it('says a memory with no chat or observation behind it was entered by hand, not
   expect(howText({ source: 'asserted_by_user', evidence: ['agent_run:r1'] })).toBe('由您在对话中直接陈述');
   expect(howText({ source: 'confirmed_by_user', evidence: [] })).toBe('由您亲自填写或修改');
   expect(howText({ source: 'confirmed_by_user', evidence: ['episode:5@2026-12-20', 'agent_run:r1'] })).toBe('来自屏幕观察，经您确认保留');
+});
+
+it('最常调用 ranks by every use agentd counted, not by the five it keeps', () => {
+  const wire = (fact_id: string, use_count: number, uses: number): WireFact => ({
+    fact_id, version: 1, owner: null, kind: 'preference', text: fact_id, source: 'asserted_by_user', state: 'active', evidence: [], recorded_at: 1, occurred_at: null,
+    last_used_at: 100, score: 0, locked: false, quiet: false, stale: false, uses_today: 0, use_count, last_injected_at: null, last_mentioned_at: null,
+    recent_uses: Array.from({ length: uses }, (_, i) => ({ line_id: `${fact_id}-${i}`, at: 100 - i, mode: 'injected' as const })),
+  });
+  const facts = [fromFact(wire('six', 6, 5), 0), fromFact(wire('forty', 40, 5), 0)];
+  expect(facts.sort(SORTERS.used).map((f) => f.id)).toEqual(['forty', 'six']);
 });

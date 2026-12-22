@@ -11,6 +11,12 @@ describe('station states', () => {
     expect(interpState(run('completed')).phase).toBe('idle');
   });
 
+  it('a failed 理解 run says its reason in words, and a reason it does not know as the run’s result, never the code', () => {
+    const failed = (error: string) => interpState([{ at: 0, outcome: 'failed', error }]).why;
+    expect(failed('model_timeout')).toBe('模型响应超时');
+    expect(failed('TimeoutError')).toBe('失败');
+  });
+
   it('names the reasons agentd settles a blocked observation with', () => {
     for (const reason of ['observation_not_permitted', 'ax_unavailable', 'ax_empty']) expect(obsReason(reason), reason).toBeTruthy();
   });

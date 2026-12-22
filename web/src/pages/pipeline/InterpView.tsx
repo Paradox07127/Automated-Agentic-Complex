@@ -6,7 +6,7 @@ import { DarkRow, GameTable, StatusLamp, type GameTableRow } from '../../ui/game
 import type { NowData, TaskGuess } from '../observe/data';
 import type { InterpRun } from './data';
 import { None, Panel, Reads } from './Detail';
-import { runLamp, runState } from './labels';
+import { runError, runLamp, runState } from './labels';
 import { median } from './model';
 import styles from './Views.module.css';
 
@@ -152,7 +152,7 @@ export function InterpView({
         at: <span className="num">{formatClock(r.at, { seconds: true })}</span>,
         ms: <span className="num">{running ? '—' : formatMs(r.durationMs)}</span>,
         res: <StatusLamp {...runLamp(r.outcome)} />,
-        piece: failed ? <span className={styles.bad}>{r.error ?? runState(r.outcome) ?? t('model.why.interpFailed')}</span> : (r.piece ?? '—'),
+        piece: failed ? <span className={styles.bad}>{runError(r.error) ?? runState(r.outcome) ?? t('model.why.interpFailed')}</span> : (r.piece ?? '—'),
       },
       ...(ep != null
         ? {

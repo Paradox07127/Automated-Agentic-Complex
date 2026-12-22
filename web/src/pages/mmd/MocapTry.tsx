@@ -259,14 +259,15 @@ export function MocapTry(p: MocapTryProps) {
           return stopLiveStream();
         }
         if (result.preview) setPreview('data:image/jpeg;base64,' + result.preview);
-        setLiveStats({
-          fps: Math.round(10 / result.dt) / 10,
+        // A picture read again within the same frame comes with dt 0: it keeps the rate shown.
+        setLiveStats((prev) => ({
+          fps: result.dt > 0 ? Math.round(10 / result.dt) / 10 : (prev?.fps ?? 0),
           totalMs: Math.max(1, result.latencyMs),
           detected: result.detected,
           detectedFace: result.detectedFace,
           faceControls: result.faceControls,
           delivered: result.delivered,
-        });
+        }));
         await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
       }
     } catch (e) {

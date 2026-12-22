@@ -42,7 +42,6 @@ const proc = (state: string) => ({ state, pid: state === 'running' ? 1 : null })
 function desktopState(o: { hidden?: boolean; agentd?: string } = {}) {
   return {
     hidden: o.hidden ?? false,
-    clickThroughAll: false,
     freeRoam: false,
     quietUntil: null,
     dock: { open: false, side: 'right', compact: false },
@@ -51,7 +50,6 @@ function desktopState(o: { hidden?: boolean; agentd?: string } = {}) {
     screens: [],
     hotkeys: { hk_quick: '⌃Space', hk_look: '⌃⌥L', hk_hide: '⌃⌥H' },
     pips: { agentd: proc(o.agentd ?? 'running'), avatar: proc('running'), voice: 'on' },
-    computerUseActive: false,
     plugins: ['light_ai'],
   };
 }

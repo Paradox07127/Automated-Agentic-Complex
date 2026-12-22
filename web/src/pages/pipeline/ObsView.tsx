@@ -35,7 +35,9 @@ export function ObsView({ diag, readAt, selected, onSelect }: { diag: Partial<Wi
   const base = useMemo(() => (waiting ? appNow() : undefined), [waiting]);
   const now = useNow(base, still, 1000);
   const switched = obsState(o, null);
-  const full = shots != null && shots.limit > 0 && shots.used >= shots.limit;
+  // A reservation in flight already counts against the cap (capture.py `Budget.check`).
+  const left = shots ? shots.limit - shots.used - shots.reserved : null;
+  const full = shots != null && left != null && shots.limit > 0 && left <= 0;
   const rows: GameTableRow[] = [
     ...pending.map((p): GameTableRow => {
       const ms = p.waited_ms + Math.max(0, now - readAt);
@@ -74,7 +76,7 @@ export function ObsView({ diag, readAt, selected, onSelect }: { diag: Partial<Wi
     <>
       <Reads
         cells={[
-          { value: shots ? shots.limit - shots.used : '—', label: t('obs.read.left'), tone: full ? 'warn' : 'main' },
+          { value: left ?? '—', label: t('obs.read.left'), tone: full ? 'warn' : 'main' },
           { value: shots?.reserved ?? '—', label: t('obs.read.reserved') },
           { value: shots?.released ?? '—', label: t('obs.read.released'), opt: true },
           { value: (switched.phase === 'pause' && switched.why) || t('obs.on'), label: t('obs.read.switch'), tone: 'ink' },

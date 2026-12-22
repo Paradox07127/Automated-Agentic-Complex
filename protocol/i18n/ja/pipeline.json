@@ -63,6 +63,31 @@
       "observation_not_permitted": "現在の設定では観察できません",
       "ax_unavailable": "このウィンドウの文字を読み取れません",
       "ax_empty": "このウィンドウには読み取れる文字がありません"
+    },
+    "runError": {
+      "model_timeout": "モデルの応答がタイムアウト",
+      "timeout": "モデルの応答がタイムアウト",
+      "network": "モデルサービスに接続できません",
+      "rate_limited": "リクエストが多すぎます",
+      "provider_overloaded": "モデルサービスが混雑中",
+      "provider_error": "モデルサービスのエラー",
+      "auth_expired": "ログインの期限切れ",
+      "credentials_rejected": "API キーが拒否されました",
+      "quota_exhausted": "モデルの利用枠を使い切りました",
+      "access_denied": "このアカウントではモデルを使えません",
+      "context_too_long": "内容がモデルの上限を超えています",
+      "model_unavailable": "選択したモデルが見つかりません",
+      "request_rejected": "モデルサービスがリクエストを拒否",
+      "model_tools_unsupported": "モデルがツール呼び出しに未対応",
+      "local_model_offline": "ローカルのモデルサービスが停止中",
+      "runner_disconnected": "実行プログラムが途中で切断",
+      "refusal": "モデルがリクエストを拒否",
+      "tool_failed": "ツールの実行に失敗",
+      "invalid_semantic_json": "モデルの結果を解析できません",
+      "semantic_object_required": "モデルの結果の形式が不正",
+      "semantic_cancelled": "キャンセル済み",
+      "knowledge_tool_failed": "資料を読み取れませんでした",
+      "usage_meter_failed": "使用量を記録できませんでした"
     }
   },
   "model": {
@@ -146,7 +171,7 @@
     "otherResult": "その他",
     "otherReason": "原因不明",
     "read": {
-      "left": "今日の残りスクリーンショット枠",
+      "left": "24 時間以内の残りスクリーンショット枠",
       "reserved": "予約済み（未完了）",
       "released": "解放済み（未使用・返却）",
       "switch": "観察の状態"
@@ -307,7 +332,7 @@
     "listSep": "、",
     "obsDots_other": "直近 {{count}} 回：{{list}}",
     "card": {
-      "shotQuota": "今日のスクリーンショット枠",
+      "shotQuota": "24 時間以内のスクリーンショット枠",
       "shotsRecent_other": "撮影 │ 直近 {{count}} 回",
       "noRequests": "まだリクエストはありません",
       "interpToday": "今日の理解",

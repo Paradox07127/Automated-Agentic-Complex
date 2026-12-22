@@ -23,6 +23,7 @@ const fact = (id: string, text: string, evidence: string[] = [], recorded_at = N
   recorded_at,
   how: '',
   uses_today: 0,
+  use_count: 0,
   last_used_at: null,
   uses: [],
   evidence,

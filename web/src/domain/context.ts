@@ -28,6 +28,8 @@ export interface Fact {
   /** "怎么得知" line. */
   how: string;
   uses_today: number;
+  /** Lines that ever used it; `uses` keeps the latest 5 only. */
+  use_count: number;
   last_used_at: number | null;
   uses: FactUse[];
   /** Evidence score, only for observed_context and inferred_hypothesis facts. */

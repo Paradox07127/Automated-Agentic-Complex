@@ -72,8 +72,8 @@ export interface MotionAvatarOps {
   motionOverrides: {
     /** `character`'s stored set; all `{}` when there is none. `character_changed` when another character is current, as set and playChain. */
     get(character: string): Promise<MotionOverrides>;
-    /** Stores the whole set as the user's and sends it; rejects with `not_stored` when it could not be stored, with `failed` when the avatar did not take it
-     *  and `stored_not_applied` when her renderer takes no motion settings (the store stays in both). */
+    /** Stores the whole set as the user's and sends it; rejects with `not_stored` when it could not be stored, and with `stored_not_applied` (the store
+     *  stays) when her renderer takes no motion settings, is busy and applies them later, or did not take them. */
     set(character: string, o: MotionOverrides): Promise<MotionOverridesReply>;
   };
   playChain(character: string, r: PlayChainRequest): Promise<void>;

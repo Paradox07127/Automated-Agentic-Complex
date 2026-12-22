@@ -277,7 +277,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     voice: { state: 'running', pid: 4545, backoff: null, code: null, detail: null, cpuPercent: 1.2, memoryMB: 1460, history: fakeHistory(1.2, 1460) },
     voiceText: { state: 'running', pid: 4544, backoff: null, code: null, detail: null, cpuPercent: 0.3, memoryMB: 152, history: fakeHistory(0.3, 152) },
   };
-  const desktop = createFakeDesktop(hashQuery, processes, () => computerUse.active);
+  const desktop = createFakeDesktop(hashQuery, processes);
   // `male=1` in the page address: the roster also holds 明河, a man, and starts on him.
   const male = hashQuery().get('male') === '1';
   let character = male ? 'argentflow' : CHARACTERS.find((c) => c.active)?.id ?? '';
