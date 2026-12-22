@@ -113,8 +113,8 @@ class SwitchesMixin:
             self.gate.set_interaction(settings["proactive_speech"], interaction)
             self.interaction = interaction
             self.spatial.set_interaction(interaction)
-            self.muted = settings["mute"]
-            self.voice.set_muted(self.muted)
+            if settings["mute"] != self.muted:
+                self.set_mute(settings["mute"])
             self.voice_volume = settings["voice_volume"]
             if settings["ui_language"] != self.ui_language and self.character_agent is not None:
                 self.character_agent.reply_language.follow(settings["ui_language"])

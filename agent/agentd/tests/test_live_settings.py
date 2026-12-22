@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from api.handler import Handler  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
+from brain.product_guide import apply_config_changes  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from character.proactive import Proactive  # noqa: E402
 from character_agent.services.semantic import SemanticVision  # noqa: E402
@@ -138,6 +139,17 @@ class LiveSettingsTest(unittest.TestCase):
         s = self.server
         self.assertEqual((s.muted, s.interaction.name, s.voice_volume, s.gate.enabled, s.ui_language),
                          (True, "quiet", 0.5, False, "en"))
+
+    def test_muting_from_settings_or_the_guide_cuts_the_queued_speech(self):
+        cancels = []
+        self.server.speech = SimpleNamespace(cancel=lambda reason, immediate: cancels.append((reason, immediate)))
+        self.put(mute=True)
+        self.assertEqual((self.server.muted, cancels), (True, [("client_cancel", True)]))
+        self.put(mute=True)  # a notice that leaves mute as it was cuts nothing
+        self.put(mute=False)
+        self.assertEqual((self.server.muted, cancels), (False, [("client_cancel", True)]))
+        apply_config_changes(SimpleNamespace(server=self.server), {"mute": True})
+        self.assertEqual((self.server.muted, cancels), (True, [("client_cancel", True)] * 2))
 
     def test_an_unreadable_config_or_a_wrong_body_changes_nothing(self):
         self.put(mute=True)

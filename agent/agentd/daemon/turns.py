@@ -223,16 +223,20 @@ class TurnsMixin:
                 return 409, {"error": "conversation_not_active"}
             return self._run_command(command)
 
+    def set_mute(self, on):
+        """Mutes or unmutes her voice; muting also cuts the speech already queued."""
+        self.muted = on
+        if self.voice is not None:
+            self.voice.set_muted(on)
+        if on:
+            self._cut("mute")
+
     def _run_command(self, command):
         action = command["action"]
         if action == "stop":
             self._cut(self._keeping("stop"))
         elif action in ("mute", "unmute"):
-            self.muted = action == "mute"
-            if self.voice is not None:
-                self.voice.set_muted(self.muted)
-            if self.muted:
-                self._cut("mute")
+            self.set_mute(action == "mute")
         elif action == "deny":
             # Voice may only deny, and only when the card it means is unambiguous.
             pending = self.broker.pending()

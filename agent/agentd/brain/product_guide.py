@@ -641,9 +641,7 @@ def apply_config_changes(controller, changes):
         elif key == "reply_language":
             controller.configure({"reply_language": value})
         elif key == "mute":
-            server.muted = value
-            if getattr(server, "voice", None) is not None:
-                server.voice.set_muted(value)
+            server.set_mute(value)
             file_scalars["mute"] = value
 
     if (plugin_updates or file_scalars) and getattr(server, "privacy_config", None):
