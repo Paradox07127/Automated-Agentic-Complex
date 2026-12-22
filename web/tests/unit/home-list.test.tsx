@@ -112,3 +112,19 @@ describe('home right list keys', () => {
     expect(query().get('item')).toBe('plugins.motion_generation');
   });
 });
+
+describe('home page keys', () => {
+  it('opens the tasks page, which says why it is off, from a locked 任务; another locked page key still opens its switch', async () => {
+    setPlugins({ 'plugins.personal_agent': false, 'plugins.coding_sessions': false, 'plugins.daily_brief': false, 'plugins.light_ai': false, 'plugins.screen_awareness': false });
+    await mount();
+    const pages = screen.getByRole('group', { name: '主要页面' });
+    const tasks = key(pages, '任务');
+    expect(tasks.hasAttribute('data-dormant')).toBe(true);
+    fireEvent.click(tasks);
+    expect(window.location.hash).toMatch(/^#\/tasks\??$/);
+    window.location.hash = '';
+    fireEvent.click(key(pages, '记忆'));
+    expect(window.location.hash).toMatch(/^#\/features\?/);
+    expect(query().get('item')).toBe('plugins.light_ai');
+  });
+});

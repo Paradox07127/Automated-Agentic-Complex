@@ -180,4 +180,39 @@ describe('character page bottom bar', () => {
     expect(within(commit()).queryByRole('group', { name: '播放器' })).toBeNull();
     await waitFor(() => expect(within(stage).queryByRole('status')).toBeNull());
   });
+
+  it('a loop left playing moves only its player on each report, not the page', async () => {
+    const { control } = install();
+    const caps = { ...bridge.capabilities, actionLoop: true };
+    // The page reads the capabilities on each render; the player does not.
+    let reads = 0;
+    Object.defineProperty(bridge, 'capabilities', { get: () => ((reads += 1), caps) });
+    render(<Op />, { wrapper: WithQuery });
+    await act(async () => void fireEvent.click(screen.getByRole('grid', { name: '全部动作' }).querySelector('[data-motion="nod"] button')!));
+    await act(async () => void fireEvent.click(within(commit()).getByRole('radio', { name: '循环' })));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /桌面预览/ })));
+    await waitFor(() => expect(listeners.size).toBeGreaterThan(0));
+    await push({ id: 'nod', tS: 0.25, durationS: 1.2, paused: false });
+    expect(bar().getAttribute('aria-valuenow')).toBe('0.25');
+    // React may render once more before it sees the page's state unchanged.
+    await push({ id: 'nod', tS: 0.4, durationS: 1.2, paused: false });
+    reads = 0;
+    await push({ id: 'nod', tS: 0.5, durationS: 1.2, paused: false });
+    await push({ id: 'nod', tS: 0.75, durationS: 1.2, paused: false });
+    expect(bar().getAttribute('aria-valuenow')).toBe('0.75');
+    expect(reads).toBe(0);
+    // A seek still shows where it was let go until her first report after she took it.
+    await act(async () => {
+      fireEvent.pointerDown(bar(), { clientX: 200, pointerId: 1, button: 0 });
+      fireEvent.pointerUp(bar(), { clientX: 200, pointerId: 1, button: 0 });
+    });
+    expect(control).toHaveBeenCalledWith('seek', 0.6);
+    expect(bar().getAttribute('aria-valuenow')).toBe('0.6');
+    await push({ id: 'nod', tS: 0.65, durationS: 1.2, paused: false });
+    expect(bar().getAttribute('aria-valuenow')).toBe('0.65');
+    await push({ id: 'nod', tS: 1, durationS: 1.2, paused: true });
+    expect(within(player()).getByRole('button', { name: '继续' })).toBeTruthy();
+    await push(null);
+    expect(within(commit()).queryByRole('group', { name: '播放器' })).toBeNull();
+  });
 });

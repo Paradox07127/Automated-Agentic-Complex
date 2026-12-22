@@ -8,6 +8,7 @@ const NEWS: NewsItem[] = [
 
 export const NewsBannerDemos: Array<{ name: string; props: NewsBannerProps }> = [
   { name: 'home', props: { box: { width: 236, height: 60 }, items: NEWS, still: true } },
+  { name: 'turning', props: { box: { width: 236, height: 60 }, items: NEWS } },
   { name: 'empty', props: { box: { width: 236, height: 60 }, items: [], still: true } },
   {
     name: 'unread',

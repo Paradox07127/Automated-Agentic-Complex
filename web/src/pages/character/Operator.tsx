@@ -152,7 +152,9 @@ export function Operator(p: OperatorProps) {
   // 生成's pick for 桌面预览, the character's own; `herPlays` counts the desktop plays, after each the list reads again.
   const [herPick, setHerPick] = useState<{ character: string; id: string; seconds: number; prompt: string } | null>(null);
   const [herPlays, setHerPlays] = useState(0);
-  const transport = useActionTransport(p.toast);
+  // A loop draws no progress line on the deck: only its player follows her reports.
+  const looping = useRef(false);
+  const transport = useActionTransport(p.toast, looping);
   const m = useMotions({
     character: p.current,
     actions,
@@ -161,6 +163,7 @@ export function Operator(p: OperatorProps) {
     playing: p.playing ?? null,
     reported: transport.progress,
   });
+  looping.current = m.play?.loop === true;
   const look = useLook();
   useRosterFollowsLook(look.id);
   const importState = useImportState();
@@ -508,7 +511,7 @@ export function Operator(p: OperatorProps) {
           onStop={() => void m.stop()}
           progress={play && !play.loop ? play.progress : null}
           clock={play && !play.loop ? play.clock : null}
-          transport={play && transport.progress?.id === play.id ? <Transport progress={transport.progress} onControl={transport.control} /> : null}
+          transport={play && transport.progress?.id === play.id ? <Transport progress={transport.progress} onControl={transport.control} seeking={transport.seeking} /> : null}
         />
       )),
     },

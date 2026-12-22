@@ -227,7 +227,10 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
       fit();
     };
     watch();
-    const mo = new MutationObserver(watch);
+    // New words that change a readout's width reach `ro`; only a cut slot's title, which holds the words, needs them at once.
+    const mo = new MutationObserver((records) => {
+      if (slot.hasAttribute('title') || records.some((r) => r.type === 'childList')) watch();
+    });
     mo.observe(slot, { subtree: true, childList: true, characterData: true });
     return () => {
       mo.disconnect();

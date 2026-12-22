@@ -52,23 +52,34 @@
 
 .prog[data-looping] {
   width: 100%;
-  background: repeating-linear-gradient(-60deg, var(--ef-accent) 0 6px, var(--ef-k-y08) 6px 12px);
-  background-size: 13.9px 3px;
-  animation: deck-run 700ms linear infinite;
+  overflow: hidden;
+  background: none;
 }
 
 .prog[data-looping]::after {
   display: none;
 }
 
+/* The stripes run one tile wider on the left and slide by a transform, which the compositor runs on its own. */
+.prog[data-looping]::before {
+  position: absolute;
+  inset: 0 0 0 -13.9px;
+  background: repeating-linear-gradient(-60deg, var(--ef-accent) 0 6px, var(--ef-k-y08) 6px 12px);
+  /* The tiles start where the bar does, as without the extra tile. */
+  background-position: 13.9px 0;
+  background-size: 13.9px 3px;
+  animation: deck-run 700ms linear infinite;
+  content: '';
+}
+
 @keyframes deck-run {
   to {
-    background-position: 13.9px 0;
+    transform: translateX(13.9px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .prog[data-looping] {
+  .prog[data-looping]::before {
     animation: none;
   }
 }

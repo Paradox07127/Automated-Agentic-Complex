@@ -17,15 +17,16 @@ export function clock(s: number): string {
 }
 
 /** The shell's report of the desktop play (`avatar.onActionProgress`) and the page's control of it; a seek shows where it
- *  was let go until her first report after she took it. */
-export function useActionTransport(toast: Toast) {
+ *  was let go until her first report after she took it. While `still` holds, a report that moves only `tS` leaves the
+ *  owner as it is: `Transport` reads it itself. */
+export function useActionTransport(toast: Toast, still?: { readonly current: boolean }) {
   const { t } = useTranslation(['features', 'common']);
   const [progress, setProgress] = useState<ActionProgress | null>(null);
   const [seek, setSeek] = useState<{ at: number; taken: boolean } | null>(null);
   useEffect(
     () =>
       getBridge().avatar.onActionProgress((p) => {
-        setProgress(p);
+        setProgress((was) => (still?.current && p && was?.id === p.id && was.durationS === p.durationS && was.paused === p.paused ? was : p));
         setSeek((s) => (s?.taken || p === null ? null : s));
       }),
     [],
@@ -42,7 +43,7 @@ export function useActionTransport(toast: Toast) {
       },
     );
   };
-  return { progress: progress && seek ? { ...progress, tS: Math.min(seek.at, progress.durationS) } : progress, control };
+  return { progress: progress && seek ? { ...progress, tS: Math.min(seek.at, progress.durationS) } : progress, seeking: seek !== null, control };
 }
 
 export interface PlayKeyProps {
@@ -68,17 +69,22 @@ export function PlayKey({ paused, onToggle, disabled, title }: PlayKeyProps) {
 export interface TransportProps {
   progress: ActionProgress;
   onControl: (op: TransportOp, at?: number) => void;
+  /** A seek is out: `progress.tS` is where it was let go. Else the bar follows her newest report of this play. */
+  seeking?: boolean;
 }
 
 /** 桌面播放器：暂停 / 继续方键、已播 / 总长（数字字体）、一条可点可拖的进度线（黄色已播段、白菱形头）；进度线上 ← / → 跳 5 秒，空格暂停或继续。 */
-export function Transport({ progress, onControl }: TransportProps) {
+export function Transport({ progress, onControl, seeking }: TransportProps) {
   const { t: tr } = useTranslation(['features', 'common']);
   const { durationS: total, paused } = progress;
   const [drag, setDrag] = useState<number | null>(null);
   // The pointer is down on the bar; read by events that come before the next render.
   const held = useRef(false);
   const barRef = useRef<HTMLDivElement>(null);
-  const t = Math.min(total, Math.max(0, drag ?? progress.tS));
+  const [own, setOwn] = useState<ActionProgress | null>(null);
+  useEffect(() => getBridge().avatar.onActionProgress(setOwn), []);
+  const now = !seeking && own?.id === progress.id ? own.tS : progress.tS;
+  const t = Math.min(total, Math.max(0, drag ?? now));
   const at = (clientX: number) => {
     const r = barRef.current!.getBoundingClientRect();
     return r.width > 0 ? Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * total : 0;
@@ -101,7 +107,7 @@ export function Transport({ progress, onControl }: TransportProps) {
     onControl('seek', at(e.clientX));
   };
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') onControl('seek', Math.min(total, Math.max(0, progress.tS + (e.key === 'ArrowLeft' ? -STEP_S : STEP_S))));
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') onControl('seek', Math.min(total, Math.max(0, now + (e.key === 'ArrowLeft' ? -STEP_S : STEP_S))));
     else if (e.key === ' ') toggle();
     else return;
     e.preventDefault();

@@ -17,6 +17,7 @@ import { HomePage } from '../../src/pages/home/Page';
 import { readNote } from '../../src/pages/inbox/notes';
 import { RIGHT, rightBlock } from '../../src/pages/home/rightKeys';
 import { setDevMode } from '../../src/shell/devMode';
+import { LIFELONG } from '../../src/shell/prefetch';
 import { setPlugins, type PluginState } from '../../src/shell/plugins';
 import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { pluginBlock } from '../../src/shell/switches';
@@ -124,29 +125,80 @@ describe('home right keys', () => {
 });
 
 describe('home banner turning', () => {
-  afterEach(() => vi.useRealTimers());
+  /** Element.animate as the compositor runs it: each animation made, the element it plays on, and whether it was cancelled. */
+  function fakeAnimate() {
+    const made: Array<{ el: Element; opts: KeyframeAnimationOptions; a: Animation; cancelled: boolean }> = [];
+    Element.prototype.animate = function (this: Element, _frames: Keyframe[] | PropertyIndexedKeyframes | null, opts?: number | KeyframeAnimationOptions) {
+      const m = { el: this, opts: opts as KeyframeAnimationOptions, a: null as unknown as Animation, cancelled: false };
+      m.a = { id: m.opts.id ?? '', currentTime: 0, play() {}, pause() {}, cancel: () => void (m.cancelled = true), finished: new Promise(() => {}) } as unknown as Animation;
+      made.push(m);
+      return m.a;
+    };
+    return { live: () => made.filter((m) => !m.cancelled) };
+  }
+  const items = (first = vi.fn(), second = vi.fn()) => [
+    { kind: '提醒', title: '交房租', at: '09:00', go: first },
+    { kind: '交付', title: '周报', at: '10:00', go: second },
+  ];
+  const banner = () => screen.getByRole('button', { name: /^(公告|提醒|交付)：/ });
 
-  it('does not turn under a press, so the click opens the item pressed; the full wait starts again once it is let go', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    delete (Element.prototype as Partial<Element>).animate;
+  });
+
+  it('turns by animations the compositor runs, so a banner left alone changes nothing in the page', () => {
     vi.useFakeTimers();
+    const fake = fakeAnimate();
+    const { container } = render(<NewsBanner box={{ width: 300, height: 80 }} items={items()} />);
+    const changes: MutationRecord[] = [];
+    const seen = new MutationObserver((r) => changes.push(...r));
+    seen.observe(container, { subtree: true, childList: true, attributes: true, characterData: true });
+    act(() => vi.advanceTimersByTime(6500));
+    act(() => vi.advanceTimersByTime(6500));
+    changes.push(...seen.takeRecords());
+    expect(changes).toEqual([]);
+    const live = fake.live();
+    expect(live.map((m) => m.el.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('交房租'), expect.stringContaining('周报')]));
+    for (const m of live) expect(m.opts).toMatchObject({ id: LIFELONG, duration: 12_000, iterations: Infinity });
+  });
+
+  it('stops on the item under a press, so the click opens the item pressed; the full wait starts again once it is let go', () => {
+    const fake = fakeAnimate();
     const first = vi.fn();
     const second = vi.fn();
-    const items = [
-      { kind: '提醒', title: '交房租', at: '09:00', go: first },
-      { kind: '交付', title: '周报', at: '10:00', go: second },
-    ];
-    render(<NewsBanner box={{ width: 300, height: 80 }} items={items} />);
-    const banner = () => screen.getByRole('button', { name: /^(提醒|交付)：/ });
+    render(<NewsBanner box={{ width: 300, height: 80 }} items={items(first, second)} />);
+    for (const m of fake.live()) m.a.currentTime = 6500;
     fireEvent.pointerDown(banner());
-    act(() => vi.advanceTimersByTime(6000));
-    fireEvent.pointerUp(banner());
+    expect(fake.live()).toEqual([]);
     fireEvent.click(banner());
-    expect(first).toHaveBeenCalledTimes(1);
-    expect(second).not.toHaveBeenCalled();
-    fireEvent.blur(banner());
-    act(() => vi.advanceTimersByTime(5999));
-    expect(banner().getAttribute('aria-label')).toMatch(/^提醒：/);
-    act(() => vi.advanceTimersByTime(1));
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
     expect(banner().getAttribute('aria-label')).toMatch(/^交付：/);
+    fireEvent.pointerUp(banner());
+    expect(fake.live().map((m) => m.a.currentTime)).toEqual(fake.live().map(() => 6000));
+  });
+
+  it('keeps the item playing when a new one arrives in front', () => {
+    const fake = fakeAnimate();
+    const box = { width: 300, height: 80 };
+    const [a, b] = items();
+    const { rerender } = render(<NewsBanner box={box} items={[a!, b!]} />);
+    for (const m of fake.live()) m.a.currentTime = 6500;
+    rerender(<NewsBanner box={box} items={[{ kind: '公告', title: '新版本', at: '11:00', go: vi.fn() }, a!, b!]} />);
+    expect(fake.live().map((m) => m.a.currentTime)).toEqual(fake.live().map(() => 12_000));
+    expect(banner().getAttribute('aria-label')).toMatch(/^交付：/);
+  });
+
+  it('keeps turning when the page renders the same items again, as the console does on each state push', () => {
+    const fake = fakeAnimate();
+    const box = { width: 300, height: 80 };
+    const { rerender } = render(<NewsBanner box={box} items={items()} />);
+    const started = fake.live();
+    for (const m of started) m.a.currentTime = 9000;
+    rerender(<NewsBanner box={box} items={items()} />);
+    expect(fake.live().map((m) => m.a.currentTime)).toEqual(started.map(() => 9000));
+    expect(fake.live()).toEqual(started);
   });
 });
 

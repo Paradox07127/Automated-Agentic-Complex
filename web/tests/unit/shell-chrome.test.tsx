@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CommandBar } from '../../src/shell/CommandBar';
@@ -78,5 +78,21 @@ describe('CommandBar', () => {
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.keyDown(document.body, { key: 'q' });
     expect(onChange).toHaveBeenLastCalledWith('3');
+  });
+
+  it('measures the status readouts again for a new readout, not for each change of a readout\'s words', async () => {
+    let setN: (n: number) => void = () => {};
+    function Readout() {
+      const [n, set] = useState(1);
+      setN = set;
+      return <PageHeaderSlot right={<span>{n} 条</span>} />;
+    }
+    await mountCommandBar('tasks', () => <Readout />);
+    const slot = document.querySelector<HTMLElement>('[data-slot="status"]')!;
+    await waitFor(() => expect(slot.textContent).toBe('1 条'));
+    const measured = vi.spyOn(slot, 'scrollWidth', 'get');
+    await act(async () => setN(2));
+    expect(slot.textContent).toBe('2 条');
+    expect(measured).not.toHaveBeenCalled();
   });
 });
