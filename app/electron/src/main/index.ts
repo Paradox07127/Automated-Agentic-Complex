@@ -1353,7 +1353,8 @@ const folderPrompt = (purpose: string): string => ((FOLDER_PURPOSES as readonly 
   ? i18n.t(`appMain:picker.folders.${purpose as (typeof FOLDER_PURPOSES)[number]}`) : i18n.t('appMain:picker.folder'));
 
 async function pick(properties: ('openFile' | 'openDirectory')[], message: string, filters?: { name: string; extensions: string[] }[]) {
-  const options = { properties, message, buttonLabel: i18n.t('appMain:picker.choose'), filters };
+  // macOS shows the message, Windows only the title.
+  const options = { properties, title: message, message, buttonLabel: i18n.t('appMain:picker.choose'), filters };
   // A sheet on a hidden main window never shows; a desktop card asks while the main window may be hidden.
   const parent = mainWindow?.isVisible() ? mainWindow : null;
   const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
