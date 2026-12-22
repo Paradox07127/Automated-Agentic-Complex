@@ -307,6 +307,14 @@
   opacity: 0.45;
 }
 
+/* A program path in full under its row's title, broken anywhere to stay inside the column. */
+.path {
+  display: block;
+  color: var(--sr-ink-2);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.45 var(--ef-font-mono);
+  overflow-wrap: anywhere;
+}
+
 .none {
   margin: 0;
   padding: var(--ef-sp-2) 0;
@@ -326,7 +334,9 @@
 /* The one key, kept clear of the last section. */
 .act {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: var(--ef-sp-8);
   padding: var(--ef-sp-8) var(--ef-sp-24) var(--ef-sp-20);
 }
 
