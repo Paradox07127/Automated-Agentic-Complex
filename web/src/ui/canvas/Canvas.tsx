@@ -13,12 +13,10 @@ import {
   groupFrame,
   hotWires,
   layout,
-  portsOf,
   related,
   resolve,
   revealView,
   wireGeom,
-  wirePath,
   zoomAt,
   type CanvasFramePad,
   type CanvasJoinEnds,
@@ -30,10 +28,9 @@ import {
   type CanvasWireState,
 } from './geometry';
 import { at, toneStyle } from './tone';
-import wireStyles from './CanvasWires.module.css';
 import styles from './Canvas.module.css';
 
-export type CanvasNodeSpec = Omit<CanvasNodeProps, 'selected' | 'linkable'>;
+export type CanvasNodeSpec = Omit<CanvasNodeProps, 'selected'>;
 
 /**
  * A wire between `node`, `node:port` or join ids, known as `from>to`; `slot` sits on its midpoint (a transition's name
@@ -84,8 +81,6 @@ export interface CanvasProps {
   onMove?: (moves: Record<string, CanvasPoint>) => void;
   /** Default positions, for 整理; without it there is no 整理. */
   arrange?: () => Record<string, CanvasPoint>;
-  /** A wire dragged out of a port: its port `node:port`, the port it was dropped on (or null) and the drop point (world). */
-  onConnect?: (from: string, to: string | null, at: CanvasPoint) => void;
   legend?: CanvasLegendItem[];
   /** Ground texture under the world, moving with it; drawn only with the game's sprites. dots: the node editor's dot grid; hatch: the tech tree's diagonal lines. */
   ground?: 'dots' | 'hatch';
@@ -107,8 +102,7 @@ const WHEEL_IDLE = 200;
 
 type Drag =
   | { kind: 'node'; pointer: number; id: string; sx: number; sy: number; from: CanvasPoint; last: CanvasPoint; moved: boolean; paint?: (p: CanvasPoint | null) => void }
-  | { kind: 'pan'; pointer: number; sx: number; sy: number; from: CanvasView; moved: boolean; wire: string | null }
-  | { kind: 'link'; pointer: number; sx: number; sy: number; from: string; start: CanvasPoint; moved: boolean };
+  | { kind: 'pan'; pointer: number; sx: number; sy: number; from: CanvasView; moved: boolean; wire: string | null };
 /** Room kept between 看全部's fit and the legend along the bottom: the legend's own inset. */
 const LEGEND_GAP = 16;
 
@@ -188,14 +182,12 @@ export function Canvas({
   onDropItem,
   onMove,
   arrange,
-  onConnect,
   legend,
   ground,
   look = 'tree',
 }: CanvasProps) {
   const root = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
-  const linkRef = useRef<SVGPathElement>(null);
   const legendRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const justDragged = useRef(false);
@@ -300,16 +292,8 @@ export function Canvas({
     if (t.closest('[data-dock]')) return;
     justDragged.current = false;
     const nodeEl = t.closest<HTMLElement>('[data-node]');
-    // The add cell takes no capture, so `up` may never run to clear pointerFocus.
-    if (nodeEl?.dataset.shape === 'add') return;
     pointerFocus.current = true;
-    const port = t.closest<HTMLElement>('[data-port]');
     const base = { pointer: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
-    if (onConnect && nodeEl && port) {
-      root.current?.setPointerCapture(e.pointerId);
-      drag.current = { kind: 'link', ...base, from: `${nodeEl.dataset.node}:${port.dataset.port}`, start: toWorld(e.clientX, e.clientY) };
-      return;
-    }
     const n = nodeEl && placed.find((p) => p.id === nodeEl.dataset.node);
     if (nodeEl && n) {
       nodeEl.setPointerCapture(e.pointerId);
@@ -337,10 +321,8 @@ export function Canvas({
       const z = liveRef.current.zoom;
       d.last = { x: Math.round(d.from.x + dx / z), y: Math.round(d.from.y + dy / z) };
       d.paint?.(d.last);
-    } else if (d.kind === 'pan') {
-      setView({ ...d.from, x: d.from.x + dx, y: d.from.y + dy });
     } else {
-      linkRef.current?.setAttribute('d', wirePath(d.start, toWorld(e.clientX, e.clientY)));
+      setView({ ...d.from, x: d.from.x + dx, y: d.from.y + dy });
     }
   };
 
@@ -363,17 +345,6 @@ export function Canvas({
         setSel(null);
         setWireSel(null);
       }
-    } else if (d.kind === 'link') {
-      linkRef.current?.setAttribute('d', '');
-      if (!d.moved) return;
-      const under = document.elementFromPoint(e.clientX, e.clientY);
-      const hit = under?.closest<HTMLElement>('[data-port]');
-      const owner = hit && root.current?.contains(hit) ? hit.closest<HTMLElement>('[data-node]') : null;
-      const gapEl = !hit && under && root.current?.contains(under) ? under.closest<HTMLElement>('[data-shape="gap"]') : null;
-      const gap = gapEl && placed.find((p) => p.id === gapEl.dataset.node);
-      const gapIn = gap && portsOf(gap).in[0];
-      const to = owner && hit ? `${owner.dataset.node}:${hit.dataset.port}` : gap ? (gapIn ? `${gap.id}:${gapIn.id}` : gap.id) : null;
-      onConnect?.(d.from, to, toWorld(e.clientX, e.clientY));
     }
   };
 
@@ -388,10 +359,6 @@ export function Canvas({
     if (!n) return;
     if (justDragged.current) {
       justDragged.current = false;
-      return;
-    }
-    if (n.dataset.shape === 'add') {
-      placed.find((p) => p.id === n.dataset.node)?.onPress?.();
       return;
     }
     setSel(n.dataset.node ?? null);
@@ -467,17 +434,12 @@ export function Canvas({
           return at ? <CanvasJoin key={j.id} id={j.id} label={j.label} center={at.at} lit={at.lit} /> : null;
         })}
         {placed.map((n) => (
-          <CanvasNode key={n.id} {...n} selected={n.id === sel} linkable={!!onConnect} />
+          <CanvasNode key={n.id} {...n} selected={n.id === sel} />
         ))}
         <CanvasWireHits wires={geo.wires} picked={wireSel} />
-        {onConnect && (
-          <svg className={wireStyles.svg} aria-hidden="true">
-            <path ref={linkRef} className={styles.link} />
-          </svg>
-        )}
       </>
     ),
-    [groups, geo, slots, hot, wireSel, joins, placed, sel, onConnect],
+    [groups, geo, slots, hot, wireSel, joins, placed, sel],
   );
 
   return (

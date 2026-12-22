@@ -8,8 +8,6 @@ export interface GameTableProps {
   label: string;
   /** 列：名称和 CSS 宽度（`56px`、`minmax(0,1fr)`）；opt 的列在窗口窄于 1100 时收起 */
   columns: GameTableColumn[];
-  /** 行尾操作那一列的宽度，默认 auto */
-  endWidth?: string;
   rows: GameTableRow[];
   /** 选中的行 id */
   selected?: string | null;
@@ -39,13 +37,13 @@ export interface GameTableRow {
   tone?: 'fail' | 'run';
 }
 
-export function GameTable({ label, columns, endWidth = 'auto', rows, selected = null, onSelect, expanded, onExpandedChange }: GameTableProps) {
+export function GameTable({ label, columns, rows, selected = null, onSelect, expanded, onExpandedChange }: GameTableProps) {
   const [inner, setInner] = useState(() => new Set<string>());
   const open = expanded ? new Set(expanded) : inner;
   const grid = {
     '--gt-wide': columns.map((c) => c.width).join(' '),
     '--gt-narrow': columns.filter((c) => !c.opt).map((c) => c.width).join(' '),
-    '--gt-end': endWidth,
+    '--gt-end': 'auto',
   } as CSSProperties;
   const toggle = (id: string, next: boolean) => {
     const n = new Set(open);

@@ -63,7 +63,6 @@ export * from './PickBar';
 export * from './ReqMark';
 export * from './KitGlyph';
 export * from './MissionHead';
-export * from './MoodMark';
 export * from './ClockTag';
 export * from './ItemSlot';
 export * from './RadioPill';

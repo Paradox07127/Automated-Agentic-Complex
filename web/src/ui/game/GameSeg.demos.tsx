@@ -39,9 +39,7 @@ export const GameSegDemos: Array<{ name: string; props: GameSegProps }> = [
     },
   },
   { name: 'row-xs', props: { label: '播放方式', size: 'xs', width: 100, value: 'once', options: [{ value: 'once', label: '一次' }, { value: 'loop', label: '循环' }] } },
-  { name: 'row-paper', props: { label: '同名时', tone: 'paper', width: 150, value: 'over', options: [{ value: 'over', label: '覆盖' }, { value: 'skip', label: '跳过' }] } },
   { name: 'speed', props: { label: '速度', caption: '速度', micro: 'Speed', size: 'sm', width: 132, value: '1', options: SPEED } },
-  { name: 'default-dot', props: { label: '速度', size: 'sm', width: 132, value: '2', defaultValue: '1', options: SPEED } },
   {
     name: 'option-reason',
     props: {
@@ -55,16 +53,4 @@ export const GameSegDemos: Array<{ name: string; props: GameSegProps }> = [
   },
   { name: 'locked', props: { label: '站立待机', value: 'on', disabled: true, options: ON_OFF } },
   { name: 'auto', props: { label: '视图', width: 'auto', value: 'canvas', options: [{ value: 'canvas', label: '画布' }, { value: 'list', label: '列表' }] } },
-  {
-    name: 'page-tabs',
-    props: {
-      label: '范围',
-      value: 'mine',
-      'data-page-tabs': '',
-      options: [
-        { value: 'mine', label: '我的' },
-        { value: 'all', label: '全部' },
-      ],
-    },
-  },
 ];

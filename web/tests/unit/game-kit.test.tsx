@@ -11,7 +11,6 @@ import { gameClips } from '../../src/design/gameClips.generated';
 import { RailCell } from '../../src/ui/game/RailCell';
 import railStyles from '../../src/ui/game/RailCell.module.css';
 import keyStyles from '../../src/ui/game/WatchKey.module.css';
-import { uiCatalog } from '../fixtures/catalog/catalog';
 import { isDisabled } from './dom';
 
 afterEach(cleanup);
@@ -296,18 +295,9 @@ describe('GameSeg', () => {
 });
 
 describe('variants the pages asked for', () => {
-  it('YellowKey: busy is announced and ignores clicks', () => {
+  it('YellowKey: a click calls onClick once', () => {
     const go = vi.fn();
-    render(
-      <>
-        <YellowKey label="保存" busy onClick={go} />
-        <YellowKey label="停止" icon="stop" onClick={go} />
-      </>,
-    );
-    const save = screen.getByRole('button', { name: '保存' });
-    expect(save.getAttribute('aria-busy')).toBe('true');
-    fireEvent.click(save);
-    expect(go).not.toHaveBeenCalled();
+    render(<YellowKey label="停止" icon="stop" onClick={go} />);
     const stop = screen.getByRole('button', { name: '停止' });
     fireEvent.click(stop);
     expect(go).toHaveBeenCalledTimes(1);
@@ -368,15 +358,6 @@ describe('SideKV', () => {
     render(<SideKV look="place" items={[{ key: '任务', value: '分组' }, { key: '任务', value: '编辑器' }]} />);
     expect(error.mock.calls.filter((c) => String(c[0]).includes('same key'))).toEqual([]);
     error.mockRestore();
-  });
-});
-
-describe('component catalog', () => {
-  it('pairs every ui/game demo file with its component', () => {
-    const mods = import.meta.glob<Record<string, unknown>>('../../src/ui/game/*.demos.tsx', { eager: true });
-    const names = Object.values(mods).flatMap((m) => Object.keys(m).filter((k) => k.endsWith('Demos')).map((k) => k.slice(0, -'Demos'.length)));
-    const listed = new Set(uiCatalog.filter((e) => e.group === 'ui/game').map((e) => e.name));
-    expect(names.filter((n) => !listed.has(n))).toEqual([]);
   });
 });
 

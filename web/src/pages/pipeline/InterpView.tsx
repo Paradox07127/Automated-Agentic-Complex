@@ -183,7 +183,7 @@ export function InterpView({
           <Now now={now} guess={guess} taskUnread={taskUnread} {...acts} />
         </Panel>
         <Panel title={t('interp.recent')} count={runs.length} micro="INTERPRET LOG">
-          {rows.length > 0 ? <GameTable label={t('interp.recent')} columns={cols} endWidth="auto" rows={rows} selected={selected} onSelect={onSelect} /> : <None title={t('interp.none')} icon="kernel" />}
+          {rows.length > 0 ? <GameTable label={t('interp.recent')} columns={cols} rows={rows} selected={selected} onSelect={onSelect} /> : <None title={t('interp.none')} icon="kernel" />}
         </Panel>
       </div>
     </>

@@ -160,17 +160,6 @@
   color: var(--ef-text-1);
 }
 
-.strip [data-spin] {
-  transform-origin: center;
-  animation: ss-spin var(--ef-dur-g-spin) linear infinite;
-}
-
-@keyframes ss-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .chev i {
     animation: none;

@@ -114,33 +114,12 @@ describe('Canvas', () => {
     expect(root.hasAttribute('data-drop')).toBe(false);
   });
 
-  it('reports a wire dragged out of a port with its start and drop, and draws nothing itself', () => {
-    const onConnect = vi.fn();
-    const { el, container } = setup({ onConnect });
-    const from = el('[data-node="b"] [data-port="out"]') as HTMLElement;
-    const to = el('[data-node="d"] [data-port="in"]') as HTMLElement;
-    document.elementFromPoint = () => to;
-    const wires = container.querySelectorAll('path[data-wire]').length;
-    fireEvent.pointerDown(from, { button: 0, pointerId: 1, clientX: 400, clientY: 20 });
-    fireEvent.pointerMove(from, { pointerId: 1, clientX: 500, clientY: 150 });
-    fireEvent.pointerUp(from, { pointerId: 1, clientX: 600, clientY: 220 });
-    expect(onConnect).toHaveBeenCalledWith('b:out', 'd:in', { x: 600, y: 220 });
-    expect(container.querySelectorAll('path[data-wire]').length).toBe(wires);
-  });
-
-  it('takes a wire dropped anywhere on a gap as connected to its input, and selects the gap like a node', () => {
-    const onConnect = vi.fn();
+  it('selects a gap like a node', () => {
     const onSelect = vi.fn();
     const gap: CanvasNodeSpec = { id: 's1', x: 300, y: 100, w: 108, h: 66, shape: 'gap', ports: { in: [{ id: 'i', y: 44 }], out: [{ id: 'o', y: 44 }] }, label: '缺过渡' };
-    const { el } = setup({ onConnect, onSelect, nodes: [...NODES, gap] });
+    const { el } = setup({ onSelect, nodes: [...NODES, gap] });
     const body = el('[data-node="s1"]') as HTMLElement;
     expect(body.dataset.shape).toBe('gap');
-    document.elementFromPoint = () => body;
-    const from = el('[data-node="a"] [data-port="out"]') as HTMLElement;
-    fireEvent.pointerDown(from, { button: 0, pointerId: 1, clientX: 100, clientY: 20 });
-    fireEvent.pointerMove(from, { pointerId: 1, clientX: 200, clientY: 80 });
-    fireEvent.pointerUp(from, { pointerId: 1, clientX: 340, clientY: 130 });
-    expect(onConnect).toHaveBeenCalledWith('a:out', 's1:i', { x: 340, y: 130 });
     fireEvent.click(body);
     expect(onSelect).toHaveBeenLastCalledWith('s1');
   });

@@ -125,7 +125,6 @@ export function FeatureBoard() {
       })),
     ];
     // `lang`: the text again in another display language.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [graph, home, moved, lang, byId, goalSet]);
   const groups = useMemo(
     (): CanvasGroupProps[] =>
@@ -135,12 +134,10 @@ export function FeatureBoard() {
         if (s.members.length === 0) return [];
         return [{ id: s.id, members: s.members, title: t(`featureBoard.sections.${s.id}`), count: `${s.lit}/${s.members.length}`, ...(spec.tone ? { tone: spec.tone } : {}), ...(spec.dashed ? { dashed: true } : {}) }];
       }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [graph, lang],
   );
   const wires: CanvasWire[] = graph.wires;
   const joins = useMemo((): CanvasJoinSpec[] => graph.joins.map((j) => ({ ...j, label: t('featureBoard.any') })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [graph, lang]);
   const legend = useMemo(
     () => [
@@ -148,7 +145,6 @@ export function FeatureBoard() {
       { mark: 'off' as const, label: t('featureBoard.legend.off') },
       { mark: 'join' as const, label: t('featureBoard.legend.join') },
     ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [lang],
   );
   const arrange = useMemo(() => () => home, [home]);

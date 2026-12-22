@@ -15,10 +15,10 @@ export function MicroLabel({ children }: MicroLabelProps) {
   );
 }
 
-/** 菱形标：橙（新 / 有改动 / 断点，游戏 red-dot）、黄（已改）、白（已完成的一步）、空心（未选 / 未到）。 */
+/** 菱形标：橙（新 / 有改动 / 断点，游戏 red-dot）、黄（已改）。 */
 export interface DiamondProps {
   /** 默认 orange */
-  tone?: 'orange' | 'yellow' | 'white' | 'hollow';
+  tone?: 'orange' | 'yellow';
   /** 边长 px，默认 9 */
   size?: number;
 }

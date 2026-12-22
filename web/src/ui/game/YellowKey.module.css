@@ -88,10 +88,6 @@
   gap: var(--ef-sp-4);
 }
 
-.top > [aria-hidden] {
-  opacity: 0.6;
-}
-
 /* The icon disc and the label shrink with the key's height, the label not under 13 px. */
 .tall .ki {
   width: min(28px, calc(var(--yk-th) * 0.37));
@@ -119,49 +115,14 @@
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ef-accent) 30%, transparent);
 }
 
-/* The shortcut's key cap at the lower right, level with the label. */
-.cap {
-  position: relative;
-  z-index: 1;
-  display: flex;
-}
-
-.tall .cap {
-  position: absolute;
-  right: var(--ef-sp-14);
-  bottom: calc(var(--yk-th) * 0.12);
-}
-
-.key:disabled .cap {
-  opacity: 0.55;
-}
-
-/* Busy (保存中): a hatch runs over the face. */
-.key[aria-busy='true'] {
-  cursor: progress;
-}
-
-.key[aria-busy='true'] .tall::after {
-  background: repeating-linear-gradient(-45deg, transparent 0 4px, rgb(0 0 0 / 22%) 4px 6px);
-  background-size: 8.5px 8.5px;
-  mask: none;
-  animation: yk-run 600ms linear infinite;
-}
-
-@keyframes yk-run {
-  to {
-    background-position: 8.5px 0;
-  }
-}
-
 /* Highlighted replays from its first frame when the press ends (the bright flash); Pressed is reached by the 100 ms fade on .key. */
-.key:where(:hover:not(:active, :disabled, [aria-busy='true'])) {
+.key:where(:hover:not(:active)) {
   --yk-mul: 0.6;
 
   animation: yk-hover var(--ef-dur-g-btn-hover) var(--ef-ease-g-fade);
 }
 
-.key:where(:active:not(:disabled, [aria-busy='true'])) {
+.key:where(:active) {
   --yk-mul: 0.478;
 }
 
@@ -174,35 +135,9 @@
   outline-offset: 2px;
 }
 
-.key:disabled {
-  --yk-ring: color-mix(in srgb, currentColor 30%, transparent);
-  --yk-cast: 0 0 transparent;
-
-  color: rgb(255 255 255 / 55%);
-  cursor: default;
-}
-
-.key:disabled .tall {
-  background: repeating-linear-gradient(-45deg, transparent 0 4px, rgb(255 255 255 / 8%) 4px 5px), #4a4a4a;
-}
-
-.key:disabled .tall::after {
-  display: none;
-}
-
-.key:disabled .ki {
-  background: #333;
-  color: rgb(255 255 255 / 40%);
-  box-shadow: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .key {
     transition: none;
-    animation: none;
-  }
-
-  .key[aria-busy='true'] .tall::after {
     animation: none;
   }
 }

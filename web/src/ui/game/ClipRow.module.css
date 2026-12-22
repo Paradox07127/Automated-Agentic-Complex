@@ -65,15 +65,6 @@
   white-space: nowrap;
 }
 
-.tag {
-  flex: none;
-  padding: 0 var(--ef-sp-4);
-  background: var(--ef-tri-magenta);
-  color: var(--ef-on-accent);
-  font: var(--ef-fw-bold) var(--ef-fs-caption) / 1.2 var(--ef-font-num);
-  white-space: nowrap;
-}
-
 .len {
   flex: none;
   color: color-mix(in srgb, var(--ef-kit-pill-ink) 48%, transparent);

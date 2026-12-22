@@ -8,8 +8,6 @@ export const MicroLabelDemos: Array<{ name: string; props: MicroLabelProps }> = 
 export const DiamondDemos: Array<{ name: string; props: DiamondProps }> = [
   { name: 'orange', props: { tone: 'orange' } },
   { name: 'yellow', props: { tone: 'yellow', size: 8 } },
-  { name: 'white', props: { tone: 'white', size: 8 } },
-  { name: 'hollow', props: { tone: 'hollow', size: 10 } },
 ];
 
 export const BarcodeDemos: Array<{ name: string; props: BarcodeProps }> = [

@@ -170,7 +170,7 @@ export function MemView({ runs, digest, unread, onRetry, today, picked, selected
         ]}
       />
       <Panel title={t('mem.log')} count={runs.length} micro="CONSOLIDATE LOG" tip={t('mem.logTip')}>
-        <GameTable label={t('mem.log')} columns={cols} endWidth="auto" rows={rows} selected={selected} onSelect={onSelect} expanded={expanded} onExpandedChange={setExpanded} />
+        <GameTable label={t('mem.log')} columns={cols} rows={rows} selected={selected} onSelect={onSelect} expanded={expanded} onExpandedChange={setExpanded} />
       </Panel>
     </>
   );

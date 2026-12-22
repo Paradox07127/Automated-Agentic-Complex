@@ -71,27 +71,6 @@ const featureNodes: CanvasNodeSpec[] = [
     label: `${name}，${WORD[state]}`,
     children: <Feature name={name} icon={icon} state={state} what={what} />,
   })),
-  {
-    id: 'add',
-    x: C,
-    y: 566,
-    w: 186,
-    h: 62,
-    shape: 'add',
-    label: '导入插件…',
-    onPress: () => undefined,
-    children: (
-      <>
-        <span style={{ ...box, background: 'none', boxShadow: 'none' }}>
-          <Icon name="plus" size={20} />
-        </span>
-        <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
-          <b style={{ font: 'var(--ef-t-h3)', color: 'var(--ef-text-1)' }}>导入插件…</b>
-          <small style={{ font: 'var(--ef-fw-regular) var(--ef-fs-caption) / 15px var(--ef-font-sans)' }}>选文件夹，或把它拖到画布上</small>
-        </span>
-      </>
-    ),
-  },
 ];
 const stateOf = new Map(F.map((f) => [f[0], f[5]]));
 const featureGroups: Array<[string, string, CanvasGroupProps['tone'], string[], boolean?]> = [
@@ -100,7 +79,7 @@ const featureGroups: Array<[string, string, CanvasGroupProps['tone'], string[], 
   ['g4', '创作与娱乐', 'orange', ['gen', 'cap', 'card']],
   ['g6', '外部接入', 'violet', ['krn', 'code', 'ext']],
   ['g3', '屏幕感知', 'green', ['read', 'live', 'aw', 'brief']],
-  ['g5', '自定义插件', undefined, ['u1', 'add'], true],
+  ['g5', '自定义插件', undefined, ['u1'], true],
 ];
 const homeOf = (nodes: CanvasNodeSpec[]) => () => Object.fromEntries(nodes.map((n) => [n.id, { x: n.x, y: n.y }]));
 
@@ -279,7 +258,6 @@ const motion: CanvasProps = {
   ],
   selected: 'n2',
   view: { x: 0, y: 0, zoom: 1 },
-  onConnect: () => undefined,
   ground: 'dots',
   look: 'editor',
   legend: [

@@ -55,13 +55,6 @@
   opacity: 0.28;
 }
 
-.link {
-  fill: none;
-  stroke: var(--ef-cv-white);
-  stroke-width: 1.6;
-  stroke-dasharray: 5 4;
-}
-
 .dock {
   position: absolute;
   right: var(--ef-sp-20);

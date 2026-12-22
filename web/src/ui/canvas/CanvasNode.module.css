@@ -130,16 +130,6 @@
   box-shadow: inset 0 0 0 var(--ef-lw-focus) var(--ef-cv-white);
 }
 
-/* Add cell: a dashed outline with nothing under it; pressed, not dragged. */
-.node[data-shape='add'] {
-  background: none;
-  box-shadow: none;
-  outline: 1.5px dashed color-mix(in srgb, var(--ef-cv-white) 35%, transparent);
-  outline-offset: -1.5px;
-  color: var(--ef-text-2);
-  cursor: pointer;
-}
-
 /* Gap: a red dashed box standing in for a missing piece; its ports carry a red ring. */
 .node[data-shape='gap'] {
   justify-content: center;
@@ -151,7 +141,7 @@
 }
 
 /* The dashed outlines above take the outline; keyboard focus still wins. */
-.node:is([data-shape='add'], [data-shape='gap']):focus-visible {
+.node[data-shape='gap']:focus-visible {
   outline: var(--ef-lw-focus) solid var(--ef-focus);
   outline-offset: 2px;
 }
@@ -212,10 +202,6 @@
   background: var(--tone);
   box-shadow: 0 0 0 2px var(--ef-canvas);
   transform: rotate(45deg);
-}
-
-.port[data-link] {
-  cursor: crosshair;
 }
 
 /* editor: one flat plate with a grey ring; the selected node has a yellow outline off its edge. */

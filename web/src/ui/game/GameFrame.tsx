@@ -20,7 +20,7 @@ export interface GameFrameProps {
   variant?: 'monitor' | 'media' | 'chart';
   /** 读屏名称（有了就是一个 region） */
   label?: string;
-  /** 紧凑内边距：monitor、chart 给内容留一圈窄边（monitor 让出标题牌），media 收窄原来的边 */
+  /** 紧凑内边距：只对 chart，给内容留一圈窄边 */
   compact?: boolean;
   children?: ReactNode;
 }

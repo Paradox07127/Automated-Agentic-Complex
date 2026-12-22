@@ -44,12 +44,6 @@
   white-space: nowrap;
 }
 
-.value small {
-  margin-left: var(--ef-sp-2);
-  color: color-mix(in srgb, var(--nb-ink) 70%, transparent);
-  font: var(--ef-fw-semibold) var(--ef-fs-text) / 1 var(--ef-font-sans);
-}
-
 .note {
   overflow: hidden;
   color: color-mix(in srgb, var(--nb-ink) 60%, transparent);

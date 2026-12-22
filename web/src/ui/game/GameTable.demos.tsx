@@ -27,5 +27,5 @@ const ROWS: GameTableRow[] = [
 ];
 
 export const GameTableDemos: Array<{ name: string; props: GameTableProps }> = [
-  { name: 'records', props: { label: '整理记录', columns: COLS, rows: ROWS, endWidth: '76px', selected: 'r1' } },
+  { name: 'records', props: { label: '整理记录', columns: COLS, rows: ROWS, selected: 'r1' } },
 ];
