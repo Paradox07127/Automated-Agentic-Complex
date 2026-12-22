@@ -94,10 +94,12 @@ export class ControlHost {
   private readonly tasks = new Map<string, Set<number>>();
   /** agentd's foreground runs going on, by run id, and the session each acts as. */
   private readonly runs = new Map<string, string>();
-  /** Per session, the windows it was told look the same as another (`desktop_status`, a refusal) since the user last spoke. */
+  /** Per session, the windows it was told look the same as another (`desktop_status`, a refusal) since the user last spoke.
+   *  agentd's release keeps them: the user's answer comes after the turn, or the idle release, ended. */
   private readonly told = new Map<string, Set<number>>();
   /** Per session, the windows it was told of before the user last spoke (`feed`'s `turn_accepted`). A session whose user
-   *  lines the feed does not carry (an own session) never has any: it acts in no such window until agentd releases it. */
+   *  lines the feed does not carry (an own session) never has any. agentd's release ends them: an answer holds for the
+   *  turn it was given to. */
   private readonly answered = new Map<string, Set<number>>();
   /** A live turn keeps one writer across native reads. Other sessions may still inspect the screen. */
   private writer: string | null = null;
@@ -322,7 +324,6 @@ export class ControlHost {
         if (this.writer === session) this.writer = null;
         this.stopped.delete(session);
         this.tasks.delete(session);
-        this.told.delete(session);
         this.answered.delete(session);
         for (const [run, of] of this.runs) if (of === session) this.runs.delete(run);
         this.intervened.delete(session);
@@ -554,6 +555,7 @@ export class ControlHost {
       include_text: text, include_image: pictured() && !crop, ...(previous !== undefined && { previous }),
       ...(text && streaming && { selection_range: true }) }, signal);
     // A share stopped or paused during the walk no longer vouches for the window's picture: cut it again from the share now.
+    const cropped = !!crop;
     if (crop) crop = await this.ports.sharedCrop?.(target);
     const current = await this.current(target, signal);
     if ((crop || streaming) && !sameFrame(current, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
@@ -582,7 +584,8 @@ export class ControlHost {
       result.selection_length = r.selection_length;
     }
     const picture = crop ? { format: 'png', data: crop } : asObject(r.image);
-    if (image && !shown) result.image_withheld = 'screenshots_off';
+    // The helper took no picture of its own when the first cut held.
+    if (image && (!shown || (cropped && !crop))) result.image_withheld = 'screenshots_off';
     if (shown && picture && typeof picture.data === 'string') {
       result.image = { mime_type: picture.format === 'jpeg' ? 'image/jpeg' : 'image/png', data: picture.data };
     }

@@ -12,6 +12,9 @@ from tool_gateway.registry import REGISTRY
 
 
 def serve(client, source=sys.stdin.buffer, output=sys.stdout):
+    # Only these names and their schema's arguments: agentd's own methods and flags never come from the client.
+    public = {t["name"]: t["inputSchema"]["properties"] for t in REGISTRY.mcp_tools("own_session")}
+
     def handle(method, params):
         if method == "initialize":
             return {"protocolVersion": negotiated_version(params),
@@ -23,6 +26,10 @@ def serve(client, source=sys.stdin.buffer, output=sys.stdout):
         if method == "tools/call":
             name, arguments = params.get("name"), params.get("arguments", {})
             try:
+                if not isinstance(name, str) or name not in public or not isinstance(arguments, dict):
+                    raise ComputerUseError("invalid_arguments", "Unknown desktop tool or non-object arguments")
+                if extra := sorted(set(arguments) - set(public[name])):
+                    raise ComputerUseError("invalid_arguments", "; ".join(f"{name} takes no {key}" for key in extra))
                 return mcp_result(client.call(name, arguments))
             except ComputerUseError as e:
                 return {"isError": True, "content": [{"type": "text", "text": json.dumps(

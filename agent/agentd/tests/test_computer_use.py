@@ -347,6 +347,23 @@ class ComputerUseTest(unittest.TestCase):
         self.assertEqual(replies[2]["result"]["content"][1]["type"], "image")
         self.assertEqual(replies[-1]["result"]["structuredContent"]["effect"], "confirmed")
 
+    def test_mcp_stdio_refuses_agentd_own_methods_and_flags(self):
+        server = self.native.config.server("own:stdio", "workspace_write")
+        calls = [("desktop_release", {}), ("desktop_observe", {**OBSERVE, "streaming": True}),
+                 ("desktop_observe", {**OBSERVE, "fresh": True, "watch_input": True}), ("desktop_status", {"switches_only": True}),
+                 ("desktop_cancel", {})]
+        requests = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
+                    *({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
+                      for i, (name, arguments) in enumerate(calls, 2))]
+        process = subprocess.run([server["command"], *server["args"]], input="".join(json.dumps(r) + "\n" for r in requests),
+                                 capture_output=True, text=True, timeout=5, encoding="utf-8")
+        self.assertEqual(process.returncode, 0, process.stderr)
+        replies = [json.loads(line) for line in process.stdout.splitlines()][1:]
+        self.assertEqual([json.loads(r["result"]["content"][0]["text"])["error"]["code"] for r in replies[:-1]],
+                         ["invalid_arguments"] * 4)
+        self.assertIs(replies[-1]["result"]["isError"], False)
+        self.assertEqual([(r["method"], r["params"]) for r in self.native.requests], [("desktop_cancel", {})])
+
 
 
 class EndpointNameTest(unittest.TestCase):

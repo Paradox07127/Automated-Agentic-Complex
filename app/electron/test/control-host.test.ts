@@ -319,22 +319,24 @@ test('with 附带截图 off a window she is sharing gives its picture, cut at th
   } finally { h.cleanup(); }
 });
 
-test('with 附带截图 off a share that stops during the read gives no picture of the window; one still on gives it', async () => {
-  let live = true;
-  const h = await setup({ plugins: { read: true, act: true, images: false }, sharedCrop: async () => live ? 'shared-crop-pixels' : null });
-  try {
-    const walk = h.helper['control.observe'] as Exclude<Answer, FakeAnswer>;
-    h.helper['control.observe'] = (p, signal, watcher) => { live = false; return walk(p, signal, watcher); };
-    const stopped = await h.ask('desktop_observe', { ...TARGET, include_image: true });
-    assert.equal(stopped.result?.image, undefined);
-    assert.equal(stopped.result?.image_withheld, 'screenshots_off');
-    assert.ok(!JSON.stringify(stopped).includes('shared-crop-pixels'));
-    live = true;
-    h.helper['control.observe'] = walk;
-    const shared = await h.ask('desktop_observe', { ...TARGET, include_image: true });
-    assert.deepEqual(shared.result?.image, { mime_type: 'image/png', data: 'shared-crop-pixels' });
-  } finally { h.cleanup(); }
-});
+for (const images of [false, true]) {
+  test(`with 附带截图 ${images ? 'on' : 'off'} a share that stops during the read gives no picture of the window and says so; one still on gives it`, async () => {
+    let live = true;
+    const h = await setup({ plugins: { read: true, act: true, images }, sharedCrop: async () => live ? 'shared-crop-pixels' : null });
+    try {
+      const walk = h.helper['control.observe'] as Exclude<Answer, FakeAnswer>;
+      h.helper['control.observe'] = (p, signal, watcher) => { live = false; return walk(p, signal, watcher); };
+      const stopped = await h.ask('desktop_observe', { ...TARGET, include_image: true });
+      assert.equal(stopped.result?.image, undefined);
+      assert.equal(stopped.result?.image_withheld, 'screenshots_off');
+      assert.ok(!JSON.stringify(stopped).includes('shared-crop-pixels'));
+      live = true;
+      h.helper['control.observe'] = walk;
+      const shared = await h.ask('desktop_observe', { ...TARGET, include_image: true });
+      assert.deepEqual([shared.result?.image, shared.result?.image_withheld], [{ mime_type: 'image/png', data: 'shared-crop-pixels' }, undefined]);
+    } finally { h.cleanup(); }
+  });
+}
 
 test('a shared window that is blacklisted, or blacklisted during the read, gives no picture and is not cut out', async () => {
   const shared = sharing();
@@ -1228,6 +1230,47 @@ for (const [platform, appId] of [['mac', 'com.example.Form'], ['Windows', 'form.
     } finally { h.cleanup(); }
   });
 }
+
+test('the user\'s answer about two same windows counts after agentd released the session in between, once, and not after agentd restarts', async () => {
+  const appId = 'com.example.Form';
+  const form = (pid: number, window_id: number, title: string) =>
+    ({ window_id, pid, bounds: { x: pid, y: 0, width: 800, height: 600 }, layer: 0, title, app_name: 'Form', app_id: appId });
+  const h = await setup(), chat = { session_id: 'character:c1' };
+  const windows = [form(1, 11, 'Form'), form(2, 22, 'Form'), form(5, 55, 'Draft'), form(6, 66, 'Draft')];
+  h.helper['apps.running'] = (p) => ok({ apps: [1, 2, 5, 6].filter((pid) => p.pid === undefined || pid === p.pid)
+    .map((pid) => ({ pid, name: 'Form', app_id: appId, launched_at: 1000, regular: true })) });
+  h.helper['windows.list'] = (p) => ok({ windows: windows.filter((w) => p.pid === undefined || w.pid === p.pid) });
+  const act = async (target: Record<string, unknown>) => h.ask('desktop_act', { snapshot_id: await h.observe(target, chat), ...PRESS }, chat);
+  const refused = async (what: string, target: Record<string, unknown>) =>
+    assert.equal((await act(target)).error?.code, 'target_ambiguous', what);
+  const turnEnds = async () => {
+    h.host.feed(agentRun('completed'));
+    assert.deepEqual((await h.ask('desktop_release', {}, chat)).result, { released: true });
+  };
+  try {
+    await refused('not answered yet', { pid: 1, window_id: 11 });
+    await turnEnds();
+    h.host.feed(userLine());
+    assert.ok((await act({ pid: 1, window_id: 11 })).result, 'the user answered after the release');
+    await refused('another pair the user was never asked about', { pid: 5, window_id: 55 });
+
+    await turnEnds();
+    h.host.feed(userLine({ line_id: 'l2' }));
+    assert.ok((await act({ pid: 5, window_id: 55 })).result, 'the pair she was told of before the release');
+    await refused('an answer used before a release does not carry past it', { pid: 1, window_id: 11 });
+
+    // An answer she never acted on ends with its turn too: later lines about other things do not renew it.
+    h.host.feed(userLine({ line_id: 'l2b' }));
+    await h.ask('desktop_release', {}, chat);
+    h.host.feed(userLine({ line_id: 'l2c' }));
+    await refused('an answer not used in its turn does not wait for a later one', { pid: 1, window_id: 11 });
+
+    h.host.agentd(false);
+    h.host.agentd(true);
+    h.host.feed(userLine({ line_id: 'l3' }));
+    await refused('a new agentd starts with nothing told', { pid: 1, window_id: 11 });
+  } finally { h.cleanup(); }
+});
 
 test('an app is found by its id, file name or name in any case and answered with its own id; one excluded by its file name is refused', async () => {
   const notepad = { pid: 960, name: '记事本', app_id: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', launched_at: 5000, regular: true,
