@@ -207,8 +207,8 @@ class LiveRetarget:
                 tracks['path'] = moving[0].tolist()
             c, s = np.cos(-theta), np.sin(-theta); undo = np.zeros((F, 3, 3)); undo[:, 1, 1] = 1
             undo[:, 0, 0] = undo[:, 2, 2] = c; undo[:, 0, 2] = s; undo[:, 2, 0] = -s
-            undo = ret.C@undo@ret.C.T
-            # The hips' parents are rest-identity, so turning its local transform turns the whole pose about the root's vertical.
+            # The hips' parents are rest-identity, so turning its local transform turns the whole pose about the root's vertical,
+            # the axis the host turns the yaw track back about.
             Q[:, hips] = rotation.compose(rotation.from_matrix(undo), Q[:, hips]); T[:, hips] = np.einsum('fij,fj->fi', undo, T[:, hips])
             tracks['yaw'] = (-np.degrees(theta)).tolist()
         q, t = self.rig.unity_pose(Q, T)

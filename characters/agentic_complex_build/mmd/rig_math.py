@@ -102,8 +102,9 @@ class Rig:
     def fk(self,q,t,nodes=None,on=None):
         """q (...,N,4), t (...,N,3) -> world (...,N,4,4); leading frame axes are batched per node.
         With nodes, only they and their ancestors are filled; the other rows stay zero. on: (an ancestor of them all, a world of
-        this pose with it filled): what is above it stays zero too."""
+        this pose with it filled): what is above it stays zero too; when it is not above them all, on is ignored."""
         order=self.order if nodes is None else self.above(tuple(nodes))
+        if on is not None and (nodes is None or any(on[0] not in self.above((j,)) for j in nodes)):on=None
         if on is not None:order=[i for i in order if i not in self.above((on[0],))]
         m=np.empty(q.shape[:-2]+(len(order),4,4));m[...,3,:]=[0,0,0,1];m[...,:3,:3]=rotation.as_matrix(q[...,order,:])*self.s[order,None,:];m[...,:3,3]=t[...,order,:]
         world=np.zeros(q.shape[:-1]+(4,4));at={}

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import threading
 
 BUILD = Path(__file__).resolve().parents[1] / '.build'
 
@@ -16,11 +17,16 @@ def dev_library(name, native, sources, script, filename):
     library = BUILD / name / sha.hexdigest()[:16] / filename
     if not library.exists():
         library.parent.mkdir(parents=True, exist_ok=True)
-        partial = library.with_name(f'partial-{os.getpid()}-{filename}')
+        partial = library.with_name(f'partial-{os.getpid()}-{threading.get_ident()}-{filename}')
         command = ['cmd', '/d', '/c', 'call', str(native / (script + '.bat'))] if sys.platform == 'win32' else ['bash', str(native / (script + '.sh'))]
-        built = subprocess.run([*command, str(partial)], stdin=subprocess.DEVNULL, capture_output=True, encoding='utf-8', errors='replace')
-        if built.returncode: raise OSError(f'building {filename} failed: ' + (built.stdout + built.stderr).strip())
-        # Another process may have built it first, and Windows cannot replace a DLL it has loaded.
-        if library.exists(): partial.unlink()
-        else: os.replace(partial, library)
+        try:
+            built = subprocess.run([*command, str(partial)], stdin=subprocess.DEVNULL, capture_output=True, encoding='utf-8', errors='replace')
+            if built.returncode: raise OSError(f'building {filename} failed: ' + (built.stdout + built.stderr).strip())
+            # Another caller may have built it first, and Windows cannot replace a DLL it has loaded.
+            if not library.exists():
+                try: os.replace(partial, library)
+                except OSError:
+                    if not library.exists(): raise
+        finally:
+            partial.unlink(missing_ok=True)
     return library

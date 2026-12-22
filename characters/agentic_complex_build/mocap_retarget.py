@@ -805,7 +805,9 @@ class MocapRetarget:
         removed = float(np.hypot(*net)) if float(np.hypot(*net)) > 0.25 else 0.0
         if removed:
             T[:, hips, [0, 2]] -= _travel(T[:, hips, [0, 2]])
-            legs = {side: tuple(rig.humanoid[bone(side, x)] for x in ('UpperLeg', 'LowerLeg', 'Foot', 'Toes')) for side in 'LR'}
+            # A rig without toes gives its foot for them: the ankle still locks, without the knee's forward nudge.
+            legs = {side: (*(rig.humanoid[bone(side, x)] for x in ('UpperLeg', 'LowerLeg', 'Foot')),
+                           rig.humanoid.get(bone(side, 'Toes'), rig.humanoid[bone(side, 'Foot')])) for side in 'LR'}
             intervals = {side: contact_intervals(contacts_used[:, k]) for k, side in enumerate('LR')}
             lock_ankles(rig, Q, T, rig.fk(Q, T, sum(legs.values(), ())), legs, intervals)
         quality = dict(self._compute_quality(Q, T, contacts_used), removed_travel_m=removed, hand_frames=hand_frames)

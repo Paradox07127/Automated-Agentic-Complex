@@ -5,7 +5,8 @@ import numpy as np
 
 def normalize(quat):
     quat = np.asarray(quat, float)
-    norm = np.linalg.norm(quat, axis=-1, keepdims=True)
+    if quat.shape[-1:] != (4,): raise ValueError(f'Expected `quat` to have shape (..., 4), got {quat.shape}.')
+    norm =np.linalg.norm(quat, axis=-1, keepdims=True)
     if np.any(norm == 0): raise ValueError('Found zero norm quaternions in `quat`.')
     return quat / norm
 
@@ -28,7 +29,8 @@ ORTHOGONAL = 1e-12 + 1e-5 * EYE  # np.isclose's tolerance
 
 
 def from_matrix(matrix):
-    """Rotation.from_matrix(matrix).as_quat(); a matrix off orthogonal by more than 1e-12 is first projected with SVD."""
+    """Rotation.from_matrix(matrix).as_quat(); a matrix whose m @ m.T is off identity by more than ORTHOGONAL (1e-12 off
+    the diagonal, about 1e-5 on it) is first projected with SVD."""
     m = np.array(matrix, float)
     if np.any(np.linalg.det(m) <= 0): raise ValueError('Non-positive determinant in rotation matrix.')
     skew = ~np.all(np.abs(m @ np.swapaxes(m, -1, -2) - EYE) <= ORTHOGONAL, axis=(-2, -1))

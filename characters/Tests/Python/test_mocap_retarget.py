@@ -13,10 +13,12 @@ CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS), str(Path(__file__).resolve().parent), str(CHARACTERS.parent / 'agent/agentd'),
                  str(CHARACTERS.parent / 'agent/agentd/tests')]
 
-from agentic_complex_build import secondary_fit  # noqa: E402
-from agentic_complex_build.live_motion import cache_stem  # noqa: E402
+from agentic_complex_build import secondary_fit, style_retarget  # noqa: E402
+from agentic_complex_build.live_motion import LiveRetarget, cache_stem  # noqa: E402
+from agentic_complex_build.mmd import rotation  # noqa: E402
+from agentic_complex_build.mmd.rig_math import Rig  # noqa: E402
 from agentic_complex_build.mocap_retarget import LiveRetargetState, MHR70_FINGERS, MocapRetarget  # noqa: E402
-from test_import_generated import twisted_rig  # noqa: E402
+from test_import_generated import soma_skeleton, twisted_rig  # noqa: E402
 from test_motion_tool import motion_fixture  # noqa: E402
 from support import pack  # noqa: E402
 from character_library import Package  # noqa: E402
@@ -157,8 +159,70 @@ class MocapRetargetTests(unittest.TestCase):
         for joints in (upright, upright * [1, -1, -1] + [0, 1.7, 0]):
             pose = self.rt.step_live(dict(format='mhr70', joints3d=joints.tolist()), LiveRetargetState(), anime_style=False)
             hips.append(next(np.array(bone[1:]) for bone in pose['bones'] if bone[0] == pose['hips_node']))
+        np.testing.assert_allclose(np.linalg.norm(hips, axis=1), 1, atol=1e-3)
         turned = 2 * np.degrees(np.arccos(min(1, abs(float(hips[0] @ hips[1])))))
         self.assertAlmostEqual(turned, 180, delta=1)
+        # The hips' parents are rest-identity: the turn between the two takes the body's up to down.
+        up = rotation.as_matrix(hips[1]) @ rotation.as_matrix(hips[0]).T @ [0, 1, 0]
+        self.assertLess(up[1], -0.99)
+
+    def test_a_rig_without_toes_keeps_its_ankles_locked_when_the_travel_is_taken_out(self):
+        npz, F = _stand_then_walk()
+        with mock.patch.dict(self.rt.rig.humanoid):
+            del self.rt.rig.humanoid['leftToes'], self.rt.rig.humanoid['rightToes']
+            meta, keys, _, quality = self.rt.retarget_npz(npz, 'mc-3344556677889900', anime_style=True)
+            world = self._world(meta, keys, F)
+        self.assertGreater(quality['removed_travel_m'], 0.25)
+        hips = world[:, self.rt.rig.hips, [0, 2], 3]
+        self.assertLess(np.hypot(*(hips[-1] - hips[0])), 0.01)
+        ankle = world[:30, self.rt.rig.humanoid['leftFoot'], :3, 3][:, [0, 2]]
+        self.assertLess(np.linalg.norm(np.diff(ankle, axis=0), axis=1).max() * 1000, 1.0)
+
+    def test_a_live_turn_on_a_tilted_calibration_comes_back_whole_when_the_host_turns_its_yaw_back(self):
+        live = LiveRetarget(self.pkg, self.cache)
+        sk = soma_skeleton(live.rig)
+        neutral = np.array(sk['neutral_joints'])
+        # A source standing 4 degrees off its own vertical: the calibration does not keep vertical.
+        neutral = (neutral - neutral[0]) @ rotation.as_matrix(rotation.from_rotvec([np.radians(4), 0, 0])).T + neutral[0]
+        live.skeleton(dict(sk, neutral_joints=neutral.tolist()))
+        F = 30
+        turn = rotation.as_matrix(rotation.from_rotvec(np.outer(np.radians(90) * np.arange(F) / (F - 1), [0, 1, 0])))
+        xyz = np.einsum('fij,kj->fki', turn, neutral - neutral[0]) + neutral[0]
+        buf = io.BytesIO()
+        np.savez(buf, fps=np.int32(30), posed_joints=xyz[None], global_rot_mats=np.repeat(turn[:, None], 30, 1)[None],
+                 foot_contacts=np.ones((1, F, 4), np.float32))
+        poses = []
+        guard, unity = style_retarget.upright_neck_guard, live.rig.unity_pose
+        def turned(rig, Q, T):
+            Q = guard(rig, Q, T); poses.append((Q.copy(), T.copy())); return Q
+        def in_place(Q, T):
+            if len(poses) == 1: poses.append((Q.copy(), T.copy()))
+            return unity(Q, T)
+        with mock.patch.object(style_retarget, 'upright_neck_guard', turned), mock.patch.object(live.rig, 'unity_pose', in_place):
+            _, _, tracks = live.clip(buf.getvalue(), 'g-turn', kind='turn', model=None)
+        (Q0, T0), (Q1, T1) = poses
+        hips = live.rig.hips
+        host = rotation.as_matrix(rotation.from_rotvec(np.outer(-np.radians(tracks['yaw']), [0, 1, 0])))
+        np.testing.assert_allclose(host @ rotation.as_matrix(Q1[:, hips]), rotation.as_matrix(Q0[:, hips]), atol=1e-9)
+        np.testing.assert_allclose(np.einsum('fij,fj->fi', host, T1[:, hips]), T0[:, hips], atol=1e-9)
+
+    def test_quaternions_must_have_four_components(self):
+        with self.assertRaisesRegex(ValueError, r'shape \(\.\.\., 4\)'):
+            rotation.as_matrix([1, 0, 0, 0, 1])
+        np.testing.assert_allclose(rotation.as_matrix([0, 0, 0, 2]), np.eye(3))
+
+    def test_fk_from_an_anchor_that_is_not_above_the_asked_node_walks_its_whole_chain(self):
+        class Chain(Rig):
+            # 0 root; 1 hand and 2 a parallel wrist helper under it; 3 a finger under the helper, 4 one under the hand.
+            parent, order, s = [-1, 0, 0, 2, 1], list(range(5)), np.ones((5, 3))
+        rig = Chain()
+        q = np.tile([0., 0, 0, 1], (5, 1))
+        t = np.array([[0., 1, 0], [.1, 0, 0], [.1, .01, 0], [.05, 0, 0], [.05, 0, 0]])
+        full = rig.fk(q, t)
+        np.testing.assert_allclose(rig.fk(q, t, [3], on=(1, full))[3], full[3])
+        anchored = rig.fk(q, t, [4], on=(1, full))
+        np.testing.assert_allclose(anchored[4], full[4])
+        self.assertFalse(anchored[0].any())
 
     def test_the_secondary_model_is_fitted_once_per_package_and_replaces_the_characters_older_ones(self):
         cache = Path(self.tmp.name) / 'load'

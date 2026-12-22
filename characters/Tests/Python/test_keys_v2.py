@@ -5,13 +5,14 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
 import numpy as np
 CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(CHARACTERS))
-from agentic_complex_build import keys_v2
+from agentic_complex_build import keys_v2, native_library
 
 NATIVE = CHARACTERS / 'agentic_complex_build/motion_import/native'
 # keys_v2.encode(*clip(curves, frames), lzfse=True) through macOS libcompression: the small one is an LZVN block, the
@@ -89,6 +90,43 @@ class Codec1Tests(unittest.TestCase):
         fields[6] -= 1
         keys_v2.HEADER.pack_into(packed, 0, *fields)
         with self.assertRaisesRegex(ValueError, 'payload size disagrees with the header'): keys_v2.decode(bytes(packed))
+
+
+class DevLibraryTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(); self.addCleanup(scratch.cleanup)
+        self.native = Path(scratch.name) / 'native'; self.native.mkdir()
+        (self.native / 'lib.c').write_bytes(b'int x;')
+        context = patch.object(native_library, 'BUILD', Path(scratch.name) / 'build'); context.start(); self.addCleanup(context.stop)
+
+    def build(self, run):
+        with patch.object(native_library.subprocess, 'run', run):
+            return native_library.dev_library('lib', self.native, ('lib.c',), 'build', 'lib.bin')
+
+    def test_two_threads_building_the_same_library_at_once_both_get_it(self):
+        both = threading.Barrier(2, timeout=10)
+        def run(command, **_):
+            # Both builds write their output before either publishes it.
+            both.wait(); Path(command[-1]).write_bytes(b'built'); both.wait()
+            return subprocess.CompletedProcess(command, 0, '', '')
+        results, errors = [], []
+        def call():
+            try: results.append(self.build(run))
+            except Exception as error: errors.append(error)
+        threads = [threading.Thread(target=call) for _ in range(2)]
+        for thread in threads: thread.start()
+        for thread in threads: thread.join()
+        self.assertEqual(errors, [])
+        self.assertEqual(len(set(results)), 1)
+        self.assertEqual(results[0].read_bytes(), b'built')
+        self.assertEqual(sorted(p.name for p in results[0].parent.iterdir()), ['lib.bin'])
+
+    def test_a_failed_build_leaves_nothing_behind(self):
+        def run(command, **_):
+            Path(command[-1]).write_bytes(b'half')
+            return subprocess.CompletedProcess(command, 1, '', 'cc: error')
+        with self.assertRaisesRegex(OSError, 'building lib.bin failed: cc: error'): self.build(run)
+        self.assertEqual([p.name for p in (native_library.BUILD / 'lib').rglob('*') if p.is_file()], [])
 
 
 if __name__ == '__main__':
