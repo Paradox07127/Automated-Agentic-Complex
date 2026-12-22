@@ -15,8 +15,9 @@ When unsure it is the same work, or when there are fewer than three different da
 Return only JSON: {"found":true,"what":"...","kind":"schedule" or "skill","cadence":"daily" or "weekdays" or null,"evidence":["summary id"]}'''
 
 
-def find(summaries, semantic, *, egress, reply=None):
-    """One "repeat" semantic run over summaries: the checked finding, or None. reply: the reply language's code."""
+def find(summaries, semantic, *, egress, reply=None, valid=lambda: True):
+    """One "repeat" semantic run over summaries: the checked finding, or None. reply: the reply language's code;
+    valid: False once the summaries may no longer be sent, which cancels the queued run."""
     most = room(30, reply)
     # Same goal and object is all the finder judges, so each summary goes without its did, outcome and steps.
     material = json.dumps([{'id': row['id'], 'day': row['day'], 'title': row['title'],
@@ -36,7 +37,8 @@ def find(summaries, semantic, *, egress, reply=None):
                 or any(ident not in dates for ident in evidence) or len({dates[ident] for ident in evidence}) < 3:
             raise ValueError('invalid_repeat')
     try:
-        value = semantic.run('repeat', ASK.replace('{most}', str(most)), {'material': material}, validate_output=checked)['value']
+        value = semantic.run('repeat', ASK.replace('{most}', str(most)), {'material': material}, valid=valid,
+                             validate_output=checked)['value']
     except ValueError:
         return None
     if value.get('found') is not True:

@@ -17,11 +17,16 @@ class FakeSemantic:
         self.answer = dict(found=True, what='整理日报', kind='schedule', cadence='daily', evidence=['a', 'b', 'c'])
         self.error = None
         self.language = 'zh-Hans'
+        self.waiting = None  # called while the run waits for its slot, before valid is checked
 
     def reply(self):
         return self.language
 
-    def run(self, purpose, instructions, evidence, *, validate_output=None, **_):
+    def run(self, purpose, instructions, evidence, *, valid=lambda: True, validate_output=None, **_):
+        if self.waiting is not None:
+            self.waiting()
+        if not valid():
+            raise ValueError('semantic_cancelled')
         self.calls.append({'purpose': purpose, 'instructions': instructions, 'evidence': evidence})
         if self.error:
             raise self.error
@@ -68,3 +73,7 @@ class RepeatFinderTest(unittest.TestCase):
                 self.assertIsNone(find(self.summaries, self.client, egress=EgressPolicy()))
         self.client.answer = 'not JSON'
         self.assertIsNone(find(self.summaries, self.client, egress=EgressPolicy()))
+
+    def test_a_run_no_longer_valid_sends_nothing(self):
+        self.assertIsNone(find(self.summaries, self.client, egress=EgressPolicy(), valid=lambda: False))
+        self.assertEqual(self.client.calls, [])

@@ -400,12 +400,15 @@ class Signals:
         self.spawn(lambda: self._find_repeat(summaries, version, generation))
 
     def _find_repeat(self, summaries, version, generation):
+        def valid():
+            return generation == self._generation and version == self._version() \
+                and all(self._summary_allowed(s) for s in summaries)
         try:
-            if version != self._version() or not all(self._summary_allowed(s) for s in summaries):
-                return
             language = self.semantic.reply()
             for _ in range(2):  # a finding clearly in another language than the reply's is generated once more
-                found = find_repeat(summaries, self.semantic, egress=self.egress, reply=language)
+                if not valid():
+                    return
+                found = find_repeat(summaries, self.semantic, egress=self.egress, reply=language, valid=valid)
                 if found is None or language is None or not mismatch(language, found['what']):
                     break
             else:

@@ -214,6 +214,28 @@ class WorkSignalsTest(unittest.TestCase):
         self.jobs.pop()()
         self.assertEqual(self.posts, [])
 
+    def test_repeat_summaries_are_not_sent_once_consent_or_reset_changes_while_queued(self):
+        def revoke():
+            self.allowed = False
+        for change in (revoke, lambda: self.signals.reset()):
+            with self.subTest(change=change):
+                self.setUp()
+                self.repeat_data()
+                self.client.waiting = change
+                self.tick(6 * 3600)
+                self.assertEqual((self.client.calls, self.posts), ([], []))
+
+    def test_repeat_second_attempt_is_not_sent_after_consent_is_revoked(self):
+        self.repeat_data()
+        self.client.answer['what'] = 'checking the vendor sheet'  # not the reply language: a second attempt follows
+
+        def revoke_after_first():
+            if self.client.calls:
+                self.allowed = False
+        self.client.waiting = revoke_after_first
+        self.tick(6 * 3600)
+        self.assertEqual((len(self.client.calls), self.posts), (1, []))
+
     def test_repeat_late_result_after_delete_or_character_switch_is_dropped(self):
         for change in ('delete', 'switch'):
             with self.subTest(change=change):
