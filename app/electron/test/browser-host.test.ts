@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { HOST_KEYS, HOST_NAME, macHostKeys, manifestDirs, type RegistryPort, syncBrowserHost } from '../src/main/browser-host.ts';
+import { HOST_KEYS, HOST_NAME, macHostKeys, manifestDirs, type RegistryPort, removeHostKeysSync, syncBrowserHost } from '../src/main/browser-host.ts';
+import { browserHostPlaces } from '../src/main/platform/browser.ts';
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), 'browser-host-')), browser = join(root, 'agent', 'browser');
@@ -56,6 +57,18 @@ test('browser host: turned off it takes the keys and files away; off with nothin
   assert.deepEqual(h.calls.slice(2), HOST_KEYS.map((k) => `remove ${k}`));
   assert.equal(h.lines.at(-1), 'BROWSER_HOST removed');
   h.done();
+});
+
+test('browser host on uninstall: deletes exactly the keys install writes, at once, passing over one that is not there', () => {
+  const removed: string[] = [];
+  const result = removeHostKeysSync(browserHostPlaces('windows').keys, (key) => {
+    removed.push(key);
+    if (key === HOST_KEYS[0]) throw new Error('not there');
+  });
+  assert.equal(result, undefined);
+  assert.deepEqual(removed, HOST_KEYS);
+  // On macOS the install list is the browsers' directories, never a registry key.
+  assert.ok(browserHostPlaces('mac').keys.every((k) => !k.startsWith('HKCU\\')));
 });
 
 test('browser host on macOS: each installed Chromium browser\'s NativeMessagingHosts dir gets the manifest naming an executable sh wrapper', async () => {

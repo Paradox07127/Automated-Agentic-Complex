@@ -74,7 +74,7 @@ import { CollaborationPanel } from './stream/panel.ts';
 import { LiveStream } from './stream/live.ts';
 import { matchPage, measurePage } from './stream/page-surface.ts';
 import { shellControl } from './control/shell.ts';
-import { syncBrowserHost } from './browser-host.ts';
+import { HOST_KEYS, removeHostKeysSync, syncBrowserHost } from './browser-host.ts';
 import { DesktopAssembly } from './desktop/assembly.ts';
 import { type GroupPorts, PanelGroup } from './desktop/group.ts';
 import { trayClick, trayClickOf } from './desktop/tray.ts';
@@ -158,7 +158,10 @@ import { SERVICE_IDS, type ServiceId } from '../../../../protocol/ui-bridge/shel
 // only after singleInstance() acquires the lock.
 const windowsLauncher = installedWindowsLauncher();
 let velopackFailure = await velopackStartup(undefined, windowsLauncher
-  ? () => app.setLoginItemSettings({ path: windowsLauncher, openAtLogin: false })
+  ? () => {
+    app.setLoginItemSettings({ path: windowsLauncher, openAtLogin: false });
+    removeHostKeysSync(HOST_KEYS);
+  }
   : undefined, false);
 
 /** Put in by build.mjs: the checkout's commit, the release profile's UI art and game UI art directories relative to the

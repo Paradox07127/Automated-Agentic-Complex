@@ -1,7 +1,7 @@
 // The browser extension's native messaging host: Chrome and Edge on Windows find its manifest through HKCU, Chromium
 // browsers on macOS in their NativeMessagingHosts directory. Written at each agentd start while the plug-in that reads the
 // browser is on, removed once it is off.
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, win32 } from 'node:path';
 import { nativeHostScript } from '../common/onboarding.ts';
@@ -35,6 +35,16 @@ export function regExe(env: NodeJS.ProcessEnv = process.env): RegistryPort {
   const run = (args: string[]) => new Promise<void>((resolve, reject) =>
     execFile(reg, args, { windowsHide: true }, (e) => (e ? reject(e) : resolve())));
   return { set: (key, value) => run(['add', key, '/ve', '/t', 'REG_SZ', '/d', value, '/f']), remove: (key) => run(['delete', key, '/f']) };
+}
+
+/** Takes `keys` away before Velopack's uninstaller ends the process, which it does as soon as its hook returns; a key that
+ *  is not there is passed over. */
+export function removeHostKeysSync(keys: readonly string[], remove: (key: string) => void = (key) =>
+  execFileSync(win32.join(windowsFolders(process.env).systemRoot, 'System32', 'reg.exe'), ['delete', key, '/f'],
+    { windowsHide: true, stdio: 'ignore' })): void {
+  for (const key of keys) {
+    try { remove(key); } catch { /* not there */ }
+  }
 }
 
 /** RegistryPort over macOS NativeMessagingHosts directories: `set` copies the manifest into the directory. */
