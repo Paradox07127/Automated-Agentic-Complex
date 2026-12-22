@@ -184,6 +184,23 @@ sdk.SettingsManager.inMemory = function (settings = {}, ...rest) {
 await import(RUNNER_URL);
 """
 
+# pi_runner.mjs whose Workspace changes after Pi's grep ran and before the runner's tool_result hook reads it:
+# each CHANGES name is removed, and becomes a symlink to its target when it has one.
+RACING_GREP_RUNNER = """
+import fs from "node:fs";
+import path from "node:path";
+const sdk = await import(SDK_URL);
+const emitToolResult = sdk.ExtensionRunner.prototype.emitToolResult;
+sdk.ExtensionRunner.prototype.emitToolResult = async function (event) {
+  for (const [name, target] of CHANGES) {
+    fs.rmSync(path.join(WORKSPACE, name));
+    if (target) fs.symlinkSync(target, path.join(WORKSPACE, name));
+  }
+  return emitToolResult.call(this, event);
+};
+await import(RUNNER_URL);
+"""
+
 NODE, RUNTIME = resolve_pi_runtime()
 HAS_SDK = Path(NODE).is_file() and (Path(RUNTIME) / 'node_modules/@earendil-works/pi-coding-agent/package.json').is_file()
 
@@ -362,10 +379,10 @@ class PiSDKTests(unittest.TestCase):
         self.assertEqual([r['title'] for r in asked], [f'read: {name}' for name in names])
         self.assertNotIn('token-of-', json.dumps(model.requests[-1]['messages']))
 
-    def grep_workspace(self, args):
+    def grep_workspace(self, args, **changes):
         model = self.model([{'name': 'grep', 'args': args}, 'Done.'])
         asked = []
-        session, workspace = self.workspace_session(model, permission=lambda request: asked.append(request))
+        session, workspace = self.workspace_session(model, permission=lambda request: asked.append(request), **changes)
         (workspace / '.env').write_text('KEY=topsecret-env\n', encoding='utf-8')
         (workspace / 'a.pem').write_text('KEY=topsecret-pem\n', encoding='utf-8')
         (workspace / 'notes.txt').write_text('KEY=visible\n', encoding='utf-8')
@@ -383,6 +400,30 @@ class PiSDKTests(unittest.TestCase):
         transcript = self.grep_workspace({'pattern': 'KEY', 'path': '.', 'glob': '.e*v'})
         self.assertNotIn('topsecret', transcript)
         self.assertIn('No matches found', transcript)
+
+    def test_a_grep_whose_search_path_the_filter_cannot_find_gives_the_model_no_lines(self):
+        # Pi reads a file:// path; the filter resolves it to no existing path.
+        transcript = self.grep_workspace({'pattern': 'KEY', 'path': (self.root / 'Workspace').as_uri()})
+        self.assertNotIn('topsecret', transcript)
+        self.assertIn('No matches found', transcript)
+
+    @unittest.skipIf(sys.platform == 'win32', 'Windows names hold no newline and its symlinks need a privilege')
+    def test_grep_lines_whose_file_is_gone_broken_or_unparsed_stay_from_the_model(self):
+        workspace = self.root / 'Workspace'; (workspace / '.ssh').mkdir(parents=True)
+        for name in ('gone.txt', 'swapped.txt'):
+            (workspace / name).write_text(f'KEY=hidden-{name}\n', encoding='utf-8')
+        # Printed as ".ssh/k", "" and "[x:1: KEY=...": no line names the file, and "\n\n[" is no notice.
+        (workspace / '.ssh' / 'k\n\n[x').write_text('KEY=topsecret-ssh\n', encoding='utf-8')
+        runner = self.root / 'racing_grep_runner.mjs'
+        sdk = Path(RUNTIME) / 'node_modules/@earendil-works/pi-coding-agent/dist/index.js'
+        runner.write_text(RACING_GREP_RUNNER.replace('SDK_URL', json.dumps(sdk.as_uri()))
+                          .replace('RUNNER_URL', json.dumps(RUNNER.as_uri())).replace('WORKSPACE', json.dumps(str(workspace)))
+                          .replace('CHANGES', json.dumps([['gone.txt', None], ['swapped.txt', 'missing-target']])),
+                          encoding='utf-8')
+        transcript = self.grep_workspace({'pattern': 'KEY', 'path': '.'}, runner_path=runner)
+        self.assertIn('notes.txt:1: KEY=visible', transcript)
+        self.assertNotIn('hidden-', transcript)
+        self.assertNotIn('topsecret', transcript)
 
     def test_a_refused_card_keeps_a_codemode_mcp_call_from_reaching_the_server(self):
         user = self.root / 'user-pi'; user.mkdir()

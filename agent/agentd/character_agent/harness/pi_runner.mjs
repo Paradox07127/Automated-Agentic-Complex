@@ -177,21 +177,31 @@ function readNeedsApproval(toolName, input, cwd) {
   if (toolName === "find" && globTargetsSecretOrEscape(input.pattern)) return true;
   return false;
 }
-// Pi's tool_result hook: drops grep lines whose file is a secret path; a path may hold ":N: ", so any such prefix counts.
+// Pi's tool_result hook: keeps a grep line only when it names a file that still resolves and no secret path;
+// a path may hold ":N: ", so any such prefix counts.
 function redactGrepResult(event, cwd) {
   if (event.toolName !== "grep" || event.isError || !Array.isArray(event.content)) return undefined;
   const searchPath = resolveToolPath(event.input?.path, cwd);
   let base = searchPath;
-  try { if (!fs.statSync(searchPath).isDirectory()) base = path.dirname(searchPath); } catch { return undefined; }
-  const secret = rel => { const file = path.resolve(base, rel); return isSecretPath(file) || isSecretPath(realOrNearest(file)); };
-  const fromSecret = line => [...line.matchAll(/(?::\d+: |-\d+- )/g)].some(m => secret(line.slice(0, m.index)));
+  try { if (!fs.statSync(searchPath).isDirectory()) base = path.dirname(searchPath); } catch { base = null; }
+  const withheld = line => {
+    if (base === null) return true;
+    let resolved = false;
+    for (const m of line.matchAll(/(?::\d+: |-\d+- )/g)) {
+      const file = path.resolve(base, line.slice(0, m.index));
+      if (isSecretPath(file) || isSecretPath(realOrNearest(file))) return true;
+      try { resolved ||= fs.statSync(file).isFile(); } catch {}
+    }
+    return !resolved;
+  };
   let changed = false;
   const content = event.content.map(part => {
     if (part.type !== "text" || typeof part.text !== "string" || part.text === "No matches found") return part;
-    const split = part.text.indexOf("\n\n[");
+    // Pi appends its "[...]" notice last and only with details; a file name can hold "\n\n[" too.
+    const split = event.details ? part.text.lastIndexOf("\n\n[") : -1;
     const body = split < 0 ? part.text : part.text.slice(0, split);
     const lines = body.split("\n");
-    const kept = lines.filter(line => !fromSecret(line));
+    const kept = lines.filter(line => !withheld(line));
     if (kept.length === lines.length) return part;
     changed = true;
     return { ...part, text: kept.length ? kept.join("\n") + (split < 0 ? "" : part.text.slice(split)) : "No matches found" };
