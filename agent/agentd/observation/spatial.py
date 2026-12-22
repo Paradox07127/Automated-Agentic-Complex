@@ -1200,6 +1200,15 @@ class Spatial:
                 "display_session": intent["display_session"]}
         if withheld:
             item.update(intent="idle", state=None)
+        if not self.avatar_visible():  # hidden: only the newest waits for her show, untraced and without a wake
+            for queued in list(self._intents):  # the motion thread pops this queue without this caller's lock
+                if queued[1]["kind"] == "intent":
+                    try:
+                        self._intents.remove(queued)
+                    except ValueError:  # it took the entry meanwhile
+                        pass
+            self._intents.append((self.clock(), item))
+            return
         self._trace_input("motion.intent", {k: v for k, v in item.items() if k != "kind"})
         self._intents.append((self.clock(), item))
         self._motion_wake.set()

@@ -1297,6 +1297,18 @@ class LocalMotionsTest(SpatialCase):
                          [("sit_think", sit["behavior_id"])])
         self.assertValid()
 
+    def test_while_she_is_hidden_only_the_newest_session_intent_waits_for_her_show(self):
+        self.start(enter=False)
+        written = traced(self.spatial)
+        self.spatial.begin()
+        self.spatial.avatar_visible = lambda: False
+        for intent, state in (("think", "thinking"), ("work", "working"), ("think", "thinking")):
+            self.spatial.motion_intent({"intent": intent, "state": state, "activity": None, "mood": None,
+                                        "display_session": "claude:A"}, False)
+        self.assertEqual([(item["intent"], item["state"]) for _, item in self.spatial._intents],
+                         [("think", "thinking")])
+        self.assertNotIn("motion.intent", [e["kind"] for e in written])
+
     def test_reactions_play_on_her_whole_body_while_she_stands_and_on_her_upper_body_while_she_sits(self):
         self.start(enter=False)
         layers = lambda: {t: {e["layer"] for e in rows} for t, rows in self.spatial._reactions.items()}  # noqa: E731
