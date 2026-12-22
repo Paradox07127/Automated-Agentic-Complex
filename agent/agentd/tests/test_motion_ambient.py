@@ -87,9 +87,8 @@ class TickTest(base.MotionCase):
         self.assertTrue(wait_for(lambda: len(self.rows()) == AMBIENT_MAX + 1))
 
     def test_offstage_nothing_happens_at_all(self):
-        self.tick(level="offstage")
-        threading.Event().wait(0.05)
-        self.assertEqual((self.client.calls, self.traced), ([], []))
+        self.tick(level="offstage")  # a tick that starts work traces it and marks the motion busy before it returns
+        self.assertEqual((self.server.motion.generating(), self.client.calls, self.traced), (False, [], []))
 
     def test_hiding_her_while_the_service_starts_drops_the_motion_with_no_poll_after(self):
         class Starting:

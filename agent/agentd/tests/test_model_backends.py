@@ -54,7 +54,7 @@ class CredentialFileTests(unittest.TestCase):
             target = Path(directory) / "other"
             target.write_text("keep me", encoding="utf-8")
             lock = Path(directory) / "chatgpt-auth.json.lock"
-            lock.symlink_to(target)
+            link_file(self, lock, target)
             auth = ChatGPTAuth(directory, MemorySecrets())
             self.assertEqual(auth.state()["error"], "credential_permissions")
             with self.assertRaisesRegex(ModelError, "credential_permissions"):

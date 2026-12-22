@@ -146,58 +146,57 @@ class RunnerCleanupTests(unittest.TestCase):
         os.utime(path, (stamp, stamp))
 
     def test_active_actor_survives_other_close_and_startup_sweep(self):
-        for backend in ('codex',):
-            with self.subTest(backend=backend):
-                active, actor = self.session(backend, 'active')
-                database = actor / 'sqlite/state_5.sqlite'
-                index(database)
-                before = database.read_bytes()
-                self.stale(actor)
-                other, closed = self.session(backend, 'other')
-                other.close()
-                join_reapers()
-                stale = self.runner / backend / 'jobs/stale'
-                stale.mkdir()
-                self.stale(stale)
-                result = subprocess.run([sys.executable, '-B', '-I', '-c',
-                    'import sys; sys.path.insert(0, sys.argv[1]); '
-                    'from character_agent.harness.profile_cleanup import purge_idle_runner_actors, purge_runner_indexes; '
-                    'purge_idle_runner_actors(sys.argv[2]); purge_runner_indexes(sys.argv[2])',
-                    str(Path(__file__).resolve().parents[1]), str(self.runner)], capture_output=True, text=True, encoding='utf-8')
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIsNone(active._proc.poll())
-                self.assertTrue(actor.is_dir())
-                self.assertTrue(database.exists())
-                self.assertEqual(database.read_bytes(), before)
-                self.assertFalse(closed.exists())
-                self.assertFalse(stale.exists())
-                active.close()
+        backend = 'codex'
+        active, actor = self.session(backend, 'active')
+        database = actor / 'sqlite/state_5.sqlite'
+        index(database)
+        before = database.read_bytes()
+        self.stale(actor)
+        other, closed = self.session(backend, 'other')
+        other.close()
+        join_reapers()
+        stale = self.runner / backend / 'jobs/stale'
+        stale.mkdir()
+        self.stale(stale)
+        result = subprocess.run([sys.executable, '-B', '-I', '-c',
+            'import sys; sys.path.insert(0, sys.argv[1]); '
+            'from character_agent.harness.profile_cleanup import purge_idle_runner_actors, purge_runner_indexes; '
+            'purge_idle_runner_actors(sys.argv[2]); purge_runner_indexes(sys.argv[2])',
+            str(Path(__file__).resolve().parents[1]), str(self.runner)], capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIsNone(active._proc.poll())
+        self.assertTrue(actor.is_dir())
+        self.assertTrue(database.exists())
+        self.assertEqual(database.read_bytes(), before)
+        self.assertFalse(closed.exists())
+        self.assertFalse(stale.exists())
+        active.close()
 
     def test_symlinks_never_delete_outside_targets_or_runner_root(self):
         outside = self.root / 'outside'
         outside.mkdir()
         canary = outside / 'keep.txt'
         canary.write_text('keep', encoding='utf-8')
-        for backend in ('codex',):
-            for operation in ('close', 'sweep'):
-                with self.subTest(backend=backend, operation=operation):
-                    session, actor = self.session(backend, operation)
+        backend = 'codex'
+        for operation in ('close', 'sweep'):
+            with self.subTest(operation=operation):
+                session, actor = self.session(backend, operation)
+                link_dir(actor / 'outside', outside)
+                if operation == 'close':
+                    session.close()
+                    join_reapers()
+                else:
+                    session.close()
+                    join_reapers()
+                    actor.mkdir(parents=True, exist_ok=True)
+                    (actor / 'outside').unlink(missing_ok=True)
                     link_dir(actor / 'outside', outside)
-                    if operation == 'close':
-                        session.close()
-                        join_reapers()
-                    else:
-                        session.close()
-                        join_reapers()
-                        actor.mkdir(parents=True, exist_ok=True)
-                        (actor / 'outside').unlink(missing_ok=True)
-                        link_dir(actor / 'outside', outside)
-                        self.stale(actor)
-                        purge_idle_runner_actors(self.runner)
-                        purge_runner_indexes(self.runner)
-                    self.assertEqual(canary.read_text(encoding='utf-8'), 'keep')
-                    self.assertTrue(self.runner.is_dir())
-                    self.assertFalse(actor.exists())
+                    self.stale(actor)
+                    purge_idle_runner_actors(self.runner)
+                    purge_runner_indexes(self.runner)
+                self.assertEqual(canary.read_text(encoding='utf-8'), 'keep')
+                self.assertTrue(self.runner.is_dir())
+                self.assertFalse(actor.exists())
         for component in ('runner', 'backend', 'jobs', 'actor'):
             with self.subTest(component=component):
                 runner = self.root / component / 'character-agent/runner'

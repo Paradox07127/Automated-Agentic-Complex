@@ -273,12 +273,13 @@ class VmdAndMediaHardeningTests(unittest.TestCase):
         mp4_zero_ts = make_mp4(mvhd_ts=0, mdhd_ts=48000, elst_payload=elst_one)
         self.assertIsNone(import_vmd.mp4_trim(io.BytesIO(mp4_zero_ts), len(mp4_zero_ts)))
 
-        # Short data box (< 8 bytes payload) must not attempt f.read(negative).
-        mp4_short_data = make_mp4(data_payload=b'\x00\x01\x02')
+        # Short data box (< 8 bytes payload) must not attempt f.read(negative), which would parse the file's tail.
+        mp4_short_data = make_mp4(data_payload=b'\x00\x01\x02') + _mp4_box(b'free', b' 0 840 0 1F40 ')
         self.assertIsNone(import_vmd.mp4_trim(io.BytesIO(mp4_short_data), len(mp4_short_data)))
 
-        # Huge elst count must terminate immediately without hanging or crashing.
-        elst_huge = struct.pack('>II', 0, 0xFFFFFFFF)
+        # A huge elst count reads no further than MAX_ELST_ENTRIES: the edit just past them is never taken.
+        empty_edit, edit = struct.pack('>Iihh', 1000, -1, 1, 0), struct.pack('>Iihh', 1000, 0, 1, 0)
+        elst_huge = struct.pack('>II', 0, 0xFFFFFFFF) + empty_edit * import_vmd.MAX_ELST_ENTRIES + edit
         mp4_huge_elst = make_mp4(elst_payload=elst_huge)
         self.assertIsNone(import_vmd.mp4_trim(io.BytesIO(mp4_huge_elst), len(mp4_huge_elst)))
 

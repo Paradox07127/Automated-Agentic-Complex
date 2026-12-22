@@ -5,6 +5,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -46,15 +47,23 @@ class DispatchTest(unittest.TestCase):
         return Dispatcher(self.broker, self.sessions)
 
     def test_nothing_runs_without_a_click(self):
-        self.dispatcher().propose("claude", "/repo", "x")
-        [card] = self.broker.pending()
-        self.broker.decide(card["request_id"], card["generation"], "deny")
-        time.sleep(0.2)
-        self.assertEqual(self.sessions.created, [])
-        dispatcher = self.dispatcher()
-        dispatcher.window = 0.1
-        dispatcher.propose("claude", "/repo", "y")
-        time.sleep(0.4)
+        waiters, spawn = [], threading.Thread
+
+        def record(*args, **kwargs):
+            waiters.append(spawn(*args, **kwargs))
+            return waiters[-1]
+
+        with mock.patch("sessions.dispatch.threading.Thread", record):
+            self.dispatcher().propose("claude", "/repo", "x")
+            [card] = self.broker.pending()
+            self.broker.decide(card["request_id"], card["generation"], "deny")
+            dispatcher = self.dispatcher()
+            dispatcher.window = 0.1
+            dispatcher.propose("claude", "/repo", "y")
+        for waiter in waiters:
+            waiter.join(2)
+            self.assertFalse(waiter.is_alive())
+        self.assertEqual(len(waiters), 2)
         self.assertEqual(self.sessions.created, [])
 
     def test_allow_starts_an_own_session(self):

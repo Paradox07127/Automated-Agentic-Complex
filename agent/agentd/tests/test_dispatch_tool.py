@@ -29,9 +29,9 @@ from test_dispatch import FakeSessions
 class DispatchToolTests(unittest.TestCase):
     def setUp(self):
         enable_plugins(self, "personal_agent")
-        self.tmp = tempfile.TemporaryDirectory(dir=Path(__file__).parent)
+        self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
+        self.root = Path(self.tmp.name).resolve()
         self.db = open_store(self.root / 'domain.sqlite')
         self.addCleanup(self.db.close)
         with patch('socketserver.TCPServer.server_bind'), patch('socketserver.TCPServer.server_activate'):

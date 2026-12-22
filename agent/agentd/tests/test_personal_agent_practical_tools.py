@@ -6,11 +6,12 @@ import tempfile
 import threading
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from character_agent.services.reminders import ReminderTurn
+from infra import plugins
 from personal.commitments import Commitments, occurrence
 from infra.store import open_store
 
@@ -110,7 +111,10 @@ class ReminderToolsTests(unittest.TestCase):
 
     def test_snoozing_a_repeating_reminder_moves_only_this_occurrence(self):
         item = self.store.add('喝水', self.now + 600, repeat='daily')
-        result = self.update(item, 'snooze', due_at=self.iso(1800))
+        with patch.dict(plugins.resolved, personal_agent=False):  # snooze and complete need no plug-in
+            [update] = [d for d in ReminderTurn.tool_definitions() if d['name'] == 'reminder_update']
+            self.assertEqual(update['input_schema']['properties']['action']['enum'], ['cancel', 'reschedule', 'complete', 'snooze'])
+            result = self.update(item, 'snooze', due_at=self.iso(1800))
         self.assertEqual(result.get('reminder', {}).get('due_at'), self.now + 1800, result)
         self.now += 1800
         self.store.due()

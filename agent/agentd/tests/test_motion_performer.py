@@ -18,17 +18,8 @@ from motion import stage as stages  # noqa: E402
 from motion.performer import Performer, ServiceError  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 import support  # noqa: E402
-from support import wait_for, dev_character  # noqa: E402
+from support import wait_for  # noqa: E402
 import test_server  # noqa: E402
-
-
-def bound_prompt(server):
-    """The persona prompt a turn renders for the current character under its effective binding."""
-    from brain.persona import render_persona
-    from character.binding import bound, effective
-    mouth = server.mouth
-    return render_persona(*bound(mouth.card, effective(server)), mouth.motion_phrases)
-
 
 UI, EVENTS = support.UI, "events-token"
 SERVICE_URL = "http://127.0.0.1:48830"  # --motion-url
@@ -445,12 +436,14 @@ class WarmTest(MotionCase):
         from unittest.mock import patch
         from infra import plugins
         ensurer = FakeEnsurer(self.clock, delay=0)
-        self.performer(ensurer=ensurer).warm("game")
-        with patch.dict(plugins.resolved, motion_generation=False):
-            self.performer(ensurer=ensurer).warm("generated")
-        self.performer(ensurer=ensurer, service_url=None).warm("generated")
-        time.sleep(0.2)
-        self.assertEqual((ensurer.calls, self.client.warms), ([], []))
+        cases = ((self.performer(ensurer=ensurer), "game", {}),
+                 (self.performer(ensurer=ensurer), "generated", {"motion_generation": False}),
+                 (self.performer(ensurer=ensurer, service_url=None), "generated", {}))
+        with patch("motion.performer.threading.Thread") as spawn:  # warm starts its work on a thread or not at all
+            for performer, driver, switches in cases:
+                with patch.dict(plugins.resolved, switches):
+                    performer.warm(driver)
+        self.assertEqual((spawn.call_args_list, ensurer.calls), ([], []))
 
 
 class SettingsRouteTest(MotionCase):
@@ -518,12 +511,6 @@ class SettingsRouteTest(MotionCase):
                     self.assertEqual(logs.output, ["WARNING:daemon.main:motion endpoint changed; credential cleared"])
                 recorded = json.loads((self.state / "service-endpoints.json").read_text(encoding="utf-8"))
                 self.assertEqual(recorded["motion"], now)
-
-    def mouth(self):
-        from brain.provider import Mouth
-        self.server.character = "aster"
-        self.server.mouth = Mouth(**dev_character("aster"))
-        return lambda: bound_prompt(self.server)
 
 
 class MotionTurnTest(MotionCase):

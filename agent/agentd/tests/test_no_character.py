@@ -24,21 +24,21 @@ class NoCharacterTest(unittest.TestCase):
         character_tool.compose([], None, root / "library")
         state, ledger = root / "state", root / "ledger"
         ledger.mkdir()
+        self.log = open(root / "agentd.log", "wb")
         self.proc = subprocess.Popen([sys.executable, str(AGENTD / "server.py"), "--port", "0", "--state-dir", str(state),
                                       "--ledger-root", str(ledger), "--character-catalog", str(root / "library/current.json"),
                                       *support.saved_config(root, proactive_speech=False), "--plugin-on", "screen_reading", "--plugin-on", "motion_generation",
                                       "--voice-provider", "gsv_cpp", "--gsv-server", str(root / "gsv_server"), "--gsv-sidecar-python", sys.executable,
                                       "--gsv-sidecar-script", str(root / "text_sidecar.py")],
                                      # Windows agentd stops at its stdin's EOF: the shell gives it a pipe.
-                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=str(AGENTD))
+                                     stdin=subprocess.PIPE, stdout=self.log, stderr=subprocess.STDOUT, cwd=str(AGENTD))
         self.addCleanup(self.stop)
         runtime = state / "ui-runtime.json"
         deadline = time.monotonic() + 30
         while not runtime.exists() and time.monotonic() < deadline and self.proc.poll() is None:
             time.sleep(0.05)
         if not runtime.exists():
-            self.proc.kill()
-            self.fail(f"agentd did not start: {self.proc.stdout.read().decode(errors='replace')}")
+            self.fail(f"agentd did not start: {(root / 'agentd.log').read_text(encoding='utf-8', errors='replace')}")
         value = json.loads(runtime.read_text(encoding="utf-8"))
         self.base, self.token = value["base_url"], value["ui_token"]
         deadline = time.monotonic() + 30
@@ -47,8 +47,12 @@ class NoCharacterTest(unittest.TestCase):
 
     def stop(self):
         self.proc.terminate()
-        self.proc.wait(10)
-        self.proc.stdin.close(); self.proc.stdout.close()
+        try:
+            self.proc.wait(10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+        self.proc.stdin.close(); self.log.close()
 
     def request(self, method, path, body=None):
         data = None if body is None else json.dumps(body).encode()

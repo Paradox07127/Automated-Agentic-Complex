@@ -44,7 +44,7 @@ class GateTest(unittest.TestCase):
     def test_p0_passes_every_rule(self):
         g = Gate()
         g.meeting = g.user_speaking = g.fullscreen = g.typing = True
-        self.assertEqual(g.admit("approval", "P0", NOON), (True, None))
+        self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "disabled"))
         self.assertEqual(g.admit("approval", "P0", NOON), (True, None))
 
     def test_quiet_hours_on_hold_lines_in_any_range(self):
@@ -117,13 +117,16 @@ class GateTest(unittest.TestCase):
     def test_focus_blocks_all_but_p0_and_p1(self):
         g = self.gate()
         g.focus = True
-        self.assertEqual(g.admit("comment", "P2", NOON), (False, "focus"))
+        for kind in ("comment", "alert", "break", "back", "stuck", "dispatch_review"):
+            self.assertEqual(g.admit(kind, "P2", NOON), (False, "focus"), kind)
         self.assertEqual(g.check("comment", NOON), "focus")
         self.assertEqual(g.check("comment", NOON, level="P1"), None)
         self.assertEqual(g.admit("gate_fail", "P1", NOON), (True, None))
         self.assertEqual(g.admit("gate_fail", "P0", NOON), (True, None))
         g.meeting_manual = True
         self.assertEqual(g.admit("gate_fail", "P1", NOON), (False, "meeting"))
+        g.focus = g.meeting_manual = False
+        self.assertEqual(g.admit("comment", "P2", NOON), (True, None))
 
     def test_muted_kind_is_blocked_until_unmuted(self):
         g = self.gate()

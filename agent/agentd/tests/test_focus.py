@@ -1,5 +1,4 @@
 """Focus suppresses interruptions until it ends, including across restarts."""
-import datetime
 from pathlib import Path
 import tempfile
 import unittest
@@ -7,25 +6,9 @@ from unittest.mock import patch
 
 import support  # noqa: F401
 from character.focus import Focus
-from character.gate import Gate
-
-NOON = datetime.datetime(2026, 10, 18, 12, 0, 0)
 
 
 class FocusTest(unittest.TestCase):
-    def test_focus_blocks_proactive_but_passes_p1(self):
-        gate = Gate(enabled=True)
-        gate.set_companion(True)
-        gate.focus = True
-        for kind in ("comment", "alert", "break", "back", "stuck", "dispatch_review"):
-            self.assertEqual(gate.admit(kind, "P2", NOON), (False, "focus"), kind)
-        self.assertEqual(gate.check("comment", NOON), "focus")
-        self.assertEqual(gate.admit("session_failed", "P1", NOON), (True, None))
-        self.assertIsNone(gate.check("focus_done", NOON, level="P1"))
-        self.assertEqual(gate.admit("reminder_due", "P0", NOON), (True, None))
-        gate.focus = False
-        self.assertEqual(gate.admit("comment", "P2", NOON), (True, None))
-
     def test_focus_runs_out_on_the_tick(self):
         now = [1000.0]
         focus = Focus(clock=lambda: now[0])

@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.characters import Repository  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.timeline import Timeline  # noqa: E402
-from personal.history import PAGE_MAX, History, terms  # noqa: E402
+from personal.history import History, terms  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.inbox import Inbox  # noqa: E402
@@ -22,19 +22,15 @@ import test_server  # noqa: E402
 from test_server import ScriptedMouth  # noqa: E402
 from test_server import EVENTS, HOOK, UI  # noqa: E402
 import test_speech  # noqa: E402
-from test_turn import relay_for, wait_for  # noqa: E402
+from test_history import history_rows  # noqa: E402
+from test_turn import relay_for  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
-from support import deny_blacklist, serve_in_thread  # noqa: E402
+from support import deny_blacklist, serve_in_thread, wait_for  # noqa: E402
 
 REPLY = ["[intent:greet]你来了", "，管理员。"]
 SHOWN = "你来了，管理员。"
 DEV = Repository()
 NAMES = {cid: DEV.load_card(cid)["name"] for cid in DEV.ids()}
-
-
-def history_rows(history):
-    """Every history row as stored, oldest first."""
-    return history.page(limit=PAGE_MAX, stored=True)[0][::-1]
 
 
 class HistoryServerCase(test_server.FeedServerCase):
@@ -45,7 +41,7 @@ class HistoryServerCase(test_server.FeedServerCase):
         self.data = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(self.data.cleanup)
         self.db = Path(self.data.name) / "agentd.sqlite"
-        self.server.history = History(open_store(self.db), character_id=self.server.character)
+        self.server.history = History(self.store(), character_id=self.server.character)
         self.server.events_token = EVENTS
         self.fake = test_server.Script(REPLY)
         self.server.mouth = ScriptedMouth(self.fake, character="aster")
@@ -62,8 +58,13 @@ class HistoryServerCase(test_server.FeedServerCase):
         """The window the index-th stream was sent, then its text."""
         return self.fake.past(index)
 
+    def store(self):
+        db = open_store(self.db)
+        self.addCleanup(db.close)
+        return db
+
     def rows(self):
-        return history_rows(History(open_store(self.db), character_id="birch"))
+        return history_rows(History(self.store(), character_id="birch"))
 
 
 class RestartTest(HistoryServerCase):
@@ -78,7 +79,7 @@ class RestartTest(HistoryServerCase):
         self.server.character = "aster"  # main() restarts with the --character Companion passes
         self.server.character_agent = test_server.KernelLines(self.server)
         self.thread = serve_in_thread(self.server)
-        self.server.history = History(open_store(self.db), character_id=self.server.character)
+        self.server.history = History(self.store(), character_id=self.server.character)
         mouth = ScriptedMouth(self.fake, character="aster")
         mouth.history = self.server.history.window("aster", mouth.max_turns, NAMES)
         self.server.mouth = mouth
@@ -255,7 +256,7 @@ class CharacterSwitchTest(HistoryServerCase):
         rows = self.rows()
         self.assertEqual([(r["character_id"], r["persona_revision"]) for r in rows],
                          [("aster", DEV.revision("aster")), ("birch", DEV.revision("birch"))])
-        window = History(open_store(self.db), character_id="birch").window("birch", 8, NAMES)
+        window = History(self.store(), character_id="birch").window("birch", 8, NAMES)
         self.assertEqual([turn[1]["content"] for turn in window], ["".join(REPLY)])
         self.assertEqual(rows[0]["reply"], SHOWN)
 
@@ -321,7 +322,7 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.server.character = "aster"
         self.server.character_agent = test_server.KernelLines(self.server)
         self.thread = serve_in_thread(self.server)
-        self.server.history = History(open_store(self.db), character_id=self.server.character)
+        self.server.history = History(self.store(), character_id=self.server.character)
 
     def turns(self):
         return [(t["turn_id"], t["user_text"], t["reply"], t["raw_reply"], t["state"])
@@ -440,7 +441,7 @@ class UnfinishedTurnTest(HistoryServerCase):
 
     def test_a_finished_turn_leaves_one_row_as_its_end_wrote_it(self):
         body, _ = self.line("你好")
-        store = open_store(self.db)
+        store = self.store()
         [row] = self.rows()
         self.assertEqual({k: row[k] for k in ("turn_id", "source", "character_id", "persona_revision", "user_text",
                                               "reply", "raw_reply", "state")},
@@ -465,7 +466,7 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.assertEqual(self.turns(), [])
         self.finish_reply()
         self.assertEqual(self.turns(), [(line_id, "", "", None, "cancelled")])
-        self.assertEqual(open_store(self.db).execute("SELECT COUNT(*) FROM history_fts").fetchone()[0], 0)
+        self.assertEqual(self.store().execute("SELECT COUNT(*) FROM history_fts").fetchone()[0], 0)
 
     def test_a_turn_said_not_to_be_remembered_stores_no_row_mid_reply_or_after(self):
         self.hold_reply("这句别记", no_memory=True)
@@ -488,8 +489,8 @@ class UnfinishedTurnTest(HistoryServerCase):
 class ClearTest(HistoryServerCase):
     def clear_mid_line(self, path, keys):
         """path is deleted while a line streams; that line must leave no row, window turn or trace behind."""
-        self.server.memory = Memory(open_store(self.db))
-        self.server.trace = TraceStore(open_store(self.db), producer_epoch=self.server.registry.epoch)
+        self.server.memory = Memory(self.store())
+        self.server.trace = TraceStore(self.store(), producer_epoch=self.server.registry.epoch)
         first = self.line("第一句")[0]["line_id"]
         self.fake.chunks, self.fake.delay = ["[intent:explain]一"] + ["二"] * 10, 0.05
         conn, response = self.open_feed()
@@ -510,7 +511,7 @@ class ClearTest(HistoryServerCase):
         self.assertEqual(self.server.history.unfinished, set())  # a line the clear outlived keeps nothing hidden
         self.assertEqual(self.server.mouth.history, [])
         self.assertEqual(dict(self.server._line_entries), {})
-        self.assertEqual(open_store(self.db).execute("SELECT COUNT(*) FROM trace_events").fetchone()[0], 0)
+        self.assertEqual(self.store().execute("SELECT COUNT(*) FROM trace_events").fetchone()[0], 0)
 
     def test_clearing_history_from_memory_mid_line_keeps_that_line_out(self):
         self.clear_mid_line("/memory?scope=history", {"facts_deleted", "history_deleted"})
@@ -520,7 +521,7 @@ class ClearTest(HistoryServerCase):
         self.clear_mid_line("/memory?scope=all", {"facts_deleted", "history_deleted"})
 
     def test_a_clear_whose_unread_lines_stay_in_the_inbox_file_is_not_reported_done(self):
-        self.server.memory = Memory(open_store(self.db))
+        self.server.memory = Memory(self.store())
         path = Path(self.data.name) / "inbox.json"
         self.server.inbox.keep(path, "launch-1")
         self.server.inbox.add_unread({"kind": "thought", "id": "t1", "text": "私密想法"})

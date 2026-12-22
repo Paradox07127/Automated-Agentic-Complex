@@ -138,9 +138,11 @@ class MotionGroupsRouteTest(unittest.TestCase):
         headers, body = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
         return int(headers.split()[1]), json.loads(body)
 
-    def test_the_body_fits_the_c6_schema(self):
+    def test_the_body_fits_the_c6_schema_and_only_the_ui_token_reads_it(self):
         body = self.request("/characters/hero/motion-groups")[1]
         self.assertEqual(list(problems(schema("motion-groups.json"), body)), [])
+        for token in (None, "events-token", "hook-token"):
+            self.assertEqual(self.request("/characters/hero/motion-groups", token), (401, {"error": "unauthorized"}), token)
 
     def test_a_switch_that_drops_the_chooser_mid_request_does_not_fail_it(self):
         from observation.spatial import Spatial

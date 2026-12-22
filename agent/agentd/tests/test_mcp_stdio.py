@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from infra.mcp_stdio import serve_stdio  # noqa: E402
+from infra.mcp_stdio import RpcError, serve_stdio  # noqa: E402
 
 
 def replies(lines, handle):
@@ -20,13 +20,23 @@ def request(params, request_id=1):
 
 
 class ServeStdioTest(unittest.TestCase):
-    def test_a_failing_handler_is_logged_and_answered_as_an_internal_error(self):
+    def test_a_malformed_request_is_the_clients_error_and_a_failing_handler_the_servers(self):
         def handle(method, params):
+            if params["name"] == "rpc":
+                raise RpcError(-32602, "bad arguments")
             raise ValueError("handler bug")
 
+        no_version = json.dumps({"id": 3, "method": "tools/call"}).encode()
+        oversized = request({"name": "x" * 5000}, 6)  # ends the loop: the line after it is never read as a request
         with self.assertLogs("infra.mcp_stdio", "ERROR") as logs:
-            answers = replies([request({"name": "x"}, 7)], handle)
-        self.assertEqual(answers, [{"jsonrpc": "2.0", "id": 7, "error": {"code": -32603, "message": "Internal error"}}])
+            answers = replies([b"{bad", request([1], 2), no_version, request({"name": "rpc"}, 4),
+                               request({"name": "x"}, 5), oversized, request({"name": "x"}, 7)], handle)
+        invalid = {"code": -32600, "message": "Invalid request"}
+        self.assertEqual(answers, [{"jsonrpc": "2.0", "id": None, "error": invalid},
+                                   {"jsonrpc": "2.0", "id": 2, "error": invalid},
+                                   {"jsonrpc": "2.0", "id": None, "error": invalid},
+                                   {"jsonrpc": "2.0", "id": 4, "error": {"code": -32602, "message": "bad arguments"}},
+                                   {"jsonrpc": "2.0", "id": 5, "error": {"code": -32603, "message": "Internal error"}}])
         self.assertIn("handler bug", logs.output[0])
 
 

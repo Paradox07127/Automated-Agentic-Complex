@@ -1,7 +1,6 @@
 """Tests for product guide tools, offline/online codex sync, HTTP routes, redaction, and safe config proposals."""
 from http.client import IncompleteRead
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 from urllib.error import URLError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -41,7 +41,7 @@ from tool_gateway.registry import BUILTIN  # noqa: E402
 import test_c6_fixtures as c6  # noqa: E402  (as a module, so its tests are not collected again here)
 import test_character_agent_integration as integration  # noqa: E402
 from test_character_agent_runtime import chat  # noqa: E402
-from support import dev_character, until  # noqa: E402
+from support import dev_character  # noqa: E402
 
 PRODUCT_GUIDE_TOOLS = (
     "app_capabilities_read",
@@ -333,15 +333,11 @@ class ProductGuideDocsAndValidationTests(unittest.TestCase):
                 self.assertEqual(err["error"]["code"], "secret_or_forbidden_setting")
 
         # Turning on external_access auto-adds its unmet prerequisite light_ai
-        saved = dict(plugins.switches), dict(plugins.resolved)
-        try:
+        with patch.dict(plugins.switches), patch.dict(plugins.resolved):
             plugins.resolve(set(), {"light_ai", "harness_bridge", "external_access"})
             expanded, err = validate_config_changes({"plugins.external_access": True})
             self.assertIsNone(err)
             self.assertEqual(expanded, {"plugins.external_access": True, "plugins.light_ai": True})
-        finally:
-            plugins.switches.update(saved[0])
-            plugins.resolved.update(saved[1])
 
     def test_persona_includes_product_guide_rule(self):
         card = json.loads(dev_character()["persona"].read_text(encoding="utf-8"))
@@ -358,8 +354,7 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
             self.assertIn(name, BUILTIN)
             self.assertEqual(BUILTIN[name].family, "product_guide")
 
-        saved = dict(plugins.switches), dict(plugins.resolved)
-        try:
+        with patch.dict(plugins.switches), patch.dict(plugins.resolved):
             plugins.resolve({"light_ai", "voice"}, {"personal_agent", "harness_bridge"})
             self.assertFalse(plugins.on("personal_agent"))
             self.assertTrue(plugins.on("light_ai"))
@@ -385,9 +380,6 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
             for name in PRODUCT_GUIDE_TOOLS[:-1]:
                 self.assertIn(name, offered_ro)
             self.assertNotIn("app_config_propose", offered_ro)
-        finally:
-            plugins.switches.update(saved[0])
-            plugins.resolved.update(saved[1])
 
     def test_capabilities_and_diagnostics_redaction_end_to_end(self):
         # Write a synthetic error log containing secrets, home path, IPv4, IPv6.
@@ -517,8 +509,7 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
         self.assertFalse(json.loads(cfg_path.read_text(encoding="utf-8"))["mute"])
 
         # 2) Allowed proposal applies live + config.json changes.
-        saved = dict(plugins.switches), dict(plugins.resolved)
-        try:
+        with patch.dict(plugins.switches), patch.dict(plugins.resolved):
             plugins.resolve({"light_ai"}, {"screen_awareness", "daily_brief"})
 
             def allow_script(session, prompt, options):
@@ -567,9 +558,6 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
                 settings_events[0]["keys"],
                 ["plugins.daily_brief", "voice_provider", "companion_mode", "mute"],
             )
-        finally:
-            plugins.switches.update(saved[0])
-            plugins.resolved.update(saved[1])
 
     def test_codex_http_routes_updates_and_sync(self):
         self.server.state_dir = self.root
@@ -604,8 +592,8 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
 
     def test_stage_docs_packages_offline_docs(self):
         tools_release = Path(__file__).resolve().parents[3] / "tools" / "release"
-        sys.path.insert(0, str(tools_release))
-        import build_components  # noqa: E402
+        with patch.object(sys, "path", [str(tools_release), *sys.path]):
+            import build_components  # noqa: E402
 
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "docs"

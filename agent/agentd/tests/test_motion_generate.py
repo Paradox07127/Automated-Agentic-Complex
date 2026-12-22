@@ -226,7 +226,7 @@ class GenerateRouteTest(base.MotionCase):
         self.assertEqual(self.motions(), [])
 
 
-class TestClient(base.FakeClient):
+class HealthClient(base.FakeClient):
     """The motion service with a health document; health raises `health_error` when given."""
 
     def __init__(self, clock, health_error=None, **kwargs):
@@ -250,7 +250,7 @@ class MotionTestRouteTest(base.MotionCase):
         self.settings.update(base.SERVICE)
 
     def performer(self, service_url=base.SERVICE_URL, ensurer=None, **client):
-        self.client = TestClient(self.clock, **client)
+        self.client = HealthClient(self.clock, **client)
         self.server.motion = base.Performer(self.settings, self.server.registry.publish_event,
                                             lambda: base.fixture_package(self.state / "pkg"), self.state / "cache",
                                             offer=self.server.spatial.offer, trace=self.trace,

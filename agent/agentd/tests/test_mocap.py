@@ -63,6 +63,7 @@ def _req(server, method, path, body=None):
 class MocapRoutesTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)
         self.pkg = mocap_package(root / "pkg")
         seed_secondary(self.pkg, root / "cache")
@@ -87,11 +88,11 @@ class MocapRoutesTests(unittest.TestCase):
             text=True,
             encoding="utf-8",
         )
+        self.addCleanup(self.stop_mocap)
         line = self.proc.stdout.readline()
         m = re.search(r"http://127\.0\.0\.1:(\d+)", line)
         if not m:
             err = self.proc.stderr.read()
-            self.proc.kill()
             raise RuntimeError(f"mocap server failed to start: {line!r} {err!r}")
         self.mport = int(m.group(1))
 
@@ -99,6 +100,7 @@ class MocapRoutesTests(unittest.TestCase):
             server = AgentdServer(("127.0.0.1", 48810), "hook", support.UI)
         server.server_port = 48810
         self.server = server
+        self.addCleanup(server.server_close)
         self.secrets = MemorySecrets()
         self.settings = MocapSettings(self.state, self.secrets)
         server.mocap = MocapService(
@@ -109,18 +111,14 @@ class MocapRoutesTests(unittest.TestCase):
             retarget=MocapRetarget,
         )
 
-    def tearDown(self):
-        self.server.server_close()
+    def stop_mocap(self):
         self.proc.terminate()
         try:
             self.proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             self.proc.kill()
-        if self.proc.stdout:
-            self.proc.stdout.close()
-        if self.proc.stderr:
-            self.proc.stderr.close()
-        self.tmp.cleanup()
+        self.proc.stdout.close()
+        self.proc.stderr.close()
 
     def test_plugin_off_blocks_mocap_routes(self):
         with patch.dict(plugins.resolved, motion_capture=False):
