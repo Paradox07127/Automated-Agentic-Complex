@@ -1817,6 +1817,33 @@ class CharacterAgentController:
             pending.append(link['run_id'])
         return found
 
+    def _blank_titles(self, run_ids):
+        """Blanks the titles of the tasks and jobs the words of run_ids named: a job's when one of its runs or the run
+        that dispatched it is among them, a task's when one of its runs is or it belongs to such a job."""
+        run_ids, jobs = set(run_ids), []
+        if self.jobs:
+            with self.jobs.store.lock:
+                attempts = {}
+                for job_id, run_id in self.jobs.store.db.execute('SELECT job_id,run_id FROM personal_job_runs'):
+                    attempts.setdefault(job_id, set()).add(run_id)
+            for job in self.jobs.store.list(limit=None, private=True):
+                runs = attempts.get(job['job_id'], set()) | {job['run_id'], job['previous_run_id']}
+                if (runs | {job['source_turn_id'], (job['payload'] or {}).get('source_run_id')}) & run_ids:
+                    jobs.append((job, runs - {None}))
+            with self.jobs.store.lock:
+                self.jobs.store.db.executemany("UPDATE personal_jobs SET title='' WHERE job_id=?", [(job['job_id'],) for job, _ in jobs])
+                self.jobs.store.db.commit()
+        if not self.server.tasks: return
+        owned = run_ids.union(*(runs for _, runs in jobs))
+        with self.store.lock:
+            task_ids = {task_id for run_id, task_id in self.store.db.execute(
+                'SELECT run_id,task_id FROM character_runs WHERE task_id IS NOT NULL') if run_id in owned}
+        task_ids.update((job['result'] or {}).get('task_id') for job, _ in jobs)
+        task_ids.discard(None)
+        with self.server.tasks.lock:
+            self.server.tasks.db.executemany("UPDATE tasks SET title='' WHERE task_id=?", [(task_id,) for task_id in task_ids])
+            self.server.tasks.db.commit()
+
     def _cancel(self, reason="cancelled", *, fact_ids=None, context_kind=None, scope_id=None):
         if reason == 'context_changed' and self.observations:
             self.observations.clear()
@@ -1875,7 +1902,9 @@ class CharacterAgentController:
                         self.jobs.cancel(job['job_id'], reason, interrupted=scope_id is None,
                             run_id=None if job['state'] == 'interrupted' else job['run_id'], generation=job['generation'])
             # A revoked folder stops its work; what those runs already said stays in the conversation.
-            if scope_id is None: self.store.redact_items(affected)
+            if scope_id is None:
+                self.store.redact_items(affected)
+                self._blank_titles(affected)
             if self.deliveries: self.deliveries.revoke(affected)
             self.interactions.invalidate(run_ids=affected)
             for run_id in affected: self.tools.desktop.release(run_id, reason)
@@ -1887,6 +1916,7 @@ class CharacterAgentController:
                 observed = [row[0] for row in self.store.db.execute('SELECT run_id,dependencies FROM character_runs')
                     if any(d.get('source') in DERIVED for d in json.loads(row[1]))]
             self.store.redact_items(observed)
+            self._blank_titles(observed)
             if self.deliveries: self.deliveries.revoke(observed)
         if reason == "shutdown":
             with self._lock:

@@ -335,10 +335,57 @@ class IntegrationTests(IntegrationFixture):
         store.begin('observed-run', 'c' * 32, self.server.character, 0)
         store.item({'run_id': 'observed-run', 'item_id': 'said', 'seq': 1, 'kind': 'assistant_text', 'status': 'completed',
                     'summary': 'the editor shows a failing build', 'text': 'the editor shows a failing build'})
-        store.finish('observed-run', 'completed', dependencies=[{'source': 'observations', 'id': 'frame-1', 'version': 1, 'hash': ''}])
+        self.server.tasks.create('character-observed-run', 'character', str(self.root), 'PRIVATE OBSERVED TEXT', 'workspace_write')
+        store.finish('observed-run', 'completed', task_id='character-observed-run',
+                     dependencies=[{'source': 'observations', 'id': 'frame-1', 'version': 1, 'hash': ''}])
         self.controller.cancel('context_changed')
         [item] = store.items('observed-run')
         self.assertEqual((item['text'], item['summary']), ('', None))
+        self.assertEqual(self.server.tasks.get('character-observed-run')['title'], '')
+
+    def test_taken_back_words_leave_no_task_or_job_title_in_any_reader(self):
+        from api.stack import ServerSources
+        from observation.desktop_presence import snapshot
+        fact = self.server.memory.add('旧资料', 'asserted_by_user')
+        used = [{'source': 'memory', 'id': fact, 'version': self.server.memory.versions(fact)[-1]['version']}]
+        store, jobs, active = self.controller.store, self.controller.jobs.store, self.server.history.conversations.active
+        def run(ident, title=None, dependencies=()):
+            task_id = 'character-' + ident if title else None
+            if title: self.server.tasks.create(task_id, 'character', str(self.root), title, 'workspace_write')
+            store.begin(ident, active, self.server.character, 0)
+            store.finish(ident, 'completed', task_id=task_id, dependencies=dependencies)
+        def job(title, source_run_id=None):
+            row = jobs.submit(title, {'user_request': title, 'source_run_id': source_run_id}, conversation_id=active,
+                              source_turn_id=source_run_id)
+            jobs.settle(row['job_id'], 'needs_review', {}, from_states=('queued',))
+            return row
+        run('kept', 'Visible task')
+        run('dispatcher', dependencies=used)
+        dispatched = job('PRIVATE DISPATCHED TEXT', 'dispatcher')
+        run(dispatched['run_id'], 'PRIVATE DISPATCHED TEXT')
+        run('taken-back', 'PRIVATE TASK TEXT', used)
+        own = job('PRIVATE JOB TEXT')
+        run(own['run_id'], dependencies=used)
+        job('Visible job')
+        self.server.memory.correct(fact, '更正资料')
+        self.server._memories_changed([fact])
+        self.line('现在有哪些任务？')
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        with patch.dict(plugins.resolved, {'personal_agent': True}):
+            readers = {'model context': prompt, '/tasks': json.dumps(self.request('GET', '/tasks')[1], ensure_ascii=False),
+                       'coding': json.dumps(ServerSources(self.server).coding(), ensure_ascii=False),
+                       'desktop presence': json.dumps(snapshot(self.server)['pending']['tasks'], ensure_ascii=False)}
+        self.assertIn('Recent tasks:', prompt)
+        self.assertIn('Background jobs:', prompt)
+        for reader, text in readers.items():
+            with self.subTest(reader=reader):
+                for private in ('PRIVATE TASK TEXT', 'PRIVATE JOB TEXT', 'PRIVATE DISPATCHED TEXT'):
+                    self.assertNotIn(private, text)
+                self.assertIn('Visible job' if reader == 'desktop presence' else 'Visible task', text)
+        # Both model readers: the daemon's recent tasks and the turn's own task list name the kept task.
+        self.assertIn('"Visible task" awaiting approval', prompt)
+        self.assertIn('- Visible task (proposed)', prompt)
+        self.assertIn('- Visible job (needs_review)', prompt)
 
     def parent_background(self):
         release, started = threading.Event(), threading.Event()
