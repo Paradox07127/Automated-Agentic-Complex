@@ -97,6 +97,16 @@ def serve_in_thread(server):
 HANG = 60.0  # s: a bound only a hang reaches; waits for work that ends on its own use it, not a guess of how long the work takes
 
 
+def history_double(rows):
+    """A History double whose rows end as the store's would: a row record() began, progress() and finish() update."""
+    def record(**row):
+        rows.append(row)
+        return len(rows) - 1
+
+    return SimpleNamespace(record=record, progress=lambda index, reply, raw_reply: None,
+                           finish=lambda index, **row: rows[index].update(row), conversations=SimpleNamespace(active=None))
+
+
 def wait_for(predicate, timeout=5.0, step=0.02):
     """The last truthy predicate() within timeout seconds (checked once more at the deadline), else False."""
     deadline = time.monotonic() + timeout

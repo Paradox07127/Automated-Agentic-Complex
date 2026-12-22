@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.characters import Repository  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.timeline import Timeline  # noqa: E402
-from personal.history import PAGE_MAX, History  # noqa: E402
+from personal.history import PAGE_MAX, History, terms  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
@@ -300,6 +300,190 @@ class StateTest(HistoryServerCase):
         self.assertEqual(self.past(), ["你好", "你来了，管理员。", "下一句"])
 
 
+class UnfinishedTurnTest(HistoryServerCase):
+    """A turn's row exists from its start; agentd ending before the turn does leaves it failed."""
+    LONG = ["[intent:greet]你来了，管理员。", "今天测试都过了。"]
+
+    def crash(self, release):
+        """agentd ends without settling its line, and a new one opens the same database as main() does."""
+        old, thread = self.server, self.thread
+
+        def drop():
+            old.history, old.closing = None, True  # the old line writes nothing more, as in a killed process
+            release.set()
+            wait_for(lambda: not old._live_lines)
+            old.shutdown()
+            old.server_close()
+            thread.join(2)
+        self.addCleanup(drop)
+        self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI)
+        self.server.character = "aster"
+        self.server.character_agent = test_server.KernelLines(self.server)
+        self.thread = serve_in_thread(self.server)
+        self.server.history = History(open_store(self.db), character_id=self.server.character)
+
+    def turns(self):
+        return [(t["turn_id"], t["user_text"], t["reply"], t["raw_reply"], t["state"])
+                for t in self.request("GET", "/history")[1]["turns"]]
+
+    def hold_reply(self, text, **body):
+        """A /say whose reply stops after its first chunk, which ends a clause; its line_id."""
+        self.fake.chunks, self.fake.hold = self.LONG, threading.Event()
+        status, said = self.request("POST", "/say", {"text": text, **body})
+        self.assertEqual(status, 202)
+        self.assertTrue(wait_for(lambda: any(e["event"] == "line" and e["data"].get("text_delta")
+                                             and e["data"].get("line_id") == said["line_id"]
+                                             for e in self.server.feed.since(0))))
+        return said["line_id"]
+
+    def finish_reply(self):
+        self.fake.hold.set()
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+
+    def written(self, text, reply):
+        """Waits until the stored row of the turn saying text holds reply."""
+        self.assertTrue(wait_for(lambda: (text, reply) in [(r["user_text"], r["reply"]) for r in self.rows()]))
+
+    def listed(self):
+        """What the page reads: /history, the active conversation's turns and the conversation list's entries."""
+        active = self.server.history.conversations.active
+        entries = [{k: c[k] for k in ("id", "turn_count", "preview", "updated_at")}
+                   for c in self.request("GET", "/conversations")[1]["conversations"]]
+        return (self.request("GET", "/history")[1], self.request("GET", f"/conversations/{active}/turns")[1], entries)
+
+    def test_a_turn_in_progress_changes_nothing_the_page_lists(self):
+        self.line("第一句")
+        before = self.listed()
+        line_id = self.hold_reply("你好")
+        self.written("你好", "你来了，管理员。")
+        self.assertEqual(self.listed(), before)
+        self.assertIsNone(self.server.history.conversations.turn(self.server.history.conversations.active, line_id))
+        self.finish_reply()
+        self.assertEqual([(t["turn_id"], t["state"]) for t in self.request("GET", "/history")[1]["turns"]][0],
+                         (line_id, "completed"))
+
+    def test_a_turn_whose_run_fails_is_listed_failed_with_her_words(self):
+        def broken(*args, **kwargs):
+            raise RuntimeError("harness down")
+        self.server.character_agent.prepare = broken
+        status, said = self.request("POST", "/say", {"text": "帮我记一下明天的会"})
+        self.assertEqual(status, 202)
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual(self.turns(), [(said["line_id"], "帮我记一下明天的会", "", None, "failed")])
+
+    def test_a_turn_the_user_stops_mid_reply_is_listed_with_what_was_shown(self):
+        line_id = self.hold_reply("你好")
+        self.written("你好", "你来了，管理员。")
+        self.server.cancel_turn("client_cancel")
+        self.finish_reply()
+        self.assertEqual(self.turns(), [(line_id, "你好", "你来了，管理员。", "你来了，管理员。", "interrupted")])
+
+    def test_a_turn_cancelled_before_her_run_starts_is_listed_as_cancelled(self):
+        sync = self.server.sync_privacy
+
+        def cancelled_meanwhile():
+            if self.server._live_lines:  # the line's own first call, after its row was begun
+                self.server.sync_privacy = sync
+                self.server.cancel_turn("client_cancel")
+            return sync()
+        self.server.sync_privacy = cancelled_meanwhile
+        status, said = self.request("POST", "/say", {"text": "帮我记一下明天的会"})
+        self.assertEqual(status, 202)
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertEqual(self.turns(), [(said["line_id"], "帮我记一下明天的会", "", None, "cancelled")])
+
+    def test_speech_cut_mid_reply_keeps_what_was_heard_once_the_turn_ends(self):
+        line_id = self.hold_reply("你好")
+        self.written("你好", "你来了，管理员。")
+        self.server._settle(line_id, "你来了")
+        self.finish_reply()
+        self.assertEqual(self.turns(), [(line_id, "你好", "你来了", "你来了", "interrupted")])
+
+    def test_speech_cut_after_the_turn_ends_keeps_what_was_heard(self):
+        body, _ = self.line("你好")
+        self.server._settle(body["line_id"], "你来了")
+        self.assertEqual(self.turns(), [(body["line_id"], "你好", "你来了", "你来了", "interrupted")])
+
+    def test_speech_cut_mid_reply_with_nothing_heard_leaves_the_turn_cancelled(self):
+        line_id = self.hold_reply("你好")
+        self.written("你好", "你来了，管理员。")
+        self.server._settle(line_id, "")
+        self.assertEqual(self.turns(), [])
+        self.finish_reply()
+        self.assertEqual(self.turns(), [(line_id, "你好", "你来了，管理员。今天测试都过了。", "".join(self.LONG), "cancelled")])
+
+    def test_the_users_words_outlive_agentd_ending_before_her_reply_begins(self):
+        entered, release = threading.Event(), threading.Event()
+        prepare = self.server.character_agent.prepare
+
+        def stuck(*args, **kwargs):
+            entered.set()
+            release.wait(5)
+            return prepare(*args, **kwargs)
+        self.server.character_agent.prepare = stuck
+        status, said = self.request("POST", "/say", {"text": "帮我记一下明天的会"})
+        self.assertEqual(status, 202)
+        self.assertTrue(entered.wait(2))
+        self.crash(release)
+        self.assertEqual(self.turns(), [(said["line_id"], "帮我记一下明天的会", "", None, "failed")])
+
+    def test_the_reply_written_up_to_its_last_clause_outlives_agentd_ending_mid_reply(self):
+        line_id = self.hold_reply("你好")
+        self.assertTrue(wait_for(lambda: [r["reply"] for r in self.rows()] == ["你来了，管理员。"]))
+        self.crash(self.fake.hold)
+        self.assertEqual(self.turns(), [(line_id, "你好", "你来了，管理员。", self.LONG[0], "failed")])
+        active = self.server.history.conversations.active
+        self.assertEqual([(t["turn_id"], t["user_text"], t["reply"], t["state"])
+                          for t in self.request("GET", f"/conversations/{active}/turns")[1]["turns"]],
+                         [(line_id, "你好", "你来了，管理员。", "failed")])
+
+    def test_a_finished_turn_leaves_one_row_as_its_end_wrote_it(self):
+        body, _ = self.line("你好")
+        store = open_store(self.db)
+        [row] = self.rows()
+        self.assertEqual({k: row[k] for k in ("turn_id", "source", "character_id", "persona_revision", "user_text",
+                                              "reply", "raw_reply", "state")},
+                         {"turn_id": body["line_id"], "source": "text", "character_id": "aster",
+                          "persona_revision": DEV.revision("aster"), "user_text": "你好", "reply": SHOWN,
+                          "raw_reply": "".join(REPLY), "state": "completed"})
+        self.assertLessEqual(row["started_at"], row["ended_at"])
+        self.assertEqual(store.execute("SELECT rowid, body FROM history_fts").fetchall(),
+                         [(row["id"], " ".join(terms("你好 " + SHOWN)))])
+        self.assertEqual(store.execute("SELECT COUNT(*) FROM conversation_turns").fetchone()[0], 1)
+        self.assertEqual([c["title"] for c in self.server.history.conversations.list()], ["你好"])
+        active = self.server.history.conversations.active
+        self.assertEqual(row["conversation_id"], active)
+        self.assertEqual(self.request("GET", "/history")[1]["turns"], [row])
+        self.assertEqual(self.request("GET", f"/conversations/{active}/turns")[1]["turns"],
+                         [{k: row[k] for k in row if k != "conversation_id"}])
+
+    def test_a_line_whose_fact_is_deleted_mid_reply_keeps_no_words(self):
+        line_id = self.hold_reply("你好")
+        self.assertTrue(wait_for(lambda: [r["reply"] for r in self.rows()] == ["你来了，管理员。"]))
+        self.server._memories_changed({"fact-1"}, deleted=True, said=[line_id])
+        self.assertEqual(self.turns(), [])
+        self.finish_reply()
+        self.assertEqual(self.turns(), [(line_id, "", "", None, "cancelled")])
+        self.assertEqual(open_store(self.db).execute("SELECT COUNT(*) FROM history_fts").fetchone()[0], 0)
+
+    def test_a_turn_said_not_to_be_remembered_stores_no_row_mid_reply_or_after(self):
+        self.hold_reply("这句别记", no_memory=True)
+        self.assertEqual(self.rows(), [])
+        self.finish_reply()
+        self.assertEqual(self.rows(), [])
+
+    def test_a_proactive_line_keeps_its_cue_without_its_aim_and_no_row_before_its_end(self):
+        cue = '<event kind="look">\n用户在看文档\n</event>\n目的：提醒休息'
+        self.fake.chunks, self.fake.hold = self.LONG, threading.Event()
+        self.assertTrue(self.server.claim_line("p-1", cue))
+        self.assertTrue(wait_for(lambda: any(e["event"] == "line" and e["data"].get("text_delta")
+                                             for e in self.server.feed.since(0))))
+        self.assertEqual(self.rows(), [])
+        self.finish_reply()
+        self.assertEqual([(r["user_text"], r["state"]) for r in self.rows()],
+                         [('<event kind="look">\n用户在看文档\n</event>', "completed")])
+
+
 class ClearTest(HistoryServerCase):
     def clear_mid_line(self, path, keys):
         """path is deleted while a line streams; that line must leave no row, window turn or trace behind."""
@@ -311,12 +495,15 @@ class ClearTest(HistoryServerCase):
         self.assertEqual(self.request("POST", "/say", {"text": "长句"})[0], 202)
         self.assertEqual(self.next_event(response)["event"], "turn_accepted")
         self.next_event(response)
+        # the line's row, begun at its start, is what the clear has to delete
+        self.assertTrue(wait_for(lambda: ("长句", "failed") in [(r["user_text"], r["state"]) for r in self.rows()]))
         status, body = self.request("DELETE", path)
         self.assertEqual((status, set(body)), (200, keys))  # the cancelled row may land before the clear or not at all
         self.lines_until_final(response)
         conn.close()
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(self.rows(), [])
+        self.assertEqual(self.server.history.unfinished, set())  # a line the clear outlived keeps nothing hidden
         self.assertEqual(self.server.mouth.history, [])
         self.assertEqual(dict(self.server._line_entries), {})
         self.assertEqual(open_store(self.db).execute("SELECT COUNT(*) FROM trace_events").fetchone()[0], 0)

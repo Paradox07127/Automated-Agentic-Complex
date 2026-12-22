@@ -110,6 +110,83 @@ class HistoryTest(unittest.TestCase):
         return (history_rows(self.history), self.db.execute("SELECT rowid, body FROM history_fts").fetchall(),
                 self.db.execute("SELECT id, title FROM conversations ORDER BY id").fetchall())
 
+    def test_a_row_begun_failed_and_finished_stores_what_one_record_at_the_end_does(self):
+        def stored(history):
+            rows = [{k: v for k, v in r.items() if k not in ("event_id", "conversation_id")} for r in history_rows(history)]
+            return (rows, history.db.execute("SELECT rowid, body FROM history_fts").fetchall(),
+                    [(c["title"], c["turn_count"], c["preview"]) for c in history.conversations.list()])
+
+        ended = History(open_store(Path(self.tmp.name) / "ended.db"), clock=lambda: self.now, character_id="aster")
+        self.addCleanup(ended.db.close)
+        turn = dict(turn_id="t-1", source="text", character_id="aster", user_text="明天几点开会")
+        for state in ("completed", "interrupted", "cancelled", "failed"):
+            with self.subTest(state=state):
+                self.history.clear()
+                ended.clear()
+                self.now += 1
+                event_id = self.history.record(**turn, persona_revision="old", reply="", state="failed",
+                                               started_at=self.now - 2, unfinished=True)
+                self.history.progress(event_id, "九点", "[intent:explain]九点")
+                ended.record(**turn, persona_revision="abc", reply="九点，在三楼。", state=state, started_at=self.now - 1,
+                             raw_reply="[intent:explain]九点，在三楼。")
+                self.history.finish(event_id, persona_revision="abc", reply="九点，在三楼。", state=state,
+                                    started_at=self.now - 1, raw_reply="[intent:explain]九点，在三楼。")
+                self.assertEqual(stored(self.history), stored(ended))
+
+    def begin(self, user_text="二", reply="贰"):
+        """A turn's row begun as agentd begins it, with the reply written so far; its event_id."""
+        self.now += 1
+        event_id = self.history.record(turn_id="t-live", source="text", character_id="aster", persona_revision="abc",
+                                       user_text=user_text, reply="", state="failed", started_at=self.now,
+                                       unfinished=True)
+        self.history.progress(event_id, reply, reply)
+        return event_id
+
+    @staticmethod
+    def listed(history):
+        """What lists the turns: /history as shown and as stored, the active conversation's turns and its entry."""
+        conversations = history.conversations
+        return (history.page()[0], history.page(stored=True)[0], conversations.turns(conversations.active)["turns"],
+                [(c["turn_count"], c["preview"], c["updated_at"]) for c in conversations.list()])
+
+    def test_a_turn_still_running_here_is_in_no_list_until_it_ends(self):
+        self.add("一", "壹")
+        before = self.listed(self.history)
+        event_id = self.begin()
+        self.assertEqual(self.listed(self.history), before)
+        self.assertIsNone(self.history.conversations.turn(self.history.conversations.active, "t-live"))
+        self.history.finish(event_id, persona_revision="abc", reply="贰叁", state="completed", started_at=self.now)
+        self.assertEqual([(r["user_text"], r["reply"], r["state"]) for r in history_rows(self.history)],
+                         [("一", "壹", "completed"), ("二", "贰叁", "completed")])
+
+    def test_a_turn_its_process_never_ended_is_listed_failed_with_what_it_wrote(self):
+        self.begin()
+        reopened = History(open_store(self.path), character_id="aster")  # as main() opens it after a restart
+        self.addCleanup(reopened.db.close)
+        conversations = reopened.conversations
+        self.assertEqual([(r["turn_id"], r["user_text"], r["reply"], r["state"]) for r in reopened.page()[0]],
+                         [("t-live", "二", "贰", "failed")])
+        self.assertEqual([(r["user_text"], r["reply"], r["state"])
+                          for r in conversations.turns(conversations.active)["turns"]], [("二", "贰", "failed")])
+
+    def test_a_turn_whose_end_fails_to_store_is_listed_failed_with_what_it_wrote(self):
+        event_id = self.begin()
+        self.db.set_authorizer(lambda action, table, *_: sqlite3.SQLITE_DENY
+                               if action == sqlite3.SQLITE_UPDATE and table == "history_turns" else sqlite3.SQLITE_OK)
+        with self.assertRaises(sqlite3.DatabaseError):
+            self.history.finish(event_id, persona_revision="abc", reply="贰叁", state="completed", started_at=self.now)
+        self.db.set_authorizer(None)
+        self.assertEqual([(r["user_text"], r["reply"], r["state"]) for r in self.history.page()[0]],
+                         [("二", "贰", "failed")])
+
+    def test_a_reply_written_after_its_row_was_retracted_does_not_bring_words_back(self):
+        event_id = self.history.record(turn_id="t-1", source="text", character_id="aster", persona_revision="abc",
+                                       user_text="我的门禁密码", reply="", state="failed", started_at=self.now)
+        self.history.retract("t-1", blank=True)
+        self.history.progress(event_id, "记下了", "记下了")
+        self.assertEqual([(r["state"], r["user_text"], r["reply"], r["raw_reply"]) for r in history_rows(self.history)],
+                         [("cancelled", "", "", None)])
+
     def test_a_line_whose_save_fails_midway_leaves_no_words_once_its_conversation_is_deleted(self):
         conversation = self.history.conversations.active
         # the line's row is written, then finding its conversation fails before the row is linked to it

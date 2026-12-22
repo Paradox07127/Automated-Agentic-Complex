@@ -22,6 +22,8 @@ STATES = ("completed", "cancelled", "interrupted", "failed")
 SELECT = f"SELECT {', '.join(COLUMNS)} FROM history_turns"
 PAGE_MAX = 200
 HEARD = "state IN ('completed', 'interrupted')"
+# Leaves out the rows History.unfinished names; its argument is History._running().
+FINISHED = "event_id NOT IN (SELECT value FROM json_each(?))"
 # Turns across all channels, of one character, or of every one when the character_id given (twice) is None.
 SAID = f"source IN ({', '.join(repr(s) for s in SOURCES)}) AND (? IS NULL OR character_id = ?)"
 # Arguments: the match, character_id twice, character_id twice, skip_recent, k.
@@ -63,12 +65,20 @@ class History:
     def __init__(self, db, lock=None, clock=time.time, *, character_id):
         self.db, self.clock = db, clock
         self.lock = threading.Lock() if lock is None else lock
+        # event_ids of rows record(unfinished=True) began in this process and finish() has not ended; the lists leave
+        # them out, so after a restart such a row is listed as it was left: failed.
+        self.unfinished = set()
         self.conversations = Conversations(self, character_id)
 
+    def _running(self):
+        """FINISHED's argument; the caller holds the lock."""
+        return json.dumps(list(self.unfinished))
+
     def record(self, *, turn_id, source, character_id, persona_revision, user_text, reply, state, started_at,
-               raw_reply=None, conversation_id=None, resume_run_id=None):
+               raw_reply=None, conversation_id=None, resume_run_id=None, unfinished=False):
         """reply: the text shown; raw_reply: the model's text with its markers, which the window re-sends.
-        resume_run_id: the character-agent run this line resumes; page and turns then show no user_text."""
+        resume_run_id: the character-agent run this line resumes; page and turns then show no user_text.
+        unfinished: the row of a turn still running, kept out of the lists until finish() ends it."""
         if source not in SOURCES:
             raise ValueError(f"unknown source {source!r}")
         if state not in STATES:
@@ -87,7 +97,30 @@ class History:
             if source in ("text", "voice") and user_text.strip():
                 self.db.execute("UPDATE conversations SET title=?,revision=revision+1 WHERE id=? AND title='新对话'",
                                 (_title_of(user_text), conversation_id))
+            if unfinished:
+                self.unfinished.add(event_id)
         return event_id
+
+    def progress(self, event_id, reply, raw_reply):
+        """The reply written so far onto a turn's row that is still failed, as record(state="failed") left it;
+        a row retracted meanwhile keeps what retract left."""
+        with self.lock, self.db:
+            self.db.execute("UPDATE history_turns SET reply = ?, raw_reply = ?, ended_at = ? WHERE event_id = ?"
+                            " AND state = 'failed'", (reply, raw_reply, self.clock(), event_id))
+
+    def finish(self, event_id, *, persona_revision, reply, state, started_at, raw_reply=None):
+        """The row record(state="failed") began, ended as record() at the turn's end would have written it; its
+        user_text, conversation and title stay as they are. The row is listed from here on, failed if this fails."""
+        if state not in STATES:
+            raise ValueError(f"unknown state {state!r}")
+        with self.lock, self.db:
+            self.unfinished.discard(event_id)
+            row = self.db.execute("UPDATE history_turns SET persona_revision = ?, reply = ?, state = ?, started_at = ?,"
+                                  " ended_at = ?, raw_reply = ? WHERE event_id = ? RETURNING id, user_text",
+                                  (persona_revision, reply, state, started_at, self.clock(), raw_reply,
+                                   event_id)).fetchone()
+            if row is not None and state in ("completed", "interrupted"):
+                self.db.execute("INSERT INTO history_fts (rowid, body) VALUES (?, ?)", (row[0], _body(row[1], reply)))
 
     def window(self, character_id, max_turns, names, with_ids=False):
         """The last max_turns completed or interrupted turns (those as heard), oldest first, as Mouth.history;
@@ -114,12 +147,12 @@ class History:
         stored: a resumed row keeps its user_text; otherwise it is '', as the UI shows it."""
         if not 1 <= limit <= PAGE_MAX:
             raise ValueError(f"limit must be 1-{PAGE_MAX}")
-        where, args = ("", ()) if before is None else (" WHERE h.id < ?", (before,))
+        where, args = ("", ()) if before is None else (" AND h.id < ?", (before,))
         with self.lock:
             columns = ", ".join("h." + c for c in COLUMNS) if stored else SHOWN
             rows = self.db.execute(f"SELECT {columns}, t.conversation_id FROM history_turns h"
-                                   f" LEFT JOIN conversation_turns t ON t.event_id = h.event_id{where}"
-                                   " ORDER BY h.id DESC LIMIT ?", (*args, limit + 1)).fetchall()
+                                   f" LEFT JOIN conversation_turns t ON t.event_id = h.event_id WHERE h.{FINISHED}{where}"
+                                   " ORDER BY h.id DESC LIMIT ?", (self._running(), *args, limit + 1)).fetchall()
         rows = [dict(zip((*COLUMNS, "conversation_id"), row)) for row in rows]
         return rows[:limit], (rows[limit - 1]["id"] if len(rows) > limit else None)
 
@@ -172,6 +205,7 @@ class History:
             forget_index(self.db, run_ids)
             deleted = self.db.execute("DELETE FROM history_turns").rowcount
             self.db.execute("DELETE FROM history_fts")
+            self.unfinished.clear()
             self.conversations._forget_journal()
             self.conversations.clear()
         return deleted
@@ -240,10 +274,11 @@ class Conversations:
                 "SELECT c.*, COALESCE(MAX(h.ended_at),c.created_at) AS updated_at, COUNT(h.id) AS turn_count,"
                 " s.value IS c.id AS active, (SELECT COALESCE(NULLIF(last.reply,''),last.user_text)"
                 " FROM conversation_turns t JOIN history_turns last USING(event_id) WHERE t.conversation_id=c.id"
-                " ORDER BY last.id DESC LIMIT 1) AS preview FROM conversations c"
+                f" AND last.{FINISHED} ORDER BY last.id DESC LIMIT 1) AS preview FROM conversations c"
                 " LEFT JOIN conversation_settings s ON s.key='active:' || c.character_id"
                 " LEFT JOIN conversation_turns t ON t.conversation_id=c.id LEFT JOIN history_turns h ON h.event_id=t.event_id"
-                f" WHERE {where} GROUP BY c.id ORDER BY c.pinned DESC,updated_at DESC,c.id", (value,))
+                f" AND h.{FINISHED} WHERE {where} GROUP BY c.id ORDER BY c.pinned DESC,updated_at DESC,c.id",
+                (self.history._running(), self.history._running(), value))
             keys = [c[0] for c in cursor.description]
             rows = [dict(zip(keys, row)) for row in cursor]
         for row in rows:
@@ -285,7 +320,7 @@ class Conversations:
         if not self.get(ident): raise ValueError('unknown_conversation')
         if not 1 <= limit <= 200 or before is not None and before < 1: raise ValueError('invalid_cursor')
         with self.lock:
-            cursor = self.db.execute("SELECT " + SHOWN + " FROM history_turns h JOIN conversation_turns t ON t.event_id=h.event_id WHERE t.conversation_id=? AND (? IS NULL OR h.id<?) ORDER BY h.id DESC LIMIT ?", (ident, before, before, limit + 1))
+            cursor = self.db.execute("SELECT " + SHOWN + " FROM history_turns h JOIN conversation_turns t ON t.event_id=h.event_id WHERE t.conversation_id=? AND h." + FINISHED + " AND (? IS NULL OR h.id<?) ORDER BY h.id DESC LIMIT ?", (ident, self.history._running(), before, before, limit + 1))
             rows = [dict(zip(COLUMNS, row)) for row in cursor.fetchall()]
         return {'turns': list(reversed(rows[:limit])), 'before': rows[limit - 1]['id'] if len(rows) > limit else None}
 
@@ -294,8 +329,9 @@ class Conversations:
         among = "" if states is None else " AND h.state IN (" + ",".join("?" * len(states)) + ")"
         with self.lock:
             row = self.db.execute("SELECT " + SHOWN + " FROM history_turns h JOIN conversation_turns t ON t.event_id=h.event_id"
-                                  " WHERE t.conversation_id=? AND h.turn_id=?" + among + " ORDER BY h.id DESC LIMIT 1",
-                                  (ident, turn_id, *(states or ()))).fetchone()
+                                  " WHERE t.conversation_id=? AND h.turn_id=? AND h." + FINISHED + among +
+                                  " ORDER BY h.id DESC LIMIT 1",
+                                  (ident, turn_id, self.history._running(), *(states or ()))).fetchone()
         return dict(zip(COLUMNS, row)) if row else None
 
     def has_live_job(self, ident):

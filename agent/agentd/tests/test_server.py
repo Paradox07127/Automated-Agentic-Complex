@@ -894,7 +894,7 @@ class SayTest(FeedServerCase):
         old, new = Ending(), Ending()
         server, rows = self.server, []
         server.speech = old
-        server.history = SimpleNamespace(record=lambda **row: rows.append(row), conversations=SimpleNamespace(active=None))
+        server.history = support.history_double(rows)
 
         class Swapping(FakeMouth):
             def stream(self, text, context):

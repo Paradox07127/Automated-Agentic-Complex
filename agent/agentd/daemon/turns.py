@@ -395,6 +395,8 @@ class TurnsMixin:
         trace["run_id"] = None if side else line_id  # a side session answers read-only, outside the foreground run
         privacy_ready = False
         try:
+            if source in ("text", "voice"):
+                self._record(trace, source, text, "", "failed", time.time(), begin=True)
             _, epoch = self.sync_privacy()
             self._line_consent[cancel] = epoch
             privacy_ready = True
@@ -791,8 +793,11 @@ class TurnsMixin:
                     spoken.append(piece[0])
                     intents += piece[1]
                     self._line(trace, seen, *piece[1:3], cancel, generation, source, reason=reason)
-                    voice(splitter.feed(piece[0], at_felt))  # first: show's cue reads the clauses it cut
+                    clauses = splitter.feed(piece[0], at_felt)
+                    voice(clauses)  # first: show's cue reads the clauses it cut
                     show(seen)
+                    if clauses:  # the history row takes the reply once per clause, not per delta
+                        self._record_progress(trace, unsounded("".join(spoken)).strip(), "".join(raw))
             except Exception as e:  # the line ends either way; the error name goes to the client
                 error = str(e) if isinstance(e, ModelError) else getattr(e, "code", None) or type(e).__name__
                 trace["line_detail"] = (getattr(e, "failure", None) or {}).get("detail") or getattr(e, "detail", None)
@@ -937,7 +942,9 @@ class TurnsMixin:
                 self._user_cut.discard(cancel)
                 TURN_TRACE.reset(traced)
 
-    def _record(self, trace, source, text, reply, state, started_at, raw_reply=None):
+    def _record(self, trace, source, text, reply, state, started_at, raw_reply=None, begin=False):
+        """begin: the row a user's turn gets as it starts, failed until the turn's own _record ends it, so agentd
+        ending first leaves the user's words and the reply _record_progress wrote."""
         if self.history is None or not trace["remember"]:
             return
         with self._write_lock:
@@ -945,14 +952,34 @@ class TurnsMixin:
                 return
             try:
                 character = trace["character_id"]
-                self.history.record(turn_id=trace["turn_id"], source=source, character_id=character,
-                                    persona_revision=self.characters.revision(character), user_text=_kept(source, text),
-                                    reply=reply, state=state, started_at=started_at, raw_reply=raw_reply,
-                                    conversation_id=trace.get("conversation_id"), resume_run_id=trace.get("resume_run_id"))
+                revision = self.characters.revision(character)
+                if "history_event" in trace:
+                    self.history.finish(trace.pop("history_event"), persona_revision=revision, reply=reply,
+                                        state=state, started_at=started_at, raw_reply=raw_reply)
+                else:
+                    event_id = self.history.record(
+                        turn_id=trace["turn_id"], source=source, character_id=character, persona_revision=revision,
+                        user_text=_kept(source, text), reply=reply, state=state, started_at=started_at,
+                        raw_reply=raw_reply, conversation_id=trace.get("conversation_id"),
+                        resume_run_id=trace.get("resume_run_id"), unfinished=begin)
+                    if begin:
+                        trace["history_event"] = event_id
                 if trace["turn_id"] in self._erased:  # a memory change took the line back before its row existed
                     self.history.retract(trace["turn_id"], blank=self._erased[trace["turn_id"]])
             except sqlite3.Error:
                 LOG.exception("history_write_failed")  # a lost row must not end the line
+
+    def _record_progress(self, trace, reply, raw_reply):
+        """The reply so far onto the row _record began, while the turn is still current."""
+        if "history_event" not in trace:
+            return
+        with self._write_lock:
+            if not self._current(trace):
+                return
+            try:
+                self.history.progress(trace["history_event"], reply, raw_reply)
+            except sqlite3.Error:
+                LOG.exception("history_write_failed")
 
     def _stale(self, cancel, generation):
         if self.closing:

@@ -258,10 +258,14 @@ class MemoryPipeline:
             while len(result) < 12:
                 with s.history.lock:
                     rows = s.history.db.execute(SELECT + ' WHERE id>? ORDER BY id LIMIT 200', (after,)).fetchall()
+                    running = set(s.history.unfinished)
                 if not rows: break
                 after, page = dict(zip(COLUMNS, rows[-1]))['id'], []
                 for raw in rows:
                     row = dict(zip(COLUMNS, raw))
+                    if row['event_id'] in running:  # a turn still running: the cursor waits for its end
+                        if held_row is None: held_row = row['id']
+                        continue
                     if row['started_at'] < cutoff or row['source'] not in ('text','voice') or row['state'] not in ('completed','interrupted','cancelled') or not row['user_text']: continue
                     if DENY_WRITE.search(row['user_text']) or FORGET_REQUEST.search(row['user_text']): continue
                     page.append((row, knowledge.sanitize({'source_id':'history:'+str(row['turn_id'] or row['id']), 'user':row['user_text'],

@@ -4,7 +4,6 @@ import sys
 import tempfile
 import threading
 import time
-from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -14,7 +13,7 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 import test_server  # noqa: E402
-from support import serve_in_thread, HANG  # noqa: E402
+from support import history_double, serve_in_thread, HANG  # noqa: E402
 from support import until  # noqa: E402
 
 
@@ -30,7 +29,7 @@ class GiftTest(unittest.TestCase):
         self.server.speech = test_server.FakeRelay()
         self.server.character_agent = test_server.KernelLines(self.server)
         self.rows = []
-        self.server.history = SimpleNamespace(record=lambda **row: self.rows.append(row), conversations=SimpleNamespace(active=None))
+        self.server.history = history_double(self.rows)
         self.thread = serve_in_thread(self.server)
         self.addCleanup(self.stop)
 

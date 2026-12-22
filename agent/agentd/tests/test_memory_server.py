@@ -234,7 +234,7 @@ class ChangedSourceTest(MemoryServerCase):
         record, deleted = self.server._record, []
 
         def delete_first(*args, **kwargs):
-            if not deleted:  # the line has settled; its row does not exist yet
+            if not deleted and not kwargs.get("begin"):  # the line has settled; its row is not finished yet
                 deleted.append(self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade="))
             return record(*args, **kwargs)
 

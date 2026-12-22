@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import c1  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import deny_blacklist  # noqa: E402
+from support import deny_blacklist, history_double  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.providers.gsv_cpp_proc import STARTING, STOPPED, GsvCppStatus  # noqa: E402
@@ -523,7 +523,7 @@ class TurnTest(test_server.FeedServerCase):
     def test_a_cancel_of_the_old_generation_leaves_a_line_said_meanwhile_alone(self):
         server, main = self.server, threading.current_thread()
         rows = []
-        server.history = SimpleNamespace(record=lambda **row: rows.append(row), conversations=SimpleNamespace(active=None))
+        server.history = history_double(rows)
         turn_lock, announce_lock = server._turn_lock, server._announce_lock
         settled, said = threading.Event(), []  # settled: the /say returned, or waits for the turn lock
 
@@ -602,8 +602,7 @@ class BreezeLineTest(test_server.FeedServerCase):
         config.write_text(json.dumps({"voice_inline_sounds": sounds}), encoding="utf-8")
         self.server.privacy_config = config
         rows = []
-        self.server.history = SimpleNamespace(record=lambda **row: rows.append(row),
-                                              conversations=SimpleNamespace(active=None))
+        self.server.history = history_double(rows)
         self.server.mouth = test_server.FakeMouth(chunks)
         conn, response = self.open_feed()
         self.start_line("你好")

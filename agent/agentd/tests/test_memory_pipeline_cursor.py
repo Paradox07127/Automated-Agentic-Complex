@@ -37,6 +37,14 @@ class MemoryCursorTests(unittest.TestCase):
             user_text='请记住周五需要交付报告',reply='已经替你发送了',state='cancelled',started_at=time.time()-8*3600)
         [row]=self.pipeline.sources();self.assertEqual(row['user'],'请记住周五需要交付报告');self.assertEqual(row['assistant'],'')
 
+    def test_a_turn_still_running_holds_the_cursor_until_it_ends(self):
+        at=time.time()-8*3600
+        event_id=self.server.history.record(turn_id='live',source='text',character_id='aster',persona_revision='v1',
+            user_text='请记住周五需要交付报告',reply='',state='failed',started_at=at,unfinished=True)
+        self.assertFalse(self.pipeline.sources())
+        self.server.history.finish(event_id,persona_revision='v1',reply='好的',state='completed',started_at=at)
+        self.assertEqual([row['source_id'] for row in self.pipeline.sources()],['history:live'])
+
     def test_a_turn_that_says_not_to_remember_or_to_forget_is_no_source(self):
         now=time.time()
         for i,text in enumerate(('不要记住我对花粉过敏','别记录这件事','忘记我住在哪','请删除关于咖啡的记忆',
